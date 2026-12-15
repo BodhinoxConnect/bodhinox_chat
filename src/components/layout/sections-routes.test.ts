@@ -27,7 +27,7 @@ function allRoutes(dir = APP, prefix = ''): string[] {
 }
 
 // Pages that sit outside every section on purpose.
-const OUTSIDE = ['/notifications', '/workspaces'];
+const OUTSIDE = ['/notifications', '/workspaces', '/support'];
 
 const EXPECTED: Record<string, string> = {
   '/dashboard': 'home',

@@ -230,12 +230,12 @@ function SettingsPageInner() {
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
     api: (
-      <div className="space-y-10">
+      <div data-support-area="settings.api" className="space-y-10">
         {/* One page title; API keys and Webhooks are its two cards. */}
         <SettingsPanelHead title={t('sections.api')} />
         {!planAllows(plan, 'api_access') && <FeatureLocked feature="api_access" />}
         <ApiKeysSettings />
-        <div id="webhooks" className="scroll-mt-4"><WebhooksSettings /></div>
+        <div id="webhooks" className="scroll-mt-4" data-support-area="settings.api.webhooks"><WebhooksSettings /></div>
       </div>
     ),
     // One Integrations card grid; old Payments and Meetings & shipping links land on their card.
@@ -244,7 +244,7 @@ function SettingsPageInner() {
     connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
     'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
     ads: (
-      <div className="space-y-10">
+      <div data-support-area="settings.ads" className="space-y-10">
         <SettingsPanelHead title={t('sections.ads')} />
         {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
         <MetaAdsCard key={accountId} />
@@ -252,7 +252,7 @@ function SettingsPageInner() {
     ),
     // Billing, like ManyChat's: Plan & usage (Your plan, usage, what's included), Invoices, Billing details.
     plan: (
-      <div className="space-y-10" key={accountId}>
+      <div data-support-area="settings.plan" className="space-y-10" key={accountId}>
         <div className="space-y-4">
           <SettingsPanelHead title={t('sections.plan')} description={t('plan.description')} />
           <BillingSection view="plan" onOpenDetails={() => { backToPlans.current = true; select('billing-details'); }} />
@@ -294,7 +294,7 @@ function SettingsPageInner() {
         </div>
         <div className="mx-auto w-full min-w-0 max-w-[880px] pb-16">
           {showAi ? (
-            <div key={accountId} className="space-y-10">
+            <div key={accountId} className="space-y-10" data-support-area="settings.ai">
               <AiAssistantSettings />
               <AiQuality />
             </div>

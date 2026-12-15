@@ -9,7 +9,7 @@ import { TagManager } from '@/components/settings/tag-manager';
 export default function ContactTagsPage() {
   const ts = useTranslations('Sidebar');
   return (
-    <ContactsPage title={ts('tags')}>
+    <ContactsPage data-support-area="contacts.tags" title={ts('tags')}>
       <div className="max-w-3xl">
         <TagManager />
       </div>

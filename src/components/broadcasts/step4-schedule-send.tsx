@@ -163,18 +163,24 @@ export function Step4ScheduleSend({
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [reachState, setReachState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [reachAttempt, setReachAttempt] = useState(0);
+  // The sending number's daily limit and what it used in the last 24 hours (null: unknown or unlimited).
+  const [dailyLimit, setDailyLimit] = useState<{ perDay: number; sentLast24h: number } | null>(null);
 
   useEffect(() => {
     let live = true;
-    campaignReach(audience)
+    campaignReach(audience, fromNumberId)
       .then((reach) => {
         if (!live) return;
         setEstimatedReach(reach.count);
+        setDailyLimit(reach.dailyLimit ?? null);
         setReachState('ready');
       })
       .catch(() => { if (live) setReachState('failed'); });
     return () => { live = false; };
-  }, [audience, reachAttempt]);
+  }, [audience, fromNumberId, reachAttempt]);
+  // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
+  const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
+  const overDailyLimit = reachState === 'ready' && roomToday !== null && estimatedReach > roomToday;
 
   const audienceLabel =
     audience.type === 'all'
@@ -190,7 +196,7 @@ export function Step4ScheduleSend({
               : t('scheduleSend.audienceField');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.schedule" className="space-y-6">
       <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
 
       {/* Broadcast Name */}
@@ -273,6 +279,15 @@ export function Step4ScheduleSend({
           )}
         </div>
         <CampaignCostEstimate templateId={template.id} audience={audience} />
+        {overDailyLimit && dailyLimit && (
+          <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
+            {t('scheduleSend.dailyLimitWarning', {
+              reach: estimatedReach.toLocaleString(),
+              room: (roomToday ?? 0).toLocaleString(),
+              limit: dailyLimit.perDay.toLocaleString(),
+            })}
+          </p>
+        )}
       </div>
 
       {/* Test send */}

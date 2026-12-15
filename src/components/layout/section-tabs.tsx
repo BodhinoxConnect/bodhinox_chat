@@ -17,7 +17,8 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { UpgradePill } from '@/components/ui/upgrade-badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
-import { activeTab, buildSections, featureForPath, sectionFor } from './sections';
+import { rulesTabHidden, useRulesIntoFlows } from '@/hooks/use-rules-into-flows';
+import { AUTOMATION_RULES_PATH, activeTab, buildSections, featureForPath, sectionFor } from './sections';
 
 export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const t = useTranslations('Sidebar');
@@ -25,7 +26,12 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const { data: channels } = useWorkspaceChannels();
   const plan = usePlan();
   const fadeRef = useEdgeFade<HTMLElement>();
-  const section = sectionFor(pathname, buildSections(channels?.enabled));
+  const rulesIntoFlows = useRulesIntoFlows();
+  const found = sectionFor(pathname, buildSections(channels?.enabled));
+  // V1 P3 row 10b: with Rules moving into Flows, a workspace with no rules has no Rules tab.
+  const section = found && rulesTabHidden(rulesIntoFlows)
+    ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }
+    : found;
   if (!section || section.tabs.length < 2) return null;
   if (section.railTabs && placement === 'toolbar') return null;
   const current = activeTab(pathname, section);

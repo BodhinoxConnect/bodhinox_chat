@@ -102,7 +102,7 @@ export function ConversionEventsSettings({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <section data-testid="conversion-events-settings">
+    <section data-support-area="settings.conversion-events" data-testid="conversion-events-settings">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       {!canEdit && <p className="mb-4 text-sm text-muted-foreground" role="note">{t('readOnly')}</p>}
 

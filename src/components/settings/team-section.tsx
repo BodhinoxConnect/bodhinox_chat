@@ -67,7 +67,7 @@ export function TeamSection() {
   else panel = <MembersTab inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />;
 
   return (
-    <div key={accountId} className="space-y-6">
+    <div data-support-area="settings.team" key={accountId} className="space-y-6">
       {/* The page title sits above the tabs so it shows on every tab; Add member opens the invite on Members. */}
       <SettingsPanelHead
         title={tm('title')}

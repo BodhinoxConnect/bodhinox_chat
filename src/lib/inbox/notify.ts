@@ -10,7 +10,8 @@ import type { TenantTransaction } from '@/lib/db/tenant';
  * Recipients who are not members of the account are dropped, and so, for a
  * notification about a conversation, are members whose channel list (per-channel
  * team access) does not include its channel. Without a stored
- * preference a member gets in-app notifications and no email. With a dedupe
+ * preference a member gets in-app notifications and no email, and browser push
+ * only for number quality and automation failures (PUSH_DEFAULT_ON_EVENTS). With a dedupe
  * key, a repeated call is a no-op per recipient (unique per account, user and
  * key), for both the in-app row and the email entry.
  *
@@ -32,6 +33,11 @@ export const NOTIFICATION_EVENTS = [
   'webhook_disabled',
   // A workspace reached 80% or 100% of a finite plan limit (src/lib/billing/usage-alerts.ts).
   'usage_limit',
+  // Khaga Support: the support team changed the requester's ticket (queued, assigned, replied, waiting, resolved).
+  // Sent by the support link to the requester only, with no message text.
+  'support_update',
+  // A flow run or automation failed (src/lib/notifications/failure-alerts.ts).
+  'flow_failed',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -50,9 +56,19 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   automation_notice: 'automation_notice',
   webhook_disabled: 'webhook_disabled',
   usage_limit: 'billing',
+  support_update: 'support_update',
+  flow_failed: 'flow_failed',
 };
 
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
+
+/** Events whose browser push is on for a member who has not chosen (a stored choice always wins). */
+export const PUSH_DEFAULT_ON_EVENTS: readonly NotificationEvent[] = ['number_quality', 'flow_failed'];
+
+/** The preference a member has for an event they never saved. */
+export function defaultPreference(event: NotificationEvent): { in_app: boolean; email: boolean; push: boolean } {
+  return { ...DEFAULT_NOTIFICATION_PREFERENCE, push: PUSH_DEFAULT_ON_EVENTS.includes(event) };
+}
 export const MAX_NOTIFICATION_RECIPIENTS = 200;
 
 export interface CreateNotificationInput {
@@ -119,7 +135,7 @@ export async function createNotification(
     SELECT m.user_id::text AS user_id,
       COALESCE(p.in_app, ${DEFAULT_NOTIFICATION_PREFERENCE.in_app}) AS in_app,
       COALESCE(p.email, ${DEFAULT_NOTIFICATION_PREFERENCE.email}) AS email,
-      COALESCE(p.push, ${DEFAULT_NOTIFICATION_PREFERENCE.push}) AS push
+      COALESCE(p.push, ${defaultPreference(input.event).push}) AS push
     FROM account_memberships m
     LEFT JOIN notification_preferences p
       ON p.account_id=m.account_id AND p.user_id=m.user_id AND p.event=${input.event}

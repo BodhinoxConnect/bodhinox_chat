@@ -350,7 +350,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
       toast.error(t('profile.message.blocked', { name }));
       return;
     }
-    if (!contact.phone) {
+    if (!contact.phone && !contact.wa_user_id) {
       setIgOnlyOpen(true);
       return;
     }
@@ -472,18 +472,18 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
   const contactTags = allTags.filter((tag) => tagIds.includes(tag.id));
   const timeline = overview?.timeline ?? [];
   const shownEvents = showAll ? timeline : timeline.slice(0, TIMELINE_PREVIEW);
-  const hasWhatsApp = !!contact.phone;
+  const hasWhatsApp = !!(contact.phone || contact.wa_user_id);
   const hasInstagram = overview?.has_instagram ?? false;
 
   return (
-    <div className={cn('min-w-0 space-y-5', embedded && 'p-4 sm:p-5')} data-contact-embedded={embedded || undefined}>
+    <div data-support-redact="" data-support-area="contacts.profile" className={cn('min-w-0 space-y-5', embedded && 'p-4 sm:p-5')} data-contact-embedded={embedded || undefined}>
       {!embedded && <Link href="/contacts" className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <ArrowLeft className="size-4" aria-hidden />
         {t('profile.backToPeople')}
       </Link>}
 
       {/* Header */}
-      <header className="flex flex-wrap items-center gap-4">
+      <header className="flex flex-wrap items-center gap-4" data-support-area="contacts.profile.header">
         <div className="flex min-w-0 flex-[1_1_260px] items-center gap-4">
           <span aria-hidden className={cn('flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold', avatarTone(displayName))}>
             {initials(contact.name)}
@@ -550,7 +550,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
       <div className={cn('grid grid-cols-1 items-start gap-4', !embedded && 'min-[1100px]:grid-cols-[minmax(0,1fr)_340px]')}>
         <div className="flex min-w-0 flex-col gap-4">
           {/* Details */}
-          <section className={CARD} aria-labelledby="ct-details">
+          <section className={CARD} aria-labelledby="ct-details" data-support-area="contacts.profile.details">
             <h2 id="ct-details" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.details')}</h2>
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
               {DETAIL_KEYS.map((key) => (
@@ -596,7 +596,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           </section>
 
           {/* Custom fields */}
-          <section className={CARD} aria-labelledby="ct-custom">
+          <section className={CARD} aria-labelledby="ct-custom" data-support-area="contacts.profile.custom-fields">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 id="ct-custom" className={CARD_TITLE}>{t('profile.customFields')}</h2>
               <Link href="/contacts/fields" className="rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
@@ -628,7 +628,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           </section>
 
           {/* Notes */}
-          <section className={CARD} aria-labelledby="ct-notes">
+          <section className={CARD} aria-labelledby="ct-notes" data-support-area="contacts.profile.notes">
             <h2 id="ct-notes" className={CARD_TITLE}>{t('profile.notes')}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">{t('profile.notesHint')}</p>
             {canEdit && (
@@ -667,7 +667,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           </section>
 
           {/* Timeline */}
-          <section className={CARD} aria-labelledby="ct-timeline">
+          <section className={CARD} aria-labelledby="ct-timeline" data-support-area="contacts.profile.timeline">
             <h2 id="ct-timeline" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.timeline')}</h2>
             {timeline.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">{overview ? t('profile.noEvents') : t('loading')}</p>
@@ -695,9 +695,9 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           <ContactTimeline contactId={contactId} className={CARD} titleClassName={CARD_TITLE} />
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4">
+        <aside className="flex min-w-0 flex-col gap-4" data-support-area="contacts.profile.sidebar">
           {/* Labels */}
-          <section className={CARD} aria-labelledby="ct-labels">
+          <section className={CARD} aria-labelledby="ct-labels" data-support-area="contacts.profile.labels">
             <h2 id="ct-labels" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.labels')}</h2>
             <div className="flex flex-wrap items-center gap-1.5">
               {contactTags.map((tag) => (
@@ -734,7 +734,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           </section>
 
           {/* Messaging consent, one switch per channel */}
-          <section className={CARD} aria-labelledby="ct-messaging">
+          <section className={CARD} aria-labelledby="ct-messaging" data-support-area="contacts.profile.messaging">
             <h2 id="ct-messaging" className={cn(CARD_TITLE, 'mb-1')}>{t('profile.messaging')}</h2>
             <div className="divide-y divide-border">
               <div className="flex items-center gap-3 py-2.5">
@@ -779,7 +779,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           </section>
 
           {/* Conversations */}
-          <section className={CARD} aria-labelledby="ct-convos">
+          <section className={CARD} aria-labelledby="ct-convos" data-support-area="contacts.profile.conversations">
             <h2 id="ct-convos" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.conversations')}</h2>
             {overview && overview.conversations.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">
@@ -821,7 +821,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           </section>
 
           {/* Orders */}
-          <section className={CARD} aria-labelledby="ct-orders">
+          <section className={CARD} aria-labelledby="ct-orders" data-support-area="contacts.profile.orders">
             <h2 id="ct-orders" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.orders')}</h2>
             {overview && overview.orders.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">
@@ -848,7 +848,7 @@ export function ContactProfile({ contactId, embedded = false, onChanged }: { con
           <ContactAppointmentsCard contactId={contact.id} contactName={contact.name} />
 
           {/* Deals */}
-          <section className={CARD} aria-labelledby="ct-deals">
+          <section className={CARD} aria-labelledby="ct-deals" data-support-area="contacts.profile.deals">
             <h2 id="ct-deals" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.deals')}</h2>
             {deals.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">

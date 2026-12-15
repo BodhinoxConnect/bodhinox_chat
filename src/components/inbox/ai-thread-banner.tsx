@@ -186,7 +186,7 @@ export function AiThreadBanner({
   if (!autoReplyOn) return null;
 
   if (variant === "chip") {
-    const mood: KhagaMood = paused ? "paused" : assignedAgentId ? "owned" : "on";
+    const mood = khagaMood(paused, assignedAgentId);
     return (
       <KhagaChip
         key={conversationId}
@@ -284,7 +284,16 @@ function Banner({
   );
 }
 
-type KhagaMood = "on" | "paused" | "owned";
+export type KhagaMood = "on" | "paused" | "owned";
+
+/**
+ * Khaga's state on a thread: paused while `ai_autoreply_disabled` is set (a person took over,
+ * the model handed off, or a reply was sent from the Instagram app, which the webhook turns
+ * into the same flag), owned while a person is assigned, otherwise replying.
+ */
+export function khagaMood(paused: boolean, assignedAgentId: string | null | undefined): KhagaMood {
+  return paused ? "paused" : assignedAgentId ? "owned" : "on";
+}
 type SummaryState = { kind: "idle" } | { kind: "loading" } | { kind: "done"; text: string; next: string | null } | { kind: "error" };
 
 /**

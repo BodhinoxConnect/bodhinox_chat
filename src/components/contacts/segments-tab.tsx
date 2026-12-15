@@ -198,7 +198,7 @@ export function SegmentsTab() {
   }
 
   return (
-    <ContactsPage
+    <ContactsPage data-support-area="contacts.segments"
       title={tSide('segments')}
       hint={cards && cards.length > 0 ? t('segmentsTab.hint') : undefined}
       primaryAction={canEdit && (

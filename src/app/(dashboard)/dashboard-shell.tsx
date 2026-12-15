@@ -115,7 +115,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
             : <FeatureLocked feature={pageLock.feature} />}
         </main>
       </div>
-      {/* Khaga Support: the help and support messenger on the right edge of every page. */}
+      {/* Khaga Support: the help and support panel, opened from the sidebar's Support row. */}
       <KhagaSupport />
     </div>
   );

@@ -20,6 +20,8 @@ import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { campaignNumberId } from './api-campaign';
 import { workspaceTimezone } from '@/lib/analytics/range';
+import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
+import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
 
 // Recipients and their frozen parameters are built in SQL, so the cap bounds one insert, not request memory.
 // parameterCells bounds recipients × variables, so one request cannot freeze an unbounded amount of data.
@@ -209,25 +211,49 @@ export function csvSendRows(audience:CampaignInput['audience']):{byPhone:Map<str
  * applies (so the count matches what is sent). Read-only: a CSV row counts unless its number belongs to an
  * existing contact that the rules leave out (a new number becomes a fresh contact at creation).
  */
-export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string}>{
-  const parsed=z.object({audience:audienceSchema}).strict().safeParse(raw);
+export async function campaignReach(scope:TenantContext,raw:unknown):Promise<{count:number;timeZone:string;dailyLimit:DailyLimit|null}>{
+  const parsed=z.object({audience:audienceSchema,whatsappConfigId:z.string().uuid().optional()}).strict().safeParse(raw);
   if(!parsed.success)invalid('Invalid campaign configuration');
   const {audience}=parsed.data;
   if(audience.type!=='csv'&&audience.allowDuplicates)invalid('Duplicates can only be allowed for a CSV audience');
   return withTenant(scope,async tx=>{
     const timeZone=await workspaceTimezone(tx,scope.accountId);
+    let count:number;
     if(audience.type==='csv'){
       const {sendRows}=csvSendRows(audience);
       const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n
         FROM jsonb_to_recordset(${JSON.stringify(sendRows.map(r=>({phone:r.phone})))}::jsonb) AS x(phone text)
         LEFT JOIN contacts c ON c.account_id=${scope.accountId}::uuid AND c.phone_normalized=x.phone
         WHERE c.id IS NULL OR (${Prisma.join(sendableConditions(scope.accountId,audience),' AND ')})`);
-      return {count:Math.min(n,CAMPAIGN_LIMITS.recipients+1),timeZone};
+      count=Math.min(n,CAMPAIGN_LIMITS.recipients+1);
+    }else{
+      const {from,where}=await audienceSource(tx,scope,{audience});
+      const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
+      count=n;
     }
-    const {from,where}=await audienceSource(tx,scope,{audience});
-    const [{n}]=await tx.$queryRaw<{n:number}[]>(Prisma.sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ${CAMPAIGN_LIMITS.recipients+1}) m`);
-    return {count:n,timeZone};
+    return {count,timeZone,dailyLimit:await numberDailyLimit(tx,scope.accountId,parsed.data.whatsappConfigId??null)};
   },getWorkerPrisma());
+}
+
+/** A sending number's daily messaging limit (its stored Meta tier) and how many people it reached from campaigns in the last 24 hours. */
+export interface DailyLimit{perDay:number;sentLast24h:number}
+
+/**
+ * The chosen number's (else the default's) daily limit, so the wizard can warn before a campaign that
+ * would not fit in what is left today; null when the tier is unknown or unlimited. An estimate: it counts
+ * the distinct people this workspace's campaigns reached from that number in the last 24 hours.
+ */
+export async function numberDailyLimit(tx:TenantTransaction,accountId:string,configId:string|null):Promise<DailyLimit|null>{
+  const [number]=await tx.$queryRaw<{id:string;messaging_limit_tier:string|null}[]>`
+    SELECT id::text AS id, messaging_limit_tier FROM whatsapp_config
+    WHERE account_id=${accountId}::uuid AND status='connected' AND (${configId}::uuid IS NULL OR id=${configId}::uuid)
+    ORDER BY is_default DESC NULLS LAST, created_at LIMIT 1`;
+  const limit=parseMessagingLimit(number?.messaging_limit_tier);
+  if(!number||limit?.kind!=='tier')return null;
+  const [{n}]=await tx.$queryRaw<{n:number}[]>`SELECT count(DISTINCT r.contact_id)::int AS n
+    FROM broadcast_recipients r JOIN broadcasts b ON b.account_id=r.account_id AND b.id=r.broadcast_id
+    WHERE r.account_id=${accountId}::uuid AND b.whatsapp_config_id=${number.id}::uuid AND r.sent_at > now() - interval '24 hours'`;
+  return {perDay:limit.perDay,sentLast24h:n};
 }
 
 /** Each recipient's frozen template parameters as a SQL jsonb array, resolved per contact row. */
@@ -283,6 +309,8 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const templates=await tx.$queryRaw<unknown[]>`SELECT * FROM message_templates WHERE account_id=${scope.accountId}::uuid AND id=${input.templateId}::uuid FOR SHARE`;
     if(!templates[0])throw new AuthError('Template unavailable',404,'not_found');
     const template=assertMessageTemplate(templates[0],'campaign creation');
+    // Paused, disabled and rejected templates are refused by Meta on every send: name the reason.
+    if(templateUnavailable(template))invalid(`This template is ${String(template.status).toLowerCase()} in Meta and cannot be sent; choose an approved template`);
     if(template.status!=='APPROVED')invalid('Choose an approved template');
     // A campaign never carries a per-person one-time code.
     const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);

@@ -13,6 +13,14 @@ COPY . .
 # "Connect with Facebook" (Embedded Signup) button stays hidden, as before.
 ARG NEXT_PUBLIC_META_APP_ID
 ARG NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID
+# "true" also offers WhatsApp Business app numbers (coexistence) in the popup; the server
+# switch WHATSAPP_COEXISTENCE_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED
+# "true" lets the browser post render errors to /api/ops/client-error (the server switch
+# ERROR_TRACKING_ENABLED must be "true" too, with ERROR_TRACKING_DSN). Unset: the browser sends nothing, as before.
+ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED
+# The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
+ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
@@ -26,4 +34,6 @@ COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/deploy ./deploy
 USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+# NODE_MAX_OLD_SPACE_MB (digits only) adds --max-old-space-size to NODE_OPTIONS; unset or not a
+# number: Node's default heap, as before. exec keeps node as PID 1, so SIGTERM reaches it directly.
+CMD ["sh", "-c", "case \"${NODE_MAX_OLD_SPACE_MB:-}\" in ''|*[!0-9]*) ;; *) export NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=$NODE_MAX_OLD_SPACE_MB\" ;; esac; exec node server.js"]

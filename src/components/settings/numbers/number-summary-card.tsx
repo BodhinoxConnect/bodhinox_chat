@@ -14,7 +14,7 @@ import { Copy, Loader2, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
-import { QUALITY_CLASSES, qualityKey, tierText } from './numbers-list';
+import { accountStatusKey, QUALITY_CLASSES, qualityKey, tierText } from './numbers-list';
 
 // The card's parts are shared with Settings → Instagram (instagram-summary-card.tsx).
 export const PILL = 'inline-flex w-fit items-center rounded-full border px-2 py-0.5 text-xs font-medium';
@@ -135,6 +135,27 @@ export function NumberSummaryCard({
           {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
         </Cell>
       </SummaryRow>
+      {/* WhatsApp account status from the health sync; shown once known. */}
+      {(number.payment_method_status || number.business_verification_status || number.account_review_status) && (
+        <>
+          <div className="mx-4 border-t border-separator" />
+          <SummaryRow>
+            {number.payment_method_status && (
+              <Cell label={tn('settings.payment')}>
+                <span data-testid="whatsapp-number-payment" className={cn(PILL, number.payment_method_status === 'added' ? GOOD : BAD)}>
+                  {tn(`settings.paymentStatus.${number.payment_method_status === 'added' ? 'added' : 'missing'}`)}
+                </span>
+              </Cell>
+            )}
+            {number.business_verification_status && (
+              <Cell label={tn('settings.businessVerification')}>{tn(`settings.accountStatus.${accountStatusKey(number.business_verification_status)}`)}</Cell>
+            )}
+            {number.account_review_status && (
+              <Cell label={tn('settings.accountReview')}>{tn(`settings.accountStatus.${accountStatusKey(number.account_review_status)}`)}</Cell>
+            )}
+          </SummaryRow>
+        </>
+      )}
       {registrationDetails && (
         <details className="mx-4 border-t border-separator py-3 text-sm">
           <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t('details')}</summary>

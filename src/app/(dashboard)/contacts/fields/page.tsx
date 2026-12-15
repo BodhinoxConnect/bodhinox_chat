@@ -15,7 +15,7 @@ export default function ContactFieldsPage() {
   const canEditSettings = useCan('edit-settings');
   const [creating, setCreating] = useState(false);
   return (
-    <ContactsPage
+    <ContactsPage data-support-area="contacts.fields"
       title={ts('customFields')}
       primaryAction={canEditSettings && (
           <Button onClick={() => setCreating(true)}>

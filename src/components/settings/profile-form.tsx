@@ -276,7 +276,7 @@ export function ProfileForm() {
     : tProfile('languageDefault');
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
+    <section data-support-area="settings.profile" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <form onSubmit={onSubmit} className="space-y-8">
         {/* Who you are: photo, name, workspace role and join date in one header. One action (change photo);

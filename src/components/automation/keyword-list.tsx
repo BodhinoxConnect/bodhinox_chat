@@ -122,10 +122,10 @@ export function KeywordList() {
 
   return (
     // The Inbox shell, as My Automations: a rail (desktop), a slim bar with the list's search, then soft rows.
-    <div className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="keywords-page">
+    <div data-support-area="automation.keywords" className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="keywords-page">
       <h1 className="sr-only">{t('title')}</h1>
       <div className="flex min-h-0 flex-1">
-        {!empty && <AutomationRail entries={railEntries} />}
+        {!empty && <div data-support-area="automation.keywords.rail" className="contents"><AutomationRail entries={railEntries} /></div>}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="border-border bg-card flex shrink-0 items-center gap-2 border-b px-3 py-2 sm:px-4">
             <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none]">

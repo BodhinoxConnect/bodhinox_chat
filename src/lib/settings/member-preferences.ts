@@ -1,11 +1,14 @@
 /**
  * A member's own settings for this workspace (member_preferences): their
- * interface language and their notification quiet hours. Reads and writes run
+ * interface language, their notification quiet hours, their Contacts table columns and their inbox
+ * quick-chat strip mode. Reads and writes run
  * as the signed-in member through the app role; RLS limits writes to their own
  * row. A member with no row uses the defaults.
  */
+import { storedContactColumns, type ContactColumn } from '@/lib/contacts/column-ids';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isAppLocale, type AppLocale } from '@/lib/i18n/locales';
+import { storedStripMode, type StripMode } from '@/lib/inbox/window-strip';
 import { DEFAULT_QUIET_HOURS, type QuietHours } from '@/lib/notifications/quiet-hours';
 
 export interface MemberPreferences {
@@ -72,4 +75,52 @@ export async function writeQuietHours(tx: TenantTransaction, accountId: string, 
     VALUES(${accountId}::uuid,${userId}::uuid,${quiet.enabled},${quiet.start},${quiet.end},${quiet.time_zone},${quiet.allow_mentions})
     ON CONFLICT (account_id,user_id) DO UPDATE SET quiet_enabled=EXCLUDED.quiet_enabled, quiet_start=EXCLUDED.quiet_start,
       quiet_end=EXCLUDED.quiet_end, quiet_time_zone=EXCLUDED.quiet_time_zone, quiet_allow_mentions=EXCLUDED.quiet_allow_mentions`;
+}
+
+/** The member's saved Contacts table columns; null when they never chose (the UI shows the defaults). */
+export async function getContactColumns(context: TenantContext): Promise<ContactColumn[] | null> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ contacts_columns: unknown }[]>`
+      SELECT contacts_columns FROM member_preferences
+      WHERE account_id=${member.accountId}::uuid AND user_id=${member.userId}::uuid`;
+    return storedContactColumns(rows[0]?.contacts_columns);
+  });
+}
+
+/** Store the member's own Contacts table columns (already validated by parseContactColumnChoice). */
+export async function saveContactColumns(context: TenantContext, columns: ContactColumn[]): Promise<ContactColumn[]> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ contacts_columns: unknown }[]>`
+      INSERT INTO member_preferences(account_id,user_id,contacts_columns)
+      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${JSON.stringify(columns)}::jsonb)
+      ON CONFLICT (account_id,user_id) DO UPDATE SET contacts_columns=EXCLUDED.contacts_columns
+      RETURNING contacts_columns`;
+    return storedContactColumns(rows[0]?.contacts_columns) ?? [];
+  });
+}
+
+/** The member's saved inbox strip mode; null when they never chose (the strip shows expiring). */
+export async function getInboxStripMode(context: TenantContext): Promise<StripMode | null> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ inbox_strip_mode: string | null }[]>`
+      SELECT inbox_strip_mode FROM member_preferences
+      WHERE account_id=${member.accountId}::uuid AND user_id=${member.userId}::uuid`;
+    return storedStripMode(rows[0]?.inbox_strip_mode);
+  });
+}
+
+/** Store the member's own inbox strip mode (already validated with isStripMode). */
+export async function saveInboxStripMode(context: TenantContext, mode: StripMode): Promise<StripMode | null> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    const rows = await tx.$queryRaw<{ inbox_strip_mode: string | null }[]>`
+      INSERT INTO member_preferences(account_id,user_id,inbox_strip_mode)
+      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${mode})
+      ON CONFLICT (account_id,user_id) DO UPDATE SET inbox_strip_mode=EXCLUDED.inbox_strip_mode
+      RETURNING inbox_strip_mode`;
+    return storedStripMode(rows[0]?.inbox_strip_mode);
+  });
 }

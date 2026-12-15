@@ -52,6 +52,7 @@ vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: vi.fn(),
   conversationNumberDisconnected: h.conversationNumberDisconnected,
+  conversationNumberOnPhoneApp: vi.fn().mockResolvedValue(false),
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTypingIndicator: h.sendTypingIndicator }))
 vi.mock('./instagram-send', () => ({
@@ -79,7 +80,12 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { AI_AUTO_REPLY_BURST_JOB, AI_HOLDING_MESSAGE, dispatchInboundToAiReply, handleAutoReplyBurstJob, recordUnreadableInbound } from './auto-reply'
+// The workspace's own holding message (resolveHoldingMessage) is what goes to the customer.
+const holding = vi.hoisted(() => ({ text: 'Thanks for waiting! Our team will reply here soon.' }))
+vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => holding.text) }))
+const AI_HOLDING_MESSAGE = holding.text
+
+import { AI_AUTO_REPLY_BURST_JOB, dispatchInboundToAiReply, handleAutoReplyBurstJob, recordUnreadableInbound } from './auto-reply'
 import { INSTAGRAM_REPLY_RULE } from './agent-profile'
 
 const ARGS = { accountId: 'acct-1', conversationId: 'conv-1', contactId: 'contact-1', configOwnerUserId: 'user-1', inboundMessageId: 'mid.in-1', routingChecked: true }

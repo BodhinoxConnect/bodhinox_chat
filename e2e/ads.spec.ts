@@ -16,8 +16,8 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
   test('the Ads page shows the setup checklist, waiting on ads being switched on', async ({ page }) => {
     await login(page, fixtures().users.admin);
     await page.goto('/ads');
-    // Ads is a Campaigns tab: the page heading is "Campaigns" (the dashboard header also has an h1, so look in the page content only).
-    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Campaigns', exact: true })).toBeVisible();
+    // The page is named after its own tab, "Ads" (the dashboard header also has an h1, so look in the page content only).
+    await expect(page.getByRole('main').getByRole('heading', { level: 1, name: 'Ads', exact: true })).toBeVisible();
     const setup = page.getByTestId('ads-setup');
     await expect(setup).toBeVisible();
     await expect(setup.getByText('Ads switched on')).toBeVisible();
@@ -53,7 +53,7 @@ test.describe('ads with META_ADS_ENABLED unset', () => {
     await page.getByRole('option', { name: 'Click-to-WhatsApp ad' }).click();
     await page.getByLabel('Ad IDs (optional)').fill('1234567890');
     await page.getByLabel('Ad IDs (optional)').press('Enter');
-    // Save now, Pause and the other lifecycle actions sit in the editor's ⋮ menu.
+    // Save now sits in the editor's ⋮ menu.
     await page.getByTestId('editor-more').click();
     await page.getByRole('menuitem', { name: 'Save now' }).click();
     await expect(page.getByText('Saved.').first()).toBeVisible();

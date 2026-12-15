@@ -319,7 +319,7 @@ export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boo
   }
 
   return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
+    <section data-support-area="settings.team.members" className="animate-in fade-in-50 space-y-6 duration-200">
       {/* The page title and Add member sit above the tabs (TeamSection); the count is on the Members tab. */}
       {/* Roster: one grouped list; the presence summary is its footer note.
           Live: updates without a full refresh as heartbeats land. */}

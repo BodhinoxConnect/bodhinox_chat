@@ -74,6 +74,8 @@ import {
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
+import { fillQuickReplyVariables, usesCustomVariables } from "@/lib/inbox/quick-reply-variables";
+import { fillPickedQuickReply } from "@/lib/inbox/quick-reply-fill";
 import { SendFormDialog } from "./send-form-dialog";
 import { SendPaymentLinkDialog } from "./send-payment-link-dialog";
 import { SendStorefrontLinkDialog } from "./send-storefront-link-dialog";
@@ -86,7 +88,7 @@ import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
 import { TranslationPanel, useAiTranslate } from "./ai-assist/ai-translate";
-import { fillReplyDetails, PolishMenu, SameChatWarning } from "./preview/inbox-preview";
+import { PolishMenu, SameChatWarning } from "./preview/inbox-preview";
 import type { ComposerAiTools } from "./ai-thread-banner";
 import { useFollowUps } from "./follow-up-bar";
 import { PanelIcon } from "./panel-icon";
@@ -320,7 +322,12 @@ export function MessageComposer({
 
   // Interactive-message builder dialog + quick-reply picker.
   const [interactiveOpen, setInteractiveOpen] = useState(false);
-  const { account } = useAuth();
+  const { account, profile, accountId } = useAuth();
+  // The conversation open now, for async work that must not land in another chat.
+  const conversationIdRef = useRef(conversationId);
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
   const tInteractive = useTranslations("Interactive");
   const [interactivePayload, setInteractivePayload] =
     useState<InteractiveMessagePayload>(blankButtonsPayload);
@@ -635,22 +642,51 @@ export function MessageComposer({
         openInteractiveBuilder(qr.interactive_payload);
         return;
       }
-      const body = fillReplyDetails(qr.content_text ?? "", contact);
-      // Separate the snippet from any existing draft with a newline so the
-      // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
-      setText((prev) =>
-        prev && !/\s$/.test(prev) ? `${prev}\n${body}` : `${prev}${body}`,
+      const insert = (body: string) => {
+        // Separate the snippet from any existing draft with a newline so the
+        // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
+        setText((prev) =>
+          prev && !/\s$/.test(prev) ? `${prev}\n${body}` : `${prev}${body}`,
+        );
+        requestAnimationFrame(() => {
+          adjustHeight();
+          const el = textareaRef.current;
+          if (el) {
+            el.focus();
+            el.setSelectionRange(el.value.length, el.value.length);
+          }
+        });
+      };
+      // Customer details ({{first_name}} …) are filled into the draft only;
+      // the agent sees and can edit the text before pressing Send.
+      const raw = qr.content_text ?? "";
+      const base = { contact, agentName: profile?.full_name, businessName: account?.name };
+      if (!usesCustomVariables(raw)) {
+        insert(fillQuickReplyVariables(raw, base));
+        return;
+      }
+      const pickedFor = conversationId;
+      void fillPickedQuickReply(raw, base, contact?.id ?? null, accountId).then(
+        ({ text: body, customFailed }) => {
+          // The agent moved on: never fill another customer's draft.
+          if (conversationIdRef.current !== pickedFor) return;
+          if (customFailed) toast.error(t("quickReplyVariablesError"));
+          insert(body);
+        },
       );
-      requestAnimationFrame(() => {
-        adjustHeight();
-        const el = textareaRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(el.value.length, el.value.length);
-        }
-      });
     },
-    [openInteractiveBuilder, adjustHeight, isInstagram, tc, contact],
+    [
+      openInteractiveBuilder,
+      adjustHeight,
+      isInstagram,
+      tc,
+      contact,
+      profile?.full_name,
+      account?.name,
+      accountId,
+      conversationId,
+      t,
+    ],
   );
 
   // A "/" pick replaces the slash command with the saved reply.
@@ -856,7 +892,7 @@ export function MessageComposer({
   // ---- Render --------------------------------------------------------
 
   return (
-    <div className="studio-composer group/composer bg-card px-2 pt-0.5 pb-2 @md:px-4">
+    <div className="studio-composer group/composer bg-card px-2 pt-0.5 pb-2 @md:px-4" data-support-area="inbox.composer">
       {replyTo && !noteMode && (
         <div className="mb-2">
           <ReplyQuote
@@ -1007,7 +1043,7 @@ export function MessageComposer({
             )}
           />
           {/* One row under the text: Reply / Note, the tools (scrolling sideways if a phone runs out of room), hints, Send. */}
-          <div className="mt-0.5 flex min-w-0 items-center gap-1">
+          <div className="mt-0.5 flex min-w-0 items-center gap-1" data-support-area="inbox.composer.toolbar">
           {onAddNote && (
             <SegmentedControl
               size="sm"
@@ -1268,7 +1304,7 @@ export function MessageComposer({
 
       {/* Interactive-message builder dialog. */}
       <Dialog open={interactiveOpen} onOpenChange={setInteractiveOpen}>
-        <DialogContent className="gap-3 sm:max-w-3xl">
+        <DialogContent className="gap-3 sm:max-w-3xl" data-support-area="inbox.composer.interactive-message">
           <DialogHeader className="flex-row items-center gap-3 pr-8">
             <span className="bg-violet-500/12 grid size-9 shrink-0 place-items-center rounded-xl text-violet-600 dark:text-violet-400" aria-hidden>
               <Zap className="size-[18px]" />

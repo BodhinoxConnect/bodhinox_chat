@@ -5,7 +5,7 @@
 // the label; in the collapsed rail the icon alone, with a tooltip. Opening it brings Khaga himself, the
 // 3D robot, beside the panel for 30 seconds (khaga-support.tsx). The panel opens beside the sidebar on desktop (full
 // screen on phones, where the drawer closes first). A red badge counts unseen replies; a blue one
-// counts notes pinned with Annotate and not sent yet.
+// counts saved page notes not sent yet. Hidden while Khaga Support is off for the workspace.
 
 import { useTranslations } from "next-intl";
 import { Headset } from "lucide-react";
@@ -15,8 +15,9 @@ import { toggleSupport, useSupport } from "./support-store";
 
 export function SupportLauncher({ compact = false, onOpen }: { compact?: boolean; onOpen?: () => void }) {
   const t = useTranslations("KhagaSupport");
-  const { open, unread, notes } = useSupport();
-  const count = open ? 0 : unread > 0 ? unread : notes;
+  const { enabled, open, unread, drafts } = useSupport();
+  if (!enabled) return null;
+  const count = open ? 0 : unread > 0 ? unread : drafts;
 
   return (
     <RailTip label={t("button")} enabled={compact}>

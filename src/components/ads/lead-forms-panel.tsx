@@ -5,7 +5,7 @@
 // each opening its leads. Admins with ad creation on make a new form on the
 // connected Page (LeadFormDialog, POST /api/meta-ads/leadforms).
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { ClipboardList, Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -17,7 +17,44 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
 import { LeadFormDialog } from './lead-form-dialog';
 
-interface LeadFormOption { id: string; name: string | null }
+export interface LeadFormOption { id: string; name: string | null }
+
+/** The loaded forms: an empty state (with New form for admins), or one row per form opening its leads. */
+export function LeadFormsList({ forms, newForm, onViewLeads }: {
+  forms: LeadFormOption[];
+  newForm?: ReactNode;
+  onViewLeads: (formId: string) => void;
+}) {
+  const t = useTranslations('Ads.forms');
+  if (forms.length === 0) {
+    return (
+      <div className="rounded-group border border-separator bg-grouped-surface">
+        <EmptyState icon={ClipboardList} title={t('empty')} action={newForm} />
+      </div>
+    );
+  }
+  return (
+    <>
+      {newForm && <div className="flex justify-end">{newForm}</div>}
+      <GroupedList>
+        {forms.map((form) => (
+          <GroupedListRow
+            key={form.id}
+            leading={<ClipboardList className="size-4 text-primary" aria-hidden />}
+            title={form.name || t('unnamed')}
+            subtitle={form.id}
+            trailing={(
+              <Button type="button" size="sm" variant="outline" onClick={() => onViewLeads(form.id)}
+                aria-label={t('viewLeadsNamed', { form: form.name || form.id })}>
+                {t('viewLeads')}
+              </Button>
+            )}
+          />
+        ))}
+      </GroupedList>
+    </>
+  );
+}
 
 export function LeadFormsPanel({ canCreate, onViewLeads }: {
   /** Admin, Meta connected and ad creation on. */
@@ -49,35 +86,13 @@ export function LeadFormsPanel({ canCreate, onViewLeads }: {
   ) : undefined;
 
   return (
-    <div className="space-y-3" data-testid="ads-forms">
+    <div data-support-area="ads.lead-forms" className="space-y-3" data-testid="ads-forms">
       {failed ? (
         <InlineError message={t('loadFailed')} onRetry={() => void load()} />
       ) : forms === null ? (
         <PageLoading />
-      ) : forms.length === 0 ? (
-        <div className="rounded-group border border-separator bg-grouped-surface">
-          <EmptyState icon={ClipboardList} title={t('empty')} action={newForm} />
-        </div>
       ) : (
-        <>
-          {newForm && <div className="flex justify-end">{newForm}</div>}
-          <GroupedList>
-            {forms.map((form) => (
-              <GroupedListRow
-                key={form.id}
-                leading={<ClipboardList className="size-4 text-primary" aria-hidden />}
-                title={form.name || t('unnamed')}
-                subtitle={form.id}
-                trailing={(
-                  <Button type="button" size="sm" variant="outline" onClick={() => onViewLeads(form.id)}
-                    aria-label={t('viewLeadsNamed', { form: form.name || form.id })}>
-                    {t('viewLeads')}
-                  </Button>
-                )}
-              />
-            ))}
-          </GroupedList>
-        </>
+        <LeadFormsList forms={forms} newForm={newForm} onViewLeads={onViewLeads} />
       )}
       <LeadFormDialog open={creating} onOpenChange={setCreating} onCreated={(form) => {
         setForms((list) => [...(list ?? []).filter((f) => f.id !== form.id), { id: form.id, name: form.name }]);

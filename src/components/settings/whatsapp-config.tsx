@@ -29,6 +29,8 @@ import { NumbersList } from './numbers/numbers-list';
 import { NumberSummaryCard } from './numbers/number-summary-card';
 import { ConsentKeywordsCard } from './consent-keywords-card';
 import type { EmbeddedSignupConnected } from './numbers/embedded-signup-button';
+import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
+import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
 import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
 import { GreenTickChecklist } from './numbers/green-tick-checklist';
@@ -478,6 +480,11 @@ function WhatsAppConfigBody() {
           />
         )}
 
+        {/* Numbers connected through Embedded Signup: what is left before they can send. */}
+        {numbers.filter(showsSetupChecklist).map((n) => (
+          <FinishSetupChecklist key={n.id} number={n} canEdit={canEditSettings} onChanged={reloadNumbers} />
+        ))}
+
         {/* Corrupted-token reset banner */}
         {showResetBanner && (
           <Alert className="border-amber-500/30 bg-amber-500/10">
@@ -567,6 +574,9 @@ function WhatsAppConfigBody() {
           </SettingsGroup>
         )}
 
+        {/* A chat link, QR code and website button for a number (built in the browser). */}
+        {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
+
         {/* STOP / START words: who stops getting marketing and who comes back. */}
         {config && <ConsentKeywordsCard channel="whatsapp" className="" />}
 
@@ -602,7 +612,7 @@ function WhatsAppConfigBody() {
               }
             />
           </SettingsGroup>
-        )}
+          )}
 
         {/* Green tick guidance; the display-name step follows the shown number's name status. */}
         {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}

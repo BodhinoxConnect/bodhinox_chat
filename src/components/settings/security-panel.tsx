@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 export function SecurityPanel() {
   const t = useTranslations('Settings.security');
   return (
-    <section className="animate-in fade-in-50 duration-200">
+    <section data-support-area="settings.security" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
         title={t('title')}
         description={t('description')}

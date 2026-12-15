@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { validHttpsUrl } from "@/lib/instagram/graph-limits";
+import { aiReplyHasGoals } from "@/lib/flows/ai-reply-node";
 import {
   AI_GOAL_LIMITS,
   AI_GOAL_TYPES,
@@ -203,7 +204,8 @@ export function AiGoalsEditor({ node, allNodes, onUpdateConfig }: { node: Builde
         )}
         <p className={help}>{t("limit")}</p>
       </div>
-      {goals.length > 0 && (
+      {/* Goals, or tasks that save to fields (row 8), leave through the finish step. */}
+      {aiReplyHasGoals(cfg) && (
         <NextNodeRow label={t("finish")} value={typeof cfg.finish_next === "string" ? cfg.finish_next : ""} allNodes={allNodes}
           currentKey={node.node_key} onChange={(v) => onUpdateConfig({ finish_next: v })} />
       )}

@@ -3,7 +3,8 @@
 import './inbox.css';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { WindowRing, WindowStrip, WINDOW_TEXT, rowWindow } from './session-rail';
-import { PIN_LIMIT, usePinnedChats } from './pinned-chats';
+import { PIN_LIMIT, usePinnedChats, usePinnedConversations } from './pinned-chats';
+import { useStripMode } from './strip-mode';
 import { createPortal } from 'react-dom';
 import { useHeaderSlot } from '@/components/layout/header-slot';
 import { useMatchMedia } from '@/hooks/use-match-media';
@@ -123,7 +124,6 @@ export function shortAgo(at: Date, now: Date = new Date()): string {
   if (minutes < 7 * 1440) return `${Math.floor(minutes / 1440)}d`;
   return format(at, 'd MMM');
 }
-import { formatDistanceToNow } from 'date-fns';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { useFormatter, useTranslations } from 'next-intl';
 import { InlineError } from '@/components/ui/inline-error';
@@ -607,12 +607,14 @@ export function ConversationList({
     };
   }, [tagsVersion]);
 
-  // Create and delete labels and tags from the rail. Labels: agents and above, through
-  // /api/inbox/labels. Tags: admins and above (the tags resource's write role), as in Settings.
-  const { user, accountId, canSendMessages, canManageMembers } = useAuth();
-  // Pinned chats lead the avatar strip; saved in this browser for this member.
+  // Create and delete labels and tags from the rail. Labels: agents create, owners and admins
+  // delete (D3), through /api/inbox/labels. Tags: admins and above (the tags resource's write role).
+  const { user, accountId, canSendMessages, canManageMembers, canEditSettings } = useAuth();
+  // Pinned chats lead the avatar strip; stored per member on the server (GET /api/inbox/pins).
   const pins = usePinnedChats(accountId, user?.id);
   const pinnedSet = useMemo(() => new Set(pins.ids), [pins.ids]);
+  // Who the quick-chat strip shows after the pins: the member's own choice, saved on the server.
+  const [stripMode, setStripMode] = useStripMode(accountId, user?.id);
   const confirm = useConfirm();
   const tLabels = useTranslations('Inbox.labels');
   const tTags = useTranslations('Settings.tagsAndFields');
@@ -1082,11 +1084,8 @@ export function ConversationList({
   }, [activeConversationId, onSelect]);
 
   const [rowMenu, setRowMenu] = useState<{ conversation: Conversation; x: number; y: number } | null>(null);
-  // The pinned chats this list has loaded, in pin order (newest pin first).
-  const pinnedConversations = useMemo(() => {
-    const byId = new Map(conversations.map((c) => [c.id.toLowerCase(), c]));
-    return pins.ids.map((id) => byId.get(id)).filter((c): c is Conversation => !!c);
-  }, [conversations, pins.ids]);
+  // The pinned chats in pin order (newest pin first); one outside the loaded page is read on its own.
+  const pinnedConversations = usePinnedConversations(pins.ids, conversations, scope);
   const remindersById = useMemo(() => {
     const map = new Map<string, string>();
     for (const r of folders?.reminders ?? []) {
@@ -1097,7 +1096,7 @@ export function ConversationList({
     return map;
   }, [folders?.reminders]);
 
-  // Desktop: the open-window avatars sit in the app header's middle; phones and tablets keep them in the list.
+  // Desktop: the quick-chat avatars sit in the app header's middle; phones and tablets keep them in the list.
   const headerSlot = useHeaderSlot();
   const desktop = useMatchMedia('(min-width: 1024px)');
   const stripInHeader = desktop && headerSlot !== null;
@@ -1109,6 +1108,13 @@ export function ConversationList({
       activeConversationId={activeConversationId}
       onSelect={handleSelect}
       compact={stripInHeader}
+      mode={stripMode}
+      onModeChange={(mode) => {
+        void setStripMode(mode).then((saved) => {
+          if (!saved) toast.error(t('windowStripSaveFailed'));
+        });
+      }}
+      userId={user?.id}
     />
   );
 
@@ -1447,7 +1453,7 @@ export function ConversationList({
   );
   const selectBar = selecting && (
     // Kept to the list's width, so Select All and Done sit over the rows they act on.
-    <div data-select-bar className="animate-in fade-in grid h-12 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 duration-150 lg:max-w-72 xl:max-w-80 2xl:max-w-[340px]">
+    <div data-select-bar data-support-area="inbox.conversation-list.select-bar" className="animate-in fade-in grid h-12 w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 duration-150 lg:max-w-72 xl:max-w-80 2xl:max-w-[340px]">
       <button
         type="button"
         data-select-all
@@ -1560,7 +1566,7 @@ export function ConversationList({
 
   // Only the filters in use, each with its ×; the row shows only when there are some.
   const chipRow = hasPickedChips && (
-    <div data-filter-chips className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+    <div data-filter-chips data-support-area="inbox.conversation-list.filter-chips" className="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
       {pickedChips}
     </div>
   );
@@ -1569,7 +1575,7 @@ export function ConversationList({
   // the pills keep their size, the search box gives way first (down to 8rem), and below 56rem / 64rem
   // of row width the Unread, channel and New message buttons fold to icons (the @container queries).
   const toolbar = (
-    <div data-inbox-toolbar className="border-border bg-card @container flex flex-col border-b">
+    <div data-inbox-toolbar data-support-area="inbox.conversation-list.toolbar" className="border-border bg-card @container flex flex-col border-b">
       {selectBar || (
         <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
           <div className="flex shrink-0 items-center gap-1.5">{pills(true)}</div>
@@ -1595,7 +1601,7 @@ export function ConversationList({
   const listSearch = combinedHeader && railShown;
   const pickedLabel = listSearch ? folderEntries.find((entry) => entry.color && entry.value === filter) : undefined;
   const headerBar = (
-    <div data-inbox-header-bar className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
+    <div data-inbox-header-bar data-support-area="inbox.conversation-list.header-bar" className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
       <div className="flex shrink-0 items-center gap-1.5">{headerPills}</div>
       <div className="flex min-w-0 flex-1 justify-center">{windowStrip}</div>
       {attentionChannels.map((kind) => (
@@ -1647,7 +1653,7 @@ export function ConversationList({
     </div>
   );
   const underHeader = (selectBar || (!selecting && chipRow)) && (
-    <div data-inbox-toolbar className="border-border bg-card flex flex-col border-b">
+    <div data-inbox-toolbar data-support-area="inbox.conversation-list.toolbar" className="border-border bg-card flex flex-col border-b">
       {selectBar}
       {!selecting && chipRow && <div className="px-3 py-2">{chipRow}</div>}
     </div>
@@ -1696,7 +1702,8 @@ export function ConversationList({
             ...folderItem(entry.value, entry.label, entry.count),
             mark: <LabelDot color={entry.color!} />,
             onPick: () => pickFolder(filter === entry.value ? 'all' : entry.value),
-            ...(canSendMessages && id
+            // Only owners and admins delete a label (decision D3); agents create and apply them.
+            ...(canEditSettings && id
               ? { onDelete: () => void deleteLabel(id, entry.label, entry.value), deleteLabel: tLabels('deleteLabel', { name: entry.label }) }
               : {}),
           };
@@ -1785,7 +1792,7 @@ export function ConversationList({
   // (desktop puts them in the app header) and, without an open rail, the folder chips.
   const showHead = !toolbarInSlot || !stripInHeader || !railOpen || listSearch;
   const listHead = showHead && (
-    <div data-inbox-list-head className="studio-chat-filters bg-card flex flex-col">
+    <div data-inbox-list-head data-support-area="inbox.conversation-list.header" className="studio-chat-filters bg-card flex flex-col">
       <div className="flex flex-col gap-2 px-3 pt-3 pb-2">
         {!toolbarInSlot && selectBar && <div className="-mx-3 -mt-1.5">{selectBar}</div>}
         {!toolbarInSlot && !selecting && (
@@ -1876,8 +1883,9 @@ export function ConversationList({
           min-height:auto, so without it this ScrollArea grows to fit
           every conversation instead of shrinking to the remaining
           space — the list then overflows and gets clipped by the
-          parent's overflow-hidden with no scrollbar (issue #229). */}
-      <ScrollArea className="min-h-0 flex-1">
+          parent's overflow-hidden with no scrollbar (issue #229).
+          data-support-redact: contact names and previews stay out of Khaga Support notes and screenshots. */}
+      <ScrollArea className="min-h-0 flex-1" data-support-redact="">
         {loading ? (
           <PageLoading rows={8} />
         ) : loadFailed && filtered.length === 0 ? (
@@ -1921,7 +1929,7 @@ export function ConversationList({
             </div>
           </div>
         ) : (
-          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3">
+          <div ref={listRef} className="flex flex-col gap-0.5 px-2 pt-1 pb-3" data-support-area="inbox.conversation-list.items">
             {filtered.map((conv) => (
               <ConversationItem
                 key={conv.id}
@@ -1934,7 +1942,7 @@ export function ConversationList({
                         selecting,
                         selected: allMatching || selected.has(conv.id),
                         onToggle: (range) => toggleSelected(conv.id, range),
-                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t('unknown') }),
+                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t(conversationChannel(conv) === 'instagram' ? 'instagramUser' : 'unknown') }),
                       }
                     : undefined
                 }
@@ -2010,7 +2018,10 @@ export function ConversationList({
             const target = rowMenu.conversation;
             setRowMenu(null);
             if (action === 'pin' || action === 'unpin') {
-              if (!pins.setPinned(target.id, action === 'pin')) toast.error(t('pinLimit', { count: PIN_LIMIT }));
+              void pins.setPinned(target.id, action === 'pin').then((result) => {
+                if (result === 'limit') toast.error(t('pinLimit', { count: PIN_LIMIT }));
+                else if (result === 'error') toast.error(t('pinFailed'));
+              });
               return;
             }
             onRowAction(target, action);
@@ -2037,7 +2048,7 @@ function RowContextMenu({
   x: number;
   y: number;
   conversation: Conversation;
-  /** Pinned to the front of the avatar strip (this browser). */
+  /** Pinned to the front of the avatar strip (stored for this member). */
   pinned: boolean;
   onClose: () => void;
   onAction: (action: RowMenuAction) => void;
@@ -2146,6 +2157,7 @@ function BulkBar({
       role="toolbar"
       aria-label={t('bulkActions')}
       data-bulk-bar
+      data-support-area="inbox.conversation-list.bulk-actions"
       className="border-border bg-card flex shrink-0 flex-col border-t px-2 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
     >
       {/* The count and Select All live in the top bar; here only the offer to take every match. */}
@@ -2225,7 +2237,7 @@ interface ConversationItemProps {
   igAccounts: InstagramAccountOption[];
   /** Stage 5: the member marked it a favourite. */
   favourite?: boolean;
-  /** Pinned to the front of the avatar strip (this browser). */
+  /** Pinned to the front of the avatar strip (stored for this member). */
   pinned?: boolean;
   pinnedLabel?: string;
   /** Stage 5: its labels, in name order. */
@@ -2284,7 +2296,8 @@ function ConversationItem({
   const channel = conversationChannel(conversation);
   const lifecycle = lifecycleOf(conversation);
   const sla = firstResponseSla(conversation, now);
-  const displayName = contact?.name || contact?.phone || t('unknown');
+  // An Instagram contact has no phone, and only gets a name once Meta shares the profile.
+  const displayName = contact?.name || contact?.phone || t(channel === 'instagram' ? 'instagramUser' : 'unknown');
   // Same seed as the thread header and contact panel, so a person keeps one colour.
   const avatarSeed = contact?.name || (contact ? contactHandle(contact) : '') || displayName;
   const avatarText = initials(avatarSeed);

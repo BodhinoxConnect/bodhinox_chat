@@ -216,7 +216,7 @@ export function AppointmentSheet({
 
   return (
     <Sheet open={!!id} onOpenChange={(open) => { if (!open) onClose(); }}>
-      <SheetContent side="right" size="md" className="overflow-y-auto">
+      <SheetContent data-support-area="appointments.appointment-sheet" side="right" size="md" className="overflow-y-auto">
         <SheetHeader>
           <SheetTitle>{a?.service_name ?? t('sheet.title')}</SheetTitle>
           {a && <SheetDescription>{fmt(a.start_at)} ({zoneLabel(new Date(a.start_at), a.timezone, locale)})</SheetDescription>}

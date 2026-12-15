@@ -207,7 +207,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
   const quietErr = showErrors && draft ? quietHoursError(draft.quiet) : null;
 
   return (
-    <section className={cn('space-y-8', className)}>
+    <section data-support-area="settings.notifications" className={cn('space-y-8', className)}>
       <SettingsPanelHead title={t('title')} description={t('description')} className="mb-0" />
       {loading ? (
         <PageLoading rows={5} />

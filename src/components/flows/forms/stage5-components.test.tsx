@@ -82,6 +82,16 @@ describe("Smart delay form", () => {
     expect(renderToStaticMarkup(<SmartDelayForm node={short} allNodes={[]} onUpdateConfig={noop} instagram />)).not.toContain("instagramWarning");
   });
 
+  it("on WhatsApp, says a long wait needs an approved template", () => {
+    const long = node("smart_delay", { mode: "duration", amount: 2, unit: "days" });
+    const wa = renderToStaticMarkup(<SmartDelayForm node={long} allNodes={[]} onUpdateConfig={noop} instagram={false} whatsapp />);
+    expect(wa).toContain("whatsappWarning");
+    expect(wa).not.toContain("instagramWarning");
+    expect(renderToStaticMarkup(<SmartDelayForm node={long} allNodes={[]} onUpdateConfig={noop} instagram />)).not.toContain("whatsappWarning");
+    const short = node("smart_delay", { mode: "duration", amount: 2, unit: "hours" });
+    expect(renderToStaticMarkup(<SmartDelayForm node={short} allNodes={[]} onUpdateConfig={noop} instagram={false} whatsapp />)).not.toContain("whatsappWarning");
+  });
+
   it("the date tab says a past date stops the automation", () => {
     const html = renderToStaticMarkup(<SmartDelayForm node={node("smart_delay", { mode: "until_date" })} allNodes={[]} onUpdateConfig={noop} instagram />);
     expect(html).toContain("Flows.nodes.smartDelay.pastDate");
@@ -154,5 +164,26 @@ describe("AI step", () => {
     expect(html).toContain("Flows.aiGoals.types.capture_lead");
     expect(html).toContain("Flows.aiGoals.finish");
     expect(renderToStaticMarkup(<AiReplyForm node={ai} allNodes={[ai]} onUpdateConfig={noop} t={t} />)).not.toContain("Flows.aiGoals");
+  });
+});
+
+describe("Ask Question answer expiry (P3 row 7)", () => {
+  it("offers the expiry field and its next step only on an Ask Question", () => {
+    const ask = node("collect_input", { prompt_text: "Email?", var_key: "email", expire_after_hours: 6 });
+    const html = renderToStaticMarkup(<QuestionForm node={ask} allNodes={[ask]} onUpdateConfig={noop} t={t} />);
+    expect(html).toContain("form.expiryLabel");
+    expect(html).toContain('value="6"');
+    expect(html).toContain("form.expiredLabel");
+    expect(html).not.toContain("form.errorTextLabel");
+    const media = node("ask_media", { prompt_text: "Photo?", var_key: "photo" });
+    expect(renderToStaticMarkup(<QuestionForm node={media} allNodes={[media]} onUpdateConfig={noop} t={t} />)).not.toContain("form.expiryLabel");
+  });
+
+  it("a step saved before shows no expiry next step", () => {
+    const ask = node("collect_input", { prompt_text: "Email?", var_key: "email" });
+    const html = renderToStaticMarkup(<QuestionForm node={ask} allNodes={[ask]} onUpdateConfig={noop} t={t} />);
+    expect(html).toContain("form.expiryLabel");
+    expect(html).not.toContain("form.expiredLabel");
+    expect(html).not.toContain("form.exhaustedLabel");
   });
 });

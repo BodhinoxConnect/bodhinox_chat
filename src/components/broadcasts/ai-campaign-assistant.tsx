@@ -171,7 +171,7 @@ export function AiCampaignAssistant({ onApply }: AiCampaignAssistantProps) {
 
   const d = suggestion?.draft;
   return (
-    <div className="mb-4 rounded-lg border border-border bg-card p-4">
+    <div data-support-area="campaigns.new-broadcast.ai-assistant" className="mb-4 rounded-lg border border-border bg-card p-4">
       <button
         type="button"
         className="flex w-full items-center justify-between gap-2 text-left text-sm font-medium text-foreground"

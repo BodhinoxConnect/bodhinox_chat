@@ -79,6 +79,7 @@ import { SegmentBuilderDialog } from '@/components/contacts/segment-builder-dial
 import { ContactForm } from '@/components/contacts/contact-form';
 import { ImportModal } from '@/components/contacts/import-modal';
 import { NewListDialog } from '@/components/contacts/new-list-dialog';
+import { filtersAsSegmentConditions } from '@/components/contacts/filter-segment';
 import { LeadScoreCell, useLeadScores } from '@/components/contacts/lead-score-cell';
 import { ContactsHeader } from '@/components/contacts/contacts-header';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -866,16 +867,15 @@ function ContactsPeople() {
   ];
 
   // "Save as segment": only when every filter in use is a segment condition (owner and search are not).
-  const segmentConditions: AudienceCondition[] | null =
-    moreFilters === 0 || tagsLocked || ownerFilter !== '' || search.trim() !== ''
-      ? null
-      : [
-          ...(selectedTagIds.length > 0 ? [{ field: 'tags' as const, op: 'has_any' as const, tagIds: selectedTagIds.slice(0, 50) }] : []),
-          ...(consentFilter ? [{ field: 'opted_out' as const, op: 'is' as const, value: consentFilter === 'opted_out' }] : []),
-          ...(channelView === 'whatsapp' ? [{ field: 'whatsapp' as const, op: 'has_number' as const }] : []),
-          ...(channelView === 'instagram' ? [{ field: 'instagram' as const, op: 'has_identity' as const }] : []),
-          ...(subscribedOnly ? [{ field: 'instagram_subscription' as const, op: 'subscribed' as const }] : []),
-        ];
+  const segmentConditions = filtersAsSegmentConditions({
+    tagIds: selectedTagIds,
+    owner: ownerFilter,
+    consent: consentFilter,
+    channel: channelView,
+    subscribedOnly,
+    search,
+    viewLocked: tagsLocked,
+  });
 
   function sortBy(key: ContactSort, dir?: 'asc' | 'desc') {
     setSort((prev) => ({ key, dir: dir ?? (prev.key === key ? (prev.dir === 'asc' ? 'desc' : 'asc') : defaultDir(key)) }));
@@ -924,11 +924,11 @@ function ContactsPeople() {
   const exportQuery = segmentId ? `segmentId=${segmentId}` : listId ? `listId=${listId}` : '';
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="contacts-people">
+    <div data-support-area="contacts.page" className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="contacts-people">
       <h1 className="sr-only">{t('title')}</h1>
       {/* One line: search, the two saved views (segment and list), one Filters menu and sort.
           The filters in use show underneath as chips, each removable on its own. */}
-      <div className="border-border shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
+      <div data-support-area="contacts.toolbar" className="border-border shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1026,7 +1026,7 @@ function ContactsPeople() {
                       <DropdownMenuCheckboxItem
                         key={column}
                         checked={visibleColumns.has(column)}
-                        onCheckedChange={(checked) => setVisibleColumns(column, checked === true)}
+                        onCheckedChange={(checked) => void setVisibleColumns(column, checked === true).then((saved) => { if (!saved) toast.error(tr('columns.saveFailed')); })}
                       >
                         {columnLabel(column)}
                       </DropdownMenuCheckboxItem>
@@ -1090,7 +1090,7 @@ function ContactsPeople() {
 
         {/* The filters from the Filters menu that are in use, each removable on its own. */}
         {moreFilters > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5" data-active-filters>
+          <div className="flex flex-wrap items-center gap-1.5" data-active-filters data-support-area="contacts.toolbar.active-filters">
             {ownerFilter && (
               <FilterChip
                 label={`${tr('filters.owner')}: ${ownerName(ownerFilter)}`}
@@ -1153,6 +1153,7 @@ function ContactsPeople() {
         <div
           role="toolbar"
           aria-label={t('selectedCount', { count: selectionCount })}
+          data-support-area="contacts.bulk-actions"
           className="mx-2 mt-2 flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card py-1.5 pl-2 pr-1.5 shadow-sm"
         >
           <Button
@@ -1319,7 +1320,8 @@ function ContactsPeople() {
               <span className="tabular-nums">{tr('countLabel', { count: totalCount })}</span>
             </div>
           )}
-          <div className="slim-scroll min-h-0 flex-1 overflow-y-auto">
+          {/* Contact rows: kept out of Khaga Support notes and screenshots. */}
+          <div className="slim-scroll min-h-0 flex-1 overflow-y-auto" data-support-area="contacts.table" data-support-redact="">
             {loading ? (
               <PageLoading rows={8} />
             ) : loadError ? (
@@ -1426,6 +1428,12 @@ function ContactsPeople() {
                                 <span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
                                   <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
                                   <span className="truncate">{contact.phone}</span>
+                                </span>
+                              )}
+                              {!contact.phone && contact.wa_user_id && (
+                                <span className="inline-flex min-w-0 items-center gap-2">
+                                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
+                                  <span className="truncate">{contact.wa_username ? `@${contact.wa_username}` : tr('whatsappUser')}</span>
                                 </span>
                               )}
                               {contact.instagram_username && (
@@ -1553,7 +1561,7 @@ function ContactsPeople() {
               <ul className="px-2 pb-2">
                 {contacts.map((contact) => {
                   const label = contact.name || contact.phone || contact.instagram_username || '';
-                  const handle = contact.phone || (contact.instagram_username ? `@${contact.instagram_username}` : '');
+                  const handle = contact.phone || (contact.instagram_username ? `@${contact.instagram_username}` : contact.wa_username ? `@${contact.wa_username}` : contact.wa_user_id ? tr('whatsappUser') : '');
                   const sub = [handle, contact.email || contact.city].filter(Boolean).join(' · ');
                   const open = isWide && selectedId === contact.id;
                   return (
@@ -1798,7 +1806,7 @@ function ContactsPeople() {
 
       {/* Set a custom field on the selection (checked against the field's type) */}
       <Dialog open={setFieldOpen} onOpenChange={setSetFieldOpen}>
-        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm">
+        <DialogContent className="bg-popover border-border text-popover-foreground sm:max-w-sm" data-support-area="contacts.bulk-actions.set-field">
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{tb('setField')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">

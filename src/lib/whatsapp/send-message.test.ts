@@ -645,3 +645,29 @@ describe('sendMessageToConversation — 24-hour customer service window', () => 
     } finally { customerWindow.lastAt = null; }
   });
 });
+
+describe('sendMessageToConversation — logs never carry the phone number', () => {
+  it('retries a phone variant and corrects the contact without logging the number', async () => {
+    const captured: CapturedWrites = {};
+    const { sendTextMessage } = await import('@/lib/whatsapp/meta-api');
+    vi.mocked(sendTextMessage).mockClear();
+    vi.mocked(sendTextMessage).mockRejectedValueOnce(new Error('(#131030) Recipient phone number not in allowed list'));
+    const logged: unknown[] = [];
+    const spies = (['log', 'warn', 'error', 'info'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => { logged.push(...args); }),
+    );
+    try {
+      await sendMessageToConversation(
+        sendPathDb([], captured, { id: 'ct-1', phone: '+15551234567' }),
+        'acct-1',
+        { conversationId: 'cv-1', messageType: 'text', contentText: 'hi' }
+      );
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+
+    expect(vi.mocked(sendTextMessage).mock.calls.length).toBeGreaterThan(1);
+    expect(logged.length).toBeGreaterThan(0);
+    expect(logged.map(String).join(' ')).not.toMatch(/5551234567|555123456/);
+  });
+});

@@ -7,6 +7,7 @@
  *   - message_template_status_update      — APPROVED / REJECTED / PAUSED / etc.
  *   - message_template_quality_update     — GREEN / YELLOW / RED quality score
  *   - message_template_components_update  — Meta auto-modified the template
+ *   - template_category_update            — Meta will change / changed the category
  *
  * The route handler at /api/whatsapp/webhook receives every change and
  * delegates here when `change.field` starts with `message_template_`.
@@ -51,12 +52,16 @@ import type { DataClient } from '@/lib/data/types'
 import { normalizeStatus } from './template-status-normalize'
 import { normalizeRejectionReason, recordTemplateEvents } from './template-events'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
-import { notifyTemplateRejected } from '@/lib/notifications/emit'
+import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notifications/emit'
+import { getWorkerPrisma } from '@/lib/db/prisma'
+import { withTenant } from '@/lib/db/tenant'
+import { haltCampaigns, templateUnavailable } from './send-refusals'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
   'message_template_quality_update',
   'message_template_components_update',
+  'template_category_update',
 ])
 
 export function isTemplateWebhookField(field: string): boolean {
@@ -94,7 +99,28 @@ export interface TemplateWebhookChange {
    * without it an unknown template can only be logged, not stubbed.
    */
   wabaId?: string
+  /** `entry.time` (Unix seconds), to tell repeated category changes apart. */
+  entryTime?: unknown
 }
+
+interface TemplateCategoryUpdateValue {
+  message_template_id?: string | number
+  message_template_name?: string
+  new_category?: string
+  previous_category?: string
+  /** Only on the advance notice: the category Meta will move the template to. */
+  correct_category?: string
+  /** Only on the advance notice: when it will (Unix seconds). */
+  category_update_timestamp?: number
+}
+
+const CATEGORIES: Record<string, 'Marketing' | 'Utility' | 'Authentication'> = {
+  MARKETING: 'Marketing',
+  UTILITY: 'Utility',
+  AUTHENTICATION: 'Authentication',
+}
+/** Meta's category enum as stored (message_templates.category); anything else is absent. */
+const categoryOf = (v: unknown) => (typeof v === 'string' ? CATEGORIES[v.trim().toUpperCase()] ?? null : null)
 
 /** `body_text` is NOT NULL; the sync route uses '' for a body-less template too. */
 const STUB_BODY_TEXT = ''
@@ -198,7 +224,64 @@ export async function handleTemplateWebhookChange(
         change.value as TemplateComponentsUpdateValue,
       )
       return
+    case 'template_category_update':
+      await handleCategoryUpdate(
+        (change.value ?? {}) as TemplateCategoryUpdateValue,
+        db,
+        wabaId,
+        typeof change.entryTime === 'number' && Number.isFinite(change.entryTime) ? change.entryTime : null,
+      )
+      return
   }
+}
+
+/**
+ * Meta recategorised a template. Two shapes: an advance notice
+ * (correct_category + category_update_timestamp: the template is still in
+ * new_category and moves later) changes nothing and tells owners and admins
+ * when it will move; the completed change (previous_category -> new_category)
+ * stores the new category on this WABA's rows and tells them. Marketing,
+ * utility and authentication messages are priced differently, so both matter.
+ * An unknown template is left to "Sync from Meta", like the other handlers.
+ */
+async function handleCategoryUpdate(
+  value: TemplateCategoryUpdateValue,
+  db: DataClient,
+  wabaId: string | undefined,
+  entryTime: number | null,
+): Promise<void> {
+  const metaTemplateId = value.message_template_id !== undefined ? String(value.message_template_id) : null
+  const upcoming = categoryOf(value.correct_category)
+  const current = categoryOf(value.new_category)
+  if (!metaTemplateId || !(upcoming ?? current)) {
+    console.warn('[template-webhook] category update missing message_template_id or category')
+    return
+  }
+  const eventKey = String(entryTime ?? value.category_update_timestamp ?? 'unknown')
+  if (upcoming) {
+    const query = db.from('message_templates').select('id,account_id,name').eq('meta_template_id', metaTemplateId)
+    const { data, error } = await (wabaId ? query.or(`waba_id.eq.${wabaId},waba_id.is.null`) : query)
+    if (error) {
+      console.error('[template-webhook] category notice lookup failed for meta_template_id', metaTemplateId, error.message)
+      return
+    }
+    const when = typeof value.category_update_timestamp === 'number' && value.category_update_timestamp > 0
+      ? new Date(value.category_update_timestamp * 1000) : null
+    for (const row of (data ?? []) as Record<string, unknown>[])
+      await notifyTemplateCategory(row, { from: current, to: upcoming, effectiveAt: when, eventKey })
+    return
+  }
+  const { data, error } = await updateTemplates(db, { category: current }, metaTemplateId, wabaId, 'id,account_id,name')
+  if (error) {
+    console.error('[template-webhook] category update failed for meta_template_id', metaTemplateId, error.message)
+    return
+  }
+  if (!data || data.length === 0) {
+    console.warn(`[template-webhook] category update for unknown template meta_template_id ${metaTemplateId}, WABA ${wabaId ?? 'unknown'}; run "Sync from Meta".`)
+    return
+  }
+  for (const row of data as Record<string, unknown>[])
+    await notifyTemplateCategory(row, { from: categoryOf(value.previous_category), to: current!, effectiveAt: null, eventKey })
 }
 
 async function handleStatusUpdate(
@@ -263,6 +346,7 @@ async function handleStatusUpdate(
   for (const row of data as Record<string, unknown>[]) {
     // Owners and admins hear about a rejection once per rejection (never throws).
     await notifyTemplateRejected(row)
+    await pauseCampaignsOnTemplate(row)
     await dispatchWebhookEvent(db, row.account_id as string, 'template.status_updated', {
       template_id: row.id,
       name: row.name,
@@ -270,6 +354,23 @@ async function handleStatusUpdate(
       status: row.status,
       rejection_reason: row.rejection_reason ?? null,
     })
+  }
+}
+
+/**
+ * A template Meta paused, disabled or rejected: campaigns still sending it pause (reason
+ * template_unavailable) instead of failing every remaining recipient; Resume continues them once the
+ * template is usable again. Never throws, like the rest of this handler's side effects.
+ */
+async function pauseCampaignsOnTemplate(row: Record<string, unknown>): Promise<void> {
+  const accountId = row.account_id
+  if (typeof accountId !== 'string' || typeof row.name !== 'string' || !templateUnavailable({ status: textOrNull(row.status) })) return
+  try {
+    await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
+      reason: 'template_unavailable', templateName: row.name as string, templateLanguage: textOrNull(row.language),
+    }), getWorkerPrisma())
+  } catch {
+    console.error('[template-webhook] pausing campaigns for an unavailable template failed', { templateId: row.id })
   }
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { statusTone } from './ads-ui';
 import { setupSteps } from './ads-setup-checklist';
+import { adReady, adSectionsValid } from './create-ad-dialog';
 
 describe('statusTone', () => {
   it('groups Meta statuses into plain words', () => {
@@ -57,5 +58,46 @@ describe('setupSteps', () => {
     expect(byKey(steps, 'page').blocked).toBe(true);
     expect(byKey(steps, 'permissions')).toMatchObject({ done: false, blocked: true });
     expect(byKey(steps, 'manage').done).toBe(true);
+  });
+});
+
+describe('create ad sections', () => {
+  const valid = {
+    account: 'act_1', name: 'Spring', budgetMinor: 50000, countries: ['IN'], ageMin: 18, ageMax: 65,
+    startAt: new Date('2026-12-10T10:00:00Z'), end: '', endAt: null, bidCap: '', bidCapMinor: null,
+    primaryText: 'Chat with us', kind: 'whatsapp' as const, linkUrl: '', leadFormId: '', format: 'image' as const,
+    image: { hash: 'h', url: null, preview: 'blob:x' }, video: null, cards: [],
+  };
+
+  it('enables Create paused and Publish once goal, audience and ad are complete, without opening Review', () => {
+    const sections = adSectionsValid(valid);
+    expect(sections).toEqual([true, true, true, true]);
+    expect(adReady(sections)).toBe(true);
+  });
+
+  it('keeps them disabled until each of the first three sections is valid', () => {
+    expect(adReady(adSectionsValid({ ...valid, account: '' }))).toBe(false);
+    expect(adReady(adSectionsValid({ ...valid, name: '  ' }))).toBe(false);
+    expect(adReady(adSectionsValid({ ...valid, budgetMinor: null }))).toBe(false);
+    expect(adReady(adSectionsValid({ ...valid, countries: [] }))).toBe(false);
+    expect(adReady(adSectionsValid({ ...valid, ageMin: 40, ageMax: 30 }))).toBe(false);
+    expect(adReady(adSectionsValid({ ...valid, primaryText: '' }))).toBe(false);
+    expect(adReady(adSectionsValid({ ...valid, image: null }))).toBe(false);
+  });
+
+  it('checks the end date, bid cap, website link, lead form and carousel cards', () => {
+    const tooSoon = new Date(valid.startAt.getTime() + 3_600_000);
+    expect(adSectionsValid({ ...valid, end: 'x', endAt: tooSoon })[1]).toBe(false);
+    expect(adSectionsValid({ ...valid, end: 'x', endAt: new Date(valid.startAt.getTime() + 2 * 86_400_000) })[1]).toBe(true);
+    expect(adSectionsValid({ ...valid, bidCap: '900', bidCapMinor: 90000 })[1]).toBe(false);
+    expect(adSectionsValid({ ...valid, kind: 'website', linkUrl: 'http://example.com' })[2]).toBe(false);
+    expect(adSectionsValid({ ...valid, kind: 'website', linkUrl: 'https://example.com' })[2]).toBe(true);
+    expect(adSectionsValid({ ...valid, kind: 'lead_form' })[2]).toBe(false);
+    const card = { image: valid.image, link: '' };
+    expect(adSectionsValid({ ...valid, format: 'carousel', cards: [card] })[2]).toBe(false);
+    expect(adSectionsValid({ ...valid, format: 'carousel', cards: [card, { ...card, link: 'ftp://x' }] })[2]).toBe(false);
+    expect(adSectionsValid({ ...valid, format: 'carousel', cards: [card, card] })[2]).toBe(true);
+    expect(adSectionsValid({ ...valid, format: 'video', video: { id: 'v' } })[2]).toBe(true);
+    expect(adSectionsValid({ ...valid, format: 'video', video: { id: 'v' }, image: null })[2]).toBe(false);
   });
 });

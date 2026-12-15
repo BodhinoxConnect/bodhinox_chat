@@ -38,11 +38,13 @@ export function LabelDot({ color, className }: { color: LabelColor; className?: 
 interface LabelPickerProps {
   conversationId: string;
   folders: InboxFolders;
-  /** Agents and above apply, create and delete labels. */
+  /** Agents and above apply and create labels. */
   canEdit: boolean;
+  /** Only owners and admins delete a label (decision D3). */
+  canDelete: boolean;
 }
 
-export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerProps) {
+export function LabelPicker({ conversationId, folders, canEdit, canDelete }: LabelPickerProps) {
   const t = useTranslations('Inbox.labels');
   const tSidebar = useTranslations('Inbox.sidebar');
   const confirm = useConfirm();
@@ -99,7 +101,7 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
 
   const appliedLabels = folders.labels.filter((label) => applied.has(label.id));
   return (
-    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} aria-label={t('title')}>
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} aria-label={t('title')} data-support-area="inbox.contact-sidebar.labels">
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <PanelIcon icon={Bookmark} tone="amber" />
         <h3>{t('title')}</h3>
@@ -176,7 +178,7 @@ export function LabelPicker({ conversationId, folders, canEdit }: LabelPickerPro
                       <span className="max-w-32 truncate">{label.name}</span>
                       {on && <Check className="size-3" aria-hidden />}
                     </button>
-                    {managing && (
+                    {managing && canDelete && (
                       <button
                         type="button"
                         disabled={busy}

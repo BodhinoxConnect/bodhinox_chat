@@ -38,7 +38,6 @@ import {
   Trash2,
   ChevronDown,
   ChevronUp,
-  CornerDownRight,
   Zap,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -207,9 +206,9 @@ export function FlowBuilder() {
   return (
     // Sized by its own width (the shell's Preview panel can sit beside it), not the window's.
     <div className="@container h-full">
-    <div className="flex min-h-full flex-col @3xl:h-full @3xl:flex-row" data-testid="basic-builder">
+    <div data-support-area="automation.flow-builder.simple" className="flex min-h-full flex-col @3xl:h-full @3xl:flex-row" data-testid="basic-builder">
       {/* Left: the steps, as the customer meets them. */}
-      <nav aria-label={tb('stepsNav')} className="border-border bg-card flex shrink-0 flex-col gap-4 border-b p-4 @3xl:w-80 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
+      <nav data-support-area="automation.flow-builder.simple.steps" aria-label={tb('stepsNav')} className="border-border bg-card flex shrink-0 flex-col gap-4 border-b p-4 @3xl:w-80 @3xl:overflow-y-auto @3xl:border-r @3xl:border-b-0">
         <StepGroup title={tb('whenCaption')}>
           <button type="button" onClick={() => setPicked(null)} aria-current={selected ? undefined : 'true'}
             className={cn(STEP_ROW, 'w-full text-left', !selected && STEP_ROW_ACTIVE)}>
@@ -233,7 +232,7 @@ export function FlowBuilder() {
       </nav>
 
       {/* Middle: the selected trigger's or step's settings. */}
-      <div ref={editorRef} className="soft-fields min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
+      <div data-support-area="automation.flow-builder.simple.editor" ref={editorRef} className="soft-fields min-w-0 flex-1 scroll-mt-2 @3xl:overflow-y-auto">
         <div className="mx-auto flex max-w-xl flex-col gap-5 px-5 py-6">
           {selected ? (
             <StepEditor
@@ -392,7 +391,7 @@ function StepPhone({ node, nodes, instagram }: { node: BuilderNode | null; nodes
   // Like Preview, the whole phone fits the column's height, so nothing scrolls.
   const scale = useFitScale(asideRef, true);
   return (
-    <aside ref={asideRef} aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 overflow-hidden border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
+    <aside data-support-area="automation.flow-builder.simple.phone" ref={asideRef} aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden min-h-0 shrink-0 flex-col items-center gap-2.5 overflow-hidden border-l px-4 py-4 @6xl:flex @6xl:w-[340px]">
       <p data-fit-reserve className="text-muted-foreground w-[304px] max-w-full shrink-0 px-1 text-[11px] font-semibold">{tb('phoneTitle')}</p>
       {/* The same handset as Preview: fixed colours, so it reads the same in light and dark mode. */}
       <div className="shrink-0" style={scale < 1 ? { width: PHONE_W * scale, height: PHONE_H * scale } : undefined}>

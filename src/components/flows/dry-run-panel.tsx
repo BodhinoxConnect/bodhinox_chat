@@ -158,7 +158,7 @@ export function DryRunPanel() {
         <span className="hidden @[96rem]:inline">{t('open')}</span>
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent side="right" size="xl" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:overflow-hidden" data-testid="dry-run-panel">
+        <SheetContent data-support-area="automation.flow-builder.test-run" side="right" size="xl" className="slim-scroll flex w-full flex-col gap-0 overflow-y-auto p-0 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:grid-rows-[auto_auto_minmax(0,1fr)] sm:overflow-hidden" data-testid="dry-run-panel">
           <SheetHeader className={cn('border-border flex-row gap-3 border-b px-4 pr-12 sm:col-start-1 sm:row-start-1 sm:pr-4', result ? 'items-center py-3' : 'items-start py-3.5')}>
             <span aria-hidden className="bg-primary-soft text-primary mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl">
               <FlaskConical className="size-[18px]" />

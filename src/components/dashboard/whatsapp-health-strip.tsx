@@ -81,6 +81,7 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, className }: 
   return (
     <div
       data-testid="whatsapp-health"
+      data-support-area="home.whatsapp-health"
       className={cn('border-border bg-card text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border px-4 py-2 text-xs', className)}
     >
       <span className="text-foreground inline-flex items-center gap-2 font-semibold">

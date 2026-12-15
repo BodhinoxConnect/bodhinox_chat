@@ -13,6 +13,26 @@ export const LAND_AT = 0.62;
 /** The flight home: a little wind-up, then the same curve back. */
 export const FLY_HOME_MS = 460;
 
+/** Khaga in the bottom-right corner: his size, his gap from the window's edges and the gap up to the panel (px). */
+export const ORB = { size: 64, inset: 24, gap: 12 } as const;
+
+/** Where the panel sits (right/bottom) and where his flight starts (fx/fy: the Support row's centre
+ *  relative to his own), from the row's box and the window size. Null on a phone or when the row is
+ *  hidden: the panel then fills the screen and he stays away. */
+export function orbAnchor(
+  row: { left: number; top: number; width: number; height: number } | undefined,
+  view: { width: number; height: number },
+): { right: number; bottom: number; fx: number; fy: number } | null {
+  if (!row || row.width === 0 || view.width < 1024) return null;
+  const centre = ORB.inset + ORB.size / 2;
+  return {
+    right: ORB.inset,
+    bottom: ORB.inset + ORB.size + ORB.gap,
+    fx: Math.round(row.left + row.width / 2 - (view.width - centre)),
+    fy: Math.round(row.top + row.height / 2 - (view.height - centre)),
+  };
+}
+
 /** The member asked for less motion: Khaga and the panel then simply appear and go. */
 export const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;

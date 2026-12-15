@@ -81,7 +81,7 @@ export function ConversationsTab() {
     rows.map((r) => [r.label, r.newC, r.resolved, r.frtMedian ?? '', r.resMedian ?? '', r.failed]));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="analytics.conversations">
       <StatRow stats={stats} loading={overview.loading} />
       <Grid>
         <InsightCard span={8} title={t('responseTitle')} sub={t('responseSub')}

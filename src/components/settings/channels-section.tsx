@@ -22,7 +22,7 @@ export function ChannelsSection({ active }: { active: ChannelTab }) {
   // A switched-off channel's page is only its switch: no keywords or shortcuts for a channel not in use.
   const enabled = useChannelEnabled(active) === true;
   return (
-    <div>
+    <div data-support-area="settings.channels">
       {active === 'whatsapp' ? <WhatsAppConfig /> : <InstagramCard key={accountId} />}
       {/* WhatsApp shows its keywords among its own settings rows. */}
       {enabled && active === 'instagram' && <ConsentKeywordsCard key={`${accountId}-${active}`} channel={active} />}

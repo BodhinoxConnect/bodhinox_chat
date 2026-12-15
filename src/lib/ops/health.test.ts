@@ -41,7 +41,7 @@ describe('[OPS-01] deep health evaluation', () => {
     expect(result.status).toBe('ok');
     expect(result.checks).toEqual({ appDb: true, ops: 'ok', worker: { ageS: 5, ok: true },
       queue: { pendingDue: 0, oldestDueS: null, expiredLeases: 0, failed1h: 0 }, intents: { unknown: 0, stuckDispatching10m: 0 },
-      webhooks: { unprocessed15m: 0 }, migrations: { latest: '20261113090100_ops_health_fn' } });
+      webhooks: { unprocessed15m: 0 }, migrations: { latest: '20261113090100_ops_health_fn' }, memory: null });
   });
 
   it('down for a stale or missing heartbeat or an unreachable app database', () => {
@@ -62,7 +62,7 @@ describe('[OPS-01] deep health evaluation', () => {
     expect(evaluateOpsHealth(true, { ...healthy, failedJobs1h: 2 }, { ...thresholds, failedJobsDegraded: 2 }).status).toBe('ok');
     const unconfigured = evaluateOpsHealth(true, 'unconfigured', thresholds);
     expect(unconfigured).toEqual({ status: 'degraded', checks: { appDb: true, ops: 'unconfigured', worker: null, queue: null,
-      intents: null, webhooks: null, migrations: null } });
+      intents: null, webhooks: null, migrations: null, memory: null } });
   });
 
   it('maps the SQL row (bigint counts, fractional ages) with a 2 s statement timeout', async () => {
@@ -80,5 +80,27 @@ describe('[OPS-01] deep health evaluation', () => {
       unknownIntents: 0, stuckDispatching10m: 5, unprocessedWebhooks15m: 4, latestMigration: '20261113090100_ops_health_fn' });
     expect(statements[0]).toContain('statement_timeout');
     expect(statements[0]).toContain('"2000"');
+  });
+});
+
+describe('[OPS-01] memory in the deep health check (v1.1-b)', () => {
+  const memory = (webPct: number | null, workerPct: number | null) => ({ webPct, workerPct, degradedPct: 85 });
+  it('without the memory argument the status is unchanged and memory is null', () => {
+    expect(evaluateOpsHealth(true, healthy, thresholds).checks.memory).toBeNull();
+    expect(evaluateOpsHealth(true, { ...healthy, unknownIntents: 1 }, thresholds).status).toBe('degraded');
+  });
+  it('a pct at or above the limit is degraded, below it ok, unknown (null) ok', () => {
+    expect(evaluateOpsHealth(true, healthy, thresholds, memory(84, null)).status).toBe('ok');
+    expect(evaluateOpsHealth(true, healthy, thresholds, memory(84, null)).checks.memory).toEqual({ web: { pct: 84, ok: true }, worker: null });
+    expect(evaluateOpsHealth(true, healthy, thresholds, memory(85, null)).status).toBe('degraded');
+    expect(evaluateOpsHealth(true, healthy, thresholds, memory(10, 90)).status).toBe('degraded');
+    expect(evaluateOpsHealth(true, healthy, thresholds, memory(10, 90)).checks.memory).toEqual({ web: { pct: 10, ok: true }, worker: { pct: 90, ok: false } });
+    expect(evaluateOpsHealth(true, healthy, thresholds, memory(null, null)).status).toBe('ok');
+  });
+  it('memory never turns a result into down and never hides a down', () => {
+    expect(evaluateOpsHealth(true, healthy, thresholds, memory(999, 999)).status).toBe('degraded');
+    expect(evaluateOpsHealth(true, { ...healthy, lastBeatAgeS: null }, thresholds, memory(10, 10)).status).toBe('down');
+    expect(evaluateOpsHealth(false, 'unavailable', thresholds, memory(99, 99)).status).toBe('down');
+    expect(evaluateOpsHealth(true, 'unconfigured', thresholds, memory(10, null)).checks.memory).toEqual({ web: { pct: 10, ok: true }, worker: null });
   });
 });

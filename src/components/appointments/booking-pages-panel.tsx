@@ -141,7 +141,7 @@ export function BookingPagesPanel({ config, canEdit }: { config: AppointmentConf
   const current = editing && editing !== 'new' ? pages?.find((p) => p.id === editing) ?? null : null;
 
   return (
-    <div className="space-y-3">
+    <div data-support-area="appointments.settings.booking-pages" className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold tracking-tight">{t('pages.title')}</h2>
         {canEdit && <Button type="button" className="min-h-11 sm:min-h-8" size="sm" onClick={() => edit('new')}>{t('pages.add')}</Button>}

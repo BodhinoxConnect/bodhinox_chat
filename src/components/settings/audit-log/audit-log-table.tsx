@@ -156,7 +156,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
   );
 
   return (
-    <section className="space-y-4">
+    <section data-support-area="settings.audit-log" className="space-y-4">
       <SettingsPanelHead title={t("title")} description={tr("description")} action={exportButton} />
 
       {/* One card: search, person, chips and More filters on a toolbar along its top, the entries below. */}

@@ -118,7 +118,7 @@ export function AutomationBasics() {
   const entries: RailEntry[] = enabled.map((c) => ({ key: c, label: tChannel(c), icon: c, selected: c === channel, onPick: () => setPicked(c) }));
 
   return (
-    <div className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="automation-basics">
+    <div data-support-area="automation.basic" className="studio-fill flex min-h-0 min-w-0 flex-1 flex-col" data-testid="automation-basics">
       <h1 className="sr-only">{t('title')}</h1>
       <div className="flex min-h-0 flex-1">
         {enabled.length > 0 && <AutomationRail entries={entries} />}

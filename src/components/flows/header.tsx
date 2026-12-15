@@ -232,7 +232,7 @@ export function EditorHeader({ view, onViewChange, previewOpen, onTogglePreview,
   return (
     // One row (a size container, so labels fold into icons as the editor narrows):
     // every pixel below it belongs to the canvas.
-    <div className={cn("@container flex items-center gap-x-2 gap-y-1", inHeader ? "min-w-0 flex-1 flex-nowrap" : "flex-wrap px-2 py-1.5 sm:px-3")}>
+    <div data-support-area="automation.flow-builder.header" className={cn("@container flex items-center gap-x-2 gap-y-1", inHeader ? "min-w-0 flex-1 flex-nowrap" : "flex-wrap px-2 py-1.5 sm:px-3")}>
       {/* ---- left: back · the name, with what state it is in underneath · the channel's warning ---- */}
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         {/* A link (not router.push) so the leave guard can hold it while a save is pending. */}

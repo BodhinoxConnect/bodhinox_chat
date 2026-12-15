@@ -5,7 +5,8 @@
  * cards, the broadcast funnel as counts or rates, the busiest automations by
  * runs or click rate (each links to its editor), the period's broadcasts
  * (select one for its own funnel and export), runs by kind, then the flow
- * drop-off and the comparisons. Broadcast figures are WhatsApp only.
+ * drop-off and the comparisons. Broadcast figures are WhatsApp only. Owners and admins also see
+ * this month's message costs at Meta (MessageCostsCard).
  */
 
 import { useEffect, useState } from 'react';
@@ -25,6 +26,7 @@ import { reportQuery, useReport } from '@/components/analytics/shared';
 import { channelPath } from '@/lib/channels/routes';
 import { BarList, CHART_COLORS, Donut, DonutWithKey, KeyRow, type BarRow } from './charts';
 import { useAnalyticsFilters } from './context';
+import { MessageCostsCard } from './message-costs-card';
 import { downloadCsv } from './csv';
 import { useDelta } from './format';
 import { Empty, Grid, InsightCard, Loadable, MiniToggle, SortableTable, StatRow, type Column } from './parts';
@@ -116,9 +118,11 @@ export function CampaignsTab() {
     [t('cols.broadcast'), t('cols.template'), t('cols.sentOn'), ...STEPS.map((k) => ts(k))],
     f.broadcasts.map((b) => [b.name, b.templateName, b.at ? b.at.slice(0, 10) : '', ...STEPS.map((k) => b[k])]));
   const canSeeProducts = accountRole ? hasMinRole(accountRole, 'agent') : false;
+  // Meta spend is billing-class: owners and admins (the API and the table's RLS enforce it too).
+  const canSeeCosts = accountRole ? hasMinRole(accountRole, 'admin') : false;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="analytics.campaigns">
       <StatRow stats={stats} loading={automations.loading || (!whatsappHidden && campaigns.loading)} />
       {whatsappHidden && <p className="text-xs text-muted-foreground">{t('whatsappOnly')}</p>}
       <Grid>
@@ -165,6 +169,7 @@ export function CampaignsTab() {
             </DonutWithKey>
           </Loadable>
         </InsightCard>
+        {!whatsappHidden && canSeeCosts && <MessageCostsCard />}
       </Grid>
       <FlowDropOff stats={flows.data?.stats ?? null} flows={flows.data?.flows ?? []} flowId={flowId} onFlowChange={setFlowId}
         loading={flows.loading} error={flows.error} onRetry={flows.retry} />

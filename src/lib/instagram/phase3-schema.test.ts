@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import inventory from '../../../prisma/schema-inventory.json';
 import checksums from '../../../prisma/migration-checksums.json';
-import { FLOW_TRIGGER_TYPES } from '@/lib/flows/types';
+import { FLOW_TRIGGER_TYPES, RULES_INTO_FLOWS_TRIGGERS } from '@/lib/flows/types';
 import {
   CONVERSATION_REMINDER_KINDS, CONVERSATION_REMINDER_LIMITS, CONVERSATION_REMINDER_STATUSES, INSTAGRAM_CONNECTION_KINDS,
   SCHEDULED_REPLY_LIMITS, SCHEDULED_REPLY_REASONS, SCHEDULED_REPLY_STATUSES,
@@ -44,7 +44,9 @@ describe('Stage 4A migration inventory', () => {
   it('adds the Share-to-Story trigger to the flow check, on top of every existing trigger', () => {
     const values = inList(sql('20261117190300_flow_ig_share_trigger'), 'trigger_type');
     // The automation list's event triggers came later (20261122003000, flow-event-triggers-schema.test.ts).
-    const later: string[] = ['contact_created', 'tag_added', 'outside_hours', ...EVENT_TRIGGER_TYPES];
+    const later: string[] = ['contact_created', 'tag_added', 'outside_hours', ...EVENT_TRIGGER_TYPES,
+      // P3 row 10 (20270127100000, 20270127100900).
+      ...RULES_INTO_FLOWS_TRIGGERS];
     expect(values.sort()).toEqual([...FLOW_TRIGGER_TYPES].filter((type) => !later.includes(type)).sort());
     expect(values).toContain('ig_share_to_story');
     expect(columnsDefinition('flows', 'trigger_type')).toContain("'ig_share_to_story'");

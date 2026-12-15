@@ -39,7 +39,7 @@ export function IntegrationsSection({ focus }: {
   }, [focus]);
 
   return (
-    <div key={accountId}>
+    <div data-support-area="settings.integrations" key={accountId}>
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <div className="space-y-10">
         <IntegrationHealthCard />

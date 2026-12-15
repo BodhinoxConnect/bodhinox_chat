@@ -79,7 +79,7 @@ export function ContactIdentities({ contactId, onChanged }: { contactId: string;
   }
 
   return (
-    <div className="space-y-1.5 border-t border-border pt-3">
+    <div className="space-y-1.5 border-t border-border pt-3" data-support-area="contacts.profile.messaging.identities">
       <Label className="text-muted-foreground text-xs">{t('title')}</Label>
       <ul className="space-y-1.5">
         {data.identities.map((row) => {

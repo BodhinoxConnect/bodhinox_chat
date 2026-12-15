@@ -204,7 +204,6 @@ export function ProductForm({ id, currency: listCurrency, onSaved, onDirtyChange
           </DropdownMenu>
         )}
         {showErrors && problems.length > 0 && <p className="w-full text-xs text-destructive" role="alert">{t("fixFirst", { list: problems.join(", ") })}</p>}
-        
       </header>
 
       {/* Form on the left; on a wide page or sheet, the chat preview stays in view on the right. */}

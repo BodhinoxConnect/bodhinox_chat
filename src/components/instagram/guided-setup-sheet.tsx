@@ -221,7 +221,7 @@ export function GuidedSetupSheet({ request, onClose }: {
 
   return (
     <Sheet open={wizard !== null} onOpenChange={(open) => { if (!open && !creating) close(); }}>
-      <SheetContent side="right" size="2xl" className="gap-0 p-0">
+      <SheetContent data-support-area="automation.guided-setup" side="right" size="2xl" className="gap-0 p-0">
         {active && (
           <form
             className="flex min-h-0 flex-1 flex-col"
@@ -797,7 +797,7 @@ function WizardPreview({ wizard, values, choices, posts, postsAccount, tab, onTa
   }
 
   return (
-    <aside ref={asideRef} aria-label={t('title')} className="space-y-2">
+    <aside data-support-area="automation.guided-setup.preview" ref={asideRef} aria-label={t('title')} className="space-y-2">
       {/* Stacked under the form on narrower screens, the tabs stay right above the phone. */}
       <div className="lg:hidden"><WizardPreviewTabs wizard={wizard} tab={tab} onTab={onTab} /></div>
       {/* Beside the form (1024px and wider) the phone is sized to the window's height, so all of it shows from the top. */}

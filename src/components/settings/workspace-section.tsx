@@ -224,7 +224,7 @@ export function WorkspaceSection() {
   };
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
+    <section data-support-area="settings.workspace" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} />
       {loadFailed ? (
         <div className="space-y-8">

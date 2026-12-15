@@ -15,8 +15,14 @@ const sql = (name: string) => readFileSync(join(MIGRATIONS, name, 'migration.sql
 const ADD = '20261123014000_flow_event_triggers';
 const VALIDATE = '20261123015000_flow_event_triggers_validate';
 // Batch 5 re-adds the check again with the event feed's triggers (flows/event-start.ts).
-const LATEST = '20261205006000_flow_domain_event_triggers';
-const LATEST_VALIDATE = '20261205006100_flow_domain_event_triggers_validate';
+const BATCH5 = '20261205006000_flow_domain_event_triggers';
+const BATCH5_VALIDATE = '20261205006100_flow_domain_event_triggers_validate';
+// P3 row 10a (Rules into Flows) re-adds it again with tag_removed, field_changed, conversation_assigned and contact_date.
+const ROW10A = '20270127100000_flow_rules_into_flows_triggers';
+const ROW10A_VALIDATE = '20270127100100_flow_rules_into_flows_triggers_validate';
+// P3 row 10 (the rest of the parity table) re-adds it again with message_received, button_reply and schedule.
+const LATEST = '20270127100900_flow_rules_into_flows_more_triggers';
+const LATEST_VALIDATE = '20270127101000_flow_rules_into_flows_more_triggers_validate';
 
 const inList = (text: string): string[] => {
   const match = /trigger_type\s+IN\s*\(([^)]*)\)/.exec(text);
@@ -25,13 +31,13 @@ const inList = (text: string): string[] => {
 
 describe('flow event trigger migration', () => {
   it('ships both migrations with recorded checksums', () => {
-    expect(migrations).toEqual(expect.arrayContaining([ADD, VALIDATE, LATEST, LATEST_VALIDATE]));
-    for (const name of [ADD, VALIDATE, LATEST, LATEST_VALIDATE]) expect((checksums as Record<string, string>)[name], name).toMatch(/^[0-9a-f]{64}$/);
+    expect(migrations).toEqual(expect.arrayContaining([ADD, VALIDATE, BATCH5, BATCH5_VALIDATE, ROW10A, ROW10A_VALIDATE, LATEST, LATEST_VALIDATE]));
+    for (const name of [ADD, VALIDATE, BATCH5, BATCH5_VALIDATE, ROW10A, ROW10A_VALIDATE, LATEST, LATEST_VALIDATE]) expect((checksums as Record<string, string>)[name], name).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('widens the trigger check to every flow trigger type', () => {
     expect(inList(sql(LATEST)).sort()).toEqual([...FLOW_TRIGGER_TYPES].sort());
-    for (const type of ['contact_created', 'tag_added', 'outside_hours']) expect(FLOW_TRIGGER_TYPES).toContain(type);
+    for (const type of ['contact_created', 'tag_added', 'outside_hours', 'tag_removed', 'field_changed', 'conversation_assigned', 'contact_date', 'message_received', 'button_reply', 'schedule']) expect(FLOW_TRIGGER_TYPES).toContain(type);
   });
 
   it('is the last migration that re-adds the trigger check, so a fresh database ends on the superset', () => {
@@ -43,7 +49,7 @@ describe('flow event trigger migration', () => {
   });
 
   it('adds the check NOT VALID and validates it in the later file', () => {
-    for (const [add, validate] of [[ADD, VALIDATE], [LATEST, LATEST_VALIDATE]]) {
+    for (const [add, validate] of [[ADD, VALIDATE], [BATCH5, BATCH5_VALIDATE], [ROW10A, ROW10A_VALIDATE], [LATEST, LATEST_VALIDATE]]) {
       expect(sql(add)).toMatch(/ADD CONSTRAINT flows_trigger_type_check[\s\S]*NOT VALID/);
       expect(sql(validate)).toMatch(/VALIDATE CONSTRAINT flows_trigger_type_check/);
       expect(migrations.indexOf(validate)).toBeGreaterThan(migrations.indexOf(add));
@@ -51,7 +57,7 @@ describe('flow event trigger migration', () => {
   });
 
   it('drops nothing but the re-added check', () => {
-    for (const name of [ADD, VALIDATE, LATEST, LATEST_VALIDATE]) {
+    for (const name of [ADD, VALIDATE, BATCH5, BATCH5_VALIDATE, ROW10A, ROW10A_VALIDATE, LATEST, LATEST_VALIDATE]) {
       const text = sql(name);
       expect(text, name).not.toMatch(/\b(DROP TABLE|DROP COLUMN|TRUNCATE|DELETE FROM|ALTER COLUMN)\b/i);
       for (const drop of text.match(/\bDROP\s+\w+[^;]*/gi) ?? []) expect(drop, name).toMatch(/DROP CONSTRAINT IF EXISTS flows_trigger_type_check/);

@@ -347,7 +347,7 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="gap-2.5 sm:max-w-[420px]">
+      <DialogContent className="gap-2.5 sm:max-w-[420px]" data-support-area="inbox.thread.follow-up-dialog">
         <DialogHeader className="flex-row items-center gap-3">
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/14 text-amber-600 dark:text-amber-400">
             <BellRing className="size-5" />
@@ -498,7 +498,7 @@ export function ReminderBanner({ conversationId, readOnly }: { conversationId: s
   };
 
   return (
-    <div role="status" data-reminder-banner className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
+    <div role="status" data-reminder-banner data-support-area="inbox.thread.follow-up-bar" className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
       <BellRing className="text-primary h-4 w-4 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 basis-40">
         <strong className="text-foreground font-semibold">

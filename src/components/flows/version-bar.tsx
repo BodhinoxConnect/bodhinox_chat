@@ -315,7 +315,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
   const lifecycleTitle = dirty ? t('saveFirst') : undefined;
 
   return (
-    <div className="flex items-center gap-1" data-testid="flow-version-bar">
+    <div data-support-area="automation.flow-builder.header.versions" className="flex items-center gap-1" data-testid="flow-version-bar">
       {statusView}
 
       <div className="flex items-center gap-1">

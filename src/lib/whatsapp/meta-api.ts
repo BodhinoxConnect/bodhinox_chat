@@ -2,6 +2,8 @@ import { leaseFetch as fetch } from '@/lib/jobs/lease'
 import { INTERACTIVE_LIMITS } from './interactive-limits'
 import type { InteractiveButtonAction, InteractiveMedia } from './interactive'
 export { INTERACTIVE_LIMITS } from './interactive-limits'
+import { WHATSAPP_GRAPH_BASE as META_API_BASE } from './graph-version'
+export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
 /**
  * Meta WhatsApp Cloud API helpers.
  *
@@ -18,8 +20,6 @@ import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
 
-export const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
 export interface MetaSendResult {
   messageId: string
@@ -389,6 +389,92 @@ export async function getSubscribedApps(
   }
   const data = (await response.json()) as { data?: SubscribedApp[] }
   return data.data ?? []
+}
+
+/**
+ * Stop this app receiving webhooks for a WABA:
+ * DELETE /{waba_id}/subscribed_apps (Subscribed Apps API,
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-account/subscribed-apps-api).
+ * Used when an admin disconnects the workspace's last number on that WABA.
+ * Throws MetaApiError on failure.
+ */
+export async function unsubscribeWabaFromApp(args: { wabaId: string; accessToken: string }): Promise<void> {
+  const { wabaId, accessToken } = args
+  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(wabaId)}/subscribed_apps`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
+/**
+ * Release a number from the Cloud API: POST /{phone_number_id}/deregister
+ * (https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/registration).
+ * The number stops working on the API until it is registered again; Meta allows
+ * 10 deregister requests per number in a 72-hour window (error 133016).
+ * Only on an admin's explicit request. Throws MetaApiError on failure.
+ */
+export async function deregisterPhoneNumber(args: { phoneNumberId: string; accessToken: string }): Promise<void> {
+  const { phoneNumberId, accessToken } = args
+  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/deregister`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
+// ============================================================
+// WhatsApp Business app coexistence
+// ============================================================
+
+/**
+ * Whether a number is on the WhatsApp Business app and Cloud API together
+ * (Meta: is_on_biz_app true and platform_type CLOUD_API after onboarding).
+ */
+export async function getPhoneNumberCoexistence(
+  args: { phoneNumberId: string; accessToken: string }
+): Promise<{ isOnBizApp: boolean; platformType: string | null }> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}?fields=is_on_biz_app,platform_type`
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as { is_on_biz_app?: unknown; platform_type?: unknown }
+  return {
+    isOnBizApp: data.is_on_biz_app === true,
+    platformType: typeof data.platform_type === 'string' ? data.platform_type : null,
+  }
+}
+
+export type SmbAppDataSyncType = 'smb_app_state_sync' | 'history'
+
+/**
+ * Ask Meta to send a coexistence number's WhatsApp Business app contacts
+ * (smb_app_state_sync) or chat history (history) as webhooks. Meta accepts each
+ * once per onboarding, within 24 hours of it. Returns Meta's request id (kept for
+ * support), or null when Meta sent none.
+ */
+export async function requestSmbAppDataSync(
+  args: { phoneNumberId: string; accessToken: string; syncType: SmbAppDataSyncType }
+): Promise<{ requestId: string | null }> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}/smb_app_data`
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${args.accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', sync_type: args.syncType }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json().catch(() => ({}))) as { request_id?: unknown }
+  const requestId = typeof data.request_id === 'string' ? data.request_id.slice(0, 200) : null
+  return { requestId }
 }
 
 // ============================================================

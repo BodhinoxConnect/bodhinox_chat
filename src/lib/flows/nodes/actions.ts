@@ -22,6 +22,7 @@ import { addTag, ContactTagWriteError, removeTag } from '@/lib/actions/tags';
 import { createDeal, dealThatStartedRun, moveDealStage } from '@/lib/actions/deals';
 import { noticeAudience, notifyTeam } from '@/lib/actions/notify';
 import { writeContactField } from '@/lib/contacts/field-write';
+import { contactEventOptions } from '../contact-event-origin';
 import { setChannelConsent } from '@/lib/contacts/channel-consent';
 import { pauseAutomations, resumeAutomations } from '@/lib/inbox/automation-pause';
 import { logConversion } from '@/lib/analytics/conversion-log';
@@ -71,10 +72,13 @@ export type ContactWriteResult = 'written' | 'conflict' | 'not_writable';
  */
 export async function writeContactValue(db: DataClient, input: {
   accountId: string; contactId: string; target: 'contact_field' | 'custom_field'; key: string; value: string;
+  /** P3 row 10a loop guard: the contact event the run was started by, passed on to the field_changed event. */
+  eventId?: string;
 }): Promise<ContactWriteResult> {
+  const options = input.eventId ? { eventId: input.eventId } : {};
   if (input.target === 'custom_field') {
     if (!UUID.test(input.key)) return 'not_writable';
-    return (await writeContactField(db, input.accountId, input.contactId, `custom:${input.key}`, input.value)) ? 'written' : 'not_writable';
+    return (await writeContactField(db, input.accountId, input.contactId, `custom:${input.key}`, input.value, options)) ? 'written' : 'not_writable';
   }
   if (!(SAVE_CONTACT_FIELDS as readonly string[]).includes(input.key)) return 'not_writable';
   if (input.key === 'phone') return fillContactPhone(input.accountId, input.contactId, input.value);
@@ -88,7 +92,7 @@ export async function writeContactValue(db: DataClient, input: {
     }, getWorkerPrisma());
     if (owner) return 'conflict';
   }
-  return (await writeContactField(db, input.accountId, input.contactId, input.key, input.value)) ? 'written' : 'not_writable';
+  return (await writeContactField(db, input.accountId, input.contactId, input.key, input.value, options)) ? 'written' : 'not_writable';
 }
 
 /** A phone number a flow may store: 8 to 15 digits, an optional leading +, spaces, dots, dashes and brackets ignored. */
@@ -211,7 +215,7 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
       if (!contactId || !UUID.test(action.tag_id ?? '')) return skip('tag_invalid');
       // A tag or contact that is not this workspace's (or was deleted) is skipped; anything else retries.
       if (action.type === 'remove_tag') {
-        return (await removeTag({ db, accountId, contactId, tagId: action.tag_id })) === 'not_found' ? skip('tag_unavailable') : ok;
+        return (await removeTag({ db, accountId, contactId, tagId: action.tag_id, ...contactEventOptions(run.vars) })) === 'not_found' ? skip('tag_unavailable') : ok;
       }
       try {
         await addTag({ db, accountId, contactId, tagId: action.tag_id,
@@ -225,7 +229,7 @@ async function runOne(ctx: ActionsContext, action: FlowAction, index: number): P
     case 'set_field': {
       if (!contactId || (action.target !== 'contact_field' && action.target !== 'custom_field') || typeof action.value !== 'string') return skip('field_invalid');
       const value = (await ctx.interpolate(action.value)).slice(0, 1000);
-      const written = await writeContactValue(db, { accountId, contactId, target: action.target, key: action.key, value });
+      const written = await writeContactValue(db, { accountId, contactId, target: action.target, key: action.key, value, ...contactEventOptions(run.vars) });
       return written === 'written' ? ok : skip(written === 'conflict' ? 'save_conflict' : 'field_not_writable');
     }
     case 'set_channel_consent': {

@@ -54,7 +54,7 @@ describe('flow version bar', () => {
   })
 
   it('keeps Set live pressable on a flow with errors, so it can show what to fix', () => {
-    h.editor = editor({ canActivate: false })
+    h.editor = editor({ canActivate: false, state: { status: 'draft' } })
     const setLive = buttons(renderToStaticMarkup(<VersionBar />)).find((b) => b.text === 'publish')
     expect(setLive?.disabled).toBe(false)
   })

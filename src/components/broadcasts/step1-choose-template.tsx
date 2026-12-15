@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { FileText, ArrowRight, Search, Plus, RotateCw, Clock } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
+import { campaignSelectable } from '@/components/broadcasts/template-selectable';
 import { useCan } from '@/hooks/use-can';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
@@ -30,8 +31,7 @@ interface Step1Props {
   onBack: () => void;
 }
 
-const sendable = (tpl: MessageTemplate) =>
-  tpl.status === 'APPROVED' && templateSendRefusal(tpl, 'campaign') === null;
+const sendable = campaignSelectable;
 
 export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
   const t = useTranslations('Broadcasts.wizard');
@@ -138,7 +138,7 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
   }
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.template" className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-foreground">{t('chooseTemplate.title')}</h2>
         {canCreate && templates.length > 0 && (
@@ -219,14 +219,15 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
             const catColor = categoryColors[template.category] ?? categoryColors.Utility;
             // Authentication templates carry a code typed for one person; the server refuses them too.
             const refused = templateSendRefusal(template, 'campaign') !== null;
+            const selectable = sendable(template);
 
             return (
               <button
                 key={template.id}
                 type="button"
                 aria-pressed={isSelected}
-                onClick={() => onSelect(template)}
-                disabled={refused}
+                onClick={() => { if (selectable) onSelect(template); }}
+                disabled={!selectable}
                 aria-describedby={refused ? `tpl-refused-${template.id}` : undefined}
                 className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
                   isSelected

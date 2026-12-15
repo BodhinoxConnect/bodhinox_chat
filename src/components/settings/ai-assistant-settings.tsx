@@ -11,6 +11,8 @@
  * Stage 5 (5G): when the workspace uses Instagram, the "Goals for Instagram
  * replies" editor sets up to 3 ordered goals for the Instagram AI auto-reply
  * (share a link, grow followers, capture a lead). Saved with the same PUT.
+ *
+ * V1 batch A: the holding message editor (HoldingMessageEditor), saved with the same PUT.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -32,6 +34,7 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { AUTO_REPLY_LEAD_FIELDS, autoReplyGoalsProblem } from '@/lib/ai/goal-rules';
 import { AI_GOAL_LIMITS, AI_GOAL_TYPES, type AiGoal, type AiGoalType } from '@/lib/flows/types';
 import { GroupedListRow } from '@/components/ui/grouped-list';
+import { HoldingMessageEditor } from '@/components/ai/holding-message-editor';
 import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
@@ -39,9 +42,12 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, Setti
 export type AiToggle = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled';
 
 export interface AiSettingsView {
-  settings: Record<AiToggle, boolean> & { monthly_token_cap: number | null; updated_at: string | null; instagram_goals?: AiGoal[] };
+  settings: Record<AiToggle, boolean> & { monthly_token_cap: number | null; updated_at: string | null; instagram_goals?: AiGoal[];
+    holding_message?: string | null };
   deployment_enabled: boolean;
   configured: boolean;
+  /** The standard holding message in the workspace language. */
+  holding_message_default: string;
 }
 
 /** Each switch with its AiSettings.features label key. */
@@ -242,8 +248,8 @@ export function AiAssistantSettings() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const save = async (patch: Partial<Record<AiToggle, boolean>> & { monthly_token_cap?: number | null; instagram_goals?: AiGoal[] },
-    quiet = false): Promise<boolean> => {
+  const save = async (patch: Partial<Record<AiToggle, boolean>> & { monthly_token_cap?: number | null; instagram_goals?: AiGoal[];
+    holding_message?: string | null }, quiet = false): Promise<boolean> => {
     setBusy(true);
     try {
       const res = await authFetch('/api/ai/settings', {
@@ -355,6 +361,11 @@ export function AiAssistantSettings() {
             />
           </SettingsRow>
         </SettingsGroup>
+      )}
+
+      {view && (
+        <HoldingMessageEditor value={view.settings.holding_message ?? null} defaultText={view.holding_message_default} busy={busy}
+          onSave={(holding_message) => save({ holding_message })} />
       )}
 
       {view && instagram && (

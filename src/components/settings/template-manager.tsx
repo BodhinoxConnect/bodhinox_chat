@@ -353,7 +353,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     'text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2';
 
   return (
-    <section className="animate-in fade-in-50 space-y-4 duration-200">
+    <section data-support-area="campaigns.templates" className="animate-in fade-in-50 space-y-4 duration-200">
       <HeaderFor
         variant={variant}
         title={variant === 'campaigns' ? tSection('templates') : t('title')}

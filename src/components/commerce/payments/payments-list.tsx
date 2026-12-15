@@ -55,7 +55,7 @@ export function PaymentsList() {
   const isAdmin = useCan("edit-settings");
   const [tab, setTab] = useState("links");
   return (
-    <div>
+    <div data-support-area="commerce.payments">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="mt-5">
         <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] *:flex-none">
@@ -304,7 +304,7 @@ export function PaymentLinksList() {
                 <TableHead className="text-right">{t("colActions")}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {links.map((link) => {
                 const live = LIVE_LINK.has(link.status);
                 const closedUnpaid = link.status === "expired" || link.status === "cancelled" || link.status === "failed";

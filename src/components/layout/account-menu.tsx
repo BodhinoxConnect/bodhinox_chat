@@ -86,7 +86,7 @@ export function AccountMenu() {
             {([false, true] as const).map((isAway) => (
               <DropdownMenuItem
                 key={String(isAway)}
-                onClick={() => setManualAway(isAway)}
+                onClick={() => void setManualAway(isAway)}
                 data-availability-option={isAway ? 'away' : 'available'}
                 aria-current={away === isAway ? 'true' : undefined}
                 className={cn(

@@ -412,6 +412,8 @@ export const NOTIFICATION_TYPES = [
   'appointment_no_show',
   'automation_notice',
   'webhook_disabled',
+  'support_update',
+  'flow_failed',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -478,7 +480,7 @@ export interface Message {
   message_id?: string;
   status: MessageStatus;
   created_at: string;
-  /** When WhatsApp reported each delivery step (outbound; null before migration 20270110 or when not reported). */
+  /** When WhatsApp reported each delivery step (outbound; null before migration 20270120 or when not reported). */
   sent_at?: string | null;
   delivered_at?: string | null;
   read_at?: string | null;
@@ -717,6 +719,8 @@ export interface Broadcast {
   message_text?: string | null;
   /** When a member paused it; null while not paused. */
   paused_at?: string | null;
+  /** Why the system paused it after a Meta refusal (lib/whatsapp/send-refusals); null for a member's pause. */
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | null;
   /** When it first started sending (set by the database on the move to 'sending'). */
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */
@@ -752,6 +756,8 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). */
+  error_code?: number | null;
   /**
    * Meta's message id, persisted when the broadcast send succeeds so
    * the webhook can mirror status updates back onto the recipient row.

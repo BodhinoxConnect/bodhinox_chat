@@ -51,4 +51,14 @@ describe('serializeMessage', () => {
     const agent = { ...inbound, sender_type: 'agent' } as unknown as Message;
     expect(serializeMessage(agent).direction).toBe('outbound');
   });
+
+  it('keeps the inbox-only delivery times out of the public API', () => {
+    const out = serializeMessage({
+      id: 'm2', conversation_id: 'conv1', sender_type: 'agent', content_type: 'text', status: 'read', created_at: '2026-01-01T00:00:00Z',
+      sent_at: '2026-01-01T00:00:01Z', delivered_at: '2026-01-01T00:00:02Z', read_at: '2026-01-01T00:00:03Z',
+    } as unknown as Message);
+    expect(out).not.toHaveProperty('sent_at');
+    expect(out).not.toHaveProperty('delivered_at');
+    expect(out).not.toHaveProperty('read_at');
+  });
 });

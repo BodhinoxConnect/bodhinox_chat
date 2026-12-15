@@ -16,7 +16,7 @@ const SHOW_DELAY_MS = 350;
 
 const norm = (value: string) => value.replace(/\s+/g, ' ').trim().toLowerCase();
 /** A hint that only repeats the words already on screen adds nothing, unless they are cut off. */
-function repeatsVisibleText(el: HTMLElement, text: string): boolean {
+export function repeatsVisibleText(el: HTMLElement, text: string): boolean {
   const shown = norm(el.innerText || '');
   if (!shown || !shown.includes(norm(text))) return false;
   const truncated = [el, ...el.querySelectorAll<HTMLElement>('*')].some((node) => node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).overflow !== 'visible');

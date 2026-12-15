@@ -7,8 +7,10 @@
  * Store credit and loyalty points (Phase 8) are spent in the same transaction,
  * after the stock is held (customer-ledger.ts): the balances are read again
  * under the contact's ledger lock, so two checkouts cannot spend the same
- * credit. What they pay is counted in amount_paid_minor; an order they pay in
- * full is confirmed paid at once, with no payment link.
+ * credit. What they pay is counted in amount_paid_minor. An order with nothing
+ * left to pay (store credit, points, or a zero total: a free product, or
+ * discounts down to zero) is confirmed paid at once, with no payment link and
+ * no payment provider; free orders are capped per contact (FREE_ORDER_LIMIT).
  *
  * Lock order (E5): storefront session -> contact advisory lock -> order ->
  * coupon -> inventory rows (ascending) -> the contact's ledger lock. A storefront order is inserted by this transaction, so no one
@@ -16,9 +18,10 @@
  *
  * No money is ever taken or assumed here: payment links are created by a job
  * after commit and only verified settlement (lib/payments/settle.ts) moves a
- * money-paying order on. The one order confirmed paid at place is the one the
- * customer's own store credit and points pay in full, from the server's
- * ledgers. Logs carry ids and codes only.
+ * money-paying order on. The one order confirmed paid at place is the one with
+ * nothing left to pay: the customer's own store credit and points pay it in
+ * full, from the server's ledgers, or its total is zero. Logs carry ids and
+ * codes only.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { createAdminClient } from '@/lib/data/admin';
@@ -136,6 +139,21 @@ async function lockContactHoldsTx(tx: TenantTransaction, accountId: string, cont
     throw new StoreError('too_many_open_orders');
 }
 
+/**
+ * A free order (total zero) commits its stock at once, so it escapes the open-holds cap above:
+ * this caps how many one contact places in 24 hours.
+ */
+export const FREE_ORDER_LIMIT = { perContactPerDay: 3 } as const;
+
+/** Refuse when the contact already placed the day's cap of free orders (staff-made manual orders do not count). Call under lockContactHoldsTx. */
+async function assertFreeOrderLimitTx(tx: TenantTransaction, accountId: string, contactId: string, now: Date): Promise<void> {
+  const since = new Date(now.getTime() - 24 * 60 * 60_000);
+  const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM orders
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND total_minor=0 AND source <> 'manual'
+      AND priced_at > ${since} AND status NOT IN ('cancelled','expired')`;
+  if ((row?.n ?? 0) >= FREE_ORDER_LIMIT.perContactPerDay) throw new StoreError('free_order_limit');
+}
+
 /** Refuse when these lines would take the contact's live held units of a variant over the cap. Call under lockContactHoldsTx. */
 async function assertVariantHoldsTx(tx: TenantTransaction, accountId: string, contactId: string,
   lines: Array<{ variantId: string; quantity: number }>, now: Date): Promise<void> {
@@ -205,7 +223,7 @@ export interface PlaceResult {
  * the token. Throws StoreError with a refusal code: checkout_disabled,
  * store_not_configured, conflict (stale version), address_required,
  * quote_changed (with the new quote), out_of_stock (with the variant),
- * too_many_open_orders (a contact hold cap), coupon_*, and every pricing refusal. A replay returns the order the session
+ * too_many_open_orders (a contact hold cap), free_order_limit (the contact's daily free orders), coupon_*, and every pricing refusal. A replay returns the order the session
  * already placed.
  */
 export async function placeOrder(accountId: string, sessionId: string, input: PlaceInput, now = new Date()): Promise<PlaceResult> {
@@ -259,8 +277,11 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     // Store credit or points changed since the customer looked (spent elsewhere, or adjusted): show the new amount first.
     if (quote.payableMinor !== (input.expectedPayableMinor ?? input.expectedTotalMinor)) throw new StoreError('quote_changed', { quote });
     const tendered = quote.storeCreditMinor + quote.pointsValueMinor;
-    // Credit and points pay the whole order: it is paid now, with no payment link and nothing to collect.
-    const paidByTender = tendered > 0 && quote.payableMinor === 0;
+    // Nothing is left to pay (store credit or points cover it, or the total itself is zero: a free product, or
+    // discounts down to zero): the order is confirmed paid now, with no payment link and no payment provider call.
+    const paidAtPlace = quote.payableMinor === 0;
+    // A free order commits stock at once (no hold to expire): capped per contact, under the contact lock taken above.
+    if (quote.totalMinor === 0) await assertFreeOrderLimitTx(tx, accountId, session.contact_id, now);
     const stockLines = quote.lines.filter((l) => l.trackInventory).map((l) => ({ variantId: l.variantId, quantity: l.qty }));
     await assertVariantHoldsTx(tx, accountId, session.contact_id, stockLines, now);
 
@@ -272,7 +293,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     const discountDetails = quote.autoDiscounts.length
       ? JSON.stringify(quote.autoDiscounts.map((d) => ({ name: d.name, kind: d.kind, saving_minor: d.savingMinor }))) : null;
     // No Razorpay connection, so no payment link can be made: refuse before anything is held.
-    if (!cod && !paidByTender && !(await onlinePaymentReady(tx, accountId))) throw new StoreError('online_unavailable');
+    if (!cod && !paidAtPlace && !(await onlinePaymentReady(tx, accountId))) throw new StoreError('online_unavailable');
     if (!existing) {
       await tx.$executeRaw`INSERT INTO orders(id,account_id,source,contact_id,conversation_id,whatsapp_config_id,currency,subtotal_minor,
           discount_minor,shipping_minor,tax_minor,tax_inclusive,total_minor,coupon_code,shipping_address,storefront_session_id,status,
@@ -328,7 +349,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
         JOIN shop_bundle_parts b ON b.account_id=v.account_id AND b.product_id=p.id WHERE v.account_id=i.account_id AND v.id=i.variant_id)
       WHERE i.account_id=${accountId}::uuid AND i.order_id=${orderId}::uuid AND i.bundle_parts IS NULL`;
     // COD holds stock with no expiry: it is committed when the cash is recorded (creditOrderTx) or released on cancel.
-    const expiresAt = cod || paidByTender ? null : new Date(now.getTime() + settings.reservation_minutes * 60_000);
+    const expiresAt = cod || paidAtPlace ? null : new Date(now.getTime() + settings.reservation_minutes * 60_000);
     try {
       // Every line goes to stock: it skips made-to-order lines, reserves a bundle's parts and caps pre-orders.
       await reserveTx(tx, accountId, orderId, quote.lines.map((l) => ({ variantId: l.variantId, quantity: l.qty })), expiresAt);
@@ -341,7 +362,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
       orderId, contactId: session.contact_id, currency: quote.currency, creditMinor: quote.storeCreditMinor, points: quote.pointsRedeemed,
     });
     const attempt = (existing?.checkout_attempt ?? 0) + 1;
-    const status = cod || paidByTender ? 'confirmed' : 'awaiting_payment';
+    const status = cod || paidAtPlace ? 'confirmed' : 'awaiting_payment';
     // What credit and points paid counts as paid, so what is due is total minus paid everywhere.
     await tx.$executeRaw`UPDATE orders SET priced_at=${now},status=${status},reservation_expires_at=${expiresAt},checkout_attempt=${attempt},
         amount_paid_minor=amount_paid_minor + ${BigInt(tendered)}
@@ -349,7 +370,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
     await orderEvent(tx, accountId, orderId, 'priced', 'customer');
     await orderEvent(tx, accountId, orderId, 'reserved', 'system');
     if (tendered > 0) await orderEvent(tx, accountId, orderId, 'tender_applied', 'customer');
-    if (paidByTender) {
+    if (paidAtPlace) {
       // Nothing is left to pay: confirm it paid through the one place an order is confirmed (stock and coupon committed,
       // digital delivery, order.paid, loyalty points), with no payment row.
       const locked = await lockOrderTx(tx, accountId, orderId);
@@ -357,7 +378,7 @@ export async function placeOrder(accountId: string, sessionId: string, input: Pl
       await creditOrderTx(tx, { accountId, order: locked, paymentId: null, amountMinor: 0, link: null, late: false, actorUserId: null });
     } else if (cod) await orderEvent(tx, accountId, orderId, 'cod_confirmed', 'customer');
     // The store asks COD customers to confirm on WhatsApp: pending now, the buttons go out as a queued job.
-    if (cod && !paidByTender && settings.cod_confirm_enabled) await startCodConfirmationTx(tx, accountId, orderId);
+    if (cod && !paidAtPlace && settings.cod_confirm_enabled) await startCodConfirmationTx(tx, accountId, orderId);
     await tx.$executeRaw`UPDATE storefront_sessions SET order_id=${orderId}::uuid, version=version+1
       WHERE account_id=${accountId}::uuid AND id=${session.id}::uuid`;
     // The confirmation email, when the shop turned it on and the buyer has an address (one job per order).

@@ -119,6 +119,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram ingest on Postgre
     const jobs = (await owner.query("SELECT count(*)::int AS n FROM jobs WHERE type='instagram.profile_fetch' AND dedupe_key=$1",
       [`igprofile:${identities[0].id}`])).rows[0].n;
     expect(jobs).toBe(1);
+    // The second message found the profile still unread, so it asked again once for today; a third adds nothing.
+    await deliver(entry(igUserA1, { messaging: [dm(user, igUserA1, `mid-${user}-3`, 'third')] }));
+    const retries = (await owner.query("SELECT count(*)::int AS n FROM jobs WHERE type='instagram.profile_fetch' AND dedupe_key LIKE $1",
+      [`igprofile:${identities[0].id}:%`])).rows[0].n;
+    expect(retries).toBe(1);
+  });
+
+  it('does not ask Meta again for a profile it already read', async () => {
+    const user = igsid();
+    await deliver(entry(igUserA1, { messaging: [dm(user, igUserA1, `mid-${user}-1`, 'hello')] }));
+    const [identity] = await identitiesOf(accountA, user);
+    await owner.query("UPDATE contact_channel_identities SET username='someone' WHERE id=$1", [identity.id]);
+    await deliver(entry(igUserA1, { messaging: [dm(user, igUserA1, `mid-${user}-2`, 'again')] }));
+    const retries = (await owner.query("SELECT count(*)::int AS n FROM jobs WHERE type='instagram.profile_fetch' AND dedupe_key LIKE $1",
+      [`igprofile:${identity.id}:%`])).rows[0].n;
+    expect(retries).toBe(0);
   });
 
   it('the same body twice is one receipt and one message, and reprocessing stores nothing twice', async () => {

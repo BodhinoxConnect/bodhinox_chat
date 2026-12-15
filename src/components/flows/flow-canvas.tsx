@@ -1190,7 +1190,7 @@ function FlowCanvasInner() {
   return (
     <div className="flow-studio-workspace h-full min-h-0">
       <div className="flex h-full min-h-0">
-      <div ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
+      <div data-support-area="automation.flow-builder.canvas" ref={containerRef} className="relative h-full min-w-0 flex-1 overflow-hidden" data-panel={panelOpen ? 'open' : 'closed'}>
       {/* The selected step's or trigger's editor: a sheet floating over the canvas's right side. */}
       {selectedNode ? (
         <NodeInspector
@@ -1302,7 +1302,7 @@ function FlowCanvasInner() {
           </Panel>
         </ReactFlow>
         {/* One glass toolbar at the bottom centre (Figma, Miro): zoom | fit, tidy up, map, lock. */}
-        <div role="toolbar" aria-label={tc('tools')} data-canvas-toolbar
+        <div data-support-area="automation.flow-builder.canvas.tools" role="toolbar" aria-label={tc('tools')} data-canvas-toolbar
           style={{ left: panelOpen ? `calc(50% - ${PANEL_ROOM / 2}px)` : '50%' }}
           className="absolute bottom-4 z-10 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-card/85 p-1 shadow-[0_10px_30px_-12px_rgb(15_23_42/0.35)] backdrop-blur-md transition-[left] duration-200">
           <button type="button" className={tools} onClick={() => void reactFlow.zoomOut({ duration: 200 })} aria-label={tc('zoomOut')} title={tc('zoomOut')}>
@@ -1398,7 +1398,7 @@ function FlowSummaryPanel({ onCollapse, steps, triggers }: { onCollapse: () => v
     </div>
   );
   return (
-    <aside className="soft-fields absolute top-14 left-3 z-10 flex max-h-[calc(100%-4.5rem)] w-[300px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-lg" aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
+    <aside data-support-area="automation.flow-builder.summary-panel" className="soft-fields absolute top-14 left-3 z-10 flex max-h-[calc(100%-4.5rem)] w-[300px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-lg" aria-label={tc('summaryTitle')} data-testid="flow-summary-panel">
       {/* The flow: its channel's mark, its name, and Live / Draft · channel under it. */}
       <div className="flex items-center gap-3 px-4 pt-3.5 pb-3">
         <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-muted [&_[data-channel-glyph]]:size-6">
@@ -1461,7 +1461,7 @@ function CanvasHelpDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent data-support-area="automation.flow-builder.canvas-help" className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{tc('helpTitle')}</DialogTitle>
           <DialogDescription>{tc('helpIntro')}</DialogDescription>
@@ -1518,7 +1518,7 @@ function NodeInspector({
   const hasError = issues.some((i) => i.severity === 'error');
   const outlined = revealed && hasError;
   return (
-    <aside className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
+    <aside data-support-area="automation.flow-builder.step-panel" className={cn('flow-studio-inspector', SIDE_PANEL)} aria-label={t('studioInspector')} data-testid="step-panel">
         <div className="border-border flex items-center gap-3 border-b px-4 py-4">
           <NodeIconChip type={node.node_type} size={36} iconSize={18} />
           <div className="min-w-0 flex-1">
@@ -1556,7 +1556,7 @@ function NodeInspector({
           {/* disabled stops native controls; inert also stops custom
               clickable rows, so a locked canvas can't be rewired here. */}
           {issues.some((i) => !shownInPlace(i)) && (
-            <div data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
+            <div data-support-area="automation.flow-builder.validation" data-testid="step-issues" className={cn('flex flex-col gap-0.5 rounded-xl p-1.5',
               hasError ? 'bg-red-500/[0.07]' : 'bg-amber-500/[0.09]')}>
               {issues.filter((i) => !shownInPlace(i)).map((issue, ix) => <IssueLine key={ix} issue={issue} />)}
             </div>
@@ -1607,7 +1607,7 @@ function TriggerInspector({ index, onClose, onRemove, triggerTypes, readOnly, re
   const detail = triggerDetail(trigger);
   const canChangeType = index === 0 && triggers.length === 1 && !readOnly;
   return (
-    <aside className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
+    <aside data-support-area="automation.flow-builder.trigger-panel" className={SIDE_PANEL} aria-label={t(triggerTitleKey(trigger.trigger_type, channelScope))} data-testid="trigger-panel">
       <div className="border-border flex items-center gap-3 border-b px-4 py-4">
         <span className="flex size-9 items-center justify-center rounded-lg" style={{ background: g.soft, color: g.solid }}><Zap className="size-[18px]" /></span>
         <div className="min-w-0 flex-1">

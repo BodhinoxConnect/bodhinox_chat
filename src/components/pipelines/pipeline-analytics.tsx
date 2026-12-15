@@ -34,7 +34,7 @@ export function PipelineAnalytics({ stages, overview }: PipelineAnalyticsProps) 
 
   return (
     <TooltipProvider>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6" data-support-area="sales.pipelines.analytics">
         <Metric label={t("totalDeals")} value={String(stats.totalCount)} tooltip={t("totalDealsTooltip")} t={t} />
         <Metric label={t("pipelineValue")} value={formatTotals(stats.value, defaultCurrency)} tooltip={t("pipelineValueTooltip")} t={t} />
         <Metric label={t("avgDealSize")} value={formatTotals(stats.average, defaultCurrency)} tooltip={t("avgDealSizeTooltip")} t={t} />
@@ -55,7 +55,7 @@ export function PipelineSummary({ overview }: { overview: OverviewRow[] }) {
   const card = "flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2.5 sm:rounded-none sm:border-0 sm:bg-transparent sm:px-5 sm:py-3.5";
   const value = "break-words text-[17px] font-bold tracking-tight tabular-nums text-foreground sm:text-[22px]";
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-border sm:rounded-xl sm:border sm:border-border sm:bg-card">
+    <div data-support-area="sales.pipelines.summary" className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-0 sm:divide-x sm:divide-border sm:rounded-xl sm:border sm:border-border sm:bg-card">
       <div className={card}>
         <span className="text-xs font-medium text-muted-foreground">{t("openDeals")}</span>
         <p className={value}>{formatTotals(s.open, defaultCurrency)}</p>

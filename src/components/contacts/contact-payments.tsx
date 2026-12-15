@@ -56,7 +56,7 @@ export function ContactPayments({ contactId, className, titleClassName }: { cont
   const totalPages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1;
 
   return (
-    <section className={className} aria-labelledby="ct-payments">
+    <section className={className} aria-labelledby="ct-payments" data-support-area="contacts.profile.payments">
       <h2 id="ct-payments" className={cn(titleClassName, 'mb-2')}>{t('payments')}</h2>
       {failed ? (
         <div role="alert" className="text-[13px] text-muted-foreground">

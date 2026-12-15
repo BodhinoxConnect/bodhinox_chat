@@ -74,6 +74,34 @@ const SECTIONS = ['goal', 'audience', 'ad', 'review'] as const;
 const ERRORS = new Set(['invalid_request', 'invalid_choice', 'missing_scope', 'over_budget_cap', 'token_invalid', 'manage_not_enabled',
   'not_connected', 'rate_limited', 'meta_error']);
 
+const HTTPS = /^https:\/\/\S+$/;
+
+/**
+ * Which accordion sections are complete: [goal, audience, ad, review]. Review
+ * needs nothing, so "Create paused" and "Publish" turn on once the first three
+ * are true (adReady). Pure, so it is tested on its own.
+ */
+export function adSectionsValid(f: {
+  account: string; name: string; budgetMinor: number | null; countries: string[]; ageMin: number; ageMax: number;
+  startAt: Date | null; end: string; endAt: Date | null; bidCap: string; bidCapMinor: number | null;
+  primaryText: string; kind: Kind; linkUrl: string; leadFormId: string; format: Format;
+  image: UploadedImage | null; video: { id: string } | null; cards: Pick<Card, 'image' | 'link'>[];
+}): [boolean, boolean, boolean, boolean] {
+  return [
+    !!f.account,
+    !!f.name.trim() && f.budgetMinor !== null && f.countries.length > 0 && f.ageMin <= f.ageMax && f.startAt !== null
+      && (!f.end || (f.endAt !== null && f.endAt.getTime() > f.startAt.getTime() + 86_400_000))
+      && (!f.bidCap.trim() || (f.bidCapMinor !== null && f.bidCapMinor <= f.budgetMinor)),
+    !!f.primaryText.trim() && (f.kind !== 'website' || HTTPS.test(f.linkUrl.trim())) && (f.kind !== 'lead_form' || !!f.leadFormId)
+      && (f.format === 'image' ? !!f.image : f.format === 'video' ? !!f.video && !!f.image
+        : f.cards.length >= 2 && f.cards.every((c) => !!c.image && (!c.link.trim() || HTTPS.test(c.link.trim())))),
+    true,
+  ];
+}
+
+/** Create paused / Publish are enabled once goal, audience and ad are complete (Review is optional). */
+export const adReady = (valid: readonly boolean[]) => valid[0] && valid[1] && valid[2];
+
 export interface CreateAdDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -369,20 +397,14 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
   const endAt = end ? fromZonedInput(end, timeZone) : null;
   const when = (at: Date) => formatWith(at, { dateStyle: 'medium', timeStyle: 'short' });
 
-  const stepValid = [
-    !!account,
-    !!name.trim() && budgetMinor !== null && countries.length > 0 && ageMin <= ageMax && startAt !== null
-      && (!end || (endAt !== null && endAt.getTime() > startAt.getTime() + 86_400_000))
-      && (!bidCap.trim() || (bidCapMinor !== null && bidCapMinor <= budgetMinor)),
-    !!primaryText.trim() && (kind !== 'website' || /^https:\/\/\S+$/.test(linkUrl.trim())) && (kind !== 'lead_form' || !!leadFormId)
-      && (format === 'image' ? !!image : format === 'video' ? !!video && !!image
-        : cards.length >= 2 && cards.every((c) => !!c.image && (!c.link.trim() || /^https:\/\/\S+$/.test(c.link.trim())))),
-    true,
-  ];
+  const stepValid = adSectionsValid({
+    account, name, budgetMinor, countries, ageMin, ageMax, startAt, end, endAt, bidCap, bidCapMinor,
+    primaryText, kind, linkUrl, leadFormId, format, image, video, cards,
+  });
 
   const submit = async (publish: boolean) => {
     const cover = format === 'carousel' ? cards[0]?.image : image;
-    if (budgetMinor === null || !cover || !startAt) return;
+    if (!adReady(stepValid) || budgetMinor === null || !cover || !startAt) return;
     setBusy(true);
     try {
       const res = await authFetch('/api/meta-ads/drafts', {
@@ -431,7 +453,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
       imageUrl={(format === 'carousel' ? cards[0]?.image?.preview : image?.preview) ?? null} />
   );
 
-  const ready = stepValid[0] && stepValid[1] && stepValid[2];
+  const ready = adReady(stepValid);
   const formatLabel = format === 'video' && video ? `${t('format.video')} · ${video.name}` : format === 'carousel' ? t('cards.title', { count: cards.length }) : t('format.image');
   const summaries: (string | null)[] = [
     [t(`kinds.${kind}.title`), accounts.length > 1 ? (accounts.find((a) => a.adAccountId === account)?.name ?? account) : null].filter(Boolean).join(' · '),
@@ -472,7 +494,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
 
   return (
     <Sheet open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
-      <SheetContent side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
+      <SheetContent data-support-area="ads.create-ad" side="right" size="2xl" className="gap-0 p-0" data-testid="create-ad-dialog">
         <SheetHeader className="border-b border-border/50 pr-12">
           <SheetTitle>{t('title')}</SheetTitle>
           <SheetDescription>{pageName ? t('descriptionPage', { page: pageName }) : t('description')}</SheetDescription>
@@ -875,7 +897,7 @@ export function CreateAdDialog({ open, onOpenChange, accounts, adAccountId, page
           </dl>
         ))}
         </Accordion>
-        <aside className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">{preview}</aside>
+        <aside data-support-area="ads.create-ad.preview" className="lg:sticky lg:top-0" data-testid="create-ad-live-preview">{preview}</aside>
         </div>
         <SheetFooter className="flex-row flex-wrap items-center justify-end border-t border-border/50">
           {!ready && <span className="mr-auto text-xs text-muted-foreground">{t('finishSections')}</span>}

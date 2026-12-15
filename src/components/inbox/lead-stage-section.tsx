@@ -14,8 +14,19 @@ import { PANEL_SUBHEAD, PanelIcon } from '@/components/inbox/panel-icon';
 import { createClient } from '@/lib/data/client';
 import { useCan } from '@/hooks/use-can';
 
-interface LeadDeal { id: string; title: string; stage_id: string; pipeline_id: string }
-interface LeadStage { id: string; name: string; pipeline_id: string }
+export interface LeadDeal { id: string; title: string; stage_id: string; pipeline_id: string }
+export interface LeadStage { id: string; name: string; pipeline_id: string }
+
+/**
+ * A deal's stage track: only its own pipeline's stages (in position order), the index of the
+ * current one (0 when the stage is missing), and that stage. The menu offers only `path`, so a
+ * move never names another pipeline's stage (the database refuses one too: deals_stage_pipeline_fkey).
+ */
+export function stageTrack(deal: Pick<LeadDeal, 'stage_id' | 'pipeline_id'>, stages: readonly LeadStage[]) {
+  const path = stages.filter((s) => s.pipeline_id === deal.pipeline_id);
+  const at = Math.max(0, path.findIndex((s) => s.id === deal.stage_id));
+  return { path, at, current: path[at] as LeadStage | undefined };
+}
 
 export function LeadStageSection({ contactId, embedded = false }: { contactId: string; /** Only the stage picker (nothing without an open deal), at the top of Deals. */ embedded?: boolean }) {
   const t = useTranslations('Inbox.sidebar');
@@ -72,9 +83,7 @@ export function LeadStageSection({ contactId, embedded = false }: { contactId: s
   const pickers = (
     <ul className="space-y-2">
       {deals.map((deal) => {
-        const path = stages.filter((s) => s.pipeline_id === deal.pipeline_id);
-        const at = Math.max(0, path.findIndex((s) => s.id === deal.stage_id));
-        const current = path[at];
+        const { path, at, current } = stageTrack(deal, stages);
         const label = deals.length > 1 ? `${t('leadStage')}: ${deal.title}` : t('leadStage');
         const busy = busyId === deal.id;
         const face = (
@@ -142,7 +151,7 @@ export function LeadStageSection({ contactId, embedded = false }: { contactId: s
   if (embedded) {
     if (deals.length === 0) return null;
     return (
-      <div data-panel-part="lead-stage" className="mt-1 mb-2">
+      <div data-panel-part="lead-stage" className="mt-1 mb-2" data-support-area="inbox.contact-sidebar.lead-stage">
         <h4 className={PANEL_SUBHEAD}>{t('leadStage')}</h4>
         {pickers}
       </div>
@@ -150,7 +159,7 @@ export function LeadStageSection({ contactId, embedded = false }: { contactId: s
   }
 
   return (
-    <details>
+    <details data-support-area="inbox.contact-sidebar.lead-stage">
       <summary className="studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
         <PanelIcon icon={Flag} tone="pink" />
         <h3>{t('leadStage')}</h3>

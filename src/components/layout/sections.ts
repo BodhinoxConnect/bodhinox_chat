@@ -215,6 +215,7 @@ export function featureForPath(href: string): Feature | null {
 export const OUTSIDE_PAGES: readonly { href: string; labelKey: string }[] = [
   { href: '/notifications', labelKey: 'notifications' },
   { href: '/workspaces', labelKey: 'workspaces' },
+  { href: '/support', labelKey: 'support' },
 ];
 
 // Instagram's own pages under Automation: the tool name is also its Sidebar label key.
@@ -246,7 +247,8 @@ export function breadcrumbFor(pathname: string, sections: readonly Section[]): C
   if (tab && tab.labelKey !== section.labelKey) crumbs.push({ labelKey: tab.labelKey, href: tab.href });
   const tool = INSTAGRAM_PAGES.map((name) => ({ labelKey: name, href: channelPath('instagram', name) }))
     .find((page) => under(pathname, page.href));
-  if (section.id === 'automation' && tool && tool.href !== tab?.href) crumbs.push(tool);
+  // An Instagram tool named like its tab (Sequences under Sequences) is not repeated.
+  if (section.id === 'automation' && tool && tool.href !== tab?.href && tool.labelKey !== tab?.labelKey) crumbs.push(tool);
   const last = crumbs[crumbs.length - 1];
   // The last crumb is the current page unless the page sits deeper (a record): then it stays a link.
   if (last.href === pathname) delete last.href;

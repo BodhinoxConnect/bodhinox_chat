@@ -92,7 +92,7 @@ export function OrdersList({ banners }: { banners?: ReactNode } = {}) {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-support-area="commerce.orders">
       <PageHeader
         className="mb-0"
         title={t("title")}
@@ -248,7 +248,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
     setBulk({ action, orders: orders.filter((o) => selected.has(o.id)).map((o) => ({ id: o.id, ref: orderRef(o) })) });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="commerce.orders.list">
       <form
         className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center"
         onSubmit={(e) => {
@@ -425,7 +425,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 <TableHead><span className="sr-only">{ts("actions")}</span></TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {orders.map((order) => {
                 const ref = orderRef(order);
                 const pay = paymentState(order);

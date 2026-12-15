@@ -25,7 +25,8 @@ test('an agent builds on the canvas with "+", edits in the side panel, undoes a 
 
   // "+" opens the grouped menu; the new step opens in the left side panel.
   await page.getByTestId('add-step-button').click();
-  await page.getByTestId('add-step-list').getByRole('button', { name: 'Send message' }).click();
+  await page.getByRole('textbox', { name: 'Search steps…' }).fill('Send message');
+  await page.getByTestId('add-step-list').getByRole('button', { name: 'Send message', exact: true }).click();
   const panel = page.getByTestId('step-panel');
   await expect(panel).toBeVisible();
   await panel.getByLabel('Text sent to the customer').fill('Hello from the canvas');
@@ -81,7 +82,8 @@ test('clicking a step output opens the next-step menu; help and the automation p
   await page.locator(`.react-flow__node[data-id="__when__"] .react-flow__handle[data-handleid="then"]`).click();
   const picker = page.getByRole('dialog', { name: 'Add a step here' });
   await expect(picker).toBeVisible();
-  await picker.getByRole('button', { name: 'Send message' }).click();
+  await picker.getByRole('textbox', { name: 'Search steps…' }).fill('Send message');
+  await picker.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(page.locator('.react-flow__edge[data-id^="__when__->"]')).toHaveCount(1);
   await page.getByTestId('step-panel').getByLabel('Text sent to the customer').fill('First message');
   await page.keyboard.press('Escape');
@@ -96,27 +98,18 @@ test('clicking a step output opens the next-step menu; help and the automation p
   // There is no separate block library: the round + menu is the one place to add a step.
   await expect(page.getByRole('button', { name: /block library/i })).toHaveCount(0);
 
-  // The + menu folds its groups: Content open, one group at a time, every match while searching.
+  // The + menu opens on a home view: one Message tile holding the content steps, the featured steps, then Extras.
   await page.getByTestId('add-step-button').click();
   const menu = page.locator('[data-testid="add-step-list"][data-variant="tiles"]');
   await expect(menu).toBeVisible();
-  const content = menu.getByRole('button', { name: /^Content/ });
-  const logic = menu.getByRole('button', { name: /^Logic/ });
-  await expect(content).toHaveAttribute('aria-expanded', 'true');
-  await expect(logic).toHaveAttribute('aria-expanded', 'false');
+  await menu.locator('[data-step-tile="content"]').click();
+  await expect(menu).toHaveAttribute('data-view', 'content');
   await expect(menu.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
-  // A closed group's steps are out of reach (inert: no tabbing or screen reader), not just clipped.
-  await expect(menu.getByRole('region', { name: 'Logic' })).toHaveAttribute('inert', '');
-  await logic.click();
-  await expect(logic).toHaveAttribute('aria-expanded', 'true');
-  await expect(content).toHaveAttribute('aria-expanded', 'false');
-  await expect(menu.getByRole('region', { name: 'Logic' })).not.toHaveAttribute('inert', '');
-  await expect(menu.getByRole('button', { name: 'If / else' })).toBeVisible();
-  await page.screenshot({ path: 'test-results/add-menu-logic-open.png' });
-  await logic.click();
-  await expect(logic).toHaveAttribute('aria-expanded', 'false');
+  await menu.locator('[data-step-back]').click();
+  await expect(menu.locator('[data-step-tile="content"]')).toBeVisible();
+  // Searching lists every match, whatever its group.
   await page.getByRole('textbox', { name: 'Search steps…' }).fill('message');
-  await expect(content).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu).toHaveAttribute('data-view', 'search');
   await expect(menu.getByRole('button', { name: 'Send message', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 

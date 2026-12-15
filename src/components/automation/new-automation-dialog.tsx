@@ -124,7 +124,7 @@ export function NewAutomationDialog({
   return (
     <Dialog open={open} onOpenChange={(next) => { if (next || !locked) onOpenChange(next); }}>
       {/* `sm:max-w-5xl`: shadcn's DialogContent bakes in `sm:max-w-sm`. */}
-      <DialogContent className={cn('bg-popover text-popover-foreground', onlyKind
+      <DialogContent data-support-area="automation.new" className={cn('bg-popover text-popover-foreground', onlyKind
         ? 'slim-scroll max-h-[90vh] overflow-y-auto sm:max-w-md'
         : 'flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden sm:max-w-5xl has-[[data-start-screen]]:h-auto has-[[data-start-screen]]:max-h-[calc(100dvh-2rem)]')}>
         {open && (
@@ -363,14 +363,19 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
     );
   }
 
-  // The start screen: one question, three ways to start, and a short Popular row.
-  const startCards: Array<{ key: string; icon: typeof Zap; title: string; hint: string; tone: string; dashed?: boolean; onClick: () => void; data?: Record<string, string> }> = [
-    // AI drafts WhatsApp flows; on Instagram the first way in is a guided setup (a few questions, then it is ready).
-    channel === 'whatsapp'
-      ? { key: 'ai', icon: Sparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-300', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }
-      : { key: 'guided', icon: Wand2, title: t('guidedSetup'), hint: t('guidedSetupHint'), tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', onClick: () => setMode('guided') },
+  // The start screen: one question, the ways to start, and a short Popular row.
+  type StartCard = { key: string; icon: typeof Zap; title: string; hint: string; tone: string; dashed?: boolean; onClick: () => void; data?: Record<string, string> };
+  const startCards: StartCard[] = [
+    // Khaga drafts WhatsApp flows (Instagram joins with the generator's channel support).
+    ...(channel === 'whatsapp'
+      ? [{ key: 'ai', icon: Sparkles, title: t('describeIt'), hint: t('describeItHint'), tone: 'bg-violet-500/15 text-violet-600 dark:text-violet-300', onClick: () => setMode('ai'), data: { 'data-ai-banner': '' } }]
+      : []),
     { key: 'templates', icon: LayoutGrid, title: t('useTemplate'), hint: t('useTemplateHint'), tone: 'bg-primary/10 text-primary', onClick: () => openTemplates() },
     { key: 'scratch', icon: Plus, title: t('scratch'), hint: t('scratchHint'), tone: 'bg-muted text-foreground', dashed: true, onClick: () => setMode('scratch') },
+    // Instagram's guided setups (a few questions, then it is ready): their own card, the fourth once Khaga drafts Instagram flows too.
+    ...(channel === 'instagram'
+      ? [{ key: 'guided', icon: Wand2, title: t('guidedSetup'), hint: t('guidedSetupHint'), tone: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300', onClick: () => setMode('guided') }]
+      : []),
   ];
   return (
     <>
@@ -382,7 +387,7 @@ function DialogBody({ channels, initialChannel, templates, creating, sequencesOn
         {channelTabs('create-channel')}
       </div>
       <div data-start-screen className="slim-scroll -mx-1 min-h-0 flex-1 space-y-6 overflow-y-auto px-1 pb-1" key={channel}>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className={cn('grid grid-cols-1 gap-3', startCards.length > 3 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3')}>
           {startCards.map((card, i) => (
             <button key={card.key} type="button" disabled={creating} onClick={card.onClick} {...card.data}
               style={{ animationDelay: `${i * 40}ms` }}

@@ -73,7 +73,7 @@ export function OperationsPanel({
   }, [accountId, days, retry, onReplyTarget]);
 
   return (
-    <section className="space-y-3.5" aria-label={t('title')}>
+    <section className="space-y-3.5" aria-label={t('title')} data-support-area="home.operations">
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
         <h2 className="text-foreground min-w-0 text-[17px] font-semibold tracking-tight">{t('title')}</h2>
         <SegmentedControl

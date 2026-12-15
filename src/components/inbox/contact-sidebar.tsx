@@ -263,12 +263,14 @@ export function ContactSidebar({
   return (
     <aside
       aria-label={t('contactDetails')}
+      data-support-redact=""
+      data-support-area="inbox.contact-sidebar"
       className="studio-contact-panel border-border bg-card flex h-full w-[280px] flex-col border-l"
     >
       <ScrollArea className="min-h-0 flex-1">
         <div className="studio-panel-body pb-5">
           {/* Who this is: a centred profile card; the panel tools float in its corners and quick actions sit under the name. */}
-          <div className="relative px-4 pt-5 pb-4">
+          <div className="relative px-4 pt-5 pb-4" data-support-area="inbox.contact-sidebar.profile">
             {onCollapse && (
               <Button
                 type="button"
@@ -334,6 +336,11 @@ export function ContactSidebar({
                   {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />}
                 </button>
               )}
+              {current.phone && current.wa_username ? (
+                <span className="text-muted-foreground max-w-full truncate text-[13px]" title={t('whatsappUsername')}>
+                  @{current.wa_username}
+                </span>
+              ) : null}
               {/* The channel and its number or account, as one quiet pill. */}
               <span
                 data-panel-section="channel"
@@ -393,7 +400,7 @@ export function ContactSidebar({
                   its since/until line and its action. An Instagram chat shows its own
                   subscription under Instagram facts. */}
               {(channel !== 'instagram' || conversationId) && (
-                <section data-panel-section="status" aria-label={t('status')} className="!py-2.5">
+                <section data-panel-section="status" aria-label={t('status')} className="!py-2.5" data-support-area="inbox.contact-sidebar.status">
                   <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
                   {channel !== 'instagram' && <ConsentSection
                     contact={current}
@@ -422,7 +429,7 @@ export function ContactSidebar({
               )}
               <div aria-hidden className="studio-panel-gap" />
               {/* Tags: the contact's tags as chips; + opens the picker below them (like Labels). */}
-              <details data-panel-section="tags" open={tagsOpen} onToggle={(event) => setTagsOpen(event.currentTarget.open)}>
+              <details data-panel-section="tags" data-support-area="inbox.contact-sidebar.tags" open={tagsOpen} onToggle={(event) => setTagsOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
                   <PanelIcon icon={Tag} tone="blue" />
                   <h3>{t('tags')}</h3>
@@ -514,11 +521,11 @@ export function ContactSidebar({
                 </div>
               </details>
               {conversationId && folders && (
-                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} />
+                <LabelPicker conversationId={conversationId} folders={folders} canEdit={canSendMessages} canDelete={canEditSettings} />
               )}
               <div aria-hidden className="studio-panel-gap" />
               {/* Details: the contact's fields as a quiet list with hairlines; the header's pencil edits them. */}
-              <details data-panel-section="details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
+              <details data-panel-section="details" data-support-area="inbox.contact-sidebar.details" open={detailsOpen} onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
                   <PanelIcon icon={IdCard} tone="slate" />
                   <h3>{t('details')}</h3>
@@ -656,7 +663,7 @@ export function ContactSidebar({
               <TicketSection summaryClass={summaryClass} />
               <div aria-hidden className="studio-panel-gap" />
               {/* Notes: one field with a send arrow, then the notes newest first with how long ago. */}
-              <details data-panel-section="notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>
+              <details data-panel-section="notes" data-support-area="inbox.contact-sidebar.notes" open={notesOpen} onToggle={(event) => setNotesOpen(event.currentTarget.open)}>
                 <summary className={summaryClass}>
                   <PanelIcon icon={StickyNote} tone="amber" />
                   <h3>{t('notes')}</h3>

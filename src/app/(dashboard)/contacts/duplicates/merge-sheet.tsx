@@ -102,7 +102,7 @@ export function MergeSheet({ pair, onOpenChange, onMerged }: {
 
   return (
     <Dialog open={!!pair} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-full flex-col gap-0 sm:max-w-md">
+      <DialogContent data-support-area="contacts.duplicates.merge" className="flex max-h-[calc(100dvh-2rem)] w-full flex-col gap-0 sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t('mergeTitle')}</DialogTitle>
           <DialogDescription>{t('mergeDescription')}</DialogDescription>

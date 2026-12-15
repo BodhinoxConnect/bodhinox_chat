@@ -24,6 +24,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
+import { PUSH_DEFAULT_ON_EVENTS } from '@/lib/inbox/notify';
 import { isQuietFor, quietEndsAt, type QuietHours } from './quiet-hours';
 import { sendWebPush, vapidConfig, webPushAvailable, type PushFetch, type PushOutcome } from './web-push';
 
@@ -130,7 +131,8 @@ export async function sendNotificationPushes(
   const { entries, plan } = await withTenant(tenant, async (tx) => {
     const rows = await tx.$queryRaw<PushEntry[]>`
       SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.created_at, q.not_before,
-        (n.read_at IS NOT NULL) AS read, COALESCE(p.push, false) AS wants_push,
+        (n.read_at IS NOT NULL) AS read,
+        COALESCE(p.push, q.event = ANY(${[...PUSH_DEFAULT_ON_EVENTS]}::text[])) AS wants_push,
         mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions
       FROM notification_push_queue q
       LEFT JOIN notifications n ON n.account_id=q.account_id AND n.id=q.notification_id

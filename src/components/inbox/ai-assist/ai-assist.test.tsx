@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import { afterDismiss, AiReplySuggestionsView, parseReplies } from './ai-reply-suggestions';
-import { AiSummaryPanelView, parseSummary } from './ai-summary-panel';
+import { AiSummaryDock, AiSummaryPanel, AiSummaryPanelView, parseSummary } from './ai-summary-panel';
 import { parseAvailability, reasonKey } from './use-ai-assist';
 
 const messages = {
@@ -81,6 +81,11 @@ describe('AiSummaryPanelView', () => {
     expect(html).toContain('Open questions');
     expect(html).toContain('Sensitive topic: route to qualified staff.');
     expect(html).toContain('AI-generated for staff.');
+  });
+
+  it('shows nothing below the conversation until a summary is asked for; the panel keeps the button', () => {
+    expect(render(<AiSummaryDock conversationId="c-1" />)).toBe('');
+    expect(render(<AiSummaryPanel conversationId="c-1" embedded />)).toContain('Summarize with AI');
   });
 
   it('explains a fallback', () => {

@@ -383,7 +383,7 @@ export function ImportModal({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
+      <DialogContent data-support-area="contacts.import" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
         <div className="shrink-0 space-y-4 border-b border-border/50 pt-4 pr-12 pb-4 pl-4 sm:pl-6">
           <DialogHeader className="gap-1.5 p-0">
             <DialogTitle>{t('title')}</DialogTitle>

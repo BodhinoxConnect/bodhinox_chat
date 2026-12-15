@@ -138,7 +138,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align={align} sideOffset={8} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-2xl p-0">
+      <PopoverContent align={align} sideOffset={8} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden rounded-2xl p-0" data-support-area="inbox.filters">
         {/* One borderless search across every option, as in the message search window. */}
         <div className="border-border flex h-12 items-center gap-2.5 border-b px-3.5">
           <Search className="text-muted-foreground size-4 shrink-0" aria-hidden />

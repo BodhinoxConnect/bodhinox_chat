@@ -1,5 +1,38 @@
 # WhatsApp connection troubleshooting
 
+## Connecting with Facebook
+
+Most businesses connect through **Settings → WhatsApp → Connect WhatsApp →
+A number not on WhatsApp yet**, which opens Facebook's own signup window.
+If it goes wrong:
+
+- **The Facebook window does not open or closes at once:** allow pop-ups
+  for this site and make sure facebook.com is not blocked.
+- **The number is in use on the WhatsApp Business app:** numbers still on
+  WhatsApp are not supported yet. Use a number that is not on WhatsApp.
+- **Meta did not accept the signup code:** the signup took too long. Start
+  Connect WhatsApp again.
+- **The number is not in the WhatsApp Business Account you picked:** start
+  again and pick the number inside the same WhatsApp Business account.
+- **Already connected to another workspace:** disconnect it there first.
+- **Wrong or locked two-step PIN (codes 133005, 136025, 133008, 133009):**
+  enter the number's current PIN in the box shown; you do not need to log
+  in with Facebook again. After too many wrong PINs Meta locks attempts for
+  a while. A PIN we set is shown once only; if it is lost, reset it in
+  WhatsApp Manager → Phone numbers → Two-step verification.
+- **Connected, but sends fail:** the number's card says *Add a payment
+  method in WhatsApp Manager before you can send.* until your WhatsApp
+  account has a payment method. You pay Meta directly: add one in
+  WhatsApp Manager (business.facebook.com/wa/manage/home). The **Finish
+  setting up** checklist also shows the display name, business
+  verification, template and test-message steps.
+
+The rest of this page is about the advanced path, **Connect WhatsApp →
+Advanced: connect with an access token**, used by businesses that manage
+their own Meta app.
+
+## About the access-token path
+
 Settings → WhatsApp connection talks to the Meta Graph API in a fixed
 order when you click **Save Configuration**. When one of those calls
 fails, Bodhinox Connect now tells you *which* call failed, *which field* to check,

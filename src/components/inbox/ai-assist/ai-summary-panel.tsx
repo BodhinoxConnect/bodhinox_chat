@@ -5,7 +5,7 @@
 // staff-facing text, rendered as plain text (never HTML or markdown), and is
 // never sent to the customer.
 
-import { useCallback, useState } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { AlertTriangle, FileText, Loader2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -40,11 +40,29 @@ export function parseSummary(body: unknown): SummaryView | null {
   };
 }
 
+// One summary per conversation, shared by the button (Khaga section of the contact panel) and the
+// result (AiSummaryDock, full width at the bottom of the conversation, where it can be read).
+const IDLE: PanelState = { kind: "idle" };
+const summaries = new Map<string, PanelState>();
+const listeners = new Set<() => void>();
+function setSummary(conversationId: string, state: PanelState) {
+  if (state.kind === "idle") summaries.delete(conversationId); else summaries.set(conversationId, state);
+  listeners.forEach((l) => l());
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+function useSummary(conversationId: string): PanelState {
+  return useSyncExternalStore(subscribe, () => summaries.get(conversationId) ?? IDLE, () => IDLE);
+}
+
 export function AiSummaryPanel({ conversationId, embedded = false }: { conversationId: string; /** Inside the contact panel: no own border or padding. */ embedded?: boolean }) {
-  const [state, setState] = useState<PanelState>({ kind: "idle" });
+  const t = useTranslations("AiAssist");
+  const state = useSummary(conversationId);
 
   const run = useCallback(async () => {
-    setState({ kind: "loading" });
+    setSummary(conversationId, { kind: "loading" });
     try {
       const res = await authFetch("/api/ai/assist/summary", {
         method: "POST",
@@ -53,13 +71,31 @@ export function AiSummaryPanel({ conversationId, embedded = false }: { conversat
       });
       const body = await res.json().catch(() => null);
       const view = parseSummary(body);
-      setState(view ? { kind: "done", view } : { kind: "error", reason: typeof body?.reason === "string" ? body.reason : null });
+      setSummary(conversationId, view ? { kind: "done", view } : { kind: "error", reason: typeof body?.reason === "string" ? body.reason : null });
     } catch {
-      setState({ kind: "error", reason: null });
+      setSummary(conversationId, { kind: "error", reason: null });
     }
   }, [conversationId]);
 
-  return <AiSummaryPanelView state={state} onRun={run} onClose={() => setState({ kind: "idle" })} embedded={embedded} />;
+  // The result shows below the conversation (AiSummaryDock); here only the button and where to look.
+  if (state.kind === "done") return (
+    <>
+      <AiSummaryPanelView state={IDLE} onRun={run} onClose={() => setSummary(conversationId, IDLE)} embedded={embedded} />
+      <p className="text-muted-foreground pb-1 text-[11px]">{t("summaryBelow")}</p>
+    </>
+  );
+  return <AiSummaryPanelView state={state} onRun={run} onClose={() => setSummary(conversationId, IDLE)} embedded={embedded} />;
+}
+
+/** The finished summary, full width above the composer; nothing until one is asked for. */
+export function AiSummaryDock({ conversationId }: { conversationId: string }) {
+  const state = useSummary(conversationId);
+  if (state.kind !== "done") return null;
+  return (
+    <div className="max-h-[40dvh] shrink-0 overflow-y-auto">
+      <AiSummaryPanelView state={state} onRun={() => {}} onClose={() => setSummary(conversationId, IDLE)} />
+    </div>
+  );
 }
 
 export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: { state: PanelState; onRun: () => void; onClose: () => void; embedded?: boolean }) {

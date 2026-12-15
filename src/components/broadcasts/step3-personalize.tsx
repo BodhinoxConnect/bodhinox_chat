@@ -216,7 +216,7 @@ export function Step3Personalize({
   }
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.personalize" className="space-y-6">
       <div>
         <h2 className="text-base font-semibold text-foreground">{t('personalize.title')}</h2>
       </div>

@@ -119,7 +119,7 @@ export function FlowSettings() {
   const onUnknown = resolveFallbackPolicy(policy).on_unknown_reply;
 
   return (
-    <div className="flex flex-col gap-4 px-6 pt-1 pb-3 text-sm">
+    <div data-support-area="automation.flow-builder.settings" className="flex flex-col gap-4 px-6 pt-1 pb-3 text-sm">
       <section className="flex flex-col gap-3">
         <h3 className={section}>{t("sectionFlow")}</h3>
         {/* Internal note about the flow (moved here from under the title to give the canvas the room). */}

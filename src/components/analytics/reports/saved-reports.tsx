@@ -135,7 +135,7 @@ export function SavedReports({ buildRequest = null }: { buildRequest?: object | 
   const scheduled = (reports ?? []).filter((r) => r.schedule).length;
 
   return (
-    <section aria-labelledby="saved-reports-title" className="space-y-3">
+    <section aria-labelledby="saved-reports-title" className="space-y-3" data-support-area="analytics.reports.saved">
       <div className="min-w-0">
         <h2 id="saved-reports-title" className="text-[15px] font-semibold tracking-tight text-foreground">{t('title')}</h2>
         <p className="mt-0.5 text-xs text-muted-foreground">{t('description')}</p>

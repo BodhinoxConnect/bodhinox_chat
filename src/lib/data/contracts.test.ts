@@ -141,6 +141,13 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('messages', { status: 'delivered' }, tenant, false, 'update')).not.toThrow();
     expect(() => validateQuery('messages', { operation: 'insert', values: forged, filters: [] }, tenant, false)).not.toThrow();
   });
+  it('lets every member read the delivery times of messages, never write them from a browser', () => {
+    const filters: Filter[] = [{ field: 'conversation_id', op: 'eq', value: '33333333-3333-4333-8333-333333333333' }];
+    for (const role of ['viewer', 'agent', 'admin', 'owner'] as const)
+      expect(() => validateQuery('messages', { projection: 'id,status,sent_at,delivered_at,read_at', filters }, { ...tenant, role }, true)).not.toThrow();
+    expect(() => validateWrite('messages', { read_at: new Date().toISOString() }, { ...tenant, role: 'owner' }, true, 'update'))
+      .toThrow(expect.objectContaining({ code: 'FORBIDDEN' }));
+  });
   it('rejects forged HTTP timestamps and direct unread counter writes', () => {
     for (const field of ['created_at', 'updated_at'])
       expect(() =>

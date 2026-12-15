@@ -287,7 +287,7 @@ export function SettingsOverview({
   ];
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
+    <section data-support-area="settings.overview" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={tSections('overview')} />
       {/* Identity */}
       <SettingsPanel className="flex min-h-11 items-center gap-4 px-4 py-4">

@@ -209,6 +209,19 @@ export async function eligibleMembers(tx: TenantTransaction, accountId: string, 
   return new Set(rows.map((row) => row.user_id.toLowerCase()));
 }
 
+/**
+ * `members` without those who switched themselves to Away (member_presence.manual_away,
+ * owner decision D2). Automatic picks only (rules, reassignment, round robin): a person
+ * assigning a chat by hand may still give it to an away member.
+ */
+export async function withoutAway(tx: TenantTransaction, accountId: string, members: ReadonlySet<string>): Promise<Set<string>> {
+  if (!members.size) return new Set();
+  const away = await tx.$queryRaw<{ user_id: string }[]>`SELECT user_id::text AS user_id FROM member_presence
+    WHERE account_id=${accountId}::uuid AND user_id=ANY(${[...members]}::uuid[]) AND manual_away`;
+  const skip = new Set(away.map((row) => row.user_id.toLowerCase()));
+  return new Set([...members].filter((id) => !skip.has(id)));
+}
+
 // ---------------------------------------------------------------- admin CRUD
 
 type RuleRow = {
@@ -428,9 +441,9 @@ export async function pickRoutingRule(
       WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid AND enabled FOR UPDATE`;
     if (!locked.length) continue;
     const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
-    // An agent at their max_open_conversations, or limited to other channels, is skipped; if none is left the rule falls through.
-    const eligible = await withinCapacity(tx, accountId,
-      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), channelRef(context)));
+    // An agent at their max_open_conversations, limited to other channels, or Away is skipped; if none is left the rule falls through.
+    const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), channelRef(context))));
     const assignee = pickAssignee(assignTo, eligible, locked[0].last);
     // A matching rule whose members all left (or whose team is empty or gone) falls through to the next rule.
     if (!assignee) continue;
@@ -519,8 +532,9 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
     // Rules hand conversations on only while the workspace assigns by rules.
     if ((await readAssignMode(tx, accountId)) !== 'rules') return 'rule_off';
     const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
-    const eligible = await withinCapacity(tx, accountId,
-      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row));
+    // A member who switched to Away is not handed the chat (D2).
+    const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), row)));
     const next = nextReassignee(assignTo, eligible, job.assignee);
     if (!next) return 'no_member';
     const assigned = await tx.$queryRaw<{ at: Date }[]>`UPDATE conversations SET assigned_agent_id=${next}::uuid

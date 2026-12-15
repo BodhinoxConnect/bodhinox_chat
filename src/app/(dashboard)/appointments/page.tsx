@@ -115,7 +115,7 @@ function AppointmentsContent() {
   const newBooking = () => { setPreferred(null); setCreating(true); };
 
   return (
-    <div className="space-y-5">
+    <div data-support-area="appointments" className="space-y-5">
       <PageHeader
         title={t('title')}
         subtitle={t('description')}

@@ -279,7 +279,8 @@ function StepFields({
       return <RandomizerForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} />;
 
     case "smart_delay":
-      return <SmartDelayForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} instagram={channelScope === "instagram"} />;
+      return <SmartDelayForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} instagram={channelScope === "instagram"}
+        whatsapp={channelScope !== "instagram" && channelScope !== "any"} />;
 
     case "google_sheets":
       return <GoogleSheetsForm node={node} allNodes={allNodes} onUpdateConfig={onUpdateConfig} />;

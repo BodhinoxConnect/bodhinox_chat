@@ -29,9 +29,9 @@ export function InboxHoursPanel() {
   const t = useTranslations('inboxSettings');
   const { canEditSettings } = useAuth();
   return (
-    <div className="space-y-10">
+    <div className="space-y-10" data-support-area="settings.inbox">
       <SettingsPanelHead title={t('hoursTitle')} description={t('hoursDescription')} />
-      <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
+      <div id="working-hours" className="scroll-mt-4" data-support-area="settings.inbox.working-hours"><WorkingHoursCard canEdit={canEditSettings} /></div>
       <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
     </div>
   );
@@ -45,10 +45,10 @@ export function InboxAssignmentPanel() {
   const t = useTranslations('inboxSettings');
   const { canEditSettings } = useAuth();
   return (
-    <div className="space-y-10">
+    <div className="space-y-10" data-support-area="settings.inbox">
       <SettingsPanelHead title={t('assignmentTitle')} description={t('assignmentDescription')} />
       <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
-      <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
+      <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
       <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
     </div>

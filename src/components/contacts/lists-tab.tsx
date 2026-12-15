@@ -32,7 +32,6 @@ export function ListsTab() {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
   const tSide = useTranslations('Sidebar');
-  const locale = useLocale();
   const router = useRouter();
   const confirm = useConfirm();
   const canEdit = useCan('send-messages');
@@ -92,7 +91,7 @@ export function ListsTab() {
   );
 
   return (
-    <ContactsPage title={tSide('lists')} primaryAction={newButton('default')}>
+    <ContactsPage data-support-area="contacts.lists" title={tSide('lists')} primaryAction={newButton('default')}>
       {lists === null ? (
         <PageLoading rows={4} />
       ) : lists.length === 0 ? (
@@ -106,50 +105,74 @@ export function ListsTab() {
       ) : (
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr))]">
           {lists.map((list) => (
-            <article key={list.id} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
-              <div className="flex min-w-0 items-start justify-between gap-2">
-                <h2 className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={list.name}>{list.name}</h2>
-                {(canEdit || canExport) && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={<Button variant="ghost" size="icon-sm" className="-mr-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
-                    >
-                      <MoreHorizontal className="size-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="bg-popover border-border">
-                      {canExport && (
-                        <DropdownMenuItem onClick={() => void exportPeople(list)}>
-                          <Download className="size-4" />
-                          {t('segmentsTab.export')}
-                        </DropdownMenuItem>
-                      )}
-                      {canExport && canEdit && <DropdownMenuSeparator className="bg-border" />}
-                      {canEdit && (
-                        <DropdownMenuItem variant="destructive" onClick={() => void remove(list)}>
-                          <Trash2 className="size-4" />
-                          {t('segmentsTab.delete')}
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
-              <div className="flex min-w-0 items-baseline gap-2">
-                <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>
-                <span className="text-[13px] text-muted-foreground">{t('segmentsTab.people', { count: list.member_count })}</span>
-              </div>
-              <div>
-                <Button variant="outline" size="sm" onClick={() => view(list)}>
-                  <Users className="size-3.5" />
-                  {t('segmentsTab.view')}
-                </Button>
-              </div>
-            </article>
+            <ListCard
+              key={list.id}
+              list={list}
+              canEdit={canEdit}
+              canExport={canExport}
+              onView={() => view(list)}
+              onExport={() => void exportPeople(list)}
+              onDelete={() => void remove(list)}
+            />
           ))}
         </div>
       )}
 
       <NewListDialog open={newOpen} onOpenChange={setNewOpen} onCreated={() => load()} />
     </ContactsPage>
+  );
+}
+
+/** One list as a card: its size, View, and a menu with Export (admins) and Delete (agents and up). */
+export function ListCard({ list, canEdit, canExport, onView, onExport, onDelete }: {
+  list: ListSummary;
+  canEdit: boolean;
+  canExport: boolean;
+  onView: () => void;
+  onExport: () => void;
+  onDelete: () => void;
+}) {
+  const t = useTranslations('Contacts.redesign');
+  const locale = useLocale();
+  return (
+    <article className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <h2 className="min-w-0 truncate text-[15px] font-semibold text-foreground" title={list.name}>{list.name}</h2>
+        {(canEdit || canExport) && (
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={<Button variant="ghost" size="icon-sm" className="-mr-1 -mt-1 shrink-0 text-muted-foreground" aria-label={t('segmentsTab.actionsFor', { name: list.name })} />}
+            >
+              <MoreHorizontal className="size-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="bg-popover border-border">
+              {canExport && (
+                <DropdownMenuItem onClick={onExport}>
+                  <Download className="size-4" />
+                  {t('segmentsTab.export')}
+                </DropdownMenuItem>
+              )}
+              {canExport && canEdit && <DropdownMenuSeparator className="bg-border" />}
+              {canEdit && (
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                  <Trash2 className="size-4" />
+                  {t('segmentsTab.delete')}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
+      <div className="flex min-w-0 items-baseline gap-2">
+        <strong className="text-[26px] leading-none font-bold tracking-tight tabular-nums text-foreground">{list.member_count.toLocaleString(locale)}</strong>
+        <span className="text-[13px] text-muted-foreground">{t('segmentsTab.people', { count: list.member_count })}</span>
+      </div>
+      <div>
+        <Button variant="outline" size="sm" onClick={onView}>
+          <Users className="size-3.5" />
+          {t('segmentsTab.view')}
+        </Button>
+      </div>
+    </article>
   );
 }

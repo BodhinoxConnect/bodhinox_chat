@@ -40,7 +40,7 @@ test('an agent builds a flow in the Simple builder: steps list, editor and phone
   await steps.getByRole('button', { name: 'Message', exact: true }).click();
   const editor = page.getByTestId('step-editor');
   await expect(editor).toBeVisible();
-  await expect(editor.getByText('Entry')).toBeVisible();
+  await expect(editor.getByText('First step', { exact: true }).first()).toBeVisible();
   await editor.getByLabel('Text sent to the customer').fill('Hello from the simple builder');
   await expect(steps.getByText('Then… (1)')).toBeVisible();
   await expect(steps.getByText('Hello from the simple builder')).toBeVisible();

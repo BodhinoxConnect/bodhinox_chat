@@ -18,7 +18,7 @@ export function PrivacySection() {
   const { canManageMembers } = useAuth();
 
   return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
+    <section data-support-area="settings.privacy" className="animate-in fade-in-50 space-y-6 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} action={<HelpLink section="privacy" />} />
       {canManageMembers ? <WorkspaceExportCard /> : null}
       {canManageMembers ? <SupportAccess /> : null}

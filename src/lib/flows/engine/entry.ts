@@ -11,8 +11,9 @@ import { effectiveTriggers } from "../flow-triggers";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { triggerAvailableOn, type Channel } from "@/lib/channels/capabilities";
-import { type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig } from "../types";
+import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig } from "../types";
 import { entryTriggerTexts, messageText } from "./helpers";
+import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
 
 export async function findEntryFlow(
@@ -202,6 +203,12 @@ export async function findEntryFlow(
       const cfg = config as AdClickTriggerConfig;
       const vars = instagram ? igAdClickMatch(igFacts, cfg) : adClickMatch(message, cfg);
       if (vars) return found(flow, vars);
+    } else if (trigger.trigger_type === "button_reply") {
+      // P3 row 10 (Rules into Flows): a tap no run was waiting for, by its exact id (the rule trigger
+      // interactive_reply). Never one of our own Instagram postback codes. Dark while the flag is off.
+      const ids = (config as ButtonReplyTriggerConfig | null)?.reply_ids;
+      if (rulesIntoFlowsEnabled() && message.kind === "interactive_reply" && !ourPostback && Array.isArray(ids)
+        && ids.includes(message.reply_id)) return found(flow, {});
     } else if (trigger.trigger_type === "template_reply") {
       const vars = templateReplyMatch(message, config as TemplateReplyTriggerConfig);
       if (vars) return found(flow, vars);

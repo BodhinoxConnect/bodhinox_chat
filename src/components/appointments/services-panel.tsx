@@ -123,7 +123,7 @@ export function ServicesPanel({ config, canEdit, onChanged }: { config: Appointm
   ].join(' · ');
 
   return (
-    <div className="space-y-4">
+    <div data-support-area="appointments.services" className="space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-base font-semibold tracking-tight">{t('services.title')}</h2>
         {canEdit && <Button type="button" className="min-h-11 sm:min-h-8" size="sm" onClick={() => open('new')}>{t('services.add')}</Button>}

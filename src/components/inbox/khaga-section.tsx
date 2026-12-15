@@ -36,7 +36,7 @@ export function KhagaSection({
   const ScoreIcon = style?.icon;
 
   return (
-    <details data-panel-section="khaga" className="group">
+    <details data-panel-section="khaga" className="group" data-support-area="inbox.contact-sidebar.khaga">
       <summary className={summaryClassName}>
         <span className="grid size-6 shrink-0 place-items-center rounded-md bg-orange-50 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:ring-orange-500/30">
           <KhagaIcon activity={reading?.busy ? 'thinking' : 'idle'} className="size-4" />

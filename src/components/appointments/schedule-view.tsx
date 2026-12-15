@@ -253,7 +253,7 @@ export function ScheduleView({
   const listed = view !== 'week' || filters.needsOutcome;
 
   return (
-    <div className="space-y-4">
+    <div data-support-area="appointments.schedule" className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl<ScheduleViewName> aria-label={t('screen.viewsLabel')} value={view} onValueChange={onViewChange}
           options={[{ value: 'today', label: t('screen.viewToday') }, { value: 'week', label: t('screen.viewWeek') }, { value: 'list', label: t('screen.viewList') }]} />

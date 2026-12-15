@@ -70,11 +70,19 @@ const SECURITY_HEADERS = [
   },
 ] as const;
 
+// The commit this build was made from, for Khaga Support page notes (src/components/support/location.ts).
+// Railway sets RAILWAY_GIT_COMMIT_SHA during the build (the Dockerfile declares it as a build argument);
+// anything that is not a hex sha becomes "" (the browser then sends build: null).
+const BUILD_SHA = /^[0-9a-f]{7,40}$/i.test(process.env.RAILWAY_GIT_COMMIT_SHA?.trim() ?? "")
+  ? (process.env.RAILWAY_GIT_COMMIT_SHA as string).trim().toLowerCase()
+  : "";
+
 const APP_LOCALE = ["en", "pt", "es", "ko"].includes(process.env.NEXT_PUBLIC_APP_LOCALE ?? "")
   ? (process.env.NEXT_PUBLIC_APP_LOCALE as string)
   : "en";
 
 const nextConfig: NextConfig = {
+  env: { NEXT_PUBLIC_BUILD_SHA: BUILD_SHA },
   turbopack: {
     resolveAlias: {
       // Browser code gets the catalogue the root layout already sent (src/i18n/browser-messages.ts)

@@ -38,10 +38,21 @@ describe("add-step menu groups", () => {
     expect(addStepGroups(types, { ...ALL_CAPABILITIES, sheets: true }).flatMap((g) => g.types)).toContain("google_sheets");
   });
 
-  it("WhatsApp menus keep their steps and gain no Stage 5 step", () => {
-    const wa = addStepGroups(nodeTypesForScope("whatsapp"), { ...ALL_CAPABILITIES }).flatMap((g) => g.types);
-    for (const type of ["actions", "randomizer", "smart_delay", "google_sheets"]) expect(wa).not.toContain(type);
+  it("WhatsApp menus keep their steps and gain the Stage 5 logic steps", () => {
+    const groups = addStepGroups(nodeTypesForScope("whatsapp"), { ...ALL_CAPABILITIES });
+    const wa = groups.flatMap((g) => g.types);
     expect(wa).toEqual(expect.arrayContaining(["send_message", "send_template", "condition", "handoff"]));
+    expect(groups.find((g) => g.group === "logic")?.types).toEqual(expect.arrayContaining(["actions", "randomizer", "smart_delay"]));
+    expect(wa).toContain("google_sheets");
+    // Google Sheets still needs the workspace's sheets capability on WhatsApp too.
+    expect(addStepGroups(nodeTypesForScope("whatsapp"), { ...ALL_CAPABILITIES, sheets: false }).flatMap((g) => g.types)).not.toContain("google_sheets");
+    // The Instagram-only steps never join a WhatsApp menu.
+    for (const type of ["ig_comment_reply", "ig_private_reply", "send_card", "send_gallery"]) expect(wa).not.toContain(type);
+  });
+
+  it("a legacy flow on both channels keeps the older menu, without the Stage 5 steps", () => {
+    const any = addStepGroups(nodeTypesForScope("any"), { ...ALL_CAPABILITIES }).flatMap((g) => g.types);
+    for (const type of ["actions", "randomizer", "smart_delay", "google_sheets"]) expect(any).not.toContain(type);
   });
 
   it("filters by the search text", () => {

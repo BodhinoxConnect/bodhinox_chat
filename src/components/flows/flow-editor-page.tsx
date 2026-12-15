@@ -86,7 +86,7 @@ export function FlowEditorPage({ channel, flowId }: { channel: Channel; flowId: 
   }
 
   return (
-    <div className="flow-studio-page flex h-full min-h-0 flex-col">
+    <div data-support-area="automation.flow-builder" className="flow-studio-page flex h-full min-h-0 flex-col">
       {/* The channel's "needs attention" note is a small pill in the editor's header (header.tsx), not a full-width bar. */}
       <div className="min-h-0 flex-1">
         <FlowEditorShell initialFlow={flow} initialNodes={nodes} initialDraftHash={draftHash} section={channel} />

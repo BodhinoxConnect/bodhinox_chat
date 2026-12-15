@@ -39,6 +39,8 @@ const protectedPaths = [
   '/workspaces',
   '/reports',
   '/settings',
+  // Khaga Support's full page (the API under /api/support checks the session itself).
+  '/support',
   // Channel sections (Stage 1): /whatsapp/... and /instagram/...
   '/whatsapp',
   '/instagram',
@@ -59,7 +61,9 @@ export async function proxy(request: NextRequest) {
   // and a staff session cookie must neither 401 nor demand the staff CSRF header there.
   if (pathname.startsWith('/api/auth/') || pathname === '/auth/callback' || pathname === '/api/health' ||
     pathname.startsWith('/api/public/booking/') || pathname.startsWith('/api/public/shop/') ||
-    pathname.startsWith('/api/public/store/'))
+    pathname.startsWith('/api/public/store/') ||
+    // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
+    pathname.startsWith('/api/support-link/'))
     return response;
   // The public shop pages (/s/<handle>): anonymous and indexable, so a burst
   // budget per client IP keeps one visitor from hammering the catalogue (per process:

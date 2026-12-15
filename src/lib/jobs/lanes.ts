@@ -29,6 +29,10 @@ export const BULK_JOB_TYPES = [
   'analytics.rollup',
   // The downgrade archive for one workspace whose plan terms changed (queued by 20261229000000_plan_feature_locks).
   'billing.enforce_plan_limits',
+  // Batch 5: the daily template sync per workspace (Meta Graph pages for each WABA).
+  'whatsapp.template_sync',
+  // Batch 8: the daily message cost sync per workspace (Meta pricing_analytics for each WABA).
+  'whatsapp.message_cost_sync',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;
@@ -36,6 +40,10 @@ export const BULK_JOB_TYPES = [
 export const TIMER_JOB_TYPES = [
   // Automations and flows on a clock.
   'automation.schedule', 'automation.resume', 'automation.trigger', 'flow.timer', 'flow.sweep', 'sequences.due',
+  // P3 row 10a: contact_date flow sweeps and their starts.
+  'flow.date_sweep', 'flow.date_start',
+  // P3 row 10: scheduled flow starts (queued by automation.schedule).
+  'flow.schedule_start',
   // Inbox and notification sweeps.
   'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
   'inbox.notification_digest', 'inbox.notification_push', 'instagram.ai_comments',

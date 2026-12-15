@@ -150,6 +150,7 @@
     "basic": "Básico",
     "myAutomations": "Minhas automações",
     "keywords": "Palavras-chave",
+    "support": "Suporte",
     "tasks": "Tasks",
     "more": "Mais"
   },
@@ -215,7 +216,6 @@
   "Dashboard": {
     "page": {
       "title": "Painel",
-      "greeting": "Olá, {name}",
       "activeConversations": "Conversas ativas",
       "newContactsToday": "Novos contatos hoje",
       "openDealsValue": "Valor dos leads abertos",
@@ -229,7 +229,8 @@
       "heroAccent": "Melhores conversas.",
       "heroDescription": "Suas conversas, relacionamentos e oportunidades, em um só lugar.",
       "openInbox": "Abrir caixa de entrada",
-      "aiLabel": "BODHINOX / INTELIGÊNCIA"
+      "aiLabel": "BODHINOX / INTELIGÊNCIA",
+      "greeting": "Olá, {name}"
     },
     "quickActions": {
       "newContact": "Adicionar contato",
@@ -374,7 +375,6 @@
       "title": "Primeiros passos",
       "progress": "{done} de {total} concluídos",
       "dismiss": "Ocultar lista",
-      "channel": "Canal",
       "steps": {
         "whatsapp": "Conecte um número do WhatsApp",
         "contacts": "Adicione ou importe contatos",
@@ -386,7 +386,8 @@
         "connect": "Conecte sua conta do Instagram",
         "allowMessages": "Ative \"Permitir acesso às mensagens\" no Instagram",
         "firstCommentAutomation": "Crie sua primeira automação de comentários"
-      }
+      },
+      "channel": "Canal"
     },
     "nextMoves": {
       "title": "Próximos passos",
@@ -395,13 +396,9 @@
       "menu": "Configurar o menu do chat",
       "defaultReply": "Ativar uma resposta padrão",
       "refLink": "Criar um link ref",
-      "aiComments": "Responder comentários com IA",
+      "aiComments": "Responder comentários com Khaga AI",
       "leadCapture": "Captar leads com uma automação",
       "open": "Abrir"
-    },
-    "templates": {
-      "title": "Comece com um modelo",
-      "seeAll": "Ver todos"
     },
     "business": {
       "revenue": "Receita de hoje",
@@ -411,9 +408,13 @@
       "adSpend": "Gasto com anúncios, 7 dias",
       "adSpendSub": "Do Meta ads{more, plural, =0 {} other { + # moedas}}",
       "adSpendNone": "Conecte o Meta ads para ver o gasto",
-      "aiHandled": "Resolvido pela IA hoje",
+      "aiHandled": "Resolvido pela Khaga AI hoje",
       "aiHandledSub": "{week} em 7 dias, encerradas sem uma pessoa",
       "failed": "Os números do negócio não carregaram."
+    },
+    "templates": {
+      "seeAll": "Ver todos",
+      "title": "Comece com um modelo"
     }
   },
   "Inbox": {
@@ -439,6 +440,7 @@
       "noConversations": "Nenhuma conversa encontrada",
       "noMessagesYet": "Nenhuma mensagem ainda",
       "unknown": "Desconhecido",
+      "instagramUser": "Usuário do Instagram",
       "studioEyebrow": "01 / Estúdio de conversas",
       "studioTitle": "Cada conversa, com atenção.",
       "filterWaiting": "Aguardando",
@@ -466,16 +468,28 @@
       "activeChip": "Ativos",
       "windowLeft": "Restam {time} na janela de 24 horas",
       "lastMessageAt": "Última mensagem: {time}",
-      "windowStrip": "Aguardando sua resposta",
+      "windowStrip": "Conversas rápidas: {mode}",
       "searchInMessages": "Pesquisar nas mensagens",
       "channelAttention": "{channel} precisa de atenção",
       "windowStripItem": "{name}, faltam {time}",
       "pinned": "Fixada",
       "pinLimit": "Você pode fixar até {count} conversas. Desafixe uma primeiro.",
+      "pinFailed": "Não foi possível atualizar suas conversas fixadas. Tente novamente.",
       "windowStripPinned": "{name}, fixada",
       "windowStripPinnedItem": "{name}, fixada, faltam {time}",
       "windowStripPrevious": "Conversas anteriores",
       "windowStripNext": "Mais conversas",
+      "windowStripMode": "Mostrar nas conversas rápidas",
+      "windowStripModeExpiring": "Expirando em breve",
+      "windowStripModeRecent": "Mais recentes",
+      "windowStripModeUnread": "Não lidas",
+      "windowStripModeMine": "Atribuídas a mim",
+      "windowStripModePinned": "Só fixadas",
+      "windowStripHint": "Conversas fixadas sempre vêm primeiro. Até 10.",
+      "windowStripEmpty": "{mode, select, expiring {Nenhuma conversa prestes a expirar} recent {Nenhuma conversa recente} unread {Nenhuma conversa não lida} mine {Nenhuma conversa atribuída a você} other {Nenhuma conversa fixada}}",
+      "windowStripUnknown": "Contato desconhecido",
+      "windowStripPage": "Página {page} de {count}",
+      "windowStripSaveFailed": "Não foi possível salvar sua escolha. Tente novamente.",
       "tabActive": "Ativos",
       "tabRequesting": "Solicitando",
       "tabIntervened": "Intervindos",
@@ -558,6 +572,8 @@
       "resolveFailed": "Não foi possível atualizar a conversa. Tente novamente.",
       "senderAi": "Khaga AI",
       "senderAutomation": "Automação",
+      "senderBroadcast": "Transmissão",
+      "senderBroadcastNamed": "Transmissão · {name}",
       "senderTeam": "Sua equipe",
       "senderFormerMember": "Ex-membro",
       "steppedIn": "{by} interveio · {owner} está atendendo este chat",
@@ -692,7 +708,8 @@
       "useTemplate": "Usar modelo",
       "windowOpen": "{time} restantes na janela de 24 horas",
       "charCounter": "{used}/{max}",
-      "quickRepliesHint": "Respostas rápidas (ou digite /)"
+      "quickRepliesHint": "Respostas rápidas (ou digite /)",
+      "quickReplyVariablesError": "Não foi possível carregar os campos personalizados deste contato. Confira o texto antes de enviar."
     },
     "bubble": {
       "photo": "Foto",
@@ -720,7 +737,10 @@
         "delivered": "Entregue",
         "read": "Lida",
         "failed": "Não entregue",
-        "unknown": "Entrega não confirmada"
+        "unknown": "Entrega não confirmada",
+        "retrySent": "Enviada após {count, plural, one {# nova tentativa automática} other {# novas tentativas automáticas}}",
+        "retryFailed": "Não enviada após {count, plural, one {# nova tentativa automática} other {# novas tentativas automáticas}}",
+        "retryStopped": "Nova tentativa automática interrompida: o envio deixou de ser permitido"
       },
       "igReceipt": {
         "sending": "Enviando…",
@@ -860,7 +880,8 @@
       "payments": "Pagamentos",
       "noPayments": "Sem pagamentos",
       "seeAll": "Ver todos os {count}",
-      "orderRef": "Pedido {ref}"
+      "orderRef": "Pedido {ref}",
+      "whatsappUsername": "Nome de usuário do WhatsApp"
     },
     "aiBanner": {
       "pausedTitle": "O assistente de IA está pausado aqui",
@@ -1388,7 +1409,8 @@
       "sendFailed": "O modelo não foi enviado: {reason}",
       "started": "Conversa com {name} iniciada",
       "cancel": "Cancelar",
-      "start": "Iniciar conversa"
+      "start": "Iniciar conversa",
+      "whatsappUser": "Usuário do WhatsApp"
     }
   },
   "Contacts": {
@@ -1910,6 +1932,7 @@
         "lastSeen": "Última atividade",
         "created": "Data de inclusão",
         "picker": "Colunas",
+        "saveFailed": "Não foi possível salvar suas colunas. Tente novamente.",
         "actions": "Ações"
       },
       "badges": {
@@ -2208,6 +2231,7 @@
         },
         "fieldsRejected": "{count, plural, one {# valor personalizado não combinava com o campo e foi ignorado} other {# valores personalizados não combinavam com os campos e foram ignorados}}"
       },
+      "whatsappUser": "Usuário do WhatsApp",
       "view": "View",
       "sortBy": "Sort by",
       "layout": "Layout",
@@ -2534,6 +2558,7 @@
       "resumeStalledHint": "{count} destinatários nunca receberam o envio — a aba do navegador que executava esta campanha foi fechada antes de terminar. Retomar conclui o envio a partir do servidor.",
       "resumePending": "Retomar envio ({count})",
       "retryFailed": "Tentar novamente os que falharam ({count})",
+      "autoRetrySummary": "{recovered} de {retried} envios limitados por volume foram enviados na nova tentativa automática",
       "toastResumeStarted": "Enviando para {count} destinatários em segundo plano.",
       "toastResumeStartedCapped": "Enviando para {count} destinatários em segundo plano. Outros {remaining} precisarão de mais uma execução.",
       "toastResumeFailed": "Não foi possível retomar: {error}",
@@ -2568,6 +2593,18 @@
         "revenue": "Receita",
         "hint": "Pedidos pagos de pessoas que receberam esta campanha nos 7 dias antes da compra, quando foi a última campanha que receberam. Os reembolsos são descontados.",
         "none": "Ainda não há pedidos"
+      },
+      "pauseReason": {
+        "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
+        "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
+        "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
+        "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome."
+      },
+      "recipientReason": {
+        "131026": "Não entregue: este número não pode receber mensagens do WhatsApp (não usa WhatsApp ou o app está desatualizado).",
+        "131042": "Recusada por um problema de pagamento na conta do WhatsApp Business; a campanha foi pausada.",
+        "131048": "Recusada pelo limite de spam da Meta para este número; a campanha foi pausada.",
+        "131049": "Não entregue: o limite de mensagens de marketing da Meta para esta pessoa foi atingido. Não é reenviada nesta campanha."
       }
     },
     "new": {
@@ -2758,7 +2795,8 @@
         "testSent": "Teste enviado para {phone}",
         "testNotSent": "Não enviado para {phone}: {error}",
         "confirmSendFrom": "Será enviada de {number}.",
-        "reachFailed": "Não foi possível contar"
+        "reachFailed": "Não foi possível contar",
+        "dailyLimitWarning": "Esta campanha alcança {reach} pessoas, mas este número pode iniciar conversas com cerca de {room} a mais hoje (limite de {limit} por dia). A Meta recusa o restante: divida o público ou envie ao longo de vários dias."
       }
     },
     "sending": {
@@ -3215,6 +3253,8 @@
       "help": "Opcional: deixe um filtro em Qualquer para executar em todo evento.",
       "source": "Origem do pedido",
       "anySource": "Qualquer origem",
+      "sourceNeverFires": "Nunca é acionado: os pedidos de {source} ainda não são salvos como pedidos no Bodhinox. Escolha outra origem ou Qualquer origem.",
+      "sourceNeverFiresOption": "{source} (nunca é acionado)",
       "form": "Formulário",
       "anyForm": "Qualquer formulário",
       "pipeline": "Funil",
@@ -3230,16 +3270,65 @@
         "manual": "Manual",
         "storefront": "Loja"
       }
+    },
+    "copyToFlow": {
+      "action": "Copiar para um fluxo",
+      "title": "Copiar “{name}” para um fluxo",
+      "intro": "Isto cria um fluxo em rascunho com o gatilho e as etapas da regra, como foi salva. A regra continua ativa e sem mudanças.",
+      "cancel": "Cancelar",
+      "copy": "Copiar para um fluxo",
+      "copying": "Copiando…",
+      "retry": "Tentar de novo",
+      "error": "Não foi possível copiar a regra. Tente de novo.",
+      "doneTitle": "Rascunho de fluxo pronto",
+      "doneIntro": "“{name}” é um rascunho: nada roda até você ativá-lo.",
+      "mappedHeading": "Copiado",
+      "nothingMapped": "Nada pôde ser copiado como estava.",
+      "becomes": "vira",
+      "attentionHeading": "Precisa da sua atenção",
+      "noAttention": "Tudo foi copiado como estava.",
+      "publishReady": "O rascunho passa nas verificações de publicação.",
+      "publishBlocked": "{count, plural, one {# problema impede} other {# problemas impedem}} o rascunho de ir ao ar. Abra-o para corrigir.",
+      "ruleKeepsRunning": "A regra continua funcionando até você desativá-la. Desative-a depois de ativar o fluxo, para que os clientes não recebam os dois.",
+      "ruleIsOff": "A regra está desativada.",
+      "turnOff": "Desativar a regra",
+      "turnOffHint": "Só depois que o fluxo estiver ativo",
+      "turnedOff": "“{name}” está desativada.",
+      "flowNotLive": "Ative o fluxo primeiro e depois desative a regra.",
+      "turnOffError": "Não foi possível desativar a regra. Tente de novo.",
+      "close": "Fechar",
+      "openDraft": "Abrir o rascunho",
+      "issues": {
+        "triggerUnavailable": "O gatilho “{subject}” ainda não tem equivalente em fluxos aqui, então o rascunho começa manualmente. Escolha um gatilho no fluxo.",
+        "scheduleNeedsAudience": "Este agendamento não tem público. Um fluxo agendado precisa de um: escolha para quem ele escreve.",
+        "stepUnknown": "A etapa “{subject}” não tem equivalente em fluxos e não foi copiada. Adicione uma etapa equivalente manualmente.",
+        "buttonsWait": "“{subject}”: em um fluxo, a próxima etapa espera o cliente tocar.",
+        "mediaDropped": "“{subject}”: a imagem ou o arquivo desta mensagem não foi copiado. Adicione-o de novo no fluxo.",
+        "buttonActionDropped": "“{subject}”: ações de link e de automação nos botões não foram copiadas. Agora um toque vai para a próxima etapa.",
+        "messageTextPlaceholder": "“{subject}” usa '{{'message.text'}}', que os fluxos não têm. Salve a resposta em uma variável e use-a.",
+        "noticePlaceholder": "“{subject}”: os marcadores do aviso não são preenchidos em um fluxo. Edite a nota.",
+        "conditionMessageContent": "Uma condição sobre o texto da mensagem não pode ser copiada. Use um gatilho de palavra-chave ou uma resposta salva; a condição fica vazia.",
+        "conditionFieldUnknown": "Uma condição sobre o campo “{detail}” não pode ser copiada; a condição fica vazia.",
+        "conditionInvalid": "Não foi possível ler uma condição; ela fica vazia.",
+        "webhookSecretHeader": "O cabeçalho “{detail}” parece um segredo, então o valor não foi copiado. Digite-o de novo, de preferência como valor secreto do espaço de trabalho.",
+        "webhookNoBody": "“{subject}” enviava os dados do gatilho como corpo. A requisição de API do fluxo envia só o corpo que você escrever."
+      }
+    },
+    "rulesMoving": {
+      "title": "As regras estão passando para Fluxos",
+      "body": "Os fluxos agora fazem o que as regras fazem. Copie uma regra para um fluxo pelo menu dela; a regra continua funcionando até você desativá-la.",
+      "help": "O que vai para onde",
+      "newFlow": "Novo fluxo",
+      "becomes": "vira",
+      "helpTitle": "Regras em Fluxos",
+      "helpIntro": "Cada gatilho e etapa de regra, e o que vira em um fluxo.",
+      "triggersHeading": "Gatilhos",
+      "stepsHeading": "Etapas",
+      "helpFootnote": "Um fluxo iniciado por um evento do contato (uma tag, um campo, uma atribuição, um agendamento) só pode enviar e terminar: sem esperas nem perguntas. Copiar nunca muda nem para uma regra."
     }
   },
   "Flows": {
-    "goLive": {
-      "progress": "Problema {index} de {total}. Toque em Ativar de novo para ver o próximo.",
-      "connectsToWhatsapp": "Leva a “{name}”, uma automação do WhatsApp. Contatos do Instagram podem não ter número de WhatsApp, então ela para aí."
-    },
     "menuFallback": {
-      "sectionFlow": "Este fluxo",
-      "sectionReplies": "Respostas fora do roteiro",
       "label": "Quando um cliente digita em vez de escolher uma opção do menu",
       "reprompt": "Repetir o menu",
       "handoff": "Transferir para um atendente",
@@ -3257,6 +3346,8 @@
       "testNumbersLabel": "Números de teste (só rascunho)",
       "testNumbersHelp": "Enquanto este fluxo for rascunho, ele só roda para estes números (até 3, com código do país). Ative-o para publicá-lo para todos.",
       "stopTesting": "Parar de testar",
+      "sectionFlow": "Este fluxo",
+      "sectionReplies": "Respostas fora do roteiro",
       "helpReprompt": "Envia o menu de novo e espera uma escolha.",
       "helpHandoff": "Passa a conversa para sua equipe na caixa de entrada.",
       "helpIgnore": "Deixa a mensagem passar para que outras automações ou sua equipe respondam."
@@ -3359,27 +3450,6 @@
       "loadError": "Não foi possível carregar as execuções.",
       "unknownContact": "Contato desconhecido",
       "atNode": "Aguardando em {node}",
-      "events": {
-        "started": "Iniciado",
-        "node_entered": "Chegou a",
-        "message_sent": "Enviado",
-        "reply_received": "O cliente respondeu",
-        "fallback_fired": "Resposta alternativa enviada",
-        "handoff": "Passado a uma pessoa",
-        "timeout": "Tempo esgotado",
-        "error": "Erro",
-        "completed": "Concluído",
-        "delay_scheduled": "Aguardando",
-        "input_invalid": "Resposta não aceita",
-        "attribute_set": "Campo salvo",
-        "migrated": "Movido para uma versão mais nova",
-        "replayed": "Repetido",
-        "other": "Atualização",
-        "tapped": "Tocou em “{reply}”",
-        "savedAs": "Salvo como {key}",
-        "reason": "Motivo: {reason}",
-        "next": "Próximo: {step}"
-      },
       "started": "Iniciada {time}",
       "reprompts": "{count} repetições de pergunta",
       "ranFor": "durou {duration}",
@@ -3400,37 +3470,30 @@
       "versionLabel": "v{version}",
       "unversioned": "Rascunho",
       "loadMore": "Carregar mais",
-      "openDetails": "Detalhes"
+      "openDetails": "Detalhes",
+      "events": {
+        "started": "Iniciado",
+        "node_entered": "Chegou a",
+        "message_sent": "Enviado",
+        "reply_received": "O cliente respondeu",
+        "fallback_fired": "Resposta alternativa enviada",
+        "handoff": "Passado a uma pessoa",
+        "timeout": "Tempo esgotado",
+        "error": "Erro",
+        "completed": "Concluído",
+        "delay_scheduled": "Aguardando",
+        "input_invalid": "Resposta não aceita",
+        "attribute_set": "Campo salvo",
+        "migrated": "Movido para uma versão mais nova",
+        "replayed": "Repetido",
+        "other": "Atualização",
+        "tapped": "Tocou em “{reply}”",
+        "savedAs": "Salvo como {key}",
+        "reason": "Motivo: {reason}",
+        "next": "Próximo: {step}"
+      }
     },
     "builder": {
-      "matchModes": {
-        "exact": {
-          "label": "é",
-          "help": "A mensagem é exatamente uma palavra-chave"
-        },
-        "contains": {
-          "label": "contém",
-          "help": "A mensagem contém uma palavra-chave"
-        },
-        "word": {
-          "label": "palavra inteira",
-          "help": "A mensagem contém uma palavra-chave como palavra inteira"
-        },
-        "starts_with": {
-          "label": "começa com",
-          "help": "A mensagem começa com uma palavra-chave"
-        },
-        "not_contains": {
-          "label": "não contém",
-          "help": "A mensagem não contém nenhuma das palavras-chave"
-        },
-        "regex": {
-          "label": "padrão",
-          "help": "A mensagem corresponde a um padrão (regex)"
-        },
-        "ignoresCase": "Não diferencia maiúsculas de minúsculas.",
-        "more": "Mais"
-      },
       "basic": {
         "stepsNav": "Etapas",
         "startingStep": "Etapa inicial",
@@ -3572,23 +3635,6 @@
         "validationDate": "Data",
         "validationBoolean": "Sim / Não",
         "validationNumberHelp": "Salva o número. Deixe o mínimo ou o máximo vazio para não limitar.",
-        "dateAnswer": {
-          "title": "Como escolhem a data",
-          "recommended": "Recomendado",
-          "quickLabel": "Botões rápidos",
-          "today": "Hoje",
-          "tomorrow": "Amanhã",
-          "calendar": "Deixar escolher em um calendário",
-          "calendarHelp": "Um botão \"Escolher data\" abre um calendário dentro do WhatsApp.",
-          "calendarInstagram": "O Instagram não tem calendário: \"Outra data\" pede para digitar.",
-          "daysLabel": "Quais dias",
-          "future": "De hoje em diante",
-          "anyDay": "Qualquer dia",
-          "upTo": "Até",
-          "daysAhead": "dias à frente",
-          "skipClosed": "Pular os dias em que fechamos",
-          "previewOnly": "Teste na prévia agora. Os chats reais terão os botões e o calendário na próxima atualização; até lá, o cliente digita a data."
-        },
         "validationDateHelp": "Aceita 2026-11-02 ou 02/11/2026 (dia primeiro) e salva AAAA-MM-DD.",
         "validationBooleanHelp": "Aceita sim/não (também s/n, true/false) e salva true ou false.",
         "minLabel": "Mínimo",
@@ -3607,6 +3653,9 @@
         "errorTextLabel": "Mensagem de erro (opcional)",
         "exhaustedLabel": "Quando as tentativas acabarem, ir para",
         "exhaustedHelp": "Deixe vazio para usar a configuração de fallback do fluxo. Sem mensagem de erro a pergunta é repetida.",
+        "expiryLabel": "A resposta expira após (horas, opcional)",
+        "expiryHelp": "Para de esperar após estas horas (de 1 a 168) e vai para o passo abaixo.",
+        "expiredLabel": "Quando as tentativas acabarem ou a resposta expirar, ir para",
         "skipLabelLabel": "Texto do botão Pular (opcional)",
         "skipHelp": "Adiciona um botão Pular à pergunta.",
         "skipNextLabel": "Ao pular, ir para",
@@ -3761,6 +3810,27 @@
         "flowStatusPaused": "pausado",
         "removeButton": "Remover botão",
         "audioLabel": "Áudio (AAC, M4A; MP3 e OGG só no WhatsApp)",
+        "dateAnswer": {
+          "title": "Como escolhem a data",
+          "recommended": "Recomendado",
+          "quickLabel": "Botões rápidos",
+          "today": "Hoje",
+          "tomorrow": "Amanhã",
+          "calendar": "Deixar escolher em um calendário",
+          "calendarHelp": "Um botão \"Escolher data\" abre um calendário dentro do WhatsApp.",
+          "calendarInstagram": "O Instagram não tem calendário: \"Outra data\" pede para digitar.",
+          "daysLabel": "Quais dias",
+          "future": "De hoje em diante",
+          "anyDay": "Qualquer dia",
+          "upTo": "Até",
+          "daysAhead": "dias à frente",
+          "skipClosed": "Pular os dias em que fechamos",
+          "typingFallback": "Até o calendário ficar pronto no número, \"Escolher data\" pede ao cliente para digitar a data.",
+          "calendarFormName": "Escolher data",
+          "calendarFormTitle": "Escolha uma data",
+          "calendarFormLabel": "Data",
+          "calendarFormButton": "Concluir"
+        },
         "unit_days": "dias",
         "endHere": "Escolha o que acontece depois",
         "newMessage": "Nova mensagem",
@@ -4134,8 +4204,43 @@
       "triggerAppointmentRescheduledTitle": "Agendamento remarcado",
       "triggerAppointmentCompletedTitle": "Agendamento concluído",
       "triggerAppointmentNoShowTitle": "Não comparecimento",
+      "matchModes": {
+        "exact": {
+          "label": "é",
+          "help": "A mensagem é exatamente uma palavra-chave"
+        },
+        "contains": {
+          "label": "contém",
+          "help": "A mensagem contém uma palavra-chave"
+        },
+        "word": {
+          "label": "palavra inteira",
+          "help": "A mensagem contém uma palavra-chave como palavra inteira"
+        },
+        "starts_with": {
+          "label": "começa com",
+          "help": "A mensagem começa com uma palavra-chave"
+        },
+        "not_contains": {
+          "label": "não contém",
+          "help": "A mensagem não contém nenhuma das palavras-chave"
+        },
+        "regex": {
+          "label": "padrão",
+          "help": "A mensagem corresponde a um padrão (regex)"
+        },
+        "ignoresCase": "Não diferencia maiúsculas de minúsculas.",
+        "more": "Mais"
+      },
       "triggerAdClickInstagramTitle": "Anúncio de clique para Instagram",
-      "previewFromHere": "Prévia a partir deste passo"
+      "previewFromHere": "Prévia a partir deste passo",
+      "triggerTagRemovedTitle": "Uma etiqueta é removida",
+      "triggerFieldChangedTitle": "Um campo do contato muda",
+      "triggerConversationAssignedTitle": "A conversa é atribuída",
+      "triggerContactDateTitle": "Data em um campo do contato",
+      "triggerMessageReceivedTitle": "Qualquer mensagem é recebida",
+      "triggerButtonReplyTitle": "Um botão ou opção de lista é tocado",
+      "triggerScheduleTitle": "Em um horário"
     },
     "validation": {
       "noIssues": "Nenhum problema. Pronto para ativar.",
@@ -4178,7 +4283,6 @@
       "modeRemove": "Remover",
       "tagPicked": "{mode} tag {tag}",
       "tagNone": "{mode} tag (nenhuma escolhida)",
-      "tagUnnamed": "{mode} tag",
       "customField": "campo personalizado",
       "rulesAll": "{count, plural, one {# regra} other {# regras}}, todas devem corresponder",
       "rulesAny": "{count, plural, one {# regra} other {# regras}}, basta uma",
@@ -4210,6 +4314,7 @@
       "sheets_insert_row": "Adicionar uma linha",
       "sheets_get_row": "Encontrar uma linha",
       "sheets_update_row": "Atualizar uma linha",
+      "tagUnnamed": "{mode} tag",
       "dateTaps": "Data · {choices}",
       "dateCalendar": "Calendário",
       "dateToday": "Hoje",
@@ -4285,11 +4390,6 @@
       "help": "Enquanto este fluxo for um rascunho, ele roda apenas para estes números (até 3, com código do país), que recebem mensagens reais. Use a simulação para testar sem enviar nada."
     },
     "versions": {
-      "reverted": "Rascunho revertido para v{version}.",
-      "revertBody": "O gatilho e as etapas voltam para a versão ativa. Desfazer traz suas alterações de volta.",
-      "revertTitle": "Reverter o rascunho para v{version}?",
-      "revertMenu": "Reverter para v{version}",
-      "revert": "Reverter",
       "pill": {
         "draft": "Rascunho",
         "live": "No ar v{version}",
@@ -4335,7 +4435,12 @@
       "migrated": "{migrated} movidas, {left} ficaram nesta versão",
       "cancelRuns": "Cancelar execuções",
       "cancelConfirm": "Cancelar {count} execuções da versão {version}? Esses clientes não receberão mais mensagens deste fluxo.",
-      "cancelled": "{count} execuções canceladas"
+      "cancelled": "{count} execuções canceladas",
+      "reverted": "Rascunho revertido para v{version}.",
+      "revertBody": "O gatilho e as etapas voltam para a versão ativa. Desfazer traz suas alterações de volta.",
+      "revertTitle": "Reverter o rascunho para v{version}?",
+      "revertMenu": "Reverter para v{version}",
+      "revert": "Reverter"
     },
     "dryRun": {
       "open": "Teste a seco",
@@ -4355,15 +4460,11 @@
       "apiPortAsk": "Perguntar nessa etapa",
       "start": "Iniciar teste",
       "restart": "Reiniciar",
-      "change": "Alterar",
       "back": "Desfazer a última etapa",
       "failed": "O teste não funcionou. Tente novamente.",
       "empty": "Inicie o teste para ver cada passo.",
       "asContact": "Como {name} {phone}",
       "ended": "Fim do teste",
-      "walking": "Percorrendo o fluxo…",
-      "wouldTitle": "O que aconteceria",
-      "wouldCount": "{count, plural, one {# ação} other {# ações}}",
       "inputRejected": "Uma escolha não se encaixa mais no fluxo; o percurso parou ali.",
       "issuesTitle": "{count, plural, =0 {Nada impede a publicação} one {# problema impede a publicação} other {# problemas impedem a publicação}}",
       "would": {
@@ -4380,7 +4481,11 @@
         "would_connect_flow": "Continuaria em outro fluxo",
         "would_reply_with_ai": "Responderia com o agente de IA",
         "would_send_storefront_link": "Enviaria um link da loja"
-      }
+      },
+      "change": "Alterar",
+      "walking": "Percorrendo o fluxo…",
+      "wouldTitle": "O que aconteceria",
+      "wouldCount": "{count, plural, one {# ação} other {# ações}}"
     },
     "runDetail": {
       "backToRuns": "Voltar às execuções",
@@ -4436,6 +4541,7 @@
       "disabled": "O {channel} está desativado. Ative-o para publicar este fluxo.",
       "triggerUnavailable": "Este gatilho não está disponível no {channel}",
       "nodeUnavailable": "{node} não está disponível no {channel}",
+      "triggerDropped": "{trigger} não está disponível no {channel}, então a cópia o deixa de fora",
       "anyNotAllowed": "Um fluxo novo é executado no WhatsApp ou no Instagram. Escolha um.",
       "channelInvalid": "Escolha WhatsApp ou Instagram.",
       "templateUnavailable": "Este modelo não funciona no {channel}.",
@@ -4557,9 +4663,6 @@
         "invalid": "Escolha uma espera de até 10 minutos."
       },
       "intent": {
-        "switchLabel": "Corresponder por",
-        "aiIntent": "Intenção com IA",
-        "detectWords": "Detectar palavras",
         "mode": "Corresponder pelo sentido",
         "modeKeywords": "Corresponder por palavras",
         "label": "Se a mensagem for sobre",
@@ -4567,7 +4670,10 @@
         "help": "A IA verifica se cada mensagem quer dizer isso, depois dos seus outros gatilhos. Usa a sua cota de IA.",
         "needsAi": "Ative a IA neste espaço de trabalho para corresponder pelo sentido.",
         "tooLong": "Use até 300 caracteres.",
-        "required": "Descreva o significado a reconhecer."
+        "required": "Descreva o significado a reconhecer.",
+        "switchLabel": "Corresponder por",
+        "aiIntent": "Intenção com IA",
+        "detectWords": "Detectar palavras"
       },
       "contactCreated": {
         "help": "Começa na primeira mensagem de alguém que ainda não era contato."
@@ -4584,6 +4690,91 @@
       "outsideHours": {
         "help": "Começa quando uma mensagem chega fora do seu <link>horário de atendimento</link>.",
         "noHours": "Sem horário de atendimento configurado, nunca começa."
+      },
+      "rulesIntoFlows": {
+        "eventRunNote": "Fluxos de eventos enviam e terminam: sem esperar respostas e sem atrasos.",
+        "offNote": "Regras em Fluxos está desligado por enquanto neste espaço de trabalho, então este gatilho não inicia o fluxo. As configurações são somente leitura.",
+        "tagRemoved": {
+          "help": "Começa quando esta etiqueta é removida de um contato. Edições em massa não iniciam nada.",
+          "tag": "Etiqueta",
+          "pick": "Escolha uma etiqueta",
+          "none": "Ainda não há etiquetas",
+          "missing": "Etiqueta excluída"
+        },
+        "fieldChanged": {
+          "help": "Começa quando este campo do contato muda. Edições e importações em massa não iniciam nada.",
+          "field": "Campo",
+          "fields": {
+            "name": "Nome",
+            "email": "E-mail",
+            "company": "Empresa"
+          },
+          "customFields": "Campos personalizados",
+          "missing": "Campo excluído"
+        },
+        "conversationAssigned": {
+          "help": "Começa sempre que um chat é atribuído. A atribuição em massa na caixa de entrada não inicia nada.",
+          "member": "Somente quando atribuído a",
+          "anyone": "Qualquer membro",
+          "missing": "Ex-membro"
+        },
+        "contactDate": {
+          "help": "Começa no dia em que chega a data deste campo do contato, a partir da hora escolhida.",
+          "field": "Campo de data",
+          "pick": "Escolha um campo de data",
+          "none": "Ainda não há campos personalizados de data",
+          "loading": "Carregando campos…",
+          "missing": "Campo excluído",
+          "yearly": "Todo ano",
+          "yearlyHint": "Aniversários e datas comemorativas. Desligado: só na data exata.",
+          "hour": "Começar a partir de",
+          "timezone": "Roda no fuso horário do espaço de trabalho: {zone}",
+          "timezoneUnknown": "Roda no fuso horário do espaço de trabalho (Configurações › Espaço de trabalho).",
+          "templateNote": "Somente WhatsApp: uma empresa escreve primeiro com um modelo, então adicione uma etapa Enviar modelo."
+        },
+        "messageReceived": {
+          "help": "Começa a cada mensagem que um contato envia, junto com qualquer fluxo de chat que a responda, no máximo uma vez a cada 30 segundos por contato."
+        },
+        "buttonReply": {
+          "help": "Começa quando alguém toca um botão ou opção de lista com um destes ids e nenhum fluxo está esperando esse toque.",
+          "ids": "Ids de resposta",
+          "placeholder": "sim, menu_1",
+          "hint": "Separe os ids com vírgulas. Correspondência exata, até 20."
+        },
+        "schedule": {
+          "help": "Começa em um agendamento repetido para cada contato do público escolhido.",
+          "cron": "Agendamento (cron)",
+          "cronHint": "Cinco campos: minuto, hora, dia, mês, dia da semana. \"0 9 * * 1\" é toda segunda às 09:00.",
+          "timezone": "Fuso horário",
+          "timezoneHint": "Vazio usa o padrão do servidor e depois UTC.",
+          "audience": "Para quem roda",
+          "audienceChoose": "Escolha para quem",
+          "audiences": {
+            "all": "Todos os contatos",
+            "tags": "Contatos com as etiquetas escolhidas",
+            "custom_field": "Contatos que correspondem a um campo personalizado",
+            "segment": "Um segmento salvo"
+          },
+          "tagsLegend": "Corresponde a qualquer etiqueta escolhida",
+          "noTags": "Crie primeiro uma etiqueta de contato.",
+          "field": "Campo personalizado",
+          "fieldChoose": "Escolha um campo personalizado",
+          "operator": "Comparação",
+          "operators": {
+            "is": "É igual a",
+            "is_not": "Não é igual a",
+            "contains": "Contém"
+          },
+          "value": "Valor a corresponder",
+          "segment": "Segmento",
+          "segmentChoose": "Escolha um segmento",
+          "noSegments": "Ainda não há segmentos salvos",
+          "oncePerContact": "Uma vez por contato",
+          "oncePerContactHint": "Pula contatos para os quais este fluxo já rodou.",
+          "cap": "Cada ocorrência alcança até 10.000 contatos.",
+          "templateNote": "No WhatsApp uma mensagem agendada precisa de uma etapa Enviar modelo.",
+          "instagramOff": "As automações agendadas do Instagram estão desligadas por enquanto, então este fluxo ainda não roda no Instagram."
+        }
       }
     },
     "nodes": {
@@ -4744,6 +4935,7 @@
         "timezone": "Fuso horário",
         "max": "Espere no máximo 365 dias.",
         "instagramWarning": "O Instagram só permite mensagens automáticas até 24 horas após a última mensagem da pessoa. Uma espera maior costuma terminar com a janela fechada, e então a mensagem não é enviada.",
+        "whatsappWarning": "O WhatsApp só permite mensagens livres até 24 horas após a última mensagem da pessoa. Depois de uma espera maior, envie primeiro um modelo aprovado: qualquer outra mensagem é recusada e a automação para.",
         "invalid": "Defina quanto tempo esperar ou até que data."
       },
       "googleSheets": {
@@ -4788,16 +4980,6 @@
       "leave": "Sair"
     },
     "multiTrigger": {
-      "runCount": "{count, plural, =1 {# execução} other {# execuções}}",
-      "worksAlone": "Funciona sozinho",
-      "groups": {
-        "instagram": "Instagram",
-        "whatsapp": "WhatsApp",
-        "contact": "Contatos",
-        "orders": "Pedidos e pagamentos",
-        "leads": "Formulários e leads",
-        "appointments": "Agendamentos"
-      },
       "when": "Quando…",
       "then": "Então",
       "addTrigger": "Novo gatilho",
@@ -4810,6 +4992,16 @@
       "search": "Buscar gatilhos",
       "edit": "Editar",
       "triggerType": "Começa quando",
+      "runCount": "{count, plural, =1 {# execução} other {# execuções}}",
+      "worksAlone": "Funciona sozinho",
+      "groups": {
+        "instagram": "Instagram",
+        "whatsapp": "WhatsApp",
+        "contact": "Contatos",
+        "orders": "Pedidos e pagamentos",
+        "leads": "Formulários e leads",
+        "appointments": "Agendamentos"
+      },
       "chooseFirstStep": "Escolha a primeira etapa",
       "chooseFirstStepHint": "Uma mensagem, uma pergunta, uma etapa de IA ou uma ação.",
       "moreTriggers": "Mais gatilhos ({count})"
@@ -4891,6 +5083,7 @@
     "nodeStats": {
       "waiting": "Aguardando",
       "passed": "Passaram",
+      "stopped": "Pararam",
       "loading": "Carregando números…"
     },
     "aiGoals": {
@@ -4930,7 +5123,8 @@
         "tooLong": "Use menos de {max} caracteres.",
         "tasks": "Use no máximo {max} tarefas.",
         "taskText": "Cada tarefa precisa de um texto de até {max} caracteres.",
-        "saveTo": "Escolha um campo para salvar a resposta."
+        "saveTo": "Escolha um campo para salvar a resposta.",
+        "instagramOnly": "Ganhar seguidores funciona apenas no Instagram."
       }
     },
     "buyButton": {
@@ -5027,13 +5221,17 @@
         "appointment_cancelled": "Agendamento cancelado",
         "appointment_rescheduled": "Agendamento remarcado",
         "appointment_completed": "Agendamento concluído",
-        "appointment_no_show": "Não comparecimento"
+        "appointment_no_show": "Não comparecimento",
+        "tag_removed": "Etiqueta removida",
+        "field_changed": "Campo alterado",
+        "conversation_assigned": "Chat atribuído",
+        "contact_date": "Data do contato",
+        "message_received": "Qualquer mensagem",
+        "button_reply": "Botão tocado",
+        "schedule": "Agendamento"
       }
     },
     "canvas": {
-      "cardWindowOutside": "Modelo, a qualquer momento",
-      "cardWindowWithin": "Dentro da janela de 24 horas",
-      "groupContentOn": "Conteúdo · {channel}",
       "addStep": "Adicionar etapa",
       "addNote": "Nota",
       "noteNew": "Escreva uma nota",
@@ -5090,6 +5288,9 @@
       "summaryTriggers": "Gatilhos",
       "summarySteps": "Etapas",
       "summaryHint": "Selecione uma etapa na tela para editá-la, clique na saída de uma etapa para adicionar a próxima ou use + para adicionar uma etapa.",
+      "cardWindowOutside": "Modelo, a qualquer momento",
+      "cardWindowWithin": "Dentro da janela de 24 horas",
+      "groupContentOn": "Conteúdo · {channel}",
       "contentParts": {
         "messages": "Mensagens",
         "questions": "Perguntas",
@@ -5102,6 +5303,10 @@
       "insertStep": "Adicionar um passo aqui",
       "resetZoom": "Zoom em 100%",
       "showDetailsShort": "Detalhes"
+    },
+    "goLive": {
+      "progress": "Problema {index} de {total}. Toque em Ativar de novo para ver o próximo.",
+      "connectsToWhatsapp": "Leva a “{name}”, uma automação do WhatsApp. Contatos do Instagram podem não ter número de WhatsApp, então ela para aí."
     },
     "testMode": {
       "menu": "Modo de teste",
@@ -5459,7 +5664,7 @@
       "noMatches": "Nenhum modelo corresponde a este filtro.",
       "issueLabel": "Problema",
       "fromLibrary": "Começar pela biblioteca",
-      "writeWithAi": "Escrever com Khaga",
+      "writeWithAi": "Escrever com Khaga AI",
       "editDraft": "Editar",
       "editDraftTitle": "Edite este rascunho ou envie-o para aprovação",
       "duplicate": "Duplicar",
@@ -5857,7 +6062,8 @@
         },
         "helpersTitle": "Assistentes",
         "helpersFooter": "Ajuda para sua equipe dentro da caixa de entrada. A IA nunca envia isso aos clientes por conta própria."
-      }
+      },
+      "behaviour": "Comportamento"
     },
     "aiKnowledge": {
       "loadFailed": "Falha ao carregar a base de conhecimento",
@@ -5908,7 +6114,10 @@
       "textPlaceholder": "O texto da mensagem a inserir",
       "cancel": "Cancelar",
       "save": "Salvar",
-      "delete": "Excluir resposta rápida"
+      "delete": "Excluir resposta rápida",
+      "variablesTitle": "Dados do cliente",
+      "variablesHint": "Toque em um para adicioná-lo. Ele é preenchido com os dados do cliente quando a resposta é inserida, e você ainda pode editar o texto antes de enviar. Adicione uma palavra reserva para um dado que falte, como {example}.",
+      "variablesCustomHint": "Para um campo personalizado, escreva {example}."
     },
     "rail": {
       "sections": {
@@ -6122,7 +6331,11 @@
       "continue": "Continuar com o Facebook",
       "retryPinTitle": "Digite o PIN atual do número",
       "retryPinDescription": "O número está salvo. Digite o PIN de verificação em duas etapas atual para concluir a conexão; não é preciso entrar com o Facebook novamente.",
-      "retryPin": "Concluir conexão"
+      "retryPin": "Concluir conexão",
+      "bizAppConnected": "{name} está conectado. Mantenha o app WhatsApp Business aberto no seu celular enquanto importamos seus contatos e conversas.",
+      "bizAppTitle": "Conecte seu número do app WhatsApp Business",
+      "bizAppDescription": "Você continua usando o app WhatsApp Business no celular e também pode responder pelo Bodhinox Connect. Na janela do Facebook, informe o número e siga os passos mostrados no seu celular.",
+      "bizAppKeepOpen": "Mantenha o app aberto até terminarmos. Se você concordar no app, importamos seus contatos e até 6 meses de conversas; conversas importadas nunca iniciam automações nem respostas de IA."
     },
     "businessProfile": {
       "title": "Perfil comercial",
@@ -7020,8 +7233,8 @@
         "description": "Deixe de ser membro de {name}. Você será levado ao seu outro espaço de trabalho.",
         "start": "Sair deste espaço de trabalho",
         "confirm": "Sair agora",
-        "ownerHint": "Transfira primeiro a propriedade para outro membro",
-        "back": "Voltar"
+        "back": "Voltar",
+        "ownerHint": "Transfira primeiro a propriedade para outro membro"
       },
       "create": {
         "title": "Criar outro espaço de trabalho",
@@ -7322,7 +7535,9 @@
       "instagram_account_health": "Conta do Instagram",
       "automation_notice": "Aviso de automação",
       "webhook_disabled": "Webhook desativado",
-      "appointment_no_show": "No-show"
+      "appointment_no_show": "No-show",
+      "support_update": "Suporte Khaga",
+      "flow_failed": "Falha na automação"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -7413,7 +7628,8 @@
         "plan_feature": "O plano não inclui respostas com IA",
         "ai_off": "A IA está desligada",
         "channel_off": "As respostas com IA estão desligadas neste canal",
-        "not_configured": "A IA ainda não está configurada (sem modelo ou chave)"
+        "not_configured": "A IA ainda não está configurada (sem modelo ou chave)",
+        "phone_app_number": "As respostas com IA estão desligadas nos números também usados no app WhatsApp Business do celular"
       },
       "unknownReason": "Outro ({code})",
       "detailTitle": "Detalhes da atividade",
@@ -7587,12 +7803,6 @@
     }
   },
   "StarterFlows": {
-    "dateChoice": {
-      "today": "Hoje",
-      "tomorrow": "Amanhã",
-      "other": "Outra data",
-      "typeDate": "Claro! Digite a data como dia/mês/ano, assim: DD/MM/AAAA."
-    },
     "welcome_menu": {
       "name": "Menu de boas-vindas",
       "description": "Cumprimente clientes que digitam uma palavra-chave e encaminhe-os ao agente certo conforme sejam novos ou já clientes.",
@@ -7696,16 +7906,16 @@
       "keywords": "reservar mesa,reserva de mesa,mesa para",
       "askGuests": "Será um prazer reservar uma mesa! Para quantas pessoas?",
       "guestsError": "Envie um número entre 1 e 20. Para grupos maiores, responda 20 e entraremos em contato.",
-      "askDate": "Que dia você gostaria de vir?",
-      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
+      "askDate": "Para qual data? Por exemplo 2026-12-24 ou 24/12/2026.",
+      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-24.",
       "slotText": "Qual horário fica melhor para você?",
       "slotButton": "Escolher horário",
       "lunchRow": "Almoço (12h–15h)",
       "earlyRow": "Jantar cedo (18h–20h)",
       "lateRow": "Jantar tarde (20h–22h)",
       "askName": "Em nome de quem fica a reserva?",
-      "confirm": "Obrigado, {name}! Recebemos seu pedido: {guests} pessoas, {date}, {slot}. Confirmaremos aqui em breve.",
-      "handoffNote": "Pedido de mesa: {guests} pessoas. Dia: {date}, {slot}. Nome: {name}. Confirme a disponibilidade."
+      "confirm": "Obrigado, {name}! Recebemos seu pedido para {guests} pessoas em {date}, {slot}. Confirmaremos aqui em breve.",
+      "handoffNote": "Pedido de mesa: {guests} pessoas em {date}, {slot}, em nome de {name}. Confirmar disponibilidade."
     },
     "food_order": {
       "name": "Cardápio, horário e delivery",
@@ -7737,14 +7947,14 @@
       "dentalRow": "Odontologia",
       "skinRow": "Dermatologia",
       "askName": "Qual é o nome completo do paciente?",
-      "askDate": "Que dia é melhor para você?",
-      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
+      "askDate": "Qual data você prefere? Por exemplo 2026-12-05.",
+      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-05.",
       "timeText": "Qual período do dia fica melhor?",
       "morningButton": "Manhã",
       "afternoonButton": "Tarde",
       "eveningButton": "Noite",
       "ack": "Obrigado. A recepção vai confirmar o horário exato aqui em breve.",
-      "handoffNote": "Pedido de consulta: {department} para {name}. Dia: {date}, {time}."
+      "handoffNote": "Pedido de consulta: {department} para {name} em {date}, {time}."
     },
     "clinic_triage": {
       "name": "Triagem de pacientes",
@@ -7828,16 +8038,16 @@
       "description": "Agende a visita a um imóvel com o anúncio, a data, o período do dia e um telefone de contato para o corretor.",
       "keywords": "agendar visita,visitar o imóvel,conhecer o imóvel",
       "askProperty": "Qual imóvel você gostaria de visitar? Envie o nome do anúncio ou o código.",
-      "askDate": "Que dia funciona para sua visita?",
-      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
+      "askDate": "Qual data fica boa para você? Por exemplo 2026-12-10.",
+      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-10.",
       "slotText": "Qual período do dia é melhor?",
       "morningButton": "Manhã",
       "afternoonButton": "Tarde",
       "eveningButton": "Noite",
       "askPhone": "Em qual número o corretor deve ligar no dia?",
       "phoneError": "Esse número não parece certo. Inclua o código do país.",
-      "ack": "Obrigado! Anotamos sua visita: {date}, {slot}. Um agente vai confirmar o horário exato.",
-      "handoffNote": "Visita: {property}. Dia: {date}, {slot}. Telefone: {phone}"
+      "ack": "Obrigado! Anotamos {date}, {slot}. Um corretor vai confirmar o horário exato com você.",
+      "handoffNote": "Visita: {property} em {date}, {slot}. Telefone: {phone}"
     },
     "tour_package": {
       "name": "Pacote de viagem",
@@ -7921,12 +8131,12 @@
       "nailsRow": "Manicure ou pedicure",
       "facialRow": "Limpeza de pele",
       "bridalRow": "Noivas e eventos",
-      "askDate": "Que dia você gostaria de vir?",
-      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
+      "askDate": "Para qual data? Por exemplo 2026-12-18.",
+      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-18.",
       "askTime": "Que horário fica bom para você? Por exemplo \"por volta das 16h\".",
       "askName": "E o seu nome, por favor?",
-      "ack": "Ótimo! Anotamos {service}, {date}. Confirmaremos o horário exato aqui.",
-      "handoffNote": "Reserva no salão: {service}. Dia: {date}, por volta de {time}. Nome: {name}."
+      "ack": "Perfeito! Anotamos {service} em {date}. Vamos confirmar o horário exato aqui.",
+      "handoffNote": "Agendamento no salão: {service} em {date} por volta de {time} para {name}."
     },
     "spa_packages": {
       "name": "Pacotes de spa",
@@ -7945,10 +8155,10 @@
       "nextText": "Ótima escolha! O que você quer fazer agora?",
       "bookButton": "Reservar",
       "questionButton": "Tirar uma dúvida",
-      "askDate": "Que dia você gostaria de reservar?",
-      "dateError": "Desculpe, não entendi essa data. Digite como DD/MM/AAAA.",
+      "askDate": "Para qual data? Por exemplo 2026-12-20.",
+      "dateError": "Não consegui entender essa data. Tente um formato como 2026-12-20.",
       "bookAck": "Obrigado! Vamos confirmar aqui a disponibilidade e o horário em breve.",
-      "bookNote": "Reserva no spa: {package}. Dia: {date}.",
+      "bookNote": "Reserva de spa: {package} em {date}.",
       "questionNote": "Dúvida sobre o pacote {package}."
     },
     "event_rsvp": {
@@ -8462,6 +8672,18 @@
           "hot": "Obrigado! Você combina muito bem. Alguém da nossa equipe vai mandar mensagem em breve.",
           "handoffNote": "Quiz: começa {timeline}, orçamento {budget}, quer ajuda {help}.",
           "nurture": "Obrigado por fazer o quiz! Vamos mandar ideias e ofertas quando você estiver pronto."
+        },
+        "wa_default_reply": {
+          "name": "Resposta padrão do WhatsApp",
+          "description": "Responda às mensagens do WhatsApp que nenhuma outra automação atende, no máximo uma vez por dia por pessoa.",
+          "businessValue": "Nenhuma mensagem fica sem resposta: as pessoas recebem uma resposta simpática e um jeito rápido de falar com sua equipe.",
+          "howItWorks": "Quando uma mensagem não corresponde a nenhuma outra automação, ela recebe uma resposta curta com dois botões. \"Falar com a gente\" passa o chat para sua equipe. Responde a cada pessoa no máximo uma vez por dia.",
+          "note1": "Isto só roda quando nenhuma outra automação responde à mensagem. Edite a resposta para o seu negócio antes de ativar.",
+          "text": "Obrigado pela mensagem! Como podemos ajudar?",
+          "infoButton": "Saiba mais",
+          "humanButton": "Falar com a gente",
+          "info": "Você encontra tudo no nosso site. Escreva quando quiser se preferir falar com uma pessoa.",
+          "handoffNote": "Pediu para falar com uma pessoa na resposta padrão do WhatsApp."
         }
       }
     },
@@ -8576,21 +8798,21 @@
       "nameRequired": "O nome do fluxo é obrigatório.",
       "entryRequired": "Escolha um primeiro passo antes de ativar.",
       "needsNode": "Um fluxo precisa de pelo menos um nó antes da ativação.",
-      "entryMissing": "O nó de entrada \"{id}\" não existe.",
+      "entryMissing": "A primeira etapa não existe mais.",
       "duplicateNodeKey": "Dois passos têm o mesmo id “{key}”.",
-      "unreachable": "O nó \"{key}\" não pode ser alcançado a partir do nó de entrada.",
+      "unreachable": "Nada leva a esta etapa ainda.",
       "keywordsRequired": "Gatilhos por palavra-chave precisam de pelo menos uma palavra-chave.",
       "blankKeywords": "{count} {count, plural, =1 {palavra-chave está em branco} other {palavras-chave estão em branco}} — elas não vão corresponder a nada.",
       "startNeedsNext": "O nó Início precisa apontar para um próximo nó.",
-      "startMissingNext": "O nó Início aponta para um nó inexistente: \"{key}\".",
+      "startMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
       "sendMessageNeedsText": "O nó Enviar mensagem precisa de um texto.",
       "sendMessageNeedsNext": "O nó Enviar mensagem precisa apontar para um próximo nó.",
-      "sendMessageMissingNext": "O nó Enviar mensagem aponta para um nó inexistente: \"{key}\".",
+      "sendMessageMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
       "sendMediaNeedsType": "O nó Enviar mídia precisa de um tipo de mídia (imagem, vídeo ou documento).",
       "sendMediaNeedsFile": "O nó Enviar mídia precisa de um arquivo (envie um antes de ativar).",
       "captionTooLong": "A legenda excede {max} caracteres (limite do WhatsApp).",
       "sendMediaNeedsNext": "O nó Enviar mídia precisa apontar para um próximo nó.",
-      "sendMediaMissingNext": "O nó Enviar mídia aponta para um nó inexistente: \"{key}\".",
+      "sendMediaMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
       "sendButtonsNeedsText": "O nó Enviar botões precisa de um texto.",
       "sendButtonsNeedsButton": "O nó Enviar botões precisa de pelo menos um botão.",
       "tooManyButtons": "O WhatsApp permite no máximo {max} botões por mensagem.",
@@ -8599,7 +8821,7 @@
       "buttonNeedsTitle": "O botão {n} precisa de um título.",
       "buttonTitleTooLong": "O título do botão {n} tem mais de {max} caracteres (limite do WhatsApp).",
       "buttonNeedsNext": "O botão {n} precisa de um próximo nó.",
-      "buttonMissingNext": "O botão {n} aponta para um nó inexistente: \"{key}\".",
+      "buttonMissingNext": "O botão {n} leva a uma etapa que não existe mais.",
       "sendListNeedsText": "O nó Enviar lista precisa de um texto.",
       "sendListNeedsLabel": "O nó Enviar lista precisa de um rótulo de botão (o texto que abre a lista).",
       "sendListNeedsRow": "O nó Enviar lista precisa de pelo menos uma linha.",
@@ -8610,7 +8832,7 @@
       "rowTitleTooLong": "O título da linha {n} excede {max} caracteres.",
       "rowDescriptionTooLong": "A descrição da linha {n} excede {max} caracteres.",
       "rowNeedsNext": "A linha {n} precisa de um próximo nó.",
-      "rowMissingNext": "A linha {n} aponta para um nó inexistente: \"{key}\".",
+      "rowMissingNext": "A linha {n} leva a uma etapa que não existe mais.",
       "variableNotCollected": "Nada é salvo como “{key}” antes deste passo. Peça isso em um passo anterior.",
       "invalidInputValidation": "Escolha um tipo de validação compatível.",
       "invalidInputRegex": "Digite uma expressão regular válida de 1–256 caracteres.",
@@ -8618,7 +8840,7 @@
       "collectNeedsVarKey": "Escolha um nome para salvar a resposta.",
       "invalidVarKey": "“{key}” só pode usar letras, números e _, e não pode começar com número.",
       "collectNeedsNext": "O nó Coletar resposta precisa apontar para um próximo nó.",
-      "collectMissingNext": "O nó Coletar resposta aponta para um nó inexistente: \"{key}\".",
+      "collectMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
       "conditionNeedsSubject": "Escolha o que verificar.",
       "conditionNeedsSubjectKey": "Escolha o que verificar.",
       "conditionNeedsOperator": "Escolha como comparar.",
@@ -8628,22 +8850,22 @@
       "setTagNeedsMode": "O nó Marcar contato precisa de um modo (adicionar ou remover).",
       "setTagNeedsTag": "O nó Marcar contato precisa de uma tag para aplicar.",
       "setTagNeedsNext": "O nó Marcar contato precisa apontar para um próximo nó.",
-      "setTagMissingNext": "O nó Marcar contato aponta para um nó inexistente: \"{key}\".",
+      "setTagMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
       "unknownNodeType": "Este tipo de passo (“{type}”) não é compatível aqui.",
       "autoAdvanceCycle": "Ciclo automático detectado: {keys}. Adicione uma etapa que aguarde uma resposta.",
       "questionNeedsPrompt": "Digite a pergunta para o cliente.",
       "questionNeedsVarKey": "Digite um nome de variável para guardar a resposta.",
       "nodeNeedsNext": "Este nó deve apontar para um próximo nó.",
-      "nodeMissingNext": "Este nó aponta para o nó inexistente \"{key}\".",
+      "nodeMissingNext": "Esta etapa leva a uma etapa que não existe mais.",
       "promptTooLongForInteractive": "Com um botão Pular, ou como pedido de localização ou endereço, a pergunta pode ter no máximo {max} caracteres.",
       "invalidNumberRange": "O mínimo deve ser menor ou igual ao máximo.",
       "invalidMediaTypes": "Escolha imagem, vídeo, documento ou áudio.",
       "skipNotAllowed": "Somente perguntas de texto e de mídia podem ter um botão Pular.",
       "skipLabelInvalid": "O texto do botão Pular deve ter de 1 a {max} caracteres.",
       "skipNeedsNext": "Escolha um nó para o caminho Pular.",
-      "skipMissingNext": "O caminho Pular aponta para o nó inexistente \"{key}\".",
+      "skipMissingNext": "O caminho Pular leva a uma etapa que não existe mais.",
       "invalidMaxAttempts": "As tentativas devem ser um número inteiro de 1 a 10.",
-      "exhaustedMissingNext": "O caminho \"tentativas esgotadas\" aponta para o nó inexistente \"{key}\".",
+      "exhaustedMissingNext": "O caminho \"tentativas esgotadas\" leva a uma etapa que não existe mais.",
       "exhaustedNeedsAttempts": "Defina o número de tentativas, ou o caminho \"tentativas esgotadas\" nunca será usado.",
       "setAttributeNeedsTarget": "Escolha o que definir: uma variável, um campo do contato ou um campo personalizado.",
       "setAttributeBadKey": "Escolha um nome de variável válido, um campo do contato (name, email, company) ou um campo personalizado.",
@@ -8659,9 +8881,13 @@
       "invalidDelay": "O atraso deve ser um número inteiro de segundos de 1 a 86.400 (24 horas).",
       "timeoutNotAllowed": "Somente nós que aguardam uma resposta podem ter tempo limite.",
       "invalidTimeout": "O tempo limite deve ser um número inteiro de minutos de 1 a 10.080 (7 dias).",
+      "expiryNotAllowed": "Somente passos de pergunta podem ter expiração de resposta.",
+      "invalidExpiry": "A expiração da resposta deve ser um número inteiro de horas de 1 a {max}.",
+      "expiryWithTimeout": "Use um tempo limite de resposta ou uma expiração de resposta neste passo, não ambos.",
+      "expiryNeedsNext": "Escolha para onde ir quando a resposta expirar.",
       "timeoutAfterRunTimeout": "Este tempo limite é maior que o limite de inatividade de {hours} horas do fluxo, então a execução termina antes.",
       "timeoutNeedsNext": "Escolha um nó para o caminho de tempo esgotado.",
-      "timeoutMissingNext": "O caminho de tempo esgotado aponta para o nó inexistente \"{key}\".",
+      "timeoutMissingNext": "O caminho de tempo esgotado leva a uma etapa que não existe mais.",
       "templateNeedsName": "Escolha um modelo.",
       "templateParamEmpty": "O valor {n} do modelo está vazio.",
       "templateBadReplyId": "Cada botão do modelo precisa do próprio id de resposta, sem começar com qr_.",
@@ -8737,7 +8963,24 @@
       "triggerTagRequired": "Escolha a tag que inicia este fluxo.",
       "triggerBadFrequency": "Escolha com que frequência isso pode começar para a mesma pessoa.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
-      "triggerEventFilterInvalid": "Escolha um filtro válido ou deixe em Qualquer"
+      "triggerEventFilterInvalid": "Escolha um filtro válido ou deixe em Qualquer",
+      "triggerEventSourceNeverFires": "Este gatilho nunca é acionado: os pedidos do Shopify e do WooCommerce ainda não são salvos como pedidos. Escolha outra origem do pedido.",
+      "invalidDateQuick": "Os botões rápidos só podem ser Hoje e Amanhã.",
+      "invalidDateMaxDays": "Os dias à frente devem ser um número inteiro de 1 a {max}.",
+      "invalidDateOptions": "Algumas opções de data não são válidas. Escolha de novo.",
+      "dateCalendarNotReady": "O calendário ainda não está pronto neste número. O cliente digita a data até lá.",
+      "triggerFieldRequired": "Escolha o campo do contato que inicia este fluxo.",
+      "triggerAgentInvalid": "Escolha um membro da equipe ou deixe Qualquer um.",
+      "triggerDateFieldRequired": "Escolha o campo de data que inicia este fluxo.",
+      "triggerDateHourInvalid": "Escolha uma hora de 0 a 23.",
+      "eventFlowWaits": "A etapa {key} espera o cliente. Um fluxo iniciado por um evento do contato só pode enviar e terminar.",
+      "eventFlowNeedsTemplate": "Um fluxo de data escreve fora da janela de 24 horas, então precisa de uma etapa de modelo.",
+      "eventFlowTemplateHint": "Fora da janela de 24 horas só um modelo é entregue. Adicione uma etapa de modelo para alcançar quem não escreveu recentemente.",
+      "triggerReplyIdsRequired": "Adicione os ids de botão ou opção de lista que iniciam este fluxo (até 20).",
+      "triggerScheduleInvalid": "Informe o horário como cinco campos cron, por exemplo 0 9 * * 1.",
+      "triggerScheduleTimezoneInvalid": "Escolha um fuso horário válido.",
+      "triggerScheduleAudienceInvalid": "Escolha para quem este fluxo agendado escreve.",
+      "eventFlowScheduleNeedsTemplate": "Um fluxo agendado escreve fora da janela de 24 horas, então precisa de uma etapa de modelo."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -9320,7 +9563,10 @@
       "invalidActivateConfig": "Não é possível ativar a automação com configuração inválida",
       "nameTriggerRequired": "Nome e gatilho são obrigatórios",
       "secretNeedsAdmin": "Somente um administrador pode adicionar ou alterar uma etapa de webhook que usa um valor secreto do espaço de trabalho.",
-      "automationLoop": "Esta automação iniciaria um ciclo: {chain}. Altere uma etiqueta para que a cadeia termine."
+      "automationLoop": "Esta automação iniciaria um ciclo: {chain}. Altere uma etiqueta para que a cadeia termine.",
+      "copyToFlowName": "{name} (fluxo)",
+      "copyToFlowDescription": "Copiado da regra “{name}”. A regra continua funcionando até você desativá-la.",
+      "copyToFlowRequestId": "Envie um id de solicitação (um UUID) com a cópia."
     },
     "contacts": {
       "tagIdRequired": "tag_id é obrigatório"
@@ -9354,7 +9600,8 @@
         "alreadySent": "A mensagem desta etapa já foi enviada; repetir enviaria duas vezes.",
         "conversationBusy": "Outro fluxo está em execução nesta conversa. Tente novamente quando ele terminar.",
         "contactOptedOut": "O contato cancelou a inscrição (enviou STOP) depois que esta execução falhou, então ela não pode ser repetida."
-      }
+      },
+      "triggerNotEnabled": "Este gatilho ainda não está ativado para este espaço de trabalho."
     },
     "quickReplies": {
       "kindInvalid": "O tipo deve ser \"text\" ou \"interactive\"",
@@ -9378,6 +9625,7 @@
       "pinDigits": "O PIN deve ter exatamente 6 dígitos.",
       "validateFailed": "Falha ao validar a configuração",
       "numberLinkedElsewhere": "Este número do WhatsApp já está vinculado a outra conta nesta instância. Cada número de telefone só pode ser conectado a um usuário do Bodhinox Connect.",
+      "wabaLinkedElsewhere": "Esta conta do WhatsApp Business já tem um número conectado em outro espaço de trabalho. Uma conta do WhatsApp Business só pode ser conectada a um espaço de trabalho; desconecte-a lá primeiro ou use um número de outra conta.",
       "encryptFailed": "Falha ao criptografar o token. Verifique se a ENCRYPTION_KEY é uma string hexadecimal válida de 64 caracteres nas suas variáveis de ambiente.",
       "updateFailed": "Falha ao atualizar a configuração",
       "saveFailed": "Falha ao salvar a configuração",
@@ -9508,7 +9756,8 @@
       "csvPhone": "Telefone",
       "changedDuringPublish": "Este formulário foi editado enquanto era publicado. Publique-o novamente.",
       "publishedVersionDiffers": "O WhatsApp já publicou uma versão anterior deste formulário. Desfaça as alterações feitas desde então e publique novamente, ou duplique o formulário e publique a cópia.",
-      "numberWabaLocked": "O Flow da Meta deste formulário está em outra conta do WhatsApp Business. Escolha um número dessa conta ou duplique o formulário para usá-lo neste número."
+      "numberWabaLocked": "O Flow da Meta deste formulário está em outra conta do WhatsApp Business. Escolha um número dessa conta ou duplique o formulário para usá-lo neste número.",
+      "systemFormLocked": "O app cria este formulário para perguntas de data e ele não pode ser editado."
     },
     "embeddedSignup": {
       "notConfigured": "A conexão com o Facebook não está configurada neste servidor. Peça ao administrador para configurar o cadastro incorporado ou adicione o número manualmente.",
@@ -9517,13 +9766,16 @@
       "numberNotAccessible": "A Meta não deu acesso ao número de telefone escolhido. Inicie Conectar com o Facebook novamente e conceda acesso a ele.",
       "wabaMismatch": "O número escolhido não pertence à conta do WhatsApp Business escolhida. Comece de novo e escolha os dois juntos.",
       "numberLinkedElsewhere": "Este número de WhatsApp já está conectado a outro espaço de trabalho.",
+      "wabaLinkedElsewhere": "Esta conta do WhatsApp Business já tem um número conectado em outro espaço de trabalho. Desconecte-o lá primeiro ou use um número de outra conta do WhatsApp Business.",
       "subscribeFailed": "A Meta não inscreveu este app na sua conta do WhatsApp Business, então nenhuma mensagem chegaria. Tente novamente em alguns minutos.",
       "registerFailed": "A Meta não registrou o número para mensagens. O número foi salvo; use Conectar com o Facebook novamente para concluir.",
       "saveFailed": "Não foi possível salvar o número. Use Conectar com o Facebook novamente; se um PIN de duas etapas aparecer, guarde-o.",
       "invalidPin": "Digite o PIN de verificação em duas etapas do número com exatamente 6 dígitos.",
       "pinMismatch": "A Meta recusou o PIN de verificação em duas etapas. Este número já tem um PIN: digite o PIN de 6 dígitos do WhatsApp Manager → Números de telefone → Verificação em duas etapas (ou redefina-o lá) e tente novamente.",
       "pinLocked": "A Meta bloqueou temporariamente as tentativas de PIN deste número após muitos PINs incorretos. Aguarde um pouco e tente novamente com o PIN correto.",
-      "notFound": "Este número não está mais salvo neste espaço de trabalho. Inicie Conectar com o Facebook novamente."
+      "notFound": "Este número não está mais salvo neste espaço de trabalho. Inicie Conectar com o Facebook novamente.",
+      "coexistenceDisabled": "Ainda não é possível conectar um número que está no app WhatsApp Business. Use um número que não esteja no app.",
+      "notOnBusinessApp": "A Meta não informou que este número foi conectado pelo app WhatsApp Business. Comece de novo e conclua todos os passos no app do seu celular."
     },
     "businessProfile": {
       "readFailed": "Não foi possível carregar o perfil comercial do WhatsApp. Tente novamente.",
@@ -9592,6 +9844,7 @@
     "aiAssist": {
       "goalRequired": "Descreva o que você quer alcançar.",
       "goalTooLong": "A descrição deve ter menos de {max} caracteres.",
+      "followUpsInvalid": "Envie até {max} alterações, cada uma com menos de {chars} caracteres.",
       "invalidOutput": "A IA não conseguiu gerar uma sugestão utilizável. Tente reformular seu objetivo.",
       "loadFailed": "Não foi possível carregar seus modelos. Tente novamente.",
       "noApprovedTemplates": "Você precisa de pelo menos um modelo aprovado para que o assistente planeje uma campanha.",
@@ -10197,7 +10450,7 @@
         "previewOf": "Prévia de {title}"
       },
       "ai": {
-        "title": "Escrever um modelo com Khaga",
+        "title": "Escrever um modelo com Khaga AI",
         "description": "Descreva o que a mensagem deve fazer. Você revisa o rascunho antes de qualquer coisa ser salva ou enviada.",
         "goal": "O que esta mensagem deve fazer?",
         "goalPlaceholder": "Por exemplo: lembrar os clientes de que a consulta é amanhã e permitir que confirmem",
@@ -10223,10 +10476,10 @@
         "emptyPreview": "Seu rascunho aparecerá aqui.",
         "draftName": "Nome do modelo: {name}",
         "reviewHint": "Confira o texto e os valores de exemplo antes de enviar.",
-        "notConfiguredTitle": "A IA ainda não está configurada",
-        "notConfiguredHint": "Um administrador precisa escolher um provedor em Agentes → Configuração do agente para que a IA possa escrever modelos.",
+        "notConfiguredTitle": "A Khaga AI ainda não está configurada",
+        "notConfiguredHint": "Um administrador precisa escolher um provedor em Agentes → Configuração do agente para que a Khaga AI possa escrever modelos.",
         "openAgentSetup": "Abrir configuração do agente",
-        "invalidDraft": "A IA não conseguiu gerar um modelo válido. Tente reformular seu objetivo.",
+        "invalidDraft": "A Khaga AI não conseguiu gerar um modelo válido. Tente reformular seu objetivo.",
         "failed": "Não foi possível escrever um rascunho. Tente novamente.",
         "cancel": "Cancelar",
         "useDraft": "Usar este rascunho"
@@ -10443,7 +10696,13 @@
       },
       "businessApp": {
         "title": "Um número no app WhatsApp Business",
-        "help": "Ainda não é compatível. Por enquanto, use outro número."
+        "help": "Ainda não é compatível. Por enquanto, use outro número.",
+        "helpEnabled": "Continue usando o app no celular e responda aqui também. Tenha o celular com o app por perto."
+      },
+      "advanced": {
+        "summary": "Avançado: conectar com um token de acesso",
+        "help": "Só se você já gerencia seu app do WhatsApp na Meta. Você vai colar um ID do número de telefone e um token de acesso permanente.",
+        "action": "Inserir dados da API"
       },
       "addNumber": "Adicionar número"
     },
@@ -10490,9 +10749,36 @@
         "ACCOUNT_RESTRICTION": "A Meta restringiu o que esta conta do WhatsApp Business pode fazer. Envios que a Meta não permite falharão até a restrição terminar.",
         "ACCOUNT_VIOLATION": "A Meta informou uma violação de política nesta conta do WhatsApp Business. Verifique no WhatsApp Manager.",
         "ACCOUNT_OFFBOARDED": "A Meta informa que esta conta do WhatsApp foi desligada após uma troca de aparelho ou novo registro. Os envios podem falhar até que ela seja reconectada.",
+        "ACCOUNT_REVIEW_UPDATE": "A Meta rejeitou a análise desta conta do WhatsApp Business. Abra o WhatsApp Manager para ver o motivo e solicitar outra análise.",
+        "ACCOUNT_ALERT": "A Meta enviou um alerta sobre esta conta do WhatsApp. Abra o WhatsApp Manager para ver os detalhes.",
         "detail": "Detalhes da Meta: {detail}",
-        "until": "Até {date}"
-      }
+        "until": "Até {date}",
+        "PAYMENT_ISSUE": "A Meta recusou mensagens por um problema de pagamento nesta conta do WhatsApp Business. Corrija a forma de pagamento no WhatsApp Manager; a Meta cobra você diretamente. As campanhas dela estão pausadas."
+      },
+      "payment": "Forma de pagamento",
+      "paymentStatus": {
+        "added": "Adicionada",
+        "missing": "Ausente"
+      },
+      "businessVerification": "Empresa",
+      "accountReview": "Análise da conta",
+      "accountStatus": {
+        "verified": "Verificada",
+        "approved": "Aprovada",
+        "pending": "Em análise",
+        "notVerified": "Não verificada",
+        "rejected": "Não aprovada",
+        "unknown": "Desconhecido"
+      },
+      "paymentMissing": "Adicione uma forma de pagamento no WhatsApp Manager antes de enviar.",
+      "openWhatsAppManager": "Abrir o WhatsApp Manager",
+      "releaseNumber": "Desconectar e liberar número",
+      "releaseConfirmTitle": "Desconectar e liberar {name}?",
+      "releaseConfirmBody": "O número deixa de funcionar na API do WhatsApp até ser registrado de novo; a Meta limita quantas vezes um número pode ser registrado. As conversas, campanhas e fluxos dele ficam neste espaço de trabalho, como numa desconexão simples.",
+      "releaseConfirm": "Desconectar e liberar",
+      "reconnectNeeded": "Reconexão necessária",
+      "reconnectHint": "A Meta recusou o token de acesso deste número. Nada é enviado por ele e as campanhas em andamento ficam pausadas até você reconectá-lo; depois, retome-as.",
+      "reconnectWithFacebook": "Reconectar com o Facebook"
     },
     "api": {
       "invalidChange": "Envie um nome de exibição de até 200 caracteres, ou is_default como true.",
@@ -10502,7 +10788,9 @@
       "flowsDrafted": "{count, plural, one {# fluxo que era acionado apenas neste número voltou para rascunho.} other {# fluxos que eram acionados apenas neste número voltaram para rascunho.}}",
       "campaignsCancelled": "{count, plural, one {# campanha que aguardava envio por este número foi cancelada. Crie-a novamente em outro número se ainda precisar dela.} other {# campanhas que aguardavam envio por este número foram canceladas. Crie-as novamente em outro número se ainda precisar delas.}}",
       "noDefaultLeft": "Não resta nenhum número conectado, então o espaço de trabalho fica sem número padrão até você conectar um.",
-      "campaignsHeld": "{count, plural, one {# campanha deste número está em espera. Ela não foi cancelada e não envia nada até este número ser reconectado.} other {# campanhas deste número estão em espera. Elas não foram canceladas e não enviam nada até este número ser reconectado.}}"
+      "campaignsHeld": "{count, plural, one {# campanha deste número está em espera. Ela não foi cancelada e não envia nada até este número ser reconectado.} other {# campanhas deste número estão em espera. Elas não foram canceladas e não enviam nada até este número ser reconectado.}}",
+      "released": "O número foi liberado da API do WhatsApp.",
+      "releaseFailed": "A Meta não liberou o número da API do WhatsApp; aqui ele fica desconectado mesmo assim."
     },
     "picker": {
       "allNumbers": "Todos os números",
@@ -10520,6 +10808,102 @@
       "flowNumberInvalid": "Escolha um dos números deste espaço de trabalho, ou todos os números.",
       "flowNotFound": "Fluxo não encontrado.",
       "disconnectedSuffix": "{name} (desconectado)"
+    },
+    "setup": {
+      "title": "Conclua a configuração de {name}",
+      "description": "{done} de {total} concluídos. A Meta cobra as mensagens do WhatsApp diretamente da sua empresa, por isso algumas etapas são feitas nas ferramentas da Meta.",
+      "checkAgain": "Verificar de novo",
+      "checked": "Status atualizado pela Meta",
+      "hide": "Ocultar",
+      "hidden": "Lista oculta para este número",
+      "opensInNewTab": "(abre em uma nova aba)",
+      "status": {
+        "done": "concluído",
+        "todo": "pendente",
+        "pending": "em análise",
+        "rejected": "precisa de atenção",
+        "unknown": "verifique na Meta"
+      },
+      "steps": {
+        "payment": {
+          "title": "Adicione uma forma de pagamento",
+          "done": "Sua conta do WhatsApp tem uma forma de pagamento.",
+          "todo": "Adicione uma forma de pagamento no WhatsApp Manager antes de enviar.",
+          "pending": "A Meta está verificando sua forma de pagamento.",
+          "rejected": "A Meta não conseguiu usar sua forma de pagamento. Atualize-a no WhatsApp Manager.",
+          "unknown": "No WhatsApp Manager, abra as configurações de pagamento e adicione um cartão ou outra forma. Você paga as mensagens diretamente à Meta.",
+          "link": "Abrir o WhatsApp Manager",
+          "link2": "Como adicionar uma forma de pagamento"
+        },
+        "displayName": {
+          "title": "Nome de exibição aprovado",
+          "done": "A Meta aprovou seu nome de exibição.",
+          "todo": "Seu nome de exibição ainda não foi aprovado. Confira no WhatsApp Manager.",
+          "pending": "A Meta está analisando seu nome de exibição. Isso costuma levar um ou dois dias.",
+          "rejected": "A Meta rejeitou seu nome de exibição. Edite-o no WhatsApp Manager e envie de novo.",
+          "unknown": "Confira o status do seu nome de exibição no WhatsApp Manager, em Números de telefone.",
+          "link": "Números de telefone no WhatsApp Manager"
+        },
+        "businessVerification": {
+          "title": "Verifique sua empresa",
+          "done": "A Meta verificou sua empresa.",
+          "todo": "Verifique sua empresa nas Configurações do Negócio da Meta para aumentar seus limites de mensagens.",
+          "pending": "A Meta está analisando a verificação da sua empresa.",
+          "rejected": "A Meta não aprovou a verificação da sua empresa. Revise-a nas Configurações do Negócio.",
+          "unknown": "Confira a Central de segurança nas Configurações do Negócio da Meta. Verificar sua empresa aumenta seus limites de mensagens.",
+          "link": "Abrir Configurações do Negócio"
+        },
+        "template": {
+          "title": "Tenha um modelo aprovado",
+          "done": "Você tem pelo menos um modelo de mensagem aprovado.",
+          "todo": "Crie um modelo de mensagem e envie-o. Você precisa de um modelo aprovado para iniciar conversas.",
+          "pending": "A Meta está analisando seu modelo.",
+          "rejected": "A Meta rejeitou seu modelo. Edite-o e envie de novo.",
+          "unknown": "Crie um modelo de mensagem e envie-o para análise.",
+          "link": "Ir para Modelos"
+        },
+        "testMessage": {
+          "title": "Envie uma mensagem de teste",
+          "done": "Uma mensagem deste número chegou ao WhatsApp.",
+          "todo": "Mande uma mensagem para este número do seu celular e responda pela Caixa de entrada. Ou inicie uma conversa com um modelo aprovado.",
+          "pending": "Aguardando sua mensagem de teste.",
+          "rejected": "Sua mensagem de teste falhou. Abra-a na Caixa de entrada para ver o motivo.",
+          "unknown": "Envie uma mensagem pela Caixa de entrada para conferir se tudo funciona.",
+          "link": "Abrir a Caixa de entrada"
+        }
+      }
+    },
+    "coexistence": {
+      "badge": "Também usado no app WhatsApp Business",
+      "historyImporting": "Importando conversas do app: {progress}%",
+      "historyComplete": "Conversas do app importadas.",
+      "historyDeclined": "O histórico de conversas não foi compartilhado pelo app; novas conversas aparecem aqui.",
+      "historyProblem": "Não foi possível solicitar as conversas do app. Conecte o número novamente para tentar de novo.",
+      "contactsProblem": "Não foi possível solicitar os contatos do app. Conecte o número novamente para tentar de novo.",
+      "keepOpen": "Abra o app WhatsApp Business no celular pelo menos a cada 14 dias, ou a Meta desconecta o número.",
+      "disconnectHint": "Números também usados no app WhatsApp Business são desconectados quando o app não é aberto por 14 dias: abra o app WhatsApp Business no celular pelo menos a cada 14 dias e conecte o número novamente."
+    },
+    "link": {
+      "title": "Link de chat e código QR",
+      "description": "Compartilhe um link, um código QR ou um botão para o site que abre uma conversa no WhatsApp com o seu número.",
+      "number": "Número",
+      "phoneMissing": "Ainda não sabemos o telefone deste número. Digite-o com o código do país, só números.",
+      "phonePlaceholder": "919876543210",
+      "message": "Mensagem pré-preenchida (opcional)",
+      "messagePlaceholder": "Olá, gostaria de saber mais.",
+      "linkLabel": "Link de chat",
+      "copyLink": "Copiar link",
+      "openLink": "Abrir link",
+      "copied": "Copiado",
+      "copyFailed": "Não foi possível copiar. Selecione o texto e copie você mesmo.",
+      "qrLabel": "Código QR do link de chat",
+      "downloadPng": "Baixar PNG",
+      "downloadSvg": "Baixar SVG",
+      "qrTooLong": "Esta mensagem é longa demais para um código QR. Encurte-a; o link continua funcionando.",
+      "buttonTitle": "Botão para o site",
+      "buttonLabel": "Conversar no WhatsApp",
+      "copySnippet": "Copiar código do botão",
+      "snippetHint": "Cole este código onde o botão deve aparecer no seu site."
     },
     "summary": {
       "title": "{name} em resumo",
@@ -10890,6 +11274,7 @@
           "shipment_correction_accepted": "Correção de rastreamento aceita",
           "cod_confirmed": "Pagamento na entrega escolhido",
           "payment_link_failed": "Não foi possível criar o link de pagamento",
+          "free_order": "Pedido gratuito: nada a pagar",
           "shipment_pickup_requested": "Coleta da transportadora solicitada novamente",
           "return_refunded_outside": "Devolução reembolsada fora do Bodhinox",
           "manual_created": "Criado por um membro da equipe",
@@ -12040,6 +12425,7 @@
         "coupon_min_subtotal": "O carrinho está abaixo do mínimo deste cupom.",
         "amount_out_of_range": "O valor é grande demais.",
         "too_many_open_orders": "Este cliente já tem o máximo de pedidos abertos. Antes, um pedido não pago precisa ser pago ou expirar, ou um pedido com pagamento na entrega precisa ser enviado ou cancelado.",
+        "free_order_limit": "Este cliente atingiu o limite de pedidos gratuitos de hoje. Ele poderá pedir de novo amanhã.",
         "cod_unavailable": "O pagamento na entrega não está disponível para este carrinho.",
         "online_unavailable": "O pagamento online não está disponível agora. Escolha pagamento na entrega ou tente mais tarde.",
         "handle_taken": "Esse endereço de loja já está em uso. Tente outro.",
@@ -13895,7 +14281,22 @@
     "usage_limit": {
       "label": "Limites do plano",
       "description": "Seu espaço de trabalho chega a 80% ou 100% de um limite do plano."
+    },
+    "support_update": {
+      "label": "Khaga Support",
+      "description": "A equipe de suporte da Bodhinox atualiza ou responde um dos seus tickets de suporte."
+    },
+    "flow_failed": {
+      "label": "Falhas de automação",
+      "description": "Um fluxo ou uma automação falha. O chat passa para a sua equipe."
     }
+  },
+  "TimeZonePicker": {
+    "search": "Pesquisar fusos horários",
+    "results": "Fusos horários",
+    "empty": "Nenhum fuso horário corresponde",
+    "now": "Hora local agora: {time}",
+    "inZone": "Os horários estão no fuso do espaço de trabalho ({zone})"
   },
   "Weekdays": {
     "mon": "Segunda-feira",
@@ -14552,7 +14953,8 @@
       },
       "overLimit": "Este público ultrapassa o limite de {limit} destinatários por campanha. Reduza-o antes de criar a campanha.",
       "noCurrencyRate": "Nenhuma tarifa configurada em {currency}",
-      "missingCountriesInCurrency": "{count, plural, one {# destinatário não incluído} other {# destinatários não incluídos}} (sem tarifa em {currency}): {countries}"
+      "missingCountriesInCurrency": "{count, plural, one {# destinatário não incluído} other {# destinatários não incluídos}} (sem tarifa em {currency}): {countries}",
+      "ownRate": "Cerca de {amount} com as suas próprias tarifas da Meta dos últimos 30 dias"
     },
     "loadFailed": "Não foi possível carregar este relatório.",
     "retry": "Tentar novamente",
@@ -15329,7 +15731,33 @@
       }
     },
     "openRecords": "Abrir {name}",
-    "openRecordsLabel": "Abrir os registros de {chart}"
+    "openRecordsLabel": "Abrir os registros de {chart}",
+    "messageCosts": {
+      "title": "Custos de mensagens este mês",
+      "sub": "Quanto as suas mensagens do WhatsApp custam na Meta",
+      "note": "A Meta cobra você diretamente; os números podem atrasar até um dia.",
+      "billable": "Mensagens cobráveis",
+      "cost": "Custo estimado",
+      "free": "Mensagens gratuitas",
+      "freeCustomerService": "Atendimento ao cliente",
+      "freeEntryPoint": "Ponto de entrada gratuito",
+      "freeOther": "Outras gratuitas",
+      "category": "Categoria",
+      "costNotReported": "Não informado",
+      "noData": "A Meta ainda não informou mensagens cobráveis este mês.",
+      "syncedAt": "Números da Meta atualizados {time}",
+      "notSynced": "Os números da Meta chegam uma vez por dia depois que um número é conectado.",
+      "billingLink": "Abrir Billing Hub",
+      "categories": {
+        "marketing": "Marketing",
+        "marketing_lite": "Marketing lite",
+        "utility": "Utilidade",
+        "authentication": "Autenticação",
+        "authentication_international": "Autenticação (internacional)",
+        "service": "Serviço",
+        "referral_conversion": "Conversão de indicação"
+      }
+    }
   },
   "Ads": {
     "title": "Anúncios",
@@ -17032,6 +17460,7 @@
       "order_not_open": "Este pedido não pode mais ser pago aqui.",
       "amount_out_of_range": "O valor é grande demais.",
       "too_many_open_orders": "Você já tem o máximo de pedidos abertos. Pague um pedido pendente, espere ele expirar ou um pedido com pagamento na entrega ser entregue, e tente de novo.",
+      "free_order_limit": "Você atingiu o limite de pedidos gratuitos de hoje. Tente de novo amanhã ou fale com a loja.",
       "cod_unavailable": "O pagamento na entrega não está disponível para este carrinho. Escolha pagar online.",
       "online_unavailable": "O pagamento online não está disponível nesta loja. Escolha pagamento na entrega ou fale com a loja.",
       "delivery_unavailable": "Esta opção de entrega não está disponível para o seu endereço. Escolha outra.",
@@ -17239,6 +17668,7 @@
   },
   "AiAssist": {
     "summarize": "Pedir resumo ao Khaga",
+    "summaryBelow": "O resumo está abaixo da conversa.",
     "summarizing": "Khaga está lendo o chat…",
     "summaryTitle": "Resumo do Khaga",
     "openQuestions": "Perguntas em aberto",
@@ -17528,6 +17958,237 @@
     }
   },
   "Platform": {
+    "owners": {
+      "description": "Cada proprietário e seus espaços de trabalho, os mais recentes primeiro. Abra um espaço de trabalho para ver o plano, os canais, o uso e os controles.",
+      "viewLabel": "Visualização",
+      "viewOwners": "Por proprietário",
+      "viewWorkspaces": "Todos os espaços",
+      "searchPlaceholder": "Nome ou e-mail do proprietário, nome ou link do espaço",
+      "filtersNote": "Os filtros de estado e plano ficam em Todos os espaços.",
+      "loadFailed": "Não foi possível carregar os proprietários.",
+      "empty": "Nenhum proprietário corresponde.",
+      "listLabel": "Proprietários de espaços",
+      "shown": "{count, plural, one {# proprietário exibido} other {# proprietários exibidos}}",
+      "loadMore": "Carregar mais",
+      "noName": "Sem nome",
+      "lastSignIn": "Último acesso",
+      "never": "Nunca",
+      "workspaces": "{count, plural, one {# espaço} other {# espaços}}",
+      "main": "Principal",
+      "additional": "Adicional",
+      "demo": "Demo",
+      "membersLabel": "Membros",
+      "openWorkspace": "Abrir {name}",
+      "back": "Assinantes",
+      "notFound": "Esse proprietário não existe.",
+      "pageLoadFailed": "Não foi possível carregar o proprietário.",
+      "ownerOf": "Proprietário de {count, plural, one {# espaço} other {# espaços}}",
+      "workspacesTitle": "Espaços de trabalho",
+      "noWorkspaces": "Nenhum espaço.",
+      "summary": "Proprietário",
+      "email": "E-mail",
+      "signedUp": "Cadastro",
+      "mfa": "Verificação em duas etapas",
+      "mfaYes": "Ativada",
+      "mfaNo": "Não ativada",
+      "userId": "Id do usuário",
+      "trialTitle": "Teste grátis",
+      "trialStarted": "Início",
+      "trialEnds": "Fim",
+      "trialWorkspace": "Espaço",
+      "noTrial": "Não usou o teste",
+      "legend": "Cada espaço de trabalho mostra:"
+    },
+    "workspace": {
+      "tabsLabel": "Seções do espaço",
+      "tabs": {
+        "overview": "Visão geral",
+        "plan": "Plano e recursos",
+        "channels": "Canais",
+        "usage": "Uso",
+        "team": "Equipe",
+        "controls": "Controles"
+      },
+      "privacy": "O console mostra apenas contagens e dados de canais, nunca mensagens, contatos, pedidos ou tokens.",
+      "billingTitle": "Cobrança",
+      "paymentMethod": "Forma de pagamento registrada",
+      "yes": "Sim",
+      "no": "Não",
+      "paymentHint": "O último estado informado pelo provedor de pagamentos, não uma verificação ao vivo.",
+      "trial": "Teste grátis",
+      "noTrial": "Sem teste",
+      "ownerLink": "Abrir proprietário {name}",
+      "loadFailed": "Não foi possível carregar o plano e os recursos.",
+      "overrideTitle": "Ajuste do administrador",
+      "planIs": "Plano:",
+      "setBy": "Definido por {email}",
+      "ends": "termina",
+      "noExpiry": "sem data de término",
+      "noOverride": "Sem ajustes. O espaço segue o plano.",
+      "readOnly": "Só um superadministrador pode alterar recursos e limites.",
+      "featuresTitle": "Recursos",
+      "featuresHelp": "Seguir o plano usa a configuração do plano. Sempre ativado e Sempre desativado valem só para este espaço de trabalho. Desativar um recurso nunca apaga dados.",
+      "limitsTitle": "Limites",
+      "limitsHelp": "Complementos somam a um limite finito. Usado é a contagem atual, quando guardada. Reduzir um limite arquiva o excedente; nada é apagado.",
+      "invalidNumber": "Digite um número inteiro de 0 ou mais (GB e MB aceitam decimais).",
+      "changeCount": "{count, plural, one {# alteração} other {# alterações}}",
+      "removeAll": "Remover todos os ajustes",
+      "discard": "Descartar alterações",
+      "review": "Salvar alterações",
+      "archiveFailed": "Salvo, mas não foi possível arquivar o que passa dos novos limites. Novas inclusões acima de um limite continuam recusadas.",
+      "saved": "Salvo.",
+      "archived": "{count, plural, =0 {Salvo. Nada precisou ser arquivado.} one {Salvo. # item foi arquivado para caber nos novos limites.} other {Salvo. # itens foram arquivados para caber nos novos limites.}}",
+      "on": "Sim",
+      "off": "Não",
+      "setByAdmin": "Definido pelo admin",
+      "changed": "Alterado",
+      "planValue": "Plano: {value}",
+      "overrideFor": "Ajuste de {name}",
+      "effective": "Agora",
+      "limitColumns": {
+        "limit": "Limite",
+        "plan": "Plano",
+        "addon": "Complemento",
+        "used": "Usado",
+        "effective": "Agora",
+        "override": "Ajuste"
+      },
+      "overrideNone": "Plano",
+      "overrideUnlimited": "Ilimitado",
+      "overrideNumber": "Número",
+      "valueFor": "Valor de {name}",
+      "unitFor": "Unidade de {name}",
+      "errors": {
+        "failed": "Não funcionou. Tente de novo.",
+        "invalid": "Confira os valores e o motivo.",
+        "reason_required": "Informe um motivo de 3 a 500 caracteres.",
+        "invalid_entitlement_override": "Um dos recursos ou limites não é válido.",
+        "invalid_override_expiry": "Escolha uma data de término futura.",
+        "platform_forbidden": "Sua função não pode alterar recursos e limites.",
+        "not_found": "Esse espaço não existe."
+      },
+      "dialogTitle": "Salvar alterações de recursos e limites",
+      "dialogHelp": "Elas valem na hora e ficam registradas nas duas trilhas de auditoria com o seu motivo.",
+      "dialogRemoveTitle": "Remover todos os ajustes",
+      "dialogRemoveHelp": "O espaço volta aos recursos e limites do plano. O que passar de um limite menor é arquivado; nada é apagado.",
+      "dialogReason": "Motivo (3 a 500 caracteres)",
+      "dialogEnds": "Data de término (opcional)",
+      "dialogEndsHint": "Deixe em branco para manter o ajuste até alguém removê-lo.",
+      "cancel": "Cancelar",
+      "save": "Salvar",
+      "remove": "Remover ajustes",
+      "channels": {
+        "loadFailed": "Não foi possível carregar os canais.",
+        "flagsTitle": "Canais ativados",
+        "names": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram"
+        },
+        "enabled": "Ativado",
+        "disabled": "Desativado",
+        "appDefault": {
+          "whatsapp": "Sem alteração: ativado em todos os espaços de trabalho",
+          "instagram": "Sem alteração: ativado quando uma conta é conectada"
+        },
+        "since": "desde",
+        "whatsappTitle": "Números de WhatsApp",
+        "noNumbers": "Nenhum número de WhatsApp conectado.",
+        "wa": {
+          "name": "Nome",
+          "status": "Status",
+          "phoneNumberId": "Id do número",
+          "wabaId": "Id da WABA",
+          "quality": "Qualidade",
+          "tier": "Nível de mensagens",
+          "nameStatus": "Status do nome",
+          "connected": "Conectado",
+          "healthChecked": "Última verificação",
+          "healthError": "Erro de saúde",
+          "metaEvent": "Evento da conta Meta",
+          "default": "Padrão"
+        },
+        "instagramTitle": "Contas do Instagram",
+        "noInstagram": "Nenhuma conta do Instagram conectada.",
+        "ig": {
+          "username": "Conta",
+          "status": "Status",
+          "kind": "Conexão",
+          "connected": "Conectada",
+          "disconnected": "Desconectada",
+          "tokenExpires": "Token expira",
+          "lastWebhook": "Último webhook",
+          "lastError": "Último código de erro"
+        }
+      },
+      "usage": {
+        "metersFailed": "Não foi possível carregar os limites.",
+        "metersTitle": "Limites",
+        "metersHelp": "Uso em relação ao limite efetivo: plano, complementos e qualquer ajuste do administrador.",
+        "noMeters": "Nenhum limite contado.",
+        "usedUnlimited": "{used} · Ilimitado",
+        "activityTitle": "Atividade",
+        "range": "De {from} a {to}",
+        "period": "Período",
+        "days": "{count} dias",
+        "activityFailed": "Não foi possível carregar a atividade.",
+        "messagesIn": "Mensagens recebidas",
+        "messagesOut": "Mensagens enviadas",
+        "conversationsOpened": "Conversas abertas",
+        "conversationsResolved": "Conversas resolvidas",
+        "aiReplies": "Respostas da IA",
+        "aiHandoffs": "Transferências da IA",
+        "paidOrders": "Pedidos pagos",
+        "bookings": "Agendamentos",
+        "byChannel": "{channel}: {in} recebidas, {out} enviadas",
+        "channels": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram"
+        },
+        "activityEmpty": "Nenhuma mensagem neste período.",
+        "chartLabel": "Mensagens recebidas e enviadas por dia",
+        "day": "Dia"
+      },
+      "team": {
+        "loadFailed": "Não foi possível carregar a equipe.",
+        "empty": "Sem membros.",
+        "label": "Membros",
+        "columns": {
+          "member": "Membro",
+          "role": "Função",
+          "joined": "Entrou",
+          "lastSignIn": "Último acesso",
+          "channels": "Canais"
+        },
+        "roles": {
+          "owner": "Proprietário",
+          "admin": "Administrador",
+          "agent": "Agente",
+          "viewer": "Leitor"
+        },
+        "never": "Nunca",
+        "someChannels": "Alguns canais",
+        "allChannels": "Todos os canais"
+      },
+      "expiredEnded": "O ajuste anterior terminou em {date}. Ele não se aplica mais; o espaço de trabalho segue o plano. Escolha recursos ou limites abaixo para definir um novo.",
+      "ended": "terminou",
+      "editEndDate": "Editar data de término",
+      "dialogExpiryTitle": "Alterar a data de término",
+      "dialogExpiryHelp": "Os recursos e limites definidos pela Bodhinox continuam como estão. Só a data de término muda.",
+      "plusMonth": "+1 mês",
+      "plusYear": "+1 ano",
+      "archiveQueued": "Salvo. Os itens excedentes serão arquivados em segundo plano.",
+      "followPlan": "Seguir o plano ({value, select, on {ativado} other {desativado}})",
+      "alwaysOn": "Sempre ativado",
+      "alwaysOff": "Sempre desativado"
+    },
+    "compare": {
+      "title": "Comparar planos",
+      "description": "Os termos atuais de cada plano, lado a lado. Edite um plano abaixo.",
+      "item": "Recurso ou limite",
+      "included": "Incluído",
+      "notIncluded": "Não incluído",
+      "limits": "Limites"
+    },
     "plans": {
       "title": "Planos e preços",
       "intro": "Edite um plano, veja quem é afetado e publique-o como uma nova versão. Os assinantes permanecem na versão deles até você migrá-los.",
@@ -17655,7 +18316,6 @@
     "nav": {
       "overview": "Visão geral",
       "tenants": "Assinantes",
-      "supportInbox": "Caixa de suporte",
       "plans": "Planos e preços",
       "billing": "Conciliação de cobrança",
       "health": "Saúde das integrações",
@@ -17666,7 +18326,9 @@
       "announcements": "Anúncios",
       "ai": "Chaves de IA",
       "aiUsage": "Uso e custo de IA",
-      "aiPrices": "Preços de IA"
+      "aiPrices": "Preços de IA",
+      "tickets": "Tickets de clientes",
+      "whatsapp": "Contas do WhatsApp"
     },
     "overview": {
       "intro": "Cada ação aqui é registrada na auditoria da plataforma e no registro de auditoria do espaço de trabalho afetado.",
@@ -18040,6 +18702,25 @@
         "showDismissed": "Mostrar dispensadas",
         "dismissFailed": "Não foi possível dispensar a tarefa."
       },
+      "unroutable": {
+        "title": "Webhooks do WhatsApp que nenhum espaço de trabalho recebeu",
+        "hint": "Eventos assinados da Meta que não corresponderam a nenhum espaço de trabalho ou número conectado, ou que ainda não tratamos. Apenas ids da Meta e nomes de eventos, contados; linhas sem atividade por 30 dias são removidas.",
+        "columns": {
+          "field": "Campo",
+          "event": "Evento",
+          "entry": "Id da conta (entry)",
+          "phoneNumber": "Id do número",
+          "reason": "Motivo",
+          "hits": "Vezes",
+          "lastSeen": "Visto por último"
+        },
+        "reasons": {
+          "no_workspace": "Nenhum espaço de trabalho",
+          "no_number": "Nenhum número correspondente",
+          "unhandled": "Não tratado",
+          "overflow": "Outros (lista cheia)"
+        }
+      },
       "intro": "Conexões que precisam de atenção, trabalho em segundo plano aguardando e tarefas que falharam nesta semana.",
       "headline": {
         "ok": "Tudo funcionando",
@@ -18048,7 +18729,19 @@
         "attentionHint": "Espaços de trabalho com problemas de conexão e tarefas com falha que ninguém dispensou ainda."
       },
       "showDetails": "Mostrar detalhes técnicos",
-      "jobArea": "Tarefa de {area}"
+      "jobArea": "Tarefa de {area}",
+      "slow": {
+        "title": "Consultas de banco de dados mais lentas (últimos 7 dias)",
+        "hint": "Instruções que demoraram mais que o limite de consulta lenta. Apenas a forma: valores nunca são registrados. Linhas não vistas por 14 dias são removidas.",
+        "columns": {
+          "query": "Consulta",
+          "role": "Função",
+          "hits": "Vezes",
+          "average": "Média ms",
+          "slowest": "Máximo ms",
+          "lastSeen": "Visto por último"
+        }
+      }
     },
     "audit": {
       "title": "Auditoria da plataforma",
@@ -18208,7 +18901,7 @@
       "intro": "Um espaço com dados de exemplo fictícios para mostrar o Bodhinox Connect a potenciais clientes. Nunca envia mensagens e não pode conectar canais.",
       "loadFailed": "Não foi possível carregar o espaço de demonstração.",
       "none": "Ainda não há espaço de demonstração",
-      "noneHelp": "Crie-o uma vez. Você será o proprietário, e contatos, conversas, uma campanha, leads, produtos e pedidos de exemplo serão adicionados em segundo plano.",
+      "noneHelp": "Crie-o uma vez. Você será o proprietário, e contatos, conversas, uma campanha, negócios, produtos e pedidos de exemplo serão adicionados em segundo plano.",
       "create": "Criar espaço de demonstração",
       "created": "Espaço de demonstração criado. Os dados de exemplo estão sendo adicionados.",
       "working": "Adicionando dados de exemplo",
@@ -18223,7 +18916,7 @@
         "conversations": "Conversas",
         "messages": "Mensagens",
         "campaigns": "Campanhas",
-        "deals": "Leads",
+        "deals": "Negócios",
         "products": "Produtos",
         "orders": "Pedidos"
       },
@@ -18264,237 +18957,6 @@
       "admin_suspended": "Suspensa",
       "closing": "Encerrando",
       "legacy": "Sem assinatura"
-    },
-    "owners": {
-      "description": "Cada proprietário e seus espaços de trabalho, os mais recentes primeiro. Abra um espaço de trabalho para ver o plano, os canais, o uso e os controles.",
-      "viewLabel": "Visualização",
-      "viewOwners": "Por proprietário",
-      "viewWorkspaces": "Todos os espaços",
-      "searchPlaceholder": "Nome ou e-mail do proprietário, nome ou link do espaço",
-      "filtersNote": "Os filtros de estado e plano ficam em Todos os espaços.",
-      "loadFailed": "Não foi possível carregar os proprietários.",
-      "empty": "Nenhum proprietário corresponde.",
-      "listLabel": "Proprietários de espaços",
-      "shown": "{count, plural, one {# proprietário exibido} other {# proprietários exibidos}}",
-      "loadMore": "Carregar mais",
-      "noName": "Sem nome",
-      "lastSignIn": "Último acesso",
-      "never": "Nunca",
-      "workspaces": "{count, plural, one {# espaço} other {# espaços}}",
-      "main": "Principal",
-      "additional": "Adicional",
-      "demo": "Demo",
-      "membersLabel": "Membros",
-      "openWorkspace": "Abrir {name}",
-      "back": "Assinantes",
-      "notFound": "Esse proprietário não existe.",
-      "pageLoadFailed": "Não foi possível carregar o proprietário.",
-      "ownerOf": "Proprietário de {count, plural, one {# espaço} other {# espaços}}",
-      "workspacesTitle": "Espaços de trabalho",
-      "noWorkspaces": "Nenhum espaço.",
-      "summary": "Proprietário",
-      "email": "E-mail",
-      "signedUp": "Cadastro",
-      "mfa": "Verificação em duas etapas",
-      "mfaYes": "Ativada",
-      "mfaNo": "Não ativada",
-      "userId": "Id do usuário",
-      "trialTitle": "Teste grátis",
-      "trialStarted": "Início",
-      "trialEnds": "Fim",
-      "trialWorkspace": "Espaço",
-      "noTrial": "Não usou o teste",
-      "legend": "Cada espaço de trabalho mostra:"
-    },
-    "workspace": {
-      "tabsLabel": "Seções do espaço",
-      "tabs": {
-        "overview": "Visão geral",
-        "plan": "Plano e recursos",
-        "channels": "Canais",
-        "usage": "Uso",
-        "team": "Equipe",
-        "controls": "Controles"
-      },
-      "privacy": "O console mostra apenas contagens e dados de canais, nunca mensagens, contatos, pedidos ou tokens.",
-      "billingTitle": "Cobrança",
-      "paymentMethod": "Forma de pagamento registrada",
-      "yes": "Sim",
-      "no": "Não",
-      "paymentHint": "O último estado informado pelo provedor de pagamentos, não uma verificação ao vivo.",
-      "trial": "Teste grátis",
-      "noTrial": "Sem teste",
-      "ownerLink": "Abrir proprietário {name}",
-      "loadFailed": "Não foi possível carregar o plano e os recursos.",
-      "overrideTitle": "Ajuste do administrador",
-      "planIs": "Plano:",
-      "setBy": "Definido por {email}",
-      "ends": "termina",
-      "noExpiry": "sem data de término",
-      "noOverride": "Sem ajustes. O espaço segue o plano.",
-      "readOnly": "Só um superadministrador pode alterar recursos e limites.",
-      "featuresTitle": "Recursos",
-      "featuresHelp": "Seguir o plano usa a configuração do plano. Sempre ativado e Sempre desativado valem só para este espaço de trabalho. Desativar um recurso nunca apaga dados.",
-      "limitsTitle": "Limites",
-      "limitsHelp": "Complementos somam a um limite finito. Usado é a contagem atual, quando guardada. Reduzir um limite arquiva o excedente; nada é apagado.",
-      "invalidNumber": "Digite um número inteiro de 0 ou mais (GB e MB aceitam decimais).",
-      "changeCount": "{count, plural, one {# alteração} other {# alterações}}",
-      "removeAll": "Remover todos os ajustes",
-      "discard": "Descartar alterações",
-      "review": "Salvar alterações",
-      "archiveFailed": "Salvo, mas não foi possível arquivar o que passa dos novos limites. Novas inclusões acima de um limite continuam recusadas.",
-      "saved": "Salvo.",
-      "archived": "{count, plural, =0 {Salvo. Nada precisou ser arquivado.} one {Salvo. # item foi arquivado para caber nos novos limites.} other {Salvo. # itens foram arquivados para caber nos novos limites.}}",
-      "on": "Sim",
-      "off": "Não",
-      "setByAdmin": "Definido pelo admin",
-      "changed": "Alterado",
-      "planValue": "Plano: {value}",
-      "overrideFor": "Ajuste de {name}",
-      "effective": "Agora",
-      "limitColumns": {
-        "limit": "Limite",
-        "plan": "Plano",
-        "addon": "Complemento",
-        "used": "Usado",
-        "effective": "Agora",
-        "override": "Ajuste"
-      },
-      "overrideNone": "Plano",
-      "overrideUnlimited": "Ilimitado",
-      "overrideNumber": "Número",
-      "valueFor": "Valor de {name}",
-      "unitFor": "Unidade de {name}",
-      "errors": {
-        "failed": "Não funcionou. Tente de novo.",
-        "invalid": "Confira os valores e o motivo.",
-        "reason_required": "Informe um motivo de 3 a 500 caracteres.",
-        "invalid_entitlement_override": "Um dos recursos ou limites não é válido.",
-        "invalid_override_expiry": "Escolha uma data de término futura.",
-        "platform_forbidden": "Sua função não pode alterar recursos e limites.",
-        "not_found": "Esse espaço não existe."
-      },
-      "dialogTitle": "Salvar alterações de recursos e limites",
-      "dialogHelp": "Elas valem na hora e ficam registradas nas duas trilhas de auditoria com o seu motivo.",
-      "dialogRemoveTitle": "Remover todos os ajustes",
-      "dialogRemoveHelp": "O espaço volta aos recursos e limites do plano. O que passar de um limite menor é arquivado; nada é apagado.",
-      "dialogReason": "Motivo (3 a 500 caracteres)",
-      "dialogEnds": "Data de término (opcional)",
-      "dialogEndsHint": "Deixe em branco para manter o ajuste até alguém removê-lo.",
-      "cancel": "Cancelar",
-      "save": "Salvar",
-      "remove": "Remover ajustes",
-      "channels": {
-        "loadFailed": "Não foi possível carregar os canais.",
-        "flagsTitle": "Canais ativados",
-        "names": {
-          "whatsapp": "WhatsApp",
-          "instagram": "Instagram"
-        },
-        "enabled": "Ativado",
-        "disabled": "Desativado",
-        "appDefault": {
-          "whatsapp": "Sem alteração: ativado em todos os espaços de trabalho",
-          "instagram": "Sem alteração: ativado quando uma conta é conectada"
-        },
-        "since": "desde",
-        "whatsappTitle": "Números de WhatsApp",
-        "noNumbers": "Nenhum número de WhatsApp conectado.",
-        "wa": {
-          "name": "Nome",
-          "status": "Status",
-          "phoneNumberId": "Id do número",
-          "wabaId": "Id da WABA",
-          "quality": "Qualidade",
-          "tier": "Nível de mensagens",
-          "nameStatus": "Status do nome",
-          "connected": "Conectado",
-          "healthChecked": "Última verificação",
-          "healthError": "Erro de saúde",
-          "metaEvent": "Evento da conta Meta",
-          "default": "Padrão"
-        },
-        "instagramTitle": "Contas do Instagram",
-        "noInstagram": "Nenhuma conta do Instagram conectada.",
-        "ig": {
-          "username": "Conta",
-          "status": "Status",
-          "kind": "Conexão",
-          "connected": "Conectada",
-          "disconnected": "Desconectada",
-          "tokenExpires": "Token expira",
-          "lastWebhook": "Último webhook",
-          "lastError": "Último código de erro"
-        }
-      },
-      "usage": {
-        "metersFailed": "Não foi possível carregar os limites.",
-        "metersTitle": "Limites",
-        "metersHelp": "Uso em relação ao limite efetivo: plano, complementos e qualquer ajuste do administrador.",
-        "noMeters": "Nenhum limite contado.",
-        "usedUnlimited": "{used} · Ilimitado",
-        "activityTitle": "Atividade",
-        "range": "De {from} a {to}",
-        "period": "Período",
-        "days": "{count} dias",
-        "activityFailed": "Não foi possível carregar a atividade.",
-        "messagesIn": "Mensagens recebidas",
-        "messagesOut": "Mensagens enviadas",
-        "conversationsOpened": "Conversas abertas",
-        "conversationsResolved": "Conversas resolvidas",
-        "aiReplies": "Respostas da IA",
-        "aiHandoffs": "Transferências da IA",
-        "paidOrders": "Pedidos pagos",
-        "bookings": "Agendamentos",
-        "byChannel": "{channel}: {in} recebidas, {out} enviadas",
-        "channels": {
-          "whatsapp": "WhatsApp",
-          "instagram": "Instagram"
-        },
-        "activityEmpty": "Nenhuma mensagem neste período.",
-        "chartLabel": "Mensagens recebidas e enviadas por dia",
-        "day": "Dia"
-      },
-      "team": {
-        "loadFailed": "Não foi possível carregar a equipe.",
-        "empty": "Sem membros.",
-        "label": "Membros",
-        "columns": {
-          "member": "Membro",
-          "role": "Função",
-          "joined": "Entrou",
-          "lastSignIn": "Último acesso",
-          "channels": "Canais"
-        },
-        "roles": {
-          "owner": "Proprietário",
-          "admin": "Administrador",
-          "agent": "Agente",
-          "viewer": "Leitor"
-        },
-        "never": "Nunca",
-        "someChannels": "Alguns canais",
-        "allChannels": "Todos os canais"
-      },
-      "expiredEnded": "O ajuste anterior terminou em {date}. Ele não se aplica mais; o espaço de trabalho segue o plano. Escolha recursos ou limites abaixo para definir um novo.",
-      "ended": "terminou",
-      "editEndDate": "Editar data de término",
-      "dialogExpiryTitle": "Alterar a data de término",
-      "dialogExpiryHelp": "Os recursos e limites definidos pela Bodhinox continuam como estão. Só a data de término muda.",
-      "plusMonth": "+1 mês",
-      "plusYear": "+1 ano",
-      "archiveQueued": "Salvo. Os itens excedentes serão arquivados em segundo plano.",
-      "followPlan": "Seguir o plano ({value, select, on {ativado} other {desativado}})",
-      "alwaysOn": "Sempre ativado",
-      "alwaysOff": "Sempre desativado"
-    },
-    "compare": {
-      "title": "Comparar planos",
-      "description": "Os termos atuais de cada plano, lado a lado. Edite um plano abaixo.",
-      "item": "Recurso ou limite",
-      "included": "Incluído",
-      "notIncluded": "Não incluído",
-      "limits": "Limites"
     },
     "roleCannot": "Sua função não permite fazer isso.",
     "forbiddenHelp": "Peça a um superadministrador se precisar. Tudo o que sua função pode ver está no menu.",
@@ -18923,60 +19385,190 @@
       "rateLimited": "Exportações demais. Tente novamente em alguns minutos.",
       "truncated": "O arquivo traz os 10.000 espaços de trabalho mais recentes. Refine os filtros para exportar o restante."
     },
-    "supportInbox": {
-      "title": "Caixa de suporte",
-      "description": "Perguntas que membros passaram para uma pessoa no Suporte Khaga. As respostas aparecem no mensageiro deles.",
-      "filterLabel": "Mostrar",
-      "filters": {
-        "waiting": "Aguardando",
-        "open": "Abertas",
-        "resolved": "Resolvidas",
-        "all": "Todas"
+    "tickets": {
+      "title": "Tickets de clientes",
+      "intro": "Tickets do Khaga Support de todos os espaços de trabalho, somente leitura. Atribua e responda no app Bodhinox Support.",
+      "cardHint": "Ao vivo do app Bodhinox Support.",
+      "viewAll": "Ver tickets",
+      "headline": "Resumo de hoje",
+      "loadFailed": "Não foi possível carregar os tickets de clientes.",
+      "liveUnavailable": "Estatísticas ao vivo indisponíveis: mostrando a cópia do próprio Bodhinox Connect (sem números de SLA ou primeira resposta).",
+      "minutes": "min",
+      "counts": {
+        "newUnassigned": "Novos sem atribuição",
+        "open": "Abertos",
+        "pending": "Aguardando o cliente",
+        "onHold": "Em espera",
+        "breaching": "Violando o SLA",
+        "solvedToday": "Resolvidos hoje",
+        "medianFirstResponse": "Mediana da primeira resposta (7 dias)",
+        "csat": "Satisfação (30 dias)"
       },
-      "loadFailed": "Não foi possível carregar a caixa de suporte.",
-      "empty": "Nada aqui",
-      "emptyBody": "As conversas que membros passam para uma pessoa aparecem aqui.",
-      "listLabel": "Conversas de suporte",
-      "unread": "Não lida",
+      "list": "Tickets",
+      "empty": "Ainda não há tickets de clientes",
+      "emptyHelp": "Os tickets aparecem aqui quando um membro pede uma pessoa no Khaga Support.",
+      "columns": {
+        "key": "Ticket",
+        "workspace": "Espaço de trabalho",
+        "status": "Status",
+        "assignee": "Responsável",
+        "age": "Aberto",
+        "open": "Abrir no Support",
+        "retest": "Novo teste",
+        "testCase": "Caso de teste"
+      },
       "status": {
-        "bot": "Com a Khaga",
-        "open": "Aberta",
-        "resolved": "Resolvida"
+        "new": "Novo",
+        "open": "Aberto",
+        "pending": "Aguardando o cliente",
+        "on_hold": "Em espera",
+        "solved": "Resolvido",
+        "closed": "Fechado"
       },
-      "unknownMember": "Ex-membro",
-      "lastAuthor": {
-        "member": "o membro escreveu por último",
-        "khaga": "a Khaga respondeu por último",
-        "staff": "a equipe respondeu por último"
+      "unassigned": "Sem responsável",
+      "openInSupport": "Abrir no Support",
+      "byWorkspace": "Tickets abertos por espaço de trabalho",
+      "workspaceOpen": "{count, plural, one {# aberto} other {# abertos}}",
+      "workspaceBreaching": "{count, plural, one {# violando} other {# violando}}",
+      "assignInSupport": "Atribuição, respostas e mudanças de status acontecem só no app Bodhinox Support.",
+      "link": {
+        "title": "Conexão com o Support",
+        "hint": "A conexão assinada com o app Bodhinox Support. Eventos com falha nunca são apagados automaticamente.",
+        "state": {
+          "ok": "Funcionando",
+          "failed": "Precisa de atenção",
+          "off": "Desligada"
+        },
+        "directions": "Entrada {inbound} · saída {outbound}",
+        "on": "ligada",
+        "off": "desligada",
+        "pending": "Aguardando envio",
+        "failed": "Com falha",
+        "lastDelivered": "Último envio",
+        "lastReceived": "Último recebimento",
+        "attempts": "{count, plural, one {# tentativa} other {# tentativas}}",
+        "retry": "Tentar de novo",
+        "retried": "Na fila para enviar de novo.",
+        "errors": {
+          "not_found": "Esse evento não existe mais.",
+          "not_failed": "Esse evento já está na fila ou foi enviado.",
+          "failed": "Não foi possível tentar o evento de novo."
+        }
       },
-      "threadLabel": "Conversa",
-      "pick": "Escolha uma conversa para ler.",
-      "loading": "Carregando…",
-      "reopen": "Reabrir",
-      "resolve": "Marcar como resolvida",
-      "author": {
-        "member": "Membro",
-        "khaga": "Khaga",
-        "staff": "Equipe"
+      "statusFilter": "Filtrar por status",
+      "allStatuses": "Todos os status",
+      "waitingForRetest": "Aguardando novo teste",
+      "noMatch": "Nenhum ticket corresponde a este filtro",
+      "retest": {
+        "assigned": "Aguardando novo teste",
+        "failed": "Novo teste falhou",
+        "passed": "Novo teste aprovado"
       },
-      "notice": {
-        "no_answer": "Khaga: não está na ajuda.",
-        "unavailable": "Khaga: não conseguiu responder (IA indisponível ou limitada).",
-        "handed_off": "O membro pediu uma pessoa."
+      "team": {
+        "title": "Equipe de suporte",
+        "hint": "Ao vivo do app Bodhinox Support. Altere funções e atribuições lá.",
+        "unavailable": "Equipe de suporte indisponível: não foi possível acessar o app Bodhinox Support.",
+        "empty": "Ainda não há membros na equipe de suporte.",
+        "columns": {
+          "name": "Nome",
+          "hubRole": "Função no Quality Hub",
+          "supportRole": "Função no suporte",
+          "mfa": "Duas etapas",
+          "open": "Abertos",
+          "retest": "Para testar",
+          "solvedWeek": "Resolvidos nesta semana"
+        },
+        "hubRole": {
+          "tester": "Testador",
+          "admin": "Admin"
+        },
+        "supportRole": {
+          "agent": "Agente",
+          "lead": "Líder",
+          "admin": "Admin"
+        },
+        "tester": "testador",
+        "mfaOn": "Ativada",
+        "mfaOff": "Não configurada",
+        "inactive": "inativo",
+        "away": "ausente"
+      }
+    },
+    "whatsapp": {
+      "title": "Contas do WhatsApp",
+      "intro": "Todos os números do WhatsApp dos espaços de trabalho, as tentativas recentes de cadastro incorporado e as integrações desta semana em relação ao limite da Meta. Apenas ids e status, nunca tokens ou mensagens.",
+      "loadFailed": "Não foi possível carregar as contas do WhatsApp.",
+      "onboarding": {
+        "title": "Novas contas do WhatsApp nesta semana",
+        "hint": "Contas comerciais (WABAs) conectadas pela primeira vez pelo cadastro incorporado nos últimos 7 dias. A Meta limita quantas um provedor de tecnologia pode integrar em qualquer período de 7 dias.",
+        "count": "{count} de {limit}",
+        "levels": {
+          "ok": "Dentro do limite",
+          "warning": "Perto do limite",
+          "limit": "Limite atingido"
+        },
+        "nearLimit": "Mais de 80% do limite semanal foi usado. A Meta pode recusar novos cadastros em breve até que os anteriores saiam da janela de 7 dias.",
+        "atLimit": "O limite semanal foi atingido. A Meta pode recusar novos cadastros incorporados até que os anteriores saiam da janela de 7 dias."
       },
-      "annotations": "Notas de página",
-      "replyLabel": "Resposta",
-      "replyPlaceholder": "Escreva uma resposta que o membro verá…",
-      "send": "Enviar resposta",
-      "sent": "Resposta enviada.",
-      "resolvedDone": "Marcada como resolvida.",
-      "reopenedDone": "Reaberta.",
-      "errors": {
-        "invalid": "Verifique a resposta e tente de novo.",
-        "unknown_conversation": "Esta conversa não existe mais.",
-        "invalid_support_message": "Uma resposta precisa ter de 1 a 4.000 caracteres.",
-        "invalid_support_status": "Esse status não é permitido.",
-        "failed": "Algo deu errado. Tente de novo."
+      "numbers": {
+        "title": "Números",
+        "statusFilter": "Conexão",
+        "filters": {
+          "all": "Todos",
+          "connected": "Conectados",
+          "disconnected": "Desconectados"
+        },
+        "problemOnly": "Somente números com problema",
+        "empty": "Nenhum número do WhatsApp corresponde.",
+        "noProblems": "Nenhum número tem problema.",
+        "truncated": "Mostrando os primeiros {count} números. Refine os filtros para ver o restante.",
+        "needsLook": "Verificar",
+        "lowQuality": "Qualidade baixa",
+        "via": {
+          "embedded_signup": "Cadastro incorporado",
+          "token": "Token de acesso"
+        },
+        "columns": {
+          "workspace": "Espaço de trabalho",
+          "number": "Número",
+          "status": "Status",
+          "via": "Conectado com",
+          "quality": "Qualidade",
+          "tier": "Nível de mensagens",
+          "nameStatus": "Status do nome",
+          "problem": "Problema",
+          "wabaId": "Id da WABA",
+          "connectedAt": "Conectado",
+          "payment": "Forma de pagamento",
+          "verification": "Verificação da empresa",
+          "review": "Análise da conta"
+        },
+        "payment": {
+          "added": "Adicionada",
+          "missing": "Ausente"
+        }
+      },
+      "signups": {
+        "title": "Registro de cadastros incorporados",
+        "hint": "As 100 tentativas mais recentes. O código e o id de rastreio da Meta ajudam ao consultar uma falha com o suporte da Meta.",
+        "failuresOnly": "Somente falhas",
+        "empty": "Ainda não há tentativas de cadastro incorporado.",
+        "noFailures": "Nenhuma tentativa com falha.",
+        "newNumber": "Número novo",
+        "retry": "Nova tentativa",
+        "outcomes": {
+          "connected": "Conectado",
+          "failed": "Falhou"
+        },
+        "columns": {
+          "at": "Hora",
+          "workspace": "Espaço de trabalho",
+          "outcome": "Resultado",
+          "failure": "Falha",
+          "step": "Etapa",
+          "metaCode": "Código da Meta",
+          "trace": "Id de rastreio"
+        }
       }
     }
   },
@@ -19012,7 +19604,7 @@
         },
         "crm": {
           "title": "Contatos e funil",
-          "body": "Mantenha cada cliente, nota e lead juntos e veja o que precisa de atenção."
+          "body": "Mantenha cada cliente, nota e negócio juntos e veja o que precisa de atenção."
         },
         "commerce": {
           "title": "Loja e pagamentos",
@@ -20055,7 +20647,14 @@
       "posts": "{count, plural, one {# post} other {# posts}}",
       "ads": "{count, plural, one {# anúncio} other {# anúncios}}",
       "messages": "{count, plural, one {# mensagem} other {# mensagens}}",
-      "more": "+{count}"
+      "more": "+{count}",
+      "tagRemoved": "Uma etiqueta é removida",
+      "fieldChanged": "Um campo do contato muda",
+      "conversationAssigned": "Um chat é atribuído",
+      "contactDate": "Chega uma data de um campo do contato",
+      "messageReceived": "Chega qualquer mensagem",
+      "buttonReply": "Alguém toca",
+      "schedule": "Em um agendamento"
     },
     "gallery": {
       "goalFilter": "Objetivo",
@@ -20099,7 +20698,9 @@
     },
     "viewLabel": "Layout",
     "listView": "Visualização em lista",
-    "gridView": "Visualização em grade"
+    "gridView": "Visualização em grade",
+    "convertedDropped": "Ficaram de fora porque o {channel} não os tem: {triggers}.",
+    "convertedBlocking": "{count, plural, one {# etapa precisa} other {# etapas precisam}} ser substituídas antes de ativar."
   },
   "Campaigns": {
     "title": "Campanhas",
@@ -20587,6 +21188,30 @@
       "openChat": "Abrir chat",
       "openContact": "Abrir contato",
       "expireNow": "Expirar agora"
+    }
+  },
+  "AiConfidence": {
+    "label": "Quando a IA deve responder?",
+    "choices": {
+      "answer_more": "Responder mais",
+      "balanced": "Equilibrado",
+      "only_when_sure": "Só quando tiver certeza"
+    },
+    "hints": {
+      "answer_more": "Responde sempre que encontra algo útil. Menos transferências.",
+      "balanced": "Responde quando seu conhecimento apoia bem a resposta.",
+      "only_when_sure": "Responde só quando seu conhecimento apoia claramente a resposta. Mais conversas vão para uma pessoa."
+    },
+    "outcome": {
+      "wouldSend": "Seria enviada",
+      "lowScore": "Passaria para uma pessoa: resposta pouco apoiada pelo seu conhecimento",
+      "keyword": "Passaria para uma pessoa: o cliente usou uma palavra de transferência",
+      "turns": "Passaria para uma pessoa: o limite de respostas da IA foi atingido",
+      "noKnowledge": "Passaria para uma pessoa: nada no seu conhecimento correspondeu",
+      "noAnswer": "Passaria para uma pessoa: a IA não sabia a resposta",
+      "modelAsked": "Passaria para uma pessoa: a IA pediu uma pessoa",
+      "empty": "Passaria para uma pessoa: a IA escreveu uma resposta vazia",
+      "unsure": "Passaria para uma pessoa: a IA não tinha certeza"
     }
   },
   "AiStudio": {
@@ -21194,7 +21819,21 @@
       "toastOff": "A IA está pausada.",
       "failed": "Não foi possível mudar a chave da IA. Tente novamente."
     },
-    "setupHelpers": "Ajudantes"
+    "setupHelpers": "Ajudantes",
+    "holding": {
+      "title": "Mensagem de espera",
+      "hint": "Enviada uma vez quando a IA ou uma automação não consegue continuar e o chat passa para a sua equipe.",
+      "label": "Mensagem",
+      "emptyHint": "Deixe em branco para usar a mensagem padrão.",
+      "counter": "{count}/{max}",
+      "save": "Salvar",
+      "reset": "Usar a mensagem padrão",
+      "saved": "Mensagem de espera salva",
+      "errors": {
+        "too_long": "Use até {max} caracteres.",
+        "content": "Remova marcadores como '{{'name'}}' e caracteres incomuns."
+      }
+    }
   },
   "SettingsRedesign": {
     "saveBar": {
@@ -21212,145 +21851,6 @@
       "languageWorkspace": "Padrão do espaço ({language})",
       "languageDefault": "Padrão do espaço",
       "languageFailed": "Não foi possível salvar seu idioma."
-    },
-    "soon": {
-      "chip": "Soon",
-      "billing": {
-        "title": "Billing",
-        "wallet": {
-          "title": "Wallet",
-          "hint": "Add funds for WhatsApp messages. Balance: $0",
-          "action": "Add funds"
-        },
-        "autorefill": {
-          "title": "Auto-refill",
-          "hint": "Top up the wallet automatically when it runs low",
-          "action": "Activate"
-        },
-        "invoices": {
-          "title": "Invoice details",
-          "hint": "Company name and address printed on your invoices",
-          "action": "Edit invoice details"
-        },
-        "history": {
-          "title": "Billing history",
-          "hint": "Download your past invoices",
-          "action": "View billing history"
-        },
-        "paymentMethod": {
-          "title": "Payment method",
-          "hint": "The card used for your plan",
-          "action": "Update"
-        }
-      },
-      "inbox": {
-        "title": "Conversations",
-        "start": {
-          "title": "Conversation start",
-          "hint": "Any message starts a conversation, or a team member opens it explicitly",
-          "action": "Any message"
-        },
-        "closeAll": {
-          "title": "Close all assigned conversations",
-          "hint": "Close every open conversation that is assigned to someone",
-          "action": "Close all"
-        },
-        "sound": {
-          "title": "Sound notifications",
-          "hint": "Play a sound for new messages in Inbox",
-          "action": "Turn on"
-        }
-      },
-      "notifications": {
-        "title": "More ways to be notified",
-        "telegram": {
-          "title": "Telegram",
-          "hint": "Get notifications in Telegram",
-          "action": "Subscribe with Telegram"
-        },
-        "phone": {
-          "title": "Phone number",
-          "hint": "Get text notifications on your phone",
-          "action": "Add phone number"
-        }
-      },
-      "channels": {
-        "title": "More channels",
-        "messenger": {
-          "title": "Messenger",
-          "hint": "Sell products, book appointments and capture contacts in Messenger",
-          "action": "Connect"
-        },
-        "tiktok": {
-          "title": "TikTok",
-          "hint": "Automate replies to your TikTok audience",
-          "action": "Connect"
-        },
-        "sms": {
-          "title": "SMS",
-          "hint": "Send reminders, promotions and news by text message",
-          "action": "Connect"
-        },
-        "email": {
-          "title": "Email",
-          "hint": "Run email campaigns to re-engage your customers",
-          "action": "Connect"
-        },
-        "telegram": {
-          "title": "Telegram",
-          "hint": "Build automations for your Telegram audience",
-          "action": "Connect"
-        }
-      },
-      "instagram": {
-        "title": "More Instagram settings",
-        "defaultReply": {
-          "title": "Default reply",
-          "hint": "Sent when a contact writes something no keyword or automation matches",
-          "action": "Set up"
-        },
-        "mainMenu": {
-          "title": "Main menu",
-          "hint": "The menu at the top right of Direct Messages",
-          "action": "Edit"
-        },
-        "starters": {
-          "title": "Conversation starters",
-          "hint": "Questions contacts can tap to start a chat",
-          "action": "Edit"
-        },
-        "storyMention": {
-          "title": "Story mention reply",
-          "hint": "Thank people who mention you in a story",
-          "action": "Set up"
-        }
-      },
-      "whatsapp": {
-        "title": "More WhatsApp settings",
-        "username": {
-          "title": "WhatsApp username",
-          "hint": "Let customers reach you by a username instead of your number",
-          "action": "Request username"
-        },
-        "defaultReply": {
-          "title": "Default reply",
-          "hint": "Sent when a contact writes something no keyword or automation matches",
-          "action": "Set up"
-        },
-        "optOut": {
-          "title": "Opt-out automation",
-          "hint": "Runs when a contact opts out",
-          "action": "Set up"
-        }
-      },
-      "display": {
-        "title": "Display",
-        "subscribedOnly": {
-          "title": "Show only subscribed contacts",
-          "hint": "Hide unsubscribed contacts and visitors",
-          "action": "Turn on"
-        }
-      }
     },
     "workspace": {
       "title": "Geral",
@@ -21542,6 +22042,145 @@
       "whatsappNote": "Uma mensagem que seja exatamente uma dessas palavras cancela o contato de campanhas e marketing, ou o reativa. Já incluídas no WhatsApp; sua equipe ainda pode responder manualmente.",
       "instagramNote": "Palavras incluídas em cinza, as suas em cor. Um contato cancelado não recebe mensagens automáticas no Instagram; sua equipe ainda pode responder manualmente.",
       "edit": "Editar palavras e respostas do Instagram"
+    },
+    "soon": {
+      "chip": "Soon",
+      "billing": {
+        "title": "Billing",
+        "wallet": {
+          "title": "Wallet",
+          "hint": "Add funds for WhatsApp messages. Balance: $0",
+          "action": "Add funds"
+        },
+        "autorefill": {
+          "title": "Auto-refill",
+          "hint": "Top up the wallet automatically when it runs low",
+          "action": "Activate"
+        },
+        "invoices": {
+          "title": "Invoice details",
+          "hint": "Company name and address printed on your invoices",
+          "action": "Edit invoice details"
+        },
+        "history": {
+          "title": "Billing history",
+          "hint": "Download your past invoices",
+          "action": "View billing history"
+        },
+        "paymentMethod": {
+          "title": "Payment method",
+          "hint": "The card used for your plan",
+          "action": "Update"
+        }
+      },
+      "inbox": {
+        "title": "Conversations",
+        "start": {
+          "title": "Conversation start",
+          "hint": "Any message starts a conversation, or a team member opens it explicitly",
+          "action": "Any message"
+        },
+        "closeAll": {
+          "title": "Close all assigned conversations",
+          "hint": "Close every open conversation that is assigned to someone",
+          "action": "Close all"
+        },
+        "sound": {
+          "title": "Sound notifications",
+          "hint": "Play a sound for new messages in Inbox",
+          "action": "Turn on"
+        }
+      },
+      "notifications": {
+        "title": "More ways to be notified",
+        "telegram": {
+          "title": "Telegram",
+          "hint": "Get notifications in Telegram",
+          "action": "Subscribe with Telegram"
+        },
+        "phone": {
+          "title": "Phone number",
+          "hint": "Get text notifications on your phone",
+          "action": "Add phone number"
+        }
+      },
+      "channels": {
+        "title": "More channels",
+        "messenger": {
+          "title": "Messenger",
+          "hint": "Sell products, book appointments and capture contacts in Messenger",
+          "action": "Connect"
+        },
+        "tiktok": {
+          "title": "TikTok",
+          "hint": "Automate replies to your TikTok audience",
+          "action": "Connect"
+        },
+        "sms": {
+          "title": "SMS",
+          "hint": "Send reminders, promotions and news by text message",
+          "action": "Connect"
+        },
+        "email": {
+          "title": "Email",
+          "hint": "Run email campaigns to re-engage your customers",
+          "action": "Connect"
+        },
+        "telegram": {
+          "title": "Telegram",
+          "hint": "Build automations for your Telegram audience",
+          "action": "Connect"
+        }
+      },
+      "instagram": {
+        "title": "More Instagram settings",
+        "defaultReply": {
+          "title": "Default reply",
+          "hint": "Sent when a contact writes something no keyword or automation matches",
+          "action": "Set up"
+        },
+        "mainMenu": {
+          "title": "Main menu",
+          "hint": "The menu at the top right of Direct Messages",
+          "action": "Edit"
+        },
+        "starters": {
+          "title": "Conversation starters",
+          "hint": "Questions contacts can tap to start a chat",
+          "action": "Edit"
+        },
+        "storyMention": {
+          "title": "Story mention reply",
+          "hint": "Thank people who mention you in a story",
+          "action": "Set up"
+        }
+      },
+      "whatsapp": {
+        "title": "More WhatsApp settings",
+        "username": {
+          "title": "WhatsApp username",
+          "hint": "Let customers reach you by a username instead of your number",
+          "action": "Request username"
+        },
+        "defaultReply": {
+          "title": "Default reply",
+          "hint": "Sent when a contact writes something no keyword or automation matches",
+          "action": "Set up"
+        },
+        "optOut": {
+          "title": "Opt-out automation",
+          "hint": "Runs when a contact opts out",
+          "action": "Set up"
+        }
+      },
+      "display": {
+        "title": "Display",
+        "subscribedOnly": {
+          "title": "Show only subscribed contacts",
+          "hint": "Hide unsubscribed contacts and visitors",
+          "action": "Turn on"
+        }
+      }
     }
   },
   "ShopPublic": {
@@ -21999,6 +22638,7 @@
       "invite": "Convidar um colega",
       "inbox": "Horário de atendimento",
       "away-message": "Mensagem de ausência",
+      "reply-target": "Meta de tempo de resposta",
       "routing": "Regras de distribuição",
       "automation-pause": "Pausar automações",
       "assignment": "Atribuição de conversas",
@@ -22012,6 +22652,8 @@
       "ai": "Assistente de IA",
       "ai-setup": "Provedor e modelo de IA",
       "ai-knowledge": "Conhecimento da IA",
+      "ai-channels": "Onde a IA responde",
+      "ai-activity": "Atividade da IA",
       "ai-usage": "Uso da IA",
       "integrations": "Integrações",
       "payments": "Pagamentos",
@@ -22025,10 +22667,7 @@
       "store-settings": "Configurações da loja",
       "booking-settings": "Configurações de agendamento",
       "needs-review": "Para revisar",
-      "reply-target": "Meta de tempo de resposta",
       "consent-keywords": "Palavras de cancelamento",
-      "ai-channels": "Onde a IA responde",
-      "ai-activity": "Atividade da IA",
       "assignment-mode": "Modo de atribuição",
       "accent-color": "Cor de destaque",
       "invoices": "Faturas",
@@ -22097,37 +22736,6 @@
     "instagramHomeHint": "Seus últimos 7 dias, principais automações e posts, configurações guiadas e próximos passos.",
     "open": "Abrir"
   },
-  "TimeZonePicker": {
-    "search": "Pesquisar fusos horários",
-    "results": "Fusos horários",
-    "empty": "Nenhum fuso horário corresponde",
-    "now": "Hora local agora: {time}",
-    "inZone": "Os horários estão no fuso do espaço de trabalho ({zone})"
-  },
-  "AiConfidence": {
-    "label": "Quando a IA deve responder?",
-    "choices": {
-      "answer_more": "Responder mais",
-      "balanced": "Equilibrado",
-      "only_when_sure": "Só quando tiver certeza"
-    },
-    "hints": {
-      "answer_more": "Responde sempre que encontra algo útil. Menos transferências.",
-      "balanced": "Responde quando seu conhecimento apoia bem a resposta.",
-      "only_when_sure": "Responde só quando seu conhecimento apoia claramente a resposta. Mais conversas vão para uma pessoa."
-    },
-    "outcome": {
-      "wouldSend": "Seria enviada",
-      "lowScore": "Passaria para uma pessoa: resposta pouco apoiada pelo seu conhecimento",
-      "keyword": "Passaria para uma pessoa: o cliente usou uma palavra de transferência",
-      "turns": "Passaria para uma pessoa: o limite de respostas da IA foi atingido",
-      "noKnowledge": "Passaria para uma pessoa: nada no seu conhecimento correspondeu",
-      "noAnswer": "Passaria para uma pessoa: a IA não sabia a resposta",
-      "modelAsked": "Passaria para uma pessoa: a IA pediu uma pessoa",
-      "empty": "Passaria para uma pessoa: a IA escreveu uma resposta vazia",
-      "unsure": "Passaria para uma pessoa: a IA não tinha certeza"
-    }
-  },
   "AnnouncementBanner": {
     "label": "Anúncio da Bodhinox",
     "learnMore": "Saiba mais",
@@ -22173,11 +22781,6 @@
     "byModel": "Por modelo"
   },
   "KhagaSupport": {
-    "title": "Suporte Khaga",
-    "open": "Suporte Khaga",
-    "button": "Suporte",
-    "openUnread": "{count, plural, one {Suporte Khaga, # resposta nova} other {Suporte Khaga, # respostas novas}}",
-    "close": "Fechar",
     "mood": {
       "label": "O humor do Khaga",
       "hint": "Clique para um humor surpresa · clique com o botão direito para fechar o Suporte",
@@ -22187,13 +22790,18 @@
       "lovely": "Amoroso",
       "shining": "Radiante"
     },
+    "title": "Suporte Khaga",
+    "open": "Suporte Khaga",
+    "button": "Suporte",
+    "openUnread": "{count, plural, one {Suporte Khaga, # resposta nova} other {Suporte Khaga, # respostas novas}}",
+    "close": "Fechar",
     "tabsLabel": "Suporte Khaga",
     "tabs": {
       "home": "Início",
       "messages": "Mensagens"
     },
     "status": {
-      "withKhaga": "Khaga",
+      "withKhaga": "Suporte Khaga",
       "withTeam": "Com a equipe",
       "resolved": "Resolvido"
     },
@@ -22208,13 +22816,13 @@
     "headline": "Como podemos ajudar?",
     "recent": "Mensagem recente",
     "ask": "Fazer uma pergunta",
-    "askHint": "A Khaga IA responde primeiro, e a equipe pode ajudar",
+    "askHint": "O Suporte Khaga responde primeiro, e a equipe pode ajudar",
     "searchLabel": "Buscar ajuda",
     "searchPlaceholder": "Buscar ajuda",
     "searchFailed": "A busca não está funcionando agora. Tente de novo.",
     "searchEmpty": "Nenhum artigo de ajuda corresponde. Tente outras palavras ou faça uma pergunta.",
     "annotate": "Anotar esta página",
-    "annotateHint": "Clique em qualquer parte da página para fixar uma nota.",
+    "annotateHint": "Clique em qualquer parte da página para fixar uma nota e uma captura.",
     "notes": "{count, plural, one {# nota} other {# notas}}",
     "clearAll": "Limpar tudo",
     "thisPage": "Esta página",
@@ -22222,33 +22830,33 @@
     "copy": "Copiar relatório",
     "copied": "Copiado",
     "copyFailed": "Não foi possível copiar o relatório.",
-    "sendNotes": "Enviar ao suporte",
     "reportHeading": "Relatório do Suporte Khaga",
     "loadFailed": "Não foi possível carregar. Verifique sua conexão.",
     "retry": "Tentar de novo",
     "loading": "Carregando…",
     "noMessages": "Nenhuma mensagem ainda",
-    "noMessagesHint": "As perguntas que você faz à Khaga e à equipe aparecem aqui.",
+    "noMessagesHint": "As perguntas que você faz ao Suporte Khaga e à equipe aparecem aqui.",
     "author": {
       "member": "Você",
-      "khaga": "Khaga",
-      "staff": "Equipe Bodhinox"
+      "khaga": "Suporte Khaga",
+      "staff": "Suporte Bodhinox",
+      "staffNamed": "{name} · Suporte Bodhinox"
     },
     "attachedNotes": "{count, plural, one {# nota de página anexada} other {# notas de página anexadas}}",
     "articles": "Artigos de ajuda",
     "back": "Voltar",
     "newConversation": "Nova pergunta",
-    "teamReplies": "A equipe da Bodhinox responde aqui",
-    "khagaReplies": "A Khaga IA responde com a ajuda da Bodhinox",
+    "teamReplies": "A equipe de suporte da Bodhinox responde aqui",
+    "khagaReplies": "O Suporte Khaga responde com a ajuda da Bodhinox",
     "resolve": "Marcar como resolvido",
-    "intro": "Olá, sou a Khaga. Pergunte o que quiser sobre como usar a Bodhinox. Se eu não puder ajudar, a equipe pode.",
-    "thinking": "A Khaga está procurando na ajuda…",
+    "intro": "Olá, sou o Suporte Khaga. Pergunte o que quiser sobre como usar a Bodhinox. Se eu não puder ajudar, a equipe pode.",
+    "thinking": "O Suporte Khaga está procurando na ajuda…",
     "handoff": "Falar com uma pessoa",
     "resolvedHint": "Resolvido. Escreva de novo para reabrir.",
     "sendFailed": "Sua mensagem não foi enviada. Envie de novo.",
     "actionFailed": "Não funcionou. Tente de novo.",
     "attachNotes": "{count, plural, one {Anexar minha # nota de página} other {Anexar minhas # notas de página}}",
-    "placeholderKhaga": "Pergunte à Khaga…",
+    "placeholderKhaga": "Pergunte ao Suporte Khaga…",
     "placeholderTeam": "Escreva para a equipe…",
     "messageLabel": "Mensagem",
     "send": "Enviar",
@@ -22257,14 +22865,187 @@
     "stillNeedHelp": "Ainda precisa de ajuda? Faça uma pergunta",
     "removeHint": "Clique para remover",
     "removeNumbered": "Remover nota {number}",
-    "notePlaceholder": "O que está errado aqui?",
-    "noteLabel": "Nota",
-    "writing": "Escreva o que está errado",
+    "writing": "Escreva sua nota",
     "pickHint": "Clique em qualquer coisa para adicionar uma nota",
     "full": "Você atingiu o máximo de notas. Envie ou limpe-as primeiro.",
     "done": "Concluir",
     "cancel": "Cancelar",
-    "save": "Salvar nota"
+    "save": "Salvar nota",
+    "ticket": {
+      "queue": "Na fila",
+      "assigned": "Atribuído",
+      "waiting": "Aguardando você",
+      "resolved": "Resolvido"
+    },
+    "system": {
+      "ticket_queued": "Recebemos sua solicitação. O ticket {key} está na fila.",
+      "ticket_assigned": "{name}, do Suporte Bodhinox, está cuidando do seu ticket.",
+      "ticket_reassigned": "{name}, do Suporte Bodhinox, agora está cuidando do seu ticket.",
+      "ticket_pending": "Estamos aguardando sua resposta.",
+      "ticket_solved": "Seu ticket foi resolvido.",
+      "ticket_closed": "Este ticket está fechado. Responda para abrir um acompanhamento."
+    },
+    "csat": {
+      "title": "Como foi a ajuda que você recebeu?",
+      "good": "Boa",
+      "bad": "Ruim",
+      "commentPlaceholder": "Conte mais (opcional)",
+      "commentLabel": "Comentário",
+      "submit": "Enviar avaliação",
+      "failed": "Sua avaliação não foi enviada. Tente de novo.",
+      "thanks": {
+        "good": "Obrigado! Você avaliou como boa.",
+        "bad": "Obrigado. Você avaliou como ruim, e vamos usar isso para melhorar."
+      }
+    },
+    "topic": {
+      "title": "Falar com uma pessoa sobre",
+      "question": "Uma pergunta",
+      "broken": "Algo não funciona",
+      "billing": "Cobrança",
+      "idea": "Uma ideia"
+    },
+    "moreDetails": "Mais detalhes",
+    "details": {
+      "note": "Nota",
+      "selector": "Seletor",
+      "viewport": "Janela",
+      "captured": "Capturada",
+      "page": "Página"
+    },
+    "report": {
+      "kindLabel": "Tipo",
+      "kinds": {
+        "bug": "Erro",
+        "idea": "Funcionalidade",
+        "question": "Pergunta"
+      },
+      "did": "O que você estava fazendo?",
+      "expected": "O que você esperava?",
+      "happened": "O que aconteceu em vez disso?",
+      "noPersonal": "Não inclua e-mails nem telefones",
+      "prompt": {
+        "bug": "O que está errado?",
+        "idea": "O que você gostaria de ver?",
+        "question": "Qual é a sua pergunta?"
+      }
+    },
+    "screenshotOf": "Captura da nota {number}",
+    "noScreenshot": "Sem captura",
+    "viewScreenshot": "Ver captura",
+    "capturing": "Fazendo uma captura…",
+    "screenshotMasked": "Os dados de clientes ficam em cinza. Esta imagem vai com a sua nota.",
+    "removeScreenshot": "Remover captura",
+    "noScreenshotSaved": "Nenhuma captura será anexada.",
+    "screenshotNotSaved": "Não foi possível salvar a captura, então a nota foi salva sem ela.",
+    "saving": "Salvando…",
+    "noteSaveFailed": "Sua nota não foi salva. Tente de novo.",
+    "noteRemoveFailed": "Não foi possível remover a nota. Tente de novo.",
+    "download": "Baixar {name}",
+    "downloadShort": "Baixar",
+    "downloadFailed": "Não foi possível baixar o arquivo. Tente de novo.",
+    "filesLabel": "Arquivos anexados",
+    "attachFiles": "Anexar arquivos",
+    "dropFiles": "Solte os arquivos para anexá-los",
+    "removeFile": "Remover {name}",
+    "removeFileFailed": "Não foi possível remover o arquivo. Tente de novo.",
+    "privacyHint": "Não cole dados pessoais dos seus clientes.",
+    "fileLimits": "Até {files} arquivos, {each} cada, {total} no total.",
+    "fileRefused": {
+      "type": "{name}: este tipo de arquivo não pode ser anexado.",
+      "too_large": "{name} tem mais de 10 MB.",
+      "too_many": "{name}: uma mensagem aceita 5 arquivos.",
+      "total": "{name}: uma mensagem aceita 25 MB no total."
+    },
+    "uploadFailed": {
+      "failed": "{name} não foi enviado. Tente de novo.",
+      "unsupported_type": "{name}: este tipo de arquivo não pode ser anexado.",
+      "type_mismatch": "{name} não é o tipo de arquivo que o nome indica.",
+      "too_large": "{name} é grande demais.",
+      "unreadable": "Não foi possível ler {name}.",
+      "draft_limit": "Você tem arquivos demais aguardando. Envie ou remova alguns primeiro.",
+      "storage_unavailable": "Não é possível enviar arquivos agora. Tente mais tarde."
+    },
+    "sendErrors": {
+      "too_large": "Os arquivos desta mensagem somam mais de 25 MB.",
+      "invalid": "Confira a mensagem e os anexos e envie de novo."
+    },
+    "pickMore": "Clique para adicionar outra",
+    "movePill": "Mover a barra",
+    "ticketCreating": "Criando seu ticket…",
+    "noteSend": {
+      "title": "Enviar {count, plural, one {# nota} other {# notas}}",
+      "toTeam": "Vai direto para a equipe da Bodhinox como um ticket.",
+      "toKhaga": "O Khaga Support responde primeiro. Uma pessoa está a um toque.",
+      "extraPlaceholder": "Adicione uma linha (opcional)",
+      "extraLabel": "Contexto extra",
+      "sending": "Enviando…",
+      "failed": "Suas notas não foram enviadas. Tente de novo.",
+      "partly": "Algumas notas não foram enviadas. Envie de novo para adicioná-las ao mesmo ticket.",
+      "changed": "Suas notas mudaram. Confira e envie de novo."
+    },
+    "groups": {
+      "open": "Abertas",
+      "new": "{count, plural, one {# nova} other {# novas}}"
+    },
+    "caughtUp": "Tudo em dia.",
+    "seeAll": "Ver tudo no Suporte",
+    "expand": "Abrir a página de Suporte",
+    "state": {
+      "needsPerson": "Precisa de uma pessoa",
+      "answered": "Respondido pelo Khaga",
+      "withKhaga": "Com o Khaga"
+    },
+    "page": {
+      "title": "Suporte",
+      "subtitle": "Suas perguntas e tickets com o Khaga Support e a equipe da Bodhinox.",
+      "search": "Buscar conversas",
+      "all": "Todas",
+      "statusLabel": "Status",
+      "topicAll": "Todos os assuntos",
+      "topicLabel": "Assunto",
+      "scopeLabel": "De quem são",
+      "mine": "Minhas",
+      "everyone": "Toda a equipe",
+      "noMatch": "Nenhuma conversa corresponde.",
+      "clear": "Limpar filtros",
+      "pick": "Escolha uma conversa",
+      "pickHint": "As mensagens e os detalhes aparecem aqui.",
+      "limit": "Mostrando as 50 conversas mais recentes.",
+      "off": "O Suporte não está disponível neste workspace."
+    },
+    "ticketDetails": {
+      "title": "Detalhes",
+      "ticket": "Ticket",
+      "noTicket": "Não enviado à equipe",
+      "status": "Status",
+      "topic": "Assunto",
+      "handledBy": "Atendido por",
+      "startedBy": "Iniciado por",
+      "started": "Início",
+      "updated": "Atualizado",
+      "raisedFrom": "Criado em",
+      "rating": "Sua avaliação",
+      "notes": "Notas de página ({count})",
+      "files": "Capturas e arquivos ({count})",
+      "reply": "Escrever uma resposta",
+      "testCase": "Caso de teste"
+    },
+    "testCase": {
+      "label": "ID do caso de teste (opcional)",
+      "placeholder": "ex.: CON-PPL-01",
+      "hint": "Apenas para testes internos.",
+      "shape": "Um ID de caso de teste tem o formato CON-PPL-01.",
+      "checking": "Verificando…",
+      "unknown": "Nenhum caso de teste tem este ID. Confira no Quality Hub.",
+      "wrongModule": "{id} é um caso de teste de {module}, mas esta nota está em {page}. Use um caso de teste de {page} ou limpe o campo.",
+      "wrongModuleNone": "{id} é um caso de teste de {module}, mas nenhum caso de teste pode ser adicionado nesta página. Limpe o campo.",
+      "mixed": "Suas notas de bug estão em módulos diferentes. Envie-as separadamente para adicionar um caso de teste.",
+      "notAllowed": "Um caso de teste só pode ir em uma nota de bug.",
+      "unavailable": "Não foi possível verificar o caso de teste agora.",
+      "retry": "Tentar de novo",
+      "sendWithout": "Enviar sem ele"
+    }
   },
   "AutomationKeywords": {
     "railAll": "Todas as palavras-chave",
@@ -22321,6 +23102,18 @@
     "today": "Hoje",
     "message": "Mensagem",
     "seen": "Visto"
+  },
+  "SupportLink": {
+    "notifications": {
+      "queued": "O ticket {key} está na fila",
+      "assigned": "{name} está cuidando de {key}",
+      "reply": "Nova resposta em {key}",
+      "pending": "{key} precisa da sua resposta",
+      "resolved": "{key} resolvido"
+    }
+  },
+  "AiHolding": {
+    "default": "Desculpe, não consegui responder a isso agora. Passei sua mensagem para a nossa equipe, que responderá aqui em breve."
   },
   "P4Preview": {
     "inbox": {

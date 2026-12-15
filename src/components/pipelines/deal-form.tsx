@@ -53,7 +53,7 @@ import {
   Handshake,
   CalendarDays,
 } from "lucide-react";
-import { MonthCalendar } from "@/components/inbox/month-calendar";
+import { isoDay, MonthCalendar } from "@/components/inbox/month-calendar";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -129,13 +129,6 @@ export function DealForm({
   const t = useTranslations("Pipelines.form");
   const ts = useTranslations("Sales.deal");
   const format = useFormatter();
-  // The close date picks from an inline month calendar under its row (no browser date box).
-  const [closeOpen, setCloseOpen] = useState(false);
-  const pickClose = (day: string) => {
-    setExpectedCloseDate(day);
-    setCloseOpen(false);
-    if (editing) void saveField("expected_close_date", day);
-  };
   const db = createClient();
   const { accountId, defaultCurrency, user } = useAuth();
   const canWrite = useCan("send-messages");
@@ -464,7 +457,7 @@ export function DealForm({
         size="lg"
         className="bg-popover border-border text-popover-foreground w-full p-0"
       >
-        <div className="flex h-full min-h-0 flex-col">
+        <div className="flex h-full min-h-0 flex-col" data-support-area="sales.deal-form">
           <SheetHeader className="flex-row items-center gap-3 border-b border-border/50 p-4 pr-12">
             <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-violet-500/12 text-violet-600 dark:text-violet-400" aria-hidden>
               <Handshake className="size-[18px]" />
@@ -595,41 +588,13 @@ export function DealForm({
                   </SelectContent>
                 </Select>
               </div>
-              <div>
-                <div className={rowClass}>
-                  <Label htmlFor="deal-close" className={rowLabel}>{t("expectedCloseDate")}</Label>
-                  <div className="flex min-w-0 items-center gap-0.5">
-                    <button
-                      id="deal-close"
-                      type="button"
-                      disabled={readOnly}
-                      aria-expanded={closeOpen}
-                      onClick={() => setCloseOpen((o) => !o)}
-                      className={cn(
-                        "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors hover:bg-card disabled:pointer-events-none",
-                        closeOpen ? "bg-card text-primary" : expectedCloseDate ? "text-foreground" : "text-muted-foreground"
-                      )}
-                    >
-                      <CalendarDays className="size-3.5 shrink-0" aria-hidden />
-                      <span className="truncate">
-                        {expectedCloseDate
-                          ? format.dateTime(new Date(`${expectedCloseDate}T00:00:00`), { day: "numeric", month: "short", year: "numeric" })
-                          : "—"}
-                      </span>
-                    </button>
-                    {expectedCloseDate && !readOnly && (
-                      <button type="button" aria-label={ts("clearDate")}
-                        onClick={() => { setExpectedCloseDate(""); setCloseOpen(false); if (editing) void saveField("expected_close_date", ""); }}
-                        className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground">
-                        <X className="size-3.5" aria-hidden />
-                      </button>
-                    )}
-                  </div>
-                </div>
-                {closeOpen && (
-                  <MonthCalendar className="mx-1 mb-2 bg-card" value={expectedCloseDate || new Date().toISOString().slice(0, 10)} onChange={pickClose} />
-                )}
-              </div>
+              <CloseDateField
+                label={t("expectedCloseDate")}
+                clearLabel={ts("clearDate")}
+                value={expectedCloseDate}
+                readOnly={readOnly}
+                onChange={(day) => { setExpectedCloseDate(day); if (editing) void saveField("expected_close_date", day); }}
+              />
             </div>
 
             <div className="grid gap-1">
@@ -839,5 +804,64 @@ export function DealForm({
         />
       )}
     </Sheet>
+  );
+}
+
+/**
+ * The expected close date as a settings row: the day (or a dash) opens an inline month calendar under
+ * the row (no browser date box); picking a day closes it. The clear button sends "".
+ */
+export function CloseDateField({ label, clearLabel, value, readOnly, onChange, defaultOpen = false }: {
+  label: string;
+  clearLabel: string;
+  /** YYYY-MM-DD, or "" for none: a calendar day, shown in UTC so no time zone moves it. */
+  value: string;
+  readOnly: boolean;
+  onChange: (day: string) => void;
+  defaultOpen?: boolean;
+}) {
+  const format = useFormatter();
+  const [open, setOpen] = useState(defaultOpen && !readOnly);
+  return (
+    <div>
+      <div className={rowClass}>
+        <Label htmlFor="deal-close" className={rowLabel}>{label}</Label>
+        <div className="flex min-w-0 items-center gap-0.5">
+          <button
+            id="deal-close"
+            type="button"
+            disabled={readOnly}
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+            className={cn(
+              "inline-flex h-8 min-w-0 items-center gap-1.5 rounded-lg px-2 text-[13px] transition-colors hover:bg-card disabled:pointer-events-none",
+              open ? "bg-card text-primary" : value ? "text-foreground" : "text-muted-foreground"
+            )}
+          >
+            <CalendarDays className="size-3.5 shrink-0" aria-hidden />
+            <span className="truncate">
+              {value ? format.dateTime(new Date(`${value}T12:00:00Z`), { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "—"}
+            </span>
+          </button>
+          {value && !readOnly && (
+            <button
+              type="button"
+              aria-label={clearLabel}
+              onClick={() => { setOpen(false); onChange(""); }}
+              className="grid size-7 place-items-center rounded-full text-muted-foreground hover:bg-card hover:text-foreground"
+            >
+              <X className="size-3.5" aria-hidden />
+            </button>
+          )}
+        </div>
+      </div>
+      {open && (
+        <MonthCalendar
+          className="mx-1 mb-2 bg-card"
+          value={value || isoDay(new Date())}
+          onChange={(day) => { setOpen(false); onChange(day); }}
+        />
+      )}
+    </div>
   );
 }

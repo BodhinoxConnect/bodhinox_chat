@@ -1043,12 +1043,15 @@ export function AutomationBuilder({
   initial,
   channel = 'whatsapp',
   insights,
+  headerExtra,
 }: {
   initial: BuilderInitial;
   /** The section the automation belongs to; it never changes after create. */
   channel?: Channel;
   /** A saved rule's run count and last run, for the Insights tab beside the preview. */
   insights?: RuleInsights;
+  /** V1 P3 row 10b: an extra header action for a saved rule (Copy to a flow). */
+  headerExtra?: ReactNode;
 }) {
   const router = useRouter();
   const t = useTranslations('Automations.builder');
@@ -1160,7 +1163,7 @@ export function AutomationBuilder({
   }
 
   return (
-    <div
+    <div data-support-area="automation.rule-builder"
       ref={overlayRef}
       role="dialog"
       aria-modal="true"
@@ -1170,7 +1173,7 @@ export function AutomationBuilder({
       {/* Top bar. At sub-sm widths the "Active" label is hidden and the
           switch moves to the right of the save button, so the name input
           gets maximum width. */}
-      <header className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
+      <header data-support-area="automation.rule-builder.header" className="border-border bg-card flex flex-shrink-0 items-center gap-2 border-b px-3 py-2.5 sm:gap-3 sm:px-4">
         <button
           type="button"
           // Back to Automation › Rules.
@@ -1196,6 +1199,7 @@ export function AutomationBuilder({
           aria-label={t('untitled')}
           className="text-foreground placeholder:text-muted-foreground hover:bg-muted focus:border-primary focus:bg-card focus:ring-primary/15 min-w-0 flex-1 rounded-lg border border-transparent bg-transparent px-2 py-1 text-sm font-semibold tracking-tight transition-colors duration-150 focus:ring-[3px] focus:outline-none sm:text-base"
         />
+        {headerExtra}
         <div className="text-muted-foreground flex items-center gap-2 text-xs">
           <span className="hidden sm:inline">{t('active')}</span>
           <Switch
@@ -1216,7 +1220,7 @@ export function AutomationBuilder({
       {/* AU12, the quick editor: the rule reads as one sentence on the left ("When … then they get …"),
           and its preview (and, once saved, its insights) sits beside it on wide screens. */}
       <div className="flex min-h-0 flex-1">
-      <div className="bg-card-2 relative min-w-0 flex-1 overflow-y-auto">
+      <div data-support-area="automation.rule-builder.canvas" className="bg-card-2 relative min-w-0 flex-1 overflow-y-auto">
         {/* ManyChat's rule editor: "When this happens" and "Perform these actions" side by side on wide screens. */}
         <div className="relative mx-auto flex max-w-2xl flex-col items-center gap-0 px-4 py-10 xl:max-w-5xl xl:flex-row xl:items-start xl:justify-center xl:gap-8">
           <BuilderChannelContext.Provider value={channel}>

@@ -149,6 +149,7 @@ export function InboxFolderRail({
       <nav
         aria-label={label}
         data-inbox-rail="collapsed"
+        data-support-area="inbox.folder-rail"
         className="border-border bg-card flex h-full w-11 shrink-0 flex-col items-center border-r py-2"
       >
         {/* Folded: the main folders stay one click away as icons, the label in the tooltip. */}
@@ -248,6 +249,7 @@ export function InboxFolderRail({
     <nav
       aria-label={label}
       data-inbox-rail
+      data-support-area="inbox.folder-rail"
       className="border-border bg-card flex h-full w-[200px] shrink-0 flex-col border-r"
     >
       <div className="min-h-0 flex-1 slim-scroll overflow-y-auto px-2 py-2">

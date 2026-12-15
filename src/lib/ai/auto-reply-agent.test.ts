@@ -49,6 +49,7 @@ vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: vi.fn().mockRejectedValue(new Error('none')),
   conversationNumberDisconnected: vi.fn().mockResolvedValue(false),
+  conversationNumberOnPhoneApp: vi.fn().mockResolvedValue(false),
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTypingIndicator: vi.fn() }))
 vi.mock('./admin-client', () => ({

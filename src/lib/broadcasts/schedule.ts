@@ -10,6 +10,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { parseSchedule } from './create-campaign';
+import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
 
@@ -71,7 +72,9 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
     return tx.$executeRaw`
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid
-        AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL`;
+        AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL
+        -- Meta's final refusals for a person (lib/whatsapp/send-refusals FINAL_RECIPIENT_CODES) are not retried.
+        AND (error_code IS NULL OR error_code NOT IN (131049, 131026))`;
   }, getWorkerPrisma());
 }
 
@@ -113,6 +116,21 @@ export async function cancelScheduledBroadcast(scope: TenantContext, broadcastId
       WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} AND status='pending'`;
     return true;
   }, getWorkerPrisma());
+}
+
+/**
+ * A WhatsApp campaign may not be started or (re)scheduled on a template Meta paused, disabled or
+ * rejected: every send would be refused. 409 template_unavailable with the reason.
+ */
+async function assertCampaignTemplateUsable(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<void> {
+  const [row] = await tx.$queryRaw<{ status: string | null }[]>`
+    SELECT t.status FROM broadcasts b
+    JOIN message_templates t ON t.account_id=b.account_id AND t.name=b.template_name
+      AND t.language IS NOT DISTINCT FROM b.template_language
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='whatsapp'
+    ORDER BY t.updated_at DESC NULLS LAST LIMIT 1`;
+  if (templateUnavailable(row))
+    throw new AuthError('This campaign\'s template is paused, disabled or rejected in Meta, so it cannot be sent. Wait for Meta to approve it again, or duplicate the campaign with an approved template.', 409, 'template_unavailable');
 }
 
 /** What Send now does with a scheduled campaign, from its initial job and its workspace (pure; unit-tested). */
@@ -165,6 +183,7 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be started now', 409, 'not_scheduled');
     }
+    await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     // Locked so a worker cannot claim the job between this read and the update below.
     const [job] = await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM jobs WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} FOR UPDATE`;
@@ -217,6 +236,7 @@ export async function rescheduleBroadcast(scope: TenantContext, broadcastId: str
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be rescheduled', 409, 'conflict');
     }
+    await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     const moved = await tx.$executeRaw`UPDATE jobs SET run_at=${at}, updated_at=now()
       WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} AND status='pending'`;
     // The job is already running: the campaign is starting and can no longer move.

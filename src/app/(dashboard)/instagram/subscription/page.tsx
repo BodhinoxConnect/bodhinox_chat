@@ -159,7 +159,7 @@ export default function InstagramSubscriptionPage() {
   );
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="instagram.subscription" className="space-y-6">
       <PageHeader
         className="mb-0"
         title={t('title')}
@@ -177,7 +177,7 @@ export default function InstagramSubscriptionPage() {
         <InlineError message={t('loadFailed')} onRetry={() => void load()} />
       ) : (
         <>
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div data-support-area="instagram.subscription.keywords" className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">{t('optOutKeywords')}</CardTitle>

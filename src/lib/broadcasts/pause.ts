@@ -41,7 +41,7 @@ async function audit(tx: TenantTransaction, scope: TenantContext, action: string
 export async function pauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='paused', paused_at=now(), updated_at=now()
+      UPDATE broadcasts SET status='paused', paused_at=now(), pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='sending' AND kind<>'api'
       RETURNING id`;
     if (!rows.length) {
@@ -60,7 +60,7 @@ export async function pauseBroadcast(scope: TenantContext, broadcastId: string):
 export async function unpauseBroadcast(scope: TenantContext, broadcastId: string): Promise<boolean> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='sending', paused_at=NULL, updated_at=now()
+      UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='paused'
       RETURNING id`;
     if (!rows.length) return false;
@@ -106,7 +106,7 @@ export interface CancelRemainingResult {
 export async function cancelRemainingBroadcast(scope: TenantContext, broadcastId: string): Promise<CancelRemainingResult | null> {
   return withTenant(scope, async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE broadcasts SET status='cancelled', paused_at=NULL, updated_at=now()
+      UPDATE broadcasts SET status='cancelled', paused_at=NULL, pause_reason=NULL, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status IN ('sending','paused') AND kind<>'api'
       RETURNING id`;
     if (!rows.length) {

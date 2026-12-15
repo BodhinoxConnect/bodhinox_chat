@@ -167,7 +167,7 @@ export function FlowPreview({ onClose, floating = true, startAt = null }: { onCl
 
   return (
     // A handset beside the builder; on a phone it covers the editor.
-    <aside
+    <aside data-support-area="automation.flow-builder.preview"
       ref={asideRef}
       // Slides in from the right when opened. The phone fits the height it has (fitScale), so neither the canvas nor the Simple builder column scrolls.
       className={cn('animate-in fade-in-0 slide-in-from-right-8 duration-300 ease-out motion-reduce:animate-none absolute inset-0 z-30 flex flex-col items-center gap-2.5 overflow-y-auto bg-background/70 p-4 backdrop-blur-sm [justify-content:safe_center] sm:justify-start sm:p-0 sm:backdrop-blur-none',
@@ -275,7 +275,7 @@ const SAMPLE_VALUES: Record<string, string> = {
 };
 
 /** `text` with known placeholders swapped for highlighted sample values. */
-export function withSamples(text: string, dark: boolean): ReactNode {
+export function withSamples(text: string): ReactNode {
   const parts = text.split(/(\{\{\s*[\w.]+\s*\}\})/g);
   if (parts.length === 1) return text;
   return parts.map((part, i) => {
@@ -284,7 +284,7 @@ export function withSamples(text: string, dark: boolean): ReactNode {
     if (!sample) return part;
     return (
       <span key={i} title={part} data-sample={key}
-        className={cn('rounded px-0.5', dark ? 'bg-white/15' : 'bg-[#0b62d6]/10 dark:bg-white/15')}>{sample}</span>
+        className="rounded bg-[#0b62d6]/10 px-0.5 dark:bg-white/15">{sample}</span>
     );
   });
 }
@@ -494,11 +494,11 @@ export function PhoneBubble({ message: m, channel, active, listOpen = false, onT
                   </div>
                 )}
                 {m.template !== undefined && <p className={cn('text-xs italic', muted)}>{m.template ? t('template', { name: m.template }) : t('templateUnset')}</p>}
-                {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header, false)}</p>}
+                {m.header && <p className="mb-1 whitespace-pre-wrap break-words font-semibold">{withSamples(m.header)}</p>}
                 {m.publicReply && <p className={cn('mb-1 flex items-center gap-1 text-[11px] font-medium', muted)}><MessageCircle className="h-3 w-3" />{t('publicReply')}</p>}
-                {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text, false)}</p>}
+                {m.text && <p className="whitespace-pre-wrap break-words">{withSamples(m.text)}</p>}
                 {empty && <p className={cn('italic', muted)}>{t('emptyMessage')}</p>}
-                {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer, false)}</p>}
+                {m.footer && <p className={cn('mt-1 whitespace-pre-wrap break-words text-xs', muted)}>{withSamples(m.footer)}</p>}
                 {dark && <span className={cn('float-right mt-1 ml-2 translate-y-1 text-[11px]', skin.muted)}>{PHONE_TIME}</span>}
               </div>
               {/* Instagram: link buttons and the list button as rows inside the same grey card. */}

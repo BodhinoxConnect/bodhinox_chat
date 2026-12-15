@@ -133,3 +133,41 @@ test('the inbox fits every common screen size', async ({ page }) => {
     });
   }
 });
+
+// The quick-chat strip: the member's mode is saved on the server (it is still chosen after a
+// reload), and the strip shows at most five whole avatars at a time, never one cut in half.
+test('the quick-chat strip keeps the member’s choice and shows whole avatars', async ({ page }) => {
+  await login(page, fixtures().users.agent);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/whatsapp/inbox');
+  const strip = page.locator('[data-window-strip]');
+  const choose = async (label: string) => {
+    await strip.locator('[data-window-strip-mode]').click();
+    const saved = page.waitForResponse((r) => r.url().includes('/api/account/preferences/inbox-strip') && r.request().method() === 'PUT');
+    await page.getByRole('menuitemradio', { name: label }).click();
+    expect((await saved).status()).toBe(200);
+    await expect(strip).toHaveAttribute('aria-label', `Quick chats: ${label}`);
+  };
+  await expect(strip).toBeVisible();
+  try {
+    await choose('Most recent');
+    await page.reload();
+    await expect(strip).toHaveAttribute('aria-label', 'Quick chats: Most recent');
+    await expect(strip.locator('[data-strip-index]').first()).toBeVisible();
+    const view = await strip.evaluate((el) => {
+      const box = el.querySelector('[data-strip-index]')!.closest('ul')!.parentElement!.getBoundingClientRect();
+      const items = [...el.querySelectorAll('[data-strip-index]')].map((b) => b.getBoundingClientRect());
+      const inside = items.filter((r) => r.left >= box.left - 1 && r.right <= box.right + 1).length;
+      const cut = items.filter((r) => r.right > box.left + 1 && r.left < box.right - 1 && (r.left < box.left - 1 || r.right > box.right + 1)).length;
+      return { inside, cut, total: items.length };
+    });
+    expect(view.total).toBeLessThanOrEqual(10);
+    expect(view.inside).toBeGreaterThanOrEqual(1);
+    expect(view.inside).toBeLessThanOrEqual(5);
+    expect(view.cut).toBe(0);
+    // One tab stop for the whole strip.
+    expect(await strip.locator('[data-strip-index][tabindex="0"]').count()).toBe(1);
+  } finally {
+    await choose('Expiring soon');
+  }
+});

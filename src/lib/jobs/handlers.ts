@@ -43,6 +43,8 @@ import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
+import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
+import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -97,6 +99,12 @@ export async function scheduleWork() {
       ON CONFLICT(name) DO UPDATE SET last_minute=GREATEST(worker_schedule_state.last_minute,EXCLUDED.last_minute),updated_at=NOW()`;
   // Number health every six hours; its failure must not stop automation scheduling.
   await scheduleHealthSync().catch(() => console.error('[worker] health sync scheduling failed'));
+  // Template sync from Meta once a day per workspace with a connected number; likewise independent.
+  await import('@/lib/whatsapp/template-sync-job').then((m) => m.scheduleTemplateSync())
+    .catch(() => console.error('[worker] template sync scheduling failed'));
+  // Message costs from Meta's pricing analytics once a day per workspace; likewise independent.
+  await import('@/lib/whatsapp/message-cost-sync').then((m) => m.scheduleMessageCostSync())
+    .catch(() => console.error('[worker] message cost sync scheduling failed'));
   // Inbox SLA and auto-resolve sweeps; likewise independent.
   await scheduleInboxSweeps().catch(() => console.error('[worker] inbox sweep scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
@@ -160,6 +168,12 @@ export async function scheduleWork() {
   // Hourly retention: done/failed jobs, processed webhook receipts and old realtime events.
   await import('@/lib/jobs/data-retention').then((m) => m.scheduleDataRetention())
     .catch(() => console.error('[worker] data retention scheduling failed'));
+  // Khaga Support link: pending events whose job ran while the link was off; nothing while it is off.
+  await import('@/lib/support/link/deliver').then((m) => m.sweepSupportLink())
+    .catch(() => console.error('[worker] support link sweep failed'));
+  // P3 row 10a: hourly contact_date flow sweeps per workspace; nothing while AUTOMATION_RULES_INTO_FLOWS_ENABLED is off.
+  await import('@/lib/flows/contact-event-start').then((m) => m.scheduleFlowDateSweeps())
+    .catch(() => console.error('[worker] flow date sweep scheduling failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
@@ -189,6 +203,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     return (await import('@/lib/instagram/jobs')).handleInstagramWebhookJob(job.payload, assertLease);
   if (job.type === 'data.retention_sweep') {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
+    return;
+  }
+  if (job.type === 'support.link_deliver') {
+    // One support-link event to the SOP app; the event row names its workspace (no job tenant, so a purge keeps it).
+    await (await import('@/lib/support/link/deliver')).deliverOutboxJob(job);
     return;
   }
   if (job.type === 'workspace.purge_storage')
@@ -277,7 +296,19 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           retryRejected: true,
           shouldStop,
           deadline,
+          // One shared rate per sending number, whichever campaign, automation or worker sends.
+          pace: () => paceBulkSend(accountId, plan.phoneNumberId),
         });
+        // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
+        // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
+        if (result.halted) {
+          const reason = result.halted;
+          await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
+            broadcastId, reason, templateName: plan.templateName, templateLanguage: plan.templateLanguage,
+          }), getWorkerPrisma());
+          console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
+          return;
+        }
         // Paused by a member: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
@@ -429,6 +460,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           { pendingId: row.id },
           { tenantId: accountId, dedupeKey: `automation:${row.id}` }
         );
+      // P3 row 10 (Rules into Flows): schedule flows for the same minutes (nothing while the flag is off).
+      try {
+        await (await import('@/lib/flows/schedule-start')).queueFlowScheduleSlots(accountId, from, to, assertLease);
+      } catch (error) {
+        console.error('[flows] scheduled flow occurrence failed', { accountId });
+        retryable ??= error;
+      }
       await sweepFlows(db, accountId);
       if (retryable) throw retryable;
     } else if (job.type === 'flow.sweep') await sweepFlows(db, accountId);
@@ -446,11 +484,32 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         throw new Error('Invalid flow replay contract');
       await handleFlowReplay({ accountId, runId: uuid(job.payload.runId), seq: seq as number | undefined, nodeKey: nodeKey as string | undefined });
     }
+    else if (job.type === 'flow.contact_event')
+      // P3 row 10a: a tag removal, field change or assignment for the workspace's event flows (nothing while the flag is off).
+      await (await import('@/lib/flows/contact-event-start')).handleFlowContactEvent(accountId, job.payload);
+    else if (job.type === 'flow.date_sweep')
+      // P3 row 10a: today's contact_date matches, recorded and queued in one transaction.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateSweep(accountId);
+    else if (job.type === 'flow.schedule_start')
+      // P3 row 10: one scheduled flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/schedule-start')).handleFlowScheduleStart(accountId, job.payload);
+    else if (job.type === 'flow.date_start')
+      // P3 row 10a: one date flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateStart(accountId, job.payload);
     else if (job.type === 'webhook.delivery')
       await deliverQueuedWebhook(db, accountId, job.payload, job.attempts);
     else if (job.type === HEALTH_SYNC_JOB)
       // Meta failures are recorded on the number and retried next cycle, not thrown.
       await syncNumberHealth({ accountId, configId: uuid(job.payload.configId) });
+    else if (job.type === 'whatsapp.template_sync')
+      // Meta failures are logged as a category and retried tomorrow, not thrown.
+      await (await import('@/lib/whatsapp/template-sync-job')).runScheduledTemplateSync(accountId);
+    else if (job.type === 'whatsapp.coexistence_sync')
+      // Batch 7: each one-time Meta request is an outbound intent on the number; an unclear outcome is never resent.
+      await (await import('@/lib/whatsapp/coexistence-sync')).runCoexistenceSync(accountId, job.payload, assertLease);
+    else if (job.type === 'whatsapp.message_cost_sync')
+      // A Meta error skips that WABA until tomorrow (logged as a category); a database error retries the job.
+      await (await import('@/lib/whatsapp/message-cost-sync')).runMessageCostSync(accountId);
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
       await handleCommerceEventJob(accountId, job.payload);

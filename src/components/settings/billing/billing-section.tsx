@@ -251,7 +251,7 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
   const canPick = prices.length > 0;
   const pickerOpen = pickerChoice ?? !isLiveSubscription(overview.subscription);
   return (
-    <div className="space-y-4" data-testid="billing-section">
+    <div data-support-area="settings.plan.billing" className="space-y-4" data-testid="billing-section">
       <SubscriptionCard
         planName={plan?.planName ?? null}
         overview={overview}

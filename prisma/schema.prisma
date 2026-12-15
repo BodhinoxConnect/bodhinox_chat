@@ -205,6 +205,12 @@ model messages {
   delivered_at DateTime? @db.Timestamptz(6)
   read_at DateTime? @db.Timestamptz(6)
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'history' (imported WhatsApp Business app chat) or 'echo' (sent from the app after connecting); never queues inbound actions.
+  coexistence_origin String?
+  /// 20270128170000: Meta's pricing from the first delivered (or read) status webhook; never overwritten.
+  pricing_category String?
+  pricing_type String?
+  pricing_billable Boolean?
   @@unique([account_id, id])
 }
 
@@ -246,6 +252,25 @@ model whatsapp_config {
   meta_account_detail String?
   meta_account_event_at DateTime? @db.Timestamptz(6)
   meta_account_until DateTime? @db.Timestamptz(6)
+  /// Per-number webhooks (20270128110000_whatsapp_webhook_safety): Meta's display phone number (digits) to match them, and the newest applied event.
+  display_phone_number String?
+  health_event_at DateTime? @db.Timestamptz(6)
+  /// Health sync (20270128130000_whatsapp_account_status): the WABA's payment method ('added' | 'missing'),
+  /// owning business verification and account review status (Meta enums). NULL = not known.
+  payment_method_status String?
+  business_verification_status String?
+  account_review_status String?
+  /// 'embedded_signup' when connected through Embedded Signup (shows the finish-setup checklist).
+  onboarded_via String?
+  setup_checklist_dismissed_at DateTime? @db.Timestamptz(6)
+  /// WhatsApp Business app coexistence (20270128140000_whatsapp_coexistence): connected while still on the app, and the one-time contacts/history requests.
+  coexistence_onboarded_at DateTime? @db.Timestamptz(6)
+  coexistence_contacts_sync String?
+  coexistence_contacts_request_id String?
+  coexistence_history_sync String?
+  coexistence_history_request_id String?
+  coexistence_history_progress Int? @db.SmallInt
+  coexistence_sync_updated_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, phone_number_id])
   @@unique([account_id, id])
 }
@@ -379,8 +404,19 @@ model broadcasts {
   /// 20261207030000: who confirmed a CSV audience's WhatsApp consent, and when.
   csv_consent_user_id String? @db.Uuid
   csv_consent_at DateTime? @db.Timestamptz(6)
+  /// 20270128120000: why the system paused it (spam_limit, payment_issue, template_unavailable); NULL otherwise.
+  pause_reason String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
+}
+
+/// 20270128120000: the earliest start of the next bulk send per sending number (lib/whatsapp/send-pacing).
+/// Worker-only writes (forced RLS).
+model whatsapp_send_pacing {
+  account_id String @db.Uuid
+  phone_number_id String
+  next_at DateTime @db.Timestamptz(6)
+  @@id([account_id, phone_number_id])
 }
 
 /// 20261207030000: a draft campaign's full wizard state and CSV rows (server-side; removed with the draft).
@@ -414,6 +450,8 @@ model broadcast_recipients {
   outcome_uncertain_at DateTime? @db.Timestamptz(6)
   /// 20261121000200: the Instagram conversation an Instagram broadcast row is sent through.
   conversation_id String? @db.Uuid
+  /// 20270128120000: Meta's numeric error code for a failed send (131049 and 131026 are final).
+  error_code Int?
   @@unique([account_id, id])
 }
 
@@ -566,8 +604,25 @@ model flow_runs {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   /// Phase 12: the version the run is pinned to; null for draft test-number and legacy runs.
   flow_version_id String? @db.Uuid
+  /// P3 row 10a (20270127100200): 'chat' | 'event' (a contact-event run: send and end, alongside a chat run).
+  run_kind String @default("chat")
+  /// P3 row 10a: an event run's start key, unique per workspace and flow (flow_runs_event_start_key_idx, owned by the SQL).
+  start_key String?
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
+  // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
   @@unique([account_id, id])
+}
+
+/// P3 row 10a (20270127100700): contact_date flow starts already queued, one per flow, contact and local date.
+/// Worker-only writes (forced RLS); composite FKs to flows and contacts are owned by the SQL.
+model flow_date_trigger_fires {
+  account_id String @db.Uuid
+  flow_id String @db.Uuid
+  contact_id String @db.Uuid
+  occurrence_key String
+  fired_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, flow_id, contact_id, occurrence_key])
+  @@index([account_id, contact_id], map: "flow_date_trigger_fires_contact_idx")
 }
 
 /// Phase 12: immutable published snapshot of a flow (20261110100000_flow_versions). No UPDATE or DELETE
@@ -638,6 +693,8 @@ model member_presence {
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   status String  @default("online")
   last_seen_at DateTime @db.Timestamptz(6) @default(now())
+  /// 20270119000000: the member's own Away switch; touch_presence keeps status 'away' while it is set.
+  manual_away Boolean @default(false)
   @@id([account_id, user_id])
 }
 
@@ -947,6 +1004,7 @@ model worker_heartbeats {
   release String?
   current_job_type String?
   schedule_failures Int @default(0)
+  memory_pct Int? @db.SmallInt
 }
 
 model outbox_events {
@@ -1144,6 +1202,7 @@ model whatsapp_forms {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   whatsapp_config_id String? @db.Uuid
   waba_id String?
+  system_kind String?
   @@unique([account_id, name])
   @@unique([account_id, id])
   @@index([account_id, whatsapp_config_id], map: "whatsapp_forms_account_number_idx")
@@ -1506,6 +1565,10 @@ model member_preferences {
   quiet_time_zone String @default("UTC")
   quiet_allow_mentions Boolean @default(true)
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// Contacts table columns the member shows (JSON array of ids); NULL = defaults.
+  contacts_columns Json? @db.JsonB
+  /// Inbox avatar strip mode after the pins (expiring, recent, unread, mine, pinned); NULL = expiring.
+  inbox_strip_mode String?
   @@id([account_id, user_id])
 }
 
@@ -3152,6 +3215,8 @@ model ai_workspace_settings {
   translation_language String @default("en")
   route_to_staff_enabled Boolean @default(false)
   pause_at_cap Boolean @default(true)
+  /// 20270202100000_nothing_fails_silently: the workspace's holding message (1-300 chars); NULL = the standard one.
+  holding_message String?
 }
 
 /// Phase 13 (20261111100100_ai_suggestions): staff-reviewed summaries and suggested replies; never sent by the system.
@@ -3536,6 +3601,16 @@ model conversation_favourites {
   conversation_id String @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   @@id([account_id, user_id, conversation_id])
+}
+
+/// Inbox P1.2 (20270120000100): chats a member pinned (own rows only, at most 10 per member).
+model conversation_pins {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  conversation_id String @db.Uuid
+  pinned_at DateTime @default(now()) @db.Timestamptz(6)
+  @@id([account_id, user_id, conversation_id])
+  @@index([account_id, conversation_id], map: "conversation_pins_conversation_idx")
 }
 
 /// Stage 5 (20261118000700): admin-named internal conversion events; archived, never deleted.
@@ -4743,42 +4818,171 @@ model analytics_daily_ai_usage {
   @@id([account_id, day, provider, model])
 }
 
-/// Khaga Support (20270117000000): a member's support thread. Khaga answers while 'bot'; staff after hand-off (console definers only).
+/// Batch 8 (20270128170000_message_costs): Meta's daily pricing_analytics per WABA, category, pricing type and
+/// country (delivered volume, approximate cost in the WABA currency). Worker writes; owners and admins read.
+model whatsapp_message_costs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  waba_id String
+  day DateTime @db.Date
+  category String
+  pricing_type String
+  country String
+  volume BigInt
+  cost Decimal? @db.Decimal(18, 6)
+  currency String?
+  synced_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, waba_id, day, category, pricing_type, country])
+}
+
+/// 20270202100000_nothing_fails_silently: failures per flow/automation and clock hour (worker-only), the alert rate limiter.
+model automation_failure_alerts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// 'flow' | 'automation'
+  source_kind String
+  source_id String @db.Uuid
+  hour_start DateTime @db.Timestamptz(6)
+  failures Int @default(1)
+  last_failed_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, source_kind, source_id, hour_start])
+}
+
+/// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
 model support_conversations {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   user_id String @db.Uuid
   subject String
-  /// 'bot' | 'open' | 'resolved'
+  /// 'bot' | 'open' | 'resolved' (the member's view)
   status String @default("bot")
+  /// 'question' | 'broken' | 'billing' | 'idea', chosen at hand-off
+  topic String?
   handed_off_at DateTime? @db.Timestamptz(6)
-  /// 'member' | 'khaga' | 'staff'
+  /// 'member' | 'khaga' | 'staff' | 'system'
   last_author String @default("member")
   last_message_at DateTime @default(now()) @db.Timestamptz(6)
   member_seen_at DateTime @default(now()) @db.Timestamptz(6)
   staff_seen_at DateTime? @db.Timestamptz(6)
   resolved_at DateTime? @db.Timestamptz(6)
+  /// SOP ticket projection: CS-0042 and its status
+  ticket_key String?
+  ticket_status String?
+  assignee_name String?
+  closed_at DateTime? @db.Timestamptz(6)
+  /// 'good' | 'bad'
+  csat String?
+  csat_comment String?
+  csat_at DateTime? @db.Timestamptz(6)
+  link_seq Int @default(0)
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, user_id, last_message_at(sort: Desc)], map: "support_conversations_member_idx")
 }
 
-/// A Khaga Support message: the member's (user_id), Khaga's or staff's (staff_email, never shown to members).
+/// A Khaga Support message: the member's (user_id), Khaga's, staff's (staff_name shown; staff_ref and staff_email never readable by the app role) or a system status line.
 model support_messages {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   conversation_id String @db.Uuid
-  /// 'member' | 'khaga' | 'staff'
+  /// 'member' | 'khaga' | 'staff' | 'system'
   author String
   user_id String? @db.Uuid
+  staff_ref String?
+  staff_name String?
   staff_email String?
   body String
   annotations Json?
   article_ids String[]
   /// Khaga fixed replies: 'no_answer' | 'unavailable' | 'handed_off'
   notice String?
+  system_event String?
   client_ref String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
   @@index([account_id, conversation_id, created_at], map: "support_messages_thread_idx")
+}
+
+/// A Khaga Support file or screenshot (bytes in object storage, bucket support-files). 'draft' until a message takes it.
+model support_attachments {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  user_id String? @db.Uuid
+  staff_ref String?
+  /// 'file' | 'screenshot'
+  kind String
+  name String
+  mime String
+  size Int
+  width Int?
+  height Int?
+  sha256 String
+  object_key String
+  /// 'draft' | 'attached'
+  state String @default("draft")
+  /// 'not_scanned' | 'clean' | 'infected'
+  scan_state String @default("not_scanned")
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([account_id, object_key])
+}
+
+/// An unsent Khaga Support page note, private to its author.
+model support_drafts {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  user_id String @db.Uuid
+  path String
+  selector String
+  element Json
+  note String
+  rect Json?
+  viewport Json?
+  screenshot_id String? @db.Uuid
+  details Json?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@index([account_id, user_id, created_at], map: "support_drafts_member_idx")
+}
+
+/// Support link events to the SOP app (transactional outbox). account_id has no foreign key on purpose.
+model support_link_outbox {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String? @db.Uuid
+  kind String
+  payload Json
+  seq Int @default(0)
+  /// 'pending' | 'delivered' | 'failed'
+  status String @default("pending")
+  attempts Int @default(0)
+  last_error String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  delivered_at DateTime? @db.Timestamptz(6)
+}
+
+/// Inbound support link event ids (dedupe, 30 days).
+model support_link_receipts {
+  event_id String @id @db.Uuid
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Batch D (20270202400000_send_retry_log): automatic-retry events for WhatsApp sends Meta refused with a
+/// throughput limit (campaign passes, flow sends, scheduled replies). Ids, attempt, outcome and reason code
+/// only; worker writes (best-effort), members read.
+model send_retry_log {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  source String
+  broadcast_id String? @db.Uuid
+  recipient_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  provider_message_id String?
+  attempt Int @db.SmallInt
+  outcome String
+  reason_code String
+  created_at DateTime @db.Timestamptz(6) @default(now())
 }

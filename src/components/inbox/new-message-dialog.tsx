@@ -31,6 +31,8 @@ interface ContactOption {
   id: string;
   name: string | null;
   phone: string | null;
+  wa_user_id?: string | null;
+  wa_username?: string | null;
   blocked_at: string | null;
 }
 
@@ -104,7 +106,7 @@ export function NewMessageDialog({
     const term = contactSearchTerm(search);
     const timer = setTimeout(() => {
       setSearching(true);
-      let q = createClient().from("contacts").select("id,name,phone,blocked_at").order("name").limit(20);
+      let q = createClient().from("contacts").select("id,name,phone,wa_user_id,wa_username,blocked_at").order("name").limit(20);
       if (term) q = q.ilike("name", `%${term}%`);
       void q.then(({ data }) => {
         if (!live) return;
@@ -151,7 +153,7 @@ export function NewMessageDialog({
       setError(t("chooseContact"));
       return;
     }
-    if (activeChannel === "whatsapp" && !picked.phone) {
+    if (activeChannel === "whatsapp" && !picked.phone && !picked.wa_user_id) {
       setError(t("noNumber", { name: picked.name || t("thisContact") }));
       return;
     }
@@ -202,7 +204,7 @@ export function NewMessageDialog({
         return;
       }
       const created = await findConversation(picked.id, "whatsapp");
-      toast.success(t("started", { name: picked.name || picked.phone || "" }));
+      toast.success(t("started", { name: picked.name || whatsappLabel(picked) }));
       close(false);
       if (created) onOpen(created);
     } catch {
@@ -212,11 +214,14 @@ export function NewMessageDialog({
     }
   };
 
+  // A contact who withholds their number (WhatsApp username): @username, never the opaque BSUID.
+  const whatsappLabel = (c: ContactOption) => c.phone || (c.wa_username ? `@${c.wa_username}` : t("whatsappUser"));
+
   const hint = !picked
     ? t("hintPick")
     : activeChannel === "whatsapp"
-      ? picked.phone
-        ? t("hintWhatsapp", { to: picked.phone })
+      ? picked.phone || picked.wa_user_id
+        ? t("hintWhatsapp", { to: whatsappLabel(picked) })
         : ""
       : t("hintInstagram");
 
@@ -227,6 +232,7 @@ export function NewMessageDialog({
         <DialogContent
           showCloseButton={false}
           className="top-[12vh] flex max-h-[76vh]! translate-y-0 flex-col gap-0 overflow-hidden! p-0 sm:max-w-lg"
+          data-support-area="inbox.new-message"
         >
           <DialogTitle className="sr-only">{t("title")}</DialogTitle>
           <DialogDescription className="sr-only">{t("description")}</DialogDescription>
@@ -315,7 +321,7 @@ export function NewMessageDialog({
               ) : (
                 contacts.map((c) => {
                   const selected = c.id === contactId;
-                  const name = c.name || c.phone || t("unnamed");
+                  const name = c.name || (c.phone || c.wa_user_id ? whatsappLabel(c) : t("unnamed"));
                   return (
                     <button
                       key={c.id}
@@ -325,7 +331,7 @@ export function NewMessageDialog({
                       onClick={() => {
                         setContactId(c.id);
                         setError("");
-                        if (!c.phone && channels.includes("instagram")) setChannel("instagram");
+                        if (!c.phone && !c.wa_user_id && channels.includes("instagram")) setChannel("instagram");
                       }}
                       onDoubleClick={() => void start()}
                       className={cn(

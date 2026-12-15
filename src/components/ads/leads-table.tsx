@@ -191,7 +191,7 @@ export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   const set = (key: keyof Filters) => (value: string) => setFilters((prev) => ({ ...prev, [key]: value }));
 
   return (
-    <div className="space-y-3">
+    <div data-support-area="ads.leads" className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
           <span aria-hidden>{t('leads.form')}</span>

@@ -49,10 +49,14 @@ function inbound(text: string) {
   };
 }
 
-/** The connect flows' write, as the constrained app role in the tenant's scope. */
+/**
+ * The connect flows' write, as the constrained app role in the tenant's scope. Each
+ * workspace uses its own WABA so these cases exercise the number's own uniqueness
+ * (one WABA in two workspaces is refused separately; waba-resolve.integration.test.ts).
+ */
 const connect = (as: TenantContext) =>
   withTenant(as, (tx) => tx.whatsapp_config.create({
-    data: { account_id: as.accountId, user_id: as.userId!, phone_number_id: phone, waba_id: `85${seed}`, access_token: encrypt('test-only-token'), status: 'connected' },
+    data: { account_id: as.accountId, user_id: as.userId!, phone_number_id: phone, waba_id: `85${seed}${as.accountId === accountA ? 1 : 2}`, access_token: encrypt('test-only-token'), status: 'connected' },
     select: { id: true },
   }));
 

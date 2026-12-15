@@ -143,7 +143,7 @@ export function ApiKeysSettings() {
   );
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
+    <section className="animate-in fade-in-50 duration-200" data-support-area="settings.api.keys">
       {keys.length === 0 ? (
         <SettingsGroup
           title={groupTitle}

@@ -132,7 +132,7 @@ export function TemplateLibraryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-5xl">
+      <DialogContent data-support-area="campaigns.templates.library" className="flex max-h-[90vh] flex-col sm:max-w-5xl">
         <DialogHeader>
           <div className="flex items-center gap-0.5">
             <DialogTitle>{t('title')}</DialogTitle>

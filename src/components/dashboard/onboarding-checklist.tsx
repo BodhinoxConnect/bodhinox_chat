@@ -403,7 +403,7 @@ export function HomeChecklist({ progress, canCreate }: { progress: OnboardingPro
   ) : null;
 
   return (
-    <Card data-testid="home-checklist" data-channel={channel}>
+    <Card data-testid="home-checklist" data-channel={channel} data-support-area="home.setup-checklist">
       <CardContent className="space-y-4">
         {(channels.length > 1 || heading || dismiss) && (
           <div className="flex flex-wrap items-center justify-between gap-3">

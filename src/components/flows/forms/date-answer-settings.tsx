@@ -2,7 +2,8 @@
 
 /**
  * Ask question › Answer: Date. Quick choices, a calendar and which days are allowed,
- * with the recommended choices marked (docs/v1-ui/DATE_ANSWER_PLAN.md).
+ * with the recommended choices marked (docs/v1-ui/DATE_ANSWER_PLAN.md). The options are
+ * read and checked by src/lib/flows/date-answer.ts, the same helper the live chat uses.
  */
 
 import { useId } from "react";
@@ -12,7 +13,7 @@ import { useTranslations } from "next-intl";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { readDateAnswer, type DateQuick } from "../date-answer";
+import { DATE_MAX_DAYS_LIMIT, readDateAnswer, type DateQuick } from "@/lib/flows/date-answer";
 
 function Recommended() {
   const t = useTranslations("Flows.builder.form.dateAnswer");
@@ -71,11 +72,11 @@ export function DateAnswerSettings({ cfg, onUpdateConfig, instagram }: {
           options={[{ value: "future", label: t("future") }, { value: "any", label: t("anyDay") }]} />
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-foreground">
           <label htmlFor={`${id}-max`}>{t("upTo")}</label>
-          <Input id={`${id}-max`} type="number" inputMode="numeric" min={1} max={365} className="h-8 w-20 bg-muted"
+          <Input id={`${id}-max`} type="number" inputMode="numeric" min={1} max={DATE_MAX_DAYS_LIMIT} className="h-8 w-20 bg-muted"
             value={answer.maxDays ?? ""}
             onChange={(e) => {
               const n = e.target.value === "" ? undefined : Number(e.target.value);
-              onUpdateConfig({ date_max_days: n !== undefined && Number.isFinite(n) && n > 0 ? Math.min(365, Math.round(n)) : undefined });
+              onUpdateConfig({ date_max_days: n !== undefined && Number.isFinite(n) && n > 0 ? Math.min(DATE_MAX_DAYS_LIMIT, Math.round(n)) : undefined });
             }} />
           <span>{t("daysAhead")}</span>
         </div>
@@ -85,10 +86,11 @@ export function DateAnswerSettings({ cfg, onUpdateConfig, instagram }: {
         </label>
       </div>
 
-      {/* Honest about today: the live chat sends these taps after System A's engine update. */}
-      <p className="flex gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-2 text-[11px] leading-snug text-amber-800 dark:text-amber-200">
-        <Info className="mt-px size-3.5 shrink-0" aria-hidden />{t("previewOnly")}
-      </p>
+      {answer.calendar && !instagram && (
+        <p className="flex gap-1.5 rounded-lg bg-muted px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
+          <Info className="mt-px size-3.5 shrink-0" aria-hidden />{t("typingFallback")}
+        </p>
+      )}
     </div>
   );
 }

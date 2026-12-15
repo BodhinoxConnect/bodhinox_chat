@@ -153,7 +153,7 @@ export function ConsentSection({ contact, canEdit, onChanged }: ConsentSectionPr
   // since-when line, and the state on the right as the menu for changing it. Recording an
   // opt-in still asks for confirmation below.
   return (
-    <section aria-labelledby="consent-title" data-consent-section={view.status}>
+    <section aria-labelledby="consent-title" data-consent-section={view.status} data-support-area="inbox.contact-sidebar.consent">
       <div className="flex min-h-9 min-w-0 items-center gap-2">
         <span aria-hidden className={cn('flex size-6 shrink-0 items-center justify-center rounded-md', TILE[view.status])}>
           <Icon className="size-3.5" />

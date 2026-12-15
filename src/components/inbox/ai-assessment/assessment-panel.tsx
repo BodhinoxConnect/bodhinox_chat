@@ -18,6 +18,7 @@ import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { useCan } from '@/hooks/use-can';
 import { Button } from '@/components/ui/button';
+import { readAssessment, useAssessmentRead } from './assessment-store';
 
 export interface AssessmentPanelData {
   intent: string;
@@ -73,59 +74,39 @@ export interface AssessmentReading {
   refresh: () => void;
 }
 
-/** Reads the stored assessment of a conversation and offers a refresh (queued; re-read until it lands). */
+/** How old a shared read may be when the panel opens (the header chip has usually just read it). */
+const PANEL_MAX_AGE_MS = 10_000;
+
+/**
+ * Reads the stored assessment of a conversation and offers a refresh (queued; re-read until it
+ * lands). The read is shared with the header lead chip (assessment-store.ts), so the two never
+ * fetch the same thing twice; `refreshToken` changes force a fresh read.
+ */
 export function useAssessment(conversationId: string | null | undefined, refreshToken?: string | number): AssessmentReading | null {
   const t = useTranslations('AiAssessment');
   const canUse = useCan('send-messages');
-  const [state, setState] = useState<{ enabled: boolean; assessment: AssessmentPanelData | null } | null>(null);
-  const [hidden, setHidden] = useState(false);
+  const read = useAssessmentRead(canUse ? conversationId : null);
   const [busy, setBusy] = useState(false);
-  const request = useRef(0);
   const stopPolling = useRef<(() => void) | null>(null);
-
-  // Clear only when the conversation changes. A new message re-reads in
-  // place, so the panel (and its role="alert" banner) is not unmounted and
-  // announced again on every message.
-  const [shownFor, setShownFor] = useState(conversationId);
-  if (shownFor !== conversationId) {
-    setShownFor(conversationId);
-    setState(null);
-    setHidden(false);
-  }
+  const firstToken = useRef(refreshToken);
 
   /** Reads the stored assessment; returns its created_at (null when none, undefined when unread). */
-  const load = useCallback(async (): Promise<string | null | undefined> => {
+  const load = useCallback(async (maxAgeMs: number): Promise<string | null | undefined> => {
     if (!conversationId || !canUse) return undefined;
-    const current = ++request.current;
-    try {
-      const res = await authFetch(`/api/ai/assess/conversation/${encodeURIComponent(conversationId)}`);
-      if (current !== request.current) return undefined;
-      if (res.status === 403 || res.status === 404) { setHidden(true); return undefined; }
-      if (!res.ok) return undefined;
-      setHidden(false);
-      const next = await res.json();
-      setState(next);
-      return next?.assessment?.created_at ?? null;
-    } catch {
-      // Advisory only: a failed read leaves the panel as it was.
-      return undefined;
-    }
+    const next = await readAssessment(conversationId, maxAgeMs);
+    return next?.kind === 'ok' ? next.assessment?.created_at ?? null : undefined;
   }, [conversationId, canUse]);
 
   useEffect(() => {
-    void load();
-    return () => {
-      // The counter tracks async requests, not a DOM element.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-      request.current++;
-    };
+    // Opening the panel reuses a fresh read; the panel's own refresh token forces a new one.
+    void load(refreshToken === firstToken.current ? PANEL_MAX_AGE_MS : 0);
   }, [load, refreshToken]);
 
   // Stop any refresh polling on a conversation switch or unmount.
   useEffect(() => () => { stopPolling.current?.(); stopPolling.current = null; }, [conversationId]);
 
-  if (!conversationId || !canUse || hidden || !state) return null;
-  const { enabled, assessment } = state;
+  if (!conversationId || !canUse || !read || read.kind === 'hidden') return null;
+  const { enabled, assessment } = read;
   if (!enabled && !assessment) return null;
 
   const refresh = async () => {
@@ -136,7 +117,7 @@ export function useAssessment(conversationId: string | null | undefined, refresh
         toast.success(t('queued'));
         // The worker writes the new assessment shortly: re-read a few times until it lands.
         stopPolling.current?.();
-        stopPolling.current = pollAfterRefresh(load, state?.assessment?.created_at ?? null);
+        stopPolling.current = pollAfterRefresh(() => load(0), assessment?.created_at ?? null);
       }
       else if (res.status === 409) toast.error(t('featureOff'));
       else if (res.status === 429) toast.error(t('rateLimited'));

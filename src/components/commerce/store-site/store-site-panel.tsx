@@ -121,7 +121,7 @@ export function StoreSitePanel() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div className="mx-auto w-full max-w-4xl space-y-5" data-support-area="commerce.store">
       <PageHeader
         className="mb-0"
         title={t("title")}

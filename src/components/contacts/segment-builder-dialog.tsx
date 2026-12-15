@@ -195,7 +195,7 @@ export function SegmentBuilderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
+      <DialogContent data-support-area="contacts.segments.builder" className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-3xl">
         <DialogHeader className="border-b border-border/50 p-4 pr-12">
           <DialogTitle>{segment ? t('editTitle') : t('newTitle')}</DialogTitle>
           <DialogDescription>{t('builderDesc')}</DialogDescription>

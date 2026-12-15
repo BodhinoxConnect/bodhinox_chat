@@ -40,7 +40,7 @@ import type {
 } from "./types";
 
 const TIER: Record<string, number> = {
-  order_received: -1, ad_click: -0.5, ig_ref: -0.4, template_reply: 0, ig_story_mention: 0.5, ig_share_to_story: 0.55, ig_story_reply: 0.6, keyword: 1,
+  order_received: -1, ad_click: -0.5, ig_ref: -0.4, template_reply: 0, button_reply: 0, ig_story_mention: 0.5, ig_share_to_story: 0.55, ig_story_reply: 0.6, keyword: 1,
   contact_created: 1.9, first_inbound_message: 2, outside_hours: 2.5, default_reply: 3,
 };
 

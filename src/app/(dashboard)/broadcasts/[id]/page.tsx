@@ -48,6 +48,7 @@ import { ChannelDot, broadcastStarted, campaignFunnel } from '@/components/broad
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
+import { EXPLAINED_RECIPIENT_CODES, FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -98,6 +99,9 @@ export default function BroadcastDetailPage() {
   const tStatus = useTranslations('Broadcasts.status');
   const tn = useTranslations('whatsappNumbers');
   const { formatDate } = useWorkspaceTime();
+  // Meta refusals with a known meaning are explained in the member's language; any other keeps Meta's text.
+  const recipientReason = (r: BroadcastRecipient): string | null =>
+    r.error_code && EXPLAINED_RECIPIENT_CODES.has(r.error_code) ? t(`recipientReason.${r.error_code}`) : r.error_message ?? null;
   const canSend = useCan('send-messages');
   const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
@@ -128,6 +132,8 @@ export default function BroadcastDetailPage() {
   // Sends Meta never confirmed: left out of "Retry failed" until staff mark them.
   const [uncertainTotal, setUncertainTotal] = useState(0);
   const [uncertain, setUncertain] = useState<UncertainRecipient[]>([]);
+  // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
+  const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
   const confirm = useConfirm();
   const [reconciling, setReconciling] = useState(false);
@@ -177,12 +183,24 @@ export default function BroadcastDetailPage() {
         setUncertain([]);
       }
       setUncertainTotal(uncertainCount);
+      // An extra: a failed read leaves the line out rather than failing the page.
+      const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
+      const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number } | null) : null;
+      setAutoRetry({ retried: retryBody?.retried ?? 0, recovered: retryBody?.recovered ?? 0 });
       setSelectedUncertain(new Set());
       // Exact per-status counts for the recipient chips (the table loads at most 1,000 rows).
       const tallies = Object.fromEntries(await Promise.all(RECIPIENT_STATUSES.map(async (s) => [s, await countStatus(s)] as const))) as Record<RecipientStatus, number>;
       setStatusCounts(tallies);
       setPendingCount(tallies.pending);
-      setRetryableCount(Math.max(0, tallies.failed - uncertainCount));
+      // Meta's final refusals for a person (marketing limit, cannot receive) are never retried either.
+      const finalFailed = await db
+        .from('broadcast_recipients')
+        .select('id', { count: 'exact', head: true })
+        .eq('broadcast_id', broadcastId)
+        .eq('status', 'failed')
+        .in('error_code', [...FINAL_RECIPIENT_CODES]);
+      if (finalFailed.error) throw finalFailed.error;
+      setRetryableCount(Math.max(0, tallies.failed - uncertainCount - (finalFailed.count ?? 0)));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('notFound'));
     } finally {
@@ -222,7 +240,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      r.error_message ?? '',
+      recipientReason(r) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -367,9 +385,9 @@ export default function BroadcastDetailPage() {
     && ((broadcast.status === 'sending' && pendingCount > 0) || broadcast.status === 'scheduled');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.broadcast-detail" className="space-y-6">
       {/* Header */}
-      <div>
+      <div data-support-area="campaigns.broadcast-detail.header">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -470,11 +488,23 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {autoRetry.retried > 0 && (
+        <p data-auto-retry-summary className="text-sm text-muted-foreground">
+          {t('autoRetrySummary', { recovered: autoRetry.recovered, retried: autoRetry.retried })}
+        </p>
+      )}
+
       {/* Resume / retry (issue #472). Only rendered when there is
           actually something outstanding. */}
       {isPaused && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
-          <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+          <div>
+            {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
+            {broadcast.pause_reason && (
+              <p className="font-medium text-foreground">{t(`pauseReason.${broadcast.pause_reason}`)}</p>
+            )}
+            <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+          </div>
         </div>
       )}
 
@@ -588,7 +618,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {/* Funnel: everyone it went to, then Sent > Delivered > Read > Replied and Failed, each with its share. */}
-      <section aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
+      <section data-support-area="campaigns.broadcast-detail.funnel" aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
         <div className="flex flex-col gap-1 bg-card p-4">
           <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Users className="size-3.5" aria-hidden />
@@ -613,7 +643,7 @@ export default function BroadcastDetailPage() {
       </section>
 
       {broadcastStarted(broadcast.status) && sales && (
-        <div className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
+        <div data-support-area="campaigns.broadcast-detail.sales" className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2 font-medium text-foreground">
               <ShoppingBag className="h-4 w-4 text-primary" />
@@ -631,7 +661,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {broadcast.tracked_url && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm">
+        <div data-support-area="campaigns.broadcast-detail.clicks" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm">
           <div className="flex items-center gap-2">
             <MousePointerClick className="h-4 w-4 text-primary" />
             <span className="font-medium text-foreground">
@@ -645,7 +675,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {broadcast.kind === 'api' && (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-4">
+        <div data-support-area="campaigns.broadcast-detail.api" className="space-y-2 rounded-xl border border-border bg-card p-4">
           <p className="text-sm font-medium text-foreground">{t('apiTitle')}</p>
           <p className="text-xs text-muted-foreground">{t('apiHint')}</p>
           <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs text-foreground">{`curl -X POST ${origin}/api/v1/broadcasts/${broadcast.id}/recipients \\
@@ -661,7 +691,7 @@ export default function BroadcastDetailPage() {
       </div>
 
       {/* Recipients Table */}
-      <div className="rounded-xl border border-border bg-card">
+      <div data-support-area="campaigns.broadcast-detail.recipients" className="rounded-xl border border-border bg-card">
         <div className="space-y-3 border-b border-border px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium text-foreground">
@@ -734,7 +764,7 @@ export default function BroadcastDetailPage() {
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.error')}</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody data-support-redact="">
                 {pagedRecipients.map((recipient) => {
                   const rStatus = getRecipientStatus(recipient.status);
                   return (
@@ -762,7 +792,7 @@ export default function BroadcastDetailPage() {
                         {recipient.read_at ? formatDate(recipient.read_at) : '-'}
                       </TableCell>
                       <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400">
-                        {recipient.error_message ?? '-'}
+                        {recipientReason(recipient) ?? '-'}
                       </TableCell>
                     </TableRow>
                   );

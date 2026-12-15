@@ -38,8 +38,9 @@ export function RulePhonePreview({ steps, channel, insights }: { steps: RulePrev
   const lines = useMemo(() => rulePreview(steps), [steps]);
   const [tab, setTab] = useState<'preview' | 'insights'>('preview');
   const showInsights = !!insights && tab === 'insights';
+  // The flow phone keeps fixed colours (WhatsApp's dark chat, Instagram's light thread).
   return (
-    <aside aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 xl:flex xl:w-[340px] xl:overflow-y-auto">
+    <aside data-support-area="automation.rule-builder.phone" aria-label={tb('phoneTitle')} className="border-border bg-card-2 hidden shrink-0 flex-col items-center gap-3 border-l px-5 py-6 xl:flex xl:w-[340px] xl:overflow-y-auto">
       {insights ? (
         <SegmentedControl aria-label={tq('panel')} value={tab} onValueChange={setTab} className="self-stretch"
           options={[{ value: 'preview', label: tq('preview') }, { value: 'insights', label: tq('insights') }]} />

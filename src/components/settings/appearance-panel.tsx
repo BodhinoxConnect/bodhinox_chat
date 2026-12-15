@@ -26,7 +26,7 @@ export function AppearancePanel() {
   const t = useTranslations("Settings.appearance");
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
+    <section data-support-area="settings.appearance" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
         title={t("title")}
         description={t("description")}

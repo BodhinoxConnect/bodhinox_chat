@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -74,8 +74,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('account_update webhook on P
     expect(await applyAccountUpdate(accountB, warn, getWorkerPrisma())).toEqual({ matched: 0, disconnected: 0 });
 
     const removal = parseAccountUpdate('1', at('2026-11-02T00:00:00Z'), { event: 'PARTNER_REMOVED', waba_info: { waba_id: wabaA } }, [])!;
-    expect(await applyAccountUpdate(accountA, removal, getWorkerPrisma())).toEqual({ matched: 2, disconnected: 2 });
+    // Meta already removed us: no unsubscribe or deregister call is made with the dead token.
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    try {
+      expect(await applyAccountUpdate(accountA, removal, getWorkerPrisma())).toEqual({ matched: 2, disconnected: 2 });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      fetchSpy.mockRestore();
+    }
     for (const id of [a1, a2]) expect(await numberRow(id)).toMatchObject({ status: 'disconnected', access_token: '', meta_account_event: 'PARTNER_REMOVED' });
+    const disconnectAudit = await owner.query("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='whatsapp_number.disconnected'", [accountA]);
+    expect(disconnectAudit.rows.map((r) => r.metadata.meta_unsubscribe)).toEqual([
+      { outcome: 'skipped', reason: 'not_requested' }, { outcome: 'skipped', reason: 'not_requested' },
+    ]);
     expect(await numberRow(aOther)).toMatchObject({ status: 'connected', meta_account_event: null });
     expect(await numberRow(b1)).toMatchObject({ status: 'connected', meta_account_event: null });
 

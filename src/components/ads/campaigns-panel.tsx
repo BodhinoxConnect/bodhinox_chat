@@ -334,7 +334,7 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     : edit ? t(`edit.${edit.kind}`, { name: edit.object.name ?? edit.object.id }) : '';
 
   return (
-    <div className="space-y-4" data-testid="campaigns-panel">
+    <div data-support-area="ads.campaigns.structure" className="space-y-4" data-testid="campaigns-panel">
       {!view.manageEnabled && <p className="rounded-xl bg-muted p-3 text-sm text-muted-foreground">{t('manageOff')}</p>}
       {view.manageEnabled && view.missingScopes.length > 0 && (
         <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300">

@@ -106,7 +106,7 @@ export function AnalyticsHeader() {
   const calendarPick = CALENDAR.includes(range.preset as (typeof CALENDAR)[number]) ? range.preset : NONE;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-support-area="analytics.header">
       <PageHeader title={t(`tabs.${tab}.title`)} subtitle={t(`tabs.${tab}.description`)} className="mb-0">
         <SegmentedControl
           aria-label={tr('label')}

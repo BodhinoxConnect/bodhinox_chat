@@ -162,7 +162,6 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
               className="h-11 w-full rounded-full border border-border bg-card pr-3 pl-9 sm:h-9 text-sm outline-none transition-colors duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30" />
           </label>
         </div>
-        
 
         {agents.length === 0 ? (
           <EmptyState
@@ -225,7 +224,6 @@ export function AgentsPanel({ canEdit, canTest, newRequest, onOpenSetup }: {
                     </div>
                   )}
                   <div className="mt-auto flex flex-wrap items-center justify-end gap-2">
-                    
                     <div className="flex items-center gap-1.5">
                       {canTest && (
                         <Button type="button" size="sm" variant="outline" onClick={() => setTestingId(a.id)}>

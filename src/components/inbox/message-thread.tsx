@@ -1,4 +1,5 @@
 'use client';
+import { AiSummaryDock } from '@/components/inbox/ai-assist/ai-summary-panel';
 import {
   historyAfterNewestPage,
   isNearBottom,
@@ -120,7 +121,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MessageBubble } from './message-bubble';
+import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
 import { MediaLightbox } from './media-lightbox';
 import { collectMediaGallery } from '@/lib/media/gallery';
@@ -139,6 +140,7 @@ import { buildReplyPreview } from './reply-quote';
 import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { toast } from 'sonner';
+import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
 
 interface ReplyDraft {
   id: string;
@@ -427,6 +429,32 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
+  // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
+  const [sendRetries, setSendRetries] = useState<{ conversationId: string; map: Map<string, MessageRetry> } | null>(null);
+  useEffect(() => {
+    if (!handlingFor) return;
+    let cancelled = false;
+    authFetch(`/api/inbox/send-retries?conversation_id=${encodeURIComponent(handlingFor)}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { retries?: { message_id: string | null; provider_message_id: string | null; attempts: number; outcome: MessageRetry['outcome']; reason_code?: string | null }[] } | null;
+        if (cancelled || !res.ok || !Array.isArray(json?.retries)) return;
+        const map = new Map<string, MessageRetry>();
+        // Newest first: the first row for a message is its latest outcome.
+        for (const row of json.retries) {
+          const retry = messageRetryFromLog(row);
+          if (!retry) continue;
+          if (row.message_id && !map.has(row.message_id)) map.set(row.message_id, retry);
+          if (row.provider_message_id && !map.has(row.provider_message_id)) map.set(row.provider_message_id, retry);
+        }
+        setSendRetries({ conversationId: handlingFor, map });
+      })
+      // An extra: a failed read shows no retry line.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [handlingFor, resyncToken]);
+  const retryMap = sendRetries && sendRetries.conversationId === handlingFor ? sendRetries.map : null;
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -1185,6 +1213,8 @@ export function MessageThread({
   // Images + videos in the thread, in order — the set the media viewer
   // pages through with ← / →.
   const mediaGallery = useMemo(() => collectMediaGallery(messages), [messages]);
+  // The header lead chip re-reads the assessment when the customer writes, not on the team's own sends.
+  const customerMessageCount = useMemo(() => messages.filter((m) => m.sender_type === 'customer').length, [messages]);
 
   // Bucket reactions by their target message_id for O(1) per-bubble lookup.
   const reactionsByMessageId = useMemo(() => {
@@ -1456,6 +1486,7 @@ export function MessageThread({
           'studio-thread-empty flex flex-1 flex-col items-center justify-center px-6 text-center',
           THREAD_BG_CLASSES
         )}
+        data-support-area="inbox.thread.empty"
       >
         <div className="studio-empty-icon bg-muted text-muted-foreground flex size-14 items-center justify-center rounded-2xl">
           <MessageSquare
@@ -1506,7 +1537,12 @@ export function MessageThread({
   // Who sent an outgoing message: the member (by sender_id), automation, or the team when
   // the send predates sender attribution. Null for the customer's own messages.
   const senderLabel = (m: Message): string | null => {
-    if (m.sender_type === 'bot') return t(m.ai_generated ? 'senderAi' : 'senderAutomation');
+    if (m.sender_type === 'bot') {
+      if (m.ai_generated) return t('senderAi');
+      const broadcast = broadcastOrigin(m.interactive_payload);
+      if (broadcast) return broadcast.name ? t('senderBroadcastNamed', { name: broadcast.name }) : t('senderBroadcast');
+      return t('senderAutomation');
+    }
     if (m.sender_type !== 'agent') return null;
     if (!m.sender_id) return t('senderTeam');
     return memberNames.get(m.sender_id) || t('senderFormerMember');
@@ -1535,12 +1571,12 @@ export function MessageThread({
     // clipped and the hover toolbar overlaps the Tags panel. Letting the
     // root shrink lets the bubbles' break-words / max-w caps apply.
     // Issue #257.
-    <div className={cn('flex min-w-0 flex-1 flex-col', THREAD_BG_CLASSES)} data-thread-channel={threadChannel}>
+    <div className={cn('flex min-w-0 flex-1 flex-col', THREAD_BG_CLASSES)} data-thread-channel={threadChannel} data-support-redact="">
       {/* One-line header. The thread is a size container, so what shows depends on
           the room the thread actually has (the list and contact panel take their
           share), not on the window: the name and Resolve / assignee / ⋯ always fit;
           the handle row's extras appear as space allows. */}
-      <div className="studio-thread-header border-border bg-card flex min-h-14 items-center gap-2 border-b px-2 py-1.5 @md:gap-3 @md:px-4">
+      <div className="studio-thread-header border-border bg-card flex min-h-14 items-center gap-2 border-b px-2 py-1.5 @md:gap-3 @md:px-4" data-support-area="inbox.thread.header">
         <div className="flex min-w-0 flex-1 items-center gap-2 @md:gap-3">
           {/* Back to the list — below lg, where the list and thread take turns. */}
           {onBack && (
@@ -1705,7 +1741,7 @@ export function MessageThread({
             </TooltipContent>
             </Tooltip>
           )}
-          <HeaderLeadChip conversationId={conversation.id} refreshToken={messages.length} />
+          <HeaderLeadChip conversationId={conversation.id} refreshToken={customerMessageCount} />
           {!headerWindow && !isInstagram && sessionExpired && (
             <Tooltip>
             <TooltipTrigger
@@ -1908,7 +1944,7 @@ export function MessageThread({
       </div>
 
       {/* Banners at the top of the chat: blocked, the follow-up reminder, automation paused. */}
-      <div className="flex shrink-0 flex-col" data-thread-banners>
+      <div className="flex shrink-0 flex-col" data-thread-banners data-support-area="inbox.thread.banners">
         {contactBlocked && (
           <div role="status" data-blocked-banner className="border-border flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b bg-red-500/5 px-3 py-2 text-[13px] @md:px-4">
             <Ban className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" aria-hidden />
@@ -1998,6 +2034,7 @@ export function MessageThread({
           followBottomRef.current = isNearBottom(e.currentTarget);
         }}
         className="studio-messages flex-1 overflow-y-auto px-3 py-5 @2xl:px-6"
+        data-support-area="inbox.thread.messages"
       >
         {loading ? (
           <div className="flex items-center justify-center py-12">
@@ -2142,12 +2179,14 @@ export function MessageThread({
                             onOpenMedia={handleMediaChange}
                             channel={threadChannel}
                             receipt={msg.id === lastOutgoingId}
+                            retry={retryMap?.get(msg.id) ?? (msg.message_id ? retryMap?.get(msg.message_id) : undefined)}
                             wrapped
                           />
                         ) : (
                           <MessageBubble
                             message={msg}
                             template={matchMessageTemplate(msg, templates)}
+                            retry={retryMap?.get(msg.id) ?? (msg.message_id ? retryMap?.get(msg.message_id) : undefined)}
                             reply={reply}
                             reactions={msgReactions}
                             currentUserId={user?.id}
@@ -2168,6 +2207,9 @@ export function MessageThread({
 
       {/* An opted-out customer: say what is still allowed before anyone types. */}
       {!isInstagram && <OptedOutBanner contact={contact} />}
+
+      {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
+      <AiSummaryDock conversationId={conversation.id} />
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
@@ -2211,6 +2253,7 @@ export function MessageThread({
         <aside
           aria-label={t('notes')}
           className="border-border bg-card w-full min-w-0 overflow-y-auto border-l p-4 sm:w-[300px] sm:shrink-0"
+          data-support-area="inbox.thread.notes"
         >
           <NotesPanel
             key={conversation.id}

@@ -6,7 +6,9 @@
 // last error code and where to fix it. Never tokens, secrets or key ids.
 //
 // Platform: per-workspace attention counts (crm_platform_integration_health)
-// the job / webhook backlog (crm_platform_job_backlog) and recent failed jobs, each requeueable
+// the job / webhook backlog (crm_platform_job_backlog), WhatsApp webhook entries no workspace took
+// (crm_platform_unroutable_webhooks: Meta ids and event names, counted), the slowest database
+// statement shapes (crm_platform_slow_queries, v1.1-b; [] until that migration runs) and recent failed jobs, each requeueable
 // (crm_platform_requeue_job, audited; never one whose provider outcome is uncertain) or dismissable
 // (crm_platform_dismiss_job: an audited acknowledgement of that failure; the job is never changed,
 // and dismissed failures are listed only when asked). The platform key
@@ -16,8 +18,8 @@
 import { AuthError } from '@/lib/auth/errors';
 import { billingConfigured } from '@/lib/billing/razorpay-billing';
 import type { TenantTransaction } from '@/lib/db/tenant';
-import type { PlatformAdmin, PlatformFailedJobRow, PlatformIntegrationHealthRow, PlatformJobBacklogRow } from '@/types/platform';
-import { platformDismissJob, platformFailedJobs, platformIntegrationHealth, platformJobBacklog, platformRequeueJob } from './db';
+import type { PlatformAdmin, PlatformFailedJobRow, PlatformIntegrationHealthRow, PlatformJobBacklogRow, PlatformSlowQueryRow, PlatformUnroutableWebhookRow } from '@/types/platform';
+import { platformDismissJob, platformFailedJobs, platformIntegrationHealth, platformJobBacklog, platformRequeueJob, platformSlowQueries, platformUnroutableWebhooks } from './db';
 
 export type IntegrationKind = 'whatsapp' | 'instagram' | 'meta_ads' | 'shopify' | 'woocommerce' | 'meetings' | 'courier' | 'razorpay';
 export type HealthState = 'ok' | 'attention' | 'disconnected';
@@ -121,6 +123,10 @@ export interface PlatformHealth {
   backlog: PlatformJobBacklogRow[];
   /** Failed jobs of the last 7 days, newest first (at most 50), for requeue; dismissed ones only with includeDismissed. */
   failedJobs: PlatformFailedJobRow[];
+  /** WhatsApp webhook entries no workspace or number took, most recently seen first (at most 100). */
+  unroutableWebhooks: PlatformUnroutableWebhookRow[];
+  /** The slowest statement shapes of the last 7 days (at most 50); [] when they cannot be read. */
+  slowQueries: PlatformSlowQueryRow[];
   /** False when SaaS billing has no keys: the shared-key check did not run. */
   sharedKeyCheck: boolean;
 }
@@ -128,9 +134,9 @@ export interface PlatformHealth {
 export async function loadPlatformHealth(env: Record<string, string | undefined> = process.env, includeDismissed = false): Promise<PlatformHealth> {
   const configured = billingConfigured(env);
   const keyId = configured ? env.BILLING_RAZORPAY_KEY_ID?.trim() || null : null;
-  const [integrations, backlog, failedJobs] = await Promise.all([platformIntegrationHealth(keyId), platformJobBacklog(),
-    platformFailedJobs(50, includeDismissed)]);
-  return { integrations, backlog, failedJobs, sharedKeyCheck: keyId !== null };
+  const [integrations, backlog, failedJobs, unroutableWebhooks, slowQueries] = await Promise.all([platformIntegrationHealth(keyId), platformJobBacklog(),
+    platformFailedJobs(50, includeDismissed), platformUnroutableWebhooks(), platformSlowQueries().catch(() => [])]);
+  return { integrations, backlog, failedJobs, unroutableWebhooks, slowQueries, sharedKeyCheck: keyId !== null };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

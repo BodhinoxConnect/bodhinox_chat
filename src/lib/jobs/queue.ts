@@ -26,7 +26,15 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // Store plan Phase 4: a queued product CSV import.
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
-  'commerce.meta_catalogue_sync']);
+  'commerce.meta_catalogue_sync',
+  // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).
+  'support.link_deliver',
+  // Batch 5: the daily per-workspace template sync from Meta (lib/whatsapp/template-sync-job).
+  'whatsapp.template_sync',
+  // Batch 7: a WhatsApp Business app number's one-time contacts and history requests (queued by the coexistence connect).
+  'whatsapp.coexistence_sync',
+  // Batch 8: the daily per-workspace message cost sync from Meta (lib/whatsapp/message-cost-sync).
+  'whatsapp.message_cost_sync']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');
