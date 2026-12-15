@@ -69,7 +69,7 @@ test.describe('website chat widget (v1.2-w4)', () => {
   });
 
   test('embeds, chats, gets the agent reply, shows unread and marks it read', async ({ page }) => {
-    const { webchat, accountA } = fixtures();
+    const { webchat, accountB } = fixtures();
     await serve(page, webchat.host);
     const frameResponse = page.waitForResponse((r) => r.url().startsWith(`${APP}/widget/frame/`));
     await page.goto(`http://${webchat.host}/products?utm_source=e2e`);
@@ -85,20 +85,20 @@ test.describe('website chat widget (v1.2-w4)', () => {
     await frame.locator('#webchat-composer').press('Enter');
     await expect(frame.locator('[data-testid="webchat-message"][data-from="visitor"]', { hasText: text })).toBeVisible();
     await expect(frame.locator('[data-testid="webchat-message-state"]')).toHaveCount(0, { timeout: 15_000 });
-    const conversation = await conversationId(accountA);
+    const conversation = await conversationId(accountB);
     const stored = await withDb(async (db) => (await db.query('SELECT 1 FROM messages WHERE conversation_id=$1 AND content_text=$2', [conversation, text])).rowCount);
     expect(stored).toBe(1);
 
     const reply = `Agent reply ${Date.now()}`;
     await withDb((db) => db.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status)
-      VALUES($1,$2,'agent','text',$3,'sent')`, [accountA, conversation, reply]));
+      VALUES($1,$2,'agent','text',$3,'sent')`, [accountB, conversation, reply]));
     await expect(frame.locator('[data-testid="webchat-message"][data-from="team"]', { hasText: reply })).toBeVisible({ timeout: 15_000 });
 
     await frame.locator('[data-testid="webchat-close"]').click();
     await expect(frameEl(page)).toBeHidden();
     const later = `Second reply ${Date.now()}`;
     await withDb((db) => db.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status)
-      VALUES($1,$2,'agent','text',$3,'sent')`, [accountA, conversation, later]));
+      VALUES($1,$2,'agent','text',$3,'sent')`, [accountB, conversation, later]));
     // Closed polling runs every 20 s; the badge shows once the reply arrives.
     await expect(launcher(page)).toHaveAttribute('aria-label', /1/, { timeout: 40_000 });
     await launcher(page).click();
@@ -184,13 +184,13 @@ test.describe('website chat widget (v1.2-w4)', () => {
   });
 
   test('Check now in Settings shows the site that opened the chat', async ({ page }) => {
-    const { webchat, accountA, users } = fixtures();
+    const { webchat, accountB, outsider } = fixtures();
     // One visit, stored as POST session does (no browser part, so a slow first compile costs one page only).
     await withDb((db) => db.query(`WITH visitor AS (
         INSERT INTO web_visitors(account_id,web_widget_id,token_hash) VALUES($1,$2,$3) RETURNING id)
       INSERT INTO web_chat_sessions(account_id,web_widget_id,web_visitor_id,page_url) SELECT $1,$2,id,$4 FROM visitor`,
-    [accountA, webchat.widgetId, createHash('sha256').update(randomUUID()).digest('hex'), `http://${webchat.host}/`]));
-    await login(page, users.admin);
+    [accountB, webchat.widgetId, createHash('sha256').update(randomUUID()).digest('hex'), `http://${webchat.host}/`]));
+    await login(page, outsider);
     await page.goto('/settings?tab=webchat');
     await page.locator('[data-testid="webchat-widget-row"]').first().click();
     await page.locator('[data-testid="webchat-install-check"]').click();
