@@ -10,12 +10,14 @@
  * - Responses are code-only on error and never cached (config sets its own cache header); logs carry
  *   no key, token, IP or customer content.
  */
+import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import type { RateLimitResult } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { WebchatPublicError, WebchatRateLimited } from '@/lib/webchat/ingest';
+import { WebchatBusy } from '@/lib/webchat/write-gate';
 import { limitBurst } from '@/lib/webchat/limits';
 import { isWidgetKey, WEBCHAT_MAX_BODY } from '@/lib/webchat/public-config';
 
@@ -52,12 +54,25 @@ export async function readBody(request: Request): Promise<Record<string, unknown
 
 const STATUS: Record<WebchatPublicError['code'], number> = { not_found: 404, unauthorized: 401, invalid: 400, domain_not_allowed: 403 };
 
+/** P2024: no pool connection in time; P2028: a transaction could not start in time. */
+function isBusy(error: unknown): boolean {
+  if (error instanceof WebchatBusy) return true;
+  const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : null;
+  return code === 'P2024' || code === 'P2028';
+}
+
 /** Code-only error mapping. Plan and suspension refusals are the plain 404. */
 export function publicError(error: unknown, scope: string): NextResponse {
   if (error instanceof WebchatPublicError) return json({ code: error.code }, STATUS[error.code]);
   if (error instanceof WebchatRateLimited) return tooMany(error.result);
   if (error instanceof ForbiddenError) return json({ code: 'forbidden' }, 403);
   if (error instanceof PlanLimitError) return notFound();
+  // Too many writes at once (the per-process gate, or the worker pool could not start a transaction
+  // in time): 503 with Retry-After, so the widget retries instead of seeing a hard failure.
+  if (isBusy(error)) {
+    console.warn(`[webchat] ${scope} busy`);
+    return json({ code: 'busy' }, 503, { 'Retry-After': '2' });
+  }
   // The error's name only: never the key, token or anything the visitor sent.
   console.error(`[webchat] ${scope} failed`, error instanceof Error ? error.name : 'unknown');
   return json({ code: 'error' }, 500);

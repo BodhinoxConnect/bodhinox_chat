@@ -6,11 +6,11 @@
 //   Anonymous: Origin is checked here. Off: 404 first thing.
 import { assertOrigin } from '@/lib/auth/csrf';
 import { openSession, WebchatPublicError } from '@/lib/webchat/ingest';
-import { limitSession } from '@/lib/webchat/limits';
+import { limitSessionIp, limitSessionVisitor } from '@/lib/webchat/limits';
 import { parsePageUrl, referrerHost } from '@/lib/webchat/page-url';
 import { widgetGate } from '@/lib/webchat/public-config';
 import { bearerToken, visitorTokenHash } from '@/lib/webchat/visitor-token';
-import { guard, json, notFound, publicError, readBody } from '../../_lib/public';
+import { guard, json, notFound, publicError, readBody, tooMany } from '../../_lib/public';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,11 +31,14 @@ export async function POST(request: Request, { params }: Params) {
     if (!page || (body.referrer !== undefined && body.referrer !== null && typeof body.referrer !== 'string')) throw new WebchatPublicError('invalid');
     const gate = await widgetGate(key);
     if (!gate) return notFound();
+    // Per IP before any transaction; the new-visitor / per-visitor limits run inside openSession.
+    const limited = await limitSessionIp(request, gate.widgetId);
+    if (limited) return tooMany(limited);
     const token = bearerToken(request);
     const tokenHash = token ? visitorTokenHash(token) : null;
     const result = await openSession({ accountId: gate.accountId, widgetId: gate.widgetId, tokenHash, page,
       referrerHost: referrerHost(body.referrer),
-      limit: (creating) => limitSession(request, gate.widgetId, tokenHash, creating) });
+      limit: (creating) => limitSessionVisitor(request, gate.widgetId, tokenHash, creating) });
     return result.visitorToken
       ? json({ visitor_token: result.visitorToken, has_chat: false }, 201)
       : json({ has_chat: result.hasChat });

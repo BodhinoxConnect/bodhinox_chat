@@ -15,8 +15,10 @@ export const mocks = {
   markVisitorRead: vi.fn(),
   limitBurst: vi.fn(),
   limitConfig: vi.fn(),
-  limitSession: vi.fn(),
-  limitMessage: vi.fn(),
+  limitSessionIp: vi.fn(),
+  limitSessionVisitor: vi.fn(),
+  limitMessageIp: vi.fn(),
+  limitMessageVisitor: vi.fn(),
   limitPoll: vi.fn(),
   limitRead: vi.fn(),
 };
@@ -26,8 +28,10 @@ export function resetMocks(): void {
   mocks.widgetGate.mockResolvedValue(GATE);
   mocks.limitBurst.mockReturnValue(null);
   mocks.limitConfig.mockReturnValue(null);
-  mocks.limitSession.mockResolvedValue(null);
-  mocks.limitMessage.mockResolvedValue(null);
+  mocks.limitSessionIp.mockResolvedValue(null);
+  mocks.limitSessionVisitor.mockResolvedValue(null);
+  mocks.limitMessageIp.mockResolvedValue(null);
+  mocks.limitMessageVisitor.mockResolvedValue(null);
   mocks.limitPoll.mockReturnValue(null);
   mocks.limitRead.mockReturnValue(null);
 }

@@ -209,6 +209,24 @@ describe.skipIf(!databases)('website chat visitor API on PostgreSQL', { timeout:
     expect(await listVisitorMessages({ ...wA, tokenHash: await visitor(wA), after: null })).toEqual([]);
   });
 
+  it('(g2) `after` paging always advances through a burst of more than 50 rows inside the overlap', async () => {
+    const token = await visitor(wA);
+    const first = await send(wA, token, 'start');
+    const v = await visitorRow(token);
+    const [{ id: conversationId }] = await q<{ id: string }>('SELECT id FROM conversations WHERE contact_id=$1', [v.contact_id]);
+    const burst = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,created_at)
+      SELECT $1,$2,'agent','text','burst '||g,'sent',now() + make_interval(secs => g / 1000.0) FROM generate_series(1,120) g RETURNING id`,
+      [a.accountId, conversationId]);
+    const seen = new Set<string>();
+    let cursor = first.messageId;
+    for (let page = 0; page < 6 && seen.size < burst.length; page++) {
+      const rows = await listVisitorMessages({ ...wA, tokenHash: token, after: cursor });
+      for (const row of rows) if (row.id !== first.messageId) seen.add(row.id);
+      cursor = rows[rows.length - 1].id;
+    }
+    expect(seen.size).toBe(burst.length);
+  });
+
   it('(h) read marks flip the visitor\'s own team rows only', async () => {
     const token = await visitor(wA);
     const otherToken = await visitor(wA);

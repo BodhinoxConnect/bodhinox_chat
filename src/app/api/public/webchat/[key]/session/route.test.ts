@@ -3,7 +3,8 @@ import { calledAny, expectNoLeak, KEY, mocks, params, post, resetMocks, TOKEN } 
 
 vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => mocks.widgetGate(...a) }));
 vi.mock('@/lib/webchat/ingest', async (orig) => ({ ...(await orig<object>()), openSession: (...a: unknown[]) => mocks.openSession(...a) }));
-vi.mock('@/lib/webchat/limits', () => ({ limitBurst: (...a: unknown[]) => mocks.limitBurst(...a), limitSession: (...a: unknown[]) => mocks.limitSession(...a) }));
+vi.mock('@/lib/webchat/limits', () => ({ limitBurst: (...a: unknown[]) => mocks.limitBurst(...a), limitSessionIp: (...a: unknown[]) => mocks.limitSessionIp(...a),
+  limitSessionVisitor: (...a: unknown[]) => mocks.limitSessionVisitor(...a) }));
 
 import { WebchatPublicError, WebchatRateLimited } from '@/lib/webchat/ingest';
 import { POST } from './route';
@@ -77,6 +78,11 @@ describe('[SEC-01] POST /api/public/webchat/[key]/session', () => {
     const limited = await call();
     expect(limited.status).toBe(429);
     expect(limited.headers.get('retry-after')).toBeTruthy();
+    // The per-IP limit runs in the route, before any transaction is opened.
+    mocks.openSession.mockClear();
+    mocks.limitSessionIp.mockResolvedValueOnce({ success: false, remaining: 0, reset: Date.now() + 5000, limit: 30 });
+    expect((await call()).status).toBe(429);
+    expect(mocks.openSession).not.toHaveBeenCalled();
     mocks.widgetGate.mockResolvedValue(null);
     expect((await call()).status).toBe(404);
   });

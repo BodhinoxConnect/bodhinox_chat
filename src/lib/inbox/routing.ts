@@ -58,7 +58,12 @@ export function normalizeKeywordText(text: string): string {
   return text.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-export function parseConditions(value: unknown): RoutingConditions | null {
+/**
+ * allowWebchat: writes pass webchatEnabled() so 'webchat' is refused while the switch is off; reads of
+ * stored rules pass true so a rule saved while it was on keeps its channel after a rollback (otherwise
+ * it would list as 'Any channel' and a re-save would turn it into a catch-all).
+ */
+export function parseConditions(value: unknown, allowWebchat = false): RoutingConditions | null {
   if (value === undefined || value === null) return {};
   if (!isObject(value)) return null;
   const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'within_working_hours']);
@@ -85,8 +90,8 @@ export function parseConditions(value: unknown): RoutingConditions | null {
     out.whatsapp_config_id = value.whatsapp_config_id.toLowerCase();
   }
   if (value.channel !== undefined && value.channel !== null) {
-    // 'webchat' only while website chat is switched on (v1.2-w2); off, it is refused as before.
-    if (value.channel !== 'whatsapp' && value.channel !== 'instagram' && !(value.channel === 'webchat' && webchatEnabled())) return null;
+    // 'webchat' only when the caller allows it (writes: only while website chat is switched on, v1.2-w2).
+    if (value.channel !== 'whatsapp' && value.channel !== 'instagram' && !(value.channel === 'webchat' && allowWebchat)) return null;
     out.channel = value.channel;
   }
   if (value.within_working_hours !== undefined && value.within_working_hours !== null) {
@@ -112,7 +117,7 @@ export function parseRoutingRuleInput(body: unknown): RoutingRuleInput {
   if (!isObject(body)) throw new RoutingRuleError('invalid_name');
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name || name.length > MAX_RULE_NAME) throw new RoutingRuleError('invalid_name');
-  const conditions = parseConditions(body.conditions);
+  const conditions = parseConditions(body.conditions, webchatEnabled());
   if (!conditions) throw new RoutingRuleError('invalid_conditions');
   const assignTo = parseAssignTo(body.assign_to);
   if (!assignTo) throw new RoutingRuleError('invalid_assignee');
@@ -125,7 +130,7 @@ export function parseRoutingRuleInput(body: unknown): RoutingRuleInput {
 
 /** Rule rows read from the database: anything malformed matches nothing. */
 export function readRule(row: { conditions: unknown; assign_to: unknown }): { conditions: RoutingConditions; assignTo: AssignTo } | null {
-  const conditions = parseConditions(row.conditions);
+  const conditions = parseConditions(row.conditions, true);
   const assignTo = parseAssignTo(row.assign_to);
   return conditions && assignTo ? { conditions, assignTo } : null;
 }
@@ -237,7 +242,7 @@ function toRule(row: RuleRow): RoutingRule {
     name: row.name,
     position: row.position,
     enabled: row.enabled,
-    conditions: parseConditions(row.conditions) ?? {},
+    conditions: parseConditions(row.conditions, true) ?? {},
     assign_to: parseAssignTo(row.assign_to) ?? { mode: 'round_robin', user_ids: [] },
     reassign_after_minutes: row.reassign_after_minutes,
     created_at: row.created_at.toISOString(),

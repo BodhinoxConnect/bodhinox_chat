@@ -37,25 +37,41 @@ export function limitConfig(request: Request, widgetId: string): RateLimitResult
   return firstLocal([[key('config', widgetId, clientIpOf(request)), RATE_LIMITS.webchatConfigIp]]);
 }
 
-/** POST session: 30/min per IP; a new visitor 120/hour per IP and 5,000/hour per widget; 30/hour per visitor. */
-export function limitSession(request: Request, widgetId: string, tokenHash: string | null, creatingVisitor: boolean): Promise<RateLimitResult | null> {
-  const ip = clientIpOf(request);
-  const checks: Check[] = [[key('session-ip', widgetId, ip), RATE_LIMITS.webchatSessionIp]];
-  if (creatingVisitor) {
-    checks.push([key('new-visitor-ip', widgetId, ip), RATE_LIMITS.webchatNewVisitorIp]);
-    checks.push([key('new-visitor', widgetId, 'widget'), RATE_LIMITS.webchatNewVisitorWidget]);
-  } else if (tokenHash) {
-    checks.push([key('session-visitor', widgetId, tokenHash), RATE_LIMITS.webchatSessionVisitor]);
-  }
-  return firstShared(checks);
+/**
+ * POST session, in the route before any transaction: 30/min per IP. Runs alone and first, so a
+ * flood from one IP costs one counter and no worker transaction.
+ */
+export function limitSessionIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
+  return firstShared([[key('session-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatSessionIp]]);
 }
 
-/** POST messages: 20/min and 300/day per visitor, 120/min per IP, 1,200/min per widget. */
-export function limitMessage(request: Request, widgetId: string, tokenHash: string): Promise<RateLimitResult | null> {
+/** POST session, once the token is resolved: a new visitor 120/hour per IP and 5,000/hour per widget; a known visitor 30/hour. */
+export function limitSessionVisitor(request: Request, widgetId: string, tokenHash: string | null, creatingVisitor: boolean): Promise<RateLimitResult | null> {
+  if (creatingVisitor) {
+    return firstShared([
+      [key('new-visitor-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatNewVisitorIp],
+      [key('new-visitor', widgetId, 'widget'), RATE_LIMITS.webchatNewVisitorWidget],
+    ]);
+  }
+  return tokenHash ? firstShared([[key('session-visitor', widgetId, tokenHash), RATE_LIMITS.webchatSessionVisitor]]) : Promise.resolve(null);
+}
+
+/**
+ * POST messages, in the route before any transaction: 120/min per IP. Runs alone and first: an
+ * anonymous client with made-up tokens touches only this counter.
+ */
+export function limitMessageIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
+  return firstShared([[key('message-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatMessageIp]]);
+}
+
+/**
+ * POST messages, only after the bearer token matched a visitor: 20/min and 300/day per visitor,
+ * 1,200/min per widget. An unknown token never reaches these (no per-token rows, no widget budget spent).
+ */
+export function limitMessageVisitor(widgetId: string, tokenHash: string): Promise<RateLimitResult | null> {
   return firstShared([
     [key('message-visitor', widgetId, tokenHash), RATE_LIMITS.webchatMessageVisitor],
     [key('message-visitor-day', widgetId, tokenHash), RATE_LIMITS.webchatMessageVisitorDay],
-    [key('message-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatMessageIp],
     [key('message-widget', widgetId, 'widget'), RATE_LIMITS.webchatMessageWidget],
   ]);
 }

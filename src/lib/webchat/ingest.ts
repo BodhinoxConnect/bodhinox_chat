@@ -14,6 +14,7 @@ import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
 import { hostAllowed, type ParsedPage } from './page-url';
 import { WEBCHAT_MAX_TEXT } from './public-config';
 import { newVisitorToken, visitorTokenHash } from './visitor-token';
+import { withWebchatWriteSlot } from './write-gate';
 
 export type WebchatPublicCode = 'not_found' | 'unauthorized' | 'invalid' | 'domain_not_allowed';
 
@@ -51,6 +52,11 @@ interface WidgetRef { accountId: string; widgetId: string }
 
 function inWorkspace<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
   return withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
+}
+
+/** Write transactions (session, message) take a per-process slot first (write-gate.ts). */
+function writeInWorkspace<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+  return withWebchatWriteSlot(() => inWorkspace(accountId, work));
 }
 
 /** The widget still serves visitors (enabled, not deleted, plan feature, not suspended); returns its owner and domains. */
@@ -96,7 +102,7 @@ export interface OpenSessionInput extends WidgetRef {
  * once). The page's host must be on the widget's allowed domains.
  */
 export async function openSession(input: OpenSessionInput): Promise<{ visitorToken?: string; hasChat: boolean; created: boolean }> {
-  return inWorkspace(input.accountId, async (tx) => {
+  return writeInWorkspace(input.accountId, async (tx) => {
     const widget = await recheckWidget(tx, input);
     if (!hostAllowed(input.page.host, widget.allowedDomains)) throw new WebchatPublicError('domain_not_allowed');
     const visitor = input.tokenHash ? await findVisitor(tx, input, input.tokenHash, true) : null;
@@ -124,7 +130,13 @@ export async function openSession(input: OpenSessionInput): Promise<{ visitorTok
   });
 }
 
-export interface IngestWebchatInput extends WidgetRef { tokenHash: string; clientMessageId: string; text: string }
+export interface IngestWebchatInput extends WidgetRef {
+  tokenHash: string;
+  clientMessageId: string;
+  text: string;
+  /** Per-visitor and per-widget limits, run only once the token matched a visitor and before any write. */
+  limit?: () => Promise<RateLimitResult | null>;
+}
 
 /**
  * POST messages, one transaction: re-check the widget, lock the visitor, create its contact and
@@ -135,12 +147,14 @@ export interface IngestWebchatInput extends WidgetRef { tokenHash: string; clien
 export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{ messageId: string; at: Date; duplicate: boolean }> {
   if (!UUID.test(input.clientMessageId)) throw new WebchatPublicError('invalid');
   const metaMessageId = `wc_${input.clientMessageId.toLowerCase()}`;
-  return inWorkspace(input.accountId, async (tx) => {
+  return writeInWorkspace(input.accountId, async (tx) => {
     const { ownerUserId } = await recheckWidget(tx, input);
     // contacts.user_id / conversations.user_id: the workspace owner (historical audit identity).
     await tx.$queryRaw`SELECT set_config('app.user_id', ${ownerUserId}, true)`;
     const visitor = await findVisitor(tx, input, input.tokenHash, true);
     if (!visitor) throw new WebchatPublicError('unauthorized');
+    const limited = input.limit ? await input.limit() : null;
+    if (limited) throw new WebchatRateLimited(limited);
     let contactId = visitor.contact_id;
     let contactCreated = false;
     if (!contactId) {
@@ -186,7 +200,8 @@ export interface VisitorMessage { id: string; from: 'visitor' | 'team'; text: st
 /**
  * GET messages: the visitor's own conversation only, text rows only, customer rows and team rows
  * that went out (sent, delivered, read). Without `after`: the newest 50. With `after` (a message of
- * the same conversation): rows from 5 seconds before it on, at most 50; the client de-duplicates by id.
+ * the same conversation): up to 50 rows from 5 seconds before it up to it, plus up to 50 rows after
+ * it; the client de-duplicates by id and sends the newest id it holds next.
  * Read-only.
  */
 export async function listVisitorMessages(input: WidgetRef & { tokenHash: string; after: string | null }): Promise<VisitorMessage[]> {
@@ -209,9 +224,19 @@ export async function listVisitorMessages(input: WidgetRef & { tokenHash: string
       const [cursor] = await tx.$queryRaw<{ created_at: Date }[]>`SELECT created_at FROM messages
         WHERE account_id=${input.accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=${input.after}::uuid`;
       if (!cursor) throw new WebchatPublicError('invalid');
-      rows = await tx.$queryRaw<typeof rows>`SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at FROM messages m
-        WHERE ${visible} AND m.created_at >= ${cursor.created_at}::timestamptz - make_interval(secs => ${OVERLAP_SECONDS}::int)
-        ORDER BY m.created_at ASC, m.id ASC LIMIT ${LIST_MAX}`;
+      // Two bounded parts, so the client always advances: up to 50 rows of the 5-second overlap up to
+      // the cursor (newest first), and up to 50 rows after the cursor in (created_at, id) order. A burst
+      // of more than 50 rows inside the overlap can no longer pin the client to the same page.
+      rows = await tx.$queryRaw<typeof rows>`SELECT id, sender_type, content_text, created_at FROM (
+        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.id AS sort_id FROM messages m
+          WHERE ${visible} AND m.created_at >= ${cursor.created_at}::timestamptz - make_interval(secs => ${OVERLAP_SECONDS}::int)
+            AND (m.created_at, m.id) <= (${cursor.created_at}::timestamptz, ${input.after}::uuid)
+          ORDER BY m.created_at DESC, m.id DESC LIMIT ${LIST_MAX})
+        UNION ALL
+        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.id AS sort_id FROM messages m
+          WHERE ${visible} AND (m.created_at, m.id) > (${cursor.created_at}::timestamptz, ${input.after}::uuid)
+          ORDER BY m.created_at ASC, m.id ASC LIMIT ${LIST_MAX})
+      ) page ORDER BY created_at ASC, sort_id ASC`;
     }
     return rows.map((row) => ({ id: row.id, from: row.sender_type === 'customer' ? 'visitor' as const : 'team' as const,
       text: row.content_text ?? '', at: row.created_at.toISOString() }));

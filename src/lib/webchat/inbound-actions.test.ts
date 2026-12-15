@@ -8,13 +8,14 @@ const h = vi.hoisted(() => ({
   flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), away: vi.fn(), webhook: vi.fn(),
   routeStaff: vi.fn(), autoLabel: vi.fn(), assess: vi.fn(), startFlow: vi.fn(), flowSend: vi.fn(), updates: [] as unknown[],
   contact: { blocked_at: null as string | null },
+  conversation: { channel: 'webchat' } as Record<string, unknown> | null,
 }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
   const b: Record<string, unknown> = {};
   Object.assign(b, {
     select: () => b, eq: () => b, in: () => b, is: () => b, gte: () => b, order: () => b, limit: async () => ({ data: [], error: null }),
     update: (row: unknown) => { h.updates.push([table, row]); return b; },
-    maybeSingle: async () => ({ data: table === 'conversations' ? { channel: 'webchat', contact_id: CONTACT } : table === 'contacts' ? h.contact : null, error: null }),
+    maybeSingle: async () => ({ data: table === 'conversations' ? (h.conversation && { ...h.conversation, contact_id: CONTACT }) : table === 'contacts' ? h.contact : null, error: null }),
     then: (resolve: (r: { error: null }) => unknown) => resolve({ error: null }),
   });
   return b;
@@ -54,10 +55,19 @@ beforeEach(() => {
   h.calls = [];
   h.updates = [];
   h.contact = { blocked_at: null };
+  h.conversation = { channel: 'webchat' };
   h.lifecycle.mockResolvedValue({ state: 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null });
 });
 
 describe('[SEC-01] website chat inbound pipeline', () => {
+  it('a wc_ message whose conversation was deleted runs nothing (never the WhatsApp path)', async () => {
+    h.conversation = null;
+    await processInboundActions(message());
+    expect(h.calls).toEqual([]);
+    for (const fn of [h.webhook, h.lifecycle, h.flow, h.automations, h.resume, h.ai, h.mediaSkip, h.away, h.assess, h.routeStaff, h.autoLabel, h.startFlow, h.flowSend])
+      expect(fn).not.toHaveBeenCalled();
+  });
+
   it('runs lifecycle and the two webchat webhooks only, for the conversation\'s current contact', async () => {
     await processInboundActions(message());
     expect(h.calls).toEqual(['conversation_webhook', 'message_webhook']);

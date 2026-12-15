@@ -760,7 +760,7 @@ model webhook_endpoints {
   disabled_at DateTime? @db.Timestamptz(6)
   disabled_reason String?
   /// 20261117070600: channels whose events the endpoint receives; existing endpoints are {whatsapp}.
-  /// 20270205200000 (v1.2-w2): the check accepts 1-3 of whatsapp, instagram, webchat ('webchat' selectable only with WEBCHAT_ENABLED).
+  /// 20270205200000 (v1.2-w2): the check accepts one or two of whatsapp, instagram, webchat, or exactly all three ('webchat' selectable only with WEBCHAT_ENABLED).
   channels String[] @default(["whatsapp"])
   @@unique([account_id, id])
 }

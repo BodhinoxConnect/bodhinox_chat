@@ -6,7 +6,8 @@ vi.mock('@/lib/webchat/ingest', async (orig) => ({ ...(await orig<object>()),
   ingestWebchatMessage: (...a: unknown[]) => mocks.ingestWebchatMessage(...a),
   listVisitorMessages: (...a: unknown[]) => mocks.listVisitorMessages(...a) }));
 vi.mock('@/lib/webchat/limits', () => ({ limitBurst: (...a: unknown[]) => mocks.limitBurst(...a),
-  limitMessage: (...a: unknown[]) => mocks.limitMessage(...a), limitPoll: (...a: unknown[]) => mocks.limitPoll(...a) }));
+  limitMessageIp: (...a: unknown[]) => mocks.limitMessageIp(...a),
+  limitMessageVisitor: (...a: unknown[]) => mocks.limitMessageVisitor(...a), limitPoll: (...a: unknown[]) => mocks.limitPoll(...a) }));
 
 import { WebchatPublicError } from '@/lib/webchat/ingest';
 import { GET, POST } from './route';
@@ -78,12 +79,22 @@ describe('[SEC-01] POST /api/public/webchat/[key]/messages', () => {
     expect(mocks.ingestWebchatMessage).not.toHaveBeenCalled();
   });
 
-  it('answers 429 with Retry-After', async () => {
-    mocks.limitMessage.mockResolvedValue({ success: false, remaining: 0, reset: Date.now() + 40_000, limit: 20 });
+  it('answers 429 with Retry-After on the per-IP limit, before any transaction', async () => {
+    mocks.limitMessageIp.mockResolvedValue({ success: false, remaining: 0, reset: Date.now() + 40_000, limit: 120 });
     const response = await send();
     expect(response.status).toBe(429);
     expect(response.headers.get('retry-after')).toBeTruthy();
     expect(await response.json()).toEqual({ code: 'too_many' });
+    expect(mocks.ingestWebchatMessage).not.toHaveBeenCalled();
+    expect(mocks.limitMessageVisitor).not.toHaveBeenCalled();
+  });
+
+  it('runs the per-visitor and per-widget limits only through ingest (after the token matched a visitor)', async () => {
+    await send();
+    expect(mocks.limitMessageVisitor).not.toHaveBeenCalled();
+    const input = mocks.ingestWebchatMessage.mock.calls[0][0] as { limit: () => Promise<unknown> };
+    await input.limit();
+    expect(mocks.limitMessageVisitor).toHaveBeenCalledWith(expect.any(String), expect.stringMatching(/^[0-9a-f]{64}$/));
   });
 });
 

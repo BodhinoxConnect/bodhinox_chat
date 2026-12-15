@@ -36,6 +36,8 @@ import { startEventRun, startFlowById, startTagAddedFlows } from '@/lib/flows/en
 import { runAutomationById, runAutomationsForTrigger } from '@/lib/automations/engine';
 import { autoReplyOn } from '@/lib/ai/auto-reply';
 import { prepareStartFlow } from '@/lib/api/v1/start-flow';
+import { findEntryFlow } from '@/lib/flows/engine/entry';
+import { handleFlowContactEvent } from '@/lib/flows/contact-event-start';
 import { createScheduledReply, ScheduledReplyError } from '@/lib/inbox/scheduled-replies';
 import type { DataClient } from '@/lib/data/types';
 
@@ -59,6 +61,25 @@ describe('[SEC-01] website chat entry guards', () => {
     expect(await startEventRun({ accountId: ACCOUNT, flowId: FLOW, contactId: CONTACT, conversationId: CONVERSATION, startKey: 'k' }))
       .toBe('unavailable');
     expect(h.reads).not.toContain('flow_runs');
+  });
+
+  it('flows: the inbound entry flow lookup returns null without reading flows', async () => {
+    const db = fakeDb() as unknown as Parameters<typeof findEntryFlow>[0];
+    expect(await findEntryFlow(db, ACCOUNT, CONVERSATION, CONTACT, { kind: 'text', text: 'hi', meta_message_id: 'wc_x' } as Parameters<typeof findEntryFlow>[4],
+      true, async () => '')).toBeNull();
+    expect(h.reads).toEqual(['conversations']);
+  });
+
+  it('flows: a contact event on a web chat starts no run', async () => {
+    vi.stubEnv('AUTOMATION_RULES_INTO_FLOWS_ENABLED', 'true');
+    try {
+      expect(await handleFlowContactEvent(ACCOUNT, { kind: 'message_received', contactId: CONTACT, eventId: FLOW,
+        at: Date.now(), conversationId: CONVERSATION })).toBe(0);
+      expect(h.reads).not.toContain('flows');
+      expect(h.reads).not.toContain('flow_runs');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('automations: a web chat is refused for explicit runs and trigger dispatch', async () => {

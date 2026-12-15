@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { disconnectDatabases } from '@/lib/db/prisma';
-import { __resetRateLimitForTests } from '@/lib/rate-limit';
+import { __resetRateLimitForTests, RATE_LIMITS, rateLimitStorageKey } from '@/lib/rate-limit';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture,
 } from '@/test/tenancy/fixtures';
@@ -121,6 +121,17 @@ describe.skipIf(!databases)('website chat public routes on PostgreSQL', { timeou
     const before = await q<{ n: number }>('SELECT count(*)::int AS n FROM web_visitors');
     process.env.WEBCHAT_ENABLED = 'false';
     expect((await session(req(`${keyA}/session`, 'POST', { page_url: 'https://shop.example.com/' }), params(keyA))).status).toBe(404);
+    // Every public route (the public/ prefix is exempt from cross-tenant.routes; covered here) is a plain 404 while off.
+    const token = `wv_${randomBytes(32).toString('base64url')}`;
+    for (const response of [
+      await config(req(`${keyA}/config`, 'GET'), params(keyA)),
+      await poll(req(`${keyA}/messages`, 'GET', undefined, token), params(keyA)),
+      await say(keyA, token, 'off'),
+      await read(req(`${keyA}/read`, 'POST', {}, token), params(keyA)),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ code: 'not_found' });
+    }
     process.env.WEBCHAT_ENABLED = 'true';
     const unknown = key();
     expect((await session(req(`${unknown}/session`, 'POST', { page_url: 'https://shop.example.com/' }), params(unknown))).status).toBe(404);
@@ -137,5 +148,23 @@ describe.skipIf(!databases)('website chat public routes on PostgreSQL', { timeou
     expect(last!.status).toBe(429);
     expect(Number(last!.headers.get('retry-after'))).toBeGreaterThan(0);
     expect(await q("SELECT 1 FROM messages WHERE content_text='n20'")).toHaveLength(0);
+  });
+
+  it('500 messages with made-up tokens answer 401, spend no widget budget and write only the per-IP counters', async () => {
+    const [{ id: widgetId }] = await q<{ id: string }>('SELECT id::text AS id FROM web_widgets WHERE public_key=$1', [keyA]);
+    const widgetKey = rateLimitStorageKey(`webchat:message-widget:${widgetId}:widget`, RATE_LIMITS.webchatMessageWidget.windowMs);
+    const widgetBefore = await q<{ attempts: number }>('SELECT attempts FROM auth_rate_limits WHERE key=$1', [widgetKey]);
+    const [{ n: rowsBefore }] = await q<{ n: number }>('SELECT count(*)::int AS n FROM auth_rate_limits');
+    const ips = Array.from({ length: 5 }, (_, i) => `198.51.100.${(ip % 50) * 5 + i}`);
+    for (let i = 0; i < 500; i++) {
+      const fake = `wv_${randomBytes(32).toString('base64url')}`;
+      const response = await message(req(`${keyA}/messages`, 'POST', { text: 'spam', client_message_id: randomUUID() }, fake,
+        { 'x-forwarded-for': ips[i % ips.length] }), params(keyA));
+      expect(response.status).toBe(401);
+    }
+    expect(await q<{ attempts: number }>('SELECT attempts FROM auth_rate_limits WHERE key=$1', [widgetKey])).toEqual(widgetBefore);
+    const [{ n: rowsAfter }] = await q<{ n: number }>('SELECT count(*)::int AS n FROM auth_rate_limits');
+    expect(rowsAfter - rowsBefore).toBeLessThanOrEqual(ips.length);
+    expect(await q("SELECT 1 FROM messages WHERE content_text='spam'")).toHaveLength(0);
   });
 });

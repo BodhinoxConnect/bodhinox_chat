@@ -84,6 +84,13 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     }
     // The channel comes from the stored conversation, never from the job payload.
     const stored=await storedConversation(db,input);
+    // A website chat message (wc_ id, v1.2-w2) whose conversation is gone runs nothing: it must never
+    // fall back to the WhatsApp path (webhooks, automations) for a phone-less web contact. Ids-only log.
+    if(stored.missing&&input.metaMessageId.startsWith("wc_")) {
+      console.info("[inbound-actions] webchat_conversation_missing",{accountId:input.accountId,
+        conversationId:input.conversationId,messageId:input.messageId});
+      return;
+    }
     // Stage 5: a timed pause that has run out is cleared before anything reads
     // bot_paused, so this message reaches flows and automations again. Idempotent;
     // a conversation that is not paused, or paused until resumed, writes nothing.
@@ -231,14 +238,14 @@ type Db=ReturnType<typeof createAdminClient>;
  * Instagram conversation (Phase 11) takes the Instagram path and only a stored
  * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path.
  */
-async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean}> {
+async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean;missing:boolean}> {
   const {data,error}=await db.from("conversations").select("channel,contact_id,bot_paused,bot_paused_until")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(error) throw new Error("Conversation channel lookup failed");
   const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null}|null;
   const channel=row?.channel==="instagram" ? "instagram" : row?.channel==="webchat" ? "webchat" : "whatsapp";
   return {channel,contactId:row?.contact_id??null,
-    pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row)};
+    pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row),missing:!row};
 }
 
 /**

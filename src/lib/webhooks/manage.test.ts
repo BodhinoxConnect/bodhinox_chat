@@ -9,6 +9,7 @@ vi.mock('@/lib/whatsapp/encryption', () => ({ encrypt: (value: string) => `enc:$
 import { createWebhook, updateWebhook, WebhookInputError } from './manage';
 
 const writes: { op: string; values: Record<string, unknown> }[] = [];
+let storedChannels: string[] | undefined;
 const db = {
   from: () => {
     let values: Record<string, unknown> = {};
@@ -19,13 +20,13 @@ const db = {
       eq: () => b,
       select: () => b,
       single: async () => ({ data: { id: 'w1', created_at: 'now', ...values }, error: null }),
-      maybeSingle: async () => ({ data: { id: 'w1', created_at: 'now', ...values }, error: null }),
+      maybeSingle: async () => ({ data: { id: 'w1', created_at: 'now', channels: storedChannels, ...values }, error: null }),
     });
     return b;
   },
 } as unknown as DataClient;
 
-beforeEach(() => { writes.length = 0; });
+beforeEach(() => { writes.length = 0; storedChannels = undefined; });
 
 describe('webhook channels', () => {
   const body = { url: 'https://example.com/hook', events: ['message.received'] };
@@ -62,6 +63,16 @@ describe('website chat webhook channel (v1.2-w2)', () => {
   it('refuses webchat while WEBCHAT_ENABLED is off, without writing', async () => {
     vi.stubEnv('WEBCHAT_ENABLED', '');
     await expect(createWebhook(db, 'acct', 'user', { ...body, channels: ['webchat'] })).rejects.toThrow(/whatsapp' and\/or 'instagram/);
+    await expect(updateWebhook(db, 'acct', 'w1', { channels: ['whatsapp', 'webchat'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+  });
+  it('switch off: an endpoint that already opted into webchat keeps it on edit; adding it stays refused', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    storedChannels = ['whatsapp', 'webchat'];
+    const kept = await updateWebhook(db, 'acct', 'w1', { channels: ['webchat', 'instagram'] });
+    expect(kept?.channels).toEqual(['instagram', 'webchat']);
+    storedChannels = ['whatsapp'];
+    writes.length = 0;
     await expect(updateWebhook(db, 'acct', 'w1', { channels: ['whatsapp', 'webchat'] })).rejects.toBeInstanceOf(WebhookInputError);
     expect(writes).toEqual([]);
   });
