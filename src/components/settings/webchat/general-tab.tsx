@@ -19,6 +19,7 @@ import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup } from '../settings-row';
 import type { WidgetTabProps } from './widget-tabs';
 import { copyText, deleteWithConfirm, saveWidgetRequest, widgetPatch } from './webchat-actions';
+import { VisitorUploadsSetting } from './visitor-uploads-setting';
 
 export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin }: WidgetTabProps) {
   const t = useTranslations('Webchat.settings');
@@ -129,6 +130,8 @@ export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin }:
           </Button>
         </div>
       )}
+
+      <VisitorUploadsSetting widget={widget} canEdit={canEdit} onSaved={onSaved} />
 
       <SettingsGroup title={t('snippetTitle')} footer={t('snippetHint')}
         action={<Button type="button" size="sm" variant="ghost" onClick={() => void copy()}><Copy className="size-4" aria-hidden />{t('copy')}</Button>}>

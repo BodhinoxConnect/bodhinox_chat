@@ -11,6 +11,18 @@ export function webchatEnabled(env: Env = process.env): boolean {
 }
 
 export const WIDGET_NAME_MAX = 80;
+/** Longest website chat message, visitor or team (UTF-16 units). */
+export const WEBCHAT_MAX_TEXT = 4000;
+
+/**
+ * Website chat text, from a visitor or the team: NUL refused, other C0 controls (except \n and \t)
+ * and DEL removed, trimmed, 1..4000 UTF-16 units; else null.
+ */
+export function cleanChatText(input: unknown): string | null {
+  if (typeof input !== 'string' || input.includes('\u0000')) return null;
+  const text = input.replace(/[\u0001-\u0008\u000b-\u001f\u007f]/g, '').trim();
+  return text.length >= 1 && text.length <= WEBCHAT_MAX_TEXT ? text : null;
+}
 export const MAX_ALLOWED_DOMAINS = 20;
 
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;

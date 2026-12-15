@@ -1,7 +1,10 @@
 // GET  /api/public/webchat/<key>/messages?after=<message id>  the visitor's own chat (v1.2-w2):
 //   { messages: [{ id, from: 'visitor'|'team', text, at }] }, ascending. Without `after` the newest 50;
 //   with `after`, up to 50 rows from 5 seconds before that message up to it plus up to 50 after it, so
-//   the page always advances: the client de-duplicates by id and sends the newest id it holds. Read-only.
+//   the page always advances: the client de-duplicates by id and sends the newest id it holds.
+//   v1.2-w3: image and document rows too, each with file: { url, name, mime } (a signed link valid 15
+//   to 30 minutes) and text = caption or file name; team rows still 'sent' in the page become
+//   'delivered' (the only write).
 // POST /api/public/webchat/<key>/messages  { text, client_message_id, website? }: stores the
 //   message and queues its follow-up work in one transaction before answering 201 { id, at,
 //   duplicate:false }; a repeated client_message_id answers 200 with the stored row (duplicate:true).
@@ -34,7 +37,7 @@ export async function GET(request: Request, { params }: Params) {
     if (limited) return tooMany(limited);
     const after = new URL(request.url).searchParams.get('after');
     if (after !== null && !UUID.test(after)) return json({ code: 'invalid' }, 400);
-    const messages = await listVisitorMessages({ accountId: gate.accountId, widgetId: gate.widgetId, tokenHash, after });
+    const messages = await listVisitorMessages({ accountId: gate.accountId, widgetId: gate.widgetId, tokenHash, after, key });
     return json({ messages });
   } catch (error) {
     return publicError(error, 'poll');

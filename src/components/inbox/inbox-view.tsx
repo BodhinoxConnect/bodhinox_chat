@@ -14,7 +14,7 @@ import { ChannelStatusBanner } from '@/components/channels/channel-gate';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { channelSettingsPath } from '@/lib/channels/routes';
 import {
-  channelOfConversation,
+  conversationChannelOf,
   channelStatusBanners,
   conversationInboxPath,
   inboxPath,
@@ -98,6 +98,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const basePath = inboxPath(scope);
   const { data: workspaceChannels } = useWorkspaceChannels();
   const enabledChannels = workspaceChannels?.enabled;
+  // Website chat (v1.2-w3): web chats are listed only here in the All view, which then stays.
+  const webchatInUse = workspaceChannels?.webchat?.inUse === true;
   /**
    * `?c=<id>` deep-link support. Used when landing here from the
    * dashboard's recent-conversations list so the right thread opens
@@ -239,10 +241,10 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // covers a request it could not resolve (an access cookie refreshed later).
   // A ?c= link stays: the All view lists and opens that conversation.
   useEffect(() => {
-    if (scope !== 'all' || deepLinkConvId || enabledChannels?.length !== 1) return;
+    if (scope !== 'all' || deepLinkConvId || webchatInUse || enabledChannels?.length !== 1) return;
     const query = searchParams.toString();
     router.replace(`${inboxPath(enabledChannels[0])}${query ? `?${query}` : ''}`, { scroll: false });
-  }, [scope, deepLinkConvId, enabledChannels, router, searchParams]);
+  }, [scope, deepLinkConvId, webchatInUse, enabledChannels, router, searchParams]);
 
   /**
    * Synchronous mirror of the conversation ids currently in `conversations`
@@ -881,7 +883,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         const fetched = normalizeConversation(data);
         if (!inScope(scope, fetched)) {
           // A hit in another channel's conversation opens it in that channel's inbox.
-          router.push(conversationInboxPath(channelOfConversation(fetched), enabledChannels ?? [], fetched.id));
+          router.push(conversationInboxPath(conversationChannelOf(fetched), enabledChannels ?? [], fetched.id));
           return;
         }
         conv = fetched;
@@ -902,7 +904,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   // or go to its channel's inbox when this inbox does not show that channel.
   const handleOpenConversation = useCallback((conversation: Conversation) => {
     if (!inScope(scope, conversation)) {
-      router.push(conversationInboxPath(channelOfConversation(conversation), enabledChannels ?? [], conversation.id));
+      router.push(conversationInboxPath(conversationChannelOf(conversation), enabledChannels ?? [], conversation.id));
       return;
     }
     setConversations((prev) => (prev.some((c) => c.id === conversation.id) ? prev : [conversation, ...prev]));

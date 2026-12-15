@@ -35,7 +35,8 @@ describe('[SEC-01] GET /api/public/webchat/[key]/config', () => {
     const allowed = await get('https://shop.example.com');
     expect(allowed.status).toBe(200);
     await expectNoLeak(allowed);
-    expect(await allowed.json()).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 } });
+    expect(await allowed.json()).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 },
+      uploads: { enabled: false, max_bytes: 5242880, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'] } });
     expect(allowed.headers.get('access-control-allow-origin')).toBe('https://shop.example.com');
     expect(allowed.headers.get('vary')).toBe('Origin');
     expect(allowed.headers.get('cache-control')).toBe('public, max-age=60');

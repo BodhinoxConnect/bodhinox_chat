@@ -534,7 +534,8 @@
       "bulkConfirmTitle": "{action} {count, plural, one {# conversa} other {# conversas}}?",
       "bulkConfirmMatching": "Isto altera todas as conversas que correspondem ao filtro, incluindo as que ainda não foram carregadas.",
       "bulkConfirmResolve": "As conversas resolvidas saem da visualização Abertas.",
-      "loadingMore": "Carregando mais"
+      "loadingMore": "Carregando mais",
+      "websiteVisitor": "Visitante do site"
     },
     "messageThread": {
       "backToConversations": "Voltar às conversas",
@@ -1068,7 +1069,9 @@
       "byteCounter": "{used} / {max} bytes",
       "notOnChannel": "Não disponível no Instagram",
       "openSettings": "Abrir configurações do Instagram",
-      "webchat": "Chat do site"
+      "webchat": "Chat do site",
+      "webchatFileTypes": "O chat do site aceita fotos (PNG, JPEG, WEBP, GIF até 5 MB) e PDF (até 16 MB)",
+      "notOnWebchat": "Não disponível no chat do site"
     },
     "channelInbox": {
       "whatsappTitle": "Caixa de entrada do WhatsApp",
@@ -1442,6 +1445,19 @@
       "status_failed": "Falhou",
       "status_cancelled": "Cancelado",
       "status_expired": "Expirado"
+    },
+    "visit": {
+      "title": "Visita ao site",
+      "page": "Página",
+      "referrer": "Veio de",
+      "source": "Origem",
+      "medium": "Meio",
+      "campaign": "Campanha",
+      "device": "Dispositivo",
+      "browser": "Navegador",
+      "country": "País",
+      "firstSeen": "Visto pela primeira vez",
+      "visits": "Visitas"
     }
   },
   "Contacts": {
@@ -5422,7 +5438,9 @@
         "savedToast": "Canais atualizados para {name}",
         "saveFailed": "Não foi possível atualizar os canais",
         "badge": "{count, plural, one {# canal} other {# canais}}",
-        "badgeNone": "Sem canais"
+        "badgeNone": "Sem canais",
+        "webchat": "Chat do site",
+        "webchatAll": "Todos os chats do site"
       }
     },
     "invite": {
@@ -9960,6 +9978,12 @@
         "flowNotActive": "O fluxo não está ativo.",
         "idempotencyMismatch": "Esta Idempotency-Key já foi usada para outra solicitação."
       }
+    },
+    "webchat": {
+      "widget_off": "Este widget de chat do site está desligado ou excluído, então o visitante não pode receber respostas.",
+      "unsupported_media": "O chat do site aceita fotos (PNG, JPEG, WEBP, GIF até 5 MB) e PDF (até 16 MB) deste espaço de trabalho.",
+      "channel_not_supported": "Este tipo de mensagem não pode ser enviado em um chat do site.",
+      "invalid_request": "Confira a mensagem: o texto deve ter de 1 a 4.000 caracteres e a legenda no máximo 1.024."
     }
   },
   "PageSearch": {
@@ -23160,7 +23184,9 @@
       "delete": "Excluir widget",
       "deleteConfirm": "Excluir {name}?",
       "deleteBody": "O widget deixa de aparecer no seu site. As conversas anteriores continuam na sua caixa de entrada.",
-      "deleted": "Widget excluído"
+      "deleted": "Widget excluído",
+      "visitorUploads": "Visitantes podem enviar arquivos",
+      "visitorUploadsHelp": "Permite que os visitantes anexem uma foto ou um PDF (até 5 MB). Desligado por padrão."
     },
     "errors": {
       "invalid_request": "Verifique o nome e tente novamente.",

@@ -40,6 +40,8 @@ async function visitor(w: Widget): Promise<string> {
 }
 const send = (w: Widget, tokenHash: string, text = 'Hello there', clientMessageId: string = randomUUID()) =>
   ingestWebchatMessage({ ...w, tokenHash, clientMessageId, text });
+/** The widget key listVisitorMessages puts in file links (text rows carry none). */
+const LIST_KEY = 'wk_abcdefghijklmnopqrstuvwx';
 const refusal = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) =>
   e instanceof WebchatPublicError ? e.code : e instanceof PlanLimitError ? 'not_found' : e instanceof MergeError ? e.code : `error:${String(e)}`);
 const visitorRow = async (tokenHash: string) =>
@@ -148,12 +150,12 @@ describe.skipIf(!databases)('website chat visitor API on PostgreSQL', { timeout:
     await send(wA, tokenA, 'mine');
     await send(wA2, tokenSameWorkspace, 'theirs');
     await send(wB, tokenOther, 'elsewhere');
-    const mine = await listVisitorMessages({ ...wA, tokenHash: tokenA, after: null });
+    const mine = await listVisitorMessages({ key: LIST_KEY, ...wA, tokenHash: tokenA, after: null });
     expect(mine.map((m) => m.text)).toEqual(['mine']);
     // A token used with another widget's key (same or other workspace) is unknown there.
-    expect(await refusal(listVisitorMessages({ ...wA2, tokenHash: tokenA, after: null }))).toBe('unauthorized');
-    expect(await refusal(listVisitorMessages({ ...wB, tokenHash: tokenA, after: null }))).toBe('unauthorized');
-    expect(await refusal(listVisitorMessages({ accountId: b.accountId, widgetId: wA.widgetId, tokenHash: tokenA, after: null }))).toBe('unauthorized');
+    expect(await refusal(listVisitorMessages({ key: LIST_KEY, ...wA2, tokenHash: tokenA, after: null }))).toBe('unauthorized');
+    expect(await refusal(listVisitorMessages({ key: LIST_KEY, ...wB, tokenHash: tokenA, after: null }))).toBe('unauthorized');
+    expect(await refusal(listVisitorMessages({ key: LIST_KEY, accountId: b.accountId, widgetId: wA.widgetId, tokenHash: tokenA, after: null }))).toBe('unauthorized');
     expect(await refusal(send(wB, tokenA))).toBe('unauthorized');
     expect(await refusal(markVisitorRead({ ...wA2, tokenHash: tokenA }))).toBe('unauthorized');
   });
@@ -193,20 +195,21 @@ describe.skipIf(!databases)('website chat visitor API on PostgreSQL', { timeout:
     const sent = await team('sent', 'answer');
     await team('failed', 'never seen');
     await team('sending', 'not yet');
+    // v1.2-w3: a file row is listed only with a chat-media link; this one has none.
     await team('delivered', 'a photo', 'image');
     const old = await team('read', 'long ago', 'text', 600);
-    const all = await listVisitorMessages({ ...wA, tokenHash: token, after: null });
+    const all = await listVisitorMessages({ key: LIST_KEY, ...wA, tokenHash: token, after: null });
     expect(all.map((m) => [m.from, m.text])).toEqual([['team', 'long ago'], ['visitor', 'question'], ['team', 'answer']]);
     for (const m of all) expect(Object.keys(m).sort()).toEqual(['at', 'from', 'id', 'text']);
-    const after = await listVisitorMessages({ ...wA, tokenHash: token, after: first.messageId });
+    const after = await listVisitorMessages({ key: LIST_KEY, ...wA, tokenHash: token, after: first.messageId });
     expect(after.map((m) => m.id)).toEqual([first.messageId, sent]);
     expect(after.map((m) => m.id)).not.toContain(old);
     const other = await visitor(wA);
     await send(wA, other, 'someone else');
     const [otherMessage] = await q<{ id: string }>(`SELECT m.id FROM messages m JOIN web_visitors v ON v.contact_id IS NOT NULL
       JOIN conversations c ON c.contact_id=v.contact_id AND c.id=m.conversation_id WHERE v.token_hash=$1`, [other]);
-    expect(await refusal(listVisitorMessages({ ...wA, tokenHash: token, after: otherMessage.id }))).toBe('invalid');
-    expect(await listVisitorMessages({ ...wA, tokenHash: await visitor(wA), after: null })).toEqual([]);
+    expect(await refusal(listVisitorMessages({ key: LIST_KEY, ...wA, tokenHash: token, after: otherMessage.id }))).toBe('invalid');
+    expect(await listVisitorMessages({ key: LIST_KEY, ...wA, tokenHash: await visitor(wA), after: null })).toEqual([]);
   });
 
   it('(g2) `after` paging always advances through a burst of more than 50 rows inside the overlap', async () => {
@@ -220,7 +223,7 @@ describe.skipIf(!databases)('website chat visitor API on PostgreSQL', { timeout:
     const seen = new Set<string>();
     let cursor = first.messageId;
     for (let page = 0; page < 6 && seen.size < burst.length; page++) {
-      const rows = await listVisitorMessages({ ...wA, tokenHash: token, after: cursor });
+      const rows = await listVisitorMessages({ key: LIST_KEY, ...wA, tokenHash: token, after: cursor });
       for (const row of rows) if (row.id !== first.messageId) seen.add(row.id);
       cursor = rows[rows.length - 1].id;
     }

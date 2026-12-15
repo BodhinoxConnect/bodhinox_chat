@@ -4,7 +4,10 @@
 //   WhatsApp numbers and Instagram accounts (an empty list: no channels). Ids that are not
 //   this workspace's are dropped. Limits which chats the member can see and answer
 //   (src/lib/inbox/channel-access.ts); contacts, campaigns, flows and settings are not limited.
-//   200 { channels: { whatsapp, instagram } | null } (null: every channel);
+//   While WEBCHAT_ENABLED is on (v1.2-w3), `webchat: boolean` in a 'selected' body lets the member
+//   see every website chat (default false), and the answer carries it; off, it is ignored and the
+//   stored value is left alone.
+//   200 { channels: { whatsapp, instagram, webchat? } | null } (null: every channel);
 //   400 invalid_request / not_restrictable (owners and admins always have every channel);
 //   404 not a member of this workspace. Audit-logged as members.channels_updated.
 // `:id` is the member's user id. Runs as the caller inside withTenant (RLS: admin writes only).

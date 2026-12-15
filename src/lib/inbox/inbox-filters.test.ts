@@ -101,3 +101,14 @@ describe('the Instagram account list filter (?ig_account=)', () => {
     expect(parseListQuery(listQueryParams(both))).toEqual(both);
   });
 });
+
+describe('website chat list filter (v1.2-w3)', () => {
+  it('accepts channel=webchat only while the switch is on; never as a scope', () => {
+    const params = new URLSearchParams({ channel: 'webchat' });
+    expect(parseListQuery(params).channel).toBeNull();
+    expect(parseListQuery(params, { webchat: false }).channel).toBeNull();
+    expect(parseListQuery(params, { webchat: true }).channel).toBe('webchat');
+    expect(parseListQuery(new URLSearchParams({ channel: 'instagram' }), { webchat: true }).channel).toBe('instagram');
+    expect(parseListQuery(new URLSearchParams({ scope: 'webchat' }), { webchat: true }).scope).toBe('all');
+  });
+});

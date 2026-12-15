@@ -88,3 +88,26 @@ export function limitPoll(request: Request, widgetId: string, tokenHash: string)
 export function limitRead(widgetId: string, tokenHash: string): RateLimitResult | null {
   return firstLocal([[key('read', widgetId, tokenHash), RATE_LIMITS.webchatPollVisitor]]);
 }
+
+/** v1.2-w3 GET media: 240/min per IP, per process. */
+export function limitMedia(request: Request, widgetId: string): RateLimitResult | null {
+  return firstLocal([[key('media-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatMediaIp]]);
+}
+
+/** v1.2-w3 POST uploads, in the route before the body is read: 10/min per IP. */
+export function limitUploadIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
+  return firstShared([[key('upload-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatUploadIp]]);
+}
+
+/**
+ * v1.2-w3 POST uploads, only once the token matched a visitor: 5/min and 20/day per visitor,
+ * 100/hour and 500/day per widget.
+ */
+export function limitUploadVisitor(widgetId: string, tokenHash: string): Promise<RateLimitResult | null> {
+  return firstShared([
+    [key('upload-visitor', widgetId, tokenHash), RATE_LIMITS.webchatUploadVisitor],
+    [key('upload-visitor-day', widgetId, tokenHash), RATE_LIMITS.webchatUploadVisitorDay],
+    [key('upload-widget', widgetId, 'widget'), RATE_LIMITS.webchatUploadWidget],
+    [key('upload-widget-day', widgetId, 'widget'), RATE_LIMITS.webchatUploadWidgetDay],
+  ]);
+}

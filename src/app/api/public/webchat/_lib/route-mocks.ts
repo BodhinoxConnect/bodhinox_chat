@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 export const KEY = 'wk_abcdefghijklmnopqrstuvwx';
 export const TOKEN = `wv_${'A'.repeat(43)}`;
 export const GATE = { accountId: '11111111-1111-4111-8111-111111111111', widgetId: '22222222-2222-4222-8222-222222222222',
-  allowedDomains: ['shop.example.com'] };
+  allowedDomains: ['shop.example.com'], visitorUploads: false };
 export const APP = 'https://app.test';
 
 export const mocks = {

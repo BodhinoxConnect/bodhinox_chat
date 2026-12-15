@@ -2,6 +2,7 @@
 //   The one route the loader on the customer's site calls cross-origin: an Origin whose host is on
 //   the widget's allowed domains gets Access-Control-Allow-Origin; any other gets no CORS header
 //   (the browser blocks it; empty allowed domains = embeddable nowhere). Off: 404 first thing.
+//   v1.2-w3: the body carries uploads: { enabled, max_bytes, types } from the widget's setting.
 import { limitConfig } from '@/lib/webchat/limits';
 import { corsOrigin, publicConfig, widgetGate } from '@/lib/webchat/public-config';
 import { guard, json, notFound, publicError, tooMany } from '../../_lib/public';
@@ -21,7 +22,7 @@ export async function GET(request: Request, { params }: Params) {
     const limited = limitConfig(request, gate.widgetId);
     if (limited) return tooMany(limited);
     const origin = corsOrigin(request, gate.allowedDomains);
-    return json(publicConfig(key), 200, {
+    return json(publicConfig(key, gate), 200, {
       'Cache-Control': 'public, max-age=60',
       Vary: 'Origin',
       ...(origin ? { 'Access-Control-Allow-Origin': origin } : {}),

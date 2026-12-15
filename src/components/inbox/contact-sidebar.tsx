@@ -39,6 +39,7 @@ import type { InboxFolders } from '@/components/inbox/use-inbox-folders';
 import { InstagramFacts } from '@/components/contacts/instagram-facts';
 import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { WebsiteVisitSection } from '@/components/inbox/website-visit-section';
 import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
@@ -394,7 +395,7 @@ export function ContactSidebar({
               {(channel !== 'instagram' || conversationId) && (
                 <section data-panel-section="status" aria-label={t('status')} className="!py-2.5" data-support-area="inbox.contact-sidebar.status">
                   <div data-panel-card className="bg-card ring-border/80 divide-border/70 divide-y overflow-hidden rounded-xl ring-1 [&>*]:px-3 [&>*]:py-1.5">
-                  {channel !== 'instagram' && <ConsentSection
+                  {channel !== 'instagram' && channel !== 'webchat' && <ConsentSection
                     contact={current}
                     canEdit={canSendMessages}
                     onChanged={(fields) => {
@@ -409,6 +410,7 @@ export function ContactSidebar({
                 </section>
               )}
               {channel === 'instagram' && <InstagramFacts contactId={contact.id} refreshToken={panelToken} />}
+              {channel === 'webchat' && conversationId && <WebsiteVisitSection conversationId={conversationId} refreshToken={panelToken} />}
               <div aria-hidden className="studio-panel-gap" />
               {conversationId && (
                 <KhagaSection
