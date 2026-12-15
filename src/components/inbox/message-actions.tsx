@@ -20,7 +20,8 @@ interface MessageActionsProps {
   message: Message;
   /** Omitted when there is no composer to reply from (a blocked contact). */
   onReply?: () => void;
-  onReact: (emoji: string) => void;
+  /** Omitted: no react button (website chat has no reactions, v1.2-w3). */
+  onReact?: (emoji: string) => void;
   children: ReactNode;
   /** The reactions this channel accepts (Instagram: the heart only). */
   emojis?: readonly string[];
@@ -70,7 +71,7 @@ export function MessageActions({
   };
 
   const handlePickEmoji = (emoji: string) => {
-    onReact(emoji);
+    onReact?.(emoji);
     setPickerOpen(false);
     setTouchOpen(false);
   };
@@ -84,7 +85,7 @@ export function MessageActions({
   // hover region matches the bubble and its buttons, not the whole row.
   // WhatsApp Web style: round reply and react buttons sit beside the bubble on
   // the side facing the middle of the chat, shown on hover, focus or long-press.
-  const reactButton = (
+  const reactButton = onReact ? (
     <Popover key="react" open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("react")} title={t("react")}>
         <SmilePlus className="size-4" />
@@ -103,7 +104,7 @@ export function MessageActions({
         ))}
       </PopoverContent>
     </Popover>
-  );
+  ) : null;
   const replyButton = onReply ? (
     <button key="reply" type="button" onClick={handleReply} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("reply")} title={t("reply")}>
       <CornerUpLeft className="size-4" />

@@ -38,7 +38,7 @@ import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { formatCurrency } from '@/lib/currency';
 import { formatMoney } from '@/lib/format/money';
-import { conversationInboxPath } from '@/lib/inbox/inbox-scope';
+import { conversationChannelOf, conversationInboxPath } from '@/lib/inbox/inbox-scope';
 import { MASK_CHAR } from '@/lib/inbox/masking';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
@@ -337,7 +337,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
     const conversations = data?.conversations ?? [];
     const convo = [...conversations].sort((a, b) => (a.status !== 'closed' ? 0 : 1) - (b.status !== 'closed' ? 0 : 1))[0];
     if (convo) {
-      router.push(conversationInboxPath(convo.channel as Channel, enabledChannels, convo.id));
+      router.push(conversationInboxPath(conversationChannelOf(convo), enabledChannels, convo.id));
       return;
     }
     const name = contact.name?.split(' ')[0] || contactHandle(contact);
@@ -779,9 +779,9 @@ export function ContactProfile({ contactId }: { contactId: string }) {
               <ul className="-mx-2 flex flex-col gap-0.5">
                 {overview.conversations.map((c) => (
                   <li key={c.id}>
-                    <Link href={conversationInboxPath(c.channel as Channel, enabledChannels, c.id)}
+                    <Link href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
                       className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : 'bg-emerald-500')} />
+                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : c.channel === 'webchat' ? 'bg-sky-500' : 'bg-emerald-500')} />
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
                         <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

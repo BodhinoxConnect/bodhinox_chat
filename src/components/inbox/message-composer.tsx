@@ -84,6 +84,8 @@ import { ComposerRecordDialogs, ComposerRecordItems, type ComposerContact, type 
 import { MediaPicker, type PickedMedia } from "./media-library/media-picker";
 import type { ConversationChannel } from "@/types";
 import { instagramMediaAllowed } from "@/lib/channels/capabilities";
+import { WEBCHAT_COMPOSER, WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF, webchatFileAllowed } from "@/lib/webchat/capabilities";
+import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
 import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
 import { AiReplySuggestions, type ReplyOptionView } from "./ai-assist/ai-reply-suggestions";
@@ -164,7 +166,9 @@ export function assistResetOnSwitch(
   return shownFor === conversationId ? null : { suggestionsOpen: false, aiSuggestionId: null, text: "" };
 }
 
-export function attachMenuItems(isInstagram: boolean): AttachMenuItem[] {
+export function attachMenuItems(isInstagram: boolean, isWebchat = false): AttachMenuItem[] {
+  // Website chat (v1.2-w3): photos and PDFs only (src/lib/webchat/capabilities.ts).
+  if (isWebchat) return ["photo", "document"];
   return isInstagram
     ? ["photo", "video", "document"]
     : ["photo", "video", "document", "voiceNote", "mediaLibrary"];
@@ -284,12 +288,15 @@ export function MessageComposer({
   const tGate = useTranslations("GatedButton");
   const tc = useTranslations("Inbox.channel");
   const isInstagram = channel === "instagram";
+  // Website chat (v1.2-w3): no window, no templates and none of WhatsApp's tools (capabilities.ts).
+  const isWebchat = channel === "webchat";
+  const wc = isWebchat ? WEBCHAT_COMPOSER : null;
   // Instagram: 24h standard window, then (only where Meta approved the Human
   // Agent feature, which the server checks) staff replies up to 7 days.
   const igBanner = isInstagram
     ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, humanAgentEnabled, new Date(now ?? Date.now()))
     : null;
-  const windowClosed = igBanner ? igBanner.kind === "closed" : sessionExpired;
+  const windowClosed = isWebchat ? false : igBanner ? igBanner.kind === "closed" : sessionExpired;
 
   const [text, setText] = useState("");
   // Reply goes to the customer; Note posts an internal note into the thread.
@@ -308,9 +315,10 @@ export function MessageComposer({
   // Instagram caps a message at 1000 UTF-8 bytes (checked again on the server).
   const textBytes = isInstagram ? utf8Bytes(text.trim()) : 0;
   const overInstagramLimit = isInstagram && textBytes > INSTAGRAM_LIMITS.textBytes;
-  // WhatsApp caps a text message at 4096 characters.
+  // WhatsApp caps a text message at 4096 characters; website chat at 4000.
+  const textMax = isWebchat ? WEBCHAT_MAX_TEXT : WHATSAPP_TEXT_MAX;
   const textChars = isInstagram ? 0 : text.trim().length;
-  const overWhatsAppLimit = textChars > WHATSAPP_TEXT_MAX;
+  const overWhatsAppLimit = textChars > textMax;
   const [sending, setSending] = useState(false);
   const [drafting, setDrafting] = useState(false);
   // Suggested replies panel, and the suggestion the current text came from.
@@ -364,7 +372,7 @@ export function MessageComposer({
   const [sendProductOpen, setSendProductOpen] = useState(false);
   const [mediaLibraryOpen, setMediaLibraryOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState<ComposerRecord | null>(null);
-  const attachItems = attachMenuItems(isInstagram);
+  const attachItems = attachMenuItems(isInstagram, isWebchat);
 
   // Media attachment state. `draft` holds an uploaded-but-not-yet-sent
   // attachment; `busy` covers the upload/transcode window.
@@ -451,7 +459,7 @@ export function MessageComposer({
     }
     if (!trimmed || sending || windowClosed) return;
     if (isInstagram && utf8Bytes(trimmed) > INSTAGRAM_LIMITS.textBytes) return;
-    if (!isInstagram && trimmed.length > WHATSAPP_TEXT_MAX) return;
+    if (!isInstagram && trimmed.length > textMax) return;
     const gateDecision = collisionOnSend({
       enabled: !!collision,
       noteMode,
@@ -478,7 +486,7 @@ export function MessageComposer({
     } finally {
       setSending(false);
     }
-  }, [text, sending, windowClosed, isInstagram, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate]);
+  }, [text, sending, windowClosed, isInstagram, textMax, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionGate]);
 
   const pickSlashRef = useRef<(qr: QuickReply) => void>(() => {});
   const handleKeyDown = useCallback(
@@ -678,9 +686,9 @@ export function MessageComposer({
     (qr: QuickReply) => {
       setQuickReplyOpen(false);
       if (qr.kind === "interactive" && qr.interactive_payload) {
-        // Saved replies insert text on Instagram; interactive ones are WhatsApp-only.
-        if (isInstagram) {
-          toast.error(tc("notOnChannel"));
+        // Saved replies insert text on Instagram and website chat; interactive ones are WhatsApp-only.
+        if (isInstagram || isWebchat) {
+          toast.error(tc(isWebchat ? "notOnWebchat" : "notOnChannel"));
           return;
         }
         openInteractiveBuilder(qr.interactive_payload);
@@ -723,6 +731,7 @@ export function MessageComposer({
       openInteractiveBuilder,
       adjustHeight,
       isInstagram,
+      isWebchat,
       tc,
       contact,
       profile?.full_name,
@@ -744,13 +753,23 @@ export function MessageComposer({
 
   // Upload a captured file to chat-media and stage it as a draft.
   const stageUpload = useCallback(
-    async (kind: ComposerMediaKind, file: File) => {
+    async (picked: ComposerMediaKind, file: File) => {
+      let kind = picked;
       // Per-kind ceiling mirrors Meta's caps (image 5 MB, etc.) so we
       // reject before upload rather than orphaning an object that Meta
       // would then refuse at send.
       if (isInstagram && !instagramMediaAllowed(file.type, file.size).ok) {
         toast.error(tc("notOnChannel"));
         return;
+      }
+      if (isWebchat) {
+        const allowed = webchatFileAllowed(file.type, file.size, "agent");
+        if (!allowed.ok) {
+          toast.error(tc("webchatFileTypes"));
+          return;
+        }
+        // The file's own type decides photo or PDF, whichever button picked it (the server checks they match).
+        kind = allowed.type;
       }
       const max = MEDIA_MAX_BYTES_BY_KIND[kind];
       if (file.size > max) {
@@ -775,7 +794,7 @@ export function MessageComposer({
         setBusy(false);
       }
     },
-    [removeStaged, t, isInstagram, tc],
+    [removeStaged, t, isInstagram, isWebchat, tc],
   );
 
   const handlePicked = useCallback(
@@ -923,6 +942,8 @@ export function MessageComposer({
     hideReminders: remindersInBanner,
     conversationId,
     channel: isInstagram ? "instagram" : "whatsapp",
+    // Website chat (v1.2-w3): no scheduled replies (the server refuses them too).
+    scheduleHidden: isWebchat,
     draftText: text,
     readOnly,
     scheduleDisabled: windowClosed || overInstagramLimit,
@@ -981,7 +1002,7 @@ export function MessageComposer({
       <input
         ref={imageInputRef}
         type="file"
-        accept={(isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).image}
+        accept={isWebchat ? WEBCHAT_IMAGE_TYPES.join(",") : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).image}
         className="hidden"
         onChange={(e) => {
           handlePicked("image", e.target.files?.[0]);
@@ -1001,7 +1022,7 @@ export function MessageComposer({
       <input
         ref={documentInputRef}
         type="file"
-        accept={(isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).document}
+        accept={isWebchat ? WEBCHAT_PDF : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).document}
         className="hidden"
         onChange={(e) => {
           handlePicked("document", e.target.files?.[0]);
@@ -1134,10 +1155,12 @@ export function MessageComposer({
                 <PanelIcon icon={ImageIcon} tone="blue" className="size-7 rounded-lg [&>svg]:size-4" />
                 {t("photo")}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
-                <PanelIcon icon={Video} tone="pink" className="size-7 rounded-lg [&>svg]:size-4" />
-                {t("video")}
-              </DropdownMenuItem>
+              {attachItems.includes("video") && (
+                <DropdownMenuItem onClick={() => videoInputRef.current?.click()}>
+                  <PanelIcon icon={Video} tone="pink" className="size-7 rounded-lg [&>svg]:size-4" />
+                  {t("video")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => documentInputRef.current?.click()}>
                 <PanelIcon icon={FileText} tone="violet" className="size-7 rounded-lg [&>svg]:size-4" />
                 {t("document")}
@@ -1155,7 +1178,7 @@ export function MessageComposer({
                 </DropdownMenuItem>
               )}
               {/* Location: WhatsApp only (Instagram's Send API has no location message). */}
-              {!isInstagram && onSendLocation && (
+              {!isInstagram && !isWebchat && onSendLocation && (
                 <DropdownMenuItem onClick={() => setLocationOpen(true)}>
                   <PanelIcon icon={MapPin} tone="amber" className="size-7 rounded-lg [&>svg]:size-4" />
                   {t("location")}
@@ -1178,10 +1201,13 @@ export function MessageComposer({
               <Plus className="h-4 w-4" />
             </DropdownMenuTrigger>
             {/* Grouped by what the agent wants to do; each action has its own coloured tile. */}
-            <DropdownMenuContent align="start" className="w-64 border-border bg-popover p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1">
-              <DropdownMenuGroup>
+            <DropdownMenuContent align="start" className={cn("w-64 border-border bg-popover p-1.5 slim-scroll [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2.5 [&_[role=menuitem]]:font-medium [&_[role=separator]]:my-1",
+              // Website chat: from 768px only the Create tiles are left, so no divider above them.
+              wc && !translate.available && "md:[&_[role=separator]]:hidden")}>
+              {/* Website chat: quick replies is the only Send item, and it shows on phones only. */}
+              <DropdownMenuGroup className={wc ? "md:hidden" : undefined}>
               <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuSend")}</DropdownMenuLabel>
-              {!isInstagram && (
+              {!isInstagram && !isWebchat && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => openInteractiveBuilder()}>
                   <PanelIcon icon={MessageSquareDashed} tone="blue" className="size-6 rounded-md" />
                   {t("interactiveMessage")}
@@ -1192,41 +1218,43 @@ export function MessageComposer({
                 <PanelIcon icon={Zap} tone="amber" className="size-6 rounded-md" />
                 {t("quickReplies")}
               </DropdownMenuItem>
-              {!isInstagram && (
+              {!isInstagram && !isWebchat && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendFormOpen(true)}>
                   <PanelIcon icon={ClipboardList} tone="violet" className="size-6 rounded-md" />
                   {t("sendForm")}
                 </DropdownMenuItem>
               )}
+              {!wc && (
               <DropdownMenuItem disabled={windowClosed} onClick={() => setPaymentLinkOpen(true)}>
                 <PanelIcon icon={CreditCard} tone="green" className="size-6 rounded-md" />
                 {t("sendPaymentLink")}
               </DropdownMenuItem>
-              {!isInstagram && (
+              )}
+              {!isInstagram && !isWebchat && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setSendProductOpen(true)}>
                   <PanelIcon icon={ShoppingBag} tone="pink" className="size-6 rounded-md" />
                   {t("sendProducts")}
                 </DropdownMenuItem>
               )}
-              {canSend && (
+              {canSend && !wc && (
                 <DropdownMenuItem disabled={windowClosed} onClick={() => setStorefrontLinkOpen(true)}>
                   <PanelIcon icon={Store} tone="orange" className="size-6 rounded-md" />
                   {t("sendStorefrontLink")}
                 </DropdownMenuItem>
               )}
               </DropdownMenuGroup>
-              {!readOnly && <DropdownMenuSeparator />}
-              {!readOnly && (
+              {!readOnly && (!wc || translate.available) && <DropdownMenuSeparator />}
+              {!readOnly && (!wc || translate.available) && (
               <DropdownMenuGroup>
               <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuCompose")}</DropdownMenuLabel>
               {/* WhatsApp: Meta-approved templates; Instagram: saved card and button messages. */}
-              {!readOnly && (
+              {!readOnly && !wc && (
                 <DropdownMenuItem disabled={isInstagram && windowClosed} onClick={onOpenTemplates} data-composer-templates>
                   <PanelIcon icon={LayoutTemplate} tone="blue" className="size-6 rounded-md" />
                   {t("sendTemplate")}
                 </DropdownMenuItem>
               )}
-              {!readOnly && (
+              {!readOnly && !wc && (
                 <DropdownMenuItem
                   disabled={drafting || windowClosed}
                   onClick={() => void (assistSuggest ? handleSuggest() : handleDraft())}
@@ -1259,11 +1287,16 @@ export function MessageComposer({
               )}
               </DropdownMenuGroup>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuFollowUp")}</DropdownMenuLabel>
-                {followUps.menuItems}
-              </DropdownMenuGroup>
+              {/* Website chat has no scheduled replies, and the thread's own banner keeps the reminders. */}
+              {!(wc && remindersInBanner) && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="px-2 pt-1 pb-0.5 text-[11px] font-semibold tracking-wide uppercase">{t("menuFollowUp")}</DropdownMenuLabel>
+                    {followUps.menuItems}
+                  </DropdownMenuGroup>
+                </>
+              )}
               {canSend && contact && <ComposerRecordItems onOpen={setRecordOpen} />}
             </DropdownMenuContent>
           </DropdownMenu>
@@ -1304,10 +1337,10 @@ export function MessageComposer({
               data-whatsapp-chars
               className={cn("hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @md:inline", overWhatsAppLimit && "inline text-red-600 dark:text-red-400")}
             >
-              {t("charCounter", { used: textChars, max: WHATSAPP_TEXT_MAX })}
+              {t("charCounter", { used: textChars, max: textMax })}
             </span>
           )}
-          {typeof aiControl === "function"
+          {wc ? null : typeof aiControl === "function"
             ? aiControl({
                 suggestReply: !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
                 translateIncoming: !readOnly && translate.available ? () => void translate.translateIncoming() : undefined,
@@ -1315,7 +1348,7 @@ export function MessageComposer({
               })
             : aiControl}
           {/* The reply window's time left shows in the thread header. */}
-          {!noteMode && windowClosed && !isInstagram ? (
+          {!noteMode && windowClosed && !isInstagram && !isWebchat ? (
             <GatedButton
               size="sm"
               canAct={!readOnly}
@@ -1384,7 +1417,7 @@ export function MessageComposer({
         </DialogContent>
       </Dialog>
 
-      {onSendLocation && !isInstagram && (
+      {onSendLocation && !isInstagram && !isWebchat && (
         <LocationDialog
           open={locationOpen}
           onOpenChange={setLocationOpen}

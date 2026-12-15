@@ -11,12 +11,14 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import type { RateLimitResult } from '@/lib/rate-limit';
 import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
+import { cleanChatText } from './config';
+import { webchatMediaUrl } from './media-url';
 import { hostAllowed, type ParsedPage } from './page-url';
-import { WEBCHAT_MAX_TEXT } from './public-config';
 import { newVisitorToken, visitorTokenHash } from './visitor-token';
 import { withWebchatWriteSlot } from './write-gate';
 
-export type WebchatPublicCode = 'not_found' | 'unauthorized' | 'invalid' | 'domain_not_allowed';
+export type WebchatPublicCode = 'not_found' | 'unauthorized' | 'invalid' | 'domain_not_allowed'
+  | 'uploads_off' | 'unsupported_type';
 
 export class WebchatPublicError extends Error {
   constructor(readonly code: WebchatPublicCode) {
@@ -38,15 +40,8 @@ const LIST_MAX = 50;
 const OVERLAP_SECONDS = 5;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/**
- * Visitor text: NUL refused, other C0 controls (except \n and \t) and DEL removed, trimmed,
- * 1..4000 UTF-16 units; else null.
- */
-export function normalizeVisitorText(input: unknown): string | null {
-  if (typeof input !== 'string' || input.includes('\u0000')) return null;
-  const text = input.replace(/[\u0001-\u0008\u000b-\u001f\u007f]/g, '').trim();
-  return text.length >= 1 && text.length <= WEBCHAT_MAX_TEXT ? text : null;
-}
+/** Visitor text (config.ts cleanChatText): the same rule the team's replies use. */
+export const normalizeVisitorText = cleanChatText;
 
 interface WidgetRef { accountId: string; widgetId: string }
 
@@ -59,20 +54,21 @@ function writeInWorkspace<T>(accountId: string, work: (tx: TenantTransaction) =>
   return withWebchatWriteSlot(() => inWorkspace(accountId, work));
 }
 
-/** The widget still serves visitors (enabled, not deleted, plan feature, not suspended); returns its owner and domains. */
-async function recheckWidget(tx: TenantTransaction, ref: WidgetRef): Promise<{ ownerUserId: string; allowedDomains: string[] }> {
-  const [row] = await tx.$queryRaw<{ owner_user_id: string | null; allowed_domains: string[] }[]>`
-    SELECT a.owner_user_id::text AS owner_user_id, w.allowed_domains FROM web_widgets w JOIN accounts a ON a.id=w.account_id
+/** The widget still serves visitors (enabled, not deleted, plan feature, not suspended); returns its owner, domains and upload setting. */
+export async function recheckWidget(tx: TenantTransaction, ref: WidgetRef): Promise<{ ownerUserId: string; allowedDomains: string[]; visitorUploads: boolean }> {
+  const [row] = await tx.$queryRaw<{ owner_user_id: string | null; allowed_domains: string[]; visitor_uploads: boolean | null }[]>`
+    SELECT a.owner_user_id::text AS owner_user_id, w.allowed_domains,
+      (w.settings->>'visitor_uploads')='true' AS visitor_uploads FROM web_widgets w JOIN accounts a ON a.id=w.account_id
     WHERE w.account_id=${ref.accountId}::uuid AND w.id=${ref.widgetId}::uuid AND w.enabled AND w.deleted_at IS NULL`;
   if (!row?.owner_user_id) throw new WebchatPublicError('not_found');
   await requireFeature(tx, ref.accountId, 'web_chat');
   await requireSendingAllowed(tx, ref.accountId);
-  return { ownerUserId: row.owner_user_id, allowedDomains: row.allowed_domains ?? [] };
+  return { ownerUserId: row.owner_user_id, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true };
 }
 
 interface VisitorRow { id: string; contact_id: string | null }
 
-async function findVisitor(tx: TenantTransaction, ref: WidgetRef, tokenHash: string, lock: boolean): Promise<VisitorRow | null> {
+export async function findVisitor(tx: TenantTransaction, ref: WidgetRef, tokenHash: string, lock: boolean): Promise<VisitorRow | null> {
   const rows = await tx.$queryRaw<VisitorRow[]>`SELECT id::text AS id, contact_id::text AS contact_id FROM web_visitors
     WHERE account_id=${ref.accountId}::uuid AND web_widget_id=${ref.widgetId}::uuid AND token_hash=${tokenHash}
     ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
@@ -130,10 +126,19 @@ export async function openSession(input: OpenSessionInput): Promise<{ visitorTok
   });
 }
 
+/** What a visitor sends: text, or (v1.2-w3) a file already stored in chat-media. */
+export type WebchatContent =
+  | { kind: 'text'; text: string }
+  | { kind: 'file'; contentType: 'image' | 'document'; mediaUrl: string; mediaType: string; name: string };
+
 export interface IngestWebchatInput extends WidgetRef {
   tokenHash: string;
   clientMessageId: string;
-  text: string;
+  /** The text path (v1.2-w2 callers); `content` wins when both are given. */
+  text?: string;
+  content?: WebchatContent;
+  /** Visitor uploads: the widget must still allow them, re-checked inside this transaction. */
+  requireUploads?: boolean;
   /** Per-visitor and per-widget limits, run only once the token matched a visitor and before any write. */
   limit?: () => Promise<RateLimitResult | null>;
 }
@@ -146,9 +151,12 @@ export interface IngestWebchatInput extends WidgetRef {
  */
 export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{ messageId: string; at: Date; duplicate: boolean }> {
   if (!UUID.test(input.clientMessageId)) throw new WebchatPublicError('invalid');
+  const content: WebchatContent | null = input.content ?? (typeof input.text === 'string' ? { kind: 'text', text: input.text } : null);
+  if (!content) throw new WebchatPublicError('invalid');
   const metaMessageId = `wc_${input.clientMessageId.toLowerCase()}`;
   return writeInWorkspace(input.accountId, async (tx) => {
-    const { ownerUserId } = await recheckWidget(tx, input);
+    const { ownerUserId, visitorUploads } = await recheckWidget(tx, input);
+    if (input.requireUploads && !visitorUploads) throw new WebchatPublicError('uploads_off');
     // contacts.user_id / conversations.user_id: the workspace owner (historical audit identity).
     await tx.$queryRaw`SELECT set_config('app.user_id', ${ownerUserId}, true)`;
     const visitor = await findVisitor(tx, input, input.tokenHash, true);
@@ -181,7 +189,11 @@ export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{
     const createdAt = new Date();
     const result = await ingestInboundMessageTx(tx, {
       accountId: input.accountId, userId: ownerUserId, contactId, conversationId, metaMessageId,
-      contentType: 'text', contentText: input.text, mediaUrl: null, mediaType: null, interactiveReplyId: null,
+      ...(content.kind === 'text'
+        ? { contentType: 'text', contentText: content.text, mediaUrl: null, mediaType: null }
+        : { contentType: content.contentType, contentText: content.contentType === 'document' ? content.name : null,
+            mediaUrl: content.mediaUrl, mediaType: content.mediaType }),
+      interactiveReplyId: null,
       replyToMessageId: null, createdAt, wasContactCreated: contactCreated, wasConversationCreated: conversationCreated,
     });
     await tx.$executeRaw`UPDATE web_chat_sessions SET conversation_id=${conversationId}::uuid, last_seen_at=now() WHERE id=(
@@ -195,16 +207,34 @@ export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{
   });
 }
 
-export interface VisitorMessage { id: string; from: 'visitor' | 'team'; text: string; at: string }
+export interface VisitorFile { url: string; name: string; mime: string }
+export interface VisitorMessage { id: string; from: 'visitor' | 'team'; text: string; at: string; file?: VisitorFile }
+
+type ListedRow = {
+  id: string; sender_type: string; content_text: string | null; created_at: Date;
+  content_type: string; media_type: string | null; status: string | null;
+};
+
+const FILE_EXT: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif', 'application/pdf': 'pdf' };
+
+/** A listed row as the visitor sees it; a file row carries a signed link (media-url.ts) and text = caption or name. */
+function visitorMessage(row: ListedRow, key: string, widgetId: string, now: number): VisitorMessage {
+  const base = { id: row.id, from: row.sender_type === 'customer' ? 'visitor' as const : 'team' as const, at: row.created_at.toISOString() };
+  if (row.content_type !== 'image' && row.content_type !== 'document') return { ...base, text: row.content_text ?? '' };
+  const mime = (row.media_type ?? '').toLowerCase();
+  const name = row.content_type === 'document' ? (row.content_text || 'file.pdf') : `image.${FILE_EXT[mime] ?? 'img'}`;
+  const text = row.content_type === 'image' && row.content_text ? row.content_text : name;
+  return { ...base, text, file: { url: webchatMediaUrl(key, widgetId, row.id, now), name, mime } };
+}
 
 /**
- * GET messages: the visitor's own conversation only, text rows only, customer rows and team rows
- * that went out (sent, delivered, read). Without `after`: the newest 50. With `after` (a message of
+ * GET messages: the visitor's own conversation only, text, image and document rows (v1.2-w3: a file
+ * row carries a signed, short-lived link), customer rows and team rows that went out (sent,
+ * delivered, read). Team rows still 'sent' in the returned page become 'delivered'. Without `after`: the newest 50. With `after` (a message of
  * the same conversation): up to 50 rows from 5 seconds before it up to it, plus up to 50 rows after
  * it; the client de-duplicates by id and sends the newest id it holds next.
- * Read-only.
  */
-export async function listVisitorMessages(input: WidgetRef & { tokenHash: string; after: string | null }): Promise<VisitorMessage[]> {
+export async function listVisitorMessages(input: WidgetRef & { tokenHash: string; after: string | null; key: string }): Promise<VisitorMessage[]> {
   if (input.after !== null && !UUID.test(input.after)) throw new WebchatPublicError('invalid');
   return inWorkspace(input.accountId, async (tx) => {
     const visitor = await findVisitor(tx, input, input.tokenHash, false);
@@ -215,10 +245,12 @@ export async function listVisitorMessages(input: WidgetRef & { tokenHash: string
       return [];
     }
     const visible = Prisma.sql`m.account_id=${input.accountId}::uuid AND m.conversation_id=${conversationId}::uuid
-      AND m.content_type='text' AND (m.sender_type='customer' OR (m.sender_type IN ('agent','bot') AND m.status IN ('sent','delivered','read')))`;
-    let rows: { id: string; sender_type: string; content_text: string | null; created_at: Date }[];
+      AND (m.content_type='text' OR (m.content_type IN ('image','document') AND m.media_url LIKE '/api/media/object?bucket=chat-media&%'))
+      AND (m.sender_type='customer' OR (m.sender_type IN ('agent','bot') AND m.status IN ('sent','delivered','read')))`;
+    let rows: ListedRow[];
     if (input.after === null) {
-      rows = (await tx.$queryRaw<typeof rows>`SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at FROM messages m
+      rows = (await tx.$queryRaw<typeof rows>`SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at,
+          m.content_type, m.media_type, m.status FROM messages m
         WHERE ${visible} ORDER BY m.created_at DESC, m.id DESC LIMIT ${LIST_MAX}`).reverse();
     } else {
       const [cursor] = await tx.$queryRaw<{ created_at: Date }[]>`SELECT created_at FROM messages
@@ -227,19 +259,27 @@ export async function listVisitorMessages(input: WidgetRef & { tokenHash: string
       // Two bounded parts, so the client always advances: up to 50 rows of the 5-second overlap up to
       // the cursor (newest first), and up to 50 rows after the cursor in (created_at, id) order. A burst
       // of more than 50 rows inside the overlap can no longer pin the client to the same page.
-      rows = await tx.$queryRaw<typeof rows>`SELECT id, sender_type, content_text, created_at FROM (
-        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.id AS sort_id FROM messages m
+      rows = await tx.$queryRaw<typeof rows>`SELECT id, sender_type, content_text, created_at, content_type, media_type, status FROM (
+        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.content_type, m.media_type, m.status,
+            m.id AS sort_id FROM messages m
           WHERE ${visible} AND m.created_at >= ${cursor.created_at}::timestamptz - make_interval(secs => ${OVERLAP_SECONDS}::int)
             AND (m.created_at, m.id) <= (${cursor.created_at}::timestamptz, ${input.after}::uuid)
           ORDER BY m.created_at DESC, m.id DESC LIMIT ${LIST_MAX})
         UNION ALL
-        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.id AS sort_id FROM messages m
+        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.content_type, m.media_type, m.status,
+            m.id AS sort_id FROM messages m
           WHERE ${visible} AND (m.created_at, m.id) > (${cursor.created_at}::timestamptz, ${input.after}::uuid)
           ORDER BY m.created_at ASC, m.id ASC LIMIT ${LIST_MAX})
       ) page ORDER BY created_at ASC, sort_id ASC`;
     }
-    return rows.map((row) => ({ id: row.id, from: row.sender_type === 'customer' ? 'visitor' as const : 'team' as const,
-      text: row.content_text ?? '', at: row.created_at.toISOString() }));
+    // Delivered: the team rows this page hands to the visitor (only those, only from 'sent').
+    const delivered = rows.filter((row) => row.sender_type !== 'customer' && row.status === 'sent').map((row) => row.id);
+    if (delivered.length)
+      await tx.$executeRaw`UPDATE messages SET status='delivered', delivered_at=COALESCE(delivered_at,now())
+        WHERE account_id=${input.accountId}::uuid AND conversation_id=${conversationId}::uuid
+          AND id = ANY(${delivered}::uuid[]) AND status='sent'`;
+    const now = Date.now();
+    return rows.map((row) => visitorMessage(row, input.key, input.widgetId, now));
   });
 }
 

@@ -48,7 +48,7 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 
 beforeEach(() => {
   h.canEdit = true;
-  h.channels = { channels: {} as WorkspaceChannels['channels'], enabled: ['whatsapp'], chosen: false, webchat: { available: true, unavailableReason: null } };
+  h.channels = { channels: {} as WorkspaceChannels['channels'], enabled: ['whatsapp'], chosen: false, webchat: { available: true, unavailableReason: null, inUse: false } };
 });
 
 describe('WebchatSection', () => {

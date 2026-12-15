@@ -85,3 +85,8 @@ export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefin
     return false;
   }
 }
+
+/** v1.2-w3: switches a widget's visitor uploads on or off (PATCH visitor_uploads). */
+export function saveVisitorUploads(send: Send, id: string, on: boolean): Promise<ActionResult<WebWidgetDetail>> {
+  return saveWidgetRequest(send, id, { visitor_uploads: on });
+}

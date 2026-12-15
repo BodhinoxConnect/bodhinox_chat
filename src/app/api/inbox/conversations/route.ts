@@ -26,6 +26,7 @@ import {
 } from '@/lib/inbox/conversation-list';
 import { parseListQuery } from '@/lib/inbox/inbox-filters';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { webchatEnabled } from '@/lib/webchat/config';
 
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
     const limit = await checkRateLimit(`inbox-list:${ctx.userId}`, { limit: 240, windowMs: 60_000 });
     if (!limit.success) return rateLimitResponse(limit);
     const params = new URL(request.url).searchParams;
-    const query = parseListQuery(params);
+    const query = parseListQuery(params, { webchat: webchatEnabled() });
     const tenant = tenantOf(ctx);
     const ids = params.get('ids');
     const since = params.get('since');

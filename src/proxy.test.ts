@@ -172,6 +172,21 @@ describe('website chat visitor API exemption (v1.2-w2)', () => {
     vi.stubEnv('WEBCHAT_ENABLED', 'true');
     expect((await post('/api/public/webchatx', 'bnx_refresh=opaque')).status).toBe(401);
   });
+  it('passes the v1.2-w3 uploads and media paths only while the switch is on', async () => {
+    const uploads = '/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/uploads?client_message_id=00000000-0000-4000-8000-000000000000';
+    const media = '/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/media/00000000-0000-4000-8000-000000000000?e=1&s=x';
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    expect((await post(uploads)).status).toBe(200);
+    expect((await proxy(new NextRequest(`https://crm.test${media}`))).status).toBe(200);
+    expect(mocks.mutation).not.toHaveBeenCalled();
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    expect((await post(uploads)).status).toBe(403);
+    mocks.resolve.mockResolvedValue(null);
+    expect((await post(uploads, 'bnx_refresh=opaque')).status).toBe(401);
+    // A GET is not a mutation: off, it reaches the route as before, which answers 404 first thing.
+  });
 });
 
 describe('staging noindex header (v1.1-a)', () => {

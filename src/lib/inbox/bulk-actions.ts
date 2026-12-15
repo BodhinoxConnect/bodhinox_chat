@@ -16,6 +16,7 @@ import {
   resolveConversations,
 } from './conversation-actions';
 import { matchingConversationIds } from './conversation-list';
+import { webchatEnabled } from '@/lib/webchat/config';
 import { parseListQuery } from './inbox-filters';
 import { conversationVisible } from './visibility-sql';
 
@@ -75,7 +76,7 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
       const allowed = new Set(rows.map((row) => row.id));
       return { ids: wanted.filter((id) => allowed.has(id)), refusedIds: wanted.filter((id) => !allowed.has(id)) };
     }
-    const matching = await matchingConversationIds(tx, ctx, parseListQuery(new URLSearchParams(target.query)), MAX_BULK_CONVERSATIONS);
+    const matching = await matchingConversationIds(tx, ctx, parseListQuery(new URLSearchParams(target.query), { webchat: webchatEnabled() }), MAX_BULK_CONVERSATIONS);
     if (matching.length > MAX_BULK_CONVERSATIONS) throw new BulkConversationError('too_many', 400, matching.length);
     return { ids: matching, refusedIds: [] as string[] };
   });

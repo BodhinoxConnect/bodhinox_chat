@@ -132,6 +132,25 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
     expect(await count('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [account])).toBe(intents);
   });
 
+  it('v1.2-w3: a website chat is 409 channel_not_supported; no intent, no message, nothing sent', async () => {
+    const fetcher = vi.fn(async () => json(200, { message_id: 'never' }));
+    vi.stubGlobal('fetch', fetcher);
+    const widget = (await owner.query('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3) RETURNING id',
+      [account, 'API test', `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`])).rows[0].id as string;
+    const visitor = (await owner.query('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id',
+      [account, user, `+14193${seed.slice(-6)}`, 'Visitor'])).rows[0].id as string;
+    const chat = (await owner.query(`INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4) RETURNING id`,
+      [account, user, visitor, widget])).rows[0].id as string;
+    const intents = await count('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [account]);
+    const response = await sendMessage(request('POST', `/api/v1/conversations/${chat}/messages`, { text: 'Hi' },
+      { 'idempotency-key': randomUUID() }), params(chat));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('channel_not_supported');
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await count('SELECT count(*)::int AS n FROM messages WHERE conversation_id=$1', [chat])).toBe(0);
+    expect(await count('SELECT count(*)::int AS n FROM outbound_intents WHERE account_id=$1', [account])).toBe(intents);
+  });
+
   it('starting a flow is queued once per Idempotency-Key before the 202', async () => {
     const idem = { 'idempotency-key': `lead-${randomUUID()}` };
     const first = await startFlow(request('POST', `/api/v1/contacts/${contact}/flows`, { flow_id: flow }, idem), params(contact));

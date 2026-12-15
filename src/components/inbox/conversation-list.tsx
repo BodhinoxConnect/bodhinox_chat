@@ -160,7 +160,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
-import type { Channel, ConversationChannel } from '@/types';
+import type { ConversationChannel } from '@/types';
 import {
   ConversationNumberBadge,
   inboxFilterNumbers,
@@ -310,7 +310,9 @@ export function ConversationList({
   const attentionChannels = channelKinds.filter(
     (kind) => workspaceChannels?.channels[kind]?.enabled && workspaceChannels.channels[kind].state === 'attention'
   );
-  const [channelFilter, setChannelFilter] = useState<Channel | null>(null);
+  const [channelFilter, setChannelFilter] = useState<ConversationChannel | null>(null);
+  // Website chat (v1.2-w3): web chats are listed in the All view while the workspace has a widget.
+  const webchatInUse = workspaceChannels?.webchat?.inUse === true;
   const activeChannelFilter = allChannels ? channelFilter : null;
   // Disconnected numbers are offered only while listed conversations are on
   // them (history), marked "(disconnected)".
@@ -692,7 +694,7 @@ export function ConversationList({
   }, [conversations, allChannels, scope]);
 
   // Channel tabs (the All inbox): how many chats each channel holds in the current view.
-  const channelCounts = counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 };
+  const channelCounts: Record<'all' | ConversationChannel, number> = { webchat: 0, ...(counts?.channels ?? { all: 0, whatsapp: 0, instagram: 0 }) };
   /** Every conversation the filter matches on the server (what "Select all" reaches). */
   const total = Math.max(counts?.total ?? 0, filtered.length);
 
@@ -1369,7 +1371,7 @@ export function ConversationList({
   // The All inbox lists both channels; a channel inbox has nothing to pick. Each channel lists its
   // WhatsApp numbers or Instagram accounts below it (when there is more than one): picking one
   // shows that channel and that number or account (the same filters the Filter picker sets).
-  const pickChannel = (value: Channel | null) => {
+  const pickChannel = (value: ConversationChannel | null) => {
     setChannelFilter(value);
     setNumberFilter(null);
     setAccountFilter(null);
@@ -1377,7 +1379,8 @@ export function ConversationList({
   const pickNumber = (id: string) => { setChannelFilter('whatsapp'); setAccountFilter(null); setNumberFilter(id); };
   const pickAccount = (id: string) => { setChannelFilter('instagram'); setNumberFilter(null); setAccountFilter(id); };
   const channelSubs = (value: ConversationChannel) =>
-    value === 'whatsapp'
+    value === 'webchat' ? []
+    : value === 'whatsapp'
       ? multiNumber ? filterNumbers.map((n) => ({ id: n.id, label: numberOptionLabel(n, tn), on: activeNumberFilter === n.id, pick: () => pickNumber(n.id) })) : []
       : multiAccount ? filterAccounts.map((a) => ({ id: a.id, label: accountOptionLabel(a, tAccount), on: activeAccountFilter === a.id, pick: () => pickAccount(a.id) })) : [];
   const subPicked = activeChannelFilter === 'whatsapp' ? activeNumberFilter !== null && activeNumberFilter !== NO_NUMBER
@@ -1385,7 +1388,7 @@ export function ConversationList({
   const channelMenuLabel = !activeChannelFilter ? tc('all')
     : subPicked ? (activeChannelFilter === 'whatsapp' ? numberFilterLabel : accountFilterLabel)
     : tc(activeChannelFilter);
-  const channelMenu = allChannels && (connectedChannels.length !== 1 || !!activeChannelFilter) && (
+  const channelMenu = allChannels && (connectedChannels.length + (webchatInUse ? 1 : 0) !== 1 || !!activeChannelFilter) && (
     <DropdownMenu>
       <DropdownMenuTrigger data-channel-menu title={tc('filterLabel')} className={cn(pill, activeChannelFilter && pillOn)}>
         {activeChannelFilter ? (
@@ -1397,7 +1400,7 @@ export function ConversationList({
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="border-border bg-popover w-64">
-        {([null, 'whatsapp', 'instagram'] as const).map((value) => {
+        {(webchatInUse ? [null, 'whatsapp', 'instagram', 'webchat'] as const : [null, 'whatsapp', 'instagram'] as const).map((value) => {
           const subs = value ? channelSubs(value) : [];
           const row = (
             <>
@@ -1946,7 +1949,7 @@ export function ConversationList({
                         selecting,
                         selected: allMatching || selected.has(conv.id),
                         onToggle: (range) => toggleSelected(conv.id, range),
-                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t(conversationChannel(conv) === 'instagram' ? 'instagramUser' : 'unknown') }),
+                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t(rowNameFallback(conversationChannel(conv))) }),
                       }
                     : undefined
                 }
@@ -2225,6 +2228,11 @@ function BulkBar({
   );
 }
 
+/** The row's name when the contact has none: Instagram user, website visitor (v1.2-w3), else Unknown. */
+function rowNameFallback(channel: ConversationChannel): string {
+  return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : 'unknown';
+}
+
 function ChannelDot({ channel }: { channel: ConversationChannel }) {
   return <ChannelGlyph channel={channel} className="size-3.5" />;
 }
@@ -2308,11 +2316,12 @@ function ConversationItem({
   const lifecycle = lifecycleOf(conversation);
   const sla = firstResponseSla(conversation, now);
   // An Instagram contact has no phone, and only gets a name once Meta shares the profile.
-  const displayName = contact?.name || contact?.phone || t(channel === 'instagram' ? 'instagramUser' : 'unknown');
+  const displayName = contact?.name || contact?.phone || t(rowNameFallback(channel));
   // Same seed as the thread header and contact panel, so a person keeps one colour.
   const avatarSeed = contact?.name || (contact ? contactHandle(contact) : '') || displayName;
   const avatarText = initials(avatarSeed);
-  const window24 = rowWindow(conversation.last_customer_message_at, now);
+  // A web chat (v1.2-w3) has no 24-hour window.
+  const window24 = channel === 'webchat' ? null : rowWindow(conversation.last_customer_message_at, now);
 
   const handleClick = useCallback(() => {
     onSelect(conversation);
