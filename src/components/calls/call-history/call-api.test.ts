@@ -9,8 +9,10 @@ const pages = (...bodies: unknown[]) => vi.fn(async (url: string) => (url ? Resp
 describe('call history requests', () => {
   it('sends the tab, the filters, and workspace days as instants with the last day included', () => {
     for (const tab of ['all', 'missed', 'incoming', 'outgoing'] as const) expect(callsQuery({ ...NO_FILTERS, tab }, 'UTC')).toBe(`tab=${tab}`);
-    const params = new URLSearchParams(callsQuery({ tab: 'missed', number: 'n1', agent: 'u1', from: '2027-01-01', to: '2027-01-31' }, 'Asia/Kolkata'));
-    expect(Object.fromEntries(params)).toEqual({ tab: 'missed', number_id: 'n1', agent_id: 'u1', from: '2026-12-31T18:30:00.000Z', to: '2027-01-31T18:30:00.000Z' });
+    const params = new URLSearchParams(callsQuery({ tab: 'incoming', number: 'n1', agent: 'u1', from: '2027-01-01', to: '2027-01-31' }, 'Asia/Kolkata'));
+    expect(Object.fromEntries(params)).toEqual({ tab: 'incoming', number_id: 'n1', agent_id: 'u1', from: '2026-12-31T18:30:00.000Z', to: '2027-01-31T18:30:00.000Z' });
+    // Nobody answered a missed call: the teammate is not sent.
+    expect(callsQuery({ ...NO_FILTERS, tab: 'missed', agent: 'u1' }, 'UTC')).toBe('tab=missed');
   });
 
   it('checks the dates before asking', () => {

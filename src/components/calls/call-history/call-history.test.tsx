@@ -48,6 +48,12 @@ describe('call history', () => {
     expect(view({ hasMore: true })).toContain('data-calls-more');
   });
 
+  it('offers the teammate filter on every tab but Missed', () => {
+    const members = [{ id: 'u', label: 'Olu' }, { id: 'v', label: 'Mina' }];
+    expect(view({ members })).toContain(`aria-label="${h.answeredBy}"`);
+    expect(view({ members, filters: { ...NO_FILTERS, tab: 'missed' } })).not.toContain(`aria-label="${h.answeredBy}"`);
+  });
+
   it('has loading, empty, error and wrong-date states', () => {
     expect(view({ calls: null })).toContain('data-calls-loading');
     expect(view({ calls: [] })).toContain(h.empty);

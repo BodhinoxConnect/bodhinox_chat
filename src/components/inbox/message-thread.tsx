@@ -452,10 +452,11 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
-  // WhatsApp calls of this chat (v2.0-d), shown as lines among the messages while calling is on.
+  // WhatsApp calls of this chat (v2.0-d), shown as lines among the messages while calling is on (never on Instagram or website chats).
+  const mayHaveCalls = conversationChannel(conversation) === 'whatsapp';
   const [threadCalls, setThreadCalls] = useState<{ conversationId: string; calls: CallListItem[] } | null>(null);
   useEffect(() => {
-    if (!handlingFor || !callingPublicEnabled()) return;
+    if (!handlingFor || !mayHaveCalls || !callingPublicEnabled()) return;
     let cancelled = false;
     authFetch(`/api/calls?conversation_id=${encodeURIComponent(handlingFor)}&limit=100`, { cache: 'no-store' })
       .then(async (res) => {
@@ -467,7 +468,7 @@ export function MessageThread({
     return () => {
       cancelled = true;
     };
-  }, [handlingFor, resyncToken]);
+  }, [handlingFor, mayHaveCalls, resyncToken]);
   // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
   const [sendRetries, setSendRetries] = useState<{ conversationId: string; map: Map<string, MessageRetry> } | null>(null);
   useEffect(() => {

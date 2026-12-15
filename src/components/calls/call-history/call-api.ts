@@ -24,11 +24,11 @@ export function datesValid({ from, to }: Pick<CallFilters, 'from' | 'to'>): bool
   return !from || !to || (from <= to && dayCount(from, to) <= MAX_DAYS);
 }
 
-/** The filters as the API's query: the days become instants of the workspace zone, `to` exclusive. */
+/** The filters as the API's query (no teammate on Missed: nobody answered those): the days become instants of the workspace zone, `to` exclusive. */
 export function callsQuery(filters: CallFilters, timeZone: string): string {
   const params = new URLSearchParams({ tab: filters.tab });
   if (filters.number) params.set('number_id', filters.number);
-  if (filters.agent) params.set('agent_id', filters.agent);
+  if (filters.agent && filters.tab !== 'missed') params.set('agent_id', filters.agent);
   if (filters.from) params.set('from', startOfDayInZone(filters.from, timeZone).toISOString());
   if (filters.to) params.set('to', startOfDayInZone(addDays(filters.to, 1), timeZone).toISOString());
   return params.toString();

@@ -7,7 +7,8 @@
 // counts only.
 //
 // Who sees a call: exactly the members who see its conversation (agent visibility and number access). A call with
-// no conversation (a deleted chat or an unknown caller) is visible to owners and admins only.
+// no conversation (a deleted chat, or a caller with no chat on that number when it rang) is visible to owners and
+// admins, and to the member who answered it while they may still work on that number.
 //
 // "Returned": a missed incoming call from a known contact with any later outgoing or answered call with that
 // contact. No time limit, and a message reply does not count. The reports' "returned within an hour"
@@ -130,6 +131,7 @@ export function parseCallFilter(params: URLSearchParams): CallFilter {
   };
 }
 
+const SESSION_ROLE = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
 const ALIAS = /^[a-z_][a-z0-9_]*$/;
 function assertAlias(alias: string): void {
   if (!ALIAS.test(alias)) throw new Error('Invalid SQL alias');
@@ -141,7 +143,9 @@ export function callVisibleSql(alias: string): string {
   return `((${alias}.conversation_id IS NOT NULL AND EXISTS (SELECT 1 FROM conversations cv
       WHERE cv.account_id = ${alias}.account_id AND cv.id = ${alias}.conversation_id AND ${conversationVisibleSql('cv')}))
     OR (${alias}.conversation_id IS NULL
-      AND COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner') NOT IN ('agent','viewer')))`;
+      AND (${SESSION_ROLE} NOT IN ('agent','viewer')
+        OR (${alias}.answered_by = app_user_id()
+          AND member_channel_allows(${alias}.account_id, app_user_id(), ${SESSION_ROLE}, 'whatsapp', ${alias}.whatsapp_config_id, NULL)))))`;
 }
 
 /** SQL boolean for a missed incoming call row `alias`: a later call with the same contact reached them. */
@@ -228,12 +232,13 @@ export interface CallPage { calls: CallListItem[]; next_cursor: string | null }
 
 /**
  * One page, newest first. The Missed tab lists every unreturned call before any returned one: when the first phase
- * runs out, next_cursor starts the second (a short or empty page is not filled up from it).
+ * runs out, next_cursor starts the second if it has any call (a short or empty page is not filled up from it).
  */
 export async function listCalls(ctx: TenantContext, filter: CallFilter): Promise<CallPage> {
   const { cursor, limit } = filter;
   const phase = filter.tab === 'missed' ? (cursor?.p ?? 0) : 0;
-  const parts = [whereFor(ctx.accountId, filter)];
+  const where = whereFor(ctx.accountId, filter);
+  const parts = [where];
   if (filter.tab === 'missed') parts.push(phase === 0 ? Prisma.sql`NOT ${RETURNED}` : RETURNED);
   if (cursor?.at && cursor.id) parts.push(Prisma.sql`(c.started_at, c.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`);
   return withTenant(ctx, async (tx) => {
@@ -245,7 +250,11 @@ export async function listCalls(ctx: TenantContext, filter: CallFilter): Promise
     const last = page[page.length - 1];
     let next: CallCursor | null = null;
     if (rows.length > limit && last) next = { p: phase, at: last.cursor_at, id: last.id };
-    else if (filter.tab === 'missed' && phase === 0) next = { p: 1 };
+    else if (filter.tab === 'missed' && phase === 0) {
+      const [{ more }] = await tx.$queryRaw<{ more: boolean }[]>(Prisma.sql`
+        SELECT EXISTS (SELECT 1 FROM whatsapp_calls c WHERE ${where} AND ${RETURNED}) AS more`);
+      if (more) next = { p: 1 };
+    }
     return { calls: page.map((row) => toItem(row, mask)), next_cursor: next ? encodeCallCursor(next) : null };
   });
 }

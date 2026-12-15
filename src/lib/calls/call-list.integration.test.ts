@@ -171,7 +171,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call history on PostgreSQL'
       mates: await call(mates, { minutes: 2 }), mine: await call(mine, { minutes: 1 }), nobody: await call(null, { minutes: 0 }),
     };
     expect(ids(await list(owner))).toEqual([all.nobody, all.mine, all.mates, all.second, all.main]);
-    // No conversation: owners and admins only. A number-limited agent: the granted number only.
+    // No conversation and not answered by them: owners and admins only. A number-limited agent: the granted number only.
     expect(ids(await list(agent))).toEqual([all.mine, all.mates, all.second, all.main]);
     expect(ids(await list(viewer))).toEqual([all.mine, all.mates, all.second, all.main]);
     expect(ids(await list(scoped))).toEqual([all.second]);
@@ -183,6 +183,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call history on PostgreSQL'
     expect((await contactTimeline(agent, mates.contact, null))!.calls).toEqual([]);
     expect(await missedConversationIds(agent)).not.toContain(mates.conversation);
     expect(await list(owner)).toHaveLength(5);
+  });
+
+  it('shows a call without a conversation to the member who answered it, while they may work on its number', async () => {
+    const onMain = await call(null, { minutes: 3, talk: 20, answeredBy: agentA });
+    const revoked = await call(null, { minutes: 2, talk: 20, answeredBy: scopedA });
+    const granted = await call(null, { minutes: 1, talk: 20, answeredBy: scopedA, number: second });
+    expect(ids(await list(agent))).toEqual([onMain]);
+    expect(ids(await list(scoped))).toEqual([granted]);
+    expect(await list(viewer)).toEqual([]);
+    expect(ids(await list(owner))).toEqual([granted, revoked, onMain]);
   });
 
   it('calls a missed call returned after any later outgoing or answered call with that contact', async () => {
@@ -220,6 +230,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call history on PostgreSQL'
     expect(missed.map((c) => c.returned)).toEqual([false, false, false, false, true, true, true]);
   });
 
+  it('offers no further Missed page when no missed call was returned', async () => {
+    const c = await chat();
+    const missed = await call(c, { minutes: 2 });
+    expect(await listCalls(owner, filter('tab=missed'))).toMatchObject({ calls: [{ id: missed }], next_cursor: null });
+    await call(c, { minutes: 1, talk: 5 });
+    const page = await listCalls(owner, filter('tab=missed'));
+    expect(page.calls).toEqual([]);
+    expect(ids((await listCalls(owner, filter(`tab=missed&cursor=${page.next_cursor}`))).calls)).toEqual([missed]);
+  });
+
   it('keeps its place among calls started at the same instant or within one millisecond', async () => {
     const c = await chat();
     for (let i = 0; i < 4; i++) await call(c, { startedAt: '2027-01-01T10:00:00.000500Z' });
@@ -232,7 +252,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call history on PostgreSQL'
   it('masks numbers for a masked member in every list', async () => {
     const c = await chat({ phone: phoneA });
     await call(c);
-    const shown = [await list(masked), await listConversationCalls(masked, c.conversation), (await contactTimeline(masked, c.contact, null))!.calls];
+    const shown = [await list(masked), await listConversationCalls(masked, c.conversation), (await contactTimeline(masked, c.contact, null))!.calls!];
     for (const calls of shown) {
       expect(calls).toHaveLength(1);
       expect(calls[0].contact?.phone).toBeTruthy();
@@ -275,10 +295,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call history on PostgreSQL'
     const boundary = await call(c, { minutes: 29 });
     const older = await call(c, { minutes: 29.5 }), oldest = await call(c, { minutes: 300 });
     const first = (await contactTimeline(owner, c.contact, null))!;
-    expect([first.events.length, ids(first.calls)]).toEqual([30, [newest, boundary]]);
+    expect([first.events.length, ids(first.calls!)]).toEqual([30, [newest, boundary]]);
     const next = (await contactTimeline(owner, c.contact, first.next_cursor))!;
-    expect([next.events.length, ids(next.calls), next.next_cursor]).toEqual([1, [older, oldest], null]);
+    expect([next.events.length, ids(next.calls!), next.next_cursor]).toEqual([1, [older, oldest], null]);
     delete process.env.WHATSAPP_CALLING_ENABLED;
-    expect((await contactTimeline(owner, c.contact, null))!.calls).toEqual([]);
+    expect(await contactTimeline(owner, c.contact, null)).not.toHaveProperty('calls');
   });
 });

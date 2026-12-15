@@ -172,7 +172,7 @@ export function CallHistoryView({
           {(numbers.length > 1 || filters.number) && (
             <FilterSelect label={t('number')} all={t('allNumbers')} options={numbers} value={filters.number} onChange={(number) => onFilters({ number })} />
           )}
-          {members.length > 1 && (
+          {members.length > 1 && filters.tab !== 'missed' && (
             <FilterSelect label={t('answeredBy')} all={t('allMembers')} options={members} value={filters.agent} onChange={(agent) => onFilters({ agent })} />
           )}
           {(['from', 'to'] as const).map((key) => (

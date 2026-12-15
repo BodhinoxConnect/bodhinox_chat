@@ -26,8 +26,8 @@ export interface TimelineItem {
 
 export interface TimelinePage {
   events: TimelineItem[];
-  /** WhatsApp calls within this page's window, newest first (at most 100); empty while calling is off. */
-  calls: CallListItem[];
+  /** WhatsApp calls within this page's window, newest first (at most 100); no key at all while calling is off. */
+  calls?: CallListItem[];
   next_cursor: string | null;
 }
 
@@ -53,7 +53,7 @@ export async function contactTimeline(ctx: TenantContext, contactId: string, raw
     const end = decodeTimelineCursor(page.nextCursor);
     const calls = callingEnabled()
       ? await listContactCallsBetween(tx, ctx, contactId, { before: cursor ? new Date(cursor.at) : null, after: end ? new Date(end.at) : null })
-      : [];
+      : null;
     return {
       events: page.events.map((row) => ({
         id: row.id,
@@ -62,7 +62,7 @@ export async function contactTimeline(ctx: TenantContext, contactId: string, raw
         subject: { kind: row.subject_kind, id: row.subject_id },
         data: row.data,
       })),
-      calls,
+      ...(calls ? { calls } : {}),
       next_cursor: page.nextCursor,
     };
   });
