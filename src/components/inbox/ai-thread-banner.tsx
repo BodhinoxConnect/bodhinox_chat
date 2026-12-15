@@ -400,7 +400,7 @@ function KhagaChip({
             : "bg-border",
         )}
       >
-        <span className={cn("flex h-full items-center gap-1.5 rounded-full pr-2.5 pl-1 transition-colors", on ? "bg-orange-50 group-hover/ai:bg-orange-100/80 dark:bg-orange-950/60 dark:group-hover/ai:bg-orange-900/50" : "bg-card group-hover/ai:bg-muted/50")}>
+        <span className={cn("flex h-full items-center gap-1.5 rounded-full px-1 transition-colors @min-[25rem]:pr-2.5", on ? "bg-orange-50 group-hover/ai:bg-orange-100/80 dark:bg-orange-950/60 dark:group-hover/ai:bg-orange-900/50" : "bg-card group-hover/ai:bg-muted/50")}>
           <span className={cn("relative grid size-6 place-items-center rounded-full", on ? "bg-white shadow-sm dark:bg-orange-500/15" : "bg-muted")}>
             <KhagaIcon activity={activity} className={cn("size-[18px]", !on && "opacity-70 grayscale")} />
             <span
@@ -415,7 +415,7 @@ function KhagaChip({
           </span>
           <span
             className={cn(
-              "text-xs font-semibold whitespace-nowrap",
+              "hidden text-xs font-semibold whitespace-nowrap @min-[25rem]:inline",
               on ? "text-orange-800 dark:text-orange-200" : "text-muted-foreground",
             )}
           >

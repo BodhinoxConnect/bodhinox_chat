@@ -125,15 +125,17 @@ export function MessageActions({
     >
       {/* `min-w-0` lets the bubble respect the width cap instead of a long
        *  quote or unbroken URL pushing the row past 100% (issue #165). */}
-      {/* The buttons hang outside the bubble (absolute), so they never take width from it; their
-       *  padding bridges the gap, so moving the pointer onto them keeps them open. */}
+      {/* The buttons hang outside the bubble (absolute), so they never take width from it. A wide
+       *  thread shows them beside it (their padding bridges the gap, so the pointer can reach them);
+       *  a narrow one has no room there, so they sit as a small bar on the bubble's top edge. */}
       <div className="group/actions relative min-w-0 max-w-[85%] @xl:max-w-[min(65%,40rem)]">
         {children}
         <div
           data-touch-open={touchOpen || pickerOpen ? "true" : undefined}
           className={cn(
-            "absolute top-0 bottom-5 z-10 flex items-center gap-1 transition-opacity duration-150",
-            isAgent ? "right-full pr-1.5" : "left-full pl-1.5",
+            "absolute bottom-full z-10 flex translate-y-2 items-center gap-1 rounded-full border border-border bg-popover p-0.5 shadow-md transition-opacity duration-150",
+            "@xl:top-0 @xl:bottom-5 @xl:translate-y-0 @xl:rounded-none @xl:border-0 @xl:bg-transparent @xl:p-0 @xl:shadow-none",
+            isAgent ? "right-0 @xl:right-full @xl:pr-1.5" : "left-0 @xl:left-full @xl:pl-1.5",
             "pointer-events-none opacity-0 group-hover/actions:pointer-events-auto group-hover/actions:opacity-100 group-focus-within/actions:pointer-events-auto group-focus-within/actions:opacity-100 data-[touch-open=true]:pointer-events-auto data-[touch-open=true]:opacity-100",
             isAgent && "flex-row-reverse",
           )}

@@ -1054,14 +1054,17 @@ export function MessageComposer({
                 requestAnimationFrame(() => textareaRef.current?.focus());
               }}
               options={[
-                { value: "reply", label: <><Reply className="size-3.5" aria-hidden /><span className="sr-only @md:not-sr-only">{t("tabReply")}</span></> },
-                { value: "note", label: <><StickyNote className="size-3.5" aria-hidden /><span className="sr-only @md:not-sr-only">{t("tabNote")}</span></> },
+                { value: "reply", label: <><Reply className="size-3.5" aria-hidden /><span className="sr-only @2xl:not-sr-only">{t("tabReply")}</span></> },
+                { value: "note", label: <><StickyNote className="size-3.5" aria-hidden /><span className="sr-only @2xl:not-sr-only">{t("tabNote")}</span></> },
               ]}
               className="shrink-0"
             />
           )}
           <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
-          <EmojiPicker onPick={insertAtCaret} disabled={readOnly || (windowClosed && !noteMode)} />
+          {/* With the reply window closed, emoji, attach and quick replies cannot be used; a narrow thread drops them so + stays in view. The narrowest phones leave emoji to their keyboard. */}
+          <div className={windowClosed && !noteMode ? "hidden @2xl:contents" : "hidden @min-[22rem]:contents"}>
+            <EmojiPicker onPick={insertAtCaret} disabled={readOnly || (windowClosed && !noteMode)} />
+          </div>
           {!noteMode && (
           <>
           {/* Attach menu — photo / video / document / voice, each with its own coloured tile. */}
@@ -1070,7 +1073,7 @@ export function MessageComposer({
               disabled={inputsDisabled || busy}
               aria-label={t("attachMedia")}
               title={readOnly ? t("readOnlyTitle") : t("attachMedia")}
-              className="inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
+              className={cn("inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50", windowClosed && "hidden @2xl:inline-flex")}
             >
               {busy ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -1225,7 +1228,7 @@ export function MessageComposer({
           </DropdownMenu>
 
           {/* From 768px; phones reach it through the + menu. */}
-          <div className="hidden shrink-0 items-center gap-0.5 md:flex">
+          <div className={cn("hidden shrink-0 items-center gap-0.5", windowClosed ? "@2xl:flex" : "md:flex")}>
             <button
               type="button"
               disabled={readOnly || windowClosed}
@@ -1244,7 +1247,7 @@ export function MessageComposer({
           </div>
           <span className="flex-1" />
           {/* Shown while the agent is typing, where there is room. */}
-          <span className="hidden shrink-0 truncate text-[10px] text-muted-foreground @2xl:group-focus-within/composer:inline">
+          <span className="hidden shrink-0 truncate text-[10px] text-muted-foreground @3xl:group-focus-within/composer:inline">
             {t("newLineHint")}
           </span>
           {isInstagram && text && !noteMode && (
@@ -1258,7 +1261,7 @@ export function MessageComposer({
           {!isInstagram && textChars > 0 && !noteMode && (
             <span
               data-whatsapp-chars
-              className={cn("hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @md:inline", overWhatsAppLimit && "inline text-red-600 dark:text-red-400")}
+              className={cn("hidden shrink-0 text-[10px] tabular-nums text-muted-foreground @xl:inline", overWhatsAppLimit && "inline text-red-600 dark:text-red-400")}
             >
               {t("charCounter", { used: textChars, max: WHATSAPP_TEXT_MAX })}
             </span>
@@ -1280,7 +1283,7 @@ export function MessageComposer({
               data-composer-use-template
               className="h-8 shrink-0 gap-1 rounded-full bg-primary px-3 text-xs hover:bg-primary/90"
             >
-              <LayoutTemplate className="h-3.5 w-3.5" />
+              <LayoutTemplate className="hidden h-3.5 w-3.5 @min-[25rem]:block" />
               {t("useTemplate")}
             </GatedButton>
           ) : (

@@ -36,6 +36,8 @@ import { LabelDot, LABEL_DOT_CLASS } from '@/components/inbox/label-picker';
 import { RailCreateDialog } from '@/components/inbox/rail-create-dialog';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { useAuth } from '@/hooks/use-auth';
+import { usePresence } from '@/hooks/use-presence';
+import { PresenceDot } from '@/components/presence/presence-dot';
 import { LABEL_COLORS } from '@/types';
 import { InboxFolderBar, buildFolderEntries, isFolderValue } from '@/components/inbox/inbox-folder-bar';
 import { InboxFolderRail, useRailCollapsed, type RailItem, type RailSection } from '@/components/inbox/inbox-folder-rail';
@@ -1596,6 +1598,9 @@ export function ConversationList({
   const [railCollapsed, setRailCollapsed] = useRailCollapsed();
   const railShown = wide && railSlot !== null;
   const railOpen = railShown && !railCollapsed;
+  // Each teammate's online / away / offline dot on the rail's Team list.
+  const { getPresence } = usePresence(railOpen);
+  const tPresence = useTranslations('Analytics.insights.team.presence');
   // Wide screens with the rail: the labels live in the rail, so the list's own head is one
   // always-visible search box (as in WhatsApp Web) and the header carries no search icon.
   const listSearch = combinedHeader && railShown;
@@ -1760,13 +1765,17 @@ export function ConversationList({
               ...agentFilter.members.map((member) => {
                 const on = agentFilter.agent?.memberId === member.id && agentFilter.agent.mode === 'assigned';
                 const name = member.name || ta('anyAgent');
+                const presence = getPresence(member.id);
                 return {
                   key: `agent-${member.id}`,
                   label: name,
-                  title: ta('assignedTo', { name }),
+                  title: `${ta('assignedTo', { name })} · ${tPresence(presence)}`,
                   mark: (
-                    <span className={cn('flex size-4 shrink-0 items-center justify-center rounded-full text-[8px] font-semibold', avatarTone(name))} aria-hidden>
-                      {initials(name)}
+                    <span className="relative shrink-0">
+                      <span className={cn('flex size-6 items-center justify-center rounded-full text-[10px] font-semibold', avatarTone(name))} aria-hidden>
+                        {initials(name)}
+                      </span>
+                      <PresenceDot status={presence} label={tPresence(presence)} className="ring-card absolute -right-0.5 -bottom-0.5 ring-2" />
                     </span>
                   ),
                   selected: on,
