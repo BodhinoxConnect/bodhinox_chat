@@ -1,5 +1,5 @@
 import { getWorkerPrisma } from "@/lib/db/prisma";
-import { withTenant } from "@/lib/db/tenant";
+import { withTenant, type TenantTransaction } from "@/lib/db/tenant";
 import { NotDispatchedError, UncertainDispatchError } from "@/lib/jobs/dispatch";
 import { LONG_RETRY_ATTEMPTS } from "@/lib/jobs/retry";
 import { conversationLaneKey } from "@/lib/jobs/lanes";
@@ -60,81 +60,90 @@ export interface StatusActionsPayload {
 }
 export type InboundActionsPayload = MessageActionsPayload | StatusActionsPayload;
 
+export type IngestInboundResult = { messageId: string; inserted: boolean; isFirstInboundMessage: boolean };
+
 /** Message identity, unread state and follow-up work commit together. */
-export async function ingestInboundMessage(input: IngestInboundInput): Promise<{ messageId: string; inserted: boolean; isFirstInboundMessage: boolean }> {
-  const result = await withTenant({ accountId: input.accountId, userId: input.userId, role: "owner" }, async tx => {
-    const conversation = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM conversations
-      WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid FOR UPDATE`;
-    if (!conversation.length) throw new Error("Inbound conversation is unavailable");
-    const first = await tx.$queryRaw<{ is_first: boolean }[]>`SELECT NOT EXISTS(SELECT 1 FROM messages
-      WHERE account_id=${input.accountId}::uuid AND conversation_id=${input.conversationId}::uuid AND sender_type='customer') AS is_first`;
-    if (input.formReply) {
-      // The response row commits with the message, so a redelivery stores neither twice.
-      const recorded = await recordFormResponse(tx, { accountId: input.accountId, contactId: input.contactId,
-        conversationId: input.conversationId, messageId: input.metaMessageId, ...input.formReply });
-      const form: InboundFormPayload = { form_id: recorded.formId, form_name: recorded.formName, answers: input.formReply.answers,
-        trusted: recorded.trusted, flow_run_id: recorded.flowRunId, node_key: recorded.nodeKey };
-      input = { ...input, contentText: formSummaryText(recorded.formName, recorded.definition, input.formReply.answers),
-        interactivePayload: { form } };
-    }
-    let order: OrderMessagePayload | null = null;
-    if (input.order) {
-      order = { order_id: randomUUID(), ...(await withProductNames(tx, input.accountId, input.order)) };
-      input = { ...input, contentText: orderContentText(order), interactivePayload: { order } };
-    }
-    const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
-      content_text,media_url,media_type,message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload)
-      VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'customer',${input.contentType},${input.contentText},
-        ${input.mediaUrl},${input.mediaType},${input.metaMessageId},'delivered',${input.createdAt},${input.replyToMessageId}::uuid,${input.interactiveReplyId},
-        ${input.interactivePayload ? JSON.stringify(input.interactivePayload) : null}::jsonb)
-      ON CONFLICT(conversation_id,message_id) DO NOTHING RETURNING id`;
-    if (!inserted.length) {
-      const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM messages WHERE account_id=${input.accountId}::uuid
-        AND conversation_id=${input.conversationId}::uuid AND message_id=${input.metaMessageId}`;
-      if (!existing.length) throw new Error("Inbound message identity could not be resolved");
-      return { messageId: existing[0].id, inserted: false, isFirstInboundMessage: false };
-    }
-    if (order) await recordWhatsAppOrder(tx, { accountId: input.accountId, orderId: order.order_id, metaMessageId: input.metaMessageId,
-      contactId: input.contactId, conversationId: input.conversationId, whatsappConfigId: input.whatsappConfigId ?? null, order });
-    // Pure DB work under a savepoint; never throws, so a bad referral cannot drop the message.
-    // A redelivery returned above, and ON CONFLICT makes the insert idempotent as well.
-    const referralId = input.referral ? await recordReferralTx(tx, { accountId: input.accountId, contactId: input.contactId,
-      conversationId: input.conversationId, messageId: inserted[0].id, waMessageId: input.metaMessageId,
-      whatsappConfigId: input.whatsappConfigId ?? null, referral: input.referral }) : null;
-    if (input.formReply) {
-      // A no-op unless Meta ads, CAPI and automatic lead events are on. The WhatsApp message id is the submission's key.
-      await queueConversionEventTx(tx, { accountId: input.accountId, eventName: "LeadSubmitted", source: "form",
-        sourceId: input.metaMessageId, contactId: input.contactId });
-    }
-    const payload: MessageActionsPayload = {
-      kind: "message", messageId: inserted[0].id, accountId: input.accountId, userId: input.userId,
-      contactId: input.contactId, conversationId: input.conversationId, metaMessageId: input.metaMessageId,
-      contentType: input.contentType, contentText: input.contentText, interactiveReplyId: input.interactiveReplyId,
-      ...(input.contextMetaId ? { contextMetaId: input.contextMetaId } : {}),
-      ...(input.templateQuickReply ? { templateQuickReply: true as const } : {}),
-      ...(input.whatsappConfigId ? { whatsappConfigId: input.whatsappConfigId } : {}),
-      ...(referralId && input.referral ? { adReferral: toAdReferralSummary(referralId, input.referral) } : {}),
-      wasContactCreated: input.wasContactCreated, wasConversationCreated: input.wasConversationCreated,
-      isFirstInboundMessage: first[0].is_first,
-    };
-    await tx.$executeRaw`UPDATE conversations SET unread_count=COALESCE(unread_count,0)+1,
-      last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
-      status=CASE WHEN status='closed' THEN 'open' ELSE status END,updated_at=NOW()
-      WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
-    // Sequences set to "Exit when replied" stop with the message (WhatsApp and Instagram both land here).
-    await exitSequencesFor(tx, { accountId: input.accountId, contactId: input.contactId, reason: "replied", at: input.createdAt });
-    // Keyed by conversation: the worker runs one conversation's actions one at a time, oldest first.
-    await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
-      VALUES('inbound.actions',${input.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`inbound:${inserted[0].id}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(input.conversationId)})
-      ON CONFLICT(dedupe_key) DO NOTHING`;
-    // The assignee's "new message" alert commits with the message (debounced per conversation).
-    await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
-      contactId: input.contactId, messageId: inserted[0].id });
-    return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
-  }, getWorkerPrisma());
+export async function ingestInboundMessage(input: IngestInboundInput): Promise<IngestInboundResult> {
+  const result = await withTenant({ accountId: input.accountId, userId: input.userId, role: "owner" },
+    tx => ingestInboundMessageTx(tx, input), getWorkerPrisma());
   // order.created is recorded in the event feed by the orders trigger, in the order's own
   // transaction, and delivered by the events.dispatch job (src/lib/events/dispatch.ts).
   return result;
+}
+
+/**
+ * The body of ingestInboundMessage, on a caller's tenant transaction (worker client, owner role), so
+ * a channel that creates its contact and conversation first (website chat) commits all of it at once.
+ */
+export async function ingestInboundMessageTx(tx: TenantTransaction, input: IngestInboundInput): Promise<IngestInboundResult> {
+  const conversation = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM conversations
+    WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid FOR UPDATE`;
+  if (!conversation.length) throw new Error("Inbound conversation is unavailable");
+  const first = await tx.$queryRaw<{ is_first: boolean }[]>`SELECT NOT EXISTS(SELECT 1 FROM messages
+    WHERE account_id=${input.accountId}::uuid AND conversation_id=${input.conversationId}::uuid AND sender_type='customer') AS is_first`;
+  if (input.formReply) {
+    // The response row commits with the message, so a redelivery stores neither twice.
+    const recorded = await recordFormResponse(tx, { accountId: input.accountId, contactId: input.contactId,
+      conversationId: input.conversationId, messageId: input.metaMessageId, ...input.formReply });
+    const form: InboundFormPayload = { form_id: recorded.formId, form_name: recorded.formName, answers: input.formReply.answers,
+      trusted: recorded.trusted, flow_run_id: recorded.flowRunId, node_key: recorded.nodeKey };
+    input = { ...input, contentText: formSummaryText(recorded.formName, recorded.definition, input.formReply.answers),
+      interactivePayload: { form } };
+  }
+  let order: OrderMessagePayload | null = null;
+  if (input.order) {
+    order = { order_id: randomUUID(), ...(await withProductNames(tx, input.accountId, input.order)) };
+    input = { ...input, contentText: orderContentText(order), interactivePayload: { order } };
+  }
+  const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
+    content_text,media_url,media_type,message_id,status,created_at,reply_to_message_id,interactive_reply_id,interactive_payload)
+    VALUES(${input.accountId}::uuid,${input.conversationId}::uuid,'customer',${input.contentType},${input.contentText},
+      ${input.mediaUrl},${input.mediaType},${input.metaMessageId},'delivered',${input.createdAt},${input.replyToMessageId}::uuid,${input.interactiveReplyId},
+      ${input.interactivePayload ? JSON.stringify(input.interactivePayload) : null}::jsonb)
+    ON CONFLICT(conversation_id,message_id) DO NOTHING RETURNING id`;
+  if (!inserted.length) {
+    const existing = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM messages WHERE account_id=${input.accountId}::uuid
+      AND conversation_id=${input.conversationId}::uuid AND message_id=${input.metaMessageId}`;
+    if (!existing.length) throw new Error("Inbound message identity could not be resolved");
+    return { messageId: existing[0].id, inserted: false, isFirstInboundMessage: false };
+  }
+  if (order) await recordWhatsAppOrder(tx, { accountId: input.accountId, orderId: order.order_id, metaMessageId: input.metaMessageId,
+    contactId: input.contactId, conversationId: input.conversationId, whatsappConfigId: input.whatsappConfigId ?? null, order });
+  // Pure DB work under a savepoint; never throws, so a bad referral cannot drop the message.
+  // A redelivery returned above, and ON CONFLICT makes the insert idempotent as well.
+  const referralId = input.referral ? await recordReferralTx(tx, { accountId: input.accountId, contactId: input.contactId,
+    conversationId: input.conversationId, messageId: inserted[0].id, waMessageId: input.metaMessageId,
+    whatsappConfigId: input.whatsappConfigId ?? null, referral: input.referral }) : null;
+  if (input.formReply) {
+    // A no-op unless Meta ads, CAPI and automatic lead events are on. The WhatsApp message id is the submission's key.
+    await queueConversionEventTx(tx, { accountId: input.accountId, eventName: "LeadSubmitted", source: "form",
+      sourceId: input.metaMessageId, contactId: input.contactId });
+  }
+  const payload: MessageActionsPayload = {
+    kind: "message", messageId: inserted[0].id, accountId: input.accountId, userId: input.userId,
+    contactId: input.contactId, conversationId: input.conversationId, metaMessageId: input.metaMessageId,
+    contentType: input.contentType, contentText: input.contentText, interactiveReplyId: input.interactiveReplyId,
+    ...(input.contextMetaId ? { contextMetaId: input.contextMetaId } : {}),
+    ...(input.templateQuickReply ? { templateQuickReply: true as const } : {}),
+    ...(input.whatsappConfigId ? { whatsappConfigId: input.whatsappConfigId } : {}),
+    ...(referralId && input.referral ? { adReferral: toAdReferralSummary(referralId, input.referral) } : {}),
+    wasContactCreated: input.wasContactCreated, wasConversationCreated: input.wasConversationCreated,
+    isFirstInboundMessage: first[0].is_first,
+  };
+  await tx.$executeRaw`UPDATE conversations SET unread_count=COALESCE(unread_count,0)+1,
+    last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
+    status=CASE WHEN status='closed' THEN 'open' ELSE status END,updated_at=NOW()
+    WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
+  // Sequences set to "Exit when replied" stop with the message (WhatsApp and Instagram both land here).
+  await exitSequencesFor(tx, { accountId: input.accountId, contactId: input.contactId, reason: "replied", at: input.createdAt });
+  // Keyed by conversation: the worker runs one conversation's actions one at a time, oldest first.
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts,lane_key)
+    VALUES('inbound.actions',${input.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`inbound:${inserted[0].id}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(input.conversationId)})
+    ON CONFLICT(dedupe_key) DO NOTHING`;
+  // The assignee's "new message" alert commits with the message (debounced per conversation).
+  await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
+    contactId: input.contactId, messageId: inserted[0].id });
+  return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
 }
 
 export interface ProviderStatus {

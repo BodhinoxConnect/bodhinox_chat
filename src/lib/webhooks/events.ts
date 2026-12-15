@@ -8,7 +8,7 @@
 // ============================================================
 
 export const WEBHOOK_EVENTS = [
-  'message.received', // an inbound message landed (WhatsApp, or Instagram for endpoints that opted in)
+  'message.received', // an inbound message landed (WhatsApp, or Instagram / website chat for endpoints that opted in)
   'message.status_updated', // a sent message advanced (sent/delivered/read)
   'conversation.created', // a new conversation was opened for a contact
   'broadcast.completed', // a broadcast finished (no recipient left pending)
@@ -92,7 +92,13 @@ export function normalizeEvents(input: unknown): WebhookEvent[] | null {
 
 /** The channels an endpoint can opt into, WhatsApp first. */
 export const WEBHOOK_CHANNELS = ['whatsapp', 'instagram'] as const;
-export type WebhookChannel = (typeof WEBHOOK_CHANNELS)[number];
+/**
+ * Website chat (v1.2-w2): selectable only while WEBCHAT_ENABLED is on, so it is
+ * kept out of WEBHOOK_CHANNELS; a stored 'webchat' still reads back.
+ */
+export const WEBCHAT_WEBHOOK_CHANNEL = 'webchat' as const;
+export type WebhookChannel = (typeof WEBHOOK_CHANNELS)[number] | typeof WEBCHAT_WEBHOOK_CHANNEL;
+const ALL_CHANNELS: readonly WebhookChannel[] = [...WEBHOOK_CHANNELS, WEBCHAT_WEBHOOK_CHANNEL];
 
 /**
  * Which channel an event belongs to:
@@ -129,17 +135,19 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
 };
 
 export function isWebhookChannel(value: unknown): value is WebhookChannel {
-  return typeof value === 'string' && (WEBHOOK_CHANNELS as readonly string[]).includes(value);
+  return typeof value === 'string' && (ALL_CHANNELS as readonly string[]).includes(value);
 }
 
 /**
  * Validate + de-duplicate a caller-supplied channel list, in canonical
- * order. Returns null for anything that is not a non-empty array of known
- * channels (callers turn that into a 400).
+ * order (whatsapp, instagram, webchat). Returns null for anything that is
+ * not a non-empty array of known channels (callers turn that into a 400).
+ * 'webchat' counts as known only when `allowWebchat` (the website chat switch).
  */
-export function normalizeWebhookChannels(input: unknown): WebhookChannel[] | null {
+export function normalizeWebhookChannels(input: unknown, allowWebchat = false): WebhookChannel[] | null {
   if (!Array.isArray(input) || input.length === 0 || !input.every(isWebhookChannel)) return null;
-  return WEBHOOK_CHANNELS.filter((channel) => input.includes(channel));
+  if (!allowWebchat && input.includes(WEBCHAT_WEBHOOK_CHANNEL)) return null;
+  return ALL_CHANNELS.filter((channel) => input.includes(channel));
 }
 
 /** An endpoint row's channels; a missing value reads as the column default. */

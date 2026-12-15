@@ -255,7 +255,30 @@ export const RATE_LIMITS = {
    *  member still gets the matching help articles and the "Talk to a person" button. */
   khagaUser: { limit: 30, windowMs: 3_600_000 },
   khagaAccount: { limit: 150, windowMs: 3_600_000 },
+  /** Website chat public visitor API (v1.2-w2, src/lib/webchat/limits.ts). GET routes and the
+   *  per-IP burst count per process (no database write per poll); POST routes share the count. */
+  webchatIpBurst: { limit: 300, windowMs: 60_000 },
+  webchatConfigIp: { limit: 120, windowMs: 60_000 },
+  webchatSessionIp: { limit: 30, windowMs: 60_000 },
+  webchatNewVisitorIp: { limit: 120, windowMs: 3_600_000 },
+  webchatNewVisitorWidget: { limit: 5_000, windowMs: 3_600_000 },
+  webchatSessionVisitor: { limit: 30, windowMs: 3_600_000 },
+  webchatMessageVisitor: { limit: 20, windowMs: 60_000 },
+  webchatMessageVisitorDay: { limit: 300, windowMs: 86_400_000 },
+  webchatMessageIp: { limit: 120, windowMs: 60_000 },
+  webchatMessageWidget: { limit: 1_200, windowMs: 60_000 },
+  webchatPollVisitor: { limit: 60, windowMs: 60_000 },
+  webchatPollIp: { limit: 600, windowMs: 60_000 },
 } as const;
+
+/**
+ * Client IP for per-IP limits: the rightmost x-forwarded-for hop (Railway's edge appends the address
+ * it saw; entries to its left are client-supplied and ignored), else x-real-ip, else 'unknown'.
+ */
+export function clientIpOf(request: Request): string {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',').map((hop) => hop.trim()).filter(Boolean).at(-1);
+  return (forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
+}
 
 /** Test-only helper. Clears the in-memory state so unit tests don't
  *  leak buckets across files. Not wired up in production code. */

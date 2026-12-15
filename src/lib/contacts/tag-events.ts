@@ -10,6 +10,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { addContactTagIfAbsent } from './tag-write';
 import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from './tag-chain';
+import { isWebchat } from '@/lib/webchat/channel-guard';
 
 export { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from './tag-chain';
 
@@ -36,9 +37,10 @@ export interface AddContactTagResult {
  * scoped to the account), WhatsApp when it names none or the row is a
  * pre-Phase 11 one. Never throws, like the dispatch it feeds (the tag is
  * already written): a failed lookup falls back to WhatsApp, and the engine
- * then refuses the event if the conversation is on another channel.
+ * then refuses the event if the conversation is on another channel. Null for a
+ * website chat (v1.2-w2), which runs no automations: the caller skips the dispatch.
  */
-async function tagEventChannel(input: AddContactTagAndDispatchInput): Promise<Channel> {
+async function tagEventChannel(input: AddContactTagAndDispatchInput): Promise<Channel | null> {
   const conversationId = input.context?.conversation_id;
   if (!conversationId) return 'whatsapp';
   try {
@@ -49,7 +51,9 @@ async function tagEventChannel(input: AddContactTagAndDispatchInput): Promise<Ch
       .eq('id', conversationId)
       .maybeSingle();
     if (error) throw error;
-    return (data as { channel?: string | null } | null)?.channel === 'instagram' ? 'instagram' : 'whatsapp';
+    const channel = (data as { channel?: string | null } | null)?.channel;
+    if (isWebchat(channel)) return null;
+    return channel === 'instagram' ? 'instagram' : 'whatsapp';
   } catch {
     // Ids only: never the error text, which can carry query values.
     console.error('[automations] tag event channel lookup failed', { accountId: input.accountId, conversationId });
@@ -84,9 +88,11 @@ export async function addContactTagAndDispatch(
     return { added: true, dispatched: false, reason: 'max_depth' };
   }
 
-  await runAutomationsForTrigger({
+  const channel = input.channel ?? await tagEventChannel(input);
+  // A tag added on a website chat is written, but no automation runs there (v1.2-w2).
+  if (channel) await runAutomationsForTrigger({
     accountId: input.accountId,
-    channel: input.channel ?? await tagEventChannel(input),
+    channel,
     triggerType: 'tag_added',
     contactId: input.contactId,
     context: {

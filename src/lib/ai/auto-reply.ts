@@ -41,6 +41,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { enqueueJob } from '@/lib/jobs/queue'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
+import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -285,6 +286,8 @@ export async function dispatchInboundToAiReply(
     }
     instagram = conv.channel === 'instagram'
     if (!autoReplyOn(config, conv.channel)) {
+      // Website chat has no AI (v1.2-w2); recorded with the existing 'channel_off' reason. Ids only.
+      if (isWebchat(conv.channel)) console.info('[ai auto-reply] skipped', { reason: WEBCHAT_UNSUPPORTED, accountId, conversationId })
       await unavailable()
       await recordDailySkip({ accountId, conversationId, contactId, reason: 'channel_off' })
       return
@@ -715,8 +718,10 @@ async function aiOwnedConversation(db: ReturnType<typeof databaseAdmin>, account
 }
 
 /** The auto-reply switch of the conversation's channel (legacy rows without a channel are WhatsApp). */
-const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
-  channel === 'instagram' ? config.instagramAutoReplyEnabled === true : config.autoReplyEnabled
+/** The auto-reply switch for a conversation's channel; never on for a website chat (v1.2-w2). */
+export const autoReplyOn = (config: AiConfig, channel: unknown): boolean =>
+  isWebchat(channel) ? false
+    : channel === 'instagram' ? config.instagramAutoReplyEnabled === true : config.autoReplyEnabled
 
 /**
  * A photo, voice note, video, document or location the agent cannot read,

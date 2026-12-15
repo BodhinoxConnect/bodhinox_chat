@@ -248,6 +248,10 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       SELECT has_column_privilege('bodhinox_app', 'web_visitors', 'token_hash', 'SELECT') AS app,
         has_column_privilege('bodhinox_worker', 'web_visitors', 'token_hash', 'SELECT') AS worker`);
     expect(hash.rows[0]).toEqual({ app: false, worker: true });
+    // v1.2-w2: web_widgets has exactly the tenant read, admin write and migration-owner (resolve_web_widget) policies.
+    const widgetPolicies = await pool.query<{ name: string }>(`SELECT polname AS name FROM pg_policy
+      WHERE polrelid = 'public.web_widgets'::regclass ORDER BY 1`);
+    expect(widgetPolicies.rows.map((row) => row.name)).toEqual(["admin_write", "tenant_read", "webchat_migration_owner"]);
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

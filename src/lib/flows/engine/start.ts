@@ -17,6 +17,7 @@ import { closureForActiveRun } from "./helpers";
 import { type AdminClient, flowListensOnConversation, loadActiveRunForConversation, loadRunGraph, logEvent, startGraph, storedInstagramUsername } from "./run";
 import { endRun, scheduleDelay } from "./control";
 import { FlowAdvanceInterrupted, advanceFromNodeKey, closeActiveRun, committedRuns, continueNewRun, endInterruptedRun, guardCommitted, startNewRun } from "../engine";
+import { isWebchat } from "@/lib/webchat/channel-guard";
 
 /**
  * Continues a failed run that the replay route has re-opened (Phase 12,
@@ -89,6 +90,8 @@ export async function startFlowById(input: DispatchInboundInput & {
   const flow = target.data as FlowRow | null;
   // Entry and channel scope are checked on the graph the run will start on (its published version).
   if (!flow || flow.id !== input.flowId || flow.account_id !== input.accountId || flow.status !== 'active') return { outcome: 'unavailable' };
+  // Website chat runs no flows (v1.2-w2).
+  if (isWebchat((conversation.data as { channel?: string | null }).channel)) return { outcome: 'unavailable' };
   const channel: Channel = (conversation.data as { channel?: string | null }).channel === 'instagram' ? 'instagram' : 'whatsapp';
   // Same policy as inbound dispatch: only a run on this conversation conflicts.
   const existing = await db.from('flow_runs').select('id').eq('account_id', input.accountId).eq('contact_id', input.contactId)
@@ -151,6 +154,7 @@ export async function startTagAddedFlows(input: {
   // sent STOP (opted_out_at, either channel), gets no flow, like a template send.
   const person = contact.data as { blocked_at?: string | null; opted_out_at?: string | null } | null;
   if (!row || !person || person.blocked_at || person.opted_out_at) return { outcome: "none" };
+  if (isWebchat(row.channel)) return { outcome: "none" };
   const channel: Channel = row.channel === "instagram" ? "instagram" : "whatsapp";
   if (channel === "instagram" && !(await instagramAutomationAllowed(input.accountId, input.contactId))) return { outcome: "none" };
 
@@ -417,6 +421,8 @@ export async function startEventRun(input: {
     .eq("id", input.conversationId).eq("contact_id", input.contactId).maybeSingle();
   if (conversation.error) throw new Error("Event flow conversation lookup failed");
   if (!conversation.data || await botRepliesPaused(input.accountId, input.conversationId)) return "unavailable";
+  // Website chat runs no flows (v1.2-w2).
+  if (isWebchat((conversation.data as { channel?: string | null }).channel)) return "unavailable";
   const target = await db.from("flows").select("*").eq("account_id", input.accountId).eq("id", input.flowId).eq("status", "active").maybeSingle();
   if (target.error) throw new Error("Event flow lookup failed");
   const row = target.data as FlowRow | null;

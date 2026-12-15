@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
   WEBHOOK_EVENT_SCOPE,
@@ -63,5 +64,19 @@ describe('webhook channels (Stage 2)', () => {
     expect(WEBHOOK_EVENT_SCOPE['broadcast.completed']).toBe('whatsapp');
     expect(WEBHOOK_EVENT_SCOPE['template.status_updated']).toBe('whatsapp');
     expect(WEBHOOK_EVENT_SCOPE['order.paid']).toBe('workspace');
+  });
+});
+
+describe('website chat webhook channel (v1.2-w2)', () => {
+  it('accepts webchat only when allowed, in canonical order', () => {
+    expect(normalizeWebhookChannels(['webchat'])).toBeNull();
+    expect(normalizeWebhookChannels(['whatsapp', 'webchat'])).toBeNull();
+    expect(normalizeWebhookChannels(['webchat'], true)).toEqual(['webchat']);
+    expect(normalizeWebhookChannels(['webchat', 'instagram', 'whatsapp'], true)).toEqual(['whatsapp', 'instagram', 'webchat']);
+    expect(normalizeWebhookChannels(['sms'], true)).toBeNull();
+  });
+  it('reads a stored webchat back and keeps the selectable list at two', () => {
+    expect(endpointChannels(['whatsapp', 'webchat'])).toEqual(['whatsapp', 'webchat']);
+    expect(WEBHOOK_CHANNELS).toEqual(['whatsapp', 'instagram']);
   });
 });

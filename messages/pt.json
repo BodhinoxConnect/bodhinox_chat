@@ -6210,7 +6210,9 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "required": "Escolha pelo menos um canal.",
-        "instagramNote": "Os eventos do Instagram trazem o canal e os IDs do Instagram, nunca um número de telefone."
+        "instagramNote": "Os eventos do Instagram trazem o canal e os IDs do Instagram, nunca um número de telefone.",
+        "webchat": "Chat do site",
+        "webchatNote": "Os eventos do chat do site trazem o canal e os ids do chat, nunca um número de telefone."
       }
     },
     "workspaceAttributes": {
@@ -6626,7 +6628,8 @@
       "channel": "Canal",
       "channelAny": "Qualquer canal",
       "channelWhatsapp": "WhatsApp",
-      "channelInstagram": "Instagram"
+      "channelInstagram": "Instagram",
+      "channelWebchat": "Chat do site"
     },
     "teams": {
       "title": "Equipes",
