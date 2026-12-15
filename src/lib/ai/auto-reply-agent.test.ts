@@ -4,6 +4,7 @@ import { DEFAULT_HANDOFF_RULES, emptyAgentProfile, type AgentProfile } from './a
 
 // Phase 7 wiring: agent profile prompt, handoff rules and the Learnings hook.
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/inbox/handoff-reminder', () => ({ alertHandoffUnassigned: vi.fn(async () => 'skipped') }));
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 vi.mock('@/lib/billing/entitlements', async (original) => ({
   ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
