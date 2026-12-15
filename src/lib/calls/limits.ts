@@ -6,6 +6,12 @@
 /** A claim (answered_by on a ringing row) older than this may be taken over by another member. */
 export const CLAIM_TTL_SECONDS = 15;
 
+/**
+ * An accept is over this long after it was recorded (the request to Meta is cut off after 10 s), so a hang-up Meta
+ * still refuses then means the call is gone, not that the accept has yet to arrive.
+ */
+export const ACCEPT_SETTLE_SECONDS = 30;
+
 /** How often a signed-in tab asks GET /api/calls/active while calling is on. */
 export const ACTIVE_POLL_MS = 4_000;
 

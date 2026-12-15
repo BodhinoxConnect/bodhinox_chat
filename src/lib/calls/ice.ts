@@ -1,22 +1,19 @@
 /**
- * WHATSAPP_CALL_ICE_SERVERS (web only, optional): a JSON array of STUN/TURN servers handed to the answering
- * browser in the claim response only. Unset or invalid means none ([]); an invalid value logs one fixed line
- * (never the value, which may hold TURN credentials).
+ * WHATSAPP_CALL_ICE_SERVERS (web only, optional): a JSON array of STUN servers handed to the answering browser in
+ * the claim response only. Unset or invalid means none ([]); an invalid value logs one fixed line, never the value.
+ * TURN entries are dropped: their fixed username and password would be a long-lived credential in every agent's
+ * browser. TURN needs short-lived credentials made on the server for each claim, which is not built.
  */
 import { z } from 'zod';
 
 export interface IceServer {
   urls: string | string[];
-  username?: string;
-  credential?: string;
 }
 
 const MAX_SERVERS = 5;
-const url = z.string().min(1).max(512).regex(/^(stun|turn|turns):/i);
+const url = z.string().min(1).max(512).regex(/^stuns?:/i);
 const server = z.object({
   urls: z.union([url, z.array(url).min(1).max(5)]),
-  username: z.string().max(512).optional(),
-  credential: z.string().max(512).optional(),
 }).strip();
 
 let warned = false;

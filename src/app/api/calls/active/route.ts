@@ -16,9 +16,9 @@ export async function GET() {
   if (!callingEnabled()) return notFound();
   try {
     const ctx = await getCurrentAccount();
+    if (!hasMinRole(ctx.role, 'agent')) return json({ enabled: false });
     const limit = await checkRateLimit(`calls:active:${ctx.userId}`, CALL_ACTIVE_LIMIT);
     if (!limit.success) return rateLimitResponse(limit);
-    if (!hasMinRole(ctx.role, 'agent')) return json({ enabled: false });
     const active = await listActiveCalls(memberOf(ctx));
     return json(active.enabled ? { ...active, poll_ms: ACTIVE_POLL_MS } : { enabled: false });
   } catch (error) {

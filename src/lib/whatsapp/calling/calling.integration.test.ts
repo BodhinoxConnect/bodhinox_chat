@@ -113,8 +113,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
     expect((await all('SELECT id FROM whatsapp_calls WHERE account_id=$1 AND meta_call_id=$2', [A, 'wacid.a']))).toHaveLength(1);
   });
 
-  it('(a2) v2.0-b: a terminate with start_time and duration on a never-accepted row is completed, not missed', async () => {
+  it('(a2) v2.0-b: start_time and duration make a ringing row completed only when an accept was dispatched from the inbox', async () => {
+    await processWebhook(connect('wacid.a2x'));
+    await processWebhook(terminate('wacid.a2x', T + 40, picked()));
+    const missed = await callRow('wacid.a2x');
+    expect(missed).toMatchObject({ status: 'missed', accepted_at: null });
+    expect((await alertCounts(missed.id)).some((c) => c.type === 'missed_call')).toBe(true);
+
     await processWebhook(connect('wacid.a2'));
+    await owner.query("UPDATE whatsapp_calls SET sdp_answer='v=0 answer' WHERE account_id=$1 AND meta_call_id='wacid.a2'", [A]);
     await processWebhook(terminate('wacid.a2', T + 40, picked()));
     const row = await callRow('wacid.a2');
     expect(row).toMatchObject({ status: 'completed', duration_seconds: 40, sdp_offer: null, sdp_answer: null });

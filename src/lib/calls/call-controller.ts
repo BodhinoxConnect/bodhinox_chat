@@ -4,10 +4,13 @@
  * flow is unit-tested without a DOM.
  *
  * - Polls GET /api/calls/active every poll_ms; when calling is off for the member it re-checks every 5 minutes;
- *   on 429 it doubles the interval.
+ *   on 429 it doubles the interval. In the browser its timers run in a worker (worker-timers.ts) so a background tab
+ *   still rings in time; wake() polls at once when the tab is shown again.
  * - Answer: microphone FIRST (denied or missing = inline message, no claim, the call keeps ringing for others),
  *   then claim, then the WebRTC answer, then POST answer. A failed session start gives the claim back.
- *   An unclear answer (202) stays "connecting" and is never re-posted.
+ *   An unclear answer (202) stays "connecting" and is never re-posted. A refused one lets the call ring here again.
+ * - End while the answer is on its way: our side closes at once, the hang-up is posted after the answer has settled
+ *   (Meta refuses to end a call whose accept it has not seen yet).
  * - Up to two sessions: answering a second call holds the live one; nothing resumes automatically.
  * - Tabs of the same member share a heartbeat on BroadcastChannel('bodhinox-calls') so they neither ring for nor show
  *   the lost-call bar for a call that is live in another tab.
@@ -66,6 +69,8 @@ export interface ControllerDeps {
   clearTimeout?: (handle: unknown) => void;
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (handle: unknown) => void;
+  /** Called once by stop(), after the timers are cleared. */
+  dispose?: () => void;
 }
 
 export interface SessionView {
@@ -95,6 +100,8 @@ interface Live {
   session: SessionLike;
   view: SessionView;
   pending: boolean;
+  /** Resolves when the answer request has a result (pending is false by then). */
+  settled: Promise<void>;
   uncertain: boolean;
   /** The peer is connected now (it can connect before an unclear answer comes back). */
   connected: boolean;
@@ -111,7 +118,7 @@ const HEARTBEAT_TTL_MS = 5_000;
 const MAX_BACKOFF_MS = 60_000;
 
 export class CallController {
-  private readonly deps: Required<Omit<ControllerDeps, 'channel' | 'storage'>> & Pick<ControllerDeps, 'channel' | 'storage'>;
+  private readonly deps: Required<Omit<ControllerDeps, 'channel' | 'storage' | 'dispose'>> & Pick<ControllerDeps, 'channel' | 'storage' | 'dispose'>;
   private listeners = new Set<() => void>();
   private snapshot: CallsSnapshot;
   private enabled = false;
@@ -129,6 +136,7 @@ export class CallController {
   private pollTimer: unknown = null;
   private tickTimer: unknown = null;
   private running = false;
+  private polling = 0;
   private pollCount = 0;
 
   constructor(deps: ControllerDeps) {
@@ -202,6 +210,13 @@ export class CallController {
     for (const entry of this.live.values()) { entry.unsubscribe(); entry.session.close(); }
     this.live.clear();
     this.releaseMic();
+    this.deps.dispose?.();
+  }
+
+  /** The tab is shown again: ask now, not at the next timer, unless a poll is on its way or we were told to slow down. */
+  wake(): void {
+    if (!this.running || this.polling || this.interval > ACTIVE_POLL_MS) return;
+    void this.poll();
   }
 
   private schedule(ms: number): void {
@@ -211,6 +226,15 @@ export class CallController {
   }
 
   async poll(): Promise<void> {
+    this.polling++;
+    try {
+      await this.pollOnce();
+    } finally {
+      this.polling--;
+    }
+  }
+
+  private async pollOnce(): Promise<void> {
     const poll = ++this.pollCount;
     let response: Response;
     try {
@@ -332,17 +356,22 @@ export class CallController {
     return this.ringingAll.find((call) => call.id === id);
   }
 
-  private finish(id: string, notice?: NoticeKey): void {
+  /** Close this tab's side of a call; the call itself may go on (the next poll decides what is shown). */
+  private closeLocal(id: string): void {
     const entry = this.live.get(id);
-    if (entry) {
-      entry.unsubscribe();
-      entry.session.close();
-      this.live.delete(id);
-    }
+    if (!entry) return;
+    entry.unsubscribe();
+    entry.session.close();
+    this.live.delete(id);
+    this.releaseMic();
+  }
+
+  /** The call is over: close our side and never show it again in this tab. */
+  private finish(id: string, notice?: NoticeKey): void {
+    this.closeLocal(id);
     this.markEnded(id);
     this.ringingAll = this.ringingAll.filter((call) => call.id !== id);
     this.mine = this.mine.filter((call) => call.id !== id);
-    this.releaseMic();
     if (notice) this.deps.notify(notice);
   }
 
@@ -411,8 +440,10 @@ export class CallController {
       return;
     }
 
+    let settle!: () => void;
+    const settled = new Promise<void>((resolve) => { settle = resolve; });
     const entry: Live = {
-      session, pending: true, uncertain: false, connected: false, settledPoll: 0, lastSample: null, unsubscribe: () => {},
+      session, pending: true, settled, uncertain: false, connected: false, settledPoll: 0, lastSample: null, unsubscribe: () => {},
       view: { id, call, status: 'connecting', acceptedAt: null, muted: false, held: false, quality: 'good', audioFailed: false },
     };
     entry.unsubscribe = session.onState((state) => {
@@ -438,8 +469,9 @@ export class CallController {
     }
     entry.pending = false;
     entry.settledPoll = this.pollCount;
-    if (this.live.get(id) !== entry) {
-      // Ended here while the answer was on its way: End already told the server and the member.
+    settle();
+    if (this.live.get(id) !== entry || this.ending.has(id)) {
+      // Ended here while the answer was on its way: End tells the server and the member.
       done();
       return;
     }
@@ -451,13 +483,23 @@ export class CallController {
       done();
       return;
     }
-    const body = await response.json().catch(() => null) as { status?: string; accepted_at?: string } | null;
+    const body = await response.json().catch(() => null) as { status?: string; accepted_at?: string; code?: string } | null;
     if (response.ok && body?.status === 'accepted') {
       entry.view = { ...entry.view, status: 'live', acceptedAt: body.accepted_at ? Date.parse(body.accepted_at) : this.deps.now() };
       done();
       return;
     }
-    this.finish(id, response.ok ? 'callEnded' : 'answerFailed');
+    if (response.ok || body?.code === 'ended') {
+      this.finish(id, 'callEnded');
+      done();
+      return;
+    }
+    // Not answered, and not over: it may ring here again. A claim the server still holds for us is given back.
+    this.closeLocal(id);
+    this.deps.notify('answerFailed');
+    if (response.status !== 409 || body?.code === 'disconnected') {
+      await this.deps.fetch(`/api/calls/${id}/claim`, { method: 'DELETE' }).catch(() => null);
+    }
     done();
   }
 
@@ -489,6 +531,12 @@ export class CallController {
     if (this.ending.has(id)) return;
     this.ending.add(id);
     this.emit();
+    const entry = this.live.get(id);
+    if (entry?.pending) {
+      entry.unsubscribe();
+      entry.session.close();
+      await entry.settled;
+    }
     let status: number | null = null;
     try {
       status = (await this.deps.fetch(`/api/calls/${id}/hangup`, { method: 'POST' })).status;
@@ -496,17 +544,12 @@ export class CallController {
       status = null;
     }
     this.ending.delete(id);
-    if (status !== null && status >= 200 && status < 300 && status !== 202) {
+    // 404: this member no longer holds the call (the accept was refused or the claim taken over), so nothing is open.
+    if (status === 404 || (status !== null && status >= 200 && status < 300 && status !== 202)) {
       this.finish(id);
     } else {
       // Unclear: close our side; the server still has it open, so the lost-call bar offers End again.
-      const entry = this.live.get(id);
-      if (entry) {
-        entry.unsubscribe();
-        entry.session.close();
-        this.live.delete(id);
-        this.releaseMic();
-      }
+      this.closeLocal(id);
       this.deps.notify('hangupUncertain');
     }
     this.emit();

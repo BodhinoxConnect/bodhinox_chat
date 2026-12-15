@@ -7,9 +7,12 @@
  * `connect` and is cleared by every terminal patch. A `connect` first seen after the ring window (a late
  * or replayed delivery) is written straight away as missed, without SDP.
  *
- * v2.0-b (answering in the inbox): a terminate counts as answered when the row was accepted or Meta's terminate
- * carries a start time or a duration (only picked-up calls have them), so an accept whose result was unclear settles
- * as completed with accepted_at from the terminate. Every missed or rejected patch clears answered_by (a claimer who
+ * v2.0-b (answering in the inbox): a terminate counts as answered when the row was accepted, or when an accept was
+ * dispatched from the inbox and Meta's terminate carries a start time or a duration (only picked-up calls have them),
+ * so an accept whose result was unclear settles as completed with accepted_at from the terminate. Without a dispatched
+ * accept that evidence is ignored and the call is missed.
+ * A call closed because Meta refused the member's hang-up (closed_on_hangup: 'unknown', ended_by NULL) is the one
+ * terminal row a terminate may still settle, so a late webhook fills in the real end. Every missed or rejected patch clears answered_by (a claimer who
  * never connected is not "who answered"). A ringing row whose accept was dispatched to Meta (accept_dispatched,
  * i.e. sdp_answer set) is never swept as missed: it is closed as 'unknown' after ACCEPTED_CAP_SECONDS, without an alert.
  */
@@ -44,6 +47,8 @@ export interface CallStateRow {
   started_at?: Date;
   /** v2.0-b: an agent's accept was sent to Meta (sdp_answer is set while ringing). */
   accept_dispatched?: boolean;
+  /** v2.0-b: closed as unknown after a refused hang-up (ended_by NULL); only a terminate may still settle it. */
+  closed_on_hangup?: boolean;
 }
 
 /** Columns a transition writes (snake_case = whatsapp_calls columns). */
@@ -112,7 +117,8 @@ export function nextCallState(current: CallStateRow | null, event: CallEvent, no
     return null;
   }
   const rank = CALL_STATUS_RANK[current.status];
-  if (rank >= 2) return null;
+  const reopened = current.status === 'unknown' && current.closed_on_hangup === true && event.type === 'terminate';
+  if (rank >= 2 && !reopened) return null;
   const lastEventAt = later(current.last_event_at, event.at);
   let next: CallPatch | null = null;
   switch (event.type) {
@@ -131,9 +137,9 @@ export function nextCallState(current: CallStateRow | null, event: CallEvent, no
       break;
     case 'terminate': {
       // Only a picked-up call has a start time or a duration on its terminate (Meta), so either one settles an
-      // accept whose result was unclear.
+      // accept whose result was unclear. A hang-up is only ever sent after an accept was dispatched.
       const answered = current.status === 'accepted' || current.accepted_at !== null
-        || event.startTime !== null || (event.durationSeconds ?? 0) > 0;
+        || ((current.accept_dispatched === true || reopened) && (event.startTime !== null || (event.durationSeconds ?? 0) > 0));
       if (!answered) {
         next = { ...terminatePatch(event, 'missed', lastEventAt), answered_by: null };
         break;
@@ -161,6 +167,6 @@ export function nextCallState(current: CallStateRow | null, event: CallEvent, no
       }
       break;
   }
-  if (!next || CALL_STATUS_RANK[next.status] <= rank) return null;
+  if (!next || (CALL_STATUS_RANK[next.status] <= rank && !reopened)) return null;
   return result(next, current.status === 'ringing', false);
 }

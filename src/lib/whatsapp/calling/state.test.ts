@@ -62,9 +62,9 @@ describe('nextCallState', () => {
     expect(withStart?.patch).toMatchObject({ status: 'completed', accepted_at: t0, duration_seconds: 60, sdp_offer: null, sdp_answer: null });
     expect(withStart?.patch).not.toHaveProperty('answered_by');
     expect(withStart?.becameMissed).toBe(false);
-    const durationOnly = nextCallState(row('ringing'), { ...(unanswered(45) as Extract<CallEvent, { type: 'terminate' }>), durationSeconds: 12 });
+    const durationOnly = nextCallState(row('ringing', { accept_dispatched: true }), { ...(unanswered(45) as Extract<CallEvent, { type: 'terminate' }>), durationSeconds: 12 });
     expect(durationOnly?.patch).toMatchObject({ status: 'completed', accepted_at: at(45), duration_seconds: 12 });
-    expect(nextCallState(row('ringing'), terminate(60, 'FAILED'))?.patch).toMatchObject({ status: 'failed', accepted_at: t0 });
+    expect(nextCallState(row('ringing', { accept_dispatched: true }), terminate(60, 'FAILED'))?.patch).toMatchObject({ status: 'failed', accepted_at: t0 });
     // An accepted row keeps its own accepted_at.
     expect(nextCallState(row('accepted', { accepted_at: at(3) }), terminate(60))?.patch).not.toHaveProperty('accepted_at');
   });
@@ -126,6 +126,25 @@ describe('nextCallState', () => {
     expect(nextCallState(row('ringing', { accept_dispatched: true }), { type: 'sweep_timeout', at: late })).toBeNull();
     // A plain ringing row is still missed after the ring window.
     expect(nextCallState(row('ringing', { started_at: t0 }), { type: 'sweep_timeout', at: at(RING_TIMEOUT_SECONDS) })?.patch.status).toBe('missed');
+  });
+
+  it('v2.0-b: without a dispatched accept a start time and a duration do not make a ringing call answered', () => {
+    for (const extra of [{}, { accept_dispatched: false }]) {
+      const next = nextCallState(row('ringing', extra), terminate(60));
+      expect(next?.patch).toMatchObject({ status: 'missed', answered_by: null });
+      expect(next?.patch).not.toHaveProperty('accepted_at');
+      expect(next?.becameMissed).toBe(true);
+    }
+  });
+
+  it('v2.0-b: a call closed after a refused hang-up is still settled by its terminate, and by nothing else', () => {
+    const closed = { closed_on_hangup: true };
+    expect(nextCallState(row('unknown', { ...closed, accepted_at: t0 }), terminate(60))?.patch)
+      .toMatchObject({ status: 'completed', duration_seconds: 60, ended_by: 'webhook' });
+    expect(nextCallState(row('unknown', closed), terminate(60))?.patch).toMatchObject({ status: 'completed', accepted_at: t0 });
+    expect(nextCallState(row('unknown', closed), unanswered(60))).toMatchObject({ patch: { status: 'missed' }, becameMissed: true });
+    const others: CallEvent[] = [connect(1), { type: 'accepted', at: at(1) }, { type: 'sweep_timeout', at: at(ACCEPTED_CAP_SECONDS) }];
+    for (const event of others) expect(nextCallState(row('unknown', closed), event)).toBeNull();
   });
 
   it('v2.0-b: replays after the settled terminate still change nothing', () => {

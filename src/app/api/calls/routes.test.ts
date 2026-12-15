@@ -117,7 +117,9 @@ describe('/api/calls mutations', () => {
   });
 
   it('claim returns the offer and ICE servers once; failures never carry SDP', async () => {
-    process.env.WHATSAPP_CALL_ICE_SERVERS = JSON.stringify([{ urls: 'stun:stun.example.com' }]);
+    process.env.WHATSAPP_CALL_ICE_SERVERS = JSON.stringify([
+      { urls: 'stun:stun.example.com', username: 'u', credential: 'c' }, { urls: 'turn:turn.example.com', username: 'u', credential: 'c' },
+    ]);
     const ok = await call(claimPOST as Handler, 'POST');
     expect(ok.status).toBe(200);
     expect(ok.headers.get('cache-control')).toBe('private, no-store');
@@ -181,6 +183,9 @@ describe('GET /api/calls/active', () => {
     const res = await activeGET();
     expect(await res.json()).toEqual({ enabled: false });
     expect(h.listActiveCalls).not.toHaveBeenCalled();
+    // The role is checked before the rate limit, so a viewer's tab writes no limiter row.
+    h.rateOk = false;
+    expect((await activeGET()).status).toBe(200);
   });
 
   it('adds the poll interval for members who may take calls, and is never cached', async () => {

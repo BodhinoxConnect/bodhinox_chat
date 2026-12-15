@@ -108,6 +108,8 @@ test('an incoming call rings, is answered with a real claim, survives navigation
   const banner = page.getByTestId('incoming-call');
   await expect(banner).toContainText(`Caller ${runId}`, { timeout: 40_000 });
   await expect(banner).toContainText('Calls line');
+  // The poll timers run in the worker (a background tab would otherwise poll once a minute): the CSP must let it load.
+  expect(page.workers().map((worker) => new URL(worker.url()).pathname)).toContain('/call-timer-worker.js');
   await banner.getByTestId('call-answer').click();
 
   const bar = page.getByTestId('call-bar');

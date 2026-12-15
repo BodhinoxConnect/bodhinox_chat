@@ -20,12 +20,13 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
+import { TRANSIENT_REFUSAL_CODES } from '@/lib/whatsapp/send-refusal-codes';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { applyCallPatch } from '@/lib/whatsapp/calling/call-webhook';
 import { callAction, metaOutcome } from '@/lib/whatsapp/calling/meta-calls';
 import { CALL_STATUS_RANK, nextCallState, RING_TIMEOUT_SECONDS, type CallStatus } from '@/lib/whatsapp/calling/state';
 import { CallError } from './errors';
-import { CLAIM_TTL_SECONDS } from './limits';
+import { ACCEPT_SETTLE_SECONDS, CLAIM_TTL_SECONDS } from './limits';
 import { assigneeReadySql, ringsFor } from './ring-targets';
 
 export interface Member {
@@ -233,6 +234,35 @@ export async function rejectCall(member: Member, callId: string, client: CallMet
 
 export type HangupResult = { status: 'ending' | 'released' | 'ended' | 'uncertain' };
 
+/** A refused terminate that is about our token, permission or rate limit says nothing about the call itself. */
+function refusalIsAboutUs(error: unknown): boolean {
+  if (!(error instanceof MetaApiError)) return true;
+  const code = error.code ?? 0;
+  return [401, 403, 429].includes(error.httpStatus) || TRANSIENT_REFUSAL_CODES.has(code) || code === 10 || code === 190
+    || (code >= 200 && code <= 299);
+}
+
+/**
+ * Meta refused to end the call. An accepted call it will not end is already over: close the row as unknown with
+ * ended_by left NULL, so its terminate webhook, if it still comes, can fill in the real end (state.ts). A ringing
+ * row with an answer on its way may simply not be accepted yet: unclear, and End can be pressed again; once the
+ * accept can no longer be running, it is closed the same way.
+ */
+async function settleRefusedHangup(member: Member, callId: string, wasAccepted: boolean): Promise<HangupResult> {
+  return asWorker(member, async (tx) => {
+    const row = await loadCall(tx, member, callId, true);
+    if (terminal(row.status)) return { status: 'ended' };
+    if (row.answered_by !== member.userId || (row.status === 'ringing' && !row.accept_dispatched)) return { status: 'released' };
+    // Accepted only after Meta refused: the call is live now, so this End did not count.
+    if (row.status === 'accepted' && !wasAccepted) return { status: 'uncertain' };
+    const closed = await tx.$executeRaw`
+      UPDATE whatsapp_calls SET status = 'unknown', ended_at = now(), sdp_offer = NULL, sdp_answer = NULL, updated_at = now()
+      WHERE account_id = ${member.accountId}::uuid AND id = ${callId}::uuid
+        AND (status = 'accepted' OR updated_at < now() - make_interval(secs => ${ACCEPT_SETTLE_SECONDS}::int))`;
+    return { status: closed === 1 ? 'ended' : 'uncertain' };
+  });
+}
+
 /** Rule 5: only the member who answered may hang up; Meta is asked once and its terminate webhook ends the row. */
 export async function hangupCall(member: Member, callId: string, client: CallMetaClient = defaultClient): Promise<HangupResult> {
   const row = await asWorker(member, (tx) => loadCall(tx, member, callId));
@@ -250,7 +280,8 @@ export async function hangupCall(member: Member, callId: string, client: CallMet
   } catch (error) {
     const outcome = metaOutcome(error);
     log('hangup', callId, outcome);
-    return { status: outcome === 'refused' ? 'ending' : 'uncertain' };
+    if (outcome !== 'refused' || refusalIsAboutUs(error)) return { status: 'uncertain' };
+    return settleRefusedHangup(member, callId, row.status === 'accepted');
   }
 }
 

@@ -214,17 +214,96 @@ describe('CallController', () => {
     h.routes.set(`POST /api/calls/${A}/hangup`, { status: 200, body: { status: 'released' } });
     let ended: Promise<void> | undefined;
     h.routes.set(`POST /api/calls/${A}/answer`, () => { ended = c.end(A); return { status: 409, body: { code: 'not_claimed' } }; });
-    const real = h.deps.fetch;
-    (c as unknown as { deps: ControllerDeps }).deps.fetch = async (url, init) => {
-      const reply = await real(url, init);
-      if (url.endsWith('/answer')) await ended;
-      return reply;
-    };
     await c.poll();
     await c.answer(A);
+    await ended;
     expect(c.getSnapshot().sessions).toEqual([]);
     expect(c.getSnapshot().busy).toEqual([]);
     expect(h.notices).toEqual([]);
+  });
+
+  it('End while the accept is on its way silences our side at once and hangs up only after the answer settled', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 200, body: { status: 'accepted', accepted_at: '2027-01-01T00:00:05.000Z' } });
+    h.routes.set(`POST /api/calls/${A}/hangup`, { status: 200, body: { status: 'ending' } });
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const real = h.deps.fetch;
+    (c as unknown as { deps: ControllerDeps }).deps.fetch = async (url, init) => {
+      const reply = await real(url, init);
+      if (url.endsWith('/answer')) await gate;
+      return reply;
+    };
+    await c.poll();
+    const answering = c.answer(A);
+    await vi.waitFor(() => expect(posts(h, '/answer')).toHaveLength(1));
+    const ending = c.end(A);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.sessions[0].closed).toBe(true);
+    expect(c.getSnapshot().ending).toEqual([A]);
+    expect(posts(h, '/hangup')).toEqual([]);
+    release();
+    await Promise.all([answering, ending]);
+    expect(posts(h, '/hangup')).toHaveLength(1);
+    expect(c.getSnapshot()).toMatchObject({ sessions: [], ending: [], busy: [] });
+    expect(h.notices).toEqual([]);
+  });
+
+  it('an unclear hang-up keeps the lost-call bar so End can be pressed again; a 404 is a finished call', async () => {
+    h.routes.set('GET /api/calls/active', active([], [mine(A, 'connecting'), mine(B, 'live')]));
+    h.routes.set(`POST /api/calls/${A}/hangup`, (n) => (n === 1
+      ? { status: 202, body: { status: 'uncertain' } } : { status: 200, body: { status: 'ending' } }));
+    await c.poll();
+    await c.end(A);
+    expect(h.notices).toEqual(['hangupUncertain']);
+    expect(c.getSnapshot().lost.map((x) => x.id)).toEqual([A, B]);
+    await c.end(A);
+    await c.end(B); // no route set: 404
+    expect(c.getSnapshot().lost).toEqual([]);
+    expect(h.notices).toEqual(['hangupUncertain']);
+  });
+
+  it('a refused answer lets the call ring here again; a rejected request also gives the claim back', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A), info(B)]));
+    for (const id of [A, B]) h.routes.set(`POST /api/calls/${id}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 409, body: { code: 'refused' } });
+    h.routes.set(`POST /api/calls/${B}/answer`, { status: 400, body: { code: 'invalid' } });
+    await c.poll();
+    await c.answer(A);
+    await c.answer(B);
+    expect(h.notices).toEqual(['answerFailed', 'answerFailed']);
+    expect(h.sessions.map((s) => s.closed)).toEqual([true, true]);
+    expect(h.requests.filter((r) => r.method === 'DELETE').map((r) => r.url)).toEqual([`/api/calls/${B}/claim`]);
+    await c.poll();
+    expect(c.getSnapshot().ringing.map((x) => x.id)).toEqual([A, B]);
+    // Over for good: not shown again.
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 409, body: { code: 'ended' } });
+    await c.answer(A);
+    await c.poll();
+    expect(c.getSnapshot().ringing.map((x) => x.id)).toEqual([B]);
+  });
+
+  it('wake polls at once without waiting for the timer, but not twice at a time nor after a 429', async () => {
+    h.routes.set('GET /api/calls/active', active());
+    const polls = () => h.requests.filter((r) => r.url === '/api/calls/active').length;
+    const idle = () => new Promise((resolve) => setTimeout(resolve, 10));
+    c.wake();
+    expect(polls()).toBe(0); // not started
+    c.start();
+    c.wake();
+    expect(polls()).toBe(1);
+    await idle();
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    c.wake();
+    await idle();
+    expect(c.getSnapshot().ringing.map((x) => x.id)).toEqual([A]);
+    h.routes.set('GET /api/calls/active', { status: 429 });
+    await c.poll();
+    const before = polls();
+    c.wake();
+    expect(polls()).toBe(before);
+    c.stop();
   });
 
   it('a call that ended before the claim says so', async () => {

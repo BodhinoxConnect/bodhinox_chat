@@ -274,6 +274,55 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Answering WhatsApp calls on
     expect((await row(claimed)).answered_by).toBeNull();
   });
 
+  it('(7b) a refused hang-up: unclear while the accept may be on its way, closed once the call is certainly over', async () => {
+    const no = () => fakeMeta(async () => { throw refused(); });
+    const timeout = () => fakeMeta(async () => { throw new Error('timeout'); });
+    const closed = { status: 'unknown', ended_by: null, sdp_offer: null, sdp_answer: null, answered_by: agentA };
+
+    // Accept still on its way (or unclear): End stays available; once it can no longer be running the row is closed.
+    const unclear = await ringing();
+    await claimCall(asAgent, unclear);
+    await answerCall(asAgent, unclear, ANSWER, timeout().client);
+    const first = no();
+    expect(await hangupCall(asAgent, unclear, first.client)).toEqual({ status: 'uncertain' });
+    expect(first.fn).toHaveBeenCalledTimes(1);
+    expect(await row(unclear)).toMatchObject({ status: 'ringing', sdp_answer: ANSWER, answered_by: agentA });
+    await owner.query("UPDATE whatsapp_calls SET updated_at=now() - interval '40 seconds' WHERE id=$1", [unclear]);
+    expect(await hangupCall(asAgent, unclear, no().client)).toEqual({ status: 'ended' });
+    expect(await row(unclear)).toMatchObject(closed);
+
+    // The accept lands while Meta refuses the terminate: the call is live, so nothing is closed.
+    const raced = await ringing();
+    await claimCall(asAgent, raced);
+    await answerCall(asAgent, raced, ANSWER, timeout().client);
+    const racing = fakeMeta(async () => {
+      await owner.query("UPDATE whatsapp_calls SET status='accepted', accepted_at=now(), sdp_offer=NULL, sdp_answer=NULL WHERE id=$1", [raced]);
+      throw refused();
+    });
+    expect(await hangupCall(asAgent, raced, racing.client)).toEqual({ status: 'uncertain' });
+    expect((await row(raced)).status).toBe('accepted');
+
+    // An expired token or a rate limit says nothing about the call.
+    for (const error of [new MetaApiError('x', { httpStatus: 401, code: 190 }), new MetaApiError('x', { httpStatus: 400, code: 80007 })]) {
+      expect(await hangupCall(asAgent, raced, fakeMeta(async () => { throw error; }).client)).toEqual({ status: 'uncertain' });
+      expect((await row(raced)).status).toBe('accepted');
+    }
+
+    // Accepted and refused: over. Gone from the member's list, no missed alert, and a late terminate fills in the end.
+    expect(await hangupCall(asAgent, raced, no().client)).toEqual({ status: 'ended' });
+    const after = await row(raced);
+    expect(after).toMatchObject(closed);
+    expect(after.ended_at).not.toBeNull();
+    const list = await listActiveCalls(asAgent);
+    expect(list.enabled && list.mine).toEqual([]);
+    const start = Math.floor(Date.now() / 1000) - 30;
+    await handleCallsChange({ accountId: A, phoneNumberId: `81${seed}`, value: callsValue(after.meta_call_id, {
+      event: 'terminate', timestamp: String(start + 25), status: 'Completed', start_time: String(start), end_time: String(start + 25), duration: 25,
+    }) }, async () => contactA);
+    expect(await row(raced)).toMatchObject({ status: 'completed', ended_by: 'webhook', duration_seconds: 25, answered_by: agentA });
+    expect(await all('SELECT id FROM notifications WHERE account_id=$1 AND dedupe_key=$2', [A, `call:${raced}:missed`])).toEqual([]);
+  });
+
   it('(8) access: viewer, restricted role, number scope and another workspace all fail closed', async () => {
     const id = await ringing();
     const meta = fakeMeta();

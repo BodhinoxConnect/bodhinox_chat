@@ -19,10 +19,10 @@ describe('parseIceServers', () => {
     expect(warn.mock.calls[0]).toEqual(['[calls] ice servers invalid']);
   });
 
-  it('drops entries that are not stun/turn/turns and keeps the rest', () => {
+  it('drops entries that are not stun and keeps the rest', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(parseIceServers(env([{ urls: 'http://evil' }, { urls: ['stun:a.example', 'turns:b.example:443'] }, { urls: 'javascript:x' }])))
-      .toEqual([{ urls: ['stun:a.example', 'turns:b.example:443'] }]);
+    expect(parseIceServers(env([{ urls: 'http://evil' }, { urls: ['stun:a.example', 'stuns:b.example:443'] }, { urls: 'javascript:x' }])))
+      .toEqual([{ urls: ['stun:a.example', 'stuns:b.example:443'] }]);
     expect(JSON.stringify(warn.mock.calls)).not.toContain('evil');
   });
 
@@ -31,8 +31,13 @@ describe('parseIceServers', () => {
     expect(parseIceServers(env(list))).toHaveLength(5);
   });
 
-  it('passes TURN credentials through and strips unknown keys', () => {
-    expect(parseIceServers(env([{ urls: 'turn:t.example:3478', username: 'u', credential: 'c', extra: 1 }])))
-      .toEqual([{ urls: 'turn:t.example:3478', username: 'u', credential: 'c' }]);
+  it('drops TURN entries with one fixed warning and never passes a username or credential through', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(parseIceServers(env([
+      { urls: 'turn:t.example:3478', username: 'u', credential: 'secret-cred' },
+      { urls: ['stun:t.example:3478', 'turns:t.example:443'], username: 'u', credential: 'secret-cred' },
+      { urls: 'stun:a.example', username: 'u', credential: 'secret-cred', extra: 1 },
+    ]))).toEqual([{ urls: 'stun:a.example' }]);
+    expect(warn.mock.calls).toEqual([['[calls] ice servers invalid']]);
   });
 });

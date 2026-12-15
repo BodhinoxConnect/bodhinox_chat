@@ -79,6 +79,7 @@ export async function applyCallPatch(tx: TenantTransaction, id: string, patch: C
 export async function advanceCall(tx: TenantTransaction, accountId: string, metaCallId: string, event: CallEvent): Promise<boolean> {
   const rows = await tx.$queryRaw<LockedCall[]>`
     SELECT id::text AS id, status, accepted_at, last_event_at, started_at, (sdp_answer IS NOT NULL) AS accept_dispatched,
+      (status = 'unknown' AND ended_by IS NULL) AS closed_on_hangup,
       contact_id::text AS contact_id,
       conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id
     FROM whatsapp_calls WHERE account_id = ${accountId}::uuid AND meta_call_id = ${metaCallId} FOR UPDATE`;
@@ -86,7 +87,7 @@ export async function advanceCall(tx: TenantTransaction, accountId: string, meta
   if (!row) return false;
   const transition = nextCallState({
     status: row.status as CallStatus, accepted_at: row.accepted_at, last_event_at: row.last_event_at,
-    started_at: row.started_at, accept_dispatched: row.accept_dispatched,
+    started_at: row.started_at, accept_dispatched: row.accept_dispatched, closed_on_hangup: row.closed_on_hangup,
   }, event);
   if (!transition) return true;
   await applyCallPatch(tx, row.id, transition.patch);

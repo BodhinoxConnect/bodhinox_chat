@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { CallController, type CallsSnapshot, type ChannelLike, type ControllerDeps, type NoticeKey } from '@/lib/calls/call-controller';
 import { CallSession } from '@/lib/calls/call-session';
+import { createWorkerTimers, type WorkerLike } from '@/lib/calls/worker-timers';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { CallBar } from './call-bar';
 import { IncomingCallBanner } from './incoming-call-banner';
@@ -52,6 +53,7 @@ export function browserCallDeps(notify: (key: NoticeKey) => void): ControllerDep
     storage: (() => { try { return window.sessionStorage; } catch { return null; } })(),
     notify,
     webrtcSupported,
+    ...createWorkerTimers(() => new Worker('/call-timer-worker.js') as unknown as WorkerLike),
   };
 }
 
@@ -64,9 +66,12 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
     setController(instance);
     instance.start();
     const onPagehide = () => instance.pagehide();
+    const onVisible = () => { if (document.visibilityState === 'visible') instance.wake(); };
     window.addEventListener('pagehide', onPagehide);
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.removeEventListener('pagehide', onPagehide);
+      document.removeEventListener('visibilitychange', onVisible);
       instance.stop();
     };
     // One controller per mount; t only formats notices.
