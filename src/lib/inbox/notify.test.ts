@@ -74,11 +74,13 @@ describe('createNotification', () => {
     expect(pushes[0].values).toContain('note:2');
   });
 
-  it('defaults push on only for number quality and automation failures (a stored value wins in SQL)', async () => {
-    expect(PUSH_DEFAULT_ON_EVENTS).toEqual(['number_quality', 'flow_failed']);
+  it('defaults push on only for number quality, automation failures and unassigned handoffs (a stored value wins in SQL)', async () => {
+    expect(PUSH_DEFAULT_ON_EVENTS).toEqual(['number_quality', 'flow_failed', 'handoff_unassigned']);
     for (const event of NOTIFICATION_EVENTS)
-      expect(defaultPreference(event)).toEqual({ in_app: true, email: false, push: event === 'number_quality' || event === 'flow_failed' });
-    for (const [event, push] of [['flow_failed', true], ['number_quality', true], ['mention', false]] as const) {
+      expect(defaultPreference(event)).toEqual({ in_app: true, email: false,
+        push: event === 'number_quality' || event === 'flow_failed' || event === 'handoff_unassigned' });
+    expect(defaultPreference('handoff_unassigned')).toEqual({ in_app: true, email: false, push: true });
+    for (const [event, push] of [['flow_failed', true], ['number_quality', true], ['handoff_unassigned', true], ['mention', false]] as const) {
       const { tx, queries } = fakeTx([]);
       await createNotification(tx, { ...base, event, userIds: [bob] });
       // COALESCE(p.push, <default>): the default is the third bound value, after in_app and email.
@@ -88,6 +90,11 @@ describe('createNotification', () => {
 
   it('maps flow_failed onto its own notification type', () => {
     expect(NOTIFICATION_TYPE_BY_EVENT.flow_failed).toBe('flow_failed');
+  });
+
+  it('maps handoff_unassigned onto its own notification type', () => {
+    expect(NOTIFICATION_EVENTS).toContain('handoff_unassigned');
+    expect(NOTIFICATION_TYPE_BY_EVENT.handoff_unassigned).toBe('handoff_unassigned');
   });
 
   it('does nothing without recipients', async () => {

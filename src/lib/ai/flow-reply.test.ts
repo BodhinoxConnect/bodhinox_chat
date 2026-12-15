@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   intents: [] as Array<{ idempotency_key: string; status: string; result: unknown }>,
 }))
 
+vi.mock('@/lib/inbox/handoff-reminder', () => ({ alertHandoffUnassigned: vi.fn(async () => 'skipped') }));
 vi.mock('./admin-client', async () => {
   const { createFakeDb } = await import('@/lib/flows/fake-db.test-helper')
   return { databaseAdmin: () => ({ ...createFakeDb(h.tables), rpc: h.rpc }) }

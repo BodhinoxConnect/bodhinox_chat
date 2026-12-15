@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   accounts: [] as { account_id: string }[],
   inserts: [] as unknown[][],
-  sla: vi.fn(), resolve: vi.fn(), reassign: vi.fn(), reminders: vi.fn(), replies: vi.fn(),
+  sla: vi.fn(), resolve: vi.fn(), reassign: vi.fn(), reminders: vi.fn(), replies: vi.fn(), handoff: vi.fn(),
 }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
@@ -16,6 +16,7 @@ vi.mock('./lifecycle', () => ({ AUTO_RESOLVE_JOB: 'inbox.auto_resolve', runAutoR
 vi.mock('./routing', () => ({ REASSIGN_JOB: 'inbox.reassign', runReassign: h.reassign }));
 vi.mock('./reminders', () => ({ runDueReminders: h.reminders }));
 vi.mock('./scheduled-replies', () => ({ runScheduledReplies: h.replies }));
+vi.mock('./handoff-reminder', () => ({ HANDOFF_REMINDER_JOB: 'inbox.handoff_reminder', runHandoffReminder: h.handoff }));
 
 import { handleInboxJob, isInboxJob, resetInboxScheduleForTests, scheduleInboxSweeps } from './jobs';
 
@@ -63,5 +64,11 @@ describe('handleInboxJob', () => {
     await expect(handleInboxJob(ACCOUNT, 'inbox.other', {})).rejects.toThrow();
     expect(isInboxJob('inbox.reassign')).toBe(true);
     expect(isInboxJob('flow.sweep')).toBe(false);
+  });
+  it('dispatches the unassigned-handoff reminder with its payload (v1.1-d)', async () => {
+    const payload = { conversationId: 'c', handoffAt: '2026-12-15T10:00:00.000Z' };
+    expect(isInboxJob('inbox.handoff_reminder')).toBe(true);
+    await handleInboxJob(ACCOUNT, 'inbox.handoff_reminder', payload);
+    expect(h.handoff).toHaveBeenCalledWith(ACCOUNT, payload);
   });
 });

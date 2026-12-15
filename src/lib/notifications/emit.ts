@@ -276,3 +276,43 @@ export async function notifyAdsAlert(tx: TenantTransaction, accountId: string,
     accountId, userIds, event: 'automation_notice', title, body: input.body?.slice(0, 500) ?? null, link: '/ads', dedupeKey: input.dedupeKey,
   });
 }
+
+export const HANDOFF_ALERT_TITLE = 'A chat is waiting for a person';
+export const HANDOFF_REMINDER_TITLE = 'A chat is still waiting for a person';
+
+/**
+ * Tell the team that the AI handed a chat over and nobody is assigned
+ * (v1.1-d, src/lib/inbox/handoff-reminder.ts). Owners, admins and agents are
+ * told (viewers are not); passing the conversation makes createNotification
+ * drop agents whose channel list excludes the chat's channel. The title is fixed
+ * text and the body is the contact's name only: null when the contact has no
+ * name, never the phone number or message text. The dedupe key is per handoff
+ * (its ai_handoff_at in ms), so a repeated call is a no-op.
+ */
+export async function notifyHandoffUnassigned(
+  tx: TenantTransaction,
+  input: { accountId: string; conversationId: string; contactId: string; handoffAt: string; reminder: boolean },
+): Promise<CreateNotificationResult> {
+  const ms = Date.parse(input.handoffAt);
+  if (!UUID.test(input.accountId) || !UUID.test(input.conversationId) || !UUID.test(input.contactId) || !Number.isFinite(ms)) return EMPTY;
+  // Owners and admins first, so they are never the ones cut by the recipient cap.
+  const members = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT user_id::text AS user_id FROM account_memberships
+    WHERE account_id=${input.accountId}::uuid AND role IN ('owner','admin','agent')
+    ORDER BY (role='agent'), user_id LIMIT 200`;
+  if (!members.length) return EMPTY;
+  const contacts = await tx.$queryRaw<{ name: string | null }[]>`
+    SELECT name FROM contacts WHERE account_id=${input.accountId}::uuid AND id=${input.contactId}::uuid`;
+  const body = contacts[0]?.name?.trim().slice(0, 120) || null;
+  return createNotification(tx, {
+    accountId: input.accountId,
+    userIds: members.map((row) => row.user_id),
+    event: 'handoff_unassigned',
+    title: input.reminder ? HANDOFF_REMINDER_TITLE : HANDOFF_ALERT_TITLE,
+    body,
+    link: conversationLink(input.conversationId),
+    dedupeKey: `${input.reminder ? 'handoff-reminder' : 'handoff-unassigned'}:${input.conversationId}:${ms}`,
+    conversationId: input.conversationId,
+    contactId: input.contactId,
+  });
+}

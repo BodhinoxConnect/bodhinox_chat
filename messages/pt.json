@@ -7515,7 +7515,8 @@
       "webhook_disabled": "Webhook desativado",
       "appointment_no_show": "No-show",
       "support_update": "Suporte Khaga",
-      "flow_failed": "Falha na automação"
+      "flow_failed": "Falha na automação",
+      "handoff_unassigned": "Aguardando uma pessoa"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -9289,7 +9290,8 @@
       "invalid_sla": "A meta de primeira resposta deve ser um número inteiro de minutos entre 1 e 10080.",
       "invalid_pause": "A pausa após a resposta de um agente deve ser um número inteiro de minutos entre 1 e 10080, ou até ser retomada.",
       "invalid_assignment": "Escolha como as novas conversas são atribuídas: desativado, de forma igual ou pelas suas regras.",
-      "invalid_visibility": "Escolha quais conversas os agentes podem ver."
+      "invalid_visibility": "Escolha quais conversas os agentes podem ver.",
+      "invalid_handoff_reminder": "O lembrete deve ser um número inteiro de minutos entre 0 e 1440."
     },
     "routingRules": {
       "invalid_name": "Dê à regra um nome de até 120 caracteres.",
@@ -9927,6 +9929,15 @@
       "label": "Retomar automações",
       "never": "Só quando alguém retomar",
       "after": "Após {duration}",
+      "save": "Salvar",
+      "saved": "Salvo"
+    },
+    "handoffReminder": {
+      "title": "Lembrete de chats aguardando uma pessoa",
+      "description": "Quando a IA passa um chat para a sua equipe e não há ninguém atribuído, a equipe é avisada na hora. Se ninguém assumir, ela é lembrada uma vez.",
+      "label": "Lembrar após",
+      "off": "Desativado",
+      "minutes": "{count, plural, one {# minuto} other {# minutos}}",
       "save": "Salvar",
       "saved": "Salvo"
     },
@@ -14257,6 +14268,10 @@
     "flow_failed": {
       "label": "Falhas de automação",
       "description": "Um fluxo ou uma automação falha. O chat passa para a sua equipe."
+    },
+    "handoff_unassigned": {
+      "label": "Chats aguardando uma pessoa",
+      "description": "A IA passa um chat para a sua equipe e ainda não há ninguém atribuído."
     }
   },
   "TimeZonePicker": {
@@ -22440,6 +22455,7 @@
       "reply-target": "Meta de tempo de resposta",
       "routing": "Regras de distribuição",
       "automation-pause": "Pausar automações",
+      "handoff-reminder": "Lembrete de chats aguardando uma pessoa",
       "assignment": "Modo de atribuição",
       "visibility": "Visibilidade dos agentes",
       "media": "Biblioteca de mídia",
