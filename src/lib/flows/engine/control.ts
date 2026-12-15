@@ -8,6 +8,7 @@ import { isCurrencyCode } from "@/lib/commerce/money";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { flowAiTurnStarted, runFlowAiReply } from "@/lib/ai/flow-reply";
+import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPauseEndsAt } from "@/lib/ai/phone-app";
 import { AI_REPLY_LIMITS, aiReplyMaxTurns } from "../ai-reply-node";
 import { customPlaceholderIds, fillPlaceholders, usesContactPlaceholders, type PlaceholderContact } from "../placeholders";
 import { actionList, queuedFlowStarts, runActions, type ActionsResult } from "../nodes/actions";
@@ -142,6 +143,7 @@ export async function aiReplyTurn(
     // v1.1-c: the owner answered this chat from the phone app. The step keeps
     // waiting (the caller schedules the reply timeout) instead of leaving by its
     // hand-over port; the next customer message after the pause ends is answered.
+    // A reply timeout that falls inside the pause is moved past it (handleFlowTimer).
     await logEvent(db, run.id, "ai_handoff", node.node_key, { reason: "phone_app_reply", turn: answerNumber, waiting: true });
     return { next: null };
   }
@@ -433,6 +435,23 @@ export async function handleFlowTimer(payload: {
   if (closure) {
     await closeActiveRun(db, run, closure, now);
     return "fired";
+  }
+  // v1.1-c (switch on): an ai_reply step whose reply timeout fell inside a
+  // phone-app pause keeps waiting. Its timeout is queued again to run its full
+  // length from the pause end, so the next customer message after the pause
+  // is still answered. Any other pause, a block or a hand-over cancels below.
+  if (due && payload.kind === "timeout" && timer?.node_type === "ai_reply" && timeout && run.conversation_id && contact
+      && !(contact as { blocked_at?: string | null }).blocked_at && aiOnPhoneAppNumbersEnabled()) {
+    const pauseEnd = await phoneAppReplyPauseEndsAt(run.account_id, run.conversation_id);
+    if (pauseEnd) {
+      await enqueueJob("flow.timer", { runId: run.id, nodeKey: payload.nodeKey, seq: payload.seq, kind: "timeout" }, {
+        tenantId: run.account_id,
+        runAt: new Date(pauseEnd.getTime() + timeout.minutes * 60_000),
+        dedupeKey: `${timerKey(run.id, payload.seq, "timeout", payload.nodeKey)}:phone-app:${pauseEnd.getTime()}`,
+      });
+      await logEvent(db, run.id, "delay_scheduled", payload.nodeKey, { reason: "phone_app_reply", pause_until: pauseEnd.toISOString() });
+      return "stale";
+    }
   }
   // An agent took over or the contact was blocked while the run waited: no more bot messages.
   if (!run.conversation_id || !contact || (contact as { blocked_at?: string | null }).blocked_at ||

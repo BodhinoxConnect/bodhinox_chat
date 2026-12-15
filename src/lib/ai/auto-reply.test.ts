@@ -1181,6 +1181,24 @@ describe('dispatchInboundToAiReply — AI on phone-app numbers (v1.1-c, switch o
     expect(recorded()).toMatchObject({ outcome: 'skipped', reason: 'phone_app_reply' })
   })
 
+  it('records nothing at the gate when WhatsApp AI replies are off (only Instagram on)', async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false, instagramAutoReplyEnabled: true }))
+    h.state.conv!.bot_paused = true
+    h.phoneAppReplyPaused.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.phoneAppReplyPaused).not.toHaveBeenCalled()
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
+  it('asks for the phone-app pause only in a chat where the AI is on', async () => {
+    h.state.conv!.bot_paused = true
+    h.phoneAppReplyPaused.mockResolvedValue(false)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.phoneAppReplyPaused).toHaveBeenCalledWith('acct-1', 'conv-1', { aiOnInChat: true })
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
   it('records nothing at the gate for a pause that is not the phone-app one', async () => {
     h.state.conv!.bot_paused = true
     await dispatchInboundToAiReply(ARGS)

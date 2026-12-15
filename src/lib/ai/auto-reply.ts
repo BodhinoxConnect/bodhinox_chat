@@ -275,8 +275,12 @@ export async function dispatchInboundToAiReply(
 
     const conv = await eligible()
     if (!conv) {
-      // v1.1-c: the owner answered this chat from the phone app, so the AI stands down (logged).
-      if (phoneAppAi && await phoneAppReplyPaused(accountId, conversationId)) await record('skipped', 'phone_app_reply')
+      // v1.1-c: the owner answered this chat from the phone app, so the AI stands down. Logged only
+      // where the AI would otherwise answer: WhatsApp AI replies on (the pause is WhatsApp-only)
+      // and the AI not switched off in this chat.
+      if (phoneAppAi && config.autoReplyEnabled && await phoneAppReplyPaused(accountId, conversationId, { aiOnInChat: true })) {
+        await record('skipped', 'phone_app_reply')
+      }
       return
     }
     instagram = conv.channel === 'instagram'

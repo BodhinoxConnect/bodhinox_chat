@@ -30,6 +30,7 @@ import { fetchAccountMembers, memberLabel } from '@/lib/account/members';
 import { useTranslations } from 'next-intl';
 import { cn } from "@/lib/utils";
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from "./settings-row";
+import { clampPhoneAppPause } from "@/lib/inbox/pause-state";
 
 const MASKED_KEY = '••••••••••••••••';
 
@@ -127,7 +128,8 @@ export function AiConfig() {
   const anyAutoReply = autoReplyEnabled || instagramAutoReply;
   const [maxPerConversation, setMaxPerConversation] = useState(3);
   // v1.1-c: how long a reply from the WhatsApp Business phone app pauses automated replies in that chat.
-  const [phoneAppPauseMinutes, setPhoneAppPauseMinutes] = useState(240);
+  // A string draft, clamped on blur and on save, so a value like 60 can be typed digit by digit.
+  const [phoneAppPauseDraft, setPhoneAppPauseDraft] = useState('240');
   // Shown only for a workspace with a number also used in the phone app.
   const [phoneAppNumbers, setPhoneAppNumbers] = useState(false);
   // Empty string = leave unassigned (shared queue).
@@ -167,7 +169,7 @@ export function AiConfig() {
         setAutoReplyEnabled(data.auto_reply_enabled);
         setInstagramAutoReply(data.instagram_auto_reply_enabled === true);
         setMaxPerConversation(data.auto_reply_max_per_conversation ?? 3);
-        setPhoneAppPauseMinutes(data.phone_app_pause_minutes ?? 240);
+        setPhoneAppPauseDraft(String(data.phone_app_pause_minutes ?? 240));
         setHandoffAgentId(data.handoff_agent_id ?? '');
         setHasStoredKey(Boolean(data.has_key));
         setApiKey(data.has_key ? MASKED_KEY : '');
@@ -244,7 +246,7 @@ export function AiConfig() {
     auto_reply_enabled: autoReplyEnabled,
     instagram_auto_reply_enabled: instagramAutoReply,
     auto_reply_max_per_conversation: maxPerConversation,
-    phone_app_pause_minutes: phoneAppPauseMinutes,
+    phone_app_pause_minutes: clampPhoneAppPause(phoneAppPauseDraft),
     handoff_agent_id: handoffAgentId || null,
   } : {
     key_mode: 'own' as const,
@@ -257,7 +259,7 @@ export function AiConfig() {
     auto_reply_enabled: autoReplyEnabled,
     instagram_auto_reply_enabled: instagramAutoReply,
     auto_reply_max_per_conversation: maxPerConversation,
-    phone_app_pause_minutes: phoneAppPauseMinutes,
+    phone_app_pause_minutes: clampPhoneAppPause(phoneAppPauseDraft),
     handoff_agent_id: handoffAgentId || null,
   };
 
@@ -615,12 +617,9 @@ export function AiConfig() {
                   min={15}
                   max={1440}
                   step={15}
-                  value={phoneAppPauseMinutes}
-                  onChange={(e) =>
-                    setPhoneAppPauseMinutes(
-                      Math.min(1440, Math.max(15, Math.floor(Number(e.target.value)) || 15)),
-                    )
-                  }
+                  value={phoneAppPauseDraft}
+                  onChange={(e) => setPhoneAppPauseDraft(e.target.value)}
+                  onBlur={() => setPhoneAppPauseDraft(String(clampPhoneAppPause(phoneAppPauseDraft)))}
                   disabled={disabled}
                   className="w-24"
                 />

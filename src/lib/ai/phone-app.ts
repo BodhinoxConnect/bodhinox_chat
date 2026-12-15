@@ -13,17 +13,28 @@ export function aiOnPhoneAppNumbersEnabled(env: Record<string, string | undefine
   return env.AI_ON_PHONE_APP_NUMBERS_ENABLED === 'true';
 }
 
-/** Whether this chat is paused because the owner answered it from the phone app. False on any error. */
-export async function phoneAppReplyPaused(accountId: string, conversationId: string): Promise<boolean> {
+/** Narrows a phone-app pause read. aiOnInChat: only a chat where the AI was not switched off per chat. */
+export interface PhoneAppPauseOptions { aiOnInChat?: boolean }
+
+/** When the phone-app pause running in this chat ends; null when none is running or on any error. */
+export async function phoneAppReplyPauseEndsAt(accountId: string, conversationId: string, opts: PhoneAppPauseOptions = {}): Promise<Date | null> {
+  const anyChat = opts.aiOnInChat !== true;
   try {
     const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{
       bot_paused: boolean | null;
       bot_paused_until: Date | null;
       phone_app_paused_until: Date | null;
     }[]>`SELECT bot_paused, bot_paused_until, phone_app_paused_until FROM conversations
-      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`, getWorkerPrisma());
-    return phoneAppPause(rows[0] ?? null);
+      WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid
+        AND (${anyChat}::boolean OR ai_autoreply_disabled = false)`, getWorkerPrisma());
+    const row = rows[0] ?? null;
+    return row && phoneAppPause(row) ? new Date(row.bot_paused_until!) : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether this chat is paused because the owner answered it from the phone app. False on any error. */
+export async function phoneAppReplyPaused(accountId: string, conversationId: string, opts: PhoneAppPauseOptions = {}): Promise<boolean> {
+  return (await phoneAppReplyPauseEndsAt(accountId, conversationId, opts)) !== null;
 }

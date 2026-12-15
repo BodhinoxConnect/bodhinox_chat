@@ -35,6 +35,7 @@ import { botRepliesPaused } from './bot-pause';
 import { resumeAutomations } from '@/lib/inbox/automation-pause';
 import { phoneAppReplyPaused } from '@/lib/ai/phone-app';
 import { dispatchInboundToFlows } from '@/lib/flows/engine';
+import { handleFlowTimer } from '@/lib/flows/engine/control';
 import { publishFlow } from '@/lib/flows/versions';
 import { ALL_CAPABILITIES } from '@/lib/flows/node-registry';
 
@@ -314,6 +315,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app reply pause on Po
     expect(await phoneAppReplyPaused(A, row.id)).toBe(false);
   });
 
+  it('after Resume and a shorter setting, a new echo pauses again (the old, later end time does not block it)', async () => {
+    await q('UPDATE ai_configs SET phone_app_pause_minutes=1440 WHERE account_id=$1', [A]);
+    try {
+      const n = await number(A, userA);
+      const phone = customerPhone();
+      await echo(A, n.phoneNumberId, phone, `wamid.pa8a${seed}`, second(-10 * MIN));
+      const row = await thread(A, n.id, phone);
+      expect(await phoneAppReplyPaused(A, row.id)).toBe(true);
+      await resumeAutomations(A, { conversationId: row.id, byUserId: userA });
+      expect(await botRepliesPaused(A, row.id)).toBe(false);
+
+      await q('UPDATE ai_configs SET phone_app_pause_minutes=15 WHERE account_id=$1', [A]);
+      const at = second(-MIN);
+      await echo(A, n.phoneNumberId, phone, `wamid.pa8b${seed}`, at);
+      const again = await thread(A, n.id, phone);
+      expect(again.bot_paused).toBe(true);
+      expect(ms(again.bot_paused_until)).toBe(at.getTime() + 15 * MIN);
+      expect(ms(again.phone_app_paused_until)).toBe(at.getTime() + 15 * MIN);
+      expect(await phoneAppReplyPaused(A, row.id)).toBe(true);
+    } finally {
+      await q('UPDATE ai_configs SET phone_app_pause_minutes=240 WHERE account_id=$1', [A]);
+    }
+  });
+
   it('a flow AI step waits through the phone-app pause and answers the next message after it', async () => {
     const n = await number(A, userA);
     const phone = customerPhone();
@@ -357,5 +382,63 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app reply pause on Po
     expect(ai.run).toHaveBeenCalledTimes(2);
     expect(await runRow()).toMatchObject({ status: 'active', current_node_key: 'ask_ai' });
     expect((await all("SELECT event_type FROM flow_run_events WHERE flow_run_id=(SELECT id FROM flow_runs WHERE flow_id=$1) AND event_type='ai_replied'", [flowId]))).toHaveLength(2);
+  });
+
+  it('a flow AI step whose reply timeout falls inside the pause keeps waiting and answers after it (switch on)', async () => {
+    vi.stubEnv('AI_ON_PHONE_APP_NUMBERS_ENABLED', 'true');
+    try {
+      const n = await number(A, userA);
+      const phone = customerPhone();
+      const contactId = (await one('INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,$4) RETURNING id', [A, userA, phone, 'Timer customer'])).id as string;
+      const conversationId = (await one("INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,status) VALUES($1,$2,$3,$4,'open') RETURNING id",
+        [A, userA, contactId, n.id])).id as string;
+      const flowId = randomUUID();
+      await q(`INSERT INTO flows(id,account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id)
+        VALUES($1,$2,$3,'Phone app timer flow','draft','keyword',$4,'start')`, [flowId, A, userA, JSON.stringify({ keywords: [`pt${seed}`] })]);
+      for (const [key, type, cfg] of [
+        ['start', 'start', { next_node_key: 'ask_ai' }],
+        ['ask_ai', 'ai_reply', { use_knowledge: true, max_turns: 5, next_node_key: 'done', handoff_next: 'human', timeout_minutes: 5, after_timeout: 'done' }],
+        ['done', 'end', {}],
+        ['human', 'handoff', {}],
+      ] as const) {
+        await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [A, flowId, key, type, JSON.stringify(cfg)]);
+      }
+      await withTenant({ accountId: A, userId: userA, role: 'owner' }, (tx) => publishFlow(tx, { accountId: A, flowId, userId: userA, caps: ALL_CAPABILITIES }));
+      const say = (text: string) => withJobScope({ accountId: A, role: 'owner' }, () => dispatchInboundToFlows({
+        accountId: A, userId: userA, contactId, conversationId,
+        message: { kind: 'text', text, meta_message_id: `wamid.in.${randomUUID()}` }, isFirstInboundMessage: false,
+      }));
+      const answer = (text: string): FlowAiOutcome => ({ kind: 'answered', text, whatsappMessageId: `wamid.ai.${randomUUID()}`, score: 0.9, citations: [] });
+      const runRow = () => one('SELECT id, status, current_node_key FROM flow_runs WHERE flow_id=$1', [flowId]);
+      const timers = async (runId: string) => all("SELECT payload, run_at FROM jobs WHERE type='flow.timer' AND payload->>'runId'=$1 ORDER BY run_at", [runId]);
+
+      ai.run.mockResolvedValueOnce(answer('We open at 10.'));
+      await say(`pt${seed}`);
+      const run = await runRow();
+      expect(run).toMatchObject({ status: 'active', current_node_key: 'ask_ai' });
+      const [first] = await timers(run.id);
+      expect(first).toBeDefined();
+
+      // The owner answers from the phone; the 5-minute reply timeout fires inside the 240-minute pause.
+      await echo(A, n.phoneNumberId, phone, `wamid.pt1${seed}`, second(-MIN));
+      const pauseEnd = ms((await thread(A, n.id, phone)).bot_paused_until)!;
+      const fired = await withJobScope({ accountId: A, role: 'owner' }, () => handleFlowTimer({ accountId: A, ...first.payload }));
+      expect(fired).toBe('stale');
+      expect(await runRow()).toMatchObject({ status: 'active', current_node_key: 'ask_ai' });
+      const requeued = (await timers(run.id)).filter((t) => ms(t.run_at) !== ms(first.run_at));
+      expect(requeued).toHaveLength(1);
+      expect(requeued[0].payload).toMatchObject(first.payload);
+      expect(ms(requeued[0].run_at)).toBe(pauseEnd + 5 * MIN);
+
+      // After the pause ends, the next customer message is answered by the step.
+      await setPause(conversationId, "bot_paused_until=now() - interval '1 minute'");
+      ai.run.mockResolvedValueOnce(answer('Sunday 10 to 4.'));
+      await say('and on Sunday?');
+      expect(ai.run).toHaveBeenLastCalledWith(expect.objectContaining({ conversationId }));
+      expect(await runRow()).toMatchObject({ status: 'active', current_node_key: 'ask_ai' });
+      expect(await all("SELECT 1 FROM flow_run_events WHERE flow_run_id=$1 AND event_type='ai_replied'", [run.id])).toHaveLength(2);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

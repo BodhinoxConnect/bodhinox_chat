@@ -278,7 +278,8 @@ const PHONE_APP_FRESH_MS = 24 * 60 * 60 * 1000;
  * plus ai_configs.phone_app_pause_minutes (240 without a row). Based on the
  * echo's time, so a late echo cannot extend a pause; a pause until resumed is
  * left alone, a longer running pause is never shortened and keeps its author,
- * and the phone-app end time never moves backwards. Nothing is logged.
+ * and the end time of a running phone-app pause never moves backwards (one that
+ * was resumed or replaced no longer blocks a new echo). Nothing is logged.
  */
 async function phoneAppReply(tx: TenantTransaction, accountId: string, numberId: string, conversationId: string,
   createdAt: Date): Promise<void> {
@@ -299,7 +300,8 @@ async function phoneAppReply(tx: TenantTransaction, accountId: string, numberId:
     WHERE c.account_id=${accountId}::uuid AND c.id=${conversationId}::uuid
       AND u.until > now()
       AND NOT (c.bot_paused AND c.bot_paused_until IS NULL)
-      AND (c.phone_app_paused_until IS NULL OR c.phone_app_paused_until < u.until)`;
+      AND (c.phone_app_paused_until IS NULL OR c.phone_app_paused_until < u.until
+        OR NOT (c.bot_paused AND c.bot_paused_until IS NOT DISTINCT FROM c.phone_app_paused_until))`;
 }
 
 /**

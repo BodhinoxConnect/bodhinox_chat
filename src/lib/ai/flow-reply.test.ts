@@ -478,6 +478,17 @@ describe('runFlowAiReply: a reply from the phone app (v1.1-c)', () => {
       expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'phone_app_reply' })
     })
 
+    it('a retried turn whose send certainly failed during the phone-app pause still waits', async () => {
+      h.intents = [
+        { idempotency_key: `${ACCOUNT}:${KEY}:generation`, status: 'accepted', result: { decision: 'answer', text: 'x', score: 1, citations: [] } },
+        { idempotency_key: `${ACCOUNT}:${KEY}`, status: 'failed', result: null },
+      ]
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'phone_app_reply' })
+      expect(h.engineSendText).not.toHaveBeenCalled()
+      h.phoneAppReplyPaused.mockResolvedValue(false)
+      expect(await runFlowAiReply(args())).toEqual({ kind: 'unavailable', reason: 'send_failed' })
+    })
+
     it('keeps send_uncertain for an unclear send, even while paused by the phone app', async () => {
       h.dispatchOnce.mockImplementation(async (_a: string, key: string, send: () => Promise<unknown>) => {
         if (key === KEY) throw Object.assign(new Error('Provider outcome needs reconciliation'), { name: 'UncertainDispatchError' })

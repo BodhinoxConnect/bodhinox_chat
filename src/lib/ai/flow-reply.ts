@@ -190,7 +190,11 @@ export async function runFlowAiReply(args: RunFlowAiReplyArgs): Promise<FlowAiOu
     // A retried turn: replay what an earlier attempt already decided or sent.
     const intents = await readTurnIntents(accountId, args.intentKey)
     const sendIntent = intents.get(args.intentKey)
-    if (sendIntent) return replaySend(sendIntent)
+    if (sendIntent) {
+      // A send that certainly failed (the pause refused it) is replayed as the phone-app wait it was.
+      const replay = replaySend(sendIntent)
+      return replay.kind === 'unavailable' && replay.reason === 'send_failed' && await phoneAppPaused() ? unavailable('phone_app_reply') : replay
+    }
     const generationIntent = intents.get(generationKey(args.intentKey))
     if (generationIntent && generationIntent.status !== 'accepted') return unavailable('turn_uncertain')
 
