@@ -141,6 +141,8 @@ import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { toast } from 'sonner';
 import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
+import { CollisionBanner } from '@/components/inbox/collision-notice';
+import type { PresenceOther } from '@/lib/inbox/conversation-presence-shared';
 
 interface ReplyDraft {
   id: string;
@@ -149,6 +151,8 @@ interface ReplyDraft {
 }
 
 interface MessageThreadProps {
+  /** v1.1-f (INBOX_COLLISION_ENABLED): teammates on this chat. Absent while the switch is off. */
+  collision?: { others: PresenceOther[]; onTyping: () => void; onStopTyping: () => void };
   conversation: Conversation | null;
   contact: Contact | null;
   messages: Message[];
@@ -320,6 +324,7 @@ export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
 const THREAD_BG_CLASSES = 'studio-thread bg-card';
 
 export function MessageThread({
+  collision,
   conversation,
   contact,
   messages,
@@ -2215,10 +2220,12 @@ export function MessageThread({
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
       <AiSummaryDock conversationId={conversation.id} />
+      {collision && <CollisionBanner others={collision.others} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
+        collision={collision ? { typing: collision.others.filter((o) => o.typing), onTyping: collision.onTyping, onStopTyping: collision.onStopTyping } : undefined}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
         aiControl={(tools) => <AiThreadBanner
             variant="chip"

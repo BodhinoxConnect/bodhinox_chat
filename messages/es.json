@@ -413,11 +413,25 @@
     }
   },
   "Inbox": {
+    "collision": {
+      "alsoHere": "{name} también está aquí",
+      "alsoHereTwo": "{first} y {second} también están aquí",
+      "alsoHereMany": "{first} y {count, plural, one {# persona más} other {# personas más}} también están aquí",
+      "typing": "{name} está escribiendo…",
+      "typingTwo": "{first} y {second} están escribiendo…",
+      "typingMany": "{count, plural, other {# compañeros están escribiendo…}}",
+      "someone": "Un compañero",
+      "sendWarning": "{name} está escribiendo una respuesta en este chat.",
+      "sendWarningMany": "{count, plural, other {# compañeros están escribiendo respuestas en este chat.}}",
+      "sendAnyway": "Enviar de todos modos",
+      "wait": "Esperar"
+    },
     "page": {
       "whatsappNotConnected": "WhatsApp® no está conectado. Ve a Configuración para conectar tu cuenta.",
       "openConversationFailed": "No se pudo abrir esa conversación. Inténtalo de nuevo."
     },
     "conversationList": {
+      "viewingDot": "Un compañero tiene este chat abierto",
       "searchPlaceholder": "Buscar conversaciones...",
       "filterAll": "Todas",
       "filterUnread": "Sin leer",

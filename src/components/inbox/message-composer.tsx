@@ -94,6 +94,8 @@ import { PanelIcon } from "./panel-icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmojiPicker, SlashQuickReplies, matchQuickReplies, slashQuery, useQuickReplyList } from "./composer-extras";
 import { LocationDialog, type SendLocationPayload } from "./location-dialog";
+import { CollisionSendWarning } from "./collision-notice";
+import { needsCollisionConfirm, type PresenceOther } from "@/lib/inbox/conversation-presence-shared";
 
 /** Media content types an agent can send from the composer. */
 export type ComposerMediaKind = "image" | "video" | "document" | "audio";
@@ -187,6 +189,11 @@ interface MediaDraft {
 
 interface MessageComposerProps {
   conversationId: string;
+  /**
+   * v1.1-f (INBOX_COLLISION_ENABLED): teammates typing in this chat and the typing pings. Absent
+   * while the switch is off, and then every path below is exactly as before.
+   */
+  collision?: { typing: PresenceOther[]; onTyping: () => void; onStopTyping: () => void };
   sessionExpired: boolean;
   /** `aiSuggestionId`: the text started as an AI suggested reply (recorded after the send). */
   onSend: (text: string, replyToId?: string, aiSuggestionId?: string) => void;
@@ -246,6 +253,7 @@ const OPUS_ENCODER_PATH = "/opus/encoderWorker.min.js";
 
 export function MessageComposer({
   conversationId,
+  collision,
   sessionExpired,
   onSend,
   onSendMedia,
@@ -327,6 +335,22 @@ export function MessageComposer({
   useEffect(() => {
     conversationIdRef.current = conversationId;
   }, [conversationId]);
+
+  // v1.1-f: the one-time "a teammate is typing" warning on Send. Shown once; a second Send (or
+  // "Send anyway") goes through. Cleared when the chat changes or nobody is typing any more.
+  const [collisionWarn, setCollisionWarn] = useState(false);
+  const [collisionAck, setCollisionAck] = useState(false);
+  const collisionTypingCount = collision?.typing.length ?? 0;
+  useEffect(() => {
+    setCollisionWarn(false);
+    setCollisionAck(false);
+  }, [conversationId]);
+  useEffect(() => {
+    if (collisionTypingCount === 0) {
+      setCollisionWarn(false);
+      setCollisionAck(false);
+    }
+  }, [collisionTypingCount]);
   const tInteractive = useTranslations("Interactive");
   const [interactivePayload, setInteractivePayload] =
     useState<InteractiveMessagePayload>(blankButtonsPayload);
@@ -426,6 +450,10 @@ export function MessageComposer({
     if (!trimmed || sending || windowClosed) return;
     if (isInstagram && utf8Bytes(trimmed) > INSTAGRAM_LIMITS.textBytes) return;
     if (!isInstagram && trimmed.length > WHATSAPP_TEXT_MAX) return;
+    if (collision && needsCollisionConfirm(collision.typing.length, collisionAck || collisionWarn)) {
+      setCollisionWarn(true);
+      return;
+    }
 
     setSending(true);
     try {
@@ -435,10 +463,15 @@ export function MessageComposer({
       if (textareaRef.current) {
         textareaRef.current.style.height = "auto";
       }
+      if (collision) {
+        collision.onStopTyping();
+        setCollisionWarn(false);
+        setCollisionAck(false);
+      }
     } finally {
       setSending(false);
     }
-  }, [text, sending, windowClosed, isInstagram, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote]);
+  }, [text, sending, windowClosed, isInstagram, onSend, replyTo?.id, aiSuggestionId, noteMode, readOnly, onAddNote, collision, collisionAck, collisionWarn]);
 
   const pickSlashRef = useRef<(qr: QuickReply) => void>(() => {});
   const handleKeyDown = useCallback(
@@ -475,8 +508,13 @@ export function MessageComposer({
       // Clearing the box drops the link to an AI suggestion.
       if (!e.target.value.trim()) setAiSuggestionId(null);
       adjustHeight();
+      // v1.1-f: tell teammates this member is typing a reply (never for internal notes).
+      if (collision && !noteMode) {
+        if (e.target.value.trim()) collision.onTyping();
+        else collision.onStopTyping();
+      }
     },
-    [adjustHeight]
+    [adjustHeight, collision, noteMode]
   );
 
   // Ask the AI assistant for a suggested reply and drop it into the
@@ -912,6 +950,14 @@ export function MessageComposer({
       )}
       {!draft && !recording && !noteMode && followUps.list}
       {followUps.dialogs}
+      {collision && collisionWarn && !noteMode && (
+        <CollisionSendWarning
+          names={collision.typing.map((o) => o.name)}
+          count={collision.typing.length}
+          onSendAnyway={() => { setCollisionAck(true); void handleSend(); }}
+          onCancel={() => setCollisionWarn(false)}
+        />
+      )}
 
       {!readOnly && <TranslationPanel state={translate} />}
 

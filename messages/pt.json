@@ -413,11 +413,25 @@
     }
   },
   "Inbox": {
+    "collision": {
+      "alsoHere": "{name} também está aqui",
+      "alsoHereTwo": "{first} e {second} também estão aqui",
+      "alsoHereMany": "{first} e {count, plural, one {# outra pessoa} other {# outras pessoas}} também estão aqui",
+      "typing": "{name} está digitando…",
+      "typingTwo": "{first} e {second} estão digitando…",
+      "typingMany": "{count, plural, other {# colegas estão digitando…}}",
+      "someone": "Um colega",
+      "sendWarning": "{name} está digitando uma resposta neste chat.",
+      "sendWarningMany": "{count, plural, other {# colegas estão digitando respostas neste chat.}}",
+      "sendAnyway": "Enviar mesmo assim",
+      "wait": "Aguardar"
+    },
     "page": {
       "whatsappNotConnected": "O WhatsApp® não está conectado. Vá em Configurações para conectar sua conta.",
       "openConversationFailed": "Não foi possível abrir essa conversa. Tente novamente."
     },
     "conversationList": {
+      "viewingDot": "Um colega está com este chat aberto",
       "searchPlaceholder": "Buscar conversas...",
       "filterAll": "Todas",
       "filterUnread": "Não lidas",
