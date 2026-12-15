@@ -1,0 +1,123 @@
+'use client';
+
+// v2.0-a: the "WhatsApp calls" line under a connected number in Settings → WhatsApp numbers. Renders
+// nothing unless the build switch NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED is "true". Loads its own small
+// GET (the numbers list itself is unchanged); admins with calls.settings can turn calling on or off and
+// press Check after an unclear or failed change.
+
+import { useCallback, useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { authFetch } from '@/lib/auth/client';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { Switch } from '@/components/ui/switch';
+import type { WhatsAppNumberDto } from './use-whatsapp-numbers';
+
+export interface CallingView {
+  enabled: boolean;
+  state: 'idle' | 'dispatching' | 'applied' | 'failed' | 'uncertain';
+  meta_status: 'ENABLED' | 'DISABLED' | null;
+  eligible: boolean;
+  reason: null | 'coexistence' | 'disconnected';
+  last_error_code: number | null;
+  last_synced_at: string | null;
+}
+
+interface Props {
+  number: Pick<WhatsAppNumberDto, 'id' | 'status' | 'removed'>;
+  canEdit: boolean;
+  onChanged?: () => void;
+}
+
+export function NumberCallingRow(props: Props) {
+  if (!callingPublicEnabled() || props.number.removed || props.number.status !== 'connected') return null;
+  return <CallingRow {...props} />;
+}
+
+function CallingRow({ number, canEdit, onChanged }: Props) {
+  const t = useTranslations('whatsappNumbers.calling');
+  const confirm = useConfirm();
+  const [view, setView] = useState<CallingView | null>(null);
+  const [busy, setBusy] = useState(false);
+  const url = `/api/whatsapp/numbers/${encodeURIComponent(number.id)}/calling`;
+
+  const load = useCallback(async () => {
+    const response = await authFetch(url, { cache: 'no-store' }).catch(() => null);
+    if (!response?.ok) return;
+    const data = (await response.json().catch(() => null)) as { calling?: CallingView } | null;
+    if (data?.calling) setView(data.calling);
+  }, [url]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  async function send(method: 'PUT' | 'POST', body?: { enabled: boolean }) {
+    setBusy(true);
+    try {
+      const response = await authFetch(url, {
+        method,
+        headers: body ? { 'Content-Type': 'application/json' } : undefined,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      const data = (await response.json().catch(() => null)) as { calling?: CallingView; error?: string } | null;
+      if (!response.ok) {
+        toast.error(data?.error || t('saveFailed'));
+        await load();
+        return;
+      }
+      if (data?.calling) setView(data.calling);
+      toast.success(t('saved'));
+      onChanged?.();
+    } catch {
+      toast.error(t('saveFailed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggle(next: boolean) {
+    if (next && !(await confirm({ title: t('confirmTitle'), body: t('confirmBody'), confirmLabel: t('on') }))) return;
+    await send('PUT', { enabled: next });
+  }
+
+  if (!view) return null;
+  return <CallingRowView view={view} canEdit={canEdit} busy={busy} onToggle={(next) => void toggle(next)} onCheck={() => void send('POST')} />;
+}
+
+/** The line itself, from a loaded state (no fetching). */
+export function CallingRowView({ view, canEdit, busy, onToggle, onCheck }: {
+  view: CallingView; canEdit: boolean; busy: boolean; onToggle: (next: boolean) => void; onCheck: () => void;
+}) {
+  const t = useTranslations('whatsappNumbers.calling');
+  const unsure = view.state === 'uncertain' || view.state === 'dispatching';
+  const chip = unsure ? t('uncertain') : view.state === 'failed' ? t('failed') : view.enabled ? t('on') : t('off');
+  const warn = unsure || view.state === 'failed';
+
+  return (
+    <div data-testid="whatsapp-number-calling" className="text-muted-foreground space-y-0.5 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-foreground">{t('label')}</span>
+        <Switch
+          aria-label={t('label')}
+          checked={view.enabled}
+          disabled={!canEdit || busy || !view.eligible}
+          onCheckedChange={onToggle}
+        />
+        <span
+          data-testid="whatsapp-number-calling-status"
+          className={warn ? 'rounded-full border border-amber-500/40 px-2 py-0.5 text-[10px] text-amber-600 dark:text-amber-400'
+            : 'border-border text-foreground rounded-full border px-2 py-0.5 text-[10px]'}
+        >
+          {chip}
+        </span>
+        {canEdit && (view.state === 'uncertain' || view.state === 'failed') && (
+          <Button size="sm" variant="secondary" className="h-7" disabled={busy} onClick={onCheck}>
+            {t('check')}
+          </Button>
+        )}
+      </div>
+      {view.reason === 'coexistence' && <p>{t('coexistenceHint')}</p>}
+    </div>
+  );
+}

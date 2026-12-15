@@ -41,6 +41,11 @@ export const NOTIFICATION_EVENTS = [
   'flow_failed',
   // The AI handed a chat to the team and nobody is assigned (src/lib/inbox/handoff-reminder.ts).
   'handoff_unassigned',
+  // v2.0-a WhatsApp calling: a call is ringing / an inbound call ended unanswered. Sent to the conversation's
+  // assignee, or to members with access to the number; ids, a fixed title and the contact's name only.
+  // Hidden from preferences while WHATSAPP_CALLING_ENABLED is off.
+  'incoming_call',
+  'missed_call',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -62,7 +67,11 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   support_update: 'support_update',
   flow_failed: 'flow_failed',
   handoff_unassigned: 'handoff_unassigned',
+  incoming_call: 'incoming_call',
+  missed_call: 'missed_call',
 };
+
+export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
 
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
 

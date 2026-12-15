@@ -6700,7 +6700,9 @@
         "ai_assess": "Refresh AI lead assessments",
         "ai_insights": "Request AI business insights",
         "ai_knowledge": "Control who can see knowledge sources",
-        "ai_settings": "Manage AI assistant settings"
+        "ai_settings": "Manage AI assistant settings",
+        "calls_use": "Answer and make WhatsApp calls",
+        "calls_settings": "Turn WhatsApp calls on or off for a number"
       }
     },
     "auditLog": {
@@ -7546,7 +7548,9 @@
       "appointment_no_show": "No-show",
       "support_update": "Khaga Support",
       "flow_failed": "Automation failed",
-      "handoff_unassigned": "Waiting for a person"
+      "handoff_unassigned": "Waiting for a person",
+      "incoming_call": "Incoming call",
+      "missed_call": "Missed call"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -10965,6 +10969,26 @@
       "buttonLabel": "Chat on WhatsApp",
       "copySnippet": "Copy button code",
       "snippetHint": "Paste this code where the button should appear on your website."
+    },
+    "calling": {
+      "label": "WhatsApp calls",
+      "on": "On",
+      "off": "Off",
+      "uncertain": "Not confirmed",
+      "failed": "Failed",
+      "check": "Check",
+      "confirmTitle": "Turn on WhatsApp calls for this number?",
+      "confirmBody": "Customers will see a call button in WhatsApp chats with this number, and your team will be alerted when they call. Answering calls in Bodhinox is not available yet, so every call rings out and is recorded as missed.",
+      "coexistenceHint": "Calls are not available for numbers that also use the WhatsApp Business app.",
+      "saved": "Calling settings updated",
+      "saveFailed": "Could not update the calling settings.",
+      "errors": {
+        "coexistence": "WhatsApp calls are not available for numbers that also use the WhatsApp Business app.",
+        "inProgress": "A change to calling for this number is still in progress. Try again in a minute.",
+        "uncertain": "Meta did not confirm the change. Press Check to see whether calling is on before trying again.",
+        "checkFailed": "Could not reach Meta to check this number. Try again in a minute.",
+        "invalid": "Choose whether calling is on or off."
+      }
     }
   },
   "Commerce": {
@@ -14357,6 +14381,14 @@
     "handoff_unassigned": {
       "label": "Chats waiting for a person",
       "description": "The AI hands a chat to your team and nobody is assigned yet."
+    },
+    "incoming_call": {
+      "label": "Incoming WhatsApp calls",
+      "description": "A customer is calling one of your WhatsApp numbers."
+    },
+    "missed_call": {
+      "label": "Missed WhatsApp calls",
+      "description": "A customer's WhatsApp call ended before anyone answered."
     }
   },
   "TimeZonePicker": {
@@ -23090,5 +23122,9 @@
   "Staging": {
     "ribbon": "STAGING",
     "hint": "Test environment. Messages go only to approved test recipients."
+  },
+  "CallNotices": {
+    "incomingTitle": "Incoming WhatsApp call",
+    "missedTitle": "Missed WhatsApp call"
   }
 }

@@ -1,0 +1,134 @@
+/**
+ * WhatsApp call state machine (pure; v2.0-a, inbound only).
+ *
+ * Status rank: ringing/dialing 0, accepted 1, terminal (completed, missed, rejected, failed, unknown) 2.
+ * A transition is applied only when the rank strictly increases and terminal is final, so replays and
+ * out-of-order deliveries change nothing. SDP is stored only when a row is first written on a fresh
+ * `connect` and is cleared by every terminal patch. A `connect` first seen after the ring window (a late
+ * or replayed delivery) is written straight away as missed, without SDP.
+ */
+export type CallStatus = 'ringing' | 'accepted' | 'completed' | 'missed' | 'rejected' | 'failed' | 'dialing' | 'unknown';
+
+export const CALL_STATUS_RANK: Record<CallStatus, number> = {
+  ringing: 0, dialing: 0, accepted: 1, completed: 2, missed: 2, rejected: 2, failed: 2, unknown: 2,
+};
+
+/** A ringing call older than this is closed as missed by the sweep. */
+export const RING_TIMEOUT_SECONDS = 90;
+
+/** An accepted call whose end never arrived is closed as 'unknown' by the sweep after this long. */
+export const ACCEPTED_CAP_SECONDS = 4 * 60 * 60;
+
+export type CallEvent =
+  | { type: 'connect'; at: Date; sdpOffer: string | null }
+  | { type: 'accepted'; at: Date }
+  | { type: 'rejected'; at: Date }
+  | {
+      type: 'terminate'; at: Date; metaStatus: 'COMPLETED' | 'FAILED' | null;
+      startTime: Date | null; endTime: Date | null; durationSeconds: number | null; errorCode: number | null;
+    }
+  | { type: 'sweep_timeout'; at: Date };
+
+/** The fields of an existing row the machine reads. */
+export interface CallStateRow {
+  status: CallStatus;
+  accepted_at: Date | null;
+  last_event_at: Date;
+}
+
+/** Columns a transition writes (snake_case = whatsapp_calls columns). */
+export interface CallPatch {
+  status: CallStatus;
+  last_event_at: Date;
+  started_at?: Date;
+  accepted_at?: Date;
+  ended_at?: Date;
+  duration_seconds?: number | null;
+  meta_status?: 'COMPLETED' | 'FAILED' | null;
+  error_code?: number | null;
+  ended_by?: 'webhook' | 'sweep';
+  sdp_offer?: string | null;
+  sdp_answer?: string | null;
+}
+
+export interface CallTransition {
+  patch: CallPatch;
+  becameRinging: boolean;
+  becameMissed: boolean;
+}
+
+const later = (a: Date, b: Date) => (a.getTime() >= b.getTime() ? a : b);
+
+function duration(value: number | null): number | null {
+  return value !== null && Number.isInteger(value) && value >= 0 && value <= 86_400 ? value : null;
+}
+
+function terminatePatch(event: Extract<CallEvent, { type: 'terminate' }>, status: CallStatus, lastEventAt: Date): CallPatch {
+  return {
+    status, last_event_at: lastEventAt, ended_at: event.endTime ?? event.at,
+    duration_seconds: duration(event.durationSeconds), meta_status: event.metaStatus, error_code: event.errorCode,
+    ended_by: 'webhook', sdp_offer: null, sdp_answer: null,
+  };
+}
+
+function result(patch: CallPatch, wasRinging: boolean, wasMissed: boolean): CallTransition {
+  return { patch, becameRinging: !wasRinging && patch.status === 'ringing', becameMissed: !wasMissed && patch.status === 'missed' };
+}
+
+/**
+ * The change an event makes to a call, or null when it changes nothing. `now` is the clock when the event
+ * is applied; it only matters for a first-sighting connect.
+ */
+export function nextCallState(current: CallStateRow | null, event: CallEvent, now: Date = new Date()): CallTransition | null {
+  if (!current) {
+    // First sighting: only connect and terminate create a row; statuses and the sweep need one.
+    if (event.type === 'connect') {
+      if (now.getTime() - event.at.getTime() > RING_TIMEOUT_SECONDS * 1000) {
+        // Too old to be ringing now: record it as missed, never alert as incoming, never keep its SDP.
+        const endedAt = new Date(event.at.getTime() + RING_TIMEOUT_SECONDS * 1000);
+        return result({
+          status: 'missed', started_at: event.at, ended_at: endedAt, ended_by: 'sweep', sdp_offer: null, sdp_answer: null,
+          last_event_at: event.at,
+        }, false, false);
+      }
+      return result({ status: 'ringing', started_at: event.at, last_event_at: event.at, sdp_offer: event.sdpOffer }, false, false);
+    }
+    if (event.type === 'terminate') {
+      // Never seen ringing: an unanswered inbound call is missed whatever Meta's status says.
+      return result({ ...terminatePatch(event, 'missed', event.at), started_at: event.startTime ?? event.at }, false, false);
+    }
+    return null;
+  }
+  const rank = CALL_STATUS_RANK[current.status];
+  if (rank >= 2) return null;
+  const lastEventAt = later(current.last_event_at, event.at);
+  let next: CallPatch | null = null;
+  switch (event.type) {
+    case 'connect':
+      return null; // already known; SDP is stored only on insert
+    case 'accepted':
+      if (current.status === 'ringing') next = { status: 'accepted', accepted_at: event.at, last_event_at: lastEventAt };
+      break;
+    case 'rejected':
+      if (current.status === 'ringing') {
+        next = { status: 'rejected', ended_at: event.at, ended_by: 'webhook', sdp_offer: null, sdp_answer: null, last_event_at: lastEventAt };
+      }
+      break;
+    case 'terminate': {
+      const answered = current.status === 'accepted' || current.accepted_at !== null;
+      next = terminatePatch(event, answered ? (event.metaStatus === 'FAILED' ? 'failed' : 'completed') : 'missed', lastEventAt);
+      break;
+    }
+    case 'sweep_timeout':
+      if (current.status === 'ringing') {
+        next = { status: 'missed', ended_at: event.at, ended_by: 'sweep', sdp_offer: null, sdp_answer: null, last_event_at: lastEventAt };
+      } else if (current.status === 'accepted'
+        && (!current.accepted_at || event.at.getTime() - current.accepted_at.getTime() >= ACCEPTED_CAP_SECONDS * 1000)) {
+        // Answered but its end never arrived: the outcome is unknown, and no alert is sent.
+        next = { status: 'unknown', ended_at: event.at, ended_by: 'sweep', sdp_offer: null, sdp_answer: null, last_event_at: lastEventAt };
+      }
+      break;
+  }
+  if (!next || CALL_STATUS_RANK[next.status] <= rank) return null;
+  return result(next, current.status === 'ringing', false);
+}

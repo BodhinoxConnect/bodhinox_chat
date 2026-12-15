@@ -433,6 +433,8 @@ export const NOTIFICATION_TYPES = [
   'support_update',
   'flow_failed',
   'handoff_unassigned',
+  'incoming_call',
+  'missed_call',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

@@ -440,6 +440,9 @@ export const KNOWN_UNMAPPED = [
   'whatsapp/forms/[id]/responses/export',
   'whatsapp/media/[mediaId]',
   'whatsapp/numbers/[id]/profile',
+  // v2.0-a: answers 404 while WHATSAPP_CALLING_ENABLED is off (no positive control here); getNumberConfig answers
+  // not_found for another workspace's number before Meta is called: calling/settings.integration.test.ts.
+  'whatsapp/numbers/[id]/calling',
   // Stage 5 (ManyChat parity). Each has a dedicated cross-workspace test:
   // node stats: stage5-engine.integration.test.ts (another workspace's flow reads as null).
   'flows/[id]/node-stats',
