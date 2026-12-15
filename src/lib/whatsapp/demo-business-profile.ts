@@ -1,11 +1,19 @@
-// Sample business profile for the numbers scripts/dev/demo seeds. They do not exist at Meta, so in local
-// development the profile panel would only ever show its error. Never used in production.
+// Sample details for the numbers scripts/dev/demo seeds. They do not exist at Meta, so in local development the
+// profile panel and the chat link card would stay empty. Never used in production.
 import type { BusinessProfile } from './business-profile';
 
 const DEMO_WABA_ID = 'demo-waba-1';
 
-export function demoBusinessProfile(number: { waba_id: string | null; is_default?: boolean | null }): BusinessProfile | null {
-  if (process.env.NODE_ENV !== 'development' || number.waba_id !== DEMO_WABA_ID) return null;
+type DemoNumber = { waba_id?: string | null; is_default?: boolean | null };
+
+const isDemo = (number: DemoNumber) => process.env.NODE_ENV === 'development' && number.waba_id === DEMO_WABA_ID;
+
+/** A phone number from the range reserved for fiction, so a demo chat link never reaches a real person. */
+export const demoPhoneNumber = (number: DemoNumber): string | null =>
+  isDemo(number) ? (number.is_default ? '12025550143' : '12025550172') : null;
+
+export function demoBusinessProfile(number: DemoNumber): BusinessProfile | null {
+  if (!isDemo(number)) return null;
   const support = !number.is_default;
   return {
     about: support ? 'Order help and returns, 9:30 to 18:30' : 'Open every day, 9:30 to 18:30',
