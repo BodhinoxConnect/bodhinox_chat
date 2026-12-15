@@ -1,5 +1,7 @@
 import { hasMinRole } from '@/lib/auth/roles';
+import { listContactCallsBetween, type CallListItem } from '@/lib/calls/call-list';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { decodeTimelineCursor, listContactEvents } from './store';
 import type { DomainEventData, DomainEventType, DomainSubjectKind } from './types';
 
@@ -8,6 +10,10 @@ import type { DomainEventData, DomainEventType, DomainSubjectKind } from './type
  * Contacts are visible to every member of the workspace (agent visibility limits conversations,
  * not contacts); a viewer, who may not read orders or payments, gets the other events only, the
  * same split as the chat panel's summary (src/lib/contacts/commerce-summary.ts).
+ *
+ * WhatsApp calls (v2.0-d, while WHATSAPP_CALLING_ENABLED is on) are read from whatsapp_calls for the page's
+ * time window, not from the feed, and only those the member may see (src/lib/calls/call-list.ts). If calls ever
+ * become domain events, drop this read or they would show twice.
  */
 
 export interface TimelineItem {
@@ -20,6 +26,8 @@ export interface TimelineItem {
 
 export interface TimelinePage {
   events: TimelineItem[];
+  /** WhatsApp calls within this page's window, newest first (at most 100); no key at all while calling is off. */
+  calls?: CallListItem[];
   next_cursor: string | null;
 }
 
@@ -40,6 +48,12 @@ export async function contactTimeline(ctx: TenantContext, contactId: string, raw
       SELECT 1 AS ok FROM contacts WHERE account_id=${ctx.accountId}::uuid AND id=${contactId}::uuid`;
     if (!found.length) return null;
     const page = await listContactEvents(tx, ctx.accountId, contactId, cursor, undefined, { excludeKinds });
+    // This page's window: from its last event (the next page's position) up to where the previous page stopped, so a
+    // call at a boundary time is on the earlier page only.
+    const end = decodeTimelineCursor(page.nextCursor);
+    const calls = callingEnabled()
+      ? await listContactCallsBetween(tx, ctx, contactId, { before: cursor ? new Date(cursor.at) : null, after: end ? new Date(end.at) : null })
+      : null;
     return {
       events: page.events.map((row) => ({
         id: row.id,
@@ -48,6 +62,7 @@ export async function contactTimeline(ctx: TenantContext, contactId: string, raw
         subject: { kind: row.subject_kind, id: row.subject_id },
         data: row.data,
       })),
+      ...(calls ? { calls } : {}),
       next_cursor: page.nextCursor,
     };
   });

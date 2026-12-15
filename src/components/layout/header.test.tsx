@@ -52,7 +52,7 @@ describe('Header', () => {
 
   it('gives inbox routes, and only them, the desktop slot for the open-windows strip', () => {
     for (const path of ['/inbox', '/whatsapp/inbox', '/instagram/inbox', '/inbox/abc']) expect(hasHeaderSlot(path)).toBe(true);
-    for (const path of ['/contacts', '/whatsapp/flows', '/instagram/automations', '/inboxes', '/settings/inbox']) expect(hasHeaderSlot(path)).toBe(false);
+    for (const path of ['/contacts', '/whatsapp/flows', '/instagram/automations', '/inboxes', '/settings/inbox', '/inbox/calls']) expect(hasHeaderSlot(path)).toBe(false);
     expect(render('/whatsapp/inbox')).toMatch(/<div data-header-slot="true" class="hidden [^"]*lg:flex"><\/div>/);
     expect(render('/commerce/orders')).not.toContain('data-header-slot');
   });

@@ -24,9 +24,9 @@ function subscribe(listener: () => void) {
   };
 }
 
-/** Inbox routes (all inboxes and each channel's) get the slot. */
+/** Inbox routes (all inboxes and each channel's) get the slot; the call history page, which has no windows strip, does not. */
 export function hasHeaderSlot(pathname: string): boolean {
-  return /^\/((whatsapp|instagram)\/)?inbox(\/|$)/.test(pathname);
+  return /^\/((whatsapp|instagram)\/)?inbox(\/|$)/.test(pathname) && !/^\/inbox\/calls(\/|$)/.test(pathname);
 }
 
 /** The slot element; rendered by the header. Hidden below lg, where the phone header has no room. */

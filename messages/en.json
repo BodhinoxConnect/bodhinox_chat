@@ -23684,6 +23684,62 @@
     "lostCallTitle": "This call is still open on WhatsApp but not in this tab",
     "lostCallEnd": "End call",
     "hangupUncertain": "The call may still be open on WhatsApp. Press End again if it stays.",
-    "declineFailed": "The call could not be declined"
+    "declineFailed": "The call could not be declined",
+    "history": {
+      "title": "Call history",
+      "headerLink": "Call history",
+      "back": "Inbox",
+      "tabs": {
+        "all": "All",
+        "missed": "Missed",
+        "incoming": "Incoming",
+        "outgoing": "Outgoing"
+      },
+      "number": "WhatsApp number",
+      "allNumbers": "All numbers",
+      "answeredBy": "Answered by",
+      "allMembers": "Everyone",
+      "from": "From",
+      "to": "To",
+      "badDates": "Choose a start date before the end date, at most 366 days apart.",
+      "contact": "Contact",
+      "status": "Status",
+      "duration": "Duration",
+      "time": "Time",
+      "statuses": {
+        "answered": "Answered",
+        "missed": "Missed",
+        "declined": "Declined",
+        "notConnected": "Not connected",
+        "ringing": "Ringing",
+        "inCall": "In call"
+      },
+      "notReturned": "Not returned",
+      "formerMember": "Former teammate",
+      "openChat": "Open chat",
+      "export": "Export CSV",
+      "exporting": "Preparing…",
+      "exportTooMany": "Too many calls to export at once. Choose a shorter period.",
+      "exportForbidden": "Your role or plan does not allow exporting calls.",
+      "exportFailed": "The calls could not be exported. Try again in a few minutes.",
+      "empty": "No calls here yet",
+      "emptyMissed": "No missed calls",
+      "failed": "Calls could not be loaded",
+      "loadMore": "Load more"
+    },
+    "line": {
+      "missed": "Missed call",
+      "incoming": "Incoming call",
+      "outgoing": "Outgoing call",
+      "declined": "Call declined",
+      "notConnected": "Call did not connect",
+      "ringing": "Ringing",
+      "inCall": "In call",
+      "answeredBy": "answered by {name}",
+      "durationSeconds": "{s} s",
+      "durationMinutes": "{m} min {s} s",
+      "durationHours": "{h} h {m} min",
+      "missedGlyph": "Missed call not returned"
+    }
   }
 }

@@ -30,6 +30,9 @@ import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
 import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
+import type { CallListItem } from '@/lib/calls/call-list';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import { CallLine } from '@/components/calls/call-history/call-line';
 import type { InboxFolders } from './use-inbox-folders';
 import { LabelDot } from './label-picker';
 import { PanelIcon } from './panel-icon';
@@ -226,27 +229,30 @@ export function formatDateSeparator(
   return formatDate(dateStr, { style: 'day', locale, timeZone });
 }
 
-/** A message, an internal note, or a system event (assigned, resolved, reopened) shown among the messages. */
+/** A message, an internal note, a system event (assigned, resolved, reopened) or a WhatsApp call (v2.0-d) shown among the messages. */
 export type TimelineItem =
   | { kind: 'message'; at: string; message: Message }
   | { kind: 'note'; at: string; note: ConversationNoteView }
-  | { kind: 'event'; at: string; event: HandlingEvent };
+  | { kind: 'event'; at: string; event: HandlingEvent }
+  | { kind: 'call'; at: string; call: CallListItem };
 
 /**
- * Messages in their order with the notes and system events merged in by time.
- * While older history is not loaded, notes and events from before the oldest
+ * Messages in their order with the notes, system events and calls merged in by time.
+ * While older history is not loaded, notes, events and calls from before the oldest
  * loaded message wait with it (they would otherwise all pile up at the top).
  */
 export function buildTimeline(
   messages: Message[],
   notes: ConversationNoteView[],
   hasOlder: boolean,
-  events: readonly HandlingEvent[] = []
+  events: readonly HandlingEvent[] = [],
+  calls: readonly CallListItem[] = []
 ): TimelineItem[] {
   const firstAt = hasOlder && messages[0] ? Date.parse(messages[0].created_at) : Number.NEGATIVE_INFINITY;
   const pending: TimelineItem[] = [
     ...notes.map((note): TimelineItem => ({ kind: 'note', at: note.created_at, note })),
     ...events.map((event): TimelineItem => ({ kind: 'event', at: event.at, event })),
+    ...calls.map((call): TimelineItem => ({ kind: 'call', at: call.started_at, call })),
   ]
     .filter((item) => Date.parse(item.at) >= firstAt)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -446,6 +452,23 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, handlingAssignee, handlingStatus, resyncToken]);
+  // WhatsApp calls of this chat (v2.0-d), shown as lines among the messages while calling is on (never on Instagram or website chats).
+  const mayHaveCalls = conversationChannel(conversation) === 'whatsapp';
+  const [threadCalls, setThreadCalls] = useState<{ conversationId: string; calls: CallListItem[] } | null>(null);
+  useEffect(() => {
+    if (!handlingFor || !mayHaveCalls || !callingPublicEnabled()) return;
+    let cancelled = false;
+    authFetch(`/api/calls?conversation_id=${encodeURIComponent(handlingFor)}&limit=100`, { cache: 'no-store' })
+      .then(async (res) => {
+        const json = (await res.json().catch(() => null)) as { calls?: CallListItem[] } | null;
+        if (!cancelled && res.ok && Array.isArray(json?.calls)) setThreadCalls({ conversationId: handlingFor, calls: json.calls });
+      })
+      // An extra: a failed read shows no call lines.
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [handlingFor, mayHaveCalls, resyncToken]);
   // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
   const [sendRetries, setSendRetries] = useState<{ conversationId: string; map: Map<string, MessageRetry> } | null>(null);
   useEffect(() => {
@@ -1540,7 +1563,8 @@ export function MessageThread({
   const systemEvents = hideSystem ? [] : handlingEvents;
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
-    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents),
+    buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
+      threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : []),
     workspaceZone
   );
   const conversationLabels = folders?.context.labelsByConversation?.get(conversation.id);
@@ -2112,6 +2136,7 @@ export function MessageThread({
                         </div>
                       );
                     }
+                    if (item.kind === 'call') return <CallLine key={`call-${item.call.id}`} call={item.call} />;
                     if (item.kind === 'note') {
                       const note = item.note;
                       return (
