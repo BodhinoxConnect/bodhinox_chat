@@ -23546,5 +23546,28 @@
     "lostCallEnd": "통화 종료",
     "hangupUncertain": "통화가 WhatsApp에서 아직 열려 있을 수 있습니다. 계속되면 종료를 다시 누르세요.",
     "declineFailed": "전화를 거절할 수 없습니다"
+  },
+  "Pwa": {
+    "description": "WhatsApp과 Instagram 고객에게 하나의 받은편지함에서 답장하세요.",
+    "shortcutInbox": "받은편지함",
+    "shortcutContacts": "연락처",
+    "shortcutNotifications": "알림",
+    "offlineTitle": "오프라인 상태입니다",
+    "offlineBody": "Bodhinox Connect는 인터넷이 필요합니다. 연결을 확인하고 다시 시도하세요.",
+    "offlineRetry": "다시 시도",
+    "installTitle": "Bodhinox Connect 설치",
+    "installBody": "홈 화면에서 앱처럼 채팅을 여세요.",
+    "installAction": "설치",
+    "notNow": "나중에",
+    "installed": "Bodhinox Connect가 설치되었습니다",
+    "iosTitle": "홈 화면에 추가",
+    "iosStep1": "브라우저의 공유 버튼을 누르세요.",
+    "iosStep2": "홈 화면에 추가를 선택하세요.",
+    "iosStep3": "추가를 누르세요.",
+    "iosNote": "iPhone과 iPad에서는 홈 화면에서 앱을 열어야 알림이 작동합니다.",
+    "settingsTitle": "앱 설치",
+    "settingsDescPrompt": "이 기기에서 앱처럼 여세요.",
+    "settingsDescIos": "홈 화면에 추가하세요.",
+    "settingsInstalled": "이 기기에 설치됨"
   }
 }

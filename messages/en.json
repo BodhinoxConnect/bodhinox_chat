@@ -23546,5 +23546,28 @@
     "lostCallEnd": "End call",
     "hangupUncertain": "The call may still be open on WhatsApp. Press End again if it stays.",
     "declineFailed": "The call could not be declined"
+  },
+  "Pwa": {
+    "description": "Reply to your WhatsApp and Instagram customers from one inbox.",
+    "shortcutInbox": "Inbox",
+    "shortcutContacts": "Contacts",
+    "shortcutNotifications": "Notifications",
+    "offlineTitle": "You are offline",
+    "offlineBody": "Bodhinox Connect needs the internet. Check your connection and try again.",
+    "offlineRetry": "Try again",
+    "installTitle": "Install Bodhinox Connect",
+    "installBody": "Open your chats from the home screen, like an app.",
+    "installAction": "Install",
+    "notNow": "Not now",
+    "installed": "Bodhinox Connect is installed",
+    "iosTitle": "Add to Home Screen",
+    "iosStep1": "Tap the Share button in your browser.",
+    "iosStep2": "Choose Add to Home Screen.",
+    "iosStep3": "Tap Add.",
+    "iosNote": "On iPhone and iPad, alerts work only when you open the app from the Home Screen.",
+    "settingsTitle": "Install the app",
+    "settingsDescPrompt": "Open it on this device like an app.",
+    "settingsDescIos": "Add it to your Home Screen.",
+    "settingsInstalled": "Installed on this device"
   }
 }

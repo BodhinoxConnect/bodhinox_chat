@@ -1,0 +1,12 @@
+/* Only while the installable app is on (PwaClient renders [data-pwa]) and the page was opened from the
+   home screen or as an installed app; a browser tab is unchanged. */
+@media (display-mode: standalone) {
+  /* No pull-to-refresh in the middle of a chat. */
+  html:has([data-pwa]), body:has([data-pwa]) { overscroll-behavior-y: none; }
+  body:has([data-pwa]) .studio-shell { box-sizing: border-box; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+  /* The open chat's composer sits at this element's bottom edge. Other bottom bars and sheets already
+     pad themselves with env(safe-area-inset-bottom), so the shell itself gets none. */
+  body:has([data-pwa]) .studio-shell [data-mobile-thread] { box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom); }
+}
+/* The install offer never covers an open chat's composer or the inbox's bulk action bar. */
+body:has([data-mobile-thread], [data-bulk-bar]) [data-pwa-banner] { display: none; }
