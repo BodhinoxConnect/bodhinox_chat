@@ -81,7 +81,7 @@ describe('settings index', () => {
   it('lists admin screens only for the roles that may open them', () => {
     const byId = new Map(SETTINGS_INDEX.map((e) => [e.id, e]));
     for (const id of ['ai', 'ai-setup', 'ai-knowledge', 'ai-usage']) expect(byId.get(id)?.requires).toBe('edit-settings');
-    for (const id of ['audit-log', 'needs-review']) expect(byId.get(id)?.requires).toBe('manage-members');
+    for (const id of ['audit-log', 'needs-review', 'invoices', 'billing-details']) expect(byId.get(id)?.requires).toBe('manage-members');
   });
 
   it('has an on-screen title for every entry in every language', async () => {

@@ -1,7 +1,9 @@
 'use client';
 
-// Settings → Plan & usage → Billing: subscription status, plan picker with
-// Razorpay Checkout, add-ons, GST billing profile and invoices. When a
+// Settings → Billing, the one owner of billing state, shown on three pages like
+// ManyChat's Billing group: `view="plan"` (Plan & usage: the Your plan card, the plan
+// list with Razorpay Checkout behind its Change plan button, add-ons), `view="invoices"`
+// and `view="details"` (the GST billing profile invoices are addressed to). When a
 // scheduled downgrade (or a cancellation to Free) would not fit what the
 // workspace uses, admins are asked what stays active (DowngradeDialog). The server decides
 // everything (role, plan, payment state); this only shows it and sends requests.
@@ -17,7 +19,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
-import { invalidatePlan } from '@/lib/billing/client';
+import { invalidatePlan, usePlanState } from '@/lib/billing/client';
 import { AddOnsCard } from './add-ons-card';
 import { BillingProfileForm } from './billing-profile-form';
 import { DowngradeDialog, type DowngradeOverviewView } from './downgrade-dialog';
@@ -26,7 +28,7 @@ import { openInNewTab } from './open-tab';
 import { PlanPicker } from './plan-picker';
 import type { PlanTermsView } from '@/lib/billing/entitlements-catalogue';
 import { openCheckout, type CheckoutSession } from './razorpay-checkout';
-import { SubscriptionCard } from './subscription-card';
+import { isLiveSubscription, SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
 import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
 
@@ -44,8 +46,19 @@ async function post(url: string, body: unknown): Promise<{ status: number; json:
   return { status: res.status, json: await res.json().catch(() => ({})) };
 }
 
-export function BillingSection() {
+export type BillingView = 'plan' | 'invoices' | 'details';
+
+export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }: {
+  view?: BillingView;
+  /** Opens the Billing details page (a first subscription needs the billing profile first). */
+  onOpenDetails?: () => void;
+  /** The billing profile was saved (the page goes back to the plans when they asked for it). */
+  onDetailsSaved?: () => void;
+}) {
   const t = useTranslations('Billing');
+  const { plan } = usePlanState();
+  /** Null until the Your plan card's button is used: open for a workspace that still has to choose a plan, closed once it pays for one. */
+  const [pickerChoice, setPickerChoice] = useState<boolean | null>(null);
   const confirm = useConfirm();
   const [overview, setOverview] = useState<BillingOverview | null>(null);
   const [prices, setPrices] = useState<PlanPrice[]>([]);
@@ -129,7 +142,7 @@ export function BillingSection() {
   const choose = async (plan: string, interval: Interval, mode: 'subscribe' | 'change') => {
     if (mode === 'subscribe' && !profile) {
       toast.error(t('toasts.profileFirst'));
-      document.getElementById('billing-profile')?.scrollIntoView({ behavior: 'smooth' });
+      onOpenDetails?.();
       return;
     }
     setBusyPlan(`${plan}:${interval}`);
@@ -209,20 +222,46 @@ export function BillingSection() {
 
   if (failed)
     return (
-      <InlineError message={t('loadFailed')} onRetry={() => void load()} />
+      <div className="space-y-4">
+        {view === 'plan' && <SubscriptionCard planName={plan?.planName ?? null} overview={null} />}
+        <InlineError message={t('loadFailed')} onRetry={() => void load()} />
+      </div>
     );
-  if (!overview) return <PageLoading rows={4} />;
+  if (!overview) return <PageLoading rows={view === 'plan' ? 2 : 4} />;
   if (!overview.configured)
+    return view === 'plan'
+      // Without platform billing the plan card still names the workspace's plan.
+      ? <SubscriptionCard planName={plan?.planName ?? null} overview={null} note={t('notConfigured')} />
+      : (
+        <SettingsGroup testId="billing-unavailable">
+          <SettingsBlock className="py-4 text-sm text-muted-foreground">{t('notConfigured')}</SettingsBlock>
+        </SettingsGroup>
+      );
+  // Invoices and the billing profile are for owners and admins with billing access (the server decides).
+  if (view !== 'plan' && !overview.can_manage)
     return (
-      <SettingsGroup testId="billing-unavailable">
-        <SettingsBlock className="py-4 text-sm text-muted-foreground">{t('notConfigured')}</SettingsBlock>
+      <SettingsGroup testId="billing-admins-only">
+        <SettingsBlock className="py-4 text-sm text-muted-foreground">{t('adminsOnly')}</SettingsBlock>
       </SettingsGroup>
     );
+  if (view === 'invoices') return <div data-testid="billing-section"><InvoicesTable invoices={invoices} /></div>;
+  if (view === 'details')
+    return <div data-testid="billing-section"><BillingProfileForm profile={profile} onSaved={(saved) => { setProfile(saved); onDetailsSaved?.(); }} /></div>;
 
+  const canPick = prices.length > 0;
+  const pickerOpen = pickerChoice ?? !isLiveSubscription(overview.subscription);
   return (
     <div className="space-y-4" data-testid="billing-section">
-      <h2 className="text-lg font-semibold text-foreground">{t('title')}</h2>
-      <SubscriptionCard overview={overview} prices={prices} busy={busyAction} onCancel={cancel} onPay={pay} />
+      <SubscriptionCard
+        planName={plan?.planName ?? null}
+        overview={overview}
+        prices={prices}
+        busy={busyAction}
+        pickerOpen={pickerOpen}
+        onTogglePicker={canPick ? () => setPickerChoice(!pickerOpen) : undefined}
+        onCancel={cancel}
+        onPay={pay}
+      />
       {payLink && (
         <SettingsGroup testId="billing-pay-link">
           <SettingsSwitchRow
@@ -244,12 +283,15 @@ export function BillingSection() {
           <Loader2 className="size-4 animate-spin" />{t('confirming')}
         </div>
       )}
-      <PlanPicker prices={prices} plans={plans} subscription={overview.subscription} canManage={overview.can_manage} busyPlan={busyPlan} onChoose={choose} />
+      {/* Kept mounted while a plan is being bought, so its busy state stays in view. */}
+      {canPick && (pickerOpen || busyPlan !== null) && (
+        <div id="plan-picker">
+          <PlanPicker prices={prices} plans={plans} subscription={overview.subscription} canManage={overview.can_manage} busyPlan={busyPlan} onChoose={choose} />
+        </div>
+      )}
       {overview.can_manage && (
         <>
           <AddOnsCard onChanged={() => { invalidatePlan(); void load(); }} />
-          <div id="billing-profile"><BillingProfileForm profile={profile} onSaved={setProfile} /></div>
-          <InvoicesTable invoices={invoices} />
           <DowngradeDialog open={downgradeOpen} onOpenChange={setDowngradeOpen} onSaved={() => { if (overview) void checkDowngrade(overview); }} />
         </>
       )}

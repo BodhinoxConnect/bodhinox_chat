@@ -5571,7 +5571,9 @@
       "workspace": "General",
       "integrations": "Integrations",
       "audit-log": "Audit log",
-      "assignment": "Chat assignment"
+      "assignment": "Chat assignment",
+      "invoices": "Invoices",
+      "billing-details": "Billing details"
     },
     "groups": {
       "account": "Account",
@@ -5988,10 +5990,8 @@
       "delete": "Delete"
     },
     "plan": {
-      "title": "Plan & usage",
       "description": "What your workspace plan includes and how much of each limit you use.",
       "current": "Current plan: {plan}",
-      "limitsTitle": "Limits and usage",
       "unlimited": "Unlimited",
       "upgradeHint": "To change your plan, contact Bodhinox support. Self-serve billing is coming soon.",
       "features": {
@@ -6047,7 +6047,6 @@
       "retry": "Retry",
       "meters": {
         "storage": "Media storage",
-        "monthly": "(this month)",
         "reached": "Limit reached. Upgrade or buy an add-on for more.",
         "howTitle": "How limits work",
         "how": {
@@ -6056,7 +6055,8 @@
           "monthly": "Monthly limits reset on the 1st of each month (India time). An AI reply uses 1 AI credit; a helper action (a summary, suggestion, draft or translation) uses a quarter of a credit. Past the plan's credits, AI packs are used, oldest first; unused pack credits carry over until they expire 90 days after purchase.",
           "warnings": "Owners and admins are notified when a limit reaches 80% and 100%. The monthly message and active-contact limits stop new campaigns and scheduled sends; replies to customers are never blocked.",
           "expiry": "If your plan expires or is cancelled, extra lists, segments, flows and automations are archived, never deleted."
-        }
+        },
+        "resets": "Resets on the 1st of each month."
       },
       "upgradeHintBilling": "Choose or change your plan under Billing below.",
       "adjusted": "Adjusted by Bodhinox for this workspace",
@@ -6070,7 +6070,10 @@
         "hard_per_file": "Checked for each file; a larger file is refused",
         "per_reply": "How much knowledge and conversation one AI reply reads; never blocks"
       },
-      "planRow": "Plan"
+      "usageTitle": "Usage",
+      "allLimits": "See all limits",
+      "includedTitle": "What's included",
+      "includedShow": "Show what your plan includes"
     },
     "iceBreakers": {
       "title": "Ice breakers",
@@ -6298,7 +6301,6 @@
       "description": "When your team is available, what customers hear when you are not, and how quickly a first reply is due.",
       "loadFailed": "Could not load the inbox settings. Reload the page to try again.",
       "timezone": "Time zone",
-      "hours": "Working hours",
       "hoursHint": "Leave every day closed to treat the inbox as always open.",
       "openOn": "Open on {day}",
       "closed": "Closed",
@@ -13997,7 +13999,6 @@
     "subscription": {
       "current": "Subscription: {plan}",
       "none": "No subscription",
-      "noneHint": "Choose a plan below to subscribe.",
       "status": {
         "trialing": "Trial",
         "active": "Active",
@@ -14012,8 +14013,6 @@
         "year": "yearly",
         "quarter": "quarterly"
       },
-      "renewsOn": "Renews {interval} on {date}.",
-      "endsOn": "Ends on {date}.",
       "trialBanner": "Your trial ends on {date}. The first payment is taken then.",
       "trialPaidBanner": "Free trial until {date}, then {plan} at {price}.",
       "pastDueBanner": "A payment failed. The provider is retrying; you can also pay now.",
@@ -14027,7 +14026,14 @@
         "cancel": "A cancellation is being confirmed with the payment provider. You can request it again if needed."
       },
       "pay": "Pay now",
-      "cancel": "Cancel subscription"
+      "cancel": "Cancel subscription",
+      "yourPlan": "Your plan",
+      "changePlan": "Change plan",
+      "choosePlan": "Choose a plan",
+      "price": "Plan price",
+      "priceValue": "{price} / {per}",
+      "billingDate": "Next billing date",
+      "noneShort": "No paid plan yet."
     },
     "plans": {
       "title": "Choose a plan",
@@ -14174,7 +14180,8 @@
       "choose": "Choose a plan",
       "extend": "Add a payment method to extend your free trial to {days} days.",
       "addPaymentMethod": "Add payment method"
-    }
+    },
+    "adminsOnly": "Only workspace owners and admins with billing access can see this."
   },
   "AiAgentFoundation": {
     "tones": {
@@ -22007,7 +22014,9 @@
       "ai-channels": "Where the AI answers",
       "ai-activity": "AI activity",
       "assignment-mode": "Assignment mode",
-      "accent-color": "Accent color"
+      "accent-color": "Accent color",
+      "invoices": "Invoices",
+      "billing-details": "Billing details"
     }
   },
   "Workspaces": {

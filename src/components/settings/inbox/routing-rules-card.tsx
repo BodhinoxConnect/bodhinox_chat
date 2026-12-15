@@ -36,7 +36,7 @@ interface Member { user_id: string; full_name: string; email: string | null; rol
 interface Tag { id: string; name: string }
 interface Team { id: string; name: string }
 type HoursChoice = "any" | "within" | "outside";
-type ChannelChoice = "any" | "whatsapp" | "instagram";
+type ChannelChoice = "whatsapp" | "instagram";
 
 const ENDPOINT = "/api/inbox/routing-rules";
 const json = { "content-type": "application/json" };

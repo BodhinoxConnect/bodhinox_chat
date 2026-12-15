@@ -119,7 +119,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
 
   if (loading || loadFailed)
     return (
-      <SettingsGroup title={t("hours")}>
+      <SettingsGroup>
         {loading ? (
           <SettingsBlock><PageLoading rows={3} /></SettingsBlock>
         ) : (
@@ -130,7 +130,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-6" data-testid="working-hours">
-      <SettingsGroup title={t("hours")} footer={t("hoursHint")}>
+      <SettingsGroup footer={t("hoursHint")}>
         <SettingsRow label={t("timezone")} htmlFor="inbox-timezone">
           {/* The workspace time zone (one value, also in Settings > Workspace). */}
           <TimeZonePicker

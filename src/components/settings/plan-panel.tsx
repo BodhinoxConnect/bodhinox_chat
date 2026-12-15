@@ -1,66 +1,41 @@
 'use client';
 
-// Settings → Plan & usage: the workspace plan with its subscription status, its features
-// and how much of each limit is used. Read-only; plans change in the Billing section below.
+// Settings → Plan & usage, under the Your plan card (BillingSection view="plan"): the
+// usage of the plan's limits, then what the plan includes, folded so the page leads with
+// usage like ManyChat's subscription page. Read-only; the plan changes from the Your plan card.
 
-import { useEffect, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-import { authFetch } from '@/lib/auth/client';
-import { FEATURE_GROUPS, type SubscriptionStatus } from '@/lib/billing/entitlements-catalogue';
+import { FEATURE_GROUPS } from '@/lib/billing/entitlements-catalogue';
 import { usePlanState } from '@/lib/billing/client';
-import { Badge } from '@/components/ui/badge';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
-import { SettingsPanelHead } from './settings-panel-head';
-import type { BillingOverview } from './billing/types';
 import { UsageMeters } from './billing/usage-meters';
-import { SettingsGroup, SettingsRow } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
 
 export function PlanPanel() {
   const t = useTranslations('Settings.plan');
   const groups = useTranslations('Plan.groups');
   const tp = useTranslations('Plan');
-  const tStatus = useTranslations('Billing.subscription.status');
   const { plan, reload } = usePlanState();
-  // The subscription's status shows in the Plan row (the Billing card below no longer repeats the plan).
-  const [status, setStatus] = useState<SubscriptionStatus | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    authFetch('/api/billing/subscription', { cache: 'no-store' })
-      .then((r) => (r.ok ? (r.json() as Promise<Pick<BillingOverview, 'configured' | 'subscription'>>) : null))
-      .then((body) => { if (live) setStatus(body?.configured && body.subscription ? body.subscription.status : null); })
-      .catch(() => { if (live) setStatus(null); });
-    return () => { live = false; };
-    // Read again when the plan reloads (billing calls invalidatePlan after a cancel or a change).
-  }, [plan?.planId]);
+  if (plan === undefined) return <PageLoading rows={4} />;
+  if (plan === null) return <InlineError message={t('loadFailed')} onRetry={reload} />;
 
   return (
-    <section className="animate-in fade-in-50 space-y-4 duration-200">
-      <SettingsPanelHead title={t('title')} description={t('description')} />
-      {plan === undefined ? (
-        <PageLoading rows={4} />
-      ) : plan === null ? (
-        <InlineError message={t('loadFailed')} onRetry={reload} />
-      ) : (
-        <>
-          <SettingsGroup>
-            <SettingsRow label={t('planRow')}>
-              <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground @2xl:text-base">
-                <span data-testid="plan-name">{plan.planName}</span>
-                {status && (
-                  <Badge variant={status === 'active' || status === 'trialing' ? 'secondary' : 'destructive'} data-testid="billing-status">
-                    {tStatus(status)}
-                  </Badge>
-                )}
-              </span>
-            </SettingsRow>
-          </SettingsGroup>
+    <div className="animate-in fade-in-50 space-y-10 duration-200">
+      <UsageMeters plan={plan} />
+      <SettingsGroup testId="plan-features" title={t('includedTitle')}>
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-4 py-3 text-sm font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary @2xl:px-6 dark:text-primary [&::-webkit-details-marker]:hidden">
+            <ChevronDown className="size-4 transition-transform group-open:rotate-180" aria-hidden />
+            {t('includedShow')}
+          </summary>
           {FEATURE_GROUPS.map((group) => (
-            <SettingsGroup key={group.id} title={groups(group.id)}>
+            <div key={group.id} className={SETTINGS_ROW_HAIRLINE}>
+              <p className="px-4 pt-4 pb-1 text-sm font-semibold text-foreground @2xl:px-6">{groups(group.id)}</p>
               {group.features.map((feature) => (
                 <GroupedListRow
                   key={feature}
@@ -73,11 +48,10 @@ export function PlanPanel() {
                   subtitle={plan.overridden?.features.includes(feature) ? t('adjusted') : undefined}
                 />
               ))}
-            </SettingsGroup>
+            </div>
           ))}
-          <UsageMeters plan={plan} />
-        </>
-      )}
-    </section>
+        </details>
+      </SettingsGroup>
+    </div>
   );
 }

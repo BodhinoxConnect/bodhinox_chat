@@ -114,4 +114,8 @@ describe('redesign sections', () => {
   it('sends a hidden audit log link to General, not to Channels', () => {
     expect(visibleSection('audit-log', new Set(['audit-log']))).toBe('workspace');
   });
+
+  it('sends a hidden invoices or billing details link to Plan & usage', () => {
+    for (const s of ['invoices', 'billing-details'] as const) expect(visibleSection(s, new Set([s]))).toBe('plan');
+  });
 });

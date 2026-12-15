@@ -24,6 +24,7 @@ import {
   Building2,
   Plug,
   ScrollText,
+  Receipt,
 } from 'lucide-react';
 import type { Channel } from '@/types';
 
@@ -57,6 +58,9 @@ export const SETTINGS_SECTIONS = [
   'conversion-events',
   'deals',
   'plan',
+  // Billing, like ManyChat's: invoices and the GST billing profile have their own pages.
+  'invoices',
+  'billing-details',
   // Settings redesign: one card grid for the connected tools.
   'integrations',
   'payments',
@@ -170,6 +174,8 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   ads: { id: 'ads', label: 'Ads', icon: Megaphone, group: 'extensions' },
   api: { id: 'api', label: 'API & webhooks', icon: KeyRound, group: 'extensions' },
   plan: { id: 'plan', label: 'Plan & usage', icon: Gauge, group: 'billing' },
+  invoices: { id: 'invoices', label: 'Invoices', icon: Receipt, group: 'billing' },
+  'billing-details': { id: 'billing-details', label: 'Billing details', icon: Building2, group: 'billing' },
   'audit-log': { id: 'audit-log', label: 'Audit log', icon: ScrollText, group: 'workspace' },
 };
 
@@ -180,7 +186,7 @@ export const RAIL_GROUPS: {
 }[] = [
   { group: 'you', sections: ['profile', 'security', 'privacy'] },
   { group: 'workspace', sections: ['workspace', 'notifications', 'members', 'audit-log'] },
-  { group: 'billing', sections: ['plan'] },
+  { group: 'billing', sections: ['plan', 'invoices', 'billing-details'] },
   { group: 'inbox', sections: ['inbox', 'assignment', 'quick-replies'] },
   { group: 'channels', sections: ['whatsapp', 'instagram'] },
   { group: 'automation', sections: ['fields', 'conversion-events', 'deals', 'media'] },
@@ -250,5 +256,8 @@ export function hiddenSections(enabled: readonly Channel[] | null): ReadonlySet<
 export function visibleSection(section: SettingsSection, hidden: ReadonlySet<SettingsSection>): SettingsSection {
   if (!hidden.has(section)) return section;
   // The audit log is hidden from members who may not read it; they land on General.
-  return section === 'audit-log' ? DEFAULT_SECTION : 'whatsapp';
+  if (section === 'audit-log') return DEFAULT_SECTION;
+  // Invoices and billing details are hidden from members; they land on Plan & usage.
+  if (section === 'invoices' || section === 'billing-details') return 'plan';
+  return 'whatsapp';
 }

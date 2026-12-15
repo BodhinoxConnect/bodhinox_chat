@@ -40,7 +40,8 @@ export function InvoicesTable({ invoices }: { invoices: InvoiceRow[] }) {
   const locale = useLocale();
   const { timeZone } = useWorkspaceTime();
   return (
-    <SettingsGroup title={t('title')}>
+    // The Invoices page's head carries the title.
+    <SettingsGroup>
       <SettingsBlock>
         {!invoices.length ? (
           <p className="text-sm text-muted-foreground">{t('empty')}</p>

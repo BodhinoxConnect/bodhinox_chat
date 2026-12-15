@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
@@ -87,6 +87,7 @@ function SettingsPageInner() {
   const confirm = useConfirm();
   const t = useTranslations('Settings');
   const tAi = useTranslations('AiAssistantSettings');
+  const tBilling = useTranslations('Billing');
   const tReview = useTranslations('NeedsReview');
   const tMedia = useTranslations('MediaLibrary');
 
@@ -117,7 +118,12 @@ function SettingsPageInner() {
   // The audit log is for admins and owners only (the API refuses everyone else).
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
-    if (!canManageMembers) set.add('audit-log');
+    if (!canManageMembers) {
+      set.add('audit-log');
+      // Invoices and the billing profile are for owners and admins (the server checks billing access too).
+      set.add('invoices');
+      set.add('billing-details');
+    }
     return set as ReadonlySet<SettingsSection>;
   }, [channels?.enabled, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
@@ -157,6 +163,8 @@ function SettingsPageInner() {
     return true;
   };
   const select = (next: SettingsSection | ExtraSection) => { void go(next); };
+  // Subscribing needs the billing details first: after saving them, go back to the plans.
+  const backToPlans = useRef(false);
 
   // Search results: a settings entry opens its section (and
   // scrolls to its card); an AI page entry opens that page.
@@ -242,12 +250,32 @@ function SettingsPageInner() {
         <MetaAdsCard key={accountId} />
       </div>
     ),
+    // Billing, like ManyChat's: Plan & usage (Your plan, usage, what's included), Invoices, Billing details.
     plan: (
-      <div className="space-y-10">
+      <div className="space-y-10" key={accountId}>
+        <div className="space-y-4">
+          <SettingsPanelHead title={t('sections.plan')} description={t('plan.description')} />
+          <BillingSection view="plan" onOpenDetails={() => { backToPlans.current = true; select('billing-details'); }} />
+        </div>
         <PlanPanel />
-        <BillingSection key={accountId} />
         <RateCardEditor />
         <HelpLink section="billing" />
+      </div>
+    ),
+    invoices: (
+      <div className="space-y-4" key={accountId}>
+        <SettingsPanelHead title={t('sections.invoices')} />
+        <BillingSection view="invoices" />
+      </div>
+    ),
+    'billing-details': (
+      <div className="space-y-4" key={accountId}>
+        <SettingsPanelHead title={t('sections.billing-details')} description={tBilling('profile.description')} />
+        <BillingSection view="details" onDetailsSaved={() => {
+          if (!backToPlans.current) return;
+          backToPlans.current = false;
+          select('plan');
+        }} />
       </div>
     ),
   };

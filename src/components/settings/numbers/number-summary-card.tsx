@@ -77,10 +77,10 @@ export function NumberSummaryCard({
   const nameStatus = number.name_status?.toUpperCase() ?? null;
 
   return (
-    <section aria-label={t('title', { name })} className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4">
+    <section aria-label={t('title', { name })} className="@container overflow-hidden rounded-group border border-separator bg-grouped-surface">
+      <div className="grid @md:grid-cols-2 @3xl:grid-cols-4">
         {/* The name takes two columns, so it and the ids show in full. */}
-        <div className="flex min-w-0 items-center gap-3 px-4 py-3 sm:col-span-2">
+        <div className="flex min-w-0 items-center gap-3 px-4 py-3 @md:col-span-2">
           <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-lg font-semibold text-white">
             {name.trim().charAt(0).toUpperCase() || '#'}
           </span>
@@ -93,7 +93,7 @@ export function NumberSummaryCard({
         <Cell label={t('limit')}>{tierText(number.messaging_limit_tier, tn)}</Cell>
       </div>
       <div className="mx-4 border-t border-separator" />
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid @md:grid-cols-2 @3xl:grid-cols-4">
         <Cell label={t('wabaId')}>{number.waba_id ? <CopyValue value={number.waba_id} label={t('wabaId')} /> : '—'}</Cell>
         <Cell label={t('quality')}>
           <span className={cn(PILL, QUALITY_CLASSES[quality])}>{tn(`settings.ratings.${quality}`)}</span>

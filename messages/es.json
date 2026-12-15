@@ -5571,7 +5571,9 @@
       "workspace": "General",
       "integrations": "Integraciones",
       "audit-log": "Registro de auditoría",
-      "assignment": "Asignación de chats"
+      "assignment": "Asignación de chats",
+      "invoices": "Facturas",
+      "billing-details": "Datos de facturación"
     },
     "groups": {
       "account": "Cuenta",
@@ -5988,10 +5990,8 @@
       "delete": "Eliminar"
     },
     "plan": {
-      "title": "Plan y uso",
       "description": "Lo que incluye el plan de tu espacio de trabajo y cuánto usas de cada límite.",
       "current": "Plan actual: {plan}",
-      "limitsTitle": "Límites y uso",
       "unlimited": "Ilimitado",
       "upgradeHint": "Para cambiar de plan, contacta con el soporte de Bodhinox. La facturación autoservicio llegará pronto.",
       "features": {
@@ -6047,7 +6047,6 @@
       "retry": "Reintentar",
       "meters": {
         "storage": "Almacenamiento de archivos",
-        "monthly": "(este mes)",
         "reached": "Límite alcanzado. Mejora el plan o compra un complemento para tener más.",
         "howTitle": "Cómo funcionan los límites",
         "how": {
@@ -6056,7 +6055,8 @@
           "monthly": "Los límites mensuales se reinician el día 1 de cada mes (hora de la India). Una respuesta de IA usa 1 crédito de IA; una acción de ayuda (un resumen, sugerencia, borrador o traducción) usa un cuarto de crédito. Cuando se agotan los créditos del plan, se usan los paquetes de IA, primero los más antiguos; los créditos no usados se conservan hasta que caducan 90 días después de la compra.",
           "warnings": "Los propietarios y administradores reciben un aviso cuando un límite llega al 80 % y al 100 %. Los límites mensuales de mensajes y de contactos activos detienen las campañas nuevas y los envíos programados; las respuestas a los clientes nunca se bloquean.",
           "expiry": "Si tu plan vence o se cancela, las listas, segmentos, flujos y automatizaciones adicionales se archivan, nunca se eliminan."
-        }
+        },
+        "resets": "Se reinicia el día 1 de cada mes."
       },
       "upgradeHintBilling": "Elige o cambia tu plan en Facturación, más abajo.",
       "adjusted": "Ajustado por Bodhinox para este espacio de trabajo",
@@ -6070,7 +6070,10 @@
         "hard_per_file": "Se comprueba en cada archivo; se rechaza un archivo más grande",
         "per_reply": "Cuánto conocimiento y conversación lee cada respuesta de IA; nunca bloquea"
       },
-      "planRow": "Plan"
+      "usageTitle": "Uso",
+      "allLimits": "Ver todos los límites",
+      "includedTitle": "Qué incluye",
+      "includedShow": "Mostrar lo que incluye tu plan"
     },
     "iceBreakers": {
       "title": "Iniciadores de conversación",
@@ -6298,7 +6301,6 @@
       "description": "Cuándo está disponible tu equipo, qué reciben los clientes cuando no lo está y en cuánto tiempo se debe dar la primera respuesta.",
       "loadFailed": "No se pudo cargar la configuración de la bandeja. Recarga la página para intentarlo de nuevo.",
       "timezone": "Zona horaria",
-      "hours": "Horario de atención",
       "hoursHint": "Deja todos los días cerrados para que la bandeja se considere siempre abierta.",
       "openOn": "Abierto el {day}",
       "closed": "Cerrado",
@@ -13997,7 +13999,6 @@
     "subscription": {
       "current": "Suscripción: {plan}",
       "none": "Sin suscripción",
-      "noneHint": "Elige un plan a continuación para suscribirte.",
       "status": {
         "trialing": "Prueba",
         "active": "Activa",
@@ -14012,8 +14013,6 @@
         "year": "anualmente",
         "quarter": "trimestralmente"
       },
-      "renewsOn": "Se renueva {interval} el {date}.",
-      "endsOn": "Termina el {date}.",
       "trialBanner": "Tu prueba termina el {date}. El primer pago se cobra entonces.",
       "trialPaidBanner": "Prueba gratuita hasta el {date}; después, {plan} por {price}.",
       "pastDueBanner": "Un pago ha fallado. El proveedor lo está reintentando; también puedes pagar ahora.",
@@ -14027,7 +14026,14 @@
         "cancel": "Se está confirmando una cancelación con el proveedor de pagos. Puedes volver a solicitarla si es necesario."
       },
       "pay": "Pagar ahora",
-      "cancel": "Cancelar suscripción"
+      "cancel": "Cancelar suscripción",
+      "yourPlan": "Tu plan",
+      "changePlan": "Cambiar plan",
+      "choosePlan": "Elegir un plan",
+      "price": "Precio del plan",
+      "priceValue": "{price} / {per}",
+      "billingDate": "Próxima fecha de cobro",
+      "noneShort": "Aún no tienes un plan de pago."
     },
     "plans": {
       "title": "Elige un plan",
@@ -14174,7 +14180,8 @@
       "choose": "Elegir un plan",
       "extend": "Añade un método de pago para ampliar tu prueba gratuita a {days} días.",
       "addPaymentMethod": "Añadir método de pago"
-    }
+    },
+    "adminsOnly": "Solo los propietarios y administradores con acceso a facturación pueden ver esto."
   },
   "AiAgentFoundation": {
     "tones": {
@@ -22007,7 +22014,9 @@
       "ai-channels": "Dónde responde la IA",
       "ai-activity": "Actividad de la IA",
       "assignment-mode": "Modo de asignación",
-      "accent-color": "Color de acento"
+      "accent-color": "Color de acento",
+      "invoices": "Facturas",
+      "billing-details": "Datos de facturación"
     }
   },
   "Workspaces": {

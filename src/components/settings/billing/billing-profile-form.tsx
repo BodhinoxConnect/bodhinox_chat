@@ -58,9 +58,8 @@ export function BillingProfileForm({ profile, onSaved }: { profile: BillingProfi
 
   return (
     <form onSubmit={save}>
+      {/* The Billing details page's head carries the title and description. */}
       <SettingsGroup
-        title={t('title')}
-        footer={t('description')}
         actionAt="row"
         action={<Button type="submit" size="sm" variant="outline" disabled={saving} className="min-h-11 sm:min-h-8">{saving && <Loader2 className="size-4 animate-spin" />}{t('save')}</Button>}
       >
