@@ -61,6 +61,11 @@ export interface Fixtures {
     meetingUrl: string;
     unshippedOrderId: string;
   };
+  /**
+   * v1.2-w4 website chat in workspace A (web_chat on through an override): one enabled widget whose
+   * only allowed domain is `host` (a made-up host e2e/webchat.spec.ts serves with page.route).
+   */
+  webchat: { key: string; widgetId: string; host: string };
 }
 
 // Outside the project (the dev server reloads on project file writes); it

@@ -8,6 +8,9 @@ import { requireFeature, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { getT } from '@/lib/i18n/translate';
+import { readInboxSettings } from '@/lib/inbox/inbox-settings';
+import { isWithinWorkingHours } from '@/lib/inbox/working-hours';
 import { hostAllowed } from './page-url';
 
 export const WIDGET_KEY = /^wk_[A-Za-z0-9_-]{24}$/;
@@ -16,7 +19,8 @@ export const WEBCHAT_MAX_BODY = 16384;
 export const POLL_OPEN_MS = 3000;
 export const POLL_CLOSED_MS = 20000;
 
-export interface WidgetGate { accountId: string; widgetId: string; allowedDomains: string[] }
+/** away (v1.2-w4): outside the workspace's working hours when the gate was loaded (unconfigured hours = not away). */
+export interface WidgetGate { accountId: string; widgetId: string; allowedDomains: string[]; away: boolean }
 
 export const isWidgetKey = (value: unknown): value is string => typeof value === 'string' && WIDGET_KEY.test(value);
 
@@ -46,7 +50,9 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
       await requireSendingAllowed(tx, widget.accountId);
       const [row] = await tx.$queryRaw<{ allowed_domains: string[] }[]>`SELECT allowed_domains FROM web_widgets
         WHERE account_id=${widget.accountId}::uuid AND id=${widget.widgetId}::uuid AND enabled AND deleted_at IS NULL`;
-      return row ? { ...widget, allowedDomains: row.allowed_domains ?? [] } : null;
+      if (!row) return null;
+      const away = !isWithinWorkingHours(await readInboxSettings(tx, widget.accountId));
+      return { ...widget, allowedDomains: row.allowed_domains ?? [], away };
     }, getWorkerPrisma());
   } catch (error) {
     // No web_chat on the plan, or a suspended workspace (WorkspaceSuspendedError extends PlanLimitError).
@@ -69,9 +75,22 @@ export async function widgetGate(key: string, now: number = Date.now()): Promise
   return value;
 }
 
-/** Exactly what GET config returns. Later waves add their own strictly parsed fields here. */
-export function publicConfig(key: string) {
-  return { key, max_message_length: WEBCHAT_MAX_TEXT, poll: { open_ms: POLL_OPEN_MS, closed_ms: POLL_CLOSED_MS } };
+const widgetT = getT('WebchatWidget');
+
+/**
+ * Exactly what GET config returns. Later waves add their own strictly parsed fields here. v1.2-w4 adds
+ * `away` (from the gate) and the launcher labels in the deployment locale; `unread` keeps a literal
+ * {count} for the loader to fill in.
+ */
+export function publicConfig(key: string, gate: Pick<WidgetGate, 'away'>) {
+  return {
+    key, max_message_length: WEBCHAT_MAX_TEXT, poll: { open_ms: POLL_OPEN_MS, closed_ms: POLL_CLOSED_MS },
+    away: gate.away,
+    labels: {
+      open: widgetT('launcherOpen'), close: widgetT('launcherClose'),
+      unread: widgetT('launcherUnread', { count: '{count}' }), title: widgetT('title'),
+    },
+  };
 }
 
 /** The request's Origin when its host is on the widget's allowed domains (for CORS), else null. */

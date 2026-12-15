@@ -19,27 +19,12 @@ const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
  *     deny them. A supply-chain compromise or a forgotten plugin
  *     can't silently opt back in.
  */
-const SECURITY_HEADERS = [
-  {
-    key: "Strict-Transport-Security",
-    value: "max-age=63072000; includeSubDomains; preload",
-  },
-  { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "X-Frame-Options", value: "DENY" },
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  {
-    // Microphone is allowed for same-origin (`self`) so the inbox
-    // composer can record voice notes via MediaRecorder, and geolocation
-    // for same-origin so the composer's Location dialog can fill "Use my
-    // current location" (the browser still asks the member). Everything
-    // else stays denied — a compromised dependency can't silently grab
-    // the camera / payment / etc.
-    key: "Permissions-Policy",
-    value: "camera=(), microphone=(self), geolocation=(self), payment=(), usb=()",
-  },
-  {
-    key: "Content-Security-Policy-Report-Only",
-    value: [
+/**
+ * The Report-Only CSP. The website chat frame (/widget/frame/*, v1.2-w4) gets it without its
+ * frame-ancestors directive: the proxy sends that page an enforced frame-ancestors of its own.
+ */
+function cspReportOnly(withFrameAncestors: boolean): string {
+  return [
       "default-src 'self'",
       // Next.js needs 'unsafe-inline' for its inline hydration script
       // and 'unsafe-eval' in dev + some production optimisations.
@@ -63,12 +48,44 @@ const SECURITY_HEADERS = [
       "connect-src 'self' https://www.facebook.com https://web.facebook.com",
       // api.razorpay.com / checkout.razorpay.com: the Razorpay Checkout frame for platform subscriptions.
       "frame-src 'self' https://www.facebook.com https://web.facebook.com https://api.razorpay.com https://checkout.razorpay.com",
-      "frame-ancestors 'none'",
+      ...(withFrameAncestors ? ["frame-ancestors 'none'"] : []),
       "base-uri 'self'",
       "form-action 'self'",
-    ].join("; "),
+    ].join("; ");
+}
+
+const SECURITY_HEADERS = [
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=63072000; includeSubDomains; preload",
+  },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    // Microphone is allowed for same-origin (`self`) so the inbox
+    // composer can record voice notes via MediaRecorder, and geolocation
+    // for same-origin so the composer's Location dialog can fill "Use my
+    // current location" (the browser still asks the member). Everything
+    // else stays denied — a compromised dependency can't silently grab
+    // the camera / payment / etc.
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(self), geolocation=(self), payment=(), usb=()",
+  },
+  {
+    key: "Content-Security-Policy-Report-Only",
+    value: cspReportOnly(true),
   },
 ] as const;
+
+/**
+ * Website chat frame (v1.2-w4): the same headers without X-Frame-Options and without the Report-Only
+ * frame-ancestors, so src/proxy.ts can allow the widget's own domains with an enforced frame-ancestors
+ * (and keep DENY for everything else under /widget/frame).
+ */
+const FRAME_HEADERS = SECURITY_HEADERS
+  .filter((header) => header.key !== "X-Frame-Options")
+  .map((header) => header.key === "Content-Security-Policy-Report-Only" ? { key: header.key, value: cspReportOnly(false) } : header);
 
 // The commit this build was made from, for Khaga Support page notes (src/components/support/location.ts).
 // Railway sets RAILWAY_GIT_COMMIT_SHA during the build (the Dockerfile declares it as a build argument);
@@ -197,9 +214,22 @@ const nextConfig: NextConfig = {
       {
         // Security headers on every response, including /_next/static
         // assets (nosniff matters there) and /api/* (HSTS + referrer-
-        // policy don't hurt).
-        source: "/:path*",
+        // policy don't hurt). Every path but the website chat frame.
+        source: "/:path((?!widget/frame/).*)",
         headers: [...SECURITY_HEADERS],
+      },
+      {
+        // The website chat frame (v1.2-w4): framing is decided per widget in src/proxy.ts.
+        source: "/widget/frame/:path+",
+        headers: [...FRAME_HEADERS],
+      },
+      {
+        // The website chat loader (v1.2-w4): short public cache, loadable from any site.
+        source: "/widget/v1.js",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=300" },
+          { key: "Cross-Origin-Resource-Policy", value: "cross-origin" },
+        ],
       },
     ];
   },

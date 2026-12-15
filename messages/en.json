@@ -23160,7 +23160,25 @@
       "delete": "Delete widget",
       "deleteConfirm": "Delete {name}?",
       "deleteBody": "The widget stops showing on your site. Past conversations stay in your inbox.",
-      "deleted": "Widget deleted"
+      "deleted": "Widget deleted",
+      "previewTitle": "Preview",
+      "previewHint": "This is how the chat looks on your site. Messages typed here are not sent.",
+      "previewUnavailable": "Turn the widget on (and make sure your plan includes website chat) to see a preview.",
+      "installTitle": "Check the installation",
+      "installHint": "We look for the most recent visit to your site that opened the chat.",
+      "installCheck": "Check now",
+      "installChecking": "Checking…",
+      "installSeen": "Seen on {host}, {time}.",
+      "installSessions": "{count, plural, =0 {No chat visits} one {# chat visit} other {# chat visits}} in the last 24 hours.",
+      "installNever": "The chat has not been opened on your site yet.",
+      "installStep1": "Paste the install code at the end of every page of your site.",
+      "installStep2": "Add your site's domain under Allowed domains.",
+      "installStep3": "Open your site in a new tab.",
+      "installStep4": "Click the chat button, then check again.",
+      "installOff": "The widget is off. Turn it on to check the installation.",
+      "installNoDomains": "Add at least one allowed domain first.",
+      "installOpenSite": "Open {domain} with the chat open",
+      "installFailed": "Could not check the installation. Try again."
     },
     "errors": {
       "invalid_request": "Check the name and try again.",
@@ -23377,5 +23395,31 @@
   "CallNotices": {
     "incomingTitle": "Incoming WhatsApp call",
     "missedTitle": "Missed WhatsApp call"
+  },
+  "WebchatWidget": {
+    "title": "Chat with us",
+    "frameTitle": "Website chat",
+    "close": "Close chat",
+    "launcherOpen": "Open chat",
+    "launcherClose": "Close chat",
+    "launcherUnread": "Open chat, {count} unread",
+    "placeholder": "Write a message…",
+    "composerLabel": "Your message",
+    "send": "Send",
+    "sending": "Sending…",
+    "sent": "Sent",
+    "failed": "Not sent",
+    "retry": "Try again",
+    "empty": "Ask us anything. We usually reply here.",
+    "away": "We are away right now. Leave a message and we will reply as soon as we are back.",
+    "unavailable": "Chat is not available on this page.",
+    "newMessages": "New messages",
+    "tooLong": "Your message is too long ({max} characters at most).",
+    "linkNewTab": "(opens in a new tab)",
+    "you": "You",
+    "team": "Team",
+    "poweredBy": "Powered by Bodhinox Connect",
+    "previewSample1": "Hi! Do you ship to Pune?",
+    "previewSample2": "Yes, we do. Delivery takes 2–3 days. See https://example.com/shipping"
   }
 }

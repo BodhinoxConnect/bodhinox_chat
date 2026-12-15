@@ -21,7 +21,7 @@ export async function GET(request: Request, { params }: Params) {
     const limited = limitConfig(request, gate.widgetId);
     if (limited) return tooMany(limited);
     const origin = corsOrigin(request, gate.allowedDomains);
-    return json(publicConfig(key), 200, {
+    return json(publicConfig(key, gate), 200, {
       'Cache-Control': 'public, max-age=60',
       Vary: 'Origin',
       ...(origin ? { 'Access-Control-Allow-Origin': origin } : {}),

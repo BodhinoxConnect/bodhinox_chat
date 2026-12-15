@@ -5,12 +5,14 @@ const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),
   enrollment: vi.fn(),
   mutation: vi.fn(),
+  gate: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({
   resolveSession: mocks.resolve,
   resolveEnrollmentSession: mocks.enrollment,
   assertMutation: mocks.mutation,
 }));
+vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => mocks.gate(...a) }));
 import { proxy } from './proxy';
 import { ForbiddenError } from '@/lib/auth/errors';
 beforeEach(() => {
@@ -18,6 +20,7 @@ beforeEach(() => {
   mocks.resolve.mockResolvedValue(null);
   mocks.enrollment.mockResolvedValue(null);
   mocks.mutation.mockResolvedValue(undefined);
+  mocks.gate.mockResolvedValue(null);
 });
 describe('proxy cookie protections', () => {
   it('redirects unauthenticated dashboard routes', async () => {
@@ -194,5 +197,60 @@ describe('staging noindex header (v1.1-a)', () => {
       expect(staging.status).toBe(200);
       expect(await staging.text()).toBe('User-Agent: *\nDisallow: /\n');
     } finally { vi.unstubAllEnvs(); }
+  });
+});
+
+describe('website chat widget and frame (v1.2-w4)', () => {
+  const KEY = 'wk_abcdefghijklmnopqrstuvwx';
+  const frame = (headers: Record<string, string> = {}, path = `/widget/frame/${KEY}`) =>
+    proxy(new NextRequest(`https://crm.test${path}`, { headers: { 'x-forwarded-for': '203.0.113.9', ...headers } }));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('answers 404 for the loader while the switch is off and passes it through while on', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    const off = await proxy(new NextRequest('https://crm.test/widget/v1.js'));
+    expect(off.status).toBe(404);
+    expect(off.headers.get('cache-control')).toBe('no-store');
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    const on = await proxy(new NextRequest('https://crm.test/widget/v1.js'));
+    expect(on.status).toBe(200);
+    expect(on.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('keeps DENY and an enforced frame-ancestors none while the switch is off, without a gate call', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    const response = await frame();
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(mocks.gate).not.toHaveBeenCalled();
+  });
+
+  it('keeps DENY for an unknown widget and never forwards a client-sent frame marker', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    const response = await frame({ 'x-webchat-frame': '1' });
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(response.headers.get('x-middleware-request-x-webchat-frame')).toBeNull();
+    expect(mocks.gate).toHaveBeenCalledWith(KEY);
+  });
+
+  it('lets the allowed domains frame a live widget and marks the request for the layout', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    mocks.gate.mockResolvedValue({ accountId: 'a', widgetId: 'w', allowedDomains: ['shop.example.com'], away: false });
+    const response = await frame({ cookie: 'bnx_access=jwt' });
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'self' https://shop.example.com http://shop.example.com");
+    expect(response.headers.get('x-frame-options')).toBeNull();
+    expect(response.headers.get('x-middleware-request-x-webchat-frame')).toBe('1');
+    expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    // A staff cookie on the frame never triggers a session lookup.
+    expect(mocks.resolve).not.toHaveBeenCalled();
+  });
+
+  it('does not treat a look-alike path as the frame', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    const response = await proxy(new NextRequest(`https://crm.test/widget/framex/${KEY}`));
+    expect(response.headers.get('x-frame-options')).toBeNull();
+    expect(response.headers.get('content-security-policy')).toBeNull();
+    expect(mocks.gate).not.toHaveBeenCalled();
   });
 });
