@@ -1,16 +1,20 @@
 'use client';
 
 // "Start from a template" on Home: three ready automations for the selected
-// channel. Each card opens the channel's new-automation editor with that
-// starter filled in (?template=); "See all" opens the Automation list with its
-// template gallery (the New automation dialog) already open on that channel.
+// channel, each with the message it sends as the customer sees it. A card opens
+// the channel's new-automation editor with that starter filled in (?template=);
+// "See all" opens the Automation list with its template gallery already open on
+// that channel.
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { ChevronRight, Clock, MessageCircle, PhoneCall, Users, type LucideIcon } from 'lucide-react';
+import { Clock, MessageCircle, PhoneCall, Users, type LucideIcon } from 'lucide-react';
 
+import { PHONE_SKIN } from '@/components/flows/phone-frame';
 import { AUTOMATION_TEMPLATES, templateOnChannel, type TemplateSlug } from '@/lib/automations/templates';
 import { channelPath } from '@/lib/channels/routes';
+import { cn } from '@/lib/utils';
 import type { Channel } from '@/types';
 
 const ORDER: readonly TemplateSlug[] = ['welcome_message', 'out_of_office', 'lead_qualifier', 'follow_up_reminder'];
@@ -31,32 +35,47 @@ export function galleryHref(channel: Channel): string {
   return `/automation?channel=${channel}&new=1`;
 }
 
-export function TemplateCarousel({ channel }: { channel: Channel }) {
+/** `tabs`: the channel picker, when no card above already shows it. */
+export function TemplateCarousel({ channel, tabs }: { channel: Channel; tabs?: ReactNode }) {
   const t = useTranslations('Dashboard.templates');
   const tStarter = useTranslations('StarterAutomations');
+  const skin = PHONE_SKIN[channel];
   return (
-    <section aria-labelledby="home-templates" data-testid="home-templates" className="space-y-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 id="home-templates" className="text-foreground text-[15px] font-semibold tracking-tight">{t('title')}</h2>
-        <Link href={galleryHref(channel)} className="text-primary text-[13px] font-medium hover:underline">
-          {t('seeAll')}
-        </Link>
+    <section aria-labelledby="home-templates" data-testid="home-templates" className="@container space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="home-templates" className="text-foreground text-[17px] font-semibold tracking-tight">{t('title')}</h2>
+        <div className="flex items-center gap-3">
+          {tabs}
+          <Link href={galleryHref(channel)} className="text-primary text-[13px] font-medium hover:underline">
+            {t('seeAll')}
+          </Link>
+        </div>
       </div>
-      <ul className="-mx-1 flex snap-x gap-2.5 overflow-x-auto px-1 pb-1 [scrollbar-width:none]">
+      <ul className="grid gap-3 @md:grid-cols-2 @2xl:grid-cols-3">
         {starterTemplates(channel).map((slug) => {
           const Icon = ICON[slug];
           return (
-            <li key={slug} className="min-w-[13rem] flex-1 snap-start">
+            <li key={slug} className="@md:last:odd:col-span-2 @2xl:last:odd:col-span-1">
               <Link
                 href={`${channelPath(channel, 'automationNew')}?template=${slug}`}
                 data-template={slug}
-                className="group border-border bg-card hover:bg-muted/60 flex h-full items-center gap-3 rounded-xl border p-3 transition-colors duration-150"
+                className="group border-border bg-card hover:border-primary/50 focus-visible:ring-ring/50 flex h-full flex-col overflow-hidden rounded-xl border outline-none transition-colors duration-150 focus-visible:ring-2"
               >
-                <span aria-hidden className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-[10px]">
-                  <Icon className="size-4" />
+                {/* The message the customer gets, as it looks in their chat. */}
+                <span className={cn('border-border flex h-32 items-end overflow-hidden border-b p-3', skin.wallpaper)}>
+                  <span className={cn('max-w-[92%] rounded-xl rounded-bl-sm px-3 py-2 text-[13px] leading-snug', skin.incoming)}>
+                    <span className="line-clamp-4">{tStarter(`${slug}.text`)}</span>
+                  </span>
                 </span>
-                <span className="text-foreground min-w-0 flex-1 truncate text-[13px] font-medium">{tStarter(`${slug}.name`)}</span>
-                <ChevronRight aria-hidden className="text-muted-foreground size-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
+                <span className="flex flex-1 items-start gap-3 p-4">
+                  <span aria-hidden className="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-[10px]">
+                    <Icon className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="text-foreground group-hover:text-primary block text-sm font-semibold transition-colors duration-150">{tStarter(`${slug}.name`)}</span>
+                    <span className="text-muted-foreground mt-0.5 block text-[13px] leading-snug">{tStarter(`${slug}.description`)}</span>
+                  </span>
+                </span>
               </Link>
             </li>
           );

@@ -5,16 +5,12 @@ import { MessageSquare } from 'lucide-react'
 import type { ConversationsSeriesPoint } from '@/lib/dashboard/types'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Skeleton } from './skeleton'
-import { SegmentedControl } from '@/components/ui/segmented-control'
-
-type RangeDays = 7 | 30 | 90
 
 interface ConversationsChartProps {
-  /** Per-range data, so switching tabs never re-fetches. */
-  series: Record<RangeDays, ConversationsSeriesPoint[] | null>
-  loading: boolean
-  range: RangeDays
-  onRangeChange: (r: RangeDays) => void
+  /** One point per day; null while loading. */
+  data: ConversationsSeriesPoint[] | null
+  /** The days the data covers, up to today. */
+  days: number
 }
 
 // ------------------------------------------------------------
@@ -29,9 +25,9 @@ const PADDING = { top: 16, right: 16, bottom: 28, left: 40 }
 
 import { useTranslations } from 'next-intl'
 
-export function ConversationsChart({ series, loading, range, onRangeChange }: ConversationsChartProps) {
+export function ConversationsChart({ data, days }: ConversationsChartProps) {
   const t = useTranslations('Dashboard.conversationsChart')
-  const data = series[range]
+  const tPeriod = useTranslations('Dashboard.operations')
 
   // Memoise the max so per-day hover math doesn't recompute it.
   const { maxY, niceTicks } = useMemo(() => {
@@ -50,19 +46,13 @@ export function ConversationsChart({ series, loading, range, onRangeChange }: Co
 
   return (
     <section className="flex h-full flex-col rounded-xl border border-border bg-card">
-      <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
+      <header className="px-5 pt-5">
         <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{t('title')}</h2>
-        <SegmentedControl
-          size="sm"
-          aria-label={t('rangeLabel')}
-          value={String(range)}
-          onValueChange={(v) => onRangeChange(Number(v) as RangeDays)}
-          options={[7, 30, 90].map((r) => ({ value: String(r), label: t('days', { count: r }) }))}
-        />
+        <p className="mt-0.5 text-xs text-muted-foreground">{tPeriod('period', { count: days })}</p>
       </header>
 
       <div className="flex-1 px-5 pt-4 pb-3">
-        {loading || !data ? (
+        {!data ? (
           <Skeleton className="h-[240px] w-full" />
         ) : data.every((p) => p.incoming === 0 && p.outgoing === 0) ? (
           <EmptyState

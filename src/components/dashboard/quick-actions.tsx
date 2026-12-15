@@ -1,12 +1,12 @@
 "use client"
 
 import Link from 'next/link'
-import { UserPlus, Briefcase, Radio, Zap, House } from 'lucide-react'
+import { UserPlus, Briefcase, Radio, Zap } from 'lucide-react'
 import type { ComponentType } from 'react'
 
 import { useTranslations } from 'next-intl'
+import { cn } from '@/lib/utils'
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels'
-import { channelPath } from '@/lib/channels/routes'
 
 // Quick-action shortcuts. Each navigates to the page that owns the
 // relevant "create" flow. We deliberately don't try to auto-open any
@@ -26,37 +26,32 @@ const ACTIONS: Action[] = [
   { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'text-primary' },
 ]
 
-// Stage 5: the Instagram home page, for workspaces that use Instagram.
-const INSTAGRAM_HOME: Action = { labelKey: 'instagramHome', href: channelPath('instagram', 'home'), icon: House, tint: 'text-primary' }
-
 export function QuickActions() {
   const t = useTranslations('Dashboard.quickActions')
   // Broadcasts are WhatsApp-only: no shortcut once the channel state says WhatsApp is not used.
   const { data: channels } = useWorkspaceChannels()
   const whatsapp = channels ? channels.enabled.includes('whatsapp') : true
-  const instagram = !!channels?.enabled.includes('instagram')
-  const actions = [
-    ...(whatsapp ? ACTIONS : ACTIONS.filter((a) => a.labelKey !== 'newBroadcast')),
-    ...(instagram ? [INSTAGRAM_HOME] : []),
-  ]
+  const actions = whatsapp ? ACTIONS : ACTIONS.filter((a) => a.labelKey !== 'newBroadcast')
 
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-2.5" data-support-area="home.quick-actions">
-      {actions.map((a) => {
-        const Icon = a.icon
-        return (
-          <Link
-            key={a.href}
-            href={a.href}
-            className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors duration-150 hover:bg-muted/60"
-          >
-            <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 ${a.tint}`}>
-              <Icon className="h-4 w-4" />
-            </div>
-            <span className="min-w-0 flex-1 line-clamp-2 text-[13px] leading-tight font-medium text-foreground">{t(a.labelKey as string)}</span>
-          </Link>
-        )
-      })}
+    <div className="@container" data-support-area="home.quick-actions">
+      <div className={cn('grid gap-2.5 @xs:grid-cols-2', actions.length === 4 ? '@2xl:grid-cols-4' : '@2xl:grid-cols-3')}>
+        {actions.map((a) => {
+          const Icon = a.icon
+          return (
+            <Link
+              key={a.href}
+              href={a.href}
+              className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors duration-150 hover:bg-muted/60 @xs:last:odd:col-span-2 @2xl:last:odd:col-span-1"
+            >
+              <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 ${a.tint}`}>
+                <Icon className="h-4 w-4" />
+              </div>
+              <span className="min-w-0 flex-1 line-clamp-2 text-[13px] leading-tight font-medium text-foreground">{t(a.labelKey as string)}</span>
+            </Link>
+          )
+        })}
+      </div>
     </div>
   )
 }

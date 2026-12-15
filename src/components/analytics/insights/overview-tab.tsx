@@ -4,7 +4,8 @@
  * Analytics > Analytics (the prototype's Overview): six headline cards that
  * open the tab explaining them, new and resolved conversations over time,
  * what needs attention now, the channel split (pick a channel to filter every
- * tab) and the busiest hours. The workspace's commerce and AI sections follow
+ * tab) and the busiest hours, then the open pipeline and recent activity; "More
+ * metrics" adds today's tiles. The workspace's commerce and AI sections follow
  * for members who can see them.
  */
 
@@ -28,6 +29,7 @@ import { CHART_COLORS, Donut, DonutWithKey, Heatmap, KeyRow, Legend, XYChart } f
 import { useAnalyticsFilters } from './context';
 import { useBucketLabels, useDelta, useHourLabel } from './format';
 import { Grid, InsightCard, Loadable, StatRow } from './parts';
+import { MoreMetrics, PipelineAndActivity } from './workspace-widgets';
 
 export interface TrendsResponse {
   range: { startDay: string; endDay: string; days: number; timezone: string };
@@ -91,6 +93,7 @@ export function OverviewTab() {
   return (
     <div className="space-y-4" data-support-area="analytics.overview">
       <StatRow stats={stats} loading={overview.loading} />
+      <MoreMetrics />
       <Grid>
         <InsightCard span={8} title={t('trendTitle')} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })}
           tools={series.length > 0 && <Legend series={series} hidden={hidden} onToggle={(k) => setHidden((h) => { const next = new Set(h); if (next.has(k)) next.delete(k); else next.add(k); return next; })} />}>
@@ -125,6 +128,7 @@ export function OverviewTab() {
           </Loadable>
         </InsightCard>
       </Grid>
+      <PipelineAndActivity />
       {canSeeAi && channel !== 'instagram' && <CommerceCard query={rangeQuery} />}
       {canSeeAi && <AiSection stats={ai.data?.stats ?? null} cost={ai.data?.cost ?? null} loading={ai.loading} error={ai.error} onRetry={ai.retry} />}
       {canSeeAi && <AiInsightsPanel range={range} />}

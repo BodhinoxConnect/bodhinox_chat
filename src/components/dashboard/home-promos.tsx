@@ -1,0 +1,156 @@
+'use client';
+
+// Home's large cards: one job each, a small moving picture of the result and one
+// button. The pictures are examples built from the app's own chat skin.
+
+import Link from 'next/link';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { CheckCheck, Pause, Play } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
+import { PHONE_SKIN } from '@/components/flows/phone-frame';
+import { buttonVariants } from '@/components/ui/button';
+import { useAuth } from '@/hooks/use-auth';
+import { useCan } from '@/hooks/use-can';
+import { planAllows, type PlanView } from '@/lib/billing/client';
+import { channelPath } from '@/lib/channels/routes';
+import { cn } from '@/lib/utils';
+
+import css from './home-promos.module.css';
+
+const wa = PHONE_SKIN.whatsapp;
+
+function Photo({ src, className }: { src: string; className?: string }) {
+  // Our own small renders, already sized for these cards.
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" width={720} height={480} className={cn('object-cover', className)} />;
+}
+
+/** One campaign message goes out to several customers, and their answers come back. */
+function CampaignPicture() {
+  const t = useTranslations('Dashboard.promos.campaign');
+  const people = [['P', 'reply', '52px'], ['M', 'reply2', '0px'], ['A', 'reply3', '-52px']] as const;
+  return (
+    <div className={cn('h-full', wa.wallpaper)}>
+      <div className={cn('relative flex h-full items-center p-4', css.stage)}>
+        <div className={cn('w-44 overflow-hidden rounded-xl rounded-bl-sm p-1', wa.incoming, css.message)}>
+          <div className="overflow-hidden rounded-lg"><Photo src="/brand/login/tote-tan.webp" className={cn('h-24 w-full', css.photo)} /></div>
+          <p className="px-2 pt-1.5 pb-1 text-[13px] leading-snug">{t('message')}</p>
+          <p className={cn('border-t py-1.5 text-center text-[13px] font-medium', wa.line, wa.action)}>{t('cta')}</p>
+        </div>
+        <ul className="absolute inset-y-0 right-4 flex flex-col items-end justify-center gap-4">
+          {people.map(([initial, reply, from]) => (
+            <li key={reply} className={cn('relative flex items-center gap-2', css.person)} style={{ '--from': from } as CSSProperties}>
+              <span className={cn('rounded-xl rounded-br-sm px-2.5 py-1.5 text-[13px] whitespace-nowrap', wa.outgoing, css.reply)}>{t(reply)}</span>
+              <span className={cn('bg-card text-foreground relative flex size-9 items-center justify-center rounded-full text-[13px] font-semibold shadow-sm', css.avatar)}>
+                {initial}
+                <CheckCheck className={cn('absolute -right-1 -bottom-1 size-4 rounded-full bg-[#53bdeb] p-0.5 text-white', css.tick)} strokeWidth={3} />
+              </span>
+              <span className={cn('absolute right-0 size-9 overflow-hidden rounded-lg border-2 border-white shadow-md', css.copy)}><Photo src="/brand/login/tote-tan.webp" className="size-full" /></span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+/** A feed ad is tapped and the WhatsApp chat opens. */
+function AdPicture() {
+  const t = useTranslations('Dashboard.promos.ads');
+  const { account } = useAuth();
+  const name = account?.name?.trim() || t('business');
+  const who = (sub: string) => (
+    <div className="flex items-center gap-2 px-3 py-2">
+      <span className="bg-primary/10 text-primary flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold">{[...name][0].toUpperCase()}</span>
+      <span className="min-w-0 leading-tight">
+        <span className="text-foreground block truncate text-[13px] font-semibold">{name}</span>
+        <span className="text-muted-foreground block text-xs">{sub}</span>
+      </span>
+    </div>
+  );
+  return (
+    <div className="bg-muted h-full">
+      <div className={cn('flex h-full items-end justify-center px-4 pt-4', css.stage)}>
+        <div className={cn('border-border bg-card relative w-full max-w-64 overflow-hidden rounded-t-xl border border-b-0', css.screen)}>
+          {who(t('sponsored'))}
+          <div className="overflow-hidden"><Photo src="/brand/login/tote-blue.webp" className={cn('h-28 w-full', css.photo)} /></div>
+          <div className="relative flex items-center justify-between gap-2 px-3 py-2.5">
+            <span className="text-foreground min-w-0 truncate text-[13px] font-medium">{t('cta')}</span>
+            <span className={cn('flex', css.pressed)}><ChannelGlyph channel="whatsapp" className="size-6" /></span>
+            <span className={cn('absolute right-1.5 bottom-0.5 size-8 rounded-full border-2 border-white bg-black/30 shadow-md', css.finger)} />
+          </div>
+          <div className={cn('bg-card absolute inset-0 flex flex-col', css.chat)}>
+            <div className="border-border border-b">{who('WhatsApp')}</div>
+            <div className={cn('relative flex flex-1 flex-col gap-2 p-3 text-[13px] leading-snug', wa.wallpaper)}>
+              <p className={cn('max-w-[85%] self-end rounded-xl rounded-br-sm px-2.5 py-1.5', wa.outgoing, css.ask)}>{t('ask')}</p>
+              <div className="relative">
+                <span className={cn('absolute flex gap-1 rounded-xl rounded-bl-sm px-3 py-2.5', wa.incoming, css.typing)}>{[0, 1, 2].map((i) => <i key={i} className="size-1.5 rounded-full bg-current opacity-50" />)}</span>
+                <p className={cn('w-fit max-w-[85%] rounded-xl rounded-bl-sm px-2.5 py-1.5', wa.incoming, css.answer)}>{t('answer')}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function PromoCard({ title, sub, href, action, filled, children }: {
+  title: string; sub: string; href: string; action: string; filled: boolean; children: ReactNode;
+}) {
+  const t = useTranslations('Dashboard.promos');
+  const [paused, setPaused] = useState(false);
+  return (
+    <article data-paused={paused || undefined} className="group border-border bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border @lg:last:odd:col-span-2">
+      <div className="border-border relative h-60 overflow-hidden border-b">
+        <div aria-hidden className="h-full">{children}</div>
+        {/* There for a mouse over the card, the keyboard and touch, out of the way otherwise. */}
+        <button type="button" onClick={() => setPaused((value) => !value)} aria-label={paused ? t('play') : t('pause')}
+          className="text-foreground bg-card/90 focus-visible:ring-ring absolute top-2 right-2 grid size-8 place-items-center rounded-full opacity-0 shadow-sm transition-opacity outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 motion-reduce:hidden pointer-coarse:size-11 pointer-coarse:opacity-100">
+          {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
+        </button>
+      </div>
+      <div className="flex flex-1 flex-col items-start gap-4 p-4 sm:p-5">
+        <div className="flex-1">
+          <h2 className="text-foreground text-[17px] leading-snug font-semibold tracking-tight">{title}</h2>
+          <p className="text-muted-foreground mt-1 text-sm">{sub}</p>
+        </div>
+        <Link href={href} className={cn(buttonVariants({ size: 'lg', variant: filled ? 'default' : 'outline' }), 'max-sm:w-full')}>{action}</Link>
+      </div>
+    </article>
+  );
+}
+
+/** The cards this member and plan can use, in order. Both are WhatsApp's. */
+export function usePromos(plan: PlanView | null, whatsapp: boolean): ('campaign' | 'ads')[] {
+  const canSend = useCan('send-messages');
+  if (!whatsapp || !canSend) return [];
+  return [...(planAllows(plan, 'broadcasts') ? ['campaign' as const] : []), ...(planAllows(plan, 'meta_ads') ? ['ads' as const] : [])];
+}
+
+const PROMO = {
+  campaign: { href: '/broadcasts/new', Picture: CampaignPicture },
+  ads: { href: channelPath('whatsapp', 'ads'), Picture: AdPicture },
+};
+
+/** `lead`: the first card holds the page's one filled button. */
+export function PromoCards({ promos, lead }: { promos: ('campaign' | 'ads')[]; lead: boolean }) {
+  const t = useTranslations('Dashboard.promos');
+  if (!promos.length) return null;
+  return (
+    <div className="@container" data-support-area="home.promos">
+      <div className="grid gap-5 @lg:grid-cols-2">
+        {promos.map((key, i) => {
+          const { href, Picture } = PROMO[key];
+          return (
+            <PromoCard key={key} title={t(`${key}.title`)} sub={t(`${key}.sub`)} action={t(`${key}.action`)} href={href} filled={lead && i === 0}>
+              <Picture />
+            </PromoCard>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

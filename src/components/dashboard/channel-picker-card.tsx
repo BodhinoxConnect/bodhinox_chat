@@ -109,7 +109,7 @@ export function ChannelPickerCard() {
                       {t('upgrade')}
                     </Link>
                   ) : (
-                    <Button type="button" size="sm" disabled={saving !== null} onClick={() => void choose(choice)}>
+                    <Button type="button" size="sm" variant="outline" disabled={saving !== null} onClick={() => void choose(choice)}>
                       {saving === choice && <Loader2 className="size-3.5 animate-spin" />}
                       {saving === choice ? t('saving') : t('choose')}
                     </Button>

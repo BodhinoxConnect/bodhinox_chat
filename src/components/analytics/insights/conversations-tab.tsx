@@ -5,7 +5,7 @@
  * end. First-response median and 90th percentile over time, open and closed,
  * the resolution-time spread, by channel, by label, and a sortable breakdown
  * by hour, day or week with CSV export. The existing state, source and timing
- * panels follow.
+ * panels follow, then message volume, reply time by weekday and the live queue.
  */
 
 import { useMemo, useState } from 'react';
@@ -20,6 +20,7 @@ import { useAnalyticsFilters } from './context';
 import { downloadCsv } from './csv';
 import { useBucketLabels, useDelta } from './format';
 import { useConversationReports } from './overview-tab';
+import { LiveOperations } from './workspace-widgets';
 import { Grid, InsightCard, Loadable, SortableTable, StatRow, type Column } from './parts';
 import type { GroupRow } from '@/lib/analytics/insights';
 
@@ -142,6 +143,7 @@ export function ConversationsTab() {
         </InsightCard>
       </Grid>
       <ConversationCharts data={o} loading={overview.loading} error={overview.error} onRetry={overview.retry} />
+      <LiveOperations />
     </div>
   );
 }

@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from 'vitest';
 import messages from '../../../messages/en.json';
 
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
-vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({}) }));
 
 import type { PhoneHealth } from '@/lib/whatsapp/phone-health';
 import { WhatsAppHealthStripView } from './whatsapp-health-strip';
@@ -18,9 +17,9 @@ const render = (health: PhoneHealth | null, failed = false) =>
   );
 
 describe('WhatsAppHealthStripView', () => {
-  it('shows number status, quality rating and messaging limit in one line', () => {
+  it('shows number status, quality rating and messaging limit on its card', () => {
     const html = render({ state: 'connected', displayPhoneNumber: '+1 555 0100', quality: 'GREEN', limit: { kind: 'tier', perDay: 1000 } });
-    for (const text of ['WhatsApp', 'Connected', '+1 555 0100', 'Quality: Good', 'Messaging limit: 1000 / day', 'data-quality="GREEN"'])
+    for (const text of ['WhatsApp', 'Connected', '+1 555 0100', 'Quality rating', '>Good<', 'Messaging limit', '1,000 / day', 'data-quality="GREEN"'])
       expect(html).toContain(text);
     expect(html).toContain('href="/settings?tab=whatsapp"');
     expect(html).not.toContain('Retry');
@@ -30,15 +29,20 @@ describe('WhatsAppHealthStripView', () => {
     expect(render(null)).toContain('Checking connection');
     const failed = render(null, true);
     expect(failed).toContain('Status unavailable');
-    expect(failed).toContain('Quality: Unknown');
-    expect(failed).toContain('Messaging limit: Unknown');
+    expect(failed).toContain('data-quality="UNKNOWN"');
     expect(failed).toContain('Retry');
   });
 
   it('names a low rating and an unlimited tier', () => {
-    const html = render({ state: 'disconnected', displayPhoneNumber: null, quality: 'RED', limit: { kind: 'unlimited' } });
+    const html = render({ state: 'connected', displayPhoneNumber: null, quality: 'RED', limit: { kind: 'unlimited' } });
+    expect(html).toContain('>Low<');
+    expect(html).toContain('>Unlimited<');
+  });
+
+  it('offers to connect a disconnected number, without figures it does not have', () => {
+    const html = render({ state: 'disconnected', displayPhoneNumber: null, quality: 'UNKNOWN', limit: null });
     expect(html).toContain('Disconnected');
-    expect(html).toContain('Quality: Low');
-    expect(html).toContain('Messaging limit: Unlimited');
+    expect(html).toContain('>Connect<');
+    expect(html).not.toContain('Quality rating');
   });
 });

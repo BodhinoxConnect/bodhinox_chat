@@ -33,6 +33,7 @@ export function ResponseTimeChart({
   thresholdMinutes = 5,
 }: ResponseTimeChartProps) {
   const t = useTranslations('Dashboard.responseTimeChart')
+  const tPeriod = useTranslations('Dashboard.operations')
   const format = useFormatter()
   const category = t('avgMinutes')
   const hasData = data?.buckets.some((b) => b.medianMinutes != null) ?? false
@@ -57,9 +58,11 @@ export function ResponseTimeChart({
   return (
     <section className="flex h-full flex-col rounded-xl border border-border bg-card">
       <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5">
-        <h2 className="text-[15px] font-semibold tracking-tight text-foreground">
-          {t('title')}
-        </h2>
+        <div>
+          <h2 className="text-[15px] font-semibold tracking-tight text-foreground">{t('title')}</h2>
+          {/* The API measures a fixed window (src/lib/dashboard/charts.ts). */}
+          <p className="mt-0.5 text-xs text-muted-foreground">{tPeriod('period', { count: 14 })}</p>
+        </div>
         <div className="flex items-center gap-3 text-right text-xs">
           {thresholdMinutes > 0 && (
             <span className="rounded-full bg-primary/10 px-2.5 py-0.5 font-medium text-primary tabular-nums">

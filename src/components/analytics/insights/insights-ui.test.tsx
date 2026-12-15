@@ -9,6 +9,7 @@ import { tabOf } from './analytics-header';
 import { csvCell, slug, toCsvText } from './csv';
 import { deltaOf } from './format';
 import { SortableTable, StatRow } from './parts';
+import { widgetDays } from './workspace-widgets';
 
 const render = (node: React.ReactNode) =>
   renderToStaticMarkup(
@@ -53,6 +54,20 @@ describe('analytics redesign helpers', () => {
     expect(tabOf('/analytics')).toBe('overview');
     expect(tabOf('/analytics/team')).toBe('team');
     expect(tabOf('/analytics/unknown')).toBe('overview');
+  });
+});
+
+describe('workspace widgets', () => {
+  it('load the 7, 30 or 90 days closest to the picked range', () => {
+    expect(widgetDays({ preset: 'today' })).toBe(7);
+    expect(widgetDays({ preset: 'last_week' })).toBe(7);
+    expect(widgetDays({ preset: '30d' })).toBe(30);
+    expect(widgetDays({ preset: 'last_month' })).toBe(30);
+    expect(widgetDays({ preset: '90d' })).toBe(90);
+    expect(widgetDays({ preset: 'custom', from: '2026-11-01', to: '2026-11-05' })).toBe(7);
+    expect(widgetDays({ preset: 'custom', from: '2026-11-01', to: '2026-11-25' })).toBe(30);
+    expect(widgetDays({ preset: 'custom', from: '2026-08-01', to: '2026-11-25' })).toBe(90);
+    expect(widgetDays({ preset: 'custom' })).toBe(30);
   });
 });
 
