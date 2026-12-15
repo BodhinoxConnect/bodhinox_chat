@@ -78,7 +78,9 @@ export function parseHandoffReminderPayload(payload: Record<string, unknown>): H
 }
 
 /**
- * The 'inbox.handoff_reminder' job. 'stale' when the chat is gone, closed,
+ * The 'inbox.handoff_reminder' job. 'stale' when the chat is gone, closed
+ * (a 'pending' chat is still reminded: pending is the inbox's own "waiting for
+ * the team" state, set by flow hand-offs),
  * assigned, answered by a person since the handoff, handed over again (a newer
  * handoff has its own reminder) or a person turned the AI back on; 'off' when
  * the workspace set the reminder to 0 after it was queued. Database errors

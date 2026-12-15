@@ -247,6 +247,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('unassigned AI handoff alert
       VALUES($1,$2,'bot','text','A person will reply soon',$3)`, [accountA, botOnly.id, later(botOnly.handoffAt)]);
     expect(await runHandoffReminder(accountA, botOnly.payload)).toBe('reminded');
 
+    // 'pending' is the inbox's "waiting for the team" state, not a person's answer: still reminded.
+    const parked = await pending();
+    await owner.query("UPDATE conversations SET status='pending' WHERE id=$1", [parked.id]);
+    expect(await runHandoffReminder(accountA, parked.payload)).toBe('reminded');
+
     const switchedOff = await pending();
     await setReminder(0);
     expect(await runHandoffReminder(accountA, switchedOff.payload)).toBe('off');
@@ -289,6 +294,34 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('unassigned AI handoff alert
     expect(await leaks(`SELECT count(*) FROM notification_email_queue WHERE account_id=$1
       AND (concat_ws(' ', title, body, link) LIKE $2 OR concat_ws(' ', title, body, link) LIKE $3)`)).toBe(0);
     expect(await leaks(`SELECT count(*) FROM jobs WHERE tenant_id=$1 AND (payload::text LIKE $2 OR payload::text LIKE $3)`)).toBe(0);
+  });
+
+  it('never puts the phone, username or WhatsApp id in the body when that is all the contact name holds', async () => {
+    // A WhatsApp contact without a profile name is stored with name = username, phone or WA user id.
+    await owner.query(`INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push)
+      VALUES($1,$2,'handoff_unassigned',true,true,true)`, [accountA, adminA]);
+    try {
+      const byPhone = await chat(wa2, { name: null });
+      await owner.query('UPDATE contacts SET name=phone WHERE id=$1', [byPhone.contactId]);
+      const byUsername = await chat(wa2, { name: null });
+      await owner.query('UPDATE contacts SET wa_username=$2, name=$2 WHERE id=$1', [byUsername.contactId, `shopper_${seed}`]);
+      const byWaId = await chat(wa2, { name: null });
+      await owner.query('UPDATE contacts SET wa_user_id=$2, name=$2 WHERE id=$1', [byWaId.contactId, `IN.${seed}`]);
+      const named = await chat(wa2, { name: `Ravi ${seed}` });
+      for (const c of [byPhone, byUsername, byWaId, named]) await handoff(c.id, c.contactId);
+      const bodies = async (table: 'notifications' | 'notification_email_queue', id: string) => (await owner.query(
+        `SELECT DISTINCT body FROM ${table} WHERE account_id=$1 AND link=$2
+          AND ${table === 'notifications' ? 'type' : 'event'}='handoff_unassigned'`, [accountA, `/inbox?c=${id}`])).rows.map((r) => r.body);
+      for (const c of [byPhone, byUsername, byWaId]) {
+        expect(await bodies('notifications', c.id)).toEqual([null]);
+        expect(await bodies('notification_email_queue', c.id)).toEqual([null]);
+      }
+      expect(await bodies('notifications', named.id)).toEqual([`Ravi ${seed}`]);
+      expect(await bodies('notification_email_queue', named.id)).toEqual([`Ravi ${seed}`]);
+    } finally {
+      await owner.query(`DELETE FROM notification_preferences WHERE account_id=$1 AND user_id=$2 AND event='handoff_unassigned'`,
+        [accountA, adminA]);
+    }
   });
 
   it('widens the four notification checks, validated, and keeps the setting within 0 to 1440', async () => {

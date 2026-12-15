@@ -9,6 +9,7 @@
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
 import { createNotification, type CreateNotificationResult } from '@/lib/inbox/notify';
 
 /** One "new message" alert per assignee and conversation in this window. */
@@ -277,6 +278,28 @@ export async function notifyAdsAlert(tx: TenantTransaction, accountId: string,
   });
 }
 
+type HandoffContact = { name: string | null; phone: string | null; wa_username: string | null; wa_user_id: string | null };
+
+const digits = (value: string) => value.replace(/\D/g, '');
+
+/**
+ * The contact's real name, or null. A WhatsApp contact without a profile name
+ * is stored with name = its username, phone or WhatsApp user id
+ * (identityDisplayName), so a name that looks like a number or equals one of
+ * those identifiers is never used: the body must not carry a phone number.
+ */
+export function handoffBodyName(contact: HandoffContact): string | null {
+  const name = contact.name?.trim() ?? '';
+  if (!name || PHONE_LIKE.test(name)) return null;
+  const lower = name.toLowerCase();
+  for (const id of [contact.wa_username, contact.wa_user_id]) {
+    if (id && id.trim().replace(/^@/, '').toLowerCase() === lower.replace(/^@/, '')) return null;
+  }
+  const phoneDigits = contact.phone ? digits(contact.phone) : '';
+  if (phoneDigits && digits(name) === phoneDigits) return null;
+  return name.slice(0, 120);
+}
+
 export const HANDOFF_ALERT_TITLE = 'A chat is waiting for a person';
 export const HANDOFF_REMINDER_TITLE = 'A chat is still waiting for a person';
 
@@ -285,8 +308,9 @@ export const HANDOFF_REMINDER_TITLE = 'A chat is still waiting for a person';
  * (v1.1-d, src/lib/inbox/handoff-reminder.ts). Owners, admins and agents are
  * told (viewers are not); passing the conversation makes createNotification
  * drop agents whose channel list excludes the chat's channel. The title is fixed
- * text and the body is the contact's name only: null when the contact has no
- * name, never the phone number or message text. The dedupe key is per handoff
+ * text and the body is the contact's real name only (handoffBodyName): null when
+ * the contact has no name or its name is its phone, username or WhatsApp id,
+ * never the phone number or message text. The dedupe key is per handoff
  * (its ai_handoff_at in ms), so a repeated call is a no-op.
  */
 export async function notifyHandoffUnassigned(
@@ -301,9 +325,9 @@ export async function notifyHandoffUnassigned(
     WHERE account_id=${input.accountId}::uuid AND role IN ('owner','admin','agent')
     ORDER BY (role='agent'), user_id LIMIT 200`;
   if (!members.length) return EMPTY;
-  const contacts = await tx.$queryRaw<{ name: string | null }[]>`
-    SELECT name FROM contacts WHERE account_id=${input.accountId}::uuid AND id=${input.contactId}::uuid`;
-  const body = contacts[0]?.name?.trim().slice(0, 120) || null;
+  const contacts = await tx.$queryRaw<HandoffContact[]>`
+    SELECT name, phone, wa_username, wa_user_id FROM contacts WHERE account_id=${input.accountId}::uuid AND id=${input.contactId}::uuid`;
+  const body = contacts[0] ? handoffBodyName(contacts[0]) : null;
   return createNotification(tx, {
     accountId: input.accountId,
     userIds: members.map((row) => row.user_id),

@@ -9934,7 +9934,7 @@
     },
     "handoffReminder": {
       "title": "Recordatorio de chats que esperan a una persona",
-      "description": "Cuando la IA pasa un chat a tu equipo y no hay nadie asignado, tu equipo recibe un aviso al momento. Si nadie lo toma, se le recuerda una vez.",
+      "description": "Cuando la IA pasa un chat a tu equipo y no hay nadie asignado, tu equipo recibe un aviso al momento. Si nadie lo toma, se le recuerda una vez. Desactivado detiene solo el recordatorio; cada miembro puede desactivar el aviso en su configuración de notificaciones.",
       "label": "Recordar después de",
       "off": "Desactivado",
       "minutes": "{count, plural, one {# minuto} other {# minutos}}",

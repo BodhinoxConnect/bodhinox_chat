@@ -9934,7 +9934,7 @@
     },
     "handoffReminder": {
       "title": "Reminder for chats waiting for a person",
-      "description": "When the AI hands a chat to your team and nobody is assigned, your team is told at once. If nobody takes it, they are reminded once.",
+      "description": "When the AI hands a chat to your team and nobody is assigned, your team is told at once. If nobody takes it, they are reminded once. Off stops only the reminder; each member can turn the alert off in their notification settings.",
       "label": "Remind after",
       "off": "Off",
       "minutes": "{count, plural, one {# minute} other {# minutes}}",

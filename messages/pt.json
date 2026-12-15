@@ -9934,7 +9934,7 @@
     },
     "handoffReminder": {
       "title": "Lembrete de chats aguardando uma pessoa",
-      "description": "Quando a IA passa um chat para a sua equipe e não há ninguém atribuído, a equipe é avisada na hora. Se ninguém assumir, ela é lembrada uma vez.",
+      "description": "Quando a IA passa um chat para a sua equipe e não há ninguém atribuído, a equipe é avisada na hora. Se ninguém assumir, ela é lembrada uma vez. Desativado interrompe só o lembrete; cada membro pode desativar o aviso nas configurações de notificação.",
       "label": "Lembrar após",
       "off": "Desativado",
       "minutes": "{count, plural, one {# minuto} other {# minutos}}",
