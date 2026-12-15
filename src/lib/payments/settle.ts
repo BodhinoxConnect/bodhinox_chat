@@ -195,10 +195,11 @@ export function orderSettlementPlan(
  * and the agent alert, all in this transaction. `late` first takes the stock
  * back (rereserve); returns false, writing nothing, when it is gone.
  *
- * `paymentId` null (Phase 8): the order was paid in full with store credit and
- * loyalty points at checkout, so there is no payment row; the receipt is issued
- * for the order instead, and the rest (stock, coupon, digital delivery, the
- * paid events) is the same. Loyalty points are earned here, once per order.
+ * `paymentId` null (Phase 8): nothing was left to pay at checkout (store credit
+ * and loyalty points paid it in full, or its total is zero: event 'free_order'
+ * instead of 'paid_with_credit'), so there is no payment row; the receipt is
+ * issued for the order instead, and the rest (stock, coupon, digital delivery,
+ * the paid events) is the same. Loyalty points are earned here, once per order.
  */
 export async function creditOrderTx(tx: TenantTransaction, input: {
   accountId: string;
@@ -228,7 +229,9 @@ export async function creditOrderTx(tx: TenantTransaction, input: {
       (SELECT count(*)::int FROM order_items i WHERE i.account_id=o.account_id AND i.order_id=o.id) AS item_count`;
   if (input.paymentId) await tx.$executeRaw`UPDATE customer_payments SET settlement='settled', order_id=${order.id}::uuid
     WHERE account_id=${accountId}::uuid AND id=${input.paymentId}::uuid`;
-  await orderEventTx(tx, accountId, order.id, input.link ? 'payment_captured' : input.paymentId ? 'payment_recorded' : 'paid_with_credit',
+  // No payment row: store credit and points paid it, or a zero total left nothing to pay (a free order).
+  const unpaidKind = (minorFromDb(order.total_minor ?? order.subtotal_minor) ?? 0) === 0 ? 'free_order' : 'paid_with_credit';
+  await orderEventTx(tx, accountId, order.id, input.link ? 'payment_captured' : input.paymentId ? 'payment_recorded' : unpaidKind,
     { actorUserId: input.actorUserId });
   // Loyalty points for a paid order, once (a replay finds the entry). After the stock work: the ledger lock comes last.
   await earnForOrderTx(tx, accountId, order.id);

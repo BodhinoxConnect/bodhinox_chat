@@ -703,7 +703,8 @@
       "useTemplate": "Use template",
       "windowOpen": "{time} left in the 24-hour window",
       "charCounter": "{used}/{max}",
-      "quickRepliesHint": "Quick replies (or type /)"
+      "quickRepliesHint": "Quick replies (or type /)",
+      "quickReplyVariablesError": "Couldn't load this contact's custom fields. Check the text before sending."
     },
     "bubble": {
       "photo": "Photo",
@@ -3233,6 +3234,8 @@
       "help": "Optional: leave a filter on Any to run for every event.",
       "source": "Order source",
       "anySource": "Any source",
+      "sourceNeverFires": "Never fires: {source} orders are not saved as orders in Bodhinox yet. Choose another source or Any source.",
+      "sourceNeverFiresOption": "{source} (never fires)",
       "form": "Form",
       "anyForm": "Any form",
       "pipeline": "Pipeline",
@@ -6137,7 +6140,10 @@
       "textPlaceholder": "The message text to insert",
       "cancel": "Cancel",
       "save": "Save",
-      "delete": "Delete quick reply"
+      "delete": "Delete quick reply",
+      "variablesTitle": "Customer details",
+      "variablesHint": "Tap one to add it. It is filled in for the customer when the reply is inserted, and you can still edit the text before sending. Add a backup word for a missing detail, like {example}.",
+      "variablesCustomHint": "For a custom field, write {example}."
     },
     "rail": {
       "sections": {
@@ -8938,6 +8944,7 @@
       "triggerBadFrequency": "Choose how often this can start for one person.",
       "appointmentPaidNotReady": "{count, plural, one {A picked service takes} other {# picked services take}} payment, and online payments are not set up. Turn on the store and connect Razorpay, or untick {count, plural, one {it} other {them}}.",
       "triggerEventFilterInvalid": "Choose a valid filter or leave it on Any",
+      "triggerEventSourceNeverFires": "This trigger never fires: Shopify and WooCommerce orders are not saved as orders yet. Choose another order source.",
       "invalidDateQuick": "Quick buttons can only be Today and Tomorrow.",
       "invalidDateMaxDays": "Days ahead must be a whole number from 1 to {max}.",
       "invalidDateOptions": "Some date options are not valid. Pick them again.",
@@ -10869,6 +10876,28 @@
       "contactsProblem": "Contacts from the app could not be requested. Reconnect the number to try again.",
       "keepOpen": "Open the WhatsApp Business app on your phone at least every 14 days, or Meta disconnects the number.",
       "disconnectHint": "Numbers also used in the WhatsApp Business app are disconnected when the app is not opened for 14 days: open the WhatsApp Business app on your phone at least every 14 days, then connect the number again."
+    },
+    "link": {
+      "title": "Chat link and QR code",
+      "description": "Share a link, a QR code or a website button that opens a WhatsApp chat with your number.",
+      "number": "Number",
+      "phoneMissing": "We don't know this number's phone number yet. Type it with the country code, digits only.",
+      "phonePlaceholder": "919876543210",
+      "message": "Pre-filled message (optional)",
+      "messagePlaceholder": "Hi, I'd like to know more.",
+      "linkLabel": "Chat link",
+      "copyLink": "Copy link",
+      "openLink": "Open link",
+      "copied": "Copied",
+      "copyFailed": "Couldn't copy. Select the text and copy it yourself.",
+      "qrLabel": "QR code for the chat link",
+      "downloadPng": "Download PNG",
+      "downloadSvg": "Download SVG",
+      "qrTooLong": "This message is too long for a QR code. Shorten it; the link still works.",
+      "buttonTitle": "Website button",
+      "buttonLabel": "Chat on WhatsApp",
+      "copySnippet": "Copy button code",
+      "snippetHint": "Paste this code where the button should appear on your website."
     }
   },
   "Commerce": {
@@ -11218,6 +11247,7 @@
           "shipment_correction_accepted": "Tracking correction accepted",
           "cod_confirmed": "Cash on delivery chosen",
           "payment_link_failed": "Payment link could not be made",
+          "free_order": "Free order: nothing to pay",
           "shipment_pickup_requested": "Courier pickup requested again",
           "return_refunded_outside": "Return refunded outside Bodhinox",
           "manual_created": "Created by a team member",
@@ -12367,6 +12397,7 @@
         "coupon_min_subtotal": "The cart is below this coupon’s minimum.",
         "amount_out_of_range": "The amount is too large.",
         "too_many_open_orders": "This customer already has the most open orders allowed. An unpaid order must be paid or expire, or a cash-on-delivery order must ship or be cancelled, first.",
+        "free_order_limit": "This customer has reached today's limit of free orders. They can order again tomorrow.",
         "cod_unavailable": "Cash on delivery is not available for this cart.",
         "online_unavailable": "Online payment is not available right now. Choose cash on delivery or try again later.",
         "handle_taken": "That shop address is taken. Try another one.",
@@ -17388,6 +17419,7 @@
       "order_not_open": "This order can no longer be paid here.",
       "amount_out_of_range": "The amount is too large.",
       "too_many_open_orders": "You already have the most open orders allowed. Pay for an unpaid order, wait for it to expire, or wait for a cash-on-delivery order to be delivered, then try again.",
+      "free_order_limit": "You have reached today's limit for free orders. Try again tomorrow or contact the store.",
       "cod_unavailable": "Cash on delivery is not available for this cart. Choose to pay online.",
       "online_unavailable": "Online payment is not available for this store. Choose cash on delivery or contact the store.",
       "delivery_unavailable": "This delivery option is not available for your address. Choose another one.",

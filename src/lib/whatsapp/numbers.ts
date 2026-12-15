@@ -37,6 +37,8 @@ export interface WhatsAppNumber {
   phone_number_id: string;
   waba_id: string | null;
   display_name: string | null;
+  /** The number itself, digits only (Meta's display phone number); null until known. */
+  display_phone_number?: string | null;
   status: string;
   is_default: boolean;
   quality_rating: string | null;
@@ -182,6 +184,7 @@ const numberSelect = {
   phone_number_id: true,
   waba_id: true,
   display_name: true,
+  display_phone_number: true,
   status: true,
   is_default: true,
   quality_rating: true,
