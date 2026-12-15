@@ -30,7 +30,8 @@ ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# The type check inside next build needs more than 3 GB of heap. Same limit as CI; build step only.
+RUN NODE_OPTIONS=--max-old-space-size=6144 npm run build
 
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app
