@@ -6348,7 +6348,8 @@
         "hint": "JPEG 또는 PNG, 최대 5MB. 정사각형 이미지가 가장 잘 보입니다.",
         "type": "JPEG 또는 PNG 이미지를 사용하세요.",
         "tooLarge": "사진은 최대 5MB까지 가능합니다.",
-        "empty": "사진 파일이 비어 있습니다."
+        "empty": "사진 파일이 비어 있습니다.",
+        "upload": "사진 업로드"
       },
       "about": "소개",
       "descriptionField": "설명",
@@ -6383,7 +6384,8 @@
         "ONLINE_GAMBLING": "온라인 도박 및 게임",
         "PHYSICAL_GAMBLING": "오프라인 도박 및 게임",
         "OTC_DRUGS": "일반의약품"
-      }
+      },
+      "preview": "고객에게 보이는 화면"
     },
     "greenTick": {
       "title": "녹색 인증 배지 받기",

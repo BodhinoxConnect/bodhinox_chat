@@ -6348,7 +6348,8 @@
         "hint": "JPEG o PNG, hasta 5 MB. Las imágenes cuadradas quedan mejor.",
         "type": "Usa una imagen JPEG o PNG.",
         "tooLarge": "La foto puede pesar como máximo 5 MB.",
-        "empty": "El archivo de la foto está vacío."
+        "empty": "El archivo de la foto está vacío.",
+        "upload": "Subir foto"
       },
       "about": "Info",
       "descriptionField": "Descripción",
@@ -6383,7 +6384,8 @@
         "ONLINE_GAMBLING": "Apuestas y juegos en línea",
         "PHYSICAL_GAMBLING": "Apuestas y juegos presenciales",
         "OTC_DRUGS": "Medicamentos sin receta"
-      }
+      },
+      "preview": "Lo que ven los clientes"
     },
     "greenTick": {
       "title": "Consigue la marca verde",

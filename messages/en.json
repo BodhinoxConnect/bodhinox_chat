@@ -6348,7 +6348,8 @@
         "hint": "JPEG or PNG, up to 5 MB. Square images work best.",
         "type": "Use a JPEG or PNG image.",
         "tooLarge": "The photo can be at most 5 MB.",
-        "empty": "The photo file is empty."
+        "empty": "The photo file is empty.",
+        "upload": "Upload photo"
       },
       "about": "About",
       "descriptionField": "Description",
@@ -6383,7 +6384,8 @@
         "ONLINE_GAMBLING": "Online gambling and gaming",
         "PHYSICAL_GAMBLING": "Non-online gambling and gaming",
         "OTC_DRUGS": "Over-the-counter drugs"
-      }
+      },
+      "preview": "What customers see"
     },
     "greenTick": {
       "title": "Get the green tick",

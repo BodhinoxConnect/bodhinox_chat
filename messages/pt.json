@@ -6348,7 +6348,8 @@
         "hint": "JPEG ou PNG, até 5 MB. Imagens quadradas ficam melhores.",
         "type": "Use uma imagem JPEG ou PNG.",
         "tooLarge": "A foto pode ter no máximo 5 MB.",
-        "empty": "O arquivo da foto está vazio."
+        "empty": "O arquivo da foto está vazio.",
+        "upload": "Enviar foto"
       },
       "about": "Recado",
       "descriptionField": "Descrição",
@@ -6383,7 +6384,8 @@
         "ONLINE_GAMBLING": "Apostas e jogos online",
         "PHYSICAL_GAMBLING": "Apostas e jogos presenciais",
         "OTC_DRUGS": "Medicamentos sem receita"
-      }
+      },
+      "preview": "O que os clientes veem"
     },
     "greenTick": {
       "title": "Obtenha o selo verde",
