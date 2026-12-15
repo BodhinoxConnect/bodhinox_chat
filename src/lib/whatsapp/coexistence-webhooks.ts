@@ -32,6 +32,12 @@
  * automated replies in that chat for the AI setting phone_app_pause_minutes
  * (phoneAppReply). History, older echoes and redeliveries never pause.
  *
+ * v1.1-e: whatsapp_config.phone_app_last_seen_at is the newest activity seen from
+ * the phone app: every echo (also ones not stored, such as reactions, edits and
+ * revokes) and every address-book change, by Meta's own timestamp and never
+ * backwards. History never counts, nor does an item without a timestamp. Meta
+ * sends nothing when the app is merely opened.
+ *
  * Customer content is never logged; only field names and counts are.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -99,7 +105,9 @@ export async function handleCoexistenceChange(
   if (change.field === 'smb_app_state_sync') return { handled: true, contacts: await applyStateSync(ctx, value), messages: 0 };
   if (change.field === 'smb_message_echoes') {
     const business = normalizePhone(str(obj(value.metadata).display_phone_number) ?? '');
-    return { handled: true, contacts: 0, messages: await applyEchoes(ctx, value, business, 'echo') };
+    const messages = await applyEchoes(ctx, value, business, 'echo');
+    await touchPhoneApp(ctx, newest(list(value.message_echoes).map((raw) => timestampOf(obj(raw).timestamp))));
+    return { handled: true, contacts: 0, messages };
   }
   if (change.field === 'history') return applyHistory(ctx, value);
   return { handled: false, contacts: 0, messages: 0 };
@@ -131,7 +139,8 @@ const markerOf = (identity: WaIdentity) => `coexistence:${identity.waUserId ?? i
 
 async function applyStateSync(ctx: Ctx, value: Json): Promise<number> {
   let count = 0;
-  for (const raw of list(value.state_sync)) {
+  const changes = list(value.state_sync);
+  for (const raw of changes) {
     ctx.assertLease();
     const item = obj(raw);
     if (item.type !== 'contact' || item.action !== 'add') continue; // 'remove' deletes nothing here
@@ -143,6 +152,8 @@ async function applyStateSync(ctx: Ctx, value: Json): Promise<number> {
     if (name) await fillContactName(ctx.accountId, contactId, name, identity);
     count++;
   }
+  // Any change counts as activity, a removal too.
+  await touchPhoneApp(ctx, newest(changes.map((raw) => timestampOf(obj(obj(raw).metadata).timestamp))));
   return count;
 }
 
@@ -218,6 +229,10 @@ function timestampOf(raw: unknown): Date | null {
   return Number.isFinite(at.getTime()) ? at : null;
 }
 
+function newest(dates: (Date | null)[]): Date | null {
+  return dates.reduce((best, at) => (at && (!best || at > best) ? at : best), null);
+}
+
 function stored(message: Json, sender: 'customer' | 'agent', status: string): StoredMessage | null {
   const metaId = str(message.id);
   const createdAt = timestampOf(message.timestamp);
@@ -283,9 +298,7 @@ const PHONE_APP_FRESH_MS = 24 * 60 * 60 * 1000;
  */
 async function phoneAppReply(tx: TenantTransaction, accountId: string, numberId: string, conversationId: string,
   createdAt: Date): Promise<void> {
-  await tx.$executeRaw`UPDATE whatsapp_config
-      SET phone_app_last_seen_at=GREATEST(COALESCE(phone_app_last_seen_at,'-infinity'::timestamptz), LEAST(${createdAt}::timestamptz, now()))
-    WHERE account_id=${accountId}::uuid AND id=${numberId}::uuid`;
+  await stampPhoneApp(tx, accountId, numberId, createdAt);
   if (createdAt.getTime() < Date.now() - PHONE_APP_FRESH_MS) return;
   await tx.$executeRaw`UPDATE conversations
       SET phone_app_reply_at=GREATEST(COALESCE(phone_app_reply_at,'-infinity'::timestamptz), LEAST(${createdAt}::timestamptz, now()))
@@ -302,6 +315,18 @@ async function phoneAppReply(tx: TenantTransaction, accountId: string, numberId:
       AND NOT (c.bot_paused AND c.bot_paused_until IS NULL)
       AND (c.phone_app_paused_until IS NULL OR c.phone_app_paused_until < u.until
         OR NOT (c.bot_paused AND c.bot_paused_until IS NOT DISTINCT FROM c.phone_app_paused_until))`;
+}
+
+/** The number's newest phone-app activity: never in the future, never moved back. */
+async function stampPhoneApp(tx: TenantTransaction, accountId: string, numberId: string, at: Date): Promise<void> {
+  await tx.$executeRaw`UPDATE whatsapp_config
+      SET phone_app_last_seen_at=GREATEST(COALESCE(phone_app_last_seen_at,'-infinity'::timestamptz), LEAST(${at}::timestamptz, now()))
+    WHERE account_id=${accountId}::uuid AND id=${numberId}::uuid`;
+}
+
+async function touchPhoneApp(ctx: Ctx, at: Date | null): Promise<void> {
+  if (!at) return;
+  await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => stampPhoneApp(tx, ctx.accountId, ctx.number.id, at), getWorkerPrisma());
 }
 
 /**

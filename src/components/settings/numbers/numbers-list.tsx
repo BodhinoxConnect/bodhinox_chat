@@ -17,6 +17,7 @@ import { useLimitUsage } from '@/lib/billing/client';
 import { cn } from '@/lib/utils';
 import { ACCOUNT_ISSUE_EVENTS } from '@/lib/whatsapp/account-issue';
 import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
+import { COEXISTENCE_OFFBOARD_EVENTS } from '@/lib/whatsapp/phone-app-activity';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
@@ -44,8 +45,11 @@ const QUALITY_CLASSES: Record<string, string> = {
   UNKNOWN: 'bg-muted text-muted-foreground border-border',
 };
 
-/** Meta events that end a WhatsApp Business app connection (it ends, for one, when the app is not opened for 14 days). */
-const COEXISTENCE_DISCONNECT_EVENTS = new Set(['PARTNER_REMOVED', 'ACCOUNT_OFFBOARDED']);
+const PHONE_APP_LEVEL_CLASSES = {
+  ok: undefined,
+  warn: 'text-amber-600 dark:text-amber-400',
+  danger: 'text-red-600 dark:text-red-400',
+} as const;
 
 /** What Settings says about a coexistence number's contacts and history import. */
 export function coexistenceHistoryKey(c: NonNullable<WhatsAppNumberDto['coexistence']>): string {
@@ -56,9 +60,10 @@ export function coexistenceHistoryKey(c: NonNullable<WhatsAppNumberDto['coexiste
   return 'coexistence.historyProblem';
 }
 
-function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppNumberDto['coexistence']> }) {
+export function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppNumberDto['coexistence']> }) {
   const t = useTranslations('whatsappNumbers');
   const key = coexistenceHistoryKey(coexistence);
+  const activity = coexistence.phone_app;
   const contactsProblem = coexistence.contacts === 'failed' || coexistence.contacts === 'uncertain';
   return (
     <div data-testid="whatsapp-number-coexistence" className="text-muted-foreground space-y-0.5 text-xs">
@@ -68,6 +73,14 @@ function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppN
       </p>
       {contactsProblem && <p className="text-amber-600 dark:text-amber-400">{t('coexistence.contactsProblem')}</p>}
       <p>{t('coexistence.keepOpen')}</p>
+      {activity && (
+        <>
+          <p data-testid="whatsapp-number-phone-app-activity" data-level={activity.level} role={activity.level === 'ok' ? undefined : 'status'} className={PHONE_APP_LEVEL_CLASSES[activity.level]}>
+            {t(activity.seen ? 'coexistence.lastActivity' : 'coexistence.noActivity', { days: activity.days })}
+          </p>
+          <p>{t('coexistence.activityNote')}</p>
+        </>
+      )}
     </div>
   );
 }
@@ -260,7 +273,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                     {n.account_issue.until
                       ? ` ${t('settings.metaIssue.until', { date: formatWith(n.account_issue.until, { dateStyle: 'medium', timeStyle: 'short' }) })}`
                       : ''}
-                    {n.coexistence && COEXISTENCE_DISCONNECT_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
+                    {n.coexistence && COEXISTENCE_OFFBOARD_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
                   </p>
                 )}
                 <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">

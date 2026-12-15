@@ -1241,3 +1241,11 @@ Staging and two-replica readiness (v1.1-a, `feat/v1-1-a`): one additive migratio
 - **Deploy order:** migrate, then worker and web together.
 - **Check after deploy:** as the owner, `SELECT * FROM ops_alert_state;` gives one row whose `last_check_at` moves about once a minute while `OPS_ALERT_WEBHOOK_URL` is set; `SELECT * FROM ops_environment;` gives one row `production` after the first boot. No `[boot]` lines in the logs.
 - **Rollback:** redeploy the previous release; the tables and function are additive and may stay ([release-rollback.md](../runbooks/release-rollback.md)).
+
+Phone-app inactivity warning (v1.1-e, `feat/v1-1-e`): no migration, dependency or Meta permission. One new variable and two new job types (`whatsapp.phone_app_inactivity` on the timers lane, `whatsapp.phone_app_email` on the default lane).
+- **What changes at once:** Settings → WhatsApp shows the days since the last activity seen from the phone app on numbers also used in the WhatsApp Business app, and every echo and address-book webhook stamps `whatsapp_config.phone_app_last_seen_at`. Nothing is sent.
+- **Variable:** `PHONE_APP_INACTIVITY_ALERTS_ENABLED` on Bodhinox-Worker, unset in production. Exactly `true` starts the day 10, 12 and 13 notifications and the day 12 and 13 email. The email also needs `SMTP_URL`, `AUTH_EMAIL_FROM` and `APP_URL` on the worker; without them only the notification is sent.
+- **Deploy order:** web and worker in any order. Turn the variable on only after both run this release.
+- **Check before turning it on:** on a real number that is also on the phone app, Settings shows the day count; send a message from the phone app and the line goes back to today. Edit a contact in the phone app and check the same.
+- **Check after turning it on:** within the hour `SELECT status, count(*) FROM jobs WHERE type='whatsapp.phone_app_inactivity' GROUP BY 1;` shows `done` rows, one per workspace with a connected number. An email whose SMTP result is unclear stays in the "needs review" list and is not sent again.
+- **Rollback:** unset the variable (queued jobs then send nothing), or redeploy the previous release.
