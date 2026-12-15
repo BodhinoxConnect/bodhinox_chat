@@ -26,11 +26,11 @@ const QUICK: Exclude<Preset, 'custom'>[] = ['today', '7d', '30d', '90d'];
 const CALENDAR: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week', 'this_month', 'last_month'];
 /** Presets whose range ends today (so the shown end day is the workspace's today). */
 const ENDS_TODAY = new Set(['today', '7d', '30d', '90d', 'this_week', 'this_month']);
-export type AnalyticsTab = 'overview' | 'conversations' | 'team' | 'campaigns';
+export type AnalyticsTab = 'overview' | 'conversations' | 'team' | 'campaigns' | 'failures';
 
 export function tabOf(pathname: string): AnalyticsTab {
   const sub = pathname.split('/')[2];
-  return sub === 'conversations' || sub === 'team' || sub === 'campaigns' ? sub : 'overview';
+  return sub === 'conversations' || sub === 'team' || sub === 'campaigns' || sub === 'failures' ? sub : 'overview';
 }
 
 /** Today in the browser's zone, YYYY-MM-DD (the server clamps to the workspace's today). */
