@@ -65,7 +65,10 @@ export async function dispatchWithTransientRetry<T>(accountId: string, key: stri
       await log('retrying', lastReason);
       await (o.sleep ?? wait)(autoRetryDelayMs(retries));
       // A lost lease throws here, before any re-send.
-      assertJobLease();
+      try { assertJobLease(); } catch (leaseError) {
+        await log('stopped', 'lease_lost');
+        throw leaseError;
+      }
       let stop: string | null = null;
       try { stop = (await o.recheck?.()) ?? null; } catch { stop = 'recheck_failed'; }
       if (stop) {

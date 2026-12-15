@@ -41,7 +41,7 @@ export async function recordSendRetry(event: SendRetryEvent): Promise<void> {
       VALUES (${event.accountId}::uuid, ${event.source}, ${event.broadcastId ?? null}::uuid, ${event.recipientId ?? null}::uuid,
         ${event.conversationId ?? null}::uuid, ${event.messageRowId ?? null}::uuid, ${providerId},
         COALESCE(${explicit}::smallint, LEAST(${MAX_ATTEMPT}, 1 + (SELECT count(*) FROM send_retry_log
-          WHERE account_id=${event.accountId}::uuid AND recipient_id=${event.recipientId ?? null}::uuid AND outcome='retrying'))::smallint),
+          WHERE account_id=${event.accountId}::uuid AND broadcast_id=${event.broadcastId ?? null}::uuid AND recipient_id=${event.recipientId ?? null}::uuid AND outcome='retrying'))::smallint),
         ${event.outcome}, ${event.reasonCode})`, getWorkerPrisma());
   } catch {
     console.error('[send-retry] log write failed', { source: event.source, outcome: event.outcome });

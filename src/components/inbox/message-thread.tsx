@@ -121,7 +121,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { MessageBubble, type MessageRetry } from './message-bubble';
+import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
 import { MediaLightbox } from './media-lightbox';
 import { collectMediaGallery } from '@/lib/media/gallery';
@@ -436,12 +436,13 @@ export function MessageThread({
     let cancelled = false;
     authFetch(`/api/inbox/send-retries?conversation_id=${encodeURIComponent(handlingFor)}`, { cache: 'no-store' })
       .then(async (res) => {
-        const json = (await res.json().catch(() => null)) as { retries?: { message_id: string | null; provider_message_id: string | null; attempts: number; outcome: MessageRetry['outcome'] }[] } | null;
+        const json = (await res.json().catch(() => null)) as { retries?: { message_id: string | null; provider_message_id: string | null; attempts: number; outcome: MessageRetry['outcome']; reason_code?: string | null }[] } | null;
         if (cancelled || !res.ok || !Array.isArray(json?.retries)) return;
         const map = new Map<string, MessageRetry>();
         // Newest first: the first row for a message is its latest outcome.
         for (const row of json.retries) {
-          const retry = { attempts: row.attempts, outcome: row.outcome };
+          const retry = messageRetryFromLog(row);
+          if (!retry) continue;
           if (row.message_id && !map.has(row.message_id)) map.set(row.message_id, retry);
           if (row.provider_message_id && !map.has(row.provider_message_id)) map.set(row.provider_message_id, retry);
         }

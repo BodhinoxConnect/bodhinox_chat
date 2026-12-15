@@ -5,8 +5,9 @@
 // was: dispatchOnce(key, engineSend*) (meta-send.ts, unchanged). Batch D: a
 // single-message WhatsApp send (text, payment link, media, buttons/list without
 // media) that Meta refuses with a throughput limit is retried at most twice in
-// process (lib/jobs/dispatch-retry.ts); the engine sender re-checks bot pause,
-// contact, conversation and number on every attempt. Instagram is never retried.
+// process (lib/jobs/dispatch-retry.ts). Bot pause, suspension and the conversation are
+// re-checked after each wait, before the intent is re-claimed, so an agent takeover stops
+// the retry with the intent still 'failed'. Instagram is never retried.
 //
 // On an Instagram conversation the send is prepared and refused BEFORE any
 // intent exists (src/lib/channels/sender.ts): window closed, account
@@ -27,7 +28,7 @@ import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { dispatchWithTransientRetry } from '@/lib/jobs/dispatch-retry';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause';
+import { assertBotRepliesEnabled, automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { providerMediaUrl } from '@/lib/storage/server';
 import {
   ChannelUnavailableError,
@@ -146,8 +147,11 @@ export async function flowSend(run: RunRef, key: string, send: FlowSend): Promis
     const singleMessage = send.kind === 'text' || send.kind === 'payment_link' || send.kind === 'media'
       || ((send.kind === 'buttons' || send.kind === 'list') && !send.args.media);
     if (singleMessage && run.conversation_id) {
+      const conversationId = run.conversation_id;
       return dispatchWithTransientRetry(run.account_id, key, () => whatsappSend(send), {
-        source: 'flow', conversationId: run.conversation_id, providerMessageId: (r) => r.whatsapp_message_id || null });
+        source: 'flow', conversationId, providerMessageId: (r) => r.whatsapp_message_id || null,
+        // Before the intent is re-claimed: an agent takeover during the wait stops the retry cleanly.
+        recheck: () => automatedSendStopReason(run.account_id, conversationId) });
     }
     return dispatchOnce(run.account_id, key, () => whatsappSend(send));
   }

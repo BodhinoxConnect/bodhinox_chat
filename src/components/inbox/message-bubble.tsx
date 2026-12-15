@@ -40,6 +40,17 @@ export interface MessageRetry {
   outcome: 'sent' | 'gave_up' | 'stopped';
 }
 
+/**
+ * The info line for one final retry-log row, or null for none. An uncertain outcome shows nothing
+ * (the message's own 'not confirmed' state covers it), and a different refusal on a retry reads as
+ * not sent; 'stopped' is kept for a send that was no longer allowed (pause, suspension, consent).
+ */
+export function messageRetryFromLog(row: { attempts: number; outcome: MessageRetry['outcome']; reason_code?: string | null }): MessageRetry | null {
+  if (row.outcome === 'stopped' && row.reason_code === 'outcome_uncertain') return null;
+  if (row.outcome === 'stopped' && row.reason_code === 'refused') return { attempts: row.attempts, outcome: 'gave_up' };
+  return { attempts: row.attempts, outcome: row.outcome };
+}
+
 interface MessageBubbleProps {
   message: Message;
   template?: MessageTemplate | null;

@@ -5,7 +5,8 @@
 // mid is never overwritten. Meta is never called: fetch is stubbed per test.
 // Batch D: a WhatsApp single-message send refused with a rate limit is retried
 // under the same intent (log rows ids and codes only); a 5xx, a two-message
-// interactive (media prelude) and Instagram are never retried.
+// interactive (media prelude) and Instagram are never retried, and an agent
+// takeover during the wait stops the retry with the intent still 'failed'.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -15,6 +16,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { storeInstagramSentMessage } from '@/lib/channels/sender';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { flowSend } from './channel-send';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -135,6 +137,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram flow send and an 
     expect(await intentOf(key)).toBe('accepted');
     expect(await waRows('Retry hello')).toEqual([{ message_id: wamid }]);
     expect(await retryLog(waConversation)).toEqual(['retrying#1:meta_131056', `sent#1:meta_131056:${wamid}`]);
+  });
+
+  it('an agent takeover during the wait stops the retry with the intent still failed (not unknown)', async () => {
+    await owner.query('DELETE FROM send_retry_log WHERE account_id=$1', [account]);
+    // The agent takes over right after the rate-limit refusal, before the retry's wait ends.
+    const fetchMock = vi.fn(async () => {
+      await owner.query('UPDATE conversations SET bot_paused=true WHERE id=$1', [waConversation]);
+      return graphError(400, 131056);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const key = `flow_test:${randomUUID()}`;
+    try {
+      await expect(waText(key, 'Paused hello')).rejects.toBeInstanceOf(MetaApiError);
+    } finally {
+      await owner.query('UPDATE conversations SET bot_paused=false, bot_paused_until=NULL WHERE id=$1', [waConversation]);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await intentOf(key)).toBe('failed');
+    expect(await waRows('Paused hello')).toEqual([]);
+    expect(await retryLog(waConversation)).toEqual(['retrying#1:meta_131056', 'stopped#1:bot_paused']);
   });
 
   it('never retries a WhatsApp text whose outcome is ambiguous (HTTP 500)', async () => {

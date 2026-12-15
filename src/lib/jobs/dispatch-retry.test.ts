@@ -96,6 +96,7 @@ describe('dispatchWithTransientRetry', () => {
     h.lease.mockImplementation(() => { throw new Error('Job lease lost'); });
     await expect(dispatchWithTransientRetry('acct', 'k', send, base)).rejects.toThrow('Job lease lost');
     expect(h.dispatch).toHaveBeenCalledTimes(1);
+    expect(rows()).toEqual(['retrying#1:meta_130429', 'stopped#1:lease_lost']);
   });
 
   it('a failing provider-id reader does not change the result', async () => {

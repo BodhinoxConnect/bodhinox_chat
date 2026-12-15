@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { expect, it } from 'vitest';
-import { instagramReceipt, MessageBubble } from './message-bubble';
+import { instagramReceipt, MessageBubble, messageRetryFromLog } from './message-bubble';
 import type { Message, MessageTemplate } from '@/types';
 const message: Message = {
   id: 'm',
@@ -120,4 +120,11 @@ it('adds the automatic-retry line to the message info only when the send was ret
   expect(plain).not.toContain('data-info-step="retry"');
   expect(plain).not.toContain('automatic retr');
   expect(html(text, { attempts: 1, outcome: 'sent' })).toContain('data-info-step="retry"');
+});
+
+it('maps retry-log rows to info lines: uncertain shows none, a different refusal reads as not sent', () => {
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'outcome_uncertain' })).toBeNull();
+  expect(messageRetryFromLog({ attempts: 2, outcome: 'stopped', reason_code: 'refused' })).toEqual({ attempts: 2, outcome: 'gave_up' });
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'bot_paused' })).toEqual({ attempts: 1, outcome: 'stopped' });
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'sent', reason_code: 'meta_130429' })).toEqual({ attempts: 1, outcome: 'sent' });
 });
