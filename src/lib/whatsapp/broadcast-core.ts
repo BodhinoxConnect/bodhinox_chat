@@ -1,5 +1,5 @@
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { TRANSIENT_REFUSAL_CODES } from '@/lib/whatsapp/send-refusal-codes';
+import { TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
 import { recordSendRetry } from '@/lib/whatsapp/send-retry-log';
 import { retryReasonCode } from '@/lib/whatsapp/send-retry-policy';
 import { providerMediaUrl } from '@/lib/storage/server';
@@ -145,7 +145,7 @@ export function broadcastIntentKey(broadcastId: string, recipientRowId: string, 
 }
 
 /** Stored on a recipient whose send outcome is unknown; staff resolve it on the campaign page. */
-export const UNCERTAIN_SEND_MESSAGE = 'Send outcome uncertain; reconcile with Meta before retrying';
+export { UNCERTAIN_SEND_MESSAGE };
 
 export interface BroadcastPlan {
   broadcastId: string;

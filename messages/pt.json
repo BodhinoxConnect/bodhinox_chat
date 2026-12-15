@@ -15389,6 +15389,10 @@
         "campaigns": {
           "title": "Campanhas",
           "description": "Como seus disparos e automações se saíram."
+        },
+        "failures": {
+          "title": "Mensagens com falha",
+          "description": "Por que as mensagens falharam e o que fazer agora."
         }
       },
       "overview": {
@@ -15441,7 +15445,8 @@
         "switchedOff": {
           "title": "{count, plural, one {{shown} automação está desligada} other {{shown} automações estão desligadas}}",
           "sub": "Elas rodaram antes e agora estão desligadas"
-        }
+        },
+        "failureReportLink": "Ver por que as mensagens falharam"
       },
       "conversations": {
         "stats": {
@@ -15733,6 +15738,39 @@
         "service": "Serviço",
         "referral_conversion": "Conversão de indicação"
       }
+    },
+    "failures": {
+      "stats": {
+        "total": "Falhas no total",
+        "chat": "Em conversas",
+        "campaign": "Em campanhas"
+      },
+      "groupsTitle": "Por que falharam",
+      "groupsSub": "Mensagens com falha por tipo de motivo",
+      "groupsEmpty": "Nenhuma mensagem com falha",
+      "groupsEmptyHint": "Nada falhou neste período.",
+      "limitsTitle": "Limites da Meta",
+      "limitsSub": "Mensagens que a Meta reteve por seus limites de envio",
+      "limitsEmpty": "A Meta não limitou nenhuma mensagem neste período",
+      "openWhatsAppManager": "WhatsApp Manager",
+      "allTitle": "Todos os motivos",
+      "allSub": "Cada motivo com uma dica e se vale tentar de novo",
+      "allEmpty": "Nenhuma mensagem com falha neste período",
+      "cols": {
+        "reason": "Motivo",
+        "code": "Código da Meta",
+        "group": "Grupo",
+        "retry": "Tentar de novo",
+        "chat": "Conversas",
+        "campaign": "Campanhas",
+        "total": "Total",
+        "autoRetried": "Repetidas automaticamente"
+      },
+      "noCode": "nenhum",
+      "csv": "Baixar CSV",
+      "csvFailed": "Não foi possível baixar o CSV. Tente de novo.",
+      "openFailed": "Abrir conversas com falha",
+      "footnote": "Apenas contagens, até 92 dias. Uma mensagem de campanha é contada uma vez, como campanha."
     }
   },
   "Ads": {
@@ -22998,5 +23036,200 @@
   },
   "AiHolding": {
     "default": "Desculpe, não consegui responder a isso agora. Passei sua mensagem para a nossa equipe, que responderá aqui em breve."
+  },
+  "FailureReasons": {
+    "groups": {
+      "meta_limit": "Limites da Meta",
+      "payment": "Pagamento",
+      "window_closed": "Janela de resposta fechada",
+      "recipient": "O número da pessoa",
+      "template": "Modelos",
+      "media": "Mídia",
+      "account": "Sua conta do WhatsApp",
+      "connection": "Conexão com a Meta",
+      "our_side": "Problemas de envio",
+      "unknown": "Sem motivo claro"
+    },
+    "reasons": {
+      "app_rate_limit": {
+        "title": "Limite de envio do app",
+        "advice": "A Meta pausou os envios do app por pouco tempo. Aguarde alguns minutos e envie de novo."
+      },
+      "account_rate_limit": {
+        "title": "Limite de envio da conta",
+        "advice": "Sua conta do WhatsApp enviou mensagens demais em pouco tempo. Aguarde um pouco e envie de novo."
+      },
+      "throughput_limit": {
+        "title": "Envio rápido demais",
+        "advice": "As mensagens saíram mais rápido do que seu número permite. Envie de novo um pouco mais tarde."
+      },
+      "pair_rate_limit": {
+        "title": "Mensagens demais para uma pessoa",
+        "advice": "Você enviou muitas mensagens a esta pessoa em pouco tempo. Aguarde antes de enviar outra."
+      },
+      "spam_rate_limit": {
+        "title": "Limitado por possível spam",
+        "advice": "A Meta limitou este número porque as pessoas podem ver as mensagens como spam. Veja sua classificação de qualidade no WhatsApp Manager."
+      },
+      "marketing_limit": {
+        "title": "Limite de marketing desta pessoa",
+        "advice": "A Meta limita quantas mensagens de marketing uma pessoa recebe. Tente de novo em alguns dias."
+      },
+      "marketing_not_delivered": {
+        "title": "Mensagem de marketing não entregue",
+        "advice": "A Meta decidiu não entregar esta mensagem de marketing a esta pessoa por enquanto. Tente mais tarde."
+      },
+      "classification_limit": {
+        "title": "Limite da categoria do modelo",
+        "advice": "A Meta limitou por enquanto as mensagens desta categoria de modelo. Tente mais tarde."
+      },
+      "experiment_holdout": {
+        "title": "Retida por um teste da Meta",
+        "advice": "A Meta reteve esta mensagem como parte de um teste dela. Não há nada a mudar."
+      },
+      "payment_method": {
+        "title": "Problema de pagamento com a Meta",
+        "advice": "A Meta não conseguiu cobrar sua forma de pagamento. Corrija no Billing Hub da Meta e envie de novo."
+      },
+      "payments_terms": {
+        "title": "Termos de pagamento não aceitos",
+        "advice": "Sua conta do WhatsApp não aceitou os termos de pagamento da Meta. Aceite-os no WhatsApp Manager."
+      },
+      "window_closed": {
+        "title": "Janela de 24 horas fechada",
+        "advice": "O cliente escreveu pela última vez há mais de 24 horas. Envie um modelo aprovado ou espere a resposta."
+      },
+      "cannot_receive": {
+        "title": "Número não recebe WhatsApp",
+        "advice": "Este número não está no WhatsApp ou usa um app antigo. Fale com esta pessoa de outra forma."
+      },
+      "marketing_opt_out": {
+        "title": "A pessoa parou o marketing",
+        "advice": "Esta pessoa escolheu não receber suas mensagens de marketing. Não envie marketing de novo."
+      },
+      "blocked_by_business": {
+        "title": "Número bloqueado por você",
+        "advice": "Sua empresa bloqueou este número. Desbloqueie primeiro se quiser enviar mensagens."
+      },
+      "same_number": {
+        "title": "Enviado para o seu próprio número",
+        "advice": "O destinatário é o mesmo número que envia. Escolha outro destinatário."
+      },
+      "template_params": {
+        "title": "Valores do modelo ausentes ou errados",
+        "advice": "Os valores enviados não batem com as variáveis do modelo. Confira o modelo e os valores."
+      },
+      "template_missing": {
+        "title": "Modelo não encontrado",
+        "advice": "O modelo não existe neste idioma ou foi excluído. Confira seus modelos."
+      },
+      "template_text_too_long": {
+        "title": "Texto do modelo longo demais",
+        "advice": "Um valor deixou a mensagem maior do que a Meta permite. Encurte e envie de novo."
+      },
+      "template_policy": {
+        "title": "Modelo fora das regras da Meta",
+        "advice": "A mensagem não seguiu a política do WhatsApp. Edite o modelo ou os valores."
+      },
+      "template_paused": {
+        "title": "Modelo pausado",
+        "advice": "A Meta pausou este modelo por baixa qualidade. Espere ele voltar ou use outro modelo."
+      },
+      "template_disabled": {
+        "title": "Modelo desativado",
+        "advice": "A Meta desativou este modelo. Use ou crie outro modelo."
+      },
+      "marketing_disabled": {
+        "title": "Mensagens de marketing desligadas",
+        "advice": "As mensagens de marketing não estão disponíveis para esta conta agora. Veja o WhatsApp Manager."
+      },
+      "form_blocked": {
+        "title": "Formulário bloqueado",
+        "advice": "A Meta bloqueou o formulário do WhatsApp nesta mensagem. Confira o formulário nos seus modelos."
+      },
+      "form_throttled": {
+        "title": "Formulário pausado por enquanto",
+        "advice": "A Meta reduziu os envios deste formulário do WhatsApp. Tente mais tarde."
+      },
+      "media_upload": {
+        "title": "Não foi possível enviar a mídia",
+        "advice": "O arquivo não pôde ser enviado ao WhatsApp. Confira o tamanho e o tipo e envie de novo."
+      },
+      "media_download": {
+        "title": "Não foi possível baixar a mídia",
+        "advice": "O WhatsApp não conseguiu buscar o arquivo. Confira se o link funciona e é público."
+      },
+      "unsupported_type": {
+        "title": "Tipo de arquivo não aceito",
+        "advice": "O WhatsApp não aceita este tipo de arquivo ou mensagem. Envie um tipo aceito."
+      },
+      "account_restricted": {
+        "title": "Conta restrita pela Meta",
+        "advice": "A Meta restringiu sua conta do WhatsApp por uma questão de política. Veja os detalhes no WhatsApp Manager."
+      },
+      "country_restricted": {
+        "title": "País não permitido",
+        "advice": "Sua empresa não pode enviar mensagens a números deste país. Enviar de novo não vai ajudar."
+      },
+      "account_maintenance": {
+        "title": "Conta em manutenção",
+        "advice": "Sua conta do WhatsApp está em manutenção na Meta por pouco tempo. Tente mais tarde."
+      },
+      "number_not_registered": {
+        "title": "Número não registrado",
+        "advice": "Seu número de envio não está totalmente registrado no WhatsApp. Reconecte-o nas configurações."
+      },
+      "number_deleted": {
+        "title": "Número removido",
+        "advice": "Seu número de envio não existe mais na Meta. Conecte um número nas configurações."
+      },
+      "display_name": {
+        "title": "Nome de exibição não aprovado",
+        "advice": "A Meta não aprovou o nome de exibição do seu número. Confira no WhatsApp Manager."
+      },
+      "token_invalid": {
+        "title": "Conexão expirada",
+        "advice": "O acesso à sua conta do WhatsApp expirou ou foi removido. Reconecte o número."
+      },
+      "permission": {
+        "title": "Permissão ausente",
+        "advice": "A conexão com a Meta não tem uma permissão que este envio precisa. Reconecte o número."
+      },
+      "meta_temporary": {
+        "title": "Problema temporário na Meta",
+        "advice": "A Meta teve um problema rápido. Veja a página de status da Meta e envie de novo mais tarde."
+      },
+      "invalid_request": {
+        "title": "Pedido recusado pela Meta",
+        "advice": "A Meta não aceitou esta mensagem como foi enviada. Se continuar, fale com o suporte."
+      },
+      "outcome_unclear": {
+        "title": "Resultado incerto",
+        "advice": "Não conseguimos confirmar se esta mensagem de campanha foi enviada. Revise na campanha antes de enviar de novo."
+      },
+      "no_code": {
+        "title": "Nenhum motivo registrado",
+        "advice": "Nenhum motivo foi registrado para esta falha. Abra a conversa para conferir a mensagem."
+      },
+      "unlisted_code": {
+        "title": "Outro erro da Meta",
+        "advice": "A Meta deu um motivo que ainda não explicamos. Procure o código na documentação da Meta."
+      }
+    },
+    "retry": {
+      "now": "Sim, agora",
+      "later": "Mais tarde",
+      "after_customer_replies": "Depois que o cliente responder",
+      "never": "Não"
+    },
+    "actions": {
+      "send_template": "Enviar um modelo",
+      "open_meta_billing": "Abrir Billing Hub",
+      "open_whatsapp_manager": "Abrir WhatsApp Manager",
+      "open_templates": "Abrir modelos",
+      "reconnect_number": "Reconectar o número",
+      "check_meta_status": "Ver status da Meta",
+      "review_on_campaign": "Revisar na campanha"
+    }
   }
 }

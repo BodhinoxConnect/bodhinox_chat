@@ -27,6 +27,8 @@ export const RETRYABLE_RECIPIENT_FILTER = `error_code.is.null,and(${[...FINAL_RE
 export const UNSENDABLE_TEMPLATE_STATUSES: ReadonlySet<string> = new Set(['PAUSED', 'DISABLED', 'REJECTED']);
 /** The account issue a 131042 refusal puts on the WABA's numbers (lib/whatsapp/account-issue), shown for a day. */
 export const PAYMENT_ISSUE_EVENT = 'PAYMENT_ISSUE';
+/** Stored on a recipient whose send outcome is unknown; staff resolve it on the campaign page (re-exported by broadcast-core). */
+export const UNCERTAIN_SEND_MESSAGE = 'Send outcome uncertain; reconcile with Meta before retrying';
 
 export function haltReasonForCode(code: number | null | undefined): CampaignHaltReason | null {
   if (code === SPAM_LIMIT_CODE) return 'spam_limit';
