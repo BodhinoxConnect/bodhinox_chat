@@ -1042,7 +1042,8 @@
       "deliveryUncertain": "Entrega incerta; verifique o Instagram antes de reenviar",
       "byteCounter": "{used} / {max} bytes",
       "notOnChannel": "Não disponível no Instagram",
-      "openSettings": "Abrir configurações do Instagram"
+      "openSettings": "Abrir configurações do Instagram",
+      "webchat": "Chat do site"
     },
     "channelInbox": {
       "whatsappTitle": "Caixa de entrada do WhatsApp",
@@ -6251,7 +6252,8 @@
         "storefront": "Loja e pagamentos online",
         "online_meetings": "Reuniões online (Zoom)",
         "courier_shipping": "Envios por transportadora (Shiprocket)",
-        "instagram": "Mensagens do Instagram"
+        "instagram": "Mensagens do Instagram",
+        "web_chat": "Chat do site"
       },
       "limits": {
         "seats": "Membros e convites abertos",
@@ -6280,7 +6282,8 @@
         "ai_agents": "Agentes de IA",
         "knowledge_sources": "Fontes de conhecimento de IA",
         "knowledge_file_bytes": "Maior arquivo de conhecimento",
-        "ai_context_tokens": "Contexto de IA por resposta (tokens)"
+        "ai_context_tokens": "Contexto de IA por resposta (tokens)",
+        "web_widgets": "Widgets de chat do site"
       },
       "loadFailed": "Não foi possível carregar seu plano",
       "retry": "Tentar novamente",
@@ -21924,7 +21927,8 @@
       "overview": "Visão geral",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "shortcuts": "Atalhos"
+      "shortcuts": "Atalhos",
+      "webchat": "Chat do site"
     },
     "integrations": {
       "title": "Integrações",
@@ -22448,6 +22452,7 @@
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Números de telefone",
       "instagram": "Instagram",
+      "webchat": "Chat do site",
       "members": "Membros da equipe",
       "invite": "Convidar um colega",
       "inbox": "Caixa de entrada",
@@ -22921,6 +22926,68 @@
       "reply": "Nova resposta em {key}",
       "pending": "{key} precisa da sua resposta",
       "resolved": "{key} resolvido"
+    }
+  },
+  "Webchat": {
+    "settings": {
+      "title": "Chat do site",
+      "description": "Uma janela de chat para o seu site. As mensagens dos visitantes chegarão à sua caixa de entrada.",
+      "adminOnly": "Apenas administradores e proprietários podem gerenciar o chat do site.",
+      "planLocked": "O chat do site não está incluído no seu plano.",
+      "upgrade": "Ver planos",
+      "widgetsTitle": "Widgets",
+      "empty": "Ainda não há widgets. Crie um para obter o código para o seu site.",
+      "newWidget": "Novo widget",
+      "name": "Nome",
+      "namePlaceholder": "Site principal",
+      "firstDomain": "Domínio do site",
+      "domainPlaceholder": "exemplo.com",
+      "create": "Criar widget",
+      "cancel": "Cancelar",
+      "limitReached": "Seu plano permite {limit, plural, one {# widget} other {# widgets}}. Exclua um ou faça upgrade para adicionar mais.",
+      "enabled": "Ativado",
+      "off": "Desativado",
+      "domainCount": "{count, plural, =0 {Nenhum domínio} one {# domínio} other {# domínios}}",
+      "manage": "Gerenciar",
+      "back": "Todos os widgets",
+      "tabs": "Configurações do widget",
+      "tab": {
+        "general": "Geral",
+        "appearance": "Aparência",
+        "rules": "Regras de exibição",
+        "form": "Formulário pré-chat"
+      },
+      "enabledLabel": "Widget ativado",
+      "enabledHint": "Quando desativado, o widget não aparece em nenhum site.",
+      "save": "Salvar",
+      "saved": "Salvo",
+      "created": "Widget criado",
+      "domainsTitle": "Domínios permitidos",
+      "domainsHint": "O widget só aparece nesses sites. Use *.exemplo.com para incluir todos os subdomínios.",
+      "addDomain": "Adicionar",
+      "removeDomain": "Remover {domain}",
+      "domainInvalid": "Digite um domínio como exemplo.com, sem https://, caminho ou porta.",
+      "domainDuplicate": "Esse domínio já está na lista.",
+      "domainsFull": "Você pode adicionar até {max} domínios.",
+      "noDomains": "Este widget não pode aparecer em nenhum site até você adicionar um domínio",
+      "snippetTitle": "Código de instalação",
+      "snippetHint": "Cole este código logo antes do fim do body em todas as páginas do seu site. O chat aparece quando o chat do site estiver disponível.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "Não foi possível copiar. Selecione o código e copie você mesmo.",
+      "delete": "Excluir widget",
+      "deleteConfirm": "Excluir {name}?",
+      "deleteBody": "O widget deixa de aparecer no seu site. As conversas anteriores continuam na sua caixa de entrada.",
+      "deleted": "Widget excluído"
+    },
+    "errors": {
+      "invalid_request": "Verifique o nome e tente novamente.",
+      "invalid_domain": "Um dos domínios não é válido. Use um domínio como exemplo.com.",
+      "duplicate_name": "Já existe um widget com este nome.",
+      "not_found": "Este widget não existe mais.",
+      "plan_limit": "Seu plano não permite isso. Faça upgrade para adicionar widgets de chat do site.",
+      "loadFailed": "Não foi possível carregar seus widgets de chat do site.",
+      "saveFailed": "Não foi possível salvar. Tente novamente."
     }
   },
   "AiHolding": {

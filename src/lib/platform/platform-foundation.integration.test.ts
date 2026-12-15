@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { getEntitlements, planTerms } from '@/lib/billing/entitlements';
+import { SWITCHED_PLAN_KEYS } from '@/lib/billing/entitlements-catalogue';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -100,7 +101,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const a: TenantContext = { accountId: accountA, userId: ownerA, role: 'owner' };
     const none = await withTenant(a, (tx) => getEntitlements(tx, accountA));
     expect(none.planId).toBe('enterprise');
-    expect(Object.values(none.features).every(Boolean)).toBe(true);
+    // Every feature, except the switched V1.2 keys no plan has yet (web_chat waits for the owner's plan decision).
+    const switched: readonly string[] = SWITCHED_PLAN_KEYS.features;
+    expect(Object.entries(none.features).filter(([key]) => !switched.includes(key)).every(([, on]) => on)).toBe(true);
     expect(Object.values(none.limits).every((v) => v === null)).toBe(true);
 
     await owner.query("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'basic')", [accountA]);

@@ -179,8 +179,11 @@ export type ConversationStatus = 'open' | 'pending' | 'closed';
  */
 export type Channel = 'whatsapp' | 'instagram';
 
-/** The channel a conversation is on (Phase 11). Read-only for the browser. */
-export type ConversationChannel = Channel;
+/**
+ * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
+ * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
+ */
+export type ConversationChannel = Channel | 'webchat';
 
 /** AI comment replies (Stage 3): the comment's classified tone and what it asks for. */
 export const INSTAGRAM_AI_COMMENT_SENTIMENTS = ['positive', 'neutral', 'negative'] as const;
@@ -350,6 +353,8 @@ export interface Conversation {
   channel?: ConversationChannel;
   /** The Instagram account an Instagram conversation is on; null for WhatsApp. */
   instagram_account_id?: string | null;
+  /** The website chat widget a 'webchat' conversation is on (V1.2); null otherwise. */
+  web_widget_id?: string | null;
   id: string;
   user_id: string;
   contact_id: string;
