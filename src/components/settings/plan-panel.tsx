@@ -46,7 +46,8 @@ export function PlanPanel() {
           <p className="text-sm font-semibold text-foreground" data-testid="plan-name">{t('current', { plan: plan.planName })}</p>
           {FEATURE_GROUPS.map((group) => (
             <SettingsGroup key={group.id} title={groups(group.id)}>
-              {group.features.map((feature) => (
+              {/* A key absent from the payload (a switched-off feature, plan-keys.ts) has no row. */}
+              {group.features.filter((feature) => feature in plan.features).map((feature) => (
                 <GroupedListRow
                   key={feature}
                   leading={plan.features[feature] ? <Check className="size-4 text-emerald-500" aria-hidden /> : <X className="size-4 text-muted-foreground" aria-hidden />}

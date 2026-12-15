@@ -570,6 +570,7 @@
       "senderBroadcast": "Difusión",
       "senderBroadcastNamed": "Difusión · {name}",
       "senderTeam": "Tu equipo",
+      "senderPhoneApp": "Enviado desde la app del teléfono",
       "senderFormerMember": "Antiguo miembro",
       "steppedIn": "{by} intervino · {owner} atiende este chat",
       "moreActions": "Más acciones",
@@ -604,6 +605,8 @@
       "unblock": "Desbloquear",
       "automationPausedBanner": "Automatización pausada en este chat.",
       "automationPausedHint": "Los flujos y las respuestas de IA no se ejecutarán.",
+      "phoneAppPausedBanner": "Respondido desde la app del teléfono.",
+      "phoneAppPausedHint": "Respondiste desde la app WhatsApp Business de tu teléfono, así que los flujos y las respuestas de IA se quedan en silencio en este chat durante un tiempo.",
       "automationResumesAt": "La automatización se reactiva el {time}.",
       "automationResumesToast": "La automatización se reactiva el {time}",
       "resumeLater": "Reanudar más tarde",
@@ -732,7 +735,10 @@
         "delivered": "Entregado",
         "read": "Leído",
         "failed": "No entregado",
-        "unknown": "Entrega no confirmada"
+        "unknown": "Entrega no confirmada",
+        "retrySent": "Enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
+        "retryFailed": "No enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
+        "retryStopped": "Reintento automático detenido: el envío ya no estaba permitido"
       },
       "igReceipt": {
         "sending": "Enviando…",
@@ -1047,7 +1053,8 @@
       "deliveryUncertain": "Entrega incierta; revisa Instagram antes de reenviar",
       "byteCounter": "{used} / {max} bytes",
       "notOnChannel": "No disponible en Instagram",
-      "openSettings": "Abrir ajustes de Instagram"
+      "openSettings": "Abrir ajustes de Instagram",
+      "webchat": "Chat web"
     },
     "channelInbox": {
       "whatsappTitle": "Bandeja de entrada de WhatsApp",
@@ -2557,6 +2564,7 @@
       "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
+      "autoRetrySummary": "{recovered} de {retried} envíos limitados por volumen se enviaron con el reintento automático",
       "toastResumeStarted": "Enviando a {count} destinatarios en segundo plano.",
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
@@ -6048,6 +6056,8 @@
       "autoReplyDesc": "El bot responde automáticamente a los nuevos mensajes entrantes (solo cuando ningún flujo los atiende y no hay agente asignado). Deriva a una persona cuando no puede ayudar.",
       "maxAutoReplies": "Máximo de respuestas automáticas por conversación",
       "maxAutoRepliesDesc": "Después de esta cantidad de respuestas del bot en un mismo hilo, el bot guarda silencio.",
+      "phoneAppPause": "Pausa tras una respuesta desde la app del teléfono (minutos)",
+      "phoneAppPauseDesc": "Cuando respondes a un cliente desde la app WhatsApp Business de tu teléfono, la IA y las automatizaciones se quedan en silencio en ese chat durante este tiempo.",
       "handoffTo": "Derivar a",
       "handoffToDesc": "Cuando el bot no puede ayudar, o alcanza el límite de respuestas, se pausa y dirige el chat aquí, con una breve nota de lo que pasó.",
       "handoffQueue": "Cola sin asignar (cualquier agente puede tomarlo)",
@@ -6265,7 +6275,8 @@
         "storefront": "Tienda y pagos en línea",
         "online_meetings": "Reuniones en línea (Zoom)",
         "courier_shipping": "Envíos por mensajería (Shiprocket)",
-        "instagram": "Mensajería de Instagram"
+        "instagram": "Mensajería de Instagram",
+        "web_chat": "Chat web"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -6294,7 +6305,8 @@
         "ai_agents": "Agentes de IA",
         "knowledge_sources": "Fuentes de conocimiento de IA",
         "knowledge_file_bytes": "Archivo de conocimiento más grande",
-        "ai_context_tokens": "Contexto de IA por respuesta (tokens)"
+        "ai_context_tokens": "Contexto de IA por respuesta (tokens)",
+        "web_widgets": "Widgets de chat web"
       },
       "loadFailed": "No se pudo cargar tu plan",
       "retry": "Reintentar",
@@ -7625,7 +7637,8 @@
         "ai_off": "La IA está desactivada",
         "channel_off": "Las respuestas con IA están desactivadas en este canal",
         "not_configured": "La IA aún no está configurada (sin modelo ni clave)",
-        "phone_app_number": "Las respuestas con IA están desactivadas en los números que también se usan en la app WhatsApp Business del teléfono"
+        "phone_app_number": "Las respuestas con IA están desactivadas en los números que también se usan en la app WhatsApp Business del teléfono",
+        "phone_app_reply": "Omitido: respondiste este chat desde la app WhatsApp Business del teléfono"
       },
       "unknownReason": "Otro ({code})",
       "detailTitle": "Detalles de la actividad",
@@ -18758,7 +18771,19 @@
         "attentionHint": "Espacios de trabajo con problemas de conexión y trabajos fallidos que nadie ha descartado todavía."
       },
       "showDetails": "Mostrar detalles técnicos",
-      "jobArea": "Tarea de {area}"
+      "jobArea": "Tarea de {area}",
+      "slow": {
+        "title": "Consultas de base de datos más lentas (últimos 7 días)",
+        "hint": "Sentencias que tardaron más que el límite de consulta lenta. Solo la forma: nunca se guardan valores. Las filas sin actividad durante 14 días se eliminan.",
+        "columns": {
+          "query": "Consulta",
+          "role": "Rol",
+          "hits": "Veces",
+          "average": "Media ms",
+          "slowest": "Máximo ms",
+          "lastSeen": "Visto por última vez"
+        }
+      }
     },
     "audit": {
       "title": "Auditoría de la plataforma",
@@ -21980,7 +22005,8 @@
       "overview": "Resumen",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "shortcuts": "Accesos directos"
+      "shortcuts": "Accesos directos",
+      "webchat": "Chat web"
     },
     "integrations": {
       "title": "Integraciones",
@@ -22504,6 +22530,7 @@
       "whatsapp": "WhatsApp",
       "whatsapp-numbers": "Números de teléfono",
       "instagram": "Instagram",
+      "webchat": "Chat del sitio web",
       "members": "Miembros del equipo",
       "invite": "Invitar a un compañero",
       "inbox": "Bandeja de entrada",
@@ -22977,6 +23004,68 @@
       "reply": "Nueva respuesta en {key}",
       "pending": "{key} necesita tu respuesta",
       "resolved": "{key} resuelto"
+    }
+  },
+  "Webchat": {
+    "settings": {
+      "title": "Chat web",
+      "description": "Una ventana de chat para tu sitio web. Los mensajes de los visitantes llegarán a tu bandeja de entrada.",
+      "adminOnly": "Solo los administradores y propietarios pueden gestionar el chat web.",
+      "planLocked": "El chat web no está incluido en tu plan.",
+      "upgrade": "Ver planes",
+      "widgetsTitle": "Widgets",
+      "empty": "Aún no hay widgets. Crea uno para obtener el código para tu sitio web.",
+      "newWidget": "Nuevo widget",
+      "name": "Nombre",
+      "namePlaceholder": "Sitio principal",
+      "firstDomain": "Dominio del sitio web",
+      "domainPlaceholder": "ejemplo.com",
+      "create": "Crear widget",
+      "cancel": "Cancelar",
+      "limitReached": "Tu plan permite {limit, plural, one {# widget} other {# widgets}}. Elimina uno o mejora tu plan para añadir más.",
+      "enabled": "Activado",
+      "off": "Desactivado",
+      "domainCount": "{count, plural, =0 {Sin dominios} one {# dominio} other {# dominios}}",
+      "manage": "Gestionar",
+      "back": "Todos los widgets",
+      "tabs": "Ajustes del widget",
+      "tab": {
+        "general": "General",
+        "appearance": "Apariencia",
+        "rules": "Reglas de visualización",
+        "form": "Formulario previo al chat"
+      },
+      "enabledLabel": "Widget activado",
+      "enabledHint": "Si está desactivado, el widget no se muestra en ningún sitio.",
+      "save": "Guardar",
+      "saved": "Guardado",
+      "created": "Widget creado",
+      "domainsTitle": "Dominios permitidos",
+      "domainsHint": "El widget solo aparece en estos sitios. Usa *.ejemplo.com para incluir todos los subdominios.",
+      "addDomain": "Añadir",
+      "removeDomain": "Quitar {domain}",
+      "domainInvalid": "Introduce un dominio como ejemplo.com, sin https://, ruta ni puerto.",
+      "domainDuplicate": "Ese dominio ya está en la lista.",
+      "domainsFull": "Puedes añadir hasta {max} dominios.",
+      "noDomains": "Este widget no se puede mostrar en ningún sitio hasta que añadas un dominio",
+      "snippetTitle": "Código de instalación",
+      "snippetHint": "Pega este código justo antes del final del body en cada página de tu sitio. El chat aparecerá cuando el chat web esté disponible.",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "copyFailed": "No se pudo copiar. Selecciona el código y cópialo tú mismo.",
+      "delete": "Eliminar widget",
+      "deleteConfirm": "¿Eliminar {name}?",
+      "deleteBody": "El widget dejará de mostrarse en tu sitio. Las conversaciones anteriores se quedan en tu bandeja de entrada.",
+      "deleted": "Widget eliminado"
+    },
+    "errors": {
+      "invalid_request": "Revisa el nombre e inténtalo de nuevo.",
+      "invalid_domain": "Uno de los dominios no es válido. Usa un dominio como ejemplo.com.",
+      "duplicate_name": "Ya existe un widget con este nombre.",
+      "not_found": "Este widget ya no existe.",
+      "plan_limit": "Tu plan no lo permite. Mejora tu plan para añadir widgets de chat web.",
+      "loadFailed": "No se pudieron cargar tus widgets de chat web.",
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
     }
   },
   "AiHolding": {

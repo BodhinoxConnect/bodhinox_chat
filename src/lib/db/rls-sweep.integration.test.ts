@@ -26,6 +26,7 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   billing_reconciliation_items: { reason: "platform/worker reconciliation queue (forced RLS, no app grant)", appAccess: "none" },
   invoice_sequences: { reason: "global invoice numbering, used inside definer functions", appAccess: "none" },
   meta_data_deletion_requests: { reason: "Meta data deletion callback ledger (hashed Facebook user id), worker only", appAccess: "none" },
+  ops_slow_queries: { reason: "slow statement shapes and counts (no parameters, no tenant data), owner policy only, crm_ops_record_slow_queries and crm_platform_slow_queries definers", appAccess: "none" },
   plan_prices: { reason: "public plan catalogue, read-only", appAccess: "select" },
   plan_versions: { reason: "public plan catalogue, read-only", appAccess: "select" },
   plans: { reason: "public plan catalogue, read-only", appAccess: "select" },
@@ -229,6 +230,24 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(tokens.rows[0]).toEqual({ app: false, worker: true });
     const link = await pool.query<{ app: boolean }>(`SELECT has_column_privilege('bodhinox_app', 'flow_tracked_links', 'token', 'SELECT') AS app`);
     expect(link.rows[0].app).toBe(false);
+  });
+
+  it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {
+    const webchat = ["web_chat_sessions", "web_visitors", "web_widgets"];
+    const { rows } = await pool.query<{ table: string; rls: boolean; forced: boolean; policies: number }>(`
+      SELECT c.relname AS table, c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT count(*)::int FROM pg_policy p WHERE p.polrelid = c.oid
+          AND coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') AS policies
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = ANY($1) ORDER BY 1`, [webchat]);
+    expect(rows.map((row) => row.table)).toEqual(webchat);
+    for (const row of rows) expect(row, row.table).toMatchObject({ rls: true, forced: true });
+    for (const row of rows) expect(row.policies, row.table).toBeGreaterThan(0);
+    expect(Object.keys(ALLOWLIST).filter((table) => webchat.includes(table))).toEqual([]);
+    const hash = await pool.query<{ app: boolean; worker: boolean }>(`
+      SELECT has_column_privilege('bodhinox_app', 'web_visitors', 'token_hash', 'SELECT') AS app,
+        has_column_privilege('bodhinox_worker', 'web_visitors', 'token_hash', 'SELECT') AS worker`);
+    expect(hash.rows[0]).toEqual({ app: false, worker: true });
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

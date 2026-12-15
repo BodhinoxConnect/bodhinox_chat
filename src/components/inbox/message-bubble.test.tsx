@@ -2,7 +2,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { expect, it } from 'vitest';
-import { instagramReceipt, MessageBubble } from './message-bubble';
+import { instagramReceipt, MessageBubble, messageRetryFromLog } from './message-bubble';
 import type { Message, MessageTemplate } from '@/types';
 const message: Message = {
   id: 'm',
@@ -118,4 +118,31 @@ it('renders an outbound WhatsApp Pay request as the pay bubble; other interactiv
   const buttons = renderMsg({ content_text: 'Pick one', interactive_payload: { kind: 'buttons', body: 'Pick one', buttons: [{ title: 'Yes', id: 'a' }] } } as unknown as Partial<Message>);
   expect(buttons).not.toContain('data-whatsapp-pay');
   expect(buttons).toContain('Pick one');
+});
+
+it('adds the automatic-retry line to the message info only when the send was retried', () => {
+  const info = { sent: 'Sent', delivered: 'Delivered', read: 'Read', failed: 'Not delivered',
+    retrySent: 'Sent after {count, plural, one {# automatic retry} other {# automatic retries}}',
+    retryFailed: 'Not sent after {count, plural, one {# automatic retry} other {# automatic retries}}',
+    retryStopped: 'Automatic retry stopped: sending was no longer allowed' };
+  const text: Message = { ...message, content_type: 'text', template_name: undefined, media_url: undefined, content_text: 'Hi' };
+  const html = (msg: Message, retry?: React.ComponentProps<typeof MessageBubble>['retry']) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Inbox: { bubble: { info }, channel: {} } }}>
+      <MessageBubble message={msg} retry={retry} />
+    </NextIntlClientProvider>
+  );
+  expect(html(text, { attempts: 1, outcome: 'sent' })).toContain('Sent after 1 automatic retry');
+  expect(html({ ...text, status: 'failed' }, { attempts: 2, outcome: 'gave_up' })).toContain('Not sent after 2 automatic retries');
+  expect(html({ ...text, status: 'failed' }, { attempts: 1, outcome: 'stopped' })).toContain('Automatic retry stopped: sending was no longer allowed');
+  const plain = html(text);
+  expect(plain).not.toContain('data-info-step="retry"');
+  expect(plain).not.toContain('automatic retr');
+  expect(html(text, { attempts: 1, outcome: 'sent' })).toContain('data-info-step="retry"');
+});
+
+it('maps retry-log rows to info lines: uncertain shows none, a different refusal reads as not sent', () => {
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'outcome_uncertain' })).toBeNull();
+  expect(messageRetryFromLog({ attempts: 2, outcome: 'stopped', reason_code: 'refused' })).toEqual({ attempts: 2, outcome: 'gave_up' });
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'bot_paused' })).toEqual({ attempts: 1, outcome: 'stopped' });
+  expect(messageRetryFromLog({ attempts: 1, outcome: 'sent', reason_code: 'meta_130429' })).toEqual({ attempts: 1, outcome: 'sent' });
 });

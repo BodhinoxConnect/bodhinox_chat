@@ -2,7 +2,12 @@
 //
 // Every flow step that messages the customer goes through flowSend with the
 // step's existing outbound intent key, so the WhatsApp path is exactly what it
-// was: dispatchOnce(key, engineSend*) (meta-send.ts, unchanged).
+// was: dispatchOnce(key, engineSend*) (meta-send.ts, unchanged). Batch D: a
+// single-message WhatsApp send (text, payment link, media, buttons/list without
+// media) that Meta refuses with a throughput limit is retried at most twice in
+// process (lib/jobs/dispatch-retry.ts). Bot pause, suspension and the conversation are
+// re-checked after each wait, before the intent is re-claimed, so an agent takeover stops
+// the retry with the intent still 'failed'. Instagram is never retried.
 //
 // On an Instagram conversation the send is prepared and refused BEFORE any
 // intent exists (src/lib/channels/sender.ts): window closed, account
@@ -20,9 +25,10 @@
 // The channel always comes from the conversation row, never from the run's
 // variables or the inbound payload. Nothing here logs customer content.
 import { dispatchOnce } from '@/lib/jobs/dispatch';
+import { dispatchWithTransientRetry } from '@/lib/jobs/dispatch-retry';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause';
+import { assertBotRepliesEnabled, automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { providerMediaUrl } from '@/lib/storage/server';
 import {
   ChannelUnavailableError,
@@ -136,6 +142,17 @@ export async function flowSend(run: RunRef, key: string, send: FlowSend): Promis
   if ((await runChannel(run)) !== 'instagram') {
     // Instagram-only shapes never reach WhatsApp, and no intent is claimed for them.
     if (send.kind === 'cards' || send.kind === 'button_template') throw new ChannelUnavailableError('interactive');
+    // A single provider message is retried a bounded number of times after a rate-limit refusal (Batch D);
+    // interactive sends with media go as two messages (prelude, then the interactive) and are never retried.
+    const singleMessage = send.kind === 'text' || send.kind === 'payment_link' || send.kind === 'media'
+      || ((send.kind === 'buttons' || send.kind === 'list') && !send.args.media);
+    if (singleMessage && run.conversation_id) {
+      const conversationId = run.conversation_id;
+      return dispatchWithTransientRetry(run.account_id, key, () => whatsappSend(send), {
+        source: 'flow', conversationId, providerMessageId: (r) => r.whatsapp_message_id || null,
+        // Before the intent is re-claimed: an agent takeover during the wait stops the retry cleanly.
+        recheck: () => automatedSendStopReason(run.account_id, conversationId) });
+    }
     return dispatchOnce(run.account_id, key, () => whatsappSend(send));
   }
   return instagramFlowSend(key, send);

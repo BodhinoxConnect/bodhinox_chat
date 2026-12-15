@@ -12,6 +12,7 @@ import { AlertTriangle, Home, RotateCw } from 'lucide-react';
 
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { reportClientError } from '@/lib/ops/client-error';
 
 /** The server log reference of a Server Component error; a Client Component may throw anything. */
 export function errorDigest(error: unknown): string | null {
@@ -25,6 +26,8 @@ export function ErrorState({ error, retry }: { error: unknown; retry: () => void
   useEffect(() => {
     // Name and digest only: messages can carry customer content.
     console.error('[ui] render error', error instanceof Error ? error.name : typeof error, digest ?? '');
+    // Off unless NEXT_PUBLIC_ERROR_TRACKING_ENABLED=true; never the message (src/lib/ops/client-error.ts).
+    reportClientError(error, 'page');
   }, [error, digest]);
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4 py-10">

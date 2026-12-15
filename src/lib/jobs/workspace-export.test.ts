@@ -97,6 +97,13 @@ describe('export rows and domains', () => {
       expect(EXCLUDED_COLUMN.test(column)).toBe(false);
   });
 
+  it('exports the V1.2 website chat tables with the visitor token hash stripped and the public key kept', () => {
+    for (const table of ['web_widgets', 'web_visitors', 'web_chat_sessions'])
+      expect(EXPORT_DOMAINS.find((d) => d.table === table), table).toMatchObject({ file: table, key: ['id'] });
+    expect(sanitizeRow({ id: 'v', token_hash: 'a'.repeat(64), contact_id: null })).toEqual({ id: 'v', contact_id: null });
+    expect(sanitizeRow({ id: 'w', public_key: 'wk_abcdefghijklmnopqrstuvwx' })).toEqual({ id: 'w', public_key: 'wk_abcdefghijklmnopqrstuvwx' });
+  });
+
   it('exports a fixed allowlist of tenant tables and never a secret-bearing one', () => {
     const tables = EXPORT_DOMAINS.map((d) => d.table);
     expect(new Set(tables).size).toBe(tables.length);

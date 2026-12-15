@@ -28,7 +28,7 @@ export const AUDIT_EXPORT_MAX = 5000;
  */
 export const AUDIT_CATEGORIES = {
   team: ['team.%', 'member.%', 'membership.%', 'invitation.%', 'invite.%', 'role.%', 'permission%'],
-  channels: ['channels.%', 'whatsapp%', 'instagram.%', 'templates.%', 'template.%'],
+  channels: ['channels.%', 'whatsapp%', 'instagram.%', 'webchat.%', 'templates.%', 'template.%'],
   billing: ['billing.%', 'plan.%', 'settings.billing%', 'subscription.%'],
   security: ['auth.%', 'support.%', 'mfa.%', 'session%', 'api_key%', 'security.%'],
   integrations: ['integrations.%', 'webhook%', 'shopify%', 'woocommerce%', 'razorpay%', 'payments.%', 'zoom%', 'meta_ads%', 'ads.%', 'google%'],

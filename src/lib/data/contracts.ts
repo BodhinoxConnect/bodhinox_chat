@@ -168,6 +168,10 @@ const immutable = new Set([
   'pricing_billable',
   // Set only by crm_platform_demo_create; a demo workspace must never turn itself into a sending one.
   'is_demo',
+  // Written only by the coexistence webhook worker (v1.1-c phone-app replies); readable, never set through the data client.
+  'phone_app_reply_at',
+  'phone_app_paused_until',
+  'coexistence_origin',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,
@@ -583,9 +587,9 @@ export function validateWrite(
     // that raised it; a browser may only mark its own notifications read.
     if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
-    // A conversation's channel and Instagram account are fixed by the inbound
-    // pipeline that created it; every send route derives the channel from the row.
-    if (browser && name === 'conversations' && ['channel', 'instagram_account_id'].includes(field))
+    // A conversation's channel, Instagram account and website chat widget are fixed by
+    // the inbound pipeline that created it; every send route derives the channel from the row.
+    if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // Stage 5: a timed pause (until, by whom) is set only through the pause
     // route and the flow engine (src/lib/inbox/automation-pause.ts), and the
