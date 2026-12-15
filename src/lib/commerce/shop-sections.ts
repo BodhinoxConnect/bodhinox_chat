@@ -14,13 +14,15 @@ import {
   isShopTemplateId, mediaIdOf, parseImageRef, parseThemeSettings, plainText, safeHttpsUrl, SHOP_SCHEMES, ShopThemeError,
   type ShopScheme, type ShopTemplateId, type ShopThemeSettings,
 } from './shop-templates';
+import { isSlug } from './catalogue/collection-rules';
 
 // ---------------------------------------------------------------------------
 // Fields
 
 export type ShopField =
   | { key: string; kind: 'line'; max: number }
-  | { key: string; kind: 'text'; max: number }
+  /** `rich`: bold, italic, links and lists may be marked in it (shop-rich-text.ts); still stored as plain text. */
+  | { key: string; kind: 'text'; max: number; rich?: true }
   | { key: string; kind: 'image' }
   | { key: string; kind: 'link' }
   | { key: string; kind: 'video' }
@@ -32,12 +34,18 @@ export type ShopField =
   /** A moment in time, stored as an ISO string in UTC (the offer countdown's end). */
   | { key: string; kind: 'datetime' };
 
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
 export type FieldValue = string | number | null;
 export type FieldValues = Record<string, FieldValue>;
 
 const line = (key: string, max: number): ShopField => ({ key, kind: 'line', max });
 const text = (key: string, max: number): ShopField => ({ key, kind: 'text', max });
+const rich = (key: string, max: number): ShopField => ({ key, kind: 'text', max, rich: true });
+const choice = (key: string, ...options: string[]): ShopField => ({ key, kind: 'choice', options });
 const image: ShopField = { key: 'image', kind: 'image' };
+/** A picture with its description, for people who cannot see it and for search. */
+const picture: ShopField[] = [image, line('alt', 120)];
 const product = (key = 'product'): ShopField => ({ key, kind: 'product' });
 /** How a product section lays its cards out. "auto" is the theme's own number of columns. */
 const productLayout: ShopField[] = [
@@ -49,7 +57,7 @@ export const SHOP_SECTION_TYPES = [
   'announcement', 'banner', 'slideshow', 'categories', 'featured_collection', 'product_grid', 'image_text', 'testimonials',
   'faq', 'video', 'text', 'whatsapp',
   'offer', 'trust_badges', 'logo_strip', 'gallery', 'signup', 'best_sellers', 'recently_viewed',
-  'columns', 'collage', 'collection_list', 'featured_product', 'stats', 'marquee', 'before_after', 'lookbook', 'steps', 'contact', 'quote', 'divider',
+  'columns', 'collage', 'collection_list', 'featured_product', 'stats', 'marquee', 'before_after', 'lookbook', 'steps', 'contact', 'quote', 'divider', 'blocks',
 ] as const;
 export type ShopSectionType = (typeof SHOP_SECTION_TYPES)[number];
 export const isSectionType = (value: unknown): value is ShopSectionType =>
@@ -57,25 +65,51 @@ export const isSectionType = (value: unknown): value is ShopSectionType =>
 
 export interface SectionSpec {
   fields: ShopField[];
-  /** Repeated blocks inside the section (slides, testimonials, questions). */
-  items?: { fields: ShopField[]; min: number; max: number };
+  /**
+   * Repeated blocks inside the section (slides, testimonials, questions). With `kinds`, each block is one of several pieces: its
+   * `kind` names it, `col` is its column, and the rest of its fields are the kind's own. Read them with fieldsOf().
+   */
+  items?: { fields: ShopField[]; kinds?: Record<string, ShopField[]>; min: number; max: number };
 }
-
-export const PRODUCT_SORTS = ['featured', 'price_asc', 'price_desc', 'name'] as const;
 
 /** The fixed icons a trust badge may show (drawn by our own icon set, never an uploaded file). */
 export const TRUST_ICONS = ['truck', 'shield', 'returns', 'cash', 'leaf', 'star', 'support', 'badge'] as const;
 export type TrustIcon = (typeof TRUST_ICONS)[number];
 
+/** The pieces a blank section is built from. */
+export const BLOCK_KINDS = ['heading', 'text', 'image', 'button', 'product', 'video', 'icon', 'chat', 'line'] as const;
+export type BlockKind = (typeof BLOCK_KINDS)[number];
+/** The columns of a blank section, as shares of its width. */
+export const BLOCK_SPLITS = {
+  one: [1], two: [1, 1], two_left: [2, 1], two_right: [1, 2], three: [1, 1, 1], four: [1, 1, 1, 1],
+} as const satisfies Record<string, readonly number[]>;
+export type BlockSplit = keyof typeof BLOCK_SPLITS;
+
+/** Where a block sits and where it shows; every kind has these. */
+const placed: ShopField[] = [choice('align', 'left', 'center', 'right'), choice('phoneAlign', 'same', 'left', 'center', 'right'), choice('show', 'all', 'phone', 'desktop')];
+const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
+  heading: [line('text', 120), choice('size', 'large', 'small', 'medium', 'huge'), choice('phoneSize', 'same', 'small', 'medium', 'large', 'huge'), ...placed],
+  text: [rich('text', 1500), choice('textSize', 'normal', 'small', 'large'), ...placed],
+  image: [...picture, { key: 'link', kind: 'link' }, choice('shape', 'auto', 'square', 'portrait', 'wide', 'round'), { key: 'width', kind: 'number', min: 10, max: 100, default: 100 }, ...placed],
+  button: [...button, choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed],
+  product: [product(), choice('show', 'all', 'phone', 'desktop')],
+  video: [{ key: 'video', kind: 'video' }, line('caption', 200), choice('show', 'all', 'phone', 'desktop')],
+  icon: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 80), ...placed],
+  chat: [line('buttonLabel', 30), line('message', 200), ...placed],
+  line: [choice('look', 'line', 'space'), choice('show', 'all', 'phone', 'desktop')],
+};
+
+export const PRODUCT_SORTS = ['featured', 'price_asc', 'price_desc', 'name'] as const;
+
 export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   announcement: { fields: [line('text', 120), { key: 'link', kind: 'link' }] },
   banner: {
-    fields: [{ key: 'style', kind: 'choice', options: ['auto', 'split', 'full', 'band'] }, image, line('heading', 80), line('text', 200), ...button,
+    fields: [{ key: 'style', kind: 'choice', options: ['auto', 'split', 'full', 'band'] }, ...picture, line('heading', 80), line('text', 200), ...button,
       line('button2Label', 30), { key: 'button2Link', kind: 'link' },
       { key: 'height', kind: 'choice', options: ['medium', 'small', 'large', 'screen'] }, { key: 'align', kind: 'choice', options: ['left', 'center'] },
       { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }],
   },
-  slideshow: { fields: [], items: { fields: [image, line('heading', 80), line('text', 200), ...button], min: 1, max: 6 } },
+  slideshow: { fields: [], items: { fields: [...picture, line('heading', 80), line('text', 200), ...button], min: 1, max: 6 } },
   categories: { fields: [line('title', 60)] },
   featured_collection: {
     // A collection, when set, wins over the category (older saved themes only have the category).
@@ -87,18 +121,18 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
       { key: 'limit', kind: 'number', min: 2, max: 24, default: 8 }, ...productLayout],
   },
   image_text: {
-    fields: [image, line('heading', 80), text('text', 1000), ...button, { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }],
+    fields: [...picture, line('heading', 80), rich('text', 1000), ...button, { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }],
   },
   testimonials: { fields: [line('title', 60)], items: { fields: [text('quote', 400), line('name', 60), { key: 'stars', kind: 'number', min: 0, max: 5, default: 0 }], min: 1, max: 8 } },
-  faq: { fields: [line('title', 60)], items: { fields: [line('question', 160), text('answer', 1000)], min: 1, max: 20 } },
+  faq: { fields: [line('title', 60)], items: { fields: [line('question', 160), rich('answer', 1000)], min: 1, max: 20 } },
   video: { fields: [line('title', 60), { key: 'video', kind: 'video' }, line('caption', 200)] },
-  text: { fields: [line('heading', 80), text('text', 2000), { key: 'align', kind: 'choice', options: ['left', 'center'] }] },
+  text: { fields: [line('heading', 80), rich('text', 2000), { key: 'align', kind: 'choice', options: ['left', 'center'] }] },
   whatsapp: { fields: [line('heading', 80), line('text', 200), line('buttonLabel', 30), line('message', 200)] },
   /** An offer with a countdown; it hides itself once `endsAt` has passed. */
   offer: { fields: [line('heading', 80), line('text', 200), { key: 'endsAt', kind: 'datetime' }, ...button] },
   trust_badges: { fields: [line('title', 60)], items: { fields: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 60)], min: 1, max: 4 } },
   logo_strip: { fields: [line('title', 60)], items: { fields: [image, line('name', 60)], min: 1, max: 8 } },
-  gallery: { fields: [line('title', 60)], items: { fields: [image, { key: 'link', kind: 'link' }], min: 1, max: 12 } },
+  gallery: { fields: [line('title', 60)], items: { fields: [...picture, { key: 'link', kind: 'link' }], min: 1, max: 12 } },
   /** Sign-up: opens the shop's WhatsApp chat with "Subscribe" typed in (there is no anonymous subscriber list to write to). */
   signup: { fields: [line('heading', 80), line('text', 200), line('buttonLabel', 30)] },
   /** Ranked by real sales (paid or confirmed cash on delivery) in the last `days` days. */
@@ -108,13 +142,13 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   /** Two to four cards side by side: a picture, a heading, a text and a link. */
   columns: {
     fields: [line('title', 60), { key: 'align', kind: 'choice', options: ['left', 'center'] }],
-    items: { fields: [image, line('heading', 80), text('text', 300), ...button], min: 1, max: 4 },
+    items: { fields: [...picture, line('heading', 80), rich('text', 300), ...button], min: 1, max: 4 },
   },
   /** One large picture beside two small ones, each with its own link. */
   collage: { fields: [line('title', 60), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }], items: { fields: [image, line('heading', 80), { key: 'link', kind: 'link' }], min: 1, max: 3 } },
   /** Collections as picture tiles; a tile without a picture shows its first product. */
   collection_list: { fields: [line('title', 60)], items: { fields: [{ key: 'collection', kind: 'collection' }, image, line('heading', 80)], min: 1, max: 8 } },
-  featured_product: { fields: [product(), line('heading', 80), text('text', 600), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }] },
+  featured_product: { fields: [product(), line('heading', 80), rich('text', 600), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }] },
   /** The shop's own numbers ("12 years", "400 weavers"), typed by the shop. */
   stats: { fields: [line('title', 60)], items: { fields: [line('value', 16), line('text', 60)], min: 1, max: 4 } },
   /** One line of text running across the page. */
@@ -125,21 +159,38 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
     fields: [line('title', 60), image],
     items: { fields: [product(), { key: 'x', kind: 'number', min: 2, max: 98, default: 50 }, { key: 'y', kind: 'number', min: 2, max: 98, default: 50 }], min: 1, max: 5 },
   },
-  steps: { fields: [line('title', 60)], items: { fields: [line('heading', 80), text('text', 300)], min: 1, max: 5 } },
+  steps: { fields: [line('title', 60)], items: { fields: [line('heading', 80), rich('text', 300)], min: 1, max: 5 } },
   /** The contact details from the footer, with a map link for the address. */
   contact: { fields: [line('title', 60), line('text', 200)] },
   quote: { fields: [text('quote', 400), line('name', 60)] },
   divider: { fields: [{ key: 'look', kind: 'choice', options: ['line', 'space'] }] },
+  /** An empty section: one to four columns the owner fills with blocks, over its colors or a picture. */
+  blocks: {
+    fields: [choice('split', ...Object.keys(BLOCK_SPLITS)), choice('gap', 'normal', 'none', 'small', 'large'), choice('valign', 'top', 'middle', 'bottom'),
+      choice('box', 'none', 'card', 'outline'), choice('phone', 'stack', 'reverse', 'side'), choice('height', 'auto', 'small', 'medium', 'large', 'screen'), image,
+      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }],
+    items: { fields: [choice('kind', ...BLOCK_KINDS), { key: 'col', kind: 'number', min: 1, max: 4, default: 1 }], kinds: BLOCK_FIELDS, min: 0, max: 30 },
+  },
 };
+
+/** The fields one block has: the section's own, and those of the block's kind. */
+export function fieldsOf(items: SectionSpec['items'], item: unknown): ShopField[] {
+  if (!items) return [];
+  const kind = isObject(item) ? item.kind : undefined;
+  return items.kinds ? [...items.fields, ...(typeof kind === 'string' && Object.hasOwn(items.kinds, kind) ? items.kinds[kind] : [])] : items.fields;
+}
+/** The fields of a section, or of one of its blocks. */
+export const partFields = (section: ShopSection, item?: number): ShopField[] =>
+  (item === undefined ? SECTION_SPECS[section.type].fields : fieldsOf(SECTION_SPECS[section.type].items, section.items[item]));
 
 /** The section picker's groups. Every type is in exactly one. */
 export const SECTION_GROUPS = {
+  layout: ['blocks', 'divider'],
   top: ['banner', 'slideshow', 'announcement', 'marquee', 'offer'],
   products: ['product_grid', 'featured_collection', 'best_sellers', 'featured_product', 'categories', 'collection_list', 'lookbook', 'recently_viewed'],
   story: ['image_text', 'text', 'columns', 'steps', 'collage', 'gallery', 'before_after', 'video', 'quote'],
   trust: ['testimonials', 'trust_badges', 'stats', 'logo_strip', 'faq'],
   connect: ['whatsapp', 'signup', 'contact'],
-  layout: ['divider'],
 } as const satisfies Record<string, readonly ShopSectionType[]>;
 export type SectionGroup = keyof typeof SECTION_GROUPS;
 
@@ -149,12 +200,18 @@ export const SECTION_STYLE_OPTIONS = {
   space: ['normal', 'none', 'small', 'large'],
   width: ['page', 'full'],
   show: ['all', 'phone', 'desktop'],
+  /** Space on phones, when it differs from wide screens. */
+  phoneSpace: ['same', 'none', 'small', 'normal', 'large'],
+  /** How it comes into view while scrolling; "theme" follows the shop's own setting. Never with reduced motion. */
+  motion: ['theme', 'none', 'fade', 'up', 'zoom', 'left', 'right'],
 } as const;
 export interface SectionStyle {
   scheme?: ShopScheme;
   space?: (typeof SECTION_STYLE_OPTIONS)['space'][number];
   width?: (typeof SECTION_STYLE_OPTIONS)['width'][number];
   show?: (typeof SECTION_STYLE_OPTIONS)['show'][number];
+  phoneSpace?: (typeof SECTION_STYLE_OPTIONS)['phoneSpace'][number];
+  motion?: (typeof SECTION_STYLE_OPTIONS)['motion'][number];
 }
 
 // ---------------------------------------------------------------------------
@@ -178,7 +235,7 @@ export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
     fields: [image, line('heading', 80), line('text', 200), line('code', 30), ...button, { key: 'delay', kind: 'number', min: 1, max: 60, default: 5 }],
   },
   buy_notes: { fields: [], items: { fields: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 60)], min: 1, max: 4 } },
-  size_guide: { fields: [line('buttonLabel', 30), line('heading', 80), text('text', 2000), image] },
+  size_guide: { fields: [line('buttonLabel', 30), line('heading', 80), rich('text', 2000), image] },
   share_buttons: { fields: [] },
   back_to_top: { fields: [] },
   age_check: { fields: [{ key: 'minAge', kind: 'number', min: 13, max: 25, default: 18 }, line('heading', 80), line('text', 200)] },
@@ -230,8 +287,9 @@ export const isPageSlug = (value: unknown): value is ShopPageSlug =>
   typeof value === 'string' && (SHOP_PAGE_SLUGS as readonly string[]).includes(value);
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-/** Paths inside the shop a link may point at ("" is the home page). */
-const SHOP_PATH = new RegExp(`^/(?:all|cart|c/${UUID}|p/${UUID}|collections/[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?|pages/(?:${SHOP_PAGE_SLUGS.join('|')}))?$`);
+const SLUG = '[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?';
+/** Paths inside the shop a link may point at ("" is the home page). A page's path only has to have the right shape: the page can come later. */
+const SHOP_PATH = new RegExp(`^/(?:all|cart|c/${UUID}|p/${UUID}|collections/${SLUG}|pages/${SLUG})?$`);
 
 /** A link as stored: a shop path ("/", "/all", "/c/<id>", "/p/<id>", "/collections/<slug>", "/pages/<slug>", "/cart") or an https URL. */
 export function parseLink(value: unknown, field: string): string | null {
@@ -277,9 +335,21 @@ export function youtubeId(url: string | null): string | null {
 // Parsing
 
 const SECTION_ID = /^[a-z0-9]{4,16}$/;
-export const SHOP_CONTENT_LIMITS = { sections: 25, pageSections: 10, menu: 8, footerLinks: 12, bytes: 100_000 } as const;
+/** The database holds 131,072 bytes: for the content alone once published, and for a whole draft with the theme in it. */
+export const SHOP_CONTENT_LIMITS = { sections: 25, pageSections: 10, customPages: 20, saved: 12, menu: 8, footerLinks: 12, bytes: 120_000, draftBytes: 128_000 } as const;
 
-const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+/** The size of a value as the database counts it: UTF-8, with the space it puts after every comma and colon. */
+export function storedBytes(value: unknown): number {
+  const json = JSON.stringify(value);
+  let spaces = 0, quoted = false;
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i];
+    if (c === '\\') i++;
+    else if (c === '"') quoted = !quoted;
+    else if (!quoted && (c === ',' || c === ':')) spaces++;
+  }
+  return new TextEncoder().encode(json).length + spaces;
+}
 
 function paragraphs(value: unknown, max: number, field: string): string | null {
   if (value === null || value === undefined) return null;
@@ -361,7 +431,15 @@ export function parseSection(raw: unknown, path: string): ShopSection {
 function parseItems(spec: SectionSpec, raw: unknown, path: string): FieldValues[] {
   if (!spec.items) return [];
   if (!Array.isArray(raw) || raw.length > spec.items.max) throw new ShopThemeError(`${path}.items`);
-  return raw.map((item, i) => parseValues(spec.items!.fields, item, `${path}.items.${i}`));
+  const { items } = spec;
+  if (!items.kinds) return raw.map((item, i) => parseValues(items.fields, item, `${path}.items.${i}`));
+  // A piece of a blank section: only what differs from its kind's defaults is kept, so a full page stays small.
+  return raw.map((item, i) => {
+    const fields = fieldsOf(items, item), at = `${path}.items.${i}`;
+    if (fields.length === items.fields.length) throw new ShopThemeError(`${at}.kind`);
+    const values = parseValues(fields, item, at), empty = parseValues(fields, {}, at);
+    return Object.fromEntries(Object.entries(values).filter(([key, value]) => key === 'kind' || value !== empty[key]));
+  });
 }
 
 /** A section's style choices; defaults are left out, so a section that uses none is stored as before. */
@@ -419,6 +497,13 @@ export interface ShopPages {
 export const DESIGNED_PAGES = ['product', 'catalogue', 'cart'] as const;
 export type DesignedPage = (typeof DESIGNED_PAGES)[number];
 
+/** What a search engine or a shared link shows for a page. Empty parts use the page's own words. */
+export interface ShopSeo { title: string | null; description: string | null; image: string | null }
+/** A page the shop built itself, at /pages/<slug>. Hidden pages answer "not found". */
+export interface ShopCustomPage { id: string; slug: string; title: string; hidden: boolean; seo: ShopSeo; sections: ShopSection[] }
+/** A section kept to use again; using it makes a copy. */
+export interface SavedSection { id: string; name: string; section: ShopSection }
+
 /** Everything the editor manages besides the template and brand settings. */
 export interface ShopContent {
   sections: ShopSection[];
@@ -431,6 +516,11 @@ export interface ShopContent {
   modules?: ShopModules;
   /** Sections under the main content of product, list and cart pages. Absent until one is added. */
   pageSections?: Partial<Record<DesignedPage, ShopSection[]>>;
+  /** The shop's own pages. Absent until one is added. */
+  customPages?: ShopCustomPage[];
+  /** The home page in search results and shared links. */
+  seo?: ShopSeo;
+  saved?: SavedSection[];
 }
 
 /** The editor's draft: template, brand settings and content together. */
@@ -464,7 +554,11 @@ function parsePages(raw: unknown): ShopPages {
   const items = (Array.isArray(faq.items) ? faq.items : []).map((item, i) => ({
     question: plainText(isObject(item) ? item.question : null, 160, `pages.faq.items.${i}.question`),
     answer: paragraphs(isObject(item) ? item.answer : null, 1000, `pages.faq.items.${i}.answer`),
-  })).filter((item): item is { question: string; answer: string } => !!item.question && !!item.answer);
+  })).filter((item, i): item is { question: string; answer: string } => {
+    // Half a question is a mistake to point at, not something to drop quietly.
+    if (!item.question !== !item.answer) throw new ShopThemeError(`pages.faq.items.${i}.${item.question ? 'answer' : 'question'}`);
+    return !!item.question && !!item.answer;
+  });
   return {
     about: { title: plainText(about.title, 80, 'pages.about.title'), body: paragraphs(about.body, 5000, 'pages.about.body'), image: parseImageRef(about.image, 'pages.about.image') },
     contact: { title: plainText(contact.title, 80, 'pages.contact.title'), body: paragraphs(contact.body, 2000, 'pages.contact.body') },
@@ -495,6 +589,48 @@ function parsePageSections(raw: unknown): ShopContent['pageSections'] {
   return Object.keys(out).length ? out : undefined;
 }
 
+function parseSeo(raw: unknown, path: string): ShopSeo {
+  const r = isObject(raw) ? raw : {};
+  return { title: plainText(r.title, 70, `${path}.title`), description: plainText(r.description, 170, `${path}.description`), image: parseImageRef(r.image, `${path}.image`) };
+}
+const hasSeo = (seo: ShopSeo): boolean => !!(seo.title || seo.description || seo.image);
+
+/** An address a page of the shop's own may have: not one of the fixed pages. */
+export const isCustomPageSlug = (value: unknown): value is string => isSlug(value) && !isPageSlug(value);
+
+function parseCustomPage(raw: unknown, path: string): ShopCustomPage {
+  if (!isObject(raw)) throw new ShopThemeError(path);
+  if (typeof raw.id !== 'string' || !SECTION_ID.test(raw.id)) throw new ShopThemeError(`${path}.id`);
+  if (!isCustomPageSlug(raw.slug)) throw new ShopThemeError(`${path}.slug`);
+  const title = plainText(raw.title, 80, `${path}.title`);
+  if (!title) throw new ShopThemeError(`${path}.title`);
+  return { id: raw.id, slug: raw.slug, title, hidden: raw.hidden === true, seo: parseSeo(raw.seo, `${path}.seo`), sections: parseSections(raw.sections ?? [], SHOP_CONTENT_LIMITS.sections, `${path}.sections`) };
+}
+
+function parseCustomPages(raw: unknown): ShopCustomPage[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw) || raw.length > SHOP_CONTENT_LIMITS.customPages) throw new ShopThemeError('customPages');
+  const pages = raw.map((page, i) => parseCustomPage(page, `customPages.${i}`));
+  pages.forEach((page, i) => {
+    if (pages.findIndex((p) => p.slug === page.slug) !== i) throw new ShopThemeError(`customPages.${i}.slug`);
+    if (pages.findIndex((p) => p.id === page.id) !== i) throw new ShopThemeError(`customPages.${i}.id`);
+  });
+  return pages.length ? pages : undefined;
+}
+
+function parseSaved(raw: unknown): SavedSection[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw) || raw.length > SHOP_CONTENT_LIMITS.saved) throw new ShopThemeError('saved');
+  const saved = raw.map((entry, i) => {
+    const path = `saved.${i}`;
+    if (!isObject(entry) || typeof entry.id !== 'string' || !SECTION_ID.test(entry.id)) throw new ShopThemeError(`${path}.id`);
+    const name = plainText(entry.name, 60, `${path}.name`);
+    if (!name) throw new ShopThemeError(`${path}.name`);
+    return { id: entry.id, name, section: parseSection(entry.section, `${path}.section`) };
+  });
+  return saved.length ? saved : undefined;
+}
+
 /** Validate content from the editor. A bad value throws ShopThemeError with its path. */
 export function parseShopContent(input: unknown): ShopContent {
   if (!isObject(input)) throw new ShopThemeError('document');
@@ -509,7 +645,13 @@ export function parseShopContent(input: unknown): ShopContent {
   if (modules) content.modules = modules;
   const pageSections = parsePageSections(input.pageSections);
   if (pageSections) content.pageSections = pageSections;
-  if (JSON.stringify(content).length > SHOP_CONTENT_LIMITS.bytes) throw new ShopThemeError('document');
+  const customPages = parseCustomPages(input.customPages);
+  if (customPages) content.customPages = customPages;
+  const seo = parseSeo(input.seo, 'seo');
+  if (hasSeo(seo)) content.seo = seo;
+  const saved = parseSaved(input.saved);
+  if (saved) content.saved = saved;
+  if (storedBytes(content) > SHOP_CONTENT_LIMITS.bytes) throw new ShopThemeError('document');
   return content;
 }
 
@@ -517,7 +659,10 @@ export function parseShopContent(input: unknown): ShopContent {
 export function parseShopDocument(input: unknown): ShopDocument {
   if (!isObject(input)) throw new ShopThemeError('document');
   if (!isShopTemplateId(input.template)) throw new ShopThemeError('template');
-  return { template: input.template, theme: parseThemeSettings(input.theme ?? {}), ...parseShopContent(input) };
+  const doc: ShopDocument = { template: input.template, theme: parseThemeSettings(input.theme ?? {}), ...parseShopContent(input) };
+  // The draft is stored in one column with the theme, so the two together must fit too.
+  if (storedBytes(doc) > SHOP_CONTENT_LIMITS.draftBytes) throw new ShopThemeError('document');
+  return doc;
 }
 
 /** The sections a template starts with: the Phase 1 home page (banner, categories, featured products). */
@@ -529,12 +674,15 @@ export function defaultSections(): ShopSection[] {
   ];
 }
 
+/** What a new blank section starts with, so there is something to type over. */
+const FIRST_BLOCKS: BlockKind[] = ['heading', 'text', 'button'];
+
 /** A new section of `type` with empty settings (and one empty block when it has blocks). */
 export function newSection(type: ShopSectionType, id: string): ShopSection {
   const spec = SECTION_SPECS[type];
   return {
     id, type, hidden: false, settings: parseValues(spec.fields, {}, 'n'),
-    items: spec.items ? [parseValues(spec.items.fields, {}, 'n')] : [],
+    items: spec.items?.kinds ? FIRST_BLOCKS.map((kind) => ({ kind })) : spec.items ? [parseValues(spec.items.fields, {}, 'n')] : [],
   };
 }
 
@@ -567,6 +715,10 @@ function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
   attempt('policies', () => parsePolicies(stored.policies));
   if (stored.modules !== undefined) attempt('modules', () => parseModules(stored.modules));
   if (stored.pageSections !== undefined) attempt('pageSections', () => parsePageSections(stored.pageSections));
+  // One page that no longer validates does not take the others with it.
+  if (Array.isArray(stored.customPages)) attempt('customPages', () => parseCustomPages((stored.customPages as unknown[]).filter((page) => { try { return !!parseCustomPage(page, 'p'); } catch { return false; } })));
+  if (stored.seo !== undefined) attempt('seo', () => parseSeo(stored.seo, 'seo'));
+  if (stored.saved !== undefined) attempt('saved', () => parseSaved(stored.saved));
   return out;
 }
 
@@ -584,27 +736,31 @@ export function readShopDocument(stored: unknown, fallback: { template: unknown;
 /** The content part of a draft, as stored in shop_storefronts.document. */
 export const contentOf = (doc: ShopDocument): ShopContent =>
   ({ sections: doc.sections, menu: doc.menu, footer: doc.footer, pages: doc.pages, policies: doc.policies,
-    ...(doc.modules && { modules: doc.modules }), ...(doc.pageSections && { pageSections: doc.pageSections }) });
+    ...(doc.modules && { modules: doc.modules }), ...(doc.pageSections && { pageSections: doc.pageSections }),
+    ...(doc.customPages && { customPages: doc.customPages }), ...(doc.seo && { seo: doc.seo }), ...(doc.saved && { saved: doc.saved }) });
 
 /** Every section of the shop, whatever page it is on. */
-export const allSections = (content: ShopContent): ShopSection[] => [...content.sections, ...DESIGNED_PAGES.flatMap((page) => content.pageSections?.[page] ?? [])];
+export const allSections = (content: ShopContent): ShopSection[] =>
+  [...content.sections, ...DESIGNED_PAGES.flatMap((page) => content.pageSections?.[page] ?? []), ...(content.customPages ?? []).flatMap((page) => page.sections)];
 
 // ---------------------------------------------------------------------------
 // Reading content for pages
 
 /** Every media library id the content and theme name (the public media route serves only these). */
 export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent): string[] {
-  const refs: (string | null)[] = [theme.logo, theme.banner, content.pages.about.image];
+  // A hidden page is not public, so its pictures are not either.
+  const shown: ShopContent = { ...content, customPages: content.customPages?.filter((page) => !page.hidden) };
+  const refs: (string | null | undefined)[] = [theme.logo, theme.banner, content.pages.about.image, content.seo?.image, ...(shown.customPages ?? []).map((page) => page.seo.image)];
   const collect = (spec: SectionSpec, part: { settings: FieldValues; items: FieldValues[] }) => {
     for (const f of spec.fields) if (f.kind === 'image') refs.push(part.settings[f.key] as string | null);
-    for (const item of part.items) for (const f of spec.items?.fields ?? []) if (f.kind === 'image') refs.push(item[f.key] as string | null);
+    for (const item of part.items) for (const f of fieldsOf(spec.items, item)) if (f.kind === 'image') refs.push(item[f.key] as string | null);
   };
-  for (const section of allSections(content)) if (!section.hidden) collect(SECTION_SPECS[section.type], section);
+  for (const section of allSections(shown)) if (!section.hidden) collect(SECTION_SPECS[section.type], section);
   for (const id of SHOP_MODULE_IDS) {
     const entry = content.modules?.[id];
     if (entry?.on) collect(MODULE_SPECS[id], entry);
   }
-  return [...new Set(refs.map((r) => mediaIdOf(r)).filter((id): id is string => !!id))];
+  return [...new Set(refs.map((r) => mediaIdOf(r ?? null)).filter((id): id is string => !!id))];
 }
 
 /** Whether the shop has an About, Contact or FAQ page to link to. */

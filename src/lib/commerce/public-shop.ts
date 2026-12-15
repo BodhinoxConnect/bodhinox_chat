@@ -55,7 +55,7 @@ import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { pagesOn, PRODUCT_SORTS, readShopContent, type ShopContent, type DesignedPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
+import { isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, type ShopCustomPage, type ShopContent, type DesignedPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
@@ -261,7 +261,7 @@ async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: 
   for (const s of visible) {
     // loadProducts keeps only published products of this workspace, so a product picked here and later hidden simply does not come back.
     if (s.type === 'featured_product') addProduct(s.settings.product);
-    else if (s.type === 'lookbook') s.items.forEach((item) => addProduct(item.product));
+    else if (s.type === 'lookbook' || s.type === 'blocks') s.items.forEach((item) => addProduct(item.product));
     else if (s.type === 'collection_list') {
       for (const item of s.items) for (const id of (await addCollection(item.collection)).slice(0, 1)) wanted.add(id);
     } else if (s.type === 'product_grid') {
@@ -294,6 +294,17 @@ async function sectionsDataTx(tx: TenantTransaction, accountId: string, handle: 
 async function homeTx(tx: TenantTransaction, accountId: string, handle: string): Promise<ShopHome | null> {
   const loaded = await loadPublicShopWithContent(tx, accountId);
   return loaded && { ...loaded, ...(await sectionsDataTx(tx, accountId, handle, loaded.content.sections)) };
+}
+
+async function customPageTx(tx: TenantTransaction, accountId: string, handle: string, slug: string): Promise<(ShopHome & { page: ShopCustomPage }) | null> {
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  const page = loaded?.content.customPages?.find((p) => p.slug === slug && !p.hidden);
+  return loaded && page ? { ...loaded, ...(await sectionsDataTx(tx, accountId, handle, page.sections)), page } : null;
+}
+
+/** A page the shop built itself, with what its sections need; null when there is none at `slug` or it is hidden. */
+export async function loadShopCustomPage(handle: string, slug: string): Promise<(ShopHome & { page: ShopCustomPage }) | null> {
+  return isCustomPageSlug(slug) ? withPublicShopData(handle, 'custom-page', customPageTx, slug) : null;
 }
 
 async function pageSectionsTx(tx: TenantTransaction, accountId: string, handle: string, page: DesignedPage): Promise<(ShopHome & { sections: ShopSection[] }) | null> {

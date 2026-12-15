@@ -22,7 +22,7 @@ describe('shop links', () => {
     expect(parseLink('/pages/refund', 'l')).toBe('/pages/refund');
     expect(parseLink('https://wa.me/919800000000', 'l')).toBe('https://wa.me/919800000000');
     expect(parseLink('', 'l')).toBeNull();
-    for (const bad of ['javascript:alert(1)', 'http://example.com', '//evil.example', '/admin', '/pages/secret', '/c/not-a-uuid',
+    for (const bad of ['javascript:alert(1)', 'http://example.com', '//evil.example', '/admin', '/pages/-a', '/pages/a/b', '/c/not-a-uuid',
       'data:text/html,hi', 'https://user:pw@example.com', '/../api/x', 42]) expect(fieldOf(() => parseLink(bad, 'l'))).toBe('l');
   });
 

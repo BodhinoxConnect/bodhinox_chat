@@ -37,8 +37,9 @@ export interface SectionContext {
 }
 
 /**
- * The builder lets the owner type on the page itself: it finds a field by the element whose only text is the field's value (or
- * `sample.<field key>`). So every written text stands alone in its own element, with its line breaks kept by whitespace-pre-line.
+ * The builder lets the owner type on the page itself. It finds a field by `data-field` (or `data-rich`, for marked text) on the element that
+ * holds its words, else by the element whose only text is the field's value (or `sample.<field key>`). So every written text stands alone in
+ * its own element, with its line breaks kept by whitespace-pre-line; words that are the shop's own default carry `data-field`.
  */
 export interface SectionProps { s: ShopSection; ctx: SectionContext; /** The page's first banner carries its h1. */ first?: boolean }
 
@@ -65,8 +66,8 @@ export function rows(s: ShopSection, ctx: SectionContext, has: (item: FieldValue
 /** The attribute the builder finds a block by. */
 export const itemAttr = (index: number | null) => ({ 'data-item': index ?? undefined });
 
-export function Title({ children, id, className = '' }: { children: ReactNode; id?: string; className?: string }) {
-  return <h2 id={id} className={`text-xl font-semibold @2xl:text-2xl ${css.heading} ${className}`}>{children}</h2>;
+export function Title({ children, id, field, className = '' }: { children: ReactNode; id?: string; field?: string; className?: string }) {
+  return <h2 id={id} data-field={field} className={`text-xl font-semibold @2xl:text-2xl ${css.heading} ${className}`}>{children}</h2>;
 }
 
 /** The heading of a block: one level below the section's title, or the section's own level when it has none. */
@@ -75,22 +76,22 @@ export function BlockHeading({ under, children, className = 'text-lg font-semibo
   return <Tag className={`${className} ${css.heading}`}>{children}</Tag>;
 }
 
-export function Button({ link, base, label, tone = 'primary' }: { link: string | null; base: string; label: string; tone?: 'primary' | 'accent' | 'outline' }) {
+export function Button({ link, base, label, field, tone = 'primary' }: { link: string | null; base: string; label: string; field?: string; tone?: 'primary' | 'accent' | 'outline' }) {
   const color = tone === 'accent' ? 'bg-[var(--shop-accent)] text-[var(--shop-on-accent)]'
     : tone === 'outline' ? 'border border-current'
       : 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)]';
   return (
     <ShopLink link={link} base={base} className={`inline-flex h-12 items-center rounded-[var(--shop-button-radius)] px-6 font-semibold ${color}`}>
-      {label}
+      <span data-field={field}>{label}</span>
     </ShopLink>
   );
 }
 
 /** A quieter link with an arrow, for blocks that sit side by side. */
-export function MoreLink({ link, base, label }: { link: string | null; base: string; label: string }) {
+export function MoreLink({ link, base, label, field }: { link: string | null; base: string; label: string; field?: string }) {
   return (
     <ShopLink link={link} base={base} className="inline-flex min-h-11 items-center gap-1.5 font-semibold underline decoration-1 underline-offset-4">
-      <span>{label}</span><ArrowRight className="size-4 shrink-0" aria-hidden />
+      <span data-field={field}>{label}</span><ArrowRight className="size-4 shrink-0" aria-hidden />
     </ShopLink>
   );
 }

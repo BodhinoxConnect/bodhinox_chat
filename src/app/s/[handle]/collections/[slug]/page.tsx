@@ -4,12 +4,12 @@
 
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { PageSections } from '@/components/shop-public/page-sections';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { COLLECTION_SORTS } from '@/lib/commerce/catalogue/collection-rules';
 import { loadShopCollection } from '@/lib/commerce/public-shop';
+import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
 import css from '@/components/shop-public/shop.module.css';
 
@@ -34,7 +34,7 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
   const { handle, slug } = await params;
   const query = await searchParams;
   const page = await loadShopCollection(handle, slug, query);
-  if (!page) notFound();
+  if (!page) return notFoundOrRedirect(handle, `/collections/${slug}`);
   const t = await getTranslations('ShopPublic');
   const locale = await getLocale();
   const base = `/s/${handle}/collections/${slug}`;

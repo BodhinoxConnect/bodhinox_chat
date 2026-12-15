@@ -11,9 +11,9 @@ vi.mock('@/lib/storage/server', async (original) => ({
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { loadShopHome, loadShopPage } from '@/lib/commerce/public-shop';
+import { loadShopCustomPage, loadShopHome, loadShopPage } from '@/lib/commerce/public-shop';
 import { parseShopSiteInput, saveShopSite } from '@/lib/commerce/shop-site';
-import { getThemeEditor, parseDraftInput, parseThemeAction, runThemeAction, saveThemeDraft, THEME_VERSIONS_KEPT } from '@/lib/commerce/shop-theme';
+import { getThemeEditor, parseDraftInput, parseThemeAction, runThemeAction, saveThemeDraft, searchEditorProducts, THEME_VERSIONS_KEPT } from '@/lib/commerce/shop-theme';
 import { GET as media } from '@/app/api/public/store/[handle]/media/[mediaId]/route';
 
 // The theme editor (store plan Phase 2) on PostgreSQL: a saved draft never
@@ -153,6 +153,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop theme editor on Postgr
       .rejects.toMatchObject({ code: 'invalid', detail: { field: 'sections.1.settings.buttonLink' } });
     expect(() => parseDraftInput({ expectedDraftVersion: 0, document: bad })).toThrow();
     await runThemeAction(admin, parseThemeAction({ action: 'discard', expectedDraftVersion: view.draftVersion }));
+  });
+
+  it('shows a page the shop built only once it is published and not hidden, and only on its own shop', async () => {
+    const page = (hidden: boolean) => doc({ customPages: [{ id: 'page01', slug: 'diwali-sale', title: 'Diwali sale', hidden, sections: [{ id: 'own001', type: 'text', settings: { heading: 'Lights' } }] }] });
+    const put = async (hidden: boolean) => {
+      const { draftVersion } = await getThemeEditor(admin);
+      return saveThemeDraft(admin, parseDraftInput({ expectedDraftVersion: draftVersion, document: page(hidden) }));
+    };
+    const saved = await put(false);
+    expect(await loadShopCustomPage(handle, 'diwali-sale')).toBeNull();
+    await runThemeAction(admin, parseThemeAction({ action: 'publish', expectedDraftVersion: saved.draftVersion }));
+    expect((await loadShopCustomPage(handle, 'diwali-sale'))?.page.sections.map((x) => x.id)).toEqual(['own001']);
+    expect(await loadShopCustomPage(otherHandle, 'diwali-sale')).toBeNull();
+    await runThemeAction(admin, parseThemeAction({ action: 'publish', expectedDraftVersion: (await put(true)).draftVersion }));
+    expect(await loadShopCustomPage(handle, 'diwali-sale')).toBeNull();
+  });
+
+  it('finds only the workspace\'s own live products for the picker', async () => {
+    const add = (id: string, accountId: string, name: string, status: string) => db.query(
+      'INSERT INTO shop_products(id,account_id,name,status,content_reviewed_at) VALUES($1,$2,$3,$4,now())', [id, accountId, name, status]);
+    const [mine, draft, theirs] = [randomUUID(), randomUUID(), randomUUID()];
+    await add(mine, account, 'Rose oil', 'published');
+    await add(draft, account, 'Rose draft', 'draft');
+    await add(theirs, other, 'Rose foreign', 'published');
+    await db.query("INSERT INTO shop_variants(account_id,product_id,sku,price_minor,track_inventory) SELECT account_id,id,'P2-'||left(id::text,8),10000,false FROM shop_products WHERE id=ANY($1::uuid[])", [[mine, draft, theirs]]);
+    expect((await searchEditorProducts(admin, 'rose')).map((p) => p.id)).toEqual([mine]);
+    expect(await searchEditorProducts(admin, 'nothing like it')).toEqual([]);
   });
 
   it('writes the policy pages from store settings only', async () => {

@@ -25,6 +25,7 @@ async function entriesTx(tx: TenantTransaction, accountId: string, handle: strin
   const pages = loaded.shop.pages;
   const entries: SitemapEntry[] = [{ path: base }, { path: `${base}/all` }];
   for (const slug of ['about', 'contact', 'faq'] as const) if (pages[slug]) entries.push({ path: `${base}/pages/${slug}` });
+  for (const page of loaded.content.customPages ?? []) if (!page.hidden) entries.push({ path: `${base}/pages/${page.slug}` });
   for (const slug of POLICY_SLUGS) entries.push({ path: `${base}/pages/${slug}` });
 
   const categories = await tx.$queryRaw<{ id: string; slug: string | null; updated_at: Date }[]>`

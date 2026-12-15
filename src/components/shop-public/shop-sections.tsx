@@ -16,10 +16,12 @@ import { colorCssVars, schemeColors } from '@/lib/commerce/shop-templates';
 import { OfferCountdown } from './offer-countdown';
 import { cardLabels, ProductCard, ProductGrid } from './product-card';
 import { Stars } from './product-reviews';
+import { RichText } from './rich-text';
 import { RecentlyViewed } from './recently-viewed';
 import { Button, Empty, Img, itemAttr, num, Picture, rows, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { ShopLink } from './shop-link';
+import { Blocks } from './shop-section-blocks';
 import { ShopSlider } from './shop-slider';
 import { TRUST_ICON } from './trust-icons';
 import css from './shop.module.css';
@@ -55,20 +57,21 @@ function Banner({ s, ctx, first }: SectionProps) {
   const Heading = first ? 'h1' : 'h2';
   const text = (
     <>
-      <Heading className={`text-3xl font-semibold leading-tight @2xl:text-5xl ${center ? 'max-w-3xl' : ''} ${css.heading}`}>{title}</Heading>
-      {sub && <p className="max-w-xl text-base opacity-80 @2xl:text-lg">{sub}</p>}
+      <Heading className={`text-3xl font-semibold leading-tight @2xl:text-5xl ${center ? 'max-w-3xl' : ''} ${css.heading}`} data-field="heading">{title}</Heading>
+      {sub && <p data-field="text" className="max-w-xl text-base opacity-80 @2xl:text-lg">{sub}</p>}
     </>
   );
   const buttons = (tone: 'primary' | 'accent') => (
     <div className={`flex flex-wrap gap-3 ${center ? 'justify-center' : ''}`}>
-      <Button link={link} base={base} label={label} tone={tone} />
+      <Button link={link} base={base} label={label} field="buttonLabel" tone={tone} />
       {second && <Button link={str(s.settings, 'button2Link') ?? '/all'} base={base} label={second} tone="outline" />}
     </div>
   );
   const side = center ? 'items-center text-center' : '';
+  const alt = str(s.settings, 'alt') ?? '';
   if (style === 'full' && image) return (
     <section className={`relative isolate overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
-      <Img src={image} eager={first} className="absolute inset-0 -z-10 size-full object-cover" />
+      <Img src={image} alt={alt} eager={first} className="absolute inset-0 -z-10 size-full object-cover" />
       <div className="absolute inset-0 -z-10" style={{ background: shade(num(s.settings, 'overlay', 40), center) }} />
       <div className={`flex ${PICTURE_HEIGHT[height]} flex-col gap-4 p-6 text-white @2xl:p-10 ${center ? 'justify-center' : 'justify-end'} ${side} ${css.inset}`}>{text}{buttons('primary')}</div>
     </section>
@@ -76,7 +79,7 @@ function Banner({ s, ctx, first }: SectionProps) {
   if (style === 'split' && image) return (
     <section className={`grid items-center gap-6 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:p-8 @3xl:grid-cols-2 ${BAND_HEIGHT[height]} ${css.round} ${css.inset}`}>
       <div className={`order-2 flex flex-col gap-4 @3xl:order-1 ${side}`}>{text}{buttons('primary')}</div>
-      <Img src={image} eager={first} className={`order-1 w-full rounded-[var(--shop-radius)] object-cover @3xl:order-2 ${height === 'small' ? 'aspect-[16/9]' : 'aspect-[4/3]'}`} />
+      <Img src={image} alt={alt} eager={first} className={`order-1 w-full rounded-[var(--shop-radius)] object-cover @3xl:order-2 ${height === 'small' ? 'aspect-[16/9]' : 'aspect-[4/3]'}`} />
     </section>
   );
   return (
@@ -95,7 +98,7 @@ function Slideshow({ s, ctx }: SectionProps) {
       {slides.map(({ item, index, src }, i) => (
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
           className={`relative isolate flex min-h-[300px] w-[88%] shrink-0 snap-center flex-col justify-end gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:min-h-[420px] @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide}`}>
-          {src && <Img src={src} className="absolute inset-0 -z-10 size-full object-cover" />}
+          {src && <Img src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" />}
           {src && <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />}
           {textOr(str(item, 'heading'), ctx, 'heading') && <h2 className={`text-2xl font-semibold @2xl:text-4xl ${css.heading}`}>{textOr(str(item, 'heading'), ctx, 'heading')}</h2>}
           {str(item, 'text') && <p className="max-w-xl opacity-90">{str(item, 'text')}</p>}
@@ -111,7 +114,7 @@ function Categories({ s, ctx }: SectionProps) {
   const id = `shop-${s.id}`;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
-      <Title id={id}>{str(s.settings, 'title') ?? ctx.t('categories')}</Title>
+      <Title id={id} field="title">{str(s.settings, 'title') ?? ctx.t('categories')}</Title>
       {ctx.theme.layout.categories === 'tiles' ? (
         <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-3 @5xl:grid-cols-4">
           {ctx.categories.map((c) => (
@@ -161,7 +164,7 @@ function Products({ s, ctx }: SectionProps) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <div className="flex items-baseline justify-between gap-3">
-        <Title id={id}>{title}</Title>
+        <Title id={id} field="title">{title}</Title>
         <Link href={viewAll} className="text-sm font-medium underline">{ctx.t('viewAll')}</Link>
       </div>
       {products.length === 0 ? <p className="opacity-70">{ctx.t('noProducts')}</p> : <Cards s={s} ctx={ctx} products={products} label={title} />}
@@ -177,10 +180,10 @@ function ImageText({ s, ctx }: SectionProps) {
   const right = s.settings.imageSide === 'right';
   return (
     <section className="grid items-center gap-6 @3xl:grid-cols-2">
-      <Picture src={src} preview={ctx.preview} className={`aspect-[4/3] w-full rounded-[var(--shop-radius)] ${right ? '@3xl:order-2' : ''}`} />
+      <Picture src={src} alt={str(s.settings, 'alt') ?? ''} preview={ctx.preview} className={`aspect-[4/3] w-full rounded-[var(--shop-radius)] ${right ? '@3xl:order-2' : ''}`} />
       <div className="flex flex-col gap-3">
         {title && <Title>{title}</Title>}
-        {body && <p className="whitespace-pre-line opacity-80">{body}</p>}
+        {body && <RichText text={body} base={ctx.base} className="opacity-80" />}
         {str(s.settings, 'buttonLabel') && <div><Button link={str(s.settings, 'buttonLink') ?? '/all'} base={ctx.base} label={str(s.settings, 'buttonLabel')!} /></div>}
       </div>
     </section>
@@ -192,7 +195,7 @@ function Testimonials({ s, ctx }: SectionProps) {
   if (!items.length) return null;
   return (
     <section className="flex flex-col gap-3">
-      <Title>{str(s.settings, 'title') ?? ctx.t('testimonials')}</Title>
+      <Title field="title">{str(s.settings, 'title') ?? ctx.t('testimonials')}</Title>
       <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
         {items.map(({ item, index }, i) => {
           const stars = num(item, 'stars', 0);
@@ -210,7 +213,7 @@ function Testimonials({ s, ctx }: SectionProps) {
   );
 }
 
-export function FaqList({ items }: { items: Array<{ question: string; answer: string; index?: number | null }> }) {
+export function FaqList({ items, base }: { items: Array<{ question: string; answer: string; index?: number | null }>; base: string }) {
   return (
     <div className="divide-y divide-black/10 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/5">
       {items.map((item, i) => (
@@ -218,7 +221,7 @@ export function FaqList({ items }: { items: Array<{ question: string; answer: st
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-medium">
             <span>{item.question}</span><span aria-hidden className="transition group-open:rotate-45">+</span>
           </summary>
-          <p className="mt-2 whitespace-pre-line opacity-80">{item.answer}</p>
+          <RichText text={item.answer} base={base} name="answer" className="mt-2 opacity-80" />
         </details>
       ))}
     </div>
@@ -231,8 +234,8 @@ function Faq({ s, ctx }: SectionProps) {
   if (!items.length) return null;
   return (
     <section className="flex flex-col gap-3">
-      <Title>{str(s.settings, 'title') ?? ctx.t('faqTitle')}</Title>
-      <FaqList items={items} />
+      <Title field="title">{str(s.settings, 'title') ?? ctx.t('faqTitle')}</Title>
+      <FaqList items={items} base={ctx.base} />
     </section>
   );
 }
@@ -270,7 +273,7 @@ function Text({ s, ctx }: SectionProps) {
   return (
     <section className={`mx-auto flex max-w-3xl flex-col gap-3 ${s.settings.align === 'center' ? 'items-center text-center' : ''}`}>
       {title && <Title>{title}</Title>}
-      {body && <p className="whitespace-pre-line opacity-80">{body}</p>}
+      {body && <RichText text={body} base={ctx.base} className="opacity-80" />}
     </section>
   );
 }
@@ -293,12 +296,12 @@ function WhatsApp({ s, ctx }: SectionProps) {
   return (
     <section className={`flex flex-col items-start gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-6 ring-1 ring-black/5 @2xl:flex-row @2xl:items-center @2xl:justify-between ${css.panel}`}>
       <div>
-        <Title>{str(s.settings, 'heading') ?? ctx.t('whatsappHeading')}</Title>
-        <p className="mt-1 opacity-80">{str(s.settings, 'text') ?? ctx.t('whatsappText')}</p>
+        <Title field="heading">{str(s.settings, 'heading') ?? ctx.t('whatsappHeading')}</Title>
+        <p data-field="text" className="mt-1 opacity-80">{str(s.settings, 'text') ?? ctx.t('whatsappText')}</p>
       </div>
       <a href={href} target="_blank" rel="noopener noreferrer"
         className="inline-flex h-12 shrink-0 items-center rounded-[var(--shop-button-radius)] bg-[#25d366] px-6 font-semibold text-black">
-        {str(s.settings, 'buttonLabel') ?? ctx.t('chatOnWhatsApp')}
+        <span data-field="buttonLabel">{str(s.settings, 'buttonLabel') ?? ctx.t('chatOnWhatsApp')}</span>
       </a>
     </section>
   );
@@ -378,7 +381,7 @@ function Gallery({ s, ctx }: SectionProps) {
         {pictures.map(({ item, index }, i) => (
           <div key={i} {...itemAttr(index)}>
             <ShopLink link={str(item, 'link')} base={ctx.base} className="block">
-              <Picture src={ctx.image(str(item, 'image'))} preview={ctx.preview} sizes="(min-width: 1024px) 25vw, 50vw" className="aspect-square w-full rounded-[var(--shop-radius)]" />
+              <Picture src={ctx.image(str(item, 'image'))} alt={str(item, 'alt') ?? ''} preview={ctx.preview} sizes="(min-width: 1024px) 25vw, 50vw" className="aspect-square w-full rounded-[var(--shop-radius)]" />
             </ShopLink>
           </div>
         ))}
@@ -393,11 +396,11 @@ function SignUp({ s, ctx }: SectionProps) {
   const href = `https://wa.me/${ctx.whatsappPhone}?text=${encodeURIComponent(ctx.t('signup.message'))}`;
   return (
     <section className={`flex flex-col items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-6 text-center ring-1 ring-black/5 @2xl:p-10 ${css.panel}`}>
-      <Title>{str(s.settings, 'heading') ?? ctx.t('signup.heading')}</Title>
-      <p className="max-w-xl opacity-80">{str(s.settings, 'text') ?? ctx.t('signup.text')}</p>
+      <Title field="heading">{str(s.settings, 'heading') ?? ctx.t('signup.heading')}</Title>
+      <p data-field="text" className="max-w-xl opacity-80">{str(s.settings, 'text') ?? ctx.t('signup.text')}</p>
       <a href={href} target="_blank" rel="noopener noreferrer"
         className="inline-flex h-12 items-center gap-2 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-6 font-semibold text-[var(--shop-on-primary)]">
-        <MessageCircle className="size-5" aria-hidden /><span>{str(s.settings, 'buttonLabel') ?? ctx.t('signup.button')}</span>
+        <MessageCircle className="size-5" aria-hidden /><span data-field="buttonLabel">{str(s.settings, 'buttonLabel') ?? ctx.t('signup.button')}</span>
       </a>
       <p className="text-xs opacity-70">{ctx.t('signup.note')}</p>
     </section>
@@ -413,7 +416,7 @@ function BestSellers({ s, ctx }: SectionProps) {
   const title = str(s.settings, 'title') ?? ctx.t('bestSellers');
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
-      <Title id={id}>{title}</Title>
+      <Title id={id} field="title">{title}</Title>
       <Cards s={s} ctx={ctx} products={products} label={title} />
     </section>
   );
@@ -424,7 +427,7 @@ function Recent({ s, ctx }: SectionProps) {
   return (
     <RecentlyViewed handle={ctx.handle} limit={typeof s.settings.limit === 'number' ? s.settings.limit : 4} layout={ctx.theme.layout}
       currency={ctx.currency} locale={ctx.locale} preview={ctx.preview} sample={ctx.preview ? ctx.products : []}
-      title={<Title>{str(s.settings, 'title') ?? ctx.t('recentlyViewed')}</Title>}
+      title={<Title field="title">{str(s.settings, 'title') ?? ctx.t('recentlyViewed')}</Title>}
       labels={{ soldOut: labels.soldOut, from: labels.from, add: labels.add, added: labels.added, sale: ctx.t('card.sale', { percent: '{percent}' }) }} />
   );
 }
@@ -434,11 +437,11 @@ const RENDERERS: Record<ShopSectionType, (props: SectionProps) => ReactNode> = {
   product_grid: Products, image_text: ImageText, testimonials: Testimonials, faq: Faq, video: Video, text: Text, whatsapp: WhatsApp,
   offer: Offer, trust_badges: TrustBadges, logo_strip: LogoStrip, gallery: Gallery, signup: SignUp, best_sellers: BestSellers, recently_viewed: Recent,
   columns: Columns, collage: Collage, collection_list: CollectionList, featured_product: FeaturedProduct, stats: Stats, marquee: Marquee,
-  before_after: BeforeAfterSection, lookbook: LookbookSection, steps: Steps, contact: Contact, quote: Quote, divider: Divider,
+  before_after: BeforeAfterSection, lookbook: LookbookSection, steps: Steps, contact: Contact, quote: Quote, divider: Divider, blocks: Blocks,
 };
 
 /** Sections whose own picture or color runs to the screen's edges at full width; the others get a band behind content of page width. */
-const EDGE_TO_EDGE: ReadonlySet<ShopSectionType> = new Set(['banner', 'slideshow', 'marquee', 'video', 'lookbook', 'announcement', 'offer']);
+const EDGE_TO_EDGE: ReadonlySet<ShopSectionType> = new Set(['banner', 'slideshow', 'marquee', 'video', 'lookbook', 'announcement', 'offer', 'blocks']);
 /** "Phone" and "desktop" split where the header folds its menu. The builder's preview dims a section that is hidden at its width, so it can still be picked. */
 const SHOWN_ON = {
   all: { shop: '', preview: '' },
@@ -451,24 +454,31 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const Render = RENDERERS[s.type];
   const scheme = s.style?.scheme && s.style.scheme !== 'page' ? s.style.scheme : null;
   const full = s.style?.width === 'full';
-  const bleed = full && EDGE_TO_EDGE.has(s.type);
+  // A blank section runs to the edges only with a picture behind it; without one it keeps page width on its colors.
+  const bleed = full && EDGE_TO_EDGE.has(s.type) && (s.type !== 'blocks' || !!ctx.image(str(s.settings, 'image')));
   const shown = SHOWN_ON[s.style?.show ?? 'all'][ctx.preview ? 'preview' : 'shop'];
   return (
-    <div data-section={s.id} data-space={s.style?.space} style={scheme ? colorCssVars(schemeColors(ctx.theme.colors, scheme)) as CSSProperties : undefined}
+    <div data-section={s.id} data-space={s.style?.space} data-phone-space={s.style?.phoneSpace} data-motion={s.style?.motion} style={scheme ? colorCssVars(schemeColors(ctx.theme.colors, scheme)) as CSSProperties : undefined}
       className={[css.section, scheme && css.painted, full && css.full, bleed && css.bleed, full && (scheme || bleed) && css.flush, shown].filter(Boolean).join(' ')}>
       <Render s={s} ctx={ctx} first={first} />
     </div>
   );
 }
 
-/** `under`: below another page's main content, which already has its h1. */
-export function ShopSectionsView({ sections, ctx, under = false }: { sections: ShopSection[]; ctx: SectionContext; under?: boolean }) {
+/** Sections that can carry the page's main heading. */
+const LEADS = (s: ShopSection) => s.type === 'banner' || (s.type === 'blocks' && s.items.some((item) => (item.kind ?? 'heading') === 'heading' && item.text));
+
+/** `under`: below another page's main content, which already has its h1. `title`: the h1 for screen readers and search when no section has one. */
+export function ShopSectionsView({ sections, ctx, under = false, title }: { sections: ShopSection[]; ctx: SectionContext; under?: boolean; title?: string }) {
   const visible = sections.filter((s) => !s.hidden);
-  const firstBanner = under ? null : visible.find((s) => s.type === 'banner')?.id;
+  const lead = under ? undefined : visible.find(LEADS)?.id;
   const { spacing, motion } = ctx.theme.style;
   return (
-    <div data-spacing={spacing} className={`${css.sections} ${motion === 'fade' && !ctx.preview ? css.fade : ''}`}>
-      {visible.map((s) => <SectionBox key={s.id} s={s} ctx={ctx} first={s.id === firstBanner} />)}
-    </div>
+    <>
+      {!under && !lead && title && <h1 className="sr-only">{title}</h1>}
+      <div data-spacing={spacing} data-preview={ctx.preview || undefined} className={`${css.sections} ${motion === 'fade' ? css.fade : ''}`}>
+        {visible.map((s) => <SectionBox key={s.id} s={s} ctx={ctx} first={s.id === lead} />)}
+      </div>
+    </>
   );
 }

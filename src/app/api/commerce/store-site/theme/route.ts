@@ -20,7 +20,7 @@ import { revalidateShop } from '@/lib/commerce/shop-cache';
 
 export const runtime = 'nodejs';
 
-/** A draft is at most ~100 KB of JSON (shop-sections.ts); leave room for the wrapper. */
+/** A draft is at most ~120 KB of JSON (shop-sections.ts); leave room for the theme and the wrapper. */
 const MAX_BODY = 160_000;
 
 async function readJson(request: Request): Promise<unknown> {

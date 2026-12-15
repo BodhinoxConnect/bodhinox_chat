@@ -13,6 +13,7 @@ import { productPath } from '@/lib/commerce/shop-paths';
 import { BeforeAfter } from './before-after';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
+import { RichText } from './rich-text';
 import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, str, textOr, Title, type SectionProps } from './section-kit';
 import { ShopLink } from './shop-link';
 import css from './shop.module.css';
@@ -38,9 +39,9 @@ export function Columns({ s, ctx }: SectionProps) {
           const label = str(item, 'buttonLabel');
           return (
             <div key={i} {...itemAttr(index)} className={`flex flex-col gap-2 ${center ? 'items-center' : 'items-start'}`}>
-              <Picture src={ctx.image(str(item, 'image'))} preview={ctx.preview} sizes="(min-width: 768px) 33vw, 100vw" className={`mb-1 aspect-[4/3] w-full ${ROUND}`} />
+              <Picture src={ctx.image(str(item, 'image'))} alt={str(item, 'alt') ?? ''} preview={ctx.preview} sizes="(min-width: 768px) 33vw, 100vw" className={`mb-1 aspect-[4/3] w-full ${ROUND}`} />
               {head && <BlockHeading under={title}>{head}</BlockHeading>}
-              {body && <p className="whitespace-pre-line opacity-80">{body}</p>}
+              {body && <RichText text={body} base={ctx.base} className="opacity-80" />}
               {label && <MoreLink link={str(item, 'buttonLink') ?? '/all'} base={ctx.base} label={label} />}
             </div>
           );
@@ -93,7 +94,7 @@ export function CollectionList({ s, ctx }: SectionProps) {
   const shape = ctx.theme.layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
   return (
     <section className="flex flex-col gap-4">
-      <Title>{title}</Title>
+      <Title field="title">{title}</Title>
       <div className={`grid grid-cols-2 gap-x-3 gap-y-5 @2xl:gap-x-4 ${items.length % 3 === 0 ? '@2xl:grid-cols-3' : '@3xl:grid-cols-4'}`}>
         {items.map(({ item, index }, i) => {
           const collection = ctx.collections?.[str(item, 'collection') ?? ''];
@@ -122,7 +123,8 @@ export function FeaturedProduct({ s, ctx }: SectionProps) {
   const price = product && priceOf(product, ctx);
   const only = product?.variants.length === 1 && product.variants[0].inStock ? product.variants[0] : null;
   const kicker = str(s.settings, 'heading');
-  const text = str(s.settings, 'text') ?? product?.description ?? textOr(null, ctx, 'text');
+  // The shop's own words may be marked; a product's description is plain text.
+  const own = str(s.settings, 'text') ?? (product?.description ? null : textOr(null, ctx, 'text'));
   const href = product ? productPath(ctx.handle, product) : null;
   return (
     <section className="grid items-center gap-6 @3xl:grid-cols-2 @3xl:gap-12">
@@ -139,7 +141,7 @@ export function FeaturedProduct({ s, ctx }: SectionProps) {
             {price.soldOut && <span className="text-sm font-medium">{t('soldOut')}</span>}
           </p>
         )}
-        {text && <p className="line-clamp-6 whitespace-pre-line opacity-80">{text}</p>}
+        {own ? <RichText text={own} base={ctx.base} className="opacity-80" /> : <p className="line-clamp-6 whitespace-pre-line opacity-80">{product?.description}</p>}
         <div className="mt-2 flex w-full flex-wrap items-center gap-x-5 gap-y-2">
           {only && <div className="w-full max-w-56"><QuickAdd handle={ctx.handle} variantId={only.id} available={only.available} label={t('addToCart')} addedLabel={t('card.added')} /></div>}
           {href && (only
@@ -259,7 +261,7 @@ export function Steps({ s, ctx }: SectionProps) {
               <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-[var(--shop-primary)] font-semibold tabular-nums text-[var(--shop-on-primary)]">{i + 1}</span>
               <div className="flex min-w-0 flex-col gap-1">
                 {head && <BlockHeading under={title}>{head}</BlockHeading>}
-                {body && <p className="whitespace-pre-line opacity-80">{body}</p>}
+                {body && <RichText text={body} base={ctx.base} className="opacity-80" />}
               </div>
             </li>
           );
@@ -279,7 +281,7 @@ export function Contact({ s, ctx }: SectionProps) {
   return (
     <section className={`grid gap-6 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:p-8 @3xl:grid-cols-2 @3xl:gap-12 ${css.panel}`}>
       <div className="flex flex-col gap-3">
-        <Title>{str(s.settings, 'title') ?? t('pages.contact')}</Title>
+        <Title field="title">{str(s.settings, 'title') ?? t('pages.contact')}</Title>
         {str(s.settings, 'text') && <p className="opacity-80">{str(s.settings, 'text')}</p>}
         {ctx.whatsappPhone && (
           <a href={`https://wa.me/${ctx.whatsappPhone}`} target="_blank" rel="noopener noreferrer"

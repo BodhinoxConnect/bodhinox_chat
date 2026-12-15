@@ -18,7 +18,7 @@ import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
 import { loadCategoryTree, loadPolicyFacts, type PublicProduct, type ShopPolicyFacts } from './public-shop';
-import { loadProductsWith } from './shop-products';
+import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-products';
 import {
   allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, type ShopDocument,
 } from './shop-sections';
@@ -28,7 +28,7 @@ import { StoreError } from './store-settings';
 
 /** Published versions kept for "go back". */
 export const THEME_VERSIONS_KEPT = 20;
-/** Products the editor's preview draws from. */
+/** Products the editor's preview draws from, besides the ones the draft names. */
 export const PREVIEW_PRODUCTS = 60;
 
 export interface ThemeEditorView {
@@ -74,7 +74,34 @@ const documentOf = (row: Row): ShopDocument => readShopDocument(row.draft, { tem
 /** Every media id a draft names, hidden sections and switched-off modules included (the editor shows them). */
 function draftMediaIds(doc: ShopDocument): string[] {
   const modules = doc.modules && Object.fromEntries(Object.entries(doc.modules).map(([id, entry]) => [id, { ...entry, on: true }]));
-  return contentMediaIds(doc.theme, { ...contentOf(doc), sections: allSections(doc).map((s) => ({ ...s, hidden: false })), pageSections: undefined, modules });
+  const sections = [...allSections(doc), ...(doc.saved ?? []).map((entry) => entry.section)].map((s) => ({ ...s, hidden: false }));
+  return contentMediaIds(doc.theme, { ...contentOf(doc), sections, pageSections: undefined, customPages: doc.customPages?.map((p) => ({ ...p, hidden: false, sections: [] })), modules });
+}
+
+/** The signed-in address of a product picture, for the preview. */
+const previewImage: ImageUrlStrategy = (image) => image.url ?? (image.bucket && image.object_key ? mediaObjectUrl(image.bucket, image.object_key) : null);
+
+/** Every product the draft's sections name, and the first ones of every collection they name. */
+function draftProductIds(doc: ShopDocument, collections: ThemeEditorView['preview']['collections']): string[] {
+  const ids = new Set<string>();
+  for (const section of [...allSections(doc), ...(doc.saved ?? []).map((entry) => entry.section)]) {
+    for (const values of [section.settings, ...section.items]) {
+      if (typeof values.product === 'string') ids.add(values.product);
+      if (typeof values.collection === 'string') collections.find((c) => c.id === values.collection)?.productIds.slice(0, 12).forEach((id) => ids.add(id));
+    }
+  }
+  return [...ids];
+}
+
+/** The builder's product picker: live products that match every word, best match first (none: the shop's first products). */
+export async function searchEditorProducts(ctx: TenantContext, q: string): Promise<PublicProduct[]> {
+  return withTenant(ctx, async (tx) => {
+    await requireFeature(tx, ctx.accountId, 'storefront');
+    const terms = q.trim().split(/\s+/).filter(Boolean).slice(0, 5);
+    const { ids } = await pageProductIds(tx, ctx.accountId, { sort: 'relevance', terms }, null, 20);
+    const found = await loadProductsWith(tx, ctx.accountId, { productIds: ids, limit: ids.length }, previewImage);
+    return ids.flatMap((id) => found.find((p) => p.id === id) ?? []);
+  });
 }
 
 export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorView> {
@@ -94,8 +121,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       SELECT a.name, s.storefront_title AS title, s.currency FROM accounts a
       LEFT JOIN commerce_settings s ON s.account_id=a.id WHERE a.id=${ctx.accountId}::uuid`;
     const [products, categories, tree, names, facts] = await Promise.all([
-      loadProductsWith(tx, ctx.accountId, { limit: PREVIEW_PRODUCTS },
-        (image) => image.url ?? (image.bucket && image.object_key ? mediaObjectUrl(image.bucket, image.object_key) : null)),
+      loadProductsWith(tx, ctx.accountId, { limit: PREVIEW_PRODUCTS }, previewImage),
       loadCatalogueCategories(tx, ctx.accountId),
       loadCategoryTree(tx, ctx.accountId),
       tx.$queryRaw<{ id: string; name: string }[]>`SELECT id::text AS id, name FROM shop_categories
@@ -112,6 +138,8 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       collections.push({ id: c.id, title: c.title, slug: c.slug, published: c.published,
         productIds: await collectionProductIds(tx, ctx.accountId, { id: c.id, kind: c.kind, rules: readStoredRules(c.rules), match: c.match, sort: c.sort }, PREVIEW_PRODUCTS) });
     }
+    const named = draftProductIds(draft, collections).filter((id) => !products.some((p) => p.id === id));
+    if (named.length) products.push(...await loadProductsWith(tx, ctx.accountId, { productIds: named, limit: named.length }, previewImage));
     return {
       ready: !!row, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
       publishedAt: row?.published_at?.toISOString() ?? null,

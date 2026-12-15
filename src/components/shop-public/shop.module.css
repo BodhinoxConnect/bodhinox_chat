@@ -12,10 +12,19 @@
   --text-3xl: calc(1.875rem * var(--k));
   --text-4xl: calc(2.25rem * var(--k));
   --text-5xl: calc(3rem * var(--k));
+  --text-6xl: calc(3.75rem * var(--k));
   font-family: var(--shop-font-heading);
   text-transform: var(--shop-heading-case, none);
   overflow-wrap: break-word;
 }
+
+/* ---- Marked text: paragraphs, lists and links in the words the owner wrote ---- */
+.rich { display: flex; flex-direction: column; gap: 0.9em; min-width: 0; overflow-wrap: break-word; }
+.rich ul, .rich ol { display: flex; flex-direction: column; gap: 0.3em; margin: 0; padding-left: 1.35em; text-align: start; }
+.rich ul { list-style: disc; }
+.rich ol { list-style: decimal; }
+.rich b, .rich strong { font-weight: 600; }
+.rich a { text-decoration: underline; text-underline-offset: 0.2em; }
 
 /* ---- Home sections ---- */
 .sections { --gap: 2rem; display: flex; flex-direction: column; }
@@ -31,6 +40,12 @@
 .section[data-space='none'] { --own: 0px; }
 .section[data-space='small'] { --own: calc(var(--gap) * 0.5); }
 .section[data-space='large'] { --own: calc(var(--gap) * 1.75); }
+@container (max-width: 47.99rem) {
+  .section[data-phone-space='none'] { --own: 0px; }
+  .section[data-phone-space='small'] { --own: calc(var(--gap) * 0.5); }
+  .section[data-phone-space='normal'] { --own: var(--gap); }
+  .section[data-phone-space='large'] { --own: calc(var(--gap) * 1.75); }
+}
 .section:empty { display: none; }
 .section:first-child { margin-top: 0; }
 .section:last-child { margin-bottom: 0; }
@@ -71,19 +86,32 @@
 .section:not(.flush):has(+ .flush) { margin-bottom: var(--own); }
 .flush + .section:not(.flush) { margin-top: var(--own); }
 
-/* ---- Fade on scroll: drawn by the browser alone. Without support, or with reduced motion, sections are simply there. ---- */
+/* ---- How sections come into view: drawn by the browser alone. Without support, or with reduced motion, sections are simply there.
+   The theme's fade applies to every section that does not choose for itself. In the builder it plays once, when it is chosen. ---- */
 @media (prefers-reduced-motion: no-preference) {
+  .fade > .section:not(:first-child, [data-motion]) { animation-name: rise; }
+  .fade > .flush:not(:first-child, [data-motion]) { animation-name: appear; }
+  .section[data-motion='fade'] { animation-name: appear; }
+  .section[data-motion='up'] { animation-name: rise; }
+  .section[data-motion='zoom'] { animation-name: grow; }
+  .section[data-motion='left'] { animation-name: from-left; }
+  .section[data-motion='right'] { animation-name: from-right; }
+  .sections[data-preview] > .section { animation-duration: 0.7s; animation-timing-function: ease-out; }
   @supports (animation-timeline: view()) {
-    .fade > .section:not(:first-child) {
-      animation: rise linear both;
+    .sections:not([data-preview]) > .section {
+      animation-timing-function: linear;
+      animation-fill-mode: both;
       animation-timeline: view();
       animation-range: entry 0% entry 35%;
     }
-    .fade > .flush:not(:first-child) { animation-name: appear; }
   }
 }
 @keyframes rise { from { opacity: 0; transform: translateY(1.5rem); } }
 @keyframes appear { from { opacity: 0; } }
+@keyframes grow { from { opacity: 0; transform: scale(0.94); } }
+/* Sideways is a wipe, not a move, so a full-width section never widens the page. */
+@keyframes from-left { from { opacity: 0; clip-path: inset(0 100% 0 0); } }
+@keyframes from-right { from { opacity: 0; clip-path: inset(0 0 0 100%); } }
 
 /* ---- Product slider ---- */
 .slider {
