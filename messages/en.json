@@ -13,6 +13,25 @@
     "deliverySend": "Send test"
   },
   "LoginPage": {
+    "scene": {
+      "headline": "Turn WhatsApp and Instagram chats into sales",
+      "business": "Blossom Studio",
+      "online": "online",
+      "offerItem": "Canvas Tote",
+      "offerDeal": "20% off",
+      "offer": "This week only: ₹1,299",
+      "question": "I want to buy this",
+      "answer": "Great choice! It’s in stock. Pay here to confirm your order.",
+      "pay": "Pay ₹1,299",
+      "leadTitle": "Lead added",
+      "leadDetail": "Priya, WhatsApp",
+      "orderTitle": "Order placed",
+      "orderDetail": "₹1,299 paid",
+      "directTitle": "Instagram",
+      "directDetail": "Is the tote in blue?",
+      "pause": "Pause animation",
+      "play": "Play animation"
+    },
     "titleAccept": "Sign in to accept",
     "titleWelcome": "Welcome back",
     "descAccept": "Sign in and we'll take you to the invitation.",

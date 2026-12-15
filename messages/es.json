@@ -13,6 +13,25 @@
     "deliverySend": "Enviar prueba"
   },
   "LoginPage": {
+    "scene": {
+      "headline": "Convierte los chats de WhatsApp e Instagram en ventas",
+      "business": "Blossom Studio",
+      "online": "en línea",
+      "offerItem": "Bolso Canvas",
+      "offerDeal": "20% menos",
+      "offer": "Solo esta semana: ₹1.299",
+      "question": "Quiero comprarlo",
+      "answer": "¡Buena elección! Está disponible. Paga aquí para confirmar tu pedido.",
+      "pay": "Pagar ₹1.299",
+      "leadTitle": "Lead añadido",
+      "leadDetail": "Priya, WhatsApp",
+      "orderTitle": "Pedido realizado",
+      "orderDetail": "₹1.299 pagados",
+      "directTitle": "Instagram",
+      "directDetail": "¿Lo hay en azul?",
+      "pause": "Pausar animación",
+      "play": "Reproducir animación"
+    },
     "titleAccept": "Inicia sesión para aceptar",
     "titleWelcome": "Bienvenido de nuevo",
     "descAccept": "Inicia sesión y te llevaremos a la invitación.",

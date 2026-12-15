@@ -13,6 +13,25 @@
     "deliverySend": "테스트 보내기"
   },
   "LoginPage": {
+    "scene": {
+      "headline": "WhatsApp과 Instagram 대화를 매출로 바꾸세요",
+      "business": "Blossom Studio",
+      "online": "온라인",
+      "offerItem": "캔버스 토트백",
+      "offerDeal": "20% 할인",
+      "offer": "이번 주만 ₹1,299",
+      "question": "이거 살게요",
+      "answer": "좋은 선택이에요! 재고가 있습니다. 여기서 결제하면 주문이 확정됩니다.",
+      "pay": "₹1,299 결제",
+      "leadTitle": "리드 추가됨",
+      "leadDetail": "Priya, WhatsApp",
+      "orderTitle": "주문 완료",
+      "orderDetail": "₹1,299 결제됨",
+      "directTitle": "Instagram",
+      "directDetail": "파란색도 있나요?",
+      "pause": "애니메이션 일시정지",
+      "play": "애니메이션 재생"
+    },
     "titleAccept": "로그인하여 수락하기",
     "titleWelcome": "다시 오신 것을 환영합니다",
     "descAccept": "로그인하시면 초대 페이지로 이동합니다.",
