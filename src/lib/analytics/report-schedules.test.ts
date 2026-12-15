@@ -292,3 +292,52 @@ describe('worker', () => {
     expect(h.calls.some((c) => c.sql.includes('SET next_run_at'))).toBe(true);
   });
 });
+
+describe('call_summary behind WHATSAPP_CALLING_ENABLED (v2.0-f)', () => {
+  const due = (sql: string) => {
+    if (sql.includes('FROM account_memberships')) return [{ role: 'admin' }];
+    if (sql.includes('workspace_inbox_settings')) return [{ timezone: 'UTC' }];
+    if (sql.includes('INSERT INTO report_runs')) return [{ id: RUN }];
+    return [];
+  };
+  const serveOnce = () => {
+    let served = false;
+    return (sql: string) => {
+      if (sql.includes('FOR UPDATE SKIP LOCKED')) {
+        if (served) return [];
+        served = true;
+        return [{ id: S, kind: 'call_summary', format: 'csv', cadence: 'weekly', hour_local: 8, created_by: U }];
+      }
+      return due(sql);
+    };
+  };
+
+  it('refuses to create a call_summary schedule while the switch is off, like an unknown kind', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    try {
+      await expect(createSchedule(owner, { kind: 'call_summary', cadence: 'weekly', recipients: [U] })).rejects.toMatchObject({ code: 'invalid', status: 400 });
+      expect(h.calls).toEqual([]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('skips a due call_summary schedule while off (no run, still advanced, not paused) and queues it while on', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    try {
+      h.respond = serveOnce();
+      expect(await runReportSchedules(A, new Date('2026-11-09T08:00:30Z'))).toEqual([{ id: S, outcome: 'repeat' }]);
+      expect(h.calls.some((c) => c.sql.includes('INSERT INTO report_runs') || c.sql.includes('INSERT INTO jobs'))).toBe(false);
+      expect(h.calls.some((c) => c.sql.includes('paused_at=now()'))).toBe(false);
+      expect(h.calls.find((c) => c.sql.includes('SET next_run_at'))!.values[0]).toEqual(new Date('2026-11-16T08:00:00Z'));
+
+      h.calls = [];
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+      h.respond = serveOnce();
+      expect(await runReportSchedules(A, new Date('2026-11-09T08:00:30Z'))).toEqual([{ id: S, outcome: 'queued' }]);
+      expect(h.calls.find((c) => c.sql.includes('INSERT INTO report_runs'))!.values).toEqual(expect.arrayContaining([A, 'call_summary', 'csv']));
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

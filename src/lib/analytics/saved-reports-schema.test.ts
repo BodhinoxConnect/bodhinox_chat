@@ -41,8 +41,9 @@ describe('saved report migrations', () => {
     expect(quoted(line('channel')).filter((v) => v !== 'all').concat('all').sort()).toEqual([...SAVED_CHANNELS].sort());
     expect(quoted(line('range_preset'))).toEqual([...SAVED_RANGES]);
     expect(quoted(line('format')).filter((v, i, a) => a.indexOf(v) === i).sort()).toEqual([...SAVED_FORMATS].sort());
-    // 20261126000000_ads_report_kind widens these again for 'ads_summary'.
-    for (const check of create.match(/CHECK \(kind IN \([^)]*\)\)/g) ?? []) expect(quoted(check)).toEqual(RUN_KINDS.filter((k) => k !== 'ads_summary'));
+    // 20261126000000_ads_report_kind widens these again for 'ads_summary', 20270207500000 for 'call_summary'.
+    for (const check of create.match(/CHECK \(kind IN \([^)]*\)\)/g) ?? [])
+      expect(quoted(check)).toEqual(RUN_KINDS.filter((k) => k !== 'ads_summary' && k !== 'call_summary'));
     expect(create.match(/CHECK \(kind IN/g)).toHaveLength(2);
   });
 
@@ -63,5 +64,22 @@ describe('saved report migrations', () => {
     expect(prisma).toContain('model analytics_saved_reports {');
     expect(prisma).toMatch(/saved_report_id String\? @db\.Uuid/);
     expect(prisma).toMatch(/minute_local Int @db\.SmallInt @default\(0\)/);
+  });
+});
+
+describe('call summary report kind migrations (v2.0-f)', () => {
+  const widen = sql('20270207500000_call_summary_report_kind');
+  const check = sql('20270207500100_call_summary_report_kind_validate');
+
+  it('lists exactly RUN_KINDS in both checks, each NOT VALID, and validates both in the second migration', () => {
+    const checks = [...widen.matchAll(/ADD CONSTRAINT (\w+)\s+CHECK \(kind IN \(([^)]*)\)\) NOT VALID;/g)];
+    expect(checks.map((m) => m[1]).sort()).toEqual(['report_runs_kind_check', 'report_schedules_kind_check']);
+    for (const m of checks) expect(quoted(m[2]).sort()).toEqual([...RUN_KINDS].sort());
+    expect(widen).toContain("SET LOCAL lock_timeout = '5s';");
+    expect(widen).not.toContain('VALIDATE');
+    expect([...check.matchAll(/ALTER TABLE (\w+) VALIDATE CONSTRAINT (\w+);/g)].map((m) => `${m[1]}.${m[2]}`).sort())
+      .toEqual(['report_runs.report_runs_kind_check', 'report_schedules.report_schedules_kind_check']);
+    for (const name of ['20270207500000_call_summary_report_kind', '20270207500100_call_summary_report_kind_validate'])
+      expect((checksums as Record<string, string>)[name], name).toMatch(/^[0-9a-f]{64}$/);
   });
 });

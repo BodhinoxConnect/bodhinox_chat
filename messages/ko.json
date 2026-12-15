@@ -15231,6 +15231,7 @@
         "service_summary": "서비스별 예약",
         "commerce_daily": "일별 수금",
         "ads_summary": "Meta 광고 요약",
+        "call_summary": "일별 WhatsApp 통화",
         "saved_report": "저장된 보고서"
       },
       "range": "기간",
@@ -15529,6 +15530,10 @@
         "failures": {
           "title": "실패한 메시지",
           "description": "메시지가 실패한 이유와 다음에 할 일."
+        },
+        "calls": {
+          "title": "통화",
+          "description": "받은 WhatsApp 통화, 부재중 통화, 회신한 통화."
         }
       },
       "overview": {
@@ -15582,7 +15587,8 @@
           "title": "{count, plural, other {꺼진 자동화 {shown}개}}",
           "sub": "이전에 실행되었지만 지금은 꺼져 있습니다"
         },
-        "failureReportLink": "메시지가 실패한 이유 보기"
+        "failureReportLink": "메시지가 실패한 이유 보기",
+        "callReportLink": "통화 보고서 보기"
       },
       "conversations": {
         "stats": {
@@ -15908,6 +15914,56 @@
       "openFailed": "실패한 채팅 열기",
       "footnote": "건수만 표시하며 최대 92일입니다. 캠페인 메시지는 캠페인으로 한 번만 셉니다.",
       "rangeTooLong": "이 보고서는 최대 92일까지 다룹니다. 더 짧은 기간을 선택하세요."
+    },
+    "calls": {
+      "stats": {
+        "incoming": "수신 통화",
+        "answered": "받은 통화",
+        "missed": "부재중",
+        "answerRate": "응답률",
+        "outgoing": "발신 통화",
+        "talkTime": "통화 시간",
+        "ringTime": "응답까지 걸린 시간",
+        "ringMedian": "중앙값 {value}",
+        "returned": "회신한 부재중 통화",
+        "returnedOf": "{count, plural, other {부재중 통화 {shown}건 중}}"
+      },
+      "trendTitle": "기간별 통화",
+      "trendSub": "수신, 받은 통화, 부재중, 발신 통화",
+      "series": {
+        "incoming": "수신",
+        "answered": "받은 통화",
+        "missed": "부재중",
+        "outgoing": "발신"
+      },
+      "hourTitle": "시간대별",
+      "hourSub": "하루 중 시간대별 수신 통화",
+      "hourCell": "{hour}: {count, plural, other {통화 #건}}",
+      "weekdayTitle": "요일별",
+      "toggle": {
+        "label": "표시",
+        "incoming": "수신",
+        "missed": "부재중"
+      },
+      "agentsTitle": "팀원별",
+      "agentsEmpty": "이 기간에 받은 통화가 없습니다",
+      "unattributed": "기록 없음",
+      "numbersTitle": "번호별",
+      "numbersEmpty": "이 기간에 통화가 없습니다",
+      "cols": {
+        "teammate": "팀원",
+        "number": "번호",
+        "incoming": "수신",
+        "answered": "받은 통화",
+        "missed": "부재중",
+        "answerRate": "응답률",
+        "outgoing": "발신",
+        "talkTime": "통화 시간",
+        "avgTalk": "평균 통화"
+      },
+      "empty": "이 기간에 통화가 없습니다",
+      "emptyHint": "고객이 번호로 전화하면 WhatsApp 통화가 여기에 표시됩니다.",
+      "footnote": "응답률은 받은 통화, 부재중 통화, 거절한 수신 통화로 계산하며 아직 울리는 통화는 제외합니다. 팀이 같은 번호에서 60분 안에 같은 고객에게 다시 전화하면 부재중 통화를 회신한 것으로 봅니다. 시간은 워크스페이스 시간대를 따릅니다."
     }
   },
   "Ads": {

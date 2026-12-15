@@ -1,0 +1,47 @@
+// The report kind menus (request and schedule) offer call_summary only while
+// NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED is 'true' (v2.0-f). The Select is replaced by plain markup so
+// its closed menu's items can be read.
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/components/ui/select', () => ({
+  Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectTrigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+  SelectItem: ({ value, children }: { value: string; children: React.ReactNode }) => <span data-item={value}>{children}</span>,
+}));
+
+import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { REPORT_KIND_OPTIONS, ReportsTab } from './reports-tab';
+import { SchedulesPanel } from './schedules-panel';
+
+const render = (node: React.ReactNode) =>
+  renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
+      <ConfirmProvider>{node}</ConfirmProvider>
+    </NextIntlClientProvider>,
+  );
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('report kind menus', () => {
+  it.each([undefined, '', 'TRUE', '1'])('omit call_summary while the public calling switch is %s', (value) => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', value as string);
+    for (const html of [render(<ReportsTab canManage />), render(<SchedulesPanel />)]) {
+      expect(html).toContain('data-item="campaign_summary"');
+      expect(html).toContain('data-item="ads_summary"');
+      expect(html).not.toContain('data-item="call_summary"');
+    }
+    // The full list (and existing runs' labels) is unchanged.
+    expect(REPORT_KIND_OPTIONS).toContain('call_summary');
+  });
+
+  it("offer call_summary when the public calling switch is 'true'", () => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
+    for (const html of [render(<ReportsTab canManage />), render(<SchedulesPanel />)])
+      expect(html).toContain('data-item="call_summary"');
+  });
+});

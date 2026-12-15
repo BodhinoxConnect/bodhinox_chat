@@ -15231,6 +15231,7 @@
         "service_summary": "Appointments by service",
         "commerce_daily": "Collections by day",
         "ads_summary": "Meta ads summary",
+        "call_summary": "WhatsApp calls by day",
         "saved_report": "Saved report"
       },
       "range": "Date range",
@@ -15529,6 +15530,10 @@
         "failures": {
           "title": "Failed messages",
           "description": "Why messages failed and what to do next."
+        },
+        "calls": {
+          "title": "Calls",
+          "description": "WhatsApp calls answered, missed and returned."
         }
       },
       "overview": {
@@ -15582,7 +15587,8 @@
           "title": "{count, plural, one {{shown} automation is switched off} other {{shown} automations are switched off}}",
           "sub": "They ran before and are off now"
         },
-        "failureReportLink": "See why messages failed"
+        "failureReportLink": "See why messages failed",
+        "callReportLink": "See call reports"
       },
       "conversations": {
         "stats": {
@@ -15908,6 +15914,56 @@
       "openFailed": "Open failed chats",
       "footnote": "Counts only, for up to 92 days. A campaign message is counted once, as a campaign.",
       "rangeTooLong": "This report covers up to 92 days. Pick a shorter range."
+    },
+    "calls": {
+      "stats": {
+        "incoming": "Incoming calls",
+        "answered": "Answered",
+        "missed": "Missed",
+        "answerRate": "Answer rate",
+        "outgoing": "Outgoing calls",
+        "talkTime": "Talk time",
+        "ringTime": "Time to answer",
+        "ringMedian": "Median {value}",
+        "returned": "Missed calls returned",
+        "returnedOf": "{count, plural, one {of {shown} missed call} other {of {shown} missed calls}}"
+      },
+      "trendTitle": "Calls over time",
+      "trendSub": "Incoming, answered, missed and outgoing calls",
+      "series": {
+        "incoming": "Incoming",
+        "answered": "Answered",
+        "missed": "Missed",
+        "outgoing": "Outgoing"
+      },
+      "hourTitle": "By hour",
+      "hourSub": "Incoming calls by hour of the day",
+      "hourCell": "{hour}: {count, plural, one {# call} other {# calls}}",
+      "weekdayTitle": "By weekday",
+      "toggle": {
+        "label": "Show",
+        "incoming": "Incoming",
+        "missed": "Missed"
+      },
+      "agentsTitle": "By teammate",
+      "agentsEmpty": "No answered calls in this period",
+      "unattributed": "Not recorded",
+      "numbersTitle": "By number",
+      "numbersEmpty": "No calls in this period",
+      "cols": {
+        "teammate": "Teammate",
+        "number": "Number",
+        "incoming": "Incoming",
+        "answered": "Answered",
+        "missed": "Missed",
+        "answerRate": "Answer rate",
+        "outgoing": "Outgoing",
+        "talkTime": "Talk time",
+        "avgTalk": "Average call"
+      },
+      "empty": "No calls in this period",
+      "emptyHint": "WhatsApp calls show here once customers call your numbers.",
+      "footnote": "Answer rate counts answered, missed and declined incoming calls; calls still ringing are left out. A missed call is returned when your team calls the same customer back from the same number within 60 minutes. Times use the workspace time zone."
     }
   },
   "Ads": {

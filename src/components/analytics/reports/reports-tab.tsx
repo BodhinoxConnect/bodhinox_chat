@@ -26,7 +26,8 @@ import { PageLoading } from "@/components/ui/page-loading";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { authFetch } from "@/lib/auth/client";
-import { REPORT_FORMATS, REPORT_KINDS, type ReportFormat, type RunKind } from "@/lib/analytics/report-kinds";
+import { REPORT_FORMATS, REPORT_KINDS, requestableKinds, type ReportFormat, type RunKind } from "@/lib/analytics/report-kinds";
+import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
 import { SchedulesPanel } from "./schedules-panel";
 import { SharePanel } from "./share-panel";
 
@@ -152,7 +153,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
                   <SelectValue>{(v: string) => t(`kinds.${v as Kind}`)}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {REPORT_KIND_OPTIONS.map((k) => <SelectItem key={k} value={k}>{t(`kinds.${k}`)}</SelectItem>)}
+                  {requestableKinds(callingPublicEnabled()).map((k) => <SelectItem key={k} value={k}>{t(`kinds.${k}`)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

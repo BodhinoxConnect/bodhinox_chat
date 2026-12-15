@@ -68,6 +68,26 @@ describe('attention route and the failure report switch', () => {
   });
 });
 
+describe('attention route and the calling switch (v2.0-f)', () => {
+  it('has no callReport key while WHATSAPP_CALLING_ENABLED is off, the same body as before', async () => {
+    for (const value of ['', 'TRUE', '1']) {
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', value);
+      vi.stubEnv('FAILURE_REPORT_ENABLED', '');
+      __resetRateLimitForTests();
+      const body = await (await get(ATTENTION, '')).json();
+      expect(body).toEqual({ range: body.range, attention: { unowned: 1 } });
+      expect('callReport' in body).toBe(false);
+    }
+  });
+
+  it('says the Calls page exists when the switch is on, beside the failure report flag', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    vi.stubEnv('FAILURE_REPORT_ENABLED', 'true');
+    const body = await (await get(ATTENTION, '')).json();
+    expect(body).toMatchObject({ callReport: true, failureReport: true, attention: { unowned: 1 } });
+  });
+});
+
 describe('analytics insight routes', () => {
   it('answer viewers with the workspace\'s figures and the range, never cached', async () => {
     const trends = await get(TRENDS, 'preset=7d&channel=whatsapp');

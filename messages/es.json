@@ -15231,6 +15231,7 @@
         "service_summary": "Citas por servicio",
         "commerce_daily": "Cobros por día",
         "ads_summary": "Resumen de anuncios de Meta",
+        "call_summary": "Llamadas de WhatsApp por día",
         "saved_report": "Informe guardado"
       },
       "range": "Rango de fechas",
@@ -15529,6 +15530,10 @@
         "failures": {
           "title": "Mensajes fallidos",
           "description": "Por qué fallaron los mensajes y qué hacer ahora."
+        },
+        "calls": {
+          "title": "Llamadas",
+          "description": "Llamadas de WhatsApp atendidas, perdidas y devueltas."
         }
       },
       "overview": {
@@ -15582,7 +15587,8 @@
           "title": "{count, plural, one {{shown} automatización está desactivada} other {{shown} automatizaciones están desactivadas}}",
           "sub": "Se ejecutaron antes y ahora están apagadas"
         },
-        "failureReportLink": "Ver por qué fallaron los mensajes"
+        "failureReportLink": "Ver por qué fallaron los mensajes",
+        "callReportLink": "Ver informes de llamadas"
       },
       "conversations": {
         "stats": {
@@ -15908,6 +15914,56 @@
       "openFailed": "Abrir chats fallidos",
       "footnote": "Solo recuentos, hasta 92 días. Un mensaje de campaña se cuenta una vez, como campaña.",
       "rangeTooLong": "Este informe abarca hasta 92 días. Elige un periodo más corto."
+    },
+    "calls": {
+      "stats": {
+        "incoming": "Llamadas entrantes",
+        "answered": "Atendidas",
+        "missed": "Perdidas",
+        "answerRate": "Tasa de respuesta",
+        "outgoing": "Llamadas salientes",
+        "talkTime": "Tiempo hablado",
+        "ringTime": "Tiempo hasta atender",
+        "ringMedian": "Mediana {value}",
+        "returned": "Llamadas perdidas devueltas",
+        "returnedOf": "{count, plural, one {de {shown} llamada perdida} other {de {shown} llamadas perdidas}}"
+      },
+      "trendTitle": "Llamadas en el tiempo",
+      "trendSub": "Llamadas entrantes, atendidas, perdidas y salientes",
+      "series": {
+        "incoming": "Entrantes",
+        "answered": "Atendidas",
+        "missed": "Perdidas",
+        "outgoing": "Salientes"
+      },
+      "hourTitle": "Por hora",
+      "hourSub": "Llamadas entrantes por hora del día",
+      "hourCell": "{hour}: {count, plural, one {# llamada} other {# llamadas}}",
+      "weekdayTitle": "Por día de la semana",
+      "toggle": {
+        "label": "Mostrar",
+        "incoming": "Entrantes",
+        "missed": "Perdidas"
+      },
+      "agentsTitle": "Por compañero",
+      "agentsEmpty": "No hay llamadas atendidas en este periodo",
+      "unattributed": "Sin registrar",
+      "numbersTitle": "Por número",
+      "numbersEmpty": "No hay llamadas en este periodo",
+      "cols": {
+        "teammate": "Compañero",
+        "number": "Número",
+        "incoming": "Entrantes",
+        "answered": "Atendidas",
+        "missed": "Perdidas",
+        "answerRate": "Tasa de respuesta",
+        "outgoing": "Salientes",
+        "talkTime": "Tiempo hablado",
+        "avgTalk": "Llamada media"
+      },
+      "empty": "No hay llamadas en este periodo",
+      "emptyHint": "Las llamadas de WhatsApp aparecen aquí cuando los clientes llaman a tus números.",
+      "footnote": "La tasa de respuesta cuenta las llamadas entrantes atendidas, perdidas y rechazadas; las que aún suenan no se cuentan. Una llamada perdida se considera devuelta cuando tu equipo llama al mismo cliente desde el mismo número en menos de 60 minutos. Las horas usan la zona horaria del espacio de trabajo."
     }
   },
   "Ads": {
