@@ -15770,7 +15770,8 @@
       "csv": "Baixar CSV",
       "csvFailed": "Não foi possível baixar o CSV. Tente de novo.",
       "openFailed": "Abrir conversas com falha",
-      "footnote": "Apenas contagens, até 92 dias. Uma mensagem de campanha é contada uma vez, como campanha."
+      "footnote": "Apenas contagens, até 92 dias. Uma mensagem de campanha é contada uma vez, como campanha.",
+      "rangeTooLong": "Este relatório cobre até 92 dias. Escolha um período mais curto."
     }
   },
   "Ads": {

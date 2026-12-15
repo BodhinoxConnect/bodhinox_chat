@@ -15770,7 +15770,8 @@
       "csv": "Descargar CSV",
       "csvFailed": "No se pudo descargar el CSV. Inténtalo de nuevo.",
       "openFailed": "Abrir chats fallidos",
-      "footnote": "Solo recuentos, hasta 92 días. Un mensaje de campaña se cuenta una vez, como campaña."
+      "footnote": "Solo recuentos, hasta 92 días. Un mensaje de campaña se cuenta una vez, como campaña.",
+      "rangeTooLong": "Este informe abarca hasta 92 días. Elige un periodo más corto."
     }
   },
   "Ads": {

@@ -46,6 +46,14 @@ describe('failureReport', () => {
     expect(r.metaLimits.map((x) => [x.reason, x.autoRetried])).toEqual([['app_rate_limit', 0], ['spam_rate_limit', 5]]);
     expect(buildReport(rows, null).reasons.every((x) => x.autoRetried === null)).toBe(true);
   });
+
+  it('lists Meta limits the retry got past in the limits card only, never in the totals', () => {
+    const r = buildReport([{ code: 131047, uncertain: false, chat: 1, campaign: 0 }], new Map([[130429, 3], [131047, 2], [131056, 0]]));
+    expect(r).toMatchObject({ total: 1, chat: 1, campaign: 0 });
+    expect(r.reasons.map((x) => x.code)).toEqual([131047]);
+    expect(r.metaLimits.map((x) => [x.code, x.reason, x.total, x.autoRetried])).toEqual([[130429, 'throughput_limit', 0, 3]]);
+    expect(buildReport([], null).metaLimits).toEqual([]);
+  });
 });
 
 describe('failureReportCsv', () => {

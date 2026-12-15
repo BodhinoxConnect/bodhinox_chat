@@ -23,14 +23,17 @@ export function reportQuery(values: Record<string, string | null | undefined>): 
  */
 export function useReport<T>(path: string, query: string, enabled = true) {
   const url = `/api/analytics/${path}?${query}`;
-  const [result, setResult] = useState<{ url: string; data: T | null; error: boolean } | null>(null);
+  const [result, setResult] = useState<{ url: string; data: T | null; error: boolean; status?: number } | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
     authFetch(url, { cache: 'no-store', signal: controller.signal })
       .then(async (response) => {
-        if (!response.ok) throw new Error('report');
+        if (!response.ok) {
+          if (!controller.signal.aborted) setResult({ url, data: null, error: true, status: response.status });
+          return;
+        }
         const data = (await response.json()) as T;
         if (!controller.signal.aborted) setResult({ url, data, error: false });
       })
@@ -43,6 +46,8 @@ export function useReport<T>(path: string, query: string, enabled = true) {
   return {
     data: current?.data ?? null,
     error: current?.error ?? false,
+    /** The HTTP status of a refused response (for example 400 for a range a report does not allow). */
+    status: current?.status ?? null,
     loading: enabled && !current,
     retry: () => {
       setResult(null);

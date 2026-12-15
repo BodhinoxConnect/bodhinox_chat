@@ -14,7 +14,7 @@ vi.mock('@/components/analytics/shared', async (original) => ({
 import { buildReport } from '@/lib/analytics/failures';
 import { tabOf } from './analytics-header';
 import { AnalyticsFiltersProvider } from './context';
-import { FAILED_CHATS_HREF, FailuresView } from './failures-tab';
+import { FAILED_CHATS_HREF, FailuresView, RangeTooLong } from './failures-tab';
 import { OverviewTab } from './overview-tab';
 
 const render = (node: React.ReactNode) =>
@@ -52,6 +52,12 @@ describe('failed messages page', () => {
     const admin = section(view(buildReport(rows, new Map([[131056, 4]]))), 'Analytics.failures.limitsTitle');
     expect(admin).toContain('Analytics.failures.cols.autoRetried');
     expect(admin).toContain('>4<');
+  });
+
+  it('says the range is too long once, with no Retry', () => {
+    const html = render(<RangeTooLong />);
+    expect(html).toContain('Analytics.failures.rangeTooLong');
+    expect(html).not.toContain('Analytics.failures.limitsTitle');
   });
 
   it('links an action only when it has a fixed page', () => {

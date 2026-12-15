@@ -4,8 +4,12 @@
 //
 // Counts failed chat messages (messages, status 'failed', not from the customer) and failed campaign
 // recipients (broadcast_recipients, status 'failed'). A campaign message is both a messages row and a
-// recipient row with the same Meta id: it is counted once, as a campaign. Rows without a Meta id (refused
-// before sending) count on their own. Campaign recipients are dated by sent_at, else the campaign start.
+// recipient row with the same Meta id: it is counted once, as a campaign. A campaign's thread message is
+// a campaign by its own marker (interactive_payload.broadcast_id), so it stays a campaign after "Retry
+// failed" clears the recipient's Meta id and for a member who can see the chat but not the campaign; each
+// failed send attempt counts once. Rows without a Meta id (refused before sending) count on their own.
+// Campaign recipients are dated by sent_at, else the campaign start. Instagram failures are shown without
+// a code (the catalogue is WhatsApp's; Instagram's codes mean other things).
 // An uncertain campaign send is only counted (reason outcome_unclear); nothing here sends or clears.
 //
 // Runs in the caller's tenant transaction (RLS) with explicit account_id filters too; a limited agent or
@@ -93,14 +97,16 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
       SELECT CASE WHEN bool_or(w.is_default) OR count(*)=1 THEN (array_agg(w.id ORDER BY w.is_default DESC, w.created_at))[1] END AS id
       FROM whatsapp_config w WHERE w.account_id=${acc}),
     f AS (
-      SELECT COALESCE(m.message_id, 'm:' || m.id::text) AS k, m.error_code AS code, 0 AS campaign, false AS uncertain
+      SELECT COALESCE(m.message_id, 'm:' || m.id::text) AS k,
+        CASE WHEN COALESCE(c.channel,'whatsapp') = 'instagram' THEN NULL ELSE m.error_code END AS code,
+        CASE WHEN m.interactive_payload->>'broadcast_id' IS NOT NULL THEN 1 ELSE 0 END AS campaign, false AS uncertain
       FROM messages m JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
       WHERE m.account_id=${acc} AND m.created_at >= ${from} AND m.created_at < ${to}
         AND m.status = 'failed' AND m.sender_type <> 'customer'
         AND ${Prisma.raw(channelAccessSql('c'))}
         ${chatChannel} ${chatNumber}
       UNION ALL
-      SELECT COALESCE(r.whatsapp_message_id, 'r:' || r.id::text), r.error_code, 1,
+      SELECT COALESCE(r.whatsapp_message_id, 'r:' || r.id::text), CASE WHEN b.channel = 'instagram' THEN NULL ELSE r.error_code END, 1,
         (r.outcome_uncertain_at IS NOT NULL OR r.error_message IS NOT DISTINCT FROM ${UNCERTAIN_SEND_MESSAGE})
       FROM broadcasts b JOIN broadcast_recipients r ON r.account_id = b.account_id AND r.broadcast_id = b.id AND r.status = 'failed'
       WHERE b.account_id=${acc} AND b.created_at < ${to} AND b.created_at >= ${from} - interval '${Prisma.raw(String(FAILURE_REPORT_MAX_DAYS))} days'
@@ -114,11 +120,23 @@ export async function failureReport(tx: TenantTransaction, accountId: string, ra
 
   let retried: Map<number, number> | null = null;
   if (role === 'owner' || role === 'admin') {
+    // Scoped by the same channel and number filters as the counts (retries are WhatsApp sends; a log row
+    // belongs to its campaign's or conversation's number, else the default number).
+    const retryChannel = channel ? Prisma.sql`AND COALESCE(b.channel, c.channel, 'whatsapp') = ${channel}` : Prisma.empty;
+    const retryNumber = number
+      ? Prisma.sql`AND COALESCE(b.whatsapp_config_id, c.whatsapp_config_id, (SELECT id FROM dn)) = ${number}::uuid`
+      : Prisma.empty;
     const log = await tx.$queryRaw<{ reason_code: string; n: number }[]>`
-      SELECT reason_code, count(*)::int AS n FROM send_retry_log
-      WHERE account_id=${acc} AND created_at >= ${from} AND created_at < ${to}
-        AND outcome = 'retrying' AND reason_code LIKE 'meta\\_%'
-      GROUP BY reason_code`;
+      WITH dn AS (
+        SELECT CASE WHEN bool_or(w.is_default) OR count(*)=1 THEN (array_agg(w.id ORDER BY w.is_default DESC, w.created_at))[1] END AS id
+        FROM whatsapp_config w WHERE w.account_id=${acc})
+      SELECT l.reason_code, count(*)::int AS n FROM send_retry_log l
+        LEFT JOIN broadcasts b ON b.account_id = l.account_id AND b.id = l.broadcast_id
+        LEFT JOIN conversations c ON c.account_id = l.account_id AND c.id = l.conversation_id
+      WHERE l.account_id=${acc} AND l.created_at >= ${from} AND l.created_at < ${to}
+        AND l.outcome = 'retrying' AND l.reason_code LIKE 'meta\\_%'
+        ${retryChannel} ${retryNumber}
+      GROUP BY l.reason_code`;
     retried = new Map();
     for (const l of log) {
       const code = Number(l.reason_code.slice(5));
@@ -153,9 +171,18 @@ export function buildReport(rows: { code: number | null; uncertain: boolean; cha
     .filter((g) => g.total > 0);
   const chat = reasons.reduce((n, r) => n + r.chat, 0);
   const campaign = reasons.reduce((n, r) => n + r.campaign, 0);
+  // Meta limits the automatic retry got past: no failed message, but Meta did throttle sends. Shown in
+  // the Meta limits card only (0 failed), never in the totals or the reasons table.
+  const metaLimits = reasons.filter((r) => r.group === 'meta_limit');
+  for (const [code, n] of retried ?? []) {
+    const reason = failureReasonFor(code);
+    if (n <= 0 || reason.group !== 'meta_limit' || metaLimits.some((r) => r.code === code)) continue;
+    metaLimits.push({ code, reason: reason.id, group: reason.group, retry: reason.retry, action: reason.action ?? null,
+      chat: 0, campaign: 0, total: 0, autoRetried: n });
+  }
   return {
     total: chat + campaign, chat, campaign, groups, reasons,
-    metaLimits: reasons.filter((r) => r.group === 'meta_limit'),
+    metaLimits,
     maxDays: FAILURE_REPORT_MAX_DAYS,
   };
 }

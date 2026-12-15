@@ -51,9 +51,23 @@ export function FailuresTab() {
     }
   };
 
+  // The only 400 this page can cause is a range over the report's 92 days (the shared header allows
+  // up to 366): say so once instead of three load errors whose Retry can never work.
+  if (report.status === 400) return <RangeTooLong />;
   return (
     <FailuresView report={report.data?.failures ?? null} loading={report.loading} error={report.error}
       onRetry={report.retry} onDownload={download} csvError={csvError} />
+  );
+}
+
+export function RangeTooLong() {
+  const t = useTranslations('Analytics.failures');
+  return (
+    <div className="space-y-4" data-support-area="analytics.failures">
+      <InsightCard title={t('allTitle')}>
+        <Empty title={t('rangeTooLong')} />
+      </InsightCard>
+    </div>
   );
 }
 

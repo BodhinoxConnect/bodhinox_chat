@@ -1,6 +1,8 @@
 // The failed-message report on PostgreSQL: grouping by Meta code, one count per campaign message,
 // uncertain sends, the range, channel and number filters (legacy rows on the default number),
-// tenancy and RLS, per-number access for limited members, and the admin-only retry counts.
+// tenancy and RLS, per-number access for limited members, and the admin-only retry counts. A second
+// workspace covers campaign thread messages after "Retry failed", Instagram campaigns and chats, the
+// campaign look-back bound, retry counts under a number filter and Meta limits the retry got past.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -173,5 +175,124 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed-message report on Po
     }
     for (const [user, role] of [[unscoped, 'agent'], [viewer, 'viewer']] as const)
       expect((await report(user, role)).reasons.every((x) => x.autoRetried === null)).toBe(true);
+  });
+});
+
+describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed-message report: campaign markers, Instagram and retries', { timeout: 120_000 }, () => {
+  const C = randomUUID();
+  const [ownerC, agentWa, agentIg] = [randomUUID(), randomUUID(), randomUUID()];
+  const cUsers = [ownerC, agentWa, agentIg];
+  const [m1, m2] = [randomUUID(), randomUUID()];
+  const [kc1, kc2, kc3] = [randomUUID(), randomUUID(), randomUUID()];
+  const [cv1, cv2] = [randomUUID(), randomUUID()];
+  const [bc, bNoNum, bOld, bIg] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+  let ig = '';
+  let cvIg = '';
+  let rc = '';
+  const cReport = (userId: string, role: AccountRole, filters: InsightFilters = {}) =>
+    withTenant({ accountId: C, userId, role }, (tx) => failureReport(tx, C, OCTOBER, filters, role));
+
+  beforeAll(async () => {
+    db = new pg.Client({ connectionString: ownerUrl });
+    await db.connect();
+    if (!/test/i.test((await q('SELECT current_database() AS name')).rows[0].name)) throw new Error('Requires an isolated test database');
+    await q("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Failures C', 'test-only-hash' FROM unnest($1::uuid[]) x", [cUsers]);
+    await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Failures C',$2)", [C, ownerC]);
+    await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'agent'),($1,$4,'agent')", [C, ownerC, agentWa, agentIg]);
+    await q(`INSERT INTO whatsapp_config(id,account_id,user_id,phone_number_id,access_token,status,is_default,created_at) VALUES
+      ($1,$3,$4,$5,'unused','disconnected',true,now()-interval '2 days'),($2,$3,$4,$6,'unused','disconnected',false,now()-interval '1 day')`,
+    [m1, m2, C, ownerC, `73${seed}`, `74${seed}`]);
+    ig = (await q(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id,status)
+      VALUES($1,$2,$3,'enc',$4,'active') RETURNING id`, [C, `75${seed}`, `fail_${seed}`, ownerC])).rows[0].id;
+    await q(`INSERT INTO contacts(id,account_id,user_id,name,phone) VALUES($1,$4,$5,'C1','9181'||$6),($2,$4,$5,'C2','9182'||$6),($3,$4,$5,'C3','9183'||$6)`,
+      [kc1, kc2, kc3, C, ownerC, seed]);
+    await q(`INSERT INTO conversations(id,account_id,user_id,contact_id,status,whatsapp_config_id) VALUES($1,$3,$4,$5,'open',$6),($2,$3,$4,$7,'open',$8)`,
+      [cv1, cv2, C, ownerC, kc1, m1, kc2, m2]);
+    cvIg = (await q(`INSERT INTO conversations(account_id,user_id,contact_id,status,channel,instagram_account_id) VALUES($1,$2,$3,'open','instagram',$4) RETURNING id`,
+      [C, ownerC, kc3, ig])).rows[0].id;
+    await q('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2),($1,$3)', [C, agentWa, agentIg]);
+    await q('INSERT INTO member_channel_grants(account_id,user_id,whatsapp_config_id) VALUES($1,$2,$3)', [C, agentWa, m1]);
+    await q('INSERT INTO member_channel_grants(account_id,user_id,instagram_account_id) VALUES($1,$2,$3)', [C, agentIg, ig]);
+
+    await q(`INSERT INTO broadcasts(id,account_id,user_id,name,template_name,status,created_at,started_at,whatsapp_config_id) VALUES
+      ($1,$4,$5,'Retried','promo','sent','2026-10-05T09:00:00Z','2026-10-05T09:00:00Z',$6),
+      ($2,$4,$5,'No number','promo','sent','2026-10-05T09:00:00Z','2026-10-05T09:00:00Z',NULL),
+      ($3,$4,$5,'Old','promo','sent','2026-06-01T09:00:00Z','2026-06-01T09:00:00Z',$6)`,
+    [bc, bNoNum, bOld, C, ownerC, m1]);
+    await q(`INSERT INTO broadcasts(id,account_id,user_id,name,template_name,message_text,channel,status,created_at,started_at)
+      VALUES($1,$2,$3,'IG','promo','hi','instagram','sent','2026-10-06T09:00:00Z','2026-10-06T09:00:00Z')`, [bIg, C, ownerC]);
+
+    const msg = (conv: string, code: number | null, id: string | null, broadcast: string | null) =>
+      q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,status,error_code,message_id,interactive_payload,created_at)
+         VALUES($1,$2,'bot','template','SECRET-CONTENT','failed',$3,$4,$5::jsonb,'2026-10-10T10:00:00Z')`,
+      [C, conv, code, id, broadcast ? JSON.stringify({ broadcast_id: broadcast, broadcast_name: 'SECRET-CAMPAIGN' }) : null]);
+    // The first attempt of a recipient that "Retry failed" re-queued: the recipient lost its Meta id.
+    await msg(cv1, 131048, wamid('c-first'), bc);
+    // A campaign thread message whose recipient row is no longer failed.
+    await msg(cv1, 131049, wamid('c-sent'), bc);
+    // A campaign with no number: hidden from limited members, its thread message is still a campaign.
+    await msg(cv1, 131026, wamid('c-nonum'), bNoNum);
+    // An Instagram chat failure: the WhatsApp catalogue is never applied to its code.
+    await msg(cvIg, 100, null, null);
+
+    const rec = (broadcast: string, contact: string, status: string, code: number | null, id: string | null, sentAt: string | null, conv: string | null = null) =>
+      q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,error_code,whatsapp_message_id,sent_at,conversation_id)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`, [C, broadcast, contact, status, code, id, sentAt, conv]);
+    rc = (await rec(bc, kc1, 'failed', 131026, null, null)).rows[0].id; // after the retry: no Meta id, dated by the start
+    await rec(bc, kc2, 'sent', null, wamid('c-sent'), '2026-10-05T10:00:00Z');
+    await rec(bOld, kc1, 'failed', 131026, wamid('old'), '2026-10-03T10:00:00Z'); // campaign created over 92 days before the range
+    await rec(bIg, kc3, 'failed', null, null, '2026-10-06T10:00:00Z', cvIg);
+
+    await q(`INSERT INTO send_retry_log(account_id,source,broadcast_id,recipient_id,attempt,outcome,reason_code,created_at)
+      VALUES($1,'campaign',$2,$3,1,'retrying','meta_130429','2026-10-05T10:00:00Z')`, [C, bc, rc]);
+    await q(`INSERT INTO send_retry_log(account_id,source,conversation_id,attempt,outcome,reason_code,created_at)
+      VALUES($1,'flow',$2,1,'retrying','meta_130429','2026-10-05T10:00:00Z')`, [C, cv2]);
+  });
+
+  afterAll(async () => {
+    if (db) {
+      await q('DELETE FROM accounts WHERE id = $1', [C]);
+      await q('DELETE FROM auth_users WHERE id = ANY($1::uuid[])', [cUsers]);
+      await db.end();
+    }
+    await disconnectDatabases();
+  });
+
+  it('counts campaign thread messages as campaigns after a retry and for members who cannot see the campaign', async () => {
+    const r = await cReport(ownerC, 'owner', { channel: 'whatsapp' });
+    expect(counts(r)).toEqual({
+      '131048:spam_rate_limit': [0, 1], '131049:marketing_limit': [0, 1], '131026:cannot_receive': [0, 2],
+    });
+    expect(r).toMatchObject({ chat: 0, campaign: 4 });
+    // Granted number 1 only: sees the thread messages on number 1 (as campaigns), not the unnumbered campaign's recipient.
+    const mine = await cReport(agentWa, 'agent');
+    expect(mine).toMatchObject({ chat: 0, campaign: 4 });
+    expect(counts(mine)['131026:cannot_receive']).toEqual([0, 2]);
+  });
+
+  it('skips campaigns created more than 92 days before the range', async () => {
+    const r = await cReport(ownerC, 'owner');
+    expect(r.total).toBe(6);
+    expect(counts(r)['131026:cannot_receive']).toEqual([0, 2]);
+  });
+
+  it('reports Instagram chats and campaigns without a code, to the members granted that account', async () => {
+    const r = await cReport(ownerC, 'owner', { channel: 'instagram' });
+    expect(counts(r)).toEqual({ 'none:no_code': [1, 1] });
+    const igMember = await cReport(agentIg, 'agent', { channel: 'instagram' });
+    expect(igMember).toMatchObject({ total: 2, chat: 1, campaign: 1 });
+    expect((await cReport(agentWa, 'agent', { channel: 'instagram' })).total).toBe(0);
+  });
+
+  it('scopes automatic retries by number and shows Meta limits the retry got past', async () => {
+    const all = await cReport(ownerC, 'owner');
+    expect(all.metaLimits.find((x) => x.code === 130429)).toMatchObject({ total: 0, autoRetried: 2 });
+    expect(all.reasons.some((x) => x.code === 130429)).toBe(false);
+    expect((await cReport(ownerC, 'owner', { whatsappConfigId: m1 })).metaLimits.find((x) => x.code === 130429)?.autoRetried).toBe(1);
+    const two = await cReport(ownerC, 'owner', { whatsappConfigId: m2 });
+    expect(two.total).toBe(0);
+    expect(two.metaLimits.find((x) => x.code === 130429)?.autoRetried).toBe(1);
+    expect((await cReport(ownerC, 'owner', { channel: 'instagram' })).metaLimits).toEqual([]);
+    expect((await cReport(agentWa, 'agent')).metaLimits.every((x) => x.autoRetried === null)).toBe(true);
   });
 });
