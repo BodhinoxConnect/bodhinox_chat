@@ -101,3 +101,21 @@ it('keeps the WhatsApp bubble for WhatsApp chats', () => {
   expect(html).toContain('studio-message-outgoing');
   expect(html).not.toContain('ig-message');
 });
+
+it('renders an outbound WhatsApp Pay request as the pay bubble; other interactive messages are unchanged', () => {
+  const pay = { kind: 'whatsapp_pay', request_id: 'r1', reference_id: 'wp_x', body: 'Please pay', currency: 'INR', total_minor: 49900,
+    items: [{ name: 'Consultation', quantity: 1, amount_minor: 49900 }], status: 'waiting', expires_at: null };
+  const renderMsg = (patch: Partial<Message>) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Interactive: {}, Inbox: { bubble: {}, channel: {}, whatsappPay: { title: 'WhatsApp Pay', total: 'Total', reviewAndPay: 'Review and pay', status_waiting: 'Waiting' } } }}>
+      <MessageBubble message={{ ...message, content_type: 'interactive', template_name: undefined, media_url: undefined, ...patch } as Message} />
+    </NextIntlClientProvider>
+  );
+  const html = renderMsg({ content_text: 'Please pay', interactive_payload: pay } as unknown as Partial<Message>);
+  expect(html).toContain('data-whatsapp-pay="r1"');
+  expect(html).toContain('data-chip="waiting"');
+  // A customer message carrying the same shape is never shown as our pay request.
+  expect(renderMsg({ sender_type: 'customer', content_text: 'Please pay', interactive_payload: pay } as unknown as Partial<Message>)).not.toContain('data-whatsapp-pay');
+  const buttons = renderMsg({ content_text: 'Pick one', interactive_payload: { kind: 'buttons', body: 'Pick one', buttons: [{ title: 'Yes', id: 'a' }] } } as unknown as Partial<Message>);
+  expect(buttons).not.toContain('data-whatsapp-pay');
+  expect(buttons).toContain('Pick one');
+});

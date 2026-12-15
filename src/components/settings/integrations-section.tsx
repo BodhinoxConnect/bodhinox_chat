@@ -19,6 +19,8 @@ import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/p
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
 import { PaymentsCard } from './payments-card';
+import { WhatsAppPayCard } from './whatsapp-pay-card';
+import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { SettingsPanelHead } from './settings-panel-head';
 import { CourierCard } from './courier-card';
 import { ShiprocketCard } from './shiprocket-card';
@@ -148,6 +150,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
       <div id="integration-shopify" tabIndex={-1} className="scroll-mt-4 outline-none"><ShopifyCard /></div>
       <div id="integration-woocommerce" tabIndex={-1} className="scroll-mt-4 outline-none"><WooCommerceCard /></div>
       <div id="integration-razorpay" tabIndex={-1} className="scroll-mt-4 outline-none"><PaymentsCard /></div>
+      {whatsappPayUiEnabled() && <div id="integration-whatsapp-pay" className="scroll-mt-4"><WhatsAppPayCard /></div>}
       <div id="integration-zoom" tabIndex={-1} className="scroll-mt-4 outline-none"><ZoomCard /></div>
       <div id="integration-shiprocket" tabIndex={-1} className="scroll-mt-4 outline-none"><ShiprocketCard /></div>
       <div id="integration-delhivery" tabIndex={-1} className="scroll-mt-4 outline-none"><CourierCard provider="delhivery" /></div>

@@ -60,6 +60,8 @@ const INSTAGRAM_ON = {
 
 // Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
 const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
+// WhatsApp Pay routes answer 404 whatsapp_pay_disabled while the switch is off, before any lookup.
+const WHATSAPP_PAY_ON = { WHATSAPP_PAY_ENABLED: 'true' };
 // Rules into Flows (V1 P3 row 10b): Copy to a flow answers 404 while the switch is off, before any lookup.
 const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
 
@@ -138,6 +140,14 @@ export const CASES: Case[] = [
   { route: 'commerce/orders/[id]/shipment/pickup', method: 'POST', params: id('orderId') },
   { route: 'payments/links/[id]', method: 'GET', params: extra('paymentLink') },
   { route: 'payments/links/[id]', method: 'POST', params: extra('paymentLink'), body: () => ({ action: 'cancel' }) },
+  // WhatsApp Pay (v2.1-a): another workspace's conversation or number is not found and nothing is written or sent.
+  { route: 'payments/whatsapp-pay/requests', method: 'POST', params: () => ({}), env: WHATSAPP_PAY_ON, as: 'agent',
+    body: (_a, b) => ({ amount: '499', currency: 'INR', message: 'p15 pay', conversation_id: b.conversationId, client_request_id: randomUUID() }) },
+  { route: 'payments/whatsapp-pay/configs', method: 'PUT', params: () => ({}), env: WHATSAPP_PAY_ON,
+    body: (_a, b) => ({ whatsapp_config_id: b.whatsappConfigId, enabled: false, configuration_name: 'p15-pay', goods_type: 'digital-goods',
+      importer_name: 'p15', importer_address: { address_line1: '1 Road', city: 'Pune', zone_code: 'MH', postal_code: '411001', country_code: 'IN' } }) },
+  { route: 'payments/whatsapp-pay/eligibility', method: 'GET', params: () => ({}), env: WHATSAPP_PAY_ON, as: 'agent',
+    query: (b) => `conversation_id=${b.conversationId}` },
   // Catalogue: another workspace's product cannot be duplicated.
   { route: 'commerce/shop/products/[id]/duplicate', method: 'POST', params: extra('shopProduct'), body: () => ({}) },
   // Automatic discounts: another workspace's rule cannot be changed or removed.
