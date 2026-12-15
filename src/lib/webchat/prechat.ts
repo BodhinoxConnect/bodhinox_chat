@@ -205,6 +205,17 @@ export function requirementsOf(form: PrechatForm): { consent: boolean; lead: boo
   };
 }
 
+/**
+ * Whether a consent given at `at` for `version` still covers the form: the current wording, or an
+ * earlier one the visitor still had open when it was replaced (agreed to after the replacement).
+ */
+export function consentCovers(form: PrechatForm, version: string | null, at: Date): boolean {
+  if (!version) return false;
+  if (version === form.consent.version) return true;
+  const old = form.consent_history.find((item) => item.version === version);
+  return old !== undefined && at.getTime() >= Date.parse(old.replaced_at);
+}
+
 /** One line a visitor typed: controls and line breaks become spaces, trimmed; null when not text or it holds NUL. */
 export function cleanLine(value: unknown): string | null {
   if (typeof value !== 'string' || value.includes('\u0000') || LONE_SURROGATE.test(value)) return null;

@@ -23298,7 +23298,7 @@
           "after": "After the first message"
         },
         "detailsTitle": "Contact details",
-        "detailsHint": "Answers fill empty fields of the visitor’s contact. A phone number typed here is not verified.",
+        "detailsHint": "Answers fill empty fields of the visitor’s contact. A phone number typed here is not verified: it shows beside the chat and is not saved on the contact.",
         "field": {
           "name": "Name",
           "email": "Email",

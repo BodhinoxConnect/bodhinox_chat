@@ -23298,7 +23298,7 @@
           "after": "Después del primer mensaje"
         },
         "detailsTitle": "Datos de contacto",
-        "detailsHint": "Las respuestas rellenan los campos vacíos del contacto del visitante. Un teléfono escrito aquí no está verificado.",
+        "detailsHint": "Las respuestas rellenan los campos vacíos del contacto del visitante. Un teléfono escrito aquí no está verificado: se muestra junto al chat y no se guarda en el contacto.",
         "field": {
           "name": "Nombre",
           "email": "Correo electrónico",

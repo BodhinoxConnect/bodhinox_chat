@@ -2,8 +2,9 @@
 // only, worker client, one transaction; nothing is logged.
 //
 // Everything typed is unverified. It only ever fills empty fields of the visitor's own contact: it
-// never overwrites a value, never looks up or merges into another contact, and a phone number that
-// another contact already has stays on the visit (typed_phone) for staff to link by hand. Custom
+// never overwrites a value and never looks up or merges into another contact. A typed phone number is
+// never written to contacts.phone: WhatsApp campaigns would send to it and inbound WhatsApp would match
+// its real owner to this contact. It stays on the visit (typed_phone) for staff to act on. Custom
 // fields are written only for questions in the widget's form, as stored now, in this workspace.
 // Consent and the WhatsApp offers opt-in are recorded on the visit for an exact `true` only;
 // contacts.opted_in_at is never touched (the number is not verified).
@@ -36,7 +37,8 @@ export async function submitDetails(input: SubmitDetailsInput): Promise<void> {
     const { name, email, phone, answers, consentVersion, whatsappOptIn } = parsed.details;
     const lead = Boolean(name || email || phone || answers.length);
 
-    // Consent alone needs no contact: the first message creates it, and an unused visit is swept.
+    // Consent alone needs no contact: the first message creates it, and a visit that never gets one
+    // is removed with its visitor by the retention sweep (sweepWebchatOrphans).
     if (lead) {
       const { contactId } = await ensureVisitorContact(tx, input, visitor, ownerUserId);
       if (name || email)
@@ -44,11 +46,6 @@ export async function submitDetails(input: SubmitDetailsInput): Promise<void> {
             updated_at=now()
           WHERE account_id=${input.accountId}::uuid AND id=${contactId}::uuid
             AND ((${name}::text IS NOT NULL AND COALESCE(name,'')='') OR (${email}::text IS NOT NULL AND COALESCE(email,'')=''))`;
-      // Only onto a contact without a number, and only a number no contact here has.
-      if (phone)
-        await tx.$executeRaw`UPDATE contacts c SET phone=${`+${phone}`}, updated_at=now()
-          WHERE c.account_id=${input.accountId}::uuid AND c.id=${contactId}::uuid AND COALESCE(c.phone,'')=''
-            AND NOT EXISTS (SELECT 1 FROM contacts o WHERE o.account_id=${input.accountId}::uuid AND o.id<>c.id AND o.phone_normalized=${phone})`;
       for (const answer of answers)
         await tx.$executeRaw`INSERT INTO contact_custom_values(account_id,contact_id,custom_field_id,value)
           SELECT ${input.accountId}::uuid,${contactId}::uuid,f.id,${answer.value} FROM custom_fields f

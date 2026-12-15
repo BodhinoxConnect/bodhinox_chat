@@ -59,7 +59,7 @@ describe('[SEC-01] POST /api/public/webchat/[key]/details', () => {
     expect(h.submit).toHaveBeenCalledWith(expect.objectContaining({ body, tokenHash: expect.stringMatching(/^[0-9a-f]{64}$/) }));
   });
 
-  it('maps limits, refusals and a phone race to fixed codes', async () => {
+  it('maps limits and refusals to fixed codes', async () => {
     h.ip.mockResolvedValueOnce(limited);
     const tooMany = await send();
     expect(tooMany.status).toBe(429);
@@ -70,6 +70,5 @@ describe('[SEC-01] POST /api/public/webchat/[key]/details', () => {
     expect(await after(new WebchatPublicError('consent_required'))).toEqual([400, 'consent_required']);
     expect(await after(new WebchatPublicError('details_required'))).toEqual([403, 'details_required']);
     expect(await after(new WebchatPublicError('unauthorized'))).toEqual([401, 'unauthorized']);
-    expect(await after({ code: '23505' })).toEqual([503, 'busy']);
   });
 });

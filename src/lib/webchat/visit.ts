@@ -7,6 +7,8 @@ import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { maskPhone } from '@/lib/inbox/masking';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
+import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
+import { phoneVariants } from '@/lib/whatsapp/phone-utils';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,7 +32,7 @@ export interface ConversationVisit {
     whatsapp_opt_in_at: string | null;
     /** '+' and digits; masked for a member who may not see numbers. */
     typed_phone: string | null;
-    /** Another contact of this workspace with that number, while the chat's own contact does not have it. */
+    /** Another contact of this workspace with that number (or its trunk-zero spelling), while the chat's own contact does not have it. */
     phone_match: { contact_id: string; name: string | null } | null;
   };
 }
@@ -41,8 +43,19 @@ type Row = {
   device: string | null; browser: string | null; country: string | null;
   first_seen_at: Date | null; last_seen_at: Date | null; visits: number;
   contact_id: string; lead_at: Date | null; consent_at: Date | null; consent_version: string | null; whatsapp_opt_in_at: Date | null;
-  typed_phone: string | null; match_id: string | null; match_name: string | null;
+  typed_phone: string | null; own_phone: string | null;
 };
+
+/** The same number by the rule WhatsApp matching uses (lib/contacts/dedupe); null when the chat's own contact has it. */
+async function phoneMatch(tx: TenantTransaction, accountId: string, row: Row): Promise<ConversationVisit['details']['phone_match']> {
+  if (!row.typed_phone) return null;
+  const variants = phoneVariants(row.typed_phone);
+  if (row.own_phone && variants.includes(row.own_phone)) return null;
+  const found = await tx.$queryRaw<{ id: string; name: string | null; phone: string }[]>(Prisma.sql`SELECT id::text AS id, name, phone FROM contacts
+    WHERE account_id=${accountId}::uuid AND phone_normalized = ANY(${variants}::text[]) AND id<>${row.contact_id}::uuid ORDER BY created_at, id`);
+  const best = pickBestPhoneMatch(found, row.typed_phone);
+  return best ? { contact_id: best.id, name: best.name } : null;
+}
 
 const iso = (value: Date | null) => (value ? value.toISOString() : null);
 
@@ -66,13 +79,7 @@ export async function getConversationVisit(tx: TenantTransaction, accountId: str
         AND (s.conversation_id=c.id OR (s.contact_id=c.contact_id AND s.web_widget_id=c.web_widget_id))
     ), latest AS (SELECT * FROM s ORDER BY started_at DESC LIMIT 1),
     agreed AS (SELECT consent_at, consent_version FROM s WHERE consent_at IS NOT NULL ORDER BY consent_at DESC LIMIT 1),
-    typed AS (SELECT typed_phone FROM s WHERE typed_phone IS NOT NULL ORDER BY started_at DESC LIMIT 1),
-    match AS (
-      SELECT o.id, o.name FROM c
-        JOIN contacts own ON own.account_id=c.account_id AND own.id=c.contact_id
-        JOIN typed ON typed.typed_phone <> COALESCE(own.phone_normalized,'')
-        JOIN contacts o ON o.account_id=c.account_id AND o.phone_normalized=typed.typed_phone AND o.id<>own.id
-      LIMIT 1)
+    typed AS (SELECT typed_phone FROM s WHERE typed_phone IS NOT NULL ORDER BY started_at DESC LIMIT 1)
     SELECT w.name AS widget_name, latest.page_url, latest.referrer_host,
       latest.utm_source, latest.utm_medium, latest.utm_campaign, latest.utm_term, latest.utm_content,
       latest.device, latest.browser, latest.country,
@@ -80,8 +87,8 @@ export async function getConversationVisit(tx: TenantTransaction, accountId: str
       (SELECT count(*)::int FROM s) AS visits,
       c.contact_id::text AS contact_id, (SELECT min(lead_at) FROM s) AS lead_at, agreed.consent_at, agreed.consent_version,
       (SELECT max(whatsapp_opt_in_at) FROM s) AS whatsapp_opt_in_at, typed.typed_phone,
-      match.id::text AS match_id, match.name AS match_name
-    FROM c LEFT JOIN latest ON true LEFT JOIN agreed ON true LEFT JOIN typed ON true LEFT JOIN match ON true
+      own.phone_normalized AS own_phone
+    FROM c LEFT JOIN latest ON true LEFT JOIN agreed ON true LEFT JOIN typed ON true LEFT JOIN contacts own ON own.account_id=c.account_id AND own.id=c.contact_id
       LEFT JOIN web_widgets w ON w.account_id=c.account_id AND w.id=c.web_widget_id`);
   if (!row) return null;
   return {
@@ -102,7 +109,7 @@ export async function getConversationVisit(tx: TenantTransaction, accountId: str
       consent_version: row.consent_version,
       whatsapp_opt_in_at: iso(row.whatsapp_opt_in_at),
       typed_phone: row.typed_phone ? (maskPhones ? maskPhone(`+${row.typed_phone}`) : `+${row.typed_phone}`) : null,
-      phone_match: row.match_id ? { contact_id: row.match_id, name: row.match_name } : null,
+      phone_match: await phoneMatch(tx, accountId, row),
     },
   };
 }

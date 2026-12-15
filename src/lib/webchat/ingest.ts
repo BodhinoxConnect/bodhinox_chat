@@ -14,7 +14,7 @@ import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
 import { cleanChatText } from './config';
 import { webchatMediaUrl } from './media-url';
 import { hostAllowed, type ParsedPage } from './page-url';
-import { parsePrechatForm, requirementsOf } from './prechat';
+import { consentCovers, parsePrechatForm, requirementsOf } from './prechat';
 import { newVisitorToken, visitorTokenHash } from './visitor-token';
 import { withWebchatWriteSlot } from './write-gate';
 
@@ -106,15 +106,19 @@ export async function ensureVisitorContact(tx: TenantTransaction, ref: WidgetRef
 /**
  * v1.2-w5: with the form set to "before", a visitor without a chat must have sent what it requires
  * (consent, and the required details) before anything is stored. A chat that exists is never blocked.
+ * Consent must cover the wording the form has now; details sent earlier stay accepted even when the
+ * form has since come to require another field.
  */
 export async function requireDetails(tx: TenantTransaction, ref: WidgetRef, visitor: VisitorRow, prechatForm: unknown): Promise<void> {
-  const need = requirementsOf(parsePrechatForm(prechatForm));
+  const form = parsePrechatForm(prechatForm);
+  const need = requirementsOf(form);
   if (!need.consent && !need.lead) return;
   if (await visitorConversation(tx, ref, visitor.contact_id)) return;
-  const [given] = await tx.$queryRaw<{ consent: boolean | null; lead: boolean | null }[]>`
-    SELECT bool_or(consent_at IS NOT NULL) AS consent, bool_or(lead_at IS NOT NULL) AS lead FROM web_chat_sessions
-    WHERE account_id=${ref.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid`;
-  if ((need.consent && !given?.consent) || (need.lead && !given?.lead)) throw new WebchatPublicError('details_required');
+  const given = await tx.$queryRaw<{ consent_at: Date | null; consent_version: string | null; lead_at: Date | null }[]>`
+    SELECT consent_at, consent_version, lead_at FROM web_chat_sessions
+    WHERE account_id=${ref.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid AND (consent_at IS NOT NULL OR lead_at IS NOT NULL)`;
+  const consented = given.some((row) => row.consent_at !== null && consentCovers(form, row.consent_version, row.consent_at));
+  if ((need.consent && !consented) || (need.lead && !given.some((row) => row.lead_at !== null))) throw new WebchatPublicError('details_required');
 }
 
 export interface OpenSessionInput extends WidgetRef {

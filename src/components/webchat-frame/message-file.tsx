@@ -30,7 +30,10 @@ export function MessageFile({ id, file, caption, onRenew }: {
   const open = (event: MouseEvent) => {
     if (!id || !onRenew || !linkExpired(url, Date.now())) return;
     event.preventDefault();
-    void onRenew(id).then((fresh) => { window.open(fresh ?? url, '_blank', 'noopener,noreferrer'); });
+    // The tab opens inside the click: Safari and Firefox block one opened after the request.
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    void onRenew(id).then((fresh) => { if (tab) tab.location.href = fresh ?? url; });
   };
   return (
     <a href={url} target="_blank" rel="noopener noreferrer nofollow" onClick={open} data-testid="webchat-file"

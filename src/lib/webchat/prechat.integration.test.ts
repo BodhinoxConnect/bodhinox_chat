@@ -1,10 +1,29 @@
 // v1.2-w5 on PostgreSQL: the pre-chat form end to end on the worker and app roles: details fill only
-// empty fields of the visitor's own contact, a taken phone number only becomes a hint for staff,
+// empty fields of the visitor's own contact, a typed phone number is only a hint for staff (never on
+// the contact, so in no WhatsApp campaign), linking is for admins,
 // consent and the offers box are recorded on the visit, the form gates a new visitor's first write,
 // and nothing crosses a workspace.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { mergeContacts } from '@/lib/contacts/merge';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The session is whoever `as` says; the role checks, the tenant transaction and the merge are real.
+const h = vi.hoisted(() => ({ session: { accountId: '', userId: '', role: 'viewer' } }));
+vi.mock('@/lib/auth/session', () => ({
+  requireSession: async () => ({ ...h.session, sessionId: 's', user: { id: h.session.userId } }),
+  assertMutation: async () => undefined,
+}));
+vi.mock('@/lib/auth/account', async (original) => {
+  const real = await original<typeof import('@/lib/auth/account')>();
+  const { hasMinRole } = await import('@/lib/auth/roles');
+  return { ...real, requireRole: async (minimum: Parameters<typeof hasMinRole>[1]) => {
+    if (!hasMinRole(h.session.role as Parameters<typeof hasMinRole>[0], minimum)) throw new real.ForbiddenError('Insufficient workspace role');
+    return { ...h.session };
+  } };
+});
+
+import { POST as mergeRoute } from '@/app/api/contacts/merge/route';
+import { GET as visitRoute } from '@/app/api/webchat/conversations/[id]/visit/route';
+import { campaignReach } from '@/lib/broadcasts/create-campaign';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import {
@@ -89,7 +108,7 @@ describe.skipIf(!databases)('website chat pre-chat form on PostgreSQL (v1.2-w5)'
     await details(wA, token, { name: 'Asha', email: 'asha@example.com', phone: `+${number}`, whatsapp_opt_in: true, answers: { q1: 'Shoes', q2: 'ignored' } });
     const contact = await contactOf(token);
     expect(contact).toMatchObject({ name: 'Asha', email: 'asha@example.com', opted_in_at: null });
-    expect(contact.phone.replace(/\D/g, '')).toBe(number);
+    expect(contact.phone).toBe('');
     expect(await sessionOf(token)).toMatchObject({ contact_id: contact.id, became_lead: true, lead_at: expect.any(Date), consent_at: expect.any(Date),
       consent_version: version, whatsapp_opt_in_at: expect.any(Date), typed_phone: number });
     expect(await valuesOf(contact.id)).toEqual([{ custom_field_id: fieldA, value: 'Shoes' }]);
@@ -104,12 +123,10 @@ describe.skipIf(!databases)('website chat pre-chat form on PostgreSQL (v1.2-w5)'
   it('(2) a second submit fills only what is empty and never overwrites', async () => {
     const token = await visitor(wA);
     await details(wA, token, { name: 'Asha' });
-    const number = phone();
-    await details(wA, token, { name: 'Mallory', email: 'asha@example.com', phone: `+${number}`, answers: { q1: 'First' } });
-    await details(wA, token, { name: 'Mallory', email: 'evil@example.com', phone: `+${phone()}`, answers: { q1: 'Second' } });
+    await details(wA, token, { name: 'Mallory', email: 'asha@example.com', answers: { q1: 'First' } });
+    await details(wA, token, { name: 'Mallory', email: 'evil@example.com', answers: { q1: 'Second' } });
     const contact = await contactOf(token);
     expect(contact).toMatchObject({ name: 'Asha', email: 'asha@example.com' });
-    expect(contact.phone.replace(/\D/g, '')).toBe(number);
     expect(await valuesOf(contact.id)).toEqual([{ custom_field_id: fieldA, value: 'First' }]);
   });
 
@@ -150,8 +167,26 @@ describe.skipIf(!databases)('website chat pre-chat form on PostgreSQL (v1.2-w5)'
     expect((await visit(a, true))!.details.typed_phone).not.toContain(number);
     expect(await visit(b)).toBeNull();
 
+    // The trunk-zero spelling of the number is the same person.
+    await details(wA, token, { phone: `+${number.slice(0, 2)}0${number.slice(2)}`, name: 'Asha' });
+    expect((await visit(a))!.details.phone_match).toEqual({ contact_id: known.id, name: 'Ravi' });
+
+    // Only an admin or owner is offered the link, and only they can merge.
+    const as = (role: 'owner' | 'admin' | 'agent' | 'viewer') => { h.session = { accountId: a.accountId, userId: a.users[role].userId, role }; };
+    const read = async () => (await visitRoute(new Request('http://localhost/'), { params: Promise.resolve({ id: conversation_id }) })).json();
+    const merge = async () => (await mergeRoute(new Request('http://localhost/api/contacts/merge', { method: 'POST',
+      body: JSON.stringify({ keep_id: known.id, merge_id: contact.id }) }))).status;
+    for (const role of ['agent', 'viewer'] as const) {
+      as(role);
+      expect(await read()).toMatchObject({ can_link: false, visit: { contact_id: contact.id } });
+      expect(await merge()).toBe(403);
+    }
+    expect((await contactOf(token)).id).toBe(contact.id);
+    as('admin');
+    expect(await read()).toMatchObject({ can_link: true, visit: { details: { phone_match: { contact_id: known.id } } } });
+
     await q("UPDATE jobs SET status='done' WHERE tenant_id=$1 AND type='inbound.actions' AND status='pending'", [a.accountId]);
-    await mergeContacts({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }, known.id, contact.id);
+    expect(await merge()).toBe(200);
     expect((await contactOf(token)).id).toBe(known.id);
     expect((await visit(a))!.details.phone_match).toBeNull();
   });
@@ -168,6 +203,22 @@ describe.skipIf(!databases)('website chat pre-chat form on PostgreSQL (v1.2-w5)'
     expect(await optIn({ whatsapp_opt_in: true })).toBeNull();
     await save(wA, form({ whatsapp_opt_in: { enabled: false, text: '' } }));
     expect(await optIn({ phone: `+${phone()}`, whatsapp_opt_in: true })).toBeNull();
+  });
+
+  it('(5b) a typed number nobody has stays off the contact, so no WhatsApp campaign reaches it', async () => {
+    const reach = async () => (await campaignReach(a.context, { audience: { type: 'all' } })).count;
+    const before = await reach();
+    const token = await visitor(wA);
+    const number = phone();
+    await details(wA, token, { name: 'Asha', phone: `+${number}`, whatsapp_opt_in: true });
+    await send(wA, token);
+    expect((await contactOf(token)).phone).toBe('');
+    expect((await sessionOf(token)).typed_phone).toBe(number);
+    expect(await q('SELECT 1 FROM contacts WHERE account_id=$1 AND phone_normalized=$2', [a.accountId, number])).toHaveLength(0);
+    expect(await reach()).toBe(before);
+    // The count does see a contact that staff gave the number to.
+    await q('UPDATE contacts SET phone=$2 WHERE id=$1', [(await contactOf(token)).id, number]);
+    expect(await reach()).toBe(before + 1);
   });
 
   it('(6) tenancy: another workspace’s field or widget is refused, even when the stored form points at it', async () => {
@@ -211,6 +262,22 @@ describe.skipIf(!databases)('website chat pre-chat form on PostgreSQL (v1.2-w5)'
     await details(wA, token, { name: 'Asha' });
     expect(await code(checkUploadVisitor(wA, token))).toBe('ok');
     expect(await code(send(wA, token))).toBe('ok');
+  });
+
+  it('(8b) a changed consent wording must be agreed to again before the first message', async () => {
+    const seen = version;
+    const agreed = await visitor(wA), open = await visitor(wA);
+    await details(wA, agreed, { name: 'Asha' });
+    expect(await code(checkUploadVisitor(wA, agreed))).toBe('ok');
+    const changed = form({ consent: { enabled: true, text: `Another wording ${randomUUID()}`, policy_url: null } });
+    const current = ((await save(wA, changed)).prechat_form as unknown as PrechatForm).consent.version;
+    expect(await code(send(wA, agreed))).toBe('details_required');
+    expect(await code(checkUploadVisitor(wA, agreed))).toBe('details_required');
+    await details(wA, agreed, { name: 'Asha', consent_version: current });
+    expect(await code(send(wA, agreed))).toBe('ok');
+    // A visitor who still has the old wording open agrees to that one, and is not asked in a loop.
+    await details(wA, open, { name: 'Open', consent_version: seen });
+    expect(await code(send(wA, open))).toBe('ok');
   });
 
   it('(9) after mode and an off form never block; details on an off form are refused', async () => {

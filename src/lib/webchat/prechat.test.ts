@@ -1,7 +1,7 @@
 // v1.2-w5: the pre-chat form's readers (stored, admin input, public view) and a visitor's answers.
 import { describe, expect, it } from 'vitest';
 import {
-  cleanLine, httpsUrl, isEmail, offForm, parseDetails, parsePrechatForm, parsePrechatInput, publicPrechat, requirementsOf, type PrechatForm,
+  cleanLine, consentCovers, httpsUrl, isEmail, offForm, parseDetails, parsePrechatForm, parsePrechatInput, publicPrechat, requirementsOf, type PrechatForm,
 } from './prechat';
 
 const FIELD = '77777777-7777-4777-8777-777777777777';
@@ -116,6 +116,15 @@ describe('parseDetails', () => {
     for (const over of [{ whatsapp_opt_in: 'true' }, { whatsapp_opt_in: undefined }, { phone: undefined }])
       expect(parseDetails({ ...good, ...over }, stored())).toMatchObject({ ok: true, details: { whatsappOptIn: false } });
   });
+});
+
+it('a consent covers the current wording, or an old one agreed to after it was replaced', () => {
+  const at = (iso: string) => new Date(iso);
+  expect(consentCovers(stored(), 'v2', at('2020-01-01T00:00:00Z'))).toBe(true);
+  expect(consentCovers(stored(), 'v1', at('2026-12-31T23:59:59Z'))).toBe(false);
+  expect(consentCovers(stored(), 'v1', at('2027-01-01T00:00:01Z'))).toBe(true);
+  expect(consentCovers(stored(), 'v0', at('2027-01-02T00:00:00Z'))).toBe(false);
+  expect(consentCovers(stored(), null, at('2027-01-02T00:00:00Z'))).toBe(false);
 });
 
 it('helpers', () => {
