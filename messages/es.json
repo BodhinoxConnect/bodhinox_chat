@@ -732,7 +732,10 @@
         "delivered": "Entregado",
         "read": "Leído",
         "failed": "No entregado",
-        "unknown": "Entrega no confirmada"
+        "unknown": "Entrega no confirmada",
+        "retrySent": "Enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
+        "retryFailed": "No enviado tras {count, plural, one {# reintento automático} other {# reintentos automáticos}}",
+        "retryStopped": "Reintento automático detenido: el envío ya no estaba permitido"
       },
       "igReceipt": {
         "sending": "Enviando…",
@@ -2539,6 +2542,7 @@
       "resumeStalledHint": "{count} destinatarios nunca recibieron el envío: la pestaña del navegador que ejecutaba esta campaña se cerró antes de terminar. Reanudar la completa desde el servidor.",
       "resumePending": "Reanudar envío ({count})",
       "retryFailed": "Reintentar fallidos ({count})",
+      "autoRetrySummary": "{recovered} de {retried} envíos limitados por volumen se enviaron con el reintento automático",
       "toastResumeStarted": "Enviando a {count} destinatarios en segundo plano.",
       "toastResumeStartedCapped": "Enviando a {count} destinatarios en segundo plano. Otros {remaining} necesitarán otra ejecución.",
       "toastResumeFailed": "No se pudo reanudar: {error}",
@@ -7514,7 +7518,8 @@
       "automation_notice": "Aviso de automatización",
       "webhook_disabled": "Webhook desactivado",
       "appointment_no_show": "No-show",
-      "support_update": "Soporte Khaga"
+      "support_update": "Soporte Khaga",
+      "flow_failed": "Automatización fallida"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -14252,6 +14257,10 @@
     "support_update": {
       "label": "Khaga Support",
       "description": "El equipo de soporte de Bodhinox actualiza o responde uno de tus tickets de soporte."
+    },
+    "flow_failed": {
+      "label": "Fallos de automatización",
+      "description": "Un flujo o una automatización falla. El chat pasa a tu equipo."
     }
   },
   "TimeZonePicker": {
@@ -21773,7 +21782,21 @@
       "toastOff": "La IA está en pausa.",
       "failed": "No se pudo cambiar el interruptor de la IA. Inténtalo de nuevo."
     },
-    "setupHelpers": "Ayudantes"
+    "setupHelpers": "Ayudantes",
+    "holding": {
+      "title": "Mensaje de espera",
+      "hint": "Se envía una vez cuando la IA o una automatización no puede continuar y el chat pasa a tu equipo.",
+      "label": "Mensaje",
+      "emptyHint": "Déjalo vacío para usar el mensaje estándar.",
+      "counter": "{count}/{max}",
+      "save": "Guardar",
+      "reset": "Usar el mensaje estándar",
+      "saved": "Mensaje de espera guardado",
+      "errors": {
+        "too_long": "Usa {max} caracteres o menos.",
+        "content": "Quita los marcadores como '{{'name'}}' y los caracteres inusuales."
+      }
+    }
   },
   "SettingsRedesign": {
     "saveBar": {
@@ -22899,5 +22922,8 @@
       "pending": "{key} necesita tu respuesta",
       "resolved": "{key} resuelto"
     }
+  },
+  "AiHolding": {
+    "default": "Lo sentimos, no pude responder a eso en este momento. He pasado tu mensaje a nuestro equipo y te responderán aquí en breve."
   }
 }

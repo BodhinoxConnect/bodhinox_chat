@@ -1,6 +1,6 @@
 import { withTenant } from '@/lib/db/tenant'
 import { getWorkerPrisma } from '@/lib/db/prisma'
-import { assertOutboundAllowed } from '@/lib/billing/suspension'
+import { assertOutboundAllowed, WorkspaceSuspendedError } from '@/lib/billing/suspension'
 import { isDryRun } from '@/lib/runtime/dry-run-guard'
 import { clearExpiredPause, pauseActive } from '@/lib/inbox/automation-pause'
 import { BotRepliesPausedError } from './bot-pause-error'
@@ -23,4 +23,20 @@ export async function assertBotRepliesEnabled(accountId: string, conversationId:
   // A suspended workspace (unpaid after grace) sends nothing automatically.
   await assertOutboundAllowed(accountId)
   if (await botRepliesPaused(accountId, conversationId)) throw new BotRepliesPausedError()
+}
+/**
+ * Why an automated send must no longer go, or null (Batch D: checked before an automatic retry
+ * re-claims its intent, so a takeover during the wait stops cleanly instead of failing inside the
+ * claimed intent). A service message skips only the agent pause. A failed lookup also stops it.
+ */
+export async function automatedSendStopReason(accountId: string, conversationId: string, serviceMessage = false): Promise<string | null> {
+  try {
+    if (serviceMessage) await assertOutboundAllowed(accountId)
+    else await assertBotRepliesEnabled(accountId, conversationId)
+    return null
+  } catch (error) {
+    if (error instanceof BotRepliesPausedError) return 'bot_paused'
+    if (error instanceof WorkspaceSuspendedError) return 'workspace_suspended'
+    return 'recheck_failed'
+  }
 }

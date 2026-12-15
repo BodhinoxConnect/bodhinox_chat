@@ -411,6 +411,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Razorpay payment links on P
     // vars.total was never set, so the amount is invalid: no link, and no wired failed port ends the run.
     expect(run.status).toBe('failed');
     expect(h.create).not.toHaveBeenCalled();
+    // V1 batch A: the failed run handed the chat to the team (bot paused). Staff resume the bot before the retry.
+    expect((await owner.query('SELECT status,bot_paused FROM conversations WHERE id=$1', [convA])).rows[0]).toMatchObject({ status: 'pending', bot_paused: true });
+    await owner.query("UPDATE conversations SET status='open', bot_paused=false WHERE id=$1", [convA]);
+    h.sendText.mockClear();
 
     await owner.query(`UPDATE flow_nodes SET config=jsonb_set(config,'{amount}','"250"') WHERE flow_id=$1 AND node_key='pay'`, [flowId]);
     await withJobScope(scope, () => startFlowById({ accountId: accountA, userId: adminA, contactId: contactA, conversationId: convA, flowId,
