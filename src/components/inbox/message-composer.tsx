@@ -74,6 +74,8 @@ import {
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
 import { QuickReplyPicker } from "./quick-reply-picker";
+import { fillQuickReplyVariables, usesCustomVariables } from "@/lib/inbox/quick-reply-variables";
+import { fillPickedQuickReply } from "@/lib/inbox/quick-reply-fill";
 import { SendFormDialog } from "./send-form-dialog";
 import { SendPaymentLinkDialog } from "./send-payment-link-dialog";
 import { SendStorefrontLinkDialog } from "./send-storefront-link-dialog";
@@ -319,7 +321,12 @@ export function MessageComposer({
 
   // Interactive-message builder dialog + quick-reply picker.
   const [interactiveOpen, setInteractiveOpen] = useState(false);
-  const { account } = useAuth();
+  const { account, profile, accountId } = useAuth();
+  // The conversation open now, for async work that must not land in another chat.
+  const conversationIdRef = useRef(conversationId);
+  useEffect(() => {
+    conversationIdRef.current = conversationId;
+  }, [conversationId]);
   const tInteractive = useTranslations("Interactive");
   const [interactivePayload, setInteractivePayload] =
     useState<InteractiveMessagePayload>(blankButtonsPayload);
@@ -634,22 +641,51 @@ export function MessageComposer({
         openInteractiveBuilder(qr.interactive_payload);
         return;
       }
-      const body = qr.content_text ?? "";
-      // Separate the snippet from any existing draft with a newline so the
-      // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
-      setText((prev) =>
-        prev && !/\s$/.test(prev) ? `${prev}\n${body}` : `${prev}${body}`,
+      const insert = (body: string) => {
+        // Separate the snippet from any existing draft with a newline so the
+        // words don't run together ("Thanks" + "we'll…" → "Thankswe'll…").
+        setText((prev) =>
+          prev && !/\s$/.test(prev) ? `${prev}\n${body}` : `${prev}${body}`,
+        );
+        requestAnimationFrame(() => {
+          adjustHeight();
+          const el = textareaRef.current;
+          if (el) {
+            el.focus();
+            el.setSelectionRange(el.value.length, el.value.length);
+          }
+        });
+      };
+      // Customer details ({{first_name}} …) are filled into the draft only;
+      // the agent sees and can edit the text before pressing Send.
+      const raw = qr.content_text ?? "";
+      const base = { contact, agentName: profile?.full_name, businessName: account?.name };
+      if (!usesCustomVariables(raw)) {
+        insert(fillQuickReplyVariables(raw, base));
+        return;
+      }
+      const pickedFor = conversationId;
+      void fillPickedQuickReply(raw, base, contact?.id ?? null, accountId).then(
+        ({ text: body, customFailed }) => {
+          // The agent moved on: never fill another customer's draft.
+          if (conversationIdRef.current !== pickedFor) return;
+          if (customFailed) toast.error(t("quickReplyVariablesError"));
+          insert(body);
+        },
       );
-      requestAnimationFrame(() => {
-        adjustHeight();
-        const el = textareaRef.current;
-        if (el) {
-          el.focus();
-          el.setSelectionRange(el.value.length, el.value.length);
-        }
-      });
     },
-    [openInteractiveBuilder, adjustHeight, isInstagram, tc],
+    [
+      openInteractiveBuilder,
+      adjustHeight,
+      isInstagram,
+      tc,
+      contact,
+      profile?.full_name,
+      account?.name,
+      accountId,
+      conversationId,
+      t,
+    ],
   );
 
   // A "/" pick replaces the slash command with the saved reply.
