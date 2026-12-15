@@ -31,5 +31,5 @@ REVOKE ALL ON FUNCTION crm_accounts_for_payment_reconcile() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm_accounts_for_payment_reconcile() TO bodhinox_worker;
 
 DO $$ BEGIN
-  EXECUTE format('CREATE POLICY payments_reconcile_owner ON whatsapp_pay_requests FOR SELECT TO %I USING (true)', current_user);
+  EXECUTE format('CREATE POLICY payments_reconcile_owner ON whatsapp_pay_requests FOR SELECT TO %I USING (true)', current_user); -- additive-exception: owner-only read policy, short lock bounded by lock_timeout
 END $$;

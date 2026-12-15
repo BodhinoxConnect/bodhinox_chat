@@ -483,6 +483,30 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay verified settl
       expect(await requestRow(odd.id)).toMatchObject({ status: 'sent', order_status: null });
     });
 
+    it('a payment that settles while the cancel is being sent stays paid, with its order status still open', async () => {
+      const req = await sentRequest();
+      h.sendStatus.mockImplementationOnce(async () => {
+        captured(req.reference);
+        await verifyAndSettleWaPay(accountA, req.id, { hint: 'captured' });
+        return { messageId: `wamid.st.${seed}.${++counter}` };
+      });
+      expect(await cancelPayRequest(accountA, agentA, req.id)).toMatchObject({ cancelled: false, request: { status: 'paid' } });
+      expect(await requestRow(req.id)).toMatchObject({ status: 'paid', order_status: null });
+      expect(await chip(req.id)).toBe('paid');
+      expect(await count("SELECT count(*) AS n FROM audit_logs WHERE account_id=$1 AND action='whatsapp_pay.cancelled' AND resource_id=$2", [accountA, req.id])).toBe(0);
+      await handlePayOrderStatusJob(accountA, { requestId: req.id, status: 'processing' });
+      expect((await requestRow(req.id)).order_status).toBe('processing');
+    });
+
+    it('reports an unreachable provider as provider_unavailable, and lets a programming error through', async () => {
+      const req = await sentRequest();
+      h.lookup.mockRejectedValueOnce(new TypeError('fetch failed'));
+      expect(await codeOf(cancelPayRequest(accountA, agentA, req.id))).toBe('provider_unavailable');
+      h.lookup.mockRejectedValueOnce(new TypeError('x is undefined'));
+      await expect(cancelPayRequest(accountA, agentA, req.id)).rejects.toBeInstanceOf(TypeError);
+      expect(h.sendStatus).not.toHaveBeenCalled();
+    });
+
     it('an uncertain cancel leaves the request sent with cancel_unknown and is never re-sent; a refusal changes nothing', async () => {
       const req = await sentRequest();
       h.sendStatus.mockRejectedValueOnce(new Error('socket hang up'));
@@ -526,6 +550,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay verified settl
     expect(await one('SELECT status FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:whatsapp-pay:${other.id}:order-status:processing`])).toEqual({ status: 'failed' });
     expect((await requestRow(other.id)).order_status).toBeNull();
     await expect(handlePayOrderStatusJob(accountA, { requestId: other.id, status: 'partially_shipped' })).rejects.toThrow(/contract/);
+  });
+
+  it('(12b) a blocked contact gets no processing status', async () => {
+    const req = await sentRequest();
+    captured(req.reference);
+    await verifyAndSettleWaPay(accountA, req.id, { hint: 'captured' });
+    await owner.query('UPDATE contacts SET blocked_at=now() WHERE id=(SELECT contact_id FROM conversations WHERE id=$1)', [req.conv]);
+    await handlePayOrderStatusJob(accountA, { requestId: req.id, status: 'processing' });
+    expect(statusSends(req.reference)).toBe(0);
+    expect(await requestRow(req.id)).toMatchObject({ status: 'paid', order_status: null });
   });
 
   it('(13) with the switch off the event job and the sweep still settle an already-sent request', async () => {

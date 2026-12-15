@@ -43,7 +43,7 @@ function isRejection(error: unknown): boolean {
 /**
  * Sends one order status for a request, once. 'skipped' when it may not be sent
  * (already sent, after a final status, the request not paid, or for 'canceled'
- * not waiting for payment, or no number or address); 'rejected' for Meta's
+ * not waiting for payment, a blocked contact except for 'canceled', or no number or address); 'rejected' for Meta's
  * refusal; 'uncertain' when the outcome is unknown (never re-sent).
  * 'canceled' also cancels the request (worker transaction, with its audit row).
  */
@@ -56,6 +56,8 @@ export async function sendPayOrderStatus(accountId: string, requestId: string, s
     if (status === 'canceled' ? row.status !== 'sent' : row.status !== 'paid') return null;
     const loaded = await loadPayInChatFacts(tx, accountId, row.conversation_id);
     const send = loaded?.send ?? null;
+    // A blocked contact gets no status messages; an agent may still cancel the request it holds.
+    if (status !== 'canceled' && loaded?.facts.blocked) return null;
     // The status goes from the number the bubble went from, never another one.
     if (!send || send.configId !== row.whatsapp_config_id) return null;
     return { row, send };

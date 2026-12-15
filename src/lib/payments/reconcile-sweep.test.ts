@@ -93,7 +93,7 @@ describe('runReconcileSweep fairness (C11)', () => {
     const sql = h.sql.find((s) => s.includes('UPDATE whatsapp_pay_requests'))!;
     expect(sql).toContain('SET reconcile_checked_at=now()');
     expect(sql).toContain("w.status='sent' AND w.sent_at < now() - interval '10 minutes'");
-    expect(sql).toContain("w.status IN ('cancelled','expired') AND w.updated_at > now() - interval '1 day'");
+    expect(sql).toContain("w.status IN ('cancelled','expired') AND COALESCE(w.last_event_at, w.sent_at, w.created_at) > now() - interval '1 day'");
     expect(sql).toMatch(/LEAST\(\(now\(\) - w\.created_at\) \/ 4/);
     expect(sql).toContain('FOR UPDATE SKIP LOCKED');
   });
