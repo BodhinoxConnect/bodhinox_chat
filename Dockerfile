@@ -4,6 +4,8 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
+# prisma.config.ts imports this file, and prisma generate runs before the rest of src is copied.
+COPY src/lib/runtime/app-env.ts ./src/lib/runtime/app-env.ts
 RUN npm ci && npm exec prisma generate
 
 FROM dependencies AS builder
