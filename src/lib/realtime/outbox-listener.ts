@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Client } from 'pg';
 import { assertLocalTestDatabaseUrl, testDatabaseGuardActive } from '@/lib/db/test-db-guard';
+import { assertEnvironmentDatabaseUrl, isStaging } from '@/lib/runtime/app-env';
 
 /**
  * One LISTEN connection per web process wakes the open /api/events streams of an
@@ -73,6 +74,8 @@ function listenUrl(): string | undefined {
   const value = process.env.DATABASE_URL;
   if (!value) return undefined;
   if (testDatabaseGuardActive()) assertLocalTestDatabaseUrl('DATABASE_URL', value);
+  // Staging (v1.1-a): never LISTEN on a production host (throws; connect() then leaves streams polling).
+  if (isStaging()) assertEnvironmentDatabaseUrl('DATABASE_URL', new URL(value));
   return value;
 }
 

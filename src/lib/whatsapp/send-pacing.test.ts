@@ -11,7 +11,7 @@ vi.mock('@/lib/db/tenant', () => ({
   },
 }));
 
-import { bulkSendIntervalMs, bulkSendsPerSecond, DEFAULT_BULK_SENDS_PER_SECOND, paceBulkSend, reserveBulkSendSlot } from './send-pacing';
+import { bulkSendIntervalMs, bulkSendsPerSecond, COEXISTENCE_MIN_INTERVAL_MS, DEFAULT_BULK_SENDS_PER_SECOND, paceBulkSend, reserveBulkSendSlot } from './send-pacing';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -36,6 +36,17 @@ describe('reserveBulkSendSlot', () => {
     expect(await reserveBulkSendSlot('acct-1', 'pn-1', 100)).toBe(250);
     expect(h.calls[0][0]).toEqual({ accountId: 'acct-1', role: 'owner' });
     expect(h.calls[0]).toContain('pn-1');
+  });
+
+  it('caps phone-app (coexistence) numbers at 20 per second in the same statement', async () => {
+    h.waits = [40];
+    expect(await reserveBulkSendSlot('acct-1', 'pn-1', 12)).toBe(40);
+    const sql = (h.calls[0][1] as TemplateStringsArray).join('?');
+    expect(sql).toMatch(/coexistence_onboarded_at IS NOT NULL/);
+    expect(sql).toMatch(/GREATEST\(\?::int, CASE WHEN EXISTS/);
+    expect(h.calls[0]).toContain(COEXISTENCE_MIN_INTERVAL_MS);
+    expect(h.calls[0]).toContain(12);
+    expect(COEXISTENCE_MIN_INTERVAL_MS).toBe(50);
   });
 });
 

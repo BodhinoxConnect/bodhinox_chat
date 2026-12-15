@@ -16,5 +16,8 @@ Operational procedures for the pilot and the release. Each runbook names its det
 | [data-requests.md](data-requests.md) | Export, deletion or end-customer privacy requests | owner or customer request | SEC-01, SEC-04 |
 | [backup-restore.md](backup-restore.md) | Backups, restore drills, restore to production | owner schedule | OPS-01 |
 | [release-rollback.md](release-rollback.md) | A release must be rolled back | SEV1/SEV2 after deploy | OPS-01, OPS-03 |
+| [staging.md](staging.md) | Creating or running the staging environment; a staging send was refused | STAGING pill, `[boot] refused`, `Refused before sending` | OPS-03 |
+| [two-replicas.md](two-replicas.md) | Running two web and two worker replicas | owner plan | OPS-01 |
+| [region-move.md](region-move.md) | Moving production to Railway's Singapore region | owner plan | OPS-01 |
 
 Related: [release checklist](../release/release-checklist.md), [pilot plan](../release/pilot-plan.md), [feature flags](../release/feature-flags.md), [Railway deployment](../deployment/railway.md).
