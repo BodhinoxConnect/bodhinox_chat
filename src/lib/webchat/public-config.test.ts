@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ resolveCalls: 0, hit: true, feature: true, uploads: false as boolean | null }));
+const h = vi.hoisted(() => ({ resolveCalls: 0, hit: true, feature: true, uploads: false as boolean | null, hours: null as unknown }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
     $queryRaw: async () => {
@@ -17,6 +17,9 @@ vi.mock('@/lib/billing/entitlements', async () => {
   return { PlanLimitError, requireFeature: async () => { if (!h.feature) throw new PlanLimitError('plan'); } };
 });
 vi.mock('@/lib/billing/suspension', () => ({ requireSendingAllowed: async () => undefined }));
+vi.mock('@/lib/inbox/inbox-settings', () => ({
+  readInboxSettings: async () => ({ timezone: 'UTC', working_hours: h.hours ?? {} }),
+}));
 
 import { clearWidgetGateCache, corsOrigin, publicConfig, widgetGate } from './public-config';
 
@@ -27,18 +30,32 @@ beforeEach(() => {
   h.resolveCalls = 0;
   h.hit = true;
   h.feature = true;
+  h.hours = null;
 });
 
 describe('website chat public config', () => {
-  it('returns exactly the three fixed fields', () => {
-    expect(publicConfig(KEY)).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 } });
+  it('returns the fixed fields plus uploads (v1.2-w3), away and the launcher labels (v1.2-w4)', () => {
+    expect(publicConfig(KEY, { away: false, visitorUploads: false })).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 },
+      uploads: { enabled: false, max_bytes: 5242880, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'] },
+      away: false, labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' } });
+    expect(publicConfig(KEY, { away: true, visitorUploads: false }).away).toBe(true);
+  });
+
+  it('[v1.2-w4] gate.away is false without working hours and true outside configured hours', async () => {
+    expect((await widgetGate(KEY, 1))?.away).toBe(false);
+    clearWidgetGateCache();
+    // Open only one minute a week, on Sunday 00:00-00:01 UTC: practically always away.
+    h.hours = { sun: [{ start: '00:00', end: '00:01' }] };
+    const now = new Date();
+    const away = await widgetGate(KEY, now.getTime());
+    const openNow = now.getUTCDay() === 0 && now.getUTCHours() === 0 && now.getUTCMinutes() === 0;
+    expect(away?.away).toBe(!openNow);
   });
 
   it('v1.2-w3: carries uploads only from the gate (enabled only when the widget allows them)', async () => {
     const types = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'];
-    expect(publicConfig(KEY, { visitorUploads: false })).toHaveProperty('uploads', { enabled: false, max_bytes: 5242880, types });
-    expect(publicConfig(KEY)).not.toHaveProperty('uploads');
-    expect((publicConfig(KEY, { visitorUploads: true }) as { uploads?: unknown }).uploads).toEqual({ enabled: true, max_bytes: 5242880, types });
+    expect(publicConfig(KEY, { away: false, visitorUploads: false })).toHaveProperty('uploads', { enabled: false, max_bytes: 5242880, types });
+    expect(publicConfig(KEY, { away: false, visitorUploads: true }).uploads).toEqual({ enabled: true, max_bytes: 5242880, types });
     h.uploads = true;
     expect((await widgetGate(KEY))?.visitorUploads).toBe(true);
     clearWidgetGateCache();
@@ -51,7 +68,7 @@ describe('website chat public config', () => {
     const now = 1_000_000;
     const gate = await widgetGate(KEY, now);
     expect(gate).toEqual({ accountId: '11111111-1111-4111-8111-111111111111', widgetId: '22222222-2222-4222-8222-222222222222',
-      allowedDomains: ['shop.example.com'], visitorUploads: false });
+      allowedDomains: ['shop.example.com'], visitorUploads: false, away: false });
     await widgetGate(KEY, now + 14_999);
     expect(h.resolveCalls).toBe(1);
     await widgetGate(KEY, now + 15_000);
@@ -74,6 +91,8 @@ describe('website chat public config', () => {
     const req = (origin?: string) => new Request('https://app.test/x', { headers: origin ? { origin } : {} });
     expect(corsOrigin(req('https://shop.example.com'), ['shop.example.com'])).toBe('https://shop.example.com');
     expect(corsOrigin(req('https://evil.test'), ['shop.example.com'])).toBeNull();
+    // frame-ancestors covers default ports only, so another port gets no launcher either.
+    expect(corsOrigin(req('https://shop.example.com:8443'), ['shop.example.com'])).toBeNull();
     expect(corsOrigin(req('https://shop.example.com'), [])).toBeNull();
     expect(corsOrigin(req('null'), ['shop.example.com'])).toBeNull();
     expect(corsOrigin(req(), ['shop.example.com'])).toBeNull();

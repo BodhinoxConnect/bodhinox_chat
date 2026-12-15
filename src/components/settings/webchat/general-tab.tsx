@@ -20,8 +20,10 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup } from '../settings
 import type { WidgetTabProps } from './widget-tabs';
 import { copyText, deleteWithConfirm, saveWidgetRequest, widgetPatch } from './webchat-actions';
 import { VisitorUploadsSetting } from './visitor-uploads-setting';
+import { InstallCheck } from './install-check';
+import { WidgetPreview } from './widget-preview';
 
-export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin }: WidgetTabProps) {
+export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin, available = true }: WidgetTabProps) {
   const t = useTranslations('Webchat.settings');
   const tErrors = useTranslations('Webchat.errors');
   const confirm = useConfirm();
@@ -140,6 +142,10 @@ export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin }:
             data-testid="webchat-snippet"><code>{snippet}</code></pre>
         </SettingsBlock>
       </SettingsGroup>
+
+      {/* v1.2-w4: the live preview and the install check (the tab is admin-only already). */}
+      <WidgetPreview publicKey={widget.public_key} enabled={widget.enabled} available={available} />
+      <InstallCheck widgetId={widget.id} domains={widget.allowed_domains} />
 
       {canEdit && (
         <div className="flex justify-start">

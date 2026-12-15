@@ -39,8 +39,9 @@ process.env.KHAGA_SUPPORT_ENABLED = 'true';
 delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 // v1.1-f teammate collision is off by default; e2e/inbox-collision.spec.ts needs it on.
 process.env.INBOX_COLLISION_ENABLED = 'true';
-// V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts needs it on. A workspace without a
-// widget keeps its inbox as before.
+// V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
+// loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
+// its inbox as before.
 process.env.WEBCHAT_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.

@@ -6,10 +6,12 @@ import { isStaging } from '@/lib/runtime/app-env';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
 import { Inter } from "next/font/google";
 import Script from "next/script";
+import { headers } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { publicBaseUrl } from "@/lib/public-base-url";
 import { ThemedToaster } from "@/components/themed-toaster";
+import { clientMessages } from "@/lib/webchat/frame-messages";
 import {
   DEFAULT_MODE,
   DEFAULT_THEME,
@@ -93,6 +95,8 @@ export default async function RootLayout({
 }>) {
   const locale = await getLocale();
   const messages = await getMessages();
+  // The website chat frame (v1.2-w4) gets only its own small catalogue; see src/lib/webchat/frame-messages.ts.
+  const clientCatalogue = await clientMessages(messages, async () => (await headers()).get("x-webchat-frame"));
 
   return (
     <html
@@ -117,7 +121,7 @@ export default async function RootLayout({
         />
       </head>
       <body className="min-h-full bg-background text-foreground font-sans">
-        <NextIntlClientProvider messages={messages} locale={locale}>
+        <NextIntlClientProvider messages={clientCatalogue} locale={locale}>
           {isStaging() ? <StagingRibbon /> : null}
           <BrowserMessages>
             <ThemeProvider>

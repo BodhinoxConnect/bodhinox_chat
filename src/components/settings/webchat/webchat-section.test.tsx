@@ -25,7 +25,8 @@ vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: vi.fn() }));
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { ChannelsSection } from '../channels-section';
 import { GeneralTab } from './general-tab';
-import { copyText, createBody, createWidgetRequest, deleteWithConfirm, widgetPatch } from './webchat-actions';
+import { copyText, createBody, createWidgetRequest, deleteWithConfirm, installCheckRequest, openableDomains, widgetPatch } from './webchat-actions';
+import { InstallCheckView } from './install-check';
 import { WebchatAdmin, WebchatSection, type WebchatListState } from './webchat-section';
 import { WIDGET_TABS } from './widget-tabs';
 
@@ -169,6 +170,58 @@ describe('webchat-actions', () => {
     expect(writeText).toHaveBeenCalledWith('snippet');
     expect(await copyText(undefined, 'snippet')).toBe(false);
     expect(await copyText({ writeText: async () => { throw new Error('denied'); } }, 'snippet')).toBe(false);
+  });
+});
+
+describe('preview and install check (v1.2-w4)', () => {
+  const tab = (over: Partial<WebWidgetDetail> = {}, available = true) => render(
+    <GeneralTab widget={widget(over)} canEdit onSaved={() => {}} onDeleted={() => {}} embedOrigin="https://app.example.com" available={available} />);
+
+  it('frames the widget in preview mode with a narrow sandbox', () => {
+    const iframe = tab().match(/<iframe[^>]*data-testid="webchat-preview"[^>]*>/)?.[0] ?? '';
+    expect(iframe).toContain(`src="/widget/frame/${KEY}?preview=1"`);
+    expect(iframe).toContain('sandbox="allow-scripts allow-same-origin"');
+    expect(iframe).toContain('loading="lazy"');
+    expect(iframe).toContain(`title="${en.Webchat.settings.previewTitle}"`);
+  });
+
+  it('shows a hint instead of the preview when the widget is off or the plan lacks website chat', () => {
+    for (const html of [tab({ enabled: false }), tab({}, false)]) {
+      expect(html).not.toContain('data-testid="webchat-preview"');
+      expect(html).toContain('data-testid="webchat-preview-unavailable"');
+    }
+  });
+
+  it('offers open-site links only for exact domains', () => {
+    const html = tab({ allowed_domains: ['shop.example.com', '*.example.org'] });
+    expect(html).toContain('href="https://shop.example.com/#bodhinox-chat=open" target="_blank" rel="noopener noreferrer"');
+    expect(html).not.toContain('example.org/#bodhinox-chat');
+    expect(openableDomains(['a.com', '*.b.com'])).toEqual(['a.com']);
+    expect(html).toContain('data-testid="webchat-install-check"');
+  });
+
+  const view = (over: Record<string, unknown>) => render(<InstallCheckView result={{ enabled: true, has_domains: true, seen: false,
+    last_seen_at: null, host: null, sessions_24h: 0, ...over }} />);
+
+  it('shows each install state', () => {
+    expect(view({ enabled: false })).toContain('data-testid="webchat-install-off"');
+    expect(view({ has_domains: false })).toContain('data-testid="webchat-install-no-domains"');
+    const never = view({});
+    expect(never).toContain('data-testid="webchat-install-never"');
+    expect(never.match(/<li>/g)).toHaveLength(4);
+    const seen = view({ seen: true, last_seen_at: new Date(Date.now() - 120_000).toISOString(), host: 'shop.example.com', sessions_24h: 3 });
+    expect(seen).toContain('Seen on shop.example.com, 2 minutes ago.');
+    expect(seen).toContain('3 chat visits in the last 24 hours.');
+    expect(render(<InstallCheckView result={null} />)).toBe('');
+  });
+
+  it('requests the install check read-only and maps failures', async () => {
+    const install = { enabled: true, has_domains: true, seen: false, last_seen_at: null, host: null, sessions_24h: 0 };
+    const send = vi.fn(async () => json(200, { install }));
+    expect(await installCheckRequest(send, 'w1')).toEqual({ ok: true, value: install });
+    expect(send).toHaveBeenCalledWith('/api/webchat/widgets/w1/install-check', { cache: 'no-store' });
+    expect(await installCheckRequest(async () => json(404, { error: 'not_found' }), 'w1')).toEqual({ ok: false, key: 'not_found' });
+    expect(await installCheckRequest(async () => { throw new Error('offline'); }, 'w1')).toEqual({ ok: false, key: 'loadFailed' });
   });
 });
 

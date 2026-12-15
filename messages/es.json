@@ -23186,7 +23186,25 @@
       "deleteBody": "El widget dejará de mostrarse en tu sitio. Las conversaciones anteriores se quedan en tu bandeja de entrada.",
       "deleted": "Widget eliminado",
       "visitorUploads": "Los visitantes pueden enviar archivos",
-      "visitorUploadsHelp": "Permite que los visitantes adjunten una foto o un PDF (hasta 5 MB). Desactivado por defecto."
+      "visitorUploadsHelp": "Permite que los visitantes adjunten una foto o un PDF (hasta 5 MB). Desactivado por defecto.",
+      "previewTitle": "Vista previa",
+      "previewHint": "Así se ve el chat en tu sitio. Los mensajes escritos aquí no se envían.",
+      "previewUnavailable": "Activa el widget (y comprueba que tu plan incluye el chat del sitio web) para ver la vista previa.",
+      "installTitle": "Comprobar la instalación",
+      "installHint": "Buscamos la visita más reciente a tu sitio que abrió el chat.",
+      "installCheck": "Comprobar ahora",
+      "installChecking": "Comprobando…",
+      "installSeen": "Visto en {host}, {time}.",
+      "installSessions": "{count, plural, =0 {Ninguna visita de chat} one {# visita de chat} other {# visitas de chat}} en las últimas 24 horas.",
+      "installNever": "El chat aún no se ha abierto en tu sitio.",
+      "installStep1": "Pega el código de instalación al final de cada página de tu sitio.",
+      "installStep2": "Añade el dominio de tu sitio en Dominios permitidos.",
+      "installStep3": "Abre tu sitio en una pestaña nueva.",
+      "installStep4": "Haz clic en el botón del chat y vuelve a comprobar.",
+      "installOff": "El widget está desactivado. Actívalo para comprobar la instalación.",
+      "installNoDomains": "Primero añade al menos un dominio permitido.",
+      "installOpenSite": "Abrir {domain} con el chat abierto",
+      "installFailed": "No se pudo comprobar la instalación. Inténtalo de nuevo."
     },
     "errors": {
       "invalid_request": "Revisa el nombre e inténtalo de nuevo.",
@@ -23403,5 +23421,31 @@
   "CallNotices": {
     "incomingTitle": "Llamada de WhatsApp entrante",
     "missedTitle": "Llamada de WhatsApp perdida"
+  },
+  "WebchatWidget": {
+    "title": "Chatea con nosotros",
+    "frameTitle": "Chat del sitio web",
+    "close": "Cerrar chat",
+    "launcherOpen": "Abrir chat",
+    "launcherClose": "Cerrar chat",
+    "launcherUnread": "Abrir chat, {count} sin leer",
+    "placeholder": "Escribe un mensaje…",
+    "composerLabel": "Tu mensaje",
+    "send": "Enviar",
+    "sending": "Enviando…",
+    "sent": "Enviado",
+    "failed": "No enviado",
+    "retry": "Reintentar",
+    "empty": "Pregúntanos lo que quieras. Solemos responder aquí.",
+    "away": "Ahora no estamos disponibles. Deja un mensaje y te responderemos en cuanto volvamos.",
+    "unavailable": "El chat no está disponible en esta página.",
+    "newMessages": "Mensajes nuevos",
+    "tooLong": "Tu mensaje es demasiado largo (máximo {max} caracteres).",
+    "linkNewTab": "(se abre en una pestaña nueva)",
+    "you": "Tú",
+    "team": "Equipo",
+    "poweredBy": "Con la tecnología de Bodhinox Connect",
+    "previewSample1": "¡Hola! ¿Hacen envíos a Pune?",
+    "previewSample2": "Sí. La entrega tarda 2–3 días. Consulta https://example.com/shipping"
   }
 }

@@ -3,6 +3,7 @@
  * the confirm dialog and the clipboard), so their order and bodies are testable without a browser.
  */
 import { parseAllowedDomain } from '@/lib/webchat/config';
+import type { InstallCheck } from '@/lib/webchat/install-check';
 import type { WebWidgetDetail } from '@/lib/webchat/widgets';
 import { errorMessageKey, type WebchatErrorKey } from './webchat-errors';
 
@@ -89,4 +90,21 @@ export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefin
 /** v1.2-w3: switches a widget's visitor uploads on or off (PATCH visitor_uploads). */
 export function saveVisitorUploads(send: Send, id: string, on: boolean): Promise<ActionResult<WebWidgetDetail>> {
   return saveWidgetRequest(send, id, { visitor_uploads: on });
+}
+
+/** GET install-check (v1.2-w4); read-only. */
+export async function installCheckRequest(send: Send, id: string): Promise<ActionResult<InstallCheck>> {
+  try {
+    const res = await send(`/api/webchat/widgets/${id}/install-check`, { cache: 'no-store' });
+    const body = (await res.json().catch(() => null)) as { install?: InstallCheck; error?: string } | null;
+    if (!res.ok || !body?.install) return { ok: false, key: errorMessageKey(body?.error, 'loadFailed') };
+    return { ok: true, value: body.install };
+  } catch {
+    return { ok: false, key: 'loadFailed' };
+  }
+}
+
+/** The allowed domains a person can open directly (wildcards have no single address). */
+export function openableDomains(domains: readonly string[]): string[] {
+  return domains.filter((domain) => !domain.startsWith('*.'));
 }

@@ -36,7 +36,8 @@ describe('[SEC-01] GET /api/public/webchat/[key]/config', () => {
     expect(allowed.status).toBe(200);
     await expectNoLeak(allowed);
     expect(await allowed.json()).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 },
-      uploads: { enabled: false, max_bytes: 5242880, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'] } });
+      uploads: { enabled: false, max_bytes: 5242880, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'] },
+      away: false, labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' } });
     expect(allowed.headers.get('access-control-allow-origin')).toBe('https://shop.example.com');
     expect(allowed.headers.get('vary')).toBe('Origin');
     expect(allowed.headers.get('cache-control')).toBe('public, max-age=60');
@@ -45,6 +46,11 @@ describe('[SEC-01] GET /api/public/webchat/[key]/config', () => {
     expect(other.headers.get('access-control-allow-origin')).toBeNull();
     mocks.widgetGate.mockResolvedValue({ ...GATE, allowedDomains: [] });
     expect((await get('https://shop.example.com')).headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  it('[v1.2-w4] passes the gate\'s away flag through', async () => {
+    mocks.widgetGate.mockResolvedValue({ ...GATE, away: true });
+    expect((await (await get('https://shop.example.com')).json()).away).toBe(true);
   });
 
   it('answers 429 with Retry-After and a code-only body', async () => {

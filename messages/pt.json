@@ -23186,7 +23186,25 @@
       "deleteBody": "O widget deixa de aparecer no seu site. As conversas anteriores continuam na sua caixa de entrada.",
       "deleted": "Widget excluído",
       "visitorUploads": "Visitantes podem enviar arquivos",
-      "visitorUploadsHelp": "Permite que os visitantes anexem uma foto ou um PDF (até 5 MB). Desligado por padrão."
+      "visitorUploadsHelp": "Permite que os visitantes anexem uma foto ou um PDF (até 5 MB). Desligado por padrão.",
+      "previewTitle": "Pré-visualização",
+      "previewHint": "É assim que o chat aparece no seu site. As mensagens digitadas aqui não são enviadas.",
+      "previewUnavailable": "Ative o widget (e confirme que seu plano inclui o chat do site) para ver a pré-visualização.",
+      "installTitle": "Verificar a instalação",
+      "installHint": "Procuramos a visita mais recente ao seu site que abriu o chat.",
+      "installCheck": "Verificar agora",
+      "installChecking": "Verificando…",
+      "installSeen": "Visto em {host}, {time}.",
+      "installSessions": "{count, plural, =0 {Nenhuma visita de chat} one {# visita de chat} other {# visitas de chat}} nas últimas 24 horas.",
+      "installNever": "O chat ainda não foi aberto no seu site.",
+      "installStep1": "Cole o código de instalação no final de cada página do seu site.",
+      "installStep2": "Adicione o domínio do seu site em Domínios permitidos.",
+      "installStep3": "Abra seu site em uma nova aba.",
+      "installStep4": "Clique no botão do chat e verifique novamente.",
+      "installOff": "O widget está desativado. Ative-o para verificar a instalação.",
+      "installNoDomains": "Adicione pelo menos um domínio permitido primeiro.",
+      "installOpenSite": "Abrir {domain} com o chat aberto",
+      "installFailed": "Não foi possível verificar a instalação. Tente novamente."
     },
     "errors": {
       "invalid_request": "Verifique o nome e tente novamente.",
@@ -23403,5 +23421,31 @@
   "CallNotices": {
     "incomingTitle": "Chamada do WhatsApp recebida",
     "missedTitle": "Chamada do WhatsApp perdida"
+  },
+  "WebchatWidget": {
+    "title": "Fale conosco",
+    "frameTitle": "Chat do site",
+    "close": "Fechar chat",
+    "launcherOpen": "Abrir chat",
+    "launcherClose": "Fechar chat",
+    "launcherUnread": "Abrir chat, {count} não lidas",
+    "placeholder": "Escreva uma mensagem…",
+    "composerLabel": "Sua mensagem",
+    "send": "Enviar",
+    "sending": "Enviando…",
+    "sent": "Enviada",
+    "failed": "Não enviada",
+    "retry": "Tentar novamente",
+    "empty": "Pergunte o que quiser. Costumamos responder por aqui.",
+    "away": "Estamos ausentes agora. Deixe uma mensagem e responderemos assim que voltarmos.",
+    "unavailable": "O chat não está disponível nesta página.",
+    "newMessages": "Novas mensagens",
+    "tooLong": "Sua mensagem é longa demais (no máximo {max} caracteres).",
+    "linkNewTab": "(abre em uma nova aba)",
+    "you": "Você",
+    "team": "Equipe",
+    "poweredBy": "Desenvolvido por Bodhinox Connect",
+    "previewSample1": "Olá! Vocês entregam em Pune?",
+    "previewSample2": "Sim. A entrega leva 2–3 dias. Veja https://example.com/shipping"
   }
 }

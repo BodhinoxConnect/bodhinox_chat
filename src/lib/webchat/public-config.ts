@@ -8,6 +8,9 @@ import { requireFeature, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { getT } from '@/lib/i18n/translate';
+import { readInboxSettings } from '@/lib/inbox/inbox-settings';
+import { isWithinWorkingHours } from '@/lib/inbox/working-hours';
 import { WEBCHAT_FILE_TYPES, WEBCHAT_VISITOR_MAX } from './capabilities';
 import { WEBCHAT_MAX_TEXT } from './config';
 import { hostAllowed } from './page-url';
@@ -24,6 +27,8 @@ export interface WidgetGate {
   allowedDomains: string[];
   /** v1.2-w3: web_widgets.settings.visitor_uploads === true (off by default). */
   visitorUploads: boolean;
+  /** v1.2-w4: outside the workspace's working hours when the gate was loaded (unconfigured hours = not away). */
+  away: boolean;
 }
 
 export const isWidgetKey = (value: unknown): value is string => typeof value === 'string' && WIDGET_KEY.test(value);
@@ -55,7 +60,9 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
       const [row] = await tx.$queryRaw<{ allowed_domains: string[]; visitor_uploads: boolean | null }[]>`SELECT allowed_domains,
           (settings->>'visitor_uploads')='true' AS visitor_uploads FROM web_widgets
         WHERE account_id=${widget.accountId}::uuid AND id=${widget.widgetId}::uuid AND enabled AND deleted_at IS NULL`;
-      return row ? { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true } : null;
+      if (!row) return null;
+      const away = !isWithinWorkingHours(await readInboxSettings(tx, widget.accountId));
+      return { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true, away };
     }, getWorkerPrisma());
   } catch (error) {
     // No web_chat on the plan, or a suspended workspace (WorkspaceSuspendedError extends PlanLimitError).
@@ -78,23 +85,37 @@ export async function widgetGate(key: string, now: number = Date.now()): Promise
   return value;
 }
 
+const widgetT = getT('WebchatWidget');
+
 /**
- * Exactly what GET config returns. Later waves add their own strictly parsed fields here.
- * v1.2-w3: `uploads` (whether the visitor may attach files, and which) comes from the gate only.
+ * Exactly what GET config returns. Later waves add their own strictly parsed fields here. v1.2-w3:
+ * `uploads` (whether the visitor may attach files, and which) comes from the gate only. v1.2-w4: `away`
+ * (from the gate) and the launcher labels in the deployment locale; `unread` keeps a literal {count} for
+ * the loader to fill in.
  */
-export function publicConfig(key: string, gate?: Pick<WidgetGate, 'visitorUploads'>) {
-  const base = { key, max_message_length: WEBCHAT_MAX_TEXT, poll: { open_ms: POLL_OPEN_MS, closed_ms: POLL_CLOSED_MS } };
-  if (!gate) return base;
-  return { ...base, uploads: { enabled: gate.visitorUploads === true, max_bytes: WEBCHAT_VISITOR_MAX, types: [...WEBCHAT_FILE_TYPES] } };
+export function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 'visitorUploads'>) {
+  return {
+    key, max_message_length: WEBCHAT_MAX_TEXT, poll: { open_ms: POLL_OPEN_MS, closed_ms: POLL_CLOSED_MS },
+    uploads: { enabled: gate.visitorUploads === true, max_bytes: WEBCHAT_VISITOR_MAX, types: [...WEBCHAT_FILE_TYPES] },
+    away: gate.away,
+    labels: {
+      open: widgetT('launcherOpen'), close: widgetT('launcherClose'),
+      unread: widgetT('launcherUnread', { count: '{count}' }), title: widgetT('title'),
+    },
+  };
 }
 
-/** The request's Origin when its host is on the widget's allowed domains (for CORS), else null. */
+/**
+ * The request's Origin when its host is on the widget's allowed domains (for CORS), else null. A
+ * non-default port is refused: frame-ancestors names default ports only, so the launcher would open
+ * a frame the browser blocks.
+ */
 export function corsOrigin(request: Request, allowedDomains: readonly string[]): string | null {
   const origin = request.headers.get('origin');
   if (!origin || origin.length > 512) return null;
   try {
     const url = new URL(origin);
-    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.origin !== origin) return null;
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.port || url.origin !== origin) return null;
     return hostAllowed(url.hostname, allowedDomains) ? origin : null;
   } catch {
     return null;
