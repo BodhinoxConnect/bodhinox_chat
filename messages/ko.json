@@ -9990,7 +9990,8 @@
       "loadFailed": "템플릿을 불러오지 못했습니다. 다시 시도해 주세요.",
       "noApprovedTemplates": "어시스턴트가 캠페인을 계획하려면 승인된 템플릿이 하나 이상 있어야 합니다.",
       "writerInvalid": "상품 이름, 짧은 정보 최대 10개, 어조를 입력하세요.",
-      "storeWriterInvalid": "사업을 10자에서 600자로 설명하세요."
+      "storeWriterInvalid": "사업을 10자에서 600자로 설명하세요.",
+      "sectionWriterInvalid": "섹션에 보여줄 내용을 3자에서 400자로 적으세요."
     },
     "metaAds": {
       "notEnabled": "Meta 광고가 활성화되지 않았습니다",
@@ -13525,7 +13526,8 @@
         "steps": "단계",
         "contact": "연락처",
         "quote": "인용문",
-        "divider": "구분선"
+        "divider": "구분선",
+        "blocks": "빈 섹션"
       },
       "fields": {
         "text": "글",
@@ -13570,7 +13572,22 @@
         "side": "위치",
         "code": "할인 코드",
         "delay": "표시까지 (초)",
-        "minAge": "최소 나이"
+        "minAge": "최소 나이",
+        "alt": "사진 설명",
+        "split": "열",
+        "gap": "블록 간격",
+        "valign": "행 안의 위치",
+        "box": "열 테두리",
+        "phone": "휴대폰에서 열",
+        "size": "크기",
+        "phoneSize": "휴대폰에서 크기",
+        "textSize": "글자 크기",
+        "phoneAlign": "휴대폰에서 정렬",
+        "show": "표시할 기기",
+        "shape": "모양",
+        "width": "너비",
+        "tone": "버튼 스타일",
+        "background": "블록 뒤 배경 사진"
       },
       "choices": {
         "style": {
@@ -13591,7 +13608,8 @@
         },
         "align": {
           "left": "왼쪽",
-          "center": "가운데"
+          "center": "가운데",
+          "right": "오른쪽"
         },
         "icon": {
           "truck": "Delivery",
@@ -13607,7 +13625,8 @@
           "medium": "중간",
           "small": "작게",
           "large": "크게",
-          "screen": "화면 전체"
+          "screen": "화면 전체",
+          "auto": "내용에 맞춤"
         },
         "view": {
           "grid": "격자",
@@ -13632,6 +13651,88 @@
         "side": {
           "right": "오른쪽",
           "left": "왼쪽"
+        },
+        "split": {
+          "one": "1열",
+          "two": "같은 너비 2열",
+          "two_left": "왼쪽이 넓은 2열",
+          "two_right": "오른쪽이 넓은 2열",
+          "three": "3열",
+          "four": "4열"
+        },
+        "gap": {
+          "normal": "보통",
+          "none": "없음",
+          "small": "좁게",
+          "large": "넓게"
+        },
+        "valign": {
+          "top": "위",
+          "middle": "가운데",
+          "bottom": "아래"
+        },
+        "box": {
+          "none": "없음",
+          "card": "카드",
+          "outline": "선"
+        },
+        "phone": {
+          "stack": "아래로 쌓기",
+          "reverse": "마지막 열 먼저",
+          "side": "나란히"
+        },
+        "size": {
+          "large": "크게",
+          "small": "작게",
+          "medium": "보통",
+          "huge": "아주 크게"
+        },
+        "phoneSize": {
+          "same": "컴퓨터와 같게",
+          "small": "작게",
+          "medium": "보통",
+          "large": "크게",
+          "huge": "아주 크게"
+        },
+        "textSize": {
+          "normal": "보통",
+          "small": "작게",
+          "large": "크게"
+        },
+        "phoneAlign": {
+          "same": "컴퓨터와 같게",
+          "left": "왼쪽",
+          "center": "가운데",
+          "right": "오른쪽"
+        },
+        "show": {
+          "all": "모든 화면",
+          "phone": "휴대폰만",
+          "desktop": "컴퓨터만"
+        },
+        "shape": {
+          "auto": "원본 그대로",
+          "square": "정사각형",
+          "portrait": "세로",
+          "wide": "가로",
+          "round": "원"
+        },
+        "tone": {
+          "filled": "기본 색",
+          "accent": "강조 색",
+          "outline": "테두리",
+          "plain": "텍스트 링크"
+        },
+        "kind": {
+          "heading": "제목",
+          "text": "글",
+          "image": "사진",
+          "button": "버튼",
+          "product": "상품",
+          "video": "동영상",
+          "icon": "아이콘",
+          "chat": "WhatsApp",
+          "line": "선"
         }
       },
       "items": {
@@ -13688,7 +13789,7 @@
         "story": "사진과 글",
         "trust": "신뢰",
         "connect": "문의와 구독",
-        "layout": "간격"
+        "layout": "나만의 레이아웃"
       },
       "sectionHints": {
         "announcement": "페이지를 가로지르는 짧은 메시지.",
@@ -13721,7 +13822,8 @@
         "steps": "순서대로 설명합니다.",
         "contact": "전화, 주소, 영업 시간.",
         "quote": "한 문장을 크게.",
-        "divider": "섹션 사이의 선이나 여백."
+        "divider": "섹션 사이의 선이나 여백.",
+        "blocks": "원하는 블록을 넣는 나만의 레이아웃입니다."
       },
       "modulesHint": "상점의 기능을 켜거나 끄세요.",
       "moduleOn": "상점에 표시",
@@ -13947,6 +14049,24 @@
           "all": "모든 화면",
           "phone": "휴대폰만",
           "desktop": "컴퓨터만"
+        },
+        "phoneSpace": {
+          "label": "휴대폰 여백",
+          "same": "컴퓨터와 같게",
+          "none": "없음",
+          "small": "좁게",
+          "normal": "보통",
+          "large": "넓게"
+        },
+        "motion": {
+          "label": "나타나는 방식",
+          "theme": "테마와 같게",
+          "none": "움직임 없음",
+          "fade": "서서히 나타남",
+          "up": "위로 올라옴",
+          "zoom": "커지며 나타남",
+          "left": "왼쪽에서",
+          "right": "오른쪽에서"
         }
       },
       "addAbove": "위에 섹션 추가",
@@ -14003,7 +14123,88 @@
           "invalid": "사업을 10자에서 600자로 소개해 주세요.",
           "limit": "요금제에 포함되지 않거나 AI 한도를 모두 사용했습니다.",
           "generic": "상점을 만들지 못했습니다. 다시 시도하세요."
+        },
+        "sectionBuild": "AI로 섹션 만들기",
+        "sectionChange": "AI로 문구 바꾸기",
+        "buildPlaceholder": "실크 사리 관리 방법 3단계",
+        "changePlaceholder": "더 짧고 친근하게",
+        "sectionHint": "AI 메시지 1개를 씁니다. 게시하기 전에 문구를 확인하세요.",
+        "sectionDone": "완료했습니다. 초안에 들어 있습니다.",
+        "sectionWrite": "쓰기",
+        "sectionInvalid": "원하는 내용을 3자에서 400자로 적으세요.",
+        "sectionFailed": "이 섹션을 쓰지 못했습니다. 다시 시도하세요."
+      },
+      "textTools": "글 도구",
+      "bold": "굵게",
+      "italic": "기울임",
+      "bulletList": "목록",
+      "numberList": "번호 목록",
+      "done": "완료",
+      "moreOptions": "옵션 더 보기",
+      "columnN": "{n}열",
+      "blocksFull": "이 섹션에는 블록을 {max}개까지 넣을 수 있습니다.",
+      "dragBlock": "끌어서 블록 옮기기",
+      "copySection": "섹션 복사",
+      "pasteSection": "섹션 붙여넣기",
+      "copied": "섹션을 복사했습니다. 아무 페이지에나 붙여넣으세요.",
+      "keepSection": "다시 쓰려고 저장",
+      "sectionKept": "저장했습니다. 섹션 추가에서 찾을 수 있습니다.",
+      "savedFull": "섹션은 {max}개까지 저장할 수 있습니다. 먼저 하나를 지우세요.",
+      "keptSections": "저장한 섹션",
+      "dropKept": "저장한 섹션에서 {name} 삭제",
+      "oneProduct": "상품 하나",
+      "searchProducts": "상품 검색",
+      "loadingProducts": "상품 불러오는 중",
+      "noProductFound": "맞는 상품이 없습니다. 다른 단어로 찾아보세요.",
+      "productsFailed": "상품을 불러오지 못했습니다. 다시 시도하세요.",
+      "productGone": "이 상품은 더 이상 상점에 없습니다",
+      "groupOwn": "홈과 내 페이지",
+      "addPage": "페이지 추가",
+      "pageHidden": "숨김",
+      "newPageName": "내 페이지",
+      "copyOf": "{name} 사본",
+      "backToPages": "페이지로 돌아가기",
+      "startersHint": "시작할 모양을 고르세요. 모두 바꿀 수 있습니다.",
+      "starters": {
+        "blank": {
+          "name": "빈 페이지",
+          "hint": "빈 섹션 하나"
+        },
+        "landing": {
+          "name": "랜딩 페이지",
+          "hint": "광고나 캠페인 링크용"
+        },
+        "story": {
+          "name": "우리 이야기",
+          "hint": "누가 어떻게 만드는지"
+        },
+        "offer": {
+          "name": "할인 페이지",
+          "hint": "카운트다운과 상품"
         }
+      },
+      "ownPageHint": "게시하면 공개됩니다.",
+      "editSections": "섹션 편집",
+      "pageName": "페이지 이름",
+      "pageAddress": "주소",
+      "addressTaken": "다른 페이지가 쓰지 않는 영문 소문자, 숫자, 하이픈을 쓰세요.",
+      "pageShown": "이 페이지 표시",
+      "addToMenu": "상단 메뉴에 추가",
+      "removePage": "페이지 삭제",
+      "removePageTitle": "{name} 페이지를 삭제할까요?",
+      "removePageBody": "섹션과 메뉴 링크도 함께 삭제됩니다. 편집기를 나가기 전까지 실행 취소로 되돌릴 수 있습니다.",
+      "restoreTitle": "버전 {number}을(를) 불러올까요?",
+      "restoreBody": "아직 게시하지 않은 초안이 대체됩니다.",
+      "search": {
+        "title": "검색과 공유",
+        "preview": "검색 결과 미리보기",
+        "pageTitle": "검색 제목",
+        "description": "검색 설명",
+        "image": "공유할 때 사진",
+        "imageHint": "링크를 WhatsApp이나 SNS로 보낼 때 보입니다.",
+        "noDescription": "아직 설명이 없습니다. 검색 엔진이 페이지에서 고릅니다.",
+        "homeHint": "검색 결과와 링크 공유에서 상점이 보이는 모습입니다.",
+        "count": "{max}자 중 {count}자"
       }
     },
     "reviews": {
@@ -23338,7 +23539,8 @@
       "answer": "답변을 입력하세요",
       "product": "상품 이름",
       "collection": "컬렉션",
-      "reviews": "고객 리뷰가 여기에 표시됩니다."
+      "reviews": "고객 리뷰가 여기에 표시됩니다.",
+      "buttonLabel": "버튼"
     },
     "slider": {
       "previous": "이전 상품",
@@ -23371,7 +23573,8 @@
       "yes": "네, 만 {age}세 이상입니다",
       "no": "아니요",
       "refused": "이 쇼핑몰은 만 {age}세 이상만 이용할 수 있습니다."
-    }
+    },
+    "emptyColumn": "여기를 눌러 블록을 추가하세요."
   },
   "ShopMarketing": {
     "email": {

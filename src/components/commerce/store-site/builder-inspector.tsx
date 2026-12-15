@@ -1,24 +1,29 @@
 "use client";
 
 /** The builder's settings panel: everything about the one thing that is selected (a section, the header, the footer, a module or a store page). */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, ChevronDown, Copy, Eye, EyeOff, MousePointerClick, PanelBottom, PanelTop, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BookmarkPlus, ClipboardCopy, Copy, Eye, EyeOff, MousePointerClick, PanelBottom, PanelTop, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { REWRITTEN_SECTIONS } from "@/lib/ai/section-writer-limits";
 import {
   allSections, MODULE_SPECS, moduleOf, newSection, SECTION_SPECS, SECTION_STYLE_OPTIONS, SHOP_CONTENT_LIMITS,
-  type FieldValues, type SectionSpec, type SectionStyle, type ShopMenuLink, type ShopModuleId, type ShopPageSlug, type ShopSection,
+  type SectionStyle, type ShopMenuLink, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { schemeColors, SHOP_SCHEMES, SHOP_TEXT_LIMITS } from "@/lib/commerce/shop-templates";
 import { useBuilder } from "./builder-context";
-import { ChoiceInput, Field, FieldGroup, ImageInput, LinkInput, SpecField } from "./builder-fields";
+import { BlockList, partText } from "./builder-block-list";
+import { ChoiceInput, Field, FieldGroup, ImageInput, LinkInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
-import { PanelHeader, partText } from "./builder-panels";
+import { ListingInspector, OwnPageInspector } from "./builder-own-page";
+import { Shell } from "./builder-panels";
+import { RichInput } from "./builder-rich";
 import { LayoutChoice, StyleChoice } from "./builder-theme";
+import { SectionWriter } from "./builder-writer";
 
 type CountedT = (key: string, values: Record<string, string | number>) => string;
 
@@ -28,32 +33,20 @@ export function Inspector({ onBack }: { onBack?: () => void }) {
   switch (selection.kind) {
     case "section": {
       const section = allSections(doc).find((s) => s.id === selection.id);
-      return section ? <SectionInspector key={section.id} section={section} item={selection.item} onBack={onBack} /> : <NothingSelected />;
+      return section ? <SectionInspector key={section.id} section={section} item={selection.item} col={selection.col} onBack={onBack} /> : <NothingSelected />;
     }
     case "header": return <HeaderInspector onBack={onBack} />;
     case "footer": return <FooterInspector onBack={onBack} />;
     case "module": return <ModuleInspector key={selection.id} id={selection.id} onBack={onBack} />;
+    case "own": return <OwnPageInspector key={selection.id} id={selection.id} onBack={onBack} />;
+    case "listing": return <ListingInspector onBack={onBack} />;
     case "page": return <PageInspector key={selection.slug} slug={selection.slug} onBack={onBack} />;
   }
 }
 
-function Shell({ title, hint, onBack, actions, children }: { title: string; hint?: string; onBack?: () => void; actions?: ReactNode; children: ReactNode }) {
-  const t = useTranslations("Commerce.storeEditor");
-  const { select } = useBuilder();
-  return (
-    <>
-      <PanelHeader title={title} hint={hint} onBack={onBack} backLabel={t("backToList")}>
-        {actions}
-        {!onBack && <Button type="button" size="icon-sm" variant="ghost" aria-label={t("closeSettings")} title={t("closeSettings")} onClick={() => select(null)}><X /></Button>}
-      </PanelHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
-    </>
-  );
-}
-
 function NothingSelected() {
   const t = useTranslations("Commerce.storeEditor");
-  const keys: [string, string][] = [["Ctrl Z", t("undo")], ["Ctrl Y", t("redo")], ["Ctrl S", t("saveDraft")], ["Esc", t("closeSettings")]];
+  const keys: [string, string][] = [["Ctrl Z", t("undo")], ["Ctrl Y", t("redo")], ["Ctrl C", t("copySection")], ["Ctrl V", t("pasteSection")], ["Del", t("removeItem")], ["Ctrl S", t("saveDraft")], ["Esc", t("closeSettings")]];
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
       <MousePointerClick className="size-6 text-muted-foreground" aria-hidden />
@@ -71,56 +64,6 @@ function NothingSelected() {
   );
 }
 
-/** The blocks of a section or module as a list; one is open at a time. */
-function Blocks({ spec, items, name, open, onOpen, onChange, empty, idPrefix }: {
-  spec: NonNullable<SectionSpec["items"]>; items: FieldValues[]; name: (n: number) => string; open: number | null; onOpen: (i: number | null) => void;
-  onChange: (items: FieldValues[], key?: string) => void; empty: () => FieldValues; idPrefix: string;
-}) {
-  const t = useTranslations("Commerce.storeEditor");
-  const { canEdit, image } = useBuilder();
-  const swap = (i: number, j: number) => { const next = [...items]; [next[i], next[j]] = [next[j], next[i]]; onChange(next); onOpen(j); };
-  return (
-    <FieldGroup title={t("blocks")}>
-      <ul className="space-y-1.5">
-        {items.map((item, i) => {
-          const isOpen = open === i;
-          const picture = spec.fields.some((f) => f.key === "image") ? image(item.image as string | null) : null;
-          return (
-            <li key={i} className="overflow-hidden rounded-xl border border-border">
-              <button type="button" aria-expanded={isOpen} onClick={() => onOpen(isOpen ? null : i)}
-                className="flex min-h-10 w-full items-center gap-2.5 px-3 text-left text-[13px] font-medium outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11">
-                {/* eslint-disable-next-line @next/next/no-img-element -- the shop's own picture */}
-                {picture && <img src={picture} alt="" className="size-6 shrink-0 rounded-md object-cover" />}
-                <span className="min-w-0 flex-1 truncate">{partText(item) ?? name(i + 1)}</span>
-                <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", isOpen && "rotate-180")} aria-hidden />
-              </button>
-              {isOpen && (
-                <div className="space-y-4 border-t border-border px-3 py-3">
-                  {spec.fields.map((f) => (
-                    <SpecField key={f.key} field={f} values={item} idPrefix={`${idPrefix}-${i}`} onChange={(next, key) => onChange(items.map((it, j) => (j === i ? next : it)), key)} />
-                  ))}
-                  {canEdit && (
-                    <div className="flex items-center gap-1">
-                      <Button type="button" size="icon-sm" variant="ghost" disabled={i === 0} aria-label={t("moveUp")} title={t("moveUp")} onClick={() => swap(i, i - 1)}><ArrowUp /></Button>
-                      <Button type="button" size="icon-sm" variant="ghost" disabled={i === items.length - 1} aria-label={t("moveDown")} title={t("moveDown")} onClick={() => swap(i, i + 1)}><ArrowDown /></Button>
-                      <Button type="button" size="sm" variant="ghost" className="ml-auto" disabled={items.length <= spec.min} onClick={() => { onChange(items.filter((_, j) => j !== i)); onOpen(null); }}>
-                        <Trash2 />{t("removeItem")}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {canEdit && items.length < spec.max && (
-        <Button type="button" variant="outline" size="sm" onClick={() => { onChange([...items, empty()]); onOpen(items.length); }}><Plus />{t("addItem")}</Button>
-      )}
-    </FieldGroup>
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Section
 
@@ -131,36 +74,38 @@ function useScrollTo(item: number | undefined) {
   return ref;
 }
 
-function SectionInspector({ section, item, onBack }: { section: ShopSection; item?: number; onBack?: () => void }) {
+function SectionInspector({ section, item, col, onBack }: { section: ShopSection; item?: number; col?: number; onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { setSection, duplicateSection, removeSection, select, canEdit } = useBuilder();
+  const { setSection, duplicateSection, removeSection, copySection, keepSection, select, canEdit } = useBuilder();
   const spec = SECTION_SPECS[section.type];
   const Icon = SECTION_ICON[section.type];
-  const blocks = useScrollTo(item);
+  const blocks = useScrollTo(item ?? col);
+  const free = section.type === "blocks";
   return (
     <Shell onBack={onBack} title={t(`sections.${section.type}`)} hint={t(`sectionHints.${section.type}` as never)}
       actions={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}>
       {spec.fields.length > 0 && (
         <FieldGroup>
           {section.type === "banner" && <p className="text-xs text-muted-foreground">{t("bannerHint")}</p>}
-          {spec.fields.map((f) => (
-            <SpecField key={f.key} field={f} values={section.settings} idPrefix={section.id} onChange={(settings, key) => setSection(section.id, { settings }, key)} />
-          ))}
+          <SpecFields fields={spec.fields} values={section.settings} idPrefix={section.id} tucked={free} onChange={(settings, key) => setSection(section.id, { settings }, key)} />
         </FieldGroup>
       )}
       {spec.items && (
         <div ref={blocks}>
-          <Blocks spec={spec.items} items={section.items} idPrefix={section.id} open={item ?? null} empty={() => newSection(section.type, "tmpx").items[0]}
+          <BlockList spec={spec.items} items={section.items} idPrefix={section.id} section={free ? section : undefined} addTo={col} open={item ?? null} empty={() => newSection(section.type, "tmpx").items[0]}
             name={(n) => (t as unknown as CountedT)(`items.${section.type}`, { n })}
             onOpen={(i) => select({ kind: "section", id: section.id, item: i ?? undefined })}
             onChange={(items, key) => setSection(section.id, { items }, key)} />
         </div>
       )}
+      {canEdit && REWRITTEN_SECTIONS.includes(section.type) && <SectionWriter section={section} />}
       <SectionLook section={section} />
       {canEdit && (
         <div className="flex flex-wrap gap-1 px-3 py-3">
           <Button type="button" size="sm" variant="ghost" onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <EyeOff /> : <Eye />}{section.hidden ? t("show") : t("hide")}</Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => duplicateSection(section.id)}><Copy />{t("duplicate")}</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => copySection(section.id)}><ClipboardCopy />{t("copySection")}</Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => keepSection(section.id, partText(section.settings, ...section.items) ?? t(`sections.${section.type}`))}><BookmarkPlus />{t("keepSection")}</Button>
           <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => removeSection(section.id)}><Trash2 />{t("remove")}</Button>
         </div>
       )}
@@ -178,6 +123,13 @@ function SectionLook({ section }: { section: ShopSection }) {
     setSection(section.id, { style: Object.keys(style).length ? style : undefined });
   };
   const scheme = section.style?.scheme ?? "page";
+  const choice = (key: Exclude<keyof SectionStyle, "scheme">) => (
+    <Field key={key} label={t(`sectionStyle.${key}.label`)}>
+      <ChoiceInput label={t(`sectionStyle.${key}.label`)} value={section.style?.[key] ?? SECTION_STYLE_OPTIONS[key][0]}
+        options={(SECTION_STYLE_OPTIONS[key] as readonly string[]).map((o) => ({ value: o, label: t(`sectionStyle.${key}.${o}` as never) }))}
+        onChange={(v) => set(key, v as never)} />
+    </Field>
+  );
   return (
     <FieldGroup title={t("sectionLook")}>
       <Field label={t("sectionStyle.scheme.label")}>
@@ -198,13 +150,10 @@ function SectionLook({ section }: { section: ShopSection }) {
         </div>
         <p className="text-xs text-muted-foreground">{t(`sectionStyle.scheme.${scheme}`)}</p>
       </Field>
-      {(["space", "width", "show"] as const).map((key) => (
-        <Field key={key} label={t(`sectionStyle.${key}.label`)}>
-          <ChoiceInput label={t(`sectionStyle.${key}.label`)} value={section.style?.[key] ?? SECTION_STYLE_OPTIONS[key][0]}
-            options={(SECTION_STYLE_OPTIONS[key] as readonly string[]).map((o) => ({ value: o, label: t(`sectionStyle.${key}.${o}` as never) }))}
-            onChange={(v) => set(key, v as never)} />
-        </Field>
-      ))}
+      {choice("space")}
+      {choice("width")}
+      {choice("show")}
+      <MoreOptions>{choice("phoneSpace")}{choice("motion")}</MoreOptions>
     </FieldGroup>
   );
 }
@@ -334,7 +283,7 @@ function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void
         ))}
       </FieldGroup>
       {spec.items && (
-        <Blocks spec={spec.items} items={entry.items} idPrefix={id} open={open} empty={() => moduleOf(undefined, id).items[0]}
+        <BlockList spec={spec.items} items={entry.items} idPrefix={id} open={open} empty={() => moduleOf(undefined, id).items[0]}
           name={(n) => (t as unknown as CountedT)(`items.${id}`, { n })} onOpen={(i) => select({ kind: "module", id, item: i ?? undefined })} onChange={(items, key) => set({ items }, key)} />
       )}
     </Shell>
@@ -361,8 +310,7 @@ function PageInspector({ slug, onBack }: { slug: ShopPageSlug; onBack?: () => vo
           </Field>
           {slug === "about" && <Field id="page-image" label={t("fields.image")}><ImageInput id="page-image" value={pages.about.image} onChange={(image) => set({ image }, "page-image")} /></Field>}
           <Field id="page-body" label={t("fields.text")} hint={slug === "contact" ? t("contactPageHint") : undefined}>
-            <Textarea id="page-body" rows={slug === "about" ? 12 : 6} maxLength={slug === "about" ? 5000 : 2000} disabled={!canEdit} value={value.body ?? ""}
-              onChange={(e) => set({ body: e.target.value || null }, "page-body")} />
+            <RichInput id="page-body" label={t("fields.text")} rows={slug === "about" ? 12 : 6} max={slug === "about" ? 5000 : 2000} value={value.body} onChange={(body) => set({ body }, "page-body")} />
           </Field>
         </FieldGroup>
       </Shell>
@@ -378,8 +326,7 @@ function PageInspector({ slug, onBack }: { slug: ShopPageSlug; onBack?: () => vo
             <div key={i} className="space-y-2 rounded-xl border border-border p-2.5">
               <Input aria-label={t("fields.question")} placeholder={t("fields.question")} maxLength={160} disabled={!canEdit} value={item.question}
                 onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, question: e.target.value } : x)), `faq-q-${i}`)} />
-              <Textarea aria-label={t("fields.answer")} placeholder={t("fields.answer")} rows={3} maxLength={1000} disabled={!canEdit} value={item.answer}
-                onChange={(e) => set(items.map((x, j) => (j === i ? { ...x, answer: e.target.value } : x)), `faq-a-${i}`)} />
+              <RichInput id={`faq-a-${i}`} label={t("fields.answer")} rows={3} max={1000} value={item.answer} onChange={(v) => set(items.map((x, j) => (j === i ? { ...x, answer: v ?? "" } : x)), `faq-a-${i}`)} />
               {canEdit && <Button type="button" variant="ghost" size="sm" onClick={() => set(items.filter((_, j) => j !== i))}><Trash2 />{t("removeItem")}</Button>}
             </div>
           ))}
@@ -392,8 +339,7 @@ function PageInspector({ slug, onBack }: { slug: ShopPageSlug; onBack?: () => vo
     <Shell title={title} hint={t("policyHint")} onBack={onBack}>
       <FieldGroup>
         <Field id="policy-note" label={t("policyNote")}>
-          <Textarea id="policy-note" rows={8} maxLength={4000} disabled={!canEdit} value={doc.policies[slug] ?? ""}
-            onChange={(e) => update({ policies: { ...doc.policies, [slug]: e.target.value || null } }, "policy-note")} />
+          <RichInput id="policy-note" label={t("policyNote")} rows={8} max={4000} value={doc.policies[slug]} onChange={(v) => update({ policies: { ...doc.policies, [slug]: v } }, "policy-note")} />
         </Field>
       </FieldGroup>
     </Shell>

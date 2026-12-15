@@ -36,6 +36,7 @@ import { Inspector } from "./builder-inspector";
 import { HistoryPanel, ModulesPanel, PagesPanel, SectionPicker, SectionsPanel } from "./builder-panels";
 import { ThemePanel } from "./builder-theme";
 import { StoreWriterDialog } from "./builder-writer";
+import { canRemoveItem } from "./builder-blocks";
 import { ThemeGallery } from "./theme-gallery";
 
 const WORKSPACES: { id: Workspace; icon: LucideIcon }[] = [
@@ -83,7 +84,7 @@ function Builder() {
   const ts = useTranslations("Commerce.storeSite");
   const themes = useTranslations("Commerce.storeThemes");
   const b = useBuilder();
-  const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, canEdit, doc } = b;
+  const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, canEdit, doc, sections, setSection, copied, copySection, pasteSection, removeSection } = b;
   const wide = useMatchMedia("(min-width: 1280px)");
   const phone = !useMatchMedia("(min-width: 1024px)");
   const [device, setDevice] = useState<Device | null>(null);
@@ -105,11 +106,26 @@ function Builder() {
       if (typing) return;
       if ((e.ctrlKey || e.metaKey) && (key === "y" || (key === "z" && e.shiftKey))) { e.preventDefault(); redo(); return; }
       if ((e.ctrlKey || e.metaKey) && key === "z") { e.preventDefault(); undo(); return; }
-      if (key === "escape" && !document.querySelector("[role=dialog], [role=menu], [role=listbox]")) select(null);
+      // An open dialog or menu takes the keys; the shop's own ones inside the preview do not count.
+      if ([...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")].some((el) => !el.closest("[data-canvas]"))) return;
+      const at = selection?.kind === "section" ? sections.findIndex((s) => s.id === selection.id) : -1;
+      const item = selection?.kind === "section" ? selection.item : undefined;
+      // Escape steps out: from a block to its section, then to nothing.
+      if (key === "escape") { select(at >= 0 && item !== undefined ? { kind: "section", id: sections[at].id } : null); return; }
+      if (!canEdit) return;
+      const plain = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+      if (plain && key === "c" && at >= 0 && getSelection()?.isCollapsed !== false) { e.preventDefault(); copySection(sections[at].id); }
+      else if (plain && key === "v" && copied) { e.preventDefault(); pasteSection(at >= 0 ? at + 1 : sections.length); }
+      else if (key === "delete" && at >= 0) {
+        e.preventDefault();
+        const section = sections[at];
+        if (item === undefined || !section.items[item]) removeSection(section.id);
+        else if (canRemoveItem(section)) { setSection(section.id, { items: section.items.filter((_, i) => i !== item) }); select({ kind: "section", id: section.id }); }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, canEdit, dirty, redo, save, select, undo]);
+  }, [busy, canEdit, copied, copySection, dirty, pasteSection, redo, removeSection, save, sections, select, selection, setSection, undo]);
 
   const preset = currentTheme(doc);
   const themeName = preset ? themes(`themes.${preset.id}.name` as never) : ts(`templates.${doc.template}.name`);
@@ -174,7 +190,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, onHistory }: {
   const tp = useTranslations("ShopPublic");
   const router = useRouter();
   const confirm = useConfirm();
-  const { view, dirty, busy, canEdit, undo, redo, canUndo, canRedo, save, publish, discard, page, setPage } = useBuilder();
+  const { view, doc, dirty, busy, canEdit, undo, redo, canUndo, canRedo, save, publish, discard, page, setPage } = useBuilder();
   const status = dirty ? t("statusUnsaved") : view.hasDraft ? t("statusDraft") : t("statusLive");
 
   const leave = async () => {
@@ -210,6 +226,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, onHistory }: {
         <OptionSelect fit aria-label={t("previewOf")} value={page} onValueChange={(v) => setPage(v as PreviewPage)}
           options={[
             { value: "home", label: tp("home") }, { value: "product", label: t("pageNames.product") }, { value: "catalogue", label: t("pageNames.catalogue") }, { value: "cart", label: tp("cart") },
+            ...(doc.customPages ?? []).map((p) => ({ value: `own:${p.id}`, label: p.title || t("newPageName") })),
             ...SHOP_PAGE_SLUGS.map((slug) => ({ value: slug, label: tp(`pages.${slug}`) })),
           ]} />
         {!phone && (

@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, Copy, EyeOff, ImageUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, EyeOff, GripVertical, ImageUp, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductBuy } from "@/components/shop-public/product-buy";
 import { ReviewsBlock, TogetherBlock } from "@/components/shop-public/product-extras";
@@ -16,14 +16,18 @@ import { ShopFrameView, type FrameShop } from "@/components/shop-public/shop-fra
 import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopPageView } from "@/components/shop-public/shop-page";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
-import { contentOf, isModuleId, moduleOf, pagesOn, SECTION_SPECS, type ShopModuleId } from "@/lib/commerce/shop-sections";
+import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, type ShopModuleId } from "@/lib/commerce/shop-sections";
+import { canAddItem, canRemoveItem, moveItem, stepItem } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
+import { startDrag, type Dragged, type Line } from "./builder-drag";
+import { ownPageOf } from "./builder-pages";
+import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
 
 const WIDTH: Record<Device, number> = { desktop: 1280, tablet: 820, phone: 390 };
 
 type Box = { left: number; top: number; width: number; height: number };
-const same = (a: Selection, b: Selection) => a?.kind === b?.kind && JSON.stringify({ ...a, item: undefined }) === JSON.stringify({ ...b, item: undefined });
+const same = (a: Selection, b: Selection) => a?.kind === b?.kind && JSON.stringify({ ...a, item: undefined, col: undefined }) === JSON.stringify({ ...b, item: undefined, col: undefined });
 
 /** The part of the shop an element belongs to. */
 function partAt(target: EventTarget | null): Selection {
@@ -33,12 +37,16 @@ function partAt(target: EventTarget | null): Selection {
   const section = target.closest<HTMLElement>("[data-section]");
   if (section?.dataset.section) {
     const item = target.closest<HTMLElement>("[data-item]")?.dataset.item;
-    return { kind: "section", id: section.dataset.section, item: item === undefined ? undefined : Number(item) };
+    const col = target.closest<HTMLElement>("[data-col]");
+    return { kind: "section", id: section.dataset.section, item: item === undefined ? undefined : Number(item),
+      ...(col && !col.querySelector("[data-item]") && { col: Number(col.dataset.col) }) };
   }
   const part = target.closest<HTMLElement>("[data-part]")?.dataset.part;
   return part === "footer" ? { kind: "footer" } : part ? { kind: "header" } : null;
 }
 
+/** The selected block on the canvas. */
+const itemSelector = (part: Selection): string | null => (part?.kind === "section" && part.item !== undefined ? `[data-section="${part.id}"] [data-item="${part.item}"]` : null);
 const selectorOf = (part: Selection): string | null =>
   part?.kind === "section" ? `[data-section="${part.id}"]` : part?.kind === "module" ? `[data-module="${part.id}"]`
     : part?.kind === "header" || part?.kind === "footer" ? `[data-part="${part.kind}"]` : null;
@@ -52,7 +60,12 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
   const [size, setSize] = useState({ width: 0, height: 0 });
   const over = useRef<HTMLElement | null>(null);
   const [hovered, setHovered] = useState<Selection>(null);
-  const [boxes, setBoxes] = useState<{ selected: Box | null; hovered: Box | null }>({ selected: null, hovered: null });
+  const [boxes, setBoxes] = useState<{ selected: Box | null; hovered: Box | null; item: Box | null; typing: Box | null }>({ selected: null, hovered: null, item: null, typing: null });
+  /** Where a dragged section or block would land. */
+  const [line, setLine] = useState<Line | null>(null);
+  /** The marked text being typed in: its tools float beside it. */
+  const writing = useRef<HTMLElement | null>(null);
+  const [rich, setRich] = useState(false);
 
   useLayoutEffect(() => {
     const el = outer.current;
@@ -68,19 +81,20 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
   const scale = size.width ? Math.min(1, size.width / width) : 1;
 
   /** Where a part is on the canvas, in the canvas's own pixels. */
-  const boxOf = useCallback((part: Selection): Box | null => {
-    const selector = selectorOf(part);
-    const el = selector && scroller.current?.querySelector(selector);
+  const boxOf = useCallback((of: string | HTMLElement | null): Box | null => {
+    const el = typeof of === "string" ? scroller.current?.querySelector(of) : of;
     const root = outer.current;
     if (!el || !root) return null;
     const a = el.getBoundingClientRect();
     const b = root.getBoundingClientRect();
     return { left: a.left - b.left, top: a.top - b.top, width: a.width, height: a.height };
   }, []);
-  const measure = useCallback(() => setBoxes({ selected: boxOf(selection), hovered: same(hovered, selection) ? null : boxOf(hovered) }), [boxOf, selection, hovered]);
+  const measure = useCallback(() => setBoxes({
+    selected: boxOf(selectorOf(selection)), hovered: same(hovered, selection) ? null : boxOf(selectorOf(hovered)), item: boxOf(itemSelector(selection)), typing: boxOf(writing.current),
+  }), [boxOf, selection, hovered]);
 
   // Measured again whenever something can move: the draft, the page, the size, a picture that loads, a scroll.
-  useLayoutEffect(() => { measure(); }, [measure, doc, page, device, scale]);
+  useLayoutEffect(() => { measure(); }, [measure, doc, page, device, scale, rich]);
   useEffect(() => {
     const content = scroller.current?.firstElementChild;
     if (!content) return;
@@ -88,6 +102,9 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
     observer.observe(content);
     return () => observer.disconnect();
   }, [measure]);
+
+  // Another page starts at its top.
+  useEffect(() => { scroller.current?.scrollTo({ top: 0 }); }, [page]);
 
   // A part picked in a list scrolls into view; one picked on the canvas already is.
   const picked = useRef<string | null>(null);
@@ -122,40 +139,97 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
   // The newest sections, for words typed while something else changed.
   const latest = useRef(sections);
   useEffect(() => { latest.current = sections; }, [sections]);
-  const fieldAt = (el: Element, part: Selection) => (canEdit && part?.kind === "section"
+  const wordsAt = (el: Element, part: Selection) => (canEdit && part?.kind === "section"
     ? typingFieldAt(el, sections.find((s) => s.id === part.id), part.item, (key) => (tShop.has(`sample.${key}` as never) ? tShop(`sample.${key}` as never) : null)) : null);
   const type = (el: HTMLElement, part: Selection, point: { x: number; y: number }) => {
-    const field = fieldAt(el, part);
-    if (field) startTyping(el, field, point, (value) => {
-      const section = latest.current.find((s) => s.id === field.section);
-      if (section) setSection(section.id, withTyped(section, field, value));
+    const found = wordsAt(el, part);
+    const section = found && sections.find((s) => s.id === found.field.section);
+    if (!section) return;
+    const { field } = found;
+    const saved = (field.item === undefined ? section.settings : section.items[field.item])[field.key];
+    const started = startTyping(found, typeof saved === "string" ? saved : null, point, (value) => {
+      writing.current = null;
+      setRich(false);
+      const now = latest.current.find((s) => s.id === field.section);
+      if (now && value !== undefined) setSection(now.id, withTyped(now, field, value));
     });
+    if (started && field.rich) { writing.current = found.el; setRich(true); }
   };
 
   // The selected section's picture (or its selected block's), when there is just one to change.
   const pictureOf = () => {
     const section = sections[index];
     if (!section || selection?.kind !== "section") return null;
-    const spec = SECTION_SPECS[section.type];
     const item = selection.item !== undefined && section.items[selection.item] ? selection.item : undefined;
-    const keys = ((item === undefined ? spec.fields : spec.items?.fields) ?? []).filter((f) => f.kind === "image").map((f) => f.key);
+    const keys = partFields(section, item).filter((f) => f.kind === "image").map((f) => f.key);
     if (keys.length !== 1) return null;
     return () => pickImage((ref) => {
       const now = latest.current.find((s) => s.id === section.id);
-      if (now) setSection(now.id, withTyped(now, { section: now.id, item, key: keys[0], max: 0, lines: false, empty: false }, ref));
+      if (now) setSection(now.id, withTyped(now, { item, key: keys[0] }, ref));
     });
   };
   const changePicture = canEdit ? pictureOf() : null;
 
+  const drag = (what: Dragged) => (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || !scroller.current || !outer.current) return;
+    e.preventDefault();
+    startDrag(e.currentTarget, e.pointerId, what, scroller.current, outer.current, scale, setLine, (landing) => {
+      if (landing.kind === "section") { if (what.kind === "section") moveSection(what.index, landing.index); return; }
+      const section = what.kind === "item" ? latest.current.find((s) => s.id === what.section) : null;
+      if (!section || what.kind !== "item") return;
+      const { items, at } = moveItem(section, what.item, landing.place);
+      if (items !== section.items) setSection(section.id, { items });
+      select({ kind: "section", id: section.id, item: at });
+    });
+  };
+
+  // The selected block's own tools; without a block they are the section's.
+  const section = index >= 0 ? sections[index] : null;
+  const item = section && selection?.kind === "section" && selection.item !== undefined && section.items[selection.item] ? selection.item : null;
+  const toItem = (next: { items: typeof sections[number]["items"]; at: number } | null) => {
+    if (!next || !section) return;
+    setSection(section.id, { items: next.items });
+    select({ kind: "section", id: section.id, item: next.at });
+  };
+  const tools = !canEdit || !section ? null : item !== null ? (
+    <>
+      <Grip label={t("dragBlock")} onPointerDown={drag({ kind: "item", section: section.id, item })} />
+      {changePicture && <Tool label={t("swapPicture")} onClick={changePicture}><ImageUp /></Tool>}
+      <Tool label={t("moveUp")} disabled={!stepItem(section, item, -1)} onClick={() => toItem(stepItem(section, item, -1))}><ArrowUp /></Tool>
+      <Tool label={t("moveDown")} disabled={!stepItem(section, item, 1)} onClick={() => toItem(stepItem(section, item, 1))}><ArrowDown /></Tool>
+      <Tool label={t("duplicate")} disabled={!canAddItem(section)}
+        onClick={() => toItem({ items: [...section.items.slice(0, item + 1), { ...section.items[item] }, ...section.items.slice(item + 1)], at: item + 1 })}><Copy /></Tool>
+      <Tool label={t("removeItem")} disabled={!canRemoveItem(section)}
+        onClick={() => { setSection(section.id, { items: section.items.filter((_, i) => i !== item) }); select({ kind: "section", id: section.id }); }}><Trash2 /></Tool>
+    </>
+  ) : (
+    <>
+      <Grip label={t("dragSection", { name: label(selection) })} onPointerDown={drag({ kind: "section", index })} />
+      {changePicture && <Tool label={t("swapPicture")} onClick={changePicture}><ImageUp /></Tool>}
+      <Tool label={t("moveUp")} disabled={index === 0} onClick={() => moveSection(index, index - 1)}><ArrowUp /></Tool>
+      <Tool label={t("moveDown")} disabled={index === sections.length - 1} onClick={() => moveSection(index, index + 1)}><ArrowDown /></Tool>
+      <Tool label={t("duplicate")} onClick={() => duplicateSection(section.id)}><Copy /></Tool>
+      <Tool label={t("hide")} onClick={() => setSection(section.id, { hidden: true })}><EyeOff /></Tool>
+      <Tool label={t("remove")} onClick={() => removeSection(section.id)}><Trash2 /></Tool>
+    </>
+  );
+  // While something is dragged the tools are only unseen: the handle being held is one of them, and must stay on the page.
+  const toolbar = tools && !rich && (
+    // Beside a low block there is no room inside, so its tools sit above it and leave the words readable.
+    <div className={cn(item !== null && boxes.item && boxes.item.height < 88 && boxes.item.top > 44 ? "absolute bottom-full right-0" : "sticky top-0 flex items-start justify-end", line && "opacity-0")}>
+      <div role="toolbar" aria-label={label(selection)} className="pointer-events-auto m-1 hidden rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-md sm:flex">{tools}</div>
+    </div>
+  );
+
   return (
-    <div ref={outer} className="relative min-h-0 flex-1 overflow-hidden" onMouseLeave={() => setHovered(null)}>
+    <div ref={outer} data-canvas className="relative min-h-0 flex-1 overflow-hidden" onMouseLeave={() => setHovered(null)}>
       <div className={cn("absolute top-0 overflow-hidden bg-white shadow-sm", device !== "desktop" && "rounded-2xl border border-border")}
         style={{ width, height: size.height / scale, left: Math.max(0, (size.width - width * scale) / 2), transform: `scale(${scale})`, transformOrigin: "top left" }}>
-        <div ref={scroller} className="h-full overflow-y-auto overflow-x-hidden" onScroll={measure}
+        <div ref={scroller} className="h-full overflow-y-auto overflow-x-hidden [&_main]:outline-none!" onScroll={measure} onAnimationEnd={measure}
           onMouseMove={(e) => { const next = partAt(e.target); setHovered((h) => (same(h, next) ? h : next));
             // A text cursor over words that can be typed over.
             const el = e.target as HTMLElement;
-            if (el !== over.current) { over.current?.style.removeProperty("cursor"); over.current = el; if (fieldAt(el, next)) el.style.cursor = "text"; } }}
+            if (el !== over.current) { over.current?.style.removeProperty("cursor"); over.current = el; if (wordsAt(el, next)) el.style.cursor = "text"; } }}
           onSubmitCapture={(e) => { e.preventDefault(); e.stopPropagation(); }}
           onClickCapture={(e) => {
             const el = e.target as HTMLElement;
@@ -182,22 +256,20 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
         )}
         {boxes.selected && selection && (
           <div className="absolute border-2 border-primary" style={boxes.selected}>
-            <NameTag above={boxes.selected.top >= 24}>{label(selection)}</NameTag>
-            <div className="sticky top-0 flex items-start justify-end">
-              {canEdit && index >= 0 && (
-                <div role="toolbar" aria-label={label(selection)} className="pointer-events-auto m-1 hidden rounded-lg border sm:flex border-border bg-popover p-0.5 text-popover-foreground shadow-md">
-                  {changePicture && <Tool label={t("swapPicture")} onClick={changePicture}><ImageUp /></Tool>}
-                  <Tool label={t("moveUp")} disabled={index === 0} onClick={() => moveSection(index, index - 1)}><ArrowUp /></Tool>
-                  <Tool label={t("moveDown")} disabled={index === sections.length - 1} onClick={() => moveSection(index, index + 1)}><ArrowDown /></Tool>
-                  <Tool label={t("duplicate")} onClick={() => duplicateSection(sections[index].id)}><Copy /></Tool>
-                  <Tool label={t("hide")} onClick={() => setSection(sections[index].id, { hidden: true })}><EyeOff /></Tool>
-                  <Tool label={t("remove")} onClick={() => removeSection(sections[index].id)}><Trash2 /></Tool>
-                </div>
-              )}
-            </div>
+            {/* With a block selected, the name takes you back to the whole section. */}
+            <NameTag above={boxes.selected.top >= 24} onClick={item !== null && section ? () => select({ kind: "section", id: section.id }) : undefined}>{label(selection)}</NameTag>
+            {item === null && toolbar}
           </div>
         )}
-        {canEdit && index >= 0 && boxes.selected && [index, index + 1].map((at) => (
+        {boxes.item && item !== null && <div className="absolute rounded-sm outline-2 outline-offset-2 outline-primary" style={boxes.item}>{toolbar}</div>}
+        {line && <div className="absolute rounded-full bg-primary" style={line} />}
+        {rich && boxes.typing && (
+          <div className="pointer-events-auto absolute z-10 rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-md"
+            style={{ left: Math.max(4, Math.min(boxes.typing.left, size.width - 232)), ...(boxes.typing.top > 44 ? { top: boxes.typing.top - 40 } : { top: boxes.typing.top + boxes.typing.height + 8 }) }}>
+            <RichTools target={writing} />
+          </div>
+        )}
+        {canEdit && index >= 0 && item === null && !line && !rich && boxes.selected && [index, index + 1].map((at) => (
           <button key={at} type="button" aria-label={t(at === index ? "addAbove" : "addBelow")} title={t(at === index ? "addAbove" : "addBelow")} onClick={() => onAdd(at)}
             className="pointer-events-auto absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-primary-foreground shadow-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 pointer-coarse:size-11"
             style={{ left: boxes.selected!.left + boxes.selected!.width / 2, top: boxes.selected!.top + (at === index ? 0 : boxes.selected!.height) }}>
@@ -210,8 +282,20 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
 }
 
 /** Sits on top of the frame, so it never covers the part's own words; inside only when there is no room above. */
-function NameTag({ above, children }: { above: boolean; children: React.ReactNode }) {
-  return <span className={cn("absolute -left-px bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground", above ? "bottom-full rounded-t-md" : "top-0 rounded-br-md")}>{children}</span>;
+function NameTag({ above, onClick, children }: { above: boolean; onClick?: () => void; children: React.ReactNode }) {
+  const look = cn("absolute -left-px bg-primary px-2 py-0.5 text-xs font-medium text-primary-foreground", above ? "bottom-full rounded-t-md" : "top-0 rounded-br-md");
+  return onClick
+    ? <button type="button" onClick={onClick} className={cn(look, "pointer-events-auto outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring")}>{children}</button>
+    : <span className={look}>{children}</span>;
+}
+
+/** A handle to drag the selected section or block with; the arrows beside it do the same for the keyboard. */
+function Grip({ label, onPointerDown }: { label: string; onPointerDown: (e: React.PointerEvent<HTMLElement>) => void }) {
+  return (
+    <span title={label} aria-hidden onPointerDown={onPointerDown} className="grid size-7 cursor-grab touch-none place-items-center rounded-md hover:bg-muted active:cursor-grabbing pointer-coarse:size-11 [&_svg]:size-4">
+      <GripVertical />
+    </span>
+  );
 }
 
 function Tool({ label, disabled, onClick, children }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
@@ -242,7 +326,7 @@ function PreviewPage() {
   };
   const { contact } = doc.footer;
   let body: React.ReactNode;
-  if (page === "home") body = <ShopSectionsView sections={sections} ctx={ctx} />;
+  if (page === "home" || ownPageOf(doc, page)) body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
   else if (page === "product" || page === "catalogue" || page === "cart") {
     const product = preview.products[0];
     const main = page === "product" && product
@@ -270,8 +354,8 @@ function PreviewPage() {
         {sections.length > 0 && <ShopSectionsView sections={sections} ctx={ctx} under />}
       </div>
     );
-  } else {
-    body = <ShopPageView slug={page} content={{ ...content, pages: { ...content.pages, about: { ...content.pages.about, image: image(content.pages.about.image) } } }}
+  } else if (isPageSlug(page)) {
+    body = <ShopPageView slug={page} base={ctx.base} content={{ ...content, pages: { ...content.pages, about: { ...content.pages.about, image: image(content.pages.about.image) } } }}
       facts={preview.facts} shopName={preview.name} t={tShop} locale={locale} contactDetails={!!(contact.phone || contact.email || contact.address || contact.hours)} />;
   }
   return <ShopFrameView shop={shop} t={tShop} preview image={image} openModule={selection?.kind === "module" ? selection.id : null}>{body}</ShopFrameView>;

@@ -9990,7 +9990,8 @@
       "loadFailed": "Could not load your templates. Try again.",
       "noApprovedTemplates": "You need at least one approved template before the assistant can plan a campaign.",
       "writerInvalid": "Enter the product name, up to 10 short facts and pick a tone.",
-      "storeWriterInvalid": "Describe the business in 10 to 600 characters."
+      "storeWriterInvalid": "Describe the business in 10 to 600 characters.",
+      "sectionWriterInvalid": "Say what the section should show in 3 to 400 characters."
     },
     "metaAds": {
       "notEnabled": "Meta ads are not enabled",
@@ -13525,7 +13526,8 @@
         "steps": "Steps",
         "contact": "Contact details",
         "quote": "Quote",
-        "divider": "Divider"
+        "divider": "Divider",
+        "blocks": "Blank section"
       },
       "fields": {
         "text": "Text",
@@ -13570,7 +13572,22 @@
         "side": "Side",
         "code": "Discount code",
         "delay": "Show after (seconds)",
-        "minAge": "Youngest age"
+        "minAge": "Youngest age",
+        "alt": "Picture in words",
+        "split": "Columns",
+        "gap": "Space between blocks",
+        "valign": "Place in the row",
+        "box": "Box around a column",
+        "phone": "Columns on phones",
+        "size": "Size",
+        "phoneSize": "Size on phones",
+        "textSize": "Text size",
+        "phoneAlign": "Alignment on phones",
+        "show": "Show on",
+        "shape": "Shape",
+        "width": "Width",
+        "tone": "Button style",
+        "background": "Picture behind the blocks"
       },
       "choices": {
         "style": {
@@ -13591,7 +13608,8 @@
         },
         "align": {
           "left": "Left",
-          "center": "Center"
+          "center": "Center",
+          "right": "Right"
         },
         "icon": {
           "truck": "Delivery",
@@ -13607,7 +13625,8 @@
           "medium": "Medium",
           "small": "Small",
           "large": "Large",
-          "screen": "Whole screen"
+          "screen": "Whole screen",
+          "auto": "As tall as its blocks"
         },
         "view": {
           "grid": "Grid",
@@ -13632,6 +13651,88 @@
         "side": {
           "right": "Right",
           "left": "Left"
+        },
+        "split": {
+          "one": "One column",
+          "two": "Two equal columns",
+          "two_left": "Wide left, narrow right",
+          "two_right": "Narrow left, wide right",
+          "three": "Three columns",
+          "four": "Four columns"
+        },
+        "gap": {
+          "normal": "Normal",
+          "none": "None",
+          "small": "Small",
+          "large": "Large"
+        },
+        "valign": {
+          "top": "Top",
+          "middle": "Middle",
+          "bottom": "Bottom"
+        },
+        "box": {
+          "none": "None",
+          "card": "Card",
+          "outline": "Outline"
+        },
+        "phone": {
+          "stack": "One below the other",
+          "reverse": "Last column first",
+          "side": "Side by side"
+        },
+        "size": {
+          "large": "Large",
+          "small": "Small",
+          "medium": "Medium",
+          "huge": "Extra large"
+        },
+        "phoneSize": {
+          "same": "Like on computers",
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "huge": "Extra large"
+        },
+        "textSize": {
+          "normal": "Normal",
+          "small": "Small",
+          "large": "Large"
+        },
+        "phoneAlign": {
+          "same": "Like on computers",
+          "left": "Left",
+          "center": "Center",
+          "right": "Right"
+        },
+        "show": {
+          "all": "All screens",
+          "phone": "Phones only",
+          "desktop": "Computers only"
+        },
+        "shape": {
+          "auto": "As it is",
+          "square": "Square",
+          "portrait": "Tall",
+          "wide": "Wide",
+          "round": "Circle"
+        },
+        "tone": {
+          "filled": "Main color",
+          "accent": "Accent color",
+          "outline": "Outline",
+          "plain": "Text link"
+        },
+        "kind": {
+          "heading": "Heading",
+          "text": "Text",
+          "image": "Picture",
+          "button": "Button",
+          "product": "Product",
+          "video": "Video",
+          "icon": "Icon",
+          "chat": "WhatsApp",
+          "line": "Line"
         }
       },
       "items": {
@@ -13688,7 +13789,7 @@
         "story": "Pictures and text",
         "trust": "Trust",
         "connect": "Contact and follow",
-        "layout": "Spacing"
+        "layout": "Your own layout"
       },
       "sectionHints": {
         "announcement": "A short message across the page.",
@@ -13721,7 +13822,8 @@
         "steps": "Explains something in order, step by step.",
         "contact": "Your phone, address and opening hours.",
         "quote": "One sentence, large.",
-        "divider": "A line or a space between sections."
+        "divider": "A line or a space between sections.",
+        "blocks": "Your own layout: columns with any blocks you like."
       },
       "modulesHint": "Switch parts of your shop on or off.",
       "moduleOn": "Show in the shop",
@@ -13947,6 +14049,24 @@
           "all": "All screens",
           "phone": "Phones only",
           "desktop": "Computers only"
+        },
+        "phoneSpace": {
+          "label": "Space on phones",
+          "same": "Like on computers",
+          "none": "None",
+          "small": "Small",
+          "normal": "Normal",
+          "large": "Large"
+        },
+        "motion": {
+          "label": "How it appears",
+          "theme": "Like the theme",
+          "none": "No motion",
+          "fade": "Fade in",
+          "up": "Slide up",
+          "zoom": "Grow",
+          "left": "From the left",
+          "right": "From the right"
         }
       },
       "addAbove": "Add a section above",
@@ -14003,7 +14123,88 @@
           "invalid": "Describe your business in 10 to 600 characters.",
           "limit": "Your plan does not include this, or your AI limit is used up for now.",
           "generic": "Could not write your shop. Try again."
+        },
+        "sectionBuild": "Build a section with AI",
+        "sectionChange": "Change the words with AI",
+        "buildPlaceholder": "Three steps to care for a silk saree",
+        "changePlaceholder": "Make it shorter and friendlier",
+        "sectionHint": "Uses one AI message. Check the words before you publish.",
+        "sectionDone": "Done. It is in your draft.",
+        "sectionWrite": "Write",
+        "sectionInvalid": "Say what you want in 3 to 400 characters.",
+        "sectionFailed": "Could not write this section. Try again."
+      },
+      "textTools": "Text tools",
+      "bold": "Bold",
+      "italic": "Italic",
+      "bulletList": "List",
+      "numberList": "Numbered list",
+      "done": "Done",
+      "moreOptions": "More options",
+      "columnN": "Column {n}",
+      "blocksFull": "This section has its {max} blocks.",
+      "dragBlock": "Drag to move this block",
+      "copySection": "Copy section",
+      "pasteSection": "Paste section",
+      "copied": "Section copied. Paste it on any page.",
+      "keepSection": "Save to use again",
+      "sectionKept": "Saved. Find it under Add section.",
+      "savedFull": "You can keep {max} sections. Remove one first.",
+      "keptSections": "Saved sections",
+      "dropKept": "Remove {name} from saved sections",
+      "oneProduct": "A product",
+      "searchProducts": "Search products",
+      "loadingProducts": "Loading products",
+      "noProductFound": "No product matches. Try another word.",
+      "productsFailed": "Products could not be loaded. Try again.",
+      "productGone": "This product is no longer in the shop",
+      "groupOwn": "Home and your own pages",
+      "addPage": "Add page",
+      "pageHidden": "Hidden",
+      "newPageName": "My page",
+      "copyOf": "{name} copy",
+      "backToPages": "Back to pages",
+      "startersHint": "Pick a start. You can change every part.",
+      "starters": {
+        "blank": {
+          "name": "Blank page",
+          "hint": "One empty section."
+        },
+        "landing": {
+          "name": "Landing page",
+          "hint": "For an ad or a campaign link."
+        },
+        "story": {
+          "name": "Our story",
+          "hint": "Who you are and how you make things."
+        },
+        "offer": {
+          "name": "Offer page",
+          "hint": "A countdown with products below."
         }
+      },
+      "ownPageHint": "Live after you publish.",
+      "editSections": "Edit sections",
+      "pageName": "Page name",
+      "pageAddress": "Address",
+      "addressTaken": "Use small letters, numbers and hyphens that no other page uses.",
+      "pageShown": "Show this page",
+      "addToMenu": "Add to the top menu",
+      "removePage": "Remove page",
+      "removePageTitle": "Remove {name}?",
+      "removePageBody": "Its sections and menu links go with it. Undo brings it back until you leave the builder.",
+      "restoreTitle": "Bring back version {number}?",
+      "restoreBody": "Your draft that is not published yet will be replaced.",
+      "search": {
+        "title": "Search and sharing",
+        "preview": "How it looks in search",
+        "pageTitle": "Title in search",
+        "description": "Description in search",
+        "image": "Picture when shared",
+        "imageHint": "Shown when the link is sent on WhatsApp or social media.",
+        "noDescription": "No description yet. Search engines pick words from the page.",
+        "homeHint": "How your shop looks in search and when someone shares its link.",
+        "count": "{count} of {max} letters"
       }
     },
     "reviews": {
@@ -23338,7 +23539,8 @@
       "answer": "Your answer",
       "product": "Product name",
       "collection": "Collection",
-      "reviews": "Customer reviews appear here."
+      "reviews": "Customer reviews appear here.",
+      "buttonLabel": "Button"
     },
     "slider": {
       "previous": "Previous products",
@@ -23371,7 +23573,8 @@
       "yes": "Yes, I am {age} or older",
       "no": "No",
       "refused": "Sorry, this shop is only for people aged {age} or older."
-    }
+    },
+    "emptyColumn": "Click here to add a block."
   },
   "ShopMarketing": {
     "email": {

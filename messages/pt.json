@@ -9990,7 +9990,8 @@
       "loadFailed": "Não foi possível carregar seus modelos. Tente novamente.",
       "noApprovedTemplates": "Você precisa de pelo menos um modelo aprovado para que o assistente planeje uma campanha.",
       "writerInvalid": "Informe o nome do produto, até 10 fatos curtos e escolha um tom.",
-      "storeWriterInvalid": "Descreva o negócio em 10 a 600 caracteres."
+      "storeWriterInvalid": "Descreva o negócio em 10 a 600 caracteres.",
+      "sectionWriterInvalid": "Diga o que a seção deve mostrar em 3 a 400 caracteres."
     },
     "metaAds": {
       "notEnabled": "Os anúncios da Meta não estão ativados",
@@ -13525,7 +13526,8 @@
         "steps": "Etapas",
         "contact": "Dados de contato",
         "quote": "Citação",
-        "divider": "Divisor"
+        "divider": "Divisor",
+        "blocks": "Seção em branco"
       },
       "fields": {
         "text": "Texto",
@@ -13570,7 +13572,22 @@
         "side": "Lado",
         "code": "Código de desconto",
         "delay": "Mostrar após (segundos)",
-        "minAge": "Idade mínima"
+        "minAge": "Idade mínima",
+        "alt": "A imagem em palavras",
+        "split": "Colunas",
+        "gap": "Espaço entre blocos",
+        "valign": "Posição na linha",
+        "box": "Caixa da coluna",
+        "phone": "Colunas no telefone",
+        "size": "Tamanho",
+        "phoneSize": "Tamanho no telefone",
+        "textSize": "Tamanho do texto",
+        "phoneAlign": "Alinhamento no telefone",
+        "show": "Mostrar em",
+        "shape": "Formato",
+        "width": "Largura",
+        "tone": "Estilo do botão",
+        "background": "Imagem atrás dos blocos"
       },
       "choices": {
         "style": {
@@ -13591,7 +13608,8 @@
         },
         "align": {
           "left": "Esquerda",
-          "center": "Centro"
+          "center": "Centro",
+          "right": "Direita"
         },
         "icon": {
           "truck": "Delivery",
@@ -13607,7 +13625,8 @@
           "medium": "Média",
           "small": "Pequena",
           "large": "Grande",
-          "screen": "Tela inteira"
+          "screen": "Tela inteira",
+          "auto": "Conforme os blocos"
         },
         "view": {
           "grid": "Grade",
@@ -13632,6 +13651,88 @@
         "side": {
           "right": "Direita",
           "left": "Esquerda"
+        },
+        "split": {
+          "one": "Uma coluna",
+          "two": "Duas colunas iguais",
+          "two_left": "Esquerda larga, direita estreita",
+          "two_right": "Esquerda estreita, direita larga",
+          "three": "Três colunas",
+          "four": "Quatro colunas"
+        },
+        "gap": {
+          "normal": "Normal",
+          "none": "Nenhum",
+          "small": "Pequeno",
+          "large": "Grande"
+        },
+        "valign": {
+          "top": "Em cima",
+          "middle": "Meio",
+          "bottom": "Embaixo"
+        },
+        "box": {
+          "none": "Nenhuma",
+          "card": "Cartão",
+          "outline": "Contorno"
+        },
+        "phone": {
+          "stack": "Uma abaixo da outra",
+          "reverse": "A última primeiro",
+          "side": "Lado a lado"
+        },
+        "size": {
+          "large": "Grande",
+          "small": "Pequeno",
+          "medium": "Médio",
+          "huge": "Muito grande"
+        },
+        "phoneSize": {
+          "same": "Como no computador",
+          "small": "Pequeno",
+          "medium": "Médio",
+          "large": "Grande",
+          "huge": "Muito grande"
+        },
+        "textSize": {
+          "normal": "Normal",
+          "small": "Pequeno",
+          "large": "Grande"
+        },
+        "phoneAlign": {
+          "same": "Como no computador",
+          "left": "Esquerda",
+          "center": "Centro",
+          "right": "Direita"
+        },
+        "show": {
+          "all": "Todas as telas",
+          "phone": "Só telefones",
+          "desktop": "Só computadores"
+        },
+        "shape": {
+          "auto": "Como é",
+          "square": "Quadrada",
+          "portrait": "Vertical",
+          "wide": "Horizontal",
+          "round": "Círculo"
+        },
+        "tone": {
+          "filled": "Cor principal",
+          "accent": "Cor de destaque",
+          "outline": "Contorno",
+          "plain": "Link de texto"
+        },
+        "kind": {
+          "heading": "Título",
+          "text": "Texto",
+          "image": "Imagem",
+          "button": "Botão",
+          "product": "Produto",
+          "video": "Vídeo",
+          "icon": "Ícone",
+          "chat": "WhatsApp",
+          "line": "Linha"
         }
       },
       "items": {
@@ -13688,7 +13789,7 @@
         "story": "Imagens e texto",
         "trust": "Confiança",
         "connect": "Contato e seguidores",
-        "layout": "Espaçamento"
+        "layout": "Seu próprio layout"
       },
       "sectionHints": {
         "announcement": "Uma mensagem curta em toda a página.",
@@ -13721,7 +13822,8 @@
         "steps": "Explica algo em ordem, passo a passo.",
         "contact": "Seu telefone, endereço e horário.",
         "quote": "Uma frase em destaque.",
-        "divider": "Uma linha ou um espaço entre seções."
+        "divider": "Uma linha ou um espaço entre seções.",
+        "blocks": "Seu próprio layout: colunas com os blocos que quiser."
       },
       "modulesHint": "Ative ou desative partes da sua loja.",
       "moduleOn": "Mostrar na loja",
@@ -13947,6 +14049,24 @@
           "all": "Todas as telas",
           "phone": "Só celulares",
           "desktop": "Só computadores"
+        },
+        "phoneSpace": {
+          "label": "Espaço no telefone",
+          "same": "Como no computador",
+          "none": "Nenhum",
+          "small": "Pequeno",
+          "normal": "Normal",
+          "large": "Grande"
+        },
+        "motion": {
+          "label": "Como aparece",
+          "theme": "Como o tema",
+          "none": "Sem movimento",
+          "fade": "Aparece aos poucos",
+          "up": "Sobe",
+          "zoom": "Cresce",
+          "left": "Da esquerda",
+          "right": "Da direita"
         }
       },
       "addAbove": "Adicionar uma seção acima",
@@ -14003,7 +14123,88 @@
           "invalid": "Descreva seu negócio em 10 a 600 caracteres.",
           "limit": "Seu plano não inclui isto ou seu limite de IA acabou por enquanto.",
           "generic": "Não foi possível escrever sua loja. Tente de novo."
+        },
+        "sectionBuild": "Criar uma seção com IA",
+        "sectionChange": "Mudar o texto com IA",
+        "buildPlaceholder": "Três passos para cuidar de um sári de seda",
+        "changePlaceholder": "Deixe mais curto e amigável",
+        "sectionHint": "Usa uma mensagem de IA. Confira o texto antes de publicar.",
+        "sectionDone": "Pronto. Está no seu rascunho.",
+        "sectionWrite": "Escrever",
+        "sectionInvalid": "Diga o que quer em 3 a 400 caracteres.",
+        "sectionFailed": "Não foi possível escrever esta seção. Tente de novo."
+      },
+      "textTools": "Ferramentas de texto",
+      "bold": "Negrito",
+      "italic": "Itálico",
+      "bulletList": "Lista",
+      "numberList": "Lista numerada",
+      "done": "Concluir",
+      "moreOptions": "Mais opções",
+      "columnN": "Coluna {n}",
+      "blocksFull": "Esta seção já tem seus {max} blocos.",
+      "dragBlock": "Arraste para mover este bloco",
+      "copySection": "Copiar seção",
+      "pasteSection": "Colar seção",
+      "copied": "Seção copiada. Cole em qualquer página.",
+      "keepSection": "Salvar para usar de novo",
+      "sectionKept": "Salva. Está em Adicionar seção.",
+      "savedFull": "Você pode guardar {max} seções. Remova uma primeiro.",
+      "keptSections": "Seções salvas",
+      "dropKept": "Remover {name} das salvas",
+      "oneProduct": "Um produto",
+      "searchProducts": "Buscar produtos",
+      "loadingProducts": "Carregando produtos",
+      "noProductFound": "Nenhum produto corresponde. Tente outra palavra.",
+      "productsFailed": "Não foi possível carregar os produtos. Tente de novo.",
+      "productGone": "Este produto não está mais na loja",
+      "groupOwn": "Início e suas páginas",
+      "addPage": "Adicionar página",
+      "pageHidden": "Oculta",
+      "newPageName": "Minha página",
+      "copyOf": "Cópia de {name}",
+      "backToPages": "Voltar às páginas",
+      "startersHint": "Escolha um começo. Você pode mudar tudo.",
+      "starters": {
+        "blank": {
+          "name": "Página em branco",
+          "hint": "Uma seção vazia."
+        },
+        "landing": {
+          "name": "Página de campanha",
+          "hint": "Para um anúncio ou link de campanha."
+        },
+        "story": {
+          "name": "Nossa história",
+          "hint": "Quem você é e como trabalha."
+        },
+        "offer": {
+          "name": "Página de oferta",
+          "hint": "Uma contagem com produtos abaixo."
         }
+      },
+      "ownPageHint": "No ar depois de publicar.",
+      "editSections": "Editar seções",
+      "pageName": "Nome da página",
+      "pageAddress": "Endereço",
+      "addressTaken": "Use minúsculas, números e hifens que outra página não use.",
+      "pageShown": "Mostrar esta página",
+      "addToMenu": "Adicionar ao menu superior",
+      "removePage": "Remover página",
+      "removePageTitle": "Remover {name}?",
+      "removePageBody": "As seções e os links do menu vão junto. Desfazer traz de volta até você sair do editor.",
+      "restoreTitle": "Trazer de volta a versão {number}?",
+      "restoreBody": "Seu rascunho não publicado será substituído.",
+      "search": {
+        "title": "Busca e compartilhamento",
+        "preview": "Como aparece na busca",
+        "pageTitle": "Título na busca",
+        "description": "Descrição na busca",
+        "image": "Imagem ao compartilhar",
+        "imageHint": "Aparece quando o link é enviado no WhatsApp ou nas redes.",
+        "noDescription": "Ainda sem descrição. A busca escolhe palavras da página.",
+        "homeHint": "Como sua loja aparece na busca e quando alguém compartilha o link.",
+        "count": "{count} de {max} letras"
       }
     },
     "reviews": {
@@ -23338,7 +23539,8 @@
       "answer": "Sua resposta",
       "product": "Nome do produto",
       "collection": "Coleção",
-      "reviews": "As avaliações dos clientes aparecem aqui."
+      "reviews": "As avaliações dos clientes aparecem aqui.",
+      "buttonLabel": "Botão"
     },
     "slider": {
       "previous": "Produtos anteriores",
@@ -23371,7 +23573,8 @@
       "yes": "Sim, tenho {age} anos ou mais",
       "no": "Não",
       "refused": "Esta loja é apenas para pessoas com {age} anos ou mais."
-    }
+    },
+    "emptyColumn": "Clique aqui para adicionar um bloco."
   },
   "ShopMarketing": {
     "email": {

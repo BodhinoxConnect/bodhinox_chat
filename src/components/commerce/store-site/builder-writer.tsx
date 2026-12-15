@@ -1,6 +1,11 @@
 "use client";
 
-/** "Write my shop": the owner describes the business, the AI store writer picks a theme and writes the texts, and they land in the open draft. */
+/**
+ * The AI helpers of the builder: a first draft of the whole shop, and one section (a new one, or new words for the open one). Everything
+ * lands in the open draft as one undo step.
+ *
+ * "Write my shop": the owner describes the business, the AI store writer picks a theme and writes the texts, and they land in the open draft.
+ */
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, Sparkles } from "lucide-react";
@@ -9,13 +14,68 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { SECTION_IDEA_LIMITS } from "@/lib/ai/section-writer-limits";
 import { STORE_IDEA_LIMITS, type StoreWriting } from "@/lib/ai/store-writer-limits";
 import { authFetch } from "@/lib/auth/client";
+import type { ShopSection } from "@/lib/commerce/shop-sections";
 import type { ShopThemeT } from "@/lib/commerce/shop-theme-library";
 import { applyWriting } from "@/lib/commerce/shop-writer-draft";
+import { withChanges } from "./builder-blocks";
 import { useBuilder } from "./builder-context";
+import { newId } from "./builder-pages";
 
 const KNOWN = ["ai_not_configured", "invalid"];
+const problemKey = (code: string, status?: number) => `errors.${KNOWN.includes(code) ? code : status === 402 || status === 429 ? "limit" : "generic"}`;
+
+/** Asks for a new section, or for new words in `section`, right in the panel it is used from. */
+export function SectionWriter({ section, onBuilt }: { section: ShopSection | null; onBuilt?: (section: ShopSection) => void }) {
+  const t = useTranslations("Commerce.storeEditor.writer");
+  const { setSection, undo } = useBuilder();
+  const id = useId();
+  const back = useRef(undo);
+  useEffect(() => { back.current = undo; }, [undo]);
+  const [open, setOpen] = useState(false);
+  const [idea, setIdea] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const title = t(section ? "sectionChange" : "sectionBuild");
+
+  const write = async () => {
+    setBusy(true);
+    setProblem(null);
+    const res = await authFetch("/api/commerce/store-site/section-writer", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idea, ...(section && { section }) }),
+    }).catch(() => null);
+    const data = (await res?.json().catch(() => ({}))) as { section?: ShopSection; code?: string } | undefined;
+    setBusy(false);
+    if (!res?.ok || !data?.section) { const key = problemKey(data?.code ?? "", res?.status); setProblem(t((key === "errors.invalid" ? "sectionInvalid" : key === "errors.generic" ? "sectionFailed" : key) as never)); return; }
+    const built = data.section;
+    if (section) setSection(section.id, (now) => withChanges(now, section, built));
+    else onBuilt?.({ ...built, id: newId() });
+    setIdea("");
+    setOpen(false);
+    toast.success(t("sectionDone"), { action: { label: t("undo"), onClick: () => back.current() } });
+  };
+
+  return (
+    <div className={section ? "border-b border-border px-4 py-3" : "pt-3"}>
+      {!open ? <Button type="button" variant="outline" className="w-full" onClick={() => setOpen(true)}><Sparkles />{title}</Button> : (
+        <div className="space-y-2">
+          <Label htmlFor={id} className="text-[13px] font-medium">{title}</Label>
+          <Textarea id={id} autoFocus rows={3} value={idea} maxLength={SECTION_IDEA_LIMITS.max} disabled={busy} placeholder={t(section ? "changePlaceholder" : "buildPlaceholder")} onChange={(e) => setIdea(e.target.value)} />
+          <p className="text-xs text-muted-foreground">{t("sectionHint")}</p>
+          {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setOpen(false)}>{t("cancel")}</Button>
+            <Button type="button" size="sm" disabled={busy || idea.trim().length < SECTION_IDEA_LIMITS.min} onClick={() => void write()}>
+              {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}{busy ? t("writing") : t("sectionWrite")}
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function StoreWriterDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslations("Commerce.storeEditor.writer");
@@ -38,8 +98,7 @@ export function StoreWriterDialog({ open, onOpenChange }: { open: boolean; onOpe
     const data = (await res?.json().catch(() => ({}))) as { writing?: StoreWriting; code?: string } | undefined;
     setBusy(false);
     if (!res?.ok || !data?.writing) {
-      const code = data?.code ?? "";
-      setProblem(t(`errors.${KNOWN.includes(code) ? code : res?.status === 402 || res?.status === 429 ? "limit" : "generic"}` as never));
+      setProblem(t(problemKey(data?.code ?? "", res?.status) as never));
       return;
     }
     update(applyWriting(doc, data.writing, themes));

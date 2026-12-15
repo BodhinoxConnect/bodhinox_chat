@@ -8,6 +8,7 @@ import type { ShopSectionType } from "@/lib/commerce/shop-sections";
 type Boxes = string;
 
 const SECTIONS: Record<ShopSectionType, Boxes> = {
+  blocks: "8 10 50 52 l,62 10 50 52 l,16 18 30 6 h,16 29 34 3 t,16 35 28 3 t,16 46 20 8 b,70 18 34 24 p,70 48 24 3 t",
   announcement: "0 28 120 16 b,34 34 52 4 w",
   banner: "8 8 104 56 p,18 30 44 7 h,18 41 32 3 t,18 49 22 8 b",
   slideshow: "8 8 104 50 p,18 28 40 6 h,18 38 28 3 t,52 62 4 3 h,58 62 4 3 t,64 62 4 3 t",

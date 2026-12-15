@@ -1,17 +1,21 @@
 import {
-  AlignLeft, ArrowUpToLine, BadgeCheck, Banknote, BellRing, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Headset, Heart, HelpCircle,
+  AlignLeft, ArrowUpToLine, BadgeCheck, Banknote, BellRing, Blocks, Heading, Minus, MousePointerClick, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Headset, Heart, HelpCircle,
   History, Image as ImageIcon, Images, LayoutGrid, LayoutPanelLeft, LayoutTemplate, Leaf, ListOrdered, MapPin, Megaphone, MessageCircle, MessagesSquare, MoveHorizontal, Package, PackagePlus, PanelBottom, PanelTop,
   Quote, RotateCcw, Ruler, Share2, ShieldCheck, ShoppingBag, SplitSquareHorizontal, SquareMinus, Star, Tags, Target, Timer, TrendingUp, Truck, UserCheck, Video,
   type LucideIcon,
 } from "lucide-react";
-import type { ShopModuleId, ShopSectionType, TrustIcon } from "@/lib/commerce/shop-sections";
+import type { BlockKind, ShopModuleId, ShopSectionType, TrustIcon } from "@/lib/commerce/shop-sections";
 
 export const SECTION_ICON: Record<ShopSectionType, LucideIcon> = {
   announcement: Megaphone, banner: ImageIcon, slideshow: GalleryHorizontalEnd, categories: Tags, featured_collection: LayoutGrid, product_grid: Grid2x2,
   image_text: LayoutPanelLeft, testimonials: Star, faq: HelpCircle, video: Video, text: AlignLeft, whatsapp: MessageCircle, offer: Timer, trust_badges: ShieldCheck,
   logo_strip: BadgeCheck, gallery: Images, signup: BellRing, best_sellers: TrendingUp, recently_viewed: History, columns: Columns3, collage: LayoutTemplate,
   collection_list: GalleryThumbnails, featured_product: Package, stats: TrendingUp, marquee: MoveHorizontal, before_after: SplitSquareHorizontal, lookbook: Target,
-  steps: ListOrdered, contact: Contact, quote: Quote, divider: SquareMinus,
+  steps: ListOrdered, contact: Contact, quote: Quote, divider: SquareMinus, blocks: Blocks,
+};
+
+export const BLOCK_ICON: Record<BlockKind, LucideIcon> = {
+  heading: Heading, text: AlignLeft, image: ImageIcon, button: MousePointerClick, product: Package, video: Video, icon: BadgeCheck, chat: MessageCircle, line: Minus,
 };
 
 export const MODULE_ICON: Record<ShopModuleId, LucideIcon> = {

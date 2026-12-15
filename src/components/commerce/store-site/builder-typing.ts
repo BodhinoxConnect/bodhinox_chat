@@ -1,73 +1,113 @@
 /**
  * Typing straight on the canvas: which field of a section a piece of text on the page is, and the short editing session on it.
- * The shop's own components stay as they are; the field is found by its words. Always plain text, saved through the same
- * rules as the settings panel.
+ * The shop's own components stay as they are; the field is found by the name on its element (`data-field`, or `data-rich` for a marked
+ * text), else by its words. Saved through the same rules as the settings panel.
  */
-import { SECTION_SPECS, type FieldValues, type ShopSection } from "@/lib/commerce/shop-sections";
+import { partFields, type FieldValues, type ShopField, type ShopSection } from "@/lib/commerce/shop-sections";
+import { drawRich, pastePlain, readRich } from "./builder-rich";
 
-export interface TypingField { section: string; item?: number; key: string; max: number; lines: boolean; /** Nothing written yet: the words are the preview's own. */ empty: boolean }
+export interface TypingField {
+  section: string; item?: number; key: string; max: number; lines: boolean;
+  /** Bold, links and lists may be used in it. */
+  rich?: boolean;
+  /** Nothing written yet: the words are the preview's own. */
+  empty: boolean;
+}
+type Found = { el: HTMLElement; field: TypingField };
 
-/** The field an element shows, when it holds one piece of text and nothing else. */
-export function typingFieldAt(el: Element, section: ShopSection | undefined, item: number | undefined, sample: (key: string) => string | null): TypingField | null {
-  if (!section || el.childNodes.length !== 1 || el.firstChild?.nodeType !== Node.TEXT_NODE) return null;
-  const words = el.textContent ?? "";
-  const spec = SECTION_SPECS[section.type];
-  const find = (fields: typeof spec.fields, values: FieldValues, at?: number): TypingField | null => {
+/** The field the words under the pointer belong to, and the element that holds them. */
+export function typingFieldAt(target: Element, section: ShopSection | undefined, item: number | undefined, sample: (key: string) => string | null): Found | null {
+  if (!section) return null;
+  const parts: { at?: number; values: FieldValues }[] = [...(item !== undefined && section.items[item] ? [{ at: item, values: section.items[item] }] : []), { values: section.settings }];
+  const found = (el: HTMLElement, at: number | undefined, f: ShopField, empty: boolean): Found | null => (f.kind === "line" || f.kind === "text"
+    ? { el, field: { section: section.id, item: at, key: f.key, max: f.max, lines: f.kind === "text", rich: f.kind === "text" && f.rich, empty } } : null);
+
+  const named = target.closest<HTMLElement>("[data-field], [data-rich]");
+  if (named) {
+    const key = named.dataset.rich ?? named.dataset.field;
+    for (const { at, values } of parts) {
+      const f = partFields(section, at).find((field) => field.key === key);
+      if (f) return found(named, at, f, !values[f.key]);
+    }
+  }
+  if (target.childNodes.length !== 1 || target.firstChild?.nodeType !== Node.TEXT_NODE) return null;
+  const words = target.textContent ?? "";
+  for (const { at, values } of parts) {
     for (const empty of [false, true]) {
-      for (const f of fields) {
-        if (f.kind !== "line" && f.kind !== "text") continue;
+      for (const f of partFields(section, at)) {
         const value = values[f.key] ?? null;
-        if (empty ? value === null && sample(f.key) === words : value === words) return { section: section.id, item: at, key: f.key, max: f.max, lines: f.kind === "text", empty };
+        const match = empty ? value === null && sample(f.key) === words : value === words;
+        const hit = match && found(target as HTMLElement, at, f, empty);
+        if (hit) return hit;
       }
     }
-    return null;
-  };
-  return (item !== undefined && section.items[item] && spec.items ? find(spec.items.fields, section.items[item], item) : null) ?? find(spec.fields, section.settings);
+  }
+  return null;
 }
 
 /** The section with one field changed. */
-export function withTyped(section: ShopSection, field: TypingField, value: string | null): Partial<ShopSection> {
+export function withTyped(section: ShopSection, field: Pick<TypingField, "item" | "key">, value: string | null): Partial<ShopSection> {
   return field.item === undefined
     ? { settings: { ...section.settings, [field.key]: value } }
     : { items: section.items.map((item, i) => (i === field.item ? { ...item, [field.key]: value } : item)) };
 }
 
-/** Let the person type in `el`. `done` gets the new words, or is not called when nothing changed or Escape was pressed. */
-export function startTyping(el: HTMLElement, field: TypingField, point: { x: number; y: number }, done: (value: string | null) => void): void {
-  if (el.isContentEditable) return;
-  const before = el.textContent ?? "";
-  el.setAttribute("contenteditable", "plaintext-only");
-  if (!el.isContentEditable) { el.removeAttribute("contenteditable"); return; }
+/** The text tools, and a list or menu they opened. */
+const TOOLS = "[data-rich-tools], [role=listbox], [role=menu]";
+
+/**
+ * Let the person type in `el`. `value` is the field's saved text. `end` is always called once: with the new words, or with undefined
+ * when nothing changed or Escape was pressed.
+ */
+export function startTyping({ el, field }: Found, value: string | null, point: { x: number; y: number }, end: (value: string | null | undefined) => void): boolean {
+  if (el.isContentEditable) return false;
+  // React draws these words: they are set aside while typing and put back before the draft changes them.
+  const own = [...el.childNodes];
+  const range = field.empty || field.rich ? null : document.caretRangeFromPoint?.(point.x, point.y);
+  el.setAttribute("contenteditable", field.rich ? "true" : "plaintext-only");
+  if (!el.isContentEditable) { el.removeAttribute("contenteditable"); return false; }
+  const words = el.textContent ?? "";
+  if (field.rich) { drawRich(el, value ?? words); document.execCommand("defaultParagraphSeparator", false, "p"); }
+  else el.replaceChildren(document.createTextNode(words));
+  const before = field.rich ? readRich(el) : words.trim();
   el.style.outline = "none";
   el.style.cursor = "text";
   el.focus({ preventScroll: true });
-  const range = field.empty ? null : document.caretRangeFromPoint?.(point.x, point.y);
   const selected = getSelection();
-  if (range && el.contains(range.startContainer)) { selected?.removeAllRanges(); selected?.addRange(range); } else selected?.selectAllChildren(el);
+  if (field.empty) selected?.selectAllChildren(el);
+  else {
+    // The text was drawn again, so the place that was clicked is looked up again.
+    const at = document.caretRangeFromPoint?.(point.x, point.y) ?? range;
+    if (at && el.contains(at.startContainer)) { selected?.removeAllRanges(); selected?.addRange(at); } else { selected?.selectAllChildren(el); selected?.collapseToEnd(); }
+  }
 
   const read = () => {
+    if (field.rich) return readRich(el).slice(0, field.max);
     const copy = el.cloneNode(true) as HTMLElement;
     copy.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
-    const words = (copy.textContent ?? "").replace(/ /g, " ");
-    return (field.lines ? words : words.replace(/\s+/g, " ")).trim().slice(0, field.max).trim();
+    const text = (copy.textContent ?? "").replace(/ /g, " ");
+    return (field.lines ? text : text.replace(/\s+/g, " ")).trim().slice(0, field.max).trim();
   };
   let over = false;
   const finish = (keep: boolean) => {
     if (over) return;
     over = true;
-    const words = read();
+    const next = read();
     el.removeEventListener("keydown", onKey);
     el.removeEventListener("beforeinput", onInput);
-    el.removeEventListener("blur", onBlur);
+    el.removeEventListener("focusout", onBlur);
+    el.removeEventListener("paste", pastePlain);
+    document.removeEventListener("pointerdown", onAway, true);
     el.removeAttribute("contenteditable");
     el.style.outline = "";
     el.style.cursor = "";
-    // React draws this text: put its own words back before the draft changes them.
-    el.textContent = before;
-    if (keep && words !== before.trim()) done(words || null);
+    el.replaceChildren(...own);
+    end(keep && next !== before ? next || null : undefined);
   };
-  const onBlur = () => finish(true);
+  const onAway = (e: Event) => { if (e.target instanceof Element && !el.contains(e.target) && !e.target.closest(TOOLS)) finish(true); };
+  const onBlur = (e: FocusEvent) => { if (!field.rich || !(e.relatedTarget === null || (e.relatedTarget instanceof Element && e.relatedTarget.closest(TOOLS)))) finish(true); };
   const onInput = (e: InputEvent) => {
+    if (e.inputType === "insertFromDrop") { e.preventDefault(); return; }
     if (e.inputType.startsWith("insert") && !e.isComposing && getSelection()?.isCollapsed && (el.textContent ?? "").length >= field.max) e.preventDefault();
   };
   const onKey = (e: KeyboardEvent) => {
@@ -80,5 +120,8 @@ export function startTyping(el: HTMLElement, field: TypingField, point: { x: num
   };
   el.addEventListener("keydown", onKey);
   el.addEventListener("beforeinput", onInput);
-  el.addEventListener("blur", onBlur);
+  el.addEventListener("focusout", onBlur);
+  el.addEventListener("paste", pastePlain);
+  document.addEventListener("pointerdown", onAway, true);
+  return true;
 }

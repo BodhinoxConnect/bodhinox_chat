@@ -9990,7 +9990,8 @@
       "loadFailed": "No se pudieron cargar tus plantillas. Inténtalo de nuevo.",
       "noApprovedTemplates": "Necesitas al menos una plantilla aprobada para que el asistente pueda planificar una campaña.",
       "writerInvalid": "Escribe el nombre del producto, hasta 10 datos cortos y elige un tono.",
-      "storeWriterInvalid": "Describe el negocio en 10 a 600 caracteres."
+      "storeWriterInvalid": "Describe el negocio en 10 a 600 caracteres.",
+      "sectionWriterInvalid": "Di qué debe mostrar la sección en 3 a 400 caracteres."
     },
     "metaAds": {
       "notEnabled": "Los anuncios de Meta no están activados",
@@ -13525,7 +13526,8 @@
         "steps": "Pasos",
         "contact": "Datos de contacto",
         "quote": "Cita",
-        "divider": "Separador"
+        "divider": "Separador",
+        "blocks": "Sección en blanco"
       },
       "fields": {
         "text": "Texto",
@@ -13570,7 +13572,22 @@
         "side": "Lado",
         "code": "Código de descuento",
         "delay": "Mostrar después de (segundos)",
-        "minAge": "Edad mínima"
+        "minAge": "Edad mínima",
+        "alt": "La imagen en palabras",
+        "split": "Columnas",
+        "gap": "Espacio entre bloques",
+        "valign": "Posición en la fila",
+        "box": "Recuadro de la columna",
+        "phone": "Columnas en el teléfono",
+        "size": "Tamaño",
+        "phoneSize": "Tamaño en el teléfono",
+        "textSize": "Tamaño del texto",
+        "phoneAlign": "Alineación en el teléfono",
+        "show": "Mostrar en",
+        "shape": "Forma",
+        "width": "Ancho",
+        "tone": "Estilo del botón",
+        "background": "Imagen detrás de los bloques"
       },
       "choices": {
         "style": {
@@ -13591,7 +13608,8 @@
         },
         "align": {
           "left": "Izquierda",
-          "center": "Centro"
+          "center": "Centro",
+          "right": "Derecha"
         },
         "icon": {
           "truck": "Delivery",
@@ -13607,7 +13625,8 @@
           "medium": "Media",
           "small": "Pequeña",
           "large": "Grande",
-          "screen": "Pantalla completa"
+          "screen": "Pantalla completa",
+          "auto": "Según los bloques"
         },
         "view": {
           "grid": "Cuadrícula",
@@ -13632,6 +13651,88 @@
         "side": {
           "right": "Derecha",
           "left": "Izquierda"
+        },
+        "split": {
+          "one": "Una columna",
+          "two": "Dos columnas iguales",
+          "two_left": "Izquierda ancha, derecha estrecha",
+          "two_right": "Izquierda estrecha, derecha ancha",
+          "three": "Tres columnas",
+          "four": "Cuatro columnas"
+        },
+        "gap": {
+          "normal": "Normal",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "valign": {
+          "top": "Arriba",
+          "middle": "Centro",
+          "bottom": "Abajo"
+        },
+        "box": {
+          "none": "Ninguno",
+          "card": "Tarjeta",
+          "outline": "Contorno"
+        },
+        "phone": {
+          "stack": "Una debajo de otra",
+          "reverse": "La última primero",
+          "side": "Una al lado de otra"
+        },
+        "size": {
+          "large": "Grande",
+          "small": "Pequeño",
+          "medium": "Mediano",
+          "huge": "Muy grande"
+        },
+        "phoneSize": {
+          "same": "Como en el ordenador",
+          "small": "Pequeño",
+          "medium": "Mediano",
+          "large": "Grande",
+          "huge": "Muy grande"
+        },
+        "textSize": {
+          "normal": "Normal",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "phoneAlign": {
+          "same": "Como en el ordenador",
+          "left": "Izquierda",
+          "center": "Centro",
+          "right": "Derecha"
+        },
+        "show": {
+          "all": "Todas las pantallas",
+          "phone": "Solo teléfonos",
+          "desktop": "Solo ordenadores"
+        },
+        "shape": {
+          "auto": "Como es",
+          "square": "Cuadrada",
+          "portrait": "Vertical",
+          "wide": "Horizontal",
+          "round": "Círculo"
+        },
+        "tone": {
+          "filled": "Color principal",
+          "accent": "Color de acento",
+          "outline": "Contorno",
+          "plain": "Enlace de texto"
+        },
+        "kind": {
+          "heading": "Título",
+          "text": "Texto",
+          "image": "Imagen",
+          "button": "Botón",
+          "product": "Producto",
+          "video": "Vídeo",
+          "icon": "Icono",
+          "chat": "WhatsApp",
+          "line": "Línea"
         }
       },
       "items": {
@@ -13688,7 +13789,7 @@
         "story": "Imágenes y texto",
         "trust": "Confianza",
         "connect": "Contacto y seguimiento",
-        "layout": "Espaciado"
+        "layout": "Tu propio diseño"
       },
       "sectionHints": {
         "announcement": "Un mensaje breve a lo ancho de la página.",
@@ -13721,7 +13822,8 @@
         "steps": "Explica algo en orden, paso a paso.",
         "contact": "Tu teléfono, dirección y horario.",
         "quote": "Una frase en grande.",
-        "divider": "Una línea o un espacio entre secciones."
+        "divider": "Una línea o un espacio entre secciones.",
+        "blocks": "Tu propio diseño: columnas con los bloques que quieras."
       },
       "modulesHint": "Activa o desactiva partes de tu tienda.",
       "moduleOn": "Mostrar en la tienda",
@@ -13947,6 +14049,24 @@
           "all": "Todas las pantallas",
           "phone": "Solo móviles",
           "desktop": "Solo ordenadores"
+        },
+        "phoneSpace": {
+          "label": "Espacio en el teléfono",
+          "same": "Como en el ordenador",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "normal": "Normal",
+          "large": "Grande"
+        },
+        "motion": {
+          "label": "Cómo aparece",
+          "theme": "Como el tema",
+          "none": "Sin movimiento",
+          "fade": "Aparece",
+          "up": "Sube",
+          "zoom": "Crece",
+          "left": "Desde la izquierda",
+          "right": "Desde la derecha"
         }
       },
       "addAbove": "Añadir una sección arriba",
@@ -14003,7 +14123,88 @@
           "invalid": "Describe tu negocio en 10 a 600 caracteres.",
           "limit": "Tu plan no lo incluye o has alcanzado tu límite de IA por ahora.",
           "generic": "No se pudo escribir tu tienda. Inténtalo de nuevo."
+        },
+        "sectionBuild": "Crear una sección con IA",
+        "sectionChange": "Cambiar el texto con IA",
+        "buildPlaceholder": "Tres pasos para cuidar un sari de seda",
+        "changePlaceholder": "Hazlo más corto y cercano",
+        "sectionHint": "Usa un mensaje de IA. Revisa el texto antes de publicar.",
+        "sectionDone": "Listo. Está en tu borrador.",
+        "sectionWrite": "Escribir",
+        "sectionInvalid": "Di qué quieres en 3 a 400 caracteres.",
+        "sectionFailed": "No se pudo escribir esta sección. Inténtalo de nuevo."
+      },
+      "textTools": "Herramientas de texto",
+      "bold": "Negrita",
+      "italic": "Cursiva",
+      "bulletList": "Lista",
+      "numberList": "Lista numerada",
+      "done": "Listo",
+      "moreOptions": "Más opciones",
+      "columnN": "Columna {n}",
+      "blocksFull": "Esta sección ya tiene sus {max} bloques.",
+      "dragBlock": "Arrastra para mover este bloque",
+      "copySection": "Copiar sección",
+      "pasteSection": "Pegar sección",
+      "copied": "Sección copiada. Pégala en cualquier página.",
+      "keepSection": "Guardar para reutilizar",
+      "sectionKept": "Guardada. Está en Añadir sección.",
+      "savedFull": "Puedes guardar {max} secciones. Quita una primero.",
+      "keptSections": "Secciones guardadas",
+      "dropKept": "Quitar {name} de las guardadas",
+      "oneProduct": "Un producto",
+      "searchProducts": "Buscar productos",
+      "loadingProducts": "Cargando productos",
+      "noProductFound": "Ningún producto coincide. Prueba otra palabra.",
+      "productsFailed": "No se pudieron cargar los productos. Inténtalo de nuevo.",
+      "productGone": "Este producto ya no está en la tienda",
+      "groupOwn": "Inicio y tus páginas",
+      "addPage": "Añadir página",
+      "pageHidden": "Oculta",
+      "newPageName": "Mi página",
+      "copyOf": "Copia de {name}",
+      "backToPages": "Volver a páginas",
+      "startersHint": "Elige un comienzo. Puedes cambiar todo.",
+      "starters": {
+        "blank": {
+          "name": "Página en blanco",
+          "hint": "Una sección vacía."
+        },
+        "landing": {
+          "name": "Página de campaña",
+          "hint": "Para un anuncio o un enlace de campaña."
+        },
+        "story": {
+          "name": "Nuestra historia",
+          "hint": "Quiénes sois y cómo trabajáis."
+        },
+        "offer": {
+          "name": "Página de oferta",
+          "hint": "Una cuenta atrás con productos debajo."
         }
+      },
+      "ownPageHint": "En línea cuando publiques.",
+      "editSections": "Editar secciones",
+      "pageName": "Nombre de la página",
+      "pageAddress": "Dirección",
+      "addressTaken": "Usa minúsculas, números y guiones que no use otra página.",
+      "pageShown": "Mostrar esta página",
+      "addToMenu": "Añadir al menú superior",
+      "removePage": "Quitar página",
+      "removePageTitle": "¿Quitar {name}?",
+      "removePageBody": "Sus secciones y enlaces del menú también se quitan. Deshacer la recupera hasta que salgas del editor.",
+      "restoreTitle": "¿Recuperar la versión {number}?",
+      "restoreBody": "Se reemplazará tu borrador sin publicar.",
+      "search": {
+        "title": "Buscadores y enlaces",
+        "preview": "Cómo se ve en el buscador",
+        "pageTitle": "Título en el buscador",
+        "description": "Descripción en el buscador",
+        "image": "Imagen al compartir",
+        "imageHint": "Se ve al enviar el enlace por WhatsApp o redes.",
+        "noDescription": "Aún sin descripción. El buscador elige palabras de la página.",
+        "homeHint": "Cómo se ve tu tienda en buscadores y al compartir su enlace.",
+        "count": "{count} de {max} letras"
       }
     },
     "reviews": {
@@ -23338,7 +23539,8 @@
       "answer": "Tu respuesta",
       "product": "Nombre del producto",
       "collection": "Colección",
-      "reviews": "Aquí aparecen las reseñas de tus clientes."
+      "reviews": "Aquí aparecen las reseñas de tus clientes.",
+      "buttonLabel": "Botón"
     },
     "slider": {
       "previous": "Productos anteriores",
@@ -23371,7 +23573,8 @@
       "yes": "Sí, tengo {age} años o más",
       "no": "No",
       "refused": "Lo sentimos, esta tienda es solo para personas de {age} años o más."
-    }
+    },
+    "emptyColumn": "Haz clic aquí para añadir un bloque."
   },
   "ShopMarketing": {
     "email": {

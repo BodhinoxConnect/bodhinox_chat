@@ -22,6 +22,8 @@ Decided 2026-12-12: roll out module by module; pop-up windows stay; "Campaign" i
 - Builder: full screen. Five places on the left (Sections, Theme, Modules, Pages, History), the real shop in the middle, the settings of what is selected on the right. Between 1024 and 1280 pixels the settings take the list's place; on a phone they slide up under the preview, and a first tap selects while a second one types.
 - Easy first: click words on the page and type; "+" between sections adds one there; change, move, copy, hide or remove from the row on the section; ready color sets before single colors; "Write my shop with AI" fills a draft from one description. Nothing reaches buyers before Publish, and every step can be undone.
 - A section or module with nothing in it shows neutral pictures and sample words in the builder only, never in the live shop.
+- A blank section holds one to four columns of blocks (heading, text, picture, button, product, video, icon, WhatsApp, line). Every list of blocks works the same way: drag to order, open one to edit it, Add below. Settings few people need wait behind More options.
+- The shop's own pages sit beside Home in Pages. A page starts from a ready layout, and its address follows its name until the owner writes one.
 
 ## 2. A list page (Contacts, Leads, Orders, Products, Campaigns, Templates, ...)
 1. Title on the left, **one** main button on the right (always "Add something"), and a "..." menu for everything else (import, export, settings).

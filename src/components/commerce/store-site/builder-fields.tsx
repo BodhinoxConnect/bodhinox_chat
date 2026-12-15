@@ -1,10 +1,12 @@
 "use client";
 
 /** The builder's form controls: one look for every field of a section, a module, the theme and the store pages. */
-import { useId, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { HexColorPicker } from "react-colorful";
-import { ImageIcon, Link2, Trash2 } from "lucide-react";
+import { ChevronDown, ImageIcon, Link2, Loader2, Search, Trash2 } from "lucide-react";
+import { authFetch } from "@/lib/auth/client";
+import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import { cn } from "@/lib/utils";
@@ -15,9 +17,10 @@ import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Textarea } from "@/components/ui/textarea";
-import { SHOP_PAGE_SLUGS, type FieldValues, type ShopField, type TrustIcon } from "@/lib/commerce/shop-sections";
+import { BLOCK_SPLITS, SHOP_PAGE_SLUGS, type BlockSplit, type FieldValues, type ShopField, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
 import { TRUST_ICON } from "./builder-icons";
+import { RichInput } from "./builder-rich";
 
 export function Field({ id, label, hint, children }: { id?: string; label: string; hint?: string; children: ReactNode }) {
   return (
@@ -42,23 +45,26 @@ export function FieldGroup({ title, children }: { title?: string; children: Reac
 export function LinkInput({ id, value, onChange, label }: { id: string; value: string | null; onChange: (v: string | null) => void; label?: string }) {
   const t = useTranslations("Commerce.storeEditor");
   const tp = useTranslations("ShopPublic");
-  const { view, canEdit } = useBuilder();
+  const { view, doc, canEdit } = useBuilder();
+  const product = value?.startsWith("/p/") ?? false;
+  const [choosing, setChoosing] = useState(false);
   const options = [
     { value: "/", label: tp("home") },
     { value: "/all", label: tp("allProducts") },
     { value: "/cart", label: tp("cart") },
+    ...(doc.customPages ?? []).map((p) => ({ value: `/pages/${p.slug}`, label: p.title })),
     ...SHOP_PAGE_SLUGS.map((slug) => ({ value: `/pages/${slug}`, label: tp(`pages.${slug}`) })),
     ...view.preview.tree.map((c) => ({ value: `/c/${c.id}`, label: `${t("categoryPrefix")}: ${c.name}` })),
     ...view.preview.collections.map((c) => ({ value: `/collections/${c.slug}`, label: `${t("collectionPrefix")}: ${c.title}` })),
-    ...view.preview.products.map((p) => ({ value: `/p/${p.id}`, label: `${t("productPrefix")}: ${p.name}` })),
   ];
-  const known = value === null || options.some((o) => o.value === value);
+  const known = value === null || product || options.some((o) => o.value === value);
   return (
     <div className="space-y-1.5">
-      <OptionSelect id={id} aria-label={label} value={value === null ? "" : known ? value : "__url"} disabled={!canEdit}
-        onValueChange={(v) => onChange(v === "" ? null : v === "__url" ? "https://" : v)}
-        options={[{ value: "", label: t("noLink") }, ...options, { value: "__url", label: t("webAddress") }]} />
-      {!known && (
+      <OptionSelect id={id} aria-label={label} value={product || choosing ? "__product" : value === null ? "" : known ? value : "__url"} disabled={!canEdit}
+        onValueChange={(v) => { setChoosing(v === "__product"); if (v !== "__product") onChange(v === "" ? null : v === "__url" ? "https://" : v); }}
+        options={[{ value: "", label: t("noLink") }, ...options, { value: "__product", label: t("oneProduct") }, { value: "__url", label: t("webAddress") }]} />
+      {(product || choosing) && <ProductInput value={product ? value!.slice(3) : null} onChange={(id) => { setChoosing(!id); onChange(id ? `/p/${id}` : null); }} />}
+      {!known && !choosing && (
         <Input aria-label={t("webAddress")} inputMode="url" disabled={!canEdit} value={value ?? ""} placeholder="https://"
           onChange={(e) => onChange(e.target.value || null)} />
       )}
@@ -92,6 +98,65 @@ export function ImageInput({ id, value, onChange }: { id: string; value: string 
       </div>
       {(isUrl || (typing && !value)) && (
         <Input aria-label={t("pictureAddress")} inputMode="url" placeholder="https://" disabled={!canEdit} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} />
+      )}
+    </div>
+  );
+}
+
+/** One product: the picked one, and a search through every live product of the shop. */
+export function ProductInput({ id, value, onChange }: { id?: string; value: string | null; onChange: (id: string | null) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { view, canEdit, addProducts } = useBuilder();
+  const known = view.preview.products;
+  const picked = known.find((p) => p.id === value) ?? null;
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const words = useDeferredValue(query.trim());
+  const [found, setFound] = useState<{ words: string; products: PublicProduct[]; failed?: boolean } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const stop = new AbortController();
+    const timer = setTimeout(() => {
+      authFetch(`/api/commerce/store-site/products?q=${encodeURIComponent(words)}`, { signal: stop.signal })
+        .then(async (res) => { if (!res.ok) throw new Error(String(res.status)); setFound({ words, products: ((await res.json()) as { products: PublicProduct[] }).products }); })
+        .catch(() => { if (!stop.signal.aborted) setFound({ words, products: [], failed: true }); });
+    }, words ? 250 : 0);
+    return () => { clearTimeout(timer); stop.abort(); };
+  }, [open, words]);
+  const name = (p: PublicProduct) => (
+    <>
+      {p.images[0]
+        // eslint-disable-next-line @next/next/no-img-element -- the shop's own picture
+        ? <img src={p.images[0]} alt="" className="size-8 shrink-0 rounded-lg object-cover" />
+        : <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted"><ImageIcon className="size-4 text-muted-foreground" /></span>}
+      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+    </>
+  );
+  return (
+    <div className="space-y-2">
+      <button id={id} type="button" disabled={!canEdit} aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex min-h-10 w-full items-center gap-2.5 rounded-lg border border-input px-2.5 py-1 text-left text-sm outline-none transition-colors hover:bg-muted focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:min-h-11">
+        {picked ? name(picked) : <span className="min-w-0 flex-1 truncate text-muted-foreground">{t(value ? "productGone" : "noProduct")}</span>}
+        <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && (
+        <div className="rounded-xl border border-border p-1.5">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input autoFocus type="search" className="pl-8" aria-label={t("searchProducts")} placeholder={t("searchProducts")} value={query} onChange={(e) => setQuery(e.target.value)} />
+          </div>
+          <div className="mt-1.5 max-h-60 overflow-y-auto">
+            {!found ? <div className="grid place-items-center p-4"><Loader2 className="size-4 animate-spin text-muted-foreground" aria-label={t("loadingProducts")} /></div>
+              : found.products.length === 0 ? <p className="p-3 text-center text-[13px] text-muted-foreground">{t(found.failed ? "productsFailed" : "noProductFound")}</p>
+              : found.products.map((p) => (
+                <button key={p.id} type="button" aria-pressed={p.id === value} onClick={() => { addProducts([p]); onChange(p.id); setOpen(false); }}
+                  className={cn("flex min-h-11 w-full items-center gap-2.5 rounded-lg px-1.5 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", p.id === value && "bg-primary-soft text-primary")}>
+                  {name(p)}
+                </button>
+              ))}
+          </div>
+          {value && <Button type="button" size="sm" variant="ghost" className="mt-1 w-full" onClick={() => { onChange(null); setOpen(false); }}><Trash2 />{t("removeItem")}</Button>}
+        </div>
       )}
     </div>
   );
@@ -155,8 +220,8 @@ export function ColorInput({ label, value, onChange }: { label: string; value: s
 }
 
 /** The control for one declared field (shop-sections.ts) of a section, an item in it, or a module. */
-export function SpecField({ field, values, onChange, idPrefix }: {
-  field: ShopField; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string;
+export function SpecField({ field, values, onChange, idPrefix, name }: {
+  field: ShopField; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string; /** The words of another field, when its own do not fit here. */ name?: string;
 }) {
   const t = useTranslations("Commerce.storeEditor");
   const { view, canEdit } = useBuilder();
@@ -164,12 +229,14 @@ export function SpecField({ field, values, onChange, idPrefix }: {
   const id = `${idPrefix}-${field.key}`;
   const value = values[field.key] ?? null;
   const set = (v: string | number | null) => onChange({ ...values, [field.key]: v }, id);
-  const label = t(`fields.${field.key}` as never);
+  const label = t(`fields.${name ?? field.key}` as never);
   switch (field.kind) {
     case "line": return (
       <Field id={id} label={label}><Input id={id} disabled={!canEdit} maxLength={field.max} value={(value as string) ?? ""} onChange={(e) => set(e.target.value || null)} /></Field>
     );
-    case "text": return (
+    case "text": return field.rich ? (
+      <Field id={id} label={label}><RichInput id={id} label={label} max={field.max} value={value as string | null} onChange={set} /></Field>
+    ) : (
       <Field id={id} label={label}><Textarea id={id} disabled={!canEdit} maxLength={field.max} rows={4} value={(value as string) ?? ""} onChange={(e) => set(e.target.value || null)} /></Field>
     );
     case "image": return <Field id={id} label={label}><ImageInput id={id} value={value as string | null} onChange={set} /></Field>;
@@ -194,12 +261,12 @@ export function SpecField({ field, values, onChange, idPrefix }: {
     );
     case "product": return (
       <Field id={id} label={label}>
-        <OptionSelect id={id} value={(value as string) ?? ""} onValueChange={(v) => set(v || null)} disabled={!canEdit}
-          options={[{ value: "", label: t("noProduct") }, ...view.preview.products.map((p) => ({ value: p.id, label: p.name }))]} />
+        <ProductInput id={id} value={value as string | null} onChange={set} />
       </Field>
     );
     case "choice":
-      if (field.key === "icon") return <IconInput label={label} value={value as TrustIcon} options={field.options as readonly TrustIcon[]} onChange={set} />;
+      if (field.key === "split") return <SplitInput label={label} value={(value as BlockSplit) ?? "one"} onChange={set} />;
+      if (field.key === "icon") return <IconInput label={label} value={(value as TrustIcon) ?? field.options[0]} options={field.options as readonly TrustIcon[]} onChange={set} />;
       return (
         <Field id={id} label={label}>
           <ChoiceInput id={id} label={label} value={(value as string) ?? field.options[0]} onChange={set}
@@ -219,10 +286,57 @@ export function SpecField({ field, values, onChange, idPrefix }: {
     case "number": return (
       <Field id={id} label={label}>
         <NumberInput id={id} value={(value as number) ?? field.default} min={field.min} max={field.max} onChange={set}
-          unit={["overlay", "x", "y"].includes(field.key) ? "%" : undefined} />
+          unit={["overlay", "x", "y", "width"].includes(field.key) ? "%" : undefined} />
       </Field>
     );
   }
+}
+
+/** The columns of a blank section, as small drawings. */
+function SplitInput({ label, value, onChange }: { label: string; value: BlockSplit; onChange: (v: string) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { canEdit } = useBuilder();
+  return (
+    <Field label={label}>
+      <div role="group" aria-label={label} className="grid grid-cols-3 gap-1.5">
+        {(Object.keys(BLOCK_SPLITS) as BlockSplit[]).map((split) => (
+          <button key={split} type="button" disabled={!canEdit} aria-pressed={value === split} aria-label={t(`choices.split.${split}`)} title={t(`choices.split.${split}`)} onClick={() => onChange(split)}
+            className={cn("flex h-10 gap-1 rounded-lg border p-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-11", value === split ? "border-primary ring-1 ring-primary" : "border-border hover:bg-muted")}>
+            {BLOCK_SPLITS[split].map((share, i) => <span key={i} aria-hidden style={{ flexGrow: share }} className={cn("basis-0 rounded-sm", value === split ? "bg-primary/50" : "bg-muted-foreground/30")} />)}
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+/** Settings most people never need stay behind one button, so the first ones are easy to find. */
+export function MoreOptions({ children }: { children: ReactNode }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button type="button" size="sm" variant="ghost" className="-ml-2" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <ChevronDown className={cn("transition-transform", open && "rotate-180")} />{t("moreOptions")}
+      </Button>
+      {open && children}
+    </>
+  );
+}
+
+/** The finer settings of a blank section and its blocks. */
+const TUCKED = new Set(["gap", "valign", "box", "phone", "height", "phoneAlign", "phoneSize", "show"]);
+
+/** Every control of a section or block. What only matters with a picture waits for the picture; `tucked`: the finer ones are behind "More options". */
+export function SpecFields({ fields, values, onChange, idPrefix, tucked = false }: {
+  fields: ShopField[]; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string; tucked?: boolean;
+}) {
+  const shown = fields.filter((f) => values.image || !(f.key === "alt" || (tucked && f.key === "overlay")));
+  // The picture of a blank section lies behind its blocks; that of a block is the block itself.
+  const behind = tucked && fields.some((f) => f.key === "split");
+  const draw = (list: ShopField[]) => list.map((f) => <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={behind && f.key === "image" ? "background" : undefined} />);
+  const finer = tucked ? shown.filter((f) => TUCKED.has(f.key) || (behind && (f.key === "image" || f.key === "overlay"))) : [];
+  return <>{draw(shown.filter((f) => !finer.includes(f)))}{finer.length > 0 && <MoreOptions>{draw(finer)}</MoreOptions>}</>;
 }
 
 function IconInput({ label, value, options, onChange }: { label: string; value: TrustIcon; options: readonly TrustIcon[]; onChange: (v: string) => void }) {
