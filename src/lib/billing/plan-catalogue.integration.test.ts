@@ -14,6 +14,7 @@ import { createCustomField } from '@/lib/contacts/custom-fields';
 import { createForm, duplicateForm } from '@/lib/whatsapp/forms/service';
 import { archiveProduct, duplicateProduct, upsertProduct } from '@/lib/commerce/catalogue/products';
 import { createAgent } from '@/lib/ai/agents';
+import { createWidget } from '@/lib/webchat/widgets';
 import { getEntitlements, PlanLimitError } from './entitlements';
 import { FEATURES } from './entitlements-catalogue';
 import type { ItemLimit } from './limits';
@@ -78,6 +79,12 @@ const CASES: Record<ItemLimit, { create: (i: number) => Promise<unknown>; seed: 
     create: (i) => createAgent(ctxA, { name: `Agent ${i}` } as Parameters<typeof createAgent>[1]),
     seed: (a, _u, i) => q('INSERT INTO ai_agents(account_id,name,position) VALUES($1,$2,$3)', [a, `Seed agent ${i}`, 100 + i]),
     table: 'ai_agents', kept: 'true',
+  },
+  web_widgets: {
+    create: (i) => withTenant(ctxA, (tx) => createWidget(tx, { accountId: A, userId: users.A }, { name: `Widget ${i}`, allowed_domains: [] })),
+    seed: (a, _u, i) => q('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',
+      [a, `Seed widget ${i}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]),
+    table: 'web_widgets', kept: 'deleted_at IS NULL',
   },
 };
 const KEYS = Object.keys(CASES) as ItemLimit[];

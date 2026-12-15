@@ -38,7 +38,8 @@ export function UsageMeters({ plan }: { plan: PlanView }) {
   return (
     <SettingsGroup testId="usage-meters" title={t('limitsTitle')}>
       <SettingsBlock className="space-y-3">
-        {LIMITS.map((key) => {
+        {/* A key absent from the payload (a switched-off limit, plan-keys.ts) has no meter. */}
+        {LIMITS.filter((key) => key in plan.limits).map((key) => {
           const limit = plan.limits[key];
           const used = plan.usage[key];
           const pct = usedPercent(used, limit);

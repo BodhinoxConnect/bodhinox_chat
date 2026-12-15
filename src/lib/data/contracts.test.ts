@@ -368,6 +368,18 @@ describe('fixed CRM resource authorization', () => {
     expect(() => getResource('instagram_ai_comment_queue')).toThrow();
     expect(() => resourceBySlug('instagram-ai-comment-queue')).toThrow();
   });
+  it('keeps the V1.2 website chat tables off the generic API and the conversation widget server-managed', () => {
+    for (const table of ['web_widgets', 'web_visitors', 'web_chat_sessions']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+    expect(getResource('conversations', true).read).toContain('web_widget_id');
+    const owner = { ...tenant, role: 'owner' as const };
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
+        .toThrow(/server-managed|permission/);
+  });
   it('keeps the Stage 4 reminders, scheduled replies and Page connection off the generic API', () => {
     // Reminders and scheduled replies are written through /api/inbox routes (role, CSRF, queue before acknowledgement,
     // outbound intent); the connection kind and Page id belong to instagram_accounts, which is not a resource either.

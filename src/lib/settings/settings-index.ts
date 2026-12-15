@@ -66,6 +66,8 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   setting('whatsapp-numbers', 'Phone numbers', 'whatsapp', ['number', 'sender', 'phone', 'display name']),
   setting('consent-keywords', 'Opt-out keywords', 'whatsapp', ['stop', 'start', 'unsubscribe', 'opt out', 'opt in'], 'consent-keywords'),
   section('instagram', 'Instagram', ['dm', 'comments', 'meta', 'ig']),
+  // Website chat (WEBCHAT_ENABLED): the settings page hides the section, and so this entry, while the switch is off.
+  section('webchat', 'Website chat', ['web chat', 'live chat', 'widget', 'website', 'embed']),
   section('members', 'Team members', ['users', 'invite', 'roles', 'admin', 'agent', 'seats', 'teams']),
   setting('invite', 'Invite a teammate', 'members', ['add user', 'invite link', 'staff']),
   section('inbox', 'Inbox', ['conversations', 'chat', 'auto close', 'signature']),
@@ -120,6 +122,7 @@ export const RELATED_SETTINGS: Partial<Record<SettingsIndexSection, readonly str
   inbox: ['working-hours', 'away-message', 'routing', 'quick-replies'],
   whatsapp: ['templates', 'whatsapp-numbers', 'quick-replies'],
   channels: ['whatsapp', 'instagram', 'templates'],
+  webchat: ['channels', 'whatsapp', 'instagram'],
   templates: ['whatsapp', 'quick-replies', 'media'],
   'quick-replies': ['inbox', 'templates', 'media'],
   ai: ['ai-channels', 'ai-knowledge', 'ai-usage', 'ai-setup'],

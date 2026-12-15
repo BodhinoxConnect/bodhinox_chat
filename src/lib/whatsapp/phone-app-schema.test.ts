@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import inventory from '../../../prisma/schema-inventory.json';
 
-const MIGRATION = join(process.cwd(), 'prisma', 'migrations', '20270203100000_phone_app_reply_pause', 'migration.sql');
+const MIGRATION = join(process.cwd(), 'prisma', 'migrations', '20270205000000_phone_app_reply_pause', 'migration.sql');
 const sql = readFileSync(MIGRATION, 'utf8').replace(/\r\n/g, '\n').replace(/--[^\n]*/g, '');
 const prisma = readFileSync(join(process.cwd(), 'prisma', 'schema.prisma'), 'utf8').replace(/\r\n/g, '\n');
 

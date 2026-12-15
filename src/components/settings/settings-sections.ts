@@ -25,6 +25,7 @@ import {
   Building2,
   Plug,
   ScrollText,
+  MessagesSquare,
 } from 'lucide-react';
 import type { Channel } from '@/types';
 
@@ -48,6 +49,8 @@ export const SETTINGS_SECTIONS = [
   'channels',
   'whatsapp',
   'instagram',
+  // V1.2 website chat (WEBCHAT_ENABLED): hidden unless the channel state carries `webchat`.
+  'webchat',
   'members',
   'inbox',
   'media',
@@ -136,6 +139,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     parent: 'channels',
   },
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'workspace', parent: 'channels' },
+  webchat: { id: 'webchat', label: 'Website chat', icon: MessagesSquare, group: 'workspace', parent: 'channels' },
   inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'workspace' },
   media: { id: 'media', label: 'Media library', icon: Images, group: 'workspace' },
   // One Templates screen: Campaigns > Templates (/templates).
@@ -226,6 +230,14 @@ export const CHANNEL_SECTIONS: Record<Channel, readonly SettingsSection[]> = {
   whatsapp: ['whatsapp', 'templates'],
   instagram: ['instagram'],
 };
+
+/**
+ * V1.2 website chat: its tab shows only when the channel state carries `webchat` (WEBCHAT_ENABLED on),
+ * so it stays hidden while the switch is off and while the state is unknown (fail closed).
+ */
+export function webchatHidden(state: object | null | undefined): boolean {
+  return !(state && (state as { webchat?: unknown }).webchat);
+}
 
 /**
  * The tabs to hide for the workspace's enabled channels. `null` (channel state
