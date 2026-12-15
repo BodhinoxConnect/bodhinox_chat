@@ -17,6 +17,7 @@ import { keyConfigured } from './runtime';
 import type { AiAssistFeature, AiFallbackReason } from './types';
 import type { AiGoal } from '@/lib/flows/types';
 import { autoReplyGoalsProblem, parseGoals } from './goal-rules';
+import { parseHoldingMessage } from './holding-message-rules';
 
 export interface AiWorkspaceSettings {
   summaries_enabled: boolean;
@@ -37,6 +38,8 @@ export interface AiWorkspaceSettings {
   route_to_staff_enabled: boolean;
   /** When false, monthly_token_cap no longer stops the assistant features (the plan limit always does). */
   pause_at_cap: boolean;
+  /** The workspace's holding message (V1 batch A); null = the standard message in the workspace language. */
+  holding_message: string | null;
   updated_at: string | null;
 }
 
@@ -66,6 +69,7 @@ export const DEFAULT_AI_SETTINGS: AiWorkspaceSettings = {
   translation_language: 'en',
   route_to_staff_enabled: false,
   pause_at_cap: true,
+  holding_message: null,
   updated_at: null,
 };
 
@@ -104,6 +108,7 @@ interface SettingsRow {
   translation_language: string;
   route_to_staff_enabled: boolean;
   pause_at_cap: boolean;
+  holding_message: string | null;
   updated_at: Date | null;
 }
 
@@ -121,6 +126,7 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
       ? (row.translation_language as TranslationLanguage) : 'en',
     route_to_staff_enabled: row.route_to_staff_enabled === true,
     pause_at_cap: row.pause_at_cap !== false,
+    holding_message: row.holding_message ?? null,
     updated_at: row.updated_at ? row.updated_at.toISOString() : null,
   }
   : { ...DEFAULT_AI_SETTINGS, instagram_goals: [] };
@@ -129,11 +135,11 @@ const toSettings = (row: SettingsRow | undefined): AiWorkspaceSettings => row
 export async function readAiSettings(tx: TenantTransaction, accountId: string): Promise<AiWorkspaceSettings> {
   const rows = await tx.$queryRaw<SettingsRow[]>`SELECT summaries_enabled, suggestions_enabled, assessment_enabled, insights_enabled,
     monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language, route_to_staff_enabled,
-    pause_at_cap, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
+    pause_at_cap, holding_message, updated_at FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
   return toSettings(rows[0]);
 }
 
-export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language'>>;
+export type AiSettingsPatch = Partial<Pick<AiWorkspaceSettings, AiToggleKey | 'monthly_token_cap' | 'instagram_goals' | 'translation_language' | 'holding_message'>>;
 
 /**
  * Upserts the given switches as `ctx.userId` and audits 'ai.settings_updated'
@@ -150,20 +156,24 @@ export async function writeAiSettings(
   const cap = next.monthly_token_cap === null ? null : BigInt(next.monthly_token_cap);
   await tx.$executeRaw`INSERT INTO ai_workspace_settings(account_id, summaries_enabled, suggestions_enabled, assessment_enabled,
       insights_enabled, monthly_token_cap, instagram_goals, labelling_enabled, translation_enabled, translation_language,
-      route_to_staff_enabled, pause_at_cap, updated_by)
+      route_to_staff_enabled, pause_at_cap, holding_message, updated_by)
     VALUES(${ctx.accountId}::uuid, ${next.summaries_enabled}, ${next.suggestions_enabled}, ${next.assessment_enabled},
       ${next.insights_enabled}, ${cap}::bigint, ${JSON.stringify(next.instagram_goals)}::jsonb, ${next.labelling_enabled},
-      ${next.translation_enabled}, ${next.translation_language}, ${next.route_to_staff_enabled}, ${next.pause_at_cap}, ${ctx.userId}::uuid)
+      ${next.translation_enabled}, ${next.translation_language}, ${next.route_to_staff_enabled}, ${next.pause_at_cap},
+      ${next.holding_message}, ${ctx.userId}::uuid)
     ON CONFLICT (account_id) DO UPDATE SET summaries_enabled=EXCLUDED.summaries_enabled,
       suggestions_enabled=EXCLUDED.suggestions_enabled, assessment_enabled=EXCLUDED.assessment_enabled,
       insights_enabled=EXCLUDED.insights_enabled, monthly_token_cap=EXCLUDED.monthly_token_cap,
       instagram_goals=EXCLUDED.instagram_goals, labelling_enabled=EXCLUDED.labelling_enabled,
       translation_enabled=EXCLUDED.translation_enabled, translation_language=EXCLUDED.translation_language,
-      route_to_staff_enabled=EXCLUDED.route_to_staff_enabled, pause_at_cap=EXCLUDED.pause_at_cap, updated_by=EXCLUDED.updated_by`;
-  // Audited by key and value; goals by their types only (a link is the author's, but kept out of the log).
+      route_to_staff_enabled=EXCLUDED.route_to_staff_enabled, pause_at_cap=EXCLUDED.pause_at_cap,
+      holding_message=EXCLUDED.holding_message, updated_by=EXCLUDED.updated_by`;
+  // Audited by key and value; goals by their types only (a link is the author's, but kept out of the log),
+  // the holding message as 'set' or 'cleared' (never its text).
   const changed = Object.fromEntries(Object.entries(patch)
     .filter(([k, v]) => JSON.stringify(current[k as keyof AiWorkspaceSettings]) !== JSON.stringify(v))
-    .map(([k, v]) => [k, k === 'instagram_goals' ? (v as AiGoal[]).map((g) => g.type) : v]));
+    .map(([k, v]) => [k, k === 'instagram_goals' ? (v as AiGoal[]).map((g) => g.type)
+      : k === 'holding_message' ? (v === null ? 'cleared' : 'set') : v]));
   if (Object.keys(changed).length)
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES(${ctx.accountId}::uuid, ${ctx.userId}::uuid, 'ai.settings_updated', ${ctx.accountId}, ${JSON.stringify(changed)}::jsonb)`;
@@ -189,6 +199,11 @@ export function parseSettingsPatch(body: unknown): AiSettingsPatch | null {
   if ('translation_language' in input) {
     if (!(TRANSLATION_LANGUAGES as readonly unknown[]).includes(input.translation_language)) return null;
     patch.translation_language = input.translation_language as TranslationLanguage;
+  }
+  if ('holding_message' in input) {
+    const parsed = parseHoldingMessage(input.holding_message);
+    if (!parsed.ok) return null;
+    patch.holding_message = parsed.value;
   }
   if ('instagram_goals' in input) {
     if (autoReplyGoalsProblem(input.instagram_goals) !== null) return null;

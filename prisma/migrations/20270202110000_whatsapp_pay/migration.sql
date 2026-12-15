@@ -15,7 +15,7 @@
 --
 -- customer_payments.whatsapp_pay_request_id: links a verified payment to its
 -- request (used by v2.1-b's settlement). The FK is added NOT VALID and
--- validated in 20270128180100_whatsapp_pay_validate.
+-- validated in 20270202110100_whatsapp_pay_validate.
 SET LOCAL lock_timeout = '5s';
 
 -- ================================================================ configs
@@ -162,4 +162,4 @@ ALTER TABLE customer_payments ADD COLUMN whatsapp_pay_request_id uuid;
 ALTER TABLE customer_payments ADD CONSTRAINT customer_payments_whatsapp_pay_request_fkey
   FOREIGN KEY (account_id, whatsapp_pay_request_id) REFERENCES whatsapp_pay_requests(account_id, id)
   ON DELETE SET NULL (whatsapp_pay_request_id) NOT VALID;
--- Its partial index is built CONCURRENTLY in 20270128180200_customer_payments_wa_pay_idx.
+-- Its partial index is built CONCURRENTLY in 20270202110200_customer_payments_wa_pay_idx.
