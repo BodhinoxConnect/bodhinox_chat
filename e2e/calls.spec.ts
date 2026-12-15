@@ -7,6 +7,8 @@ import { testDatabase } from './global-setup';
 // made in the page. Meta is never contacted: the browser's answer and hang-up requests are fulfilled here while the
 // test updates the row itself, Decline is never pressed, and the number's token is not even decryptable.
 
+// Generous waits: the dev server compiles pages on first visit, which can stall a page for many seconds. A call rings for
+// 90 seconds, so these stay inside it.
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] } });
 
 let numberId = '';
@@ -97,20 +99,20 @@ async function stubMeta(context: BrowserContext) {
 }
 
 test('an incoming call rings, is answered with a real claim, survives navigation and ends', async ({ page, context }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const { users, runId } = fixtures();
   await stubMeta(context);
   await login(page, users.owner);
   const id = await ring(page);
 
   const banner = page.getByTestId('incoming-call');
-  await expect(banner).toContainText(`Caller ${runId}`, { timeout: 10_000 });
+  await expect(banner).toContainText(`Caller ${runId}`, { timeout: 40_000 });
   await expect(banner).toContainText('Calls line');
   await banner.getByTestId('call-answer').click();
 
   const bar = page.getByTestId('call-bar');
-  await expect(bar).toBeVisible({ timeout: 15_000 });
-  await expect(bar.getByTestId('call-timer')).toHaveText(/^\d\d:\d\d$/, { timeout: 15_000 });
+  await expect(bar).toBeVisible({ timeout: 40_000 });
+  await expect(bar.getByTestId('call-timer')).toHaveText(/^\d\d:\d\d$/, { timeout: 40_000 });
   expect((await callRow(id)).answered_by).toBe(users.owner.id);
   await expect(banner).toBeHidden();
 
@@ -131,12 +133,12 @@ test('an incoming call rings, is answered with a real claim, survives navigation
   await expect(page.getByTestId('call-bar')).toBeVisible();
 
   await page.getByTestId('call-end').click();
-  await expect(page.getByTestId('call-bar')).toBeHidden({ timeout: 10_000 });
+  await expect(page.getByTestId('call-bar')).toBeHidden({ timeout: 40_000 });
   expect((await callRow(id)).status).toBe('completed');
 });
 
 test('two members ring; when the owner answers the agent stops ringing', async ({ browser }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const { users } = fixtures();
   const ownerContext = await browser.newContext();
   const agentContext = await browser.newContext();
@@ -148,14 +150,14 @@ test('two members ring; when the owner answers the agent stops ringing', async (
     await login(ownerPage, users.owner);
     await login(agentPage, users.agent);
     const id = await ring(ownerPage);
-    await expect(ownerPage.getByTestId('incoming-call')).toBeVisible({ timeout: 10_000 });
-    await expect(agentPage.getByTestId('incoming-call')).toBeVisible({ timeout: 10_000 });
+    await expect(ownerPage.getByTestId('incoming-call')).toBeVisible({ timeout: 40_000 });
+    await expect(agentPage.getByTestId('incoming-call')).toBeVisible({ timeout: 40_000 });
     await ownerPage.getByTestId('call-answer').click();
-    await expect(ownerPage.getByTestId('call-bar')).toBeVisible({ timeout: 15_000 });
-    await expect(agentPage.getByTestId('incoming-call')).toBeHidden({ timeout: 10_000 });
+    await expect(ownerPage.getByTestId('call-bar')).toBeVisible({ timeout: 40_000 });
+    await expect(agentPage.getByTestId('incoming-call')).toBeHidden({ timeout: 40_000 });
     expect((await callRow(id)).answered_by).toBe(users.owner.id);
     await ownerPage.getByTestId('call-end').click();
-    await expect(ownerPage.getByTestId('call-bar')).toBeHidden({ timeout: 10_000 });
+    await expect(ownerPage.getByTestId('call-bar')).toBeHidden({ timeout: 40_000 });
   } finally {
     await ownerContext.close();
     await agentContext.close();
@@ -163,7 +165,7 @@ test('two members ring; when the owner answers the agent stops ringing', async (
 });
 
 test('a refused microphone shows a message and leaves the call ringing for others', async ({ page, context }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   const { users } = fixtures();
   await stubMeta(context);
   await context.addInitScript(() => {
@@ -172,7 +174,7 @@ test('a refused microphone shows a message and leaves the call ringing for other
   await login(page, users.owner);
   const id = await ring(page);
   const banner = page.getByTestId('incoming-call');
-  await expect(banner).toBeVisible({ timeout: 10_000 });
+  await expect(banner).toBeVisible({ timeout: 40_000 });
   await banner.getByTestId('call-answer').click();
   await expect(banner).toContainText('Allow microphone access');
   expect(await callRow(id)).toEqual({ status: 'ringing', answered_by: null });
