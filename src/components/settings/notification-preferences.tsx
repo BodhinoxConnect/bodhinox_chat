@@ -16,7 +16,7 @@ import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { BrowserNotificationsCard } from './browser-notifications-card';
+import { BrowserNotificationRows } from './browser-notifications-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSwitchRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
@@ -57,7 +57,7 @@ export function quietHoursError(quiet: QuietView): 'sameTimes' | null {
 /**
  * Settings › Notifications: per event, in-app, email digest and browser push;
  * quiet hours (email and push pause, in-app still collects, mentions can pass);
- * this browser's push and a test. The grid and quiet hours are one draft saved
+ * this browser's push, desktop alerts while the app is open, and one test. The grid and quiet hours are one draft saved
  * from the shared Unsaved changes bar. Any member manages their own; the email
  * column is off limits without email delivery, the push column without VAPID keys.
  */
@@ -295,12 +295,13 @@ export function NotificationPreferences({ className }: { className?: string }) {
                       {pushBusy && <Loader2 className="size-3.5 animate-spin" />} {tr('turnOff')}
                     </Button>
                   ) : (
-                    <Button type="button" size="sm" disabled={pushBusy} onClick={() => void turnOnPush()}>
+                    <Button type="button" variant="outline" size="sm" disabled={pushBusy} onClick={() => void turnOnPush()}>
                       {pushBusy && <Loader2 className="size-3.5 animate-spin" />} {tr('turnOn')}
                     </Button>
                   )
                 ) : null}
               />
+              <BrowserNotificationRows />
               <SettingsSwitchRow
                 title={tr('tryIt')}
                 description={tr('tryItHint')}
@@ -311,8 +312,6 @@ export function NotificationPreferences({ className }: { className?: string }) {
                 }
               />
           </SettingsGroup>
-
-          <BrowserNotificationsCard />
         </>
       )}
     </section>

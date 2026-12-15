@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup } from './settings-row';
+import { SignOutAllRow } from './sessions-card';
 
 type DeviceSession = {
   id: string;
@@ -20,7 +21,7 @@ type DeviceSession = {
 };
 const ICONS = { desktop: Laptop, mobile: Smartphone, tablet: Tablet, unknown: MonitorSmartphone };
 
-/** Active sessions for the signed-in user, with per-device and "all other devices" sign-out. */
+/** Active sessions for the signed-in user, with per-device, "all other devices" and "all devices" sign-out. */
 export function DeviceSessionsCard() {
   const t = useTranslations('Settings.security.devices');
   const format = useFormatter();
@@ -113,6 +114,7 @@ export function DeviceSessionsCard() {
           onClick={busy !== null ? undefined : () => void revoke('scope=others', 'others')}
         />
       )}
+      <SignOutAllRow />
     </SettingsGroup>
   );
 }

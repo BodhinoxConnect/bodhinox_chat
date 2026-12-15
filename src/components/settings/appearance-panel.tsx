@@ -7,13 +7,13 @@ import { MODES, THEMES, type Mode, type ThemeId } from "@/lib/themes";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
 import { SettingsPanelHead } from "./settings-panel-head";
-import { PreviewInstallAppCard } from "./preview-install-app";
+import { SettingsGroup, SettingsRow } from "./settings-row";
 
 /**
  * Appearance panel — light/dark mode + accent-color picker.
  *
- * Two independent controls: a mode toggle (light / dark) and the
- * accent grid. Either applies + persists immediately. No save button:
+ * One row card with two rows: a mode toggle (light / dark) and the
+ * accent grid (the tiles keep their size). Either applies + persists immediately. No save button:
  * each change is a single attribute swap on <html>, there's nothing
  * to roll back.
  *
@@ -32,47 +32,38 @@ export function AppearancePanel() {
         description={t("description")}
       />
 
-      <div className="space-y-4">
-        <h3 className="text-base font-semibold text-foreground">{t("mode")}</h3>
-
-        <div
-          role="radiogroup"
-          aria-label={t("colorMode")}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
-        >
-          {MODES.map((m) => (
-            <ModeCard
-              key={m}
-              mode={m}
-              isActive={m === mode}
-              onPick={() => setMode(m)}
-            />
-          ))}
-        </div>
-      </div>
-
-      <div className="mt-8 space-y-4">
-        <h3 className="text-base font-semibold text-foreground">{t("accentColor")}</h3>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {THEMES.map((tObj) => (
-            <ThemeCard
-              key={tObj.id}
-              id={tObj.id}
-              name={tObj.name}
-              tagline={tObj.tagline}
-              swatch={tObj.swatch}
-              isActive={tObj.id === theme}
-              onPick={() => setTheme(tObj.id)}
-            />
-          ))}
-        </div>
-      </div>
-
-      {/* P4 UI preview: install the app on a phone's home screen. */}
-      <div className="mt-8">
-        <PreviewInstallAppCard />
-      </div>
+      <SettingsGroup>
+        <SettingsRow label={t("mode")} stacked>
+          <div
+            role="radiogroup"
+            aria-label={t("colorMode")}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+          >
+            {MODES.map((m) => (
+              <ModeCard
+                key={m}
+                mode={m}
+                isActive={m === mode}
+                onPick={() => setMode(m)}
+              />
+            ))}
+          </div>
+        </SettingsRow>
+        <SettingsRow label={t("accentColor")} stacked>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {THEMES.map((tObj) => (
+              <ThemeCard
+                key={tObj.id}
+                id={tObj.id}
+                name={tObj.name}
+                swatch={tObj.swatch}
+                isActive={tObj.id === theme}
+                onPick={() => setTheme(tObj.id)}
+              />
+            ))}
+          </div>
+        </SettingsRow>
+      </SettingsGroup>
     </section>
   );
 }
@@ -112,12 +103,7 @@ function ModeCard({
       <span className="min-w-0 flex-1 truncate text-sm font-semibold capitalize text-foreground">
         {mode}
       </span>
-      {isActive && (
-        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">
-          <Check className="h-3 w-3" />
-          {t("active")}
-        </span>
-      )}
+      {isActive && <Check aria-hidden className="h-4 w-4 shrink-0 text-primary" />}
     </button>
   );
 }
@@ -125,14 +111,12 @@ function ModeCard({
 function ThemeCard({
   id,
   name,
-  tagline,
   swatch,
   isActive,
   onPick,
 }: {
   id: ThemeId;
   name: string;
-  tagline: string;
   swatch: string;
   isActive: boolean;
   onPick: () => void;
@@ -160,19 +144,9 @@ function ThemeCard({
             boxShadow: "inset 0 0 0 1px oklch(1 0 0 / 0.15)",
           }}
         />
-        {isActive && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--primary)_70%,black)] dark:text-primary">
-            <Check className="h-3 w-3" />
-            {t("active")}
-          </span>
-        )}
+        {isActive && <Check aria-hidden className="h-4 w-4 shrink-0 text-primary" />}
       </div>
-      <div>
-        <div className="text-sm font-semibold text-foreground">{name}</div>
-        <div className="mt-1 text-xs leading-relaxed text-muted-foreground">
-          {tagline}
-        </div>
-      </div>
+      <div className="text-sm font-semibold text-foreground">{name}</div>
       <div
         className="mt-1 flex h-2 overflow-hidden rounded-full"
         aria-hidden

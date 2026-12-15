@@ -7,7 +7,10 @@
     "deliveryHint": "Envía un correo de prueba a tu propia dirección para comprobar la verificación. No cambia tu contraseña ni el acceso del equipo.",
     "show": "Mostrar contraseña",
     "hide": "Ocultar contraseña",
-    "requirements": "Al menos 8 caracteres, con una letra mayúscula, un número y un carácter especial."
+    "requirements": "Al menos 8 caracteres, con una letra mayúscula, un número y un carácter especial.",
+    "deliveryTitle": "Prueba del correo de verificación",
+    "deliveryShortHint": "Envía un correo de prueba a tu propia dirección.",
+    "deliverySend": "Enviar prueba"
   },
   "LoginPage": {
     "titleAccept": "Inicia sesión para aceptar",
@@ -5230,11 +5233,11 @@
     },
     "tagsAndFields": {
       "title": "Campos y etiquetas",
-      "description": "Dos formas de organizar contactos: etiquetas de colores para agrupar rápido y campos personalizados para datos estructurados.",
+      "description": "Etiquetas, campos personalizados y atributos del espacio de trabajo.",
       "tagsTitle": "Etiquetas",
       "tagsDesc": "Rótulos de colores para agrupar y filtrar contactos.",
       "fieldsTitle": "Campos personalizados",
-      "fieldsDesc": "Campos adicionales para los contactos (p. ej. código postal, origen del lead). Aparecen en todos los contactos y en la acción de automatización “Actualizar campo del contacto”.",
+      "fieldsDesc": "Datos adicionales en cada contacto, como el código postal o el origen del lead. Úsalos en los flujos.",
       "adminRole": "Administrador",
       "failedToLoadTags": "Error al cargar las etiquetas",
       "nameRequired": "El nombre de la etiqueta es obligatorio",
@@ -5495,15 +5498,15 @@
       "ownerHint": "Control total de la cuenta y la facturación"
     },
     "whatsapp": {
-      "title": "Conexión con WhatsApp",
-      "description": "Conecta tu número de WhatsApp Business con Facebook. El estado, el perfil de empresa y los ajustes de cada número están aquí.",
+      "title": "WhatsApp",
+      "description": "Tus números de WhatsApp Business y su configuración.",
       "tokenCorrupted": "No se puede descifrar el token almacenado",
       "resetting": "Desconectando...",
       "resetConfig": "Desconectar número",
       "credentialsValid": "Conectado",
       "notConnected": "No conectado",
       "connectedDesc": "Meta acepta este número. Revisa el estado de registro abajo para saber si los webhooks están realmente conectados.",
-      "notConnectedDesc": "Usa \"Conectar WhatsApp\" para conectar tu número de WhatsApp Business.",
+      "notConnectedDesc": "Meta no aceptó la conexión de este número. Desconéctalo y vuelve a conectarlo con \"{action}\".",
       "registered": "Registrado: Meta entregará los eventos a Bodhinox Connect",
       "notRegistered": "No registrado: Meta no entregará eventos",
       "verifyWithMeta": "Verificar con Meta",
@@ -5511,14 +5514,14 @@
       "unknownDate": "desconocida",
       "lastAttemptFailed": "El último intento falló con: ",
       "retryHint": "Usa \"Verificar con Meta\" para comprobar de nuevo, o desconecta el número y vuelve a conectarlo.",
-      "noRegistrationHint": "Este número se guardó antes de que existiera el seguimiento de registro, o el registro se omitió. Usa \"Verificar con Meta\", o desconéctalo y vuelve a conectarlo con \"Conectar WhatsApp\".",
+      "noRegistrationHint": "Este número se guardó antes de que existiera el seguimiento de registro, o el registro se omitió. Usa \"Verificar con Meta\", o desconéctalo y vuelve a conectarlo con \"{action}\".",
       "diagnosticLastRun": "Diagnóstico — última ejecución: ",
       "live": "activo",
       "notLive": "inactivo",
-      "mediaTitle": "Almacenamiento de adjuntos",
+      "mediaTitle": "Adjuntos",
       "mediaDesc": "Meta elimina los archivos recibidos unos 30 días después de su llegada. Los adjuntos pueden copiarse a tu propio almacenamiento para que sigan visibles.",
       "mirrorInbound": "Conservar adjuntos entrantes",
-      "mirrorInboundDesc": "Guarda una copia de cada foto, video, nota de voz y documento que envían los clientes. Usa el almacenamiento de archivos de tu espacio de trabajo; los archivos de más de 16 MB se omiten.",
+      "mirrorInboundDesc": "Guarda una copia de las fotos, videos y archivos que envían los contactos. Meta los elimina a los 30 días.",
       "mirrorInboundOffWarning": "Los nuevos adjuntos dejarán de copiarse y quedarán inaccesibles unos 30 días después de su llegada.",
       "mirrorInboundSaveFailed": "No se pudo actualizar la configuración de adjuntos.",
       "loadFailed": "Error al cargar la configuración de WhatsApp",
@@ -5534,13 +5537,16 @@
       "metaErrorMessage": "Respuesta de Meta",
       "metaErrorDetailsHint": "Cita estos detalles al contactar al soporte de Meta.",
       "wabaSubscribed": "La cuenta de WhatsApp Business está suscrita a esta app: los webhooks entrantes pueden entregarse.",
-      "wabaNotSubscribed": "La cuenta de WhatsApp Business no está suscrita a esta app, así que Meta no entregará webhooks entrantes. Desconecta este número y vuelve a conectarlo con \"Conectar WhatsApp\" para suscribirla.",
+      "wabaNotSubscribed": "La cuenta de WhatsApp Business no está suscrita a esta app, así que Meta no entregará webhooks entrantes. Desconecta este número y vuelve a conectarlo con \"{action}\" para suscribirla.",
       "businessProfileTitle": "Perfil de empresa",
       "businessProfileDesc": "La descripción, la dirección, los sitios web y la foto que los clientes ven de {name}.",
       "businessProfileEdit": "Editar perfil de empresa",
       "businessProfileView": "Ver perfil de empresa",
       "numberDisconnectedTitle": "Este número está desconectado",
-      "numberDisconnectedHint": "No se envía nada desde este número. Para volver a usarlo, conéctalo con \"Conectar WhatsApp\". Sus conversaciones, campañas y flujos se conservan."
+      "numberDisconnectedHint": "No se envía nada desde este número. Para volver a usarlo, conéctalo con \"{action}\". Sus conversaciones, campañas y flujos se conservan.",
+      "connectionCheckFailed": "Falló la comprobación de conexión",
+      "notRegisteredNote": "Meta aún no entrega los mensajes de este número.",
+      "lastAttemptFailedNote": "El último intento de registro falló."
     },
     "sections": {
       "channels": "Todos los canales",
@@ -5555,7 +5561,7 @@
       "deals": "Leads y moneda",
       "members": "Miembros del equipo",
       "api": "API y webhooks",
-      "inbox": "Bandeja de entrada",
+      "inbox": "Reglas de la bandeja de entrada",
       "plan": "Plan y uso",
       "payments": "Pagos",
       "notifications": "Notificaciones",
@@ -5609,7 +5615,7 @@
       "emailChangeFailed": "Error al cambiar el correo: {message}",
       "profileSavedEmailCheck": "Perfil guardado; revisa tu correo para confirmar el cambio de dirección",
       "passwordTitle": "Contraseña",
-      "passwordDesc": "Seguirás con la sesión iniciada en este dispositivo después de cambiarla.",
+      "passwordDesc": "Tendrás que volver a iniciar sesión después de cambiarla.",
       "currentPassword": "Contraseña actual",
       "newPassword": "Nueva contraseña",
       "confirmPassword": "Confirmar nueva contraseña",
@@ -5631,7 +5637,9 @@
       "signOutEverywhere": "Cerrar sesión en todas partes",
       "signOutFailed": "Error al cerrar sesión: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "María García"
+      "fullNamePlaceholder": "María García",
+      "twoStepCode": "Código de verificación en dos pasos",
+      "twoStepCodeHint": "De tu app de autenticación o un código de recuperación."
     },
     "appearance": {
       "title": "Apariencia",
@@ -5682,13 +5690,18 @@
         "activity": "Activa {lastUsed} · Inició sesión el {signedIn}",
         "signOut": "Cerrar sesión",
         "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}"
+      },
+      "twoStep": {
+        "title": "Verificación en dos pasos",
+        "hint": "Ahí también están los códigos de recuperación.",
+        "manage": "Administrar"
       }
     },
     "browserNotifications": {
       "title": "Notificaciones del navegador",
       "description": "Recibe una alerta de escritorio por cada nuevo mensaje de cliente, incluso cuando estés en otra página. Se guarda en este dispositivo.",
-      "toggleLabel": "Avisarme de nuevos mensajes de clientes",
-      "toggleDesc": "Solo funciona mientras la app esté abierta en una pestaña del navegador.",
+      "toggleLabel": "Alertas con la app abierta",
+      "toggleDesc": "Una alerta de escritorio por cada mensaje nuevo de un contacto mientras la app está abierta en una pestaña. Se guarda en este dispositivo.",
       "statusGranted": "Permitido por tu navegador.",
       "statusDefault": "Al activarlo, tu navegador pedirá permiso.",
       "statusDenied": "Bloqueado en la configuración del navegador",
@@ -5724,7 +5737,7 @@
       "lastUsed": "último uso {date}",
       "neverUsed": "nunca usada",
       "expires": "expira {date}",
-      "revoke": "Eliminar",
+      "revoke": "Revocar",
       "revokeSuccess": "\"{name}\" revocada",
       "revokeFailed": "Error al revocar la clave",
       "loadFailed": "Error al cargar las claves de API",
@@ -5752,7 +5765,7 @@
       "title": "Leads y moneda",
       "description": "La moneda que se usa para los nuevos leads y para los totales del pipeline y del panel.",
       "defaultCurrency": "Moneda predeterminada",
-      "defaultCurrencyDesc": "Los nuevos leads usan esta moneda por defecto, y los totales del pipeline y del panel se muestran en ella. Los leads existentes conservan la moneda con la que se guardaron.",
+      "defaultCurrencyDesc": "Se usa para los nuevos leads y los totales. Los leads existentes conservan su moneda.",
       "currencyLabel": "Moneda",
       "adminOnlyHint": "Solo los administradores de la cuenta pueden cambiar la moneda predeterminada.",
       "save": "Guardar",
@@ -5879,14 +5892,14 @@
       "nameRequired": "Ponle un nombre a la respuesta rápida.",
       "saveError": "No se pudo guardar la respuesta rápida.",
       "updated": "Respuesta rápida actualizada.",
-      "created": "Respuesta rápida creada.",
+      "created": "Respuesta rápida añadida.",
       "deleteConfirm": "¿Eliminar esta respuesta rápida?",
       "deleteError": "No se pudo eliminar la respuesta rápida.",
       "title": "Respuestas rápidas",
       "description": "Fragmentos reutilizables (texto simple o un mensaje interactivo guardado) que los agentes pueden insertar desde el editor de la bandeja de entrada.",
       "new": "Nueva respuesta rápida",
       "edit": "Editar respuesta rápida",
-      "empty": "Aún no hay respuestas rápidas. Crea una para reutilizarla en tus conversaciones.",
+      "empty": "Aún no hay respuestas rápidas. Añade una para reutilizarla en los chats.",
       "nameLabel": "Nombre",
       "namePlaceholder": "p. ej. Horario de atención",
       "kindText": "Texto",
@@ -5972,7 +5985,8 @@
       "loadFailed": "No se pudieron cargar los atributos",
       "saveFailed": "No se pudo guardar el atributo",
       "deleteFailed": "No se pudo eliminar el atributo",
-      "add": "Añadir atributo"
+      "add": "Añadir atributo",
+      "delete": "Eliminar"
     },
     "plan": {
       "title": "Plan y uso",
@@ -6056,7 +6070,8 @@
         "soft": "Solo informativo; nunca bloquea",
         "hard_per_file": "Se comprueba en cada archivo; se rechaza un archivo más grande",
         "per_reply": "Cuánto conocimiento y conversación lee cada respuesta de IA; nunca bloquea"
-      }
+      },
+      "planRow": "Plan"
     },
     "iceBreakers": {
       "title": "Iniciadores de conversación",
@@ -6276,7 +6291,8 @@
         "template_not_found": "Elige una plantilla aprobada.",
         "template_not_on_number": "Esta plantilla no pertenece al número de WhatsApp elegido.",
         "number_not_found": "No se encontró ese número de WhatsApp."
-      }
+      },
+      "sendThisMessage": "Enviar este mensaje"
     },
     "workingHours": {
       "title": "Horario de atención y mensaje de ausencia",
@@ -6296,7 +6312,7 @@
       "awayDescription": "Se envía una vez por periodo cerrado al cliente que escribe fuera del horario, salvo que un bot o flujo ya haya respondido.",
       "awayText": "Texto del mensaje de ausencia",
       "awayPlaceholder": "¡Gracias por tu mensaje! Ahora estamos cerrados y te responderemos cuando abramos.",
-      "slaLabel": "Objetivo de primera respuesta (minutos)",
+      "slaLabel": "Avisar si no hay primera respuesta después de (minutos)",
       "slaHint": "Se avisa a los propietarios, administradores y a la persona asignada cuando una conversación espera más.",
       "autoResolveLabel": "Resolver automáticamente tras (horas)",
       "autoResolveHint": "Se resuelven las conversaciones inactivas en las que tu equipo habló por última vez. Nunca se resuelve si un cliente espera respuesta.",
@@ -6313,7 +6329,7 @@
     },
     "routingRules": {
       "title": "Reglas de asignación",
-      "description": "Asigna automáticamente las conversaciones nuevas. Decide la primera regla activa, de arriba abajo, cuyas condiciones se cumplan todas.",
+      "description": "La primera regla que coincida, de arriba abajo, decide quién recibe el chat.",
       "adminsOnly": "Solo los administradores y propietarios pueden gestionar las reglas de asignación.",
       "loadFailed": "No se pudieron cargar las reglas. Recarga la página para intentarlo de nuevo.",
       "empty": "Aún no hay reglas. Las conversaciones quedan sin asignar hasta que alguien las tome.",
@@ -6545,7 +6561,9 @@
         "dataset": "Conjunto de datos {id}",
         "saved": "Configuración de la API de conversiones guardada",
         "saveNumber": "Guardar número",
-        "dealEvents": "Enviar etapas de leads: un lead abierto cuenta como Lead y uno ganado como Compra (su valor), para contactos que llegaron de un anuncio."
+        "dealEvents": "Enviar etapas de leads: un lead abierto cuenta como Lead y uno ganado como Compra (su valor), para contactos que llegaron de un anuncio.",
+        "dealEventsTitle": "Enviar etapas de leads",
+        "dealEventsHint": "Envía a Meta los leads abiertos y ganados de anuncios."
       },
       "disconnect": "Desconectar",
       "disconnectConfirm": "¿Desconectar los anuncios de Meta? Dejarán de llegar clientes potenciales y no se enviarán más conversiones. Se conservan los resultados y clientes potenciales guardados.",
@@ -6619,7 +6637,8 @@
         "provider_unreachable": "No se pudo contactar con Zoom. Inténtalo de nuevo en unos minutos.",
         "zoom_account_in_use": "Esta cuenta de Zoom ya está conectada a otro espacio de trabajo.",
         "feature_unavailable": "Las reuniones en línea no están incluidas en tu plan."
-      }
+      },
+      "statusRow": "Estado"
     },
     "shiprocket": {
       "title": "Shiprocket",
@@ -6798,7 +6817,9 @@
           "planLimit": "Tu plan no tiene espacio para otra cuenta de Instagram.",
           "failed": "No se pudo conectar la cuenta de Instagram. Inténtalo de nuevo."
         }
-      }
+      },
+      "accountsTitle": "Cuentas",
+      "accessExpires": "El acceso caduca {date}"
     },
     "integrationHealth": {
       "title": "Estado de las integraciones",
@@ -6929,7 +6950,8 @@
           "ready": "Lista",
           "failed": "Fallida",
           "expired": "Caducada"
-        }
+        },
+        "summary": "Un zip con todos los datos del espacio de trabajo, disponible para descargar durante 7 días. Nunca incluye contraseñas ni claves."
       },
       "deleteWorkspace": {
         "title": "Eliminar espacio de trabajo",
@@ -7057,7 +7079,8 @@
       "disconnectConfirm": "¿Desconectar {name}? Se eliminan las credenciales guardadas. Los envíos existentes conservan sus registros.",
       "disconnected": "Desconectado.",
       "disconnectFailed": "No se pudo desconectar.",
-      "adminOnly": "Solo los administradores pueden cambiar las conexiones de transportistas."
+      "adminOnly": "Solo los administradores pueden cambiar las conexiones de transportistas.",
+      "betaBadge": "Beta"
     },
     "openRouterPicker": {
       "title": "Modelos de OpenRouter",
@@ -9618,17 +9641,17 @@
     }
   },
   "inboxSettings": {
-    "title": "Bandeja de entrada",
-    "description": "Configura el objetivo de respuesta para las colas y los informes del espacio.",
+    "title": "Reglas de la bandeja",
+    "description": "Los chats que esperan más que esto se muestran como atrasados.",
     "loading": "Cargando ajustes…",
     "error": "No se pudieron cargar o guardar los ajustes. Inténtalo de nuevo.",
     "retry": "Reintentar",
     "label": "Objetivo de respuesta (minutos)",
-    "help": "Introduce un número entero de 1 a 1440 minutos.",
+    "help": "De 1 a 1440.",
     "invalid": "Introduce un número entero de 1 a 1440.",
     "readOnly": "Solo los administradores pueden cambiar este ajuste.",
     "saving": "Guardando…",
-    "save": "Guardar objetivo",
+    "save": "Guardar",
     "saved": "Objetivo guardado.",
     "pause": {
       "title": "Automatizaciones tras la respuesta de un agente",
@@ -9672,7 +9695,9 @@
       "away": "Respuesta de ausencia",
       "replyTime": "Tiempo de respuesta",
       "routing": "Enrutamiento",
-      "assignment": "Asignación"
+      "assignment": "Asignación",
+      "automations": "Automatizaciones",
+      "visibility": "Visibilidad"
     }
   },
   "Plan": {
@@ -10418,8 +10443,8 @@
       "phoneNumberIdLabel": "ID de número de teléfono {id}",
       "wabaIdLabel": "WABA {id}",
       "empty": "Todavía no hay números conectados.",
-      "select": "Mostrar",
-      "selected": "Mostrando",
+      "select": "Ver",
+      "selected": "Viendo",
       "ratings": {
         "GREEN": "Alta",
         "YELLOW": "Media",
@@ -13386,7 +13411,8 @@
       "disconnectFailed": "No se pudo desconectar Razorpay.",
       "saved": "Razorpay conectado.",
       "saveFailed": "No se pudieron guardar las claves.",
-      "adminOnly": "Solo los administradores pueden cambiar los ajustes de pago."
+      "adminOnly": "Solo los administradores pueden cambiar los ajustes de pago.",
+      "statusRow": "Estado"
     },
     "list": {
       "title": "Pagos",
@@ -13773,7 +13799,8 @@
         "no_refresh_token": "Google no concedió acceso permanente. Quita la app en tu cuenta de Google y vuelve a conectar.",
         "no_email": "Google no compartió un correo verificado para esta cuenta.",
         "provider_unreachable": "No se pudo contactar con Google. Inténtalo en un momento."
-      }
+      },
+      "statusRow": "Estado"
     }
   },
   "InboxLifecycle": {
@@ -13884,14 +13911,14 @@
     "used": "{used} usados",
     "usedOfLimit": "{used} de {limit} usados",
     "meterLabel": "Almacenamiento usado",
-    "libraryCount": "{count, plural, =0 {No hay archivos en la biblioteca} one {# archivo en la biblioteca ({size})} other {# archivos en la biblioteca ({size})}}",
+    "libraryCount": "{count, plural, =0 {Aún no hay archivos} one {# archivo} other {# archivos}}",
     "manage": "Gestionar archivos",
     "manageTitle": "Gestionar la biblioteca de medios",
     "manageDescription": "Los agentes pueden eliminar sus propios archivos; los administradores, cualquiera. Los archivos usados por un mensaje de los últimos {days} días, una plantilla o un flujo solo se quitan de la biblioteca.",
     "deleteAction": "Eliminar"
   },
   "NotificationPreferences": {
-    "title": "Preferencias de notificaciones",
+    "title": "Notificaciones",
     "description": "Elige de qué te enteras en la aplicación y en el resumen por correo. Esta configuración es solo tuya.",
     "loading": "Cargando tus preferencias…",
     "loadFailed": "No se pudieron cargar tus preferencias de notificaciones.",
@@ -17427,7 +17454,11 @@
     "autonomousLink": "Revisar la respuesta automática",
     "updatedAt": "Último cambio: {date}",
     "saved": "Configuración del asistente de IA guardada.",
-    "saveFailed": "No se pudo guardar la configuración del asistente de IA."
+    "saveFailed": "No se pudo guardar la configuración del asistente de IA.",
+    "featuresTitle": "Funciones",
+    "autoRepliesLabel": "Respuestas automáticas",
+    "autoRepliesOpen": "Abrir",
+    "save": "Guardar"
   },
   "AiQuality": {
     "title": "Calidad de Khaga",
@@ -19039,7 +19070,8 @@
       "adminOnly": "Solo los administradores pueden cambiar los canales.",
       "notIncluded": "Instagram no está incluido en tu plan.",
       "notAvailableYet": "Instagram aún no está disponible.",
-      "saved": "Canales actualizados"
+      "saved": "Canales actualizados",
+      "pageTitle": "Todos los canales"
     },
     "errors": {
       "invalid_request": "Elige qué canales activar o desactivar.",
@@ -21138,8 +21170,10 @@
       "label": "Cambios sin guardar",
       "unsaved": "Cambios sin guardar",
       "discard": "Descartar",
-      "save": "Guardar cambios",
-      "leaveConfirm": "Tienes cambios sin guardar. ¿Salir de esta sección y descartarlos?"
+      "save": "Guardar",
+      "leaveConfirm": "Tienes cambios sin guardar. ¿Salir de esta sección sin guardarlos?",
+      "cancel": "Cancelar",
+      "leave": "Salir sin guardar"
     },
     "profile": {
       "language": "Idioma",
@@ -21288,14 +21322,14 @@
       }
     },
     "workspace": {
-      "title": "Espacio de trabajo",
+      "title": "General",
       "description": "Datos que se aplican a todo el equipo.",
       "loadFailed": "No se pudo cargar la configuración del espacio de trabajo.",
       "loading": "Cargando",
       "adminsOnly": "Solo los administradores y propietarios pueden cambiar esta configuración.",
       "name": "Nombre del espacio",
       "nameHint": "Tu equipo ve este nombre",
-      "timezoneHint": "La usan todas las fechas y horas de este espacio de trabajo: bandeja de entrada, citas, campañas, automatizaciones e informes",
+      "timezoneHint": "Se usa en todas las fechas y horas de este espacio de trabajo",
       "language": "Idioma predeterminado",
       "languageHint": "Para los miembros que no eligieron el suyo",
       "languageUnset": "Sin definir (predeterminado de la app)",
@@ -21313,7 +21347,7 @@
         "slugTaken": "Otro espacio de trabajo ya usa ese nombre de enlace."
       },
       "link": "Enlace del espacio de trabajo",
-      "linkHint": "Lleva a tu equipo al inicio de sesión y luego a este espacio de trabajo",
+      "linkHint": "Si lo cambias, el enlace anterior deja de funcionar",
       "linkNote": "Si cambias el nombre del enlace, el enlace anterior deja de funcionar.",
       "copyLink": "Copiar enlace",
       "linkCopied": "Enlace copiado",
@@ -21325,7 +21359,9 @@
         "templateHint": "Crea una instantánea de este espacio de trabajo y compártela por enlace",
         "template": "Crear plantilla del espacio",
         "soon": "Pronto"
-      }
+      },
+      "hoursOnInbox": "Se configura en la página Reglas de la bandeja",
+      "hoursEdit": "Editar horario"
     },
     "notifications": {
       "checkFields": "Revisa los campos marcados",

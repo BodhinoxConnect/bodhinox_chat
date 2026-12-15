@@ -1,39 +1,44 @@
 'use client';
 
 /**
- * Settings › Workspace: the workspace name, time zone and default language,
- * and its working hours with "Copy Monday to weekdays". One draft for the
- * whole section, saved from the shared Unsaved changes bar.
+ * Settings › General: the workspace name, link, time zone and default language,
+ * one draft saved from the shared Unsaved changes bar. Working hours are the
+ * same saved setting as Inbox rules › Working hours, so they are edited there
+ * only and this page links to it. Then the owner's email check, Add another
+ * workspace, and Leave / Delete workspace in their own last card.
  *
  * Storage is reused, never duplicated: name and default language live on the
- * workspace (PUT /api/account/workspace); time zone and working hours are the
- * inbox settings Inbox › Working hours also edits (PUT /api/inbox/settings,
- * sending only that card's own fields). Everyone reads; owners and admins save.
+ * workspace (PUT /api/account/workspace); time zone is an inbox setting
+ * (PUT /api/inbox/settings, sending only the working-hours card's own fields).
+ * Everyone reads; owners and admins save.
  * The workspace link name (/w/<slug>) is saved with the name; changing it breaks the old link.
  */
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Copy, Plus, Trash2 } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PreviewLanguageItems } from './preview-languages';
-import { Switch } from '@/components/ui/switch';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
 import { normalizeSlug, slugProblem, suggestWorkspaceSlug } from '@/lib/account/slug';
 import { syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 import type { WorkspaceInboxSettings } from '@/lib/inbox/inbox-settings';
-import { MAX_RANGES_PER_DAY, WEEKDAYS, type TimeRange, type Weekday, type WorkingHours } from '@/lib/inbox/working-hours';
+import { WEEKDAYS, type WorkingHours } from '@/lib/inbox/working-hours';
+import { AddWorkspaceCard } from './add-workspace-card';
+import { EmailTestCard } from './email-test-card';
 import { workingHoursBody } from './inbox/working-hours-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
+import { SettingsGroup, SettingsRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
 import { TimeZonePicker } from './time-zone-picker';
 import { WorkspaceActions } from './workspace-actions';
@@ -47,7 +52,6 @@ interface Draft {
   working_hours: WorkingHours;
 }
 
-const DEFAULT_RANGE: TimeRange = { start: '09:00', end: '18:00' };
 /** The language menu's "not set" choice (null). */
 const UNSET = '__unset__';
 
@@ -85,8 +89,9 @@ export function workspaceErrors(draft: Draft, savedSlug = ''): Record<string, Fi
 export function WorkspaceSection() {
   const t = useTranslations('SettingsRedesign.workspace');
   const tHours = useTranslations('Settings.workingHours');
-  const tDay = useTranslations('Weekdays');
   const tLang = useTranslations('SettingsRedesign.languages');
+  const tLeave = useTranslations('SettingsRedesign.saveBar');
+  const confirm = useConfirm();
   const router = useRouter();
   const shownLocale = useLocale();
   const { setTimeZone: followTimeZone } = useWorkspaceTime();
@@ -205,8 +210,6 @@ export function WorkspaceSection() {
 
   useSettingsDraft('workspace', { dirty, saving, save, discard });
 
-  const setDay = (day: Weekday, ranges: TimeRange[]) =>
-    setDraft((d) => (d ? { ...d, working_hours: { ...d.working_hours, [day]: ranges } } : d));
   const err = (key: string) => (showErrors && errors[key] ? t(`errors.${errors[key]}`) : null);
   const editable = canEdit && !saving;
   const origin = typeof window === 'undefined' ? '' : window.location.origin;
@@ -222,13 +225,15 @@ export function WorkspaceSection() {
 
   return (
     <section className="animate-in fade-in-50 duration-200">
-      <SettingsPanelHead title={t('title')} description={t('description')} />
+      <SettingsPanelHead title={t('title')} />
       {loadFailed ? (
-        <>
+        <div className="space-y-8">
           <InlineError message={t('loadFailed')} />
+          <EmailTestCard />
+          <AddWorkspaceCard />
           {/* Leaving or deleting the workspace must not depend on the card above loading. */}
-          <SettingsGroup className="mt-6"><WorkspaceActions /></SettingsGroup>
-        </>
+          <SettingsGroup><WorkspaceActions /></SettingsGroup>
+        </div>
       ) : !draft ? (
         <PageLoading rows={4} />
       ) : (
@@ -269,7 +274,6 @@ export function WorkspaceSection() {
                     </Button>
                   ) : null}
                 </div>
-                {canEdit && <p className="text-xs text-muted-foreground">{t('linkNote')}</p>}
               </div>
             </SettingsRow>
             <SettingsRow label={tHours('timezone')} hint={t('timezoneHint')} htmlFor="workspace-timezone">
@@ -297,68 +301,28 @@ export function WorkspaceSection() {
                 </SelectContent>
               </Select>
             </SettingsRow>
-            <WorkspaceActions name={saved?.name ?? draft.name} />
+            {/* Working hours are edited on Inbox rules only (the same saved setting); this row links there. */}
+            <SettingsRow label={tHours('hours')} hint={t('hoursOnInbox')}>
+              <div className="flex flex-col items-start">
+                <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/settings?tab=inbox" onClick={(event) => {
+                  // Leaving General with unsaved edits drops them; ask first, like the rail does.
+                  if (!dirty) return;
+                  event.preventDefault();
+                  void confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true })
+                    .then((leave) => { if (leave) router.push('/settings?tab=inbox'); });
+                }} />} nativeButton={false}>
+                  {t('hoursEdit')}
+                </Button>
+              </div>
+            </SettingsRow>
           </SettingsGroup>
 
-          <SettingsGroup
-            title={tHours('hours')}
-            footer={t('hoursHint')}
-            action={canEdit ? (
-              <Button type="button" variant="ghost" size="sm" disabled={!editable}
-                onClick={() => { setDraft({ ...draft, working_hours: copyMondayToWeekdays(draft.working_hours) }); toast.success(t('copied')); }}>
-                <Copy className="size-3.5" /> {t('copyMonday')}
-              </Button>
-            ) : undefined}
-          >
-              {WEEKDAYS.map((day) => {
-                const ranges = draft.working_hours[day] ?? [];
-                return (
-                  <div key={day} className={`${SETTINGS_ROW_HAIRLINE} @container`}>
-                  <div className="grid min-h-11 gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)] sm:items-start @2xl:grid-cols-[minmax(0,3fr)_minmax(0,7fr)] @2xl:px-6 @2xl:py-5">
-                    <label className="flex items-center gap-3 text-sm font-medium text-foreground sm:pt-1.5 @2xl:text-base">
-                      <Switch
-                        checked={ranges.length > 0}
-                        disabled={!editable}
-                        onCheckedChange={(open) => setDay(day, open ? [DEFAULT_RANGE] : [])}
-                        aria-label={tHours('openOn', { day: tDay(day) })}
-                      />
-                      {tDay(day)}
-                    </label>
-                    <div className="min-w-0 flex-1 space-y-2">
-                      {ranges.length === 0 && <p className="py-1.5 text-sm text-muted-foreground">{tHours('closed')}</p>}
-                      {ranges.map((range, i) => (
-                        <div key={i}>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <Input type="time" aria-label={tHours('opensAt', { day: tDay(day) })} value={range.start} disabled={!editable}
-                              onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, start: e.target.value } : r)))}
-                              className="w-32 bg-muted" />
-                            <span className="text-xs text-muted-foreground">{tHours('to')}</span>
-                            <Input type="time" aria-label={tHours('closesAt', { day: tDay(day) })}
-                              aria-invalid={Boolean(err(`${day}.${i}`))}
-                              value={range.end === '24:00' ? '23:59' : range.end} disabled={!editable}
-                              onChange={(e) => setDay(day, ranges.map((r, j) => (j === i ? { ...r, end: e.target.value === '23:59' ? '24:00' : e.target.value } : r)))}
-                              className="w-32 bg-muted" />
-                            {editable && (
-                              <Button type="button" variant="ghost" size="icon-sm" aria-label={tHours('removeRange')}
-                                onClick={() => setDay(day, ranges.filter((_, j) => j !== i))}>
-                                <Trash2 className="size-3.5" />
-                              </Button>
-                            )}
-                          </div>
-                          {err(`${day}.${i}`) && <p role="alert" className="mt-1 text-xs text-destructive">{err(`${day}.${i}`)}</p>}
-                        </div>
-                      ))}
-                      {editable && ranges.length > 0 && ranges.length < MAX_RANGES_PER_DAY && ranges[ranges.length - 1].end < '23:59' && (
-                        <Button type="button" variant="ghost" size="sm"
-                          onClick={() => setDay(day, [...ranges, { start: ranges[ranges.length - 1].end, end: '24:00' }])}>
-                          <Plus className="size-3.5" /> {tHours('addRange')}
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                  </div>
-                );
-              })}
+          <EmailTestCard />
+          <AddWorkspaceCard />
+
+          {/* Leave and Delete workspace: their own last card, at the bottom of the page. */}
+          <SettingsGroup>
+            <WorkspaceActions name={saved?.name ?? draft.name} />
           </SettingsGroup>
         </div>
       )}

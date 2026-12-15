@@ -139,7 +139,7 @@ export function RoutingRulesCard({ canEdit }: { canEdit: boolean }) {
       title={t("title")}
       footer={t("description")}
       action={canEdit && !loading && !loadFailed && rules.length < MAX_ROUTING_RULES ? (
-        <Button type="button" variant="ghost" size="sm" disabled={busy || members.length === 0} onClick={() => setEditing("new")}>
+        <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || members.length === 0} onClick={() => setEditing("new")}>
           <Plus className="size-3.5" /> {t("add")}
         </Button>
       ) : undefined}

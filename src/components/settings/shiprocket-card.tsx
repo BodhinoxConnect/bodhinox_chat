@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, Copy, KeyRound, Loader2, Truck, Unplug } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -186,11 +186,11 @@ export function ShiprocketCard() {
   );
 
   return (
-    // Save or Connect is the one primary action; the webhook token and Disconnect sit in the group's more menu.
+    // Save or Connect sits under the fields it saves; the webhook token and Disconnect sit in the group's more menu.
     <SettingsGroup
+      actionAt="row"
       title={
         <span className="inline-flex items-center gap-2">
-          <Truck className="h-4 w-4" />
           {t("title")}
           {connected && (reconnect
             ? <Badge variant="destructive" className="normal-case">{t("reconnectBadge")}</Badge>

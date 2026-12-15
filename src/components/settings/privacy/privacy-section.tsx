@@ -1,8 +1,8 @@
 'use client';
 
 // Settings -> Privacy & access (Phase 14): workspace export (owners and admins),
-// support access (owners and admins), create another workspace and delete my
-// account (everyone). Leave and Delete workspace are rows of Settings > General.
+// support access (owners and admins) and delete my account (everyone). Leave,
+// Delete workspace and Add another workspace are on Settings > General.
 
 import { useTranslations } from 'next-intl';
 
@@ -11,7 +11,7 @@ import { SettingsPanelHead } from '../settings-panel-head';
 import { HelpLink } from '@/components/help/help-link';
 import { SupportAccess } from './support-access';
 import { WorkspaceExportCard } from './workspace-export-card';
-import { CreateWorkspaceCard, DeleteAccountCard } from './account-cards';
+import { DeleteAccountCard } from './account-cards';
 
 export function PrivacySection() {
   const t = useTranslations('Settings.privacy');
@@ -22,7 +22,6 @@ export function PrivacySection() {
       <SettingsPanelHead title={t('title')} description={t('description')} action={<HelpLink section="privacy" />} />
       {canManageMembers ? <WorkspaceExportCard /> : null}
       {canManageMembers ? <SupportAccess /> : null}
-      <CreateWorkspaceCard />
       <DeleteAccountCard />
     </section>
   );

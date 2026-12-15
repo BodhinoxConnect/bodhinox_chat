@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { FileSpreadsheet, Loader2, Unplug } from 'lucide-react';
+import { Loader2, Unplug } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -94,7 +94,7 @@ export function GoogleSheetsCard({ canEdit }: { canEdit: boolean }) {
 
   return (
     <SettingsGroup
-      title={<><FileSpreadsheet className="size-4" aria-hidden="true" /> {t('title')}
+      title={<>{t('title')}
           {state?.connected && <Badge variant="secondary">{t('statusConnected')}</Badge>}
           {needsAttention && <Badge variant="outline">{t('statusAttention')}</Badge>}</>}
       footer={state?.available && !canEdit ? <>{t('description')} {t('readOnly')}</> : t('description')}
@@ -116,7 +116,7 @@ export function GoogleSheetsCard({ canEdit }: { canEdit: boolean }) {
       {state && !state.available && <SettingsBlock><p className="text-muted-foreground text-sm">{t('notEnabled')}</p></SettingsBlock>}
       {state && state.available && (
         <GroupedListRow
-          title={state.connected && state.google_email ? t('connectedAs', { email: state.google_email }) : t('title')}
+          title={state.connected && state.google_email ? t('connectedAs', { email: state.google_email }) : t('statusRow')}
           subtitle={needsAttention ? <span className="text-destructive">{t('error')}</span> : undefined}
         />
       )}

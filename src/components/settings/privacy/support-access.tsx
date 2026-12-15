@@ -140,13 +140,13 @@ export function SupportAccess(): React.ReactElement | null {
                   <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'deny')}>
                     {t('deny')}
                   </Button>
-                  <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'approve')}>
+                  <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'approve')}>
                     {t('approve')}
                   </Button>
                 </>
               )}
               {grant.status === 'approved' && (
-                <Button type="button" size="sm" variant="destructive" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'revoke')}>
+                <Button type="button" size="sm" variant="outline" className="min-h-11 text-destructive sm:min-h-8" disabled={busy !== null} onClick={() => decide(grant, 'revoke')}>
                   {t('revoke')}
                 </Button>
               )}

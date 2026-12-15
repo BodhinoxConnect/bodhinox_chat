@@ -70,7 +70,7 @@ export function ChannelsCard() {
 
   return (
     <>
-    <SettingsPanelHead title={t('title')} description={t('description')} />
+    <SettingsPanelHead title={t('pageTitle')}description={t('description')} />
     <SettingsGroup
       footer={data && !canEdit ? t('adminOnly') : undefined}
     >
@@ -105,9 +105,11 @@ function ChannelRow({ state, block, canEdit, busy, saving, onToggle }: {
 
   const note = block === 'unavailable'
     ? (state.unavailableReason === 'plan' ? t('notIncluded') : t('notAvailableYet'))
-    : canEdit && block === 'connected' ? t('disconnectFirst', { channel: name })
     : canEdit && block === 'lastChannel' ? t('lastChannel')
     : null;
+  // Why a connected channel's switch is locked: read to screen readers with the switch, not shown on every row.
+  const lockedReason = canEdit && block === 'connected' ? t('disconnectFirst', { channel: name }) : null;
+  const lockedReasonId = `channel-locked-${state.channel}`;
 
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-14 flex-wrap items-center gap-3 px-4 py-3')} data-channel-row={state.channel}
@@ -145,7 +147,9 @@ function ChannelRow({ state, block, canEdit, busy, saving, onToggle }: {
           disabled={!canEdit || busy || block !== null}
           onCheckedChange={(on: boolean) => onToggle(on)}
           aria-label={state.enabled ? t('turnOff', { channel: name }) : t('turnOn', { channel: name })}
+          aria-describedby={lockedReason ? lockedReasonId : undefined}
         />
+        {lockedReason && <span id={lockedReasonId} className="sr-only">{lockedReason}</span>}
       </span>
     </div>
   );

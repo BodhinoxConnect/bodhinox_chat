@@ -1,9 +1,9 @@
 'use client';
 
-// Settings -> Privacy & access: create another workspace and delete my account. Leave
-// workspace is a row of Settings -> General (LeaveWorkspaceRow, below). Leaving and creating
-// move the session to the other workspace and reload the app there (creating opens its
-// Channels settings); deleting the account signs out.
+// Settings -> Privacy & access: delete my account. Leave workspace is a row of Settings ->
+// General (LeaveWorkspaceRow, below); "Add another workspace" lives in ../add-workspace-card
+// (also on General). Leaving moves the session to the other workspace and reloads the app
+// there; deleting the account signs out.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -14,7 +14,6 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { CreateWorkspaceFields, CreateWorkspaceSubmit, useCreateWorkspace } from '@/components/workspaces/create-workspace';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
 import { SettingsGroup, SettingsRow } from '../settings-row';
 
@@ -63,16 +62,8 @@ export function LeaveWorkspaceRow({ workspaceName, isOwner }: { workspaceName: s
   );
 }
 
-export function CreateWorkspaceCard() {
-  const t = useTranslations('Settings.privacy.create');
-  // The same form as the account menu's and /workspaces' dialog (components/workspaces/create-workspace.tsx).
-  const form = useCreateWorkspace();
-  return (
-    <SettingsGroup title={t('title')} footer={t('description')} actionAt="row" action={<CreateWorkspaceSubmit form={form} className="min-h-11 sm:min-h-8" />}>
-      <CreateWorkspaceFields form={form} idPrefix="create-workspace" />
-    </SettingsGroup>
-  );
-}
+/** Moved to Settings > General; the old name stays for existing imports. */
+export { AddWorkspaceCard as CreateWorkspaceCard } from '../add-workspace-card';
 
 export function DeleteAccountCard() {
   const t = useTranslations('Settings.privacy.deleteAccount');

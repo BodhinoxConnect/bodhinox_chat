@@ -7,7 +7,6 @@ import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { formatMajor } from '@/lib/format/money';
 import { ExpiryNote } from './expiry-note';
@@ -57,30 +56,32 @@ export function SubscriptionCard({ overview, prices = [], busy, onCancel, onPay 
 
   const canCancel = overview.can_manage && !!s?.managed && !s.cancelAtPeriodEnd && s.status !== 'cancelled';
 
+  // The plan name and its status sit in the Plan row at the top of the page (PlanPanel); this card
+  // keeps only the renewal line, the banners and the Cancel action.
+  const lines = [
+    !s && <p key="none" className="text-muted-foreground">{t('noneHint')}</p>,
+    s?.interval && s.currentPeriodEnd && (s.status === 'active' || s.status === 'trialing') && (
+      <p key="renews" className="text-muted-foreground">
+        {s.cancelAtPeriodEnd ? t('endsOn', { date: day(s.currentPeriodEnd) }) : t('renewsOn', { interval: t(`interval.${s.interval}`), date: day(s.currentPeriodEnd) })}
+      </p>
+    ),
+    appTrial && (appTrial.kind === 'left' || appTrial.kind === 'ended') && s && <div key="trial">{banner(WARN, trialText(appTrial, s.planName, overview.trialExtension))}</div>,
+    !appTrial && s?.status === 'trialing' && s.trialEndsAt && <div key="paid-trial">{banner(WARN, paidTrialText(day(s.trialEndsAt)))}</div>,
+    s?.status === 'past_due' && <div key="past-due">{banner(WARN, t('pastDueBanner'), payButton)}</div>,
+    s?.status === 'grace' && <div key="grace">{banner(DANGER, t('graceBanner', { date: day(s.graceEndsAt) }), payButton)}</div>,
+    s?.status === 'suspended' && <div key="suspended">{banner(DANGER, t('suspendedBanner'), payButton)}</div>,
+    s?.cancelAtPeriodEnd && s.status !== 'cancelled' && <div key="cancel">{banner(WARN, t('cancelBanner', { date: day(s.currentPeriodEnd) }))}</div>,
+    s?.scheduledPlan && <div key="scheduled">{banner(WARN, t('scheduledBanner', { plan: planLabel(s.scheduledPlan), date: day(s.currentPeriodEnd) }))}</div>,
+    ...pending.map((p, i) => <div key={`pending-${i}`}>{banner(WARN, t(`pending.${p.kind}`))}</div>),
+    // ExpiryNote renders only for a managed subscription; checked here so an empty card is not shown.
+    s?.managed && <ExpiryNote key="expiry" subscription={s} />,
+  ].filter(Boolean);
+  if (lines.length === 0 && !canCancel) return null;
+
   return (
     <SettingsGroup
-      more={[{ label: t('cancel'), onSelect: onCancel, destructive: true, disabled: busy !== null, hidden: !canCancel }]}
-      title={<>{s ? t('current', { plan: s.planName }) : t('none')}
-          {s && <Badge variant={s.status === 'active' || s.status === 'trialing' ? 'secondary' : 'destructive'} data-testid="billing-status">{t(`status.${s.status}`)}</Badge>}</>}>
-      <SettingsBlock className="space-y-3 text-sm">
-        {!s && <p className="text-muted-foreground">{t('noneHint')}</p>}
-        {s?.interval && s.currentPeriodEnd && (s.status === 'active' || s.status === 'trialing') && (
-          <p className="text-muted-foreground">
-            {s.cancelAtPeriodEnd ? t('endsOn', { date: day(s.currentPeriodEnd) }) : t('renewsOn', { interval: t(`interval.${s.interval}`), date: day(s.currentPeriodEnd) })}
-          </p>
-        )}
-        {appTrial && (appTrial.kind === 'left' || appTrial.kind === 'ended') && s && banner(WARN, trialText(appTrial, s.planName, overview.trialExtension))}
-        {!appTrial && s?.status === 'trialing' && s.trialEndsAt && banner(WARN, paidTrialText(day(s.trialEndsAt)))}
-        {s?.status === 'past_due' && banner(WARN, t('pastDueBanner'), payButton)}
-        {s?.status === 'grace' && banner(DANGER, t('graceBanner', { date: day(s.graceEndsAt) }), payButton)}
-        {s?.status === 'suspended' && banner(DANGER, t('suspendedBanner'), payButton)}
-        {s?.cancelAtPeriodEnd && s.status !== 'cancelled' && banner(WARN, t('cancelBanner', { date: day(s.currentPeriodEnd) }))}
-        {s?.scheduledPlan && banner(WARN, t('scheduledBanner', { plan: planLabel(s.scheduledPlan), date: day(s.currentPeriodEnd) }))}
-        {pending.map((p, i) => (
-          <div key={i}>{banner(WARN, t(`pending.${p.kind}`))}</div>
-        ))}
-        {s && <ExpiryNote subscription={s} />}
-      </SettingsBlock>
+      more={[{ label: t('cancel'), onSelect: onCancel, destructive: true, disabled: busy !== null, hidden: !canCancel }]}>
+      <SettingsBlock className="space-y-3 text-sm">{lines}</SettingsBlock>
     </SettingsGroup>
   );
 }

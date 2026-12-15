@@ -52,7 +52,9 @@ test.describe('static lists, tag categories and workspace attributes', () => {
     await expect(row.getByText('Hidden')).toBeVisible();
     await expect(page.locator('body')).not.toContainText('top-secret-value');
 
-    await row.getByRole('button', { name: `Delete ${key}` }).click();
+    // Delete sits in the row's more menu (named after the attribute key).
+    await row.getByRole('button', { name: key, exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click();
     await expect(row).toHaveCount(0);
   });
 
@@ -66,7 +68,7 @@ test.describe('static lists, tag categories and workspace attributes', () => {
 test('an admin sees the workspace plan and usage', async ({ page }) => {
   await login(page, fixtures().users.admin);
   await page.goto('/settings?tab=plan');
-  await expect(page.getByTestId('plan-name')).toHaveText('Current plan: Enterprise');
+  await expect(page.getByTestId('plan-name')).toHaveText('Enterprise');
   await expect(page.getByText('Saved segments')).toBeVisible();
   await expect(page.getByText('Scheduled campaigns')).toBeVisible();
 });

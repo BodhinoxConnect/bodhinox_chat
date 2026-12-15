@@ -3,7 +3,7 @@
 /**
  * Draft editing for Settings sections (Profile, Workspace, Notifications).
  * A section edits a local draft and registers it here; the page shows one
- * sticky "Unsaved changes" bar with Discard and Save, marks the section in the
+ * sticky "Unsaved changes" bar with Cancel and Save, marks the section in the
  * rail, and asks before leaving the section or the page with unsaved changes.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -84,7 +84,7 @@ export function useUnsavedSections(): ReadonlySet<string> {
   return useMemo(() => new Set(Object.entries(flags ?? {}).filter(([, f]) => f.dirty).map(([s]) => s)), [flags]);
 }
 
-/** The sticky Discard / Save bar for whichever section has a dirty draft. */
+/** The sticky Cancel / Save bar for whichever section has a dirty draft. */
 export function SettingsSaveBar({ className }: { className?: string }) {
   const t = useTranslations('SettingsRedesign.saveBar');
   const ctx = useContext(DraftContext);
@@ -108,8 +108,8 @@ export function SettingsSaveBar({ className }: { className?: string }) {
       <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />
       <span className="min-w-0 flex-1 text-sm font-medium text-foreground">{t('unsaved')}</span>
       <div className="flex shrink-0 gap-2">
-        <Button type="button" variant="ghost" disabled={saving} onClick={() => handlers()?.discard()}>
-          {t('discard')}
+        <Button type="button" variant="outline" disabled={saving} onClick={() => handlers()?.discard()}>
+          {t('cancel')}
         </Button>
         <Button type="button" disabled={saving} onClick={() => void handlers()?.save()}>
           {saving && <Loader2 className="size-4 animate-spin" />}

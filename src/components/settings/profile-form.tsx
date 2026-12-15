@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { PreviewLanguageItems } from './preview-languages';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
@@ -19,6 +18,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
 import { useSettingsDraft } from './settings-draft';
+import { useMfaState } from './privacy/step-up';
 import { saveLocale, syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 
@@ -37,7 +37,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ProfileForm() {
   const t = useTranslations('Settings.profile');
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, refreshProfile, accountRole } = useAuth();
+  const tRoles = useTranslations('Settings.roles');
+  // The two-step code row shows only when two-step verification is on (as on Privacy & access).
+  const mfa = useMfaState();
   const db = createClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -275,7 +278,7 @@ export function ProfileForm() {
     <section className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <form onSubmit={onSubmit} className="space-y-8">
-        {/* Who you are: photo, name, email, role and join date in one header. One action (change photo);
+        {/* Who you are: photo, name, workspace role and join date in one header. One action (change photo);
             removing it sits in the more menu. */}
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
           <Avatar size="lg" className="size-20 shrink-0 data-[size=lg]:size-20">
@@ -288,9 +291,8 @@ export function ProfileForm() {
           </Avatar>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xl font-semibold text-foreground">{fullName || profile?.email || '—'}</p>
-            <p className="truncate text-sm text-muted-foreground">{profile?.email ?? ''}</p>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              <Badge variant="secondary" className="capitalize">{profile?.role ?? 'user'}</Badge>
+              {accountRole ? <Badge variant="secondary">{tRoles(accountRole)}</Badge> : null}
               <span>{t('joined')} {joined}</span>
             </p>
           </div>
@@ -357,7 +359,7 @@ export function ProfileForm() {
           )}
           {emailChanged && (
             <>
-              <SettingsRow label="Current password" htmlFor="email-current-password">
+              <SettingsRow label={t('currentPassword')} htmlFor="email-current-password">
                 <PasswordInput
                   id="email-current-password"
                   autoComplete="current-password"
@@ -367,15 +369,17 @@ export function ProfileForm() {
                   required
                 />
               </SettingsRow>
-              <SettingsRow label="Authenticator or recovery code (if enabled)" htmlFor="email-mfa-code">
-                <Input
-                  id="email-mfa-code"
-                  autoComplete="one-time-code"
-                  value={mfaCode}
-                  onChange={(e) => setMfaCode(e.target.value)}
-                  disabled={saving}
-                />
-              </SettingsRow>
+              {mfa?.enabled ? (
+                <SettingsRow label={t('twoStepCode')} hint={t('twoStepCodeHint')} htmlFor="email-mfa-code">
+                  <Input
+                    id="email-mfa-code"
+                    autoComplete="one-time-code"
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value)}
+                    disabled={saving}
+                  />
+                </SettingsRow>
+              ) : null}
             </>
           )}
           <SettingsRow label={tProfile('language')} hint={<span id="profile-language-hint">{tProfile('languageHint')}</span>} htmlFor="profile-language">
@@ -390,15 +394,9 @@ export function ProfileForm() {
               <SelectContent>
                 <SelectItem value={INHERIT}>{inheritLabel}</SelectItem>
                 {APP_LOCALES.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
-                {/* P4 UI preview: Indian languages, not selectable yet. */}
-                <PreviewLanguageItems />
               </SelectContent>
             </Select>
           </SettingsRow>
-        </SettingsGroup>
-
-        {/* Read-only account details. */}
-        <SettingsGroup title={t('accountDetails')}>
           <SettingsRow label={t('userId')}><span className="font-mono text-sm break-all text-foreground">{user?.id ?? '—'}</span></SettingsRow>
         </SettingsGroup>
 

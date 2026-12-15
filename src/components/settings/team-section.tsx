@@ -9,11 +9,15 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { Plus } from 'lucide-react';
 
+import { RequireRole } from '@/components/auth/require-role';
+import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MembersTab } from './members-tab';
+import { SettingsPanelHead } from './settings-panel-head';
 import { PermissionsMatrix } from './teams/permissions-matrix';
 import { TeamsCard } from './teams/teams-card';
 
@@ -29,7 +33,9 @@ interface Counts {
 export function TeamSection() {
   const t = useTranslations('SettingsRedesign.team');
   const { accountId, canManageMembers } = useAuth();
+  const tm = useTranslations('Settings.members');
   const [tab, setTab] = useState<Tab>('members');
+  const [inviteOpen, setInviteOpen] = useState(false);
   const [counts, setCounts] = useState<Counts>({ members: null, groups: null, seats: null, plan: null });
 
   useEffect(() => {
@@ -58,10 +64,24 @@ export function TeamSection() {
   let panel: ReactNode;
   if (tab === 'groups') panel = <TeamsCard canEdit={canManageMembers} />;
   else if (tab === 'permissions') panel = <PermissionsMatrix canEdit={canManageMembers} />;
-  else panel = <MembersTab />;
+  else panel = <MembersTab inviteOpen={inviteOpen} onInviteOpenChange={setInviteOpen} />;
 
   return (
     <div key={accountId} className="space-y-6">
+      {/* The page title sits above the tabs so it shows on every tab; Add member opens the invite on Members. */}
+      <SettingsPanelHead
+        title={tm('title')}
+        description={tm('description')}
+        className="mb-0"
+        action={
+          <RequireRole min="admin">
+            <Button onClick={() => { setTab('members'); setInviteOpen(true); }}>
+              <Plus className="size-4" />
+              {tm('inviteMember')}
+            </Button>
+          </RequireRole>
+        }
+      />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
           <TabsList variant="line" aria-label={t('tabs')}>

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { copyMondayToWeekdays, withName, workspaceErrors } from './workspace-section';
 import { quietHoursError } from './notification-preferences';
 import { auditQuery, categoryFor } from './audit-log/audit-log-table';
-import { stateFor } from './integrations-section';
 import { categoryOf } from '@/lib/audit/audit-log';
 
 describe('Workspace section', () => {
@@ -54,15 +53,6 @@ describe('Audit log section', () => {
 });
 
 describe('Integrations section', () => {
-  it('shows the worst state of a kind, or nothing when it is not connected', () => {
-    const row = (kind: 'shopify' | 'razorpay', state: 'ok' | 'attention' | 'disconnected') =>
-      ({ kind, id: kind + state, label: null, status: 'x', state, lastSuccessAt: null, lastErrorCode: null, tokenExpiresAt: null, href: '' });
-    expect(stateFor([row('shopify', 'ok'), row('shopify', 'attention')], 'shopify')).toBe('attention');
-    expect(stateFor([row('shopify', 'ok')], 'shopify')).toBe('ok');
-    expect(stateFor([row('shopify', 'ok')], 'razorpay')).toBeNull();
-    expect(stateFor(null, 'shopify')).toBeNull();
-  });
-
   it('makes the link name follow a typed workspace name until the link field is edited', () => {
     const base = { name: 'b', slug: 'old-link', default_language: null, timezone: 'UTC', working_hours: {} };
     expect(withName(base, 'Bodhinox Tech', false)).toMatchObject({ name: 'Bodhinox Tech', slug: 'bodhinox-tech' });

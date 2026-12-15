@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { FlaskConical, Loader2, Truck, Unplug } from "lucide-react";
+import { FlaskConical, Loader2, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -146,13 +146,13 @@ export function CourierCard({ provider }: { provider: CourierCardProvider }) {
   );
 
   return (
-    // Save or Connect is the one primary action; Test and Disconnect sit in the group's more menu.
+    // Save or Connect sits under the fields it saves; Test and Disconnect sit in the group's more menu.
     <SettingsGroup
+      actionAt="row"
       title={
         <span className="inline-flex flex-wrap items-center gap-2">
-          <Truck className="h-4 w-4" />
           {name}
-          <Badge variant="outline" className="normal-case">{t("notTestedBadge")}</Badge>
+          {status && !connected && <Badge variant="outline" className="normal-case">{t("betaBadge")}</Badge>}
           {connected && (reconnect
             ? <Badge variant="destructive" className="normal-case">{t("reconnectBadge")}</Badge>
             : <Badge variant="secondary" className="normal-case">{t("connectedBadge")}</Badge>)}

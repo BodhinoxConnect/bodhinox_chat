@@ -43,7 +43,7 @@ import type { WebhookDelivery } from '@/lib/webhooks/manage';
 const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { SettingsPanelHead } from './settings-panel-head';
+import { InfoHint } from '@/components/ui/info-hint';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 
 export function WebhooksSettings() {
@@ -148,27 +148,30 @@ export function WebhooksSettings() {
     );
   }
 
-  return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
-      <SettingsPanelHead
-        title={t('title')}
-        description={t('description')}
-        action={
-          <RequireRole min="admin">
-            <Button variant="outline" onClick={() => setCreateOpen(true)}>
-              <Plus className="size-4" />
-              {t('add')}
-            </Button>
-          </RequireRole>
-        }
-      />
+  // A card on the API & webhooks page: its title, with the description behind an info button, and one Add button.
+  const groupTitle = (
+    <>
+      <span role="heading" aria-level={3}>{t('title')}</span>
+      <InfoHint text={t('description')} className="-my-1.5" />
+    </>
+  );
+  const addWebhook = (
+    <RequireRole min="admin">
+      <Button variant="outline" onClick={() => setCreateOpen(true)}>
+        <Plus className="size-4" />
+        {t('add')}
+      </Button>
+    </RequireRole>
+  );
 
+  return (
+    <section className="animate-in fade-in-50 duration-200">
       {webhooks.length === 0 ? (
-        <SettingsGroup footer={canEditSettings ? t('emptyAdminHint') : t('askAdminHint')}>
+        <SettingsGroup title={groupTitle} action={addWebhook} footer={canEditSettings ? t('emptyAdminHint') : t('askAdminHint')}>
           <EmptyState icon={Webhook} title={t('empty')} />
         </SettingsGroup>
       ) : (
-        <SettingsGroup>
+        <SettingsGroup title={groupTitle} action={addWebhook}>
             <ul>
               {webhooks.map((w) => (
                 <li

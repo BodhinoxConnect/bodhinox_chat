@@ -195,6 +195,7 @@ export function NumbersList({ numbers, selectedId, canEdit, onSelect, onChanged,
                   onClick={() => onSelect(n.id)}
                   aria-pressed={selected}
                 >
+                  {selected && <Check className="size-4" aria-hidden />}
                   {selected ? t('settings.selected') : t('settings.select')}
                 </Button>
                 {canEdit && (

@@ -30,7 +30,6 @@ import {
   Mail,
   Radio,
   MailX,
-  Plus,
   Trash2,
 } from 'lucide-react';
 
@@ -69,7 +68,6 @@ import {
   PresenceDot,
 } from '@/components/presence/presence-dot';
 import { InviteMemberDialog } from './invite-member-dialog';
-import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
 import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
@@ -118,7 +116,8 @@ function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, stri
   return t('expiresInHours', { hours });
 }
 
-export function MembersTab() {
+/** `inviteOpen` is owned by TeamSection, whose page head holds the Add member button. */
+export function MembersTab({ inviteOpen, onInviteOpenChange }: { inviteOpen: boolean; onInviteOpenChange: (open: boolean) => void }) {
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
   const { user, canManageMembers } = useAuth();
@@ -130,7 +129,6 @@ export function MembersTab() {
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [inviteOpen, setInviteOpen] = useState(false);
   const confirm = useConfirm();
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
@@ -322,23 +320,10 @@ export function MembersTab() {
 
   return (
     <section className="animate-in fade-in-50 space-y-6 duration-200">
-      <SettingsPanelHead
-        title={t('title')}
-        description={t('description')}
-        action={
-          <RequireRole min="admin">
-            <Button onClick={() => setInviteOpen(true)}>
-              <Plus className="size-4" />
-              {t('inviteMember')}
-            </Button>
-          </RequireRole>
-        }
-      />
-
+      {/* The page title and Add member sit above the tabs (TeamSection); the count is on the Members tab. */}
       {/* Roster: one grouped list; the presence summary is its footer note.
           Live: updates without a full refresh as heartbeats land. */}
       <SettingsGroup
-        title={t('memberCount', { count: members.length })}
         footer={members.length > 0 ? (() => {
           const counts = summarize(members.map((m) => getPresence(m.user_id)));
           return (
@@ -541,12 +526,6 @@ export function MembersTab() {
             <EmptyState
               icon={Mail}
               title={t('noPendingTitle')}
-              action={
-                <Button variant="outline" onClick={() => setInviteOpen(true)}>
-                  <Plus className="size-4" />
-                  {t('inviteMember')}
-                </Button>
-              }
               className="py-8"
             />
           </SettingsGroup>
@@ -610,7 +589,7 @@ export function MembersTab() {
 
       <InviteMemberDialog
         open={inviteOpen}
-        onOpenChange={setInviteOpen}
+        onOpenChange={onInviteOpenChange}
         onCreated={loadEverything}
       />
 

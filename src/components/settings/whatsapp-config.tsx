@@ -13,7 +13,6 @@ import {
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
-import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -66,7 +65,6 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
-  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
@@ -351,6 +349,60 @@ export function WhatsAppConfig() {
   const showResetBanner = resetReason === 'token_corrupted';
   // An admin disconnected this number: a reconnect hint, not an error.
   const numberDisconnected = resetReason === 'number_disconnected' || Boolean(selectedNumber?.removed);
+  // The number itself is connected but the page's check with Meta failed: a warning, not "not connected".
+  const checkFailed = connectionStatus !== 'connected' && !numberDisconnected && selectedNumber?.status === 'connected';
+  // The page's header button: once a number exists it reads "Add number".
+  const addAction = tn('chooser.addNumber');
+
+  // Not registered: one short reason under the Registration pill; the long hint, Meta's error and the
+  // last check's results fold under Details in the summary card.
+  const registrationNote = isRegistered ? null : lastRegistrationError ? t('lastAttemptFailedNote') : t('notRegisteredNote');
+  const registrationDetails = isRegistered ? null : (
+    <div className="space-y-2 text-xs leading-relaxed">
+      <p className="text-muted-foreground">
+        {lastRegistrationError ? (
+          <>
+            {t('lastAttemptFailed')}
+            <span className="text-red-700 dark:text-red-300">&quot;{lastRegistrationError}&quot;</span>
+            . {t('retryHint')}
+          </>
+        ) : (
+          t('noRegistrationHint', { action: addAction })
+        )}
+      </p>
+      {registrationProbe && (
+        <div className="border-border bg-card/60 space-y-1.5 rounded border px-3 py-2">
+          <p className="text-foreground font-medium">
+            {t('diagnosticLastRun')}
+            <span className={registrationProbe.live ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-500'}>
+              {registrationProbe.live ? t('live') : t('notLive')}
+            </span>
+          </p>
+          <ul className="text-muted-foreground space-y-0.5">
+            {Object.entries(registrationProbe.checks).map(([k, v]) => (
+              <li key={k} className="flex items-center gap-1.5">
+                {v === true ? (
+                  <CheckCircle2 className="size-3 shrink-0 text-emerald-400" />
+                ) : v === false ? (
+                  <XCircle className="size-3 shrink-0 text-red-400" />
+                ) : (
+                  <span className="border-border size-3 shrink-0 rounded-full border" />
+                )}
+                <code className="text-muted-foreground">{k}</code>
+              </li>
+            ))}
+          </ul>
+          {(registrationProbe.errors ?? []).length > 0 && (
+            <ul className="space-y-0.5 pt-1 text-red-700 dark:text-red-300">
+              {registrationProbe.errors?.map((e, i) => (
+                <li key={i}>• {e}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   // Step + code + trace id in small muted text, so a user can quote
   // them to Meta support (issue #505). The step names are wire values
@@ -414,6 +466,8 @@ export function WhatsAppConfig() {
             registered={isRegistered}
             verifying={verifyingRegistration}
             onVerify={handleVerifyRegistration}
+            registrationNote={registrationNote}
+            registrationDetails={registrationDetails}
           />
         )}
 
@@ -454,24 +508,26 @@ export function WhatsAppConfig() {
 
         {/* Something to fix on the shown number: one short line; Meta's own words and ids fold under Details. */}
         {config && (connectionStatus !== 'connected' || wabaSubscription?.subscribed === false) && (
-          <Alert className={numberDisconnected || connectionStatus === 'connected' ? 'border-amber-500/30 bg-amber-500/10' : 'border-red-500/30 bg-red-500/5'}>
+          <Alert className={numberDisconnected || checkFailed || connectionStatus === 'connected' ? 'border-amber-500/30 bg-amber-500/10' : 'border-red-500/30 bg-red-500/5'}>
             <div className="flex items-center gap-2">
-              {connectionStatus !== 'connected' && !numberDisconnected ? (
+              {connectionStatus !== 'connected' && !numberDisconnected && !checkFailed ? (
                 <XCircle className="size-4 text-red-500" />
               ) : (
                 <AlertTriangle className="size-4 text-amber-500" />
               )}
               <AlertTitle className="text-foreground mb-0">
                 {connectionStatus === 'connected'
-                  ? t('wabaNotSubscribed')
+                  ? t('wabaNotSubscribed', { action: addAction })
                   : numberDisconnected
                     ? t('numberDisconnectedTitle')
-                    : t('notConnected')}
+                    : checkFailed
+                      ? t('connectionCheckFailed')
+                      : t('notConnected')}
               </AlertTitle>
             </div>
             {connectionStatus !== 'connected' && (
               <AlertDescription className="text-muted-foreground">
-                {numberDisconnected ? t('numberDisconnectedHint') : t('notConnectedDesc')}
+                {numberDisconnected ? t('numberDisconnectedHint', { action: addAction }) : t('notConnectedDesc', { action: addAction })}
               </AlertDescription>
             )}
             {connectionStatus !== 'connected' && (statusMessage || statusMeta) && (
@@ -480,100 +536,6 @@ export function WhatsAppConfig() {
                 {statusMessage && <p className="text-muted-foreground mt-2 text-xs leading-relaxed">{statusMessage}</p>}
                 {statusMeta && renderMetaDetails(statusMeta)}
               </details>
-            )}
-          </Alert>
-        )}
-
-        {/* Registration Status — the "is it actually live?" check.
-          Credentials being valid is necessary but not sufficient;
-          without a successful /register call the number won't
-          receive inbound events. Surface this dimension separately
-          so users don't trust a misleading green banner. */}
-        {config && !isRegistered && (
-          <Alert
-            className={
-              isRegistered
-                ? 'border-emerald-500/30 bg-emerald-500/10'
-                : 'border-amber-500/30 bg-amber-500/10'
-            }
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                {isRegistered ? (
-                  <CheckCircle2 className="size-4 text-emerald-400" />
-                ) : (
-                  <AlertTriangle className="size-4 text-amber-500" />
-                )}
-                <AlertTitle
-                  className={
-                    'mb-0 ' +
-                    (isRegistered ? 'text-emerald-800 dark:text-emerald-200' : 'text-amber-800 dark:text-amber-200')
-                  }
-                >
-                  {isRegistered ? t('registered') : t('notRegistered')}
-                </AlertTitle>
-              </div>
-            </div>
-            <AlertDescription className="text-foreground/80 mt-2 text-xs leading-relaxed">
-              {isRegistered ? (
-                <span
-                  dangerouslySetInnerHTML={{
-                    __html: t('subscribedSince', {
-                      date: config.registered_at
-                        ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' })
-                        : t('unknownDate'),
-                    }),
-                  }}
-                />
-              ) : lastRegistrationError ? (
-                <>
-                  {t('lastAttemptFailed')}
-                  <span className="text-red-700 dark:text-red-300">
-                    &quot;{lastRegistrationError}&quot;
-                  </span>
-                  . {t('retryHint')}
-                </>
-              ) : (
-                <>{t('noRegistrationHint')}</>
-              )}
-            </AlertDescription>
-
-            {registrationProbe && (
-              <div className="border-border bg-card/60 mt-3 space-y-1.5 rounded border px-3 py-2 text-xs">
-                <p className="text-foreground font-medium">
-                  {t('diagnosticLastRun')}
-                  <span
-                    className={
-                      registrationProbe.live
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : 'text-amber-500'
-                    }
-                  >
-                    {registrationProbe.live ? t('live') : t('notLive')}
-                  </span>
-                </p>
-                <ul className="text-muted-foreground space-y-0.5">
-                  {Object.entries(registrationProbe.checks).map(([k, v]) => (
-                    <li key={k} className="flex items-center gap-1.5">
-                      {v === true ? (
-                        <CheckCircle2 className="size-3 shrink-0 text-emerald-400" />
-                      ) : v === false ? (
-                        <XCircle className="size-3 shrink-0 text-red-400" />
-                      ) : (
-                        <span className="border-border size-3 shrink-0 rounded-full border" />
-                      )}
-                      <code className="text-muted-foreground">{k}</code>
-                    </li>
-                  ))}
-                </ul>
-                {(registrationProbe.errors ?? []).length > 0 && (
-                  <ul className="space-y-0.5 pt-1 text-red-700 dark:text-red-300">
-                    {registrationProbe.errors?.map((e, i) => (
-                      <li key={i}>• {e}</li>
-                    ))}
-                  </ul>
-                )}
-              </div>
             )}
           </Alert>
         )}
@@ -610,7 +572,7 @@ export function WhatsAppConfig() {
           connected, since it governs what the webhook does with
           inbound media. */}
         {config && (
-          <SettingsGroup title={t('mediaTitle')} footer={t('mediaDesc')}>
+          <SettingsGroup title={t('mediaTitle')}>
             <SettingsSwitchRow
               title={t('mirrorInbound')}
               description={

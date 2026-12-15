@@ -72,7 +72,7 @@ export function PlanPicker({ prices, plans = [], subscription, canManage, busyPl
               </p>
               {terms && <div className="mt-2"><PlanIncludes plan={terms} /></div>}
             </div>
-            <Button size="sm" variant={current ? 'outline' : 'default'}
+            <Button size="sm" variant="outline"
               disabled={!canManage || current || busyPlan !== null}
               onClick={() => onChoose(p.plan, p.interval, live ? 'change' : 'subscribe')}>
               {busyPlan === `${p.plan}:${p.interval}` && <Loader2 className="size-4 animate-spin" />}

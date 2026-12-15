@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
 
 import { cn } from '@/lib/utils';
-import { InfoHint, isLongText } from '@/components/ui/info-hint';
+import { InfoHint } from '@/components/ui/info-hint';
 
 /**
  * Section header shown at the top of every settings panel — a title,
- * a one-line description, and an optional right-aligned action (e.g.
- * "New template", "Invite member"). Mirrors the mockup's `.panel-head`.
+ * its description behind an info button beside it (never a grey subtitle,
+ * so every page starts the same way), and an optional right-aligned action
+ * (e.g. "New template", "Invite member").
  */
 export function SettingsPanelHead({
   title,
@@ -22,7 +23,7 @@ export function SettingsPanelHead({
   action?: ReactNode;
   className?: string;
 }) {
-  const folded = isLongText(description, 48) ? description : null;
+  const folded = textOf(description).trim() || null;
   return (
     <div
       className={cn(
@@ -38,13 +39,16 @@ export function SettingsPanelHead({
           </h2>
           {folded ? <InfoHint text={folded} /> : null}
         </div>
-        {description && !folded ? (
-          <p className="mt-1 max-w-[62ch] text-sm text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
       </div>
       {action ? <div className="max-w-full">{action}</div> : null}
     </div>
   );
+}
+
+/** The plain text inside a string or a small tree of elements (a rich description), for the info button. */
+function textOf(node: ReactNode): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join('');
+  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
+  return '';
 }

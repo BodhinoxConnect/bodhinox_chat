@@ -74,9 +74,23 @@ export function DealsSettings() {
         title={t("title")}
         description={t("description")}
       />
-      <SettingsGroup title={t("defaultCurrency")}>
+      <SettingsGroup
+        actionAt="row"
+        action={canEditSettings ? (
+          <Button className="min-h-11 sm:min-h-9" onClick={handleSave} disabled={saving || !dirty}>
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" />
+                {t("saving")}
+              </>
+            ) : (
+              t("save")
+            )}
+          </Button>
+        ) : undefined}
+      >
         <SettingsRow
-          label={t("currencyLabel")}
+          label={t("defaultCurrency")}
           htmlFor="deals-currency"
           hint={<span id="deals-currency-hint">{canEditSettings ? t("defaultCurrencyDesc") : `${t("defaultCurrencyDesc")} ${t("adminOnlyHint")}`}</span>}
         >
@@ -98,20 +112,6 @@ export function DealsSettings() {
           </Select>
         </SettingsRow>
       </SettingsGroup>
-      {canEditSettings ? (
-        <div className="mt-4 flex justify-end">
-          <Button className="min-h-11 sm:min-h-9" onClick={handleSave} disabled={saving || !dirty}>
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                {t("saving")}
-              </>
-            ) : (
-              t("save")
-            )}
-          </Button>
-        </div>
-      ) : null}
     </section>
   );
 }

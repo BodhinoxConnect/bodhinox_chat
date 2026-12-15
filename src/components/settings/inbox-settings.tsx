@@ -22,12 +22,14 @@ export const INBOX_JUMPS = [
   { id: 'away-message', key: 'away' },
   { id: 'reply-target', key: 'replyTime' },
   { id: 'routing', key: 'routing' },
+  { id: 'automation-pause', key: 'automations' },
   { id: 'assignment', key: 'assignment' },
+  { id: 'visibility', key: 'visibility' },
 ] as const;
 
 /**
  * Settings › Inbox heading: the title, then one row of links to the page's
- * parts (hours, away reply, reply time, routing, assignment).
+ * parts (hours, away reply, reply time, routing, automations, assignment, visibility).
  */
 export function InboxPanelHead() {
   const t = useTranslations('inboxSettings');
@@ -124,6 +126,7 @@ export function InboxSettings() {
       <SettingsGroup
         title={t('targetTitle')}
         footer={ready && !canEditSettings ? t('readOnly') : t('description')}
+        actionAt="row"
         action={ready && canEditSettings ? (
           <Button
             size="sm"

@@ -117,7 +117,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
 
   if (loading || loadFailed)
     return (
-      <SettingsGroup title={t("title")} footer={t("description")}>
+      <SettingsGroup title={t("hours")}>
         {loading ? (
           <SettingsBlock><PageLoading rows={3} /></SettingsBlock>
         ) : (
@@ -128,7 +128,7 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
 
   return (
     <div className="space-y-6" data-testid="working-hours">
-      <SettingsGroup title={t("title")} footer={t("description")}>
+      <SettingsGroup title={t("hours")} footer={t("hoursHint")}>
         <SettingsRow label={t("timezone")} htmlFor="inbox-timezone">
           {/* The workspace time zone (one value, also in Settings > Workspace). */}
           <TimeZonePicker
@@ -138,9 +138,6 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
             onChange={(timezone) => setSettings({ ...settings, timezone })}
           />
         </SettingsRow>
-      </SettingsGroup>
-
-      <SettingsGroup title={t("hours")} footer={t("hoursHint")}>
         {WEEKDAYS.map((day) => {
           const ranges = settings.working_hours[day] ?? [];
           return (
@@ -238,7 +235,16 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
         )}
       </SettingsGroup>
 
-      <SettingsGroup footer={canEdit ? undefined : t("adminsOnly")}>
+      {/* One Save for this card and the hours and away message above it (one PUT). */}
+      <SettingsGroup
+        footer={canEdit ? undefined : t("adminsOnly")}
+        actionAt="row"
+        action={canEdit ? (
+          <Button type="button" variant="outline" className="min-h-11 sm:min-h-9" onClick={save} disabled={!editable}>
+            {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
+          </Button>
+        ) : undefined}
+      >
         <SettingsRow label={t("slaLabel")} htmlFor="inbox-sla" hint={t("slaHint")}>
           <Input id="inbox-sla" type="number" inputMode="numeric" min={1} max={10080} step={1}
             placeholder={t("off")} value={sla} disabled={!editable}
@@ -250,14 +256,6 @@ export function WorkingHoursCard({ canEdit }: { canEdit: boolean }) {
             onChange={(e) => setAutoResolve(e.target.value)} className="bg-muted" />
         </SettingsRow>
       </SettingsGroup>
-
-      {canEdit && (
-        <div className="flex justify-end">
-          <Button type="button" className="min-h-11 sm:min-h-9" onClick={save} disabled={!editable}>
-            {saving && <Loader2 className="size-3.5 animate-spin" />} {t("save")}
-          </Button>
-        </div>
-      )}
     </div>
   );
 }

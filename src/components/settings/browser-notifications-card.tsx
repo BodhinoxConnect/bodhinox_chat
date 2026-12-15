@@ -1,14 +1,13 @@
 'use client';
 
 import { useState, useSyncExternalStore } from 'react';
-import { BellRing, CircleAlert, Loader2 } from 'lucide-react';
+import { CircleAlert, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
-import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useBrowserNotifyPref } from '@/hooks/use-browser-notifications';
-import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from './settings-row';
+import { SettingsBlock, SettingsSwitchRow } from './settings-row';
 import {
   BROWSER_NOTIFY_CHANGE_EVENT,
   getNotificationPermission,
@@ -35,12 +34,13 @@ function subscribePermission(onChange: () => void): () => void {
 const serverPermission = (): BrowserNotifyPermission => 'unsupported';
 
 /**
- * "Browser notifications" card — device-scoped opt-in for desktop
- * alerts about new customer messages (issue #516). Persistence is
- * localStorage; the browser's own permission grant is the real gate,
- * so the switch reads as off whenever that grant is missing.
+ * Rows of the Notifications page's "This browser" group — device-scoped
+ * opt-in for desktop alerts about new contact messages while the app is
+ * open (issue #516). The group's own "Send a test" row tests both.
+ * Persistence is localStorage; the browser's own permission grant is the
+ * real gate, so the switch reads as off whenever that grant is missing.
  */
-export function BrowserNotificationsCard({ className }: { className?: string }) {
+export function BrowserNotificationRows() {
   const t = useTranslations('Settings.browserNotifications');
   const enabled = useBrowserNotifyPref();
   const permission = useSyncExternalStore(
@@ -87,19 +87,6 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
     }
   };
 
-  const sendTest = () => {
-    try {
-      new Notification(t('testTitle'), {
-        body: t('testBody'),
-        icon: '/icon',
-        tag: 'wacrm-test-notification',
-      });
-    } catch {
-      setRequestIncomplete(true);
-      toast.error(t('unsupported'));
-    }
-  };
-
   const statusKey =
     permission === 'granted'
       ? 'statusGranted'
@@ -108,11 +95,7 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
         : 'statusDefault';
 
   return (
-    <SettingsGroup
-      className={className}
-      title={t('title')}
-      footer={supported ? <>{t('description')} {t(statusKey)}</> : t('description')}
-    >
+    <>
       {!supported ? (
         <SettingsBlock>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -124,7 +107,7 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
         <>
           <SettingsSwitchRow
             title={t('toggleLabel')}
-            description={t('toggleDesc')}
+            description={<>{t('toggleDesc')} {t(statusKey)}</>}
             control={
               <div className="flex items-center gap-2">
                 {requesting && (
@@ -155,24 +138,8 @@ export function BrowserNotificationsCard({ className }: { className?: string }) 
               )}
             </SettingsBlock>
           )}
-
-          <SettingsSwitchRow
-            title={t('sendTest')}
-            control={
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={sendTest}
-                disabled={!checked}
-                aria-label={t('sendTest')}
-              >
-                <BellRing className="size-4" />
-              </Button>
-            }
-          />
         </>
       )}
-    </SettingsGroup>
+    </>
   );
 }

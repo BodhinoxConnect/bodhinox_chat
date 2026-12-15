@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { FolderOpen, HardDrive } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { MediaLibraryBrowser, useFormatBytes, type StorageUsage } from "@/components/inbox/media-library/media-picker";
@@ -41,8 +41,6 @@ export function MediaLibraryCard({ className }: { className?: string }) {
   return (
     <SettingsGroup
       className={className}
-      title={<><HardDrive className="size-4" aria-hidden />{t("settingsTitle")}</>}
-      footer={t("settingsDescription")}
       action={
         <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={() => setOpen(true)}>
           <FolderOpen className="size-4" aria-hidden />
@@ -63,7 +61,7 @@ export function MediaLibraryCard({ className }: { className?: string }) {
             title={usage.limit_bytes
               ? t("usedOfLimit", { used: formatBytes(usage.used_bytes), limit: formatBytes(usage.limit_bytes) })
               : t("used", { used: formatBytes(usage.used_bytes) })}
-            subtitle={t("libraryCount", { count: usage.library_count, size: formatBytes(usage.library_bytes) })}
+            subtitle={t("libraryCount", { count: usage.library_count })}
           />
           {percent !== null && (
             <div className={cn(SETTINGS_ROW_HAIRLINE, "px-4 py-3")}>

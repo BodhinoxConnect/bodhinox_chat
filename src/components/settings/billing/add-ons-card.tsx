@@ -163,7 +163,7 @@ export function AddOnsCard({ onChanged }: { onChanged?: () => void }) {
                   <Input type="number" min={1} max={MAX_PACKS} className="h-11 w-20 sm:h-8" value={packs[id] ?? 1}
                     onChange={(e) => setPacks((p) => ({ ...p, [id]: Math.min(MAX_PACKS, Math.max(1, Math.floor(Number(e.target.value) || 1))) }))} />
                 </label>
-                <Button size="sm" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => void buy(pack)}>
+                <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy !== null} onClick={() => void buy(pack)}>
                   {busy === id && <Loader2 className="mr-1 size-3.5 animate-spin" />}
                   {t('buy', { price: money(pack.amountMinor * (packs[id] ?? 1), pack.currency) })}
                 </Button>

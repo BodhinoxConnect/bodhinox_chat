@@ -10,7 +10,6 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { PageHeader } from '@/components/ui/page-header';
 import { SettingsPanelHead } from '@/components/settings/settings-panel-head';
-import { SoonGroup } from '@/components/settings/soon-groups';
 import { SettingsRail, type RailExtraItem } from '@/components/settings/settings-rail';
 import { SettingsOverview } from '@/components/settings/settings-overview';
 import { ProfileForm } from '@/components/settings/profile-form';
@@ -21,7 +20,6 @@ import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel'
 import { DealsSettings } from '@/components/settings/deals-settings';
 import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-settings';
 import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
-import { ChatRatingPreviewCard, HolidayDatesPreviewCard } from '@/components/settings/inbox/preview-inbox-cards';
 import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
 import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
@@ -39,7 +37,6 @@ import { ApiKeysSettings } from '@/components/settings/api-keys-settings';
 import { WebhooksSettings } from '@/components/settings/webhooks-settings';
 import { PlanPanel } from '@/components/settings/plan-panel';
 import { BillingSection } from '@/components/settings/billing/billing-section';
-import { PreviewPlanTable } from '@/components/billing/preview-plan-table';
 import { MetaAdsCard } from '@/components/settings/meta-ads-card';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -97,6 +94,7 @@ function SettingsPageInner() {
   const t = useTranslations('Settings');
   const tAi = useTranslations('AiAssistantSettings');
   const tReview = useTranslations('NeedsReview');
+  const tMedia = useTranslations('MediaLibrary');
 
   // The URL (`?tab=`) is the single source of truth for the active
   // section — deep-linkable, and it keeps the existing links in the
@@ -144,7 +142,7 @@ function SettingsPageInner() {
     // Leaving a section with unsaved changes drops them; ask first.
     const current = extra ?? section;
     if (next !== current && unsaved.size > 0
-      && !(await confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('discard'), destructive: true }))) return false;
+      && !(await confirm({ title: tLeave('leaveConfirm'), confirmLabel: tLeave('leave'), destructive: true }))) return false;
     // A section that lives on its own page (Templates) opens that page.
     const href = next === AI_SECTION || next === REVIEW_SECTION ? undefined : SECTION_META[next].href;
     if (href) { router.push(href); return true; }
@@ -203,13 +201,13 @@ function SettingsPageInner() {
     overview: <SettingsOverview onSelect={select} hidden={hidden} />,
     profile: <ProfileForm />,
     security: <SecurityPanel />,
-    appearance: <div><AppearancePanel /><SoonGroup id="display" /></div>,
-    notifications: <div><NotificationPreferences key={accountId} /><SoonGroup id="notifications" /></div>,
+    appearance: <AppearancePanel />,
+    notifications: <NotificationPreferences key={accountId} />,
     privacy: <PrivacySection key={accountId} />,
     workspace: <WorkspaceSection key={accountId} />,
-    channels: <div><ChannelsSection active="channels" /><SoonGroup id="channels" /></div>,
-    whatsapp: <div><ChannelsSection active="whatsapp" /><SoonGroup id="whatsapp" /></div>,
-    instagram: <div><ChannelsSection active="instagram" /><SoonGroup id="instagram" /></div>,
+    channels: <ChannelsSection active="channels" />,
+    whatsapp: <ChannelsSection active="whatsapp" />,
+    instagram: <ChannelsSection active="instagram" />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
@@ -221,25 +219,23 @@ function SettingsPageInner() {
         <InboxPanelHead />
         {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
         <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
-        {/* P4 UI preview: holiday dates for the away reply, and a rating after a chat is closed. */}
-        <div id="holiday-dates" className="scroll-mt-4"><HolidayDatesPreviewCard /></div>
-        <div id="chat-rating" className="scroll-mt-4"><ChatRatingPreviewCard /></div>
         <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
         <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
         {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
         <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
         <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
         <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
-        <SoonGroup id="inbox" />
       </div>
     ),
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
-    media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} /><MediaLibraryCard /></div>,
+    media: <div key={accountId}><SettingsPanelHead title={t('sections.media')} description={tMedia('settingsDescription')} /><MediaLibraryCard /></div>,
     members: <TeamSection key={accountId} />,
     // Locked API and ads tabs keep their content below the notice: existing keys can still be
     // revoked and the ad account disconnected (the server refuses only new work).
     api: (
       <div className="space-y-10">
+        {/* One page title; API keys and Webhooks are its two cards. */}
+        <SettingsPanelHead title={t('sections.api')} />
         {!planAllows(plan, 'api_access') && <FeatureLocked feature="api_access" />}
         <ApiKeysSettings />
         <div id="webhooks" className="scroll-mt-4"><WebhooksSettings /></div>
@@ -252,7 +248,7 @@ function SettingsPageInner() {
     'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
     ads: (
       <div className="space-y-10">
-        <SettingsPanelHead title={t('sections.ads')} className="-mb-4" />
+        <SettingsPanelHead title={t('sections.ads')} />
         {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
         <MetaAdsCard key={accountId} />
       </div>
@@ -261,10 +257,7 @@ function SettingsPageInner() {
       <div className="space-y-10">
         <PlanPanel />
         <BillingSection key={accountId} />
-        {/* P4 UI preview: the V1 plan prices (no checkout). */}
-        <PreviewPlanTable />
         <RateCardEditor />
-        <SoonGroup id="billing" />
         <HelpLink section="billing" />
       </div>
     ),

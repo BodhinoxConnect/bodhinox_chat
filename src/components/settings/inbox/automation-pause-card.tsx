@@ -88,6 +88,7 @@ export function AutomationPauseCard({ canEdit }: { canEdit: boolean }) {
     <SettingsGroup
       title={t('title')}
       footer={ready && !canEdit ? `${t('description')} ${tCommon('readOnly')}` : t('description')}
+      actionAt="row"
       action={ready && canEdit ? (
         <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={save} disabled={saving}>
           {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}

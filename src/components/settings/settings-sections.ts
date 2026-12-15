@@ -136,7 +136,7 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
     group: 'channels',
   },
   instagram: { id: 'instagram', label: 'Instagram', icon: AtSign, group: 'channels' },
-  inbox: { id: 'inbox', label: 'Inbox', icon: Inbox, group: 'inbox' },
+  inbox: { id: 'inbox', label: 'Inbox rules', icon: Inbox, group: 'inbox' },
   media: { id: 'media', label: 'Media library', icon: Images, group: 'automation' },
   // One Templates screen: Campaigns > Templates (/templates).
   templates: {

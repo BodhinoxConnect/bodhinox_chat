@@ -23,8 +23,8 @@ test.describe('settings save bar', () => {
     await field.pressSequentially(name);
     const slug = await page.locator('#workspace-slug').inputValue();
     expect(slug).toMatch(/^bloom-boutique-/);
-    await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect(page.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
 
     const saved = await withDb(async (db) => (await db.query('SELECT name, slug FROM accounts WHERE id=$1', [workspace.accountId])).rows[0] as { name: string; slug: string });
     expect(saved).toEqual({ name, slug });

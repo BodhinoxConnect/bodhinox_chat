@@ -233,7 +233,8 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
                 <li key={entry.id} className="grid grid-cols-1 gap-2 px-4 py-3 sm:px-6 sm:py-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,11rem)] sm:items-center sm:gap-4">
                   <div className="min-w-0">
                     <p title={entry.action} className="truncate text-sm font-medium text-foreground sm:text-base">{readableCode(entry.action)}</p>
-                    <p className="text-sm break-words text-muted-foreground">{details(entry) || entry.resource_id || "-"}</p>
+                    {/* A second line only for real details; the raw resource id stays in the export. */}
+                    {details(entry) ? <p className="text-sm break-words text-muted-foreground">{details(entry)}</p> : null}
                   </div>
                   <Badge variant="outline" className="w-fit">{tr(`chips.${categoryFor(entry.action) || "other"}`)}</Badge>
                   <div className="min-w-0 text-sm sm:text-right">

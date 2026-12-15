@@ -11,7 +11,7 @@ import type { InstagramAccountView } from '@/lib/instagram/connection';
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: (iso: string) => iso }) }));
 
-import { AccountRow, START, defaultMethod, needsPageCheck, reconnectMethod, type ConnectMethod } from './instagram-card';
+import { AccountRow, START, defaultMethod, needsPageCheck, reconnectMethod, showsExpiry, type ConnectMethod } from './instagram-card';
 import { chooserOptions } from './instagram-connect-chooser';
 
 type Enabled = Parameters<typeof defaultMethod>[0];
@@ -105,6 +105,25 @@ describe('the no-Page check', () => {
     }
     expect(renderRow(account({ lastWebhookAt: '2026-12-05T10:00:00Z' }))).toContain('Settings.instagram.lastWebhook');
     expect(renderRow(account({ status: 'token_invalid' }))).toContain('Settings.instagram.neverReceived');
+  });
+});
+
+describe('the access expiry line', () => {
+  const now = Date.parse('2026-12-15T00:00:00Z');
+  const login = (accessExpiresAt: string | null, over: Partial<InstagramAccountView> = {}) =>
+    account({ connectionKind: 'instagram_login', accessExpiresAt, ...over });
+
+  it('shows only for an Instagram Login account whose access ends within 7 days', () => {
+    expect(showsExpiry(login('2026-12-20T00:00:00Z'), now)).toBe(true);
+    expect(showsExpiry(login('2026-12-10T00:00:00Z'), now)).toBe(true);
+    expect(showsExpiry(login('2027-01-28T00:00:00Z'), now)).toBe(false);
+    expect(showsExpiry(login(null), now)).toBe(false);
+    expect(showsExpiry(login('2026-12-20T00:00:00Z', { status: 'disconnected' }), now)).toBe(false);
+    expect(showsExpiry(account({ accessExpiresAt: '2026-12-20T00:00:00Z' }), now)).toBe(false);
+  });
+
+  it('is not rendered while access is far from expiring', () => {
+    expect(renderRow(login('2099-01-01T00:00:00Z'))).not.toContain('Settings.instagram.accessExpires');
   });
 });
 

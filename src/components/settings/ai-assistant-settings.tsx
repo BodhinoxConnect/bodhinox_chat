@@ -15,10 +15,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowDown, ArrowUp, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,6 +33,7 @@ import { AUTO_REPLY_LEAD_FIELDS, autoReplyGoalsProblem } from '@/lib/ai/goal-rul
 import { AI_GOAL_LIMITS, AI_GOAL_TYPES, type AiGoal, type AiGoalType } from '@/lib/flows/types';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
+import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
 export type AiToggle = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled';
@@ -123,8 +123,9 @@ export function InstagramGoalsEditor({ initial, busy, onSave }: {
     <SettingsGroup
       title={<span id="ai-instagram-goals-title">{tg('title')}</span>}
       footer={`${tg('description')} ${tg('onlyInstagram')}`}
+      actionAt="row"
       action={
-        <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !dirty} onClick={() => void save()}>
+        <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy || !dirty} onClick={() => void save()}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
           {tg('save')}
         </Button>
@@ -216,7 +217,6 @@ export function InstagramGoalsEditor({ initial, busy, onSave }: {
 export function AiAssistantSettings() {
   const t = useTranslations('AiAssistantSettings');
   const ts = useTranslations('AiSettings');
-  const { formatWith } = useWorkspaceTime();
   const [view, setView] = useState<AiSettingsView | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -282,21 +282,10 @@ export function AiAssistantSettings() {
 
   return (
     <div className="space-y-6">
+      <SettingsPanelHead title={t('railLabel')} description={t('description')} />
       <SettingsGroup
-        title={<><Sparkles className="size-4" aria-hidden="true" /> {t('title')}</>}
-        footer={<>
-          {t('description')}
-          {view && <span className="mt-2 block">{ts('staffReviewNote')}</span>}
-          {view && (
-            <span className="mt-2 block">
-              {ts('autonomousNote')}{' '}
-              <Link href="/agents" className="text-primary underline-offset-2 hover:underline">{t('autonomousLink')}</Link>
-            </span>
-          )}
-          {view?.settings.updated_at && (
-            <span className="mt-2 block">{t('updatedAt', { date: formatWith(view.settings.updated_at, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
-          )}
-        </>}
+        title={t('featuresTitle')}
+        footer={view ? ts('staffReviewNote') : undefined}
       >
         {loadFailed && (
           <SettingsBlock>
@@ -334,6 +323,12 @@ export function AiAssistantSettings() {
                 }
               />
             ))}
+            {/* Auto-replies send without review; they are set up on the Agents page. */}
+            <SettingsRow label={t('autoRepliesLabel')} hint={ts('autonomousNote')}>
+              <Button variant="outline" size="sm" className="min-h-11 sm:min-h-8" render={<Link href="/agents" />} nativeButton={false}>
+                {t('autoRepliesOpen')}
+              </Button>
+            </SettingsRow>
           </>
         )}
       </SettingsGroup>
@@ -341,10 +336,11 @@ export function AiAssistantSettings() {
       {view && (
         <SettingsGroup
           footer={ts('monthlyTokenCapHint')}
+          actionAt="row"
           action={
-            <Button type="button" size="sm" className="min-h-11 sm:min-h-8" onClick={saveCap} disabled={busy}>
+            <Button type="button" size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={saveCap} disabled={busy}>
               {busy && <Loader2 className="size-3.5 animate-spin" />}
-              {t('saveCap')}
+              {t('save')}
             </Button>
           }
         >

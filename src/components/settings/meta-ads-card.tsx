@@ -13,7 +13,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Loader2, Megaphone, Unplug } from 'lucide-react';
+import { AlertTriangle, Loader2, Unplug } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -263,7 +263,7 @@ export function MetaAdsCard() {
   return (
     <div className="space-y-6">
       <SettingsGroup
-        title={connection ? <><Megaphone className="size-4" /> {t('title')}</> : undefined}
+        title={connection ? t('title') : undefined}
         footer={status?.enabled && !connection ? undefined : t('description')}
         more={[{ label: t('disconnect'), icon: Unplug, destructive: true, disabled: busy, hidden: !canEdit || !status?.enabled || !connection, onSelect: () => void disconnect() }]}
       >
@@ -409,9 +409,10 @@ function CapiSettings({
           onCheckedChange={(v: boolean) => void onSave({ capiAutoLead: v })} aria-label={t('autoLead')} />}
       />
       <SettingsSwitchRow
-        title={t('dealEvents')}
+        title={t('dealEventsTitle')}
+        description={t('dealEventsHint')}
         control={<Switch checked={connection.capiDealEvents} disabled={disabled}
-          onCheckedChange={(v: boolean) => void onSave({ capiDealEvents: v })} aria-label={t('dealEvents')} />}
+          onCheckedChange={(v: boolean) => void onSave({ capiDealEvents: v })} aria-label={t('dealEventsTitle')} />}
       />
     </SettingsGroup>
   );

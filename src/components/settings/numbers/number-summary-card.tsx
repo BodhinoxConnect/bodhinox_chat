@@ -1,9 +1,11 @@
 'use client';
 
 // Settings → WhatsApp: the shown number at a glance, ManyChat's account card. Two rows of label-over-value
-// cells split by hairlines: name, Phone Number ID, messaging limit and number status, then the WABA id,
-// quality, display-name review and registration. The ids copy on click; "Verify with Meta" re-runs the
-// registration check. Read-only apart from that: rename, default and disconnect stay in the numbers list.
+// cells split by hairlines: name, Phone Number ID and messaging limit, then the WABA id, quality,
+// display-name review and registration (the number's status is in the list row above). The ids copy on
+// click; "Verify with Meta" in the Registration cell re-runs the registration check, and an unregistered
+// number's reason sits under its pill with Meta's details folded away. Read-only apart from that:
+// rename, default and disconnect stay in the numbers list.
 
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
@@ -45,7 +47,7 @@ function CopyValue({ value, label }: { value: string; label: string }) {
       aria-label={t('copy', { label })}
       className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-md text-left font-medium text-[color-mix(in_srgb,var(--primary)_80%,black)] hover:underline focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0 dark:text-primary"
     >
-      <span className="truncate tabular-nums">{value}</span>
+      <span className="min-w-0 break-all tabular-nums">{value}</span>
       <Copy className="size-3.5 shrink-0" aria-hidden />
     </button>
   );
@@ -56,45 +58,39 @@ export function NumberSummaryCard({
   registered,
   verifying,
   onVerify,
+  registrationNote,
+  registrationDetails,
 }: {
   number: WhatsAppNumberDto;
   registered: boolean;
   verifying: boolean;
   onVerify: () => void;
+  /** Why the number is not registered: one short line under the Registration pill. */
+  registrationNote?: ReactNode;
+  /** Meta's own words and the last check's results, folded under Details at the bottom of the card. */
+  registrationDetails?: ReactNode;
 }) {
   const t = useTranslations('whatsappNumbers.summary');
   const tn = useTranslations('whatsappNumbers');
   const name = numberLabel(number, tn);
   const quality = qualityKey(number.quality_rating);
-  // The number's own status, as the list shows it; the page's health check speaks in its own line below.
-  const live = number.status === 'connected' && !number.removed;
   const nameStatus = number.name_status?.toUpperCase() ?? null;
 
   return (
-    <section aria-label={t('title', { name })} className="relative overflow-hidden rounded-group border border-separator bg-grouped-surface">
-      <div className="absolute top-2 right-2">
-        <Button type="button" variant="ghost" size="sm" className="min-h-11 text-muted-foreground sm:min-h-8" onClick={onVerify} disabled={verifying}>
-          {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
-          {t('verify')}
-        </Button>
-      </div>
-      <div className="grid pt-10 sm:grid-cols-2 lg:grid-cols-4 lg:pt-0 lg:pr-36">
-        <div className="flex min-w-0 items-center gap-3 px-4 py-3 pr-28 sm:pr-4">
+    <section aria-label={t('title', { name })} className="overflow-hidden rounded-group border border-separator bg-grouped-surface">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4">
+        {/* The name takes two columns, so it and the ids show in full. */}
+        <div className="flex min-w-0 items-center gap-3 px-4 py-3 sm:col-span-2">
           <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-amber-400 text-lg font-semibold text-white">
             {name.trim().charAt(0).toUpperCase() || '#'}
           </span>
           <span className="min-w-0">
             <span className="block text-xs text-muted-foreground">{t('displayName')}</span>
-            <span className="block truncate text-base font-semibold">{name}</span>
+            <span className="block text-base font-semibold break-words">{name}</span>
           </span>
         </div>
         <Cell label={t('phoneNumberId')}><CopyValue value={number.phone_number_id} label={t('phoneNumberId')} /></Cell>
         <Cell label={t('limit')}>{tierText(number.messaging_limit_tier, tn)}</Cell>
-        <Cell label={t('status')}>
-          <span className={cn(PILL, live ? GOOD : BAD)}>
-            {live ? tn('settings.statusConnected') : tn('settings.statusDisconnected')}
-          </span>
-        </Cell>
       </div>
       <div className="mx-4 border-t border-separator" />
       <div className="grid sm:grid-cols-2 lg:grid-cols-4">
@@ -110,9 +106,22 @@ export function NumberSummaryCard({
           ) : '—'}
         </Cell>
         <Cell label={t('registration')}>
-          <span className={cn(PILL, registered ? GOOD : WAIT)}>{registered ? t('registered') : t('notRegistered')}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className={cn(PILL, registered ? GOOD : WAIT)}>{registered ? t('registered') : t('notRegistered')}</span>
+            <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onVerify} disabled={verifying}>
+              {verifying ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <RefreshCw className="size-4" aria-hidden />}
+              {t('verify')}
+            </Button>
+          </div>
+          {registrationNote && <p className="mt-1 text-xs text-muted-foreground">{registrationNote}</p>}
         </Cell>
       </div>
+      {registrationDetails && (
+        <details className="mx-4 border-t border-separator py-3 text-sm">
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t('details')}</summary>
+          <div className="mt-2">{registrationDetails}</div>
+        </details>
+      )}
     </section>
   );
 }

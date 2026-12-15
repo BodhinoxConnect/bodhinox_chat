@@ -22,7 +22,7 @@ import { authFetch } from '@/lib/auth/client';
 import type { WorkspaceAttribute } from '@/lib/workspace/attributes';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
-import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 
 export function WorkspaceAttributesSettings() {
   const t = useTranslations('Settings.workspaceAttributes');
@@ -117,9 +117,13 @@ export function WorkspaceAttributesSettings() {
                 <span className="inline-flex items-center gap-1"><Lock className="size-3" />{t('hidden')}</span>
               ) : a.value}
             </span>
-            <Button variant="ghost" size="icon" className="size-11 shrink-0 text-destructive sm:size-9" disabled={busy} onClick={() => remove(a.key)} aria-label={t('deleteAria', { key: a.key })}>
-              <Trash2 className="size-4" />
-            </Button>
+            <SettingsMoreMenu
+              label={a.key}
+              className="shrink-0"
+              actions={[
+                { label: t('delete'), icon: Trash2, destructive: true, disabled: busy, onSelect: () => void remove(a.key) },
+              ]}
+            />
           </li>
         ))}</ul>
       )}

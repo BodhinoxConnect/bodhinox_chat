@@ -20,7 +20,6 @@ import { RequireRole } from '@/components/auth/require-role';
 import { authFetch } from '@/lib/auth/client';
 import type { CommerceEventName } from '@/lib/commerce/event-rules';
 import { CommerceRulesEditor } from './commerce-rules-editor';
-import { SettingsPanelHead } from './settings-panel-head';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
 
@@ -131,13 +130,12 @@ function WooCommerceCardInner() {
 
   return (
     <section>
-      <SettingsPanelHead title={t('title')} description={t('description')} />
       {loading ? (
-        <SettingsGroup><SettingsBlock><PageLoading rows={2} /></SettingsBlock></SettingsGroup>
+        <SettingsGroup title={t('title')}><SettingsBlock><PageLoading rows={2} /></SettingsBlock></SettingsGroup>
       ) : (
         <div className="space-y-6">
           {stores.length > 0 && (
-            <SettingsGroup>
+            <SettingsGroup title={t('title')} footer={t('description')}>
               {stores.map((store) => (
                 <div key={store.id} className={cn(SETTINGS_ROW_HAIRLINE, 'space-y-2 px-4 py-3')}>
                   <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-9">
@@ -165,9 +163,11 @@ function WooCommerceCardInner() {
             </SettingsGroup>
           )}
 
+          {/* With no store yet this is the WooCommerce card; Connect sits under the fields it submits. */}
           <SettingsGroup
-            title={t('connectTitle')}
-            footer={stores.length === 0 ? t('empty') : undefined}
+            title={stores.length === 0 ? t('title') : t('connectTitle')}
+            footer={stores.length === 0 ? `${t('description')} ${t('empty')}` : undefined}
+            actionAt="row"
             action={
               <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy || !storeUrl.trim()} onClick={() => void connect()}>
                 {busy && <Loader2 className="h-4 w-4 animate-spin" />}

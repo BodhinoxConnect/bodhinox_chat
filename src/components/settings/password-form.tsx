@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, KeyRound } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -14,6 +14,7 @@ import { MIN_PASSWORD_LENGTH, meetsPasswordRequirements } from '@/lib/auth/passw
 import { useTranslations } from 'next-intl';
 import { useRouter } from 'next/navigation';
 import { SettingsGroup, SettingsRow } from './settings-row';
+import { useMfaState } from './privacy/step-up';
 
 const MIN_PASSWORD = MIN_PASSWORD_LENGTH;
 
@@ -22,6 +23,8 @@ export function PasswordForm() {
   const { profile } = useAuth();
   const db = createClient();
   const router = useRouter();
+  // The two-step code row shows only when two-step verification is on (as on Privacy & access).
+  const mfa = useMfaState();
 
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -74,7 +77,7 @@ export function PasswordForm() {
   return (
     <form onSubmit={onSubmit}>
       <SettingsGroup
-        title={<><KeyRound className="size-4 text-primary" />{t('passwordTitle')}</>}
+        title={t('passwordTitle')}
         footer={t('passwordDesc')}
         actionAt="row"
         action={
@@ -100,9 +103,11 @@ export function PasswordForm() {
             required
           />
         </SettingsRow>
-        <SettingsRow label="Authenticator or recovery code (if enabled)" htmlFor="password-mfa">
-          <Input id="password-mfa" value={mfaCode} onChange={event => setMfaCode(event.target.value)} autoComplete="one-time-code" disabled={saving} />
-        </SettingsRow>
+        {mfa?.enabled ? (
+          <SettingsRow label={t('twoStepCode')} hint={t('twoStepCodeHint')} htmlFor="password-mfa">
+            <Input id="password-mfa" value={mfaCode} onChange={event => setMfaCode(event.target.value)} autoComplete="one-time-code" disabled={saving} />
+          </SettingsRow>
+        ) : null}
         <SettingsRow label={t('newPassword')} htmlFor="new-password" hint={<PasswordRequirements id="password-requirements" />}>
           <PasswordInput
             id="new-password"

@@ -61,7 +61,8 @@ export function BillingProfileForm({ profile, onSaved }: { profile: BillingProfi
       <SettingsGroup
         title={t('title')}
         footer={t('description')}
-        action={<Button type="submit" size="sm" disabled={saving} className="min-h-11 sm:min-h-8">{saving && <Loader2 className="size-4 animate-spin" />}{t('save')}</Button>}
+        actionAt="row"
+        action={<Button type="submit" size="sm" variant="outline" disabled={saving} className="min-h-11 sm:min-h-8">{saving && <Loader2 className="size-4 animate-spin" />}{t('save')}</Button>}
       >
         {field('legal_name', { required: true, maxLength: 200, autoComplete: 'organization' })}
         {field('gstin', { maxLength: 15 })}

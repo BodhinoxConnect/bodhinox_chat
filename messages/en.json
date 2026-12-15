@@ -7,7 +7,10 @@
     "deliveryHint": "Send one test email to your own account address to check signup verification delivery. This does not change your password or team access.",
     "show": "Show password",
     "hide": "Hide password",
-    "requirements": "At least 8 characters, including one uppercase letter, one number, and one special character."
+    "requirements": "At least 8 characters, including one uppercase letter, one number, and one special character.",
+    "deliveryTitle": "Verification email test",
+    "deliveryShortHint": "Sends one test email to your own address.",
+    "deliverySend": "Send test"
   },
   "LoginPage": {
     "titleAccept": "Sign in to accept",
@@ -5230,11 +5233,11 @@
     },
     "tagsAndFields": {
       "title": "Fields & tags",
-      "description": "Two ways to organize contacts: colour-coded tags for quick grouping, and custom fields for structured data.",
+      "description": "Tags, custom fields and workspace attributes.",
       "tagsTitle": "Tags",
       "tagsDesc": "Colour-coded labels for grouping and filtering contacts.",
       "fieldsTitle": "Custom fields",
-      "fieldsDesc": "Extra contact fields (e.g. ZIP code, lead source). They appear on every contact and in the “Update Contact Field” automation action.",
+      "fieldsDesc": "Extra details on every contact, like ZIP code or lead source. Use them in flows.",
       "adminRole": "Admin",
       "failedToLoadTags": "Failed to load tags",
       "nameRequired": "Tag name is required",
@@ -5495,15 +5498,15 @@
       "ownerHint": "Full control over account and billing"
     },
     "whatsapp": {
-      "title": "WhatsApp connection",
-      "description": "Connect your WhatsApp Business number with Facebook. Status, business profile and settings for each number live here.",
+      "title": "WhatsApp",
+      "description": "Your WhatsApp Business numbers and their settings.",
       "tokenCorrupted": "Stored token can't be decrypted",
       "resetting": "Disconnecting...",
       "resetConfig": "Disconnect number",
       "credentialsValid": "Connected",
-      "notConnected": "Not Connected",
+      "notConnected": "Not connected",
       "connectedDesc": "Meta accepts this number. See Registration status below for whether webhooks are actually wired.",
-      "notConnectedDesc": "Use \"Connect WhatsApp\" to connect your WhatsApp Business number.",
+      "notConnectedDesc": "Meta did not accept this number's connection. Disconnect it, then connect it again with \"{action}\".",
       "registered": "Registered — Meta will deliver events to Bodhinox Connect",
       "notRegistered": "Not registered — Meta will not deliver events",
       "verifyWithMeta": "Verify with Meta",
@@ -5511,14 +5514,14 @@
       "unknownDate": "unknown",
       "lastAttemptFailed": "Last attempt failed with: ",
       "retryHint": "Use \"Verify with Meta\" to check again, or disconnect the number and connect it again.",
-      "noRegistrationHint": "This number was saved before registration tracking existed, or registration was skipped. Use \"Verify with Meta\", or disconnect it and connect it again with \"Connect WhatsApp\".",
+      "noRegistrationHint": "This number was saved before registration tracking existed, or registration was skipped. Use \"Verify with Meta\", or disconnect it and connect it again with \"{action}\".",
       "diagnosticLastRun": "Diagnostic — last run: ",
       "live": "live",
       "notLive": "not live",
-      "mediaTitle": "Attachment Storage",
+      "mediaTitle": "Attachments",
       "mediaDesc": "Meta deletes received media about 30 days after it arrives. Attachments can be copied to your own storage so they stay viewable.",
       "mirrorInbound": "Keep inbound attachments",
-      "mirrorInboundDesc": "Save a copy of every photo, video, voice note and document customers send. Uses your workspace's file storage; files over 16 MB are skipped.",
+      "mirrorInboundDesc": "Keep a copy of photos, videos and files contacts send. Meta deletes them after 30 days.",
       "mirrorInboundOffWarning": "New attachments will stop being copied and will become unavailable about 30 days after they arrive.",
       "mirrorInboundSaveFailed": "Could not update the attachment setting.",
       "loadFailed": "Failed to load WhatsApp configuration",
@@ -5534,13 +5537,16 @@
       "metaErrorMessage": "Meta said",
       "metaErrorDetailsHint": "Quote these details when contacting Meta support.",
       "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
-      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Disconnect this number and connect it again with \"Connect WhatsApp\" to subscribe it.",
+      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Disconnect this number and connect it again with \"{action}\" to subscribe it.",
       "businessProfileTitle": "Business profile",
       "businessProfileDesc": "The about text, address, websites and photo customers see for {name}.",
       "businessProfileEdit": "Edit business profile",
       "businessProfileView": "View business profile",
       "numberDisconnectedTitle": "This number is disconnected",
-      "numberDisconnectedHint": "Nothing sends from this number. To use it again, connect it with \"Connect WhatsApp\". Its conversations, campaigns and flows are kept."
+      "numberDisconnectedHint": "Nothing sends from this number. To use it again, connect it with \"{action}\". Its conversations, campaigns and flows are kept.",
+      "connectionCheckFailed": "Connection check failed",
+      "notRegisteredNote": "Meta is not delivering this number's messages yet.",
+      "lastAttemptFailedNote": "The last registration attempt failed."
     },
     "sections": {
       "channels": "All channels",
@@ -5555,7 +5561,7 @@
       "deals": "Leads & currency",
       "members": "Team members",
       "api": "API & webhooks",
-      "inbox": "Inbox",
+      "inbox": "Inbox rules",
       "plan": "Plan & usage",
       "payments": "Payments",
       "notifications": "Notifications",
@@ -5609,7 +5615,7 @@
       "emailChangeFailed": "Email change failed: {message}",
       "profileSavedEmailCheck": "Profile saved — check your email to confirm the address change",
       "passwordTitle": "Password",
-      "passwordDesc": "You will stay signed in on this device after changing it.",
+      "passwordDesc": "You'll be asked to sign in again after changing it.",
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Confirm new password",
@@ -5631,7 +5637,9 @@
       "signOutEverywhere": "Sign out everywhere",
       "signOutFailed": "Sign-out failed: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "Ada Lovelace"
+      "fullNamePlaceholder": "Ada Lovelace",
+      "twoStepCode": "Two-step code",
+      "twoStepCodeHint": "From your authenticator app, or a recovery code."
     },
     "appearance": {
       "title": "Appearance",
@@ -5682,13 +5690,18 @@
         "activity": "Active {lastUsed} · Signed in {signedIn}",
         "signOut": "Sign out",
         "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}"
+      },
+      "twoStep": {
+        "title": "Two-step verification",
+        "hint": "Recovery codes are there too.",
+        "manage": "Manage"
       }
     },
     "browserNotifications": {
       "title": "Browser notifications",
       "description": "Get a desktop alert for every new customer message, even while you're on another page. Saved to this device.",
-      "toggleLabel": "Notify me about new customer messages",
-      "toggleDesc": "Works only while the app is open in a browser tab.",
+      "toggleLabel": "Alerts while the app is open",
+      "toggleDesc": "A desktop alert for each new contact message while the app is open in a tab. Saved to this device.",
       "statusGranted": "Allowed by your browser.",
       "statusDefault": "Turning this on will ask your browser for permission.",
       "statusDenied": "Blocked in browser settings",
@@ -5724,7 +5737,7 @@
       "lastUsed": "last used {date}",
       "neverUsed": "never used",
       "expires": "expires {date}",
-      "revoke": "Delete",
+      "revoke": "Revoke",
       "revokeSuccess": "Revoked \"{name}\"",
       "revokeFailed": "Failed to revoke key",
       "loadFailed": "Failed to load API keys",
@@ -5752,7 +5765,7 @@
       "title": "Leads & currency",
       "description": "The currency used for new leads and for pipeline and dashboard totals.",
       "defaultCurrency": "Default currency",
-      "defaultCurrencyDesc": "New leads default to this currency, and pipeline and dashboard totals are shown in it. Existing leads keep the currency they were saved with.",
+      "defaultCurrencyDesc": "Used for new leads and totals. Existing leads keep their currency.",
       "currencyLabel": "Currency",
       "adminOnlyHint": "Only account admins can change the default currency.",
       "save": "Save",
@@ -5879,14 +5892,14 @@
       "nameRequired": "Give the quick reply a name.",
       "saveError": "Couldn't save the quick reply.",
       "updated": "Quick reply updated.",
-      "created": "Quick reply created.",
+      "created": "Quick reply added.",
       "deleteConfirm": "Delete this quick reply?",
       "deleteError": "Couldn't delete the quick reply.",
       "title": "Quick replies",
       "description": "Reusable snippets — plain text or a saved interactive message — that agents can insert from the inbox composer.",
       "new": "Add quick reply",
       "edit": "Edit quick reply",
-      "empty": "No quick replies yet. Create one to reuse it across conversations.",
+      "empty": "No quick replies yet. Add one to reuse it in chats.",
       "nameLabel": "Name",
       "namePlaceholder": "e.g. Business hours",
       "kindText": "Text",
@@ -5972,7 +5985,8 @@
       "loadFailed": "Could not load attributes",
       "saveFailed": "Could not save the attribute",
       "deleteFailed": "Could not delete the attribute",
-      "add": "Add attribute"
+      "add": "Add attribute",
+      "delete": "Delete"
     },
     "plan": {
       "title": "Plan & usage",
@@ -6056,7 +6070,8 @@
         "soft": "For information only; never blocks",
         "hard_per_file": "Checked for each file; a larger file is refused",
         "per_reply": "How much knowledge and conversation one AI reply reads; never blocks"
-      }
+      },
+      "planRow": "Plan"
     },
     "iceBreakers": {
       "title": "Ice breakers",
@@ -6276,7 +6291,8 @@
         "template_not_found": "Choose an approved template.",
         "template_not_on_number": "This template does not belong to the chosen WhatsApp number.",
         "number_not_found": "That WhatsApp number was not found."
-      }
+      },
+      "sendThisMessage": "Send this message"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -6296,7 +6312,7 @@
       "awayDescription": "Sent once per closed period to a customer who writes outside working hours, unless a bot or flow already answered.",
       "awayText": "Away message text",
       "awayPlaceholder": "Thanks for your message! We are closed right now and will reply when we open.",
-      "slaLabel": "First reply target (minutes)",
+      "slaLabel": "Alert if no first reply after (minutes)",
       "slaHint": "Owners, admins and the assignee are alerted when a conversation waits longer.",
       "autoResolveLabel": "Auto-resolve after (hours)",
       "autoResolveHint": "Idle conversations where your team spoke last are resolved. A customer waiting for a reply is never resolved.",
@@ -6313,7 +6329,7 @@
     },
     "routingRules": {
       "title": "Routing rules",
-      "description": "Assign new conversations automatically. The first enabled rule, from the top, whose conditions all match decides who gets the conversation.",
+      "description": "The first matching rule, from the top, picks who gets the chat.",
       "adminsOnly": "Only admins and owners can manage routing rules.",
       "loadFailed": "Could not load the routing rules. Reload the page to try again.",
       "empty": "No rules yet. Conversations stay unassigned until someone picks them up.",
@@ -6545,7 +6561,9 @@
         "dataset": "Dataset {id}",
         "saved": "Conversions API settings saved",
         "saveNumber": "Save number",
-        "dealEvents": "Send lead stages: a lead opened counts as a qualified lead and a lead won as a Purchase (its value), for contacts who came from an ad."
+        "dealEvents": "Send lead stages: a lead opened counts as a qualified lead and a lead won as a Purchase (its value), for contacts who came from an ad.",
+        "dealEventsTitle": "Report lead stages",
+        "dealEventsHint": "Sends opened and won leads from ads to Meta."
       },
       "disconnect": "Disconnect",
       "disconnectConfirm": "Disconnect Meta ads? Lead ads stop arriving and no more conversions are sent. Stored results and leads are kept.",
@@ -6619,7 +6637,8 @@
         "provider_unreachable": "Zoom could not be reached. Try again in a few minutes.",
         "zoom_account_in_use": "This Zoom account is already connected to another workspace.",
         "feature_unavailable": "Online meetings are not included in your plan."
-      }
+      },
+      "statusRow": "Status"
     },
     "shiprocket": {
       "title": "Shiprocket",
@@ -6798,7 +6817,9 @@
           "planLimit": "Your plan has no room for another Instagram account.",
           "failed": "Could not connect the Instagram account. Try again."
         }
-      }
+      },
+      "accountsTitle": "Accounts",
+      "accessExpires": "Access expires {date}"
     },
     "integrationHealth": {
       "title": "Integration health",
@@ -6929,7 +6950,8 @@
           "ready": "Ready",
           "failed": "Failed",
           "expired": "Expired"
-        }
+        },
+        "summary": "A zip of all workspace data, ready to download for 7 days. Passwords and keys are never included."
       },
       "deleteWorkspace": {
         "title": "Delete workspace",
@@ -7057,7 +7079,8 @@
       "disconnectConfirm": "Disconnect {name}? The saved credentials are deleted. Existing shipments keep their records.",
       "disconnected": "Disconnected.",
       "disconnectFailed": "Could not disconnect.",
-      "adminOnly": "Only admins can change courier connections."
+      "adminOnly": "Only admins can change courier connections.",
+      "betaBadge": "Beta"
     },
     "openRouterPicker": {
       "title": "OpenRouter models",
@@ -9618,17 +9641,17 @@
     }
   },
   "inboxSettings": {
-    "title": "Inbox",
-    "description": "Set the workspace reply target used by waiting queues and operational reports.",
+    "title": "Inbox rules",
+    "description": "Chats waiting longer than this show as late.",
     "loading": "Loading inbox settings…",
     "error": "Could not load or save inbox settings. Please try again.",
     "retry": "Retry",
     "label": "Reply target (minutes)",
-    "help": "Enter a whole number from 1 to 1440 minutes.",
+    "help": "From 1 to 1440.",
     "invalid": "Enter a whole number from 1 to 1440.",
     "readOnly": "Only workspace administrators can change this setting.",
     "saving": "Saving…",
-    "save": "Save target",
+    "save": "Save",
     "saved": "Reply target saved.",
     "pause": {
       "title": "Automations after an agent replies",
@@ -9672,7 +9695,9 @@
       "away": "Away reply",
       "replyTime": "Reply time",
       "routing": "Routing",
-      "assignment": "Assignment"
+      "assignment": "Assignment",
+      "automations": "Automations",
+      "visibility": "Visibility"
     }
   },
   "Plan": {
@@ -10418,8 +10443,8 @@
       "phoneNumberIdLabel": "Phone Number ID {id}",
       "wabaIdLabel": "WABA {id}",
       "empty": "No numbers connected yet.",
-      "select": "Show",
-      "selected": "Showing",
+      "select": "View",
+      "selected": "Viewing",
       "ratings": {
         "GREEN": "High",
         "YELLOW": "Medium",
@@ -13386,7 +13411,8 @@
       "disconnectFailed": "Could not disconnect Razorpay.",
       "saved": "Razorpay connected.",
       "saveFailed": "Could not save the keys.",
-      "adminOnly": "Only admins can change payment settings."
+      "adminOnly": "Only admins can change payment settings.",
+      "statusRow": "Status"
     },
     "list": {
       "title": "Payments",
@@ -13773,7 +13799,8 @@
         "no_refresh_token": "Google did not grant lasting access. Remove the app in your Google account and connect again.",
         "no_email": "Google did not share a verified email for this account.",
         "provider_unreachable": "Google could not be reached. Try again shortly."
-      }
+      },
+      "statusRow": "Status"
     }
   },
   "InboxLifecycle": {
@@ -13884,14 +13911,14 @@
     "used": "{used} used",
     "usedOfLimit": "{used} of {limit} used",
     "meterLabel": "Storage used",
-    "libraryCount": "{count, plural, =0 {No files in the library} one {# file in the library ({size})} other {# files in the library ({size})}}",
+    "libraryCount": "{count, plural, =0 {No files yet} one {# file} other {# files}}",
     "manage": "Manage files",
     "manageTitle": "Manage media library",
     "manageDescription": "Agents can delete their own uploads; admins can delete any file. Files used by a message in the last {days} days, a template or a flow are only removed from the library.",
     "deleteAction": "Delete"
   },
   "NotificationPreferences": {
-    "title": "Notification preferences",
+    "title": "Notifications",
     "description": "Choose what you hear about in the app and in the email digest. These settings are yours only.",
     "loading": "Loading your preferences…",
     "loadFailed": "Couldn't load your notification preferences.",
@@ -17427,7 +17454,11 @@
     "autonomousLink": "Review auto-reply settings",
     "updatedAt": "Last changed {date}",
     "saved": "AI assistant settings saved.",
-    "saveFailed": "Could not save the AI assistant settings."
+    "saveFailed": "Could not save the AI assistant settings.",
+    "featuresTitle": "Features",
+    "autoRepliesLabel": "Auto-replies",
+    "autoRepliesOpen": "Open",
+    "save": "Save"
   },
   "AiQuality": {
     "title": "Khaga quality",
@@ -19039,7 +19070,8 @@
       "adminOnly": "Only admins can change channels.",
       "notIncluded": "Instagram isn't included in your plan.",
       "notAvailableYet": "Instagram isn't available yet.",
-      "saved": "Channels updated"
+      "saved": "Channels updated",
+      "pageTitle": "All channels"
     },
     "errors": {
       "invalid_request": "Choose which channels to turn on or off.",
@@ -21138,8 +21170,10 @@
       "label": "Unsaved changes",
       "unsaved": "Unsaved changes",
       "discard": "Discard",
-      "save": "Save changes",
-      "leaveConfirm": "You have unsaved changes. Leave this section and discard them?"
+      "save": "Save",
+      "leaveConfirm": "You have unsaved changes. Leave this section without saving them?",
+      "cancel": "Cancel",
+      "leave": "Leave without saving"
     },
     "profile": {
       "language": "Language",
@@ -21288,14 +21322,14 @@
       }
     },
     "workspace": {
-      "title": "Workspace",
+      "title": "General",
       "description": "Details that apply to the whole team.",
       "loadFailed": "Could not load the workspace settings.",
       "loading": "Loading",
       "adminsOnly": "Only admins and owners can change these settings.",
       "name": "Workspace name",
       "nameHint": "Your team sees this name",
-      "timezoneHint": "Every date and time in this workspace uses it: inbox, appointments, campaigns, automations and reports",
+      "timezoneHint": "Used for every date and time in this workspace",
       "language": "Default language",
       "languageHint": "For members who have not chosen their own",
       "languageUnset": "Not set (app default)",
@@ -21313,7 +21347,7 @@
         "slugTaken": "Another workspace already uses that link name."
       },
       "link": "Workspace link",
-      "linkHint": "Takes your team to sign-in and then into this workspace",
+      "linkHint": "Changing it breaks the old link",
       "linkNote": "Changing the link name stops the old link from working.",
       "copyLink": "Copy link",
       "linkCopied": "Link copied",
@@ -21325,7 +21359,9 @@
         "templateHint": "Create a snapshot of this workspace and share it by link",
         "template": "Create workspace template",
         "soon": "Soon"
-      }
+      },
+      "hoursOnInbox": "Set on the Inbox rules page",
+      "hoursEdit": "Edit hours"
     },
     "notifications": {
       "checkFields": "Check the marked fields",
