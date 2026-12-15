@@ -583,9 +583,9 @@ export function validateWrite(
     // that raised it; a browser may only mark its own notifications read.
     if (browser && name === 'notifications' && ['link', 'dedupe_key', 'instagram_account_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
-    // A conversation's channel and Instagram account are fixed by the inbound
-    // pipeline that created it; every send route derives the channel from the row.
-    if (browser && name === 'conversations' && ['channel', 'instagram_account_id'].includes(field))
+    // A conversation's channel, Instagram account and website chat widget are fixed by
+    // the inbound pipeline that created it; every send route derives the channel from the row.
+    if (browser && name === 'conversations' && ['channel', 'instagram_account_id', 'web_widget_id'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
     // Stage 5: a timed pause (until, by whom) is set only through the pause
     // route and the flow engine (src/lib/inbox/automation-pause.ts), and the

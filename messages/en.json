@@ -1038,7 +1038,8 @@
       "deliveryUncertain": "Delivery uncertain; check Instagram before resending",
       "byteCounter": "{used} / {max} bytes",
       "notOnChannel": "Not available on Instagram",
-      "openSettings": "Open Instagram settings"
+      "openSettings": "Open Instagram settings",
+      "webchat": "Website chat"
     },
     "channelInbox": {
       "whatsappTitle": "WhatsApp inbox",
@@ -6241,7 +6242,8 @@
         "storefront": "Storefront and online payments",
         "online_meetings": "Online meetings (Zoom)",
         "courier_shipping": "Courier shipping (Shiprocket)",
-        "instagram": "Instagram messaging"
+        "instagram": "Instagram messaging",
+        "web_chat": "Website chat"
       },
       "limits": {
         "seats": "Team members and open invitations",
@@ -6270,7 +6272,8 @@
         "ai_agents": "AI agents",
         "knowledge_sources": "AI knowledge sources",
         "knowledge_file_bytes": "Largest knowledge file",
-        "ai_context_tokens": "AI context per reply (tokens)"
+        "ai_context_tokens": "AI context per reply (tokens)",
+        "web_widgets": "Website chat widgets"
       },
       "loadFailed": "Could not load your plan",
       "retry": "Retry",
@@ -21857,7 +21860,8 @@
       "overview": "Overview",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "shortcuts": "Shortcuts"
+      "shortcuts": "Shortcuts",
+      "webchat": "Website chat"
     },
     "integrations": {
       "title": "Integrations",
@@ -22854,6 +22858,68 @@
       "reply": "New reply on {key}",
       "pending": "{key} needs your reply",
       "resolved": "{key} resolved"
+    }
+  },
+  "Webchat": {
+    "settings": {
+      "title": "Website chat",
+      "description": "A chat window for your website. Visitors’ messages will arrive in your inbox.",
+      "adminOnly": "Only admins and owners can manage website chat.",
+      "planLocked": "Website chat isn’t included in your plan.",
+      "upgrade": "See plans",
+      "widgetsTitle": "Widgets",
+      "empty": "No widgets yet. Create one to get the code for your website.",
+      "newWidget": "New widget",
+      "name": "Name",
+      "namePlaceholder": "Main website",
+      "firstDomain": "Website domain",
+      "domainPlaceholder": "example.com",
+      "create": "Create widget",
+      "cancel": "Cancel",
+      "limitReached": "Your plan allows {limit, plural, one {# widget} other {# widgets}}. Delete one or upgrade to add more.",
+      "enabled": "Enabled",
+      "off": "Off",
+      "domainCount": "{count, plural, =0 {No domains} one {# domain} other {# domains}}",
+      "manage": "Manage",
+      "back": "All widgets",
+      "tabs": "Widget settings",
+      "tab": {
+        "general": "General",
+        "appearance": "Appearance",
+        "rules": "Display rules",
+        "form": "Pre-chat form"
+      },
+      "enabledLabel": "Widget enabled",
+      "enabledHint": "When off, the widget is not shown on any site.",
+      "save": "Save",
+      "saved": "Saved",
+      "created": "Widget created",
+      "domainsTitle": "Allowed domains",
+      "domainsHint": "The widget only appears on these sites. Use *.example.com to include every subdomain.",
+      "addDomain": "Add",
+      "removeDomain": "Remove {domain}",
+      "domainInvalid": "Enter a domain like example.com, without https://, a path or a port.",
+      "domainDuplicate": "That domain is already in the list.",
+      "domainsFull": "You can add up to {max} domains.",
+      "noDomains": "This widget cannot be shown on any site until you add a domain",
+      "snippetTitle": "Install code",
+      "snippetHint": "Paste this code just before the end of the body on every page of your site. The chat appears once website chat is live.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "copyFailed": "Couldn’t copy. Select the code and copy it yourself.",
+      "delete": "Delete widget",
+      "deleteConfirm": "Delete {name}?",
+      "deleteBody": "The widget stops showing on your site. Past conversations stay in your inbox.",
+      "deleted": "Widget deleted"
+    },
+    "errors": {
+      "invalid_request": "Check the name and try again.",
+      "invalid_domain": "One of the domains isn’t valid. Use a domain like example.com.",
+      "duplicate_name": "A widget with this name already exists.",
+      "not_found": "This widget no longer exists.",
+      "plan_limit": "Your plan doesn’t allow this. Upgrade to add website chat widgets.",
+      "loadFailed": "Couldn’t load your website chat widgets.",
+      "saveFailed": "Couldn’t save. Try again."
     }
   }
 }

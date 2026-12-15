@@ -35,7 +35,7 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
-  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment', string>;
+  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -62,6 +62,8 @@ const INSTAGRAM_ON = {
 const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
 // Rules into Flows (V1 P3 row 10b): Copy to a flow answers 404 while the switch is off, before any lookup.
 const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
+// Website chat (V1.2): every /api/webchat route answers 404 while the switch is off, before any lookup.
+const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
@@ -297,6 +299,10 @@ export const CASES: Case[] = [
   { route: 'support/drafts/[id]', method: 'PATCH', params: extra('supportDraft'), body: () => ({ note: 'p15 tamper' }), env: SUPPORT_ON },
   { route: 'support/drafts/[id]', method: 'DELETE', params: extra('supportDraft'), env: SUPPORT_ON },
   { route: 'support/attachments/[id]', method: 'DELETE', params: extra('supportAttachment'), env: SUPPORT_ON },
+  // Website chat widgets (V1.2 w1): admin-only, another workspace's widget is not found.
+  { route: 'webchat/widgets/[id]', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
+  { route: 'webchat/widgets/[id]', method: 'PATCH', params: extra('webWidget'), body: () => ({ enabled: false }), env: WEBCHAT_ON },
+  { route: 'webchat/widgets/[id]', method: 'DELETE', params: extra('webWidget'), env: WEBCHAT_ON },
 ];
 
 /**
@@ -564,6 +570,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     supportConversation: await supportThread(a, u, tag),
     supportDraft: await one("INSERT INTO support_drafts(account_id,user_id,path,selector,element,note) VALUES($1,$2,'/inbox','main','{\"tag\":\"main\"}',$3)",
       [a, u, `p15 note ${tag}`]),
+    webWidget: await one("INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)",
+      [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]),
     supportAttachment: await (async () => {
       const fileId = randomUUID();
       return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",
