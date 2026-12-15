@@ -267,7 +267,12 @@
       "heroDescription": "Your conversations, relationships and opportunities, in one place.",
       "openInbox": "Open inbox",
       "aiLabel": "BODHINOX / INTELLIGENCE",
-      "greeting": "Hello, {name}"
+      "greeting": "Hey {name}, welcome to Bodhinox",
+      "seeAnalytics": "See analytics",
+      "channels": "Channels",
+      "workspace": "Workspace",
+      "help": "Help and analytics",
+      "setupGuide": "Setup guide"
     },
     "quickActions": {
       "newContact": "Add contact",
@@ -309,8 +314,6 @@
     },
     "conversationsChart": {
       "title": "Conversations Over Time",
-      "days": "{count} days",
-      "rangeLabel": "Date range",
       "noActivity": "No message activity in this range",
       "incoming": "Incoming",
       "outgoing": "Outgoing",
@@ -338,8 +341,6 @@
     },
     "operations": {
       "title": "Operations",
-      "range": "Period",
-      "days": "Last {count} days",
       "error": "Could not refresh operations. Previously loaded data may be out of date.",
       "retry": "Retry",
       "loading": "Loading operations…",
@@ -393,23 +394,32 @@
         "disconnected": "Disconnected",
         "unavailable": "Status unavailable",
         "loading": "Checking connection…",
-        "quality": "Quality: {value}",
-        "limit": "Messaging limit: {value}",
         "perDay": "{count} / day",
         "unlimited": "Unlimited",
         "unknown": "Unknown",
-        "settings": "Connection settings",
         "retry": "Retry",
         "ratings": {
           "GREEN": "Good",
           "YELLOW": "Medium",
           "RED": "Low",
           "UNKNOWN": "Unknown"
-        }
-      }
+        },
+        "connectHint": "Connect your business number to start chatting.",
+        "connect": "Connect",
+        "manage": "Manage",
+        "qualityLabel": "Quality rating",
+        "limitLabel": "Messaging limit",
+        "attention": "Needs attention",
+        "notConnected": "Not connected",
+        "instagramHint": "Connect an account to answer messages and comments.",
+        "apiStatus": "WhatsApp Business API status:",
+        "live": "Live",
+        "currentPlan": "Current plan:",
+        "viewPlans": "View plans"
+      },
+      "period": "All channels, last {count} days"
     },
     "onboarding": {
-      "title": "Get started",
       "progress": "{done} of {total} done",
       "dismiss": "Hide checklist",
       "steps": {
@@ -424,7 +434,46 @@
         "allowMessages": "Turn on \"Allow access to messages\" in Instagram",
         "firstCommentAutomation": "Create your first comment automation"
       },
-      "channel": "Channel"
+      "channel": "Channel",
+      "done": "done",
+      "hints": {
+        "whatsapp": "Link the number your customers write to, so chats arrive here.",
+        "contacts": "Add people one by one, or import a file.",
+        "templates": "WhatsApp needs an approved template before you can write first.",
+        "instagramConnect": "Messages and comments from Instagram then arrive in your inbox.",
+        "instagramAllowMessages": "It is a switch in the Instagram app. Without it, messages cannot reach your inbox.",
+        "instagramCommentAutomation": "Answer a comment by itself and carry on in a private message.",
+        "automation": "Let common questions be answered while you are away.",
+        "team": "Share the inbox and assign chats to each other."
+      },
+      "actions": {
+        "whatsapp": "Connect",
+        "contacts": "Add contacts",
+        "templates": "Add template",
+        "instagramConnect": "Connect",
+        "instagramAllowMessages": "Open settings",
+        "instagramCommentAutomation": "Add automation",
+        "automation": "Add automation",
+        "team": "Invite"
+      },
+      "titles": {
+        "whatsapp": "Set up your WhatsApp Business account",
+        "instagram": "Set up your Instagram account"
+      },
+      "left": "{count, plural, one {# step left} other {# steps left}}",
+      "allSteps": "All steps",
+      "guide": "Setup guide",
+      "need": "What you need:",
+      "needs": {
+        "whatsapp": "a phone number for your business and a Facebook login.",
+        "contacts": "names with phone numbers, or a CSV file.",
+        "templates": "the words you want to send. WhatsApp then checks them.",
+        "instagramConnect": "an Instagram professional account and its login.",
+        "instagramAllowMessages": "the phone with your Instagram app.",
+        "instagramCommentAutomation": "a word to look for and the reply to send.",
+        "automation": "one question your customers often ask, and its answer.",
+        "team": "your teammate’s email address."
+      }
     },
     "nextMoves": {
       "title": "Next moves",
@@ -447,11 +496,59 @@
       "adSpendNone": "Connect Meta ads to see spend",
       "aiHandled": "Khaga AI handled today",
       "aiHandledSub": "{week} in 7 days, closed without a person",
-      "failed": "Business figures didn't load."
+      "failed": "Business figures didn't load.",
+      "title": "Your business",
+      "plan": "Plan",
+      "profile": "View business profile",
+      "settings": "Workspace settings"
     },
     "templates": {
       "seeAll": "See all",
       "title": "Start from a template"
+    },
+    "usage": {
+      "title": "Plan usage",
+      "seeAll": "See all",
+      "upgrade": "Upgrade plan"
+    },
+    "tools": {
+      "title": "Tools",
+      "link": {
+        "title": "WhatsApp link and QR code",
+        "sub": "Share it anywhere to start a chat."
+      },
+      "website": {
+        "title": "Website chat button",
+        "sub": "Let visitors message you from your site."
+      },
+      "store": {
+        "title": "Online store",
+        "sub": "Sell from your own shop page."
+      }
+    },
+    "promos": {
+      "campaign": {
+        "title": "Send a message to many customers",
+        "sub": "Share an offer or news with a chosen group on WhatsApp.",
+        "action": "Add campaign",
+        "message": "New in: the Leather Tote",
+        "cta": "Shop now",
+        "reply": "I want to buy this",
+        "reply2": "Is it in stock?",
+        "reply3": "Any other colors?"
+      },
+      "ads": {
+        "title": "Ads that open a WhatsApp chat",
+        "sub": "People tap your Facebook or Instagram ad and write to you.",
+        "action": "Open ads",
+        "sponsored": "Sponsored",
+        "cta": "Chat on WhatsApp",
+        "business": "Your business",
+        "ask": "Hi! I saw your ad. Is it available?",
+        "answer": "Yes, it is! Want to see more photos?"
+      },
+      "pause": "Pause animation",
+      "play": "Play animation"
     }
   },
   "Inbox": {
@@ -7407,7 +7504,7 @@
     "emailLabel": "Email",
     "emailPlaceholder": "you@example.com",
     "passwordLabel": "Password",
-    "passwordPlaceholder": "At least 8 characters, including one uppercase letter, one number, and one special character.",
+    "passwordPlaceholder": "Choose a password",
     "confirmPasswordLabel": "Confirm password",
     "confirmPasswordPlaceholder": "Repeat your password",
     "creating": "Creating account...",
@@ -7436,7 +7533,7 @@
     "title": "Choose a new password",
     "desc": "Enter a new password for your account.",
     "passwordLabel": "New password",
-    "passwordPlaceholder": "At least 8 characters, including one uppercase letter, one number, and one special character.",
+    "passwordPlaceholder": "Choose a password",
     "confirmPasswordLabel": "Confirm new password",
     "confirmPasswordPlaceholder": "Repeat your new password",
     "submit": "Update password",
@@ -9892,7 +9989,8 @@
       "invalidOutput": "The AI could not produce a usable suggestion. Try rephrasing your goal.",
       "loadFailed": "Could not load your templates. Try again.",
       "noApprovedTemplates": "You need at least one approved template before the assistant can plan a campaign.",
-      "writerInvalid": "Enter the product name, up to 10 short facts and pick a tone."
+      "writerInvalid": "Enter the product name, up to 10 short facts and pick a tone.",
+      "storeWriterInvalid": "Describe the business in 10 to 600 characters."
     },
     "metaAds": {
       "notEnabled": "Meta ads are not enabled",
@@ -13115,7 +13213,7 @@
       "clear": "Clear",
       "logo": "Logo",
       "banner": "Banner image",
-      "openShop": "Open shop",
+      "openShop": "View store",
       "checklistTitle": "Store setup",
       "checklistProgress": "{done} of {total} done",
       "checklist": {
@@ -13283,18 +13381,63 @@
         "sitemap_products": "More than {limit, number} products are live: the sitemap lists the {limit, number} changed most recently. Every product is still reachable through its category and All products.",
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
-      }
+      },
+      "retry": "Try again",
+      "cancel": "Cancel",
+      "close": "Done",
+      "currentTheme": "Current theme",
+      "ownLook": "{name} template",
+      "status": {
+        "live": "Live",
+        "hidden": "Hidden",
+        "password": "Password",
+        "coming_soon": "Coming soon"
+      },
+      "statusHint": {
+        "live": "Anyone with the link can open the shop.",
+        "hidden": "Buyers cannot open the shop yet.",
+        "password": "Visitors need the password.",
+        "coming_soon": "Visitors see only your message."
+      },
+      "lastPublished": "Last published {date}",
+      "neverPublished": "The look has not been published yet.",
+      "draftWaiting": "You have changes that are not published. The picture shows them; buyers still see the published shop.",
+      "previewLarge": "Large preview",
+      "history": "Version history",
+      "libraryTitle": "Themes",
+      "libraryHint": "Open a theme to see it with your own products. Using one only changes your draft; the live shop stays as it is until you publish.",
+      "themeSaved": "{name} is in your draft.",
+      "detailsTitle": "Store details",
+      "change": "Change",
+      "view": "View",
+      "rows": {
+        "address": "Address and link",
+        "ordering": "Ordering",
+        "access": "Who can see the shop",
+        "redirects": "Redirects"
+      },
+      "noAddress": "No address yet",
+      "notPublished": "not published",
+      "orderingOff": "Off",
+      "withCode": "Code and chat",
+      "codeOnly": "WhatsApp code",
+      "chatOnly": "WhatsApp chat",
+      "redirectCount": "{count, plural, =0 {None} one {# redirect} other {# redirects}}",
+      "setAddress": "Add address",
+      "publishSwitch": "Publish the shop",
+      "startTitle": "Start with your shop address",
+      "page": "{page} of {pages}",
+      "prev": "Previous",
+      "next": "Next"
     },
     "storeEditor": {
-      "loadError": "The theme editor could not be loaded.",
+      "loadError": "The store builder could not be loaded.",
       "notReady": "Save your shop address in Online store first. Then you can edit the theme here.",
       "back": "Online store",
-      "title": "Theme editor",
       "draftSaved": "Draft saved. Your live shop has not changed.",
       "published": "Published. Your shop now shows these changes.",
       "discarded": "Draft thrown away.",
       "restored": "Version {number} is now your draft. Publish it to make it live.",
-      "tooManySections": "A page can have at most 25 sections.",
       "categoryPrefix": "Category",
       "productPrefix": "Product",
       "noLink": "No link",
@@ -13316,22 +13459,19 @@
       "publish": "Publish",
       "tabs": {
         "sections": "Sections",
-        "theme": "Template and brand",
-        "menu": "Menu and footer",
-        "pages": "Pages",
-        "history": "History"
+        "theme": "Theme",
+        "pages": "Pages and menus",
+        "history": "Version history",
+        "modules": "Modules"
       },
       "show": "Show section",
       "hide": "Hide section",
       "remove": "Remove section",
-      "sectionType": "Section type",
       "addSection": "Add section",
       "pickSection": "Pick a section to edit it, or click it in the preview.",
-      "switchKeeps": "Switching template keeps your sections, menus and pages. Only the look changes.",
-      "resetLook": "Use the template's colors and fonts",
+      "switchKeeps": "Changing the theme keeps your sections, menus and pages. Only the look changes.",
       "menuTitle": "Top menu",
       "menuHint": "Up to 8 links. With no links the menu shows All products.",
-      "footerTitle": "Footer",
       "footerText": "Footer text",
       "footerPagesHint": "Your About, Contact and FAQ pages and the four policy pages are linked in the footer automatically.",
       "contactTitle": "Contact details",
@@ -13341,12 +13481,10 @@
         "hours": "Opening hours",
         "address": "Address"
       },
-      "pagesHint": "About, Contact and FAQ appear once you write them. Shipping, returns, privacy and terms are written from your store settings; add a note to each if you like.",
       "contactPageHint": "Your contact details from Menu and footer are shown below this text.",
       "addQuestion": "Add question",
       "policyHint": "Written from your store settings (shipping rates, cash on delivery, return window, legal name and address). Your note appears below.",
       "policyNote": "Your note (optional)",
-      "previewPage": "Preview this page",
       "historyHint": "Each publish keeps a version (the last 20). Bring one back into the draft, check it, then publish.",
       "noVersions": "Nothing published from the editor yet.",
       "versionN": "Version {number}",
@@ -13354,9 +13492,8 @@
       "saveBeforeRestore": "Save or throw away your changes before bringing back a version.",
       "device": "Preview size",
       "phone": "Phone",
-      "desktop": "Desktop",
+      "desktop": "Computer",
       "previewOf": "Page to preview",
-      "previewNote": "Preview of your draft. Links do not open here.",
       "sections": {
         "announcement": "Announcement",
         "banner": "Banner",
@@ -13376,7 +13513,19 @@
         "gallery": "Gallery",
         "signup": "Sign up",
         "best_sellers": "Best sellers",
-        "recently_viewed": "Recently viewed"
+        "recently_viewed": "Recently viewed",
+        "columns": "Columns",
+        "collage": "Collage",
+        "collection_list": "Collection list",
+        "featured_product": "Featured product",
+        "stats": "Numbers",
+        "marquee": "Moving text",
+        "before_after": "Before and after",
+        "lookbook": "Shop the picture",
+        "steps": "Steps",
+        "contact": "Contact details",
+        "quote": "Quote",
+        "divider": "Divider"
       },
       "fields": {
         "text": "Text",
@@ -13402,7 +13551,26 @@
         "collection": "Collection",
         "endsAt": "Ends",
         "icon": "Icon",
-        "days": "Sales from the last (days)"
+        "days": "Sales from the last (days)",
+        "button2Label": "Second button text",
+        "button2Link": "Second button link",
+        "height": "Height",
+        "overlay": "Shade over the picture",
+        "view": "Layout",
+        "columns": "Products in a row",
+        "stars": "Stars (0 hides them)",
+        "product": "Product",
+        "value": "Number",
+        "speed": "Speed",
+        "before": "Before picture",
+        "after": "After picture",
+        "x": "From the left",
+        "y": "From the top",
+        "look": "Show as",
+        "side": "Side",
+        "code": "Discount code",
+        "delay": "Show after (seconds)",
+        "minAge": "Youngest age"
       },
       "choices": {
         "style": {
@@ -13434,6 +13602,36 @@
           "star": "Top rated",
           "support": "Support",
           "badge": "Genuine"
+        },
+        "height": {
+          "medium": "Medium",
+          "small": "Small",
+          "large": "Large",
+          "screen": "Whole screen"
+        },
+        "view": {
+          "grid": "Grid",
+          "slider": "Slider"
+        },
+        "columns": {
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "auto": "Like the theme"
+        },
+        "speed": {
+          "normal": "Normal",
+          "slow": "Slow",
+          "fast": "Fast"
+        },
+        "look": {
+          "line": "Line",
+          "space": "Space"
+        },
+        "side": {
+          "right": "Right",
+          "left": "Left"
         }
       },
       "items": {
@@ -13442,7 +13640,16 @@
         "faq": "Question {n}",
         "trust_badges": "Badge {n}",
         "logo_strip": "Logo {n}",
-        "gallery": "Picture {n}"
+        "gallery": "Picture {n}",
+        "columns": "Column {n}",
+        "collage": "Picture {n}",
+        "collection_list": "Collection {n}",
+        "stats": "Number {n}",
+        "marquee": "Text {n}",
+        "lookbook": "Product {n}",
+        "steps": "Step {n}",
+        "promo_bar": "Message {n}",
+        "buy_notes": "Note {n}"
       },
       "collectionPrefix": "Collection",
       "collectionHint": "A collection replaces the category when both are set.",
@@ -13458,6 +13665,345 @@
         "p4": "Gift box",
         "p5": "Snack mix",
         "p6": "Green tea"
+      },
+      "choosePicture": "Choose a picture",
+      "changePicture": "Change",
+      "pictureAddress": "Use a web address",
+      "noProduct": "No product",
+      "header": "Header",
+      "footer": "Footer",
+      "groupHeader": "Top of every page",
+      "groupFooter": "Bottom of every page",
+      "sectionsHint": "Click words on the page to type. Drag here to reorder.",
+      "noSections": "This page is empty. Add a section to begin.",
+      "dragSection": "Move {name}",
+      "backToSections": "Back to sections",
+      "backToList": "Back",
+      "closeSettings": "Close settings",
+      "searchSections": "Search sections",
+      "noSectionFound": "No section matches. Try another word.",
+      "sectionGroups": {
+        "top": "Banners and offers",
+        "products": "Products",
+        "story": "Pictures and text",
+        "trust": "Trust",
+        "connect": "Contact and follow",
+        "layout": "Spacing"
+      },
+      "sectionHints": {
+        "announcement": "A short message across the page.",
+        "banner": "A large picture with a heading and buttons.",
+        "slideshow": "Several banners, one after another.",
+        "categories": "Links to your product categories.",
+        "featured_collection": "Products from one collection or category.",
+        "product_grid": "Products from your catalogue, in the order you pick.",
+        "image_text": "A picture beside your words.",
+        "testimonials": "What customers say about you.",
+        "faq": "Questions that open to show the answer.",
+        "video": "A YouTube or MP4 video.",
+        "text": "A heading and a paragraph.",
+        "whatsapp": "Invites the buyer to chat with you.",
+        "offer": "An offer that counts down to its end.",
+        "trust_badges": "Small icons for delivery, returns and more.",
+        "logo_strip": "A row of logos.",
+        "gallery": "A grid of pictures.",
+        "signup": "Lets visitors ask for your updates.",
+        "best_sellers": "Your most sold products, filled in for you.",
+        "recently_viewed": "What this visitor looked at before.",
+        "columns": "Two to four cards side by side.",
+        "collage": "One large picture with two small ones.",
+        "collection_list": "Your collections as picture tiles.",
+        "featured_product": "One product, large, with its price.",
+        "stats": "Numbers you are proud of.",
+        "marquee": "A line of words that moves across.",
+        "before_after": "Two pictures with a slider between them.",
+        "lookbook": "A picture with products marked on it.",
+        "steps": "Explains something in order, step by step.",
+        "contact": "Your phone, address and opening hours.",
+        "quote": "One sentence, large.",
+        "divider": "A line or a space between sections."
+      },
+      "modulesHint": "Switch parts of your shop on or off.",
+      "moduleOn": "Show in the shop",
+      "chatNeedsNumber": "Needs a WhatsApp number. Add it in Online store, Ordering.",
+      "modules": {
+        "chat_button": {
+          "name": "WhatsApp chat button",
+          "hint": "A button on every page that opens a chat."
+        },
+        "tab_bar": {
+          "name": "Phone tab bar",
+          "hint": "Home, shop, search, cart and account at the bottom on phones."
+        },
+        "promo_bar": {
+          "name": "Offer bar",
+          "hint": "Up to four messages that take turns above the header."
+        },
+        "welcome_popup": {
+          "name": "Welcome popup",
+          "hint": "Greets a new visitor once, with a code if you like."
+        },
+        "buy_notes": {
+          "name": "Notes under Add to cart",
+          "hint": "Short promises on the product page, with icons."
+        },
+        "size_guide": {
+          "name": "Size guide",
+          "hint": "A link on the product page that opens your sizes."
+        },
+        "share_buttons": {
+          "name": "Share buttons",
+          "hint": "Share a product or copy its link."
+        },
+        "back_to_top": {
+          "name": "Back to top",
+          "hint": "A small button on long pages."
+        },
+        "age_check": {
+          "name": "Age check",
+          "hint": "Asks visitors to confirm their age first."
+        },
+        "pincode_check": {
+          "name": "Delivery check",
+          "hint": "Buyers type a pincode to see if you deliver there."
+        },
+        "save_button": {
+          "name": "Save for later",
+          "hint": "Buyers keep a product and hear when its price drops."
+        },
+        "ask_button": {
+          "name": "Ask on WhatsApp",
+          "hint": "Opens a chat with the product already named."
+        },
+        "stock_alert": {
+          "name": "Back in stock alert",
+          "hint": "On a sold-out product, buyers ask for a WhatsApp message."
+        },
+        "reviews": {
+          "name": "Customer reviews",
+          "hint": "The reviews you approved, under the product."
+        },
+        "bought_together": {
+          "name": "Bought together",
+          "hint": "Products that often sell with this one."
+        }
+      },
+      "pagesPanelHint": "Write your store pages and set your menus.",
+      "groupPages": "Pages",
+      "groupPolicies": "Policies",
+      "groupMenus": "Menus",
+      "pageOff": "Not written yet",
+      "pageOnHint": "The page appears in your shop once you write it.",
+      "linkCount": "{count} of {max} links",
+      "footerMenu": "Footer links",
+      "headerHint": "Logo, menu, search and the announcement bar.",
+      "footerHint": "Links, contact details and social accounts.",
+      "announcementTitle": "Announcement bar",
+      "announcementHint": "One line above the header. Leave it empty to hide it.",
+      "socialTitle": "Social accounts",
+      "liveNow": "Live now",
+      "rail": {
+        "sections": "Sections",
+        "theme": "Theme",
+        "modules": "Modules",
+        "pages": "Pages",
+        "history": "History"
+      },
+      "workspaces": "Store builder",
+      "themeHint": "The look of your whole shop.",
+      "changeTheme": "Change theme",
+      "closeGallery": "Back to the shop",
+      "themeGroups": {
+        "colors": "Colors",
+        "type": "Fonts and headings",
+        "page": "Page and buttons",
+        "products": "Products",
+        "banner": "Main banner"
+      },
+      "weakContrast": "Text is hard to read on these colors. Pick a darker text or a lighter background.",
+      "resetColors": "Use the theme's colors",
+      "look": {
+        "header": {
+          "label": "Header layout",
+          "centered": "Logo in the middle",
+          "inline": "Logo and menu in a row",
+          "minimal": "Search first",
+          "band": "Color band"
+        },
+        "footer": {
+          "label": "Footer layout",
+          "columns": "Columns",
+          "centered": "Centered",
+          "dark": "Dark band"
+        },
+        "card": {
+          "label": "Product card",
+          "plain": "Plain",
+          "bordered": "With a border",
+          "overlay": "Text on the picture",
+          "row": "Picture on the side"
+        },
+        "product": {
+          "label": "Product page",
+          "split": "Picture beside details",
+          "stacked": "Large picture on top",
+          "sticky": "Details stay in view",
+          "compact": "Compact"
+        },
+        "categories": {
+          "label": "Categories",
+          "chips": "Small buttons",
+          "tiles": "Picture tiles"
+        },
+        "hero": {
+          "label": "Banner layout",
+          "split": "Picture beside text",
+          "full": "Picture behind text",
+          "band": "Color band"
+        },
+        "columns": {
+          "label": "Products in a row"
+        },
+        "image": {
+          "label": "Picture shape",
+          "square": "Square",
+          "portrait": "Tall"
+        },
+        "width": {
+          "label": "Page width",
+          "normal": "Normal",
+          "wide": "Wide"
+        },
+        "spacing": {
+          "label": "Space between sections",
+          "normal": "Normal",
+          "tight": "Tight",
+          "roomy": "Roomy"
+        },
+        "radius": {
+          "label": "Corners",
+          "r0": "Square",
+          "r4": "Slightly rounded",
+          "r8": "Soft",
+          "r14": "Rounded",
+          "r20": "Very rounded",
+          "r28": "Extra rounded"
+        },
+        "buttons": {
+          "label": "Buttons",
+          "theme": "Like corners",
+          "square": "Square",
+          "pill": "Pill"
+        },
+        "headingSize": {
+          "label": "Heading size",
+          "normal": "Normal",
+          "small": "Small",
+          "large": "Large"
+        },
+        "headingCase": {
+          "label": "Heading letters",
+          "normal": "As typed",
+          "upper": "ALL CAPS"
+        },
+        "search": {
+          "label": "Search",
+          "bar": "Search bar",
+          "icon": "Icon only"
+        },
+        "motion": {
+          "label": "Movement",
+          "none": "None",
+          "fade": "Fade in"
+        }
+      },
+      "pickTitle": "Nothing selected",
+      "blocks": "Blocks",
+      "duplicate": "Duplicate",
+      "sectionLook": "Look",
+      "sectionStyle": {
+        "scheme": {
+          "label": "Colors",
+          "page": "Page",
+          "card": "Card",
+          "primary": "Main color",
+          "accent": "Accent color",
+          "dark": "Dark"
+        },
+        "space": {
+          "label": "Space above and below",
+          "normal": "Normal",
+          "none": "None",
+          "small": "Small",
+          "large": "Large"
+        },
+        "width": {
+          "label": "Width",
+          "page": "Page width",
+          "full": "Full width"
+        },
+        "show": {
+          "label": "Show on",
+          "all": "All screens",
+          "phone": "Phones only",
+          "desktop": "Computers only"
+        }
+      },
+      "addAbove": "Add a section above",
+      "addBelow": "Add a section below",
+      "exit": "Back to Online store",
+      "tablet": "Tablet",
+      "edit": "Edit",
+      "preview": "Preview",
+      "undo": "Undo",
+      "redo": "Redo",
+      "more": "More",
+      "viewStore": "View store",
+      "saveShort": "Save",
+      "leaveTitle": "Leave without saving?",
+      "leaveBody": "Your latest changes are not in the draft yet and will be lost.",
+      "leave": "Leave",
+      "discardTitle": "Throw away the draft?",
+      "discardBody": "The builder goes back to what your live shop shows. This cannot be undone.",
+      "tooManyHere": "This page can have at most {max} sections.",
+      "pageNames": {
+        "home": "Home page",
+        "product": "Product page",
+        "catalogue": "Product lists",
+        "cart": "Cart"
+      },
+      "mainPart": {
+        "product": "Product details",
+        "catalogue": "Products",
+        "cart": "Cart and checkout"
+      },
+      "noPageSections": "Add sections to show under this part, on every page of this kind.",
+      "moduleGroups": {
+        "shop": "Whole shop",
+        "product": "Product page"
+      },
+      "pickColor": "Pick {name}",
+      "shopColors": "Colors in your shop",
+      "colorSets": "Ready color sets",
+      "swapPicture": "Change picture",
+      "writer": {
+        "open": "Write my shop with AI",
+        "title": "Write my shop",
+        "description": "Tell us about your business. We pick a theme and write the home page for you to edit.",
+        "idea": "What do you sell, and to whom?",
+        "placeholder": "We make handmade cotton sarees in Pune for women who like simple, light clothes.",
+        "hint": "This replaces the sections of your home page draft. Your live shop does not change until you publish. Uses AI credits from your plan.",
+        "write": "Write my shop",
+        "writing": "Writing…",
+        "cancel": "Cancel",
+        "done": "Your draft is ready. Click any words to change them.",
+        "undo": "Undo",
+        "errors": {
+          "ai_not_configured": "Connect an AI provider first, in the AI agent settings.",
+          "invalid": "Describe your business in 10 to 600 characters.",
+          "limit": "Your plan does not include this, or your AI limit is used up for now.",
+          "generic": "Could not write your shop. Try again."
+        }
       }
     },
     "reviews": {
@@ -13823,6 +14369,182 @@
     },
     "orderEdit": {
       "balanceLinkDescription": "Balance for order {reference}"
+    },
+    "storeThemes": {
+      "themes": {
+        "loom": {
+          "name": "Loom",
+          "description": "Terracotta on cream, a classic serif and tall photos.",
+          "heading": "Clothes with a story in every thread",
+          "text": "Take your time and find the piece that feels like you.",
+          "storyHeading": "Look closer",
+          "storyText": "Every fabric has its own feel. Open a product to see the weave, the colors and the details up close."
+        },
+        "line": {
+          "name": "Line",
+          "description": "Black and white, large capitals and a first picture that fills the screen.",
+          "heading": "Less, but better chosen",
+          "text": "A small wardrobe of pieces that work together.",
+          "storyHeading": "Simple on purpose",
+          "storyText": "Plain shapes, clear colors and nothing in the way of the photos."
+        },
+        "stride": {
+          "name": "Stride",
+          "description": "A strong color band, moving text and product cards packed close.",
+          "heading": "Ready when you are",
+          "text": "Gear for training days and the days in between.",
+          "storyHeading": "Made to move",
+          "storyText": "Pick your size, pick your color and get going."
+        },
+        "petal": {
+          "name": "Petal",
+          "description": "Rose on blush, an airy serif and very round corners.",
+          "heading": "A little care, every day",
+          "text": "Beauty for slow mornings and late evenings.",
+          "storyHeading": "Take a moment for yourself",
+          "storyText": "A few quiet minutes can change a day. Find something you will look forward to using."
+        },
+        "pure": {
+          "name": "Pure",
+          "description": "Cool white and pale blue, one calm font and thin borders.",
+          "heading": "Skincare, kept simple",
+          "text": "Clear names, clear photos and nothing you have to guess.",
+          "storyHeading": "Know what you use",
+          "storyText": "Open any product to read about it, and ask us when something is not clear."
+        },
+        "grove": {
+          "name": "Grove",
+          "description": "Deep green and honey on oat, a bookish serif and large tiles.",
+          "heading": "Back to what grows",
+          "text": "Oils, herbs and everyday care for the whole home.",
+          "storyHeading": "Slow and simple",
+          "storyText": "Good habits start small. Begin with one thing and see how it fits your day."
+        },
+        "crumb": {
+          "name": "Crumb",
+          "description": "Toasted orange and butter yellow, friendly letters and food first.",
+          "heading": "Something good to eat",
+          "text": "Pick a treat for today, or for someone you like.",
+          "storyHeading": "Best shared",
+          "storyText": "Order for the table, the office or just for you."
+        },
+        "basket": {
+          "name": "Basket",
+          "description": "Search first, tidy rows with a plus button and little space in between.",
+          "heading": "Your weekly shop, in a few taps",
+          "text": "Search, add, done.",
+          "storyHeading": "Everyday things",
+          "storyText": "The things you buy again and again, easy to find."
+        },
+        "clay": {
+          "name": "Clay",
+          "description": "Sand and dark umber, a thin tall serif and a lot of air.",
+          "heading": "Shaped slowly",
+          "text": "Objects for the table, the shelf and the quiet corners of a home.",
+          "storyHeading": "Made to be used",
+          "storyText": "We like things that get better with use: a bowl for every morning, a vase for whatever is in the garden."
+        },
+        "nook": {
+          "name": "Nook",
+          "description": "Forest green and peach, product names on the pictures, soft corners.",
+          "heading": "Make room for what you love",
+          "text": "Small changes that make a room feel like yours.",
+          "storyHeading": "One corner at a time",
+          "storyText": "You do not need a new home. Start with one shelf, one table, one light."
+        },
+        "gilt": {
+          "name": "Gilt",
+          "description": "Emerald and gold on ivory, small capitals and one large picture.",
+          "heading": "For the days you remember",
+          "text": "Pieces to wear, to give and to keep.",
+          "storyHeading": "Give something lasting",
+          "storyText": "Choosing a gift? Tell us who it is for and we will help you look."
+        },
+        "volt": {
+          "name": "Volt",
+          "description": "Mint on near black, technical headings and compact cards.",
+          "heading": "Good tech, clearly explained",
+          "text": "Compare, choose and ask before you buy.",
+          "storyHeading": "See it properly",
+          "storyText": "Every product has its own page with photos, options and the full price."
+        }
+      },
+      "starter": {
+        "shopNow": "Shop now",
+        "categories": "Shop by category",
+        "favourites": "Have a look at these",
+        "more": "More to explore",
+        "lookAround": "Take a look around",
+        "allProducts": "All products",
+        "welcome": "Welcome to our shop",
+        "askUs": "Questions? Send us a message",
+        "stepsTitle": "How to order",
+        "step1": "Pick what you like",
+        "step1Text": "Open a product to see its photos, options and price.",
+        "step2": "Check your cart",
+        "step2Text": "Change the quantity or remove an item before you go on.",
+        "step3": "Place your order",
+        "step3Text": "Follow the steps at checkout to finish.",
+        "faqTitle": "Good to know",
+        "q1": "How do I place an order?",
+        "a1": "Add what you like to the cart, open the cart and follow the steps.",
+        "q2": "Where can I read about delivery and returns?",
+        "a2": "The links at the bottom of every page open the delivery, returns, privacy and terms pages.",
+        "q3": "Can I ask something before I buy?",
+        "a3": "Yes. Send us a message and tell us which product you are looking at.",
+        "chatHeading": "Need help choosing?",
+        "chatText": "Send us a message and ask about any product.",
+        "chatButton": "Send a message",
+        "aboutHeading": "About our shop",
+        "aboutText": "Thank you for stopping by. Look at the photos, open any product to read more about it, and write to us if you have a question."
+      },
+      "industries": {
+        "all": "All",
+        "fashion": "Fashion and sport",
+        "beauty": "Beauty and wellness",
+        "food": "Food and grocery",
+        "home": "Home and craft",
+        "jewellery": "Jewellery",
+        "electronics": "Electronics"
+      },
+      "filter": "Kind of shop",
+      "open": "Preview {name}",
+      "inUse": "In use",
+      "use": "Use theme",
+      "cancel": "Cancel",
+      "device": "Preview size",
+      "desktop": "Desktop",
+      "phone": "Phone",
+      "previewOf": "Preview of {name}",
+      "keepTitle": "Home page",
+      "keepSections": "Keep my sections",
+      "keepSectionsHint": "Only colors, fonts and layout change.",
+      "useStarter": "Use the theme's home page",
+      "useStarterHint": "Replaces the sections of your home page. Your products and pages stay.",
+      "samplesNote": "Some pictures here are examples. They are not added to your shop.",
+      "draftNote": "Goes into your draft. Buyers see nothing until you publish.",
+      "viewOnly": "Only admins can change the theme.",
+      "products": {
+        "serum": "Face serum",
+        "cream": "Day cream",
+        "tote_tan": "Leather tote",
+        "tote_blue": "City tote",
+        "mug": "Stoneware mug",
+        "candle": "Scented candle",
+        "bowl": "Ceramic bowl",
+        "vase": "Ribbed vase",
+        "box": "Gift box",
+        "speaker": "Small speaker",
+        "ring": "Gold ring",
+        "bottle": "Steel bottle",
+        "jar": "Wildflower honey"
+      },
+      "sampleCategories": {
+        "a": "Everyday",
+        "b": "Gifts",
+        "c": "Sets",
+        "d": "Small things"
+      }
     }
   },
   "Payments": {
@@ -22598,7 +23320,58 @@
       "note": "Opens WhatsApp with \"Subscribe\" typed in. Send it to join."
     },
     "bestSellers": "Best sellers",
-    "recentlyViewed": "Recently viewed"
+    "recentlyViewed": "Recently viewed",
+    "close": "Close",
+    "collections": "Shop by collection",
+    "viewProduct": "View product",
+    "openInMaps": "Open in Google Maps",
+    "marqueePause": "Pause the moving text",
+    "backToTop": "Back to top",
+    "sizeGuide": "Size guide",
+    "sample": {
+      "heading": "Your heading",
+      "text": "Write a short text here.",
+      "quote": "What your customer said.",
+      "name": "Name",
+      "value": "100",
+      "question": "Your question",
+      "answer": "Your answer",
+      "product": "Product name",
+      "collection": "Collection",
+      "reviews": "Customer reviews appear here."
+    },
+    "slider": {
+      "previous": "Previous products",
+      "next": "More products"
+    },
+    "compare": {
+      "label": "Compare before and after",
+      "before": "Before",
+      "after": "After"
+    },
+    "promo": {
+      "label": "Shop news",
+      "pause": "Pause",
+      "play": "Play",
+      "next": "Next message"
+    },
+    "popup": {
+      "heading": "Welcome",
+      "copy": "Copy",
+      "copied": "Copied"
+    },
+    "tabs": {
+      "label": "Shop navigation",
+      "shop": "Shop",
+      "account": "Account"
+    },
+    "age": {
+      "heading": "Are you {age} or older?",
+      "text": "You must confirm your age to enter this shop.",
+      "yes": "Yes, I am {age} or older",
+      "no": "No",
+      "refused": "Sorry, this shop is only for people aged {age} or older."
+    }
   },
   "ShopMarketing": {
     "email": {
