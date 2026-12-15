@@ -11,9 +11,13 @@
  *
  * WhatsApp Pay requests (v2.1-b): 'sent' requests older than 10 minutes, stale
  * 'claimed' / 'unknown' ones, and requests cancelled or expired in the last day
- * (a payment can race a cancel) are verified with Meta's lookup and Razorpay
+ * (a payment can race a cancel; timed on last_event_at, which the sweep's own
+ * stamp does not touch, unlike updated_at) are verified with Meta's lookup and Razorpay
  * (verifyAndSettleWaPay), with the same back-off as live links. Not gated by
  * WHATSAPP_PAY_ENABLED: already-sent requests still settle after switch-off.
+ * A 'sent' request is swept for 30 days, or until a day after its expiry when
+ * that is later (expiry can be up to 180 days out). Requests under review
+ * (failure_code 'payment_review') are left to the re-check route and webhooks.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
@@ -136,10 +140,11 @@ export async function runReconcileSweep(accountId: string): Promise<SweepSummary
       UPDATE whatsapp_pay_requests SET reconcile_checked_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (
         SELECT w.id FROM whatsapp_pay_requests w
-        WHERE w.account_id=${accountId}::uuid AND (
-          (w.status='sent' AND w.sent_at < now() - interval '10 minutes' AND w.created_at > now() - interval '30 days')
+        WHERE w.account_id=${accountId}::uuid AND w.failure_code IS DISTINCT FROM 'payment_review' AND (
+          (w.status='sent' AND w.sent_at < now() - interval '10 minutes'
+            AND (w.created_at > now() - interval '30 days' OR w.expires_at >= now() - interval '1 day'))
           OR (w.status IN ('unknown','claimed') AND w.updated_at < now() - interval '10 minutes' AND w.created_at > now() - interval '7 days')
-          OR (w.status IN ('cancelled','expired') AND w.updated_at > now() - interval '1 day')
+          OR (w.status IN ('cancelled','expired') AND COALESCE(w.last_event_at, w.sent_at, w.created_at) > now() - interval '1 day')
         )
           AND (w.reconcile_checked_at IS NULL OR w.reconcile_checked_at < now()
             - LEAST((now() - w.created_at) / 4, ${LIVE_LINK_MAX_BACKOFF_MS}::int * interval '1 millisecond'))

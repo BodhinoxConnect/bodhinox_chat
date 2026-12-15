@@ -41,7 +41,7 @@ import { runReconcileSweep, scheduleReconcileSweeps } from '../reconcile-sweep';
 import { WhatsAppPayError } from './errors';
 import { handleWaPayEventJob, queueWaPayEvent } from './events';
 import { cancelPayRequest, handlePayOrderStatusJob } from './order-status';
-import { createWhatsAppPayRequest } from './requests';
+import { createWhatsAppPayRequest, getPayRequestView } from './requests';
 import { verifyAndSettleWaPay } from './verify';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -51,8 +51,8 @@ const workerUrl = process.env.TEST_WORKER_DATABASE_URL || configured?.WORKER_DAT
 if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
-const accountA = randomUUID(), accountB = randomUUID();
-const adminA = randomUUID(), agentA = randomUUID(), ownerB = randomUUID();
+const accountA = randomUUID(), accountB = randomUUID(), accountC = randomUUID();
+const adminA = randomUUID(), agentA = randomUUID(), ownerB = randomUUID(), limitedA = randomUUID();
 const asAdminA: TenantContext = { accountId: accountA, userId: adminA, role: 'admin' };
 const asAgentA: TenantContext = { accountId: accountA, userId: agentA, role: 'agent' };
 const asB: TenantContext = { accountId: accountB, userId: ownerB, role: 'owner' };
@@ -122,10 +122,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay verified settl
     const app = await getPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`;
     if (app[0].role !== 'bodhinox_app') throw new Error('Requires constrained test app credentials');
     await owner.query("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'WP settle', 'test-only-hash' FROM unnest($1::uuid[]) x",
-      [[adminA, agentA, ownerB]]);
-    await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'WP settle A',$2),($3,'WP settle B',$4)", [accountA, adminA, accountB, ownerB]);
-    await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($1,$3,'agent'),($4,$5,'owner')",
-      [accountA, adminA, agentA, accountB, ownerB]);
+      [[adminA, agentA, ownerB, limitedA]]);
+    await owner.query("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'WP settle A',$2),($3,'WP settle B',$4),($5,'WP settle C',$4)",
+      [accountA, adminA, accountB, ownerB, accountC]);
+    await owner.query("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($1,$3,'agent'),($4,$5,'owner'),($1,$6,'agent'),($7,$5,'owner')",
+      [accountA, adminA, agentA, accountB, ownerB, limitedA, accountC]);
+    // An agent limited to no channels (a scope row with no grants).
+    await owner.query('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [accountA, limitedA]);
     const number = async (accountId: string, userId: string, suffix: string) => (await one(
       "INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status,is_default) VALUES($1,$2,$3,$4,$5,'connected',true) RETURNING id",
       [accountId, userId, `81${suffix}${seed}`, `82${suffix}${seed}`, encrypt('test-only-token')])).id as string;
@@ -162,10 +165,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay verified settl
 
   afterAll(async () => {
     if (owner) {
-      await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
-      await owner.query('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [[accountA, accountB]]);
-      await owner.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB]]);
-      await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[adminA, agentA, ownerB]]);
+      await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB, accountC]]);
+      await owner.query('DELETE FROM outbound_intents WHERE account_id=ANY($1::uuid[])', [[accountA, accountB, accountC]]);
+      await owner.query('DELETE FROM accounts WHERE id=ANY($1::uuid[])', [[accountA, accountB, accountC]]);
+      await owner.query('DELETE FROM auth_users WHERE id=ANY($1::uuid[])', [[adminA, agentA, ownerB, limitedA]]);
       await owner.end();
     }
     await disconnectDatabases();
@@ -386,6 +389,51 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay verified settl
     expect(await count("SELECT count(*) AS n FROM jobs WHERE type='payments.reconcile_sweep' AND dedupe_key LIKE $1", [`rsweep:${accountB}:%`])).toBe(1);
   });
 
+  it('(10b) cancelled / expired requests leave the sweep a day after their last event, even though the sweep stamps them', async () => {
+    const old = await sentRequest();
+    await owner.query(`UPDATE whatsapp_pay_requests SET status='expired', created_at=now() - interval '3 days', sent_at=now() - interval '3 days',
+      last_event_at=now() - interval '25 hours', reconcile_checked_at=now() - interval '7 hours' WHERE id=$1`, [old.id]);
+    const before = lookupsOf(old.reference);
+    await runReconcileSweep(accountA);
+    expect(lookupsOf(old.reference)).toBe(before);
+    // A workspace whose only request is such a one is not queued for sweeps.
+    await owner.query(`INSERT INTO whatsapp_pay_requests(account_id,reference_id,configuration_name,goods_type,currency,amount_minor,subtotal_minor,items,body_text,
+        status,sent_at,created_at,last_event_at,reconcile_checked_at)
+      VALUES($1,$2,'c-razorpay','digital-goods','INR',100,100,'[{"name":"x","amount_minor":100,"quantity":1}]','x','cancelled',
+        now() - interval '3 days',now() - interval '3 days',now() - interval '25 hours',now() - interval '7 hours')`,
+    [accountC, `wp_${randomUUID().replace(/-/g, '')}`]);
+    // The stamp fires the updated_at trigger: updated_at is now, last_event_at is not.
+    expect(await count('SELECT count(*) AS n FROM crm_accounts_for_payment_reconcile() WHERE account_id=$1', [accountC])).toBe(0);
+  });
+
+  it('(10c) a sent request older than 30 days whose expiry is still ahead is swept and settles', async () => {
+    const req = await sentRequest();
+    captured(req.reference);
+    await owner.query(`UPDATE whatsapp_pay_requests SET created_at=now() - interval '40 days', sent_at=now() - interval '40 days',
+      expires_at=now() + interval '30 days' WHERE id=$1`, [req.id]);
+    await runReconcileSweep(accountA);
+    expect((await requestRow(req.id)).status).toBe('paid');
+  });
+
+  it('(10d) a request under review is left out of the sweep: no repeated exception after it is resolved', async () => {
+    const req = await sentRequest();
+    captured(req.reference, { metaAmount: AMOUNT + 100 });
+    await handleWaPayEventJob(accountA, { referenceId: req.reference, hint: 'captured' });
+    expect(await requestRow(req.id)).toMatchObject({ status: 'sent', failure_code: 'payment_review' });
+    await owner.query("UPDATE payment_exceptions SET status='resolved', resolution='dismissed', resolved_at=now() WHERE account_id=$1 AND subject_key=$2", [accountA, `wapay:${req.id}`]);
+    await owner.query("UPDATE whatsapp_pay_requests SET sent_at=now() - interval '1 day', created_at=now() - interval '2 days', reconcile_checked_at=NULL WHERE id=$1", [req.id]);
+    const before = lookupsOf(req.reference);
+    await runReconcileSweep(accountA);
+    expect(lookupsOf(req.reference)).toBe(before);
+    expect(await count("SELECT count(*) AS n FROM payment_exceptions WHERE account_id=$1 AND subject_key=$2 AND status='open'", [accountA, `wapay:${req.id}`])).toBe(0);
+  });
+
+  it('(10e) a member limited away from the conversation\'s channel cannot see the request (route GET and actions answer 404)', async () => {
+    const req = await sentRequest();
+    expect(await withTenant(asAgentA, (tx) => getPayRequestView(tx, accountA, req.id))).toMatchObject({ id: req.id });
+    expect(await withTenant({ accountId: accountA, userId: limitedA, role: 'agent' }, (tx) => getPayRequestView(tx, accountA, req.id))).toBeNull();
+  });
+
   describe('(11) cancel', () => {
     it('sends order_status canceled once, cancels with chip and audit; a replay does not call Meta; a later capture still settles', async () => {
       const req = await sentRequest();
@@ -419,6 +467,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay verified settl
       pending(busy.reference, [{ orderId: 'order_B1', paymentId: null, status: 'pending', method: 'upi' }]);
       expect(await codeOf(cancelPayRequest(accountA, agentA, busy.id))).toBe('payment_in_progress');
       expect(h.sendStatus).not.toHaveBeenCalled();
+    });
+
+    it('Meta captured while Razorpay still shows it authorized, or a lookup status we do not know: refused as in progress, nothing sent', async () => {
+      const req = await sentRequest();
+      const paymentId = captured(req.reference);
+      h.payments.set(paymentId, { ...(h.payments.get(paymentId) as Payment), status: 'authorized', captured: false });
+      expect(await codeOf(cancelPayRequest(accountA, agentA, req.id))).toBe('payment_in_progress');
+      const odd = await sentRequest();
+      await owner.query("UPDATE whatsapp_pay_requests SET expires_at=now() - interval '1 hour' WHERE id=$1", [odd.id]);
+      h.lookups.set(odd.reference, { referenceId: odd.reference, status: 'unknown', amountMinor: AMOUNT, currency: 'INR', transactions: [] } satisfies Lookup);
+      expect(await codeOf(cancelPayRequest(accountA, agentA, odd.id))).toBe('payment_in_progress');
+      expect(h.sendStatus).not.toHaveBeenCalled();
+      expect(await requestRow(req.id)).toMatchObject({ status: 'sent', order_status: null });
+      expect(await requestRow(odd.id)).toMatchObject({ status: 'sent', order_status: null });
     });
 
     it('an uncertain cancel leaves the request sent with cancel_unknown and is never re-sent; a refusal changes nothing', async () => {

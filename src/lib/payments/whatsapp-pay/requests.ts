@@ -16,6 +16,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
+import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import type { SendResult } from '@/lib/payments/http';
 import { manualReplyBlockIn } from '@/lib/platform/lifecycle';
@@ -161,10 +162,19 @@ export async function selectPayMoneyRow(tx: TenantTransaction, accountId: string
   return rows[0] ?? null;
 }
 
-/** One request as the caller's own role may see it (app role: RLS tenant_read), or null. */
+/**
+ * One request as the caller's own role may see it, or null: RLS tenant_read for
+ * the workspace, plus the conversation's agent visibility and per-channel team
+ * access (the same predicate as creating one), so a member limited away from
+ * the conversation can neither read nor act on its request.
+ */
 export async function getPayRequestView(tx: TenantTransaction, accountId: string, id: string): Promise<WaPayRequestView | null> {
-  const row = await selectPayRequestById(tx, accountId, id);
-  return row ? toView(row) : null;
+  const rows = await tx.$queryRawUnsafe<WaPayRequestRow[]>(
+    `SELECT ${ROW_COLUMNS.split(',').map((c) => `w.${c.trim()}`).join(',')} FROM whatsapp_pay_requests w
+     WHERE w.account_id=$1::uuid AND w.id=$2::uuid
+       AND (w.conversation_id IS NULL OR EXISTS (SELECT 1 FROM conversations c
+         WHERE c.account_id=w.account_id AND c.id=w.conversation_id AND ${conversationVisibleSql('c')}))`, accountId, id);
+  return rows[0] ? toView(rows[0]) : null;
 }
 
 export interface CreatePayRequestInput {

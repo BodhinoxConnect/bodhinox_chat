@@ -88,16 +88,18 @@ export async function sendPayOrderStatus(accountId: string, requestId: string, s
   }
 
   await worker(accountId, async (tx) => {
-    await tx.$executeRaw`UPDATE whatsapp_pay_requests SET order_status=${status}, last_event_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid
-        AND (order_status IS NULL OR order_status NOT IN ('completed','canceled'))`;
     if (status === 'canceled') {
-      const cancelled = await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status='cancelled', failure_code=NULL
+      // Only a request still waiting: one settled meanwhile keeps its order status open for 'processing' and later ones.
+      const cancelled = await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status='cancelled', order_status='canceled', failure_code=NULL, last_event_at=now()
         WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='sent'`;
       if (cancelled) {
         await setPayBubbleStatusTx(tx, accountId, row.id, 'cancelled');
         await auditTx(tx, accountId, opts.actorUserId ?? null, 'whatsapp_pay.cancelled', row.id);
       }
+    } else {
+      await tx.$executeRaw`UPDATE whatsapp_pay_requests SET order_status=${status}, last_event_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid
+          AND (order_status IS NULL OR order_status NOT IN ('completed','canceled'))`;
     }
     const agent = opts.actorUserId ? 'agent' : 'bot';
     await tx.$executeRaw`INSERT INTO messages(account_id,conversation_id,sender_type,sender_id,content_type,content_text,message_id,status)
@@ -120,7 +122,10 @@ export async function handlePayOrderStatusJob(accountId: string, payload: Record
 /** A failure to reach Meta or Razorpay (the caller answers 502), as opposed to a bug. */
 function isProviderFailure(error: unknown): boolean {
   if (error instanceof MetaApiError || error instanceof RazorpayError) return true;
-  return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError' || error.name === 'TypeError');
+  if (!(error instanceof Error)) return false;
+  if (error.name === 'TimeoutError' || error.name === 'AbortError') return true;
+  // fetch's own network error only; any other TypeError is a bug and goes to the normal 500 path.
+  return error instanceof TypeError && (error.message === 'fetch failed' || error.cause !== undefined);
 }
 
 async function verifyOrUnavailable(accountId: string, requestId: string) {

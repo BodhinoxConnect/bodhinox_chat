@@ -39,10 +39,16 @@ const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>)
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
 
 async function openWaPayException(accountId: string, kind: ExceptionKind, subjectKey: string, detail: string,
-  ids: { orderId?: string | null; appointmentId?: string | null } = {}): Promise<{ kind: 'review'; detail: string }> {
-  await worker(accountId, (tx) => openExceptionTx(tx, {
-    accountId, kind, subjectKey, detail, orderId: ids.orderId ?? null, appointmentId: ids.appointmentId ?? null,
-  }));
+  ids: { requestId: string; orderId?: string | null; appointmentId?: string | null }): Promise<{ kind: 'review'; detail: string }> {
+  await worker(accountId, async (tx) => {
+    await openExceptionTx(tx, {
+      accountId, kind, subjectKey, detail, orderId: ids.orderId ?? null, appointmentId: ids.appointmentId ?? null,
+    });
+    // Under review: the sweep skips it (no repeated exception or alert after an admin resolves it); re-check and
+    // a new webhook event still verify it.
+    await tx.$executeRaw`UPDATE whatsapp_pay_requests SET failure_code='payment_review', reconcile_checked_at=now(), last_event_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${ids.requestId}::uuid AND status<>'paid'`;
+  });
   console.warn('[whatsapp-pay] payment needs review', { request: subjectKey, code: detail });
   return { kind: 'review', detail };
 }
@@ -117,7 +123,7 @@ export async function verifyAndSettleWaPay(accountId: string, requestId: string,
   const row = await worker(accountId, (tx) => selectPayMoneyRow(tx, accountId, { id: requestId }));
   if (!row) return { kind: 'skipped', reason: 'not_found' };
   const subject = `wapay:${row.id}`;
-  const ids = { orderId: row.order_id, appointmentId: row.appointment_id };
+  const ids = { requestId: row.id, orderId: row.order_id, appointmentId: row.appointment_id };
   if (row.status === 'paid') {
     const settled = await worker(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM customer_payments
       WHERE account_id=${accountId}::uuid AND whatsapp_pay_request_id=${row.id}::uuid AND settlement<>'pending' LIMIT 1`);
@@ -140,6 +146,11 @@ export async function verifyAndSettleWaPay(accountId: string, requestId: string,
     if (hint.hint === 'captured') return openWaPayException(accountId, 'payment_unmatched', subject, 'reference_mismatch', ids);
     await markAttempt(accountId, row.id, { kind: 'checked' });
     return { kind: 'not_captured', paymentId: null };
+  }
+  if (lookup.status === 'unknown') {
+    // A lookup status we do not recognise: never expire on it, and report it as in progress so a cancel waits.
+    await markAttempt(accountId, row.id, { kind: 'checked' });
+    return { kind: 'in_progress' };
   }
   if (lookup.status !== 'captured') {
     const states = new Set(lookup.transactions.map((t) => t.status));
@@ -188,8 +199,9 @@ export async function verifyAndSettleWaPay(accountId: string, requestId: string,
     throw error;
   }
   if (!isCaptured(payment) || payment.amountMinor <= 0) {
+    // Meta already reports it captured: Razorpay is catching up, so this is in progress (a cancel must wait).
     await markAttempt(accountId, row.id, { kind: 'checked' });
-    return { kind: 'not_captured', paymentId: null };
+    return { kind: 'in_progress' };
   }
   if (metaOrderId && payment.orderId && metaOrderId !== payment.orderId) {
     return openWaPayException(accountId, 'payment_unmatched', subject, 'order_mismatch', ids);
