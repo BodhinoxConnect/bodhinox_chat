@@ -19,6 +19,7 @@ import {
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
   type PlatformUnroutableWebhookRow,
+  type PlatformSlowQueryRow,
   type PlatformEmbeddedSignupRow,
   type PlatformWhatsAppNumberRow,
   type PlatformOverview,
@@ -241,6 +242,15 @@ export async function platformUnroutableWebhooks(): Promise<PlatformUnroutableWe
   return rows.map((r) => ({
     field: String(r.field), entryId: String(r.entry_id), phoneNumberId: String(r.phone_number_id), event: String(r.event),
     reason: r.reason as PlatformUnroutableWebhookRow['reason'], hits: num(r.hits), firstSeenAt: iso(r.first_seen_at), lastSeenAt: iso(r.last_seen_at),
+  }));
+}
+
+/** The slowest statement shapes seen in the last 7 days, most total time first (at most 50). */
+export async function platformSlowQueries(): Promise<PlatformSlowQueryRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_slow_queries()`);
+  return rows.map((r) => ({
+    fingerprint: String(r.fingerprint), dbRole: r.db_role as PlatformSlowQueryRow['dbRole'], shape: String(r.shape), hits: num(r.hits),
+    totalMs: num(r.total_ms), maxMs: num(r.max_ms), firstSeenAt: iso(r.first_seen_at), lastSeenAt: iso(r.last_seen_at),
   }));
 }
 
