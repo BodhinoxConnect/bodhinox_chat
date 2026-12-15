@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
-import { AuthShell } from '@/components/auth/auth-shell';
 import { LoaderCircle, UsersRound } from 'lucide-react';
 
 // `useSearchParams` opts the component out of static prerendering
@@ -21,13 +20,10 @@ import { LoaderCircle, UsersRound } from 'lucide-react';
 // (brand side, logo) while the form hydrates with the query
 // string on the client.
 export default function LoginPage() {
-  const t = useTranslations('LoginPage.scene');
   return (
-    <AuthShell headline={t('headline')}>
-      <Suspense fallback={null}>
-        <LoginPageInner />
-      </Suspense>
-    </AuthShell>
+    <Suspense fallback={null}>
+      <LoginPageInner />
+    </Suspense>
   );
 }
 
@@ -49,7 +45,9 @@ function LoginPageInner() {
         : null;
   // Arriving from a workspace link (/w/<slug>): name the link back, from the URL only. The page
   // never looks the workspace up, so it reveals neither its name nor whether it exists.
-  const linkSlug = inviteToken ? null : workspaceLinkSlug(searchParams.get('next'));
+  const linkSlug = inviteToken
+    ? null
+    : workspaceLinkSlug(searchParams.get('next'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -91,7 +89,11 @@ function LoginPageInner() {
     // back to /login — which looks like the page "just refreshing"
     // instead of signing in (issue #365). Mirrors the deliberate full
     // reload the invite-accept flow already uses in join/[token].
-    const destination = postLoginPath(inviteToken, searchParams.get('next'), data.session?.mfaRequired);
+    const destination = postLoginPath(
+      inviteToken,
+      searchParams.get('next'),
+      data.session?.mfaRequired
+    );
     window.location.href = destination;
   };
 
@@ -110,28 +112,40 @@ function LoginPageInner() {
           {inviteToken ? t('descAccept') : t('descWelcome')}
         </p>
         {linkSlug && (
-          <p className="text-muted-foreground mt-1.5 text-sm break-words" data-testid="workspace-link-hint">
-            {t.rich('continueTo', { slug: linkSlug, b: (chunks) => <strong className="text-foreground">{chunks}</strong> })}
+          <p
+            className="text-muted-foreground mt-1.5 text-sm break-words"
+            data-testid="workspace-link-hint"
+          >
+            {t.rich('continueTo', {
+              slug: linkSlug,
+              b: (chunks) => (
+                <strong className="text-foreground">{chunks}</strong>
+              ),
+            })}
           </p>
         )}
       </header>
       <GoogleSignIn />
       <form onSubmit={handleLogin} className="flex flex-col gap-4">
         {linkErrorMessage && !error && (
-          <div role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
+          <div
+            role="alert"
+            className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
+          >
             {linkErrorMessage}
           </div>
         )}
         {error && (
-          <div role="alert" className="text-destructive rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm">
+          <div
+            role="alert"
+            className="text-destructive rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm"
+          >
             {error}
           </div>
         )}
 
         <div className="flex flex-col gap-2">
-          <Label htmlFor="email">
-            {t('emailLabel')}
-          </Label>
+          <Label htmlFor="email">{t('emailLabel')}</Label>
           <Input
             id="email"
             type="email"
@@ -145,9 +159,7 @@ function LoginPageInner() {
 
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
-            <Label htmlFor="password">
-              {t('passwordLabel')}
-            </Label>
+            <Label htmlFor="password">{t('passwordLabel')}</Label>
             <Link
               href="/forgot-password"
               className="text-primary text-sm hover:underline"
@@ -168,9 +180,7 @@ function LoginPageInner() {
 
         {needsMfa && (
           <div className="flex flex-col gap-2">
-            <Label htmlFor="mfaCode">
-              {t('mfaCodeLabel')}
-            </Label>
+            <Label htmlFor="mfaCode">{t('mfaCodeLabel')}</Label>
             <Input
               id="mfaCode"
               autoFocus
@@ -187,7 +197,12 @@ function LoginPageInner() {
           disabled={loading}
           className="mt-2 h-11 w-full text-[15px]"
         >
-          {loading && <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden />}
+          {loading && (
+            <LoaderCircle
+              className="size-4 animate-spin motion-reduce:animate-none"
+              aria-hidden
+            />
+          )}
           {loading ? t('signingIn') : t('signIn')}
         </Button>
       </form>
