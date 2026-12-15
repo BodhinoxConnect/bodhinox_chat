@@ -17,6 +17,7 @@ import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
 import { KhagaSupport } from '@/components/support/khaga-support';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { CallProvider } from '@/components/calls/call-provider';
 import { TitleTooltips } from '@/components/ui/title-tooltips';
 import { FeatureLocked } from '@/components/billing/feature-locked';
 import { pageLockForPath } from '@/components/layout/sections';
@@ -127,7 +128,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Dates and times render in the workspace time zone, not the browser's. */}
       <WorkspaceTimeZoneProvider>
         <ConfirmProvider>
-          <DashboardShellInner>{children}</DashboardShellInner>
+          <CallProvider>
+            <DashboardShellInner>{children}</DashboardShellInner>
+          </CallProvider>
         </ConfirmProvider>
       </WorkspaceTimeZoneProvider>
     </AuthProvider>

@@ -23377,5 +23377,37 @@
   "CallNotices": {
     "incomingTitle": "WhatsApp 수신 전화",
     "missedTitle": "WhatsApp 부재중 전화"
+  },
+  "Calls": {
+    "incomingTitle": "WhatsApp 수신 전화",
+    "callWaitingTitle": "통화 대기 중",
+    "unknownCaller": "알 수 없는 발신자",
+    "onNumber": "{label}(으)로 수신",
+    "answer": "받기",
+    "holdAndAnswer": "보류하고 받기",
+    "decline": "거절",
+    "silence": "무음",
+    "teammateAnswering": "팀원이 이 전화를 받고 있습니다",
+    "callEnded": "통화가 종료되었습니다",
+    "connecting": "연결 중…",
+    "live": "통화 중",
+    "onHold": "보류 중",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "hold": "보류",
+    "resume": "재개",
+    "swap": "전환",
+    "end": "종료",
+    "weakConnection": "연결 약함",
+    "audioFailed": "오디오를 연결할 수 없습니다",
+    "micDenied": "전화를 받으려면 브라우저에서 마이크 접근을 허용하세요",
+    "micMissing": "이 기기에서 마이크를 찾을 수 없습니다",
+    "notSupported": "이 브라우저에서는 전화를 받을 수 없습니다. 거절하거나 다른 기기에서 받으세요.",
+    "answerFailed": "전화를 받을 수 없습니다",
+    "answerUncertain": "아직 통화를 연결하는 중입니다. 다시 받지 마세요.",
+    "lostCallTitle": "이 통화는 WhatsApp에서 아직 열려 있지만 이 탭에는 없습니다",
+    "lostCallEnd": "통화 종료",
+    "hangupUncertain": "통화가 WhatsApp에서 아직 열려 있을 수 있습니다. 계속되면 종료를 다시 누르세요.",
+    "declineFailed": "전화를 거절할 수 없습니다"
   }
 }

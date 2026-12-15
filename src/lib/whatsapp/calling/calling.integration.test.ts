@@ -39,10 +39,12 @@ const connect = (id: string, phoneNumberId = phone.main, ts = T) => delivery(pho
   contacts: [{ profile: { name: 'Caller' }, wa_id: customer }],
   calls: [{ id, from: customer, to: '1555', event: 'connect', timestamp: String(ts), direction: 'USER_INITIATED', session: { sdp_type: 'offer', sdp: SDP } }],
 });
+// Meta's terminate for a call nobody picked up has no start_time, end_time or duration; `picked` adds them.
 const terminate = (id: string, ts = T + 40, extra: Record<string, unknown> = {}, phoneNumberId = phone.main) => delivery(phoneNumberId, {
   contacts: [{ profile: { name: 'Caller' }, wa_id: customer }],
-  calls: [{ id, from: customer, to: '1555', event: 'terminate', timestamp: String(ts), direction: 'USER_INITIATED', status: 'Completed', start_time: String(T), end_time: String(ts), duration: 40, ...extra }],
+  calls: [{ id, from: customer, to: '1555', event: 'terminate', timestamp: String(ts), direction: 'USER_INITIATED', status: 'Completed', ...extra }],
 });
+const picked = (ts = T + 40) => ({ start_time: String(T), end_time: String(ts), duration: ts - T });
 const statuses = (items: { id: string; status: string }[], phoneNumberId = phone.main) => delivery(phoneNumberId, {
   statuses: items.map((s, i) => ({ ...s, type: 'call', timestamp: String(T + 5 + i), recipient_id: customer })),
 });
@@ -96,7 +98,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
   beforeEach(() => { process.env.WHATSAPP_CALLING_ENABLED = 'true'; });
   afterEach(() => { delete process.env.WHATSAPP_CALLING_ENABLED; });
 
-  it('(a) connect then terminate: one missed row, SDP gone, duration kept, contact created', async () => {
+  it('(a) connect then an unanswered terminate: one missed row, SDP gone, answered_by cleared, contact created', async () => {
     await processWebhook(connect('wacid.a'));
     const ringing = await callRow('wacid.a');
     expect(ringing).toMatchObject({ status: 'ringing', direction: 'inbound', sdp_offer: SDP, whatsapp_config_id: cfg.main });
@@ -104,9 +106,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
     expect(ringing.conversation_id).toBeNull();
     await processWebhook(terminate('wacid.a'));
     const row = await callRow('wacid.a');
-    expect(row).toMatchObject({ status: 'missed', sdp_offer: null, sdp_answer: null, duration_seconds: 40, meta_status: 'COMPLETED', ended_by: 'webhook' });
+    expect(row).toMatchObject({
+      status: 'missed', sdp_offer: null, sdp_answer: null, duration_seconds: null, meta_status: 'COMPLETED', ended_by: 'webhook', answered_by: null,
+    });
     expect(row.ended_at.getTime()).toBe((T + 40) * 1000);
     expect((await all('SELECT id FROM whatsapp_calls WHERE account_id=$1 AND meta_call_id=$2', [A, 'wacid.a']))).toHaveLength(1);
+  });
+
+  it('(a2) v2.0-b: a terminate with start_time and duration on a never-accepted row is completed, not missed', async () => {
+    await processWebhook(connect('wacid.a2'));
+    await processWebhook(terminate('wacid.a2', T + 40, picked()));
+    const row = await callRow('wacid.a2');
+    expect(row).toMatchObject({ status: 'completed', duration_seconds: 40, sdp_offer: null, sdp_answer: null });
+    expect(row.accepted_at.getTime()).toBe(T * 1000);
+    expect((await alertCounts(row.id)).some((c) => c.type === 'missed_call')).toBe(false);
   });
 
   it('(b) a replayed delivery changes nothing and alerts once per target', async () => {
@@ -253,7 +266,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
     const accepted = await callRow('wacid.l');
     expect(accepted).toMatchObject({ status: 'accepted', sdp_offer: SDP });
     expect(accepted.accepted_at).not.toBeNull();
-    await processWebhook(terminate('wacid.l', T + 40, { status: 'Failed' }));
+    await processWebhook(terminate('wacid.l', T + 40, { status: 'Failed', ...picked() }));
     const ended = await callRow('wacid.l');
     expect(ended).toMatchObject({ status: 'failed', meta_status: 'FAILED', sdp_offer: null, sdp_answer: null, ended_by: 'webhook' });
     expect((await alertCounts(ended.id)).some((c) => c.type === 'missed_call')).toBe(false);
@@ -273,7 +286,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
     await owner.query('UPDATE whatsapp_call_settings SET calling_enabled=false WHERE account_id=$1 AND whatsapp_config_id=$2', [A, cfg.main]);
     try {
       const resolver = async () => { throw new Error('must not resolve a contact'); };
-      const value = (terminate('wacid.m') as unknown as { entry: { changes: { value: unknown }[] }[] }).entry[0].changes[0].value;
+      const value = (terminate('wacid.m', T + 40, picked()) as unknown as { entry: { changes: { value: unknown }[] }[] }).entry[0].changes[0].value;
       expect(await handleCallsChange({ accountId: A, phoneNumberId: phone.main, value }, resolver)).toEqual({ handled: true, event: null });
       expect(await callRow('wacid.m')).toMatchObject({ status: 'completed', sdp_offer: null, sdp_answer: null });
       // A new call on the same number is still not stored.

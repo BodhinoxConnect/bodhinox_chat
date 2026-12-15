@@ -1,0 +1,260 @@
+// v2.0-b CallProvider and the CallController it runs: flag off renders children only and makes no request;
+// the answer flow (microphone first, claim, answer, uncertain, release), two sessions, mute/hold, hang-up,
+// pagehide keepalive and the lost-call bar. No DOM: the controller is driven directly with fakes.
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CallController, type CallInfo, type ControllerDeps, type MineInfo, type SessionLike } from '@/lib/calls/call-controller';
+import { CallProvider } from './call-provider';
+
+const A = '11111111-1111-4111-8111-111111111111';
+const B = '22222222-2222-4222-8222-222222222222';
+const info = (id: string, name = 'Asha'): CallInfo => ({
+  id, started_at: '2027-01-01T00:00:00.000Z', conversation_id: null,
+  contact: { id: 'c', name, phone: '+91 ••••• 1234' }, number: { id: 'n', label: 'Sales' },
+});
+const mine = (id: string, status: 'connecting' | 'live'): MineInfo => ({ ...info(id), status, accepted_at: status === 'live' ? '2027-01-01T00:00:05.000Z' : null });
+
+type Reply = { status: number; body?: unknown };
+interface Harness {
+  deps: ControllerDeps;
+  requests: { url: string; method: string; body?: string; keepalive?: boolean }[];
+  routes: Map<string, Reply | ((n: number) => Reply)>;
+  sessions: (SessionLike & { started: number; closed: boolean; muted: boolean; held: boolean; state?: (s: RTCPeerConnectionState) => void })[];
+  notices: string[];
+  channel: { posted: unknown[]; onmessage: ((e: { data: unknown }) => void) | null; postMessage(m: unknown): void; close(): void };
+  storage: Map<string, string>;
+  mic: ReturnType<typeof vi.fn<() => Promise<MediaStream>>>;
+  sessionFails: boolean;
+}
+
+function harness(): Harness {
+  const h = {
+    requests: [], routes: new Map(), sessions: [], notices: [], storage: new Map(), sessionFails: false,
+  } as unknown as Harness;
+  const counts = new Map<string, number>();
+  h.channel = { posted: [], onmessage: null, postMessage(m) { this.posted.push(m); }, close() {} };
+  const track = { readyState: 'live', stop: vi.fn() };
+  h.mic = vi.fn<() => Promise<MediaStream>>(async () => ({ getAudioTracks: () => [track], getTracks: () => [track] }) as unknown as MediaStream);
+  h.deps = {
+    fetch: async (url, init = {}) => {
+      const method = init.method ?? 'GET';
+      h.requests.push({ url, method, body: init.body as string | undefined, keepalive: init.keepalive });
+      const key = `${method} ${url}`;
+      const n = (counts.get(key) ?? 0) + 1;
+      counts.set(key, n);
+      const route = h.routes.get(key);
+      const reply = typeof route === 'function' ? route(n) : route ?? { status: 404 };
+      return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), { status: reply.status });
+    },
+    getMic: () => h.mic(),
+    createSession: () => {
+      const session = {
+        started: 0, closed: false, muted: false, held: false, state: undefined as undefined | ((s: RTCPeerConnectionState) => void),
+        async start() { session.started++; if (h.sessionFails) throw new Error('no'); return 'v=0 answer'; },
+        setMuted(m: boolean) { session.muted = m; },
+        setHeld(v: boolean) { session.held = v; },
+        onState(fn: (s: RTCPeerConnectionState) => void) { session.state = fn; return () => {}; },
+        async sampleQuality() { return null; },
+        close() { session.closed = true; },
+      };
+      h.sessions.push(session);
+      return session;
+    },
+    channel: h.channel,
+    storage: { getItem: (k) => h.storage.get(k) ?? null, setItem: (k, v) => { h.storage.set(k, v); } },
+    notify: (key) => { h.notices.push(key); },
+    webrtcSupported: true,
+    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+  };
+  return h;
+}
+
+const active = (ringing: CallInfo[] = [], mineCalls: MineInfo[] = []) => ({ status: 200, body: { enabled: true, poll_ms: 4000, ringing, mine: mineCalls } });
+const posts = (h: Harness, suffix: string) => h.requests.filter((r) => r.method !== 'GET' && r.url.endsWith(suffix));
+
+let h: Harness;
+let c: CallController;
+beforeEach(() => {
+  h = harness();
+  c = new CallController(h.deps);
+});
+afterEach(() => { vi.unstubAllEnvs(); });
+
+describe('CallProvider', () => {
+  it('renders its children only and builds nothing when the build switch is off', () => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', '');
+    const createDeps = vi.fn();
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={{}} onError={() => {}}>
+        <CallProvider createDeps={createDeps}><p>page</p></CallProvider>
+      </NextIntlClientProvider>,
+    );
+    expect(html).toBe('<p>page</p>');
+    expect(createDeps).not.toHaveBeenCalled();
+  });
+});
+
+describe('CallController', () => {
+  it('stops polling when calling is off for the member', async () => {
+    const timers: number[] = [];
+    c = new CallController({ ...h.deps, setTimeout: (_fn, ms) => { timers.push(ms); return 0; } });
+    h.routes.set('GET /api/calls/active', { status: 200, body: { enabled: false } });
+    c.start();
+    await vi.waitFor(() => expect(timers).toEqual([300_000]));
+    expect(c.getSnapshot().enabled).toBe(false);
+  });
+
+  it('backs off on 429', async () => {
+    const timers: number[] = [];
+    c = new CallController({ ...h.deps, setTimeout: (_fn, ms) => { timers.push(ms); return 0; } });
+    c.start();
+    h.routes.set('GET /api/calls/active', { status: 429 });
+    await c.poll();
+    await c.poll();
+    expect(timers.slice(-2)).toEqual([8_000, 16_000]);
+  });
+
+  it('shows a ringing call', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    await c.poll();
+    expect(c.getSnapshot()).toMatchObject({ enabled: true, ringing: [{ id: A, contact: { name: 'Asha' } }] });
+  });
+
+  it('asks for the microphone first: denied means a message and no claim', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    await c.poll();
+    h.mic.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+    await c.answer(A);
+    expect(c.getSnapshot().bannerError).toEqual({ id: A, key: 'micDenied' });
+    expect(posts(h, '/claim')).toEqual([]);
+    expect(c.getSnapshot().ringing.map((x) => x.id)).toEqual([A]);
+  });
+
+  it('a claim taken by a teammate closes the banner with a message', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 409, body: { code: 'claimed' } });
+    await c.poll();
+    await c.answer(A);
+    expect(h.notices).toEqual(['teammateAnswering']);
+    expect(c.getSnapshot().ringing).toEqual([]);
+    expect(posts(h, '/answer')).toEqual([]);
+  });
+
+  it('happy path: claim, then answer with the session SDP; the call goes live with its accepted time', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 200, body: { status: 'accepted', accepted_at: '2027-01-01T00:00:05.000Z' } });
+    await c.poll();
+    await c.answer(A);
+    expect(h.requests.filter((r) => r.method === 'POST').map((r) => r.url)).toEqual([`/api/calls/${A}/claim`, `/api/calls/${A}/answer`]);
+    expect(JSON.parse(posts(h, '/answer')[0].body!)).toEqual({ sdp: 'v=0 answer' });
+    expect(c.getSnapshot().sessions).toMatchObject([{ id: A, status: 'live', acceptedAt: Date.parse('2027-01-01T00:00:05.000Z') }]);
+    expect(c.getSnapshot().ringing).toEqual([]);
+  });
+
+  it('an unclear answer (202) stays connecting, is never re-posted, and goes live when the audio connects', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 202, body: { status: 'uncertain' } });
+    await c.poll();
+    await c.answer(A);
+    expect(c.getSnapshot().sessions).toMatchObject([{ id: A, status: 'connecting' }]);
+    expect(h.notices).toEqual(['answerUncertain']);
+    h.routes.set('GET /api/calls/active', active([], [mine(A, 'connecting')]));
+    await c.poll();
+    await c.answer(A);
+    expect(posts(h, '/answer')).toHaveLength(1);
+    h.sessions[0].state!('connected');
+    expect(c.getSnapshot().sessions).toMatchObject([{ id: A, status: 'live' }]);
+  });
+
+  it('gives the claim back when the session cannot start', async () => {
+    h.sessionFails = true;
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`DELETE /api/calls/${A}/claim`, { status: 200, body: { released: true } });
+    await c.poll();
+    await c.answer(A);
+    expect(h.requests.filter((r) => r.method === 'DELETE').map((r) => r.url)).toEqual([`/api/calls/${A}/claim`]);
+    expect(posts(h, '/answer')).toEqual([]);
+    expect(h.notices).toEqual(['answerFailed']);
+  });
+
+  it('answering a second call holds the first; with two sessions no third is answered', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    for (const id of [A, B]) {
+      h.routes.set(`POST /api/calls/${id}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+      h.routes.set(`POST /api/calls/${id}/answer`, { status: 200, body: { status: 'accepted', accepted_at: '2027-01-01T00:00:05.000Z' } });
+    }
+    await c.poll();
+    await c.answer(A);
+    h.routes.set('GET /api/calls/active', active([info(B, 'Ben')], [mine(A, 'live')]));
+    await c.poll();
+    await c.answer(B);
+    expect(h.sessions[0].held).toBe(true);
+    expect(c.getSnapshot().sessions.map((s) => [s.id, s.held])).toEqual([[A, true], [B, false]]);
+    const third = '44444444-4444-4444-8444-444444444444';
+    h.routes.set('GET /api/calls/active', active([info(third)], [mine(A, 'live'), mine(B, 'live')]));
+    await c.poll();
+    await c.answer(third);
+    expect(posts(h, `/${third}/claim`)).toEqual([]);
+    // Swap: resuming A holds B.
+    c.toggleHold(A);
+    expect([h.sessions[0].held, h.sessions[1].held]).toEqual([false, true]);
+  });
+
+  it('mute and hold toggle; End posts hang-up once and closes the session', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 200, body: { status: 'accepted', accepted_at: '2027-01-01T00:00:05.000Z' } });
+    h.routes.set(`POST /api/calls/${A}/hangup`, { status: 200, body: { status: 'ending' } });
+    await c.poll();
+    await c.answer(A);
+    c.toggleMute(A);
+    expect([h.sessions[0].muted, c.getSnapshot().sessions[0].muted]).toEqual([true, true]);
+    c.toggleHold(A);
+    expect([h.sessions[0].held, c.getSnapshot().sessions[0].held]).toEqual([true, true]);
+    await Promise.all([c.end(A), c.end(A)]);
+    expect(posts(h, '/hangup')).toHaveLength(1);
+    expect(h.sessions[0].closed).toBe(true);
+    expect(c.getSnapshot().sessions).toEqual([]);
+    // A late poll that still lists the call does not bring it back.
+    h.routes.set('GET /api/calls/active', active([], [mine(A, 'live')]));
+    await c.poll();
+    expect(c.getSnapshot().lost).toEqual([]);
+  });
+
+  it('pagehide sends a keepalive hang-up for every live call', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 200, body: { status: 'accepted' } });
+    await c.poll();
+    await c.answer(A);
+    c.pagehide();
+    await vi.waitFor(() => expect(posts(h, '/hangup')).toEqual([{ url: `/api/calls/${A}/hangup`, method: 'POST', body: undefined, keepalive: true }]));
+  });
+
+  it('a call of mine with no session here and no heartbeat from another tab is the lost-call bar', async () => {
+    h.routes.set('GET /api/calls/active', active([], [mine(A, 'live')]));
+    c.start();
+    await vi.waitFor(() => expect(c.getSnapshot().lost.map((x) => x.id)).toEqual([A]));
+    // Another tab says it holds the call: no lost bar there.
+    h.channel.onmessage!({ data: { type: 'live', ids: [A] } });
+    expect(c.getSnapshot().lost).toEqual([]);
+    c.stop();
+  });
+
+  it('decline posts reject and drops the call; silence hides it in this tab only', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A), info(B)]));
+    h.routes.set(`POST /api/calls/${A}/reject`, { status: 200, body: { status: 'rejected', meta: 'ok' } });
+    await c.poll();
+    await c.decline(A);
+    c.silence(B);
+    expect(c.getSnapshot().ringing).toEqual([]);
+    expect(posts(h, '/reject')).toHaveLength(1);
+    expect(posts(h, `/${B}/reject`)).toEqual([]);
+  });
+});

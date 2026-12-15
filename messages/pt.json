@@ -23377,5 +23377,37 @@
   "CallNotices": {
     "incomingTitle": "Chamada do WhatsApp recebida",
     "missedTitle": "Chamada do WhatsApp perdida"
+  },
+  "Calls": {
+    "incomingTitle": "Chamada de WhatsApp recebida",
+    "callWaitingTitle": "Chamada em espera",
+    "unknownCaller": "Chamador desconhecido",
+    "onNumber": "Em {label}",
+    "answer": "Atender",
+    "holdAndAnswer": "Colocar em espera e atender",
+    "decline": "Recusar",
+    "silence": "Silenciar",
+    "teammateAnswering": "Um colega está atendendo esta chamada",
+    "callEnded": "A chamada terminou",
+    "connecting": "Conectando…",
+    "live": "Em chamada",
+    "onHold": "Em espera",
+    "mute": "Desativar microfone",
+    "unmute": "Ativar microfone",
+    "hold": "Colocar em espera",
+    "resume": "Retomar",
+    "swap": "Alternar",
+    "end": "Encerrar",
+    "weakConnection": "Conexão fraca",
+    "audioFailed": "Não foi possível conectar o áudio",
+    "micDenied": "Permita o acesso ao microfone no navegador para atender chamadas",
+    "micMissing": "Nenhum microfone foi encontrado neste dispositivo",
+    "notSupported": "Este navegador não pode atender chamadas. Recuse ou atenda em outro dispositivo.",
+    "answerFailed": "Não foi possível atender a chamada",
+    "answerUncertain": "A chamada ainda está conectando. Não atenda de novo.",
+    "lostCallTitle": "Esta chamada ainda está aberta no WhatsApp, mas não nesta aba",
+    "lostCallEnd": "Encerrar chamada",
+    "hangupUncertain": "A chamada pode ainda estar aberta no WhatsApp. Pressione Encerrar de novo se continuar.",
+    "declineFailed": "Não foi possível recusar a chamada"
   }
 }

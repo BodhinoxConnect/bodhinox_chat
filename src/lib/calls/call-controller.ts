@@ -1,0 +1,527 @@
+/**
+ * Browser-side call state for the dashboard shell (v2.0-b). Plain class, no React, every dependency injected
+ * (requests, microphone, WebRTC sessions, BroadcastChannel, storage, timers), so the provider stays thin and the
+ * flow is unit-tested without a DOM.
+ *
+ * - Polls GET /api/calls/active every poll_ms; when calling is off for the member it re-checks every 5 minutes;
+ *   on 429 it doubles the interval.
+ * - Answer: microphone FIRST (denied or missing = inline message, no claim, the call keeps ringing for others),
+ *   then claim, then the WebRTC answer, then POST answer. A failed session start gives the claim back.
+ *   An unclear answer (202) stays "connecting" and is never re-posted.
+ * - Up to two sessions: answering a second call holds the live one; nothing resumes automatically.
+ * - Tabs of the same member share a heartbeat on BroadcastChannel('bodhinox-calls') so they neither ring for nor show
+ *   the lost-call bar for a call that is live in another tab.
+ * - A call of mine that the server still has open, with no session here and none in another tab, is shown as the
+ *   lost-call bar (after a crash, a reload or an unclear hang-up); End there is a manual hang-up.
+ * - Calls ended in this tab are remembered in sessionStorage so a late poll cannot resurrect them.
+ */
+import { ACTIVE_POLL_MS, DISABLED_RECHECK_MS, MAX_SESSIONS } from './limits';
+import { assessQuality, type Quality, type QualitySample } from './quality';
+
+export interface CallInfo {
+  id: string;
+  started_at: string;
+  conversation_id: string | null;
+  contact: { id: string; name: string | null; phone: string | null } | null;
+  number: { id: string; label: string };
+}
+export interface MineInfo extends CallInfo {
+  status: 'connecting' | 'live';
+  accepted_at: string | null;
+}
+
+export interface SessionLike {
+  start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string>;
+  setMuted(muted: boolean): void;
+  setHeld(held: boolean): void;
+  onState(listener: (state: RTCPeerConnectionState) => void): () => void;
+  sampleQuality(): Promise<QualitySample | null>;
+  close(): void;
+}
+
+export interface ChannelLike {
+  postMessage(message: unknown): void;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  close(): void;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export type NoticeKey = 'teammateAnswering' | 'callEnded' | 'answerFailed' | 'answerUncertain' | 'hangupUncertain' | 'declineFailed';
+export type BannerErrorKey = 'micDenied' | 'micMissing';
+
+export interface ControllerDeps {
+  fetch: (url: string, init?: RequestInit) => Promise<Response>;
+  getMic: () => Promise<MediaStream>;
+  createSession: () => SessionLike;
+  channel: ChannelLike | null;
+  storage: StorageLike | null;
+  notify: (key: NoticeKey) => void;
+  webrtcSupported: boolean;
+  now?: () => number;
+  setTimeout?: (fn: () => void, ms: number) => unknown;
+  clearTimeout?: (handle: unknown) => void;
+  setInterval?: (fn: () => void, ms: number) => unknown;
+  clearInterval?: (handle: unknown) => void;
+}
+
+export interface SessionView {
+  id: string;
+  call: CallInfo;
+  status: 'connecting' | 'live';
+  acceptedAt: number | null;
+  muted: boolean;
+  held: boolean;
+  quality: Quality;
+  audioFailed: boolean;
+}
+
+export interface CallsSnapshot {
+  enabled: boolean;
+  webrtcSupported: boolean;
+  /** Ringing calls this tab shows (not silenced, not live elsewhere, not answered here). */
+  ringing: CallInfo[];
+  sessions: SessionView[];
+  lost: MineInfo[];
+  busy: string[];
+  bannerError: { id: string; key: BannerErrorKey } | null;
+  ending: string[];
+}
+
+interface Live {
+  session: SessionLike;
+  view: SessionView;
+  pending: boolean;
+  uncertain: boolean;
+  lastSample: QualitySample | null;
+  unsubscribe: () => void;
+}
+
+const ENDED_KEY = 'bodhinox-calls-ended';
+const ENDED_CAP = 50;
+const HEARTBEAT_MS = 2_000;
+const HEARTBEAT_TTL_MS = 5_000;
+const MAX_BACKOFF_MS = 60_000;
+
+export class CallController {
+  private readonly deps: Required<Omit<ControllerDeps, 'channel' | 'storage'>> & Pick<ControllerDeps, 'channel' | 'storage'>;
+  private listeners = new Set<() => void>();
+  private snapshot: CallsSnapshot;
+  private enabled = false;
+  private ringingAll: CallInfo[] = [];
+  private mine: MineInfo[] = [];
+  private live = new Map<string, Live>();
+  private busy = new Set<string>();
+  private ending = new Set<string>();
+  private silenced = new Set<string>();
+  private ended: string[];
+  private remote = new Map<string, number>();
+  private bannerError: CallsSnapshot['bannerError'] = null;
+  private stream: MediaStream | null = null;
+  private interval = ACTIVE_POLL_MS;
+  private pollTimer: unknown = null;
+  private tickTimer: unknown = null;
+  private running = false;
+
+  constructor(deps: ControllerDeps) {
+    this.deps = {
+      now: () => Date.now(),
+      setTimeout: (fn, ms) => globalThis.setTimeout(fn, ms),
+      clearTimeout: (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
+      setInterval: (fn, ms) => globalThis.setInterval(fn, ms),
+      clearInterval: (handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
+      ...deps,
+    };
+    this.ended = this.readEnded();
+    this.snapshot = this.build();
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  getSnapshot = (): CallsSnapshot => this.snapshot;
+
+  private emit(): void {
+    this.snapshot = this.build();
+    for (const listener of this.listeners) listener();
+  }
+
+  private remoteLive(id: string): boolean {
+    const until = this.remote.get(id);
+    return until !== undefined && until > this.deps.now();
+  }
+
+  private build(): CallsSnapshot {
+    const ended = new Set(this.ended);
+    return {
+      enabled: this.enabled,
+      webrtcSupported: this.deps.webrtcSupported,
+      ringing: this.ringingAll.filter((call) => !this.silenced.has(call.id) && !this.live.has(call.id)
+        && !ended.has(call.id) && !this.remoteLive(call.id)),
+      sessions: [...this.live.values()].map((entry) => entry.view),
+      lost: this.mine.filter((call) => !this.live.has(call.id) && !this.busy.has(call.id)
+        && !ended.has(call.id) && !this.remoteLive(call.id)),
+      busy: [...this.busy],
+      bannerError: this.bannerError,
+      ending: [...this.ending],
+    };
+  }
+
+  // ---- lifecycle -------------------------------------------------------------------------------------------
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    if (this.deps.channel) {
+      this.deps.channel.onmessage = (event) => this.onChannel(event.data);
+    }
+    this.tickTimer = this.deps.setInterval(() => { void this.tick(); }, HEARTBEAT_MS);
+    void this.poll();
+  }
+
+  stop(): void {
+    this.running = false;
+    if (this.pollTimer !== null) this.deps.clearTimeout(this.pollTimer);
+    if (this.tickTimer !== null) this.deps.clearInterval(this.tickTimer);
+    this.pollTimer = null;
+    this.tickTimer = null;
+    if (this.deps.channel) {
+      this.deps.channel.onmessage = null;
+      this.deps.channel.close();
+    }
+    for (const entry of this.live.values()) { entry.unsubscribe(); entry.session.close(); }
+    this.live.clear();
+    this.releaseMic();
+  }
+
+  private schedule(ms: number): void {
+    if (!this.running) return;
+    if (this.pollTimer !== null) this.deps.clearTimeout(this.pollTimer);
+    this.pollTimer = this.deps.setTimeout(() => { void this.poll(); }, ms);
+  }
+
+  async poll(): Promise<void> {
+    let response: Response;
+    try {
+      response = await this.deps.fetch('/api/calls/active', { cache: 'no-store' });
+    } catch {
+      this.schedule(this.interval);
+      return;
+    }
+    if (response.status === 429) {
+      this.interval = Math.min(this.interval * 2, MAX_BACKOFF_MS);
+      this.schedule(this.interval);
+      return;
+    }
+    if (!response.ok) {
+      this.schedule(response.status === 404 ? DISABLED_RECHECK_MS : this.interval);
+      return;
+    }
+    const body = await response.json().catch(() => null) as
+      | { enabled?: boolean; poll_ms?: number; ringing?: CallInfo[]; mine?: MineInfo[] } | null;
+    if (!body?.enabled) {
+      this.enabled = false;
+      this.ringingAll = [];
+      this.mine = [];
+      this.emit();
+      this.schedule(DISABLED_RECHECK_MS);
+      return;
+    }
+    this.enabled = true;
+    this.interval = typeof body.poll_ms === 'number' && body.poll_ms >= 1_000 ? body.poll_ms : ACTIVE_POLL_MS;
+    this.ringingAll = Array.isArray(body.ringing) ? body.ringing : [];
+    this.mine = Array.isArray(body.mine) ? body.mine : [];
+    this.reconcile();
+    this.emit();
+    this.schedule(this.interval);
+  }
+
+  /** Server view vs. local sessions: go live when the server says so; close a session the server no longer has. */
+  private reconcile(): void {
+    const mine = new Map(this.mine.map((call) => [call.id, call]));
+    for (const [id, entry] of this.live) {
+      if (entry.pending) continue;
+      const server = mine.get(id);
+      if (server?.status === 'live' && entry.view.status !== 'live') {
+        entry.view = { ...entry.view, status: 'live', acceptedAt: server.accepted_at ? Date.parse(server.accepted_at) : this.deps.now() };
+      } else if (!server) {
+        this.finish(id, 'callEnded');
+      }
+    }
+  }
+
+  private async tick(): Promise<void> {
+    const ids = [...this.live.keys()];
+    if (this.deps.channel && ids.length) {
+      try { this.deps.channel.postMessage({ type: 'live', ids }); } catch { /* channel closed */ }
+    }
+    let changed = false;
+    for (const entry of this.live.values()) {
+      const sample = await entry.session.sampleQuality();
+      if (!sample) continue;
+      const quality = assessQuality(entry.lastSample, sample);
+      entry.lastSample = sample;
+      if (quality !== entry.view.quality) {
+        entry.view = { ...entry.view, quality };
+        changed = true;
+      }
+    }
+    if (changed) this.emit();
+  }
+
+  private onChannel(data: unknown): void {
+    const message = data as { type?: unknown; ids?: unknown };
+    if (message?.type !== 'live' || !Array.isArray(message.ids)) return;
+    const until = this.deps.now() + HEARTBEAT_TTL_MS;
+    for (const id of message.ids) if (typeof id === 'string') this.remote.set(id, until);
+    this.emit();
+  }
+
+  // ---- ended ids -------------------------------------------------------------------------------------------
+
+  private readEnded(): string[] {
+    try {
+      const raw = this.deps.storage?.getItem(ENDED_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === 'string').slice(-ENDED_CAP) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private markEnded(id: string): void {
+    if (!this.ended.includes(id)) this.ended = [...this.ended, id].slice(-ENDED_CAP);
+    try { this.deps.storage?.setItem(ENDED_KEY, JSON.stringify(this.ended)); } catch { /* storage full or blocked */ }
+  }
+
+  // ---- microphone ------------------------------------------------------------------------------------------
+
+  private async mic(): Promise<MediaStreamTrack> {
+    const current = this.stream?.getAudioTracks().find((track) => track.readyState === 'live');
+    if (current) return current;
+    this.stream = await this.deps.getMic();
+    const track = this.stream.getAudioTracks()[0];
+    if (!track) {
+      this.releaseMic();
+      throw Object.assign(new Error('no microphone'), { name: 'NotFoundError' });
+    }
+    return track;
+  }
+
+  private releaseMic(): void {
+    if (this.live.size || this.busy.size) return;
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+  }
+
+  // ---- actions ---------------------------------------------------------------------------------------------
+
+  private callInfo(id: string): CallInfo | undefined {
+    return this.ringingAll.find((call) => call.id === id);
+  }
+
+  private finish(id: string, notice?: NoticeKey): void {
+    const entry = this.live.get(id);
+    if (entry) {
+      entry.unsubscribe();
+      entry.session.close();
+      this.live.delete(id);
+    }
+    this.markEnded(id);
+    this.ringingAll = this.ringingAll.filter((call) => call.id !== id);
+    this.mine = this.mine.filter((call) => call.id !== id);
+    this.releaseMic();
+    if (notice) this.deps.notify(notice);
+  }
+
+  async answer(id: string): Promise<void> {
+    const call = this.callInfo(id);
+    if (!call || this.busy.has(id) || this.live.has(id) || this.live.size >= MAX_SESSIONS || !this.deps.webrtcSupported) return;
+    this.busy.add(id);
+    this.bannerError = null;
+    this.emit();
+    const done = () => { this.busy.delete(id); this.releaseMic(); this.emit(); };
+
+    let track: MediaStreamTrack;
+    try {
+      track = await this.mic();
+    } catch (error) {
+      const name = (error as { name?: string })?.name;
+      this.bannerError = { id, key: name === 'NotAllowedError' || name === 'SecurityError' ? 'micDenied' : 'micMissing' };
+      done();
+      return;
+    }
+
+    let claim: Response;
+    try {
+      claim = await this.deps.fetch(`/api/calls/${id}/claim`, { method: 'POST' });
+    } catch {
+      this.deps.notify('answerFailed');
+      done();
+      return;
+    }
+    if (claim.status === 409) {
+      this.ringingAll = this.ringingAll.filter((c) => c.id !== id);
+      this.deps.notify('teammateAnswering');
+      done();
+      return;
+    }
+    const offer = claim.ok ? await claim.json().catch(() => null) as { sdp_offer?: string; ice_servers?: RTCIceServer[] } | null : null;
+    if (!offer?.sdp_offer) {
+      this.deps.notify('answerFailed');
+      done();
+      return;
+    }
+
+    // A second call holds the live one; nothing resumes automatically.
+    for (const entry of this.live.values()) {
+      if (!entry.view.held) {
+        entry.session.setHeld(true);
+        entry.view = { ...entry.view, held: true };
+      }
+    }
+
+    const session = this.deps.createSession();
+    let answerSdp: string;
+    try {
+      answerSdp = await session.start(offer.sdp_offer, Array.isArray(offer.ice_servers) ? offer.ice_servers : [], track);
+    } catch {
+      session.close();
+      await this.deps.fetch(`/api/calls/${id}/claim`, { method: 'DELETE' }).catch(() => null);
+      this.deps.notify('answerFailed');
+      done();
+      return;
+    }
+
+    const entry: Live = {
+      session, pending: true, uncertain: false, lastSample: null, unsubscribe: () => {},
+      view: { id, call, status: 'connecting', acceptedAt: null, muted: false, held: false, quality: 'good', audioFailed: false },
+    };
+    entry.unsubscribe = session.onState((state) => {
+      if (!this.live.has(id)) return;
+      if (state === 'connected' && entry.uncertain && entry.view.status === 'connecting') {
+        entry.view = { ...entry.view, status: 'live', acceptedAt: this.deps.now() };
+      }
+      if (state === 'failed') entry.view = { ...entry.view, audioFailed: true };
+      if (state === 'connected' && entry.view.audioFailed) entry.view = { ...entry.view, audioFailed: false };
+      this.emit();
+    });
+    this.live.set(id, entry);
+    this.emit();
+
+    let response: Response | null = null;
+    try {
+      response = await this.deps.fetch(`/api/calls/${id}/answer`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sdp: answerSdp }),
+      });
+    } catch {
+      response = null;
+    }
+    entry.pending = false;
+    if (response === null || response.status === 202 || response.status >= 500) {
+      // Unclear: never re-posted. Goes live here if the audio connects; the server settles it.
+      entry.uncertain = true;
+      this.deps.notify('answerUncertain');
+      done();
+      return;
+    }
+    const body = await response.json().catch(() => null) as { status?: string; accepted_at?: string } | null;
+    if (response.ok && body?.status === 'accepted') {
+      entry.view = { ...entry.view, status: 'live', acceptedAt: body.accepted_at ? Date.parse(body.accepted_at) : this.deps.now() };
+      done();
+      return;
+    }
+    this.finish(id, response.ok ? 'callEnded' : 'answerFailed');
+    done();
+  }
+
+  async decline(id: string): Promise<void> {
+    if (this.busy.has(id)) return;
+    this.busy.add(id);
+    this.emit();
+    try {
+      const response = await this.deps.fetch(`/api/calls/${id}/reject`, { method: 'POST' });
+      if (response.ok) this.finish(id);
+      else if (response.status === 409) {
+        this.ringingAll = this.ringingAll.filter((c) => c.id !== id);
+        this.deps.notify('teammateAnswering');
+      } else this.deps.notify('declineFailed');
+    } catch {
+      this.deps.notify('declineFailed');
+    }
+    this.busy.delete(id);
+    this.emit();
+  }
+
+  silence(id: string): void {
+    this.silenced.add(id);
+    if (this.bannerError?.id === id) this.bannerError = null;
+    this.emit();
+  }
+
+  async end(id: string): Promise<void> {
+    if (this.ending.has(id)) return;
+    this.ending.add(id);
+    this.emit();
+    let status: number | null = null;
+    try {
+      status = (await this.deps.fetch(`/api/calls/${id}/hangup`, { method: 'POST' })).status;
+    } catch {
+      status = null;
+    }
+    this.ending.delete(id);
+    if (status !== null && status >= 200 && status < 300 && status !== 202) {
+      this.finish(id);
+    } else {
+      // Unclear: close our side; the server still has it open, so the lost-call bar offers End again.
+      const entry = this.live.get(id);
+      if (entry) {
+        entry.unsubscribe();
+        entry.session.close();
+        this.live.delete(id);
+        this.releaseMic();
+      }
+      this.deps.notify('hangupUncertain');
+    }
+    this.emit();
+  }
+
+  toggleMute(id: string): void {
+    const entry = this.live.get(id);
+    if (!entry) return;
+    const muted = !entry.view.muted;
+    entry.session.setMuted(muted);
+    entry.view = { ...entry.view, muted };
+    this.emit();
+  }
+
+  /** Hold or resume; resuming a held call holds the other one (swap). */
+  toggleHold(id: string): void {
+    const entry = this.live.get(id);
+    if (!entry) return;
+    const held = !entry.view.held;
+    if (!held) {
+      for (const [otherId, other] of this.live) {
+        if (otherId !== id && !other.view.held) {
+          other.session.setHeld(true);
+          other.view = { ...other.view, held: true };
+        }
+      }
+    }
+    entry.session.setHeld(held);
+    entry.view = { ...entry.view, held };
+    this.emit();
+  }
+
+  /** Tab closing: hang up (keepalive) every call this tab holds or is answering. */
+  pagehide(): void {
+    for (const id of new Set([...this.live.keys(), ...this.busy])) {
+      void this.deps.fetch(`/api/calls/${id}/hangup`, { method: 'POST', keepalive: true }).catch(() => null);
+    }
+  }
+}

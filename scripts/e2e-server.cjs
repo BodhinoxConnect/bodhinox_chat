@@ -39,6 +39,10 @@ process.env.KHAGA_SUPPORT_ENABLED = 'true';
 delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 // v1.1-f teammate collision is off by default; e2e/inbox-collision.spec.ts needs it on.
 process.env.INBOX_COLLISION_ENABLED = 'true';
+// v2.0-b WhatsApp calling is off by default; e2e/calls.spec.ts needs it on. Meta is never called: the spec
+// intercepts the browser's answer and hang-up requests and never declines.
+process.env.WHATSAPP_CALLING_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

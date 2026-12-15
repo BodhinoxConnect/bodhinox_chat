@@ -35,7 +35,7 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
-  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget', string>;
+  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget' | 'call', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -66,6 +66,8 @@ const WHATSAPP_PAY_ON = { WHATSAPP_PAY_ENABLED: 'true' };
 const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
 // Website chat (V1.2): every /api/webchat route answers 404 while the switch is off, before any lookup.
 const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
+// Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
+const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
@@ -315,6 +317,9 @@ export const CASES: Case[] = [
   { route: 'webchat/widgets/[id]', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
   { route: 'webchat/widgets/[id]', method: 'PATCH', params: extra('webWidget'), body: () => ({ enabled: false }), env: WEBCHAT_ON },
   { route: 'webchat/widgets/[id]', method: 'DELETE', params: extra('webWidget'), env: WEBCHAT_ON },
+  // v2.0-b: claim (the only route that returns a call's SDP offer) and its release; no Meta call.
+  { route: 'calls/[id]/claim', method: 'POST', params: extra('call'), env: CALLING_ON, as: 'agent' },
+  { route: 'calls/[id]/claim', method: 'DELETE', params: extra('call'), env: CALLING_ON, as: 'agent' },
 ];
 
 /**
@@ -443,6 +448,11 @@ export const KNOWN_UNMAPPED = [
   // v2.0-a: answers 404 while WHATSAPP_CALLING_ENABLED is off (no positive control here); getNumberConfig answers
   // not_found for another workspace's number before Meta is called: calling/settings.integration.test.ts.
   'whatsapp/numbers/[id]/calling',
+  // v2.0-b: call Meta (no positive control here); another workspace's call id is not_found before Meta:
+  // src/lib/calls/calls.integration.test.ts.
+  'calls/[id]/answer',
+  'calls/[id]/reject',
+  'calls/[id]/hangup',
   // Stage 5 (ManyChat parity). Each has a dedicated cross-workspace test:
   // node stats: stage5-engine.integration.test.ts (another workspace's flow reads as null).
   'flows/[id]/node-stats',
@@ -587,6 +597,13 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       [a, u, `p15 note ${tag}`]),
     webWidget: await one("INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)",
       [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]),
+    // A ringing inbound call on the fixture number, with calling on for that number.
+    call: await (async () => {
+      await pool.query(`INSERT INTO whatsapp_call_settings(account_id,whatsapp_config_id,calling_enabled,sync_state)
+        VALUES($1,$2,true,'applied') ON CONFLICT (account_id,whatsapp_config_id) DO UPDATE SET calling_enabled=true`, [a, t.whatsappConfigId]);
+      return one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,started_at,last_event_at,sdp_offer)
+        VALUES($1,$2,$3,'inbound','ringing',now(),now(),'v=0')`, [a, t.whatsappConfigId, `wacid.p15.${tag}.${randomUUID()}`]);
+    })(),
     supportAttachment: await (async () => {
       const fileId = randomUUID();
       return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",
