@@ -42,8 +42,6 @@ const MB = 1024 * 1024;
 export const WEBCHAT_AGENT_MAX = { image: 5 * MB, document: 16 * MB } as const;
 /** A visitor's limit, any kind. */
 export const WEBCHAT_VISITOR_MAX = 5 * MB;
-/** The file picker's accept list. */
-export const WEBCHAT_ACCEPT = WEBCHAT_FILE_TYPES.join(',');
 
 export type WebchatFileKind = 'image' | 'document';
 

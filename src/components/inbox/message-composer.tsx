@@ -84,7 +84,7 @@ import { ComposerRecordDialogs, ComposerRecordItems, type ComposerContact, type 
 import { MediaPicker, type PickedMedia } from "./media-library/media-picker";
 import type { ConversationChannel } from "@/types";
 import { instagramMediaAllowed } from "@/lib/channels/capabilities";
-import { WEBCHAT_ACCEPT, WEBCHAT_COMPOSER, webchatFileAllowed } from "@/lib/webchat/capabilities";
+import { WEBCHAT_COMPOSER, WEBCHAT_IMAGE_TYPES, WEBCHAT_PDF, webchatFileAllowed } from "@/lib/webchat/capabilities";
 import { WEBCHAT_MAX_TEXT } from "@/lib/webchat/config";
 import { INSTAGRAM_LIMITS, utf8Bytes } from "@/lib/instagram/graph-limits";
 import { instagramWindowBanner } from "@/lib/instagram/window";
@@ -753,7 +753,8 @@ export function MessageComposer({
 
   // Upload a captured file to chat-media and stage it as a draft.
   const stageUpload = useCallback(
-    async (kind: ComposerMediaKind, file: File) => {
+    async (picked: ComposerMediaKind, file: File) => {
+      let kind = picked;
       // Per-kind ceiling mirrors Meta's caps (image 5 MB, etc.) so we
       // reject before upload rather than orphaning an object that Meta
       // would then refuse at send.
@@ -761,9 +762,14 @@ export function MessageComposer({
         toast.error(tc("notOnChannel"));
         return;
       }
-      if (isWebchat && !webchatFileAllowed(file.type, file.size, "agent").ok) {
-        toast.error(tc("webchatFileTypes"));
-        return;
+      if (isWebchat) {
+        const allowed = webchatFileAllowed(file.type, file.size, "agent");
+        if (!allowed.ok) {
+          toast.error(tc("webchatFileTypes"));
+          return;
+        }
+        // The file's own type decides photo or PDF, whichever button picked it (the server checks they match).
+        kind = allowed.type;
       }
       const max = MEDIA_MAX_BYTES_BY_KIND[kind];
       if (file.size > max) {
@@ -996,7 +1002,7 @@ export function MessageComposer({
       <input
         ref={imageInputRef}
         type="file"
-        accept={isWebchat ? WEBCHAT_ACCEPT : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).image}
+        accept={isWebchat ? WEBCHAT_IMAGE_TYPES.join(",") : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).image}
         className="hidden"
         onChange={(e) => {
           handlePicked("image", e.target.files?.[0]);
@@ -1016,7 +1022,7 @@ export function MessageComposer({
       <input
         ref={documentInputRef}
         type="file"
-        accept={isWebchat ? WEBCHAT_ACCEPT : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).document}
+        accept={isWebchat ? WEBCHAT_PDF : (isInstagram ? INSTAGRAM_PICKER_ACCEPT : PICKER_ACCEPT).document}
         className="hidden"
         onChange={(e) => {
           handlePicked("document", e.target.files?.[0]);
@@ -1328,7 +1334,7 @@ export function MessageComposer({
           )}
           {wc ? null : typeof aiControl === "function"
             ? aiControl({
-                suggestReply: !readOnly && !windowClosed && !noteMode && !wc ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
+                suggestReply: !readOnly && !windowClosed && !noteMode ? () => void (assistSuggest ? handleSuggest() : handleDraft()) : undefined,
                 translateIncoming: !readOnly && translate.available ? () => void translate.translateIncoming() : undefined,
                 busy: drafting || translate.busy,
               })

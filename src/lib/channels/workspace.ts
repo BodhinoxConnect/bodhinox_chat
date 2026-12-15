@@ -154,8 +154,8 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.
-  const [widgets] = await tx.$queryRaw<{ in_use: boolean }[]>`SELECT EXISTS(
-    SELECT 1 FROM web_widgets WHERE account_id=${accountId}::uuid) AS in_use`;
+  const [widgets] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(
+    SELECT 1 FROM web_widgets WHERE account_id=${accountId}::uuid) AS in_use`);
   return { ...state, webchat: { available, unavailableReason: available ? null : 'plan', inUse: widgets?.in_use === true } };
 }
 

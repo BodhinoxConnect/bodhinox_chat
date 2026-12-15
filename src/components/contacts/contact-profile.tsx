@@ -781,7 +781,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                   <li key={c.id}>
                     <Link href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
                       className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : 'bg-emerald-500')} />
+                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : c.channel === 'webchat' ? 'bg-sky-500' : 'bg-emerald-500')} />
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
                         <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

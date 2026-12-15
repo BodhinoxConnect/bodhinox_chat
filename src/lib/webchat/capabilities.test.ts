@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  cleanUploadName, sniffWebchatFile, WEBCHAT_ACCEPT, WEBCHAT_COMPOSER, webchatFileAllowed, webchatFileExt,
+  cleanUploadName, sniffWebchatFile, WEBCHAT_COMPOSER, webchatFileAllowed, webchatFileExt,
 } from './capabilities';
 
 const MB = 1024 * 1024;
@@ -10,7 +10,6 @@ describe('website chat capabilities (v1.2-w3)', () => {
   it('offers only text, emoji, quick replies, notes, photos and PDFs', () => {
     const shown = Object.entries(WEBCHAT_COMPOSER).filter(([, on]) => on).map(([name]) => name).sort();
     expect(shown).toEqual(['document', 'emoji', 'imageCaption', 'notes', 'photo', 'quickReplies', 'text']);
-    expect(WEBCHAT_ACCEPT).toBe('image/png,image/jpeg,image/webp,image/gif,application/pdf');
   });
 
   it('allows photos to 5 MB and PDFs to 16 MB for the team, 5 MB for visitors', () => {

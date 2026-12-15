@@ -15,8 +15,10 @@ vi.mock('@/lib/storage/server', async (original) => ({
     await storage.record?.(ctx.accountId, bucket, key, type, body.byteLength);
   },
   removeMedia: async (_ctx: unknown, _bucket: string, key: string) => { storage.removes.push(key); },
+  getMedia: async () => ({ contentType: 'image/png', object: { Body: { transformToWebStream: () => new Blob(['png']).stream() } } }),
 }));
 
+import { GET as mediaRoute } from '@/app/api/public/webchat/[key]/media/[messageId]/route';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { channelAccessFor, listMemberChannels, setMemberChannels } from '@/lib/inbox/channel-access';
@@ -27,7 +29,8 @@ import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture,
 } from '@/test/tenancy/fixtures';
 import { sendWebchatFromComposer, WebchatSendError } from './composer-send';
-import { ingestWebchatMessage, listVisitorMessages, openSession, WebchatPublicError } from './ingest';
+import { ingestWebchatMessage, listVisitorMessages, markVisitorRead, openSession, WebchatPublicError } from './ingest';
+import { signWebchatMedia, webchatMediaExpiry } from './media-url';
 import { parsePageUrl } from './page-url';
 import { ingestWebchatUpload } from './uploads';
 import { getConversationVisit } from './visit';
@@ -44,6 +47,7 @@ let a: TenantFixture, b: TenantFixture;
 interface Widget { accountId: string; widgetId: string }
 let wA: Widget;
 let token = '';
+let publicKey = '';
 let conversation = '';
 
 const page = parsePageUrl('https://shop.example.com/pricing?utm_source=newsletter&utm_campaign=spring')!;
@@ -65,8 +69,9 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
         VALUES ($1, '{"web_chat":true}'::jsonb, '{}'::jsonb, 'web chat w3 test', 'ops@bodhinox.test')
         ON CONFLICT (account_id) DO UPDATE SET features = EXCLUDED.features`, [t.accountId]);
     }
+    publicKey = `wk_${randomBytes(18).toString('base64url')}`;
     const [row] = await q<{ id: string }>(`INSERT INTO web_widgets(account_id,name,public_key,allowed_domains,settings)
-      VALUES($1,'W3',$2,$3,'{"visitor_uploads":true}'::jsonb) RETURNING id`, [a.accountId, `wk_${randomBytes(18).toString('base64url')}`, ['shop.example.com']]);
+      VALUES($1,'W3',$2,$3,'{"visitor_uploads":true}'::jsonb) RETURNING id`, [a.accountId, publicKey, ['shop.example.com']]);
     wA = { accountId: a.accountId, widgetId: row.id };
     const opened = await openSession({ ...wA, tokenHash: null, page, referrerHost: 'google.com' });
     token = visitorTokenHash(opened.visitorToken!);
@@ -100,6 +105,11 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
     const listed = await listVisitorMessages({ ...wA, tokenHash: token, after: null, key: KEY });
     expect(listed.find((m) => m.id === messageId)).toMatchObject({ from: 'team', text: 'Hi from the team' });
     expect((await q<{ status: string }>('SELECT status FROM messages WHERE id=$1', [messageId]))[0].status).toBe('delivered');
+    // Read, and a later poll never takes it back to delivered.
+    await markVisitorRead({ ...wA, tokenHash: token });
+    await listVisitorMessages({ ...wA, tokenHash: token, after: null, key: KEY });
+    const [ticks] = await q<{ status: string; delivered: boolean }>('SELECT status, delivered_at IS NOT NULL AS delivered FROM messages WHERE id=$1', [messageId]);
+    expect(ticks).toEqual({ status: 'read', delivered: true });
   });
 
   it('refuses a reply for an off or deleted widget, another workspace and a quote from another chat', async () => {
@@ -125,6 +135,52 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
     // A file of another workspace is refused.
     expect(await refusal(reply({ messageType: 'image',
       mediaUrl: mediaObjectUrl('chat-media', `account-${b.accountId}/chat/x.png`) }))).toBe('unsupported_media');
+  });
+
+  it('streams a file only for its own signed link, message and widget', async () => {
+    const key = `account-${a.accountId}/chat/${randomUUID()}.png`;
+    await storage.record!(a.accountId, 'chat-media', key, 'image/png', 1234);
+    const mediaUrl = mediaObjectUrl('chat-media', key);
+    const { messageId } = await reply({ messageType: 'image', mediaUrl });
+    const open = (id: string, signedFor = id, k = publicKey, now = Date.now()) => {
+      const e = webchatMediaExpiry(now);
+      return mediaRoute(new Request(`${ORIGIN}/api/public/webchat/${k}/media/${id}?e=${e}&s=${signWebchatMedia(wA.widgetId, signedFor, e)}`),
+        { params: Promise.resolve({ key: k, messageId: id }) });
+    };
+    const ok = await open(messageId);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(await ok.text()).toBe('png');
+    // Another message's signature, and an expired link.
+    const { messageId: other } = await reply({ messageType: 'image', mediaUrl });
+    expect((await open(messageId, other)).status).toBe(404);
+    expect((await open(messageId, messageId, publicKey, Date.now() - 3_600_000)).status).toBe(404);
+    // A genuine signature never opens a text row, a WhatsApp message or a reply that did not go out.
+    const { messageId: text } = await reply();
+    expect((await open(text)).status).toBe(404);
+    expect((await open(a.messageId)).status).toBe(404);
+    await q("UPDATE messages SET status='failed' WHERE id=$1", [other]);
+    expect((await open(other)).status).toBe(404);
+    process.env.WEBCHAT_ENABLED = 'false';
+    try { expect((await open(messageId)).status).toBe(404); } finally { process.env.WEBCHAT_ENABLED = 'true'; }
+  });
+
+  it('removes the stored file again when the message cannot be stored, and queues the job when it can', async () => {
+    const record = storage.record!;
+    const upload = () => ingestWebchatUpload({ ...wA, tokenHash: token, clientMessageId: randomUUID(), bytes: PNG, mime: 'image/png', rawName: null });
+    // The widget is switched off between the upload and the message transaction.
+    storage.record = async (...args) => { await record(...args); await q('UPDATE web_widgets SET enabled=false WHERE id=$1', [wA.widgetId]); };
+    try {
+      expect(await refusal(upload())).toBe('not_found');
+      expect(storage.removes).toEqual([storage.puts.at(-1)]);
+    } finally {
+      storage.record = record;
+      await q('UPDATE web_widgets SET enabled=true WHERE id=$1', [wA.widgetId]);
+    }
+    const jobs = async () => (await q<{ n: number }>("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type='inbound.actions'", [a.accountId]))[0].n;
+    const before = await jobs();
+    await upload();
+    expect(await jobs()).toBe(before + 1);
   });
 
   it('stores a visitor upload once; a repeat is a duplicate; uploads off stores nothing', async () => {
@@ -169,6 +225,9 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
     const members = await withTenant(a.context, (tx) => listMemberChannels(tx, a.accountId));
     expect(members.get(a.users.agent.userId)).toMatchObject({ whatsapp: [a.whatsappConfigId], webchat: true });
 
+    // A channel inbox never lists a web chat.
+    expect(await ids(agent, parseListQuery(new URLSearchParams({ scope: 'whatsapp' }), { webchat: true }))).not.toContain(conversation);
+
     // The database function gives the same answer.
     const allows = async (user: string, role: string) => (await q<{ ok: boolean }>(
       "SELECT member_channel_allows($1,$2,$3,'webchat',NULL,NULL) AS ok", [a.accountId, user, role]))[0].ok;
@@ -183,7 +242,27 @@ describe.skipIf(!databases)('website chat in the team inbox on PostgreSQL (v1.2-
     // Switch off: the stored tick is neither read nor written by the API helpers.
     const off = await withTenant(a.context, (tx) => listMemberChannels(tx, a.accountId, {}));
     expect(off.get(a.users.agent.userId)).not.toHaveProperty('webchat');
+    await q('UPDATE member_channel_scopes SET webchat=true WHERE account_id=$1 AND user_id=$2', [a.accountId, a.users.agent.userId]);
+    expect(await setMemberChannels(owner, a.users.agent.userId, { mode: 'selected', whatsapp: [], instagram: [], webchat: false }, {}))
+      .toEqual({ whatsapp: [], instagram: [] });
+    expect(await allows(a.users.agent.userId, 'agent')).toBe(true);
+    // Without a grant the WhatsApp number stays closed: the tick opens web chats only.
+    expect((await q<{ ok: boolean }>("SELECT member_channel_allows($1,$2,'agent','whatsapp',$3,NULL) AS ok",
+      [a.accountId, a.users.agent.userId, a.whatsappConfigId]))[0].ok).toBe(false);
+
+    // The assignment trigger follows the same rule.
+    const assign = () => q('UPDATE conversations SET assigned_agent_id=$1 WHERE id=$2', [a.users.agent.userId, conversation]);
+    await assign();
+    await q('UPDATE conversations SET assigned_agent_id=NULL WHERE id=$1', [conversation]);
+    await q('UPDATE member_channel_scopes SET webchat=false WHERE account_id=$1 AND user_id=$2', [a.accountId, a.users.agent.userId]);
+    await expect(assign()).rejects.toMatchObject({ code: '42501' });
     await setMemberChannels(owner, a.users.agent.userId, { mode: 'all' });
+
+    // The channel count exists only while the switch is on.
+    expect((await countInboxConversations(a.context, parseListQuery(new URLSearchParams()))).channels?.webchat).toBe(1);
+    delete process.env.WEBCHAT_ENABLED;
+    try { expect((await countInboxConversations(a.context, parseListQuery(new URLSearchParams()))).channels).not.toHaveProperty('webchat'); }
+    finally { process.env.WEBCHAT_ENABLED = 'true'; }
   });
 
   it('shows the visit facts of a web chat to a member who can see it, and nothing for other chats', async () => {
