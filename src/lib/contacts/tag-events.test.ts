@@ -188,3 +188,16 @@ describe('getTagChainDepth', () => {
     expect(getTagChainDepth({ vars: { _tag_chain_depth: 2.8 } })).toBe(2);
   });
 });
+
+describe('website chat (v1.2-w2)', () => {
+  it('writes the tag on a web chat but dispatches no tag_added automation', async () => {
+    mocks.add.mockResolvedValue(true);
+    const b: Record<string, unknown> = {};
+    Object.assign(b, { select: () => b, eq: () => b, maybeSingle: async () => ({ data: { channel: 'webchat' }, error: null }) });
+    const db = { from: () => b } as never;
+    const result = await addContactTagAndDispatch({ ...base, db, context: { conversation_id: 'conv-web' } });
+    expect(result).toEqual({ added: true, dispatched: true });
+    expect(mocks.add).toHaveBeenCalled();
+    expect(mocks.dispatch).not.toHaveBeenCalled();
+  });
+});

@@ -8,6 +8,7 @@ import { cookieNames } from '@/lib/auth/cookies';
 import { AuthError } from '@/lib/auth/errors';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
+import { webchatEnabled } from '@/lib/webchat/config';
 import { isStaging } from '@/lib/runtime/app-env';
 
 /** Public shop page views per client IP per minute (in memory, best effort). */
@@ -68,6 +69,9 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/api/auth/') || pathname === '/auth/callback' || pathname === '/api/health' ||
     pathname.startsWith('/api/public/booking/') || pathname.startsWith('/api/public/shop/') ||
     pathname.startsWith('/api/public/store/') ||
+    // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
+    // bearer visitor token in a header, and each POST checks its own Origin.
+    (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||
     // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
     pathname.startsWith('/api/support-link/'))
     return response;

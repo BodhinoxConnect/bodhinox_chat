@@ -1,5 +1,5 @@
 // The analytics redesign's read routes: trends, attention, team and automations.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
@@ -45,6 +45,27 @@ const get = (route: (r: Request) => Promise<Response>, query: string) => route(n
 beforeEach(() => {
   Object.assign(h, { role: 'viewer', calls: [], member: true });
   __resetRateLimitForTests();
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('attention route and the failure report switch', () => {
+  it('adds nothing while FAILURE_REPORT_ENABLED is off', async () => {
+    for (const value of ['', 'TRUE', '1']) {
+      vi.stubEnv('FAILURE_REPORT_ENABLED', value);
+      __resetRateLimitForTests();
+      const body = await (await get(ATTENTION, '')).json();
+      expect(Object.keys(body).sort()).toEqual(['attention', 'range']);
+      expect(body.attention).toEqual({ unowned: 1 });
+    }
+  });
+
+  it('says the report exists when the switch is on', async () => {
+    vi.stubEnv('FAILURE_REPORT_ENABLED', 'true');
+    const body = await (await get(ATTENTION, '')).json();
+    expect(body.failureReport).toBe(true);
+    expect(body.attention).toEqual({ unowned: 1 });
+  });
 });
 
 describe('analytics insight routes', () => {

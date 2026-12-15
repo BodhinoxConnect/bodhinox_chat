@@ -14,6 +14,8 @@
 //   - Khaga Support (plan §3, §8), per workspace: unsent page notes and draft files older than
 //     30 days or whose author is no longer a member, and sent files 12 months after their ticket
 //     closed (objects deleted first, then rows); inbound support link receipts after 30 days;
+//   - website chat (v1.2-w2), per workspace: visitors and sessions that never chatted (no contact) and
+//     were last seen more than 30 days ago; a visitor's sessions cascade with it;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
@@ -22,6 +24,7 @@
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { deleteSupportObjects } from '@/lib/support/objects';
+import { sweepWebchatOrphans } from '@/lib/webchat/ingest';
 
 export const DATA_RETENTION_JOB = 'data.retention_sweep';
 export const DATA_RETENTION = {
@@ -36,6 +39,7 @@ export const DATA_RETENTION = {
   supportClosedFileMonths: 12,
   supportReceiptDays: 30,
   supportFileBatch: 500,
+  webchatOrphanDays: 30,
   batchSize: 5000,
   maxBatches: 20,
 } as const;
@@ -80,7 +84,7 @@ async function inBatches(step: () => Promise<number>): Promise<number> {
 export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
-  authSessions: number; rateLimits: number;
+  authSessions: number; rateLimits: number; webchatOrphans: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -123,6 +127,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let domainEvents = 0;
   let supportFiles = 0;
   let supportDrafts = 0;
+  let webchatOrphans = 0;
   const accounts = await db.$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_retention()`;
   for (const { account_id: accountId } of accounts) {
     if (!UUID.test(accountId)) continue;
@@ -130,6 +135,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     outboxEvents += await step('outbox_events', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       // The shop's live-view counters (aggregate page hits per minute, no visitor data) are kept for two hours.
       await tx.$executeRaw`DELETE FROM shop_live_hits WHERE account_id=${accountId}::uuid AND minute < now() - interval '2 hours'`;
+      // v1.1-f: who-is-in-this-chat beats are ignored after 20 s and removed after 10 minutes.
+      await tx.$executeRaw`DELETE FROM conversation_presence WHERE account_id=${accountId}::uuid AND last_seen_at < now() - interval '10 minutes'`;
       return tx.$executeRaw`DELETE FROM outbox_events WHERE id IN (
         SELECT id FROM outbox_events WHERE account_id=${accountId}::uuid
           AND created_at < now() - make_interval(days => ${DATA_RETENTION.outboxEventDays}::int) LIMIT ${batchSize})`;
@@ -145,6 +152,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     supportDrafts += await step('support_drafts', failed, () => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM support_drafts d
       WHERE d.account_id=${accountId}::uuid AND (d.created_at < now() - make_interval(days => ${DATA_RETENTION.supportDraftDays}::int)
         OR NOT EXISTS (SELECT 1 FROM account_memberships m WHERE m.account_id=d.account_id AND m.user_id=d.user_id))`, db));
+    webchatOrphans += await step('webchat_orphans', failed, () => inBatches(() => withTenant(scope,
+      (tx) => sweepWebchatOrphans(tx, accountId, DATA_RETENTION.webchatOrphanDays, batchSize), db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -156,7 +165,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
-    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits };
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

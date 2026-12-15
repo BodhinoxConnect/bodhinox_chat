@@ -141,6 +141,8 @@ import { renderTemplateBody } from '@/lib/whatsapp/template-body';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
 import { toast } from 'sonner';
 import { broadcastOrigin } from '@/lib/broadcasts/message-origin';
+import { CollisionBanner } from '@/components/inbox/collision-notice';
+import type { PresenceOther } from '@/lib/inbox/conversation-presence-shared';
 
 interface ReplyDraft {
   id: string;
@@ -149,6 +151,8 @@ interface ReplyDraft {
 }
 
 interface MessageThreadProps {
+  /** v1.1-f (INBOX_COLLISION_ENABLED): teammates on this chat. Absent while the switch is off. */
+  collision?: { others: PresenceOther[]; onTyping: () => void; onStopTyping: () => void };
   conversation: Conversation | null;
   contact: Contact | null;
   messages: Message[];
@@ -320,6 +324,7 @@ export function groupTimelineByDate(items: TimelineItem[], timeZone: string) {
 const THREAD_BG_CLASSES = 'studio-thread bg-card';
 
 export function MessageThread({
+  collision,
   conversation,
   contact,
   messages,
@@ -340,6 +345,17 @@ export function MessageThread({
   onStartNew,
   folders,
 }: MessageThreadProps) {
+  // v1.1-f: a stable prop for the composer, so its Send/typing callbacks are not rebuilt every render.
+  const collisionOthers = collision?.others;
+  const collisionOnTyping = collision?.onTyping;
+  const collisionOnStopTyping = collision?.onStopTyping;
+  const composerCollision = useMemo(
+    () =>
+      collisionOthers && collisionOnTyping && collisionOnStopTyping
+        ? { typing: collisionOthers.filter((o) => o.typing), onTyping: collisionOnTyping, onStopTyping: collisionOnStopTyping }
+        : undefined,
+    [collisionOthers, collisionOnTyping, collisionOnStopTyping]
+  );
   const router = useRouter();
   const tPause = useTranslations('Inbox.pause');
   const t = useTranslations('Inbox.messageThread');
@@ -2215,10 +2231,12 @@ export function MessageThread({
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
       <AiSummaryDock conversationId={conversation.id} />
+      {collision && <CollisionBanner others={collision.others} />}
 
       {/* Composer (a blocked contact gets none: the banner above offers Unblock). */}
       {!contactBlocked && <MessageComposer
         conversationId={conversation.id}
+        collision={composerCollision}
         // AI auto-reply as a toolbar tool: its status, and take over / resume. Nothing without auto-reply.
         aiControl={(tools) => <AiThreadBanner
             variant="chip"

@@ -49,6 +49,7 @@ import { MessageThread } from '@/components/inbox/message-thread';
 import { ContactSidebar } from '@/components/inbox/contact-sidebar';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { authFetch } from '@/lib/auth/client';
+import { useConversationPresence } from '@/components/inbox/use-conversation-presence';
 import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
@@ -75,15 +76,15 @@ const CONTACT_PANEL_STORAGE_KEY = 'wacrm:inbox:contact-panel-open';
 // `useSearchParams` (the `?c=<id>` deep link below) requires a Suspense
 // boundary or the production build bails to CSR and errors out. Thin
 // wrapper supplies it; the inner component holds all the inbox state.
-export function InboxView({ channel }: { channel: InboxScope }) {
+export function InboxView({ channel, collision }: { channel: InboxScope; collision?: boolean }) {
   return (
     <Suspense fallback={null}>
-      <InboxViewInner key={channel} scope={channel} />
+      <InboxViewInner key={channel} scope={channel} collision={collision} />
     </Suspense>
   );
 }
 
-function InboxViewInner({ scope }: { scope: InboxScope }) {
+function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: boolean }) {
   const t = useTranslations('Inbox.page');
   const tThread = useTranslations('Inbox.messageThread');
   const tSidebar = useTranslations('Inbox.sidebar');
@@ -153,6 +154,15 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
   const widePanel = useMatchMedia('(min-width: 1366px)');
   const [overlayFor, setOverlayFor] = useState<string | null>(null);
   const activeConversationId = activeConversation?.id ?? null;
+  // v1.1-f (INBOX_COLLISION_ENABLED): teammates on the same chat. Without the prop the hook does nothing.
+  const presence = useConversationPresence({ enabled: !!collision, conversationId: activeConversationId, canType: canSendMessages });
+  const presenceOthers = presence.others;
+  const presenceTyping = presence.notifyTyping;
+  const presenceStop = presence.stopTyping;
+  const threadCollision = useMemo(
+    () => (collision ? { others: presenceOthers, onTyping: presenceTyping, onStopTyping: presenceStop } : undefined),
+    [collision, presenceOthers, presenceTyping, presenceStop]
+  );
   const panelShown = widePanel ? contactPanelOpen : overlayFor !== null && overlayFor === activeConversationId;
 
   const handleToggleContactPanel = useCallback(() => {
@@ -1017,6 +1027,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
           data-support-area="inbox.conversation-list"
         >
           <ConversationList
+            busyIds={collision ? presence.busy : undefined}
             activeConversationId={activeConversation?.id ?? null}
             onSelect={handleSelectConversation}
             conversations={listedConversations}
@@ -1073,6 +1084,7 @@ function InboxViewInner({ scope }: { scope: InboxScope }) {
           data-support-area="inbox.thread"
         >
           <MessageThread
+            collision={threadCollision}
             conversation={activeConversation}
             contact={activeContact}
             messages={messages}

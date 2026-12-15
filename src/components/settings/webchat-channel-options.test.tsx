@@ -1,0 +1,39 @@
+// v1.2-w2: Settings offer 'Website chat' as a routing-rule channel and a webhook channel only while the
+// workspace channel state carries webchat (WEBCHAT_ENABLED on), or the rule/endpoint already has it.
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('@/hooks/use-workspace-channels', () => ({ useWorkspaceChannels: () => ({ data: null }) }));
+vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+
+import en from '../../../messages/en.json';
+import es from '../../../messages/es.json';
+import ko from '../../../messages/ko.json';
+import pt from '../../../messages/pt.json';
+import { showWebchatChannel } from './inbox/routing-rules-card';
+import { webhookChannelOptions } from './webhooks-settings';
+
+const on = { webchat: { available: true, unavailableReason: null } };
+
+describe('website chat options in Settings', () => {
+  it('routing rules show Website chat only when the workspace state carries it or the rule has it', () => {
+    expect(showWebchatChannel(null, undefined)).toBe(false);
+    expect(showWebchatChannel({}, 'whatsapp')).toBe(false);
+    expect(showWebchatChannel(on, undefined)).toBe(true);
+    expect(showWebchatChannel({}, 'webchat')).toBe(true);
+  });
+
+  it('webhooks show the webchat box under the same condition', () => {
+    expect(webhookChannelOptions(false, ['whatsapp'])).toEqual(['whatsapp', 'instagram']);
+    expect(webhookChannelOptions(true, ['whatsapp'])).toEqual(['whatsapp', 'instagram', 'webchat']);
+    expect(webhookChannelOptions(false, ['webchat'])).toEqual(['whatsapp', 'instagram', 'webchat']);
+  });
+
+  it('has the new strings in en, es, ko and pt', () => {
+    for (const messages of [en, es, ko, pt]) {
+      expect(messages.Settings.routingRules.channelWebchat).toBeTruthy();
+      expect(messages.Settings.webhooks.channels.webchat).toBeTruthy();
+      expect(messages.Settings.webhooks.channels.webchatNote).toBeTruthy();
+    }
+  });
+});

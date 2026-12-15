@@ -31,12 +31,18 @@ import { NumberSelect } from "../numbers/number-select";
 import { useWhatsAppNumbers } from "../numbers/use-whatsapp-numbers";
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 
 interface Member { user_id: string; full_name: string; email: string | null; role: string }
 interface Tag { id: string; name: string }
 interface Team { id: string; name: string }
 type HoursChoice = "any" | "within" | "outside";
-type ChannelChoice = "any" | "whatsapp" | "instagram";
+type ChannelChoice = "any" | "whatsapp" | "instagram" | "webchat";
+
+/** Website chat (v1.2-w2) is offered while the workspace state carries it (WEBCHAT_ENABLED), or kept on a rule that has it. */
+export function showWebchatChannel(state: { webchat?: unknown } | null | undefined, ruleChannel: string | undefined): boolean {
+  return Boolean(state?.webchat) || ruleChannel === "webchat";
+}
 
 const ENDPOINT = "/api/inbox/routing-rules";
 const json = { "content-type": "application/json" };
@@ -210,6 +216,8 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
   const [keywords, setKeywords] = useState((rule?.conditions.keywords_any ?? []).join(", "));
   const [numberId, setNumberId] = useState<string | null>(rule?.conditions.whatsapp_config_id ?? null);
   const [channel, setChannel] = useState<ChannelChoice>(rule?.conditions.channel ?? "any");
+  const { data: workspaceChannels } = useWorkspaceChannels();
+  const showWebchat = showWebchatChannel(workspaceChannels, rule?.conditions.channel);
   const [hours, setHours] = useState<HoursChoice>(
     rule?.conditions.within_working_hours === undefined ? "any" : rule.conditions.within_working_hours ? "within" : "outside");
   const [mode, setMode] = useState<AssignTo["mode"]>(rule?.assign_to.mode ?? "member");
@@ -231,7 +239,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
         conditions: {
           ...(tagIds.length ? { tags_any: tagIds } : {}),
           ...(words.length ? { keywords_any: words } : {}),
-          ...(numberId ? { whatsapp_config_id: numberId } : {}),
+          ...(numberId && channel !== "webchat" ? { whatsapp_config_id: numberId } : {}),
           ...(channel === "any" ? {} : { channel }),
           ...(hours === "any" ? {} : { within_working_hours: hours === "within" }),
         },
@@ -284,7 +292,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
                 </div>
               </div>
             )}
-            {numbers.length > 1 && (
+            {numbers.length > 1 && channel !== "webchat" && (
               <div className="space-y-1.5">
                 <Label htmlFor="routing-rule-number">{t("number")}</Label>
                 <NumberSelect id="routing-rule-number" numbers={numbers} value={numberId} onChange={setNumberId} emptyLabel={t("anyNumber")} />
@@ -297,6 +305,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
                   { value: "any", label: t("channelAny") },
                   { value: "whatsapp", label: t("channelWhatsapp") },
                   { value: "instagram", label: t("channelInstagram") },
+                  ...(showWebchat ? [{ value: "webchat" as const, label: t("channelWebchat") }] : []),
                 ]} />
             </div>
             <div className="space-y-1.5">

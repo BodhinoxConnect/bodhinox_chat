@@ -1,0 +1,272 @@
+// V1.2 website chat (v1.2-w2): the visitor side, on the worker client. Every function runs in
+// withTenant(role 'owner') on getWorkerPrisma(), filters by account_id, and re-checks the widget
+// (enabled, not deleted), the plan feature web_chat and suspension where it writes. A visitor is
+// identified only by sha256(token) and only ever reads or marks the one conversation it wrote:
+// account = the widget's workspace, contact = the visitor's contact, channel 'webchat', its widget.
+// Nothing here logs customer content, tokens or IPs.
+import { Prisma } from '@prisma/client';
+import { requireFeature } from '@/lib/billing/entitlements';
+import { requireSendingAllowed } from '@/lib/billing/suspension';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import type { RateLimitResult } from '@/lib/rate-limit';
+import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
+import { hostAllowed, type ParsedPage } from './page-url';
+import { WEBCHAT_MAX_TEXT } from './public-config';
+import { newVisitorToken, visitorTokenHash } from './visitor-token';
+import { withWebchatWriteSlot } from './write-gate';
+
+export type WebchatPublicCode = 'not_found' | 'unauthorized' | 'invalid' | 'domain_not_allowed';
+
+export class WebchatPublicError extends Error {
+  constructor(readonly code: WebchatPublicCode) {
+    super(code);
+    this.name = 'WebchatPublicError';
+  }
+}
+
+/** A rate limit hit inside a transaction (the route answers 429 with Retry-After). */
+export class WebchatRateLimited extends Error {
+  constructor(readonly result: RateLimitResult) {
+    super('rate_limited');
+    this.name = 'WebchatRateLimited';
+  }
+}
+
+const SESSION_REUSE_MINUTES = 30;
+const LIST_MAX = 50;
+const OVERLAP_SECONDS = 5;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Visitor text: NUL refused, other C0 controls (except \n and \t) and DEL removed, trimmed,
+ * 1..4000 UTF-16 units; else null.
+ */
+export function normalizeVisitorText(input: unknown): string | null {
+  if (typeof input !== 'string' || input.includes('\u0000')) return null;
+  const text = input.replace(/[\u0001-\u0008\u000b-\u001f\u007f]/g, '').trim();
+  return text.length >= 1 && text.length <= WEBCHAT_MAX_TEXT ? text : null;
+}
+
+interface WidgetRef { accountId: string; widgetId: string }
+
+function inWorkspace<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+  return withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
+}
+
+/** Write transactions (session, message) take a per-process slot first (write-gate.ts). */
+function writeInWorkspace<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+  return withWebchatWriteSlot(() => inWorkspace(accountId, work));
+}
+
+/** The widget still serves visitors (enabled, not deleted, plan feature, not suspended); returns its owner and domains. */
+async function recheckWidget(tx: TenantTransaction, ref: WidgetRef): Promise<{ ownerUserId: string; allowedDomains: string[] }> {
+  const [row] = await tx.$queryRaw<{ owner_user_id: string | null; allowed_domains: string[] }[]>`
+    SELECT a.owner_user_id::text AS owner_user_id, w.allowed_domains FROM web_widgets w JOIN accounts a ON a.id=w.account_id
+    WHERE w.account_id=${ref.accountId}::uuid AND w.id=${ref.widgetId}::uuid AND w.enabled AND w.deleted_at IS NULL`;
+  if (!row?.owner_user_id) throw new WebchatPublicError('not_found');
+  await requireFeature(tx, ref.accountId, 'web_chat');
+  await requireSendingAllowed(tx, ref.accountId);
+  return { ownerUserId: row.owner_user_id, allowedDomains: row.allowed_domains ?? [] };
+}
+
+interface VisitorRow { id: string; contact_id: string | null }
+
+async function findVisitor(tx: TenantTransaction, ref: WidgetRef, tokenHash: string, lock: boolean): Promise<VisitorRow | null> {
+  const rows = await tx.$queryRaw<VisitorRow[]>`SELECT id::text AS id, contact_id::text AS contact_id FROM web_visitors
+    WHERE account_id=${ref.accountId}::uuid AND web_widget_id=${ref.widgetId}::uuid AND token_hash=${tokenHash}
+    ${lock ? Prisma.sql`FOR UPDATE` : Prisma.empty}`;
+  return rows[0] ?? null;
+}
+
+/** The visitor's own conversation: its contact's web chat on this widget. */
+async function visitorConversation(tx: TenantTransaction, ref: WidgetRef, contactId: string | null): Promise<string | null> {
+  if (!contactId) return null;
+  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM conversations
+    WHERE account_id=${ref.accountId}::uuid AND contact_id=${contactId}::uuid AND channel='webchat'
+      AND web_widget_id=${ref.widgetId}::uuid`;
+  return rows[0]?.id ?? null;
+}
+
+export interface OpenSessionInput extends WidgetRef {
+  tokenHash: string | null;
+  page: ParsedPage;
+  referrerHost: string | null;
+  /** Rate limits, run after the visitor lookup and before any write; `creating` = a new visitor. */
+  limit?: (creating: boolean) => Promise<RateLimitResult | null>;
+}
+
+/**
+ * POST session: a known token reuses its newest session seen in the last 30 minutes (else a new
+ * session); an absent or unknown token gets a new visitor and session (and a new token, returned
+ * once). The page's host must be on the widget's allowed domains.
+ */
+export async function openSession(input: OpenSessionInput): Promise<{ visitorToken?: string; hasChat: boolean; created: boolean }> {
+  return writeInWorkspace(input.accountId, async (tx) => {
+    const widget = await recheckWidget(tx, input);
+    if (!hostAllowed(input.page.host, widget.allowedDomains)) throw new WebchatPublicError('domain_not_allowed');
+    const visitor = input.tokenHash ? await findVisitor(tx, input, input.tokenHash, true) : null;
+    const limited = input.limit ? await input.limit(!visitor) : null;
+    if (limited) throw new WebchatRateLimited(limited);
+    const { page } = input;
+    const insertSession = (visitorId: string, contactId: string | null) => tx.$executeRaw`INSERT INTO web_chat_sessions(
+        account_id,web_widget_id,web_visitor_id,contact_id,page_url,referrer_host,utm_source,utm_medium,utm_campaign,utm_term,utm_content)
+      VALUES(${input.accountId}::uuid,${input.widgetId}::uuid,${visitorId}::uuid,${contactId}::uuid,${page.pageUrl},${input.referrerHost},
+        ${page.utm.source},${page.utm.medium},${page.utm.campaign},${page.utm.term},${page.utm.content})`;
+    if (visitor) {
+      const reused = await tx.$executeRaw`UPDATE web_chat_sessions SET last_seen_at=now() WHERE id=(
+        SELECT id FROM web_chat_sessions WHERE account_id=${input.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid
+          ORDER BY started_at DESC LIMIT 1)
+        AND last_seen_at > now() - make_interval(mins => ${SESSION_REUSE_MINUTES}::int)`;
+      if (!reused) await insertSession(visitor.id, visitor.contact_id);
+      await tx.$executeRaw`UPDATE web_visitors SET last_seen_at=now() WHERE account_id=${input.accountId}::uuid AND id=${visitor.id}::uuid`;
+      return { hasChat: Boolean(await visitorConversation(tx, input, visitor.contact_id)), created: false };
+    }
+    const visitorToken = newVisitorToken();
+    const [created] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO web_visitors(account_id,web_widget_id,token_hash)
+      VALUES(${input.accountId}::uuid,${input.widgetId}::uuid,${visitorTokenHash(visitorToken)}) RETURNING id::text AS id`;
+    await insertSession(created.id, null);
+    return { visitorToken, hasChat: false, created: true };
+  });
+}
+
+export interface IngestWebchatInput extends WidgetRef {
+  tokenHash: string;
+  clientMessageId: string;
+  text: string;
+  /** Per-visitor and per-widget limits, run only once the token matched a visitor and before any write. */
+  limit?: () => Promise<RateLimitResult | null>;
+}
+
+/**
+ * POST messages, one transaction: re-check the widget, lock the visitor, create its contact and
+ * conversation on the first message, store the message and queue inbound.actions
+ * (ingestInboundMessageTx), and point the newest session at the conversation. A repeated
+ * client_message_id is one row (duplicate: true).
+ */
+export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{ messageId: string; at: Date; duplicate: boolean }> {
+  if (!UUID.test(input.clientMessageId)) throw new WebchatPublicError('invalid');
+  const metaMessageId = `wc_${input.clientMessageId.toLowerCase()}`;
+  return writeInWorkspace(input.accountId, async (tx) => {
+    const { ownerUserId } = await recheckWidget(tx, input);
+    // contacts.user_id / conversations.user_id: the workspace owner (historical audit identity).
+    await tx.$queryRaw`SELECT set_config('app.user_id', ${ownerUserId}, true)`;
+    const visitor = await findVisitor(tx, input, input.tokenHash, true);
+    if (!visitor) throw new WebchatPublicError('unauthorized');
+    const limited = input.limit ? await input.limit() : null;
+    if (limited) throw new WebchatRateLimited(limited);
+    let contactId = visitor.contact_id;
+    let contactCreated = false;
+    if (!contactId) {
+      // Phone-less like an Instagram contact; never matched to an existing contact by anything typed.
+      const [contact] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO contacts(account_id,user_id,phone,name)
+        VALUES(${input.accountId}::uuid,${ownerUserId}::uuid,'',NULL) RETURNING id::text AS id`;
+      contactId = contact.id;
+      contactCreated = true;
+      await tx.$executeRaw`UPDATE web_visitors SET contact_id=${contactId}::uuid
+        WHERE account_id=${input.accountId}::uuid AND id=${visitor.id}::uuid`;
+      await tx.$executeRaw`UPDATE web_chat_sessions SET contact_id=${contactId}::uuid
+        WHERE account_id=${input.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid AND contact_id IS NULL`;
+    }
+    let conversationId = await visitorConversation(tx, input, contactId);
+    let conversationCreated = false;
+    if (!conversationId) {
+      const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id)
+        VALUES(${input.accountId}::uuid,${ownerUserId}::uuid,${contactId}::uuid,'webchat',${input.widgetId}::uuid)
+        ON CONFLICT DO NOTHING RETURNING id::text AS id`;
+      conversationId = inserted[0]?.id ?? await visitorConversation(tx, input, contactId);
+      conversationCreated = Boolean(inserted[0]);
+      if (!conversationId) throw new Error('Website chat conversation could not be resolved');
+    }
+    const createdAt = new Date();
+    const result = await ingestInboundMessageTx(tx, {
+      accountId: input.accountId, userId: ownerUserId, contactId, conversationId, metaMessageId,
+      contentType: 'text', contentText: input.text, mediaUrl: null, mediaType: null, interactiveReplyId: null,
+      replyToMessageId: null, createdAt, wasContactCreated: contactCreated, wasConversationCreated: conversationCreated,
+    });
+    await tx.$executeRaw`UPDATE web_chat_sessions SET conversation_id=${conversationId}::uuid, last_seen_at=now() WHERE id=(
+      SELECT id FROM web_chat_sessions WHERE account_id=${input.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid
+        ORDER BY started_at DESC LIMIT 1)`;
+    await tx.$executeRaw`UPDATE web_visitors SET last_seen_at=now() WHERE account_id=${input.accountId}::uuid AND id=${visitor.id}::uuid`;
+    if (result.inserted) return { messageId: result.messageId, at: createdAt, duplicate: false };
+    const [stored] = await tx.$queryRaw<{ created_at: Date }[]>`SELECT created_at FROM messages
+      WHERE account_id=${input.accountId}::uuid AND id=${result.messageId}::uuid`;
+    return { messageId: result.messageId, at: stored?.created_at ?? createdAt, duplicate: true };
+  });
+}
+
+export interface VisitorMessage { id: string; from: 'visitor' | 'team'; text: string; at: string }
+
+/**
+ * GET messages: the visitor's own conversation only, text rows only, customer rows and team rows
+ * that went out (sent, delivered, read). Without `after`: the newest 50. With `after` (a message of
+ * the same conversation): up to 50 rows from 5 seconds before it up to it, plus up to 50 rows after
+ * it; the client de-duplicates by id and sends the newest id it holds next.
+ * Read-only.
+ */
+export async function listVisitorMessages(input: WidgetRef & { tokenHash: string; after: string | null }): Promise<VisitorMessage[]> {
+  if (input.after !== null && !UUID.test(input.after)) throw new WebchatPublicError('invalid');
+  return inWorkspace(input.accountId, async (tx) => {
+    const visitor = await findVisitor(tx, input, input.tokenHash, false);
+    if (!visitor) throw new WebchatPublicError('unauthorized');
+    const conversationId = await visitorConversation(tx, input, visitor.contact_id);
+    if (!conversationId) {
+      if (input.after !== null) throw new WebchatPublicError('invalid');
+      return [];
+    }
+    const visible = Prisma.sql`m.account_id=${input.accountId}::uuid AND m.conversation_id=${conversationId}::uuid
+      AND m.content_type='text' AND (m.sender_type='customer' OR (m.sender_type IN ('agent','bot') AND m.status IN ('sent','delivered','read')))`;
+    let rows: { id: string; sender_type: string; content_text: string | null; created_at: Date }[];
+    if (input.after === null) {
+      rows = (await tx.$queryRaw<typeof rows>`SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at FROM messages m
+        WHERE ${visible} ORDER BY m.created_at DESC, m.id DESC LIMIT ${LIST_MAX}`).reverse();
+    } else {
+      const [cursor] = await tx.$queryRaw<{ created_at: Date }[]>`SELECT created_at FROM messages
+        WHERE account_id=${input.accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=${input.after}::uuid`;
+      if (!cursor) throw new WebchatPublicError('invalid');
+      // Two bounded parts, so the client always advances: up to 50 rows of the 5-second overlap up to
+      // the cursor (newest first), and up to 50 rows after the cursor in (created_at, id) order. A burst
+      // of more than 50 rows inside the overlap can no longer pin the client to the same page.
+      rows = await tx.$queryRaw<typeof rows>`SELECT id, sender_type, content_text, created_at FROM (
+        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.id AS sort_id FROM messages m
+          WHERE ${visible} AND m.created_at >= ${cursor.created_at}::timestamptz - make_interval(secs => ${OVERLAP_SECONDS}::int)
+            AND (m.created_at, m.id) <= (${cursor.created_at}::timestamptz, ${input.after}::uuid)
+          ORDER BY m.created_at DESC, m.id DESC LIMIT ${LIST_MAX})
+        UNION ALL
+        (SELECT m.id::text AS id, m.sender_type, m.content_text, m.created_at, m.id AS sort_id FROM messages m
+          WHERE ${visible} AND (m.created_at, m.id) > (${cursor.created_at}::timestamptz, ${input.after}::uuid)
+          ORDER BY m.created_at ASC, m.id ASC LIMIT ${LIST_MAX})
+      ) page ORDER BY created_at ASC, sort_id ASC`;
+    }
+    return rows.map((row) => ({ id: row.id, from: row.sender_type === 'customer' ? 'visitor' as const : 'team' as const,
+      text: row.content_text ?? '', at: row.created_at.toISOString() }));
+  });
+}
+
+/** POST read: team messages of the visitor's own conversation that went out are marked read. Idempotent. */
+export async function markVisitorRead(input: WidgetRef & { tokenHash: string }): Promise<number> {
+  return inWorkspace(input.accountId, async (tx) => {
+    const visitor = await findVisitor(tx, input, input.tokenHash, false);
+    if (!visitor) throw new WebchatPublicError('unauthorized');
+    const conversationId = await visitorConversation(tx, input, visitor.contact_id);
+    if (!conversationId) return 0;
+    return tx.$executeRaw`UPDATE messages SET status='read', read_at=COALESCE(read_at,now()), delivered_at=COALESCE(delivered_at,now())
+      WHERE account_id=${input.accountId}::uuid AND conversation_id=${conversationId}::uuid
+        AND sender_type IN ('agent','bot') AND status IN ('sent','delivered')`;
+  });
+}
+
+/**
+ * Retention (data.retention_sweep, per workspace): sessions, then visitors, that never chatted
+ * (no contact) and were last seen more than `days` ago; a visitor's sessions cascade with it.
+ * One batch of each; returns rows removed.
+ */
+export async function sweepWebchatOrphans(tx: TenantTransaction, accountId: string, days: number, batchSize: number): Promise<number> {
+  const sessions = await tx.$executeRaw`DELETE FROM web_chat_sessions WHERE id IN (
+    SELECT id FROM web_chat_sessions WHERE account_id=${accountId}::uuid AND contact_id IS NULL
+      AND last_seen_at < now() - make_interval(days => ${days}::int) LIMIT ${batchSize})`;
+  const visitors = await tx.$executeRaw`DELETE FROM web_visitors WHERE id IN (
+    SELECT id FROM web_visitors WHERE account_id=${accountId}::uuid AND contact_id IS NULL
+      AND last_seen_at < now() - make_interval(days => ${days}::int) LIMIT ${batchSize})`;
+  return sessions + visitors;
+}

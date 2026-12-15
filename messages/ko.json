@@ -413,11 +413,25 @@
     }
   },
   "Inbox": {
+    "collision": {
+      "alsoHere": "{name}님도 보고 있습니다",
+      "alsoHereTwo": "{first}님과 {second}님도 보고 있습니다",
+      "alsoHereMany": "{first}님 외 {count, plural, other {#명}}도 보고 있습니다",
+      "typing": "{name}님이 입력 중…",
+      "typingTwo": "{first}님과 {second}님이 입력 중…",
+      "typingMany": "{count, plural, other {팀원 #명이 입력 중…}}",
+      "someone": "팀원",
+      "sendWarning": "{name}님이 이 채팅에서 답장을 입력하고 있습니다.",
+      "sendWarningMany": "{count, plural, other {팀원 #명이 이 채팅에서 답장을 입력하고 있습니다.}}",
+      "sendAnyway": "그래도 보내기",
+      "wait": "기다리기"
+    },
     "page": {
       "whatsappNotConnected": "WhatsApp®이 연결되어 있지 않습니다. 설정으로 이동해 계정을 연결하세요.",
       "openConversationFailed": "대화를 열 수 없습니다. 다시 시도해 주세요."
     },
     "conversationList": {
+      "viewingDot": "팀원이 이 채팅을 열어 두었습니다",
       "searchPlaceholder": "대화 검색...",
       "filterAll": "전체",
       "filterUnread": "읽지 않음",
@@ -6228,7 +6242,9 @@
         "whatsapp": "WhatsApp",
         "instagram": "Instagram",
         "required": "채널을 하나 이상 선택하세요.",
-        "instagramNote": "Instagram 이벤트에는 채널과 Instagram ID가 담기며 전화번호는 담기지 않습니다."
+        "instagramNote": "Instagram 이벤트에는 채널과 Instagram ID가 담기며 전화번호는 담기지 않습니다.",
+        "webchat": "웹사이트 채팅",
+        "webchatNote": "웹사이트 채팅 이벤트에는 채널과 채팅 ID만 담기며 전화번호는 절대 포함되지 않습니다."
       }
     },
     "workspaceAttributes": {
@@ -6644,7 +6660,8 @@
       "channel": "채널",
       "channelAny": "모든 채널",
       "channelWhatsapp": "WhatsApp",
-      "channelInstagram": "Instagram"
+      "channelInstagram": "Instagram",
+      "channelWebchat": "웹사이트 채팅"
     },
     "teams": {
       "title": "팀",
@@ -15508,6 +15525,10 @@
         "campaigns": {
           "title": "캠페인",
           "description": "브로드캐스트와 자동화의 성과를 보여 줍니다."
+        },
+        "failures": {
+          "title": "실패한 메시지",
+          "description": "메시지가 실패한 이유와 다음에 할 일."
         }
       },
       "overview": {
@@ -15560,7 +15581,8 @@
         "switchedOff": {
           "title": "{count, plural, other {꺼진 자동화 {shown}개}}",
           "sub": "이전에 실행되었지만 지금은 꺼져 있습니다"
-        }
+        },
+        "failureReportLink": "메시지가 실패한 이유 보기"
       },
       "conversations": {
         "stats": {
@@ -15852,6 +15874,40 @@
         "service": "서비스",
         "referral_conversion": "추천 전환"
       }
+    },
+    "failures": {
+      "stats": {
+        "total": "전체 실패",
+        "chat": "채팅",
+        "campaign": "캠페인"
+      },
+      "groupsTitle": "실패한 이유",
+      "groupsSub": "이유 종류별 실패 메시지",
+      "groupsEmpty": "실패한 메시지 없음",
+      "groupsEmptyHint": "이 기간에 실패한 메시지가 없습니다.",
+      "limitsTitle": "Meta 한도",
+      "limitsSub": "Meta가 전송 한도 때문에 보류한 메시지",
+      "limitsEmpty": "이 기간에 Meta가 제한한 메시지가 없습니다",
+      "openWhatsAppManager": "WhatsApp Manager",
+      "allTitle": "모든 이유",
+      "allSub": "이유별 조언과 다시 시도해도 되는지 여부",
+      "allEmpty": "이 기간에 실패한 메시지가 없습니다",
+      "cols": {
+        "reason": "이유",
+        "code": "Meta 코드",
+        "group": "그룹",
+        "retry": "다시 시도",
+        "chat": "채팅",
+        "campaign": "캠페인",
+        "total": "합계",
+        "autoRetried": "자동 재시도"
+      },
+      "noCode": "없음",
+      "csv": "CSV 다운로드",
+      "csvFailed": "CSV를 다운로드하지 못했습니다. 다시 시도하세요.",
+      "openFailed": "실패한 채팅 열기",
+      "footnote": "건수만 표시하며 최대 92일입니다. 캠페인 메시지는 캠페인으로 한 번만 셉니다.",
+      "rangeTooLong": "이 보고서는 최대 92일까지 다룹니다. 더 짧은 기간을 선택하세요."
     }
   },
   "Ads": {
@@ -23118,6 +23174,201 @@
   },
   "AiHolding": {
     "default": "죄송합니다. 지금은 답변을 드리지 못했습니다. 메시지를 담당 팀에 전달했으며 곧 이 채팅에서 답변드리겠습니다."
+  },
+  "FailureReasons": {
+    "groups": {
+      "meta_limit": "Meta 한도",
+      "payment": "결제",
+      "window_closed": "답장 가능 시간 종료",
+      "recipient": "상대방 번호",
+      "template": "템플릿",
+      "media": "미디어",
+      "account": "내 WhatsApp 계정",
+      "connection": "Meta 연결",
+      "our_side": "전송 문제",
+      "unknown": "분명한 이유 없음"
+    },
+    "reasons": {
+      "app_rate_limit": {
+        "title": "앱 전송 한도 도달",
+        "advice": "Meta가 앱의 전송을 잠시 멈췄습니다. 몇 분 기다린 후 다시 보내세요."
+      },
+      "account_rate_limit": {
+        "title": "계정 전송 한도 도달",
+        "advice": "WhatsApp 계정이 짧은 시간에 너무 많은 메시지를 보냈습니다. 잠시 기다린 후 다시 보내세요."
+      },
+      "throughput_limit": {
+        "title": "너무 빠른 전송",
+        "advice": "번호가 허용하는 속도보다 빠르게 메시지가 나갔습니다. 조금 후에 다시 보내세요."
+      },
+      "pair_rate_limit": {
+        "title": "한 사람에게 너무 많은 메시지",
+        "advice": "짧은 시간에 이 사람에게 많은 메시지를 보냈습니다. 다음 메시지 전에 기다리세요."
+      },
+      "spam_rate_limit": {
+        "title": "스팸 우려로 제한됨",
+        "advice": "사람들이 메시지를 스팸으로 볼 수 있어 Meta가 이 번호를 제한했습니다. WhatsApp Manager에서 품질 등급을 확인하세요."
+      },
+      "marketing_limit": {
+        "title": "이 사람의 마케팅 한도",
+        "advice": "Meta는 한 사람이 받는 마케팅 메시지 수를 제한합니다. 며칠 후 다시 시도하세요."
+      },
+      "marketing_not_delivered": {
+        "title": "마케팅 메시지 미전달",
+        "advice": "Meta가 지금은 이 사람에게 이 마케팅 메시지를 전달하지 않기로 했습니다. 나중에 다시 시도하세요."
+      },
+      "classification_limit": {
+        "title": "템플릿 카테고리 한도",
+        "advice": "Meta가 이 템플릿 카테고리의 메시지를 당분간 제한했습니다. 나중에 다시 시도하세요."
+      },
+      "experiment_holdout": {
+        "title": "Meta 테스트로 보류됨",
+        "advice": "Meta가 자체 테스트의 일부로 이 메시지를 보류했습니다. 바꿀 것은 없습니다."
+      },
+      "payment_method": {
+        "title": "Meta 결제 문제",
+        "advice": "Meta가 결제 수단에 청구하지 못했습니다. Meta Billing Hub에서 해결한 후 다시 보내세요."
+      },
+      "payments_terms": {
+        "title": "결제 약관 미동의",
+        "advice": "WhatsApp 계정이 Meta 결제 약관에 동의하지 않았습니다. WhatsApp Manager에서 동의하세요."
+      },
+      "window_closed": {
+        "title": "24시간 답장 시간 종료",
+        "advice": "고객의 마지막 메시지가 24시간도 더 전입니다. 승인된 템플릿을 보내거나 답장을 기다리세요."
+      },
+      "cannot_receive": {
+        "title": "WhatsApp을 받을 수 없는 번호",
+        "advice": "이 번호는 WhatsApp을 쓰지 않거나 오래된 앱을 씁니다. 다른 방법으로 연락하세요."
+      },
+      "marketing_opt_out": {
+        "title": "마케팅 수신 거부",
+        "advice": "이 사람은 마케팅 메시지를 받지 않기로 했습니다. 다시 마케팅을 보내지 마세요."
+      },
+      "blocked_by_business": {
+        "title": "내가 차단한 번호",
+        "advice": "비즈니스에서 이 번호를 차단했습니다. 메시지를 보내려면 먼저 차단을 해제하세요."
+      },
+      "same_number": {
+        "title": "내 번호로 보냄",
+        "advice": "받는 사람이 보내는 번호와 같습니다. 다른 받는 사람을 고르세요."
+      },
+      "template_params": {
+        "title": "템플릿 값 누락 또는 오류",
+        "advice": "보낸 값이 템플릿 변수와 맞지 않습니다. 템플릿과 값을 확인하세요."
+      },
+      "template_missing": {
+        "title": "템플릿을 찾을 수 없음",
+        "advice": "이 언어의 템플릿이 없거나 삭제되었습니다. 템플릿을 확인하세요."
+      },
+      "template_text_too_long": {
+        "title": "템플릿 텍스트가 너무 김",
+        "advice": "값 때문에 메시지가 Meta 허용 길이를 넘었습니다. 줄인 후 다시 보내세요."
+      },
+      "template_policy": {
+        "title": "Meta 규칙 위반 템플릿",
+        "advice": "메시지가 WhatsApp 정책에 맞지 않았습니다. 템플릿이나 값을 수정하세요."
+      },
+      "template_paused": {
+        "title": "템플릿 일시 중지됨",
+        "advice": "품질이 낮아 Meta가 이 템플릿을 일시 중지했습니다. 재개를 기다리거나 다른 템플릿을 쓰세요."
+      },
+      "template_disabled": {
+        "title": "템플릿 사용 중지됨",
+        "advice": "Meta가 이 템플릿을 사용 중지했습니다. 다른 템플릿을 쓰거나 만드세요."
+      },
+      "marketing_disabled": {
+        "title": "마케팅 메시지 꺼짐",
+        "advice": "지금은 이 계정에서 마케팅 메시지를 쓸 수 없습니다. WhatsApp Manager를 확인하세요."
+      },
+      "form_blocked": {
+        "title": "양식 차단됨",
+        "advice": "Meta가 이 메시지의 WhatsApp 양식을 차단했습니다. 템플릿의 양식을 확인하세요."
+      },
+      "form_throttled": {
+        "title": "양식 잠시 중지됨",
+        "advice": "Meta가 이 WhatsApp 양식의 전송 속도를 늦췄습니다. 나중에 다시 시도하세요."
+      },
+      "media_upload": {
+        "title": "미디어 업로드 실패",
+        "advice": "파일을 WhatsApp에 올리지 못했습니다. 크기와 형식을 확인한 후 다시 보내세요."
+      },
+      "media_download": {
+        "title": "미디어 다운로드 실패",
+        "advice": "WhatsApp이 파일을 가져오지 못했습니다. 링크가 작동하고 공개되어 있는지 확인하세요."
+      },
+      "unsupported_type": {
+        "title": "지원하지 않는 파일 형식",
+        "advice": "WhatsApp이 이 종류의 파일이나 메시지를 받지 않습니다. 지원되는 형식을 보내세요."
+      },
+      "account_restricted": {
+        "title": "Meta가 계정을 제한함",
+        "advice": "Meta가 정책 문제로 WhatsApp 계정을 제한했습니다. 자세한 내용은 WhatsApp Manager에서 확인하세요."
+      },
+      "country_restricted": {
+        "title": "허용되지 않는 국가",
+        "advice": "비즈니스에서 이 국가의 번호로 메시지를 보낼 수 없습니다. 다시 보내도 소용없습니다."
+      },
+      "account_maintenance": {
+        "title": "계정 점검 중",
+        "advice": "Meta에서 WhatsApp 계정을 잠시 점검하고 있습니다. 나중에 다시 시도하세요."
+      },
+      "number_not_registered": {
+        "title": "등록되지 않은 번호",
+        "advice": "보내는 번호가 WhatsApp에 완전히 등록되지 않았습니다. 설정에서 다시 연결하세요."
+      },
+      "number_deleted": {
+        "title": "삭제된 번호",
+        "advice": "보내는 번호가 Meta에 더 이상 없습니다. 설정에서 번호를 연결하세요."
+      },
+      "display_name": {
+        "title": "표시 이름 미승인",
+        "advice": "Meta가 번호의 표시 이름을 승인하지 않았습니다. WhatsApp Manager에서 확인하세요."
+      },
+      "token_invalid": {
+        "title": "연결 만료",
+        "advice": "WhatsApp 계정 접근 권한이 만료되었거나 제거되었습니다. 번호를 다시 연결하세요."
+      },
+      "permission": {
+        "title": "권한 없음",
+        "advice": "Meta 연결에 이 전송에 필요한 권한이 없습니다. 번호를 다시 연결하세요."
+      },
+      "meta_temporary": {
+        "title": "Meta 일시적 문제",
+        "advice": "Meta에 잠시 문제가 있었습니다. Meta 상태 페이지를 확인하고 나중에 다시 보내세요."
+      },
+      "invalid_request": {
+        "title": "Meta가 요청을 거부함",
+        "advice": "Meta가 보낸 그대로의 메시지를 받지 못했습니다. 계속되면 지원팀에 문의하세요."
+      },
+      "outcome_unclear": {
+        "title": "결과 불분명",
+        "advice": "이 캠페인 메시지가 전송되었는지 확인하지 못했습니다. 다시 보내기 전에 캠페인에서 검토하세요."
+      },
+      "no_code": {
+        "title": "기록된 이유 없음",
+        "advice": "이 실패에 대한 이유가 기록되지 않았습니다. 채팅을 열어 메시지를 확인하세요."
+      },
+      "unlisted_code": {
+        "title": "기타 Meta 오류",
+        "advice": "Meta가 아직 설명하지 않는 이유를 보냈습니다. Meta 문서에서 코드를 찾아보세요."
+      }
+    },
+    "retry": {
+      "now": "예, 지금",
+      "later": "나중에",
+      "after_customer_replies": "고객이 답장한 후",
+      "never": "아니요"
+    },
+    "actions": {
+      "send_template": "템플릿 보내기",
+      "open_meta_billing": "Billing Hub 열기",
+      "open_whatsapp_manager": "WhatsApp Manager 열기",
+      "open_templates": "템플릿 열기",
+      "reconnect_number": "번호 다시 연결",
+      "check_meta_status": "Meta 상태 확인",
+      "review_on_campaign": "캠페인에서 검토"
+    }
   },
   "Staging": {
     "ribbon": "스테이징",

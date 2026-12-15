@@ -16,6 +16,7 @@ import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
+import { isWebchat } from '@/lib/webchat/channel-guard';
 
 export const API_START_FLOW_JOB = 'api.start_flow';
 
@@ -68,6 +69,8 @@ export async function prepareStartFlow(db: DataClient, accountId: string, contac
     .order('last_message_at', { ascending: false, nullsFirst: false }).limit(20);
   if (conversations.error) throw new Error('Conversation lookup failed');
   for (const c of (conversations.data ?? []) as Array<{ id: string; channel: string | null }>) {
+    // Website chat runs no flows (v1.2-w2): a contact with only a web chat ends in no_conversation.
+    if (isWebchat(c.channel)) continue;
     const channel = c.channel === 'instagram' ? 'instagram' : 'whatsapp';
     if (channels.includes(channel)) return { ok: true, conversationId: c.id, channel };
   }

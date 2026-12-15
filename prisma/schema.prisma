@@ -760,6 +760,7 @@ model webhook_endpoints {
   disabled_at DateTime? @db.Timestamptz(6)
   disabled_reason String?
   /// 20261117070600: channels whose events the endpoint receives; existing endpoints are {whatsapp}.
+  /// 20270205500000 (v1.2-w2): the check accepts one or two of whatsapp, instagram, webchat, or exactly all three ('webchat' selectable only with WEBCHAT_ENABLED).
   channels String[] @default(["whatsapp"])
   @@unique([account_id, id])
 }
@@ -3629,6 +3630,18 @@ model conversation_pins {
   @@index([account_id, conversation_id], map: "conversation_pins_conversation_idx")
 }
 
+/// v1.1-f (20270206100000): who has a chat open or is typing in it (one row per member per chat;
+/// INBOX_COLLISION_ENABLED). Short-lived: ignored after 20 s, swept after 10 minutes.
+model conversation_presence {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  conversation_id String @db.Uuid
+  user_id String @db.Uuid
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  typing_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, conversation_id, user_id])
+  @@index([account_id, last_seen_at], map: "conversation_presence_seen_idx")
+}
+
 /// Stage 5 (20261118000700): admin-named internal conversion events; archived, never deleted.
 model conversion_event_types {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -5100,6 +5113,7 @@ model whatsapp_pay_requests {
 /// SQL-owned: the CHECKs (name 1-80, public_key ^wk_[A-Za-z0-9_-]{24}$, at most 20 lower-case allowed_domains, jsonb
 /// objects of at most 16 KB) and the partial unique index web_widgets_account_name (account_id, lower(name))
 /// WHERE deleted_at IS NULL. Empty allowed_domains = embedded nowhere.
+/// 20270205500000 (v1.2-w2): resolve_web_widget(key) (SECURITY DEFINER, worker only) resolves an enabled, non-deleted widget's public key; policy webchat_migration_owner lets its owner read through FORCE RLS.
 model web_widgets {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

@@ -66,6 +66,7 @@ import {
 
 import { SCHEDULED_REPLIES_JOB } from './follow-up-jobs';
 import { pauseForAgentReply } from './automation-pause';
+import { isWebchat } from '@/lib/webchat/channel-guard';
 export { SCHEDULED_REPLIES_JOB };
 export const SCHEDULED_REPLY_WRITE_LIMIT = { limit: 30, windowMs: 60_000 };
 /** A claimed reply whose worker vanished is taken again after this long (the intent still prevents a second send). */
@@ -208,6 +209,8 @@ async function conversationChannel(me: Member, conversationId: string): Promise<
     SELECT channel FROM conversations WHERE account_id=${me.accountId}::uuid AND id=${conversationId}::uuid
       AND ${conversationVisible('conversations')}`);
   if (!rows.length) throw new ScheduledReplyError('notFound', 404);
+  // Website chat replies are not schedulable (v1.2-w2).
+  if (isWebchat(rows[0].channel)) throw new ScheduledReplyError('invalid_request', 400);
   return rows[0].channel === 'instagram' ? 'instagram' : 'whatsapp';
 }
 

@@ -62,7 +62,7 @@ export function OverviewTab() {
   const { accountRole } = useAuth();
   const { channel, setChannel, query, range, rangeQuery } = useAnalyticsFilters();
   const { overview, trends } = useConversationReports();
-  const attention = useReport<{ attention: AttentionCounts }>('attention', query);
+  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean }>('attention', query);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
   const ai = useReport<{ stats: AiStats; cost: AiCostEstimate | null }>('ai', rangeQuery, canSeeAi);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -102,7 +102,8 @@ export function OverviewTab() {
             )}
           </Loadable>
         </InsightCard>
-        <InsightCard span={4} title={t('attentionTitle')} sub={t('attentionSub')}>
+        <InsightCard span={4} title={t('attentionTitle')} sub={t('attentionSub')}
+          tools={attention.data?.failureReport ? <FailureReportLink /> : undefined}>
           <Loadable loading={attention.loading} error={attention.error} onRetry={attention.retry} height="h-40">
             {attention.data && <AttentionList counts={attention.data.attention} />}
           </Loadable>
@@ -169,5 +170,15 @@ function AttentionList({ counts }: { counts: AttentionCounts }) {
         );
       })}
     </ul>
+  );
+}
+
+/** The "Failed messages" report link, shown only when the attention report says the report is on. */
+function FailureReportLink() {
+  const t = useTranslations('Analytics.insights.attention');
+  return (
+    <Link href="/analytics/failures" className="rounded-md text-xs font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+      {t('failureReportLink')}
+    </Link>
   );
 }
