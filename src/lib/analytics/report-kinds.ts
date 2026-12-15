@@ -4,9 +4,22 @@
 /** Kinds a member can request or schedule by name (each has a fixed layout). */
 export const REPORT_KINDS = [
   'campaign_daily', 'campaign_summary', 'member_campaigns', 'agent_performance',
-  'product_summary', 'service_summary', 'commerce_daily', 'ads_summary',
+  'product_summary', 'service_summary', 'commerce_daily', 'ads_summary', 'call_summary',
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
+
+/** WhatsApp call counts per day and number (v2.0-f); only while WHATSAPP_CALLING_ENABLED is on. */
+export const CALL_SUMMARY_KIND = 'call_summary' as const;
+
+/** False only for call_summary while calling is off (it is then refused like an unknown kind). */
+export function kindAvailable(kind: string, callsOn: boolean): boolean {
+  return kind !== CALL_SUMMARY_KIND || callsOn;
+}
+
+/** The kinds the request and schedule menus offer. */
+export function requestableKinds(callsOn: boolean): ReportKind[] {
+  return REPORT_KINDS.filter((kind) => kindAvailable(kind, callsOn));
+}
 
 /**
  * A run built from a saved report definition (analytics_saved_reports): its
@@ -41,6 +54,10 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   commerce_daily: 'agent',
   // Attributed revenue comes from orders and payment links (agent+).
   ads_summary: 'agent',
+  // Call counts for every number (the worker builds it unlimited). Live, an agent or viewer limited to
+  // some numbers sees only those, and a share has no per-number rule, so only roles that always see
+  // every number (admin, owner) may open a shared call summary.
+  call_summary: 'admin',
   saved_report: 'viewer',
 };
 

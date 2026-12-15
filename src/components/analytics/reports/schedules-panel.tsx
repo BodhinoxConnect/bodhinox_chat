@@ -26,7 +26,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { fieldTrigger } from "./reports-tab";
 import { authFetch } from "@/lib/auth/client";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
-import { REPORT_FORMATS, REPORT_KINDS, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
+import { REPORT_FORMATS, requestableKinds, type ReportFormat, type ReportKind, type RunKind } from "@/lib/analytics/report-kinds";
+import { callingPublicEnabled } from "@/lib/whatsapp/calling/flag";
 
 const CADENCES = ["daily", "weekly", "monthly"] as const;
 type Cadence = (typeof CADENCES)[number];
@@ -175,7 +176,7 @@ export function SchedulesPanel() {
                 <SelectValue>{(v: string) => tr(`kinds.${v as ReportKind}`)}</SelectValue>
               </SelectTrigger>
               <SelectContent>
-                {REPORT_KINDS.map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
+                {requestableKinds(callingPublicEnabled()).map((k) => <SelectItem key={k} value={k}>{tr(`kinds.${k}`)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
