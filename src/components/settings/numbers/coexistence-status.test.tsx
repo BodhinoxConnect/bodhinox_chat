@@ -19,7 +19,8 @@ const activity = (days: number, level: PhoneAppActivity['level'], seen = true): 
 const NOTE = 'We cannot see when the app is simply opened';
 
 describe('CoexistenceStatus phone-app activity (v1.1-e)', () => {
-  it.each([[0, 'ok', 'today'], [3, 'ok', '3 days ago'], [10, 'warn', '10 days ago'], [13, 'danger', '13 days ago']] as const)(
+  it.each([[0, 'ok', 'today'], [3, 'ok', '3 days ago'], [10, 'warn', '10 days ago'], [13, 'danger', '13 days ago'],
+    [14, 'ok', '14 days ago'], [40, 'ok', '40 days ago']] as const)(
     'shows %i days as %s', (days, level, text) => {
       const html = render(activity(days, level));
       expect(html).toContain(`Last activity from the phone app: ${text}`);

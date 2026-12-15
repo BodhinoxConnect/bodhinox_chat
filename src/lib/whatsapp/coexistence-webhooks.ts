@@ -317,11 +317,12 @@ async function phoneAppReply(tx: TenantTransaction, accountId: string, numberId:
         OR NOT (c.bot_paused AND c.bot_paused_until IS NOT DISTINCT FROM c.phone_app_paused_until))`;
 }
 
-/** The number's newest phone-app activity: never in the future, never moved back. */
+/** The number's newest phone-app activity: never in the future, never moved back; no row is rewritten when it would not move. */
 async function stampPhoneApp(tx: TenantTransaction, accountId: string, numberId: string, at: Date): Promise<void> {
   await tx.$executeRaw`UPDATE whatsapp_config
-      SET phone_app_last_seen_at=GREATEST(COALESCE(phone_app_last_seen_at,'-infinity'::timestamptz), LEAST(${at}::timestamptz, now()))
-    WHERE account_id=${accountId}::uuid AND id=${numberId}::uuid`;
+      SET phone_app_last_seen_at=LEAST(${at}::timestamptz, now())
+    WHERE account_id=${accountId}::uuid AND id=${numberId}::uuid
+      AND (phone_app_last_seen_at IS NULL OR phone_app_last_seen_at < LEAST(${at}::timestamptz, now()))`;
 }
 
 async function touchPhoneApp(ctx: Ctx, at: Date | null): Promise<void> {

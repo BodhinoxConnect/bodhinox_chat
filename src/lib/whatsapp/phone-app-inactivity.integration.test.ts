@@ -190,10 +190,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app inactivity warnin
     const removed = t(6);
     await deliver(n.phoneNumberId, 'smb_app_state_sync', contactChange({ timestamp: unix(removed) }, 'remove'));
     expect(await lastSeen(n.id)).toBe(removed.getTime());
-    // No timestamp, or an older redelivery: unchanged.
+    // No timestamp, or an older redelivery: unchanged, and the row is not rewritten.
+    const version = async () => (await all('SELECT xmin::text AS v FROM whatsapp_config WHERE id=$1', [n.id]))[0].v;
+    const before = await version();
     await deliver(n.phoneNumberId, 'smb_app_state_sync', contactChange({}));
     await deliver(n.phoneNumberId, 'smb_message_echoes', echo(t(9)));
     expect(await lastSeen(n.id)).toBe(removed.getTime());
+    expect(await version()).toBe(before);
   });
 
   it('imported history and its media never count as activity', async () => {
@@ -311,6 +314,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app inactivity warnin
       error.mockRestore();
     });
 
+    it('a day-12 email that runs on day 13 is left to the day-13 email', async () => {
+      const { acc, payload } = await queued();
+      const late = after(new Date(payload.anchor as string), 13);
+      await sendPhoneAppInactivityEmail(acc, payload, late);
+      expect(mail.sendMail).not.toHaveBeenCalled();
+      expect(await intents(acc)).toEqual([]);
+      await sendPhoneAppInactivityEmail(acc, { ...payload, stage: 13 }, late);
+      expect(mail.sendMail).toHaveBeenCalled();
+    });
+
     it('is cancelled by activity or an offboarding since it was queued', async () => {
       const active = await queued();
       await deliver(active.n.phoneNumberId, 'smb_message_echoes', echo(ago(HOUR)));
@@ -334,7 +347,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app inactivity warnin
     const rows = await withTenant({ accountId: acc, userId: ownerA, role: 'owner' }, (tx) => listNumbers(tx, acc));
     const of = (id: string) => rows.find((r) => r.id === id)!;
     expect(of(live.id).coexistence?.phone_app).toMatchObject({ seen: true, days: 11, level: 'warn' });
-    expect(of(silent.id).coexistence?.phone_app).toMatchObject({ seen: false, days: 60, level: 'danger' });
+    expect(of(silent.id).coexistence?.phone_app).toMatchObject({ seen: false, days: 60, level: 'ok' });
     expect(of(offboarded.id).coexistence?.phone_app).toBeNull();
     expect(of(removed.id)).toMatchObject({ removed: true, coexistence: { phone_app: null } });
     expect(of(ordinary.id).coexistence).toBeNull();

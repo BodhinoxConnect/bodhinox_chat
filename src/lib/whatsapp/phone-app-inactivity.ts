@@ -140,7 +140,8 @@ export async function runPhoneAppInactivity(accountId: string, now: Date = new D
 /**
  * The whatsapp.phone_app_email job: one email per language to the owners and
  * admins. Skipped (not failed) while SMTP or APP_URL is not configured, and when
- * the number showed activity, was offboarded or was disconnected since queueing.
+ * the number showed activity, was offboarded or was disconnected since queueing, or
+ * the job runs so late that the next stage's email covers it.
  */
 export async function sendPhoneAppInactivityEmail(accountId: string, payload: Record<string, unknown>, now: Date = new Date()): Promise<void> {
   const { configId, stage } = payload;
@@ -151,6 +152,8 @@ export async function sendPhoneAppInactivityEmail(accountId: string, payload: Re
   const from = process.env.AUTH_EMAIL_FROM;
   const origin = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
   if (!process.env.SMTP_URL || !from || !origin) return;
+  const days = inactiveDays(anchor, now);
+  if (inactivityStage(days) !== stage) return;
 
   const email = await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const [number] = await silentNumbers(tx, accountId, now, configId);
@@ -167,7 +170,6 @@ export async function sendPhoneAppInactivityEmail(accountId: string, payload: Re
   if (!email) return;
 
   const link = new URL(LINK, origin).toString();
-  const days = inactiveDays(anchor, now);
   const values = { label: email.label, days, daysLeft: PHONE_APP_DEADLINE_DAYS - days };
   for (const { to, locale } of email.groups) {
     const t = getLocaleT(locale, 'whatsappNumbers.phoneAppInactivity');

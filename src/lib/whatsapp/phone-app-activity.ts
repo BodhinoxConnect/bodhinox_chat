@@ -44,14 +44,15 @@ export function inactivityStage(days: number): PhoneAppStage | null {
   return [...PHONE_APP_WARN_DAYS].reverse().find((stage) => days >= stage) ?? null;
 }
 
-/** What Settings shows: amber from day 10, red from day 13. */
+/** What Settings shows: amber from day 10, red on day 13, plain from day 14 (as in inactivityStage, no alarm then). */
 export function phoneAppActivity(row: ActivityRow, now: Date = new Date()): PhoneAppActivity {
   const anchor = phoneAppAnchor(row);
   const days = inactiveDays(anchor, now);
+  const stage = inactivityStage(days);
   return {
     last_seen_at: anchor.toISOString(),
     seen: !!row.phone_app_last_seen_at && anchor === row.phone_app_last_seen_at,
     days,
-    level: days >= 13 ? 'danger' : days >= 10 ? 'warn' : 'ok',
+    level: stage === 13 ? 'danger' : stage ? 'warn' : 'ok',
   };
 }

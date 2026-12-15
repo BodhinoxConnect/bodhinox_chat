@@ -21,9 +21,11 @@ describe('phone-app activity (v1.1-e)', () => {
     expect(phoneAppAnchor({ phone_app_last_seen_at: null, coexistence_onboarded_at: ago(3) })).toEqual(ago(3));
   });
 
-  it('is amber from day 10 and red from day 13', () => {
+  it('is amber from day 10, red on day 13 and plain again from day 14', () => {
     const level = (days: number) => phoneAppActivity({ phone_app_last_seen_at: ago(days), coexistence_onboarded_at: ago(60) }, now).level;
-    expect([9, 10, 12, 13, 20].map(level)).toEqual(['ok', 'warn', 'warn', 'danger', 'danger']);
+    expect([9, 10, 12, 13, 14, 40].map(level)).toEqual(['ok', 'warn', 'warn', 'danger', 'ok', 'ok']);
+    // Connected long ago and never seen: no alarm either.
+    expect(phoneAppActivity({ coexistence_onboarded_at: ago(40) }, now)).toMatchObject({ seen: false, days: 40, level: 'ok' });
   });
 
   it('says whether anything was seen since the connection', () => {
