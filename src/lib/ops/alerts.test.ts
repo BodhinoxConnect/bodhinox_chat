@@ -174,6 +174,36 @@ describe('[OPS-01] ops alert hook', () => {
       expect(logs.join(' ')).not.toMatch(/postgres|https?:/);
     });
 
+    it('a stale fallback send never overwrites a newer shared report', async () => {
+      let clock = 0;
+      const inner = memoryAlertState(() => clock);
+      let bBroken = false;
+      const storeB: AlertStateStore = {
+        claim: async (ms) => { if (bBroken) throw new Error('down'); return inner.claim(ms); },
+        setPending: async (p) => { if (bBroken) throw new Error('down'); return inner.setPending(p); },
+        markSent: async (st) => { if (bBroken) throw new Error('down'); return inner.markSent(st); },
+      };
+      const markSent = vi.spyOn(inner, 'markSent');
+      let health: OpsHealthRow = down;
+      const fetchImpl = vi.fn(async () => ({ ok: true }) as Response);
+      const make = (state: AlertStateStore) => createOpsAlerter({ url: URL_, read: async () => health, fetchImpl: fetchImpl as unknown as typeof fetch,
+        now: () => clock, log: () => {}, state });
+      const a = make(inner);
+      const b = make(storeB);
+      expect(await a.tick()).toBe('sent'); // A reports down (shared)
+      clock += 60_000; bBroken = true;
+      expect(await b.tick()).toBe('sent'); // B falls back and sends down from its own mirror
+      bBroken = false; health = healthy;
+      clock += 60_000; expect(await a.tick()).toBe('held');
+      clock += 60_000; expect(await a.tick()).toBe('sent'); // A reports the recovery (newer than B's send)
+      markSent.mockClear(); fetchImpl.mockClear();
+      clock += 60_000;
+      expect(await b.tick()).toBe('unchanged');
+      expect(markSent).not.toHaveBeenCalled();
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect((await inner.claim(0))?.reported).toBe('ok');
+    });
+
     it('a failed state write never throws and logs no URL', async () => {
       const clock = 0;
       const { store, ctl } = shared(() => clock);

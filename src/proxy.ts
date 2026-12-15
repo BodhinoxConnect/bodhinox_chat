@@ -55,7 +55,12 @@ export async function proxy(request: NextRequest) {
   const response = NextResponse.next();
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
   // Staging (APP_ENV) is never indexed, including shop pages that set `index: true` themselves.
-  if (isStaging()) response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (isStaging()) {
+    // robots.txt stays a static file built for production; staging answers it here instead.
+    if (pathname === '/robots.txt')
+      return new NextResponse('User-Agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   // Authentication endpoints enforce their own pre-auth/session CSRF protections.
   // Public booking and storefront endpoints are anonymous (the storefront is
   // gated by its own contact-bound token): each mutation checks its own Origin,

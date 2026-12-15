@@ -6,8 +6,11 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 
 // v1.1-a: two worker replicas schedule at the same time. Every sweep queues with a time-bucketed
 // dedupe key (ON CONFLICT(dedupe_key)), so a second scheduler adds nothing in the same bucket and two
-// concurrent schedulers never queue the same job twice. Each replica is a separate module graph
-// (vi.resetModules), so their in-process throttle clocks (lastSchedule) are separate.
+// concurrent schedulers never queue the same job twice. What is separate per replica: handlers.ts and
+// the modules it imports statically are re-imported (vi.resetModules), so the in-process throttle
+// clocks (lastSchedule) differ. Modules scheduleWork loads by dynamic import are shared between the two,
+// as is the database. This proves the dedupe keys hold for the sweeps this seed triggers (the automation
+// scheduler and the per-workspace sweeps), not for every possible sweep.
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -26,8 +29,8 @@ async function replica(): Promise<Scheduler> {
   return import('./handlers');
 }
 const jobsSince = async (since: Date) => (await owner.query(
-  'SELECT id, type, tenant_id, payload::text AS payload FROM jobs WHERE created_at >= $1 ORDER BY id', [since])).rows as
-  { id: string; type: string; tenant_id: string | null; payload: string }[];
+  'SELECT id, type, tenant_id, payload::text AS payload, dedupe_key FROM jobs WHERE created_at >= $1 ORDER BY id', [since])).rows as
+  { id: string; type: string; tenant_id: string | null; payload: string; dedupe_key: string | null }[];
 
 describe.skipIf(!ownerUrl || !workerUrl)('two schedulers at once on PostgreSQL', { timeout: 120_000 }, () => {
   beforeAll(async () => {
@@ -80,9 +83,19 @@ describe.skipIf(!ownerUrl || !workerUrl)('two schedulers at once on PostgreSQL',
       await Promise.all([a.scheduleWork(), b.scheduleWork()]);
       const created = await jobsSince(round2);
       expect(created.some((j) => j.type === 'automation.schedule' && j.tenant_id === accountId)).toBe(true);
+      // Every sweep job carries a dedupe key, so a racing replica's insert hits ON CONFLICT.
+      expect(created.filter((j) => !j.dedupe_key).map((j) => j.type)).toEqual([]);
+      // No (type, workspace) was queued twice, whatever the payload (a differing timestamp field
+      // must not hide a double queue). The automation scheduler's catch-up is the one sweep that
+      // queues several minutes per workspace (its payload is the minute), and the health sync queues
+      // one job per number (its payload is the number); for those, each payload once.
+      const perItem = new Set(['automation.schedule', 'whatsapp.health_sync']);
       const seen = new Map<string, number>();
-      for (const j of created) { const k = `${j.type}|${j.tenant_id}|${j.payload}`; seen.set(k, (seen.get(k) ?? 0) + 1); }
-      expect([...seen].filter(([, n]) => n > 1).map(([k]) => k.split('|')[0])).toEqual([]);
+      for (const j of created) {
+        const k = perItem.has(j.type) ? `${j.type}|${j.tenant_id}|${j.payload}` : `${j.type}|${j.tenant_id}`;
+        seen.set(k, (seen.get(k) ?? 0) + 1);
+      }
+      expect([...seen].filter(([, n]) => n > 1).map(([k]) => k)).toEqual([]);
       const [state] = (await owner.query("SELECT last_minute FROM worker_schedule_state WHERE name='automation.schedule'")).rows;
       expect(new Date(state.last_minute).getTime()).toBe(Math.floor((start + 25 * 3_600_000) / 60_000) * 60_000);
     } finally {

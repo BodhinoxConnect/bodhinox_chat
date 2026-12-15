@@ -100,12 +100,16 @@ export function dbAlertState(db: () => Pick<PrismaClient, '$queryRaw' | '$execut
     },
     async setPending(pending) {
       if (!token) return;
-      await db().$executeRaw`UPDATE ops_alert_state SET pending = ${pending}, updated_at = NOW() WHERE id AND check_token = ${token}::uuid`;
+      const updated = await db().$executeRaw`UPDATE ops_alert_state SET pending = ${pending}, updated_at = NOW() WHERE id AND check_token = ${token}::uuid`;
+      if (updated === 0) throw new Error('alert check lost');
     },
     async markSent(reported) {
       if (!token) return;
-      await db().$executeRaw`UPDATE ops_alert_state SET reported = ${reported}, pending = NULL, last_sent_at = clock_timestamp(), updated_at = NOW()
+      // Zero rows: this check took longer than everyMs and another replica claimed the next one. The
+      // alert went out but is not recorded; throwing makes save() log it (the next check may repeat it).
+      const updated = await db().$executeRaw`UPDATE ops_alert_state SET reported = ${reported}, pending = NULL, last_sent_at = clock_timestamp(), updated_at = NOW()
         WHERE id AND check_token = ${token}::uuid`;
+      if (updated === 0) throw new Error('alert check lost');
     },
   };
 }
@@ -175,6 +179,8 @@ export function createOpsAlerter(options: OpsAlerterOptions = {}) {
   /** An alert went out from the local mirror; the next shared check records it first. */
   let dirty = false;
   let running = false;
+  /** This replica's last claim attempt: no shared-row write more often than every half check. */
+  let lastAttemptAt = -Infinity;
 
   async function save(write: () => Promise<void>) {
     try { await write(); } catch { log('[ops] alert state not saved'); }
@@ -182,8 +188,9 @@ export function createOpsAlerter(options: OpsAlerterOptions = {}) {
 
   async function tick(): Promise<AlertTickResult> {
     if (!url) return 'disabled';
-    if (running) return 'skipped';
+    if (running || now() - lastAttemptAt < everyMs / 2) return 'skipped';
     running = true;
+    lastAttemptAt = now();
     try {
       let store: AlertStateStore = shared;
       let state: AlertState | null;
@@ -192,9 +199,13 @@ export function createOpsAlerter(options: OpsAlerterOptions = {}) {
         if (state) {
           if (dirty) {
             // Record what the fallback sent, so this check compares against it (one evaluation).
+            // Only when that send is newer than the shared one: another replica may have reported
+            // since, and the stale local state must not overwrite it.
             const mine = await local.claim(0);
-            if (mine && mine.reported !== state.reported) await save(() => shared.markSent(mine.reported));
-            if (mine) state = { reported: mine.reported, pending: null, sinceSentMs: Math.min(mine.sinceSentMs, state.sinceSentMs) };
+            if (mine && mine.sinceSentMs < state.sinceSentMs) {
+              if (mine.reported !== state.reported) await save(() => shared.markSent(mine.reported));
+              state = { reported: mine.reported, pending: null, sinceSentMs: mine.sinceSentMs };
+            }
             dirty = false;
           }
           local.mirror(state);

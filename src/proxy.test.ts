@@ -156,4 +156,16 @@ describe('staging noindex header (v1.1-a)', () => {
       expect((await proxy(new NextRequest('https://crm.test/s/shop'))).headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
     } finally { vi.unstubAllEnvs(); }
   });
+
+  it('answers robots.txt with Disallow: / only in staging; production falls through to the static file', async () => {
+    vi.stubEnv('APP_ENV', '');
+    const prod = await proxy(new NextRequest('https://crm.test/robots.txt'));
+    expect(prod.headers.get('x-middleware-next')).toBe('1');
+    vi.stubEnv('APP_ENV', 'staging');
+    try {
+      const staging = await proxy(new NextRequest('https://crm.test/robots.txt'));
+      expect(staging.status).toBe(200);
+      expect(await staging.text()).toBe('User-Agent: *\nDisallow: /\n');
+    } finally { vi.unstubAllEnvs(); }
+  });
 });

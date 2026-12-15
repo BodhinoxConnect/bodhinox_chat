@@ -21,7 +21,9 @@ const URL_ = 'https://alerts.example.test/hook';
 let owner: pg.Client;
 
 const reset = () => owner.query(`UPDATE ops_alert_state SET reported='ok', pending=NULL, last_sent_at=NULL, last_check_at=NULL, check_token=NULL`);
-const age = () => owner.query(`UPDATE ops_alert_state SET last_check_at = now() - interval '2 minutes'`);
+/** Each replica's local clock, moved with the shared row so its own half-interval guard also passes. */
+let clockOffset = 0;
+const age = () => { clockOffset += 120_000; return owner.query(`UPDATE ops_alert_state SET last_check_at = now() - interval '2 minutes'`); };
 const row = async () => (await owner.query('SELECT reported, pending, last_sent_at FROM ops_alert_state')).rows[0];
 
 describe.skipIf(!ownerUrl || !workerUrl || !appUrl)('shared ops alert state on PostgreSQL', { timeout: 60_000 }, () => {
@@ -40,7 +42,7 @@ describe.skipIf(!ownerUrl || !workerUrl || !appUrl)('shared ops alert state on P
 
   function pair(read: OpsHealthRow) {
     const fetchImpl = vi.fn(async () => ({ ok: true }) as Response);
-    const make = () => createOpsAlerter({ url: URL_, read: async () => read, fetchImpl: fetchImpl as unknown as typeof fetch, log: () => {}, state: dbAlertState() });
+    const make = () => createOpsAlerter({ url: URL_, read: async () => read, fetchImpl: fetchImpl as unknown as typeof fetch, log: () => {}, now: () => Date.now() + clockOffset, state: dbAlertState() });
     return { a: make(), b: make(), fetchImpl };
   }
 
@@ -68,14 +70,15 @@ describe.skipIf(!ownerUrl || !workerUrl || !appUrl)('shared ops alert state on P
     expect(await row()).toMatchObject({ reported: 'degraded', pending: null });
   });
 
-  it('a replica holding a stale check token cannot overwrite the state', async () => {
+  it('a replica holding a stale check token cannot overwrite the state, and says so', async () => {
     const stale = dbAlertState();
     expect(await stale.claim(60_000)).toMatchObject({ reported: 'ok', pending: null, sinceSentMs: Infinity });
     await age();
     const fresh = dbAlertState();
     expect(await fresh.claim(60_000)).not.toBeNull();
-    await stale.markSent('down');
-    await stale.setPending('degraded');
+    // The lost write is reported (the alerter logs 'alert state not saved'), never silent.
+    await expect(stale.markSent('down')).rejects.toThrow('alert check lost');
+    await expect(stale.setPending('degraded')).rejects.toThrow('alert check lost');
     expect(await row()).toMatchObject({ reported: 'ok', pending: null, last_sent_at: null });
     await fresh.markSent('down');
     expect((await row()).reported).toBe('down');

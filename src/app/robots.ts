@@ -7,10 +7,6 @@
 // metadataBase / app sitemap here; keep these rules when it does.
 
 import type { MetadataRoute } from 'next';
-import { isStaging } from '@/lib/runtime/app-env';
-
-// Read APP_ENV at request time, not at build time (staging is a runtime variable).
-export const dynamic = 'force-dynamic';
 
 /** Top-level paths of the signed-in app and its one-time links. */
 const PRIVATE = [
@@ -24,7 +20,5 @@ const PRIVATE = [
 const SHOP_PRIVATE = ['/s/*/cart', '/s/*/checkout', '/s/*/account', '/s/*/track'];
 
 export default function robots(): MetadataRoute.Robots {
-  // Staging is never crawled.
-  if (isStaging()) return { rules: { userAgent: '*', disallow: '/' } };
   return { rules: { userAgent: '*', allow: '/', disallow: [...PRIVATE, ...SHOP_PRIVATE] } };
 }

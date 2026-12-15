@@ -39,6 +39,15 @@ export function assertStagingRecipient(channel: StagingChannel, recipient: strin
   if (!value || !allowed(channel, value)) throw new StagingSendRefusedError(channel);
 }
 
+/**
+ * Staging refuses every write to a service that has no test recipient to allow-list (Meta Ads: a
+ * campaign, an ad or a conversion event can spend real money or send real customer data). Production
+ * no-op.
+ */
+export function assertStagingWriteAllowed(service: string): void {
+  if (isStaging()) throw new StagingSendRefusedError(service);
+}
+
 type MailAddress = string | { address?: string | null } | null | undefined;
 type MailField = MailAddress | MailAddress[];
 
