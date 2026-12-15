@@ -4,9 +4,11 @@ import { PasswordForm } from './password-form';
 import { DeviceSessionsCard } from './device-sessions-card';
 import { GoogleLinkCard } from './google-link-card';
 import { SettingsPanelHead } from './settings-panel-head';
-import { SettingsGroup, SettingsRow } from './settings-row';
+import { SettingsGroup } from './settings-row';
+import { useMfaState } from './privacy/step-up';
 import { useTranslations } from 'next-intl';
 import Link from 'next/link';
+import { ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 /**
@@ -15,23 +17,36 @@ import { Button } from '@/components/ui/button';
  */
 export function SecurityPanel() {
   const t = useTranslations('Settings.security');
+  const mfa = useMfaState();
   return (
     <section data-support-area="settings.security" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead
         title={t('title')}
         description={t('description')}
       />
-      <div className="space-y-4">
+      <div className="space-y-6">
         <PasswordForm />
-        <SettingsGroup>
-          <SettingsRow label={t('twoStep.title')} hint={t('twoStep.hint')}>
-            <div className="flex">
-              <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/mfa" />} nativeButton={false}>
-                {t('twoStep.manage')}
-              </Button>
-            </div>
-          </SettingsRow>
-        </SettingsGroup>
+        <SettingsGroup
+          icon={ShieldCheck}
+          title={
+            <span className="inline-flex flex-wrap items-center gap-2">
+              {t('twoStep.title')}
+              {mfa ? (
+                <span className={mfa.enabled
+                  ? 'rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300'
+                  : 'rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-muted-foreground'}>
+                  {mfa.enabled ? t('twoStep.on') : t('twoStep.off')}
+                </span>
+              ) : null}
+            </span>
+          }
+          footer={t('twoStep.hint')}
+          action={
+            <Button variant="outline" className="min-h-11 sm:min-h-8" render={<Link href="/mfa" />} nativeButton={false}>
+              {t('twoStep.manage')}
+            </Button>
+          }
+        />
         <GoogleLinkCard />
         <DeviceSessionsCard />
       </div>

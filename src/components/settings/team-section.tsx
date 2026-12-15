@@ -72,7 +72,6 @@ export function TeamSection() {
       <SettingsPanelHead
         title={tm('title')}
         description={tm('description')}
-        className="mb-0"
         action={
           <RequireRole min="admin">
             <Button onClick={() => { setTab('members'); setInviteOpen(true); }}>
@@ -83,7 +82,7 @@ export function TeamSection() {
         }
       />
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="max-w-full overflow-x-auto pb-1.5">
           <TabsList variant="line" aria-label={t('tabs')}>
             {tabs.map((item) => (
               <TabsTrigger key={item.id} value={item.id} className="px-3">

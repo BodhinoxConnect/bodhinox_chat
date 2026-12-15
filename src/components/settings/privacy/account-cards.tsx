@@ -7,11 +7,10 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { Loader2, UserRoundX } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
-import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
@@ -93,8 +92,15 @@ export function DeleteAccountCard() {
   };
 
   return (
-    <SettingsGroup title={t('title')} footer={t('description')}>
-      <GroupedListRow destructive title={t('start')} onClick={() => setOpen(true)} />
+    <SettingsGroup
+      icon={UserRoundX}
+      tone="danger"
+      title={t('title')}
+      footer={t('description')}
+      action={
+        <Button type="button" variant="outline" className="min-h-11 text-destructive sm:min-h-8" onClick={() => setOpen(true)}>{t('start')}</Button>
+      }
+    >
       {!open ? <GroupError error={error} /> : null}
       <Sheet open={open} onOpenChange={(next) => { if (!busy) setOpen(next); }}>
         <SheetContent size="md" className="gap-4 overflow-y-auto">

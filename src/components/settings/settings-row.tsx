@@ -2,7 +2,7 @@
 
 import { cloneElement, isValidElement, useId, type ReactNode } from 'react';
 import Link from 'next/link';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal, type LucideIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
@@ -69,11 +69,29 @@ export function SettingsMoreMenu({ actions, label, className }: {
   );
 }
 
+/** The rounded icon tile that opens a section card, in the accent colour (red for a destructive section, grey for a list item). */
+export function SettingsIcon({ icon: Icon, tone = 'accent', className }: { icon: LucideIcon; tone?: 'accent' | 'danger' | 'neutral'; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'grid size-10 shrink-0 place-items-center rounded-xl',
+        tone === 'danger' ? 'bg-destructive/10 text-destructive' : tone === 'neutral' ? 'bg-muted text-muted-foreground' : 'bg-primary/10 text-primary',
+        className,
+      )}
+    >
+      <Icon className="size-5" />
+    </span>
+  );
+}
+
 /**
  * One setting group: `title` is the grouped list's header, `footer` its note underneath, `action`
  * the single primary action and `more` the rest. Children are rows (SettingsRow, SettingsSwitchRow,
  * GroupedListRow) or a padded block (SettingsBlock). `actionAt="row"` puts the action in a last row's middle
  * column, under the fields it submits (ManyChat's way for a form); lists keep it in the header.
+ * With an `icon` the group is a section card: its header moves inside the card (icon tile, title, the
+ * footer as a description in view, the action on the right) and the rows follow under a hairline.
  */
 export function SettingsGroup({
   id,
@@ -86,7 +104,12 @@ export function SettingsGroup({
   className,
   testId,
   actionAt = 'header',
+  icon,
+  tone,
 }: {
+  /** Turns the group into a section card with this icon. */
+  icon?: LucideIcon;
+  tone?: 'accent' | 'danger';
   id?: string;
   testId?: string;
   actionAt?: 'header' | 'row';
@@ -95,10 +118,35 @@ export function SettingsGroup({
   action?: ReactNode;
   more?: SettingsMoreAction[];
   moreLabel?: string;
-  children: ReactNode;
+  children?: ReactNode;
   className?: string;
 }) {
   const hasMore = !!more && more.some((m) => !m.hidden);
+  if (icon) {
+    return (
+      <div id={id} data-testid={testId} className={cn('@container', id && 'scroll-mt-4', className)}>
+        <GroupedList>
+          <div>
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-3 px-4 py-4 @2xl:px-6">
+              <SettingsIcon icon={icon} tone={tone} />
+              <div className="min-w-0 flex-[1_1_12rem]">
+                <h3 className="text-base font-semibold text-foreground">{title}</h3>
+                {footer ? <div className="mt-0.5 text-sm text-muted-foreground">{footer}</div> : null}
+              </div>
+              {(action && actionAt === 'header') || hasMore ? (
+                <div className="ml-auto flex shrink-0 items-center gap-1">
+                  {actionAt === 'header' ? action : null}
+                  {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+          {children}
+          {action && actionAt === 'row' ? <SettingsActionRow>{action}</SettingsActionRow> : null}
+        </GroupedList>
+      </div>
+    );
+  }
   // A sentence-long note folds behind an info button beside the title; a short one stays under the group.
   const note = title && isLongText(footer, 60) ? footer : null;
   const headerAction = actionAt === 'header' ? action : null;
@@ -139,7 +187,7 @@ function SettingsActionRow({ children }: { children: ReactNode }) {
 
 /** Free content inside a group (a table, a form, a list) with the row padding. */
 export function SettingsBlock({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3.5', className)}>{children}</div>;
+  return <div className={cn(SETTINGS_ROW_HAIRLINE, 'px-4 py-3.5 @2xl:px-6', className)}>{children}</div>;
 }
 
 /** A plain group of rows with no header (for screens that title their groups themselves). */

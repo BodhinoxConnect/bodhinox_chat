@@ -46,7 +46,7 @@ export function SignOutAllRow() {
 
   return (
     <>
-      <GroupedListRow destructive title={t('signOutAll')} onClick={() => setOpen(true)} />
+      <GroupedListRow destructive className="@2xl:px-6" title={t('signOutAll')} onClick={() => setOpen(true)} />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

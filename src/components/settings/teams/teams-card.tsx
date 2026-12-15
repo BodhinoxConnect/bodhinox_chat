@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronRight, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronRight, Loader2, Pencil, Plus, Trash2, UsersRound } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
@@ -91,10 +91,11 @@ export function TeamsCard({ canEdit }: { canEdit: boolean }) {
 
   return (
     <SettingsGroup
+      icon={UsersRound}
       title={t("title")}
       footer={t("description")}
       action={!loading && !loadFailed ? (
-        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setEditing("new")}>
+        <Button type="button" variant="outline" className="min-h-11 sm:min-h-8" disabled={busy} onClick={() => setEditing("new")}>
           <Plus className="size-3.5" /> {t("add")}
         </Button>
       ) : undefined}

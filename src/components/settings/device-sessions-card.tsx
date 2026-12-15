@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { Laptop, Smartphone, Tablet, MonitorSmartphone } from 'lucide-react';
+import { ChevronDown, Laptop, Smartphone, Tablet, MonitorSmartphone } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { cn } from '@/lib/utils';
-import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup } from './settings-row';
+import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsIcon } from './settings-row';
 import { SignOutAllRow } from './sessions-card';
 
 type DeviceSession = {
@@ -19,6 +19,8 @@ type DeviceSession = {
   createdAt: string;
   lastUsedAt: string;
 };
+/** A long list starts with this many, the current device first. */
+const FIRST = 5;
 const ICONS = { desktop: Laptop, mobile: Smartphone, tablet: Tablet, unknown: MonitorSmartphone };
 
 /** Active sessions for the signed-in user, with per-device, "all other devices" and "all devices" sign-out. */
@@ -26,13 +28,15 @@ export function DeviceSessionsCard() {
   const t = useTranslations('Settings.security.devices');
   const format = useFormatter();
   const [sessions, setSessions] = useState<DeviceSession[] | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const response = await authFetch('/api/auth/sessions');
     if (!response.ok) throw new Error('load failed');
-    setSessions((await response.json()).sessions);
+    const list: DeviceSession[] = (await response.json()).sessions;
+    setSessions(list.sort((a, b) => Number(b.current) - Number(a.current)));
   }, []);
   useEffect(() => {
     load().catch(() => setMessage(t('loadFailed')));
@@ -57,9 +61,9 @@ export function DeviceSessionsCard() {
 
   const others = sessions?.filter((session) => !session.current).length ?? 0;
   return (
-    <SettingsGroup title={t('title')} footer={t('description')}>
+    <SettingsGroup icon={MonitorSmartphone} title={t('title')} footer={t('description')}>
       {sessions === null && !message && (
-        <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-3')} aria-busy="true" aria-label={t('loading')}>
+        <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-3 @2xl:px-6')} aria-busy="true" aria-label={t('loading')}>
           <div className="size-5 animate-pulse rounded bg-muted" />
           <div className="flex-1 space-y-1.5">
             <div className="h-3.5 w-1/2 animate-pulse rounded bg-muted" />
@@ -67,16 +71,16 @@ export function DeviceSessionsCard() {
           </div>
         </div>
       )}
-      {sessions?.map((session) => {
+      {(showAll ? sessions : sessions?.slice(0, FIRST))?.map((session, index) => {
         const Icon = ICONS[session.device] ?? MonitorSmartphone;
         const name = [session.browser ?? t('unknownBrowser'), session.os ?? t('unknownOs')].join(' · ');
         return (
-          <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3 px-4 py-2')}>
-            <Icon className="text-muted-foreground size-5 shrink-0" aria-hidden />
+          <div key={session.id} className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-3.5 px-4 py-3 @2xl:px-6')}>
+            <SettingsIcon icon={Icon} tone="neutral" />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">
-                {name}
-                {session.current && <span className="text-primary ml-2 text-xs">{t('thisDevice')}</span>}
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
+                <span className="min-w-0 truncate">{name}</span>
+                {session.current && <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">{t('thisDevice')}</span>}
               </p>
               <p className="text-muted-foreground text-xs">
                 {t('activity', {
@@ -88,6 +92,8 @@ export function DeviceSessionsCard() {
             {!session.current && (
               <Button
                 type="button"
+                // "Show all" goes away when pressed; the keyboard moves on to the first row it revealed.
+                autoFocus={showAll && index === FIRST}
                 variant="ghost"
                 size="sm"
                 className="min-h-11 text-destructive sm:min-h-8"
@@ -100,6 +106,14 @@ export function DeviceSessionsCard() {
           </div>
         );
       })}
+      {!showAll && sessions && sessions.length > FIRST && (
+        <GroupedListRow
+          className="@2xl:px-6"
+          title={t('showAll', { count: sessions.length })}
+          trailing={<ChevronDown aria-hidden className="size-4" />}
+          onClick={() => setShowAll(true)}
+        />
+      )}
       {message && (
         <SettingsBlock className="py-3">
           <p role="status" className="text-sm">
@@ -109,6 +123,7 @@ export function DeviceSessionsCard() {
       )}
       {others > 0 && (
         <GroupedListRow
+          className="@2xl:px-6"
           destructive
           title={t('signOutOthers', { count: others })}
           onClick={busy !== null ? undefined : () => void revoke('scope=others', 'others')}

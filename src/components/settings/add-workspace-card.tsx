@@ -5,6 +5,7 @@
 // Mounted on Settings > General.
 
 import { useTranslations } from 'next-intl';
+import { CirclePlus } from 'lucide-react';
 
 import { CreateWorkspaceFields, CreateWorkspaceSubmit, useCreateWorkspace } from '@/components/workspaces/create-workspace';
 import { SettingsGroup } from './settings-row';
@@ -13,7 +14,7 @@ export function AddWorkspaceCard() {
   const t = useTranslations('Settings.privacy.create');
   const form = useCreateWorkspace();
   return (
-    <SettingsGroup title={t('title')} footer={t('description')} actionAt="row" action={<CreateWorkspaceSubmit form={form} variant="outline" className="min-h-11 sm:min-h-8" />}>
+    <SettingsGroup icon={CirclePlus} title={t('title')} footer={t('description')} actionAt="row" action={<CreateWorkspaceSubmit form={form} variant="outline" className="min-h-11 sm:min-h-8" />}>
       <CreateWorkspaceFields form={form} idPrefix="create-workspace" />
     </SettingsGroup>
   );

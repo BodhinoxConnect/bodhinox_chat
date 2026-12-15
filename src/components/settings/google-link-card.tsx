@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { Link2 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { authFetch, createAuthClient } from '@/lib/auth/client';
@@ -111,12 +112,13 @@ export function GoogleLinkCard() {
 
   if (!status.passwordSet) {
     return (
-      <SettingsGroup title={t('title')} footer={footer} testId="google-link-no-password">
+      <SettingsGroup icon={Link2} title={t('title')} footer={footer} testId="google-link-no-password">
         <SettingsBlock className="py-3">
           <p className="text-muted-foreground text-sm">{t('noPassword')}</p>
         </SettingsBlock>
         {messageRow}
         <GroupedListRow
+          className="@2xl:px-6"
           title={<span className={busy || !user?.email ? 'text-muted-foreground' : 'text-primary'}>{t('setPassword')}</span>}
           onClick={busy || !user?.email ? undefined : () => void sendSetPasswordLink()}
         />
@@ -132,6 +134,7 @@ export function GoogleLinkCard() {
       }}
     >
       <SettingsGroup
+        icon={Link2}
         title={t('title')}
         footer={footer}
         actionAt="row"

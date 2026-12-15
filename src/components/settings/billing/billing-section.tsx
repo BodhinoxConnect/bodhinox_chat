@@ -26,7 +26,7 @@ import { DowngradeDialog, type DowngradeOverviewView } from './downgrade-dialog'
 import { InvoicesTable } from './invoices-table';
 import { openInNewTab } from './open-tab';
 import { PlanPicker } from './plan-picker';
-import type { PlanTermsView } from '@/lib/billing/entitlements-catalogue';
+import { FEATURES, type PlanTermsView } from '@/lib/billing/entitlements-catalogue';
 import { openCheckout, type CheckoutSession } from './razorpay-checkout';
 import { isLiveSubscription, SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
@@ -220,10 +220,12 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
     }
   };
 
+  const features = plan ? { included: FEATURES.filter((feature) => plan.features[feature]).length, total: FEATURES.length } : undefined;
+
   if (failed)
     return (
       <div className="space-y-4">
-        {view === 'plan' && <SubscriptionCard planName={plan?.planName ?? null} overview={null} />}
+        {view === 'plan' && <SubscriptionCard planId={plan?.planId} planName={plan?.planName ?? null} features={features} overview={null} />}
         <InlineError message={t('loadFailed')} onRetry={() => void load()} />
       </div>
     );
@@ -231,7 +233,7 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
   if (!overview.configured)
     return view === 'plan'
       // Without platform billing the plan card still names the workspace's plan.
-      ? <SubscriptionCard planName={plan?.planName ?? null} overview={null} note={t('notConfigured')} />
+      ? <SubscriptionCard planId={plan?.planId} planName={plan?.planName ?? null} features={features} overview={null} note={t('notConfigured')} />
       : (
         <SettingsGroup testId="billing-unavailable">
           <SettingsBlock className="py-4 text-sm text-muted-foreground">{t('notConfigured')}</SettingsBlock>
@@ -251,9 +253,10 @@ export function BillingSection({ view = 'plan', onOpenDetails, onDetailsSaved }:
   const canPick = prices.length > 0;
   const pickerOpen = pickerChoice ?? !isLiveSubscription(overview.subscription);
   return (
-    <div data-support-area="settings.plan.billing" className="space-y-4" data-testid="billing-section">
+    <div data-support-area="settings.plan.billing" className="space-y-6" data-testid="billing-section">
       <SubscriptionCard
-        planName={plan?.planName ?? null}
+        planId={plan?.planId} planName={plan?.planName ?? null}
+        features={features}
         overview={overview}
         prices={prices}
         busy={busyAction}

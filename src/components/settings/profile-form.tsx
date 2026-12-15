@@ -3,21 +3,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
+import { Camera, CircleAlert, Mail, SlidersHorizontal, Trash2, Upload, UserRound } from 'lucide-react';
 
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
-import { SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow } from './settings-row';
+import { SettingsBlock, SettingsGroup, SettingsRow } from './settings-row';
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
 import { AccentColorRow } from './appearance-panel';
+import { CopyValue } from './numbers/number-summary-card';
+import { SettingsHero } from './settings-hero';
 import { useSettingsDraft } from './settings-draft';
 import { useMfaState } from './privacy/step-up';
 import { saveLocale, syncLocale } from '@/lib/i18n/locale-client';
@@ -34,6 +40,9 @@ const ALLOWED_MIME = new Set([
 // The server performs the authoritative validation and verified email change.
 /** The language menu's "use the workspace language" choice (null). */
 const INHERIT = '__workspace__';
+/** The round camera button on the photo (a 44px target on touch). */
+const CAMERA =
+  'absolute -right-1 -bottom-1 grid size-9 place-items-center rounded-full border-2 border-grouped-surface bg-foreground text-background transition-opacity outline-none hover:opacity-85 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 pointer-coarse:size-11';
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function ProfileForm() {
@@ -279,52 +288,56 @@ export function ProfileForm() {
     <section data-support-area="settings.profile" className="animate-in fade-in-50 duration-200">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <form onSubmit={onSubmit} className="space-y-8">
-        {/* Who you are: photo, name, workspace role and join date in one header. One action (change photo);
-            removing it sits in the more menu. */}
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-          <Avatar size="lg" className="size-20 shrink-0 data-[size=lg]:size-20">
-            {currentAvatar ? (
-              <AvatarImage src={currentAvatar} alt={fullName || t('avatarAlt')} />
-            ) : null}
-            <AvatarFallback className="bg-primary/10 text-primary text-2xl">
-              {initial}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xl font-semibold text-foreground">{fullName || profile?.email || '—'}</p>
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-              {accountRole ? <Badge variant="secondary">{tRoles(accountRole)}</Badge> : null}
-              <span>{t('joined')} {joined}</span>
-            </p>
-          </div>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif"
-            className="hidden"
-            onChange={onPickFile}
-          />
-          <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end">
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 sm:min-h-9"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={saving}
-              >
-                <Upload className="size-4" />
-                {currentAvatar ? t('changePhoto') : t('uploadPhoto')}
-              </Button>
-              <SettingsMoreMenu
-                actions={[{ label: t('remove'), icon: Trash2, destructive: true, disabled: saving, hidden: !currentAvatar, onSelect: onRemoveAvatar }]}
+        {/* Who you are: the photo with its camera button, name, workspace role and join date. */}
+        <SettingsHero
+          testId="profile-card"
+          title={fullName || profile?.email || '—'}
+          media={
+            <>
+              <Avatar size="lg" className="size-24 data-[size=lg]:size-24">
+                {currentAvatar ? (
+                  <AvatarImage src={currentAvatar} alt={fullName || t('avatarAlt')} />
+                ) : null}
+                <AvatarFallback className="bg-primary text-3xl font-semibold text-primary-foreground">
+                  {initial}
+                </AvatarFallback>
+              </Avatar>
+              {currentAvatar ? (
+                <DropdownMenu>
+                  <DropdownMenuTrigger type="button" disabled={saving} aria-label={t('changePhoto')} className={CAMERA}>
+                    <Camera className="size-4" aria-hidden />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="w-auto min-w-52">
+                    <DropdownMenuItem className="min-h-11" onClick={() => fileInputRef.current?.click()}>
+                      <Upload className="size-4" />{t('changePhoto')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem className="min-h-11" variant="destructive" onClick={onRemoveAvatar}>
+                      <Trash2 className="size-4" />{t('remove')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              ) : (
+                <button type="button" disabled={saving} aria-label={t('uploadPhoto')} aria-describedby="profile-photo-hint" onClick={() => fileInputRef.current?.click()} className={CAMERA}>
+                  <Camera className="size-4" aria-hidden />
+                </button>
+              )}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={onPickFile}
               />
-            </div>
-            <p className="text-xs text-muted-foreground">{t('photoHint')}</p>
-          </div>
-        </div>
+            </>
+          }
+          meta={<p id="profile-photo-hint" className="text-xs">{t('photoHint')}</p>}
+          facts={[
+            ...(accountRole ? [{ label: t('role'), value: tRoles(accountRole) }] : []),
+            { label: t('joined'), value: joined },
+          ]}
+        />
 
-        <SettingsGroup>
+        <SettingsGroup icon={UserRound} title={t('accountDetails')}>
           <SettingsRow label={t('displayName')} htmlFor="profile-full-name">
             <Input
               id="profile-full-name"
@@ -383,6 +396,12 @@ export function ProfileForm() {
               ) : null}
             </>
           )}
+          <SettingsRow label={t('userId')}>
+            <div className="flex min-h-9 items-center text-sm">{user?.id ? <CopyValue value={user.id} label={t('userId')} /> : '—'}</div>
+          </SettingsRow>
+        </SettingsGroup>
+
+        <SettingsGroup icon={SlidersHorizontal} title={t('preferences')}>
           <SettingsRow label={tProfile('language')} hint={<span id="profile-language-hint">{tProfile('languageHint')}</span>} htmlFor="profile-language">
             <Select
               value={language ?? INHERIT}
@@ -400,7 +419,6 @@ export function ProfileForm() {
           </SettingsRow>
           {/* Applies at once and is saved to this device; not part of the Unsaved changes bar. */}
           <AccentColorRow />
-          <SettingsRow label={t('userId')}><span className="font-mono text-sm break-all text-foreground">{user?.id ?? '—'}</span></SettingsRow>
         </SettingsGroup>
 
         {!profile && (

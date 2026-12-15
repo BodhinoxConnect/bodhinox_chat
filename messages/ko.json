@@ -5802,6 +5802,7 @@
       "email": "이메일",
       "emailChangeHint": "<bold>{oldEmail}</bold>과(와) <bold>{newEmail}</bold>의 받은편지함을 확인하세요 — 변경 사항이 적용되려면 둘 다 확인이 필요합니다.",
       "accountDetails": "계정 정보",
+      "preferences": "환경설정",
       "role": "역할",
       "joined": "가입일",
       "userId": "사용자 ID",
@@ -5844,18 +5845,13 @@
       "avatarAlt": "아바타",
       "fullNamePlaceholder": "김민지",
       "twoStepCode": "2단계 인증 코드",
-      "twoStepCodeHint": "인증 앱의 코드 또는 복구 코드를 입력하세요."
+      "twoStepCodeHint": "인증 앱의 코드 또는 복구 코드를 입력하세요.",
+      "changePassword": "비밀번호 변경"
     },
     "appearance": {
-      "title": "화면 설정",
-      "description": "앱 전체에서 사용할 모드와 강조 색상을 설정합니다. 이 기기에 저장되며, 바로 적용되니 자유롭게 시도해보세요.",
-      "mode": "모드",
-      "colorMode": "색상 모드",
-      "useMode": "{mode} 모드 사용",
       "active": "사용 중",
       "accentColor": "강조 색상",
       "useTheme": "{name} 테마 사용",
-      "themeId": "테마 ID: {id}",
       "accentColorHint": "이 기기에 저장되며 바로 적용됩니다."
     },
     "security": {
@@ -5895,12 +5891,15 @@
         "thisDevice": "현재 기기",
         "activity": "{lastUsed} 활동 · {signedIn} 로그인",
         "signOut": "로그아웃",
-        "signOutOthers": "{count, plural, other {다른 세션 #개에서 로그아웃}}"
+        "signOutOthers": "{count, plural, other {다른 세션 #개에서 로그아웃}}",
+        "showAll": "기기 {count}대 모두 보기"
       },
       "twoStep": {
         "title": "2단계 인증",
-        "hint": "복구 코드도 여기에서 관리합니다.",
-        "manage": "관리"
+        "hint": "로그인할 때 휴대폰의 코드를 입력합니다. 복구 코드도 여기에서 관리합니다.",
+        "manage": "관리",
+        "on": "켜짐",
+        "off": "꺼짐"
       }
     },
     "browserNotifications": {
@@ -6281,8 +6280,7 @@
       },
       "usageTitle": "사용량",
       "allLimits": "모든 한도 보기",
-      "includedTitle": "포함된 기능",
-      "includedShow": "요금제에 포함된 기능 보기"
+      "includedTitle": "포함된 기능"
     },
     "iceBreakers": {
       "title": "대화 시작 문구",
@@ -14361,7 +14359,6 @@
     "loadFailed": "알림 설정을 불러오지 못했습니다.",
     "retry": "다시 시도",
     "saveFailed": "변경 사항을 저장하지 못했습니다. 다시 시도해 주세요.",
-    "event": "이벤트",
     "inAppFor": "{event} 앱 알림",
     "emailFor": "{event} 이메일 요약",
     "emailUnavailable": "이 워크스페이스에 이메일 발송이 설정되어 있지 않아 이메일 요약을 사용할 수 없습니다.",
@@ -14457,7 +14454,10 @@
       "price": "요금제 가격",
       "priceValue": "{price} / {per}",
       "billingDate": "다음 결제일",
-      "noneShort": "아직 유료 요금제가 없습니다."
+      "noneShort": "아직 유료 요금제가 없습니다.",
+      "statusLabel": "상태",
+      "featuresLabel": "포함된 기능",
+      "featuresValue": "{total}개 중 {included}개"
     },
     "plans": {
       "title": "플랜 선택",
@@ -21887,8 +21887,6 @@
       "link": "워크스페이스 링크",
       "linkHint": "변경하면 이전 링크가 작동하지 않습니다",
       "linkNote": "링크 이름을 바꾸면 이전 링크는 더 이상 작동하지 않습니다.",
-      "copyLink": "링크 복사",
-      "linkCopied": "링크를 복사했습니다",
       "actions": {
         "cloneTitle": "워크스페이스 복제",
         "cloneHint": "모든 콘텐츠를 다른 워크스페이스로 복사합니다",
@@ -21899,7 +21897,13 @@
         "soon": "곧 제공"
       },
       "hoursOnInbox": "받은 편지함 규칙 페이지에서 설정합니다",
-      "hoursEdit": "운영 시간 편집"
+      "hoursEdit": "운영 시간 편집",
+      "detailsTitle": "워크스페이스 정보",
+      "regionTitle": "지역 및 언어",
+      "dangerTitle": "나가기 또는 삭제",
+      "localTime": "현지 시간",
+      "openToday": "오늘 운영 시간",
+      "alwaysOpen": "항상 운영"
     },
     "notifications": {
       "checkFields": "표시된 항목을 확인하세요",
@@ -21938,7 +21942,13 @@
       "testBody": "테스트 알림입니다.",
       "testShown": "테스트 알림을 표시했습니다",
       "testNeedsPermission": "먼저 푸시 또는 브라우저 알림을 켜세요.",
-      "testFailed": "테스트 알림을 보내지 못했습니다."
+      "testFailed": "테스트 알림을 보내지 못했습니다.",
+      "groups": {
+        "chats": "대화",
+        "campaigns": "캠페인 및 템플릿",
+        "bookings": "예약",
+        "workspace": "자동화 및 워크스페이스"
+      }
     },
     "audit": {
       "description": "누가 언제 무엇을 바꿨는지 보여 줍니다. 항목에는 식별자와 숫자만 표시되며 메시지 내용은 표시되지 않습니다.",

@@ -5802,6 +5802,7 @@
       "email": "Email",
       "emailChangeHint": "Check the inbox for <bold>{oldEmail}</bold> and <bold>{newEmail}</bold> — both need to confirm before the change takes effect.",
       "accountDetails": "Account details",
+      "preferences": "Preferences",
       "role": "Role",
       "joined": "Joined",
       "userId": "User ID",
@@ -5844,18 +5845,13 @@
       "avatarAlt": "Avatar",
       "fullNamePlaceholder": "Ada Lovelace",
       "twoStepCode": "Two-step code",
-      "twoStepCodeHint": "From your authenticator app, or a recovery code."
+      "twoStepCodeHint": "From your authenticator app, or a recovery code.",
+      "changePassword": "Change password"
     },
     "appearance": {
-      "title": "Appearance",
-      "description": "Set the mode and accent colour used across the app. Saved to this device — try it, it changes live.",
-      "mode": "Mode",
-      "colorMode": "Color mode",
-      "useMode": "Use {mode} mode",
       "active": "Active",
       "accentColor": "Accent color",
       "useTheme": "Use {name} theme",
-      "themeId": "Theme id: {id}",
       "accentColorHint": "Saved to this device and applied right away."
     },
     "security": {
@@ -5895,12 +5891,15 @@
         "thisDevice": "This device",
         "activity": "Active {lastUsed} · Signed in {signedIn}",
         "signOut": "Sign out",
-        "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}"
+        "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}",
+        "showAll": "Show all {count} devices"
       },
       "twoStep": {
         "title": "Two-step verification",
-        "hint": "Recovery codes are there too.",
-        "manage": "Manage"
+        "hint": "Enter a code from your phone when you sign in. Recovery codes are there too.",
+        "manage": "Manage",
+        "on": "On",
+        "off": "Off"
       }
     },
     "browserNotifications": {
@@ -6281,8 +6280,7 @@
       },
       "usageTitle": "Usage",
       "allLimits": "See all limits",
-      "includedTitle": "What's included",
-      "includedShow": "Show what your plan includes"
+      "includedTitle": "What's included"
     },
     "iceBreakers": {
       "title": "Ice breakers",
@@ -14361,7 +14359,6 @@
     "loadFailed": "Couldn't load your notification preferences.",
     "retry": "Retry",
     "saveFailed": "Couldn't save that change. Please try again.",
-    "event": "Event",
     "inAppFor": "In-app notifications for {event}",
     "emailFor": "Email digest for {event}",
     "emailUnavailable": "Email digests are not available because this workspace has no email delivery set up.",
@@ -14457,7 +14454,10 @@
       "price": "Plan price",
       "priceValue": "{price} / {per}",
       "billingDate": "Next billing date",
-      "noneShort": "No paid plan yet."
+      "noneShort": "No paid plan yet.",
+      "statusLabel": "Status",
+      "featuresLabel": "Features included",
+      "featuresValue": "{included} of {total}"
     },
     "plans": {
       "title": "Choose a plan",
@@ -21887,8 +21887,6 @@
       "link": "Workspace link",
       "linkHint": "Changing it breaks the old link",
       "linkNote": "Changing the link name stops the old link from working.",
-      "copyLink": "Copy link",
-      "linkCopied": "Link copied",
       "actions": {
         "cloneTitle": "Clone workspace",
         "cloneHint": "Copy all content to another workspace",
@@ -21899,7 +21897,13 @@
         "soon": "Soon"
       },
       "hoursOnInbox": "Set on the Inbox rules page",
-      "hoursEdit": "Edit hours"
+      "hoursEdit": "Edit hours",
+      "detailsTitle": "Workspace details",
+      "regionTitle": "Region and language",
+      "dangerTitle": "Leave or delete",
+      "localTime": "Local time",
+      "openToday": "Open today",
+      "alwaysOpen": "Always open"
     },
     "notifications": {
       "checkFields": "Check the marked fields",
@@ -21938,7 +21942,13 @@
       "testBody": "This is a test notification.",
       "testShown": "Test notification shown",
       "testNeedsPermission": "Turn on push or browser notifications first.",
-      "testFailed": "Could not send the test notification."
+      "testFailed": "Could not send the test notification.",
+      "groups": {
+        "chats": "Conversations",
+        "campaigns": "Campaigns and templates",
+        "bookings": "Bookings",
+        "workspace": "Automation and workspace"
+      }
     },
     "audit": {
       "description": "Who changed what, and when. Entries show identifiers and counts, never message content.",

@@ -5802,6 +5802,7 @@
       "email": "Correo electrónico",
       "emailChangeHint": "Revisa la bandeja de entrada de <bold>{oldEmail}</bold> y de <bold>{newEmail}</bold>; ambas deben confirmar antes de que el cambio surta efecto.",
       "accountDetails": "Detalles de la cuenta",
+      "preferences": "Preferencias",
       "role": "Rol",
       "joined": "Se unió",
       "userId": "ID de usuario",
@@ -5844,18 +5845,13 @@
       "avatarAlt": "Avatar",
       "fullNamePlaceholder": "María García",
       "twoStepCode": "Código de verificación en dos pasos",
-      "twoStepCodeHint": "De tu app de autenticación o un código de recuperación."
+      "twoStepCodeHint": "De tu app de autenticación o un código de recuperación.",
+      "changePassword": "Cambiar contraseña"
     },
     "appearance": {
-      "title": "Apariencia",
-      "description": "Define el modo y el color de acento que se usan en toda la app. Se guarda en este dispositivo; pruébalo, cambia al instante.",
-      "mode": "Modo",
-      "colorMode": "Modo de color",
-      "useMode": "Usar el modo {mode}",
       "active": "Activo",
       "accentColor": "Color de acento",
       "useTheme": "Usar el tema {name}",
-      "themeId": "ID del tema: {id}",
       "accentColorHint": "Se guarda en este dispositivo y se aplica al instante."
     },
     "security": {
@@ -5895,12 +5891,15 @@
         "thisDevice": "Este dispositivo",
         "activity": "Activa {lastUsed} · Inició sesión el {signedIn}",
         "signOut": "Cerrar sesión",
-        "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}"
+        "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}",
+        "showAll": "Mostrar los {count} dispositivos"
       },
       "twoStep": {
         "title": "Verificación en dos pasos",
-        "hint": "Ahí también están los códigos de recuperación.",
-        "manage": "Administrar"
+        "hint": "Introduce un código de tu teléfono al iniciar sesión. Ahí también están los códigos de recuperación.",
+        "manage": "Administrar",
+        "on": "Activada",
+        "off": "Desactivada"
       }
     },
     "browserNotifications": {
@@ -6281,8 +6280,7 @@
       },
       "usageTitle": "Uso",
       "allLimits": "Ver todos los límites",
-      "includedTitle": "Qué incluye",
-      "includedShow": "Mostrar lo que incluye tu plan"
+      "includedTitle": "Qué incluye"
     },
     "iceBreakers": {
       "title": "Iniciadores de conversación",
@@ -14361,7 +14359,6 @@
     "loadFailed": "No se pudieron cargar tus preferencias de notificaciones.",
     "retry": "Reintentar",
     "saveFailed": "No se pudo guardar el cambio. Inténtalo de nuevo.",
-    "event": "Evento",
     "inAppFor": "Notificaciones en la aplicación para {event}",
     "emailFor": "Resumen por correo para {event}",
     "emailUnavailable": "Los resúmenes por correo no están disponibles porque este espacio de trabajo no tiene configurado el envío de correos.",
@@ -14457,7 +14454,10 @@
       "price": "Precio del plan",
       "priceValue": "{price} / {per}",
       "billingDate": "Próxima fecha de cobro",
-      "noneShort": "Aún no tienes un plan de pago."
+      "noneShort": "Aún no tienes un plan de pago.",
+      "statusLabel": "Estado",
+      "featuresLabel": "Funciones incluidas",
+      "featuresValue": "{included} de {total}"
     },
     "plans": {
       "title": "Elige un plan",
@@ -21887,8 +21887,6 @@
       "link": "Enlace del espacio de trabajo",
       "linkHint": "Si lo cambias, el enlace anterior deja de funcionar",
       "linkNote": "Si cambias el nombre del enlace, el enlace anterior deja de funcionar.",
-      "copyLink": "Copiar enlace",
-      "linkCopied": "Enlace copiado",
       "actions": {
         "cloneTitle": "Clonar espacio de trabajo",
         "cloneHint": "Copia todo el contenido a otro espacio de trabajo",
@@ -21899,7 +21897,13 @@
         "soon": "Pronto"
       },
       "hoursOnInbox": "Se configura en la página Reglas de la bandeja",
-      "hoursEdit": "Editar horario"
+      "hoursEdit": "Editar horario",
+      "detailsTitle": "Detalles del espacio de trabajo",
+      "regionTitle": "Región e idioma",
+      "dangerTitle": "Salir o eliminar",
+      "localTime": "Hora local",
+      "openToday": "Horario de hoy",
+      "alwaysOpen": "Siempre abierto"
     },
     "notifications": {
       "checkFields": "Revisa los campos marcados",
@@ -21938,7 +21942,13 @@
       "testBody": "Esta es una notificación de prueba.",
       "testShown": "Notificación de prueba mostrada",
       "testNeedsPermission": "Primero activa push o las notificaciones del navegador.",
-      "testFailed": "No se pudo enviar la notificación de prueba."
+      "testFailed": "No se pudo enviar la notificación de prueba.",
+      "groups": {
+        "chats": "Conversaciones",
+        "campaigns": "Campañas y plantillas",
+        "bookings": "Reservas",
+        "workspace": "Automatización y espacio de trabajo"
+      }
     },
     "audit": {
       "description": "Quién cambió qué y cuándo. Las entradas muestran identificadores y cifras, nunca el contenido de los mensajes.",

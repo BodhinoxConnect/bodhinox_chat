@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { KeyRound, Loader2 } from 'lucide-react';
 
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -26,6 +26,10 @@ export function PasswordForm() {
   // The two-step code row shows only when two-step verification is on (as on Privacy & access).
   const mfa = useMfaState();
 
+  // The fields stay folded until asked for.
+  const [open, setOpen] = useState(false);
+  // After Cancel the keyboard returns to the button that opened the fields.
+  const [cancelled, setCancelled] = useState(false);
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -74,13 +78,40 @@ export function PasswordForm() {
     }
   };
 
+  if (!open) {
+    return (
+      <SettingsGroup
+        icon={KeyRound}
+        title={t('passwordTitle')}
+        footer={t('passwordDesc')}
+        action={
+          <Button type="button" variant="outline" autoFocus={cancelled} className="min-h-11 sm:min-h-8" onClick={() => setOpen(true)}>
+            {t('changePassword')}
+          </Button>
+        }
+      />
+    );
+  }
+
+  const close = () => {
+    setOpen(false);
+    setCancelled(true);
+    setCurrent('');
+    setNext('');
+    setConfirm('');
+    setMfaCode('');
+    setConfirmError(null);
+  };
+
   return (
     <form onSubmit={onSubmit}>
       <SettingsGroup
+        icon={KeyRound}
         title={t('passwordTitle')}
         footer={t('passwordDesc')}
         actionAt="row"
         action={
+          <div className="flex flex-wrap gap-2">
           <Button type="submit" size="sm" className="min-h-11 sm:min-h-8" disabled={saving || !current || !next || !confirm}>
             {saving ? (
               <>
@@ -91,11 +122,14 @@ export function PasswordForm() {
               t('updatePassword')
             )}
           </Button>
+          <Button type="button" size="sm" variant="ghost" className="min-h-11 sm:min-h-8" disabled={saving} onClick={close}>{t('cancel')}</Button>
+          </div>
         }
       >
         <SettingsRow label={t('currentPassword')} htmlFor="current-password">
           <PasswordInput
             id="current-password"
+            autoFocus
             value={current}
             onChange={(e) => setCurrent(e.target.value)}
             autoComplete="current-password"

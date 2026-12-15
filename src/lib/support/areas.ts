@@ -343,7 +343,6 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "settings.overview": { crumbs: ["Overview"], files: ["src/components/settings/settings-overview.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.profile": { crumbs: ["Profile"], files: ["src/components/settings/profile-form.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.security": { crumbs: ["Security"], files: ["src/components/settings/security-panel.tsx", "src/app/(dashboard)/settings/page.tsx"] },
-  "settings.appearance": { crumbs: ["Appearance"], files: ["src/components/settings/appearance-panel.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.notifications": { crumbs: ["Notifications"], files: ["src/components/settings/notification-preferences.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.privacy": { crumbs: ["Privacy"], files: ["src/components/settings/privacy/privacy-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },
   "settings.workspace": { crumbs: ["Workspace"], files: ["src/components/settings/workspace-section.tsx", "src/app/(dashboard)/settings/page.tsx"] },

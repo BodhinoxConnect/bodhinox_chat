@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
+import { LifeBuoy } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -103,6 +104,7 @@ export function SupportAccess(): React.ReactElement | null {
   );
   return (
     <SettingsGroup
+      icon={LifeBuoy}
       title={t('title')}
       footer={t('description')}
       action={

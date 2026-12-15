@@ -7,13 +7,13 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useFormatter, useTranslations } from 'next-intl';
-import { Download, Loader2 } from 'lucide-react';
+import { Download, FileArchive, Loader2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth/client';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
-import { SettingsBlock, SettingsGroup } from '../settings-row';
+import { SettingsGroup } from '../settings-row';
 
 interface ExportItem {
   id: string;
@@ -98,8 +98,9 @@ export function WorkspaceExportCard() {
 
   return (
     <SettingsGroup
+      icon={FileArchive}
       title={t('title')}
-      footer={configured ? t('summary') : undefined}
+      footer={configured ? t('summary') : t('notConfigured')}
       action={configured ? (
         <Button size="sm" variant="outline" className="min-h-11 sm:min-h-8" onClick={request} disabled={busy || pending || (mfa?.enabled === true && !code)}>
           {busy ? <Loader2 className="size-4 animate-spin" /> : null}
@@ -107,11 +108,9 @@ export function WorkspaceExportCard() {
         </Button>
       ) : undefined}
     >
-      {!configured ? (
-        <SettingsBlock className="py-3"><p className="text-sm text-muted-foreground">{t('notConfigured')}</p></SettingsBlock>
-      ) : (
+      {configured ? (
         <StepUpFields idPrefix="export" mfa={mfa} identity={false} password="" onPassword={() => undefined} code={code} onCode={setCode} />
-      )}
+      ) : null}
       <GroupError error={error} />
       {items?.map((item) => (
         <GroupedListRow
