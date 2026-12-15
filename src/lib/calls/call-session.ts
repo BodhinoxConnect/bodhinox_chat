@@ -1,0 +1,136 @@
+/**
+ * One WebRTC leg of a WhatsApp call in the browser (v2.0-b). Answers Meta's SDP offer without trickle ICE: the
+ * answer is returned once ICE gathering completes, or after GATHER_TIMEOUT_MS with what was gathered so far.
+ * The microphone track is cloned per session so muting or holding one call never touches another. Hold is local
+ * (microphone off and the caller's audio muted); there is no renegotiation. No network requests in this file.
+ */
+import { readQualitySample, type QualitySample } from './quality';
+
+export const GATHER_TIMEOUT_MS = 3_000;
+
+export interface AudioSink {
+  srcObject: MediaProvider | null;
+  muted: boolean;
+  autoplay: boolean;
+  play(): Promise<void> | void;
+  pause(): void;
+}
+
+export interface CallSessionOptions {
+  createPeer: (config: RTCConfiguration) => RTCPeerConnection;
+  createAudio?: () => AudioSink;
+  gatherTimeoutMs?: number;
+}
+
+export type PeerState = RTCPeerConnectionState;
+
+export class CallSession {
+  private pc: RTCPeerConnection | null = null;
+  private track: MediaStreamTrack | null = null;
+  private readonly audio: AudioSink | null;
+  private listeners = new Set<(state: PeerState) => void>();
+  private closed = false;
+  private _muted = false;
+  private _held = false;
+
+  constructor(private readonly options: CallSessionOptions) {
+    this.audio = options.createAudio ? options.createAudio() : null;
+  }
+
+  get muted(): boolean { return this._muted; }
+  get held(): boolean { return this._held; }
+
+  /** Applies the offer, attaches a clone of the microphone track and returns the complete local answer SDP. */
+  async start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
+    const pc = this.options.createPeer({ iceServers });
+    this.pc = pc;
+    pc.ontrack = (event) => {
+      if (!this.audio) return;
+      this.audio.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+      this.audio.autoplay = true;
+      this.audio.muted = this._held;
+      void Promise.resolve(this.audio.play()).catch(() => {});
+    };
+    pc.onconnectionstatechange = () => {
+      for (const listener of this.listeners) listener(pc.connectionState);
+    };
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
+      this.track = micTrack.clone();
+      this.applyTrack();
+      pc.addTrack(this.track);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      await this.gathered(pc);
+      const sdp = pc.localDescription?.sdp;
+      if (!sdp) throw new Error('no local description');
+      return sdp;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  private gathered(pc: RTCPeerConnection): Promise<void> {
+    if (pc.iceGatheringState === 'complete') return Promise.resolve();
+    return new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        pc.removeEventListener('icegatheringstatechange', check);
+        resolve();
+      };
+      const check = () => { if (pc.iceGatheringState === 'complete') done(); };
+      const timer = setTimeout(done, this.options.gatherTimeoutMs ?? GATHER_TIMEOUT_MS);
+      pc.addEventListener('icegatheringstatechange', check);
+    });
+  }
+
+  private applyTrack(): void {
+    if (this.track) this.track.enabled = !this._muted && !this._held;
+  }
+
+  setMuted(muted: boolean): void {
+    this._muted = muted;
+    this.applyTrack();
+  }
+
+  setHeld(held: boolean): void {
+    this._held = held;
+    this.applyTrack();
+    if (this.audio) this.audio.muted = held;
+  }
+
+  onState(listener: (state: PeerState) => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  get state(): PeerState | 'new' {
+    return this.pc?.connectionState ?? 'new';
+  }
+
+  async sampleQuality(): Promise<QualitySample | null> {
+    if (!this.pc || this.closed) return null;
+    try {
+      return readQualitySample(await this.pc.getStats(), this.pc.iceConnectionState);
+    } catch {
+      return null;
+    }
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.listeners.clear();
+    this.track?.stop();
+    if (this.audio) {
+      this.audio.pause();
+      this.audio.srcObject = null;
+    }
+    try {
+      this.pc?.close();
+    } catch {
+      // already closed
+    }
+  }
+}

@@ -88,6 +88,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp call sweep on Post
     expect(await all("SELECT id FROM notifications WHERE account_id=$1 AND dedupe_key LIKE $2", [A, `call:${lost}:%`])).toEqual([]);
   });
 
+  it('v2.0-b: a ringing call with a dispatched accept is never missed; it is unknown after 4 hours; a bare claim is missed', async () => {
+    const dispatched = await call(A, cfgA, `wacid.s8.${seed}`, 'ringing', 200);
+    const lostDispatch = await call(A, cfgA, `wacid.s9.${seed}`, 'ringing', 5 * 3600);
+    const claimed = await call(A, cfgA, `wacid.s10.${seed}`, 'ringing', 200);
+    await owner.query("UPDATE whatsapp_calls SET sdp_answer='v=0 answer', answered_by=$2 WHERE id=ANY($1::uuid[])", [[dispatched, lostDispatch], agentA]);
+    await owner.query('UPDATE whatsapp_calls SET answered_by=$2 WHERE id=$1', [claimed, agentA]);
+    await runCallsSweep(A);
+    expect(await one('SELECT status, sdp_answer, answered_by::text AS answered_by FROM whatsapp_calls WHERE id=$1', [dispatched]))
+      .toEqual({ status: 'ringing', sdp_answer: 'v=0 answer', answered_by: agentA });
+    expect(await one('SELECT status, ended_by, sdp_offer, sdp_answer, answered_by::text AS answered_by FROM whatsapp_calls WHERE id=$1', [lostDispatch]))
+      .toEqual({ status: 'unknown', ended_by: 'sweep', sdp_offer: null, sdp_answer: null, answered_by: agentA });
+    expect(await one('SELECT status, answered_by FROM whatsapp_calls WHERE id=$1', [claimed])).toEqual({ status: 'missed', answered_by: null });
+    expect(await all("SELECT id FROM notifications WHERE account_id=$1 AND dedupe_key LIKE $2", [A, `call:${lostDispatch}:%`])).toEqual([]);
+    expect((await one("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND dedupe_key=$2", [A, `call:${claimed}:missed`])).n).toBe(2);
+    await runCallsSweep(A);
+    expect((await one('SELECT status FROM whatsapp_calls WHERE id=$1', [dispatched])).status).toBe('ringing');
+  });
+
   it('schedules nothing while the switch is off, and one deduped job per workspace a minute when on', async () => {
     const before = (await one('SELECT count(*)::int AS n FROM jobs WHERE type=$1', [CALLS_SWEEP_JOB])).n;
     await call(A, cfgA, `wacid.s5.${seed}`, 'ringing', 500);

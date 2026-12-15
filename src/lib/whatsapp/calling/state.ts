@@ -6,6 +6,15 @@
  * out-of-order deliveries change nothing. SDP is stored only when a row is first written on a fresh
  * `connect` and is cleared by every terminal patch. A `connect` first seen after the ring window (a late
  * or replayed delivery) is written straight away as missed, without SDP.
+ *
+ * v2.0-b (answering in the inbox): a terminate counts as answered when the row was accepted, or when an accept was
+ * dispatched from the inbox and Meta's terminate carries a start time or a duration (only picked-up calls have them),
+ * so an accept whose result was unclear settles as completed with accepted_at from the terminate. Without a dispatched
+ * accept that evidence is ignored and the call is missed.
+ * A call closed because Meta refused the member's hang-up (closed_on_hangup: 'unknown', ended_by NULL) is the one
+ * terminal row a terminate may still settle, so a late webhook fills in the real end. Every missed or rejected patch clears answered_by (a claimer who
+ * never connected is not "who answered"). A ringing row whose accept was dispatched to Meta (accept_dispatched,
+ * i.e. sdp_answer set) is never swept as missed: it is closed as 'unknown' after ACCEPTED_CAP_SECONDS, without an alert.
  */
 export type CallStatus = 'ringing' | 'accepted' | 'completed' | 'missed' | 'rejected' | 'failed' | 'dialing' | 'unknown';
 
@@ -34,6 +43,12 @@ export interface CallStateRow {
   status: CallStatus;
   accepted_at: Date | null;
   last_event_at: Date;
+  /** v2.0-b: when the call started (the sweep's cap for a dispatched accept). */
+  started_at?: Date;
+  /** v2.0-b: an agent's accept was sent to Meta (sdp_answer is set while ringing). */
+  accept_dispatched?: boolean;
+  /** v2.0-b: closed as unknown after a refused hang-up (ended_by NULL); only a terminate may still settle it. */
+  closed_on_hangup?: boolean;
 }
 
 /** Columns a transition writes (snake_case = whatsapp_calls columns). */
@@ -49,6 +64,8 @@ export interface CallPatch {
   ended_by?: 'webhook' | 'sweep';
   sdp_offer?: string | null;
   sdp_answer?: string | null;
+  /** v2.0-b: cleared on every missed or rejected patch. */
+  answered_by?: null;
 }
 
 export interface CallTransition {
@@ -88,19 +105,20 @@ export function nextCallState(current: CallStateRow | null, event: CallEvent, no
         const endedAt = new Date(event.at.getTime() + RING_TIMEOUT_SECONDS * 1000);
         return result({
           status: 'missed', started_at: event.at, ended_at: endedAt, ended_by: 'sweep', sdp_offer: null, sdp_answer: null,
-          last_event_at: event.at,
+          answered_by: null, last_event_at: event.at,
         }, false, false);
       }
       return result({ status: 'ringing', started_at: event.at, last_event_at: event.at, sdp_offer: event.sdpOffer }, false, false);
     }
     if (event.type === 'terminate') {
       // Never seen ringing: an unanswered inbound call is missed whatever Meta's status says.
-      return result({ ...terminatePatch(event, 'missed', event.at), started_at: event.startTime ?? event.at }, false, false);
+      return result({ ...terminatePatch(event, 'missed', event.at), started_at: event.startTime ?? event.at, answered_by: null }, false, false);
     }
     return null;
   }
   const rank = CALL_STATUS_RANK[current.status];
-  if (rank >= 2) return null;
+  const reopened = current.status === 'unknown' && current.closed_on_hangup === true && event.type === 'terminate';
+  if (rank >= 2 && !reopened) return null;
   const lastEventAt = later(current.last_event_at, event.at);
   let next: CallPatch | null = null;
   switch (event.type) {
@@ -111,17 +129,37 @@ export function nextCallState(current: CallStateRow | null, event: CallEvent, no
       break;
     case 'rejected':
       if (current.status === 'ringing') {
-        next = { status: 'rejected', ended_at: event.at, ended_by: 'webhook', sdp_offer: null, sdp_answer: null, last_event_at: lastEventAt };
+        next = {
+          status: 'rejected', ended_at: event.at, ended_by: 'webhook', sdp_offer: null, sdp_answer: null, answered_by: null,
+          last_event_at: lastEventAt,
+        };
       }
       break;
     case 'terminate': {
-      const answered = current.status === 'accepted' || current.accepted_at !== null;
-      next = terminatePatch(event, answered ? (event.metaStatus === 'FAILED' ? 'failed' : 'completed') : 'missed', lastEventAt);
+      // Only a picked-up call has a start time or a duration on its terminate (Meta), so either one settles an
+      // accept whose result was unclear. A hang-up is only ever sent after an accept was dispatched.
+      const answered = current.status === 'accepted' || current.accepted_at !== null
+        || ((current.accept_dispatched === true || reopened) && (event.startTime !== null || (event.durationSeconds ?? 0) > 0));
+      if (!answered) {
+        next = { ...terminatePatch(event, 'missed', lastEventAt), answered_by: null };
+        break;
+      }
+      next = terminatePatch(event, event.metaStatus === 'FAILED' ? 'failed' : 'completed', lastEventAt);
+      if (current.accepted_at === null) next.accepted_at = event.startTime ?? event.at;
       break;
     }
     case 'sweep_timeout':
-      if (current.status === 'ringing') {
-        next = { status: 'missed', ended_at: event.at, ended_by: 'sweep', sdp_offer: null, sdp_answer: null, last_event_at: lastEventAt };
+      if (current.status === 'ringing' && current.accept_dispatched) {
+        // An accept went to Meta with an unclear result: never "missed". Wait for its terminate up to the cap.
+        const since = current.accepted_at ?? current.started_at;
+        if (since && event.at.getTime() - since.getTime() >= ACCEPTED_CAP_SECONDS * 1000) {
+          next = { status: 'unknown', ended_at: event.at, ended_by: 'sweep', sdp_offer: null, sdp_answer: null, last_event_at: lastEventAt };
+        }
+      } else if (current.status === 'ringing') {
+        next = {
+          status: 'missed', ended_at: event.at, ended_by: 'sweep', sdp_offer: null, sdp_answer: null, answered_by: null,
+          last_event_at: lastEventAt,
+        };
       } else if (current.status === 'accepted'
         && (!current.accepted_at || event.at.getTime() - current.accepted_at.getTime() >= ACCEPTED_CAP_SECONDS * 1000)) {
         // Answered but its end never arrived: the outcome is unknown, and no alert is sent.
@@ -129,6 +167,6 @@ export function nextCallState(current: CallStateRow | null, event: CallEvent, no
       }
       break;
   }
-  if (!next || CALL_STATUS_RANK[next.status] <= rank) return null;
+  if (!next || (CALL_STATUS_RANK[next.status] <= rank && !reopened)) return null;
   return result(next, current.status === 'ringing', false);
 }
