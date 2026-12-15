@@ -11,8 +11,8 @@
  * paths or https URLs, and unknown keys are dropped. Client-safe.
  */
 import {
-  isShopTemplateId, mediaIdOf, parseImageRef, parseThemeSettings, plainText, safeHttpsUrl, ShopThemeError,
-  type ShopTemplateId, type ShopThemeSettings,
+  isShopTemplateId, mediaIdOf, parseImageRef, parseThemeSettings, plainText, safeHttpsUrl, SHOP_SCHEMES, ShopThemeError,
+  type ShopScheme, type ShopTemplateId, type ShopThemeSettings,
 } from './shop-templates';
 
 // ---------------------------------------------------------------------------
@@ -26,6 +26,7 @@ export type ShopField =
   | { key: string; kind: 'video' }
   | { key: string; kind: 'category' }
   | { key: string; kind: 'collection' }
+  | { key: string; kind: 'product' }
   | { key: string; kind: 'choice'; options: readonly string[] }
   | { key: string; kind: 'number'; min: number; max: number; default: number }
   /** A moment in time, stored as an ISO string in UTC (the offer countdown's end). */
@@ -37,12 +38,18 @@ export type FieldValues = Record<string, FieldValue>;
 const line = (key: string, max: number): ShopField => ({ key, kind: 'line', max });
 const text = (key: string, max: number): ShopField => ({ key, kind: 'text', max });
 const image: ShopField = { key: 'image', kind: 'image' };
+const product = (key = 'product'): ShopField => ({ key, kind: 'product' });
+/** How a product section lays its cards out. "auto" is the theme's own number of columns. */
+const productLayout: ShopField[] = [
+  { key: 'view', kind: 'choice', options: ['grid', 'slider'] }, { key: 'columns', kind: 'choice', options: ['auto', '2', '3', '4', '5'] },
+];
 const button: ShopField[] = [line('buttonLabel', 30), { key: 'buttonLink', kind: 'link' }];
 
 export const SHOP_SECTION_TYPES = [
   'announcement', 'banner', 'slideshow', 'categories', 'featured_collection', 'product_grid', 'image_text', 'testimonials',
   'faq', 'video', 'text', 'whatsapp',
   'offer', 'trust_badges', 'logo_strip', 'gallery', 'signup', 'best_sellers', 'recently_viewed',
+  'columns', 'collage', 'collection_list', 'featured_product', 'stats', 'marquee', 'before_after', 'lookbook', 'steps', 'contact', 'quote', 'divider',
 ] as const;
 export type ShopSectionType = (typeof SHOP_SECTION_TYPES)[number];
 export const isSectionType = (value: unknown): value is ShopSectionType =>
@@ -63,23 +70,26 @@ export type TrustIcon = (typeof TRUST_ICONS)[number];
 export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   announcement: { fields: [line('text', 120), { key: 'link', kind: 'link' }] },
   banner: {
-    fields: [{ key: 'style', kind: 'choice', options: ['auto', 'split', 'full', 'band'] }, image, line('heading', 80), line('text', 200), ...button],
+    fields: [{ key: 'style', kind: 'choice', options: ['auto', 'split', 'full', 'band'] }, image, line('heading', 80), line('text', 200), ...button,
+      line('button2Label', 30), { key: 'button2Link', kind: 'link' },
+      { key: 'height', kind: 'choice', options: ['medium', 'small', 'large', 'screen'] }, { key: 'align', kind: 'choice', options: ['left', 'center'] },
+      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }],
   },
   slideshow: { fields: [], items: { fields: [image, line('heading', 80), line('text', 200), ...button], min: 1, max: 6 } },
   categories: { fields: [line('title', 60)] },
   featured_collection: {
     // A collection, when set, wins over the category (older saved themes only have the category).
     fields: [line('title', 60), { key: 'collection', kind: 'collection' }, { key: 'category', kind: 'category' },
-      { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }],
+      { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }, ...productLayout],
   },
   product_grid: {
     fields: [line('title', 60), { key: 'sort', kind: 'choice', options: PRODUCT_SORTS },
-      { key: 'limit', kind: 'number', min: 2, max: 24, default: 8 }],
+      { key: 'limit', kind: 'number', min: 2, max: 24, default: 8 }, ...productLayout],
   },
   image_text: {
     fields: [image, line('heading', 80), text('text', 1000), ...button, { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }],
   },
-  testimonials: { fields: [line('title', 60)], items: { fields: [text('quote', 400), line('name', 60)], min: 1, max: 8 } },
+  testimonials: { fields: [line('title', 60)], items: { fields: [text('quote', 400), line('name', 60), { key: 'stars', kind: 'number', min: 0, max: 5, default: 0 }], min: 1, max: 8 } },
   faq: { fields: [line('title', 60)], items: { fields: [line('question', 160), text('answer', 1000)], min: 1, max: 20 } },
   video: { fields: [line('title', 60), { key: 'video', kind: 'video' }, line('caption', 200)] },
   text: { fields: [line('heading', 80), text('text', 2000), { key: 'align', kind: 'choice', options: ['left', 'center'] }] },
@@ -92,10 +102,112 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   /** Sign-up: opens the shop's WhatsApp chat with "Subscribe" typed in (there is no anonymous subscriber list to write to). */
   signup: { fields: [line('heading', 80), line('text', 200), line('buttonLabel', 30)] },
   /** Ranked by real sales (paid or confirmed cash on delivery) in the last `days` days. */
-  best_sellers: { fields: [line('title', 60), { key: 'days', kind: 'number', min: 7, max: 365, default: 30 }, { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }] },
+  best_sellers: { fields: [line('title', 60), { key: 'days', kind: 'number', min: 7, max: 365, default: 30 }, { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }, ...productLayout] },
   /** The visitor's own recently opened products, from their browser only. */
   recently_viewed: { fields: [line('title', 60), { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }] },
+  /** Two to four cards side by side: a picture, a heading, a text and a link. */
+  columns: {
+    fields: [line('title', 60), { key: 'align', kind: 'choice', options: ['left', 'center'] }],
+    items: { fields: [image, line('heading', 80), text('text', 300), ...button], min: 1, max: 4 },
+  },
+  /** One large picture beside two small ones, each with its own link. */
+  collage: { fields: [line('title', 60), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }], items: { fields: [image, line('heading', 80), { key: 'link', kind: 'link' }], min: 1, max: 3 } },
+  /** Collections as picture tiles; a tile without a picture shows its first product. */
+  collection_list: { fields: [line('title', 60)], items: { fields: [{ key: 'collection', kind: 'collection' }, image, line('heading', 80)], min: 1, max: 8 } },
+  featured_product: { fields: [product(), line('heading', 80), text('text', 600), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }] },
+  /** The shop's own numbers ("12 years", "400 weavers"), typed by the shop. */
+  stats: { fields: [line('title', 60)], items: { fields: [line('value', 16), line('text', 60)], min: 1, max: 4 } },
+  /** One line of text running across the page. */
+  marquee: { fields: [{ key: 'speed', kind: 'choice', options: ['normal', 'slow', 'fast'] }], items: { fields: [line('text', 60)], min: 1, max: 6 } },
+  before_after: { fields: [line('title', 60), { key: 'before', kind: 'image' }, { key: 'after', kind: 'image' }, line('caption', 200)] },
+  /** A picture with products marked on it (position in percent from the left and the top). */
+  lookbook: {
+    fields: [line('title', 60), image],
+    items: { fields: [product(), { key: 'x', kind: 'number', min: 2, max: 98, default: 50 }, { key: 'y', kind: 'number', min: 2, max: 98, default: 50 }], min: 1, max: 5 },
+  },
+  steps: { fields: [line('title', 60)], items: { fields: [line('heading', 80), text('text', 300)], min: 1, max: 5 } },
+  /** The contact details from the footer, with a map link for the address. */
+  contact: { fields: [line('title', 60), line('text', 200)] },
+  quote: { fields: [text('quote', 400), line('name', 60)] },
+  divider: { fields: [{ key: 'look', kind: 'choice', options: ['line', 'space'] }] },
 };
+
+/** The section picker's groups. Every type is in exactly one. */
+export const SECTION_GROUPS = {
+  top: ['banner', 'slideshow', 'announcement', 'marquee', 'offer'],
+  products: ['product_grid', 'featured_collection', 'best_sellers', 'featured_product', 'categories', 'collection_list', 'lookbook', 'recently_viewed'],
+  story: ['image_text', 'text', 'columns', 'steps', 'collage', 'gallery', 'before_after', 'video', 'quote'],
+  trust: ['testimonials', 'trust_badges', 'stats', 'logo_strip', 'faq'],
+  connect: ['whatsapp', 'signup', 'contact'],
+  layout: ['divider'],
+} as const satisfies Record<string, readonly ShopSectionType[]>;
+export type SectionGroup = keyof typeof SECTION_GROUPS;
+
+/** How a section looks, whatever its type. The first option of each is the default and is not stored. */
+export const SECTION_STYLE_OPTIONS = {
+  scheme: SHOP_SCHEMES,
+  space: ['normal', 'none', 'small', 'large'],
+  width: ['page', 'full'],
+  show: ['all', 'phone', 'desktop'],
+} as const;
+export interface SectionStyle {
+  scheme?: ShopScheme;
+  space?: (typeof SECTION_STYLE_OPTIONS)['space'][number];
+  width?: (typeof SECTION_STYLE_OPTIONS)['width'][number];
+  show?: (typeof SECTION_STYLE_OPTIONS)['show'][number];
+}
+
+// ---------------------------------------------------------------------------
+// Modules: parts of the shop that are not a section of the home page (a chat
+// button, a welcome popup, a phone tab bar), each switched on or off with a
+// fixed set of fields, like a section.
+
+export const SHOP_MODULE_IDS = [
+  'chat_button', 'tab_bar', 'promo_bar', 'welcome_popup', 'buy_notes', 'size_guide', 'share_buttons', 'back_to_top', 'age_check',
+  'pincode_check', 'save_button', 'ask_button', 'stock_alert', 'reviews', 'bought_together',
+] as const;
+export type ShopModuleId = (typeof SHOP_MODULE_IDS)[number];
+export const isModuleId = (value: unknown): value is ShopModuleId => typeof value === 'string' && (SHOP_MODULE_IDS as readonly string[]).includes(value);
+
+export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
+  /** On unless switched off: every shop had this button before modules existed. */
+  chat_button: { fields: [line('buttonLabel', 30), line('message', 200), { key: 'side', kind: 'choice', options: ['right', 'left'] }] },
+  tab_bar: { fields: [] },
+  promo_bar: { fields: [], items: { fields: [line('text', 90), { key: 'link', kind: 'link' }], min: 1, max: 4 } },
+  welcome_popup: {
+    fields: [image, line('heading', 80), line('text', 200), line('code', 30), ...button, { key: 'delay', kind: 'number', min: 1, max: 60, default: 5 }],
+  },
+  buy_notes: { fields: [], items: { fields: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 60)], min: 1, max: 4 } },
+  size_guide: { fields: [line('buttonLabel', 30), line('heading', 80), text('text', 2000), image] },
+  share_buttons: { fields: [] },
+  back_to_top: { fields: [] },
+  age_check: { fields: [{ key: 'minAge', kind: 'number', min: 13, max: 25, default: 18 }, line('heading', 80), line('text', 200)] },
+  // Bodhinox's own features on the product page: switched on or off, nothing to set here.
+  pincode_check: { fields: [] },
+  save_button: { fields: [] },
+  ask_button: { fields: [] },
+  stock_alert: { fields: [] },
+  reviews: { fields: [] },
+  bought_together: { fields: [] },
+};
+
+export interface ShopModule { on: boolean; settings: FieldValues; items: FieldValues[] }
+export type ShopModules = Partial<Record<ShopModuleId, ShopModule>>;
+
+/** Modules every shop had before they could be switched: on until the shop turns them off. */
+const MODULES_ON_BY_DEFAULT: ReadonlySet<ShopModuleId> = new Set(['chat_button', 'share_buttons', 'pincode_check', 'save_button', 'ask_button', 'stock_alert', 'reviews', 'bought_together']);
+
+/** The modules in the builder's two lists: the whole shop, and the product page. */
+export const MODULE_GROUPS = {
+  shop: ['chat_button', 'tab_bar', 'promo_bar', 'welcome_popup', 'back_to_top', 'age_check'],
+  product: ['buy_notes', 'size_guide', 'pincode_check', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
+} as const satisfies Record<string, readonly ShopModuleId[]>;
+
+/** A module as it applies to the shop: what was saved, or its default. */
+export function moduleOf(modules: ShopModules | undefined, id: ShopModuleId): ShopModule {
+  const spec = MODULE_SPECS[id];
+  return modules?.[id] ?? { on: MODULES_ON_BY_DEFAULT.has(id), settings: parseValues(spec.fields, {}, id), items: spec.items ? [parseValues(spec.items.fields, {}, id)] : [] };
+}
 
 export interface ShopSection {
   id: string;
@@ -103,6 +215,8 @@ export interface ShopSection {
   hidden: boolean;
   settings: FieldValues;
   items: FieldValues[];
+  /** Colors, spacing, width and where it shows; absent when all are the defaults. */
+  style?: SectionStyle;
 }
 
 // ---------------------------------------------------------------------------
@@ -163,7 +277,7 @@ export function youtubeId(url: string | null): string | null {
 // Parsing
 
 const SECTION_ID = /^[a-z0-9]{4,16}$/;
-export const SHOP_CONTENT_LIMITS = { sections: 25, menu: 8, footerLinks: 12, bytes: 100_000 } as const;
+export const SHOP_CONTENT_LIMITS = { sections: 25, pageSections: 10, menu: 8, footerLinks: 12, bytes: 100_000 } as const;
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
@@ -207,6 +321,7 @@ function parseField(field: ShopField, value: unknown, path: string): FieldValue 
       if (typeof value !== 'string' || !new RegExp(`^${UUID}$`).test(value.toLowerCase())) throw new ShopThemeError(at);
       return value.toLowerCase();
     }
+    case 'product':
     case 'collection': {
       if (value === null || value === undefined || value === '') return null;
       if (typeof value !== 'string' || !new RegExp(`^${UUID}$`).test(value.toLowerCase())) throw new ShopThemeError(at);
@@ -236,12 +351,43 @@ export function parseSection(raw: unknown, path: string): ShopSection {
   if (typeof raw.id !== 'string' || !SECTION_ID.test(raw.id)) throw new ShopThemeError(`${path}.id`);
   if (!isSectionType(raw.type)) throw new ShopThemeError(`${path}.type`);
   const spec = SECTION_SPECS[raw.type];
-  let items: FieldValues[] = [];
-  if (spec.items) {
-    if (!Array.isArray(raw.items) || raw.items.length > spec.items.max) throw new ShopThemeError(`${path}.items`);
-    items = raw.items.map((item, i) => parseValues(spec.items!.fields, item, `${path}.items.${i}`));
+  const style = parseStyle(raw.style, `${path}.style`);
+  return {
+    id: raw.id, type: raw.type, hidden: raw.hidden === true, settings: parseValues(spec.fields, raw.settings, `${path}.settings`), items: parseItems(spec, raw.items, path),
+    ...(style && { style }),
+  };
+}
+
+function parseItems(spec: SectionSpec, raw: unknown, path: string): FieldValues[] {
+  if (!spec.items) return [];
+  if (!Array.isArray(raw) || raw.length > spec.items.max) throw new ShopThemeError(`${path}.items`);
+  return raw.map((item, i) => parseValues(spec.items!.fields, item, `${path}.items.${i}`));
+}
+
+/** A section's style choices; defaults are left out, so a section that uses none is stored as before. */
+function parseStyle(raw: unknown, path: string): SectionStyle | undefined {
+  if (!isObject(raw)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [key, options] of Object.entries(SECTION_STYLE_OPTIONS)) {
+    const value = raw[key];
+    if (value === null || value === undefined || value === options[0]) continue;
+    if (typeof value !== 'string' || !(options as readonly string[]).includes(value)) throw new ShopThemeError(`${path}.${key}`);
+    out[key] = value;
   }
-  return { id: raw.id, type: raw.type, hidden: raw.hidden === true, settings: parseValues(spec.fields, raw.settings, `${path}.settings`), items };
+  return Object.keys(out).length ? out as SectionStyle : undefined;
+}
+
+function parseModules(raw: unknown): ShopModules | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObject(raw)) throw new ShopThemeError('modules');
+  const out: ShopModules = {};
+  for (const id of SHOP_MODULE_IDS) {
+    const entry = raw[id];
+    if (!isObject(entry)) continue;
+    const spec = MODULE_SPECS[id];
+    out[id] = { on: entry.on === true, settings: parseValues(spec.fields, entry.settings, `modules.${id}.settings`), items: parseItems(spec, entry.items ?? [], `modules.${id}`) };
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 export interface ShopMenuLink { label: string; link: string }
@@ -269,6 +415,10 @@ export interface ShopPages {
   faq: { title: string | null; items: Array<{ question: string; answer: string }> };
 }
 
+/** Pages with their own main content (a product, the product list, the cart) that can have sections under it. */
+export const DESIGNED_PAGES = ['product', 'catalogue', 'cart'] as const;
+export type DesignedPage = (typeof DESIGNED_PAGES)[number];
+
 /** Everything the editor manages besides the template and brand settings. */
 export interface ShopContent {
   sections: ShopSection[];
@@ -277,6 +427,10 @@ export interface ShopContent {
   pages: ShopPages;
   /** An extra note the shop adds under each generated policy page. */
   policies: Record<PolicySlug, string | null>;
+  /** Switched parts of the shop (chat button, popup, tab bar...). Absent until one is changed. */
+  modules?: ShopModules;
+  /** Sections under the main content of product, list and cart pages. Absent until one is added. */
+  pageSections?: Partial<Record<DesignedPage, ShopSection[]>>;
 }
 
 /** The editor's draft: template, brand settings and content together. */
@@ -323,23 +477,38 @@ function parsePolicies(raw: unknown): Record<PolicySlug, string | null> {
   return Object.fromEntries(POLICY_SLUGS.map((slug) => [slug, paragraphs(p[slug], 4000, `policies.${slug}`)])) as Record<PolicySlug, string | null>;
 }
 
-function parseSections(raw: unknown): ShopSection[] {
-  if (!Array.isArray(raw) || raw.length > SHOP_CONTENT_LIMITS.sections) throw new ShopThemeError('sections');
-  const sections = raw.map((s, i) => parseSection(s, `sections.${i}`));
-  if (new Set(sections.map((s) => s.id)).size !== sections.length) throw new ShopThemeError('sections.id');
+function parseSections(raw: unknown, max: number, path: string): ShopSection[] {
+  if (!Array.isArray(raw) || raw.length > max) throw new ShopThemeError(path);
+  const sections = raw.map((s, i) => parseSection(s, `${path}.${i}`));
+  if (new Set(sections.map((s) => s.id)).size !== sections.length) throw new ShopThemeError(`${path}.id`);
   return sections;
+}
+
+function parsePageSections(raw: unknown): ShopContent['pageSections'] {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObject(raw)) throw new ShopThemeError('pageSections');
+  const out: NonNullable<ShopContent['pageSections']> = {};
+  for (const page of DESIGNED_PAGES) {
+    const sections = parseSections(raw[page] ?? [], SHOP_CONTENT_LIMITS.pageSections, `pageSections.${page}`);
+    if (sections.length) out[page] = sections;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** Validate content from the editor. A bad value throws ShopThemeError with its path. */
 export function parseShopContent(input: unknown): ShopContent {
   if (!isObject(input)) throw new ShopThemeError('document');
   const content: ShopContent = {
-    sections: parseSections(input.sections ?? []),
+    sections: parseSections(input.sections ?? [], SHOP_CONTENT_LIMITS.sections, 'sections'),
     menu: parseLinks(input.menu, SHOP_CONTENT_LIMITS.menu, 'menu'),
     footer: parseFooter(input.footer),
     pages: parsePages(input.pages),
     policies: parsePolicies(input.policies),
   };
+  const modules = parseModules(input.modules);
+  if (modules) content.modules = modules;
+  const pageSections = parsePageSections(input.pageSections);
+  if (pageSections) content.pageSections = pageSections;
   if (JSON.stringify(content).length > SHOP_CONTENT_LIMITS.bytes) throw new ShopThemeError('document');
   return content;
 }
@@ -396,6 +565,8 @@ function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
   attempt('footer', () => parseFooter(stored.footer));
   attempt('pages', () => parsePages(stored.pages));
   attempt('policies', () => parsePolicies(stored.policies));
+  if (stored.modules !== undefined) attempt('modules', () => parseModules(stored.modules));
+  if (stored.pageSections !== undefined) attempt('pageSections', () => parsePageSections(stored.pageSections));
   return out;
 }
 
@@ -412,7 +583,11 @@ export function readShopDocument(stored: unknown, fallback: { template: unknown;
 
 /** The content part of a draft, as stored in shop_storefronts.document. */
 export const contentOf = (doc: ShopDocument): ShopContent =>
-  ({ sections: doc.sections, menu: doc.menu, footer: doc.footer, pages: doc.pages, policies: doc.policies });
+  ({ sections: doc.sections, menu: doc.menu, footer: doc.footer, pages: doc.pages, policies: doc.policies,
+    ...(doc.modules && { modules: doc.modules }), ...(doc.pageSections && { pageSections: doc.pageSections }) });
+
+/** Every section of the shop, whatever page it is on. */
+export const allSections = (content: ShopContent): ShopSection[] => [...content.sections, ...DESIGNED_PAGES.flatMap((page) => content.pageSections?.[page] ?? [])];
 
 // ---------------------------------------------------------------------------
 // Reading content for pages
@@ -420,11 +595,14 @@ export const contentOf = (doc: ShopDocument): ShopContent =>
 /** Every media library id the content and theme name (the public media route serves only these). */
 export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent): string[] {
   const refs: (string | null)[] = [theme.logo, theme.banner, content.pages.about.image];
-  for (const section of content.sections) {
-    if (section.hidden) continue;
-    const spec = SECTION_SPECS[section.type];
-    for (const f of spec.fields) if (f.kind === 'image') refs.push(section.settings[f.key] as string | null);
-    for (const item of section.items) for (const f of spec.items?.fields ?? []) if (f.kind === 'image') refs.push(item[f.key] as string | null);
+  const collect = (spec: SectionSpec, part: { settings: FieldValues; items: FieldValues[] }) => {
+    for (const f of spec.fields) if (f.kind === 'image') refs.push(part.settings[f.key] as string | null);
+    for (const item of part.items) for (const f of spec.items?.fields ?? []) if (f.kind === 'image') refs.push(item[f.key] as string | null);
+  };
+  for (const section of allSections(content)) if (!section.hidden) collect(SECTION_SPECS[section.type], section);
+  for (const id of SHOP_MODULE_IDS) {
+    const entry = content.modules?.[id];
+    if (entry?.on) collect(MODULE_SPECS[id], entry);
   }
   return [...new Set(refs.map((r) => mediaIdOf(r)).filter((id): id is string => !!id))];
 }

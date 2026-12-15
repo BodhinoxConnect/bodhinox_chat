@@ -1,0 +1,138 @@
+/* The public shop's few styles that utility classes cannot say: heading size and case from the theme, the rhythm of the home
+   sections (space, full-bleed bands), the fade on scroll, the running text line, sliders, and the stack of floating controls.
+   Every size query is a container query on the shop's frame, so the builder's preview matches the live shop. */
+
+/* ---- Headings: the theme's font, size step and case ---- */
+.heading {
+  --k: var(--shop-heading-scale, 1);
+  --text-base: calc(1rem * var(--k));
+  --text-lg: calc(1.125rem * var(--k));
+  --text-xl: calc(1.25rem * var(--k));
+  --text-2xl: calc(1.5rem * var(--k));
+  --text-3xl: calc(1.875rem * var(--k));
+  --text-4xl: calc(2.25rem * var(--k));
+  --text-5xl: calc(3rem * var(--k));
+  font-family: var(--shop-font-heading);
+  text-transform: var(--shop-heading-case, none);
+  overflow-wrap: break-word;
+}
+
+/* ---- Home sections ---- */
+.sections { --gap: 2rem; display: flex; flex-direction: column; }
+.sections[data-spacing='tight'] { --gap: 1.25rem; }
+.sections[data-spacing='roomy'] { --gap: 3rem; }
+@container (min-width: 42rem) {
+  .sections { --gap: 3rem; }
+  .sections[data-spacing='tight'] { --gap: 2rem; }
+  .sections[data-spacing='roomy'] { --gap: 4.75rem; }
+}
+
+.section { --own: var(--gap); min-width: 0; margin-block: calc(var(--own) / 2); }
+.section[data-space='none'] { --own: 0px; }
+.section[data-space='small'] { --own: calc(var(--gap) * 0.5); }
+.section[data-space='large'] { --own: calc(var(--gap) * 1.75); }
+.section:empty { display: none; }
+.section:first-child { margin-top: 0; }
+.section:last-child { margin-bottom: 0; }
+
+/* A section with its own colors: a rounded panel at page width, a band from edge to edge at full width. */
+.painted {
+  padding: max(1rem, var(--own)) 1.25rem;
+  border-radius: var(--shop-radius);
+  background: var(--shop-bg);
+  color: var(--shop-text);
+}
+@container (min-width: 42rem) { .painted { padding-inline: 2.5rem; } }
+
+/* A section that draws its own box does not draw it again inside its own colors. */
+.painted .panel { padding: 0; background: none; box-shadow: none; }
+
+.full {
+  --inset: max(1rem, calc(50cqw - var(--shop-width, 72rem) / 2 + 1rem));
+  width: 100cqw;
+  margin-inline: calc(50% - 50cqw);
+  padding-inline: var(--inset);
+  border-radius: 0;
+}
+/* Pictures that run to the screen's edges; what is written on them stays at page width (.inset). */
+.bleed { padding: 0; }
+.bleed .round { border-radius: 0; }
+.bleed .inset { padding-inline: var(--inset); }
+.bleed .strip { margin-inline: 0; padding-inline: 0; padding-bottom: 0; gap: 0; }
+.bleed .slide { width: 100%; padding-inline: var(--inset); }
+.bleed .above { padding-top: max(1rem, var(--own)); }
+.bleed .below { padding-bottom: max(1rem, var(--own)); }
+
+/* Bands and edge-to-edge pictures touch each other, the header and the footer; plain sections keep a whole gap to them. */
+.flush { margin-block: 0; }
+.bleed[data-space='small'], .bleed[data-space='large'] { margin-block: calc(var(--own) / 2); }
+.flush:first-child { margin-top: var(--shop-lead, 0px); }
+.flush:last-child { margin-bottom: var(--shop-tail, 0px); }
+.section:not(.flush):has(+ .flush) { margin-bottom: var(--own); }
+.flush + .section:not(.flush) { margin-top: var(--own); }
+
+/* ---- Fade on scroll: drawn by the browser alone. Without support, or with reduced motion, sections are simply there. ---- */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .fade > .section:not(:first-child) {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+    .fade > .flush:not(:first-child) { animation-name: appear; }
+  }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(1.5rem); } }
+@keyframes appear { from { opacity: 0; } }
+
+/* ---- Product slider ---- */
+.slider {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.slider::-webkit-scrollbar { display: none; }
+.slider > * { flex: 0 0 44%; min-width: 0; scroll-snap-align: start; }
+[data-card='row'] .slider > * { flex-basis: 85%; }
+@container (min-width: 48rem) {
+  .slider { gap: 1rem; }
+  .slider > *, [data-card='row'] .slider > * { flex-basis: calc((100% - (var(--cols) - 1) * 1rem) / var(--cols)); }
+}
+
+/* ---- Running line of text ---- */
+.marquee { position: relative; display: flex; overflow: hidden; }
+.run { display: flex; flex: none; min-width: 100%; align-items: center; justify-content: space-around; animation: run var(--dur, 30s) linear infinite; }
+.marquee:hover .run, .marquee:has(input:checked) .run { animation-play-state: paused; }
+.marquee:has(input:checked) .whenRunning, .marquee:not(:has(input:checked)) .whenStopped { display: none; }
+.marquee label:has(input:focus-visible) { outline: 2px solid currentColor; outline-offset: -4px; }
+@keyframes run { to { transform: translateX(-100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .run { flex: 1 1 auto; flex-wrap: wrap; justify-content: center; animation: none !important; }
+  .run [data-again], .run[data-again], .marquee label { display: none; }
+}
+
+/* ---- Lookbook card: along the picture's edge on phones, beside its point on wide screens ---- */
+.card { position: absolute; z-index: 2; inset-inline: 0.75rem; bottom: 0.75rem; }
+.card[data-low] { top: 0.75rem; bottom: auto; }
+@container (min-width: 42rem) {
+  .card, .card[data-low] { inset: auto; top: var(--y); left: calc(var(--x) + 1.75rem); width: 17rem; transform: translateY(-20%); }
+  .card[data-right] { left: calc(var(--x) - 1.75rem); transform: translate(-100%, -20%); }
+  .card[data-low] { transform: translateY(-80%); }
+  .card[data-low][data-right] { transform: translate(-100%, -80%); }
+}
+
+/* ---- Floating controls: one zero-height strip on the screen's bottom edge (the frame's, in the preview) ---- */
+.floats { --lift: 1rem; position: fixed; right: 0; bottom: 0; left: 0; z-index: 30; height: 0; }
+.floats[data-in-frame] { position: sticky; }
+.lifted { position: absolute; bottom: var(--lift); }
+@container (max-width: 47.99rem) {
+  .floats[data-tabs] { --lift: calc(4.5rem + env(safe-area-inset-bottom)); }
+}
+/* While the product page's buy bar shows, it takes the tab bar's place and the round buttons sit above it. */
+@media (max-width: 47.99rem) {
+  body:has([data-shop-buy-bar]) .floats { --lift: 5rem; }
+  body:has([data-shop-buy-bar]) .tabs { display: none; }
+}

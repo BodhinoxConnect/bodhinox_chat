@@ -8,6 +8,7 @@ import { getTranslations } from 'next-intl/server';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeCssVars } from '@/lib/commerce/shop-templates';
 import { ShopPasswordForm } from './shop-password-form';
+import css from './shop.module.css';
 
 export async function ShopLock({ shop, mode, message }: { shop: PublicShop; mode: 'password' | 'coming_soon'; message: string | null }) {
   const t = await getTranslations('ShopPublic.lock');
@@ -18,15 +19,15 @@ export async function ShopLock({ shop, mode, message }: { shop: PublicShop; mode
         {shop.logoUrl
           // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
           ? <img src={shop.logoUrl} alt={shop.name} className="h-16 w-auto max-w-[220px] object-contain" />
-          : <h1 className="text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{shop.name}</h1>}
+          : <h1 className={`text-2xl font-semibold ${css.heading}`}>{shop.name}</h1>}
         {mode === 'coming_soon' ? (
           <>
-            <h2 className="text-xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('comingSoonTitle')}</h2>
+            <h2 className={`text-xl font-semibold ${css.heading}`}>{t('comingSoonTitle')}</h2>
             <p className="whitespace-pre-line opacity-80">{message ?? t('comingSoonDefault')}</p>
           </>
         ) : (
           <>
-            <h2 className="text-xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('passwordTitle')}</h2>
+            <h2 className={`text-xl font-semibold ${css.heading}`}>{t('passwordTitle')}</h2>
             <p className="opacity-80">{t('passwordHelp')}</p>
             <ShopPasswordForm handle={shop.handle} />
           </>

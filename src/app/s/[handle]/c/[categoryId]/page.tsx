@@ -6,11 +6,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { CATEGORY_SORTS, loadShopCategory } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { categoryPath, isUuidShaped } from '@/lib/commerce/shop-paths';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
+import css from '@/components/shop-public/shop.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +61,7 @@ export default async function ShopCategoryPage({ params, searchParams }: Props) 
         <Link href={`/s/${handle}`} className="hover:underline">{t('home')}</Link>
         {page.category.parentId && <> {' / '}<Link href={categoryPath(handle, { id: page.category.parentId, slug: page.category.parentSlug })} className="hover:underline">{t('up')}</Link></>}
       </nav>
-      <h1 className="text-2xl font-semibold @2xl:text-3xl" style={{ fontFamily: 'var(--shop-font-heading)' }}>{page.category.name}</h1>
+      <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{page.category.name}</h1>
       {page.children.length > 0 && (
         <div className="-mx-4 flex gap-2 overflow-x-auto px-4">
           {page.children.map((c) => (
@@ -97,7 +99,7 @@ export default async function ShopCategoryPage({ params, searchParams }: Props) 
             </select>
           </label>
         )}
-        <button type="submit" className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
+        <button type="submit" className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
           {t('apply')}
         </button>
       </form>
@@ -111,10 +113,11 @@ export default async function ShopCategoryPage({ params, searchParams }: Props) 
       )}
       {(later || page.next) && (
         <nav aria-label={t('pagination')} className="flex items-center justify-center gap-3 text-sm">
-          {later && <Link href={pageLink(null)} className="inline-flex h-11 items-center rounded-[var(--shop-radius)] border border-black/15 px-4">{t('firstPage')}</Link>}
-          {page.next && <Link href={pageLink(page.next)} rel="next" className="inline-flex h-11 items-center rounded-[var(--shop-radius)] border border-black/15 px-4">{t('nextPage')}</Link>}
+          {later && <Link href={pageLink(null)} className="inline-flex h-11 items-center rounded-[var(--shop-button-radius)] border border-black/15 px-4">{t('firstPage')}</Link>}
+          {page.next && <Link href={pageLink(page.next)} rel="next" className="inline-flex h-11 items-center rounded-[var(--shop-button-radius)] border border-black/15 px-4">{t('nextPage')}</Link>}
         </nav>
       )}
+      <PageSections handle={handle} page="catalogue" />
     </div>
   );
 }

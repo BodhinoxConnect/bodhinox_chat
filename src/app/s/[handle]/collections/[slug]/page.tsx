@@ -6,10 +6,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { COLLECTION_SORTS } from '@/lib/commerce/catalogue/collection-rules';
 import { loadShopCollection } from '@/lib/commerce/public-shop';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
+import css from '@/components/shop-public/shop.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,7 +52,7 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
         <Link href={`/s/${handle}`} className="hover:underline">{t('home')}</Link>
       </nav>
       <div className="flex flex-col gap-2">
-        <h1 className="text-2xl font-semibold @2xl:text-3xl" style={{ fontFamily: 'var(--shop-font-heading)' }}>{page.collection.title}</h1>
+        <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{page.collection.title}</h1>
         {page.collection.description && <p className="max-w-2xl whitespace-pre-line opacity-80">{page.collection.description}</p>}
       </div>
 
@@ -61,7 +63,7 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
             {COLLECTION_SORTS.map((s) => <option key={s} value={s}>{t(`sort.${s}`)}</option>)}
           </select>
         </label>
-        <button type="submit" className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
+        <button type="submit" className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
           {t('apply')}
         </button>
       </form>
@@ -75,11 +77,12 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
       )}
       {page.pages > 1 && (
         <nav aria-label={t('pagination')} className="flex items-center justify-center gap-3 text-sm">
-          {page.page > 1 && <Link href={link(page.page - 1, page.sort)} rel="prev" className="rounded-[var(--shop-radius)] border border-black/15 px-4 py-2">{t('prevPage')}</Link>}
+          {page.page > 1 && <Link href={link(page.page - 1, page.sort)} rel="prev" className="rounded-[var(--shop-button-radius)] border border-black/15 px-4 py-2">{t('prevPage')}</Link>}
           <span>{t('pageOf', { page: page.page, pages: page.pages })}</span>
-          {page.page < page.pages && <Link href={link(page.page + 1, page.sort)} rel="next" className="rounded-[var(--shop-radius)] border border-black/15 px-4 py-2">{t('nextPage')}</Link>}
+          {page.page < page.pages && <Link href={link(page.page + 1, page.sort)} rel="next" className="rounded-[var(--shop-button-radius)] border border-black/15 px-4 py-2">{t('nextPage')}</Link>}
         </nav>
       )}
+      <PageSections handle={handle} page="catalogue" />
     </div>
   );
 }

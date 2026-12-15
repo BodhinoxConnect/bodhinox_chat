@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { loadPublicLinkPage } from '@/lib/commerce/link-page';
+import css from '@/components/shop-public/shop.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,26 +30,26 @@ export default async function ShopLinksPage({ params }: Props) {
         // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
         ? <img src={shop.logoUrl} alt={shop.name} className="h-20 w-auto max-w-[240px] object-contain" />
         : null}
-      <h1 className="text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{shop.name}</h1>
+      <h1 className={`text-2xl font-semibold ${css.heading}`}>{shop.name}</h1>
       {page.bio && <p className="whitespace-pre-line opacity-80">{page.bio}</p>}
       <ul className="flex w-full flex-col gap-3">
         {page.links.map((link) => (
           <li key={link.url + link.label}>
             <a href={link.url} target="_blank" rel="noopener noreferrer nofollow"
-              className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]">
+              className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-primary)] hover:bg-[var(--shop-primary)] hover:text-[var(--shop-on-primary)]">
               {link.label}
             </a>
           </li>
         ))}
         <li>
-          <Link href={`/s/${handle}`} className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]">
+          <Link href={`/s/${handle}`} className="flex min-h-12 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-4 py-3 text-sm font-semibold text-[var(--shop-on-primary)]">
             {t('visitShop')}
           </Link>
         </li>
       </ul>
       {page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
-          <h2 id="featured-heading" className="mb-3 text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('featured')}</h2>
+          <h2 id="featured-heading" className={`mb-3 text-lg font-semibold ${css.heading}`}>{t('featured')}</h2>
           <ProductGrid columns={3}>
             {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={shop.currency}
               layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from') }} />)}

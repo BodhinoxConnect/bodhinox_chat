@@ -121,9 +121,10 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
  * The product grid. Phones show two cards a row; a `row` card template (data-card on the shop frame) shows
  * one row a line on phones, two on tablets and three on wide screens.
  */
-export function ProductGrid({ children, columns }: { children: React.ReactNode; columns: 3 | 4 }) {
+export function ProductGrid({ children, columns }: { children: React.ReactNode; columns: 2 | 3 | 4 | 5 }) {
+  const wide = { 2: '', 3: '@3xl:grid-cols-3', 4: '@3xl:grid-cols-3 @5xl:grid-cols-4', 5: '@3xl:grid-cols-4 @5xl:grid-cols-5' }[columns];
   return (
-    <div className={`grid grid-cols-2 gap-3 @2xl:gap-4 ${columns === 4 ? '@3xl:grid-cols-3 @5xl:grid-cols-4' : '@3xl:grid-cols-3'}
+    <div className={`grid grid-cols-2 gap-3 @2xl:gap-4 ${wide}
       [[data-card=row]_&]:grid-cols-1 @2xl:[[data-card=row]_&]:grid-cols-2 @3xl:[[data-card=row]_&]:grid-cols-2 @5xl:[[data-card=row]_&]:grid-cols-3`}>
       {children}
     </div>

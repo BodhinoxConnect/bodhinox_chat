@@ -20,6 +20,7 @@ import { CheckoutDone } from '@/components/storefront/checkout-done';
 import { CheckoutLoadState, CheckoutPanel, useCheckoutSession } from '@/components/storefront/checkout-panel';
 import { readCart, writeCart } from './cart-store';
 import { forgetCheckout, rememberCheckout, takeCarry, takeReplaceCart } from './checkout-store';
+import css from './shop.module.css';
 
 /** The app's UI components drawn in the shop's colours, radius and type (themeCssVars on the frame). */
 const THEMED = {
@@ -99,7 +100,7 @@ export function ShopCheckout({ handle, token }: { handle: string; token: string 
     p.variants.map((v) => [v.id, { productName: p.name, options: Object.values(v.options).join(' / ') }] as const))), [products]);
 
   const browse = (
-    <Link href={`/s/${handle}`} className="inline-flex min-h-11 items-center justify-center rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)]">
+    <Link href={`/s/${handle}`} className="inline-flex min-h-11 items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)]">
       {t('browse')}
     </Link>
   );
@@ -107,7 +108,7 @@ export function ShopCheckout({ handle, token }: { handle: string; token: string 
   return (
     // Phone-sized fields: the app's inputs are 32px (its buttons already grow to 44px on a touch screen, pointer-coarse).
     <div style={THEMED} className="mx-auto flex w-full max-w-2xl flex-col gap-6 text-[var(--shop-text)] [&_[data-slot=input]]:h-11">
-      <h1 className="text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('title')}</h1>
+      <h1 className={`text-2xl font-semibold ${css.heading}`}>{t('title')}</h1>
       {!view || session.loadState !== 'ready' || !settled
         ? <CheckoutLoadState session={session.loadState === 'ready' && !settled ? { ...session, loadState: 'loading' } : session}
           notFoundAction={<Link href={`/s/${handle}/cart`} className="inline-flex min-h-11 items-center font-medium underline">{t('backToCart')}</Link>} />

@@ -10,11 +10,11 @@ import type { PolicySlug, ShopContent, ShopPageSlug } from '@/lib/commerce/shop-
 import { formatMoney } from '@/lib/format/money';
 import { FaqList } from './shop-sections';
 import type { ShopT } from './shop-link';
+import css from './shop.module.css';
 
-const heading = { fontFamily: 'var(--shop-font-heading)' } as const;
 
-function Paragraphs({ text }: { text: string }) {
-  return <>{text.split(/\n{2,}/).map((p, i) => <p key={i} className="whitespace-pre-line">{p}</p>)}</>;
+function Written({ text }: { text: string }) {
+  return <p className="whitespace-pre-line">{text}</p>;
 }
 
 /** The generated text of a policy page, as paragraphs. */
@@ -53,17 +53,17 @@ export function ShopPageView({ slug, content, facts, shopName, t, locale, contac
   const contact = content.footer.contact;
   return (
     <article className="mx-auto flex max-w-3xl flex-col gap-4 leading-relaxed">
-      <h1 className="text-2xl font-semibold @2xl:text-3xl" style={heading}>{title ?? t(`pages.${slug}`)}</h1>
+      <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{title ?? t(`pages.${slug}`)}</h1>
       {slug === 'about' && (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
           {content.pages.about.image && <img src={content.pages.about.image} alt="" className="aspect-[16/9] w-full rounded-[var(--shop-radius)] object-cover" />}
-          {content.pages.about.body && <Paragraphs text={content.pages.about.body} />}
+          {content.pages.about.body && <Written text={content.pages.about.body} />}
         </>
       )}
       {slug === 'contact' && (
         <>
-          {content.pages.contact.body && <Paragraphs text={content.pages.contact.body} />}
+          {content.pages.contact.body && <Written text={content.pages.contact.body} />}
           {contactDetails && (
             <dl className="grid gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:grid-cols-2">
               {contact.phone && <div><dt className="text-sm opacity-70">{t('contactPhone')}</dt><dd><a className="underline" href={`tel:${contact.phone.replace(/[^+0-9]/g, '')}`}>{contact.phone}</a></dd></div>}
@@ -78,7 +78,7 @@ export function ShopPageView({ slug, content, facts, shopName, t, locale, contac
       {(slug === 'shipping' || slug === 'refund' || slug === 'privacy' || slug === 'terms') && (
         <>
           {policyParagraphs(slug, facts, shopName, t, locale).map((p, i) => <p key={i}>{p}</p>)}
-          {content.policies[slug] && <Paragraphs text={content.policies[slug]!} />}
+          {content.policies[slug] && <Written text={content.policies[slug]!} />}
           {(facts.legalName || facts.address) && (
             <p className="text-sm opacity-70">
               {facts.legalName && <>{t('policy.seller', { name: facts.legalName })}<br /></>}

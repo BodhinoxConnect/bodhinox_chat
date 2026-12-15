@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
+import { moduleOf, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
 import { formatMoney } from '@/lib/format/money';
 import { formatShipDate } from '@/lib/commerce/selling-rules';
@@ -24,16 +25,24 @@ import { addToCart } from './cart-store';
 import { PincodeCheck } from './pincode-check';
 import { PRODUCT_LAYOUT_CLASSES } from './product-layout';
 import { clampQty, pickValue, qtyCap, valueState, variantFor } from './product-options';
-import { imageSrcSet } from '@/lib/commerce/shop-images';
+import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
+import { BuyNotes, ProductSizeGuide } from './shop-modules';
+import type { ShopT } from './shop-link';
+import css from './shop.module.css';
 import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-store';
 
-export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null }: {
+export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, preview = false }: {
   handle: string; product: PublicProduct; currency: string | null; canNotify: boolean;
   /** The template's layout: the page arrangement (layout.product) and the image shape (layout.image). */
   layout: Pick<ShopLayout, 'product' | 'image'>;
   /** The shop's WhatsApp number (wa.me digits) for "Ask about this product"; null hides it. */
   whatsappPhone?: string | null;
+  /** Which parts are switched on (pincode check, save, ask, share, stock alert, buy notes, size guide); left out, the defaults. */
+  modules?: ShopModules;
+  /** The builder's preview: the page can be tried out, but nothing is stored, sent or opened. */
+  preview?: boolean;
 }) {
+  const on = (id: ShopModuleId) => moduleOf(modules, id).on;
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
   const optionNames = useMemo(() => [...new Set(product.variants.flatMap((v) => Object.keys(v.options)))], [product.variants]);
@@ -60,19 +69,20 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const [barShown, setBarShown] = useState(false);
   useEffect(() => {
     const node = buyButton.current;
-    if (!node || typeof IntersectionObserver === 'undefined') return;
+    if (preview || !node || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(([entry]) => setBarShown(!entry.isIntersecting && entry.boundingClientRect.top < 0));
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [preview]);
 
   const add = () => {
-    if (!variant || !canAdd) return;
+    if (preview || !variant || !canAdd) return;
     addToCart(handle, variant.id, qty, variant.available);
     setAdded(true);
   };
   const pageUrl = () => `${window.location.origin}${window.location.pathname}`;
   const share = async () => {
+    if (preview) return;
     const url = pageUrl();
     if (typeof navigator.share === 'function') {
       try { await navigator.share({ title: product.name, url }); } catch { /* the buyer closed the sheet */ }
@@ -84,7 +94,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     } catch { /* no clipboard: nothing to do */ }
   };
   const notify = async () => {
-    if (!variant) return;
+    if (preview || !variant) return;
     setNotifying(true); setNotifyError(null);
     try {
       const res = await fetch(`/api/public/store/${handle}/notify`, {
@@ -127,7 +137,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       <div className={`flex flex-col gap-5 ${arrangement.details}`}>
         <div>
           {product.categoryName && <p className="text-xs uppercase tracking-wide opacity-60">{product.categoryName}</p>}
-          <h1 className="mt-1 text-2xl font-semibold @2xl:text-3xl" style={{ fontFamily: 'var(--shop-font-heading)' }}>{product.name}</h1>
+          <h1 className={`mt-1 text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product.name}</h1>
           {variant && (
             <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
               <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
@@ -167,6 +177,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           </fieldset>
         ))}
 
+        <ProductSizeGuide modules={modules} image={(ref) => themeImageUrl(handle, ref)} preview={preview} />
+
         <p className="text-sm" role="status">
           {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
             : variant.available !== null && variant.available <= 5 ? t('onlyLeft', { count: variant.available }) : t('inStock')}
@@ -189,38 +201,41 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
             </button>
           </div>
           <button ref={buyButton} type="button" disabled={!canAdd} onClick={add}
-            className="h-11 flex-1 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+            className="h-11 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
             {t('addToCart')}
           </button>
         </div>
         {variant?.inStock && cap > 0 && qty >= cap && cap < 99 && <p className="text-xs opacity-70">{t('buy.maxReached', { count: cap })}</p>}
-        <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => void share()}
-            className="flex h-11 items-center gap-2 rounded-[var(--shop-radius)] border border-black/15 px-4 text-sm font-medium">
-            <Share2 className="size-4" aria-hidden />{copied ? t('buy.linkCopied') : t('buy.share')}
-          </button>
-          {whatsappPhone && (
-            <a href={`https://wa.me/${whatsappPhone}`} target="_blank" rel="noopener noreferrer"
-              onClick={(e) => { e.currentTarget.href = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(t('buy.askText', { product: product.name, url: pageUrl() }))}`; }}
-              className="flex min-h-11 items-center gap-2 rounded-[var(--shop-radius)] border border-black/15 px-4 text-sm font-medium">
+        <BuyNotes modules={modules} t={t as unknown as ShopT} preview={preview} />
+        {(on('share_buttons') || (on('ask_button') && whatsappPhone)) && <div className="flex flex-wrap gap-2">
+          {on('share_buttons') && (
+            <button type="button" onClick={() => void share()} data-module="share_buttons"
+              className="flex h-11 items-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-4 text-sm font-medium">
+              <Share2 className="size-4" aria-hidden />{copied ? t('buy.linkCopied') : t('buy.share')}
+            </button>
+          )}
+          {on('ask_button') && whatsappPhone && (
+            <a data-module="ask_button" href={`https://wa.me/${whatsappPhone}`} target="_blank" rel="noopener noreferrer"
+              onClick={(e) => { if (preview) { e.preventDefault(); return; } e.currentTarget.href = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(t('buy.askText', { product: product.name, url: pageUrl() }))}`; }}
+              className="flex min-h-11 items-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-4 text-sm font-medium">
               <MessageCircle className="size-4" aria-hidden />{t('buy.ask')}
             </a>
           )}
-        </div>
-        <PincodeCheck handle={handle} variantId={variant?.id ?? null} quantity={qty} />
-        {variant && (
-          <div className="flex flex-col gap-1">
-            <button type="button" aria-pressed={saved} onClick={() => toggleWishlist(variant.id)}
-              className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-radius)] border border-black/15 px-5 text-sm font-medium">
+        </div>}
+        {on('pincode_check') && <PincodeCheck handle={handle} variantId={variant?.id ?? null} quantity={qty} preview={preview} />}
+        {on('save_button') && variant && (
+          <div data-module="save_button" className="flex flex-col gap-1">
+            <button type="button" aria-pressed={saved} onClick={() => { if (!preview) toggleWishlist(variant.id); }}
+              className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-5 text-sm font-medium">
               <Heart className={`size-5 ${saved ? 'fill-current text-[var(--shop-primary)]' : ''}`} aria-hidden />{t(saved ? 'wishlist.saved' : 'wishlist.save')}
             </button>
             {saved && <p className="text-xs opacity-70">{t('wishlist.hint')}</p>}
           </div>
         )}
-        {canNotify && variant && !variant.inStock && (
-          <div className="flex flex-col gap-2">
+        {on('stock_alert') && canNotify && variant && !variant.inStock && (
+          <div data-module="stock_alert" className="flex flex-col gap-2">
             <button type="button" disabled={notifying} onClick={() => void notify()}
-              className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-primary)] disabled:opacity-40">
+              className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-primary)] disabled:opacity-40">
               {notifying ? <Loader2 className="size-5 animate-spin" aria-label={t('stockAlert.sending')} /> : <><Bell className="size-5" aria-hidden />{t('stockAlert.button')}</>}
             </button>
             <p className="text-xs opacity-70">{t('stockAlert.hint')}</p>
@@ -260,7 +275,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
             <p className="font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</p>
           </div>
           <button type="button" disabled={!canAdd} onClick={add}
-            className="h-11 shrink-0 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+            className="h-11 shrink-0 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
             {canAdd ? t('addToCart') : t('soldOut')}
           </button>
         </div>

@@ -29,6 +29,7 @@ import { markReplaceCart, readCheckout, writeCarry } from './checkout-store';
 import { shopErrorKey, shopPostJson as post } from './shop-post';
 import { readRef } from './referral-store';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
+import css from './shop.module.css';
 
 export interface CartShopInfo {
   handle: string;
@@ -154,7 +155,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
   if (!lines.length) return (
     <div className="flex flex-col items-center gap-4 py-16 text-center">
       <p className="text-lg">{t('cartEmpty')}</p>
-      <Link href={`/s/${shop.handle}`} className="rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 py-3 font-semibold text-[var(--shop-on-primary)]">
+      <Link href={`/s/${shop.handle}`} className="rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-3 font-semibold text-[var(--shop-on-primary)]">
         {t('keepShopping')}
       </Link>
     </div>
@@ -163,7 +164,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
   return (
     <div className="grid gap-6 @5xl:grid-cols-[1fr_380px]">
       <section aria-labelledby="cart-heading" className="flex flex-col gap-3">
-        <h1 id="cart-heading" className="text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('cart')}</h1>
+        <h1 id="cart-heading" className={`text-2xl font-semibold ${css.heading}`}>{t('cart')}</h1>
         {loading && !preview && <p className="opacity-70"><Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden />{t('loading')}</p>}
         {preview?.removed.length ? <p className="rounded-[var(--shop-radius)] bg-amber-100 p-3 text-sm text-amber-900">{t('removedLines')}</p> : null}
         <ul className="flex flex-col gap-3">
@@ -195,7 +196,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
         </ul>
         {preview?.suggestions?.length ? (
           <section aria-labelledby="cart-suggestions" className="mt-4 flex flex-col gap-3">
-            <h2 id="cart-suggestions" className="text-lg font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('related')}</h2>
+            <h2 id="cart-suggestions" className={`text-lg font-semibold ${css.heading}`}>{t('related')}</h2>
             <ul className="grid gap-3 @2xl:grid-cols-2">
               {preview.suggestions.map((p) => {
                 const variant = p.variants.find((v) => v.inStock);
@@ -213,7 +214,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
                       </span>
                     </Link>
                     <button type="button" onClick={() => addToCart(shop.handle, variant.id, 1)}
-                      className="h-11 shrink-0 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-on-primary)]">
+                      className="h-11 shrink-0 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-on-primary)]">
                       {t('addOne')}
                     </button>
                   </li>
@@ -232,7 +233,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
               onChange={(e) => { setPincodeInput(e.target.value.replace(/[^0-9 ]/g, '')); setPincodeError(false); }}
               className="h-11 min-w-0 flex-1 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base text-black" />
             <button type="submit" disabled={loading}
-              className="h-11 rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-primary)] disabled:opacity-40">
+              className="h-11 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-primary)] disabled:opacity-40">
               {t('pincode.button')}
             </button>
           </div>
@@ -245,7 +246,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
               onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
               className="h-11 min-w-0 flex-1 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base uppercase text-black" />
             <button type="submit" disabled={loading}
-              className="h-11 rounded-[var(--shop-radius)] border border-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-primary)] disabled:opacity-40">
+              className="h-11 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-primary)] disabled:opacity-40">
               {t('estimate.apply')}
             </button>
           </div>
@@ -273,7 +274,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
         {shop.checkoutOpen && openCheckout && !otherWay ? (
           <div className="flex flex-col gap-2">
             <button type="button" onClick={goToCheckout} disabled={!preview?.lines.length}
-              className="min-h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-3 py-2 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+              className="min-h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 py-2 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
               {t('estimate.checkout')}
             </button>
             <button type="button" className="min-h-11 text-sm underline" onClick={() => setOtherWay(true)}>{t('account.otherNumber')}</button>
@@ -295,7 +296,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
                   </>
                 )}
                 <button type="button" onClick={checkoutAsBuyer} disabled={busy !== null || !preview?.lines.length}
-                  className="min-h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-3 py-2 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+                  className="min-h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 py-2 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
                   {busy === 'account' ? <Loader2 className="mx-auto size-5 animate-spin" aria-label={t('loading')} /> : t('account.checkoutAs', { phone: buyer.phoneMasked })}
                 </button>
                 {shop.ordering.otp && <button type="button" className="min-h-11 text-sm underline" onClick={() => setAsBuyer(false)}>{t('account.otherNumber')}</button>}
@@ -310,7 +311,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
                     <input id="shop-phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)}
                       className="h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base text-black" />
                     <button type="button" onClick={sendCode} disabled={busy !== null || !preview?.lines.length}
-                      className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+                      className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
                       {busy === 'otp' ? <Loader2 className="mx-auto size-5 animate-spin" role="img" aria-label={t('loading')} /> : t('sendCode')}
                     </button>
                   </>
@@ -321,7 +322,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
                       onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
                       className="h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-center text-lg tracking-[0.4em] text-black" />
                     <button type="button" onClick={verify} disabled={busy !== null || code.length !== 6}
-                      className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+                      className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
                       {busy === 'verify' ? <Loader2 className="mx-auto size-5 animate-spin" role="img" aria-label={t('loading')} /> : t('verifyAndCheckout')}
                     </button>
                     <button type="button" className="text-sm underline" onClick={() => { setChallenge(null); setCode(''); }}>{t('changeNumber')}</button>
@@ -332,7 +333,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
             {(shop.ordering.otp || (buyer && asBuyer)) && shop.ordering.whatsapp && <p className="text-center text-xs opacity-60">{t('or')}</p>}
             {shop.ordering.whatsapp && (
               <button type="button" onClick={orderOnWhatsApp} disabled={busy !== null || !preview?.lines.length}
-                className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-radius)] bg-[#25d366] font-semibold text-black disabled:opacity-40">
+                className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-button-radius)] bg-[#25d366] font-semibold text-black disabled:opacity-40">
                 {busy === 'whatsapp' ? <Loader2 className="size-5 animate-spin" role="img" aria-label={t('loading')} /> : <><MessageCircle className="size-5" aria-hidden />{t('orderOnWhatsApp')}</>}
               </button>
             )}

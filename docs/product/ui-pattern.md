@@ -8,6 +8,21 @@ Decided 2026-12-12: roll out module by module; pop-up windows stay; "Campaign" i
 - Header tabs: at most 4 per module, pill style as in Inbox. A fifth page goes under a "More" tab.
 - One accent colour (blue). Status pills use four tones only: green (good), amber (needs a look), red (problem), grey (neutral).
 
+### Home (AiSensy's layout, decided 2026-12-16)
+- Home says where the workspace stands and what to do next. It holds no statistics, charts or activity; those are in Analytics (today's tiles behind "More metrics", pipeline and recent activity in Overview; message volume, reply time and Operations in Conversations). Message volume and Operations follow the period picked in the header (the nearest 7, 30 or 90 days); every moved section names its own period.
+- First line: the WhatsApp Business API status in words with a dot and its fix (Connect or Try again), and the current plan with "View plans" for owners and admins. Then "Hey name, welcome to Bodhinox" with quiet links to the setup guide, Support and Analytics.
+- Left two thirds while setup is open: the setup card ("N steps left", the next step with what it needs, its guide and its button, the rest under "All steps"), the Add shortcuts, the large cards, the templates. Once set up: the large cards (campaign, ads that open WhatsApp), the Add shortcuts, channel status, the templates. Each large card has one job, one small picture drawn from our own parts and one button.
+- Right third: the business with its plan, usage bars (a full, quiet bar when unlimited; "Upgrade plan" only from 80% of a limit), then WhatsApp link and QR code, website chat button and online store, as the plan and role allow. On phones it follows the left column.
+- One filled button: the next setup step, else the first large card's, else Open inbox. Card pictures are examples; never put a number or a result in them that reads as the workspace's own.
+
+- The card pictures move (one 10 second loop each, built from our own parts). Anything that moves by itself has a pause button, stops for people who ask for less motion, and then still shows a finished picture.
+
+### Online store and its builder (Shopify's layout, decided 2026-12-16)
+- Online store page: the live shop large, on a computer and a phone, with "View store" and one filled "Edit theme"; then the themes, drawn with the shop's own products; then the store details as rows with "Change".
+- Builder: full screen. Five places on the left (Sections, Theme, Modules, Pages, History), the real shop in the middle, the settings of what is selected on the right. Between 1024 and 1280 pixels the settings take the list's place; on a phone they slide up under the preview, and a first tap selects while a second one types.
+- Easy first: click words on the page and type; "+" between sections adds one there; change, move, copy, hide or remove from the row on the section; ready color sets before single colors; "Write my shop with AI" fills a draft from one description. Nothing reaches buyers before Publish, and every step can be undone.
+- A section or module with nothing in it shows neutral pictures and sample words in the builder only, never in the live shop.
+
 ## 2. A list page (Contacts, Leads, Orders, Products, Campaigns, Templates, ...)
 1. Title on the left, **one** main button on the right (always "Add something"), and a "..." menu for everything else (import, export, settings).
 2. One toolbar row: **Search** on the left, one **Filters** button (opens one panel, shows a count when active), view or sort on the right. Never more than these three kinds of control.

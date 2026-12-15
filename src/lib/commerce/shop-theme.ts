@@ -20,7 +20,7 @@ import { readStoredRules, type CollectionKind, type CollectionMatch, type Collec
 import { loadCategoryTree, loadPolicyFacts, type PublicProduct, type ShopPolicyFacts } from './public-shop';
 import { loadProductsWith } from './shop-products';
 import {
-  contentMediaIds, contentOf, parseShopDocument, readShopDocument, type ShopDocument,
+  allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, type ShopDocument,
 } from './shop-sections';
 import { ShopThemeError } from './shop-templates';
 import { loadCatalogueCategories } from './storefront';
@@ -71,9 +71,10 @@ async function loadRow(tx: TenantTransaction, accountId: string, lock = false): 
 
 const documentOf = (row: Row): ShopDocument => readShopDocument(row.draft, { template: row.template, theme: row.theme, document: row.document });
 
-/** Every media id a draft names, hidden sections included (the editor shows them). */
+/** Every media id a draft names, hidden sections and switched-off modules included (the editor shows them). */
 function draftMediaIds(doc: ShopDocument): string[] {
-  return contentMediaIds(doc.theme, { ...contentOf(doc), sections: doc.sections.map((s) => ({ ...s, hidden: false })) });
+  const modules = doc.modules && Object.fromEntries(Object.entries(doc.modules).map(([id, entry]) => [id, { ...entry, on: true }]));
+  return contentMediaIds(doc.theme, { ...contentOf(doc), sections: allSections(doc).map((s) => ({ ...s, hidden: false })), pageSections: undefined, modules });
 }
 
 export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorView> {

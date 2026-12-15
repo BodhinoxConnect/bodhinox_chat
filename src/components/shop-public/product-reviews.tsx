@@ -1,4 +1,5 @@
 import type { ProductReviews } from '@/lib/commerce/review-data';
+import css from './shop.module.css';
 
 /** Five stars filled to `value` (0 to 5); the text label is for screen readers. */
 export function Stars({ value, label }: { value: number; label: string }) {
@@ -29,7 +30,7 @@ export function ProductReviewsSection({ reviews, locale, timeZone, labels }: { r
   return (
     <section id="reviews" aria-labelledby="reviews-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id="reviews-title" className="text-xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{labels.title}</h2>
+        <h2 id="reviews-title" className={`text-xl font-semibold ${css.heading}`}>{labels.title}</h2>
         <p className="flex items-center gap-2 text-sm">
           <Stars value={reviews.summary.average} label={labels.average} />
           <span>{labels.average} · {labels.count}</span>

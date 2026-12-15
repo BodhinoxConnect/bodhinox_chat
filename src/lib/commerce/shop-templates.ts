@@ -89,6 +89,37 @@ export interface ShopLayout {
   footer: 'columns' | 'centered' | 'dark';
 }
 
+/** Every layout choice the editor offers, as validated (a template sets the default for each). */
+export const SHOP_LAYOUT_OPTIONS = {
+  hero: ['split', 'full', 'band'],
+  columns: [3, 4],
+  image: ['square', 'portrait'],
+  categories: ['chips', 'tiles'],
+  radius: [0, 4, 8, 14, 20, 28],
+  header: ['centered', 'inline', 'minimal', 'band'],
+  card: ['plain', 'bordered', 'overlay', 'row'],
+  product: ['split', 'stacked', 'sticky', 'compact'],
+  footer: ['columns', 'centered', 'dark'],
+} as const satisfies { [K in keyof ShopLayout]: readonly ShopLayout[K][] };
+
+/** Finishing touches on top of the layout. The first option of each is how a shop looks without any setting. */
+export const SHOP_STYLE_OPTIONS = {
+  /** Width of the page's content on wide screens. */
+  width: ['normal', 'wide'],
+  /** Button corners: the theme's corner radius, square, or fully rounded. */
+  buttons: ['theme', 'square', 'pill'],
+  headingSize: ['normal', 'small', 'large'],
+  headingCase: ['normal', 'upper'],
+  /** Space between the sections of a page. */
+  spacing: ['normal', 'tight', 'roomy'],
+  /** Product search: a bar under the header, or an icon in it. */
+  search: ['bar', 'icon'],
+  /** Sections fade in as the buyer scrolls (never with reduced motion). */
+  motion: ['none', 'fade'],
+} as const;
+export type ShopStyle = { [K in keyof typeof SHOP_STYLE_OPTIONS]: (typeof SHOP_STYLE_OPTIONS)[K][number] };
+const DEFAULT_STYLE = Object.fromEntries(Object.entries(SHOP_STYLE_OPTIONS).map(([key, options]) => [key, options[0]])) as ShopStyle;
+
 export interface ShopTemplate {
   id: ShopTemplateId;
   colors: ShopColors;
@@ -154,6 +185,10 @@ export interface ShopThemeSettings {
   subheadline: string | null;
   announcement: string | null;
   social: ShopSocial;
+  /** Layout choices that differ from the template's. Absent when there are none. */
+  layout?: Partial<ShopLayout>;
+  /** Finishing touches that differ from the defaults. Absent when there are none. */
+  style?: Partial<ShopStyle>;
 }
 
 /** The theme a page renders: the template's defaults with the workspace's settings on top. */
@@ -162,6 +197,7 @@ export interface ResolvedShopTheme {
   colors: ShopColors;
   font: { heading: ShopFontId; body: ShopFontId };
   layout: ShopLayout;
+  style: ShopStyle;
   logo: ShopImageRef | null;
   banner: ShopImageRef | null;
   headline: string | null;
@@ -226,6 +262,19 @@ export function plainText(value: unknown, max: number, field: string): string | 
   return text || null;
 }
 
+/** The chosen options of a fixed option table; unknown keys are dropped, an unknown option throws, nothing chosen is undefined. */
+function parseOptions<T>(raw: unknown, options: Record<string, readonly (string | number)[]>, path: string): Partial<T> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, string | number> = {};
+  for (const [key, allowed] of Object.entries(options)) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (value === null || value === undefined || value === '') continue;
+    if (!allowed.includes(value as string | number)) throw new ShopThemeError(`${path}.${key}`);
+    out[key] = value as string | number;
+  }
+  return Object.keys(out).length ? out as Partial<T> : undefined;
+}
+
 /** Validate brand settings from the admin form. Unknown keys are dropped; a bad value throws ShopThemeError. */
 export function parseThemeSettings(input: unknown): ShopThemeSettings {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ShopThemeError('theme');
@@ -255,7 +304,10 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
     if (!url) throw new ShopThemeError(`social.${key}`);
     social[key] = url;
   }
+  const layout = parseOptions<ShopLayout>(raw.layout, SHOP_LAYOUT_OPTIONS, 'layout');
+  const style = parseOptions<ShopStyle>(raw.style, SHOP_STYLE_OPTIONS, 'style');
   return {
+    ...(layout && { layout }), ...(style && { style }),
     colors, font, social,
     logo: parseImageRef(raw.logo, 'logo'),
     banner: parseImageRef(raw.banner, 'banner'),
@@ -281,7 +333,8 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
     template: base.id,
     colors: { ...base.colors, ...settings.colors },
     font: { heading: settings.font.heading ?? base.font.heading, body: settings.font.body ?? base.font.body },
-    layout: base.layout,
+    layout: { ...base.layout, ...settings.layout },
+    style: { ...DEFAULT_STYLE, ...settings.style },
     logo: settings.logo, banner: settings.banner, headline: settings.headline, subheadline: settings.subheadline,
     announcement: settings.announcement, social: settings.social,
   };
@@ -308,17 +361,47 @@ export function readableOn(hex: string): '#000000' | '#ffffff' {
   return (1.05) / (l + 0.05) >= (l + 0.05) / 0.05 ? '#ffffff' : '#000000';
 }
 
+/** Color schemes a section can use, all made from the shop's own five colors. */
+export const SHOP_SCHEMES = ['page', 'card', 'primary', 'accent', 'dark'] as const;
+export type ShopScheme = (typeof SHOP_SCHEMES)[number];
+
+/** The colors inside a section of `scheme`: its background, text, cards and buttons always stay readable on each other. */
+export function schemeColors(colors: ShopColors, scheme: ShopScheme): ShopColors {
+  if (scheme === 'page') return colors;
+  if (scheme === 'card') return { ...colors, background: colors.surface, surface: colors.background };
+  const background = scheme === 'primary' ? colors.primary : scheme === 'accent' ? colors.accent : colors.text;
+  const text = scheme === 'dark' && contrastRatio(background, colors.background) >= 4.5 ? colors.background : readableOn(background);
+  const button = [colors.accent, colors.primary, colors.background].find((c) => c !== background && contrastRatio(c, background) >= 3) ?? text;
+  return { background, text, surface: mixHex(background, text, 0.08), primary: button, accent: button };
+}
+
+/** `a` with `share` (0 to 1) of `b` mixed in. */
+function mixHex(a: string, b: string, share: number): string {
+  return `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - share) + parseInt(b.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The color variables of a set of shop colors (validated hex values). */
+export function colorCssVars(colors: ShopColors): Record<string, string> {
+  return {
+    '--shop-primary': colors.primary,
+    '--shop-on-primary': readableOn(colors.primary),
+    '--shop-accent': colors.accent,
+    '--shop-on-accent': readableOn(colors.accent),
+    '--shop-bg': colors.background,
+    '--shop-surface': colors.surface,
+    '--shop-text': colors.text,
+  };
+}
+
 /** CSS custom properties for a resolved theme (values are validated hex colors and fixed font stacks). */
 export function themeCssVars(theme: ResolvedShopTheme): Record<string, string> {
   return {
-    '--shop-primary': theme.colors.primary,
-    '--shop-on-primary': readableOn(theme.colors.primary),
-    '--shop-accent': theme.colors.accent,
-    '--shop-on-accent': readableOn(theme.colors.accent),
-    '--shop-bg': theme.colors.background,
-    '--shop-surface': theme.colors.surface,
-    '--shop-text': theme.colors.text,
+    ...colorCssVars(theme.colors),
     '--shop-radius': `${theme.layout.radius}px`,
+    '--shop-button-radius': theme.style.buttons === 'square' ? '0px' : theme.style.buttons === 'pill' ? '999px' : `${theme.layout.radius}px`,
+    '--shop-width': theme.style.width === 'wide' ? '84rem' : '72rem',
+    '--shop-heading-scale': theme.style.headingSize === 'small' ? '0.85' : theme.style.headingSize === 'large' ? '1.2' : '1',
+    '--shop-heading-case': theme.style.headingCase === 'upper' ? 'uppercase' : 'none',
     '--shop-font-heading': SHOP_FONTS[theme.font.heading],
     '--shop-font-body': SHOP_FONTS[theme.font.body],
   };

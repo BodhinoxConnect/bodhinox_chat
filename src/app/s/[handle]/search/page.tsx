@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { getShop } from '@/components/shop-public/load';
 import { SEARCH_SORTS, searchShop } from '@/lib/commerce/shop-search';
+import css from '@/components/shop-public/shop.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,7 +35,7 @@ export default async function ShopSearchPage({ params, searchParams }: Props) {
   const field = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-sm text-black';
   return (
     <div className="flex flex-col gap-5">
-      <h1 className="text-2xl font-semibold @2xl:text-3xl" style={{ fontFamily: 'var(--shop-font-heading)' }}>
+      <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>
         {result.query ? t('search.resultsFor', { query: result.query }) : t('search.title')}
       </h1>
       {!result.query ? <p className="opacity-80">{t('search.prompt')}</p>
@@ -48,7 +49,7 @@ export default async function ShopSearchPage({ params, searchParams }: Props) {
                   {SEARCH_SORTS.map((s) => <option key={s} value={s}>{t(`sort.${s}`)}</option>)}
                 </select>
               </label>
-              <button type="submit" className="h-11 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
+              <button type="submit" className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
                 {t('apply')}
               </button>
             </form>
@@ -61,8 +62,8 @@ export default async function ShopSearchPage({ params, searchParams }: Props) {
         )}
       {result.query && (later || result.next) && (
         <nav aria-label={t('pagination')} className="flex items-center justify-center gap-3 text-sm">
-          {later && <Link href={link(null)} className="inline-flex h-11 items-center rounded-[var(--shop-radius)] border border-black/15 px-4">{t('firstPage')}</Link>}
-          {result.next && <Link href={link(result.next)} rel="next" className="inline-flex h-11 items-center rounded-[var(--shop-radius)] border border-black/15 px-4">{t('nextPage')}</Link>}
+          {later && <Link href={link(null)} className="inline-flex h-11 items-center rounded-[var(--shop-button-radius)] border border-black/15 px-4">{t('firstPage')}</Link>}
+          {result.next && <Link href={link(result.next)} rel="next" className="inline-flex h-11 items-center rounded-[var(--shop-button-radius)] border border-black/15 px-4">{t('nextPage')}</Link>}
         </nav>
       )}
     </div>

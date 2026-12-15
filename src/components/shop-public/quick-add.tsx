@@ -23,11 +23,15 @@ export function QuickAdd({ handle, variantId, available, label, addedLabel, roun
   }, [added]);
   const Icon = added ? Check : Plus;
   return (
-    <button type="button" onClick={() => { addToCart(handle, variantId, 1, available); setAdded(true); }}
+    <button type="button" onClick={(e) => {
+        // The builder's preview shows the button; it never fills a cart.
+        if (e.currentTarget.closest('[data-preview]')) return;
+        addToCart(handle, variantId, 1, available); setAdded(true);
+      }}
       aria-label={added ? addedLabel : label}
       className={round
         ? 'grid size-11 shrink-0 place-items-center rounded-full bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
-        : 'flex h-11 w-full items-center justify-center gap-1 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-3 text-sm font-semibold text-[var(--shop-on-primary)]'}>
+        : 'flex h-11 w-full items-center justify-center gap-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 text-sm font-semibold text-[var(--shop-on-primary)]'}>
       <Icon className="size-4" aria-hidden />
       {!round && <span aria-hidden>{added ? addedLabel : label}</span>}
       <span className="sr-only" aria-live="polite">{added ? addedLabel : ''}</span>

@@ -6,69 +6,42 @@
  * React (escaped); images are our media route or the shop's https URL; links
  * are fixed shop paths or https URLs (ShopLink).
  */
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
-import { BadgeCheck, Banknote, Headset, Leaf, MessageCircle, Play, RotateCcw, ShieldCheck, Star, Truck, type LucideIcon } from 'lucide-react';
+import { MessageCircle, Play } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryPath } from '@/lib/commerce/shop-paths';
-import { categoryTree, pickCollectionProducts, pickProducts, youtubeId, type FieldValues, type ShopSection, type TrustIcon } from '@/lib/commerce/shop-sections';
-import type { ResolvedShopTheme } from '@/lib/commerce/shop-templates';
+import { categoryTree, pickCollectionProducts, pickProducts, youtubeId, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
+import { colorCssVars, schemeColors } from '@/lib/commerce/shop-templates';
 import { OfferCountdown } from './offer-countdown';
 import { cardLabels, ProductCard, ProductGrid } from './product-card';
+import { Stars } from './product-reviews';
 import { RecentlyViewed } from './recently-viewed';
-import { imageSrcSet } from '@/lib/commerce/shop-images';
-import { ShopLink, type ShopT } from './shop-link';
+import { Button, Empty, Img, itemAttr, num, Picture, rows, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
+import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
+import { ShopLink } from './shop-link';
+import { ShopSlider } from './shop-slider';
+import { TRUST_ICON } from './trust-icons';
+import css from './shop.module.css';
 
-export interface SectionContext {
-  base: string;
-  handle: string;
-  theme: ResolvedShopTheme;
-  currency: string | null;
-  locale: string;
-  products: PublicProduct[];
-  categories: Array<{ id: string; slug?: string | null; name: string }>;
-  tree: Array<{ id: string; slug?: string | null; parentId: string | null; name?: string }>;
-  /** Collections that "featured collection" sections name (published ones on the shop; every one in the editor's preview). */
-  collections?: Record<string, { slug: string; title: string; productIds: string[] }>;
-  whatsappPhone: string | null;
-  /** An image ref (https URL or media:<id>) to a URL the page can load. */
-  image: (ref: string | null) => string | null;
-  t: ShopT;
-  /** "Best sellers" products in sales rank order (the home loader); the editor's preview uses its first products instead. */
-  bestSellers?: PublicProduct[];
-  /** The editor's preview: empty sections show a hint instead of nothing. */
-  preview?: boolean;
+export type { SectionContext } from './section-kit';
+
+/** How tall each banner style is. The first is how banners looked before the choice existed. */
+const PICTURE_HEIGHT: Record<string, string> = {
+  medium: 'min-h-[340px] @2xl:min-h-[460px]', small: 'min-h-[220px] @2xl:min-h-[300px]', large: 'min-h-[460px] @2xl:min-h-[620px]', screen: 'min-h-[min(calc(100svh-8rem),860px)]',
+};
+const BAND_HEIGHT: Record<string, string> = {
+  medium: '', small: '', large: 'min-h-[300px] @2xl:min-h-[440px]', screen: 'min-h-[min(calc(100svh-8rem),860px)]',
+};
+
+/** The dark layer between a picture and its white text: stronger at the bottom where left-aligned text sits, even behind centred text. */
+function shade(strength: number, centered: boolean): string {
+  const black = (alpha: number) => `rgb(0 0 0 / ${Math.max(0, Math.min(0.92, alpha)).toFixed(2)})`;
+  if (centered) return black((strength / 40) * 0.5);
+  return `linear-gradient(to top, ${black((strength / 40) * 0.7)}, ${black((strength / 40) * 0.3)}, ${black((strength - 40) / 100)})`;
 }
 
-const heading = { fontFamily: 'var(--shop-font-heading)' } as const;
-const str = (values: FieldValues, key: string): string | null => (typeof values[key] === 'string' ? values[key] as string : null);
-
-function Title({ children, id }: { children: ReactNode; id?: string }) {
-  return <h2 id={id} className="text-xl font-semibold @2xl:text-2xl" style={heading}>{children}</h2>;
-}
-
-function Button({ link, base, label, tone = 'primary' }: { link: string | null; base: string; label: string; tone?: 'primary' | 'accent' }) {
-  const color = tone === 'accent'
-    ? 'bg-[var(--shop-accent)] text-[var(--shop-on-accent)]'
-    : 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)]';
-  return (
-    <ShopLink link={link} base={base} className={`inline-flex h-12 items-center rounded-[var(--shop-radius)] px-6 font-semibold ${color}`}>
-      {label}
-    </ShopLink>
-  );
-}
-
-function Empty({ ctx }: { ctx: SectionContext }) {
-  if (!ctx.preview) return null;
-  return <p className="rounded-[var(--shop-radius)] border border-dashed border-black/20 p-6 text-center text-sm opacity-60">{ctx.t('emptySection')}</p>;
-}
-
-function Img({ src, className, alt = '' }: { src: string; className: string; alt?: string }) {
-  // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
-  return <img src={src} srcSet={imageSrcSet(src)} sizes="100vw" alt={alt} loading="lazy" className={className} />;
-}
-
-function Banner({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function Banner({ s, ctx, first }: SectionProps) {
   const { theme, t, base } = ctx;
   const image = ctx.image(str(s.settings, 'image') ?? theme.banner);
   const style = s.settings.style === 'auto' || !s.settings.style ? theme.layout.hero : s.settings.style;
@@ -76,44 +49,55 @@ function Banner({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   const sub = str(s.settings, 'text') ?? theme.subheadline ?? t(`templates.${theme.template}.subheadline`);
   const label = str(s.settings, 'buttonLabel') ?? t('shopNow');
   const link = str(s.settings, 'buttonLink') ?? '/all';
+  const second = str(s.settings, 'button2Label');
+  const height = str(s.settings, 'height') ?? 'medium';
+  const center = s.settings.align === 'center';
+  const Heading = first ? 'h1' : 'h2';
   const text = (
     <>
-      <h1 className="text-3xl font-semibold leading-tight @2xl:text-5xl" style={heading}>{title}</h1>
+      <Heading className={`text-3xl font-semibold leading-tight @2xl:text-5xl ${center ? 'max-w-3xl' : ''} ${css.heading}`}>{title}</Heading>
       {sub && <p className="max-w-xl text-base opacity-80 @2xl:text-lg">{sub}</p>}
     </>
   );
+  const buttons = (tone: 'primary' | 'accent') => (
+    <div className={`flex flex-wrap gap-3 ${center ? 'justify-center' : ''}`}>
+      <Button link={link} base={base} label={label} tone={tone} />
+      {second && <Button link={str(s.settings, 'button2Link') ?? '/all'} base={base} label={second} tone="outline" />}
+    </div>
+  );
+  const side = center ? 'items-center text-center' : '';
   if (style === 'full' && image) return (
-    <section className="relative isolate overflow-hidden rounded-[var(--shop-radius)]">
-      <Img src={image} className="absolute inset-0 -z-10 size-full object-cover" />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/30 to-transparent" />
-      <div className="flex min-h-[340px] flex-col justify-end gap-4 p-6 text-white @2xl:min-h-[460px] @2xl:p-10">{text}<div><Button link={link} base={base} label={label} /></div></div>
+    <section className={`relative isolate overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
+      <Img src={image} eager={first} className="absolute inset-0 -z-10 size-full object-cover" />
+      <div className="absolute inset-0 -z-10" style={{ background: shade(num(s.settings, 'overlay', 40), center) }} />
+      <div className={`flex ${PICTURE_HEIGHT[height]} flex-col gap-4 p-6 text-white @2xl:p-10 ${center ? 'justify-center' : 'justify-end'} ${side} ${css.inset}`}>{text}{buttons('primary')}</div>
     </section>
   );
   if (style === 'split' && image) return (
-    <section className="grid items-center gap-6 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:p-8 @3xl:grid-cols-2">
-      <div className="order-2 flex flex-col gap-4 @3xl:order-1">{text}<div><Button link={link} base={base} label={label} /></div></div>
-      <Img src={image} className="order-1 aspect-[4/3] w-full rounded-[var(--shop-radius)] object-cover @3xl:order-2" />
+    <section className={`grid items-center gap-6 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:p-8 @3xl:grid-cols-2 ${BAND_HEIGHT[height]} ${css.round} ${css.inset}`}>
+      <div className={`order-2 flex flex-col gap-4 @3xl:order-1 ${side}`}>{text}{buttons('primary')}</div>
+      <Img src={image} eager={first} className={`order-1 w-full rounded-[var(--shop-radius)] object-cover @3xl:order-2 ${height === 'small' ? 'aspect-[16/9]' : 'aspect-[4/3]'}`} />
     </section>
   );
   return (
-    <section className="flex flex-col gap-4 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 text-[var(--shop-on-primary)] @2xl:p-10">
+    <section className={`flex flex-col justify-center gap-4 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 text-[var(--shop-on-primary)] ${height === 'small' ? '@2xl:p-8' : '@2xl:p-10'} ${BAND_HEIGHT[height]} ${side} ${css.round} ${css.inset}`}>
       {text}
-      <div><Button link={link} base={base} label={label} tone="accent" /></div>
+      {buttons('accent')}
     </section>
   );
 }
 
-function Slideshow({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const slides = s.items.map((item) => ({ item, src: ctx.image(str(item, 'image')) })).filter((x) => x.src || str(x.item, 'heading'));
-  if (!slides.length) return <Empty ctx={ctx} />;
+function Slideshow({ s, ctx }: SectionProps) {
+  const slides = rows(s, ctx, (i) => ctx.image(str(i, 'image')) || str(i, 'heading'), 1).map((r) => ({ ...r, src: ctx.image(str(r.item, 'image')) }));
+  if (!slides.length) return null;
   return (
-    <section aria-roledescription="carousel" className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2">
-      {slides.map(({ item, src }, i) => (
-        <div key={i} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
-          className="relative isolate flex min-h-[300px] w-[88%] shrink-0 snap-center flex-col justify-end gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 text-white @2xl:min-h-[420px] @2xl:w-full @2xl:p-10">
+    <section aria-roledescription="carousel" className={`-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 ${css.strip}`}>
+      {slides.map(({ item, index, src }, i) => (
+        <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
+          className={`relative isolate flex min-h-[300px] w-[88%] shrink-0 snap-center flex-col justify-end gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:min-h-[420px] @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide}`}>
           {src && <Img src={src} className="absolute inset-0 -z-10 size-full object-cover" />}
           {src && <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />}
-          {str(item, 'heading') && <h2 className="text-2xl font-semibold @2xl:text-4xl" style={heading}>{str(item, 'heading')}</h2>}
+          {textOr(str(item, 'heading'), ctx, 'heading') && <h2 className={`text-2xl font-semibold @2xl:text-4xl ${css.heading}`}>{textOr(str(item, 'heading'), ctx, 'heading')}</h2>}
           {str(item, 'text') && <p className="max-w-xl opacity-90">{str(item, 'text')}</p>}
           {str(item, 'buttonLabel') && <div><Button link={str(item, 'buttonLink') ?? '/all'} base={ctx.base} label={str(item, 'buttonLabel')!} tone="accent" /></div>}
         </div>
@@ -122,7 +106,7 @@ function Slideshow({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   );
 }
 
-function Categories({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function Categories({ s, ctx }: SectionProps) {
   if (!ctx.categories.length) return <Empty ctx={ctx} />;
   const id = `shop-${s.id}`;
   return (
@@ -151,7 +135,17 @@ function Categories({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   );
 }
 
-function Products({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+/** A section's product cards: in a grid or a slider, with the theme's number of columns or the section's own. */
+function Cards({ s, ctx, products, label }: SectionProps & { products: PublicProduct[]; label: string }) {
+  const own = Number(str(s.settings, 'columns'));
+  const columns = own >= 2 && own <= 5 ? own as 2 | 3 | 4 | 5 : ctx.theme.layout.columns;
+  const cards = products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} />);
+  return s.settings.view === 'slider'
+    ? <ShopSlider columns={columns} label={label} labels={{ previous: ctx.t('slider.previous'), next: ctx.t('slider.next') }}>{cards}</ShopSlider>
+    : <ProductGrid columns={columns}>{cards}</ProductGrid>;
+}
+
+function Products({ s, ctx }: SectionProps) {
   const collectionId = str(s.settings, 'collection');
   const collection = collectionId ? ctx.collections?.[collectionId] ?? null : null;
   // A collection that is gone or not published shows nothing, never the category behind it.
@@ -170,25 +164,20 @@ function Products({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
         <Title id={id}>{title}</Title>
         <Link href={viewAll} className="text-sm font-medium underline">{ctx.t('viewAll')}</Link>
       </div>
-      {products.length === 0 ? <p className="opacity-70">{ctx.t('noProducts')}</p> : (
-        <ProductGrid columns={ctx.theme.layout.columns}>
-          {products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={ctx.theme.layout}
-            locale={ctx.locale} labels={cardLabels(ctx.t)} />)}
-        </ProductGrid>
-      )}
+      {products.length === 0 ? <p className="opacity-70">{ctx.t('noProducts')}</p> : <Cards s={s} ctx={ctx} products={products} label={title} />}
     </section>
   );
 }
 
-function ImageText({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function ImageText({ s, ctx }: SectionProps) {
   const src = ctx.image(str(s.settings, 'image'));
-  const title = str(s.settings, 'heading');
-  const body = str(s.settings, 'text');
-  if (!src && !title && !body) return <Empty ctx={ctx} />;
+  const title = textOr(str(s.settings, 'heading'), ctx, 'heading');
+  const body = textOr(str(s.settings, 'text'), ctx, 'text');
+  if (!src && !title && !body) return null;
   const right = s.settings.imageSide === 'right';
   return (
     <section className="grid items-center gap-6 @3xl:grid-cols-2">
-      {src && <Img src={src} className={`aspect-[4/3] w-full rounded-[var(--shop-radius)] object-cover ${right ? '@3xl:order-2' : ''}`} />}
+      <Picture src={src} preview={ctx.preview} className={`aspect-[4/3] w-full rounded-[var(--shop-radius)] ${right ? '@3xl:order-2' : ''}`} />
       <div className="flex flex-col gap-3">
         {title && <Title>{title}</Title>}
         {body && <p className="whitespace-pre-line opacity-80">{body}</p>}
@@ -198,31 +187,36 @@ function ImageText({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   );
 }
 
-function Testimonials({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const items = s.items.filter((i) => str(i, 'quote'));
-  if (!items.length) return <Empty ctx={ctx} />;
+function Testimonials({ s, ctx }: SectionProps) {
+  const items = rows(s, ctx, (i) => str(i, 'quote'), 3);
+  if (!items.length) return null;
   return (
     <section className="flex flex-col gap-3">
       <Title>{str(s.settings, 'title') ?? ctx.t('testimonials')}</Title>
       <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
-        {items.map((item, i) => (
-          <figure key={i} className="flex flex-col gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5">
-            <blockquote className="whitespace-pre-line">“{str(item, 'quote')}”</blockquote>
-            {str(item, 'name') && <figcaption className="text-sm font-semibold text-[var(--shop-primary)]">{str(item, 'name')}</figcaption>}
-          </figure>
-        ))}
+        {items.map(({ item, index }, i) => {
+          const stars = num(item, 'stars', 0);
+          const name = textOr(str(item, 'name'), ctx, 'name');
+          return (
+            <figure key={i} {...itemAttr(index)} className="flex flex-col gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5">
+              {stars > 0 && <p className="text-lg"><Stars value={stars} label={ctx.t('reviews.stars', { rating: stars })} /></p>}
+              <blockquote className="whitespace-pre-line before:content-['“'] after:content-['”']">{textOr(str(item, 'quote'), ctx, 'quote')}</blockquote>
+              {name && <figcaption className="text-sm font-semibold text-[var(--shop-primary)]">{name}</figcaption>}
+            </figure>
+          );
+        })}
       </div>
     </section>
   );
 }
 
-export function FaqList({ items }: { items: Array<{ question: string; answer: string }> }) {
+export function FaqList({ items }: { items: Array<{ question: string; answer: string; index?: number | null }> }) {
   return (
     <div className="divide-y divide-black/10 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/5">
       {items.map((item, i) => (
-        <details key={i} className="group p-4">
+        <details key={i} {...itemAttr(item.index ?? null)} className="group p-4">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-medium">
-            {item.question}<span aria-hidden className="transition group-open:rotate-45">+</span>
+            <span>{item.question}</span><span aria-hidden className="transition group-open:rotate-45">+</span>
           </summary>
           <p className="mt-2 whitespace-pre-line opacity-80">{item.answer}</p>
         </details>
@@ -231,9 +225,10 @@ export function FaqList({ items }: { items: Array<{ question: string; answer: st
   );
 }
 
-function Faq({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const items = s.items.flatMap((i) => (str(i, 'question') && str(i, 'answer') ? [{ question: str(i, 'question')!, answer: str(i, 'answer')! }] : []));
-  if (!items.length) return <Empty ctx={ctx} />;
+function Faq({ s, ctx }: SectionProps) {
+  const items = rows(s, ctx, (i) => str(i, 'question') && str(i, 'answer'), 3)
+    .map(({ item, index }) => ({ index, question: textOr(str(item, 'question'), ctx, 'question')!, answer: textOr(str(item, 'answer'), ctx, 'answer')! }));
+  if (!items.length) return null;
   return (
     <section className="flex flex-col gap-3">
       <Title>{str(s.settings, 'title') ?? ctx.t('faqTitle')}</Title>
@@ -242,17 +237,17 @@ function Faq({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   );
 }
 
-function Video({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function Video({ s, ctx }: SectionProps) {
   const url = str(s.settings, 'video');
-  if (!url) return <Empty ctx={ctx} />;
+  if (!url) return <Empty ctx={ctx} blocks={1} />;
   const yt = youtubeId(url);
   return (
     <section className="flex flex-col gap-3">
-      {str(s.settings, 'title') && <Title>{str(s.settings, 'title')}</Title>}
+      {str(s.settings, 'title') && <div className={`${css.inset} ${css.above}`}><Title>{str(s.settings, 'title')}</Title></div>}
       {yt ? (
         // YouTube cannot be embedded (the app's CSP allows no outside frames): a poster that opens the video.
         <a href={`https://www.youtube.com/watch?v=${yt}`} target="_blank" rel="noopener noreferrer"
-          className="relative block aspect-video overflow-hidden rounded-[var(--shop-radius)] bg-black" aria-label={ctx.t('playOnYouTube')}>
+          className={`relative block aspect-video overflow-hidden rounded-[var(--shop-radius)] bg-black ${css.round}`} aria-label={ctx.t('playOnYouTube')}>
           <Img src={`https://i.ytimg.com/vi/${yt}/hqdefault.jpg`} className="size-full object-cover opacity-90" />
           <span className="absolute inset-0 grid place-items-center">
             <span className="flex h-14 items-center gap-2 rounded-full bg-black/75 px-5 text-sm font-semibold text-white">
@@ -261,17 +256,17 @@ function Video({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
           </span>
         </a>
       ) : (
-        <video src={url} controls preload="metadata" playsInline className="aspect-video w-full rounded-[var(--shop-radius)] bg-black" />
+        <video src={url} controls preload="metadata" playsInline className={`aspect-video w-full rounded-[var(--shop-radius)] bg-black ${css.round}`} />
       )}
-      {str(s.settings, 'caption') && <p className="text-sm opacity-70">{str(s.settings, 'caption')}</p>}
+      {str(s.settings, 'caption') && <p className={`text-sm opacity-70 ${css.inset} ${css.below}`}>{str(s.settings, 'caption')}</p>}
     </section>
   );
 }
 
-function Text({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const title = str(s.settings, 'heading');
-  const body = str(s.settings, 'text');
-  if (!title && !body) return <Empty ctx={ctx} />;
+function Text({ s, ctx }: SectionProps) {
+  const title = textOr(str(s.settings, 'heading'), ctx, 'heading');
+  const body = textOr(str(s.settings, 'text'), ctx, 'text');
+  if (!title && !body) return null;
   return (
     <section className={`mx-auto flex max-w-3xl flex-col gap-3 ${s.settings.align === 'center' ? 'items-center text-center' : ''}`}>
       {title && <Title>{title}</Title>}
@@ -280,29 +275,29 @@ function Text({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   );
 }
 
-function Announcement({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const message = str(s.settings, 'text');
-  if (!message) return <Empty ctx={ctx} />;
+function Announcement({ s, ctx }: SectionProps) {
+  const message = textOr(str(s.settings, 'text'), ctx, 'text');
+  if (!message) return null;
   return (
     <ShopLink link={str(s.settings, 'link')} base={ctx.base}
-      className="block rounded-[var(--shop-radius)] bg-[var(--shop-accent)] px-4 py-3 text-center text-sm font-semibold text-[var(--shop-on-accent)]">
+      className={`block rounded-[var(--shop-radius)] bg-[var(--shop-accent)] px-4 py-3 text-center text-sm font-semibold text-[var(--shop-on-accent)] ${css.round}`}>
       {message}
     </ShopLink>
   );
 }
 
-function WhatsApp({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function WhatsApp({ s, ctx }: SectionProps) {
   if (!ctx.whatsappPhone) return <Empty ctx={ctx} />;
   const message = str(s.settings, 'message');
   const href = `https://wa.me/${ctx.whatsappPhone}${message ? `?text=${encodeURIComponent(message)}` : ''}`;
   return (
-    <section className="flex flex-col items-start gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-6 ring-1 ring-black/5 @2xl:flex-row @2xl:items-center @2xl:justify-between">
+    <section className={`flex flex-col items-start gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-6 ring-1 ring-black/5 @2xl:flex-row @2xl:items-center @2xl:justify-between ${css.panel}`}>
       <div>
         <Title>{str(s.settings, 'heading') ?? ctx.t('whatsappHeading')}</Title>
         <p className="mt-1 opacity-80">{str(s.settings, 'text') ?? ctx.t('whatsappText')}</p>
       </div>
       <a href={href} target="_blank" rel="noopener noreferrer"
-        className="inline-flex h-12 shrink-0 items-center rounded-[var(--shop-radius)] bg-[#25d366] px-6 font-semibold text-black">
+        className="inline-flex h-12 shrink-0 items-center rounded-[var(--shop-button-radius)] bg-[#25d366] px-6 font-semibold text-black">
         {str(s.settings, 'buttonLabel') ?? ctx.t('chatOnWhatsApp')}
       </a>
     </section>
@@ -312,41 +307,37 @@ function WhatsApp({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
 /** Whether an ISO moment has passed (kept out of render bodies). */
 const isPast = (iso: string) => Date.parse(iso) <= Date.now();
 
-function Offer({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function Offer({ s, ctx }: SectionProps) {
   const endsAt = str(s.settings, 'endsAt');
   const title = str(s.settings, 'heading');
-  if (!endsAt || !title) return <Empty ctx={ctx} />;
+  if (!endsAt || !title) return <Empty ctx={ctx} blocks={1} />;
   if (isPast(endsAt)) return ctx.preview ? <p className="rounded-[var(--shop-radius)] border border-dashed border-black/20 p-6 text-center text-sm opacity-70">{ctx.t('offer.ended')}</p> : null;
   const label = str(s.settings, 'buttonLabel');
   return (
-    <OfferCountdown endsAt={endsAt} className="flex flex-col items-start rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 text-[var(--shop-on-primary)] @2xl:p-10"
+    <OfferCountdown endsAt={endsAt} className={`flex flex-col items-start rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 text-[var(--shop-on-primary)] @2xl:p-10 ${css.round} ${css.inset}`}
       labels={{ endsIn: ctx.t('offer.endsIn'), days: ctx.t('offer.days'), hours: ctx.t('offer.hours'), minutes: ctx.t('offer.minutes'), seconds: ctx.t('offer.seconds') }}
       after={label ? <div className="mt-5"><Button link={str(s.settings, 'buttonLink') ?? '/all'} base={ctx.base} label={label} tone="accent" /></div> : null}>
       <p className="text-xs font-semibold uppercase tracking-wide opacity-90">{ctx.t('offer.endsIn')}</p>
-      <h2 className="mt-1 text-2xl font-semibold @2xl:text-4xl" style={heading}>{title}</h2>
+      <h2 className={`mt-1 text-2xl font-semibold @2xl:text-4xl ${css.heading}`}>{title}</h2>
       {str(s.settings, 'text') && <p className="mt-2 max-w-xl opacity-90">{str(s.settings, 'text')}</p>}
     </OfferCountdown>
   );
 }
 
-const TRUST_ICON: Record<TrustIcon, LucideIcon> = {
-  truck: Truck, shield: ShieldCheck, returns: RotateCcw, cash: Banknote, leaf: Leaf, star: Star, support: Headset, badge: BadgeCheck,
-};
-
-function TrustBadges({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const items = s.items.filter((i) => str(i, 'text'));
-  if (!items.length) return <Empty ctx={ctx} />;
+function TrustBadges({ s, ctx }: SectionProps) {
+  const items = rows(s, ctx, (i) => str(i, 'text'), 4);
+  if (!items.length) return null;
   const title = str(s.settings, 'title');
   return (
     <section className="flex flex-col gap-3">
       {title && <Title>{title}</Title>}
       <ul className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
-        {items.map((item, i) => {
-          const Icon = TRUST_ICON[item.icon as TrustIcon] ?? Truck;
+        {items.map(({ item, index }, i) => {
+          const Icon = TRUST_ICON[item.icon as TrustIcon] ?? TRUST_ICON.truck;
           return (
-            <li key={i} className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 ring-1 ring-black/5">
+            <li key={i} {...itemAttr(index)} className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 ring-1 ring-black/5">
               <Icon className="size-6 shrink-0 text-[var(--shop-primary)]" aria-hidden />
-              <span className="text-sm font-medium">{str(item, 'text')}</span>
+              <span className="text-sm font-medium">{textOr(str(item, 'text'), ctx, 'text')}</span>
             </li>
           );
         })}
@@ -355,71 +346,80 @@ function TrustBadges({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   );
 }
 
-function LogoStrip({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const logos = s.items.flatMap((item) => { const src = ctx.image(str(item, 'image')); return src ? [{ src, name: str(item, 'name') ?? '' }] : []; });
-  if (!logos.length) return <Empty ctx={ctx} />;
+function LogoStrip({ s, ctx }: SectionProps) {
+  const logos = rows(s, ctx, (i) => ctx.image(str(i, 'image')), 5);
+  if (!logos.length) return null;
   const title = str(s.settings, 'title');
   return (
     <section className="flex flex-col items-center gap-4">
       {title && <Title>{title}</Title>}
       <ul className="flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
-        {logos.map((logo, i) => <li key={i}><Img src={logo.src} alt={logo.name} className="h-10 w-auto max-w-[140px] object-contain opacity-80 @2xl:h-12" /></li>)}
+        {logos.map(({ item, index }, i) => {
+          const src = ctx.image(str(item, 'image'));
+          return (
+            <li key={i} {...itemAttr(index)}>
+              {src ? <Img src={src} alt={str(item, 'name') ?? ''} className="h-10 w-auto max-w-[140px] object-contain opacity-80 @2xl:h-12" /> : <Picture src={null} preview={ctx.preview} className="h-12 w-28 rounded-[var(--shop-radius)]" />}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
 }
 
-function Gallery({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
-  const pictures = s.items.flatMap((item) => { const src = ctx.image(str(item, 'image')); return src ? [{ src, link: str(item, 'link') }] : []; });
-  if (!pictures.length) return <Empty ctx={ctx} />;
+function Gallery({ s, ctx }: SectionProps) {
+  const pictures = rows(s, ctx, (i) => ctx.image(str(i, 'image')), 4);
+  if (!pictures.length) return null;
   const title = str(s.settings, 'title');
   return (
     <section className="flex flex-col gap-3">
       {title && <Title>{title}</Title>}
       <div className="grid grid-cols-2 gap-2 @2xl:grid-cols-3 @5xl:grid-cols-4">
-        {pictures.map((pic, i) => {
-          const img = <Img src={pic.src} className="aspect-square w-full rounded-[var(--shop-radius)] object-cover" />;
-          return pic.link ? <ShopLink key={i} link={pic.link} base={ctx.base} className="block">{img}</ShopLink> : <div key={i}>{img}</div>;
-        })}
+        {pictures.map(({ item, index }, i) => (
+          <div key={i} {...itemAttr(index)}>
+            <ShopLink link={str(item, 'link')} base={ctx.base} className="block">
+              <Picture src={ctx.image(str(item, 'image'))} preview={ctx.preview} sizes="(min-width: 1024px) 25vw, 50vw" className="aspect-square w-full rounded-[var(--shop-radius)]" />
+            </ShopLink>
+          </div>
+        ))}
       </div>
     </section>
   );
 }
 
-function SignUp({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function SignUp({ s, ctx }: SectionProps) {
   // No anonymous subscriber list exists, so sign-up opens the shop's WhatsApp chat with "Subscribe" typed in; the buyer sends it.
   if (!ctx.whatsappPhone) return <Empty ctx={ctx} />;
   const href = `https://wa.me/${ctx.whatsappPhone}?text=${encodeURIComponent(ctx.t('signup.message'))}`;
   return (
-    <section className="flex flex-col items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-6 text-center ring-1 ring-black/5 @2xl:p-10">
+    <section className={`flex flex-col items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-6 text-center ring-1 ring-black/5 @2xl:p-10 ${css.panel}`}>
       <Title>{str(s.settings, 'heading') ?? ctx.t('signup.heading')}</Title>
       <p className="max-w-xl opacity-80">{str(s.settings, 'text') ?? ctx.t('signup.text')}</p>
       <a href={href} target="_blank" rel="noopener noreferrer"
-        className="inline-flex h-12 items-center gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] px-6 font-semibold text-[var(--shop-on-primary)]">
-        <MessageCircle className="size-5" aria-hidden />{str(s.settings, 'buttonLabel') ?? ctx.t('signup.button')}
+        className="inline-flex h-12 items-center gap-2 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-6 font-semibold text-[var(--shop-on-primary)]">
+        <MessageCircle className="size-5" aria-hidden /><span>{str(s.settings, 'buttonLabel') ?? ctx.t('signup.button')}</span>
       </a>
       <p className="text-xs opacity-70">{ctx.t('signup.note')}</p>
     </section>
   );
 }
 
-function BestSellers({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function BestSellers({ s, ctx }: SectionProps) {
   const limit = typeof s.settings.limit === 'number' ? s.settings.limit : 4;
   // The editor's preview has no sales to rank, so it shows the first products as stand-ins.
   const products = (ctx.preview ? ctx.products : ctx.bestSellers ?? []).slice(0, limit);
   if (!products.length) return ctx.preview ? <Empty ctx={ctx} /> : null;
   const id = `shop-${s.id}`;
+  const title = str(s.settings, 'title') ?? ctx.t('bestSellers');
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
-      <Title id={id}>{str(s.settings, 'title') ?? ctx.t('bestSellers')}</Title>
-      <ProductGrid columns={ctx.theme.layout.columns}>
-        {products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} />)}
-      </ProductGrid>
+      <Title id={id}>{title}</Title>
+      <Cards s={s} ctx={ctx} products={products} label={title} />
     </section>
   );
 }
 
-function Recent({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
+function Recent({ s, ctx }: SectionProps) {
   const labels = cardLabels(ctx.t);
   return (
     <RecentlyViewed handle={ctx.handle} limit={typeof s.settings.limit === 'number' ? s.settings.limit : 4} layout={ctx.theme.layout}
@@ -429,24 +429,46 @@ function Recent({ s, ctx }: { s: ShopSection; ctx: SectionContext }) {
   );
 }
 
-const RENDERERS: Record<ShopSection['type'], (props: { s: ShopSection; ctx: SectionContext }) => ReactNode> = {
+const RENDERERS: Record<ShopSectionType, (props: SectionProps) => ReactNode> = {
   announcement: Announcement, banner: Banner, slideshow: Slideshow, categories: Categories, featured_collection: Products,
   product_grid: Products, image_text: ImageText, testimonials: Testimonials, faq: Faq, video: Video, text: Text, whatsapp: WhatsApp,
   offer: Offer, trust_badges: TrustBadges, logo_strip: LogoStrip, gallery: Gallery, signup: SignUp, best_sellers: BestSellers, recently_viewed: Recent,
+  columns: Columns, collage: Collage, collection_list: CollectionList, featured_product: FeaturedProduct, stats: Stats, marquee: Marquee,
+  before_after: BeforeAfterSection, lookbook: LookbookSection, steps: Steps, contact: Contact, quote: Quote, divider: Divider,
 };
 
-export function ShopSectionsView({ sections, ctx, selected }: { sections: ShopSection[]; ctx: SectionContext; selected?: string | null }) {
+/** Sections whose own picture or color runs to the screen's edges at full width; the others get a band behind content of page width. */
+const EDGE_TO_EDGE: ReadonlySet<ShopSectionType> = new Set(['banner', 'slideshow', 'marquee', 'video', 'lookbook', 'announcement', 'offer']);
+/** "Phone" and "desktop" split where the header folds its menu. The builder's preview dims a section that is hidden at its width, so it can still be picked. */
+const SHOWN_ON = {
+  all: { shop: '', preview: '' },
+  phone: { shop: '@3xl:hidden', preview: '@3xl:opacity-35' },
+  desktop: { shop: 'hidden @3xl:block', preview: 'opacity-35 @3xl:opacity-100' },
+} as const;
+
+/** One section with its own colors, space, width and screens. Its scheme only sets the shop's color variables again, so everything inside follows. */
+function SectionBox({ s, ctx, first }: SectionProps) {
+  const Render = RENDERERS[s.type];
+  const scheme = s.style?.scheme && s.style.scheme !== 'page' ? s.style.scheme : null;
+  const full = s.style?.width === 'full';
+  const bleed = full && EDGE_TO_EDGE.has(s.type);
+  const shown = SHOWN_ON[s.style?.show ?? 'all'][ctx.preview ? 'preview' : 'shop'];
   return (
-    <div className="flex flex-col gap-8 @2xl:gap-12">
-      {sections.filter((s) => !s.hidden).map((s) => {
-        const Render = RENDERERS[s.type];
-        return (
-          <div key={s.id} data-section={s.id}
-            className={ctx.preview && selected === s.id ? 'rounded-[var(--shop-radius)] outline outline-2 outline-offset-4 outline-sky-500' : undefined}>
-            <Render s={s} ctx={ctx} />
-          </div>
-        );
-      })}
+    <div data-section={s.id} data-space={s.style?.space} style={scheme ? colorCssVars(schemeColors(ctx.theme.colors, scheme)) as CSSProperties : undefined}
+      className={[css.section, scheme && css.painted, full && css.full, bleed && css.bleed, full && (scheme || bleed) && css.flush, shown].filter(Boolean).join(' ')}>
+      <Render s={s} ctx={ctx} first={first} />
+    </div>
+  );
+}
+
+/** `under`: below another page's main content, which already has its h1. */
+export function ShopSectionsView({ sections, ctx, under = false }: { sections: ShopSection[]; ctx: SectionContext; under?: boolean }) {
+  const visible = sections.filter((s) => !s.hidden);
+  const firstBanner = under ? null : visible.find((s) => s.type === 'banner')?.id;
+  const { spacing, motion } = ctx.theme.style;
+  return (
+    <div data-spacing={spacing} className={`${css.sections} ${motion === 'fade' && !ctx.preview ? css.fade : ''}`}>
+      {visible.map((s) => <SectionBox key={s.id} s={s} ctx={ctx} first={s.id === firstBanner} />)}
     </div>
   );
 }

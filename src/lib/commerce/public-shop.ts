@@ -55,7 +55,7 @@ import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { pagesOn, PRODUCT_SORTS, readShopContent, type ShopContent, type ShopFooter, type ShopMenuLink } from './shop-sections';
+import { pagesOn, PRODUCT_SORTS, readShopContent, type ShopContent, type DesignedPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
@@ -140,6 +140,8 @@ export interface PublicShop {
   menu: ShopMenuLink[];
   footer: ShopFooter;
   pages: Record<'about' | 'contact' | 'faq', boolean>;
+  /** Switched parts of the shop: chat button, popup, phone tab bar and so on (theme editor). */
+  modules?: ShopModules;
   /** The owning workspace's time zone (IANA name only): order dates and times on the shop are shown in it. */
   timeZone: string;
 }
@@ -182,7 +184,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     whatsappPhone: row.whatsapp_phone,
     ordering: { otp: !!row.otp_template_id && !!row.whatsapp_config_id, whatsapp: !!row.whatsapp_phone && !!row.whatsapp_config_id },
     checkoutOpen: !!settings?.checkout_enabled,
-    menu: content.menu, footer: content.footer, pages: pagesOn(content),
+    menu: content.menu, footer: content.footer, pages: pagesOn(content), modules: content.modules,
     timeZone: await workspaceTimezone(tx, accountId),
   };
   return { shop, content };
@@ -249,17 +251,27 @@ const sectionLimit = (value: unknown, fallback: number, max: number) => (typeof 
 async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: string, visible: ShopContent['sections']) {
   const wanted = new Set<string>();
   const collections: ShopHome['collections'] = {};
+  const addCollection = async (id: unknown): Promise<string[]> => {
+    if (typeof id !== 'string' || !isUuid(id)) return [];
+    const found = collections[id] ? null : await loadPublishedCollection(tx, accountId, { id });
+    if (found) collections[id] = { slug: found.slug, title: found.title, productIds: await collectionProductIds(tx, accountId, found.def, 12) };
+    return collections[id]?.productIds ?? [];
+  };
+  const addProduct = (id: unknown) => { if (typeof id === 'string' && isUuid(id)) wanted.add(id); };
   for (const s of visible) {
-    if (s.type === 'product_grid') {
+    // loadProducts keeps only published products of this workspace, so a product picked here and later hidden simply does not come back.
+    if (s.type === 'featured_product') addProduct(s.settings.product);
+    else if (s.type === 'lookbook') s.items.forEach((item) => addProduct(item.product));
+    else if (s.type === 'collection_list') {
+      for (const item of s.items) for (const id of (await addCollection(item.collection)).slice(0, 1)) wanted.add(id);
+    } else if (s.type === 'product_grid') {
       const sort = (PRODUCT_SORTS as readonly string[]).includes(s.settings.sort as string) ? s.settings.sort as ListSort : 'featured';
       for (const id of (await pageProductIds(tx, accountId, { sort }, null, sectionLimit(s.settings.limit, 8, 24))).ids) wanted.add(id);
     } else if (s.type === 'featured_collection') {
       const limit = sectionLimit(s.settings.limit, 4, 12);
       const collectionId = typeof s.settings.collection === 'string' && isUuid(s.settings.collection) ? s.settings.collection : null;
       if (collectionId) {
-        const found = collections[collectionId] ? null : await loadPublishedCollection(tx, accountId, { id: collectionId });
-        if (found) collections[collectionId] = { slug: found.slug, title: found.title, productIds: await collectionProductIds(tx, accountId, found.def, 12) };
-        for (const id of collections[collectionId]?.productIds.slice(0, limit) ?? []) wanted.add(id);
+        for (const id of (await addCollection(collectionId)).slice(0, limit)) wanted.add(id);
       } else if (typeof s.settings.category === 'string' && isUuid(s.settings.category)) {
         for (const id of (await pageProductIds(tx, accountId, { sort: 'featured', categoryId: s.settings.category, withChildren: true }, null, limit)).ids) wanted.add(id);
       }
@@ -269,15 +281,30 @@ async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: 
   return { products, collections };
 }
 
-async function homeTx(tx: TenantTransaction, accountId: string, handle: string): Promise<ShopHome | null> {
-  const loaded = await loadPublicShopWithContent(tx, accountId);
-  if (!loaded) return null;
-  const visible = loaded.content.sections.filter((s) => !s.hidden);
+/** What a list of sections draws from: their products, categories, collections and best sellers. */
+async function sectionsDataTx(tx: TenantTransaction, accountId: string, handle: string, sections: ShopContent['sections']): Promise<Omit<ShopHome, 'shop' | 'content'>> {
+  const visible = sections.filter((s) => !s.hidden);
   const { products, collections } = await homeProductsTx(tx, accountId, handle, visible);
   const categories = visible.some((s) => s.type === 'categories') ? await loadCatalogueCategories(tx, accountId) : [];
   const tree = visible.some((s) => s.type === 'featured_collection') ? await loadCategoryTree(tx, accountId) : [];
   const bestSellers = await loadHomeBestSellers(tx, accountId, visible, (ids) => loadProducts(tx, accountId, handle, { productIds: ids, limit: ids.length }));
-  return { ...loaded, products, categories, tree, collections, bestSellers };
+  return { products, categories, tree, collections, bestSellers };
+}
+
+async function homeTx(tx: TenantTransaction, accountId: string, handle: string): Promise<ShopHome | null> {
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  return loaded && { ...loaded, ...(await sectionsDataTx(tx, accountId, handle, loaded.content.sections)) };
+}
+
+async function pageSectionsTx(tx: TenantTransaction, accountId: string, handle: string, page: DesignedPage): Promise<(ShopHome & { sections: ShopSection[] }) | null> {
+  const loaded = await loadPublicShopWithContent(tx, accountId);
+  const sections = loaded?.content.pageSections?.[page];
+  return loaded && sections?.length ? { ...loaded, ...(await sectionsDataTx(tx, accountId, handle, sections)), sections } : null;
+}
+
+/** The sections the shop put under a product, the product lists or the cart, with their data; null when it has none. */
+export function loadShopPageSections(handle: string, page: DesignedPage): Promise<(ShopHome & { sections: ShopSection[] }) | null> {
+  return withPublicShopData(handle, 'page-sections', pageSectionsTx, page);
 }
 
 export function loadShopHome(handle: string): Promise<ShopHome | null> {

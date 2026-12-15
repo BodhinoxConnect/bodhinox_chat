@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  categoryTree, contentMediaIds, defaultSections, newSection, pagesOn, parseLink, parseShopContent, parseShopDocument, pickCollectionProducts, pickProducts,
+  categoryTree, contentMediaIds, defaultSections, moduleOf, newSection, pagesOn, parseLink, parseShopContent, parseShopDocument, pickCollectionProducts, pickProducts,
   readShopContent, readShopDocument, SHOP_CONTENT_LIMITS, SHOP_SECTION_TYPES, shopHref, youtubeId,
 } from './shop-sections';
 import { ShopThemeError } from './shop-templates';
@@ -46,10 +46,14 @@ describe('shop links', () => {
 describe('sections', () => {
   it('validates every section type to its fixed fields and drops unknown keys', () => {
     const sections = SHOP_SECTION_TYPES.map((type, i) => ({ ...newSection(type, `sec${i}x`), extra: '<script>', settings: { html: '<b>x</b>' } }));
-    const content = parseShopContent({ sections, css: 'body{}', liquid: '{{ x }}' });
-    expect(content.sections).toHaveLength(SHOP_SECTION_TYPES.length);
-    expect(JSON.stringify(content)).not.toMatch(/script|html|css|liquid/);
-    expect(Object.keys(content).sort()).toEqual(['footer', 'menu', 'pages', 'policies', 'sections']);
+    // More types than one page may hold, so in pages.
+    for (let at = 0; at < sections.length; at += SHOP_CONTENT_LIMITS.sections) {
+      const some = sections.slice(at, at + SHOP_CONTENT_LIMITS.sections);
+      const content = parseShopContent({ sections: some, css: 'body{}', liquid: '{{ x }}' });
+      expect(content.sections).toHaveLength(some.length);
+      expect(JSON.stringify(content)).not.toMatch(/script|html|css|liquid/);
+      expect(Object.keys(content).sort()).toEqual(['footer', 'menu', 'pages', 'policies', 'sections']);
+    }
   });
 
   it('keeps text as plain text, with line breaks only where paragraphs allow them', () => {
@@ -75,6 +79,21 @@ describe('sections', () => {
     expect(fieldOf(() => parseShopContent({ footer: { contact: { phone: '<script>' } } }))).toBe('footer.contact.phone');
     expect(fieldOf(() => parseShopContent({ sections: [{ id: 'abcd1', type: 'text', settings: { text: 'x'.repeat(2001) } }] }))).toBe('sections.0.settings.text');
     expect(fieldOf(() => parseShopDocument({ template: 'custom', sections: [] }))).toBe('template');
+  });
+
+  it('keeps sections of the product, list and cart pages apart, with their own limit, and no other page', () => {
+    const text = (i: number) => ({ id: `pag${i}xx`, type: 'text' });
+    const content = parseShopContent({ pageSections: { product: [text(1)], cart: [], checkout: [text(2)] } });
+    expect(Object.keys(content.pageSections!)).toEqual(['product']);
+    expect(fieldOf(() => parseShopContent({ pageSections: { product: Array.from({ length: SHOP_CONTENT_LIMITS.pageSections + 1 }, (_, i) => text(i)) } }))).toBe('pageSections.product');
+    expect(fieldOf(() => parseShopContent({ pageSections: { cart: [{ id: 'abcd1', type: 'iframe' }] } }))).toBe('pageSections.cart.0.type');
+  });
+
+  it('leaves a shop that never opened Modules as it was', () => {
+    expect(moduleOf(undefined, 'chat_button').on).toBe(true);
+    expect(moduleOf(undefined, 'reviews').on).toBe(true);
+    expect(moduleOf(undefined, 'age_check').on).toBe(false);
+    expect(moduleOf(undefined, 'welcome_popup').on).toBe(false);
   });
 
   it('caps the whole content size', () => {

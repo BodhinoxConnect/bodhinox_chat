@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { getShop } from '@/components/shop-public/load';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { ShopCart } from '@/components/shop-public/shop-cart';
 import { listAddressesTx, readAsCustomer } from '@/lib/commerce/shop-customer';
 import { CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
@@ -24,6 +25,11 @@ export default async function ShopCartPage({ params }: { params: Promise<{ handl
     phoneMasked: signedIn.customer.phoneMasked,
     addresses: signedIn.value.map((a) => ({ id: a.id, label: [a.name, a.line1, a.city, a.postal_code].filter(Boolean).join(', ') })),
   } : null;
-  return <ShopCart shop={{ handle: shop.handle, name: shop.name, checkoutOpen: shop.checkoutOpen, ordering: shop.ordering,
-    pricesIncludeTax: shop.pricesIncludeTax }} buyer={buyer} />;
+  return (
+    <>
+      <ShopCart shop={{ handle: shop.handle, name: shop.name, checkoutOpen: shop.checkoutOpen, ordering: shop.ordering,
+        pricesIncludeTax: shop.pricesIncludeTax }} buyer={buyer} />
+      <PageSections handle={shop.handle} page="cart" />
+    </>
+  );
 }

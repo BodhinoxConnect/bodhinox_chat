@@ -8,6 +8,7 @@ import { getTranslations } from 'next-intl/server';
 import { AccountAddresses } from '@/components/shop-public/account-addresses';
 import { listAddressesTx, readAsCustomer } from '@/lib/commerce/shop-customer';
 import { CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
+import css from '@/components/shop-public/shop.module.css';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,7 @@ export default async function ShopAccountAddressesPage({ params }: Props) {
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
       <Link href={`/s/${handle}/account`} className="inline-flex min-h-11 items-center self-start text-sm underline">{t('account.back')}</Link>
-      <h1 className="text-2xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t('account.addresses')}</h1>
+      <h1 className={`text-2xl font-semibold ${css.heading}`}>{t('account.addresses')}</h1>
       <AccountAddresses handle={handle} initial={result.value} />
     </div>
   );

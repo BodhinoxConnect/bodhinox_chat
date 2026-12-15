@@ -1,0 +1,45 @@
+/**
+ * The blocks under the product itself: its reviews and the products bought
+ * with it. Pure, so the builder's product preview draws the same ones.
+ */
+import type { PublicProduct } from '@/lib/commerce/public-shop';
+import type { ProductReviews } from '@/lib/commerce/review-data';
+import type { ShopLayout } from '@/lib/commerce/shop-templates';
+import { ProductCard, ProductGrid } from './product-card';
+import { ProductReviewsSection, Stars } from './product-reviews';
+import type { ShopT } from './shop-link';
+import css from './shop.module.css';
+
+/** Nothing without reviews; `preview` shows where they will be, without making any up. */
+export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false }: { reviews: ProductReviews | null; locale: string; timeZone: string; t: ShopT; preview?: boolean }) {
+  const summary = reviews?.summary;
+  if (!reviews || !summary) return preview ? (
+    <section data-module="reviews" className="flex flex-col gap-4">
+      <h2 className={`text-xl font-semibold ${css.heading}`}>{t('reviews.title')}</h2>
+      <p className="flex flex-col gap-1 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 text-sm ring-1 ring-black/5"><Stars value={0} label="" /><span className="opacity-70">{t('sample.reviews')}</span></p>
+    </section>
+  ) : null;
+  return (
+    <div data-module="reviews">
+      <ProductReviewsSection reviews={reviews} locale={locale} timeZone={timeZone} labels={{
+        title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
+        average: t('reviews.average', { average: summary.average }), count: t('reviews.count', { count: summary.count }),
+      }} />
+    </div>
+  );
+}
+
+/** Products bought together with this one, or from the same shelf when nobody has yet (`related`). */
+export function TogetherBlock({ products, related, handle, currency, layout, locale, t }: {
+  products: PublicProduct[]; related: boolean; handle: string; currency: string | null; layout: ShopLayout; locale: string; t: ShopT;
+}) {
+  if (!products.length) return null;
+  return (
+    <section data-module="bought_together" className="flex flex-col gap-4">
+      <h2 className={`text-xl font-semibold ${css.heading}`}>{t(related ? 'related' : 'boughtTogether')}</h2>
+      <ProductGrid columns={layout.columns}>
+        {products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from') }} />)}
+      </ProductGrid>
+    </section>
+  );
+}

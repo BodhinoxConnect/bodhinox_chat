@@ -3,11 +3,13 @@ import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ProductBuy } from '@/components/shop-public/product-buy';
-import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
-import { ProductReviewsSection } from '@/components/shop-public/product-reviews';
+import { ReviewsBlock, TogetherBlock } from '@/components/shop-public/product-extras';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { RecordRecentlyViewed } from '@/components/shop-public/recently-viewed';
+import type { ShopT } from '@/components/shop-public/shop-link';
 import { loadShopProduct } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
+import { moduleOf, type ShopModuleId } from '@/lib/commerce/shop-sections';
 import { categoryPath, isUuidShaped, jsonLdScript, productPath } from '@/lib/commerce/shop-paths';
 import { absoluteUrl, productJsonLd, productListing } from '@/lib/commerce/shop-seo';
 
@@ -38,10 +40,10 @@ export default async function ShopProductPage({ params }: Props) {
   if (!page) return notFoundOrRedirect(handle, `/p/${productId}`);
   // An old id link moves for good to the readable address (308).
   if (isUuidShaped(productId) && page.product.slug) permanentRedirect(productPath(handle, page.product));
-  const t = await getTranslations('ShopPublic');
+  const t = await getTranslations('ShopPublic') as unknown as ShopT;
   const locale = await getLocale();
   const { product, reviews } = page;
-  const summary = reviews.summary;
+  const on = (id: ShopModuleId) => moduleOf(page.shop.modules, id).on;
   return (
     <div className="flex flex-col gap-10">
       {/* JSON is escaped for a script body (no "</script>" break-out): jsonLdScript. */}
@@ -57,21 +59,12 @@ export default async function ShopProductPage({ params }: Props) {
         )}
       </nav>
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
-        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} />
+        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} />
       <RecordRecentlyViewed handle={handle} productId={product.id} />
-      <ProductReviewsSection reviews={reviews} locale={locale} timeZone={page.shop.timeZone} labels={{
-        title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
-        average: summary ? t('reviews.average', { average: summary.average }) : '', count: summary ? t('reviews.count', { count: summary.count }) : '',
-      }} />
-      {page.boughtTogether.length > 0 && (
-        <section className="flex flex-col gap-4">
-          <h2 className="text-xl font-semibold" style={{ fontFamily: 'var(--shop-font-heading)' }}>{t(page.togetherIsRelated ? 'related' : 'boughtTogether')}</h2>
-          <ProductGrid columns={page.shop.theme.layout.columns}>
-            {page.boughtTogether.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={page.shop.currency}
-              layout={page.shop.theme.layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from') }} />)}
-          </ProductGrid>
-        </section>
-      )}
+      {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} />}
+      {on('bought_together') && <TogetherBlock products={page.boughtTogether} related={page.togetherIsRelated} handle={handle} currency={page.shop.currency}
+        layout={page.shop.theme.layout} locale={locale} t={t} />}
+      <PageSections handle={handle} page="product" />
     </div>
   );
 }

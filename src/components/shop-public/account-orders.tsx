@@ -8,8 +8,8 @@ import { getTranslations } from 'next-intl/server';
 import { formatMoney } from '@/lib/format/money';
 import type { AccountOrderDetail, AccountOrders } from '@/lib/commerce/shop-customer';
 import { ReorderButton, SignOutButton } from './account-actions';
+import css from './shop.module.css';
 
-const heading = { fontFamily: 'var(--shop-font-heading)' } as const;
 const money = (minor: number | null, currency: string, locale: string) => {
   if (minor === null) return '';
   return formatMoney(minor, currency, { locale });
@@ -26,7 +26,7 @@ export async function AccountHome({ handle, phoneMasked, data, locale, timeZone 
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold" style={heading}>{t('account.title')}</h1>
+          <h1 className={`text-2xl font-semibold ${css.heading}`}>{t('account.title')}</h1>
           <p className="text-sm opacity-70">{t('account.signedInAs', { phone: phoneMasked })}</p>
         </div>
         <div className="flex gap-2">
@@ -35,7 +35,7 @@ export async function AccountHome({ handle, phoneMasked, data, locale, timeZone 
         </div>
       </header>
       <section aria-labelledby="account-orders" className="flex flex-col gap-3">
-        <h2 id="account-orders" className="text-lg font-semibold" style={heading}>{t('account.orders')}</h2>
+        <h2 id="account-orders" className={`text-lg font-semibold ${css.heading}`}>{t('account.orders')}</h2>
         {data.orders.length === 0 && <p className="opacity-70">{t('account.noOrders')}</p>}
         <ul className="flex flex-col gap-3">
           {data.orders.map((o) => (
@@ -77,7 +77,7 @@ export async function AccountOrder({ handle, detail, locale, timeZone }: { handl
       <Link href={`/s/${handle}/account`} className="inline-flex min-h-11 items-center self-start text-sm underline">{t('account.back')}</Link>
       <header>
         <p className="text-xs uppercase tracking-wide opacity-60">{t('track.order', { code: order.reference })}</p>
-        <h1 className="mt-1 text-2xl font-semibold" style={heading}>{status.has(order.status) ? status(order.status) : order.status}</h1>
+        <h1 className={`mt-1 text-2xl font-semibold ${css.heading}`}>{status.has(order.status) ? status(order.status) : order.status}</h1>
         <p className="mt-1 text-sm opacity-70">{t('track.placedOn', { date: day(detail.placedAt, locale, timeZone) })}</p>
       </header>
       <section className="flex flex-col gap-2">
