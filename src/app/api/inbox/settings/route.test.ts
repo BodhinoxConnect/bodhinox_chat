@@ -88,10 +88,21 @@ describe('PUT /api/inbox/settings', () => {
     }
     expect(h.save).not.toHaveBeenCalled();
   });
+  it('saves the handoff reminder for admins only (v1.1-d)', async () => {
+    const body = { ...settings, handoff_reminder_minutes: 0 };
+    expect((await put(body)).status).toBe(200);
+    expect(h.save).toHaveBeenCalledWith({ accountId: ACCOUNT, userId: USER, role: 'admin' }, body);
+    h.save.mockClear();
+    h.role = 'agent';
+    expect((await put({ ...settings, handoff_reminder_minutes: 30 })).status).toBe(403);
+    expect(h.save).not.toHaveBeenCalled();
+  });
   it.each([
     [{ agent_reply_pause_minutes: 0 }, 'invalid_pause'],
     [{ auto_assign_mode: 'everyone' }, 'invalid_assignment'],
     [{ agent_visibility: 'mine' }, 'invalid_visibility'],
+    [{ handoff_reminder_minutes: 1441 }, 'invalid_handoff_reminder'],
+    [{ handoff_reminder_minutes: '15' }, 'invalid_handoff_reminder'],
   ])('rejects %j with %s and saves nothing', async (extra, code) => {
     const res = await put({ ...settings, ...extra });
     expect(res.status).toBe(400);

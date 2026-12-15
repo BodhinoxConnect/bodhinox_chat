@@ -17,6 +17,7 @@ vi.mock('@/lib/db/tenant', () => ({
 import { dispatchOnce, UncertainDispatchError } from './dispatch';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { InstagramGraphInputError } from '@/lib/instagram/graph';
+import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 
 const ACCOUNT = '00000000-0000-4000-8000-0000000000aa';
 const settled = () => calls.find((call) => call.sql.includes('UPDATE outbound_intents SET status='))?.values;
@@ -34,6 +35,13 @@ describe('dispatchOnce outcome', () => {
     await expect(dispatchOnce(ACCOUNT, 'k2', async () => { throw new InstagramGraphInputError('Invalid Instagram object id'); }))
       .rejects.toBeInstanceOf(InstagramGraphInputError);
     expect(settled()?.[0]).toBe('failed');
+  });
+
+  it('marks a staging refusal as failed (refused before sending) and rethrows the same error', async () => {
+    const refusal = new StagingSendRefusedError('whatsapp');
+    await expect(dispatchOnce(ACCOUNT, 'k4', async () => { throw refusal; })).rejects.toBe(refusal);
+    expect(settled()?.[0]).toBe('failed');
+    expect(settled()?.[1]).toBe('Refused before sending');
   });
 
   it('still records any other failure as unknown and reports it as uncertain', async () => {

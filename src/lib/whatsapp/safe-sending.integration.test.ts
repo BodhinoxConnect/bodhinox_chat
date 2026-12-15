@@ -79,6 +79,43 @@ describe.skipIf(!ownerUrl || !workerUrl)('safe sending at volume on PostgreSQL',
     expect(new Date(row.next_at).getTime() - started).toBeGreaterThanOrEqual(19 * interval);
   });
 
+  it('8 workers x 5 reservations on one number: 40 distinct slots, never closer than one interval', async () => {
+    const interval = 100;
+    const phone = `pace8-${seed}`;
+    const started = Date.now();
+    const waits = (await Promise.all(Array.from({ length: 8 }, async () => {
+      const mine: number[] = [];
+      for (let i = 0; i < 5; i++) mine.push(await reserveBulkSendSlot(accountA, phone, interval));
+      return mine;
+    }))).flat();
+    const elapsed = Date.now() - started;
+    expect(waits).toHaveLength(40);
+    const slots = [...waits].sort((a, b) => a - b);
+    for (let i = 1; i < slots.length; i++) expect(slots[i] - slots[i - 1]).toBeGreaterThanOrEqual(interval - elapsed);
+    const [row] = (await owner.query('SELECT next_at FROM whatsapp_send_pacing WHERE account_id=$1 AND phone_number_id=$2', [accountA, phone])).rows;
+    expect(new Date(row.next_at).getTime() - started).toBeGreaterThanOrEqual(39 * interval);
+  });
+
+  it('a phone-app (coexistence) number is never paced faster than 20 per second; the same id elsewhere is not slowed', async () => {
+    const phone = `83${seed}`;
+    await owner.query('UPDATE whatsapp_config SET coexistence_onboarded_at = now() WHERE id = $1', [numberA3]);
+    try {
+      const nextAt = async (accountId: string) => new Date((await owner.query(
+        'SELECT next_at FROM whatsapp_send_pacing WHERE account_id=$1 AND phone_number_id=$2', [accountId, phone])).rows[0].next_at).getTime();
+      let started = Date.now();
+      // 12 ms = 80 per second asked for; the database raises it to 50 ms for this number.
+      const capped = await Promise.all(Array.from({ length: 10 }, () => reserveBulkSendSlot(accountA, phone, 12)));
+      expect(capped).toHaveLength(10);
+      expect(await nextAt(accountA) - started).toBeGreaterThanOrEqual(9 * 50);
+      // Workspace B has no coexistence number with this id: its own row keeps the asked interval.
+      started = Date.now();
+      await Promise.all(Array.from({ length: 10 }, () => reserveBulkSendSlot(accountB, phone, 12)));
+      expect(await nextAt(accountB) - started).toBeLessThan(9 * 50);
+    } finally {
+      await owner.query('UPDATE whatsapp_config SET coexistence_onboarded_at = NULL WHERE id = $1', [numberA3]);
+    }
+  });
+
   it('keeps each workspace on its own pacing row (another workspace never waits behind it)', async () => {
     const phone = `shared-${seed}`;
     await Promise.all(Array.from({ length: 5 }, () => reserveBulkSendSlot(accountA, phone, 1000)));

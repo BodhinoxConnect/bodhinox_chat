@@ -1,5 +1,6 @@
 import { config } from "dotenv";
 import pg from "pg";
+import { assertEnvironmentDatabaseUrl, isStaging } from "../src/lib/runtime/app-env";
 
 config({ path: process.env.DATABASE_ENV_FILE || ".env.local", quiet: true });
 const roles = [
@@ -13,6 +14,8 @@ const optionalRoles = [["PLATFORM_DATABASE_URL", "bodhinox_platform"]] as const;
 
 async function main() {
   if (!process.env.MIGRATION_DATABASE_URL) throw new Error("MIGRATION_DATABASE_URL is required");
+  // Staging (v1.1-a): refuse a production database host before connecting.
+  if (isStaging()) assertEnvironmentDatabaseUrl("MIGRATION_DATABASE_URL", new URL(process.env.MIGRATION_DATABASE_URL));
   const owner = new URL(process.env.MIGRATION_DATABASE_URL);
   const wanted = [...roles, ...optionalRoles.filter(([variable]) => !!process.env[variable])];
   const credentials = wanted.map(([variable, role]) => {

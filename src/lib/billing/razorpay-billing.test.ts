@@ -18,6 +18,14 @@ function provider(...responses: (Response | Error)[]) {
 }
 
 describe('billing configuration', () => {
+  it('staging (APP_ENV) bills only with Razorpay test keys; production is unchanged with a live key', () => {
+    const env = { BILLING_RAZORPAY_KEY_ID: 'rzp_live_ABC123', BILLING_RAZORPAY_KEY_SECRET: 's', BILLING_RAZORPAY_WEBHOOK_SECRET: 'w' };
+    expect(billingConfigured(env)).toBe(true);
+    expect(billingConfigured({ ...env, APP_ENV: 'production' })).toBe(true);
+    expect(getBillingProvider({ ...env, APP_ENV: 'staging' })).toBeNull();
+    expect(billingConfigured({ ...env, APP_ENV: 'staging', BILLING_RAZORPAY_KEY_ID: 'rzp_test_ABC123' })).toBe(true);
+  });
+
   it('is off until all three platform variables are set', () => {
     const env = { BILLING_RAZORPAY_KEY_ID: 'k', BILLING_RAZORPAY_KEY_SECRET: 's', BILLING_RAZORPAY_WEBHOOK_SECRET: 'w' };
     expect(billingConfigured(env)).toBe(true);

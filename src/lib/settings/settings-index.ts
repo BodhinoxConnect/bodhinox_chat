@@ -76,6 +76,7 @@ export const SETTINGS_INDEX: readonly SettingsIndexEntry[] = [
   setting('reply-target', 'Reply-time target', 'inbox', ['sla', 'first reply', 'response time', 'reply time'], 'reply-target'),
   setting('routing', 'Routing rules', 'inbox', ['assign', 'round robin', 'distribution', 'route'], 'routing'),
   setting('automation-pause', 'Pause automations', 'inbox', ['bot', 'pause', 'human takeover'], 'automation-pause'),
+  setting('handoff-reminder', 'Reminder for chats waiting for a person', 'inbox', ['handoff', 'unassigned', 'ai handover', 'reminder'], 'handoff-reminder'),
   setting('assignment', 'Assignment mode', 'inbox', ['assign', 'auto assign', 'manual'], 'assignment'),
   setting('visibility', 'Agent visibility', 'inbox', ['see all chats', 'own chats', 'privacy'], 'visibility'),
   section('media', 'Media library', ['images', 'files', 'uploads', 'pictures', 'video']),

@@ -282,17 +282,24 @@ export interface InboxBehaviourSettings {
   agent_reply_pause_minutes: number | null;
   auto_assign_mode: AutoAssignMode;
   agent_visibility: AgentVisibility;
+  /** v1.1-d: minutes before one reminder about an AI handoff nobody took; 0 = off. */
+  handoff_reminder_minutes: number;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   agent_reply_pause_minutes: null,
   auto_assign_mode: 'rules',
   agent_visibility: 'all',
+  handoff_reminder_minutes: 15,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
-export const INBOX_BEHAVIOUR_KEYS = ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility'] as const satisfies
-  readonly (keyof InboxBehaviourSettings)[];
+export const INBOX_BEHAVIOUR_KEYS = [
+  'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes',
+] as const satisfies readonly (keyof InboxBehaviourSettings)[];
+
+/** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
+export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
 
 /** Sizes the Stage 5 tables check. */
 export const STAGE5_LIMITS = {
@@ -425,6 +432,7 @@ export const NOTIFICATION_TYPES = [
   'webhook_disabled',
   'support_update',
   'flow_failed',
+  'handoff_unassigned',
   'incoming_call',
   'missed_call',
 ] as const;

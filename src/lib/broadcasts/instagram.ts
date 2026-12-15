@@ -284,8 +284,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       mid = sent?.messageId ?? null;
     } catch (error) {
       if (error instanceof UncertainDispatchError) { await fail(UNCERTAIN_SEND_MESSAGE, true); continue; }
-      // Meta refused it (4xx) or a local check refused it before Meta: nothing went out.
-      if (error instanceof MetaApiError || error instanceof InstagramError || (error instanceof Error && error.name === 'InstagramGraphInputError')) {
+      // Meta refused it (4xx), a local check refused it before Meta, or staging refused an unlisted
+      // recipient (APP_ENV=staging only): nothing went out, so fail this row and carry on.
+      if (error instanceof MetaApiError || error instanceof InstagramError || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError'))) {
         await fail(IG_FAILURE.rejected);
         continue;
       }

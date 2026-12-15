@@ -11,7 +11,8 @@ describe('worker lanes', () => {
       'events.dispatch', 'webhook.delivery', 'ai.auto_reply_retry', 'ai.assess_conversation', 'api.start_flow', 'flow.replay',
       'payments.razorpay_event', 'a.type_added_later']) expect(jobLane(type)).toBe('inbound');
     for (const type of ['flow.timer', 'flow.sweep', 'automation.schedule', 'automation.resume', 'inbox.sla_check', 'data.retention_sweep',
-      'ai.retention_sweep', 'appointments.reminder', 'sequences.due', 'payments.reconcile_sweep']) expect(jobLane(type)).toBe('timers');
+      'ai.retention_sweep', 'appointments.reminder', 'sequences.due', 'payments.reconcile_sweep', 'inbox.handoff_reminder'])
+      expect(jobLane(type)).toBe('timers');
     for (const type of ['broadcast.dispatch', 'workspace.export', 'instagram.profile_fetch', 'instagram.token_sweep',
       'instagram.resubscribe', 'meta.insights_sync', 'commerce.meta_catalogue_sync']) expect(jobLane(type)).toBe('bulk');
   });
