@@ -25,7 +25,7 @@ import { queueDigitalDeliveryTx } from '@/lib/commerce/digital-delivery';
 import { earnForOrderTx } from '@/lib/commerce/customer-ledger';
 import { onOrderPaidTx } from '@/lib/commerce/referrals';
 import { confirmPaidHoldTx } from '@/lib/appointments/paid';
-import { setPayBubbleStatusTx } from './whatsapp-pay/requests';
+import { queuePayRequestResumeTx, setPayBubbleStatusTx } from './whatsapp-pay/requests';
 import { applyProviderState, notifyPaid, queuePaidWebhooksTx, queuePurchase, queueWebhookTx, selectLink, type LinkRow, type PaidOrderRow } from './links';
 import { loadRazorpaySecrets, PaymentProviderError } from './providers';
 import { fetchPayment, fetchPaymentLink, isCaptured, PAYMENT_ID } from './razorpay';
@@ -491,6 +491,7 @@ async function settleWaPayPaymentTx(tx: TenantTransaction, verified: VerifiedPay
       provider_payment_id=${verified.providerPaymentId}, provider_order_id=${verified.providerOrderId ?? null}, failure_code=NULL, last_event_at=now()
     WHERE account_id=${accountId}::uuid AND id=${request.id}::uuid RETURNING paid_at`;
   await setPayBubbleStatusTx(tx, accountId, request.id, 'paid');
+  await queuePayRequestResumeTx(tx, accountId, request.id);
   await notifyPaid(tx, request, { dedupeKey: `wapay:${request.id}:paid`, bodyKey: 'paidInChatBody' });
   await queueWebhookTx(tx, accountId, 'whatsapp_pay.paid', request.id, {
     whatsapp_pay_request_id: request.id, reference_id: request.reference_id, amount_minor: verified.amountMinor, currency: verified.currency,

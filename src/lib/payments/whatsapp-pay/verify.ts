@@ -24,7 +24,7 @@ import { openExceptionTx, type ExceptionKind } from '../ledger';
 import { loadRazorpaySecrets, PaymentProviderError } from '../providers';
 import { fetchOrder, fetchPayment, isCaptured, ORDER_ID, PAYMENT_ID, RazorpayError, type RazorpayCredentials } from '../razorpay';
 import { settlePaymentTx, type SettleOutcome, type VerifiedPayment } from '../settle';
-import { selectPayMoneyRow, setPayBubbleStatusTx, type WaPayMoneyRow } from './requests';
+import { queuePayRequestResumeTx, selectPayMoneyRow, setPayBubbleStatusTx, type WaPayMoneyRow } from './requests';
 import { resumePayRequestFlow } from './system';
 
 export type WaPayVerifyOutcome =
@@ -62,7 +62,8 @@ type AttemptPatch =
 /**
  * Stamps a lookup on a request: always reconcile_checked_at; a failed attempt
  * also sets failure_code and the 'failed' chip (still 'sent': the customer may
- * retry); an expired unpaid request becomes 'expired'. A paid row is never touched.
+ * retry); an expired unpaid request becomes 'expired' (an unclear one only when a flow, order or booking waits on it:
+ * an agent's own stays for review). A paid row is never touched.
  * Returns true when the row changed status or failure code.
  */
 async function markAttempt(accountId: string, id: string, patch: AttemptPatch): Promise<boolean> {
@@ -79,9 +80,13 @@ async function markAttempt(accountId: string, id: string, patch: AttemptPatch): 
       return n > 0;
     }
     const n = await tx.$executeRaw`UPDATE whatsapp_pay_requests SET reconcile_checked_at=now(), status='expired', last_event_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${id}::uuid AND status IN ('sent','unknown','claimed')
+      WHERE account_id=${accountId}::uuid AND id=${id}::uuid
+        AND (status='sent' OR (status IN ('unknown','claimed') AND (flow_run_id IS NOT NULL OR order_id IS NOT NULL OR appointment_id IS NOT NULL)))
         AND expires_at IS NOT NULL AND expires_at < now() - (${EXPIRY_GRACE_MS}::int * interval '1 millisecond')`;
-    if (n) await setPayBubbleStatusTx(tx, accountId, id, 'expired');
+    if (n) {
+      await setPayBubbleStatusTx(tx, accountId, id, 'expired');
+      await queuePayRequestResumeTx(tx, accountId, id);
+    }
     return n > 0;
   });
 }
@@ -153,8 +158,8 @@ async function verifyAndSettleWaPayInner(accountId: string, requestId: string, h
   if (!lookup || lookup.referenceId !== row.reference_id) {
     // Meta knows no payment for this reference: only a captured event makes that a mismatch to review.
     if (hint.hint === 'captured') return openWaPayException(accountId, 'payment_unmatched', subject, 'reference_mismatch', ids);
-    // A send whose outcome is unknown, that Meta knows nothing of: closed once it is past its expiry, so it no longer
-    // holds its flow step or blocks a payment link for its order or booking. A late capture still settles.
+    // A send whose outcome is unknown, that Meta knows nothing of: closed once it is past its expiry when a flow step,
+    // order or booking waits on it, so it no longer holds that up. An agent's own request stays for review. A late capture still settles.
     if (row.status !== 'sent' && await markAttempt(accountId, row.id, { kind: 'expired' })) return { kind: 'expired' };
     await markAttempt(accountId, row.id, { kind: 'checked' });
     return { kind: 'not_captured', paymentId: null };

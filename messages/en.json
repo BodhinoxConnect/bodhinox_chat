@@ -17700,7 +17700,8 @@
     "payment": {
       "linkDescription": "Order {reference}",
       "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:",
-      "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:"
+      "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:",
+      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:"
     },
     "orderStatus": {
       "new": "Received",
@@ -17860,7 +17861,7 @@
       "legalName": "Business legal name (optional)",
       "invalid": "Check the GSTIN: it must be 15 characters and valid."
     },
-    "payInChatSent": "We sent a payment request to your WhatsApp chat. Open WhatsApp on your phone and tap “Review and pay”. This page updates when you have paid."
+    "payInChatSent": "We sent a payment request to your WhatsApp chat. Open WhatsApp on your phone and tap “Review and pay”. This page updates when you have paid. If you cannot pay there, a payment link can follow here and in the chat after a few minutes."
   },
   "OrderNotices": {
     "dispatched": "Your order {ref} is on its way.",

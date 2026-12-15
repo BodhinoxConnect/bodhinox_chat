@@ -22,7 +22,7 @@ import { RazorpayError } from '../razorpay';
 import { WA_PAY_ORDER_STATUS_JOB } from '../settle';
 import { loadPayInChatFacts } from './eligibility';
 import { WhatsAppPayError } from './errors';
-import { selectPayMoneyRow, sendToVariants, setPayBubbleStatusTx, toView, type WaPayRequestView } from './requests';
+import { queuePayRequestResumeTx, selectPayMoneyRow, sendToVariants, setPayBubbleStatusTx, toView, type WaPayRequestView } from './requests';
 import { resumePayRequestFlow } from './system';
 import { verifyAndSettleWaPay } from './verify';
 
@@ -35,6 +35,8 @@ const TERMINAL = new Set(['completed', 'canceled']);
 const worker = <T>(accountId: string, op: (tx: TenantTransaction) => Promise<T>) =>
   withTenant({ accountId, role: 'owner' }, op, getWorkerPrisma());
 
+const cancellableStatuses = (unclear?: boolean): string[] => (unclear ? ['sent', 'unknown', 'claimed'] : ['sent']);
+
 /** A refusal that never reached Meta, or Meta's 4xx: recorded on the intent, never retried. */
 function isRejection(error: unknown): boolean {
   if (error instanceof MetaApiError) return error.httpStatus >= 400 && error.httpStatus < 500;
@@ -46,15 +48,17 @@ function isRejection(error: unknown): boolean {
  * (already sent, after a final status, the request not paid, or for 'canceled'
  * not waiting for payment, a blocked contact except for 'canceled', or no number or address); 'rejected' for Meta's
  * refusal; 'uncertain' when the outcome is unknown (never re-sent).
- * 'canceled' also cancels the request (worker transaction, with its audit row).
+ * 'canceled' also cancels the request (worker transaction, with its audit row);
+ * with `unclear` it may also cancel one whose own send was never confirmed.
  */
 export async function sendPayOrderStatus(accountId: string, requestId: string, status: PayOrderStatus,
-  opts: { actorUserId?: string | null; retryRejected?: boolean } = {}): Promise<'sent' | 'skipped' | 'rejected' | 'uncertain'> {
+  opts: { actorUserId?: string | null; retryRejected?: boolean; unclear?: boolean } = {}): Promise<'sent' | 'skipped' | 'rejected' | 'uncertain'> {
+  const cancellable: string[] = cancellableStatuses(opts.unclear);
   const prepared = await worker(accountId, async (tx) => {
     const row = await selectPayMoneyRow(tx, accountId, { id: requestId });
     if (!row || !row.conversation_id) return null;
     if (row.order_status === status || (row.order_status && TERMINAL.has(row.order_status))) return null;
-    if (status === 'canceled' ? row.status !== 'sent' : row.status !== 'paid') return null;
+    if (status === 'canceled' ? !cancellable.includes(row.status) : row.status !== 'paid') return null;
     const loaded = await loadPayInChatFacts(tx, accountId, row.conversation_id);
     const send = loaded?.send ?? null;
     // A blocked contact gets no status messages; an agent may still cancel the request it holds.
@@ -77,7 +81,7 @@ export async function sendPayOrderStatus(accountId: string, requestId: string, s
     if (error instanceof UncertainDispatchError) {
       if (status === 'canceled') {
         await worker(accountId, (tx) => tx.$executeRaw`UPDATE whatsapp_pay_requests SET failure_code='cancel_unknown'
-          WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='sent'`);
+          WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status=ANY(${cancellable}::text[])`);
       }
       console.warn('[whatsapp-pay] order status outcome unknown', { request: row.id, code: `uncertain_${status}` });
       return 'uncertain';
@@ -95,9 +99,10 @@ export async function sendPayOrderStatus(accountId: string, requestId: string, s
     if (status === 'canceled') {
       // Only a request still waiting: one settled meanwhile keeps its order status open for 'processing' and later ones.
       moved = await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status='cancelled', order_status='canceled', failure_code=NULL, last_event_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='sent'`;
+        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status=ANY(${cancellable}::text[])`;
       if (moved) {
         await setPayBubbleStatusTx(tx, accountId, row.id, 'cancelled');
+        await queuePayRequestResumeTx(tx, accountId, row.id);
         await auditTx(tx, accountId, opts.actorUserId ?? null, 'whatsapp_pay.cancelled', row.id);
       }
     } else {
@@ -166,19 +171,24 @@ export async function recheckPayRequest(accountId: string, requestId: string): P
  * progress, then sends order_status 'canceled' once. Meta's refusal leaves the
  * row unchanged; an unclear send marks it cancel_unknown and is never re-sent.
  * `userId` is null when the system cancels it (its order or booking closed).
+ * `unclear` (checkout's way out, system.ts closePayInChat) also takes a request
+ * whose send was never confirmed: once Meta accepts the cancel it cannot be paid,
+ * whether or not the bubble arrived.
  */
-export async function cancelPayRequest(accountId: string, userId: string | null, requestId: string): Promise<{ request: WaPayRequestView; cancelled: boolean }> {
+export async function cancelPayRequest(accountId: string, userId: string | null, requestId: string,
+  opts: { unclear?: boolean } = {}): Promise<{ request: WaPayRequestView; cancelled: boolean }> {
   const before = await loadView(accountId, requestId);
   if (!before) throw new WhatsAppPayError('not_found');
-  if (before.status !== 'sent') throw new WhatsAppPayError('not_cancellable');
+  const cancellable = cancellableStatuses(opts.unclear);
+  if (!cancellable.includes(before.status)) throw new WhatsAppPayError('not_cancellable');
   const outcome = await verifyOrUnavailable(accountId, requestId);
   if (outcome.kind === 'in_progress') throw new WhatsAppPayError('payment_in_progress');
   const checked = await loadView(accountId, requestId);
   if (!checked) throw new WhatsAppPayError('not_found');
   if (checked.status === 'paid') return { request: checked.view, cancelled: false };
   // Meta reported a payment that is under review (an exception is open): cancelling would contradict it.
-  if (outcome.kind === 'review' || outcome.kind === 'exception' || checked.status !== 'sent') throw new WhatsAppPayError('not_cancellable');
-  const sent = await sendPayOrderStatus(accountId, requestId, 'canceled', { actorUserId: userId, retryRejected: true });
+  if (outcome.kind === 'review' || outcome.kind === 'exception' || !cancellable.includes(checked.status)) throw new WhatsAppPayError('not_cancellable');
+  const sent = await sendPayOrderStatus(accountId, requestId, 'canceled', { actorUserId: userId, retryRejected: true, unclear: opts.unclear });
   if (sent === 'rejected') throw new WhatsAppPayError('cancel_rejected');
   if (sent === 'uncertain') throw new WhatsAppPayError('cancel_uncertain');
   if (sent === 'skipped') throw new WhatsAppPayError('not_cancellable');

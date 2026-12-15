@@ -103,7 +103,8 @@ async function startPayInChat(db: AdminClient, run: FlowRunRow, node: FlowNodeRo
   if (asked.kind === "use_link") return { kind: "fallback", reason: asked.reason };
   const ids = { whatsapp_pay_request_id: asked.request?.id ?? null, method: "pay_in_chat" };
   const status = asked.kind === "settled" ? asked.status : asked.request?.status ?? "unknown";
-  await setRunVars(db, run, { payment_method: "pay_in_chat", payment_status: status, ...(asked.request ? { payment_request_id: asked.request.id } : {}) });
+  // Clears an earlier payment step's link: it must not be offered (or re-sent on a reprompt) beside this request.
+  await setRunVars(db, run, { payment_method: "pay_in_chat", payment_link_url: "", payment_link_id: "", payment_status: status, ...(asked.request ? { payment_request_id: asked.request.id } : {}) });
   if (asked.kind === "settled") {
     const event = asked.outcome === "paid" ? "payment_received" : asked.outcome === "expired" ? "payment_expired" : "error";
     await logEvent(db, run.id, event, node.node_key, { ...ids, status });
@@ -181,7 +182,7 @@ export async function startPaymentLinkNode(
   } catch (err) {
     return fail(err instanceof PaymentLinkError ? `payment_link_${err.code}` : "payment_link_failed");
   }
-  await setRunVars(db, run, { payment_link_id: link.id, payment_status: link.status, ...(cfg.method === "pay_in_chat" ? { payment_method: "link" } : {}), ...(link.short_url ? { payment_link_url: link.short_url } : {}) });
+  await setRunVars(db, run, { payment_link_id: link.id, payment_status: link.status, ...(cfg.method === "pay_in_chat" || run.vars.payment_method ? { payment_method: "link" } : {}), ...(link.short_url ? { payment_link_url: link.short_url } : {}) });
   const settled = flowOutcomeFor(link.status);
   if (settled === "paid" || settled === "expired") {
     // A replay after the link already settled: continue as the webhook would have.

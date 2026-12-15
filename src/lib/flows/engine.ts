@@ -1305,7 +1305,7 @@ async function handleReplyForActiveRun(
       } else if (currentNode.node_type === "send_form") {
         // Each re-send issues its own session for this run and node; either submission resumes it.
         await sendFormForNode(run, currentNode, newReprompts);
-      } else if (currentNode.node_type === "payment_link" && typeof run.vars.payment_link_url === "string" && run.vars.payment_link_url) {
+      } else if (currentNode.node_type === "payment_link" && run.vars.payment_method !== "pay_in_chat" && typeof run.vars.payment_link_url === "string" && run.vars.payment_link_url) {
         // The same link again; the step never creates a second one.
         await sendPaymentLinkText(run, currentNode, run.vars.payment_link_url, newReprompts);
       }

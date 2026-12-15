@@ -20,7 +20,9 @@ export const PAYMENT_LINK_LIMITS = {
 } as const;
 
 /** Variables the step stores for the steps after it. */
-export const PAYMENT_LINK_VARS = ["payment_link_url", "payment_status", "payment_link_id", "payment_method", "payment_request_id"] as const;
+export const PAYMENT_LINK_VARS = ["payment_link_url", "payment_status", "payment_link_id"] as const;
+/** Stored as well by a step set to pay in chat. */
+export const PAY_IN_CHAT_VARS = ["payment_method", "payment_request_id"] as const;
 
 /** Ports of the step, by config field. paid_next is required; an unwired expired/failed port ends the run. */
 export const PAYMENT_LINK_PORT_FIELDS = ["paid_next", "expired_next", "failed_next"] as const;

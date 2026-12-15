@@ -24,7 +24,7 @@ import { WhatsAppPayError } from './errors';
 import type { OrderBill } from './order-bill';
 import type { WaPayBeneficiary } from './payload';
 import {
-  createWhatsAppPayRequest, PAY_CANCEL_JOB, selectPayRequestById, selectPayRequestByReference, toView,
+  createWhatsAppPayRequest, LIVE_PAY_REQUEST_STATUSES, PAY_CANCEL_JOB, selectPayRequestById, selectPayRequestByReference, toView,
   type WaPayRequestRow, type WaPayRequestView,
 } from './requests';
 
@@ -156,6 +156,28 @@ export async function resumePayRequestFlow(accountId: string, requestId: string,
 /** A request by reference (worker role), for the flow engine's catch-up. */
 export function findPayRequestByReference(accountId: string, referenceId: string): Promise<WaPayRequestRow | null> {
   return worker(accountId, (tx) => selectPayRequestByReference(tx, accountId, referenceId));
+}
+
+/**
+ * Makes sure the request under this reference can no longer be paid, so a
+ * payment link may take its place: 'closed' when it is cancelled, expired or
+ * refused (or was never made); 'open' when it is paid, under review, or its
+ * cancel was refused or unclear, and then no link may be made. Throws while a
+ * payment is in progress or a provider cannot be reached, so the job retries.
+ */
+export async function closePayInChat(accountId: string, referenceId: string): Promise<'closed' | 'open'> {
+  let row = await findPayRequestByReference(accountId, referenceId);
+  if (row && (LIVE_PAY_REQUEST_STATUSES as readonly string[]).includes(row.status)) {
+    const { cancelPayRequest } = await import('./order-status');
+    try {
+      await cancelPayRequest(accountId, null, row.id, { unclear: true });
+    } catch (error) {
+      if (!(error instanceof WhatsAppPayError) || error.code === 'payment_in_progress' || error.code === 'provider_unavailable') throw error;
+      console.warn('[whatsapp-pay] request not closed', { request: row.id, code: error.code });
+    }
+    row = await findPayRequestByReference(accountId, referenceId);
+  }
+  return !row || ['cancelled', 'expired', 'rejected', 'failed'].includes(row.status) ? 'closed' : 'open';
 }
 
 /**

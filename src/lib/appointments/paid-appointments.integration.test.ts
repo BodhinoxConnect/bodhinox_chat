@@ -206,6 +206,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('paid appointments on Postgr
     expect(h.sends).toHaveLength(1);
   });
 
+  it('a cancelled booking or an ended hold queues one cancel for its sent WhatsApp Pay request', async () => {
+    const asked = async (startAt: Date, contactId: string) => {
+      const { appointment } = await hold(startAt);
+      await book(appointment.hold_code as string, contactId);
+      const request = async (status: string) => (await db.query(`INSERT INTO whatsapp_pay_requests(account_id,reference_id,configuration_name,goods_type,currency,
+          amount_minor,subtotal_minor,items,body_text,contact_id,appointment_id,status,expires_at)
+        VALUES($1,$2,'acme','digital-goods','INR',$3,$3,$4,'Pay',$5,$6,$7,now() + interval '1 hour') RETURNING id`,
+      [account, `wp_${randomUUID().replace(/-/g, '')}`, PRICE, JSON.stringify([{ name: 'Consult', amount_minor: PRICE, quantity: 1 }]), contactId, appointment.id, status])).rows[0].id as string;
+      return { id: appointment.id, sent: await request('sent'), rejected: await request('rejected') };
+    };
+    const jobs = async (...requests: string[]) => (await db.query(`SELECT payload->>'requestId' AS id FROM jobs WHERE tenant_id=$1
+      AND type='payments.whatsapp_pay_cancel' AND payload->>'requestId'=ANY($2)`, [account, requests])).rows.map((r) => r.id);
+    const cancelled = await asked(at('2026-12-21T05:30:00Z'), contacts[5]);
+    await withTenant(asAgent, (tx) => cancelAppointment(tx, { accountId: account, appointmentId: cancelled.id, reason: 'staff', expectedVersion: 2, actor: 'staff', actorUserId: agent }));
+    expect(await jobs(cancelled.sent, cancelled.rejected)).toEqual([cancelled.sent]);
+
+    const ended = await asked(at('2026-12-21T06:30:00Z'), contacts[6]);
+    expect(await worker((tx) => expireHold(tx, { accountId: account, appointmentId: ended.id, version: 2, now: new Date(Date.now() + 3 * 3_600_000) }))).toBe('expired');
+    expect(await jobs(ended.sent, ended.rejected)).toEqual([ended.sent]);
+    await db.query('DELETE FROM whatsapp_pay_requests WHERE account_id=$1', [account]);
+  });
+
   it('hold -> BOOK -> one link -> verified capture -> confirmed, once', async () => {
     const { appointment } = await hold(at('2026-12-15T05:30:00Z'));
     expect(appointment).toMatchObject({ status: 'held', payment_status: 'pending' });

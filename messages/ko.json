@@ -17700,7 +17700,8 @@
     "payment": {
       "linkDescription": "주문 {reference}",
       "checkoutMessage": "주문 {reference} 감사합니다. 여기에서 주소를 입력하고 안전하게 결제하세요:",
-      "payInChatMessage": "주문 {reference} 감사합니다. 이 채팅에서 내용을 확인하고 결제하세요:"
+      "payInChatMessage": "주문 {reference} 감사합니다. 이 채팅에서 내용을 확인하고 결제하세요:",
+      "payInChatReplaced": "주문 {reference} 감사합니다. 대신 이 링크에서 안전하게 결제할 수 있습니다:"
     },
     "orderStatus": {
       "new": "접수됨",
@@ -17860,7 +17861,7 @@
       "legalName": "사업자 법인명 (선택)",
       "invalid": "GSTIN을 확인하세요. 15자의 유효한 번호여야 합니다."
     },
-    "payInChatSent": "WhatsApp 채팅으로 결제 요청을 보냈습니다. 휴대전화에서 WhatsApp을 열고 ‘검토 및 결제’를 누르세요. 결제하면 이 페이지가 업데이트됩니다."
+    "payInChatSent": "WhatsApp 채팅으로 결제 요청을 보냈습니다. 휴대전화에서 WhatsApp을 열고 ‘검토 및 결제’를 누르세요. 결제하면 이 페이지가 업데이트됩니다. 채팅에서 결제할 수 없으면 몇 분 뒤 이 페이지와 채팅에 결제 링크가 제공될 수 있습니다."
   },
   "OrderNotices": {
     "dispatched": "주문 {ref}이(가) 발송되었습니다.",

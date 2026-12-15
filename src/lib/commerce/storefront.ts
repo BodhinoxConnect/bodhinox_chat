@@ -28,7 +28,6 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { InstagramError } from '@/lib/instagram/errors';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
-import { LIVE_PAY_REQUEST_STATUSES } from '@/lib/payments/whatsapp-pay/requests';
 import { agentSenderId } from '@/lib/whatsapp/agent-attribution';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
@@ -817,7 +816,7 @@ export interface StorefrontOrderView {
   paymentUrl: string | null;
   /** Awaiting payment while the link is being prepared. */
   paymentPending: boolean;
-  /** Awaiting payment with a WhatsApp Pay request open in the customer's chat (there is no link to open). */
+  /** Awaiting payment with a WhatsApp Pay request delivered to Meta (an unclear send counts as pending) and open in the customer's chat (there is no link to open). */
   paymentInChat: boolean;
   /** Closed because Razorpay refused to make its payment link (not because the customer did not pay in time). */
   paymentFailed: boolean;
@@ -897,7 +896,7 @@ export async function loadOrderView(tx: TenantTransaction, accountId: string, or
   const awaiting = order.status === 'awaiting_payment';
   const linkUrl = link && (link.status === 'created' || link.status === 'partially_paid') ? link.short_url : null;
   const [inChat] = awaiting && !linkUrl ? await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM whatsapp_pay_requests
-    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND status = ANY(${[...LIVE_PAY_REQUEST_STATUSES]}::text[])
+    WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND status='sent'
       AND (expires_at IS NULL OR expires_at>now())` : [];
   const paymentInChat = (inChat?.n ?? 0) > 0;
   const [failed] = order.status === 'expired' ? await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM order_events

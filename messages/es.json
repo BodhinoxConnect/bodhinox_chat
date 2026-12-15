@@ -17700,7 +17700,8 @@
     "payment": {
       "linkDescription": "Pedido {reference}",
       "checkoutMessage": "Gracias por tu pedido {reference}. Añade tu dirección y paga de forma segura aquí:",
-      "payInChatMessage": "Gracias por tu pedido {reference}. Revísalo y paga aquí, en el chat:"
+      "payInChatMessage": "Gracias por tu pedido {reference}. Revísalo y paga aquí, en el chat:",
+      "payInChatReplaced": "Gracias por tu pedido {reference}. También puedes pagar de forma segura con este enlace:"
     },
     "orderStatus": {
       "new": "Recibido",
@@ -17860,7 +17861,7 @@
       "legalName": "Razón social de la empresa (opcional)",
       "invalid": "Revisa el GSTIN: debe tener 15 caracteres y ser válido."
     },
-    "payInChatSent": "Enviamos una solicitud de pago a tu chat de WhatsApp. Abre WhatsApp en tu teléfono y toca «Revisar y pagar». Esta página se actualiza cuando hayas pagado."
+    "payInChatSent": "Enviamos una solicitud de pago a tu chat de WhatsApp. Abre WhatsApp en tu teléfono y toca «Revisar y pagar». Esta página se actualiza cuando hayas pagado. Si no puedes pagar allí, en unos minutos puede aparecer un enlace de pago aquí y en el chat."
   },
   "OrderNotices": {
     "dispatched": "Tu pedido {ref} ya va en camino.",

@@ -23,7 +23,8 @@ vi.mock('@/lib/auth/account', () => ({
 }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: (_c: unknown, op: (tx: unknown) => unknown) => op({}) }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: h.rate, rateLimitResponse: () => Response.json({}, { status: 429 }) }));
-vi.mock('@/lib/payments/whatsapp-pay/requests', () => ({
+vi.mock('@/lib/payments/whatsapp-pay/requests', async (orig) => ({
+  PAY_REQUEST_CURSOR: (await orig<typeof import('@/lib/payments/whatsapp-pay/requests')>()).PAY_REQUEST_CURSOR,
   createWhatsAppPayRequest: h.create, getPayRequestView: h.view, listPayRequests: h.listRequests,
   WA_PAY_REQUEST_STATUSES: ['claimed', 'sent', 'paid', 'failed', 'cancelled', 'expired', 'rejected', 'unknown'],
 }));
@@ -272,13 +273,16 @@ describe('GET /requests', () => {
   it('refuses an unknown status and a bad date', async () => {
     expect((await list('?status=settled')).status).toBe(400);
     expect((await list('?before=yesterday')).status).toBe(400);
+    expect((await list('?before=2026-12-02T00:00:00.000Z')).status).toBe(400);
+    expect((await list(`?before=${encodeURIComponent(`2026-13-02T00:00:00.000000Z|${REQ}`)}`)).status).toBe(400);
     expect(h.listRequests).not.toHaveBeenCalled();
   });
 
   it('pages newest first in the caller\'s workspace, never cached', async () => {
-    const res = await list('?status=sent&before=2026-12-02T00:00:00.000Z');
+    const cursor = `2026-12-02T00:00:00.123456Z|${REQ}`;
+    const res = await list(`?status=sent&before=${encodeURIComponent(cursor)}`);
     expect(res.headers.get('cache-control')).toContain('no-store');
     expect(await res.json()).toEqual({ requests: [{ id: REQ, status: 'sent' }], next_before: '2026-12-01T00:00:00.000Z' });
-    expect(h.listRequests).toHaveBeenCalledWith(expect.anything(), ctx.accountId, { status: 'sent', before: new Date('2026-12-02T00:00:00.000Z'), limit: 50 });
+    expect(h.listRequests).toHaveBeenCalledWith(expect.anything(), ctx.accountId, { status: 'sent', before: cursor, limit: 50 });
   });
 });

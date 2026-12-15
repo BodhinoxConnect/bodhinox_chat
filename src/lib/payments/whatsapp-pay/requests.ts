@@ -190,10 +190,13 @@ export async function getPayRequestView(tx: TenantTransaction, accountId: string
   return rows[0] ? toView(rows[0]) : null;
 }
 
+/** A page cursor: the last row's created_at (UTC, microseconds) and id. */
+export const PAY_REQUEST_CURSOR = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
 export interface ListPayRequestsFilter {
   status?: WaPayRequestStatus;
-  /** created_at of the last row of the previous page. */
-  before?: Date;
+  /** The previous page's nextBefore (PAY_REQUEST_CURSOR). */
+  before?: string;
   limit?: number;
 }
 
@@ -203,14 +206,17 @@ export interface ListPayRequestsFilter {
  */
 export async function listPayRequests(tx: TenantTransaction, accountId: string, filter: ListPayRequestsFilter = {}): Promise<{ requests: WaPayRequestView[]; nextBefore: string | null }> {
   const limit = Math.min(Math.max(Math.trunc(filter.limit ?? 50), 1), 100);
-  const rows = await tx.$queryRawUnsafe<WaPayRequestRow[]>(
-    `SELECT ${ROW_COLUMNS.split(',').map((c) => `w.${c.trim()}`).join(',')} FROM whatsapp_pay_requests w
-     WHERE w.account_id=$1::uuid AND ($2::text IS NULL OR w.status=$2::text) AND ($3::timestamptz IS NULL OR w.created_at<$3::timestamptz)
+  const [beforeAt, beforeId] = filter.before?.split('|') ?? [null, null];
+  const rows = await tx.$queryRawUnsafe<(WaPayRequestRow & { cursor_at: string })[]>(
+    `SELECT ${ROW_COLUMNS.split(',').map((c) => `w.${c.trim()}`).join(',')},
+       to_char(w.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM whatsapp_pay_requests w
+     WHERE w.account_id=$1::uuid AND ($2::text IS NULL OR w.status=$2::text) AND ($3::text IS NULL OR (w.created_at,w.id)<($3::text::timestamptz,$4::uuid))
        AND (w.conversation_id IS NULL OR EXISTS (SELECT 1 FROM conversations c
          WHERE c.account_id=w.account_id AND c.id=w.conversation_id AND ${conversationVisibleSql('c')}))
-     ORDER BY w.created_at DESC, w.id DESC LIMIT $4`, accountId, filter.status ?? null, filter.before ?? null, limit + 1);
-  const page = rows.slice(0, limit).map(toView);
-  return { requests: page, nextBefore: rows.length > limit ? page[page.length - 1].created_at : null };
+     ORDER BY w.created_at DESC, w.id DESC LIMIT $5`, accountId, filter.status ?? null, beforeAt, beforeId, limit + 1);
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return { requests: page.map(toView), nextBefore: rows.length > limit ? `${last.cursor_at}|${last.id}` : null };
 }
 
 /** The job that cancels one sent request whose order or booking has closed (system.ts handlePayCancelJob). */
@@ -224,6 +230,20 @@ export async function queueCancelLivePayRequestsTx(tx: TenantTransaction, accoun
     SELECT ${PAY_CANCEL_JOB}, w.account_id, jsonb_build_object('requestId', w.id::text), 'wapay-cancel:' || w.id::text
     FROM whatsapp_pay_requests w WHERE w.account_id=${accountId}::uuid AND w.status='sent'
       AND (w.order_id=${orderId}::uuid OR w.appointment_id=${appointmentId}::uuid)
+    ON CONFLICT (dedupe_key) DO NOTHING`;
+}
+
+/**
+ * Queues the flow step waiting on a request that just became paid, cancelled or
+ * expired, in the transaction that stores it: the caller resumes the flow itself
+ * right after, and this job (idempotent, a minute later) covers a process that
+ * stopped in between. Call it after the status update.
+ */
+export async function queuePayRequestResumeTx(tx: TenantTransaction, accountId: string, requestId: string): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    SELECT 'payments.whatsapp_pay_event', w.account_id, jsonb_build_object('referenceId', w.reference_id, 'hint', 'other'),
+      'wapay-resume:' || w.id::text || ':' || w.status, now() + interval '1 minute'
+    FROM whatsapp_pay_requests w WHERE w.account_id=${accountId}::uuid AND w.id=${requestId}::uuid AND w.flow_run_id IS NOT NULL
     ON CONFLICT (dedupe_key) DO NOTHING`;
 }
 

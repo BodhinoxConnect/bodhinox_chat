@@ -28,9 +28,10 @@ import { dispatchInboundToFlows } from '@/lib/flows/engine';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { createPaymentLinkRecord, PaymentLinkError } from '../links';
 import { savePaymentProvider } from '../providers';
+import { runReconcileSweep } from '../reconcile-sweep';
 import { handleRefundJob, requestRefund } from '../refunds';
 import { handleWaPayEventJob } from './events';
-import { cancelPayRequest } from './order-status';
+import { cancelPayRequest, recheckPayRequest } from './order-status';
 import { createWhatsAppPayRequest, getPayRequestView, listPayRequests } from './requests';
 import { appointmentPayInChatReference, checkoutPayInChatReference, handlePayCancelJob, requestPayInChat, type PayInChatInput } from './system';
 
@@ -234,6 +235,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay for flows, boo
       expect(await runRow(f.run)).toEqual({ status: 'completed', current_node_key: 'late' });
     });
 
+    it('the sweep closes an old unclear request once its long expiry passes; an agent\'s own stays for review', async () => {
+      h.sendOrder.mockRejectedValue(new Error('socket hang up'));
+      const f = await startFlow();
+      const byHand = (await createWhatsAppPayRequest({ accountId: A, userId: agentA, role: 'agent', conversationId: (await conversation()).conv,
+        clientRequestId: randomUUID(), amountMinor: AMOUNT, message: 'Please pay', manual: true, expireBy: new Date(Date.now() + 7_200_000) })).request.id;
+      await owner.query(`UPDATE whatsapp_pay_requests SET created_at=now() - interval '10 days', expires_at=now() - interval '1 hour' WHERE id=ANY($1::uuid[])`,
+        [[f.request.id, byHand]]);
+      h.lookup.mockResolvedValue(null);
+      for (let i = 0; i < 5 && (await requestOf(f.request.reference_id)).status === 'unknown'; i++) {
+        await scope(() => runReconcileSweep(A));
+        await owner.query('UPDATE whatsapp_pay_requests SET reconcile_checked_at=NULL WHERE id=$1', [f.request.id]);
+      }
+      expect((await requestOf(f.request.reference_id)).status).toBe('expired');
+      expect((await runRow(f.run)).current_node_key).toBe('late');
+      await recheckPayRequest(A, byHand);
+      expect((await one('SELECT status FROM whatsapp_pay_requests WHERE id=$1', [byHand])).status).toBe('unknown');
+    });
+
     it('the app role still cannot update a request', async () => {
       const referenceId = checkoutPayInChatReference(randomUUID(), 1);
       await ask(await conversation(), { referenceId });
@@ -278,8 +297,18 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay for flows, boo
     const { id } = await requestOf(referenceId);
     const newest = await withTenant(asAgentA, (tx) => listPayRequests(tx, A, { limit: 1 }));
     expect(newest.requests).toHaveLength(1);
-    const next = await withTenant(asAgentA, (tx) => listPayRequests(tx, A, { before: new Date(newest.nextBefore!), limit: 100 }));
+    const next = await withTenant(asAgentA, (tx) => listPayRequests(tx, A, { before: newest.nextBefore!, limit: 100 }));
     expect(next.requests[0].id).toBe(id);
+    // Rows of one instant are paged by id: none is skipped.
+    await owner.query("UPDATE whatsapp_pay_requests SET created_at=(SELECT created_at FROM whatsapp_pay_requests WHERE id=$2) WHERE account_id=$1", [A, id]);
+    const seen: string[] = [];
+    for (let before: string | undefined; ;) {
+      const page = await withTenant(asAgentA, (tx) => listPayRequests(tx, A, { before, limit: 1 }));
+      seen.push(...page.requests.map((r) => r.id));
+      if (!page.nextBefore) break;
+      before = page.nextBefore;
+    }
+    expect(new Set(seen).size).toBe(await count('whatsapp_pay_requests WHERE account_id=$1', [A]));
     expect((await withTenant(asAgentA, (tx) => listPayRequests(tx, A, { status: 'paid' }))).requests.map((r) => r.id)).not.toContain(id);
     expect((await withTenant(asLimitedA, (tx) => listPayRequests(tx, A))).requests).toEqual([]);
     expect((await withTenant(asB, (tx) => listPayRequests(tx, B))).requests).toEqual([]);
@@ -306,6 +335,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay for flows, boo
       // From an API route: no job scope.
       expect(await cancelPayRequest(A, agentA, cancelled.request.id)).toMatchObject({ cancelled: true });
       expect(await runRow(cancelled.run)).toEqual({ status: 'completed', current_node_key: 'late' });
+      // Queued with the cancel itself, for a process that stops before resuming the flow.
+      expect(await count("jobs WHERE type='payments.whatsapp_pay_event' AND dedupe_key=$1", [`wapay-resume:${cancelled.request.id}:cancelled`])).toBe(1);
       const expired = await startFlow();
       await owner.query("UPDATE whatsapp_pay_requests SET expires_at=now() - interval '2 hours' WHERE id=$1", [expired.request.id]);
       await scope(() => handleWaPayEventJob(A, { referenceId: expired.request.reference_id, hint: 'other' }));
@@ -352,6 +383,75 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay for flows, boo
       expect(text).toContain(hookActive);
       expect(text).toContain(id);
       expect(text).not.toMatch(/Payer|Ashwagandha|\+91|Please|Thanks/);
+    });
+
+    /** The delayed second run queued for an order asked for in the chat. */
+    const replacement = async (id: string) => {
+      const rows = (await owner.query("SELECT payload,run_at FROM jobs WHERE tenant_id=$1 AND dedupe_key=$2", [A, `colink-chat:${id}:1`])).rows;
+      expect(rows).toHaveLength(1);
+      expect(rows[0].payload).toEqual({ orderId: id, attempt: 1, replacesPayInChat: true });
+      expect(rows[0].run_at.getTime()).toBeGreaterThan(Date.now() + 2 * 60_000);
+      return () => scope(() => createCheckoutLinkJob(A, rows[0].payload));
+    };
+    const links = (id: string) => count("payment_links WHERE order_id=$1 AND status='created'", [id]);
+
+    it('an unpaid request is cancelled after a while and the link sent to the chat instead, once', async () => {
+      const id = await order(await conversation());
+      await checkout(id);
+      const run = await replacement(id);
+      h.sendStatus.mockImplementationOnce(async () => { expect(await links(id)).toBe(0); return { messageId: `wamid.st.${seed}.${++n}` }; });
+      await run();
+      expect((await requestOf(checkoutPayInChatReference(id, 1))).status).toBe('cancelled');
+      expect(await links(id)).toBe(1);
+      expect((await view(id))?.paymentUrl).toMatch(/^https:\/\/rzp\.io/);
+      await run();
+      expect(h.sendStatus).toHaveBeenCalledTimes(1);
+      expect(h.createLink).toHaveBeenCalledTimes(1);
+      expect(h.sendText).toHaveBeenCalledTimes(1);
+      expect(h.sendText.mock.calls[0][0].text).toContain('https://rzp.io/i/');
+    });
+
+    it('an unclear request shows as being prepared, then is cancelled and replaced the same way', async () => {
+      const id = await order(await conversation());
+      h.sendOrder.mockRejectedValueOnce(new Error('socket hang up'));
+      await checkout(id);
+      expect(await view(id)).toMatchObject({ paymentInChat: false, paymentPending: true });
+      h.lookup.mockResolvedValue(null);
+      await (await replacement(id))();
+      expect((await requestOf(checkoutPayInChatReference(id, 1))).status).toBe('cancelled');
+      expect(await links(id)).toBe(1);
+    });
+
+    it('makes no link while the request may still be paid, or once it or the order is settled', async () => {
+      const asked = async () => {
+        const id = await order(await conversation());
+        await checkout(id);
+        return { id, reference: checkoutPayInChatReference(id, 1), run: await replacement(id) };
+      };
+      const busy = await asked();
+      h.lookups.set(busy.reference, { referenceId: busy.reference, status: 'pending', amountMinor: AMOUNT, currency: 'INR',
+        transactions: [{ orderId: 'order_x', paymentId: null, status: 'pending', method: 'upi' }] });
+      await expect(busy.run()).rejects.toMatchObject({ code: 'payment_in_progress' });
+
+      const refused = await asked();
+      h.sendStatus.mockRejectedValueOnce(new MetaApiError('bad', { httpStatus: 400, code: 131009 }));
+      await refused.run();
+      const unclear = await asked();
+      h.sendStatus.mockRejectedValueOnce(new Error('socket hang up'));
+      await unclear.run();
+      await unclear.run();
+
+      const paidNow = await asked();
+      captured(paidNow.reference);
+      await paidNow.run();
+      expect((await requestOf(paidNow.reference)).status).toBe('paid');
+      const closed = await asked();
+      await owner.query("UPDATE orders SET status='cancelled' WHERE id=$1", [closed.id]);
+      h.sendStatus.mockClear();
+      await closed.run();
+      expect(h.sendStatus).not.toHaveBeenCalled();
+      expect(h.createLink).not.toHaveBeenCalled();
+      expect(h.sendText).not.toHaveBeenCalled();
     });
 
     it('uses the link on a later attempt and for a storefront order', async () => {

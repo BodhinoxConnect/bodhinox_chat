@@ -50,6 +50,7 @@ vi.mock("@/lib/payments/whatsapp-pay/system", async (original) => ({
 
 import { dispatchInboundToFlows, resumePaymentLinkRun } from "./engine";
 import { engineSendText } from "./meta-send";
+import { flowPaymentReference } from "@/lib/payments/links";
 import { flowPayInChatReference } from "@/lib/payments/whatsapp-pay/system";
 
 const ORDER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -167,6 +168,25 @@ describe("payment step, pay in chat", () => {
     await say("hello?");
     expect(h.ask).toHaveBeenCalledTimes(1);
     expect(h.create).not.toHaveBeenCalled();
+    expect(vi.mocked(engineSendText).mock.calls.length).toBe(sends);
+  });
+
+  it("never re-sends an earlier step's link beside the open request (two payment steps)", async () => {
+    setup({ paid_next: "pay2" });
+    h.tables.flow_nodes.push({ flow_id: "f1", node_key: "pay2", node_type: "payment_link", config: { method: "pay_in_chat", amount: "99", currency: "INR",
+      message: "And this", paid_next: "done", expired_next: "late", failed_next: "sorry" } });
+    h.tables.flows[0].fallback_policy = { on_unknown_reply: "reprompt", max_reprompts: 3, on_exhaust: "end" };
+    h.ask.mockResolvedValueOnce({ kind: "use_link", reason: "meta_rejected" });
+    await start();
+    // The first step fell back to a link, and repeats it when the customer writes.
+    const before = vi.mocked(engineSendText).mock.calls.length;
+    await say("hello?");
+    expect(vi.mocked(engineSendText).mock.calls.length).toBe(before + 1);
+    await resumePaymentLinkRun({ accountId: "acct-1", runId: run().id, nodeKey: "pay", referenceId: flowPaymentReference(run().id, "pay", run().transition_seq), outcome: "paid", status: "paid" });
+    expect(run()).toMatchObject({ current_node_key: "pay2", vars: { payment_method: "pay_in_chat", payment_link_url: "", payment_link_id: "" } });
+    const sends = vi.mocked(engineSendText).mock.calls.length;
+    await say("hello again?");
+    expect(events("fallback_fired")).toHaveLength(2);
     expect(vi.mocked(engineSendText).mock.calls.length).toBe(sends);
   });
 

@@ -81,6 +81,10 @@ describe('payment_link in the flow', () => {
     // A later step may use what the payment step stores without a "never set" warning.
     const usesVars = [builder({ ...good, paid_next: 'say' }), { node_key: 'say', node_type: 'send_message' as const, config: { text: 'Paid {{vars.payment_status}} {{vars.payment_link_url}}', next_node_key: 'thanks' } }, end('thanks'), end('sorry'), end('oops')];
     expect(validateFlowForActivation(flow, usesVars).filter((i) => i.node_key === 'say')).toEqual([]);
+    // The pay in chat variables are offered only after a step set to pay in chat.
+    const usesMethod = (method?: string) => [builder({ ...good, paid_next: 'say', ...(method ? { method } : {}) }), { node_key: 'say', node_type: 'send_message' as const, config: { text: '{{vars.payment_method}}', next_node_key: 'thanks' } }, end('thanks'), end('sorry'), end('oops')];
+    expect(validateFlowForActivation(flow, usesMethod('pay_in_chat')).filter((i) => i.node_key === 'say')).toEqual([]);
+    expect(validateFlowForActivation(flow, usesMethod()).filter((i) => i.node_key === 'say')).not.toEqual([]);
   });
   it('previews the link and lets the author pick the outcome', () => {
     const state = startPreview(nodes, 'pay');

@@ -573,7 +573,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.create_checkout_link')
       // The placed order's payment link (skipped unless still awaiting payment without a live link).
       await (await import('@/lib/commerce/checkout')).createCheckoutLinkJob(accountId,
-        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt) });
+        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt), ...(job.payload.replacesPayInChat === true ? { replacesPayInChat: true } : {}) });
     else if (job.type === 'commerce.reservation_expiry')
       // Release the stock and coupon of an unpaid order whose hold ended, then cancel its link.
       await (await import('@/lib/commerce/checkout')).expireReservation(accountId,

@@ -1,5 +1,5 @@
 // GET  /api/payments/whatsapp-pay/requests — requests newest first, 50 a page (agent and above).
-//      ?status=&before=<ISO, the last page's next_before>. 200 { requests, next_before }. Only requests of
+//      ?status=&before=<the last page's next_before>. 200 { requests, next_before }. Only requests of
 //      conversations the member may see.
 // POST /api/payments/whatsapp-pay/requests — send a WhatsApp Pay "Review and pay" bubble (agent and above).
 //      { amount (major units) | amount_minor, currency ('INR' only), description?, message, conversation_id,
@@ -18,7 +18,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { whatsappPayEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { payErrorResponse, WhatsAppPayError } from '@/lib/payments/whatsapp-pay/errors';
 import { BODY_MAX, ITEMS_MAX, normalizeOrder, type WaPayItem } from '@/lib/payments/whatsapp-pay/payload';
-import { createWhatsAppPayRequest, listPayRequests, WA_PAY_REQUEST_STATUSES } from '@/lib/payments/whatsapp-pay/requests';
+import { createWhatsAppPayRequest, listPayRequests, PAY_REQUEST_CURSOR, WA_PAY_REQUEST_STATUSES } from '@/lib/payments/whatsapp-pay/requests';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -54,9 +54,9 @@ export async function GET(request: Request) {
     const statusRaw = params.get('status');
     const status = WA_PAY_REQUEST_STATUSES.find((s) => s === statusRaw);
     if (statusRaw && !status) throw new WhatsAppPayError('invalid_request');
-    const beforeRaw = params.get('before');
-    const before = beforeRaw ? new Date(beforeRaw) : undefined;
-    if (before && Number.isNaN(before.getTime())) throw new WhatsAppPayError('invalid_request');
+    const before = params.get('before') || undefined;
+    // The shape, then a real date (Postgres would refuse month 13).
+    if (before && (!PAY_REQUEST_CURSOR.test(before) || Number.isNaN(Date.parse(before.split('|')[0])))) throw new WhatsAppPayError('invalid_request');
     const { requests, nextBefore } = await withTenant(tenantOf(ctx), (tx) => listPayRequests(tx, ctx.accountId, { status, before, limit: 50 }));
     return NextResponse.json({ requests, next_before: nextBefore }, { headers });
   } catch (error) {

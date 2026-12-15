@@ -37,6 +37,25 @@ const TONE: Record<PayRequestStatus, string> = {
 const SOURCE = { agent: "sourceChat", flow: "sourceFlow", booking: "sourceBooking", order: "sourceOrder" } as const;
 const ALL = "__all__";
 
+/** What a member may do with a request in this status: look it up until it is settled, cancel it only while it waits for payment. */
+export function PayRequestActions({ status, busy, onAct }: { status: PayRequestStatus; busy: boolean; onAct: (action: "recheck" | "cancel") => void }) {
+  const t = useTranslations("Payments.payInChat");
+  return (
+    <div className="flex justify-end gap-1">
+      {status !== "paid" && status !== "rejected" && (
+        <Button variant="ghost" size="icon-sm" disabled={busy} onClick={() => onAct("recheck")} title={t("recheck")} aria-label={t("recheck")}>
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+        </Button>
+      )}
+      {status === "sent" && (
+        <Button variant="ghost" size="icon-sm" disabled={busy} onClick={() => onAct("cancel")} title={t("cancel")} aria-label={t("cancel")}>
+          <Ban className="h-4 w-4" />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function PayRequestsTable() {
   const t = useTranslations("Payments.payInChat");
   const tl = useTranslations("Payments.list");
@@ -145,20 +164,7 @@ export function PayRequestsTable() {
                     </TableCell>
                     <TableCell className="text-right">
                       {canAct && (
-                        <div className="flex justify-end gap-1">
-                          {item.status !== "paid" && item.status !== "rejected" && (
-                            <Button variant="ghost" size="icon-sm" disabled={working === item.id} onClick={() => void act(item, "recheck")}
-                              title={t("recheck")} aria-label={t("recheck")}>
-                              {working === item.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                            </Button>
-                          )}
-                          {item.status === "sent" && (
-                            <Button variant="ghost" size="icon-sm" disabled={working === item.id} onClick={() => void act(item, "cancel")}
-                              title={t("cancel")} aria-label={t("cancel")}>
-                              <Ban className="h-4 w-4" />
-                            </Button>
-                          )}
-                        </div>
+                        <PayRequestActions status={item.status} busy={working === item.id} onAct={(action) => void act(item, action)} />
                       )}
                     </TableCell>
                   </TableRow>
