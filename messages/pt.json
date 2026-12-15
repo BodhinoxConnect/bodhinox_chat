@@ -23748,5 +23748,28 @@
       "durationHours": "{h} h {m} min",
       "missedGlyph": "Chamada perdida sem retorno"
     }
+  },
+  "Pwa": {
+    "description": "Responda aos seus clientes do WhatsApp e do Instagram em uma só caixa de entrada.",
+    "shortcutInbox": "Caixa de entrada",
+    "shortcutContacts": "Contatos",
+    "shortcutNotifications": "Notificações",
+    "offlineTitle": "Você está sem conexão",
+    "offlineBody": "O Bodhinox Connect precisa de internet. Verifique sua conexão e tente de novo.",
+    "offlineRetry": "Tentar de novo",
+    "installTitle": "Instalar o Bodhinox Connect",
+    "installBody": "Abra suas conversas pela tela inicial, como um app.",
+    "installAction": "Instalar",
+    "notNow": "Agora não",
+    "installed": "O Bodhinox Connect foi instalado",
+    "iosTitle": "Adicionar à Tela de Início",
+    "iosStep1": "Toque no botão Compartilhar do navegador.",
+    "iosStep2": "Escolha Adicionar à Tela de Início.",
+    "iosStep3": "Toque em Adicionar.",
+    "iosNote": "No iPhone e no iPad, os alertas só funcionam quando você abre o app pela Tela de Início.",
+    "settingsTitle": "Instalar o app",
+    "settingsDescPrompt": "Abra neste dispositivo como um app.",
+    "settingsDescIos": "Adicione à Tela de Início.",
+    "settingsInstalled": "Instalado neste dispositivo"
   }
 }

@@ -23748,5 +23748,28 @@
       "durationHours": "{h} h {m} min",
       "missedGlyph": "Llamada perdida sin devolver"
     }
+  },
+  "Pwa": {
+    "description": "Responde a tus clientes de WhatsApp e Instagram desde una sola bandeja.",
+    "shortcutInbox": "Bandeja de entrada",
+    "shortcutContacts": "Contactos",
+    "shortcutNotifications": "Notificaciones",
+    "offlineTitle": "Estás sin conexión",
+    "offlineBody": "Bodhinox Connect necesita internet. Revisa tu conexión e inténtalo de nuevo.",
+    "offlineRetry": "Reintentar",
+    "installTitle": "Instalar Bodhinox Connect",
+    "installBody": "Abre tus chats desde la pantalla de inicio, como una app.",
+    "installAction": "Instalar",
+    "notNow": "Ahora no",
+    "installed": "Bodhinox Connect está instalado",
+    "iosTitle": "Añadir a pantalla de inicio",
+    "iosStep1": "Toca el botón Compartir de tu navegador.",
+    "iosStep2": "Elige Añadir a pantalla de inicio.",
+    "iosStep3": "Toca Añadir.",
+    "iosNote": "En iPhone y iPad, las alertas solo funcionan si abres la app desde la pantalla de inicio.",
+    "settingsTitle": "Instalar la app",
+    "settingsDescPrompt": "Ábrela en este dispositivo como una app.",
+    "settingsDescIos": "Añádela a tu pantalla de inicio.",
+    "settingsInstalled": "Instalada en este dispositivo"
   }
 }
