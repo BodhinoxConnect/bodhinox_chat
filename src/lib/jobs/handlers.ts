@@ -107,6 +107,9 @@ export async function scheduleWork() {
     .catch(() => console.error('[worker] message cost sync scheduling failed'));
   // Inbox SLA and auto-resolve sweeps; likewise independent.
   await scheduleInboxSweeps().catch(() => console.error('[worker] inbox sweep scheduling failed'));
+  // v2.0-a: WhatsApp calls left ringing (returns 0 without a query while the calling switch is off).
+  await import('@/lib/whatsapp/calling/sweep').then((m) => m.scheduleCallSweeps())
+    .catch(() => console.error('[worker] call sweep scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
   await import('@/lib/inbox/follow-up-jobs').then((m) => m.scheduleFollowUpSweeps())
     .catch(() => console.error('[worker] inbox follow-up scheduling failed'));
@@ -510,6 +513,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.message_cost_sync')
       // A Meta error skips that WABA until tomorrow (logged as a category); a database error retries the job.
       await (await import('@/lib/whatsapp/message-cost-sync')).runMessageCostSync(accountId);
+    else if (job.type === 'whatsapp.calls_sweep')
+      // v2.0-a: ringing calls older than 90 s become missed (idempotent).
+      await (await import('@/lib/whatsapp/calling/sweep')).runCallsSweep(accountId);
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
       await handleCommerceEventJob(accountId, job.payload);

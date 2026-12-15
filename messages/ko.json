@@ -6682,7 +6682,9 @@
         "ai_assess": "AI 리드 평가 새로 고침",
         "ai_insights": "AI 비즈니스 인사이트 요청",
         "ai_knowledge": "지식 소스를 볼 수 있는 사람 관리",
-        "ai_settings": "AI 어시스턴트 설정 관리"
+        "ai_settings": "AI 어시스턴트 설정 관리",
+        "calls_use": "WhatsApp 통화 받기 및 걸기",
+        "calls_settings": "번호별 WhatsApp 통화 켜기 또는 끄기"
       }
     },
     "auditLog": {
@@ -7528,7 +7530,9 @@
       "appointment_no_show": "No-show",
       "support_update": "Khaga 지원",
       "flow_failed": "자동화 실패",
-      "handoff_unassigned": "담당자 대기 중"
+      "handoff_unassigned": "담당자 대기 중",
+      "incoming_call": "수신 전화",
+      "missed_call": "부재중 전화"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -10920,6 +10924,26 @@
       "buttonLabel": "WhatsApp으로 채팅",
       "copySnippet": "버튼 코드 복사",
       "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요."
+    },
+    "calling": {
+      "label": "WhatsApp 통화",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "uncertain": "확인되지 않음",
+      "failed": "실패",
+      "check": "확인",
+      "confirmTitle": "이 번호의 WhatsApp 통화를 켤까요?",
+      "confirmBody": "고객은 이 번호와의 WhatsApp 채팅에서 통화 버튼을 보게 되며, 고객이 전화하면 팀에 알림이 갑니다. 아직 Bodhinox에서 통화를 받을 수 없으므로 모든 통화는 응답 없이 끝나고 부재중 통화로 기록됩니다.",
+      "coexistenceHint": "WhatsApp Business 앱도 함께 사용하는 번호에서는 통화를 사용할 수 없습니다.",
+      "saved": "통화 설정이 업데이트되었습니다",
+      "saveFailed": "통화 설정을 업데이트하지 못했습니다.",
+      "errors": {
+        "coexistence": "WhatsApp Business 앱도 함께 사용하는 번호에서는 WhatsApp 통화를 사용할 수 없습니다.",
+        "inProgress": "이 번호의 통화 설정 변경이 아직 진행 중입니다. 잠시 후 다시 시도하세요.",
+        "uncertain": "Meta가 변경을 확인하지 않았습니다. 다시 시도하기 전에 확인을 눌러 통화가 켜져 있는지 보세요.",
+        "checkFailed": "이 번호를 확인하기 위해 Meta에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
+        "invalid": "통화를 켤지 끌지 선택하세요."
+      }
     }
   },
   "Commerce": {
@@ -14285,6 +14309,14 @@
     "handoff_unassigned": {
       "label": "담당자를 기다리는 채팅",
       "description": "AI가 채팅을 팀에 넘겼지만 아직 배정된 사람이 없습니다."
+    },
+    "incoming_call": {
+      "label": "WhatsApp 수신 전화",
+      "description": "고객이 WhatsApp 번호 중 하나로 전화하고 있습니다."
+    },
+    "missed_call": {
+      "label": "WhatsApp 부재중 전화",
+      "description": "아무도 받기 전에 고객의 WhatsApp 통화가 끝났습니다."
     }
   },
   "TimeZonePicker": {
@@ -23018,5 +23050,9 @@
   "Staging": {
     "ribbon": "스테이징",
     "hint": "테스트 환경입니다. 메시지는 승인된 테스트 수신자에게만 전송됩니다."
+  },
+  "CallNotices": {
+    "incomingTitle": "WhatsApp 수신 전화",
+    "missedTitle": "WhatsApp 부재중 전화"
   }
 }

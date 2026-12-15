@@ -4861,6 +4861,54 @@ model automation_failure_alerts {
   @@id([account_id, source_kind, source_id, hour_start])
 }
 
+/// v2.0-a (20270205300000_whatsapp_calling): per-number WhatsApp calling switch. calling_enabled is Meta's last
+/// confirmed state; desired_enabled + sync_state make the Meta settings call an outbound intent. Admins write.
+model whatsapp_call_settings {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  calling_enabled Boolean @default(false)
+  desired_enabled Boolean?
+  sync_state String @default("idle")
+  sync_started_at DateTime? @db.Timestamptz(6)
+  meta_status String?
+  last_error_code Int?
+  last_synced_at DateTime? @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// v2.0-a (20270205300000_whatsapp_calling): one row per Meta call id, written by the worker only. sdp_offer and
+/// sdp_answer live only while the call does (CHECK) and are not readable by the app role (column grant).
+model whatsapp_calls {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  meta_call_id String
+  direction String
+  status String
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  answered_by String? @db.Uuid
+  started_at DateTime @db.Timestamptz(6)
+  accepted_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  duration_seconds Int?
+  meta_status String?
+  error_code Int?
+  ended_by String?
+  sdp_offer String?
+  sdp_answer String?
+  last_event_at DateTime @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, meta_call_id])
+  @@index([account_id, started_at(sort: Desc)])
+  @@index([account_id, whatsapp_config_id, started_at(sort: Desc)])
+}
+
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
 model support_conversations {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

@@ -6682,7 +6682,9 @@
         "ai_assess": "Atualizar avaliações de leads com IA",
         "ai_insights": "Solicitar análises do negócio com IA",
         "ai_knowledge": "Controlar quem vê as fontes de conhecimento",
-        "ai_settings": "Gerenciar as configurações do assistente de IA"
+        "ai_settings": "Gerenciar as configurações do assistente de IA",
+        "calls_use": "Atender e fazer chamadas do WhatsApp",
+        "calls_settings": "Ativar ou desativar chamadas do WhatsApp de um número"
       }
     },
     "auditLog": {
@@ -7528,7 +7530,9 @@
       "appointment_no_show": "No-show",
       "support_update": "Suporte Khaga",
       "flow_failed": "Falha na automação",
-      "handoff_unassigned": "Aguardando uma pessoa"
+      "handoff_unassigned": "Aguardando uma pessoa",
+      "incoming_call": "Chamada recebida",
+      "missed_call": "Chamada perdida"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -10920,6 +10924,26 @@
       "buttonLabel": "Conversar no WhatsApp",
       "copySnippet": "Copiar código do botão",
       "snippetHint": "Cole este código onde o botão deve aparecer no seu site."
+    },
+    "calling": {
+      "label": "Chamadas do WhatsApp",
+      "on": "Ativadas",
+      "off": "Desativadas",
+      "uncertain": "Não confirmado",
+      "failed": "Falhou",
+      "check": "Verificar",
+      "confirmTitle": "Ativar chamadas do WhatsApp para este número?",
+      "confirmBody": "Os clientes verão um botão de chamada nas conversas do WhatsApp com este número, e sua equipe será avisada quando ligarem. Ainda não é possível atender chamadas no Bodhinox, então todas as chamadas tocam sem resposta e ficam registradas como perdidas.",
+      "coexistenceHint": "As chamadas não estão disponíveis para números que também usam o app WhatsApp Business.",
+      "saved": "Configurações de chamadas atualizadas",
+      "saveFailed": "Não foi possível atualizar as configurações de chamadas.",
+      "errors": {
+        "coexistence": "As chamadas do WhatsApp não estão disponíveis para números que também usam o app WhatsApp Business.",
+        "inProgress": "Uma alteração de chamadas para este número ainda está em andamento. Tente novamente em um minuto.",
+        "uncertain": "A Meta não confirmou a alteração. Toque em Verificar para ver se as chamadas estão ativadas antes de tentar de novo.",
+        "checkFailed": "Não foi possível falar com a Meta para verificar este número. Tente novamente em um minuto.",
+        "invalid": "Escolha se as chamadas ficam ativadas ou desativadas."
+      }
     }
   },
   "Commerce": {
@@ -14285,6 +14309,14 @@
     "handoff_unassigned": {
       "label": "Chats aguardando uma pessoa",
       "description": "A IA passa um chat para a sua equipe e ainda não há ninguém atribuído."
+    },
+    "incoming_call": {
+      "label": "Chamadas do WhatsApp recebidas",
+      "description": "Um cliente está ligando para um dos seus números do WhatsApp."
+    },
+    "missed_call": {
+      "label": "Chamadas do WhatsApp perdidas",
+      "description": "A chamada do WhatsApp de um cliente terminou antes de alguém atender."
     }
   },
   "TimeZonePicker": {
@@ -23018,5 +23050,9 @@
   "Staging": {
     "ribbon": "HOMOLOGAÇÃO",
     "hint": "Ambiente de teste. As mensagens vão apenas para destinatários de teste aprovados."
+  },
+  "CallNotices": {
+    "incomingTitle": "Chamada do WhatsApp recebida",
+    "missedTitle": "Chamada do WhatsApp perdida"
   }
 }

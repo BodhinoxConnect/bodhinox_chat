@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BULK_JOB_TYPES, conversationLaneKey, DEFAULT_LANE_SLOTS, idleDelayMs, jobLane, laneIdleMaxMs, laneSlots, TIMER_JOB_TYPES,
   webhookLaneKey, workerConnections, workerLanes,
@@ -51,5 +51,35 @@ describe('worker lanes', () => {
     expect(webhookLaneKey({})).toBeNull();
     expect(webhookLaneKey(delivery([{ metadata: meta, messages: [{ from: '9'.repeat(300) }] }]))).toBeNull();
     expect(conversationLaneKey('c-1')).toBe('conversation:c-1');
+  });
+
+  describe('WhatsApp calling (v2.0-a)', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const callDelivery = (value: Record<string, unknown>) => ({ entry: [{ id: 'waba', changes: [{ field: 'calls', value }] }] });
+    const meta = { phone_number_id: '1001' };
+    const callValue = { metadata: meta, calls: [{ id: 'wacid.A', from: '9199', event: 'connect' }], statuses: [{ id: 'wacid.A', status: 'ACCEPTED' }] };
+
+    it('runs the ringing sweep on the timers lane', () => {
+      expect(jobLane('whatsapp.calls_sweep')).toBe('timers');
+    });
+
+    it('leaves a calls delivery unkeyed while the switch is off, and keys it by call id when on', () => {
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+      expect(webhookLaneKey(callDelivery(callValue))).toBeNull();
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'TRUE');
+      expect(webhookLaneKey(callDelivery(callValue))).toBeNull();
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+      expect(webhookLaneKey(callDelivery(callValue))).toBe('wacall:1001:wacid.A');
+      expect(webhookLaneKey(callDelivery({ metadata: meta, calls: [{ id: 'wacid.A' }, { id: 'wacid.B' }] }))).toBeNull();
+      expect(webhookLaneKey(callDelivery({ metadata: meta, calls: [{ id: 7 }] }))).toBeNull();
+    });
+
+    it('keys message deliveries the same with the switch on or off', () => {
+      const delivery = { entry: [{ id: 'waba', changes: [{ field: 'messages', value: { metadata: meta, messages: [{ from: '9199' }], statuses: [{ recipient_id: '9199' }] } }] }] };
+      for (const value of ['', 'true']) {
+        vi.stubEnv('WHATSAPP_CALLING_ENABLED', value);
+        expect(webhookLaneKey(delivery)).toBe('wa:1001:9199');
+      }
+    });
   });
 });
