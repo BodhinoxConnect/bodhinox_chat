@@ -14,6 +14,7 @@ import { isWithinWorkingHours } from '@/lib/inbox/working-hours';
 import { WEBCHAT_FILE_TYPES, WEBCHAT_VISITOR_MAX } from './capabilities';
 import { WEBCHAT_MAX_TEXT } from './config';
 import { hostAllowed } from './page-url';
+import { parsePrechatForm, publicPrechat, type PublicPrechat } from './prechat';
 
 export { WEBCHAT_MAX_TEXT };
 export const WIDGET_KEY = /^wk_[A-Za-z0-9_-]{24}$/;
@@ -29,6 +30,8 @@ export interface WidgetGate {
   visitorUploads: boolean;
   /** v1.2-w4: outside the workspace's working hours when the gate was loaded (unconfigured hours = not away). */
   away: boolean;
+  /** v1.2-w5: the pre-chat form and starters as a visitor sees them (the frame's server props only, not GET config). */
+  prechat: PublicPrechat;
 }
 
 export const isWidgetKey = (value: unknown): value is string => typeof value === 'string' && WIDGET_KEY.test(value);
@@ -45,6 +48,11 @@ const GATE_TTL_MS = 15_000;
 const GATE_MAX = 5_000;
 const gateCache = new Map<string, { value: WidgetGate | null; expiresAt: number }>();
 
+/** v1.2-w5: an admin saved this widget, so this process's next read (the Settings preview) is fresh. */
+export function forgetWidgetGate(key: string): void {
+  gateCache.delete(key);
+}
+
 /** Test helper: forget every cached gate. */
 export function clearWidgetGateCache(): void {
   gateCache.clear();
@@ -57,12 +65,13 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
     return await withTenant({ accountId: widget.accountId, role: 'owner' }, async (tx) => {
       await requireFeature(tx, widget.accountId, 'web_chat');
       await requireSendingAllowed(tx, widget.accountId);
-      const [row] = await tx.$queryRaw<{ allowed_domains: string[]; visitor_uploads: boolean | null }[]>`SELECT allowed_domains,
+      const [row] = await tx.$queryRaw<{ allowed_domains: string[]; visitor_uploads: boolean | null; prechat_form: unknown }[]>`SELECT allowed_domains, prechat_form,
           (settings->>'visitor_uploads')='true' AS visitor_uploads FROM web_widgets
         WHERE account_id=${widget.accountId}::uuid AND id=${widget.widgetId}::uuid AND enabled AND deleted_at IS NULL`;
       if (!row) return null;
       const away = !isWithinWorkingHours(await readInboxSettings(tx, widget.accountId));
-      return { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true, away };
+      return { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true, away,
+        prechat: publicPrechat(parsePrechatForm(row.prechat_form)) };
     }, getWorkerPrisma());
   } catch (error) {
     // No web_chat on the plan, or a suspended workspace (WorkspaceSuspendedError extends PlanLimitError).

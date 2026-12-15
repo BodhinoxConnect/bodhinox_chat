@@ -1,7 +1,7 @@
 // v1.2-w4 website chat widget, end to end: the real loader on a made-up customer site (served with
 // page.route, so nothing leaves the machine) talks to the real app. Embed, chat, an agent reply, a
 // disallowed site, mobile, keyboard, axe, the JS API and the install check.
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { expect, test, type Frame, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
@@ -13,20 +13,39 @@ test.use({ launchOptions: { args: ['--disable-features=BlockInsecurePrivateNetwo
 const APP = `http://localhost:${process.env.E2E_PORT || '3100'}`;
 const EVIL = 'evil.e2e-widget.test';
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+/** A widget of its own for one test, so the shared one keeps its settings. */
+async function ownWidget(settings: object, prechat: object): Promise<string> {
+  const { webchat, accountB } = fixtures();
+  const key = `wk_${randomBytes(18).toString('base64url')}`;
+  await withDb((db) => db.query(`INSERT INTO web_widgets(account_id,name,public_key,allowed_domains,settings,prechat_form) VALUES($1,$2,$3,$4,$5,$6)`,
+    [accountB, `E2E ${randomUUID().slice(0, 8)}`, key, [webchat.host], settings, prechat]));
+  return key;
+}
+const removeWidget = (key: string) => withDb((db) => db.query('UPDATE web_widgets SET deleted_at=now(), enabled=false WHERE public_key=$1', [key]));
+
+async function axeProblems(frame: Frame): Promise<string[]> {
+  await frame.addScriptTag({ path: path.join(process.cwd(), 'node_modules/axe-core/axe.min.js') });
+  return frame.evaluate(async () => {
+    const axe = (window as unknown as { axe: { run(): Promise<{ violations: { id: string; impact: string | null }[] }> } }).axe;
+    return (await axe.run()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
+  });
+}
+
 function hostPage(key: string, extra = ''): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Shop</title></head>
 <body><main><h1>Shop</h1><p>Welcome.</p>${extra}</main>
 <script async src="${APP}/widget/v1.js" data-bodhinox-widget="${key}"></script></body></html>`;
 }
 
-async function serve(page: Page, host: string, extra = '') {
-  const { webchat } = fixtures();
+async function serve(page: Page, host: string, extra = '', key = fixtures().webchat.key) {
   // The loader uses a closed shadow root, which Playwright cannot pierce; open it on the test host page only.
   await page.addInitScript(() => {
     const attach = Element.prototype.attachShadow;
     Element.prototype.attachShadow = function attachOpen(init: ShadowRootInit) { return attach.call(this, { ...init, mode: 'open' }); };
   });
-  await page.route(`http://${host}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: hostPage(webchat.key, extra) }));
+  await page.route(`http://${host}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: hostPage(key, extra) }));
 }
 
 const launcher = (page: Page) => page.locator('[data-bodhinox-chat]').locator('button');
@@ -65,7 +84,7 @@ test.describe('website chat widget (v1.2-w4)', () => {
     await request.get(`${APP}/widget/frame/${key}`, { timeout });
     await request.get(`${api}/config`, { timeout });
     await request.get(`${api}/messages`, { timeout });
-    for (const route of ['session', 'messages', 'read']) await request.post(`${api}/${route}`, { data: {}, timeout });
+    for (const route of ['session', 'messages', 'read', 'details']) await request.post(`${api}/${route}`, { data: {}, timeout });
   });
 
   test('embeds, chats, gets the agent reply, shows unread and marks it read', async ({ page }) => {
@@ -152,12 +171,90 @@ test.describe('website chat widget (v1.2-w4)', () => {
 
     await page.keyboard.press('Enter');
     const open = await chatFrame(page);
-    await open.addScriptTag({ path: path.join(process.cwd(), 'node_modules/axe-core/axe.min.js') });
-    const violations = await open.evaluate(async () => {
-      const axe = (window as unknown as { axe: { run(): Promise<{ violations: { id: string; impact: string | null }[] }> } }).axe;
-      return (await axe.run()).violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id);
+    expect(await axeProblems(open)).toEqual([]);
+  });
+
+  test('[v1.2-w5] asks for the details and consent before the chat, then sends a starter question', async ({ page }) => {
+    const { webchat } = fixtures();
+    const key = await ownWidget({}, {
+      mode: 'before', fields: { name: 'required', email: 'optional', phone: 'off' }, questions: [],
+      consent: { enabled: true, text: 'I agree to be contacted.', policy_url: 'https://example.com/privacy', version: 'v0123456789ab' }, consent_history: [],
+      whatsapp_opt_in: { enabled: false, text: '' }, starters: ['Where is my order?'],
     });
-    expect(violations).toEqual([]);
+    try {
+      await serve(page, webchat.host, `<script>addEventListener('load', function () { var n = setInterval(function () {
+        if (window.BodhinoxChat) { clearInterval(n); window.BodhinoxChat.identify({ email: 'asha@example.com' }); } }, 50); })</script>`, key);
+      await page.goto(`http://${webchat.host}/`);
+      await launcher(page).click();
+      const frame = await chatFrame(page);
+      await expect(frame.locator('#webchat-details-name')).toBeFocused({ timeout: 30_000 });
+      await expect(frame.locator('#webchat-details-email')).toHaveValue('asha@example.com');
+      await expect(frame.locator('#webchat-composer')).toHaveCount(0);
+      expect(await axeProblems(frame)).toEqual([]);
+
+      // Nothing is sent without the name and the consent box; the first problem takes the focus.
+      let posted = 0;
+      page.on('request', (r) => { if (r.url().endsWith(`/${key}/details`)) posted += 1; });
+      await frame.locator('[data-testid="webchat-details-submit"]').click();
+      await expect(frame.locator('#webchat-details-name-error')).toBeVisible();
+      await expect(frame.locator('#webchat-details-consent-error')).toBeVisible();
+      await expect(frame.locator('#webchat-details-name')).toBeFocused();
+      expect(posted).toBe(0);
+
+      await frame.locator('#webchat-details-name').fill('Asha');
+      await frame.locator('#webchat-details-consent').check();
+      await frame.locator('[data-testid="webchat-details-submit"]').click();
+      await expect(frame.locator('#webchat-composer')).toBeFocused({ timeout: 30_000 });
+      await frame.locator('[data-testid="webchat-starters"] button').click();
+      await expect(frame.locator('[data-testid="webchat-message"][data-from="visitor"]', { hasText: 'Where is my order?' })).toBeVisible();
+      await expect(frame.locator('[data-testid="webchat-starters"]')).toHaveCount(0);
+      const row = await eventually(() => withDb(async (db) => (await db.query<{ name: string; email: string; consent_version: string }>(
+        `SELECT c.name, c.email, s.consent_version FROM web_chat_sessions s JOIN web_widgets w ON w.id=s.web_widget_id JOIN contacts c ON c.id=s.contact_id
+          WHERE w.public_key=$1 AND s.conversation_id IS NOT NULL`, [key])).rows[0]));
+      expect(row).toEqual({ name: 'Asha', email: 'asha@example.com', consent_version: 'v0123456789ab' });
+    } finally {
+      await removeWidget(key);
+    }
+  });
+
+  test('[v1.2-w5] attaches a photo, shows it, and renews an expired file link', async ({ page }) => {
+    const { webchat } = fixtures();
+    const key = await ownWidget({ visitor_uploads: true }, {});
+    try {
+      // File storage is not part of this environment: the upload, the listing and the file are answered here.
+      const id = randomUUID();
+      const at = new Date().toISOString();
+      let listings = 0;
+      let uploaded: { name: string | null; type: string | null } | null = null;
+      const media = (e: number) => `${APP}/api/public/webchat/${key}/media/${id}?e=${e}&s=x`;
+      const soon = () => Math.floor(Date.now() / 1000);
+      await page.route(`${APP}/api/public/webchat/${key}/uploads**`, async (route) => {
+        uploaded = { name: await route.request().headerValue('x-file-name'), type: await route.request().headerValue('content-type') };
+        await route.fulfill({ status: 201, json: { id, at } });
+      });
+      await page.route(`${APP}/api/public/webchat/${key}/messages**`, (route) => {
+        if (!uploaded) return route.fulfill({ json: { messages: [] } });
+        listings += 1;
+        return route.fulfill({ json: { messages: [{ id, from: 'visitor', text: 'image.png', at,
+          file: { url: media(soon() + 900), name: 'image.png', mime: 'image/png' } }] } });
+      });
+      await page.route(`${APP}/api/public/webchat/${key}/media/**`, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: PNG }));
+      await serve(page, webchat.host, '', key);
+      await page.goto(`http://${webchat.host}/`);
+      const frame = await openChat(page);
+      const input = frame.locator('[data-testid="webchat-file-input"]');
+      await input.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+      await expect(frame.locator('[data-testid="webchat-notice"]')).toBeVisible();
+      expect(uploaded).toBeNull();
+      await input.setInputFiles({ name: 'my photo.png', mimeType: 'image/png', buffer: PNG });
+      await expect(frame.locator('[data-testid="webchat-file"] img')).toBeVisible({ timeout: 15_000 });
+      await expect(frame.locator('[data-testid="webchat-message"]')).toHaveCount(1);
+      expect(uploaded).toEqual({ name: 'my%20photo.png', type: 'application/octet-stream' });
+      expect(listings).toBeGreaterThan(0);
+      expect(await axeProblems(frame)).toEqual([]);
+    } finally {
+      await removeWidget(key);
+    }
   });
 
   test('BodhinoxChat.open, close and toggle drive the widget', async ({ page }) => {

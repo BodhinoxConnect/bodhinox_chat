@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
-import { safeHttpUrl, WebsiteVisitFacts, type WebsiteVisit } from './website-visit-section';
+import { linkVisitor, safeHttpUrl, WebsiteVisitFacts, type WebsiteVisit } from './website-visit-section';
 import { ChannelBadge, conversationChannel } from './channel-badge';
 import { ChannelGlyph } from './channel-glyph';
 
@@ -70,5 +70,34 @@ describe('website chat badge and glyph (v1.2-w3)', () => {
     expect(conversationChannel({ channel: 'webchat' })).toBe('webchat');
     expect(wrap(<ChannelBadge channel="webchat" />)).toContain('Inbox.channel.webchat');
     expect(wrap(<ChannelGlyph channel="webchat" />)).toContain('bg-sky-600');
+  });
+});
+
+describe('pre-chat details (v1.2-w5)', () => {
+  const details = { lead_at: '2027-01-05T10:00:00Z', consent_at: '2027-01-05T10:00:00Z', consent_version: 'v1', whatsapp_opt_in_at: null,
+    typed_phone: '+919876543210', phone_match: { contact_id: 'c2', name: 'Ravi' } };
+
+  it('shows consent and the unverified phone, and the link button only to those who may link', () => {
+    const html = wrap(<WebsiteVisitFacts visit={{ ...VISIT, details }} />);
+    expect(html).toContain('data-visit-fact="consent"');
+    expect(html).toContain('data-visit-fact="typedPhone"');
+    expect(html).not.toContain('data-visit-fact="whatsappOffers"');
+    expect(html).toContain('data-testid="visit-phone-match"');
+    expect(html).not.toContain('data-testid="visit-link-contact"');
+    expect(wrap(<WebsiteVisitFacts visit={{ ...VISIT, details }} onLink={() => {}} />)).toContain('data-testid="visit-link-contact"');
+    expect(wrap(<WebsiteVisitFacts visit={{ ...VISIT, details: { ...details, phone_match: null } }} onLink={() => {}} />)).not.toContain('visit-link-contact');
+  });
+
+  it('links through the contact merge route, keeping the existing contact, and maps refusals', async () => {
+    const calls: [string, RequestInit | undefined][] = [];
+    const send = (status: number, code?: string) => async (url: string, init?: RequestInit) => { calls.push([url, init]); return new Response(JSON.stringify({ code }), { status }); };
+    expect(await linkVisitor(send(200), 'keep', 'merge')).toBeNull();
+    expect(calls[0][0]).toBe('/api/contacts/merge');
+    expect(JSON.parse(calls[0][1]?.body as string)).toEqual({ keep_id: 'keep', merge_id: 'merge' });
+    expect(await linkVisitor(send(409, 'identity_conflict'), 'k', 'm')).toBe('linkConflict');
+    expect(await linkVisitor(send(409, 'phone_conflict'), 'k', 'm')).toBe('linkConflict');
+    expect(await linkVisitor(send(409, 'contact_busy'), 'k', 'm')).toBe('linkBusy');
+    expect(await linkVisitor(send(403), 'k', 'm')).toBe('linkForbidden');
+    expect(await linkVisitor(async () => { throw new Error('offline'); }, 'k', 'm')).toBe('linkFailed');
   });
 });

@@ -3,6 +3,7 @@
  * the confirm dialog and the clipboard), so their order and bodies are testable without a browser.
  */
 import { parseAllowedDomain } from '@/lib/webchat/config';
+import type { PrechatInput } from '@/lib/webchat/prechat';
 import type { InstallCheck } from '@/lib/webchat/install-check';
 import type { WebWidgetDetail } from '@/lib/webchat/widgets';
 import { errorMessageKey, type WebchatErrorKey } from './webchat-errors';
@@ -90,6 +91,11 @@ export async function copyText(clipboard: Pick<Clipboard, 'writeText'> | undefin
 /** v1.2-w3: switches a widget's visitor uploads on or off (PATCH visitor_uploads). */
 export function saveVisitorUploads(send: Send, id: string, on: boolean): Promise<ActionResult<WebWidgetDetail>> {
   return saveWidgetRequest(send, id, { visitor_uploads: on });
+}
+
+/** v1.2-w5: saves a widget's whole pre-chat form (PATCH prechat_form). */
+export function savePrechatForm(send: Send, id: string, form: PrechatInput): Promise<ActionResult<WebWidgetDetail>> {
+  return saveWidgetRequest(send, id, { prechat_form: form });
 }
 
 /** GET install-check (v1.2-w4); read-only. */

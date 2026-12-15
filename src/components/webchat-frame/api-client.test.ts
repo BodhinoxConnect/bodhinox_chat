@@ -57,3 +57,26 @@ describe('helpers', () => {
     expect(parseServerMessages(null)).toEqual([]);
   });
 });
+
+describe('v1.2-w5', () => {
+  it('posts details as JSON and a file as the raw body with its encoded name', async () => {
+    const fetcher = vi.fn<(input: string, init?: RequestInit) => Promise<Response>>(async () => reply(201, { id: 'm1' }));
+    const api = createApi(KEY, () => TOKEN, fetcher);
+    await api.details({ name: 'A' });
+    expect(fetcher.mock.calls[0][0]).toBe(`/api/public/webchat/${KEY}/details`);
+    expect(fetcher.mock.calls[0][1]?.body).toBe('{"name":"A"}');
+    const file = new File(['x'], 'my photo.png', { type: 'image/png' });
+    await api.upload(file, '00000000-0000-4000-8000-00000000000a');
+    const [url, init] = fetcher.mock.calls[1];
+    expect(url).toBe(`/api/public/webchat/${KEY}/uploads?client_message_id=00000000-0000-4000-8000-00000000000a`);
+    expect(init?.body).toBe(file);
+    expect(init?.headers).toMatchObject({ 'X-File-Name': 'my%20photo.png', Authorization: `Bearer ${TOKEN}` });
+  });
+
+  it('keeps a well-formed file and drops a malformed one, not its row', () => {
+    const url = `https://app.test/api/public/webchat/${KEY}/media/33333333-3333-4333-8333-333333333333?e=1&s=x`;
+    const row = { id: 'a', from: 'team', text: 'x', at: '1' };
+    expect(parseServerMessages({ messages: [{ ...row, file: { url, name: 'a.pdf', mime: 'application/pdf' } }, { ...row, file: { url: 'javascript:1', name: 'a', mime: 'b' } }] }))
+      .toEqual([{ ...row, file: { url, name: 'a.pdf', mime: 'application/pdf' } }, row]);
+  });
+});

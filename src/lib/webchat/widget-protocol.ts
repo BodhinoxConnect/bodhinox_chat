@@ -12,10 +12,15 @@ export const UNREAD_MAX = 99;
 
 export interface WidgetUtm { source: string | null; medium: string | null; campaign: string | null; term: string | null; content: string | null }
 
+export interface WidgetIdentity { name: string | null; email: string | null; phone: string | null }
+export const IDENTITY_MAX = { name: 120, email: 254, phone: 32 } as const;
+
 /** Parent (loader) -> frame. */
 export type ParentMessage =
   | { source: typeof PROTOCOL_SOURCE; v: 1; type: 'init'; path: string; utm: WidgetUtm; referrer: string | null; mobile: boolean }
-  | { source: typeof PROTOCOL_SOURCE; v: 1; type: 'visibility'; open: boolean };
+  | { source: typeof PROTOCOL_SOURCE; v: 1; type: 'visibility'; open: boolean }
+  /** v1.2-w5: what the host page says about its visitor (BodhinoxChat.identify); only prefills the form. */
+  | ({ source: typeof PROTOCOL_SOURCE; v: 1; type: 'identify' } & WidgetIdentity);
 
 /** Frame -> parent (loader). */
 export type FrameMessage =
@@ -76,6 +81,13 @@ export function parseParentMessage(data: unknown): ParentMessage | null {
     const referrer = nullableString(bag.referrer ?? null, 512);
     if (!utm || referrer === undefined || typeof bag.mobile !== 'boolean') return null;
     return { source: PROTOCOL_SOURCE, v: 1, type: 'init', path: bag.path, utm, referrer, mobile: bag.mobile };
+  }
+  if (bag.type === 'identify') {
+    const name = nullableString(bag.name ?? null, IDENTITY_MAX.name);
+    const email = nullableString(bag.email ?? null, IDENTITY_MAX.email);
+    const phone = nullableString(bag.phone ?? null, IDENTITY_MAX.phone);
+    if (name === undefined || email === undefined || phone === undefined) return null;
+    return { source: PROTOCOL_SOURCE, v: 1, type: 'identify', name, email, phone };
   }
   return null;
 }

@@ -28,6 +28,7 @@ export default async function WidgetFramePage({ params, searchParams }: Props) {
   const { preview } = await searchParams;
   return (
     <WebchatFrame widgetKey={key} maxLength={WEBCHAT_MAX_TEXT} pollOpenMs={POLL_OPEN_MS} pollClosedMs={POLL_CLOSED_MS}
-      away={gate.away} allowedDomains={gate.allowedDomains} preview={preview === '1'} />
+      away={gate.away} allowedDomains={gate.allowedDomains}
+      prechat={gate.prechat} uploads={gate.visitorUploads} preview={preview === '1'} />
   );
 }

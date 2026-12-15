@@ -11,7 +11,9 @@ import { MessageItem } from './message-item';
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-export function MessageList({ items, onRetry }: { items: ChatItem[]; onRetry?: (clientId: string) => void }) {
+export function MessageList({ items, onRetry, onRenewFile }: {
+  items: ChatItem[]; onRetry?: (clientId: string) => void; onRenewFile?: (id: string) => Promise<string | null>;
+}) {
   const t = useTranslations('WebchatWidget');
   const ref = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -32,6 +34,12 @@ export function MessageList({ items, onRetry }: { items: ChatItem[]; onRetry?: (
     if (atBottom.current) setBehind(false);
   };
 
+  // A photo takes its height only once it has loaded.
+  const onLoad = () => {
+    const el = ref.current;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+  };
+
   const jump = () => {
     const el = ref.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -41,12 +49,12 @@ export function MessageList({ items, onRetry }: { items: ChatItem[]; onRetry?: (
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={ref} onScroll={onScroll} className="h-full overflow-y-auto px-4 py-4" role="log" aria-live="polite"
+      <div ref={ref} onScroll={onScroll} onLoadCapture={onLoad} className="h-full overflow-y-auto px-4 py-4" role="log" aria-live="polite"
         aria-relevant="additions" aria-label={t('title')} data-testid="webchat-log">
         {count === 0
           ? <p className="mt-6 text-center text-sm text-muted-foreground">{t('empty')}</p>
           : <ul className="flex flex-col gap-3">{items.map((item) => (
-            <MessageItem key={item.clientId ?? item.id} item={item} onRetry={onRetry} />))}</ul>}
+            <MessageItem key={item.clientId ?? item.id} item={item} onRetry={onRetry} onRenewFile={onRenewFile} />))}</ul>}
       </div>
       {behind && (
         <button type="button" onClick={jump}

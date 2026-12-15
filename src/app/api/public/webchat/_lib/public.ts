@@ -14,6 +14,7 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
+import { dataError } from '@/lib/data/errors';
 import type { RateLimitResult } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
 import { WebchatPublicError, WebchatRateLimited } from '@/lib/webchat/ingest';
@@ -53,13 +54,15 @@ export async function readBody(request: Request): Promise<Record<string, unknown
 }
 
 const STATUS: Record<WebchatPublicError['code'], number> = { not_found: 404, unauthorized: 401, invalid: 400, domain_not_allowed: 403,
-  uploads_off: 403, unsupported_type: 415 };
+  uploads_off: 403, unsupported_type: 415, consent_required: 400, details_required: 403 };
 
-/** P2024: no pool connection in time; P2028: a transaction could not start in time. */
+/** Worth retrying. P2024: no pool connection in time; P2028: a transaction could not start in time. */
 function isBusy(error: unknown): boolean {
   if (error instanceof WebchatBusy) return true;
   const code = error instanceof Prisma.PrismaClientKnownRequestError ? error.code : null;
-  return code === 'P2024' || code === 'P2028';
+  if (code === 'P2024' || code === 'P2028') return true;
+  // v1.2-w5: two contacts given the same phone at the same moment; the retry sees the other one.
+  return dataError(error).code === '23505';
 }
 
 /** Code-only error mapping. Plan and suspension refusals are the plain 404. */
