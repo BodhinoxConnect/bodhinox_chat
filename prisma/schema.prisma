@@ -2686,6 +2686,7 @@ model customer_payments {
   settlement String @default("pending")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  whatsapp_pay_request_id String? @db.Uuid
   @@unique([account_id, id])
   @@unique([account_id, provider_payment_id])
 }
@@ -5030,6 +5031,68 @@ model support_link_outbox {
 model support_link_receipts {
   event_id String @id @db.Uuid
   received_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// v2.1-a (20270205400000): WhatsApp Pay settings per number (Razorpay payment configuration name, goods type, business name and address). Admin writes, agents read.
+model whatsapp_pay_configs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  enabled Boolean @default(false)
+  gateway String @default("razorpay")
+  configuration_name String
+  goods_type String
+  country_of_origin String @default("India")
+  importer_name String
+  importer_address Json @db.JsonB
+  verified_status String @default("unchecked")
+  verified_at DateTime? @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// v2.1-a (20270205400000): one WhatsApp Pay order_details request. Claimed before Meta is called; only the worker changes it afterwards.
+model whatsapp_pay_requests {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  reference_id String @unique
+  gateway String @default("razorpay")
+  whatsapp_config_id String? @db.Uuid
+  configuration_name String
+  goods_type String
+  currency String
+  amount_minor BigInt
+  subtotal_minor BigInt
+  tax_minor BigInt @default(0)
+  shipping_minor BigInt @default(0)
+  discount_minor BigInt @default(0)
+  items Json @db.JsonB
+  body_text String
+  beneficiary Json? @db.JsonB
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  order_id String? @db.Uuid
+  appointment_id String? @db.Uuid
+  flow_run_id String? @db.Uuid
+  node_key String?
+  status String @default("claimed")
+  failure_code String?
+  wa_message_id String?
+  sent_at DateTime? @db.Timestamptz(6)
+  paid_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  last_event_at DateTime? @db.Timestamptz(6)
+  reconcile_checked_at DateTime? @db.Timestamptz(6)
+  provider_key_id String?
+  provider_payment_id String?
+  provider_order_id String?
+  order_status String?
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc)], map: "whatsapp_pay_requests_account_created_idx")
 }
 
 /// V1.2 website chat (20270204200000). A website chat widget. public_key is an identifier, not a secret, and the

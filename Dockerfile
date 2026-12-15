@@ -16,6 +16,9 @@ ARG NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID
 # "true" also offers WhatsApp Business app numbers (coexistence) in the popup; the server
 # switch WHATSAPP_COEXISTENCE_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED
+# "true" shows WhatsApp Pay ("Pay in chat" and its settings); the server switch
+# WHATSAPP_PAY_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_PAY_ENABLED
 # "true" shows the per-number WhatsApp calls switch in Settings; the server switch
 # WHATSAPP_CALLING_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED

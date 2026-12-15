@@ -32,6 +32,7 @@ import {
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
+import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
 import { useFormatter, useTranslations } from 'next-intl';
 
 /** The final outcome of automatic retries after Meta rate-limited this send (Batch D). */
@@ -473,6 +474,8 @@ function MessageContent({
       //  - OUTBOUND with NO payload (legacy bot/Flow sends from before
       //    migration 035 backfilled the column): show the body text plainly —
       //    it is our own message, NOT a customer tap.
+      const pay = message.sender_type !== 'customer' ? whatsAppPayFromPayload(message.interactive_payload) : null;
+      if (pay) return <WhatsAppPayBubble payload={pay} />;
       // A customer's address-form reply stores its fields here too; show its text instead.
       if (message.interactive_payload && message.sender_type !== 'customer') {
         return (

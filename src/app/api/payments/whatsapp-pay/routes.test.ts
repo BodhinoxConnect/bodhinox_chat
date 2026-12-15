@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const ctx = { accountId: '11111111-1111-4111-8111-111111111111', userId: '22222222-2222-4222-8222-222222222222', role: 'agent' };
+const CONV = '33333333-3333-4333-8333-333333333333';
+const REQ = '44444444-4444-4444-8444-444444444444';
+const NUM = '55555555-5555-4555-8555-555555555555';
+const h = vi.hoisted(() => ({
+  requireRole: vi.fn(),
+  create: vi.fn(),
+  load: vi.fn(),
+  list: vi.fn(),
+  save: vi.fn(),
+}));
+
+vi.mock('@/lib/auth/account', () => ({
+  requireRole: h.requireRole,
+  toErrorResponse: (e: unknown) => Response.json({ error: 'error' }, { status: (e as { status?: number })?.status ?? 500 }),
+}));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: (_c: unknown, op: (tx: unknown) => unknown) => op({}) }));
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({ success: true }), rateLimitResponse: () => Response.json({}, { status: 429 }) }));
+vi.mock('@/lib/payments/whatsapp-pay/requests', () => ({ createWhatsAppPayRequest: h.create }));
+vi.mock('@/lib/payments/whatsapp-pay/eligibility', async (orig) => ({
+  ...(await orig<typeof import('@/lib/payments/whatsapp-pay/eligibility')>()), loadPayInChatFacts: h.load,
+}));
+vi.mock('@/lib/payments/whatsapp-pay/configs', async (orig) => ({
+  ...(await orig<typeof import('@/lib/payments/whatsapp-pay/configs')>()), listPayConfigs: h.list, savePayConfig: h.save,
+}));
+
+import * as configs from './configs/route';
+import * as eligibility from './eligibility/route';
+import * as requests from './requests/route';
+
+const post = (body: unknown) => requests.POST(new Request('http://localhost/api/payments/whatsapp-pay/requests', { method: 'POST', body: JSON.stringify(body) }));
+const valid = { amount: '499.50', currency: 'INR', message: 'Please pay', conversation_id: CONV, client_request_id: REQ };
+const configBody = {
+  whatsapp_config_id: NUM, enabled: true, configuration_name: 'acme-razorpay', goods_type: 'digital-goods', importer_name: 'Acme',
+  importer_address: { address_line1: '12 MG Road', city: 'Bengaluru', zone_code: 'KA', postal_code: '560001', country_code: 'IN' },
+};
+const put = (body: unknown) => configs.PUT(new Request('http://localhost/api/payments/whatsapp-pay/configs', { method: 'PUT', body: JSON.stringify(body) }));
+const eligible = (id: string) => eligibility.GET(new Request(`http://localhost/api/payments/whatsapp-pay/eligibility?conversation_id=${id}`));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv('WHATSAPP_PAY_ENABLED', 'true');
+  h.requireRole.mockResolvedValue(ctx);
+  h.create.mockResolvedValue({ request: { id: 'r' }, outcome: 'created', send: { status: 'sent', message_id: 'm' } });
+  h.save.mockResolvedValue({ whatsapp_config_id: NUM });
+  h.list.mockResolvedValue({ razorpay_connected: true, numbers: [] });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe('switch off', () => {
+  it('every route answers 404 whatsapp_pay_disabled and never calls the lib', async () => {
+    vi.stubEnv('WHATSAPP_PAY_ENABLED', '');
+    for (const res of [await post(valid), await configs.GET(), await put(configBody), await eligible(CONV)]) {
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ code: 'whatsapp_pay_disabled' });
+    }
+    expect(h.create).not.toHaveBeenCalled();
+    expect(h.save).not.toHaveBeenCalled();
+    expect(h.list).not.toHaveBeenCalled();
+    expect(h.load).not.toHaveBeenCalled();
+  });
+
+  it('still checks the session first (401 before the switch)', async () => {
+    vi.stubEnv('WHATSAPP_PAY_ENABLED', '');
+    h.requireRole.mockRejectedValueOnce(Object.assign(new Error('auth'), { status: 401 }));
+    expect((await post(valid)).status).toBe(401);
+  });
+});
+
+describe('POST requests', () => {
+  it('creates for agents, keyed by the client request id', async () => {
+    const res = await post({ ...valid, expire_minutes: 60 });
+    expect(res.status).toBe(201);
+    expect(h.requireRole).toHaveBeenCalledWith('agent');
+    expect(h.create.mock.calls[0][0]).toMatchObject({ accountId: ctx.accountId, userId: ctx.userId, conversationId: CONV,
+      clientRequestId: REQ, amountMinor: 49950, message: 'Please pay', manual: true });
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('returns 200 for an existing request', async () => {
+    h.create.mockResolvedValueOnce({ request: { id: 'r' }, outcome: 'existing', send: { status: 'uncertain', error: 'x' } });
+    expect((await post(valid)).status).toBe(200);
+  });
+
+  it.each([
+    [{ ...valid, client_request_id: undefined }, 400],
+    [{ ...valid, client_request_id: 'nope' }, 400],
+    [{ ...valid, currency: 'USD' }, 400],
+    [{ ...valid, amount: 'abc' }, 400],
+    [{ ...valid, amount: '0.50' }, 400],
+    [{ ...valid, amount: '500001' }, 400],
+    [{ ...valid, conversation_id: undefined }, 404],
+    [{ ...valid, message: 'x'.repeat(1025) }, 400],
+    [{ ...valid, message: '' }, 400],
+    [{ ...valid, expire_minutes: 30 }, 400],
+    [{ ...valid, amount: undefined, items: [{ name: 'Tea', amount_minor: 100, quantity: 0 }] }, 400],
+  ])('refuses bad input %#', async (body, status) => {
+    const res = await post(body);
+    expect(res.status).toBe(status);
+    expect(h.create).not.toHaveBeenCalled();
+  });
+
+  it('reports the codes', async () => {
+    expect(await (await post({ ...valid, currency: 'USD' })).json()).toMatchObject({ code: 'currency_not_supported' });
+    expect(await (await post({ ...valid, amount: '500001' })).json()).toMatchObject({ code: 'amount_too_large' });
+    expect(await (await post({ ...valid, client_request_id: 'x' })).json()).toMatchObject({ code: 'client_request_id' });
+  });
+});
+
+describe('configs', () => {
+  it('refuses an agent (403) on GET and PUT', async () => {
+    h.requireRole.mockImplementation(async (role: string) => { if (role === 'admin') throw Object.assign(new Error('role'), { status: 403 }); return ctx; });
+    expect((await configs.GET()).status).toBe(403);
+    expect((await put(configBody)).status).toBe(403);
+    expect(h.save).not.toHaveBeenCalled();
+  });
+
+  it('validates the PUT body before saving', async () => {
+    for (const bad of [
+      { ...configBody, configuration_name: 'has space' },
+      { ...configBody, goods_type: 'services' },
+      { ...configBody, whatsapp_config_id: 'x' },
+      { ...configBody, importer_address: { ...configBody.importer_address, postal_code: '1234' } },
+      { ...configBody, importer_address: { ...configBody.importer_address, zone_code: 'Karnataka' } },
+      { ...configBody, importer_name: '' },
+    ]) {
+      const res = await put(bad);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: 'invalid_config' });
+    }
+    expect(h.save).not.toHaveBeenCalled();
+    expect((await put(configBody)).status).toBe(200);
+    expect(h.save.mock.calls[0][1]).toMatchObject({ whatsappConfigId: NUM, enabled: true, configurationName: 'acme-razorpay', countryOfOrigin: 'India' });
+    expect(h.requireRole).toHaveBeenCalledWith('admin');
+  });
+
+  it('lists for admins', async () => {
+    const res = await configs.GET();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ razorpay_connected: true, numbers: [] });
+  });
+});
+
+describe('eligibility', () => {
+  it('requires a uuid conversation id', async () => {
+    const res = await eligible('not-a-uuid');
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ code: 'conversation_not_found' });
+    expect(h.load).not.toHaveBeenCalled();
+  });
+
+  it('404s an invisible conversation and answers the decision otherwise', async () => {
+    h.load.mockResolvedValueOnce(null);
+    expect((await eligible(CONV)).status).toBe(404);
+    h.load.mockResolvedValueOnce({
+      facts: { enabled: true, channel: 'whatsapp', blocked: false, windowOpen: false, numberConnected: true, hasTarget: true,
+        config: null, razorpayConnected: true, hasBeneficiary: false },
+      config: null, send: null,
+    });
+    expect(await (await eligible(CONV)).json()).toEqual({ pay_in_chat: false, reason: 'window_closed', goods_type: null });
+    expect(h.requireRole).toHaveBeenCalledWith('agent');
+  });
+});

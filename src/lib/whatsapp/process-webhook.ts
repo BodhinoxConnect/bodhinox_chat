@@ -148,6 +148,8 @@ interface WhatsAppWebhookEntry {
         errors?: MetaStatusError[]
         /** Meta's per-message pricing (category, billable, type); stored from the first delivered status. */
         pricing?: ProviderStatus['pricing']
+        /** 'payment' on WhatsApp Pay status entries: never a delivery status (applyProviderStatus ignores them). */
+        type?: string
       }>
     }
     field: string
@@ -270,7 +272,7 @@ const coexistenceContactResolver = (accountId: string) => inboundContactResolver
 const callContactResolver = (accountId: string) => inboundContactResolver(accountId, 'Call contact persistence failed');
 // recipient_id (phone) is absent when the send went to a BSUID and Meta withholds the number;
 // recipient_user_id carries the BSUID. Neither is read: a status matches by its message id.
-async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing'] }) {
+async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing']; type?: string }) {
   const context=currentJobScope();
   if(!context) throw new Error('Provider status requires a resolved tenant');
   try {
@@ -303,6 +305,8 @@ function retryableStatus(status: ProviderStatus): ProviderStatus {
     ...(failure ? { errors: [{ code: failure.code, title: failure.title,
       ...(failure.error_data?.details ? { error_data: { details: failure.error_data.details } } : {}) }] } : {}),
     ...(pricing ? { pricing: { category: pricing.category, type: pricing.type, billable: pricing.billable } } : {}),
+    // Kept so a deferred payment status is still never read as a delivery failure.
+    ...(typeof status.type === 'string' ? { type: status.type } : {}),
   };
 }
 

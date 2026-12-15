@@ -13070,6 +13070,18 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "whatsapp_pay_request_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "whatsapp_pay_requests",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "whatsapp_pay_request_id uuid"
       }
     ],
     "customer_refunds": [
@@ -21312,6 +21324,454 @@
         "default": "now()",
         "reference": null,
         "definition": "synced_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "whatsapp_pay_configs": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "whatsapp_config_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": {
+          "table": "whatsapp_config",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "whatsapp_config_id uuid NOT NULL"
+      },
+      {
+        "name": "enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "gateway",
+        "type": "text",
+        "nullable": false,
+        "default": "'razorpay'",
+        "reference": null,
+        "definition": "gateway text NOT NULL DEFAULT 'razorpay' CHECK (gateway IN ('razorpay'))"
+      },
+      {
+        "name": "configuration_name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "configuration_name text NOT NULL CHECK (configuration_name ~ '^[A-Za-z0-9_.-]{1,60}$')"
+      },
+      {
+        "name": "goods_type",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "goods_type text NOT NULL CHECK (goods_type IN ('digital-goods','physical-goods'))"
+      },
+      {
+        "name": "country_of_origin",
+        "type": "text",
+        "nullable": false,
+        "default": "'India'",
+        "reference": null,
+        "definition": "country_of_origin text NOT NULL DEFAULT 'India' CHECK (char_length(country_of_origin) BETWEEN 2 AND 60)"
+      },
+      {
+        "name": "importer_name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "importer_name text NOT NULL CHECK (char_length(importer_name) BETWEEN 1 AND 200)"
+      },
+      {
+        "name": "importer_address",
+        "type": "jsonb",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "importer_address jsonb NOT NULL CHECK (jsonb_typeof(importer_address) = 'object' AND pg_column_size(importer_address) <= 2048)"
+      },
+      {
+        "name": "verified_status",
+        "type": "text",
+        "nullable": false,
+        "default": "'unchecked'",
+        "reference": null,
+        "definition": "verified_status text NOT NULL DEFAULT 'unchecked' CHECK (verified_status IN ('unchecked','active','needs_connecting','needs_testing'))"
+      },
+      {
+        "name": "verified_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "verified_at timestamptz"
+      },
+      {
+        "name": "updated_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "updated_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "whatsapp_pay_requests": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "reference_id",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "reference_id text NOT NULL UNIQUE CHECK (reference_id ~ '^wp_[A-Za-z0-9_-]{32}$')"
+      },
+      {
+        "name": "gateway",
+        "type": "text",
+        "nullable": false,
+        "default": "'razorpay'",
+        "reference": null,
+        "definition": "gateway text NOT NULL DEFAULT 'razorpay' CHECK (gateway IN ('razorpay'))"
+      },
+      {
+        "name": "whatsapp_config_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "whatsapp_config",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "whatsapp_config_id uuid"
+      },
+      {
+        "name": "configuration_name",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "configuration_name text NOT NULL CHECK (char_length(configuration_name) BETWEEN 1 AND 60)"
+      },
+      {
+        "name": "goods_type",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "goods_type text NOT NULL CHECK (goods_type IN ('digital-goods','physical-goods'))"
+      },
+      {
+        "name": "currency",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "currency text NOT NULL CHECK (currency = 'INR')"
+      },
+      {
+        "name": "amount_minor",
+        "type": "bigint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "amount_minor bigint NOT NULL CHECK (amount_minor BETWEEN 100 AND 50000000)"
+      },
+      {
+        "name": "subtotal_minor",
+        "type": "bigint",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "subtotal_minor bigint NOT NULL CHECK (subtotal_minor > 0)"
+      },
+      {
+        "name": "tax_minor",
+        "type": "bigint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "tax_minor bigint NOT NULL DEFAULT 0 CHECK (tax_minor >= 0)"
+      },
+      {
+        "name": "shipping_minor",
+        "type": "bigint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "shipping_minor bigint NOT NULL DEFAULT 0 CHECK (shipping_minor >= 0)"
+      },
+      {
+        "name": "discount_minor",
+        "type": "bigint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "discount_minor bigint NOT NULL DEFAULT 0 CHECK (discount_minor >= 0)"
+      },
+      {
+        "name": "items",
+        "type": "jsonb",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "items jsonb NOT NULL CHECK (jsonb_typeof(items) = 'array' AND jsonb_array_length(items) BETWEEN 1 AND 50 AND pg_column_size(items) <= 16384)"
+      },
+      {
+        "name": "body_text",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "body_text text NOT NULL CHECK (char_length(body_text) BETWEEN 1 AND 1024)"
+      },
+      {
+        "name": "beneficiary",
+        "type": "jsonb",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "beneficiary jsonb CHECK (beneficiary IS NULL OR (jsonb_typeof(beneficiary) = 'object' AND pg_column_size(beneficiary) <= 4096))"
+      },
+      {
+        "name": "contact_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "contacts",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "contact_id uuid"
+      },
+      {
+        "name": "conversation_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "conversations",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "conversation_id uuid"
+      },
+      {
+        "name": "order_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "orders",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "order_id uuid"
+      },
+      {
+        "name": "appointment_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "appointments",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "appointment_id uuid"
+      },
+      {
+        "name": "flow_run_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "flow_runs",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "flow_run_id uuid"
+      },
+      {
+        "name": "node_key",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "node_key text CHECK (node_key IS NULL OR char_length(node_key) <= 200)"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "default": "'claimed'",
+        "reference": null,
+        "definition": "status text NOT NULL DEFAULT 'claimed' CHECK (status IN ('claimed','sent','paid','failed','cancelled','expired','rejected','unknown'))"
+      },
+      {
+        "name": "failure_code",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "failure_code text CHECK (failure_code IS NULL OR failure_code ~ '^[a-z0-9_]{1,64}$')"
+      },
+      {
+        "name": "wa_message_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "wa_message_id text CHECK (wa_message_id IS NULL OR char_length(wa_message_id) <= 200)"
+      },
+      {
+        "name": "sent_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "sent_at timestamptz"
+      },
+      {
+        "name": "paid_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "paid_at timestamptz"
+      },
+      {
+        "name": "expires_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "expires_at timestamptz"
+      },
+      {
+        "name": "last_event_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "last_event_at timestamptz"
+      },
+      {
+        "name": "reconcile_checked_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reconcile_checked_at timestamptz"
+      },
+      {
+        "name": "provider_key_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_key_id text CHECK (provider_key_id IS NULL OR char_length(provider_key_id) BETWEEN 1 AND 100)"
+      },
+      {
+        "name": "provider_payment_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_payment_id text CHECK (provider_payment_id IS NULL OR provider_payment_id ~ '^pay_[A-Za-z0-9]{1,40}$')"
+      },
+      {
+        "name": "provider_order_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "provider_order_id text CHECK (provider_order_id IS NULL OR char_length(provider_order_id) <= 64)"
+      },
+      {
+        "name": "order_status",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "order_status text CHECK (order_status IS NULL OR order_status IN ('processing','partially_shipped','shipped','completed','canceled'))"
+      },
+      {
+        "name": "created_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "created_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
       }
     ],
     "send_retry_log": [
