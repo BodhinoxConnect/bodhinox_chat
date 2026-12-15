@@ -14,6 +14,7 @@
  *
  * WORKER_CONCURRENCY=1 keeps the old single 'all' lane taking every type.
  */
+import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag';
 export const BULK_JOB_TYPES = [
   // A campaign pass (time-boxed to about 30 s, then requeued), a crawl or embedding re-index slice, a report or export build,
   // an insight run, a catalogue sync or import.
@@ -56,6 +57,8 @@ export const TIMER_JOB_TYPES = [
   'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
   'meta.deal_events', 'workspace.export_sweep', 'workspace.purge', 'workspace.purge_storage',
   'ai.retention_sweep', 'data.retention_sweep',
+  // v2.0-a: closes WhatsApp calls left ringing (only queued while WHATSAPP_CALLING_ENABLED is on).
+  'whatsapp.calls_sweep',
 ] as const;
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */
@@ -142,6 +145,7 @@ export function conversationLaneKey(conversationId: string): string {
  */
 export function webhookLaneKey(payload: Record<string, unknown>): string | null {
   const keys = new Set<string>();
+  const calls = callingEnabled();
   const entries = Array.isArray(payload.entry) ? payload.entry : [];
   for (const entry of entries) {
     const changes = Array.isArray((entry as { changes?: unknown })?.changes) ? (entry as { changes: unknown[] }).changes : [];
@@ -149,6 +153,18 @@ export function webhookLaneKey(payload: Record<string, unknown>): string | null 
       const value = (change as { value?: Record<string, unknown> })?.value;
       if (!value || typeof value !== 'object') continue;
       const phoneNumberId = (value.metadata as { phone_number_id?: unknown } | undefined)?.phone_number_id;
+      if (calls && (change as { field?: unknown }).field === CALLS_WEBHOOK_FIELD) {
+        // v2.0-a: one call's events (calls[] and statuses[] carry the call id) are ingested in arrival order.
+        const ids = [
+          ...(Array.isArray(value.calls) ? value.calls.map((c: { id?: unknown }) => c?.id) : []),
+          ...(Array.isArray(value.statuses) ? value.statuses.map((s: { id?: unknown }) => s?.id) : []),
+        ];
+        for (const id of ids) {
+          if (typeof phoneNumberId !== 'string' || typeof id !== 'string') return null;
+          keys.add(`wacall:${phoneNumberId}:${id}`);
+        }
+        continue;
+      }
       const parties = [
         ...(Array.isArray(value.messages) ? value.messages.map((m: { from?: unknown }) => m?.from) : []),
         ...(Array.isArray(value.statuses) ? value.statuses.map((s: { recipient_id?: unknown }) => s?.recipient_id) : []),

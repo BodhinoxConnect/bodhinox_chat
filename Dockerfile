@@ -16,6 +16,9 @@ ARG NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID
 # "true" also offers WhatsApp Business app numbers (coexistence) in the popup; the server
 # switch WHATSAPP_COEXISTENCE_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED
+# "true" shows the per-number WhatsApp calls switch in Settings; the server switch
+# WHATSAPP_CALLING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

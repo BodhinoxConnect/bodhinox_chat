@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { NOTIFICATION_EVENTS } from '@/lib/inbox/notify';
-import { emailDigestAvailable, mergePreferences, NotificationPreferenceError, parsePreferenceUpdate } from './preferences';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CALL_NOTIFICATION_EVENTS, NOTIFICATION_EVENTS } from '@/lib/inbox/notify';
+import { emailDigestAvailable, mergePreferences, NotificationPreferenceError, parsePreferenceUpdate, visibleNotificationEvents } from './preferences';
+
+// With WHATSAPP_CALLING_ENABLED off (the default) the calling events are not listed: the list is exactly the one before v2.0-a.
+const PRE_CALLING_EVENTS = NOTIFICATION_EVENTS.filter((e) => !(CALL_NOTIFICATION_EVENTS as readonly string[]).includes(e));
 
 describe('mergePreferences', () => {
   it('lists every event, stored values over in-app-only defaults', () => {
     const merged = mergePreferences([{ event: 'mention', in_app: false, email: true }, { event: 'retired_event', in_app: true, email: true }]);
-    expect(merged.map((p) => p.event)).toEqual([...NOTIFICATION_EVENTS]);
+    expect(merged.map((p) => p.event)).toEqual(PRE_CALLING_EVENTS);
     expect(merged.find((p) => p.event === 'mention')).toEqual({ event: 'mention', in_app: false, email: true, push: false });
     expect(merged.find((p) => p.event === 'sla_breach')).toEqual({ event: 'sla_breach', in_app: true, email: false, push: false });
   });
@@ -55,5 +58,27 @@ describe('emailDigestAvailable', () => {
     expect(emailDigestAvailable()).toBe(true);
     delete process.env.SMTP_URL;
     expect(emailDigestAvailable()).toBe(false);
+  });
+});
+
+describe('calling events (v2.0-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('are hidden while the calling switch is off', () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    expect(visibleNotificationEvents()).toEqual(PRE_CALLING_EVENTS);
+    expect(PRE_CALLING_EVENTS.at(-1)).toBe('support_update');
+    expect(mergePreferences([{ event: 'incoming_call', in_app: false, email: true }]).map((p) => p.event)).toEqual(PRE_CALLING_EVENTS);
+    expect(() => parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
+      .toThrow('Unknown notification event.');
+  });
+
+  it('are listed with defaults while it is on', () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    const merged = mergePreferences([]);
+    expect(merged.map((p) => p.event)).toEqual([...NOTIFICATION_EVENTS]);
+    expect(merged.find((p) => p.event === 'missed_call')).toEqual({ event: 'missed_call', in_app: true, email: false, push: false });
+    expect(parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
+      .toEqual([{ event: 'incoming_call', in_app: true, email: false }]);
   });
 });

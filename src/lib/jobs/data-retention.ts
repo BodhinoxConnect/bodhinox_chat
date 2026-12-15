@@ -45,7 +45,7 @@ export const SCHEDULE_JOB_TYPES = [
   'automation.schedule', 'flow.sweep', 'inbox.notification_push', 'inbox.notification_digest', 'inbox.sla_check',
   'inbox.auto_resolve', 'inbox.reminders_due', 'inbox.scheduled_replies_due', 'sequences.due',
   'payments.reconcile_sweep', 'analytics.report_schedules', 'whatsapp.health_sync', 'whatsapp.template_sync',
-  'whatsapp.message_cost_sync', DATA_RETENTION_JOB,
+  'whatsapp.message_cost_sync', 'whatsapp.calls_sweep', DATA_RETENTION_JOB,
 ];
 
 const SCHEDULE_INTERVAL_MS = 60 * 60_000;

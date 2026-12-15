@@ -35,6 +35,11 @@ export const NOTIFICATION_EVENTS = [
   // Khaga Support: the support team changed the requester's ticket (queued, assigned, replied, waiting, resolved).
   // Sent by the support link to the requester only, with no message text.
   'support_update',
+  // v2.0-a WhatsApp calling: a call is ringing / an inbound call ended unanswered. Sent to the conversation's
+  // assignee, or to members with access to the number; ids, a fixed title and the contact's name only.
+  // Hidden from preferences while WHATSAPP_CALLING_ENABLED is off.
+  'incoming_call',
+  'missed_call',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -54,7 +59,11 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   webhook_disabled: 'webhook_disabled',
   usage_limit: 'billing',
   support_update: 'support_update',
+  incoming_call: 'incoming_call',
+  missed_call: 'missed_call',
 };
+
+export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
 
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
 export const MAX_NOTIFICATION_RECIPIENTS = 200;

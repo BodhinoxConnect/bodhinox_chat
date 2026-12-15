@@ -85,6 +85,9 @@ const sensitive = new Set([
   'fts',
   // A click token alone records a click for its recipient; it stays server-side.
   'click_token',
+  // v2.0-a WhatsApp call session descriptions (whatsapp_calls is not a browser table; defence in depth).
+  'sdp_offer',
+  'sdp_answer',
   // What an AI call cost is platform-only (ai_usage_log; the app role cannot read these columns either).
   'cost_micro_usd',
   'input_price',
