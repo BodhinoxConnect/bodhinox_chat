@@ -59,6 +59,8 @@ export const TIMER_JOB_TYPES = [
   'ai.retention_sweep', 'data.retention_sweep',
   // v2.0-a: closes WhatsApp calls left ringing (only queued while WHATSAPP_CALLING_ENABLED is on).
   'whatsapp.calls_sweep',
+  // v1.1-e: the hourly phone-app inactivity check (only queued while PHONE_APP_INACTIVITY_ALERTS_ENABLED is on).
+  'whatsapp.phone_app_inactivity',
 ] as const;
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */

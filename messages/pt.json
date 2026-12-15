@@ -11020,7 +11020,14 @@
       "historyProblem": "Não foi possível solicitar as conversas do app. Conecte o número novamente para tentar de novo.",
       "contactsProblem": "Não foi possível solicitar os contatos do app. Conecte o número novamente para tentar de novo.",
       "keepOpen": "Abra o app WhatsApp Business no celular pelo menos a cada 14 dias, ou a Meta desconecta o número.",
-      "disconnectHint": "Números também usados no app WhatsApp Business são desconectados quando o app não é aberto por 14 dias: abra o app WhatsApp Business no celular pelo menos a cada 14 dias e conecte o número novamente."
+      "disconnectHint": "Números também usados no app WhatsApp Business são desconectados quando o app não é aberto por 14 dias: abra o app WhatsApp Business no celular pelo menos a cada 14 dias e conecte o número novamente.",
+      "lastActivity": "Última atividade do app no celular: {days, plural, =0 {hoje} one {há # dia} other {há # dias}}",
+      "noActivity": "Nenhuma atividade do app no celular foi vista desde que este número foi conectado {days, plural, =0 {hoje} one {há # dia} other {há # dias}}",
+      "activityNote": "Só conseguimos ver as mensagens que você envia e os contatos que você altera no app WhatsApp Business. Não conseguimos ver quando o app é apenas aberto, por isso aqui podem aparecer mais dias do que a Meta conta."
+    },
+    "phoneAppInactivity": {
+      "emailSubject": "{label}: abra o app WhatsApp Business no seu celular",
+      "emailBody": "Não vimos atividade do app WhatsApp Business em {label} por {days} dias. A Meta desconecta um número quando o app dele não é aberto por 14 dias, então abra o app nesse celular em até {daysLeft, plural, one {# dia} other {# dias}}. Só conseguimos ver as mensagens enviadas e os contatos alterados no app; se você o abriu recentemente, pode ignorar este e-mail."
     },
     "link": {
       "title": "Link de chat e código QR",

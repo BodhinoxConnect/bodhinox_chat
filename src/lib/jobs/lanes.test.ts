@@ -54,6 +54,11 @@ describe('worker lanes', () => {
     expect(conversationLaneKey('c-1')).toBe('conversation:c-1');
   });
 
+  it('runs the phone-app inactivity check on the timers lane and its email on the inbound lane (v1.1-e)', () => {
+    expect(jobLane('whatsapp.phone_app_inactivity')).toBe('timers');
+    expect(jobLane('whatsapp.phone_app_email')).toBe('inbound');
+  });
+
   describe('WhatsApp calling (v2.0-a)', () => {
     afterEach(() => vi.unstubAllEnvs());
     const callDelivery = (value: Record<string, unknown>) => ({ entry: [{ id: 'waba', changes: [{ field: 'calls', value }] }] });
