@@ -760,7 +760,7 @@ model webhook_endpoints {
   disabled_at DateTime? @db.Timestamptz(6)
   disabled_reason String?
   /// 20261117070600: channels whose events the endpoint receives; existing endpoints are {whatsapp}.
-  /// 20270205200000 (v1.2-w2): the check accepts one or two of whatsapp, instagram, webchat, or exactly all three ('webchat' selectable only with WEBCHAT_ENABLED).
+  /// 20270205500000 (v1.2-w2): the check accepts one or two of whatsapp, instagram, webchat, or exactly all three ('webchat' selectable only with WEBCHAT_ENABLED).
   channels String[] @default(["whatsapp"])
   @@unique([account_id, id])
 }
@@ -2687,6 +2687,7 @@ model customer_payments {
   settlement String @default("pending")
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  whatsapp_pay_request_id String? @db.Uuid
   @@unique([account_id, id])
   @@unique([account_id, provider_payment_id])
 }
@@ -4874,6 +4875,54 @@ model automation_failure_alerts {
   @@id([account_id, source_kind, source_id, hour_start])
 }
 
+/// v2.0-a (20270205300000_whatsapp_calling): per-number WhatsApp calling switch. calling_enabled is Meta's last
+/// confirmed state; desired_enabled + sync_state make the Meta settings call an outbound intent. Admins write.
+model whatsapp_call_settings {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  calling_enabled Boolean @default(false)
+  desired_enabled Boolean?
+  sync_state String @default("idle")
+  sync_started_at DateTime? @db.Timestamptz(6)
+  meta_status String?
+  last_error_code Int?
+  last_synced_at DateTime? @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// v2.0-a (20270205300000_whatsapp_calling): one row per Meta call id, written by the worker only. sdp_offer and
+/// sdp_answer live only while the call does (CHECK) and are not readable by the app role (column grant).
+model whatsapp_calls {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  meta_call_id String
+  direction String
+  status String
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  answered_by String? @db.Uuid
+  started_at DateTime @db.Timestamptz(6)
+  accepted_at DateTime? @db.Timestamptz(6)
+  ended_at DateTime? @db.Timestamptz(6)
+  duration_seconds Int?
+  meta_status String?
+  error_code Int?
+  ended_by String?
+  sdp_offer String?
+  sdp_answer String?
+  last_event_at DateTime @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, meta_call_id])
+  @@index([account_id, started_at(sort: Desc)])
+  @@index([account_id, whatsapp_config_id, started_at(sort: Desc)])
+}
+
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
 model support_conversations {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -4997,12 +5046,74 @@ model support_link_receipts {
   received_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// v2.1-a (20270205400000): WhatsApp Pay settings per number (Razorpay payment configuration name, goods type, business name and address). Admin writes, agents read.
+model whatsapp_pay_configs {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  enabled Boolean @default(false)
+  gateway String @default("razorpay")
+  configuration_name String
+  goods_type String
+  country_of_origin String @default("India")
+  importer_name String
+  importer_address Json @db.JsonB
+  verified_status String @default("unchecked")
+  verified_at DateTime? @db.Timestamptz(6)
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, whatsapp_config_id])
+}
+
+/// v2.1-a (20270205400000): one WhatsApp Pay order_details request. Claimed before Meta is called; only the worker changes it afterwards.
+model whatsapp_pay_requests {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  reference_id String @unique
+  gateway String @default("razorpay")
+  whatsapp_config_id String? @db.Uuid
+  configuration_name String
+  goods_type String
+  currency String
+  amount_minor BigInt
+  subtotal_minor BigInt
+  tax_minor BigInt @default(0)
+  shipping_minor BigInt @default(0)
+  discount_minor BigInt @default(0)
+  items Json @db.JsonB
+  body_text String
+  beneficiary Json? @db.JsonB
+  contact_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  order_id String? @db.Uuid
+  appointment_id String? @db.Uuid
+  flow_run_id String? @db.Uuid
+  node_key String?
+  status String @default("claimed")
+  failure_code String?
+  wa_message_id String?
+  sent_at DateTime? @db.Timestamptz(6)
+  paid_at DateTime? @db.Timestamptz(6)
+  expires_at DateTime? @db.Timestamptz(6)
+  last_event_at DateTime? @db.Timestamptz(6)
+  reconcile_checked_at DateTime? @db.Timestamptz(6)
+  provider_key_id String?
+  provider_payment_id String?
+  provider_order_id String?
+  order_status String?
+  created_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc)], map: "whatsapp_pay_requests_account_created_idx")
+}
+
 /// V1.2 website chat (20270204200000). A website chat widget. public_key is an identifier, not a secret, and the
 /// app role cannot UPDATE it or account_id; rows are soft-deleted (deleted_at), never deleted. Admin-only writes (RLS).
 /// SQL-owned: the CHECKs (name 1-80, public_key ^wk_[A-Za-z0-9_-]{24}$, at most 20 lower-case allowed_domains, jsonb
 /// objects of at most 16 KB) and the partial unique index web_widgets_account_name (account_id, lower(name))
 /// WHERE deleted_at IS NULL. Empty allowed_domains = embedded nowhere.
-/// 20270205200000 (v1.2-w2): resolve_web_widget(key) (SECURITY DEFINER, worker only) resolves an enabled, non-deleted widget's public key; policy webchat_migration_owner lets its owner read through FORCE RLS.
+/// 20270205500000 (v1.2-w2): resolve_web_widget(key) (SECURITY DEFINER, worker only) resolves an enabled, non-deleted widget's public key; policy webchat_migration_owner lets its owner read through FORCE RLS.
 model web_widgets {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

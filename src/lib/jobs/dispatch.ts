@@ -16,13 +16,15 @@ export class NotDispatchedError extends Error { constructor(message: string) { s
  * Errors that are always raised before any provider call: a number or
  * conversation the send cannot use (NoNumberError, including an Instagram
  * conversation on a WhatsApp path) and an Instagram request refused by its
- * local input checks. Nothing reached the provider, so the intent is 'failed'
+ * local input checks, and a staging send to a recipient not on STAGING_ALLOWED_RECIPIENTS
+ * (StagingSendRefusedError, APP_ENV=staging only). Nothing reached the provider, so the intent is 'failed'
  * (never retried automatically; a later attempt without retryRejected still
  * reports it as uncertain) rather than 'unknown'.
  */
 function refusedBeforeProvider(error: unknown): boolean {
   // By name: importing lib/instagram/graph here would pull the Graph clients into every sender's module graph.
-  return error instanceof NoNumberError || (error instanceof Error && error.name === 'InstagramGraphInputError');
+  return error instanceof NoNumberError
+    || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError'));
 }
 
 /** A persisted send intent prevents automatic retry after a crash or ambiguous provider timeout. */

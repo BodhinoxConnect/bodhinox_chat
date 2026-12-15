@@ -974,7 +974,15 @@
       "createFailed": "결제 링크를 만들지 못했습니다.",
       "notReady": "Razorpay가 아직 링크를 확인하지 않았습니다. 결제 페이지에서 상태를 확인하세요.",
       "linkCreated": "결제 링크를 만들었습니다.",
-      "uncertainHelp": "메시지가 전달되었는지 확인하지 못했습니다. 다시 보내기 전에 대화를 확인하세요."
+      "uncertainHelp": "메시지가 전달되었는지 확인하지 못했습니다. 다시 보내기 전에 대화를 확인하세요.",
+      "method": "결제 방법",
+      "payInChat": "채팅에서 결제",
+      "paymentLink": "결제 링크",
+      "payInChatHelp": "고객이 WhatsApp 안에서 확인하고 결제합니다(UPI, 카드 등).",
+      "reviewAndPay": "확인 및 결제",
+      "payInChatSent": "결제 요청을 보냈습니다.",
+      "payInChatUncertain": "결제 요청이 전달되었는지 확인할 수 없습니다. 다시 보내지 않으니 대화를 확인하세요.",
+      "close": "닫기"
     },
     "notes": {
       "title": "메모",
@@ -1424,6 +1432,16 @@
       "cancel": "취소",
       "start": "대화 시작",
       "whatsappUser": "WhatsApp 사용자"
+    },
+    "whatsappPay": {
+      "title": "WhatsApp Pay",
+      "reviewAndPay": "확인 및 결제",
+      "total": "합계",
+      "status_waiting": "대기 중",
+      "status_paid": "결제됨",
+      "status_failed": "실패",
+      "status_cancelled": "취소됨",
+      "status_expired": "만료됨"
     }
   },
   "Contacts": {
@@ -6699,7 +6717,9 @@
         "ai_assess": "AI 리드 평가 새로 고침",
         "ai_insights": "AI 비즈니스 인사이트 요청",
         "ai_knowledge": "지식 소스를 볼 수 있는 사람 관리",
-        "ai_settings": "AI 어시스턴트 설정 관리"
+        "ai_settings": "AI 어시스턴트 설정 관리",
+        "calls_use": "WhatsApp 통화 받기 및 걸기",
+        "calls_settings": "번호별 WhatsApp 통화 켜기 또는 끄기"
       }
     },
     "auditLog": {
@@ -7545,7 +7565,9 @@
       "appointment_no_show": "No-show",
       "support_update": "Khaga 지원",
       "flow_failed": "자동화 실패",
-      "handoff_unassigned": "담당자 대기 중"
+      "handoff_unassigned": "담당자 대기 중",
+      "incoming_call": "수신 전화",
+      "missed_call": "부재중 전화"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -9305,7 +9327,34 @@
       "platformKeyReuse": "이 Razorpay 키는 플랫폼 자체 결제 계정의 키입니다. 대신 비즈니스의 Razorpay 계정을 연결하세요.",
       "workspace_manual_blocked": "Bodhinox 지원팀이 이 워크스페이스의 답장을 일시 중지했습니다. 자세한 내용은 Bodhinox 지원팀에 문의하세요.",
       "cash_on_delivery": "착불 주문입니다. 결제 링크 대신 주문에서 현금 결제를 기록하세요.",
-      "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다."
+      "demo_workspace": "데모 워크스페이스이므로 전송되지 않습니다.",
+      "wp_disabled": "WhatsApp Pay를 사용할 수 없습니다.",
+      "wp_invalid_request": "요청이 올바르지 않습니다.",
+      "wp_invalid_amount": "₹1 이상의 금액을 입력하세요.",
+      "wp_amount_too_large": "채팅 결제는 ₹5,00,000까지만 가능합니다. 결제 링크를 보내세요.",
+      "wp_currency_not_supported": "채팅 결제는 인도 루피(INR)로만 가능합니다.",
+      "wp_invalid_items": "항목을 확인하세요. 각 항목에는 이름, 가격, 정수 수량이 필요합니다.",
+      "wp_totals_mismatch": "항목, 세금, 배송비, 할인의 합이 총액과 맞지 않습니다.",
+      "wp_invalid_message": "1,024자 이내로 메시지를 작성하세요.",
+      "wp_invalid_expiry": "만료 시간은 지금부터 최소 5분 뒤여야 합니다.",
+      "wp_invalid_config": "WhatsApp Pay 설정(구성 이름, 상품 유형, 사업자 이름과 주소)을 확인하세요.",
+      "wp_conversation_not_found": "대화를 찾을 수 없습니다.",
+      "wp_number_not_found": "이 WhatsApp 번호는 이 워크스페이스에 연결되어 있지 않습니다.",
+      "wp_demo_workspace": "데모 워크스페이스에서는 결제를 보낼 수 없습니다.",
+      "wp_workspace_manual_blocked": "이 워크스페이스의 발송이 일시 중지되었습니다.",
+      "wp_contact_blocked": "이 연락처는 차단되었습니다.",
+      "wp_window_closed": "고객이 최근 24시간 동안 메시지를 보내지 않았습니다.",
+      "wp_number_unavailable": "이 대화의 WhatsApp 번호로 지금은 보낼 수 없습니다.",
+      "wp_no_address": "이 연락처에는 보낼 WhatsApp 주소가 없습니다.",
+      "wp_not_whatsapp": "채팅 결제는 WhatsApp 대화에서만 가능합니다.",
+      "wp_not_configured": "이 번호에는 WhatsApp Pay가 설정되어 있지 않습니다. 결제 링크를 보내세요.",
+      "wp_config_not_active": "이 번호의 WhatsApp 결제 구성이 아직 활성 상태가 아닙니다. 결제 링크를 보내세요.",
+      "wp_razorpay_not_connected": "먼저 설정에서 Razorpay를 연결하세요.",
+      "wp_needs_shipping_address": "실물 상품에는 배송 주소가 필요합니다. 결제 링크를 보내세요.",
+      "wp_reference_conflict": "이 요청은 이미 사용 중입니다. 다시 시도하세요.",
+      "wp_config_not_found": "WhatsApp Manager에 이 번호에 대한 해당 이름의 Razorpay 결제 구성이 없습니다.",
+      "wp_default_item": "결제",
+      "wp_expiry_description": "이 결제 요청은 만료되었습니다."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -10937,6 +10986,26 @@
       "buttonLabel": "WhatsApp으로 채팅",
       "copySnippet": "버튼 코드 복사",
       "snippetHint": "웹사이트에서 버튼이 보일 위치에 이 코드를 붙여 넣으세요."
+    },
+    "calling": {
+      "label": "WhatsApp 통화",
+      "on": "켜짐",
+      "off": "꺼짐",
+      "uncertain": "확인되지 않음",
+      "failed": "실패",
+      "check": "확인",
+      "confirmTitle": "이 번호의 WhatsApp 통화를 켤까요?",
+      "confirmBody": "고객은 이 번호와의 WhatsApp 채팅에서 통화 버튼을 보게 되며, 고객이 전화하면 팀에 알림이 갑니다. 아직 Bodhinox에서 통화를 받을 수 없으므로 모든 통화는 응답 없이 끝나고 부재중 통화로 기록됩니다.",
+      "coexistenceHint": "WhatsApp Business 앱도 함께 사용하는 번호에서는 통화를 사용할 수 없습니다.",
+      "saved": "통화 설정이 업데이트되었습니다",
+      "saveFailed": "통화 설정을 업데이트하지 못했습니다.",
+      "errors": {
+        "coexistence": "WhatsApp Business 앱도 함께 사용하는 번호에서는 WhatsApp 통화를 사용할 수 없습니다.",
+        "inProgress": "이 번호의 통화 설정 변경이 아직 진행 중입니다. 잠시 후 다시 시도하세요.",
+        "uncertain": "Meta가 변경을 확인하지 않았습니다. 다시 시도하기 전에 확인을 눌러 통화가 켜져 있는지 보세요.",
+        "checkFailed": "이 번호를 확인하기 위해 Meta에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
+        "invalid": "통화를 켤지 끌지 선택하세요."
+      }
     }
   },
   "Commerce": {
@@ -13837,7 +13906,34 @@
       "disconnectFailed": "Razorpay 연결을 해제하지 못했습니다.",
       "saved": "Razorpay가 연결되었습니다.",
       "saveFailed": "키를 저장하지 못했습니다.",
-      "adminOnly": "관리자만 결제 설정을 변경할 수 있습니다."
+      "adminOnly": "관리자만 결제 설정을 변경할 수 있습니다.",
+      "whatsappPay": {
+        "title": "WhatsApp Pay",
+        "intro": "고객이 WhatsApp 안에서 결제합니다. WhatsApp Manager에서 Razorpay 결제 구성을 만들고 위에서 Razorpay를 연결한 뒤 여기에 구성 이름을 입력하세요.",
+        "enabled": "채팅에서 결제",
+        "configurationName": "구성 이름",
+        "configurationHelp": "WhatsApp Manager의 결제 구성에 표시된 그대로 입력하세요.",
+        "goodsType": "상품 유형",
+        "goods_digital": "디지털 상품 또는 서비스",
+        "goods_physical": "실물 상품",
+        "goods_physical_hint": "실물 상품에는 고객의 배송 주소가 필요하지만 받은편지함에서는 아직 보낼 수 없습니다. 당분간 이 번호의 결제는 결제 링크를 사용합니다.",
+        "businessName": "사업자 이름",
+        "addressLine1": "주소 1",
+        "addressLine2": "주소 2",
+        "city": "도시",
+        "state": "주 코드",
+        "postalCode": "PIN 코드",
+        "status_active": "활성",
+        "status_needs_connecting": "연결 필요",
+        "status_needs_testing": "테스트 필요",
+        "status_unchecked": "확인 안 됨",
+        "save": "저장",
+        "checkAgain": "다시 확인",
+        "saved": "WhatsApp Pay 설정을 저장했습니다.",
+        "saveFailed": "WhatsApp Pay 설정을 저장하지 못했습니다.",
+        "razorpayNeeded": "채팅 결제를 켜기 전에 위에서 Razorpay를 연결하세요.",
+        "numberDisconnected": "이 번호는 연결이 끊겼습니다. WhatsApp Pay를 사용하려면 다시 연결하세요."
+      }
     },
     "list": {
       "title": "결제",
@@ -14302,6 +14398,14 @@
     "handoff_unassigned": {
       "label": "담당자를 기다리는 채팅",
       "description": "AI가 채팅을 팀에 넘겼지만 아직 배정된 사람이 없습니다."
+    },
+    "incoming_call": {
+      "label": "WhatsApp 수신 전화",
+      "description": "고객이 WhatsApp 번호 중 하나로 전화하고 있습니다."
+    },
+    "missed_call": {
+      "label": "WhatsApp 부재중 전화",
+      "description": "아무도 받기 전에 고객의 WhatsApp 통화가 끝났습니다."
     }
   },
   "TimeZonePicker": {
@@ -23265,5 +23369,13 @@
       "check_meta_status": "Meta 상태 확인",
       "review_on_campaign": "캠페인에서 검토"
     }
+  },
+  "Staging": {
+    "ribbon": "스테이징",
+    "hint": "테스트 환경입니다. 메시지는 승인된 테스트 수신자에게만 전송됩니다."
+  },
+  "CallNotices": {
+    "incomingTitle": "WhatsApp 수신 전화",
+    "missedTitle": "WhatsApp 부재중 전화"
   }
 }

@@ -1,11 +1,24 @@
 import nodemailer, { type SendMailOptions } from 'nodemailer';
 import { AuthError } from './errors';
+import { isStaging } from '@/lib/runtime/app-env';
+import { assertStagingRecipient, StagingSendRefusedError, stagingMailRecipients } from '@/lib/runtime/staging-guard';
 
 export function authEmailTransport() {
   if (!process.env.SMTP_URL || !process.env.AUTH_EMAIL_FROM)
     throw new AuthError('Authentication email delivery is not configured', 503, 'email_unavailable');
   const options = { url: process.env.SMTP_URL, connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000 };
-  return nodemailer.createTransport(options);
+  const transport = nodemailer.createTransport(options);
+  // Staging (APP_ENV): every to/cc/bcc must be on STAGING_ALLOWED_RECIPIENTS, checked before the message
+  // is built or sent. Production adds no plugin.
+  if (isStaging()) transport.use('compile', (mail, done) => {
+    try {
+      const recipients = stagingMailRecipients(mail.data);
+      if (!recipients.length) throw new StagingSendRefusedError('email');
+      for (const address of recipients) assertStagingRecipient('email', address);
+      done();
+    } catch (error) { done(error as Error); }
+  });
+  return transport;
 }
 
 export async function sendAuthEmail(message: SendMailOptions): Promise<void> {

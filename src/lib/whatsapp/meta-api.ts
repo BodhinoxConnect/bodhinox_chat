@@ -16,6 +16,7 @@ export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
  */
 
 import { isBusinessScopedUserId } from './wa-identity'
+import { assertStagingRecipient } from '@/lib/runtime/staging-guard'
 import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
@@ -494,6 +495,7 @@ export async function requestSmbAppDataSync(
  * and a BSUID always carries a two-letter prefix and a dot.
  */
 function recipientFields(to: string): Record<string, unknown> {
+  assertStagingRecipient('whatsapp', to)
   return isBusinessScopedUserId(to)
     ? { recipient: to.trim() }
     : { recipient_type: 'individual', to }
@@ -2274,4 +2276,82 @@ export async function sendCatalogMessage(args: CommerceSendBase & {
       ...(thumbnail ? { parameters: { thumbnail_product_retailer_id: thumbnail } } : {}),
     },
   })
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp Pay (India, Razorpay gateway): the native order_details bubble.
+
+/**
+ * Sends an `order_details` interactive message (the "Review and pay" bubble).
+ * `interactive` is built by src/lib/payments/whatsapp-pay/payload.ts; only
+ * inside the 24-hour customer service window.
+ */
+export async function sendOrderDetailsMessage(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  interactive: Record<string, unknown>
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, interactive } = args
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', ...recipientFields(to), type: 'interactive', interactive }),
+  })
+  if (!response.ok) {
+    await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export type PaymentConfigurationStatus = 'active' | 'needs_connecting' | 'needs_testing'
+
+const PAYMENT_CONFIGURATION_STATUS: Record<string, PaymentConfigurationStatus> = {
+  active: 'active',
+  needs_connecting: 'needs_connecting',
+  needs_testing: 'needs_testing',
+}
+
+/** The first object anywhere in `value` whose configuration_name equals `name` (depth-limited). */
+function findPaymentConfiguration(value: unknown, name: string, depth = 0): Record<string, unknown> | null {
+  if (depth > 6 || !value || typeof value !== 'object') return null
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findPaymentConfiguration(item, name, depth + 1)
+      if (found) return found
+    }
+    return null
+  }
+  const record = value as Record<string, unknown>
+  if (record.configuration_name === name) return record
+  for (const child of Object.values(record)) {
+    const found = findPaymentConfiguration(child, name, depth + 1)
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * Looks up one WhatsApp payment configuration on a WABA. The envelope is
+ * parsed defensively (flat object or data[].payment_configurations[]): null
+ * when no configuration with this name is in the body; status null when it is
+ * found but its status is not one we know. A non-OK response throws MetaApiError.
+ */
+export async function getPaymentConfiguration(args: {
+  wabaId: string
+  accessToken: string
+  name: string
+}): Promise<{ status: PaymentConfigurationStatus | null; provider: string | null } | null> {
+  const response = await fetch(`${META_API_BASE}/${args.wabaId}/payment_configuration/${encodeURIComponent(args.name)}`, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const body: unknown = await response.json()
+  const found = findPaymentConfiguration(body, args.name)
+  if (!found) return null
+  const status = typeof found.status === 'string' ? PAYMENT_CONFIGURATION_STATUS[found.status.trim().toLowerCase()] : undefined
+  return { status: status ?? null, provider: typeof found.provider_name === 'string' ? found.provider_name : null }
 }

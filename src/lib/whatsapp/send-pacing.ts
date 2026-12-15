@@ -16,12 +16,17 @@
  * Human one-off replies (inbox, API single sends) never reserve a slot, so they are not delayed.
  *
  * WHATSAPP_BULK_SENDS_PER_SECOND: sends per second per number, 1 to 80 (Meta's default Cloud API
- * throughput); default 10. Ids and a time only: nothing about the message or recipient is stored.
+ * throughput); default 10. A number also used in the WhatsApp Business app (coexistence_onboarded_at set)
+ * is never paced faster than 20 per second (COEXISTENCE_MIN_INTERVAL_MS), Meta's fixed throughput for
+ * phone-app numbers; the interval is chosen in the same statement, so it binds every worker.
+ * Ids and a time only: nothing about the message or recipient is stored.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 
 export const DEFAULT_BULK_SENDS_PER_SECOND = 10;
+/** Phone-app (coexistence) numbers: Meta fixes their throughput at 20 messages per second. */
+export const COEXISTENCE_MIN_INTERVAL_MS = 50;
 const MAX_BULK_SENDS_PER_SECOND = 80;
 
 /** Sends per second per number from WHATSAPP_BULK_SENDS_PER_SECOND; the default for anything invalid. */
@@ -41,11 +46,14 @@ export function bulkSendIntervalMs(raw?: string): number {
  */
 export async function reserveBulkSendSlot(accountId: string, phoneNumberId: string, intervalMs = bulkSendIntervalMs()): Promise<number> {
   const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ wait_ms: number }[]>`
+    WITH cfg AS (
+      SELECT GREATEST(${intervalMs}::int, CASE WHEN EXISTS (SELECT 1 FROM whatsapp_config c WHERE c.account_id = ${accountId}::uuid
+        AND c.phone_number_id = ${phoneNumberId} AND c.coexistence_onboarded_at IS NOT NULL) THEN ${COEXISTENCE_MIN_INTERVAL_MS}::int ELSE 0 END) AS ms)
     INSERT INTO whatsapp_send_pacing AS p (account_id, phone_number_id, next_at)
-    VALUES (${accountId}::uuid, ${phoneNumberId}, clock_timestamp() + ${intervalMs}::int * interval '1 millisecond')
+    SELECT ${accountId}::uuid, ${phoneNumberId}, clock_timestamp() + cfg.ms * interval '1 millisecond' FROM cfg
     ON CONFLICT (account_id, phone_number_id) DO UPDATE
-      SET next_at = GREATEST(p.next_at, clock_timestamp()) + ${intervalMs}::int * interval '1 millisecond'
-    RETURNING GREATEST(0, ceil(EXTRACT(EPOCH FROM (p.next_at - ${intervalMs}::int * interval '1 millisecond' - clock_timestamp())) * 1000))::int AS wait_ms`,
+      SET next_at = GREATEST(p.next_at, clock_timestamp()) + (SELECT ms FROM cfg) * interval '1 millisecond'
+    RETURNING GREATEST(0, ceil(EXTRACT(EPOCH FROM (p.next_at - (SELECT ms FROM cfg) * interval '1 millisecond' - clock_timestamp())) * 1000))::int AS wait_ms`,
   getWorkerPrisma());
   return Math.max(0, Number(rows[0]?.wait_ms ?? 0));
 }

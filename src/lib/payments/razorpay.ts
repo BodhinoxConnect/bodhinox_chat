@@ -2,6 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { leaseFetch as fetch } from '@/lib/jobs/lease';
 import { isCurrencyCode } from '@/lib/commerce/money';
 import { appOrigin } from '@/lib/auth/csrf';
+import { isStaging } from '@/lib/runtime/app-env';
 
 /**
  * Razorpay Payment Links client. Server only: key secrets and webhook secrets
@@ -98,6 +99,8 @@ export function newReferenceId(): string {
 
 function authHeader({ keyId, keySecret }: RazorpayCredentials): string {
   if (!keyId || !keySecret) throw new RazorpayError('auth', null);
+  // Staging (APP_ENV) only ever uses Razorpay test keys; a live key is refused before any request.
+  if (isStaging() && keyMode(keyId) !== 'test') throw new RazorpayError('auth', null);
   return `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}`;
 }
 

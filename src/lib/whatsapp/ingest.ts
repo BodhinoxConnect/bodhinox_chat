@@ -151,6 +151,8 @@ export interface ProviderStatus {
   errors?: Array<{ code: number; title: string; error_data?: { details?: string } }>;
   /** Meta's pricing object (per-message pricing): `{ billable, pricing_model, type, category }`. */
   pricing?: MetaStatusPricing;
+  /** Meta sets type 'payment' on WhatsApp Pay status entries (captured, pending, failed). */
+  type?: string;
 }
 
 /** A callback can beat the sender's local commit; the durable receipt must retry. */
@@ -173,6 +175,9 @@ export const STATUS_PERSISTENCE_GRACE_MS = 20_000;
 
 /** Predicates are evaluated on the locked current row, so reordered concurrent events cannot regress status. */
 export async function applyProviderStatus(accountId: string, event: ProviderStatus, now: Date = new Date()): Promise<void> {
+  // A payment status (WhatsApp Pay) is a payment event about the order_details
+  // message, not its delivery: its 'failed' must never mark the bubble failed.
+  if (event.type === 'payment') return;
   if (!["sent", "delivered", "read", "failed"].includes(event.status)) return;
   const when = new Date(Number(event.timestamp) * 1000);
   if (!Number.isFinite(when.getTime())) throw new Error("Invalid provider status timestamp");

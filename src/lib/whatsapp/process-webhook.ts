@@ -20,6 +20,8 @@ import {
 import { ACCOUNT_UPDATE_FIELD, applyAccountUpdate, parseAccountUpdate } from '@/lib/whatsapp/account-update'
 import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/whatsapp/waba-webhooks'
 import { handleCoexistenceChange, isCoexistenceWebhookField, type CoexistenceContactResolver } from '@/lib/whatsapp/coexistence-webhooks'
+import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag'
+import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook'
 
 import { createAdminClient } from '@/lib/data/admin';
 import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
@@ -146,6 +148,8 @@ interface WhatsAppWebhookEntry {
         errors?: MetaStatusError[]
         /** Meta's per-message pricing (category, billable, type); stored from the first delivered status. */
         pricing?: ProviderStatus['pricing']
+        /** 'payment' on WhatsApp Pay status entries: never a delivery status (applyProviderStatus ignores them). */
+        type?: string
       }>
     }
     field: string
@@ -197,6 +201,19 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
         if (!outcome.handled) await recordUnroutableWebhook({ field, entryId, phoneNumberId: coexistencePhone as string, event: null, reason: 'unhandled' });
         continue;
       }
+      if (field === CALLS_WEBHOOK_FIELD && callingEnabled()) {
+        // WhatsApp calls (v2.0-a): their own branch, so a call's statuses[] never reach message status handling.
+        const callPhone = change.value?.metadata?.phone_number_id;
+        const owner = typeof callPhone === 'string' && PROVIDER_ID.test(callPhone) ? await resolveWhatsAppAccount(callPhone) : null;
+        if (!owner) {
+          await recordUnroutableWebhook({ field, entryId, phoneNumberId: typeof callPhone === 'string' ? callPhone : null, event: null, reason: 'no_workspace' });
+          continue;
+        }
+        const outcome = await withJobScope({ accountId: owner, role: 'owner' }, () => handleCallsChange(
+          { accountId: owner, phoneNumberId: callPhone as string, value: raw }, callContactResolver(owner), assertLease));
+        if (!outcome.handled) await recordUnroutableWebhook({ field, entryId, phoneNumberId: callPhone as string, event: outcome.event, reason: 'unhandled' });
+        continue;
+      }
       const templateEvent = isTemplateWebhookField(field);
       const wabaEvent = isWabaWebhookField(field);
       // A malformed provider id is unroutable (recorded), not a retryable error that burns every attempt.
@@ -241,17 +258,21 @@ export async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }, a
     }
   }
 }
-/** Inbound's contact matching (BSUID, then phone) for coexistence webhooks, as the number's owner. */
-function coexistenceContactResolver(accountId: string): CoexistenceContactResolver {
+/** Inbound's contact matching (BSUID, then phone), as the number's owner; a first-time sender becomes a contact. */
+function inboundContactResolver(accountId: string, failureMessage: string): CoexistenceContactResolver {
   return async (userId, identity, marker) => {
     const outcome = await withJobScope({ accountId, userId, role: 'owner' }, () => findOrCreateContact(accountId, userId, identity, marker));
-    if (!outcome) throw new Error('Coexistence contact persistence failed');
+    if (!outcome) throw new Error(failureMessage);
     return String(outcome.contact.id);
   };
 }
+/** For coexistence webhooks. */
+const coexistenceContactResolver = (accountId: string) => inboundContactResolver(accountId, 'Coexistence contact persistence failed');
+/** For `calls` webhooks: the marker is `call:<meta call id>`. */
+const callContactResolver = (accountId: string) => inboundContactResolver(accountId, 'Call contact persistence failed');
 // recipient_id (phone) is absent when the send went to a BSUID and Meta withholds the number;
 // recipient_user_id carries the BSUID. Neither is read: a status matches by its message id.
-async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing'] }) {
+async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing']; type?: string }) {
   const context=currentJobScope();
   if(!context) throw new Error('Provider status requires a resolved tenant');
   try {
@@ -284,6 +305,8 @@ function retryableStatus(status: ProviderStatus): ProviderStatus {
     ...(failure ? { errors: [{ code: failure.code, title: failure.title,
       ...(failure.error_data?.details ? { error_data: { details: failure.error_data.details } } : {}) }] } : {}),
     ...(pricing ? { pricing: { category: pricing.category, type: pricing.type, billable: pricing.billable } } : {}),
+    // Kept so a deferred payment status is still never read as a delivery failure.
+    ...(typeof status.type === 'string' ? { type: status.type } : {}),
   };
 }
 

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
@@ -70,5 +70,31 @@ describe('account permissions routes', () => {
   it('rejects unknown permissions and malformed bodies', async () => {
     for (const body of [{ role: 'agent', permission: 'everything', allowed: false }, { role: 'agent', permission: 'campaigns.send' }, null])
       expect((await put(body)).status).toBe(400);
+  });
+});
+
+describe('calling permissions in the grid (v2.0-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('are not listed and are unknown on write while the switch is off', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
+    h.rows = [{ role: 'agent', permission: 'calls.use' }];
+    const body = await (await GET()).json();
+    expect(body.permissions.map((p: { key: string }) => p.key)).not.toContain('calls.use');
+    expect(Object.keys(body.matrix.agent).some((k) => k.startsWith('calls.'))).toBe(false);
+    expect(body.restrictions).toEqual([]);
+    expect((await put({ role: 'agent', permission: 'calls.use', allowed: false })).status).toBe(400);
+    expect(h.set).not.toHaveBeenCalled();
+  });
+
+  it('are listed and editable while it is on', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    const body = await (await GET()).json();
+    expect(body.permissions).toEqual(expect.arrayContaining([{ key: 'calls.use', minimum_role: 'agent' }, { key: 'calls.settings', minimum_role: 'admin' }]));
+    expect(body.matrix.agent['calls.use']).toBe(true);
+    expect(body.matrix.agent['calls.settings']).toBe(false);
+    const res = await put({ role: 'agent', permission: 'calls.use', allowed: false });
+    expect(res.status).toBe(200);
+    expect((await res.json()).matrix.agent['calls.use']).toBe(false);
   });
 });

@@ -974,7 +974,15 @@
       "createFailed": "No se pudo crear el enlace de pago.",
       "notReady": "Razorpay aún no ha confirmado el enlace. Revisa su estado en la página de Pagos.",
       "linkCreated": "El enlace de pago está creado.",
-      "uncertainHelp": "No pudimos confirmar que el mensaje se entregara. Revisa la conversación antes de volver a enviarlo."
+      "uncertainHelp": "No pudimos confirmar que el mensaje se entregara. Revisa la conversación antes de volver a enviarlo.",
+      "method": "Cómo cobrar",
+      "payInChat": "Pagar en el chat",
+      "paymentLink": "Enlace de pago",
+      "payInChatHelp": "El cliente revisa y paga dentro de WhatsApp (UPI, tarjetas y más).",
+      "reviewAndPay": "Revisar y pagar",
+      "payInChatSent": "Solicitud de pago enviada.",
+      "payInChatUncertain": "No pudimos confirmar que la solicitud de pago se entregó. No se enviará de nuevo; revisa la conversación.",
+      "close": "Cerrar"
     },
     "notes": {
       "title": "Notas",
@@ -1424,6 +1432,16 @@
       "cancel": "Cancelar",
       "start": "Iniciar conversación",
       "whatsappUser": "Usuario de WhatsApp"
+    },
+    "whatsappPay": {
+      "title": "WhatsApp Pay",
+      "reviewAndPay": "Revisar y pagar",
+      "total": "Total",
+      "status_waiting": "En espera",
+      "status_paid": "Pagado",
+      "status_failed": "Fallido",
+      "status_cancelled": "Cancelado",
+      "status_expired": "Caducado"
     }
   },
   "Contacts": {
@@ -6699,7 +6717,9 @@
         "ai_assess": "Actualizar evaluaciones de clientes potenciales con IA",
         "ai_insights": "Solicitar análisis del negocio con IA",
         "ai_knowledge": "Controlar quién ve las fuentes de conocimiento",
-        "ai_settings": "Gestionar la configuración del asistente de IA"
+        "ai_settings": "Gestionar la configuración del asistente de IA",
+        "calls_use": "Responder y hacer llamadas de WhatsApp",
+        "calls_settings": "Activar o desactivar las llamadas de WhatsApp de un número"
       }
     },
     "auditLog": {
@@ -7545,7 +7565,9 @@
       "appointment_no_show": "No-show",
       "support_update": "Soporte Khaga",
       "flow_failed": "Automatización fallida",
-      "handoff_unassigned": "Esperando a una persona"
+      "handoff_unassigned": "Esperando a una persona",
+      "incoming_call": "Llamada entrante",
+      "missed_call": "Llamada perdida"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -9305,7 +9327,34 @@
       "platformKeyReuse": "Esta clave de Razorpay pertenece a la cuenta de facturación de la plataforma. Conecta la cuenta de Razorpay de tu negocio.",
       "workspace_manual_blocked": "El soporte de Bodhinox ha pausado las respuestas de este espacio de trabajo. Contacta con el soporte de Bodhinox para más detalles.",
       "cash_on_delivery": "Es un pedido contra entrega: registra el efectivo en el pedido en lugar de enviar un enlace de pago.",
-      "demo_workspace": "Este es un espacio de trabajo de demostración, así que esto no se envía."
+      "demo_workspace": "Este es un espacio de trabajo de demostración, así que esto no se envía.",
+      "wp_disabled": "WhatsApp Pay no está disponible.",
+      "wp_invalid_request": "La solicitud no es válida.",
+      "wp_invalid_amount": "Introduce un importe de al menos ₹1.",
+      "wp_amount_too_large": "El pago en el chat está limitado a ₹5,00,000. Envía un enlace de pago.",
+      "wp_currency_not_supported": "El pago en el chat solo funciona en rupias indias (INR).",
+      "wp_invalid_items": "Revisa los artículos: cada uno necesita nombre, precio y una cantidad entera.",
+      "wp_totals_mismatch": "Los artículos, impuestos, envío y descuento no suman el total.",
+      "wp_invalid_message": "Escribe un mensaje de hasta 1.024 caracteres.",
+      "wp_invalid_expiry": "La caducidad debe ser al menos dentro de 5 minutos.",
+      "wp_invalid_config": "Revisa los ajustes de WhatsApp Pay: nombre de configuración, tipo de bienes, nombre y dirección de la empresa.",
+      "wp_conversation_not_found": "Conversación no encontrada.",
+      "wp_number_not_found": "Ese número de WhatsApp no está conectado a este espacio de trabajo.",
+      "wp_demo_workspace": "Un espacio de demostración no puede enviar pagos.",
+      "wp_workspace_manual_blocked": "Los envíos desde este espacio de trabajo están en pausa.",
+      "wp_contact_blocked": "Este contacto está bloqueado.",
+      "wp_window_closed": "El cliente no ha escrito en las últimas 24 horas.",
+      "wp_number_unavailable": "El número de WhatsApp de esta conversación no puede enviar ahora.",
+      "wp_no_address": "Este contacto no tiene una dirección de WhatsApp a la que enviar.",
+      "wp_not_whatsapp": "El pago en el chat solo funciona en conversaciones de WhatsApp.",
+      "wp_not_configured": "WhatsApp Pay no está configurado para este número. Envía un enlace de pago.",
+      "wp_config_not_active": "La configuración de pago de WhatsApp de este número aún no está activa. Envía un enlace de pago.",
+      "wp_razorpay_not_connected": "Conecta Razorpay primero en Ajustes.",
+      "wp_needs_shipping_address": "Los bienes físicos necesitan una dirección de envío. Envía un enlace de pago.",
+      "wp_reference_conflict": "Esta solicitud ya está en uso. Inténtalo de nuevo.",
+      "wp_config_not_found": "WhatsApp Manager no tiene una configuración de pago de Razorpay con ese nombre para este número.",
+      "wp_default_item": "Pago",
+      "wp_expiry_description": "Esta solicitud de pago ha caducado."
     },
     "commerceEvents": {
       "resolution": "Indica si el cliente recibió el mensaje.",
@@ -10937,6 +10986,26 @@
       "buttonLabel": "Chatear por WhatsApp",
       "copySnippet": "Copiar código del botón",
       "snippetHint": "Pega este código donde quieras que aparezca el botón en tu sitio web."
+    },
+    "calling": {
+      "label": "Llamadas de WhatsApp",
+      "on": "Activadas",
+      "off": "Desactivadas",
+      "uncertain": "Sin confirmar",
+      "failed": "Error",
+      "check": "Comprobar",
+      "confirmTitle": "¿Activar las llamadas de WhatsApp para este número?",
+      "confirmBody": "Los clientes verán un botón de llamada en los chats de WhatsApp con este número y tu equipo recibirá un aviso cuando llamen. Todavía no se pueden contestar llamadas en Bodhinox, así que cada llamada sonará sin respuesta y quedará como perdida.",
+      "coexistenceHint": "Las llamadas no están disponibles para números que también usan la app WhatsApp Business.",
+      "saved": "Ajustes de llamadas actualizados",
+      "saveFailed": "No se pudieron actualizar los ajustes de llamadas.",
+      "errors": {
+        "coexistence": "Las llamadas de WhatsApp no están disponibles para números que también usan la app WhatsApp Business.",
+        "inProgress": "Todavía hay un cambio de llamadas en curso para este número. Inténtalo de nuevo en un minuto.",
+        "uncertain": "Meta no confirmó el cambio. Pulsa Comprobar para ver si las llamadas están activadas antes de volver a intentarlo.",
+        "checkFailed": "No se pudo contactar con Meta para comprobar este número. Inténtalo de nuevo en un minuto.",
+        "invalid": "Elige si las llamadas están activadas o desactivadas."
+      }
     }
   },
   "Commerce": {
@@ -13837,7 +13906,34 @@
       "disconnectFailed": "No se pudo desconectar Razorpay.",
       "saved": "Razorpay conectado.",
       "saveFailed": "No se pudieron guardar las claves.",
-      "adminOnly": "Solo los administradores pueden cambiar los ajustes de pago."
+      "adminOnly": "Solo los administradores pueden cambiar los ajustes de pago.",
+      "whatsappPay": {
+        "title": "WhatsApp Pay",
+        "intro": "Los clientes pagan dentro de WhatsApp. Crea la configuración de pago de Razorpay en WhatsApp Manager, conecta Razorpay arriba y escribe aquí el nombre de la configuración.",
+        "enabled": "Pagar en el chat",
+        "configurationName": "Nombre de la configuración",
+        "configurationHelp": "Exactamente como aparece en WhatsApp Manager, en Configuraciones de pago.",
+        "goodsType": "Tipo de bienes",
+        "goods_digital": "Bienes o servicios digitales",
+        "goods_physical": "Bienes físicos",
+        "goods_physical_hint": "Los bienes físicos necesitan la dirección de envío del cliente, que la bandeja de entrada aún no puede enviar: por ahora los cobros de este número usan un enlace de pago.",
+        "businessName": "Nombre de la empresa",
+        "addressLine1": "Dirección, línea 1",
+        "addressLine2": "Dirección, línea 2",
+        "city": "Ciudad",
+        "state": "Código de estado",
+        "postalCode": "Código PIN",
+        "status_active": "Activa",
+        "status_needs_connecting": "Falta conectar",
+        "status_needs_testing": "Falta probar",
+        "status_unchecked": "Sin comprobar",
+        "save": "Guardar",
+        "checkAgain": "Comprobar de nuevo",
+        "saved": "Ajustes de WhatsApp Pay guardados.",
+        "saveFailed": "No se pudieron guardar los ajustes de WhatsApp Pay.",
+        "razorpayNeeded": "Conecta Razorpay arriba antes de activar el pago en el chat.",
+        "numberDisconnected": "Este número está desconectado. Vuelve a conectarlo para usar WhatsApp Pay."
+      }
     },
     "list": {
       "title": "Pagos",
@@ -14302,6 +14398,14 @@
     "handoff_unassigned": {
       "label": "Chats que esperan a una persona",
       "description": "La IA pasa un chat a tu equipo y todavía no hay nadie asignado."
+    },
+    "incoming_call": {
+      "label": "Llamadas de WhatsApp entrantes",
+      "description": "Un cliente está llamando a uno de tus números de WhatsApp."
+    },
+    "missed_call": {
+      "label": "Llamadas de WhatsApp perdidas",
+      "description": "La llamada de WhatsApp de un cliente terminó antes de que nadie respondiera."
     }
   },
   "TimeZonePicker": {
@@ -23265,5 +23369,13 @@
       "check_meta_status": "Ver el estado de Meta",
       "review_on_campaign": "Revisar en la campaña"
     }
+  },
+  "Staging": {
+    "ribbon": "PRUEBAS",
+    "hint": "Entorno de pruebas. Los mensajes solo se envían a destinatarios de prueba aprobados."
+  },
+  "CallNotices": {
+    "incomingTitle": "Llamada de WhatsApp entrante",
+    "missedTitle": "Llamada de WhatsApp perdida"
   }
 }

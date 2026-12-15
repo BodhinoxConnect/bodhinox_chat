@@ -17,6 +17,8 @@ import {
   LifeBuoy,
   Megaphone,
   MessageSquare,
+  PhoneIncoming,
+  PhoneMissed,
   Smartphone,
   UserPlus,
   Webhook,
@@ -47,6 +49,8 @@ export const TYPE_ICON: Partial<Record<Type, typeof Bell>> = {
   support_update: LifeBuoy,
   flow_failed: CircleAlert,
   handoff_unassigned: Headset,
+  incoming_call: PhoneIncoming,
+  missed_call: PhoneMissed,
 };
 
 // A colour per kind: assignments blue, mentions violet, health amber, money green,
@@ -71,6 +75,8 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
   support_update: "bg-violet-500/12 text-violet-600 dark:text-violet-400",
   flow_failed: "bg-red-500/10 text-red-600 dark:text-red-400",
   handoff_unassigned: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  incoming_call: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+  missed_call: "bg-red-500/10 text-red-600 dark:text-red-400",
 };
 
 /** The filter chips: All, Unread, then one per kind of notification. */
@@ -80,7 +86,8 @@ export type Filter = (typeof FILTERS)[number];
 function kindOf(type: Type): Filter {
   if (type.startsWith("appointment_")) return "bookings";
   if (type === "conversation_assigned" || type === "assigned_message" || type === "mention" || type === "sla_breach"
-    || type === "handoff_unassigned") return "chats";
+    || type === "handoff_unassigned"
+    || type === "incoming_call" || type === "missed_call") return "chats";
   if (type === "payment_received" || type === "billing" || (type as string) === "payment_exception") return "payments";
   return "alerts";
 }

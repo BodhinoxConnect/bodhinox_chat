@@ -51,6 +51,14 @@ describe('provider statuses awaiting outbound persistence', () => {
       errors: [{ code: 131049, title: 'Not delivered', error_data: { details: 'Ecosystem' } }] });
   });
 
+  it('passes a WhatsApp Pay payment status through with its type, and a deferred one keeps it', async () => {
+    await processWebhook(delivery([status('wamid.PAY', { status: 'failed', type: 'payment' })]));
+    expect(h.applyProviderStatus.mock.calls[0][1]).toMatchObject({ id: 'wamid.PAY', status: 'failed', type: 'payment' });
+    h.applyProviderStatus.mockRejectedValueOnce(new StatusAwaitingPersistenceError());
+    await processWebhook(delivery([status('wamid.PAY2', { status: 'failed', type: 'payment' })]));
+    expect(h.enqueueJob.mock.calls[0][1].status).toEqual({ id: 'wamid.PAY2', status: 'failed', timestamp: '1700000100', type: 'payment' });
+  });
+
   it('still fails the delivery on any other status error so the worker retries it', async () => {
     h.applyProviderStatus.mockRejectedValueOnce(new Error('Status persistence failed'));
     await expect(processWebhook(delivery([status('wamid.A')]))).rejects.toThrow('Status persistence failed');
