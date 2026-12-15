@@ -96,6 +96,10 @@ interface Live {
   view: SessionView;
   pending: boolean;
   uncertain: boolean;
+  /** The peer is connected now (it can connect before an unclear answer comes back). */
+  connected: boolean;
+  /** Polls up to this number started before the answer settled, so their view of this call is out of date. */
+  settledPoll: number;
   lastSample: QualitySample | null;
   unsubscribe: () => void;
 }
@@ -125,6 +129,7 @@ export class CallController {
   private pollTimer: unknown = null;
   private tickTimer: unknown = null;
   private running = false;
+  private pollCount = 0;
 
   constructor(deps: ControllerDeps) {
     this.deps = {
@@ -206,6 +211,7 @@ export class CallController {
   }
 
   async poll(): Promise<void> {
+    const poll = ++this.pollCount;
     let response: Response;
     try {
       response = await this.deps.fetch('/api/calls/active', { cache: 'no-store' });
@@ -236,20 +242,21 @@ export class CallController {
     this.interval = typeof body.poll_ms === 'number' && body.poll_ms >= 1_000 ? body.poll_ms : ACTIVE_POLL_MS;
     this.ringingAll = Array.isArray(body.ringing) ? body.ringing : [];
     this.mine = Array.isArray(body.mine) ? body.mine : [];
-    this.reconcile();
+    this.reconcile(poll);
     this.emit();
     this.schedule(this.interval);
   }
 
   /** Server view vs. local sessions: go live when the server says so; close a session the server no longer has. */
-  private reconcile(): void {
+  private reconcile(poll: number): void {
     const mine = new Map(this.mine.map((call) => [call.id, call]));
     for (const [id, entry] of this.live) {
-      if (entry.pending) continue;
+      if (entry.pending || poll <= entry.settledPoll) continue;
       const server = mine.get(id);
       if (server?.status === 'live' && entry.view.status !== 'live') {
         entry.view = { ...entry.view, status: 'live', acceptedAt: server.accepted_at ? Date.parse(server.accepted_at) : this.deps.now() };
-      } else if (!server) {
+      } else if (!server && !(entry.uncertain && this.ringingAll.some((call) => call.id === id))) {
+        // An unclear answer that never reached the server leaves the call ringing: keep the session until it ends.
         this.finish(id, 'callEnded');
       }
     }
@@ -339,6 +346,12 @@ export class CallController {
     if (notice) this.deps.notify(notice);
   }
 
+  /** A 409 on claim or decline: the call is over, or a teammate holds it. */
+  private async conflictNotice(response: Response): Promise<NoticeKey> {
+    const body = await response.json().catch(() => null) as { code?: string } | null;
+    return body?.code === 'ended' ? 'callEnded' : 'teammateAnswering';
+  }
+
   async answer(id: string): Promise<void> {
     const call = this.callInfo(id);
     if (!call || this.busy.has(id) || this.live.has(id) || this.live.size >= MAX_SESSIONS || !this.deps.webrtcSupported) return;
@@ -367,7 +380,7 @@ export class CallController {
     }
     if (claim.status === 409) {
       this.ringingAll = this.ringingAll.filter((c) => c.id !== id);
-      this.deps.notify('teammateAnswering');
+      this.deps.notify(await this.conflictNotice(claim));
       done();
       return;
     }
@@ -399,11 +412,12 @@ export class CallController {
     }
 
     const entry: Live = {
-      session, pending: true, uncertain: false, lastSample: null, unsubscribe: () => {},
+      session, pending: true, uncertain: false, connected: false, settledPoll: 0, lastSample: null, unsubscribe: () => {},
       view: { id, call, status: 'connecting', acceptedAt: null, muted: false, held: false, quality: 'good', audioFailed: false },
     };
     entry.unsubscribe = session.onState((state) => {
       if (!this.live.has(id)) return;
+      entry.connected = state === 'connected';
       if (state === 'connected' && entry.uncertain && entry.view.status === 'connecting') {
         entry.view = { ...entry.view, status: 'live', acceptedAt: this.deps.now() };
       }
@@ -423,9 +437,16 @@ export class CallController {
       response = null;
     }
     entry.pending = false;
+    entry.settledPoll = this.pollCount;
+    if (this.live.get(id) !== entry) {
+      // Ended here while the answer was on its way: End already told the server and the member.
+      done();
+      return;
+    }
     if (response === null || response.status === 202 || response.status >= 500) {
       // Unclear: never re-posted. Goes live here if the audio connects; the server settles it.
       entry.uncertain = true;
+      if (entry.connected) entry.view = { ...entry.view, status: 'live', acceptedAt: this.deps.now() };
       this.deps.notify('answerUncertain');
       done();
       return;
@@ -449,7 +470,7 @@ export class CallController {
       if (response.ok) this.finish(id);
       else if (response.status === 409) {
         this.ringingAll = this.ringingAll.filter((c) => c.id !== id);
-        this.deps.notify('teammateAnswering');
+        this.deps.notify(await this.conflictNotice(response));
       } else this.deps.notify('declineFailed');
     } catch {
       this.deps.notify('declineFailed');

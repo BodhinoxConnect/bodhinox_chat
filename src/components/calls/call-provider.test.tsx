@@ -171,6 +171,70 @@ describe('CallController', () => {
     expect(c.getSnapshot().sessions).toMatchObject([{ id: A, status: 'live' }]);
   });
 
+  it('an unclear answer is live at once when the audio connected before the reply; still ringing on the server keeps it', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, () => { h.sessions[0].state!('connected'); return { status: 202, body: { status: 'uncertain' } }; });
+    await c.poll();
+    await c.answer(A);
+    expect(c.getSnapshot().sessions).toMatchObject([{ id: A, status: 'live' }]);
+    await c.poll();
+    expect(c.getSnapshot().sessions).toHaveLength(1);
+    // Gone from both lists: over.
+    h.routes.set('GET /api/calls/active', active());
+    await c.poll();
+    expect(c.getSnapshot().sessions).toEqual([]);
+    expect(h.notices).toEqual(['answerUncertain', 'callEnded']);
+  });
+
+  it('a poll that started before the answer settled does not close the live call', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/answer`, { status: 200, body: { status: 'accepted', accepted_at: '2027-01-01T00:00:05.000Z' } });
+    await c.poll();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const real = h.deps.fetch;
+    (c as unknown as { deps: ControllerDeps }).deps.fetch = async (url, init) => {
+      const reply = await real(url, init);
+      if (url === '/api/calls/active') await gate;
+      return reply;
+    };
+    const slow = c.poll();
+    await c.answer(A);
+    release();
+    await slow;
+    expect(c.getSnapshot().sessions).toMatchObject([{ id: A, status: 'live' }]);
+    expect(h.notices).toEqual([]);
+  });
+
+  it('End while the answer is on its way closes the call without a second message', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+    h.routes.set(`POST /api/calls/${A}/hangup`, { status: 200, body: { status: 'released' } });
+    let ended: Promise<void> | undefined;
+    h.routes.set(`POST /api/calls/${A}/answer`, () => { ended = c.end(A); return { status: 409, body: { code: 'not_claimed' } }; });
+    const real = h.deps.fetch;
+    (c as unknown as { deps: ControllerDeps }).deps.fetch = async (url, init) => {
+      const reply = await real(url, init);
+      if (url.endsWith('/answer')) await ended;
+      return reply;
+    };
+    await c.poll();
+    await c.answer(A);
+    expect(c.getSnapshot().sessions).toEqual([]);
+    expect(c.getSnapshot().busy).toEqual([]);
+    expect(h.notices).toEqual([]);
+  });
+
+  it('a call that ended before the claim says so', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    h.routes.set(`POST /api/calls/${A}/claim`, { status: 409, body: { code: 'ended' } });
+    await c.poll();
+    await c.answer(A);
+    expect(h.notices).toEqual(['callEnded']);
+  });
+
   it('gives the claim back when the session cannot start', async () => {
     h.sessionFails = true;
     h.routes.set('GET /api/calls/active', active([info(A)]));

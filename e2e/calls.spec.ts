@@ -28,7 +28,7 @@ test.beforeAll(async () => {
     numberId = (await client.query<{ id: string }>(
       `INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,display_name)
        VALUES($1,$2,$3,'unused','connected','Calls line') RETURNING id`,
-      [accountA, users.owner.id, `e2ecalls${runId}`],
+      [accountA, users.owner.id, `e2ecalls${runId}${Date.now()}`],
     )).rows[0].id;
     await client.query(
       "INSERT INTO whatsapp_call_settings(account_id,whatsapp_config_id,calling_enabled,sync_state) VALUES($1,$2,true,'applied')",
