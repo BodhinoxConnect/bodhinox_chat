@@ -120,6 +120,11 @@ describe('GET /api/webchat/widgets/[id]', () => {
 });
 
 describe('PATCH /api/webchat/widgets/[id]', () => {
+  it('passes the visitor uploads setting on as a boolean (v1.2-w3)', async () => {
+    expect((await patch({ visitor_uploads: true })).status).toBe(200);
+    expect(h.update).toHaveBeenCalledWith({ tx: true }, { accountId: ACCOUNT, userId: USER }, WIDGET, { visitor_uploads: true });
+  });
+
   it('updates and returns the widget', async () => {
     const res = await patch({ enabled: false });
     expect(res.status).toBe(200);
@@ -133,6 +138,7 @@ describe('PATCH /api/webchat/widgets/[id]', () => {
     ['an empty patch', {}, 'invalid_request'],
     ['unknown keys', { public_key: 'wk_x' }, 'invalid_request'],
     ['a non-boolean enabled', { enabled: 'yes' }, 'invalid_request'],
+    ['a non-boolean visitor_uploads', { visitor_uploads: 'true' }, 'invalid_request'],
     ['a long name', { name: 'x'.repeat(81) }, 'invalid_request'],
     ['a path in a domain', { allowed_domains: ['example.com/shop'] }, 'invalid_domain'],
   ])('refuses %s with 400', async (_label, body, code) => {

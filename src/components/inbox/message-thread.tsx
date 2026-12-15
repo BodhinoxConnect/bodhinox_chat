@@ -362,6 +362,7 @@ export function MessageThread({
   const { timeZone: workspaceZone } = useWorkspaceTime();
   const locale = useLocale();
   const tChannel = useTranslations('Inbox.channel');
+  const tList = useTranslations('Inbox.conversationList');
   const tComposer = useTranslations('Inbox.composer');
   const tReminders = useTranslations('Inbox.reminders');
   const tSidebar = useTranslations('Inbox.sidebar');
@@ -506,6 +507,8 @@ export function MessageThread({
 
   const threadChannel = conversationChannel(conversation);
   const isInstagram = threadChannel === 'instagram';
+  // Website chat (v1.2-w3): no 24-hour window, templates, reactions, reply quotes or location.
+  const isWebchat = threadChannel === 'webchat';
   const lastCustomerAt = useMemo(
     () =>
       messages.reduce(
@@ -517,13 +520,13 @@ export function MessageThread({
 
   // 24-hour session window: closed or not, and (WhatsApp) the time left, shown as a chip in the header.
   const sessionWindow = lastCustomerAt ? getSessionWindow(lastCustomerAt, sessionNow) : null;
-  const sessionExpired = !sessionWindow?.active;
+  const sessionExpired = isWebchat ? false : !sessionWindow?.active;
   // The header chip: time left to reply. WhatsApp's 24-hour window; on Instagram the 24-hour
   // window or, past it, the 7-day human-agent window (violet). A closed window shows in the composer.
   const igWindow = isInstagram
     ? instagramWindowBanner(lastCustomerAt ? new Date(lastCustomerAt) : null, instagramHumanAgent, new Date(sessionNow))
     : null;
-  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isInstagram
+  const headerWindow: { remainingMs: number; humanAgent: boolean } | null = isWebchat ? null : isInstagram
     ? igWindow && igWindow.kind !== 'closed'
       ? { remainingMs: Math.max(0, igWindow.closesAt.getTime() - sessionNow), humanAgent: igWindow.kind === 'human_agent' }
       : null
@@ -1105,9 +1108,10 @@ export function MessageThread({
   // workspace's saved card and button messages.
   const [igTemplatesOpen, setIgTemplatesOpen] = useState(false);
   const handleOpenTemplates = useCallback(() => {
+    if (isWebchat) return;
     if (isInstagram) setIgTemplatesOpen(true);
     else setTemplateModalOpen(true);
-  }, [isInstagram]);
+  }, [isInstagram, isWebchat]);
 
   const handleSendIgTemplate = useCallback(
     async (template: InstagramTemplate) => {
@@ -1244,7 +1248,7 @@ export function MessageThread({
   }, [reactions]);
 
   const contactDisplayName =
-    contact?.name || (contact ? contactHandle(contact) : '') || t('customer');
+    contact?.name || (contact ? contactHandle(contact) : '') || (isWebchat ? tList('websiteVisitor') : t('customer'));
 
   // Author label for a quoted message: "You" when we sent the parent,
   // contact name when the customer sent it.
@@ -1530,7 +1534,7 @@ export function MessageThread({
     );
   }
 
-  const displayName = contact.name || contactHandle(contact);
+  const displayName = contact.name || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
   const contactBlocked = !!contact.blocked_at;
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
   const systemEvents = hideSystem ? [] : handlingEvents;
@@ -2184,8 +2188,8 @@ export function MessageThread({
                       {/* React (Instagram: the heart only), reply and copy on both channels. */}
                       <MessageActions
                         message={msg}
-                        onReply={contactBlocked ? undefined : () => handleStartReply(msg)}
-                        onReact={(emoji) => {
+                        onReply={contactBlocked || isWebchat ? undefined : () => handleStartReply(msg)}
+                        onReact={isWebchat ? undefined : (emoji) => {
                           if (emoji) void postReaction(msg.id, emoji);
                         }}
                         emojis={isInstagram ? INSTAGRAM_EMOJIS : undefined}
@@ -2227,7 +2231,7 @@ export function MessageThread({
       </div>
 
       {/* An opted-out customer: say what is still allowed before anyone types. */}
-      {!isInstagram && <OptedOutBanner contact={contact} />}
+      {!isInstagram && !isWebchat && <OptedOutBanner contact={contact} />}
 
       {/* Khaga's summary of this chat, asked for from the contact panel: full width, above the composer. */}
       <AiSummaryDock conversationId={conversation.id} />
@@ -2267,7 +2271,7 @@ export function MessageThread({
         humanAgentEnabled={instagramHumanAgent}
         assistSuggest={canSendMessages && (assist?.suggest.ok ?? false)}
         onAddNote={threadNotes.add}
-        onSendLocation={isInstagram ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
+        onSendLocation={isInstagram || isWebchat ? undefined : (location, replyToId) => void handleSendLocation(location, replyToId)}
         remindersInBanner
         contact={contact}
       />}

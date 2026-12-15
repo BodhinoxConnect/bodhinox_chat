@@ -73,6 +73,8 @@ interface FollowUpsOptions {
   onScheduled: () => void;
   /** The thread shows reminders in its own banner (ReminderBanner); the list then shows scheduled replies only. */
   hideReminders?: boolean;
+  /** No Schedule send item (website chat, v1.2-w3: scheduled replies are not supported there). */
+  scheduleHidden?: boolean;
 }
 
 /**
@@ -83,7 +85,8 @@ interface FollowUpsOptions {
  * `dialogs` (always rendered). The server decides everything (role, channel,
  * window); this only collects the time and shows what is queued.
  */
-export function useFollowUps({ conversationId, channel, draftText, readOnly, scheduleDisabled, onScheduled, hideReminders = false }: FollowUpsOptions) {
+export function useFollowUps({ conversationId, channel, draftText, readOnly, scheduleDisabled, onScheduled, hideReminders = false,
+  scheduleHidden = false }: FollowUpsOptions) {
   const t = useTranslations("Inbox.reminders");
   const ts = useTranslations("Inbox.scheduled");
   const tZone = useTranslations("TimeZonePicker");
@@ -179,10 +182,12 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
           {t("add")}
         </DropdownMenuItem>
       )}
-      <DropdownMenuItem disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule} data-follow-up-schedule>
-        <PanelIcon icon={CalendarClock} tone="slate" className="size-6 rounded-md" />
-        {ts("schedule")}
-      </DropdownMenuItem>
+      {!scheduleHidden && (
+        <DropdownMenuItem disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule} data-follow-up-schedule>
+          <PanelIcon icon={CalendarClock} tone="slate" className="size-6 rounded-md" />
+          {ts("schedule")}
+        </DropdownMenuItem>
+      )}
     </>
   );
 

@@ -651,6 +651,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { refundId: uuid(job.payload.refundId), attempt: counter(job.payload.attempt) });
     else if (job.type === 'payments.reconcile_sweep')
       await (await import('@/lib/payments/reconcile-sweep')).runReconcileSweep(accountId);
+    else if (job.type === 'payments.whatsapp_pay_event')
+      // A WhatsApp Pay payment status: proven with Meta's lookup and the tenant's Razorpay keys before anything settles.
+      await (await import('@/lib/payments/whatsapp-pay/events')).handleWaPayEventJob(accountId, job.payload);
+    else if (job.type === 'payments.whatsapp_pay_order_status')
+      await (await import('@/lib/payments/whatsapp-pay/order-status')).handlePayOrderStatusJob(accountId, job.payload);
     else if (job.type === 'appointments.payment_link')
       // A paid public hold's payment link (created and sent once); confirmation waits for settlement.
       await (await import('@/lib/appointments/paid')).handleAppointmentPaymentLinkJob(accountId,

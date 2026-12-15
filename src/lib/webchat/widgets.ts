@@ -44,13 +44,14 @@ export interface WebWidgetDetail extends WebWidgetSummary {
 }
 
 export interface WidgetCreate { name: string; allowed_domains: string[] }
-export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[] }
+export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[]; visitor_uploads?: boolean }
 
 // Control characters (NUL makes PostgreSQL refuse the text with 22021) answer 400, not 500.
 const Name = z.string().trim().min(1).max(WIDGET_NAME_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
 const Domains = z.array(z.string().max(300)).max(100);
 const CreateBody = z.object({ name: Name, allowed_domains: Domains.optional() }).strict();
-const PatchBody = z.object({ name: Name.optional(), enabled: z.boolean().optional(), allowed_domains: Domains.optional() })
+const PatchBody = z.object({ name: Name.optional(), enabled: z.boolean().optional(), allowed_domains: Domains.optional(),
+  visitor_uploads: z.boolean().optional() })
   .strict().refine((value) => Object.keys(value).length > 0);
 
 function domainsOf(input: string[] | undefined): string[] | undefined {
@@ -67,7 +68,7 @@ export function parseWidgetCreate(body: unknown): WidgetCreate {
   return { name: parsed.data.name, allowed_domains: domainsOf(parsed.data.allowed_domains) ?? [] };
 }
 
-/** PATCH body: any of `{ name, enabled, allowed_domains }`, at least one. */
+/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads }`, at least one. */
 export function parseWidgetPatch(body: unknown): WidgetPatch {
   const parsed = PatchBody.safeParse(body);
   if (!parsed.success) throw new WebchatError('invalid_request');
@@ -75,6 +76,7 @@ export function parseWidgetPatch(body: unknown): WidgetPatch {
   if (parsed.data.name !== undefined) patch.name = parsed.data.name;
   if (parsed.data.enabled !== undefined) patch.enabled = parsed.data.enabled;
   if (parsed.data.allowed_domains !== undefined) patch.allowed_domains = domainsOf(parsed.data.allowed_domains);
+  if (parsed.data.visitor_uploads !== undefined) patch.visitor_uploads = parsed.data.visitor_uploads;
   return patch;
 }
 
@@ -174,6 +176,11 @@ export async function updateWidget(tx: TenantTransaction, ctx: { accountId: stri
   if (patch.allowed_domains !== undefined && patch.allowed_domains.join(' ') !== (current.allowed_domains ?? []).join(' ')) {
     sets.push(Prisma.sql`allowed_domains=${patch.allowed_domains}::text[]`);
     fields.push('allowed_domains');
+  }
+  // v1.2-w3: visitor uploads, off unless settings.visitor_uploads is exactly true.
+  if (patch.visitor_uploads !== undefined && patch.visitor_uploads !== (current.settings?.visitor_uploads === true)) {
+    sets.push(Prisma.sql`settings=jsonb_set(settings,'{visitor_uploads}',to_jsonb(${patch.visitor_uploads}::boolean))`);
+    fields.push('visitor_uploads');
   }
   if (!sets.length) return detail(current);
   const rows = await tx.$queryRaw<Row[]>(Prisma.sql`UPDATE web_widgets SET ${Prisma.join(sets, ', ')}

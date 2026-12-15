@@ -47,7 +47,12 @@ export interface WorkspaceChannels {
    * V1.2 website chat: present only while WEBCHAT_ENABLED is on (so the body is unchanged while it is off).
    * Not a Channel: it has no section, rows or connection of its own yet; the Settings tab reads it.
    */
-  webchat?: { available: boolean; unavailableReason: 'plan' | null };
+  webchat?: {
+    available: boolean;
+    unavailableReason: 'plan' | null;
+    /** v1.2-w3: the workspace has (or had) a widget, so web chats are listed in the All view. */
+    inUse: boolean;
+  };
 }
 
 /** The raw inputs the effective state is computed from. */
@@ -148,7 +153,10 @@ export async function getWorkspaceChannels(tx: TenantTransaction, accountId: str
   const state = effectiveChannels(facts);
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
-  return { ...state, webchat: { available, unavailableReason: available ? null : 'plan' } };
+  // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.
+  const [widgets] = await tx.$queryRaw<{ in_use: boolean }[]>(Prisma.sql`SELECT EXISTS(
+    SELECT 1 FROM web_widgets WHERE account_id=${accountId}::uuid) AS in_use`);
+  return { ...state, webchat: { available, unavailableReason: available ? null : 'plan', inUse: widgets?.in_use === true } };
 }
 
 export type ChannelSettingsErrorCode = 'invalid_request' | 'channel_connected' | 'last_channel' | 'plan_required' | 'platform_off';

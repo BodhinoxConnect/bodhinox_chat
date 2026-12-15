@@ -18,6 +18,7 @@ import { labelOfFilter, type InboxFilter, type InboxListQuery } from './inbox-fi
 import { conversationVisibleSql } from './inbox-scope';
 import { loadPhoneMask, maskContactRow, maskedPhoneSearchSql } from './masking-apply';
 import { messageSearchVector } from './message-search';
+import { webchatEnabled } from '@/lib/webchat/config';
 
 /** Rows per page. */
 export const INBOX_PAGE_SIZE = 50;
@@ -264,7 +265,7 @@ export interface InboxListCounts {
   /** Conversations of this inbox with an open 24-hour window. */
   activeWindow: number;
   /** The current view per channel (the All view's channel tabs). */
-  channels: { all: number; whatsapp: number; instagram: number };
+  channels: { all: number; whatsapp: number; instagram: number; webchat?: number };
   /** The current view and narrowing, without the window filter: open and closed windows. */
   windows: { active: number; expired: number };
   /** Every conversation the whole query matches (what "Select all" reaches). */
@@ -293,10 +294,13 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
       count(*) FILTER (WHERE ${WINDOW_OPEN})::int AS "active_window"
     FROM conversations c WHERE ${inbox}`);
   const narrowing = narrowingSql(query, maskPhones);
+  // Website chat (v1.2-w3): its own count only while WEBCHAT_ENABLED is on (off: the body is unchanged).
+  const withWebchat = webchatEnabled();
   const [view] = await tx.$queryRaw<Record<string, number>[]>(Prisma.sql`
     SELECT count(*)::int AS "all",
       count(*) FILTER (WHERE c.channel = 'whatsapp')::int AS "whatsapp",
       count(*) FILTER (WHERE c.channel = 'instagram')::int AS "instagram",
+      ${withWebchat ? Prisma.sql`count(*) FILTER (WHERE c.channel = 'webchat')::int AS "webchat",` : Prisma.empty}
       count(*) FILTER (WHERE ${narrowing})::int AS "matched",
       count(*) FILTER (WHERE ${narrowing} AND ${WINDOW_OPEN})::int AS "matched_active"
     FROM ${FROM} WHERE ${inboxSql(accountId, query)} AND ${snoozeSql(query)} AND ${folderSql(query.filter)}`);
@@ -305,7 +309,9 @@ async function countsFor(tx: TenantTransaction, accountId: string, query: InboxL
   return {
     views: viewCounts as InboxListCounts['views'],
     activeWindow,
-    channels: { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram },
+    channels: withWebchat
+      ? { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram, webchat: view.webchat }
+      : { all: view.all, whatsapp: view.whatsapp, instagram: view.instagram },
     windows,
     total: query.session === 'active' ? windows.active : query.session === 'expired' ? windows.expired : view.matched,
   };

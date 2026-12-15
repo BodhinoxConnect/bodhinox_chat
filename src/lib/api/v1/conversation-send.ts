@@ -77,6 +77,9 @@ export async function sendApiConversationText(args: {
   if (conversation.error) throw new Error('Conversation lookup failed');
   const row = conversation.data as { channel?: string | null; contact_id?: string } | null;
   if (!row) return refuse('not_found', 404, 'Conversation not found');
+  // Website chat (v1.2-w3): not sendable through the public API in this version. Refused here,
+  // before any outbound intent exists (the same code and status the WhatsApp core answered).
+  if (row.channel === 'webchat') return refuse('channel_not_supported', 409, 'This conversation\'s channel cannot be messaged through the API');
   const channel: ApiSent['channel'] = row.channel === 'instagram' ? 'instagram' : 'whatsapp';
   const fingerprint = digest(`${conversationId}:${text}`);
   const request = args.idempotencyKey ? digest(`${args.keyId}:${args.idempotencyKey}`) : randomUUID().replace(/-/g, '');

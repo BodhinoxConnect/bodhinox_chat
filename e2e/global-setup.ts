@@ -44,6 +44,7 @@ export default async function globalSetup() {
   let appointments!: Fixtures['appointments'];
   let commerce!: Fixtures['commerce'];
   let integrations!: Fixtures['integrations'];
+  const webchat: Fixtures['webchat'] = { key: `wk_${randomBytes(18).toString('base64url')}`, widgetId: randomUUID(), host: 'shop.e2e-widget.test' };
   const members: [string, SeededUser, Role][] = [
     ...roles.map((role) => [accountA, users[role], role] as [string, SeededUser, Role]),
     [accountB, outsider, 'owner'],
@@ -75,6 +76,13 @@ export default async function globalSetup() {
     appointments = await seedAppointments(db, accountA, contact.id, runId);
     commerce = await seedCommerce(db, accountA, users.owner.id, contact.id, runId);
     integrations = await seedIntegrations(db, accountA, contact.id, runId, appointments);
+    // v1.2-w4: website chat for workspace B (the plan feature through an override, one enabled widget). Not A:
+    // a workspace with a widget keeps /inbox on the All view, which e2e/channel-inboxes.spec.ts expects not to happen.
+    await db.query(`INSERT INTO account_entitlement_overrides(account_id, features, limits, reason, set_by_email)
+      VALUES ($1, '{"web_chat":true}'::jsonb, '{}'::jsonb, 'e2e website chat', 'ops@example.invalid')
+      ON CONFLICT (account_id) DO UPDATE SET features = account_entitlement_overrides.features || EXCLUDED.features`, [accountB]);
+    await db.query('INSERT INTO web_widgets(id,account_id,name,public_key,allowed_domains) VALUES($1,$2,$3,$4,$5)',
+      [webchat.widgetId, accountB, `E2E widget ${runId}`, webchat.key, [webchat.host]]);
   } catch (error) {
     await db.query('ROLLBACK');
     throw error;
@@ -82,7 +90,7 @@ export default async function globalSetup() {
     await db.end();
   }
 
-  const data: Fixtures = { runId, accountA, accountB, users, outsider, contact, appointments, commerce, integrations };
+  const data: Fixtures = { runId, accountA, accountB, users, outsider, contact, appointments, commerce, integrations, webchat };
   fs.mkdirSync(path.dirname(FIXTURES_FILE), { recursive: true });
   fs.writeFileSync(FIXTURES_FILE, JSON.stringify(data, null, 2));
 }

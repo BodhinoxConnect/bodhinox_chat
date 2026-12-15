@@ -10,6 +10,10 @@ const h = vi.hoisted(() => ({
   load: vi.fn(),
   list: vi.fn(),
   save: vi.fn(),
+  view: vi.fn(),
+  recheck: vi.fn(),
+  cancel: vi.fn(),
+  rate: vi.fn(async () => ({ success: true })),
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -17,8 +21,9 @@ vi.mock('@/lib/auth/account', () => ({
   toErrorResponse: (e: unknown) => Response.json({ error: 'error' }, { status: (e as { status?: number })?.status ?? 500 }),
 }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: (_c: unknown, op: (tx: unknown) => unknown) => op({}) }));
-vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: async () => ({ success: true }), rateLimitResponse: () => Response.json({}, { status: 429 }) }));
-vi.mock('@/lib/payments/whatsapp-pay/requests', () => ({ createWhatsAppPayRequest: h.create }));
+vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: h.rate, rateLimitResponse: () => Response.json({}, { status: 429 }) }));
+vi.mock('@/lib/payments/whatsapp-pay/requests', () => ({ createWhatsAppPayRequest: h.create, getPayRequestView: h.view }));
+vi.mock('@/lib/payments/whatsapp-pay/order-status', () => ({ recheckPayRequest: h.recheck, cancelPayRequest: h.cancel }));
 vi.mock('@/lib/payments/whatsapp-pay/eligibility', async (orig) => ({
   ...(await orig<typeof import('@/lib/payments/whatsapp-pay/eligibility')>()), loadPayInChatFacts: h.load,
 }));
@@ -29,6 +34,8 @@ vi.mock('@/lib/payments/whatsapp-pay/configs', async (orig) => ({
 import * as configs from './configs/route';
 import * as eligibility from './eligibility/route';
 import * as requests from './requests/route';
+import * as requestById from './requests/[id]/route';
+import { WhatsAppPayError } from '@/lib/payments/whatsapp-pay/errors';
 
 const post = (body: unknown) => requests.POST(new Request('http://localhost/api/payments/whatsapp-pay/requests', { method: 'POST', body: JSON.stringify(body) }));
 const valid = { amount: '499.50', currency: 'INR', message: 'Please pay', conversation_id: CONV, client_request_id: REQ };
@@ -46,6 +53,8 @@ beforeEach(() => {
   h.create.mockResolvedValue({ request: { id: 'r' }, outcome: 'created', send: { status: 'sent', message_id: 'm' } });
   h.save.mockResolvedValue({ whatsapp_config_id: NUM });
   h.list.mockResolvedValue({ razorpay_connected: true, numbers: [] });
+  h.rate.mockResolvedValue({ success: true });
+  h.view.mockResolvedValue({ id: REQ, status: 'sent' });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -161,5 +170,79 @@ describe('eligibility', () => {
     });
     expect(await (await eligible(CONV)).json()).toEqual({ pay_in_chat: false, reason: 'window_closed', goods_type: null });
     expect(h.requireRole).toHaveBeenCalledWith('agent');
+  });
+});
+
+describe('requests/[id]', () => {
+  const params = (id = REQ) => ({ params: Promise.resolve({ id }) });
+  const getOne = (id?: string) => requestById.GET(new Request(`http://localhost/api/payments/whatsapp-pay/requests/${id ?? REQ}`), params(id));
+  const act = (body: unknown, id?: string) => requestById.POST(new Request(`http://localhost/api/payments/whatsapp-pay/requests/${id ?? REQ}`,
+    { method: 'POST', body: JSON.stringify(body) }), params(id));
+
+  it('answers 404 whatsapp_pay_disabled with the switch off before any lookup', async () => {
+    vi.stubEnv('WHATSAPP_PAY_ENABLED', '');
+    for (const res of [await getOne(), await act({ action: 'recheck' }), await act({ action: 'cancel' })]) {
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ code: 'whatsapp_pay_disabled' });
+    }
+    expect(h.view).not.toHaveBeenCalled();
+    expect(h.recheck).not.toHaveBeenCalled();
+    expect(h.cancel).not.toHaveBeenCalled();
+    expect(h.rate).not.toHaveBeenCalled();
+  });
+
+  it('requires an agent (a viewer is refused)', async () => {
+    h.requireRole.mockRejectedValue(Object.assign(new Error('role'), { status: 403 }));
+    expect((await getOne()).status).toBe(403);
+    expect((await act({ action: 'cancel' })).status).toBe(403);
+    expect(h.requireRole).toHaveBeenCalledWith('agent');
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  it('404s a bad uuid and a request the caller cannot see', async () => {
+    const bad = await getOne('nope');
+    expect(bad.status).toBe(404);
+    expect(await bad.json()).toMatchObject({ code: 'not_found' });
+    expect((await act({ action: 'recheck' }, 'nope')).status).toBe(404);
+    h.view.mockResolvedValueOnce(null);
+    expect((await act({ action: 'cancel' })).status).toBe(404);
+    expect(h.cancel).not.toHaveBeenCalled();
+  });
+
+  it('returns one request with no-store', async () => {
+    const res = await getOne();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ request: { id: REQ, status: 'sent' } });
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+  });
+
+  it('refuses an unknown action (400) and a rate-limited caller (429)', async () => {
+    const res = await act({ action: 'refund' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: 'action' });
+    h.rate.mockResolvedValueOnce({ success: false });
+    expect((await act({ action: 'recheck' })).status).toBe(429);
+    expect(h.recheck).not.toHaveBeenCalled();
+    expect(h.rate).toHaveBeenCalledWith(`paymentLinkAction:${ctx.userId}`, expect.anything());
+  });
+
+  it('runs recheck and cancel as the worker and maps their codes', async () => {
+    h.recheck.mockResolvedValueOnce({ request: { id: REQ, status: 'paid' }, changed: true });
+    const res = await act({ action: 'recheck' });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ request: { id: REQ, status: 'paid' }, changed: true });
+    expect(h.recheck).toHaveBeenCalledWith(ctx.accountId, REQ);
+    h.cancel.mockResolvedValueOnce({ request: { id: REQ, status: 'cancelled' }, cancelled: true });
+    expect((await act({ action: 'cancel' })).status).toBe(200);
+    expect(h.cancel).toHaveBeenCalledWith(ctx.accountId, ctx.userId, REQ);
+    for (const [code, status] of [['not_cancellable', 409], ['payment_in_progress', 409], ['cancel_rejected', 409], ['cancel_uncertain', 409],
+      ['provider_unavailable', 502], ['not_found', 404]] as const) {
+      h.cancel.mockRejectedValueOnce(new WhatsAppPayError(code));
+      const r = await act({ action: 'cancel' });
+      expect(r.status).toBe(status);
+      expect(await r.json()).toMatchObject({ code });
+    }
+    h.recheck.mockRejectedValueOnce(new WhatsAppPayError('provider_unavailable'));
+    expect((await act({ action: 'recheck' })).status).toBe(502);
   });
 });

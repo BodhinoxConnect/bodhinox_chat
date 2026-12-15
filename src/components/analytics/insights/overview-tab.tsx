@@ -62,7 +62,7 @@ export function OverviewTab() {
   const { accountRole } = useAuth();
   const { channel, setChannel, query, range, rangeQuery } = useAnalyticsFilters();
   const { overview, trends } = useConversationReports();
-  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean }>('attention', query);
+  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean }>('attention', query);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
   const ai = useReport<{ stats: AiStats; cost: AiCostEstimate | null }>('ai', rangeQuery, canSeeAi);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -103,7 +103,7 @@ export function OverviewTab() {
           </Loadable>
         </InsightCard>
         <InsightCard span={4} title={t('attentionTitle')} sub={t('attentionSub')}
-          tools={attention.data?.failureReport ? <FailureReportLink /> : undefined}>
+          tools={<ReportLinks failures={attention.data?.failureReport === true} calls={attention.data?.callReport === true} />}>
           <Loadable loading={attention.loading} error={attention.error} onRetry={attention.retry} height="h-40">
             {attention.data && <AttentionList counts={attention.data.attention} />}
           </Loadable>
@@ -181,4 +181,22 @@ function FailureReportLink() {
       {t('failureReportLink')}
     </Link>
   );
+}
+
+/** The "Calls" page link (v2.0-f), shown only when the attention report says WhatsApp calling is on. */
+function CallReportLink() {
+  const t = useTranslations('Analytics.insights.attention');
+  return (
+    <Link href="/analytics/calls" className="rounded-md text-xs font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+      {t('callReportLink')}
+    </Link>
+  );
+}
+
+/** The attention card's report links: none, one, or both side by side. */
+function ReportLinks({ failures, calls }: { failures: boolean; calls: boolean }) {
+  if (failures && calls) return <div className="flex gap-3"><FailureReportLink /><CallReportLink /></div>;
+  if (failures) return <FailureReportLink />;
+  if (calls) return <CallReportLink />;
+  return null;
 }

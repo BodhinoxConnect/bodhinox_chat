@@ -107,7 +107,7 @@ export function WebchatAdmin({ available, initial = null }: { available: boolean
           <ChevronLeft className="size-4" aria-hidden />{t('back')}
         </Button>
         <h2 className="text-lg font-semibold text-foreground">{selected.name}</h2>
-        <WidgetTabs key={selected.id} widget={selected} canEdit embedOrigin={list.embedOrigin}
+        <WidgetTabs key={selected.id} widget={selected} canEdit embedOrigin={list.embedOrigin} available={available}
           onSaved={(widget) => { setSelected(widget); void load(); }}
           onDeleted={() => { setSelected(null); void load(); }} />
       </div>

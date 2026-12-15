@@ -84,7 +84,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('workspace channels on Postg
     const offState = await withTenant(viewerA, (tx) => getWorkspaceChannels(tx, accountA, { INSTAGRAM_ENABLED: 'true' }));
     expect(Object.keys(offState).sort()).toEqual(['channels', 'chosen', 'enabled']);
     const onState = await withTenant(viewerA, (tx) => getWorkspaceChannels(tx, accountA, { INSTAGRAM_ENABLED: 'true', WEBCHAT_ENABLED: 'true' }));
-    expect(onState.webchat).toEqual({ available: false, unavailableReason: 'plan' });
+    expect(onState.webchat).toEqual({ available: false, unavailableReason: 'plan', inUse: false });
   });
 
   it('lets only admins write, as themselves, and keeps rows per tenant', async () => {

@@ -534,7 +534,8 @@
       "bulkConfirmTitle": "{action} {count, plural, one {# conversation} other {# conversations}}?",
       "bulkConfirmMatching": "This changes every conversation that matches the filter, including ones not loaded yet.",
       "bulkConfirmResolve": "Resolved conversations move out of the Open view.",
-      "loadingMore": "Loading more"
+      "loadingMore": "Loading more",
+      "websiteVisitor": "Website visitor"
     },
     "messageThread": {
       "backToConversations": "Back to conversations",
@@ -1068,7 +1069,9 @@
       "byteCounter": "{used} / {max} bytes",
       "notOnChannel": "Not available on Instagram",
       "openSettings": "Open Instagram settings",
-      "webchat": "Website chat"
+      "webchat": "Website chat",
+      "webchatFileTypes": "Website chat takes photos (PNG, JPEG, WEBP, GIF up to 5 MB) and PDFs (up to 16 MB)",
+      "notOnWebchat": "Not available in website chat"
     },
     "channelInbox": {
       "whatsappTitle": "WhatsApp inbox",
@@ -1442,6 +1445,19 @@
       "status_failed": "Failed",
       "status_cancelled": "Cancelled",
       "status_expired": "Expired"
+    },
+    "visit": {
+      "title": "Website visit",
+      "page": "Page",
+      "referrer": "Came from",
+      "source": "Source",
+      "medium": "Medium",
+      "campaign": "Campaign",
+      "device": "Device",
+      "browser": "Browser",
+      "country": "Country",
+      "firstSeen": "First seen",
+      "visits": "Visits"
     }
   },
   "Contacts": {
@@ -5422,7 +5438,9 @@
         "savedToast": "Channels updated for {name}",
         "saveFailed": "Couldn't update channels",
         "badge": "{count, plural, one {# channel} other {# channels}}",
-        "badgeNone": "No channels"
+        "badgeNone": "No channels",
+        "webchat": "Website chat",
+        "webchatAll": "All website chats"
       }
     },
     "invite": {
@@ -9354,7 +9372,17 @@
       "wp_reference_conflict": "This request is already in use. Try again.",
       "wp_config_not_found": "WhatsApp Manager has no Razorpay payment configuration with that name for this number.",
       "wp_default_item": "Payment",
-      "wp_expiry_description": "This payment request has expired."
+      "wp_expiry_description": "This payment request has expired.",
+      "wp_not_found": "This WhatsApp Pay request was not found.",
+      "wp_not_cancellable": "This payment request can no longer be cancelled.",
+      "wp_payment_in_progress": "The customer is paying right now. Try again in a few minutes.",
+      "wp_cancel_rejected": "WhatsApp refused to cancel this payment request.",
+      "wp_cancel_uncertain": "We could not confirm the cancellation. It will not be sent again; check the chat before trying anything else.",
+      "wp_provider_unavailable": "WhatsApp or Razorpay could not be reached. Try again in a few minutes.",
+      "wp_status_processing": "We have received your payment. Thank you.",
+      "wp_status_shipped": "Your order is on its way.",
+      "wp_status_completed": "Your order is complete. Thank you.",
+      "wp_status_canceled": "This payment request was cancelled."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -9960,6 +9988,12 @@
         "flowNotActive": "The flow is not active.",
         "idempotencyMismatch": "This Idempotency-Key was already used for a different request."
       }
+    },
+    "webchat": {
+      "widget_off": "This website chat widget is off or deleted, so the visitor cannot receive replies.",
+      "unsupported_media": "Website chat takes photos (PNG, JPEG, WEBP, GIF up to 5 MB) and PDFs (up to 16 MB) from this workspace.",
+      "channel_not_supported": "This kind of message cannot be sent in a website chat.",
+      "invalid_request": "Check the message: text must be 1 to 4,000 characters and a caption at most 1,024."
     }
   },
   "PageSearch": {
@@ -13865,6 +13899,7 @@
     "notifications": {
       "paidTitle": "Payment received",
       "paidBody": "{amount} was paid through a payment link.",
+      "paidInChatBody": "{amount} was paid in the chat with WhatsApp Pay.",
       "exceptionTitle": "A payment needs review",
       "exceptionBody": "{kind}. Open Payments → Exceptions to resolve it."
     },
@@ -15231,6 +15266,7 @@
         "service_summary": "Appointments by service",
         "commerce_daily": "Collections by day",
         "ads_summary": "Meta ads summary",
+        "call_summary": "WhatsApp calls by day",
         "saved_report": "Saved report"
       },
       "range": "Date range",
@@ -15529,6 +15565,10 @@
         "failures": {
           "title": "Failed messages",
           "description": "Why messages failed and what to do next."
+        },
+        "calls": {
+          "title": "Calls",
+          "description": "WhatsApp calls answered, missed and returned."
         }
       },
       "overview": {
@@ -15582,7 +15622,8 @@
           "title": "{count, plural, one {{shown} automation is switched off} other {{shown} automations are switched off}}",
           "sub": "They ran before and are off now"
         },
-        "failureReportLink": "See why messages failed"
+        "failureReportLink": "See why messages failed",
+        "callReportLink": "See call reports"
       },
       "conversations": {
         "stats": {
@@ -15908,6 +15949,57 @@
       "openFailed": "Open failed chats",
       "footnote": "Counts only, for up to 92 days. A campaign message is counted once, as a campaign.",
       "rangeTooLong": "This report covers up to 92 days. Pick a shorter range."
+    },
+    "calls": {
+      "stats": {
+        "incoming": "Incoming calls",
+        "answered": "Answered",
+        "missed": "Missed",
+        "answerRate": "Answer rate",
+        "outgoing": "Outgoing calls",
+        "talkTime": "Talk time",
+        "ringTime": "Time to answer",
+        "ringMedian": "Median {value}",
+        "returned": "Missed calls returned",
+        "returnedOf": "{count, plural, one {of {shown} missed call} other {of {shown} missed calls}}"
+      },
+      "trendTitle": "Calls over time",
+      "trendSub": "Incoming, answered, missed and outgoing calls",
+      "series": {
+        "incoming": "Incoming",
+        "answered": "Answered",
+        "missed": "Missed",
+        "outgoing": "Outgoing"
+      },
+      "hourTitle": "By hour",
+      "hourSub": "Incoming calls by hour of the day",
+      "hourSubMissed": "Missed calls by hour of the day",
+      "hourCell": "{hour}: {count, plural, one {# call} other {# calls}}",
+      "weekdayTitle": "By weekday",
+      "toggle": {
+        "label": "Show",
+        "incoming": "Incoming",
+        "missed": "Missed"
+      },
+      "agentsTitle": "By teammate",
+      "agentsEmpty": "No answered calls in this period",
+      "unattributed": "Not recorded",
+      "numbersTitle": "By number",
+      "numbersEmpty": "No calls in this period",
+      "cols": {
+        "teammate": "Teammate",
+        "number": "Number",
+        "incoming": "Incoming",
+        "answered": "Answered",
+        "missed": "Missed",
+        "answerRate": "Answer rate",
+        "outgoing": "Outgoing",
+        "talkTime": "Talk time",
+        "avgTalk": "Average call"
+      },
+      "empty": "No calls in this period",
+      "emptyHint": "WhatsApp calls show here once customers call your numbers.",
+      "footnote": "Answer rate counts answered, missed and declined incoming calls; calls still ringing are left out. A missed call is returned when your team calls the same customer back from the same number within 60 minutes. Times use the workspace time zone."
     }
   },
   "Ads": {
@@ -23160,7 +23252,27 @@
       "delete": "Delete widget",
       "deleteConfirm": "Delete {name}?",
       "deleteBody": "The widget stops showing on your site. Past conversations stay in your inbox.",
-      "deleted": "Widget deleted"
+      "deleted": "Widget deleted",
+      "visitorUploads": "Visitors can send files",
+      "visitorUploadsHelp": "Let visitors attach a photo or PDF (up to 5 MB). Off by default.",
+      "previewTitle": "Preview",
+      "previewHint": "This is how the chat looks on your site. Messages typed here are not sent.",
+      "previewUnavailable": "Turn the widget on (and make sure your plan includes website chat) to see a preview.",
+      "installTitle": "Check the installation",
+      "installHint": "We look for the most recent visit to your site that opened the chat.",
+      "installCheck": "Check now",
+      "installChecking": "Checking…",
+      "installSeen": "Seen on {host}, {time}.",
+      "installSessions": "{count, plural, =0 {No chat visits} one {# chat visit} other {# chat visits}} in the last 24 hours.",
+      "installNever": "The chat has not been opened on your site yet.",
+      "installStep1": "Paste the install code at the end of every page of your site.",
+      "installStep2": "Add your site's domain under Allowed domains.",
+      "installStep3": "Open your site in a new tab.",
+      "installStep4": "Click the chat button, then check again.",
+      "installOff": "The widget is off. Turn it on to check the installation.",
+      "installNoDomains": "Add at least one allowed domain first.",
+      "installOpenSite": "Open {domain} with the chat open",
+      "installFailed": "Could not check the installation. Try again."
     },
     "errors": {
       "invalid_request": "Check the name and try again.",
@@ -23377,5 +23489,62 @@
   "CallNotices": {
     "incomingTitle": "Incoming WhatsApp call",
     "missedTitle": "Missed WhatsApp call"
+  },
+  "WebchatWidget": {
+    "title": "Chat with us",
+    "frameTitle": "Website chat",
+    "close": "Close chat",
+    "launcherOpen": "Open chat",
+    "launcherClose": "Close chat",
+    "launcherUnread": "Open chat, {count} unread",
+    "placeholder": "Write a message…",
+    "composerLabel": "Your message",
+    "send": "Send",
+    "sending": "Sending…",
+    "sent": "Sent",
+    "failed": "Not sent",
+    "retry": "Try again",
+    "empty": "Ask us anything. We usually reply here.",
+    "away": "We are away right now. Leave a message and we will reply as soon as we are back.",
+    "unavailable": "Chat is not available on this page.",
+    "newMessages": "New messages",
+    "tooLong": "Your message is too long ({max} characters at most).",
+    "linkNewTab": "(opens in a new tab)",
+    "you": "You",
+    "team": "Team",
+    "poweredBy": "Powered by Bodhinox Connect",
+    "previewSample1": "Hi! Do you ship to Pune?",
+    "previewSample2": "Yes, we do. Delivery takes 2–3 days. See https://example.com/shipping"
+  },
+  "Calls": {
+    "incomingTitle": "Incoming WhatsApp call",
+    "callWaitingTitle": "Call waiting",
+    "unknownCaller": "Unknown caller",
+    "onNumber": "On {label}",
+    "answer": "Answer",
+    "holdAndAnswer": "Hold and answer",
+    "decline": "Decline",
+    "silence": "Silence",
+    "teammateAnswering": "A teammate is answering this call",
+    "callEnded": "The call has ended",
+    "connecting": "Connecting…",
+    "onHold": "On hold",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "hold": "Hold",
+    "resume": "Resume",
+    "swap": "Swap",
+    "end": "End",
+    "weakConnection": "Weak connection",
+    "audioFailed": "Audio could not connect",
+    "micDenied": "Allow microphone access in your browser to answer calls",
+    "micMissing": "No microphone was found on this device",
+    "notSupported": "This browser cannot answer calls. Decline it, or answer on another device.",
+    "answerFailed": "The call could not be answered",
+    "answerUncertain": "Still connecting the call. Do not answer it again.",
+    "lostCallTitle": "This call is still open on WhatsApp but not in this tab",
+    "lostCallEnd": "End call",
+    "hangupUncertain": "The call may still be open on WhatsApp. Press End again if it stays.",
+    "declineFailed": "The call could not be declined"
   }
 }

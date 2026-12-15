@@ -1,6 +1,8 @@
 // /api/webchat/widgets/[id] — one website chat widget (V1.2, wave 1). Admins and owners only.
 //   GET     200 { widget } (with settings, appearance, display_rules, prechat_form)
-//   PATCH   { name?, enabled?, allowed_domains? } (at least one) -> 200 { widget }. Needs Origin + CSRF.
+//   PATCH   { name?, enabled?, allowed_domains?, visitor_uploads? } (at least one) -> 200 { widget }.
+//           Needs Origin + CSRF. visitor_uploads (v1.2-w3, boolean) sets settings.visitor_uploads:
+//           whether visitors may attach files; audited as the field name only.
 //           400 invalid_request | invalid_domain; 402 plan_limit (anything but switching it off needs
 //           the web_chat feature); 409 duplicate_name.
 //   DELETE  soft delete -> 200 { ok: true }. Needs Origin + CSRF.

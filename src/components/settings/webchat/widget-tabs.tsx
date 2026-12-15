@@ -18,6 +18,8 @@ export interface WidgetTabProps {
   onSaved(widget: WebWidgetDetail): void;
   onDeleted(): void;
   embedOrigin: string;
+  /** The plan includes website chat (the preview needs it); defaults to true. */
+  available?: boolean;
 }
 
 export type WidgetTabId = 'general' | 'appearance' | 'rules' | 'form';

@@ -293,7 +293,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('per-channel team access on 
     await owner.query('DELETE FROM whatsapp_config WHERE id=$1', [wa3]);
     const lists = await withTenant(asAdmin, (tx) => listMemberChannels(tx, accountA));
     expect(lists.get(emptiedA)).toEqual({ whatsapp: [], instagram: [] });
-    expect(await channelAccessFor(asEmptied)).toEqual({ restricted: true, whatsapp: new Set(), instagram: new Set() });
+    expect(await channelAccessFor(asEmptied)).toEqual({ restricted: true, whatsapp: new Set(), instagram: new Set(), webchat: false });
     expect(await list(asEmptied)).toEqual([]);
     // Back to every channel.
     await setMemberChannels(asAdmin, emptiedA, { mode: 'all' });

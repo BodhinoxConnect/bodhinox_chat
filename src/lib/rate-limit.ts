@@ -269,6 +269,13 @@ export const RATE_LIMITS = {
   webchatMessageWidget: { limit: 1_200, windowMs: 60_000 },
   webchatPollVisitor: { limit: 60, windowMs: 60_000 },
   webchatPollIp: { limit: 600, windowMs: 60_000 },
+  /** v1.2-w3: signed file links (per process) and visitor uploads (shared). */
+  webchatMediaIp: { limit: 240, windowMs: 60_000 },
+  webchatUploadIp: { limit: 10, windowMs: 60_000 },
+  webchatUploadVisitor: { limit: 5, windowMs: 60_000 },
+  webchatUploadVisitorDay: { limit: 20, windowMs: 86_400_000 },
+  webchatUploadWidget: { limit: 50, windowMs: 3_600_000 },
+  webchatUploadWidgetDay: { limit: 100, windowMs: 86_400_000 },
 } as const;
 
 /**

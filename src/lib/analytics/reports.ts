@@ -29,7 +29,8 @@
 // conversation's current assignee; later rows without a sender (public API)
 // are not credited to anyone. A member's first responses are the customer
 // waits they answered ("Median first reply", first-reply.ts, as on the
-// leaderboard).
+// leaderboard). The call summary (call_summary, calls.ts) exists only while
+// WHATSAPP_CALLING_ENABLED is on: counts and durations per day and number.
 
 import { Prisma } from '@prisma/client';
 import { authEmailTransport } from '@/lib/auth/email';
@@ -42,6 +43,8 @@ import { getLocaleT, staffEmailLocale } from '@/lib/i18n/email-locale';
 import { appointmentStats, bookingRevenue } from '@/lib/appointments/stats';
 import { minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
+import { callSummaryRows, type CallSummaryRow } from './calls';
 import { commerceStats, type CommerceDay } from './commerce';
 import { adsReportRows, type AdsReportRow } from '@/lib/meta-ads/reports';
 import { productStats, type ProductStatsRow } from './products';
@@ -51,7 +54,7 @@ import { parseRange, workspaceTimezone, type AnalyticsRange, type RangeInput } f
 import { PDF_MAX_ROWS, toPdf } from './report-pdf';
 import { deleteReportFile, putReportFile, reportObjectKey } from './report-storage';
 
-import { isReportFormat, isReportKind, isRunKind, SAVED_REPORT_KIND, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
+import { isReportFormat, isReportKind, isRunKind, kindAvailable, SAVED_REPORT_KIND, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
 import { fileStem, parseSnapshot, type SavedReportSnapshot } from './saved-report-shape';
 import { savedReportColumns, savedReportData } from './saved-report-table';
 
@@ -434,6 +437,23 @@ export async function reportTable(tx: TenantTransaction, accountId: string, kind
       { header: 'sales', value: (r) => r.sales },
       { header: 'revenue', value: (r) => r.revenue },
     ], await adsReportRows(tx, accountId, range));
+  if (kind === 'call_summary')
+    return finish<CallSummaryRow>([
+      { header: `day (${tz})`, value: (r) => r.day },
+      { header: 'number_id', value: (r) => r.numberId },
+      { header: 'number', value: (r) => r.number },
+      { header: 'incoming', value: (r) => r.incoming },
+      { header: 'answered', value: (r) => r.answered },
+      { header: 'missed', value: (r) => r.missed },
+      { header: 'rejected', value: (r) => r.rejected },
+      { header: 'answer_rate_pct', value: (r) => rate(r.answered, r.answered + r.missed + r.rejected) },
+      { header: 'outgoing', value: (r) => r.outgoing },
+      { header: 'outgoing_answered', value: (r) => r.outgoingAnswered },
+      { header: 'talk_seconds', value: (r) => r.talkSeconds },
+      { header: 'avg_talk_seconds', value: (r) => r.avgTalkSeconds },
+      { header: 'avg_ring_seconds', value: (r) => r.avgRingSeconds },
+      { header: 'missed_returned_within_1h', value: (r) => r.missedReturned },
+    ], await callSummaryRows(tx, accountId, range, MAX_REPORT_ROWS + 1));
   if (kind === 'commerce_daily')
     return finish<CommerceDay>([
       { header: `day (${tz})`, value: (r) => r.day },
@@ -563,7 +583,8 @@ const audit = (tx: TenantTransaction, actor: ReportActor, action: string, report
 export async function requestReport(actor: ReportActor,
   input: { kind: unknown; range: RangeInput; email?: boolean; format?: unknown }): Promise<ReportRun> {
   assertAdmin(actor);
-  if (!isReportKind(input.kind)) throw new ReportError('invalid_kind', 400);
+  // call_summary exists only while WHATSAPP_CALLING_ENABLED is on; off, it is refused like an unknown kind.
+  if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled())) throw new ReportError('invalid_kind', 400);
   if (input.format !== undefined && !isReportFormat(input.format)) throw new ReportError('invalid_format', 400);
   const kind = input.kind;
   const format: ReportFormat = input.format === 'pdf' ? 'pdf' : 'csv';
@@ -616,7 +637,8 @@ export async function openReportDownload(actor: ReportActor, reportId: string): 
       SELECT kind, format, status, params, object_key, row_count, expires_at > now() AS live FROM report_runs
       WHERE account_id=${actor.accountId}::uuid AND id=${reportId}::uuid`;
     const row = rows[0];
-    if (!row) throw new ReportError('not_found', 404);
+    // A call summary built while calling was on is not served once the switch is off.
+    if (!row || !kindAvailable(row.kind, callingEnabled())) throw new ReportError('not_found', 404);
     if (row.status !== 'ready' || !row.object_key || !row.live) throw new ReportError('not_ready', 409);
     const format: ReportFormat = row.format === 'pdf' ? 'pdf' : 'csv';
     await audit(tx, actor, 'analytics.report_downloaded', reportId, { kind: row.kind, format, rows: row.row_count ?? 0 });
@@ -660,7 +682,9 @@ export async function runReportJob(accountId: string, payload: Record<string, un
   if (!run) return; // Already finished, failed, expired or gone.
   const params = validParams(run.params);
   const format: ReportFormat | null = run.format == null ? 'csv' : isReportFormat(run.format) ? run.format : null;
-  if (!isRunKind(run.kind) || !params || !format || (run.kind === SAVED_REPORT_KIND) !== Boolean(params.report))
+  // A call_summary run queued before WHATSAPP_CALLING_ENABLED was turned off is failed, not built.
+  if (!isRunKind(run.kind) || !params || !format || (run.kind === SAVED_REPORT_KIND) !== Boolean(params.report)
+    || !kindAvailable(run.kind, callingEnabled()))
     return markFailed(accountId, reportId, 'invalid_request');
   const kind = run.kind;
   try {

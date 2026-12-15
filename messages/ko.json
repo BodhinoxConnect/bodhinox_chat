@@ -534,7 +534,8 @@
       "bulkConfirmTitle": "{action}: {count, plural, other {대화 #개}}?",
       "bulkConfirmMatching": "아직 불러오지 않은 대화를 포함해 필터와 일치하는 모든 대화가 변경됩니다.",
       "bulkConfirmResolve": "해결된 대화는 열림 보기에서 빠집니다.",
-      "loadingMore": "더 불러오는 중"
+      "loadingMore": "더 불러오는 중",
+      "websiteVisitor": "웹사이트 방문자"
     },
     "messageThread": {
       "backToConversations": "대화 목록으로 돌아가기",
@@ -1068,7 +1069,9 @@
       "byteCounter": "{used} / {max}바이트",
       "notOnChannel": "Instagram에서는 사용할 수 없음",
       "openSettings": "Instagram 설정 열기",
-      "webchat": "웹사이트 채팅"
+      "webchat": "웹사이트 채팅",
+      "webchatFileTypes": "웹사이트 채팅은 사진(PNG, JPEG, WEBP, GIF 최대 5MB)과 PDF(최대 16MB)를 지원합니다",
+      "notOnWebchat": "웹사이트 채팅에서는 사용할 수 없습니다"
     },
     "channelInbox": {
       "whatsappTitle": "WhatsApp 인박스",
@@ -1442,6 +1445,19 @@
       "status_failed": "실패",
       "status_cancelled": "취소됨",
       "status_expired": "만료됨"
+    },
+    "visit": {
+      "title": "웹사이트 방문",
+      "page": "페이지",
+      "referrer": "유입 경로",
+      "source": "소스",
+      "medium": "매체",
+      "campaign": "캠페인",
+      "device": "기기",
+      "browser": "브라우저",
+      "country": "국가",
+      "firstSeen": "처음 방문",
+      "visits": "방문 수"
     }
   },
   "Contacts": {
@@ -5422,7 +5438,9 @@
         "savedToast": "{name}의 채널을 업데이트했습니다",
         "saveFailed": "채널을 업데이트하지 못했습니다",
         "badge": "{count, plural, other {채널 #개}}",
-        "badgeNone": "채널 없음"
+        "badgeNone": "채널 없음",
+        "webchat": "웹사이트 채팅",
+        "webchatAll": "모든 웹사이트 채팅"
       }
     },
     "invite": {
@@ -9354,7 +9372,17 @@
       "wp_reference_conflict": "이 요청은 이미 사용 중입니다. 다시 시도하세요.",
       "wp_config_not_found": "WhatsApp Manager에 이 번호에 대한 해당 이름의 Razorpay 결제 구성이 없습니다.",
       "wp_default_item": "결제",
-      "wp_expiry_description": "이 결제 요청은 만료되었습니다."
+      "wp_expiry_description": "이 결제 요청은 만료되었습니다.",
+      "wp_not_found": "이 WhatsApp Pay 요청을 찾을 수 없습니다.",
+      "wp_not_cancellable": "이 결제 요청은 더 이상 취소할 수 없습니다.",
+      "wp_payment_in_progress": "고객이 지금 결제하는 중입니다. 몇 분 후에 다시 시도하세요.",
+      "wp_cancel_rejected": "WhatsApp이 이 결제 요청의 취소를 거부했습니다.",
+      "wp_cancel_uncertain": "취소를 확인하지 못했습니다. 다시 보내지 않으니, 다른 조치를 하기 전에 채팅을 확인하세요.",
+      "wp_provider_unavailable": "WhatsApp 또는 Razorpay에 연결할 수 없습니다. 몇 분 후에 다시 시도하세요.",
+      "wp_status_processing": "결제가 확인되었습니다. 감사합니다.",
+      "wp_status_shipped": "주문하신 상품이 배송 중입니다.",
+      "wp_status_completed": "주문이 완료되었습니다. 감사합니다.",
+      "wp_status_canceled": "이 결제 요청은 취소되었습니다."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -9960,6 +9988,12 @@
         "flowNotActive": "플로가 활성 상태가 아닙니다.",
         "idempotencyMismatch": "이 Idempotency-Key는 이미 다른 요청에 사용되었습니다."
       }
+    },
+    "webchat": {
+      "widget_off": "이 웹사이트 채팅 위젯이 꺼져 있거나 삭제되어 방문자가 답장을 받을 수 없습니다.",
+      "unsupported_media": "웹사이트 채팅은 이 워크스페이스의 사진(PNG, JPEG, WEBP, GIF 최대 5MB)과 PDF(최대 16MB)만 보낼 수 있습니다.",
+      "channel_not_supported": "이 유형의 메시지는 웹사이트 채팅에서 보낼 수 없습니다.",
+      "invalid_request": "메시지를 확인하세요. 텍스트는 1~4,000자, 캡션은 최대 1,024자여야 합니다."
     }
   },
   "PageSearch": {
@@ -13865,6 +13899,7 @@
     "notifications": {
       "paidTitle": "결제 완료",
       "paidBody": "결제 링크로 {amount}이(가) 결제되었습니다.",
+      "paidInChatBody": "WhatsApp Pay로 채팅에서 {amount}이(가) 결제되었습니다.",
       "exceptionTitle": "검토가 필요한 결제가 있습니다",
       "exceptionBody": "{kind}. 결제 → 예외에서 해결하세요."
     },
@@ -15231,6 +15266,7 @@
         "service_summary": "서비스별 예약",
         "commerce_daily": "일별 수금",
         "ads_summary": "Meta 광고 요약",
+        "call_summary": "일별 WhatsApp 통화",
         "saved_report": "저장된 보고서"
       },
       "range": "기간",
@@ -15529,6 +15565,10 @@
         "failures": {
           "title": "실패한 메시지",
           "description": "메시지가 실패한 이유와 다음에 할 일."
+        },
+        "calls": {
+          "title": "통화",
+          "description": "받은 WhatsApp 통화, 부재중 통화, 회신한 통화."
         }
       },
       "overview": {
@@ -15582,7 +15622,8 @@
           "title": "{count, plural, other {꺼진 자동화 {shown}개}}",
           "sub": "이전에 실행되었지만 지금은 꺼져 있습니다"
         },
-        "failureReportLink": "메시지가 실패한 이유 보기"
+        "failureReportLink": "메시지가 실패한 이유 보기",
+        "callReportLink": "통화 보고서 보기"
       },
       "conversations": {
         "stats": {
@@ -15908,6 +15949,57 @@
       "openFailed": "실패한 채팅 열기",
       "footnote": "건수만 표시하며 최대 92일입니다. 캠페인 메시지는 캠페인으로 한 번만 셉니다.",
       "rangeTooLong": "이 보고서는 최대 92일까지 다룹니다. 더 짧은 기간을 선택하세요."
+    },
+    "calls": {
+      "stats": {
+        "incoming": "수신 통화",
+        "answered": "받은 통화",
+        "missed": "부재중",
+        "answerRate": "응답률",
+        "outgoing": "발신 통화",
+        "talkTime": "통화 시간",
+        "ringTime": "응답까지 걸린 시간",
+        "ringMedian": "중앙값 {value}",
+        "returned": "회신한 부재중 통화",
+        "returnedOf": "{count, plural, other {부재중 통화 {shown}건 중}}"
+      },
+      "trendTitle": "기간별 통화",
+      "trendSub": "수신, 받은 통화, 부재중, 발신 통화",
+      "series": {
+        "incoming": "수신",
+        "answered": "받은 통화",
+        "missed": "부재중",
+        "outgoing": "발신"
+      },
+      "hourTitle": "시간대별",
+      "hourSub": "하루 중 시간대별 수신 통화",
+      "hourSubMissed": "하루 중 시간대별 부재중 통화",
+      "hourCell": "{hour}: {count, plural, other {통화 #건}}",
+      "weekdayTitle": "요일별",
+      "toggle": {
+        "label": "표시",
+        "incoming": "수신",
+        "missed": "부재중"
+      },
+      "agentsTitle": "팀원별",
+      "agentsEmpty": "이 기간에 받은 통화가 없습니다",
+      "unattributed": "기록 없음",
+      "numbersTitle": "번호별",
+      "numbersEmpty": "이 기간에 통화가 없습니다",
+      "cols": {
+        "teammate": "팀원",
+        "number": "번호",
+        "incoming": "수신",
+        "answered": "받은 통화",
+        "missed": "부재중",
+        "answerRate": "응답률",
+        "outgoing": "발신",
+        "talkTime": "통화 시간",
+        "avgTalk": "평균 통화"
+      },
+      "empty": "이 기간에 통화가 없습니다",
+      "emptyHint": "고객이 번호로 전화하면 WhatsApp 통화가 여기에 표시됩니다.",
+      "footnote": "응답률은 받은 통화, 부재중 통화, 거절한 수신 통화로 계산하며 아직 울리는 통화는 제외합니다. 팀이 같은 번호에서 60분 안에 같은 고객에게 다시 전화하면 부재중 통화를 회신한 것으로 봅니다. 시간은 워크스페이스 시간대를 따릅니다."
     }
   },
   "Ads": {
@@ -23160,7 +23252,27 @@
       "delete": "위젯 삭제",
       "deleteConfirm": "{name}을(를) 삭제할까요?",
       "deleteBody": "위젯이 사이트에 더 이상 표시되지 않습니다. 이전 대화는 받은편지함에 남습니다.",
-      "deleted": "위젯을 삭제했습니다"
+      "deleted": "위젯을 삭제했습니다",
+      "visitorUploads": "방문자 파일 전송 허용",
+      "visitorUploadsHelp": "방문자가 사진이나 PDF(최대 5MB)를 첨부할 수 있습니다. 기본값은 꺼짐입니다.",
+      "previewTitle": "미리보기",
+      "previewHint": "사이트에서 채팅이 이렇게 보입니다. 여기에서 입력한 메시지는 전송되지 않습니다.",
+      "previewUnavailable": "미리보기를 보려면 위젯을 켜고 요금제에 웹사이트 채팅이 포함되어 있는지 확인하세요.",
+      "installTitle": "설치 확인",
+      "installHint": "채팅을 연 가장 최근의 사이트 방문을 찾습니다.",
+      "installCheck": "지금 확인",
+      "installChecking": "확인 중…",
+      "installSeen": "{host}에서 확인됨, {time}.",
+      "installSessions": "최근 24시간 동안 채팅 방문 {count, plural, other {#회}}.",
+      "installNever": "아직 사이트에서 채팅이 열린 적이 없습니다.",
+      "installStep1": "사이트의 모든 페이지 끝에 설치 코드를 붙여 넣으세요.",
+      "installStep2": "허용된 도메인에 사이트 도메인을 추가하세요.",
+      "installStep3": "새 탭에서 사이트를 여세요.",
+      "installStep4": "채팅 버튼을 클릭한 다음 다시 확인하세요.",
+      "installOff": "위젯이 꺼져 있습니다. 설치를 확인하려면 켜세요.",
+      "installNoDomains": "먼저 허용된 도메인을 하나 이상 추가하세요.",
+      "installOpenSite": "채팅이 열린 상태로 {domain} 열기",
+      "installFailed": "설치를 확인하지 못했습니다. 다시 시도하세요."
     },
     "errors": {
       "invalid_request": "이름을 확인하고 다시 시도하세요.",
@@ -23377,5 +23489,62 @@
   "CallNotices": {
     "incomingTitle": "WhatsApp 수신 전화",
     "missedTitle": "WhatsApp 부재중 전화"
+  },
+  "WebchatWidget": {
+    "title": "채팅 상담",
+    "frameTitle": "웹사이트 채팅",
+    "close": "채팅 닫기",
+    "launcherOpen": "채팅 열기",
+    "launcherClose": "채팅 닫기",
+    "launcherUnread": "채팅 열기, 읽지 않음 {count}개",
+    "placeholder": "메시지를 입력하세요…",
+    "composerLabel": "내 메시지",
+    "send": "보내기",
+    "sending": "보내는 중…",
+    "sent": "보냄",
+    "failed": "보내지 못함",
+    "retry": "다시 시도",
+    "empty": "무엇이든 물어보세요. 보통 여기에서 답변드립니다.",
+    "away": "지금은 자리에 없습니다. 메시지를 남겨 주시면 돌아와서 바로 답변드리겠습니다.",
+    "unavailable": "이 페이지에서는 채팅을 사용할 수 없습니다.",
+    "newMessages": "새 메시지",
+    "tooLong": "메시지가 너무 깁니다(최대 {max}자).",
+    "linkNewTab": "(새 탭에서 열림)",
+    "you": "나",
+    "team": "팀",
+    "poweredBy": "Bodhinox Connect 제공",
+    "previewSample1": "안녕하세요! 푸네로 배송되나요?",
+    "previewSample2": "네, 배송됩니다. 배송에는 2–3일이 걸립니다. https://example.com/shipping 참고"
+  },
+  "Calls": {
+    "incomingTitle": "WhatsApp 수신 전화",
+    "callWaitingTitle": "통화 대기 중",
+    "unknownCaller": "알 수 없는 발신자",
+    "onNumber": "{label}(으)로 수신",
+    "answer": "받기",
+    "holdAndAnswer": "보류하고 받기",
+    "decline": "거절",
+    "silence": "무음",
+    "teammateAnswering": "팀원이 이 전화를 받고 있습니다",
+    "callEnded": "통화가 종료되었습니다",
+    "connecting": "연결 중…",
+    "onHold": "보류 중",
+    "mute": "음소거",
+    "unmute": "음소거 해제",
+    "hold": "보류",
+    "resume": "재개",
+    "swap": "전환",
+    "end": "종료",
+    "weakConnection": "연결 약함",
+    "audioFailed": "오디오를 연결할 수 없습니다",
+    "micDenied": "전화를 받으려면 브라우저에서 마이크 접근을 허용하세요",
+    "micMissing": "이 기기에서 마이크를 찾을 수 없습니다",
+    "notSupported": "이 브라우저에서는 전화를 받을 수 없습니다. 거절하거나 다른 기기에서 받으세요.",
+    "answerFailed": "전화를 받을 수 없습니다",
+    "answerUncertain": "아직 통화를 연결하는 중입니다. 다시 받지 마세요.",
+    "lostCallTitle": "이 통화는 WhatsApp에서 아직 열려 있지만 이 탭에는 없습니다",
+    "lostCallEnd": "통화 종료",
+    "hangupUncertain": "통화가 WhatsApp에서 아직 열려 있을 수 있습니다. 계속되면 종료를 다시 누르세요.",
+    "declineFailed": "전화를 거절할 수 없습니다"
   }
 }

@@ -80,4 +80,15 @@ describe('overview link to the failure report', () => {
     h.attention = { attention: counts, failureReport: true };
     expect(overview()).toContain('href="/analytics/failures"');
   });
+
+  it('links to the Calls page only when the attention report says calling is on (v2.0-f), beside the failure link', () => {
+    h.attention = { attention: counts, failureReport: true };
+    expect(overview()).not.toContain('/analytics/calls');
+    h.attention = { attention: counts, callReport: true };
+    expect(overview()).toContain('href="/analytics/calls"');
+    expect(overview()).not.toContain('/analytics/failures');
+    h.attention = { attention: counts, failureReport: true, callReport: true };
+    const both = overview();
+    expect(both).toMatch(/<div class="flex gap-3"><a [^>]*href="\/analytics\/failures"[\s\S]*href="\/analytics\/calls"/);
+  });
 });
