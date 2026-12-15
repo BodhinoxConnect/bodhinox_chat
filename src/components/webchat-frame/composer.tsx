@@ -1,22 +1,25 @@
 'use client';
 
 /**
- * The message box: Enter sends, Shift+Enter adds a line, text over the limit cannot be sent. The
+ * The message box: Enter sends, Shift+Enter adds a line, text over the limit cannot be sent. With
+ * `onAttach` (the widget takes visitor files, v1.2-w5) a button picks one photo or PDF. The
  * hidden `website` field is a honeypot for bots; people never see or fill it.
  */
 import { forwardRef, useEffect, useRef, useState } from 'react';
-import { SendHorizontal } from 'lucide-react';
+import { Paperclip, SendHorizontal } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ACCEPT } from './file-link';
 
-export interface ComposerProps { maxLength: number; disabled?: boolean; onSend(text: string, website: string): void }
+export interface ComposerProps { maxLength: number; disabled?: boolean; onSend(text: string, website: string): void; onAttach?: (file: File) => void }
 
-export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer({ maxLength, disabled, onSend }, ref) {
+export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function Composer({ maxLength, disabled, onSend, onAttach }, ref) {
   const t = useTranslations('WebchatWidget');
   const [text, setText] = useState('');
   const [website, setWebsite] = useState('');
   const form = useRef<HTMLFormElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
   // Text typed on a slow connection before React took over the server-rendered box is kept.
   useEffect(() => {
     const typed = form.current?.querySelector('textarea')?.value;
@@ -37,6 +40,20 @@ export const Composer = forwardRef<HTMLTextAreaElement, ComposerProps>(function 
     <form ref={form} className="border-t border-border px-3 pt-2 pb-3" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       <label htmlFor="webchat-composer" className="sr-only">{t('composerLabel')}</label>
       <div className="flex items-end gap-2">
+        {onAttach && (
+          <>
+            <input ref={picker} type="file" accept={ACCEPT} tabIndex={-1} aria-hidden="true" className="hidden" data-testid="webchat-file-input"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) onAttach(file);
+              }} />
+            <Button type="button" variant="ghost" size="icon" aria-label={t('attach')} disabled={disabled} data-testid="webchat-attach"
+              onClick={() => picker.current?.click()}>
+              <Paperclip className="size-4" aria-hidden />
+            </Button>
+          </>
+        )}
         <Textarea id="webchat-composer" ref={ref} rows={1} value={text} placeholder={t('placeholder')}
           aria-invalid={tooLong || undefined} aria-describedby={tooLong ? 'webchat-too-long' : undefined}
           className="max-h-32 min-h-10 resize-none rounded-2xl text-[15px]"

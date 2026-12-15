@@ -53,7 +53,7 @@ export async function readBody(request: Request): Promise<Record<string, unknown
 }
 
 const STATUS: Record<WebchatPublicError['code'], number> = { not_found: 404, unauthorized: 401, invalid: 400, domain_not_allowed: 403,
-  uploads_off: 403, unsupported_type: 415 };
+  uploads_off: 403, unsupported_type: 415, consent_required: 400, details_required: 403 };
 
 /** P2024: no pool connection in time; P2028: a transaction could not start in time. */
 function isBusy(error: unknown): boolean {

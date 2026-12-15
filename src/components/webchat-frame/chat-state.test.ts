@@ -96,3 +96,28 @@ describe('chatReducer', () => {
     expect(lost.items).toEqual(sent.items);
   });
 });
+
+describe('files (v1.2-w5)', () => {
+  const file = (url: string) => ({ url, name: 'image.png', mime: 'image/png' });
+  const row = (url: string) => ({ id: 'm1', from: 'visitor' as const, text: 'image.png', at: '2027-01-01T00:00:00.000Z', file: file(url) });
+
+  it('keeps a listed file, and takes the fresh link and name of a sent one without adding rows', () => {
+    let state = chatReducer(initialChat(), { type: 'polled', rows: [{ ...row('u0'), id: 'm0', from: 'team' }] });
+    expect(state.items[0].file?.url).toBe('u0');
+    state = chatReducer(state, { type: 'queued', clientId: 'c1', text: 'holiday.png', at: '1', file: { url: null, name: 'holiday.png', mime: 'image/png' } });
+    state = chatReducer(state, { type: 'sendOk', clientId: 'c1', id: 'm1', at: '2' });
+    expect(state.items[1].file?.url).toBeNull();
+    const cursor = state.cursor;
+    state = chatReducer(state, { type: 'refreshed', rows: [row('u1'), { ...row('u9'), id: 'unknown' }] });
+    expect(state.items).toHaveLength(2);
+    expect(state.items[1]).toMatchObject({ text: 'image.png', file: { url: 'u1' } });
+    expect(state.cursor).toBe(cursor);
+  });
+
+  it('a failed text never adopts a file row with the same text', () => {
+    let state = chatReducer(initialChat(), { type: 'queued', clientId: 'c1', text: 'image.png', at: '2027-01-01T00:00:00.000Z' });
+    state = chatReducer(state, { type: 'sendFailed', clientId: 'c1' });
+    state = chatReducer(state, { type: 'polled', rows: [row('u1')] });
+    expect(state.items).toHaveLength(2);
+  });
+});

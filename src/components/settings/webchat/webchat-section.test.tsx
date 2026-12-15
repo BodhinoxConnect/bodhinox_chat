@@ -25,10 +25,12 @@ vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: vi.fn() }));
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { ChannelsSection } from '../channels-section';
 import { GeneralTab } from './general-tab';
-import { copyText, createBody, createWidgetRequest, deleteWithConfirm, installCheckRequest, openableDomains, widgetPatch } from './webchat-actions';
+import { copyText, createBody, createWidgetRequest, deleteWithConfirm, installCheckRequest, openableDomains, savePrechatForm, widgetPatch } from './webchat-actions';
 import { InstallCheckView } from './install-check';
 import { WebchatAdmin, WebchatSection, type WebchatListState } from './webchat-section';
-import { WIDGET_TABS } from './widget-tabs';
+import { FormTab, formToSave } from './form-tab';
+import { WIDGET_TABS, WidgetTabs } from './widget-tabs';
+import { parsePrechatInput } from '@/lib/webchat/prechat';
 
 const KEY = 'wk_abcdefghijklmnopqrstuvwx';
 const widget = (over: Partial<WebWidgetDetail> = {}): WebWidgetDetail => ({
@@ -120,9 +122,11 @@ describe('GeneralTab', () => {
     expect(readOnly).not.toContain('>Save<');
   });
 
-  it('is the only registered tab, so no tab bar is shown yet', () => {
-    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general']);
-    expect(tab()).not.toContain('role="tablist"');
+  it('shares the tab bar with the pre-chat form (v1.2-w5)', () => {
+    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general', 'form']);
+    const html = render(<WidgetTabs widget={widget()} canEdit onSaved={() => {}} onDeleted={() => {}} embedOrigin="https://app.example.com" />);
+    expect(html).toContain('role="tablist"');
+    expect(html).toContain(en.Webchat.settings.tab.form);
   });
 });
 
@@ -239,5 +243,56 @@ describe('ChannelsSection', () => {
 
   it('shows the Website chat tab when it is not hidden', () => {
     expect(tabs([])).toContain('id="channels-tab-webchat"');
+  });
+});
+
+describe('FormTab (v1.2-w5)', () => {
+  const FIELD = '77777777-7777-4777-8777-777777777777';
+  const saved = { mode: 'before', fields: { name: 'required', email: 'off', phone: 'off' },
+    questions: [{ id: 'q1', label: 'Which product?', field_id: FIELD, required: true }],
+    consent: { enabled: true, text: 'I agree', policy_url: 'https://example.com/privacy', version: 'v0123456789ab' }, consent_history: [],
+    whatsapp_opt_in: { enabled: true, text: 'Offers' }, starters: ['Where is my order?'] };
+  const formTab = (canEdit = true, prechat_form: Record<string, unknown> = saved) => render(
+    <FormTab widget={widget({ prechat_form })} canEdit={canEdit} onSaved={() => {}} onDeleted={() => {}} embedOrigin="https://app.example.com" />);
+
+  it('shows the saved form, its consent version and the preview', () => {
+    const html = formTab();
+    for (const text of ['Which product?', 'I agree', 'https://example.com/privacy', 'Current version: v0123456789ab', 'Where is my order?', en.Webchat.settings.form.optInNeedsPhone])
+      expect(html).toContain(text);
+    expect(html).toContain('data-testid="webchat-preview"');
+    expect(html).toContain('data-testid="webchat-form-save"');
+  });
+
+  it('is read-only for a non-admin', () => {
+    const html = formTab(false);
+    expect(html).not.toContain('data-testid="webchat-form-save"');
+    expect(html).not.toContain(en.Webchat.settings.form.addStarter);
+    expect(html.match(/<textarea[^>]*>/)?.[0]).toMatch(/\sdisabled/);
+  });
+
+  it('opens an empty form for a widget that has none', () => {
+    const html = formTab(true, {});
+    expect(html).toContain(en.Webchat.settings.form.noQuestions);
+    expect(html).not.toContain('webchat-form-consent-text');
+  });
+
+  it('saves one PATCH with the whole form, without blank starters or an offers box that has no phone field', async () => {
+    const input = parsePrechatInput({ mode: saved.mode, fields: saved.fields, questions: saved.questions, consent: { enabled: true, text: 'I agree' } })!;
+    const form = formToSave({ ...input, whatsapp_opt_in: { enabled: true, text: 'Offers' }, starters: [' Hi ', ' '] });
+    expect(form).toMatchObject({ starters: ['Hi'], whatsapp_opt_in: { enabled: false, text: 'Offers' }, consent: { policy_url: null } });
+    const send = vi.fn(async () => json(200, { widget: widget() }));
+    expect((await savePrechatForm(send, 'w1', form)).ok).toBe(true);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith('/api/webchat/widgets/w1', expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ prechat_form: form }) }));
+    expect(await savePrechatForm(async () => json(400, { error: 'invalid_request' }), 'w1', form)).toEqual({ ok: false, key: 'invalid_request' });
+  });
+
+  it('the default wordings fit the limits in every language', async () => {
+    for (const locale of ['en', 'es', 'ko', 'pt']) {
+      const messages = (await import(`../../../../messages/${locale}.json`)).default as typeof en;
+      const { consentDefault, whatsappOptInDefault } = messages.Webchat.settings.form;
+      expect(parsePrechatInput({ mode: 'before', fields: { phone: 'optional' }, consent: { enabled: true, text: consentDefault },
+        whatsapp_opt_in: { enabled: true, text: whatsappOptInDefault } }), locale).not.toBeNull();
+    }
   });
 });

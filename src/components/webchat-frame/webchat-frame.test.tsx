@@ -6,13 +6,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json';
+import { offForm, publicPrechat } from '@/lib/webchat/prechat';
 import { ChatView, WebchatFrame } from './webchat-frame';
 import type { ChatItem } from './chat-state';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en}>{node}</NextIntlClientProvider>);
 const KEY = 'wk_abcdefghijklmnopqrstuvwx';
 const frame = (over: Partial<React.ComponentProps<typeof WebchatFrame>> = {}) => render(
-  <WebchatFrame widgetKey={KEY} maxLength={4000} pollOpenMs={3000} pollClosedMs={20000} away={false} allowedDomains={['shop.example.com']} preview {...over} />);
+  <WebchatFrame widgetKey={KEY} maxLength={4000} pollOpenMs={3000} pollClosedMs={20000} away={false} allowedDomains={['shop.example.com']}
+    prechat={publicPrechat(offForm())} uploads={false} preview {...over} />);
 const item = (over: Partial<ChatItem>): ChatItem => ({ id: 'a', clientId: null, from: 'team', text: 'x', at: '1', state: 'sent', ...over });
 
 describe('WebchatFrame', () => {

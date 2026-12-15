@@ -2,7 +2,7 @@
 // Every function runs inside the caller's withTenant transaction (member role), filters by
 // account_id and deleted_at IS NULL, and lets RLS admin_write refuse a non-admin as the second line
 // of defence. Writes record an audit row (field names only, never values). Nothing is logged.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
@@ -10,6 +10,8 @@ import { requireItemRoom } from '@/lib/billing/limits';
 import { dataError } from '@/lib/data/errors';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { normalizeAllowedDomains, WIDGET_NAME_MAX } from './config';
+import { fieldType } from '@/lib/contacts/custom-field-types';
+import { MAX_CONSENT_HISTORY, parsePrechatForm, parsePrechatInput, type PrechatForm, type PrechatInput } from './prechat';
 
 export type WebchatErrorCode = 'invalid_request' | 'invalid_domain' | 'duplicate_name' | 'not_found';
 
@@ -44,14 +46,15 @@ export interface WebWidgetDetail extends WebWidgetSummary {
 }
 
 export interface WidgetCreate { name: string; allowed_domains: string[] }
-export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[]; visitor_uploads?: boolean }
+export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[]; visitor_uploads?: boolean;
+  prechat_form?: PrechatInput }
 
 // Control characters (NUL makes PostgreSQL refuse the text with 22021) answer 400, not 500.
 const Name = z.string().trim().min(1).max(WIDGET_NAME_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
 const Domains = z.array(z.string().max(300)).max(100);
 const CreateBody = z.object({ name: Name, allowed_domains: Domains.optional() }).strict();
 const PatchBody = z.object({ name: Name.optional(), enabled: z.boolean().optional(), allowed_domains: Domains.optional(),
-  visitor_uploads: z.boolean().optional() })
+  visitor_uploads: z.boolean().optional(), prechat_form: z.unknown().optional() })
   .strict().refine((value) => Object.keys(value).length > 0);
 
 function domainsOf(input: string[] | undefined): string[] | undefined {
@@ -68,7 +71,7 @@ export function parseWidgetCreate(body: unknown): WidgetCreate {
   return { name: parsed.data.name, allowed_domains: domainsOf(parsed.data.allowed_domains) ?? [] };
 }
 
-/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads }`, at least one. */
+/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads, prechat_form }`, at least one. */
 export function parseWidgetPatch(body: unknown): WidgetPatch {
   const parsed = PatchBody.safeParse(body);
   if (!parsed.success) throw new WebchatError('invalid_request');
@@ -77,6 +80,11 @@ export function parseWidgetPatch(body: unknown): WidgetPatch {
   if (parsed.data.enabled !== undefined) patch.enabled = parsed.data.enabled;
   if (parsed.data.allowed_domains !== undefined) patch.allowed_domains = domainsOf(parsed.data.allowed_domains);
   if (parsed.data.visitor_uploads !== undefined) patch.visitor_uploads = parsed.data.visitor_uploads;
+  if (parsed.data.prechat_form !== undefined) {
+    const form = parsePrechatInput(parsed.data.prechat_form);
+    if (!form) throw new WebchatError('invalid_request');
+    patch.prechat_form = form;
+  }
   return patch;
 }
 
@@ -154,6 +162,40 @@ export async function createWidget(tx: TenantTransaction, ctx: { accountId: stri
   return widget;
 }
 
+// The column check is 16 KB of jsonb text; old consent wordings go first when a form gets near it.
+const PRECHAT_FORM_BYTES = 14_000;
+
+/** The version of a consent wording: a new text or policy link is a new version. */
+export function consentVersion(text: string, policyUrl: string | null): string {
+  return `v${createHash('sha256').update(`${text}\n${policyUrl ?? ''}`).digest('hex').slice(0, 12)}`;
+}
+
+/** The form to store: the server's consent version, and the wording it replaces on top of the history. */
+export function nextPrechatForm(current: PrechatForm, input: PrechatInput, now: Date = new Date()): PrechatForm {
+  // Switched off, the consent keeps the version of its last wording, so nothing is lost on the way back.
+  const version = input.consent.text ? consentVersion(input.consent.text, input.consent.policy_url) : '';
+  const old = current.consent;
+  let history = current.consent_history;
+  if (old.version && old.version !== version)
+    history = [{ version: old.version, text: old.text, policy_url: old.policy_url, replaced_at: now.toISOString() },
+      ...history.filter((item) => item.version !== old.version)];
+  history = history.filter((item) => item.version !== version).slice(0, MAX_CONSENT_HISTORY);
+  const form: PrechatForm = { ...input, consent: { ...input.consent, version }, consent_history: history };
+  while (form.consent_history.length && Buffer.byteLength(JSON.stringify(form), 'utf8') > PRECHAT_FORM_BYTES)
+    form.consent_history = form.consent_history.slice(0, -1);
+  return form;
+}
+
+/** Every question must write to a text custom field of this workspace. */
+async function assertQuestionFields(tx: TenantTransaction, accountId: string, form: PrechatInput): Promise<void> {
+  const ids = form.questions.map((q) => q.field_id);
+  if (!ids.length) return;
+  const rows = await tx.$queryRaw<{ id: string; field_type: string }[]>(Prisma.sql`SELECT id::text, field_type FROM custom_fields
+    WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[])`);
+  const usable = new Set(rows.filter((row) => fieldType(row) === 'text').map((row) => row.id));
+  if (!ids.every((id) => usable.has(id))) throw new WebchatError('invalid_request');
+}
+
 /** Turning a widget off needs no plan feature (a workspace that lost the plan can still switch it off). */
 export async function updateWidget(tx: TenantTransaction, ctx: { accountId: string; userId: string }, id: string,
   patch: WidgetPatch): Promise<WebWidgetDetail> {
@@ -181,6 +223,17 @@ export async function updateWidget(tx: TenantTransaction, ctx: { accountId: stri
   if (patch.visitor_uploads !== undefined && patch.visitor_uploads !== (current.settings?.visitor_uploads === true)) {
     sets.push(Prisma.sql`settings=jsonb_set(settings,'{visitor_uploads}',to_jsonb(${patch.visitor_uploads}::boolean))`);
     fields.push('visitor_uploads');
+  }
+  // v1.2-w5: the pre-chat form; audited as the field name only, never its text.
+  if (patch.prechat_form !== undefined) {
+    const stored = parsePrechatForm(current.prechat_form);
+    const next = nextPrechatForm(stored, patch.prechat_form);
+    await assertQuestionFields(tx, ctx.accountId, patch.prechat_form);
+    // `next` and `stored` list their keys in the order they were built, so compare through one reader.
+    if (JSON.stringify(parsePrechatForm(next)) !== JSON.stringify(stored)) {
+      sets.push(Prisma.sql`prechat_form=${JSON.stringify(next)}::jsonb`);
+      fields.push('prechat_form');
+    }
   }
   if (!sets.length) return detail(current);
   const rows = await tx.$queryRaw<Row[]>(Prisma.sql`UPDATE web_widgets SET ${Prisma.join(sets, ', ')}

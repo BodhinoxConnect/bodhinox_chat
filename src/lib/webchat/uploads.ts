@@ -22,7 +22,7 @@ import { mediaObjectUrl } from '@/lib/storage/client';
 import { putMedia, removeMedia } from '@/lib/storage/server';
 import type { RateLimitResult } from '@/lib/rate-limit';
 import { cleanUploadName, webchatFileAllowed, webchatFileExt, type WebchatFileMime } from './capabilities';
-import { findVisitor, ingestWebchatMessage, recheckWidget, WebchatPublicError, WebchatRateLimited } from './ingest';
+import { findVisitor, ingestWebchatMessage, recheckWidget, requireDetails, WebchatPublicError, WebchatRateLimited } from './ingest';
 import { WebchatBusy } from './write-gate';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -61,6 +61,8 @@ async function uploadVisitor(tx: TenantTransaction, ref: UploadRef, tokenHash: s
   if (!widget.visitorUploads) throw new WebchatPublicError('uploads_off');
   const visitor = await findVisitor(tx, ref, tokenHash, false);
   if (!visitor) throw new WebchatPublicError('unauthorized');
+  // v1.2-w5: refused before a slot, the body or the object store is used (ingest checks again).
+  await requireDetails(tx, ref, visitor, widget.prechatForm);
   return visitor;
 }
 
