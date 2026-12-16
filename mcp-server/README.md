@@ -76,6 +76,7 @@ when their guard is set.
 | `list_conversations` | read      | `conversations:read` | List conversations, filter by status/contact    |
 | `get_conversation`   | read      | `conversations:read` | Read one conversation                           |
 | `list_messages`      | read      | `messages:read`      | List a conversation's messages                  |
+| `list_calls`         | read      | `calls:read`         | List WhatsApp calls (paginated)                 |
 | `get_broadcast`      | read      | `broadcasts:send`    | Poll a broadcast's delivery status              |
 | `send_message`       | write     | `messages:send`      | Send a WhatsApp message (text/template/media)   |
 | `create_contact`     | write     | `contacts:write`     | Create (find-or-create) a contact               |

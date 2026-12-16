@@ -191,14 +191,16 @@ const defaultClient: PermissionMetaClient = { sendCallPermissionRequest, sendCal
 
 export interface RequestArgs {
   accountId: string;
-  /** The member asking; omitted for the automatic request. */
+  /** The member asking; omitted for the automatic request and one asked through the public API. */
   userId?: string;
   role: AccountRole;
   conversationId: string;
   body?: string;
-  source: 'agent' | 'auto_missed';
+  source: 'agent' | 'auto_missed' | 'api';
   /** auto_missed only: the missed call; one request per call. */
   callId?: string;
+  /** Called once the request is on record, just before Meta is asked: an error thrown earlier sent nothing. */
+  onRecorded?: () => void;
 }
 
 /**
@@ -207,9 +209,10 @@ export interface RequestArgs {
  */
 export async function requestCallPermission(
   args: RequestArgs, client: PermissionMetaClient = defaultClient,
-): Promise<{ messageId: string | null; via: 'freeform' | 'template' } | null> {
+): Promise<{ eventId: string; messageId: string | null; via: 'freeform' | 'template' } | null> {
   const { accountId, conversationId } = args;
-  const automatic = args.source === 'auto_missed';
+  // No member: read on the worker role, and sent as the workspace.
+  const automatic = args.source !== 'agent';
   const body = args.body?.trim() || '';
   const context: TenantContext = automatic ? { accountId, role: 'owner' } : { accountId, userId: args.userId, role: args.role };
   const prisma = automatic ? getWorkerPrisma() : getPrisma();
@@ -245,6 +248,7 @@ export async function requestCallPermission(
     return inserted ?? null;
   });
   if (!event) return null;
+  args.onRecorded?.();
 
   const settle = (outcome: 'refused' | 'uncertain', code: number | null) => asWorker(accountId, (tx) => tx.$executeRaw`
     UPDATE whatsapp_call_permission_events SET outcome = ${outcome}, meta_error_code = ${code}::int
@@ -309,7 +313,7 @@ export async function requestCallPermission(
     return rows[0]?.id ?? null;
   });
   log('request', { event: event.id }, 'sent');
-  return { messageId, via };
+  return { eventId: event.id, messageId, via };
 }
 
 /**

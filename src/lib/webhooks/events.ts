@@ -7,6 +7,8 @@
 // migration is needed — same model as API scopes).
 // ============================================================
 
+import { CALL_EVENT_TYPES } from '@/lib/events/types';
+
 export const WEBHOOK_EVENTS = [
   'message.received', // an inbound message landed (WhatsApp, or Instagram / website chat for endpoints that opted in)
   'message.status_updated', // a sent message advanced (sent/delivered/read)
@@ -31,9 +33,19 @@ export const WEBHOOK_EVENTS = [
   'form.submitted', // a WhatsApp form was answered (ids only, never the answers)
   'deal.stage_changed', // a deal moved to another stage
   'cart.abandoned', // a shop cart was left without checking out
+  // WhatsApp calls (v2.0-g): recorded by database triggers, delivered by events.dispatch while calling is on.
+  'call.ringing', // a WhatsApp call started ringing (inbound) or dialing (outbound)
+  'call.answered', // a WhatsApp call was answered
+  'call.ended', // a WhatsApp call ended, was rejected or failed
+  'call.missed', // a WhatsApp call was not answered
+  'call.permission_updated', // a contact's permission to be called changed
+  'call.recording_ready', // the recording of a call can be played in the app
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
+
+/** The call events, shown in Settings only while calling is on. */
+export const CALL_WEBHOOK_EVENTS: readonly WebhookEvent[] = CALL_EVENT_TYPES;
 
 /** Human-readable descriptions (surfaced in docs / a future UI). */
 export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
@@ -60,6 +72,12 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'form.submitted': 'A WhatsApp form was submitted (ids only, never the answers)',
   'deal.stage_changed': 'A deal moved to another stage',
   'cart.abandoned': 'A shop cart was abandoned before checkout',
+  'call.ringing': 'A WhatsApp call started ringing, or a call to a customer started dialing',
+  'call.answered': 'A WhatsApp call was answered',
+  'call.ended': 'A WhatsApp call ended, was declined or failed',
+  'call.missed': 'A WhatsApp call was missed',
+  'call.permission_updated': "A contact's permission to be called changed",
+  'call.recording_ready': 'The recording of a WhatsApp call is ready to play in Bodhinox',
 };
 
 /** Type-narrow an unknown value into a valid `WebhookEvent`. */
@@ -135,6 +153,12 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'form.submitted': 'workspace',
   'deal.stage_changed': 'workspace',
   'cart.abandoned': 'workspace',
+  'call.ringing': 'whatsapp',
+  'call.answered': 'whatsapp',
+  'call.ended': 'whatsapp',
+  'call.missed': 'whatsapp',
+  'call.permission_updated': 'whatsapp',
+  'call.recording_ready': 'whatsapp',
 };
 
 export function isWebhookChannel(value: unknown): value is WebhookChannel {

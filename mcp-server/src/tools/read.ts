@@ -1,7 +1,7 @@
 // ============================================================
 // Read-only tools — always registered.
 //
-// whoami + list/read of contacts, conversations, messages, and
+// whoami + list/read of contacts, conversations, messages, calls, and
 // broadcast status. None of these change state, so they're safe to
 // expose unconditionally. Each carries readOnlyHint so clients can
 // surface them without a confirmation prompt.
@@ -123,5 +123,26 @@ export function registerReadTools(server: McpServer, client: WacrmClient): void 
       annotations: { ...READ_ONLY, title: 'Get broadcast status' },
     },
     handle(async ({ id }) => jsonResult(await client.getBroadcast(id))),
+  );
+
+  server.registerTool(
+    'list_calls',
+    {
+      title: 'List calls',
+      description:
+        'List WhatsApp calls, newest first: direction, status, times and duration. Never a phone number or a recording; look the customer up with get_contact. Optionally filter by direction, status or contact id. Paginated. Answers not found when calling is not available on the server.',
+      inputSchema: {
+        direction: z.enum(['inbound', 'outbound']).optional().describe('Who called: the customer (inbound) or the business (outbound).'),
+        status: z
+          .enum(['ringing', 'dialing', 'accepted', 'completed', 'missed', 'rejected', 'failed', 'unknown'])
+          .optional()
+          .describe('Call status filter.'),
+        contact_id: z.string().optional().describe('Only calls with this contact.'),
+        limit: z.number().int().min(1).max(100).optional().describe('Page size, 1–100 (default 50).'),
+        cursor: z.string().optional().describe('Opaque pagination cursor.'),
+      },
+      annotations: { ...READ_ONLY, title: 'List calls' },
+    },
+    handle(async (args) => jsonResult(await client.listCalls(args))),
   );
 }

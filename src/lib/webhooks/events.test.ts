@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { CALL_EVENT_TYPES } from '@/lib/events/types';
 import {
+  CALL_WEBHOOK_EVENTS,
   WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
@@ -22,6 +24,16 @@ describe('whatsapp_pay.paid', () => {
   it('is a known event about the workspace, not a channel', () => {
     expect(isWebhookEvent('whatsapp_pay.paid')).toBe(true);
     expect(WEBHOOK_EVENT_SCOPE['whatsapp_pay.paid']).toBe('workspace');
+  });
+});
+
+describe('call events (v2.0-g)', () => {
+  it('are WhatsApp events an endpoint can subscribe to', () => {
+    expect(CALL_WEBHOOK_EVENTS).toEqual([
+      'call.ringing', 'call.answered', 'call.ended', 'call.missed', 'call.permission_updated', 'call.recording_ready',
+    ]);
+    expect(normalizeEvents([...CALL_EVENT_TYPES])).toEqual(CALL_WEBHOOK_EVENTS);
+    for (const event of CALL_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('whatsapp');
   });
 });
 

@@ -50,6 +50,8 @@ it. Grant the minimum.
 | `conversations:read` | List and read conversations              |
 | `broadcasts:send`    | Launch broadcast campaigns               |
 | `webhooks:manage`    | Register and manage outbound webhooks    |
+| `calls:read`         | Read WhatsApp calls and call permissions |
+| `calls:write`        | Ask a contact for permission to call     |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -316,6 +318,75 @@ Broadcast status + counts. Scope: `broadcasts:send`. `status` moves
 `sending` → `sent`; `delivered_count` / `read_count` keep climbing as
 Meta delivery webhooks arrive. `404` for another account's broadcast.
 
+### `GET /api/v1/calls`
+
+List WhatsApp calls, newest first. Scope: `calls:read`. Paginated (see
+below). Optional filters: `direction` (`inbound` or `outbound`),
+`status` (`ringing`, `dialing`, `accepted`, `completed`, `missed`,
+`rejected`, `failed`, `unknown`), `contact_id`, `conversation_id`, and
+`from` / `to` (ISO 8601, on `started_at`). An unusable filter is a `400`.
+
+```json
+{ "data": [ { "id": "…", "direction": "inbound", "status": "completed", "number_id": "…",
+  "contact_id": "…", "conversation_id": "…", "answered_by_user_id": "…",
+  "started_at": "2026-12-16T10:00:00.000Z", "answered_at": "2026-12-16T10:00:06.000Z",
+  "ended_at": "2026-12-16T10:02:06.000Z", "duration_seconds": 120, "has_recording": false } ],
+  "meta": { "next_cursor": null } }
+```
+
+Items never carry a phone number: use `contact_id` with
+`GET /api/v1/contacts/{id}`. `has_recording` says a recording can be
+played in the app; the audio is not available through an API key. There
+is no endpoint that starts, answers or ends a call.
+
+All `/api/v1/calls` endpoints answer `404` while calling is not turned on
+for the installation.
+
+### `GET /api/v1/calls/{id}`
+
+Read one call, the same item. Scope: `calls:read`. `404` if it belongs
+to another account.
+
+### `GET /api/v1/calls/permissions`
+
+List who may be called on which number, latest change first. Scope:
+`calls:read`. Paginated. Optional filters: `contact_id`, `status`
+(`none`, `pending`, `granted`, `declined`, `expired`).
+
+```json
+{ "data": [ { "id": "…", "contact_id": "…", "number_id": "…", "status": "granted", "is_permanent": false,
+  "expires_at": "2026-12-23T10:00:00.000Z", "last_request_at": "…", "last_reply_at": "…", "updated_at": "…" } ],
+  "meta": { "next_cursor": null } }
+```
+
+### `POST /api/v1/calls/permissions/request`
+
+Ask the contact of a WhatsApp conversation for permission to call.
+Scope: `calls:write`. Body: `{ "conversation_id": "…", "body": "…" }`;
+`body` (optional, up to 1024 characters) is the text shown with the
+request while the 24-hour window is open. Outside the window the
+number's approved permission template is sent instead.
+
+The `Idempotency-Key` header is **required** (`400
+idempotency_key_required` without it). A repeated request answers with
+the first outcome, a refusal included, and the customer is asked once;
+to try again later, send a new key.
+
+```json
+{ "data": { "event_id": "…", "message_id": "…", "conversation_id": "…", "via": "freeform" } }
+```
+
+Refusals: `404 not_found`; `409 calling_off`, `contact_blocked`,
+`contact_opted_out`, `already_granted`, `limit_24h` (one request in 24
+hours), `limit_7d` (two in 7 days) or `window_closed`; `400 no_address`;
+`403 demo_workspace`, `workspace_manual_blocked` or `workspace_blocked`;
+`422 refused` (WhatsApp refused it); `409 idempotency_mismatch` (the key
+was used for another request); and `delivery_uncertain` (`502`, then
+`409` on a repeat): the contact may have been asked, so check the
+conversation. It is never sent again automatically. `503 not_sent` means
+the request failed on our side before WhatsApp was asked: the contact was
+not asked, and the same key can be tried again.
+
 ## Pagination
 
 Every list endpoint pages the same way. Request a page size with
@@ -349,6 +420,22 @@ things happen in your account.
 | `broadcast.completed`     | A broadcast has no recipient left pending (`sent`/`failed`)  |
 | `template.status_updated` | Meta approved, rejected or paused a message template        |
 | `flow.completed`          | A chatbot flow run finished, with the answers it collected   |
+| `call.ringing`            | A WhatsApp call started: an inbound call rings, or a call you placed is dialing (see `direction`) |
+| `call.answered`           | A WhatsApp call was answered                                 |
+| `call.ended`              | A WhatsApp call ended, was declined or failed (see `status`) |
+| `call.missed`             | A WhatsApp call was missed (no `call.ended` follows)         |
+| `call.permission_updated` | A contact's permission to be called changed                  |
+| `call.recording_ready`    | The recording of a call can be played in the app             |
+
+The `call.*` events need calling to be turned on for the installation,
+and go to endpoints that receive WhatsApp events. Each of the first four
+is sent at most once per call. `call.answered` can be missing when
+WhatsApp reports out of order: `answered_at` on `call.ended` tells.
+`status: "unknown"` on `call.ended` means the call is closed but its
+outcome was not confirmed; if WhatsApp reports the result later, no second
+`call.ended` is sent, so read the final status and duration from
+`GET /api/v1/calls/{id}`. A temporary permission that runs out sends no
+event; `expires_at` carries the time.
 
 ### Managing endpoints
 
@@ -419,6 +506,14 @@ absent on workspace events.
 // flow.completed — vars holds the answers the flow collected
 { "flow_run_id": "…", "flow_id": "…", "contact_id": "…", "conversation_id": "…",
   "vars": { "name": "Alice" }, "end_reason": "end_node" }
+// call.ringing, call.answered, call.ended, call.missed: ids only, never a phone number
+{ "call_id": "…", "direction": "inbound", "status": "completed", "number_id": "…", "contact_id": "…", "conversation_id": "…",
+  "answered_by_user_id": "…", "started_at": "…", "answered_at": "…", "ended_at": "…", "duration_seconds": 120, "occurred_at": "…" }
+// call.permission_updated: source (user_action, automatic or sync) says where a granted or declined status came from; null for any other status
+{ "permission_id": "…", "number_id": "…", "contact_id": "…", "status": "granted", "is_permanent": false,
+  "expires_at": "…", "source": "user_action", "occurred_at": "…" }
+// call.recording_ready: never a link to the audio
+{ "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "partial": false, "occurred_at": "…" }
 ```
 
 Headers: `X-Wacrm-Event`, `X-Wacrm-Webhook-Id`, and `X-Wacrm-Signature`.
