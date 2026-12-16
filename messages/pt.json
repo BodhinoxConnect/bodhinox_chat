@@ -21165,6 +21165,14 @@
         "staging_refused": "O site de testes não pode alterar comentários no Instagram.",
         "generic": "Algo deu errado. Tente novamente."
       }
+    },
+    "automationSettings": {
+      "title": "Configurações de automação",
+      "ignoreReplies": "Ignorar respostas a comentários",
+      "ignoreRepliesHelp": "Uma resposta a outro comentário não inicia fluxo, regra nem rascunho de IA. Os comentários que você mesmo escreve são sempre ignorados.",
+      "saved": "Configuração salva.",
+      "saveFailed": "Não foi possível salvar a configuração. Tente novamente.",
+      "loadFailed": "Não foi possível carregar as configurações. Tente novamente."
     }
   },
   "AutomationList": {

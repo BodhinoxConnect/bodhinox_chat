@@ -64,7 +64,7 @@ vi.mock('@/lib/ai/log', () => ({
   logAiEvent: (e: unknown) => { h.logs.push(JSON.stringify(e)); },
 }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: () => ({ success: true }), RATE_LIMITS: { aiAutoReplyAccount: {} } }));
-vi.mock('./config', () => ({ instagramConfig: () => ({}), missingScopes: () => [] }));
+vi.mock('./config', () => ({ instagramConfig: () => ({}), instagramIgnoreThreadRepliesEnabled: () => false, missingScopes: () => [] }));
 vi.mock('./health', () => ({ recordHealthTx: async () => {} }));
 vi.mock('./graph', () => ({
   onConnection: (_kind: unknown, run: () => unknown) => run(),

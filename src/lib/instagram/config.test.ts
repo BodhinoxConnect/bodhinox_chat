@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instagramAvailable, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramLoginConfig, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  instagramAvailable, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -173,5 +173,18 @@ describe('scheduled Instagram automations (Stage 5)', () => {
     expect(instagramScheduledAutomationsEnabled({ INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED: 'true' })).toBe(false);
     expect(instagramScheduledAutomationsEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED: '1' })).toBe(false);
     expect(instagramScheduledAutomationsEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED: ' true ' })).toBe(true);
+  });
+});
+
+describe('ignoring replies under comments (igp-a)', () => {
+  it('is on only with both switches, and the status says so', () => {
+    const on = { INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED: 'true' };
+    expect(instagramIgnoreThreadRepliesEnabled({})).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled({ INSTAGRAM_ENABLED: 'true' })).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled(on)).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED: '1' })).toBe(false);
+    expect(instagramIgnoreThreadRepliesEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, threadReplySettingsEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('threadReplySettingsEnabled');
   });
 });
