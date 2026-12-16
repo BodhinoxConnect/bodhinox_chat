@@ -362,3 +362,10 @@ html[data-theme="rose"] {
 @media (prefers-reduced-motion: reduce) {
   .shop-a11y *, .shop-a11y *::before, .shop-a11y *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+/* While the product page's buy bar shows, the end of the footer can be scrolled above it (the same widths as .floats in shop.module.css). */
+@media (max-width: 47.99rem) {
+  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .shop-a11y > [data-part='footer'] { padding-bottom: var(--shop-buy-bar, 4rem); }
+}
+@media (min-width: 48rem) {
+  body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .shop-a11y > [data-part='footer'] { padding-bottom: var(--shop-buy-bar, 4rem); }
+}

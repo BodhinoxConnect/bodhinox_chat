@@ -148,9 +148,11 @@ export function SocialBlock({ item, ctx }: BlockProps) {
     <div style={room?.style} className={join('flex max-w-full flex-wrap gap-2', room?.className)}>
       {(own.length ? own : SOCIAL_KEYS.slice(0, 3)).map((key) => {
         const href = ctx.theme.social[key], name = socialName(key, href);
+        // The free link is called by its host, which may be longer than the line.
+        const words = names && key === 'link' ? `${className} max-w-full py-1 [overflow-wrap:anywhere]` : className;
         const inside = names ? name : <svg viewBox="0 0 24 24" className="size-5" aria-hidden>{GLYPHS[key]}</svg>;
         return href
-          ? <a key={key} href={href} target="_blank" rel="noopener noreferrer nofollow" aria-label={names ? undefined : name} style={look?.style} className={className}>{inside}</a>
+          ? <a key={key} href={href} target="_blank" rel="noopener noreferrer nofollow" aria-label={names ? undefined : name} style={look?.style} className={words}>{inside}</a>
           : <span key={key} style={look?.style} className={className}>{inside}</span>;
       })}
     </div>

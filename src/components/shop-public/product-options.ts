@@ -11,16 +11,17 @@ export const LINE_MAX = 99;
 /**
  * A value of one option, given the other options already picked:
  * 'in_stock' some matching variant can be bought; 'sold_out' matching variants exist but none can;
- * 'none' no variant has this value with the other picks.
+ * 'moves' no variant has this value with the other picks, but one that can be bought has it with others: picking it changes those;
+ * 'none' nothing with this value can be bought, and no variant has it with the other picks.
  */
-export type ValueState = 'in_stock' | 'sold_out' | 'none';
+export type ValueState = 'in_stock' | 'sold_out' | 'moves' | 'none';
 
 const matchesOthers = (v: OptionVariant, picked: Record<string, string>, name: string, value: string, names: readonly string[]) =>
   v.options[name] === value && names.every((n) => n === name || picked[n] === undefined || v.options[n] === picked[n]);
 
 export function valueState(variants: readonly OptionVariant[], names: readonly string[], picked: Record<string, string>, name: string, value: string): ValueState {
   const matching = variants.filter((v) => matchesOthers(v, picked, name, value, names));
-  if (!matching.length) return 'none';
+  if (!matching.length) return variants.some((v) => v.inStock && v.options[name] === value) ? 'moves' : 'none';
   return matching.some((v) => v.inStock) ? 'in_stock' : 'sold_out';
 }
 
@@ -31,14 +32,23 @@ export function variantFor<T extends OptionVariant>(variants: readonly T[], name
 
 /**
  * The picks after tapping `value` of `name`: kept as they are when that combination exists, otherwise the options of
- * a variant with this value (an in-stock one first), so the page always names a real variant.
+ * a variant with this value (an in-stock one first, and of those the one that keeps the most other picks), so the page
+ * always names a real variant.
  */
 export function pickValue(variants: readonly OptionVariant[], names: readonly string[], picked: Record<string, string>, name: string, value: string): Record<string, string> {
   const next = { ...picked, [name]: value };
   if (variantFor(variants, names, next)) return next;
   const withValue = variants.filter((v) => v.options[name] === value);
-  const best = withValue.find((v) => v.inStock && matchesOthers(v, picked, name, value, names)) ?? withValue.find((v) => v.inStock) ?? withValue[0];
+  const inStock = withValue.filter((v) => v.inStock);
+  const kept = (v: OptionVariant) => names.filter((n) => n !== name && v.options[n] === picked[n]).length;
+  // The sort keeps the order of equals: the first of them, as the shop lists them.
+  const [best] = [...(inStock.length ? inStock : withValue)].sort((a, b) => kept(b) - kept(a));
   return best ? { ...best.options } : next;
+}
+
+/** The other options whose pick a tap on `name` changed, with what they are now. */
+export function movedPicks(names: readonly string[], before: Record<string, string>, after: Record<string, string>, name: string): { name: string; value: string }[] {
+  return names.filter((n) => n !== name && before[n] && after[n] && after[n] !== before[n]).map((n) => ({ name: n, value: after[n] }));
 }
 
 /** The most of this variant one cart line can hold: the stock left (null = no limit), at most LINE_MAX, never below 0. */

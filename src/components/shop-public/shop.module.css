@@ -310,11 +310,11 @@
   .floats[data-tabs] { --lift: calc(4.5rem + env(safe-area-inset-bottom)); }
 }
 /* While the product page's buy bar shows, it takes the tab bar's place and the round buttons sit above it. The bar is
-   of phones alone, of computers alone ("wide") or of "both". */
+   of phones alone, of computers alone ("wide") or of "both". It measures its own height; the footer's room for it is in globals.css. */
 @media (max-width: 47.99rem) {
-  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .floats { --lift: 5rem; }
+  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .floats { --lift: calc(var(--shop-buy-bar, 4rem) + 1rem); }
   body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .tabs { display: none; }
 }
 @media (min-width: 48rem) {
-  body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .floats { --lift: 5rem; }
+  body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .floats { --lift: calc(var(--shop-buy-bar, 4rem) + 1rem); }
 }

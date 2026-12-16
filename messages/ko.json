@@ -24228,7 +24228,9 @@
       "allInCart": "더 담지 않았습니다. 구매할 수 있는 수량이 이미 모두 장바구니에 있습니다.",
       "noMore": "지금 남은 수량은 이것이 전부입니다.",
       "pickOne": "선택하세요",
-      "goneOption": "{value}, 구매할 수 없음"
+      "goneOption": "{value}, 구매할 수 없음",
+      "noMoreAdded": "더 담을 수 없습니다.",
+      "optionMoved": "{name}: 이제 {value}."
     },
     "home": "홈",
     "allProducts": "전체 상품",

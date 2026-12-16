@@ -100,8 +100,8 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const href = productHref(handle, product);
   const card = layout.card;
   // The link looks like QuickAdd, which is client code and so cannot lend its classes.
-  const button = (round: boolean) => (quick
-    ? <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={round ? `${quick.label}: ${product.name}` : quick.label} addedLabel={quick.added} round={round} />
+  const button = (round: boolean, note?: 'left' | 'right' | 'before') => (quick
+    ? <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={round ? `${quick.label}: ${product.name}` : quick.label} addedLabel={quick.added} round={round} note={note} />
     : pick && (own.view ? (
       <QuickView handle={handle} product={{ name: product.name, images: product.images, variants: product.variants, digital: product.digital }} currency={currency}
         href={href} portrait={layout.image === 'portrait'} label={pick} round={round} />
@@ -202,7 +202,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
             : onSale && percent > 0 && labels.sale && <span style={styled({ textTransform: letterCase })} className="text-xs font-semibold text-[var(--shop-primary)]">{labels.sale(percent)}</span>}
         </div>
       </Link>
-      {own.button !== 'hide' && button(true)}
+      {own.button !== 'hide' && button(true, 'before')}
     </div>
   );
 
@@ -221,7 +221,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
     if (withButton && (quick || pick)) return (
       <div data-product-card style={boxStyle} className={`group relative flex ${aspect} rounded-[var(--shop-radius)]`}>
         <Link href={href} style={own.corners === undefined ? undefined : { borderRadius: 'inherit' }} className="relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{inside}</Link>
-        <div className={`absolute ${corner.endsWith('right') ? 'left-2' : 'right-2'} top-2`}>{button(true)}</div>
+        <div className={`absolute ${corner.endsWith('right') ? 'left-2' : 'right-2'} top-2`}>{button(true, corner.endsWith('right') ? 'left' : 'right')}</div>
       </div>
     );
     return (

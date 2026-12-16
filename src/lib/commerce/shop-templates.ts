@@ -330,6 +330,12 @@ function parseOptions<T>(raw: unknown, options: Record<string, readonly (string 
   return Object.keys(out).length ? out as Partial<T> : undefined;
 }
 
+/** One of the shop's links, made safe; null when it does not lead where its name says. */
+function socialUrl(key: keyof ShopSocial, value: unknown): string | null {
+  const url = safeHttpsUrl(value, key === 'link' ? undefined : SOCIAL_HOSTS[key]);
+  return url && (key !== 'whatsapp' || WHATSAPP_CHANNEL.test(new URL(url).pathname)) ? url : null;
+}
+
 /** Validate brand settings from the admin form. Unknown keys are dropped; a bad value throws ShopThemeError. */
 export function parseThemeSettings(input: unknown): ShopThemeSettings {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ShopThemeError('theme');
@@ -353,8 +359,8 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   for (const key of SOCIAL_KEYS) {
     const value = rawSocial[key];
     if (value === null || value === undefined || value === '') continue;
-    const url = safeHttpsUrl(value, key === 'link' ? undefined : SOCIAL_HOSTS[key]);
-    if (!url || (key === 'whatsapp' && !WHATSAPP_CHANNEL.test(new URL(url).pathname))) throw new ShopThemeError(`social.${key}`);
+    const url = socialUrl(key, value);
+    if (!url) throw new ShopThemeError(`social.${key}`);
     social[key] = url;
   }
   const layout = parseOptions<ShopLayout>(raw.layout, SHOP_LAYOUT_OPTIONS, 'layout');
@@ -374,8 +380,14 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
 /** Stored settings read back leniently: anything that no longer validates is dropped, never rendered. */
 export function readThemeSettings(stored: unknown): ShopThemeSettings {
   try {
-    // Of the shop's own design only the one value is lost, not the whole theme.
-    const own = stored && typeof stored === 'object' && 'design' in stored ? { ...stored, design: readDesign(stored.design) } : stored;
+    if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return parseThemeSettings(stored);
+    // Of the shop's own design and its links only the one value is lost, not the whole theme: the builder draws a link while it is typed.
+    const own: Record<string, unknown> = { ...stored };
+    if ('design' in own) own.design = readDesign(own.design);
+    if (own.social && typeof own.social === 'object') {
+      const links = own.social as Record<string, unknown>;
+      own.social = Object.fromEntries(SOCIAL_KEYS.map((key) => [key, socialUrl(key, links[key])]));
+    }
     return parseThemeSettings(own);
   } catch {
     return EMPTY_THEME;

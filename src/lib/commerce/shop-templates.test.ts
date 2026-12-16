@@ -78,6 +78,15 @@ describe('shop templates', () => {
     }
   });
 
+  it('loses only the link that is wrong when it reads, as while one is typed', () => {
+    const stored = { colors: { primary: '#123456' }, font: { body: 'lora' }, design: { photos: { fit: 'whole' } }, headline: 'Hello', social: { instagram: 'https://instagram.com/shop', link: 'https:/', whatsapp: 'https://wa.me/1', tiktok: 7 } };
+    expect(() => parseThemeSettings(stored)).toThrow(ShopThemeError);
+    const read = readThemeSettings(stored);
+    expect(read).toEqual(parseThemeSettings({ ...stored, social: { instagram: 'https://instagram.com/shop' } }));
+    expect(read.colors).toEqual({ primary: '#123456' });
+    expect(readThemeSettings({ ...stored, social: 'x' }).headline).toBe('Hello');
+  });
+
   it('calls the free link by the host it leads to', () => {
     expect(socialName('link', 'https://www.blog.example/about')).toBe('blog.example');
     expect(socialName('tiktok', 'https://www.tiktok.com/@shop')).toBe('TikTok');

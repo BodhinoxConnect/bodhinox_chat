@@ -16,7 +16,7 @@
  * chose; "Buy now", the full-screen photo and the color circles are modules,
  * off by default.
  */
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Heart, Loader2, MessageCircle, Share2 } from 'lucide-react';
@@ -93,6 +93,15 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     observer.observe(node);
     return () => observer.disconnect();
   }, [preview]);
+
+  // The page keeps as much room at its end as the bar is high (globals.css, shop.module.css): its words may take more than one line.
+  const measureBar = useCallback((bar: HTMLDivElement | null) => {
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const { style } = document.body;
+    const observer = new ResizeObserver(() => style.setProperty('--shop-buy-bar', `${bar.offsetHeight}px`));
+    observer.observe(bar);
+    return () => { observer.disconnect(); style.removeProperty('--shop-buy-bar'); };
+  }, []);
 
   const add = () => {
     if (preview || !variant || !canAdd) return;
@@ -286,17 +295,19 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       </div>
 
       {barShown && variant && (barOnPhone || buyBar.wide) && (
-        <div role="region" aria-label={t('buy.buyBar')} data-shop-buy-bar={!buyBar.wide ? true : barOnPhone ? 'both' : 'wide'}
-          className={`fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-black/10 bg-[var(--shop-surface)] px-4 pt-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] motion-safe:animate-in motion-safe:slide-in-from-bottom ${!buyBar.wide ? 'md:hidden'
+        <div ref={measureBar} role="region" aria-label={t('buy.buyBar')} data-shop-buy-bar={!buyBar.wide ? true : barOnPhone ? 'both' : 'wide'}
+          className={`fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-black/10 bg-[var(--shop-surface)] px-4 pt-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] motion-safe:animate-in motion-safe:slide-in-from-bottom ${!buyBar.wide ? 'md:hidden'
             // On a computer its ends are in line with the page.
             : `md:px-[max(1rem,calc((100%-var(--shop-width))/2+1rem))] ${barOnPhone ? '' : 'max-md:hidden'}`}`}
           style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
-          <div className="min-w-0 flex-1">
+          {/* The same words on the page are out of view here; those are the ones a screen reader announces. */}
+          {added && <div className="w-full"><AddedLine handle={handle} result={added} quiet /></div>}
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
             <p className="truncate text-sm">{product.name}</p>
             <p className="font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</p>
           </div>
           <button type="button" disabled={!canAdd} onClick={add}
-            className="h-11 shrink-0 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+            className="min-h-11 max-w-[58%] shrink-0 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-1 font-semibold leading-tight [overflow-wrap:anywhere] text-[var(--shop-on-primary)] disabled:opacity-40">
             {canAdd ? t('addToCart') : t('soldOut')}
           </button>
         </div>

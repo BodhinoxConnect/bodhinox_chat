@@ -24228,7 +24228,9 @@
       "allInCart": "Nothing was added: your cart already has as many as you can buy.",
       "noMore": "That is all we have right now.",
       "pickOne": "Choose",
-      "goneOption": "{value}, not available"
+      "goneOption": "{value}, not available",
+      "noMoreAdded": "No more can be added.",
+      "optionMoved": "{name} is now {value}."
     },
     "home": "Home",
     "allProducts": "All products",

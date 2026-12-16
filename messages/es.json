@@ -24228,7 +24228,9 @@
       "allInCart": "No se añadió nada: tu carrito ya tiene todas las unidades que puedes comprar.",
       "noMore": "Es todo lo que tenemos ahora.",
       "pickOne": "Elegir",
-      "goneOption": "{value}, no disponible"
+      "goneOption": "{value}, no disponible",
+      "noMoreAdded": "No se puede añadir más.",
+      "optionMoved": "{name}: ahora {value}."
     },
     "home": "Inicio",
     "allProducts": "Todos los productos",
