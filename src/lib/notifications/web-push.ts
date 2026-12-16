@@ -1,10 +1,12 @@
 /**
- * Web Push (RFC 8030) with VAPID (RFC 8292), payload-free.
+ * Web Push (RFC 8030) with VAPID (RFC 8292).
  *
- * A push carries no body: the service worker (public/sw.js) shows a generic
- * "new notification" alert and opens /notifications on click, so no title or
- * customer content ever reaches the browser vendor's push service. That also
- * means no message encryption (RFC 8291) is needed, only the VAPID signature.
+ * By default a push carries no body: the service worker (public/sw.js) shows a
+ * generic "new notification" alert and opens /notifications on click. With a
+ * `payload` (members who opted in to previews, push-preview.ts) the text is
+ * encrypted to the device's own key (RFC 8291, aes128gcm), so the browser
+ * vendor's push service relays it without being able to read it. Payloads,
+ * endpoints and keys are never logged.
  *
  * Configured by VAPID_PUBLIC_KEY (base64url, uncompressed P-256 point),
  * VAPID_PRIVATE_KEY (base64url, 32-byte scalar) and VAPID_SUBJECT (mailto: or
@@ -15,6 +17,8 @@
  * Endpoints come from the browser, so only the known push services are
  * accepted (never an arbitrary URL the server would call).
  */
+import { createCipheriv, createECDH, hkdfSync, randomBytes } from 'node:crypto';
+
 import { importJWK, SignJWT } from 'jose';
 
 /** Hosts of the browser push services (Chrome/Edge/Opera, Firefox, Safari, Windows). */
@@ -24,6 +28,10 @@ const B64URL = /^[A-Za-z0-9_-]+$/;
 /** Seconds a push service keeps an undelivered wake-up. */
 export const PUSH_TTL_SECONDS = 4 * 60 * 60;
 const SEND_TIMEOUT_MS = 10_000;
+/** RFC 8188 record size: every payload is one record, and push services accept 4096 bytes. */
+export const PUSH_RECORD_SIZE = 4096;
+/** The record size less the 86-byte header, the 1-byte delimiter and the 16-byte tag. */
+export const PUSH_MAX_PLAINTEXT_BYTES = 3993;
 
 export interface PushSubscriptionKeys {
   endpoint: string;
@@ -104,6 +112,47 @@ export async function vapidAuthorization(endpoint: string, config: VapidConfig, 
   return `vapid t=${jwt}, k=${config.publicKey}`;
 }
 
+const hkdf = (key: Buffer, salt: Buffer, info: Buffer | string, length: number) =>
+  Buffer.from(hkdfSync('sha256', key, salt, info, length));
+
+/**
+ * Encrypt one payload to a device (RFC 8291 over RFC 8188 aes128gcm, one record). A new salt and sender
+ * key are used per message; `test` fixes them for the RFC vector only. Throws on unusable keys or size.
+ */
+export function encryptPushPayload(
+  plaintext: Buffer,
+  keys: { p256dh: string; auth: string },
+  test: { salt?: Buffer; localPrivateKey?: Buffer } = {},
+): Buffer {
+  if (!plaintext.length || plaintext.length > PUSH_MAX_PLAINTEXT_BYTES) throw new Error('Invalid push payload size');
+  const receiver = decode(keys.p256dh);
+  const auth = decode(keys.auth);
+  if (receiver.length !== 65 || auth.length !== 16) throw new Error('Invalid push subscription keys');
+  const ecdh = createECDH('prime256v1');
+  if (test.localPrivateKey) ecdh.setPrivateKey(test.localPrivateKey);
+  else ecdh.generateKeys();
+  const sender = ecdh.getPublicKey();
+  const salt = test.salt ?? randomBytes(16);
+  const ikm = hkdf(ecdh.computeSecret(receiver), auth, Buffer.concat([Buffer.from('WebPush: info\0'), receiver, sender]), 32);
+  const cipher = createCipheriv('aes-128-gcm',
+    hkdf(ikm, salt, 'Content-Encoding: aes128gcm\0', 16), hkdf(ikm, salt, 'Content-Encoding: nonce\0', 12));
+  const recordSize = Buffer.alloc(4);
+  recordSize.writeUInt32BE(PUSH_RECORD_SIZE);
+  // 0x02 marks the last (only) record.
+  return Buffer.concat([salt, recordSize, Buffer.from([sender.length]), sender,
+    cipher.update(plaintext), cipher.update(Buffer.from([2])), cipher.final(), cipher.getAuthTag()]);
+}
+
+/** The encrypted body, or null (send the payload-free push) when the device's keys cannot be used. */
+function encryptedBody(subscription: Partial<PushSubscriptionKeys>, payload: string | undefined): Buffer | null {
+  if (!payload || !subscription.p256dh || !subscription.auth) return null;
+  try {
+    return encryptPushPayload(Buffer.from(payload, 'utf8'), { p256dh: subscription.p256dh, auth: subscription.auth });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * gone: the subscription no longer exists (404/410) and should be deleted;
  * retry: the push service did not take it (429/5xx, network); rejected: any other refusal.
@@ -112,13 +161,14 @@ export type PushOutcome = 'sent' | 'gone' | 'retry' | 'rejected';
 
 export type PushFetch = (url: string, init: RequestInit) => Promise<{ status: number }>;
 
-/** Send one payload-free push. Never throws; never logs the endpoint. */
+/** Send one push: payload-free, or with `payload` encrypted to the device. Never throws; never logs the endpoint, keys or payload. */
 export async function sendWebPush(
-  subscription: Pick<PushSubscriptionKeys, 'endpoint'>,
-  options: { config?: VapidConfig | null; fetch?: PushFetch; urgency?: 'normal' | 'high'; now?: Date } = {},
+  subscription: Pick<PushSubscriptionKeys, 'endpoint'> & Partial<PushSubscriptionKeys>,
+  options: { config?: VapidConfig | null; fetch?: PushFetch; urgency?: 'normal' | 'high'; now?: Date; payload?: string } = {},
 ): Promise<PushOutcome> {
   const config = options.config === undefined ? vapidConfig() : options.config;
   if (!config || !isAllowedPushEndpoint(subscription.endpoint)) return 'rejected';
+  const body = encryptedBody(subscription, options.payload);
   const send = options.fetch ?? ((url, init) => fetch(url, init));
   try {
     const response = await send(subscription.endpoint, {
@@ -127,8 +177,10 @@ export async function sendWebPush(
         Authorization: await vapidAuthorization(subscription.endpoint, config, options.now),
         TTL: String(PUSH_TTL_SECONDS),
         Urgency: options.urgency ?? 'normal',
-        'Content-Length': '0',
+        'Content-Length': String(body?.length ?? 0),
+        ...(body ? { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream' } : {}),
       },
+      ...(body ? { body: new Uint8Array(body) } : {}),
       redirect: 'error',
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });

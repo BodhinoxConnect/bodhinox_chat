@@ -1521,6 +1521,8 @@ model workspace_inbox_settings {
   agent_visibility String @default("all")
   /// v1.1-d (20270205100000): minutes before one reminder about an unassigned AI handoff; 0 = off.
   handoff_reminder_minutes Int @default(15)
+  /// v1.1-k (20270209500000_push_preview): no member's push alerts may show names or messages.
+  push_preview_forbidden Boolean @default(false)
 }
 
 model routing_rules {
@@ -1585,6 +1587,8 @@ model member_preferences {
   contacts_columns Json? @db.JsonB
   /// Inbox avatar strip mode after the pins (expiring, recent, unread, mine, pinned); NULL = expiring.
   inbox_strip_mode String?
+  /// v1.1-k (20270209500000_push_preview): show the contact's name and message in this member's push alerts.
+  push_preview Boolean @default(false)
   @@id([account_id, user_id])
 }
 
@@ -1597,6 +1601,8 @@ model push_subscriptions {
   auth String
   created_at DateTime @db.Timestamptz(6) @default(now())
   last_sent_at DateTime? @db.Timestamptz(6)
+  /// The signed-in session that last used this browser; previews go only to a live one.
+  session_id String? @db.Uuid
   @@unique([account_id, user_id, endpoint])
 }
 
@@ -1612,6 +1618,8 @@ model notification_push_queue {
   /// Held by the member's quiet hours until this time.
   not_before DateTime? @db.Timestamptz(6)
   outcome String?
+  /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
+  conversation_id String? @db.Uuid
   @@unique([account_id, id])
 }
 

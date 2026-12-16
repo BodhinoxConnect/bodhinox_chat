@@ -4,6 +4,7 @@ const h = vi.hoisted(() => ({
   ctx: { accountId: 'tenant-a', userId: 'user-a', role: 'viewer' },
   available: true,
   save: vi.fn(async () => {}),
+  claim: vi.fn(async () => {}),
   remove: vi.fn(async () => true),
   count: vi.fn(async () => 1),
 }));
@@ -11,18 +12,19 @@ vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: async () => h.ctx,
   toErrorResponse: () => Response.json({ error: 'Denied' }, { status: 500 }),
 }));
+vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ sessionId: 'session-a' }) }));
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: true }),
   rateLimitResponse: () => Response.json({ error: 'Slow down' }, { status: 429 }),
   RATE_LIMITS: { adminAction: { limit: 30, windowMs: 60_000 } },
 }));
-vi.mock('@/lib/notifications/push-subscriptions', () => ({ savePushSubscription: h.save, deletePushSubscription: h.remove, countPushDevices: h.count }));
+vi.mock('@/lib/notifications/push-subscriptions', () => ({ savePushSubscription: h.save, claimPushDevice: h.claim, deletePushSubscription: h.remove, countPushDevices: h.count }));
 vi.mock('@/lib/notifications/web-push', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/notifications/web-push')>()),
   vapidConfig: () => (h.available ? { publicKey: 'BPUBLIC', privateKey: 'x', subject: 'mailto:a@b.c' } : null),
 }));
 
-import { DELETE, GET, POST } from './route';
+import { DELETE, GET, PATCH, POST } from './route';
 
 const FCM = 'https://fcm.googleapis.com/fcm/send/abc';
 const subscription = { endpoint: FCM, keys: { p256dh: Buffer.alloc(65, 4).toString('base64url'), auth: Buffer.alloc(16, 1).toString('base64url') } };
@@ -30,6 +32,7 @@ const req = (method: string, body: unknown) => new Request('http://x/api/notific
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
   h.available = true;
 });
 
@@ -43,7 +46,7 @@ it('reports a graceful off state while VAPID keys are missing', async () => {
 it('stores this browser for the session member only', async () => {
   const res = await POST(req('POST', subscription));
   expect(res.status).toBe(200);
-  expect(h.save).toHaveBeenCalledWith({ accountId: 'tenant-a', userId: 'user-a', role: 'viewer' }, { endpoint: FCM, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth });
+  expect(h.save).toHaveBeenCalledWith({ accountId: 'tenant-a', userId: 'user-a', role: 'viewer' }, { endpoint: FCM, p256dh: subscription.keys.p256dh, auth: subscription.keys.auth }, 'session-a');
 });
 
 it('refuses an endpoint the server should never call', async () => {
@@ -58,4 +61,14 @@ it('removes this browser', async () => {
   const res = await DELETE(req('DELETE', { endpoint: FCM }));
   expect(await res.json()).toEqual({ removed: true });
   expect(h.remove).toHaveBeenCalledWith({ accountId: 'tenant-a', userId: 'user-a', role: 'viewer' }, FCM);
+});
+
+it('ties this browser to the signed-in session, only while previews are switched on', async () => {
+  vi.stubEnv('PUSH_PREVIEW_ENABLED', '');
+  expect((await PATCH(req('PATCH', { endpoint: FCM }))).status).toBe(404);
+  vi.stubEnv('PUSH_PREVIEW_ENABLED', 'true');
+  expect((await PATCH(req('PATCH', { endpoint: 'https://evil.example/push' }))).status).toBe(400);
+  expect(h.claim).not.toHaveBeenCalled();
+  expect((await PATCH(req('PATCH', { endpoint: FCM }))).status).toBe(200);
+  expect(h.claim).toHaveBeenCalledWith({ accountId: 'tenant-a', userId: 'user-a', role: 'viewer' }, FCM, 'session-a');
 });

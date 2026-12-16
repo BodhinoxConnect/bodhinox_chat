@@ -23907,5 +23907,30 @@
     "settingsDescPrompt": "이 기기에서 앱처럼 여세요.",
     "settingsDescIos": "홈 화면에 추가하세요.",
     "settingsInstalled": "이 기기에 설치됨"
+  },
+  "PushPreview": {
+    "groupTitle": "알림에 표시할 내용",
+    "memberTitle": "알림에 이름과 메시지 표시",
+    "memberHint": "잠금 화면에 표시됩니다. 기기로 암호화되어 전송됩니다.",
+    "forbiddenHint": "워크스페이스에서 허용하지 않습니다.",
+    "workspaceTitle": "이 워크스페이스의 알림에 이름과 메시지 표시 금지",
+    "workspaceHint": "모든 멤버에게 적용됩니다.",
+    "policySaved": "워크스페이스 규칙을 저장했습니다.",
+    "policyFailed": "워크스페이스 규칙을 저장하지 못했습니다. 다시 시도하세요.",
+    "someone": "고객",
+    "newMessage": "새 메시지",
+    "summary": "새 알림 {count}개",
+    "testTitle": "테스트 알림",
+    "testBody": "이름과 메시지가 여기에 표시됩니다.",
+    "media": {
+      "image": "사진을 보냈습니다",
+      "video": "동영상을 보냈습니다",
+      "audio": "음성 메시지를 보냈습니다",
+      "document": "문서를 보냈습니다",
+      "sticker": "스티커를 보냈습니다",
+      "location": "위치를 보냈습니다",
+      "contact": "연락처를 보냈습니다",
+      "other": "메시지를 보냈습니다"
+    }
   }
 }

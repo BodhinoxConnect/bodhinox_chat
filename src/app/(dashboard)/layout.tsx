@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { getLocale } from "next-intl/server";
+import { PushDeviceClaim } from "@/components/notifications/push-device-claim";
 import { PwaClient } from "@/components/pwa/pwa-client";
+import { pushPreviewEnabled } from "@/lib/notifications/push-preview";
 import { pwaInstallEnabled, pwaMetadata, pwaViewport } from "@/lib/pwa/config";
 import { DashboardShell } from "./dashboard-shell";
 
@@ -42,6 +44,7 @@ export default function DashboardLayout({
     <>
       <DashboardShell>{children}</DashboardShell>
       <PwaClient enabled={pwaInstallEnabled()} />
+      {pushPreviewEnabled() && <PushDeviceClaim />}
     </>
   );
 }

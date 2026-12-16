@@ -18,15 +18,21 @@
  *     with no device are skipped ('skipped'), and so are entries older than an
  *     hour (12 hours for one released after quiet hours);
  *   - a device the push service says is gone (404/410) is deleted.
+ * With PUSH_PREVIEW_ENABLED, a member who opted in gets up to five pushes per
+ * run instead, with the contact's name and message encrypted to the device
+ * (push-preview.ts); each chat's entries are settled on their own. A device with
+ * no live session, text that cannot be built, or a push service that refuses the
+ * encrypted push gets the single payload-free wake-up.
  * Nothing is scheduled while VAPID keys are not configured. Endpoints are
- * never logged.
+ * never logged, nor is anything a push says.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { enqueueJob } from '@/lib/jobs/queue';
 import { PUSH_DEFAULT_ON_EVENTS } from '@/lib/inbox/notify';
+import { buildMemberPushes, loadLiveDevices, loadPreviewMember, pushPreviewEnabled, serializePayload, type MemberPush } from './push-preview';
 import { isQuietFor, quietEndsAt, type QuietHours } from './quiet-hours';
-import { sendWebPush, vapidConfig, webPushAvailable, type PushFetch, type PushOutcome } from './web-push';
+import { sendWebPush, vapidConfig, webPushAvailable, type PushFetch } from './web-push';
 
 export const NOTIFICATION_PUSH_JOB = 'inbox.notification_push';
 export const PUSH_SCHEDULE_CHECK_MS = 30 * 1000;
@@ -41,6 +47,8 @@ export interface PushEntry {
   id: string;
   user_id: string;
   event: string;
+  /** The chat the entry is about, when there is one (previews only). */
+  conversation_id?: string | null;
   created_at: Date;
   /** Set once the entry was held by quiet hours (the time it was held until). */
   not_before?: Date | null;
@@ -108,11 +116,36 @@ export interface PushResult {
   held: number;
 }
 
+interface PushDevice {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
 async function mark(accountId: string, ids: string[], outcome: 'sent' | 'quiet' | 'skipped' | 'failed'): Promise<void> {
   if (!ids.length) return;
   await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
     UPDATE notification_push_queue SET outcome=${outcome}
     WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[])`, getWorkerPrisma());
+}
+
+/** The member's pushes with text and the devices that may get them, or null when every device gets the generic wake-up. */
+async function previewsFor(accountId: string, userId: string, entryIds: string[], entries: Map<string, PushEntry>): Promise<{ pushes: MemberPush[]; live: Set<string> } | null> {
+  if (!pushPreviewEnabled()) return null;
+  try {
+    const live = await withTenant({ accountId, role: 'owner' }, (tx) => loadLiveDevices(tx, userId), getWorkerPrisma());
+    if (!live.size) return null;
+    const pushes = await buildMemberPushes(accountId, userId, entryIds.map((id) => {
+      const entry = entries.get(id)!;
+      return { id, conversationId: entry.conversation_id ?? null, event: entry.event, createdAt: entry.created_at };
+    }));
+    return pushes && { pushes, live };
+  } catch {
+    // A fixed message: a database error can quote values.
+    console.error('[notifications] push preview not built', { userId });
+    return null;
+  }
 }
 
 /** Send one workspace's pending pushes. */
@@ -131,6 +164,7 @@ export async function sendNotificationPushes(
   const { entries, plan } = await withTenant(tenant, async (tx) => {
     const rows = await tx.$queryRaw<PushEntry[]>`
       SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.created_at, q.not_before,
+        COALESCE(q.conversation_id, n.conversation_id)::text AS conversation_id,
         (n.read_at IS NOT NULL) AS read,
         COALESCE(p.push, q.event = ANY(${[...PUSH_DEFAULT_ON_EVENTS]}::text[])) AS wants_push,
         mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions
@@ -161,30 +195,45 @@ export async function sendNotificationPushes(
   await mark(accountId, plan.quiet, 'quiet');
   await mark(accountId, plan.skipped, 'skipped');
 
+  const byId = new Map(entries.map((entry) => [entry.id, entry]));
   let sent = 0;
   for (const { userId, entryIds } of plan.send) {
-    const devices = await withTenant(tenant, (tx) => tx.$queryRaw<{ id: string; endpoint: string }[]>`
-      SELECT id::text AS id, endpoint FROM push_subscriptions
+    const devices = await withTenant(tenant, (tx) => tx.$queryRaw<PushDevice[]>`
+      SELECT id::text AS id, endpoint, p256dh, auth FROM push_subscriptions
       WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid ORDER BY created_at LIMIT 20`, getWorkerPrisma());
     if (!devices.length) {
       await mark(accountId, entryIds, 'skipped');
       continue;
     }
-    const outcomes: PushOutcome[] = [];
+    const previews = await previewsFor(accountId, userId, entryIds, byId);
+    const delivered = new Set<string>();
     for (const device of devices) {
-      const outcome = await sendWebPush(device, { config, fetch: options.fetch, now });
-      outcomes.push(outcome);
-      if (outcome === 'gone')
+      const pushes: MemberPush[] = previews?.live.has(device.id) ? previews.pushes : [{ entryIds }];
+      let gone = false, reached = false;
+      for (const [i, push] of pushes.entries()) {
+        let outcome = await sendWebPush(device, { config, fetch: options.fetch, now, payload: push.payload });
+        // A definite refusal of the encrypted push (never an unclear answer): one generic wake-up stands in
+        // for it and for the ones still to come.
+        const refused = outcome === 'rejected' && push.payload !== undefined;
+        if (refused) outcome = await sendWebPush(device, { config, fetch: options.fetch, now });
+        if (outcome === 'sent') {
+          reached = true;
+          for (const id of refused ? pushes.slice(i).flatMap((p) => p.entryIds) : push.entryIds) delivered.add(id);
+        }
+        gone = outcome === 'gone';
+        if (gone || refused) break;
+      }
+      if (gone)
         await withTenant(tenant, (tx) => tx.$executeRaw`DELETE FROM push_subscriptions
           WHERE account_id=${accountId}::uuid AND id=${device.id}::uuid`, getWorkerPrisma());
-      else if (outcome === 'sent')
+      else if (reached)
         await withTenant(tenant, (tx) => tx.$executeRaw`UPDATE push_subscriptions SET last_sent_at=${now}
           WHERE account_id=${accountId}::uuid AND id=${device.id}::uuid`, getWorkerPrisma());
     }
-    const delivered = outcomes.includes('sent');
-    if (delivered) sent++;
+    if (delivered.size) sent++;
     else console.error('[notifications] push not delivered', { userId, devices: devices.length });
-    await mark(accountId, entryIds, delivered ? 'sent' : 'failed');
+    await mark(accountId, entryIds.filter((id) => delivered.has(id)), 'sent');
+    await mark(accountId, entryIds.filter((id) => !delivered.has(id)), 'failed');
   }
   return { status: 'done', claimed, sent, held: plan.hold.length };
 }
@@ -212,19 +261,25 @@ export async function scheduleNotificationPushes(now: number = Date.now(), force
   return accounts.length;
 }
 
-/** A test push to the member's own devices (Settings › Notifications › Send a test). */
+/** A test push to the member's own devices (Settings › Notifications › Send a test): a sample preview when theirs are on. */
 export async function sendTestPush(
   context: { accountId: string; userId: string; role?: 'owner' | 'admin' | 'agent' | 'viewer' },
   options: { fetch?: PushFetch } = {},
 ): Promise<{ devices: number; sent: number }> {
   const config = vapidConfig();
   if (!config) return { devices: 0, sent: 0 };
-  const devices = await withTenant(context, (tx) => tx.$queryRaw<{ id: string; endpoint: string }[]>`
-    SELECT id::text AS id, endpoint FROM push_subscriptions
+  const devices = await withTenant(context, (tx) => tx.$queryRaw<PushDevice[]>`
+    SELECT id::text AS id, endpoint, p256dh, auth FROM push_subscriptions
     WHERE account_id=${context.accountId}::uuid AND user_id=${context.userId}::uuid ORDER BY created_at LIMIT 20`);
+  const [member, live] = pushPreviewEnabled() ? await withTenant(context, async (tx) =>
+    [await loadPreviewMember(tx, context.accountId, context.userId), await loadLiveDevices(tx, context.userId)] as const) : [null, null];
+  const payload = member ? serializePayload({ v: 1, title: member.t('testTitle'), body: member.t('testBody'),
+    link: '/notifications', tag: 'bodhinox-notification', count: 1 }) ?? undefined : undefined;
   let sent = 0;
   for (const device of devices) {
-    const outcome = await sendWebPush(device, { config, fetch: options.fetch, urgency: 'high' });
+    const text = live?.has(device.id) ? payload : undefined;
+    let outcome = await sendWebPush(device, { config, fetch: options.fetch, urgency: 'high', payload: text });
+    if (text && outcome === 'rejected') outcome = await sendWebPush(device, { config, fetch: options.fetch, urgency: 'high' });
     if (outcome === 'sent') sent++;
     if (outcome === 'gone')
       await withTenant(context, (tx) => tx.$executeRaw`DELETE FROM push_subscriptions

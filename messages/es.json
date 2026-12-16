@@ -23907,5 +23907,30 @@
     "settingsDescPrompt": "Ábrela en este dispositivo como una app.",
     "settingsDescIos": "Añádela a tu pantalla de inicio.",
     "settingsInstalled": "Instalada en este dispositivo"
+  },
+  "PushPreview": {
+    "groupTitle": "Qué muestran las alertas",
+    "memberTitle": "Mostrar nombre y mensaje en las alertas",
+    "memberHint": "Se ve en tu pantalla de bloqueo. Se envía cifrado a tu dispositivo.",
+    "forbiddenHint": "Tu espacio de trabajo no lo permite.",
+    "workspaceTitle": "No permitir nombres ni mensajes en las alertas de este espacio de trabajo",
+    "workspaceHint": "Se aplica a todos los miembros.",
+    "policySaved": "Regla del espacio de trabajo guardada.",
+    "policyFailed": "No se pudo guardar la regla del espacio de trabajo. Inténtalo de nuevo.",
+    "someone": "Un cliente",
+    "newMessage": "Mensaje nuevo",
+    "summary": "{count} notificaciones nuevas",
+    "testTitle": "Alerta de prueba",
+    "testBody": "Los nombres y mensajes se verán aquí.",
+    "media": {
+      "image": "Envió una foto",
+      "video": "Envió un video",
+      "audio": "Envió un mensaje de voz",
+      "document": "Envió un documento",
+      "sticker": "Envió un sticker",
+      "location": "Envió una ubicación",
+      "contact": "Envió un contacto",
+      "other": "Envió un mensaje"
+    }
   }
 }
