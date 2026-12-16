@@ -817,6 +817,14 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Watch:** log lines `[calls] bridge …` (bridge id and outcome only) and `[calls] redirect`.
 - **Rollback:** unset `WHATSAPP_CALL_BRIDGE_ENABLED` (and the build variable, and rebuild). Calls go on with the member who holds them. Leave the migrations in place.
 
+### Contact, tag, chat and deal webhooks (v1.2-c), off by default
+
+- **Migration:** `20270213300000_webhook_crm_events` (one transaction, `lock_timeout = '5s'`) adds five functions and five row triggers on four busy tables: `contacts` (two), `contact_tags`, `conversations` and `deals`. No table, column or check. Each trigger takes a brief lock; if a table is busy the migration fails cleanly, so run the job again. While no endpoint is subscribed, each write to these tables costs one lookup in `webhook_endpoints`.
+- **Job:** `webhooks.record_event` (default lane, ids only), at most 5 attempts. An older worker does not know this type, so turn the switch on only after the worker runs this release.
+- **Switch:** `WEBHOOK_CRM_EVENTS_ENABLED=true` (exactly) on Bodhinox-Web **and** Bodhinox-Worker. With it on the web only, endpoints can subscribe but nothing is sent.
+- **Check after turning it on:** on a test workspace add a webhook for `contact.created` and `contact.updated` in Settings → API & webhooks, create a contact and rename it twice quickly: the delivery log shows one `contact.created` and, within about 20 seconds, one or two `contact.updated` (the second repeats the final name).
+- **Rollback:** unset the switch on both services; nothing more is sent. To stop the triggers too: `DROP TRIGGER contacts_webhook_events_insert ON contacts; DROP TRIGGER contacts_webhook_events_update ON contacts; DROP TRIGGER contact_tags_webhook_events ON contact_tags; DROP TRIGGER conversations_webhook_events ON conversations; DROP TRIGGER deals_webhook_events ON deals;` (the functions can stay).
+
 ### Error tracking, slow queries and memory (v1.1-b)
 
 Migrations (both additive, `SET LOCAL lock_timeout = '5s'`; old code keeps working after them and the new code tolerates them being absent):

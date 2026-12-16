@@ -40,12 +40,41 @@ export const WEBHOOK_EVENTS = [
   'call.missed', // a WhatsApp call was not answered
   'call.permission_updated', // a contact's permission to be called changed
   'call.recording_ready', // the recording of a call can be played in the app
+  // CRM changes (v1.2-c): queued by row triggers, delivered by webhooks.record_event while WEBHOOK_CRM_EVENTS_ENABLED is on.
+  'contact.created', // a contact was created
+  'contact.updated', // a contact's name, phone, email or company changed (at most one event per contact every 10 seconds)
+  'contact.tag_added', // a tag was added to a contact
+  'contact.tag_removed', // a tag was removed from a contact
+  'conversation.assigned', // a conversation was assigned to a team member
+  'conversation.closed', // a conversation was closed
+  'deal.created', // a deal was created
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 /** The call events, shown in Settings only while calling is on. */
 export const CALL_WEBHOOK_EVENTS: readonly WebhookEvent[] = CALL_EVENT_TYPES;
+
+/** The CRM events (v1.2-c), selectable only while WEBHOOK_CRM_EVENTS_ENABLED is on. */
+export const CRM_WEBHOOK_EVENTS = [
+  'contact.created',
+  'contact.updated',
+  'contact.tag_added',
+  'contact.tag_removed',
+  'conversation.assigned',
+  'conversation.closed',
+  'deal.created',
+] as const satisfies readonly WebhookEvent[];
+export type CrmWebhookEvent = (typeof CRM_WEBHOOK_EVENTS)[number];
+
+export function isCrmWebhookEvent(value: unknown): value is CrmWebhookEvent {
+  return typeof value === 'string' && (CRM_WEBHOOK_EVENTS as readonly string[]).includes(value);
+}
+
+/** Server only (web and worker), off unless exactly "true". The browser reads it from GET /api/account/webhooks. */
+export function webhookCrmEventsEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return (env.WEBHOOK_CRM_EVENTS_ENABLED ?? '').trim() === 'true';
+}
 
 /** Human-readable descriptions (surfaced in docs / a future UI). */
 export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
@@ -78,6 +107,13 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'call.missed': 'A WhatsApp call was missed',
   'call.permission_updated': "A contact's permission to be called changed",
   'call.recording_ready': 'The recording of a WhatsApp call is ready to play in Bodhinox',
+  'contact.created': 'A contact was created',
+  'contact.updated': "A contact's name, phone, email or company changed (at most one event per contact every 10 seconds)",
+  'contact.tag_added': 'A tag was added to a contact',
+  'contact.tag_removed': 'A tag was removed from a contact',
+  'conversation.assigned': 'A conversation was assigned to a team member',
+  'conversation.closed': 'A conversation was closed',
+  'deal.created': 'A deal was created',
 };
 
 /** Type-narrow an unknown value into a valid `WebhookEvent`. */
@@ -92,13 +128,15 @@ export function isWebhookEvent(value: unknown): value is WebhookEvent {
  * Validate + de-duplicate a caller-supplied event list. Returns the
  * cleaned list, or `null` if any entry is unknown (callers turn that
  * into a 400). An empty list is rejected as `null` too — an endpoint
- * subscribed to nothing is almost certainly a mistake.
+ * subscribed to nothing is almost certainly a mistake. The CRM events
+ * count as known only with `crmEvents` (WEBHOOK_CRM_EVENTS_ENABLED).
  */
-export function normalizeEvents(input: unknown): WebhookEvent[] | null {
+export function normalizeEvents(input: unknown, options: { crmEvents?: boolean } = {}): WebhookEvent[] | null {
   if (!Array.isArray(input) || input.length === 0) return null;
   const out: WebhookEvent[] = [];
   for (const entry of input) {
     if (!isWebhookEvent(entry)) return null;
+    if (!options.crmEvents && isCrmWebhookEvent(entry)) return null;
     if (!out.includes(entry)) out.push(entry);
   }
   return out;
@@ -159,6 +197,13 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'call.missed': 'whatsapp',
   'call.permission_updated': 'whatsapp',
   'call.recording_ready': 'whatsapp',
+  'contact.created': 'workspace',
+  'contact.updated': 'workspace',
+  'contact.tag_added': 'workspace',
+  'contact.tag_removed': 'workspace',
+  'conversation.assigned': 'conversation',
+  'conversation.closed': 'conversation',
+  'deal.created': 'workspace',
 };
 
 export function isWebhookChannel(value: unknown): value is WebhookChannel {

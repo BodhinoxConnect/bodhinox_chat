@@ -77,6 +77,8 @@ async function run(actor: MergeActor, keepId: string, mergedId: string, apply: b
   if (keepId.toLowerCase() === mergedId.toLowerCase()) throw new MergeError('invalid_request');
   // A long conversation moves many messages; give it more than the default 30 s.
   const result = await withTenant({ accountId: actor.accountId, userId: actor.userId, role: actor.role }, async (tx) => {
+    // v1.2-c: fields and tags moving between the two contacts are housekeeping, not webhook events.
+    await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     // Website chat (v1.2-w2): a visitor only ever reads the one chat it wrote, so two contacts that
     // each have a visitor or a web chat on the same widget are not merged (preview and apply).
     const [clash] = await tx.$queryRaw<{ clash: boolean }[]>(Prisma.sql`
