@@ -115,6 +115,8 @@ export class BodhinoxConnectTrigger implements INodeType {
       return { noWebhookResponse: true };
     }
     const { id, event, occurred_at, channel, data } = this.getBodyData();
-    return { workflowData: [[{ json: { ...(data as IDataObject), id, event, occurred_at, ...(channel ? { channel } : {}) } }]] };
+    // The event's own fields win (an order's `occurred_at` is the order's time); only `id` is the delivery's, for deduping.
+    const json = { event, occurred_at, event_occurred_at: occurred_at, ...(channel ? { channel } : {}), ...(data as IDataObject), id };
+    return { workflowData: [[{ json }]] };
   }
 }

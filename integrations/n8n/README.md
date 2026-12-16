@@ -18,6 +18,9 @@ was lost, the message may have gone out, and trying again can send it twice.
 The trigger checks the signature of every delivery and answers 401 to one it cannot verify. The contact, tag, assignment,
 closing and deal events can be chosen only where the installation offers them.
 
+n8n keeps the trigger's signing secret in the workflow's own data, which can be part of an exported workflow. Do not share
+the export of an active workflow; deactivate it first, which removes the secret.
+
 ## Develop
 
 ```bash

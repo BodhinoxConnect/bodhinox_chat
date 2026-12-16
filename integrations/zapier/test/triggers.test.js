@@ -59,16 +59,28 @@ for (const { event, channels } of operations.triggers) {
   });
 }
 
-test('drops a delivery that is signed wrongly or too old, whatever the header is called', async () => {
+test('drops a delivery that is signed wrongly, whatever the header is called', async () => {
   const { perform } = App.triggers.message_received.operation;
   const envelope = samples['message.received'];
   for (const header of ['X-Wacrm-Signature', 'Http-X-Wacrm-Signature', 'x-wacrm-signature', 'http-x-wacrm-signature']) {
     assert.equal((await run(perform, signed(envelope, { header }))).length, 1, header);
     assert.deepEqual(await run(perform, signed(envelope, { header, secret: 'other' })), [], header);
   }
-  assert.deepEqual(await run(perform, signed(envelope, { at: Math.floor(Date.now() / 1000) - 3600 })), []);
+  // Zapier may run this long after it accepted the delivery: a late one still counts, if signed rightly.
+  const at = Math.floor(Date.now() / 1000) - 3600;
+  assert.equal((await run(perform, signed(envelope, { at }))).length, 1);
+  assert.deepEqual(await run(perform, signed(envelope, { at, secret: 'other' })), []);
   // No readable signature: accepted, the address is the secret.
   assert.equal((await run(perform, bundle({ cleanedRequest: envelope }))).length, 1);
+});
+
+test("the event's own time wins over the delivery's, which keeps its own name", async () => {
+  const envelope = samples['order.paid'];
+  const [item] = await run(App.triggers.order_paid.operation.perform, signed({
+    ...envelope, id: 'd1', occurred_at: '2027-01-01T00:05:00.000Z', data: { ...envelope.data, id: 'o1', occurred_at: '2027-01-01T00:00:00.000Z' },
+  }));
+  assert.deepEqual([item.id, item.event, item.occurred_at, item.event_occurred_at],
+    ['d1', 'order.paid', '2027-01-01T00:00:00.000Z', '2027-01-01T00:05:00.000Z']);
 });
 
 test('a refused subscription shows the reason', async () => {

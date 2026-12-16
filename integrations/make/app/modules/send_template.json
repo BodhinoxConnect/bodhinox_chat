@@ -12,7 +12,7 @@
       "type": "template",
       "template": {
         "name": "{{first(split(parameters.template, '|'))}}",
-        "language": "{{ifempty(last(split(parameters.template, '|')), undefined)}}",
+        "language": "{{ifempty(get(split(parameters.template, '|'), 2), undefined)}}",
         "params": "{{if(length(parameters.params) > 0, parameters.params, undefined)}}"
       }
     },
@@ -43,7 +43,7 @@
       "label": "Template",
       "required": true,
       "options": "rpc://list_templates",
-      "help": "Only approved templates are listed. When mapping, use name|language."
+      "help": "Only approved templates are listed. When mapping, use name|language; a name alone sends the English version when there is one."
     },
     {
       "name": "params",

@@ -50,8 +50,8 @@ test('unsubscribes; one already gone counts as done', async () => {
   }
 });
 
-const deliver = async ({ secret = 's', late = false, lazy = false, drop = false } = {}) => {
-  const body = { id: 'd1', event: 'order.paid', occurred_at: '2027-01-01T00:00:00.000Z', account_id: 'a1', data: { order_id: 'o1' } };
+const deliver = async ({ secret = 's', late = false, lazy = false, drop = false, data = {} } = {}) => {
+  const body = { id: 'd1', event: 'order.paid', occurred_at: '2027-01-01T00:00:00.000Z', account_id: 'a1', data: { order_id: 'o1', ...data } };
   const raw = Buffer.from(JSON.stringify(body));
   const request = lazy ? { async readRawBody() { this.rawBody = raw; } } : drop ? {} : { rawBody: raw };
   const t = Math.floor(Date.now() / 1000) - (late ? 3600 : 0);
@@ -70,9 +70,15 @@ const deliver = async ({ secret = 's', late = false, lazy = false, drop = false 
 test('starts the workflow with the fields of a signed delivery', async () => {
   for (const options of [{}, { lazy: true }]) {
     const { result, sent } = await deliver(options);
-    assert.deepEqual(result.workflowData, [[{ json: { order_id: 'o1', id: 'd1', event: 'order.paid', occurred_at: '2027-01-01T00:00:00.000Z' } }]]);
+    assert.deepEqual(result.workflowData, [[{ json: { order_id: 'o1', id: 'd1', event: 'order.paid', occurred_at: '2027-01-01T00:00:00.000Z', event_occurred_at: '2027-01-01T00:00:00.000Z' } }]]);
     assert.deepEqual(sent, []);
   }
+});
+
+test("the event's own time wins over the delivery's, which keeps its own name", async () => {
+  const { result } = await deliver({ data: { id: 'o1', occurred_at: '2026-12-31T23:55:00.000Z' } });
+  const [[{ json }]] = result.workflowData;
+  assert.deepEqual([json.id, json.occurred_at, json.event_occurred_at], ['d1', '2026-12-31T23:55:00.000Z', '2027-01-01T00:00:00.000Z']);
 });
 
 test('answers 401 and starts nothing for a delivery it cannot verify', async () => {

@@ -4,8 +4,12 @@ const { call, callData } = require('./http');
 const samples = require('./samples.json');
 const { verify } = require('./signature');
 
-/** A delivery as Zapier shows it: the event's own fields beside the envelope's. `id` is the delivery's, for deduping. */
-const flatten = ({ id, event, occurred_at, channel, data }) => ({ ...data, id, event, occurred_at, ...(channel && { channel }) });
+/**
+ * A delivery as Zapier shows it: the event's own fields beside the envelope's, and the event's own win (an order's
+ * `occurred_at` is the order's time; the envelope's is always `event_occurred_at`). Only `id` is the delivery's, for deduping.
+ */
+const flatten = ({ id, event, occurred_at, channel, data }) =>
+  ({ event, occurred_at, event_occurred_at: occurred_at, ...(channel && { channel }), ...data, id });
 
 /** The header by any spelling: Zapier's documentation does not promise whether it adds its `Http-` prefix. */
 const signatureHeader = (headers = {}) => {
@@ -14,14 +18,15 @@ const signatureHeader = (headers = {}) => {
 };
 
 /**
- * False only for a delivery that is signed wrongly or too long ago. One without a readable signature is accepted: the
- * hook address itself is a secret between Zapier and Bodhinox Connect.
+ * False only for a delivery that is signed wrongly. One without a readable signature is accepted: the hook address itself
+ * is a secret between Zapier and Bodhinox Connect. Its age is not checked: Zapier has answered 200 before this runs from
+ * its own queue, so dropping a late one would lose it. Zapier dedupes on `id`, which stops a replay.
  */
 const isGenuine = (bundle) => {
   const header = signatureHeader(bundle.rawRequest && bundle.rawRequest.headers);
   const secret = bundle.subscribeData && bundle.subscribeData.secret;
   const content = bundle.rawRequest && bundle.rawRequest.content;
-  return !header || !secret || !content || verify(secret, header, content);
+  return !header || !secret || !content || verify(secret, header, content, undefined, Infinity);
 };
 
 const channelsField = {

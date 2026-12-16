@@ -72,6 +72,12 @@ test('the webhook offers the shared events, subscribes to one and removes it by 
   assert.deepEqual([webhook.detach.method, webhook.detach.url], ['DELETE', '/webhooks/{{webhook.id}}']);
 });
 
+test('a template name without a language does not become the language', () => {
+  const { language } = requests(modules.find((m) => m.name === 'send_template'))[0].body.template;
+  assert.match(language, /get\(split\(parameters\.template, '\|'\), 2\)/);
+  assert.doesNotMatch(language, /last\(/);
+});
+
 test('a send that may have gone out stops instead of being run again', () => {
   for (const name of ['send_message', 'send_template', 'start_flow'])
     assert.equal(requests(modules.find((m) => m.name === name))[0].response.error.type, 'RuntimeError', name);
