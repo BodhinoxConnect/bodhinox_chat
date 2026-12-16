@@ -132,7 +132,7 @@ describe('the frame', () => {
     const photo = chat([item({ text: 'The blue one', file: { url: LINK, name: 'image.png', mime: 'image/png' } })]);
     const img = photo.match(/<img[^>]*>/)?.[0] ?? '';
     expect(img).toContain('alt="The blue one"');
-    expect(img).toContain(LINK.replace('&', '&amp;'));
+    expect(img).toContain(LINK.replaceAll('&', '&amp;'));
     expect(photo).toContain('rel="noopener noreferrer nofollow"');
     expect(photo).toContain('>The blue one<');
     const unnamed = chat([item({ text: 'image.png', file: { url: LINK, name: 'image.png', mime: 'image/png' } })]);
