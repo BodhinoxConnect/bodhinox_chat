@@ -12,16 +12,21 @@ import { getTranslations } from 'next-intl/server';
 import { WebchatFrame } from '@/components/webchat-frame/webchat-frame';
 import { pickLocale, publicAppearance } from '@/lib/webchat/appearance';
 import { webchatEnabled } from '@/lib/webchat/config';
-import { isWidgetKey, POLL_CLOSED_MS, POLL_OPEN_MS, WEBCHAT_MAX_TEXT, widgetGate } from '@/lib/webchat/public-config';
-import { widgetStrings } from '@/lib/webchat/widget-strings';
+import { isWidgetKey, POLL_CLOSED_MS, POLL_OPEN_MS, WEBCHAT_MAX_TEXT, widgetGate, type WidgetGate } from '@/lib/webchat/public-config';
+import { widgetStrings, widgetTranslator } from '@/lib/webchat/widget-strings';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 type Props = { params: Promise<{ key: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations('WebchatWidget');
+const visitorLocale = async (gate: WidgetGate) => pickLocale((await headers()).get('accept-language'), gate.appearance.language);
+
+/** The title a screen reader reads for the chat, in the visitor's language; the app's own when nothing is served. */
+export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
+  const gate = webchatEnabled() ? await widgetGate((await params).key) : null;
+  const locale = gate && await visitorLocale(gate);
+  const t = locale ? widgetTranslator(locale, await widgetStrings(locale)) : await getTranslations('WebchatWidget');
   return { title: { absolute: t('frameTitle') }, robots: { index: false, follow: false } };
 }
 
@@ -32,7 +37,7 @@ export default async function WidgetFramePage({ params, searchParams }: Props) {
   const gate = await widgetGate(key);
   if (!gate) notFound();
   const { preview } = await searchParams;
-  const locale = pickLocale((await headers()).get('accept-language'), gate.appearance.language);
+  const locale = await visitorLocale(gate);
   return (
     <NextIntlClientProvider locale={locale} messages={{ WebchatWidget: await widgetStrings(locale) } as AbstractIntlMessages}>
       <WebchatFrame widgetKey={key} maxLength={WEBCHAT_MAX_TEXT} pollOpenMs={POLL_OPEN_MS} pollClosedMs={POLL_CLOSED_MS}

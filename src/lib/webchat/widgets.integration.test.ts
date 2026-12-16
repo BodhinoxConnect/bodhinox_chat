@@ -9,6 +9,7 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { FEATURES } from '@/lib/billing/entitlements-catalogue';
+import { prepareLibraryDelete } from '@/lib/inbox/media-library';
 import type { ExportSink } from '@/lib/account/export';
 import { buildWorkspaceExport } from '@/lib/jobs/workspace-export';
 import {
@@ -303,10 +304,10 @@ describe.skipIf(!databases)('website chat foundation on PostgreSQL', { timeout: 
     const look = (over: Partial<WidgetAppearance> = {}): WidgetAppearance => ({ ...DEFAULT_APPEARANCE, ...over });
     const save = (t: TenantFixture, id: string, appearance: WidgetAppearance, role: 'admin' | 'agent' = 'admin') =>
       withTenant(ctx(t, role), (tx) => updateWidget(tx, who(t), id, { appearance }));
-    const image = async (t: TenantFixture, over: { type?: string; size?: number; deleted?: boolean } = {}) => (await q<{ id: string }>(
+    const image = async (t: TenantFixture, over: { type?: string; size?: number; deleted?: boolean; library?: boolean } = {}) => (await q<{ id: string }>(
       `INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size,in_library,deleted_at)
-        VALUES($1,'chat-media',$2,$3,$4,true,CASE WHEN $5 THEN now() END) RETURNING id::text`,
-      [t.accountId, `account-${t.accountId}/library/${randomUUID()}`, over.type ?? 'image/png', over.size ?? 1000, over.deleted ?? false]))[0].id;
+        VALUES($1,'chat-media',$2,$3,$4,$6,CASE WHEN $5 THEN now() END) RETURNING id::text`,
+      [t.accountId, `account-${t.accountId}/library/${randomUUID()}`, over.type ?? 'image/png', over.size ?? 1000, over.deleted ?? false, over.library ?? true]))[0].id;
     const stored = async (id: string) => (await q<{ appearance: Record<string, unknown> }>('SELECT appearance FROM web_widgets WHERE id=$1', [id]))[0].appearance;
 
     it('saves the look once, with the field name only in the audit row', async () => {
@@ -329,6 +330,32 @@ describe.skipIf(!databases)('website chat foundation on PostgreSQL', { timeout: 
         expect(await code(save(a, id, look({ launcher_image: bad })))).toBe('invalid_image');
       }
       expect(await stored(id)).toEqual({});
+    });
+
+    it('refuses a chat photo that is not in the library, but keeps a hidden picture the widget already uses', async () => {
+      const id = await ownerWidget(a, `Library ${randomUUID().slice(0, 6)}`);
+      const chatPhoto = await image(a, { library: false });
+      expect(await code(save(a, id, look({ avatar: chatPhoto })))).toBe('invalid_image');
+      const used = await image(a);
+      await save(a, id, look({ avatar: used }));
+      await q('UPDATE media_objects SET in_library=false WHERE id=$1', [used]);
+      expect((await save(a, id, look({ avatar: used, color: '#0071e3' }))).appearance).toMatchObject({ avatar: used, color: '#0071e3' });
+      expect(await code(save(a, id, look({ avatar: used, launcher_image: chatPhoto })))).toBe('invalid_image');
+    });
+
+    it('a library delete waits for a look being saved, then only hides the picture', async () => {
+      const id = await ownerWidget(a, `Race ${randomUUID().slice(0, 6)}`);
+      const used = await image(a);
+      let deleting: Promise<{ outcome: string }> | undefined;
+      let settled = false;
+      await withTenant(ctx(a, 'admin'), async (tx) => {
+        await updateWidget(tx, who(a), id, { appearance: look({ avatar: used }) });
+        deleting = withTenant(ctx(a, 'admin'), (other) => prepareLibraryDelete(other, a.accountId, used, { userId: a.users.admin.userId, role: 'admin' }))
+          .finally(() => { settled = true; });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(settled).toBe(false);
+      });
+      expect((await deleting)?.outcome).toBe('hidden');
     });
 
     it('is closed to a non-admin and to another workspace', async () => {
@@ -358,7 +385,11 @@ describe.skipIf(!databases)('website chat foundation on PostgreSQL', { timeout: 
   it('[v1.2-w6] the plan key list keeps every earlier key and adds web_chat_unbranded', async () => {
     const [{ keys }] = await q<{ keys: string[] }>('SELECT crm_plan_feature_keys() AS keys');
     expect(keys).toEqual([...FEATURES]);
-    expect(keys.at(-1)).toBe('web_chat_unbranded');
+    // The keys of 20270204200000, spelled out: a later list must stay a superset.
+    expect(keys).toEqual(expect.arrayContaining(['campaign_scheduling', 'contact_export', 'api_campaigns', 'click_tracking', 'retargeting',
+      'workspace_attributes', 'appointments', 'storefront', 'online_meetings', 'courier_shipping', 'instagram', 'broadcasts', 'ai_assistant',
+      'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log', 'web_chat']));
+    expect(keys).toContain('web_chat_unbranded');
   });
 
   it('lets a plan version carry web_chat and web_widgets, and nothing outside the key lists', async () => {

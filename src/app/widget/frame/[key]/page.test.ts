@@ -8,6 +8,7 @@ vi.mock('next-intl/server', () => ({ getTranslations: async () => (key: string) 
 vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => h.gate(...a) }));
 vi.mock('@/components/webchat-frame/webchat-frame', () => ({ WebchatFrame: () => null }));
 
+import ko from '../../../../../messages/ko.json';
 import { DEFAULT_APPEARANCE } from '@/lib/webchat/appearance';
 import WidgetFramePage, { generateMetadata } from './page';
 
@@ -69,7 +70,20 @@ describe('/widget/frame/[key]', () => {
     expect(await branded({ appearance: hidden, unbranded: true })).toBe(false);
   });
 
+  const meta = (key = KEY) => generateMetadata({ params: Promise.resolve({ key }) });
+
   it('is never indexed', async () => {
-    expect((await generateMetadata()).robots).toEqual({ index: false, follow: false });
+    expect((await meta()).robots).toEqual({ index: false, follow: false });
+  });
+
+  it('[v1.2-w6] titles the document in the visitor\'s language, and as before when nothing is served', async () => {
+    h.language = 'ko-KR';
+    expect((await meta()).title).toEqual({ absolute: ko.WebchatWidget.frameTitle });
+    h.gate.mockResolvedValue(null);
+    expect((await meta()).title).toEqual({ absolute: 'frameTitle' });
+    h.gate.mockClear();
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    expect((await meta()).title).toEqual({ absolute: 'frameTitle' });
+    expect(h.gate).not.toHaveBeenCalled();
   });
 });

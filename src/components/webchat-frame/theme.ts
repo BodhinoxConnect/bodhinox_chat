@@ -17,3 +17,12 @@ export function frameStyle(look: Pick<PublicAppearance, 'color' | 'onColor' | 'b
   }
   return style as CSSProperties;
 }
+
+/** The frame document's mode: light, or the visitor's system setting while the owner follows it. Returns the clean-up. */
+export function followFrameMode(root: HTMLElement, win: Pick<Window, 'matchMedia'>, darkMode: PublicAppearance['darkMode']): () => void {
+  const query = darkMode === 'auto' && typeof win.matchMedia === 'function' ? win.matchMedia('(prefers-color-scheme: dark)') : null;
+  const apply = () => { root.dataset.mode = query?.matches ? 'dark' : 'light'; };
+  apply();
+  query?.addEventListener('change', apply);
+  return () => query?.removeEventListener('change', apply);
+}

@@ -7,7 +7,7 @@
  * the line needs the plan feature. The preview is the chat frame's own ChatView with the unsaved look.
  */
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { ImageIcon, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 
@@ -18,6 +18,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Picture } from '@/components/webchat-frame/picture';
 import { ChatView } from '@/components/webchat-frame/webchat-frame';
 import { authFetch } from '@/lib/auth/client';
 import { APP_LOCALES, deploymentLocale, isAppLocale, type AppLocale } from '@/lib/i18n/locales';
@@ -98,8 +99,10 @@ export function AppearanceTab({ widget, canEdit, onSaved, canUnbrand = false }: 
   const imageRow = (field: ImageField, url: string | null) => (
     <SettingsRow label={t(field === 'avatar' ? 'avatar' : 'launcherImage')} hint={t('imageHint')}>
       <div className="flex items-center gap-2 sm:justify-end">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a media library picture of this workspace */}
-        {url && <img src={url} alt="" width={36} height={36} className="size-9 rounded-full object-cover" />}
+        {/* The public address answers only while the widget is live, so a saved picture may not show here. */}
+        {url && <Picture src={url} size={36} className="size-9 rounded-full object-cover" fallback={(
+          <span className="flex size-9 items-center justify-center rounded-full bg-muted text-muted-foreground"><ImageIcon className="size-4" aria-hidden /></span>
+        )} />}
         <Button type="button" size="sm" variant="outline" disabled={locked} onClick={() => setPicking(field)}
           data-testid={`webchat-appearance-${field}`}>{t(draft[field] ? 'changeImage' : 'chooseImage')}</Button>
         {draft[field] && (
@@ -212,6 +215,11 @@ export function AppearanceTab({ widget, canEdit, onSaved, canUnbrand = false }: 
 function AppearancePreview({ look }: { look: PublicAppearance }) {
   const t = useTranslations('WebchatWidget');
   const color = look.color ?? LAUNCHER_COLOR;
+  const icon = (
+    <svg viewBox="0 0 24 24" aria-hidden className="size-[26px] fill-none stroke-current" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d={LAUNCHER_PATHS[look.launcher.icon]} />
+    </svg>
+  );
   return (
     <div inert className="mx-auto flex w-full max-w-[380px] flex-col items-end gap-3" data-testid="webchat-appearance-preview">
       <div className="w-full overflow-hidden rounded-2xl border border-border shadow-sm">
@@ -222,13 +230,8 @@ function AppearancePreview({ look }: { look: PublicAppearance }) {
       </div>
       <span className="flex size-14 items-center justify-center overflow-hidden rounded-full shadow-md" style={{ background: color, color: onColor(color) }}>
         {look.launcher.image
-          // eslint-disable-next-line @next/next/no-img-element -- a media library picture of this workspace
-          ? <img src={look.launcher.image} alt="" width={56} height={56} className="size-14 object-cover" />
-          : (
-            <svg viewBox="0 0 24 24" aria-hidden className="size-[26px] fill-none stroke-current" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <path d={LAUNCHER_PATHS[look.launcher.icon]} />
-            </svg>
-          )}
+          ? <Picture src={look.launcher.image} size={56} className="size-14 object-cover" fallback={icon} />
+          : icon}
       </span>
     </div>
   );

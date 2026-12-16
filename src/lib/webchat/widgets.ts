@@ -203,12 +203,19 @@ async function assertQuestionFields(tx: TenantTransaction, accountId: string, fo
   if (!ids.every((id) => usable.has(id))) throw new WebchatError('invalid_request');
 }
 
-/** Every picture must be a live image of this workspace's media library, up to 1 MB. */
-async function assertImages(tx: TenantTransaction, accountId: string, ids: string[]): Promise<void> {
+/**
+ * Every picture must be a live image of this workspace's media library, up to 1 MB: never a customer's chat
+ * photo or a visitor's upload, because the asset route serves it to anyone. `kept` (already on the widget) may
+ * have left the library, since deleting a picture in use only hides it. FOR SHARE makes a library delete
+ * (FOR UPDATE) wait for this save and then see the widget's reference, or this save see the deletion.
+ */
+async function assertImages(tx: TenantTransaction, accountId: string, ids: string[], kept: string[]): Promise<void> {
   if (!ids.length) return;
   const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text FROM media_objects
     WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[]) AND deleted_at IS NULL
-      AND content_type IN ('image/png','image/jpeg','image/webp','image/gif') AND byte_size <= ${APPEARANCE_IMAGE_MAX}`);
+      AND (in_library OR id = ANY(${kept}::uuid[]))
+      AND content_type IN ('image/png','image/jpeg','image/webp','image/gif') AND byte_size <= ${APPEARANCE_IMAGE_MAX}
+    ORDER BY id FOR SHARE`);
   if (rows.length !== ids.length) throw new WebchatError('invalid_image');
 }
 
@@ -259,7 +266,7 @@ export async function updateWidget(tx: TenantTransaction, ctx: { accountId: stri
       // Hiding the branding is checked when it is switched on; a kept `true` has no effect without the
       // feature (publicAppearance), so a workspace that lost it can still change everything else.
       if (entitlements && patch.appearance.hide_branding && !stored.hide_branding) assertFeature(entitlements, 'web_chat_unbranded');
-      await assertImages(tx, ctx.accountId, mediaIdsOf(patch.appearance));
+      await assertImages(tx, ctx.accountId, mediaIdsOf(patch.appearance), mediaIdsOf(stored));
       sets.push(Prisma.sql`appearance=${JSON.stringify(patch.appearance)}::jsonb`);
       fields.push('appearance');
     }

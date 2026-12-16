@@ -28,7 +28,7 @@ import { createParentBridge, pageUrlFor, parentOriginFromHash, type ParentBridge
 import { PrechatForm, type DetailsOutcome } from './prechat-form';
 import { prechatView } from './prechat-view';
 import { Starters } from './starters';
-import { frameStyle } from './theme';
+import { followFrameMode, frameStyle } from './theme';
 import { createTokenStore } from './token-store';
 import { cn } from '@/lib/utils';
 import type { PublicAppearance } from '@/lib/webchat/appearance';
@@ -125,20 +125,14 @@ function PreviewFrame({ maxLength, away, prechat, uploads, appearance }: Pick<We
 
 const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
-/** The whole frame document is light, or follows the visitor's system; never the app's own saved mode. */
-function useFrameMode(darkMode: PublicAppearance['darkMode']) {
-  useIsoLayoutEffect(() => {
-    const root = document.documentElement;
-    const query = darkMode === 'auto' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-    const apply = () => { root.dataset.mode = query?.matches ? 'dark' : 'light'; };
-    apply();
-    query?.addEventListener('change', apply);
-    return () => query?.removeEventListener('change', apply);
-  }, [darkMode]);
+/** The whole frame document takes the look's mode (never the app's own saved one) and the visitor's language. */
+function useFrameDocument({ darkMode, locale }: PublicAppearance) {
+  useIsoLayoutEffect(() => followFrameMode(document.documentElement, window, darkMode), [darkMode]);
+  useIsoLayoutEffect(() => { document.documentElement.lang = locale; }, [locale]);
 }
 
 export function WebchatFrame(props: WebchatFrameProps) {
-  useFrameMode(props.appearance.darkMode);
+  useFrameDocument(props.appearance);
   if (props.preview) return <PreviewFrame maxLength={props.maxLength} away={props.away} prechat={props.prechat} uploads={props.uploads}
     appearance={props.appearance} />;
   return <LiveFrame {...props} />;
