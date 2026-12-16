@@ -41,6 +41,14 @@ describe('the blocks about the shop', () => {
     expect(draw([{ kind: 'pay', points: 'UPI\n\nCards' }]).match(/<li/g)).toHaveLength(2);
     expect(draw([{ kind: 'pay' }])).toBe('');
   });
+  it('are never put inside the link of their group when they have links or fields of their own', () => {
+    const inGroup = (kind: string) => draw([{ kind: 'group', groupId: 'g1', link: '/cart' }, { kind: 'text', text: 'Hello', inGroup: 'g1' }, { kind, text: 'Words', inGroup: 'g1' }]);
+    expect(inGroup('copyright')).toContain('href="/s/demo/cart"');
+    for (const html of [inGroup('search'), inGroup('details')]) {
+      expect(html).not.toContain('href="/s/demo/cart"');
+      expect(html).toMatch(/<form|mailto:/);
+    }
+  });
   it('search the shop with a plain form', () => {
     const html = draw([{ kind: 'search', text: 'Find a saree' }]);
     expect(html).toContain('action="/s/demo/search"');
