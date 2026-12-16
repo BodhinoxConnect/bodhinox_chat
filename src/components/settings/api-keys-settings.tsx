@@ -39,6 +39,7 @@ import {
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { ApiRequestLog } from './api-request-log';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup } from './settings-row';
 
@@ -245,6 +246,8 @@ export function ApiKeysSettings() {
             </ul>
         </SettingsGroup>
       )}
+
+      <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} />
 
       <CreateKeyDialog
         open={createOpen}

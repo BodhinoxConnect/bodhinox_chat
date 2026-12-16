@@ -2,10 +2,11 @@
 // 404 while WHATSAPP_CALLING_ENABLED is off; empty while WHATSAPP_CALLING_OUTBOUND_ENABLED is off.
 import { listApiCallPermissions, parsePermissionQuery } from '@/lib/api/v1/calls';
 import { fail, okList, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/calls/permissions', async function GET(request: Request) {
   if (!callingEnabled()) return fail('not_found', 'Not found', 404);
   try {
     const ctx = await requireApiKey(request, 'calls:read');
@@ -14,4 +15,4 @@ export async function GET(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

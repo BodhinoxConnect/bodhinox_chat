@@ -803,6 +803,41 @@ model webhook_deliveries {
   @@index([account_id, endpoint_id, created_at(sort: Desc)], map: "webhook_deliveries_endpoint_idx")
 }
 
+/// 20270217300000 (v1.3-o): one row per /api/v1 call made with a known key (id = its X-Request-Id). Written by the worker
+/// role, read by admins; no body, query, IP, phone number or token. 30 days and 100,000 rows per workspace.
+model api_request_log {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  /// No foreign key: a deleted key never makes a log write fail.
+  api_key_id String @db.Uuid
+  method String
+  /// The route template, e.g. /api/v1/contacts/:id.
+  route String
+  status Int @db.SmallInt
+  duration_ms Int
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "api_request_log_account_created_idx")
+}
+
+/// 20270217300000 (v1.3-o): the encrypted body of a webhook delivery whose last attempt failed, kept for Resend. Written
+/// and decrypted by the worker role only; admins read every column but payload_encrypted. 7 days, newest 200 per endpoint.
+model webhook_failed_payloads {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  endpoint_id String @db.Uuid
+  delivery_id String
+  event String
+  payload_encrypted String
+  /// Set while a Resend is queued.
+  resend_requested_at DateTime? @db.Timestamptz(6)
+  resend_count Int @default(0)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, endpoint_id, delivery_id])
+  @@index([account_id, endpoint_id, created_at(sort: Desc)], map: "webhook_failed_payloads_endpoint_idx")
+}
+
 model ai_configs {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))

@@ -7,7 +7,7 @@ import { planIncludes } from '@/lib/billing/feature-gate';
 // an event and queues one signed `webhook.delivery` job per endpoint; the
 // worker POSTs it (`deliverQueuedWebhook`) and throws on failure so the job
 // queue retries with exponential backoff (WEBHOOK_DELIVERY_MAX_ATTEMPTS
-// attempts over roughly a quarter of an hour). Delivery is at-least-once:
+// attempts over about 15 hours). Delivery is at-least-once:
 // receivers dedupe on the payload `id`.
 //
 // Every attempt is logged in webhook_deliveries (bounded: newest 100 per
@@ -22,6 +22,11 @@ import { planIncludes } from '@/lib/billing/feature-gate';
 // receiver such as an automation tool says "unsubscribed" (disabled_reason
 // receiver_gone). That delivery is not retried. A 410 from a URL that was changed
 // meanwhile is an ordinary failure.
+//
+// While API_LOGS_ENABLED is on, the body of a delivery whose last attempt failed
+// is kept encrypted (7 days, newest 200 per endpoint) so an admin can send it
+// again: a Resend job names that row (`failedPayloadId`) instead of carrying the
+// body, and goes through the same checks, signature and log (failed-payloads.ts).
 // ============================================================
 
 import { randomUUID } from 'node:crypto';
@@ -36,14 +41,16 @@ import { endpointChannels, WEBHOOK_EVENT_SCOPE, type WebhookChannel, type Webhoo
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { getT } from '@/lib/i18n/translate';
+import { apiLogsEnabled } from '@/lib/api/logs-config';
+import { deleteFailedPayload, loadFailedPayload, releaseResendClaim, storeFailedPayload } from '@/lib/webhooks/failed-payloads';
 import { createNotification, MAX_NOTIFICATION_RECIPIENTS } from '@/lib/inbox/notify';
 
 /** Per-attempt HTTP timeout. */
 export const DELIVERY_TIMEOUT_MS = 5000;
 
 /**
- * Attempts per event. The queue backs off 2 s, 4 s, ... capped at 5 min, so 10 attempts span
- * about 13 minutes: a receiver restart or a short outage no longer loses the event.
+ * Attempts per event. The queue backs off 10 s, 1 min, ... up to 4 h (jobs/retry.ts), so 10 attempts span
+ * about 15 hours: a receiver restart or a short outage no longer loses the event.
  */
 export const WEBHOOK_DELIVERY_MAX_ATTEMPTS = 10;
 
@@ -300,16 +307,36 @@ function deliveryIdOf(payload: string): string | null {
   }
 }
 
-/** One attempt of a queued delivery; `attempt` is the job's attempt number (1-based). */
-export async function deliverQueuedWebhook(db: DataClient, accountId: string, job: Record<string, unknown>, attempt = 1) {
-  if (typeof job.endpointId !== 'string' || typeof job.payload !== 'string' || typeof job.event !== 'string') throw new Error('Invalid delivery job');
+/** Bookkeeping of a stored payload: a failure is logged (ids only) and never changes the delivery's outcome. */
+async function keepOutcome(endpointId: string, work: () => Promise<void>): Promise<void> {
+  try {
+    await work();
+  } catch {
+    console.error('[webhooks] stored payload update failed for', endpointId);
+  }
+}
+
+/**
+ * One attempt of a queued delivery; `attempt` is the job's attempt number (1-based) and `lastAttempt` says
+ * the queue will not retry it. A Resend job carries `failedPayloadId` instead of `payload`.
+ */
+export async function deliverQueuedWebhook(db: DataClient, accountId: string, job: Record<string, unknown>, attempt = 1, lastAttempt = false) {
+  const resendId = typeof job.failedPayloadId === 'string' ? job.failedPayloadId : null;
+  if (typeof job.endpointId !== 'string' || typeof job.event !== 'string' || (!resendId && typeof job.payload !== 'string')) throw new Error('Invalid delivery job');
+  const endpointId = job.endpointId;
+  const release = async () => { if (resendId) await keepOutcome(endpointId, () => releaseResendClaim(accountId, resendId)); };
+  // Switched off since the click (a rollback): nothing is sent.
+  if (resendId && !apiLogsEnabled()) return release();
   const { data, error } = await db.from('webhook_endpoints').select('id,url,secret').eq('id', job.endpointId).eq('account_id', accountId).eq('is_active', true).maybeSingle();
   if (error) throw new Error('Webhook lookup failed');
-  if (!data) return;
+  if (!data) return release();
+  const payload = resendId ? await loadFailedPayload(accountId, resendId) : job.payload as string;
+  // Past its 7 days, removed by a contact erasure, or unreadable.
+  if (payload === null) return;
   const row = data as EndpointRow;
   const event = job.event as WebhookEvent;
-  const result = await attemptOne(row, event, job.payload, Math.floor(Date.now() / 1000));
-  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(job.payload), Math.max(1, attempt), result);
+  const result = await attemptOne(row, event, payload, Math.floor(Date.now() / 1000));
+  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(payload), Math.max(1, attempt), result);
   // 410 Gone: the receiver asks to be unsubscribed.
   const gone = result.httpStatus === 410 && await switchOffGone(accountId, row, disabledNow);
   if (disabledNow || gone) {
@@ -319,9 +346,15 @@ export async function deliverQueuedWebhook(db: DataClient, accountId: string, jo
       console.error('[webhooks] disable notice failed for', row.id);
     }
     // The receiver unsubscribed: nothing to retry.
-    if (gone) return;
+    if (gone) return release();
   }
-  if (!result.delivered) {
+  if (result.delivered) {
+    if (resendId) await keepOutcome(endpointId, () => deleteFailedPayload(accountId, resendId));
+  } else {
+    if (lastAttempt) {
+      if (resendId) await release();
+      else await keepOutcome(endpointId, () => storeFailedPayload(accountId, endpointId, deliveryIdOf(payload), event, payload));
+    }
     console.warn(`[webhooks] delivery to ${row.id} failed: ${result.error}${result.httpStatus ? ` (${result.httpStatus})` : ''}`);
     // Throw so the queue retries with backoff; once disabled, the next attempt is a no-op.
     throw new Error(result.error === 'blocked_target' || result.error === 'secret_unreadable'

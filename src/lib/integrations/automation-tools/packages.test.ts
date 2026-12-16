@@ -27,7 +27,7 @@ it('calls only routes that exist, under the scope the route asks for', () => {
     const file = `src/app/api/v1${path.split('?')[0].replace('{id}', '[id]')}/route.ts`;
     expect(existsSync(file), file).toBe(true);
     const source = readFileSync(file, 'utf8');
-    expect(source, file).toContain(`export async function ${method}(`);
+    expect(source, file).toContain(`export const ${method} = withApiLog(`);
     expect(source, file).toContain(`requireApiKey(request, '${scope}')`);
     expect(API_SCOPES).toContain(scope);
   }

@@ -8,10 +8,11 @@
 // Account-scoped: a foreign id → 404.
 // ============================================================
 
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 import { ok, fail, toApiErrorResponse } from '@/lib/api/v1/respond';
 
-export async function GET(
+export const GET = withApiLog('/api/v1/broadcasts/:id', async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -38,4 +39,4 @@ export async function GET(
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

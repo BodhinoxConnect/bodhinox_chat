@@ -6170,7 +6170,25 @@
       "newKeyTitle": "New API key",
       "newKeyDesc": "Name it after the integration that will use it, and grant only the scopes it needs.",
       "done": "Done",
-      "networkError": "Could not reach the server"
+      "networkError": "Could not reach the server",
+      "requestLog": {
+        "title": "API request log",
+        "description": "Calls to the public API in the past 30 days. The content of requests is never stored.",
+        "allKeys": "All keys",
+        "deletedKey": "Deleted key",
+        "filterAll": "All",
+        "filterErrors": "Errors",
+        "key": "Key",
+        "status": "Status",
+        "duration": "{ms} ms",
+        "requestId": "Request id",
+        "copyId": "Copy request id",
+        "copied": "Request id copied",
+        "copyFailed": "Could not copy",
+        "empty": "No API calls yet.",
+        "loadMore": "Load more",
+        "loadFailed": "Could not load the request log."
+      }
     },
     "deals": {
       "title": "Leads & currency",
@@ -6398,6 +6416,17 @@
         "instagramNote": "Instagram events carry the channel and Instagram ids, never a phone number.",
         "webchat": "Website chat",
         "webchatNote": "Website chat events carry the channel and chat ids, never a phone number."
+      },
+      "successRate": "{percent}% delivered ({delivered} of {total} recent)",
+      "resend": {
+        "button": "Resend",
+        "queued": "Queued",
+        "success": "Queued. It will be sent shortly.",
+        "alreadyQueued": "This delivery is already queued.",
+        "endpointOff": "This webhook is paused. Turn it on, then resend.",
+        "blockedTarget": "This URL cannot receive webhooks. Check that it is public.",
+        "failed": "Could not resend. The delivery may no longer be stored.",
+        "hint": "Sends the same event again with the same event id, so the receiver can ignore a duplicate."
       }
     },
     "workspaceAttributes": {

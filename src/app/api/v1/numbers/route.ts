@@ -3,9 +3,10 @@
 import { listCatalog, NUMBER_COLUMNS, serializeNumber } from '@/lib/api/v1/catalog';
 import { forbidden, toApiErrorResponse } from '@/lib/api/v1/respond';
 import { hasScope } from '@/lib/api-keys/scopes';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 
-export async function GET(request: Request) {
+export const GET = withApiLog('/api/v1/numbers', async function GET(request: Request) {
   try {
     const ctx = await requireApiKey(request);
     if (!hasScope(ctx.scopes, 'messages:send') && !hasScope(ctx.scopes, 'messages:read'))
@@ -14,4 +15,4 @@ export async function GET(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});

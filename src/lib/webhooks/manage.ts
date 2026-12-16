@@ -5,10 +5,12 @@
 // response envelope; this module owns validation and persistence.
 // ============================================================
 
+import { apiLogsEnabled } from '@/lib/api/logs-config';
 import type { DataClient } from '@/lib/data/types';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { endpointChannels, isCrmWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled } from '@/lib/webhooks/events';
+import { failedPayloadStates } from '@/lib/webhooks/failed-payloads';
 import { webchatEnabled } from '@/lib/webchat/config';
 import {
   WEBHOOK_PUBLIC_COLUMNS,
@@ -146,7 +148,7 @@ async function storedCrmEvents(db: DataClient, accountId: string, id: string): P
   return Array.isArray(events) ? events.filter(isCrmWebhookEvent) : [];
 }
 
-/** One logged delivery attempt (codes and status only; the payload is never stored). */
+/** One logged delivery attempt (codes and status only, never the payload). */
 export interface WebhookDelivery {
   id: string;
   event: string;
@@ -156,6 +158,8 @@ export interface WebhookDelivery {
   http_status: number | null;
   error: string | null;
   created_at: string;
+  /** While API_LOGS_ENABLED is on: whether this delivery can be sent again (newest failed attempt only). */
+  resend?: 'available' | 'queued' | null;
 }
 
 /** Most attempts kept per endpoint (record_webhook_attempt trims to this). */
@@ -175,8 +179,29 @@ export async function listWebhookDeliveries(tenant: TenantContext, id: string): 
       SELECT id::text AS id, event, delivery_id, attempt, outcome, http_status, error, created_at
       FROM webhook_deliveries WHERE account_id=${tenant.accountId}::uuid AND endpoint_id=${id}::uuid
       ORDER BY created_at DESC, id DESC LIMIT ${WEBHOOK_DELIVERY_LOG_LIMIT}`;
-    return rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() }));
+    const log = rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() }));
+    if (!apiLogsEnabled()) return log;
+    const states = await failedPayloadStates(tx, tenant.accountId, id);
+    const seen = new Set<string>();
+    return log.map((row) => {
+      const newest = row.delivery_id !== null && !seen.has(row.delivery_id);
+      if (row.delivery_id) seen.add(row.delivery_id);
+      return { ...row, resend: newest && row.outcome === 'failed' ? states.get(row.delivery_id!) ?? null : null };
+    });
   });
+}
+
+/**
+ * Per endpoint: how many of the deliveries still in the log (newest 100 attempts, 30 days) got through.
+ * One delivery counts once however often it was tried; one still retrying counts as not delivered.
+ */
+export async function webhookDeliveryStats(tenant: TenantContext): Promise<Record<string, { delivered: number; total: number }>> {
+  const rows = await withTenant(tenant, (tx) => tx.$queryRaw<{ endpoint_id: string; delivered: number; total: number }[]>`
+    SELECT endpoint_id::text AS endpoint_id, count(DISTINCT delivery_id)::int AS total,
+      (count(DISTINCT delivery_id) FILTER (WHERE outcome='delivered'))::int AS delivered
+    FROM webhook_deliveries WHERE account_id=${tenant.accountId}::uuid AND delivery_id IS NOT NULL
+      AND created_at > now() - interval '30 days' GROUP BY endpoint_id`);
+  return Object.fromEntries(rows.map(({ endpoint_id, delivered, total }) => [endpoint_id, { delivered, total }]));
 }
 
 /** Returns false when the id is not an endpoint of this account. */

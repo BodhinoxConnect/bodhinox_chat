@@ -21,6 +21,8 @@
 //   - incoming webhook links (v1.2-d), per workspace: receipts older than 30 days; the mapped values of one still
 //     waiting (a send that needs review) are cleared after 7 days;
 //   - Instagram comment moderation actions (igp-d), per workspace: settled ones (never 'queued') older than 90 days;
+//   - API request log (v1.3-o), per workspace: rows older than 30 days, then all but the newest 100,000;
+//     stored failed webhook payloads older than 7 days;
 //   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
 //     job did not remove (src/lib/whatsapp/message-revoke.ts);
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
@@ -28,6 +30,7 @@
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
 // every handler re-checks its own state rows, so a re-queued key is not a re-send.
 
+import { FAILED_PAYLOAD_DAYS } from '@/lib/api/logs-config';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { deleteSupportObjects } from '@/lib/support/objects';
@@ -51,6 +54,9 @@ export const DATA_RETENTION = {
   incomingHookReceiptDays: 30,
   incomingHookFieldDays: 7,
   instagramCommentActionDays: 90,
+  apiRequestLogDays: 30,
+  apiRequestLogMaxRows: 100_000,
+  webhookFailedPayloadDays: FAILED_PAYLOAD_DAYS,
   batchSize: 5000,
   maxBatches: 20,
 } as const;
@@ -99,6 +105,7 @@ export interface RetentionResult {
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number;
+  apiRequestLogs: number; webhookFailedPayloads: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -146,6 +153,8 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let revokedMedia = 0;
   let incomingHookReceipts = 0;
   let instagramCommentActions = 0;
+  let apiRequestLogs = 0;
+  let webhookFailedPayloads = 0;
   const accounts = await db.$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_retention()`;
   for (const { account_id: accountId } of accounts) {
     if (!UUID.test(accountId)) continue;
@@ -188,6 +197,10 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     instagramCommentActions += await step('instagram_comment_actions', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_actions WHERE id IN (
       SELECT id FROM instagram_comment_actions WHERE account_id=${accountId}::uuid AND status <> 'queued'
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCommentActionDays}::int) LIMIT ${batchSize})`, db)));
+    apiRequestLogs += await step('api_request_log', failed, () => sweepApiRequestLog(accountId));
+    webhookFailedPayloads += await step('webhook_failed_payloads', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE id IN (
+      SELECT id FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid
+        AND created_at < now() - make_interval(days => ${DATA_RETENTION.webhookFailedPayloadDays}::int) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -199,10 +212,24 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
-    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions };
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
+    apiRequestLogs, webhookFailedPayloads };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;
+}
+
+/** One workspace's API request log (v1.3-o): rows past 30 days, then everything older than its newest `maxRows`. */
+export async function sweepApiRequestLog(accountId: string, maxRows: number = DATA_RETENTION.apiRequestLogMaxRows): Promise<number> {
+  const db = getWorkerPrisma();
+  const scope = { accountId, role: 'owner' } as const;
+  const { batchSize } = DATA_RETENTION;
+  const old = await inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_request_log WHERE id IN (
+    SELECT id FROM api_request_log WHERE account_id=${accountId}::uuid
+      AND created_at < now() - make_interval(days => ${DATA_RETENTION.apiRequestLogDays}::int) LIMIT ${batchSize})`, db));
+  return old + await inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_request_log WHERE id IN (
+    SELECT id FROM api_request_log WHERE account_id=${accountId}::uuid
+    ORDER BY created_at DESC, id DESC OFFSET ${maxRows} LIMIT ${batchSize})`, db));
 }
 
 /**

@@ -3,7 +3,7 @@
 //
 // Newest first, at most WEBHOOK_DELIVERY_LOG_LIMIT attempts from the past
 // 30 days: event, delivery id, attempt, outcome, HTTP status and a short
-// error code. The payload is never stored. A foreign or unknown id is a 404;
+// error code, never the payload. A foreign or unknown id is a 404;
 // withTenant plus the admin-only webhook_deliveries RLS policy enforce tenancy.
 // ============================================================
 

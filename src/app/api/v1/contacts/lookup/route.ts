@@ -3,9 +3,10 @@
 import { CONTACT_PHONE_ERROR, findContactIdByPhone, getContactById } from '@/lib/api/v1/contacts';
 import { readContactCustomFields } from '@/lib/api/v1/custom-fields';
 import { fail, ok, toApiErrorResponse } from '@/lib/api/v1/respond';
+import { withApiLog } from '@/lib/api/request-log';
 import { requireApiKey } from '@/lib/auth/api-context';
 
-export async function POST(request: Request) {
+export const POST = withApiLog('/api/v1/contacts/lookup', async function POST(request: Request) {
   try {
     const ctx = await requireApiKey(request, 'contacts:read');
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -21,4 +22,4 @@ export async function POST(request: Request) {
   } catch (err) {
     return toApiErrorResponse(err);
   }
-}
+});
