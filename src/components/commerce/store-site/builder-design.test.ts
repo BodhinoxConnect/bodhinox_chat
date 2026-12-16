@@ -9,7 +9,7 @@ vi.mock("./builder-fields", () => ({ ChoiceField: vi.fn(), ColorRow: vi.fn(), Fi
 import { DESIGN_GROUPS, SHOP_DESIGN, type ShopDesign } from "@/lib/commerce/shop-design";
 import { FOOTER_PARTS } from "@/lib/commerce/shop-menu";
 import { MODULE_SPECS } from "@/lib/commerce/shop-sections";
-import { SHOP_TEMPLATES, type ShopLayout } from "@/lib/commerce/shop-templates";
+import { SHOP_STYLE_OPTIONS, SHOP_TEMPLATES, type ShopLayout } from "@/lib/commerce/shop-templates";
 import { hardToRead, partsToKeep, shownParts, withPart } from "./builder-design";
 
 const COLORS = { background: "#ffffff", surface: "#ffffff", text: "#111111", primary: "#111111", accent: "#ffdd00" };
@@ -61,6 +61,12 @@ describe("hardToRead", () => {
     }
     expect(hardToRead("cart", themeWith({ cart: { nameCaps: true } }))).toBe(false);
   });
+  it("looks at the row of the menu and the number on the cart, each on its own color", () => {
+    expect(hardToRead("header", themeWith({ header: { rowText: "#eeeeee" } }))).toBe(true);
+    expect(hardToRead("header", themeWith({ header: { rowText: "#eeeeee", fill: "#101010" } }))).toBe(false);
+    expect(hardToRead("header", themeWith({ header: { countText: "#222222" } }))).toBe(true);
+    expect(hardToRead("header", themeWith({ header: { countText: "#222222", countFill: "#ffee00" } }))).toBe(false);
+  });
   it("compares the words of the footer with the color of its look", () => {
     const words = (text: string, footer: ShopLayout["footer"]) => hardToRead("footer", themeWith({ footer: { text } }, { footer }));
     expect([words("#eeeeee", "columns"), words("#eeeeee", "dark"), words("#222222", "dark")]).toEqual([true, false, true]);
@@ -86,8 +92,9 @@ describe("the words of the settings", () => {
       ...DESIGN_GROUPS.map((group) => `ownDesign.groups.${group}`), ...["like", "with", "more", "auto"].map((v) => `together.titles.${v}`),
       ...["buttons", ...options.look.options].map((v) => `ownDesign.looks.${v}`), ...["open", ...cart.coupon.options].map((v) => `ownDesign.coupons.${v}`),
       ...["look", "swipe", "coupon", "wide"].map((v) => `ownDesign.fields.${v}`), ...SHOP_DESIGN.main.font.options.map((v) => `choices.font.${v}`),
-      ...["phoneMenu", "tools", "cartCount", "menuSize", "menuCase"].map((v) => `ownDesign.fields.${v}`), ...["icons", ...header.tools.options].map((v) => `ownDesign.toolLooks.${v}`), ...["number", ...header.cartCount.options].map((v) => `ownDesign.counts.${v}`),
-      ...MODULE_SPECS.welcome_popup.fields.concat(MODULE_SPECS.promo_bar.fields).flatMap((f) => [`fields.${f.key}`, ...(f.kind === "choice" ? f.options.map((o) => `choices.${f.key}.${o}`) : [])]), ...FOOTER_PARTS.map((part) => `shopParts.parts.${part}`),
+      ...Object.keys(header).filter((name) => !["fill", "text", "border", "borderColor"].includes(name)).map((v) => `ownDesign.fields.${v}`), ...["icons", ...header.tools.options].map((v) => `ownDesign.toolLooks.${v}`), ...["number", ...header.cartCount.options].map((v) => `ownDesign.counts.${v}`),
+      ...MODULE_SPECS.welcome_popup.fields.concat(MODULE_SPECS.promo_bar.fields).flatMap((f) => [`fields.${f.key}`, ...(f.kind === "choice" ? f.options.map((o) => `choices.${f.key}.${o}`) : [])]), ...Object.entries({ phoneLinks: ["closed", ...header.phoneLinks.options], lineWidths: ["full", ...header.lineWidth.options], shapes: header.shotShape.options }).flatMap(([name, options]) => options.map((v) => `ownDesign.${name}.${v}`)),
+      ...Object.entries(SHOP_STYLE_OPTIONS).flatMap(([name, options]) => options.map((v) => `look.${name}.${v}`)), ...FOOTER_PARTS.map((part) => `shopParts.parts.${part}`),
     ]) expect(typeof word(path), path).toBe("string");
     expect([together.title.options.length, card.swipe.kind]).toEqual([3, "on"]);
   });

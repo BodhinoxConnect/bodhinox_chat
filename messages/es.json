@@ -13539,7 +13539,8 @@
         "contact": "Datos de contacto",
         "quote": "Cita",
         "divider": "Separador",
-        "blocks": "Sección en blanco"
+        "blocks": "Sección en blanco",
+        "shop_reviews": "Reseñas de clientes"
       },
       "fields": {
         "text": "Texto",
@@ -13696,7 +13697,12 @@
         "tab5": "Título de la pestaña 5",
         "tabText5": "Texto de la pestaña 5",
         "tab6": "Título de la pestaña 6",
-        "tabText6": "Texto de la pestaña 6"
+        "tabText6": "Texto de la pestaña 6",
+        "reviewOrder": "Qué reseñas",
+        "reviewLook": "Mostrar como",
+        "reviewCount": "Cuántas reseñas",
+        "reviewAverage": "Promedio y cantidad",
+        "reviewProduct": "Nombre del producto"
       },
       "choices": {
         "style": {
@@ -13864,7 +13870,8 @@
           "details": "Datos de contacto",
           "hours": "Horario",
           "search": "Búsqueda",
-          "tabs": "Pestañas"
+          "tabs": "Pestañas",
+          "reviews": "Reseñas de clientes"
         },
         "focus": {
           "center": "Centro",
@@ -14080,6 +14087,23 @@
         "videoPhone": {
           "no": "No",
           "yes": "Sí"
+        },
+        "reviewOrder": {
+          "newest": "Más recientes",
+          "best": "Mejores, con texto"
+        },
+        "reviewLook": {
+          "cards": "Tarjetas",
+          "slider": "Carrusel",
+          "large": "Una, grande"
+        },
+        "reviewAverage": {
+          "yes": "Sí",
+          "no": "No"
+        },
+        "reviewProduct": {
+          "yes": "Sí",
+          "no": "No"
         }
       },
       "items": {
@@ -14169,7 +14193,8 @@
         "contact": "Tu teléfono, dirección y horario.",
         "quote": "Una frase en grande.",
         "divider": "Una línea o un espacio entre secciones.",
-        "blocks": "Tu propio diseño: columnas con los bloques que quieras."
+        "blocks": "Tu propio diseño: columnas con los bloques que quieras.",
+        "shop_reviews": "Las reseñas que escribieron tus compradores, ya puestas."
       },
       "modulesHint": "Activa o desactiva partes de tu tienda.",
       "moduleOn": "Mostrar en la tienda",
@@ -14381,7 +14406,8 @@
         "search": {
           "label": "Búsqueda",
           "bar": "Barra",
-          "icon": "Solo icono"
+          "icon": "Solo icono",
+          "none": "Oculta"
         },
         "motion": {
           "label": "Movimiento",
@@ -14391,7 +14417,8 @@
         "headerStick": {
           "label": "Encabezado al desplazarse",
           "always": "Se queda arriba",
-          "no": "Se va con la página"
+          "no": "Se va con la página",
+          "up": "Vuelve al subir"
         },
         "headerOver": {
           "label": "Encabezado sobre la primera sección",
@@ -14729,7 +14756,7 @@
       "headerOverHint": "Se ve en la página de inicio cuando su primera sección tiene Ancho: Completo y un color o una imagen propios.",
       "menuNameNeeded": "Pon nombre al enlace del menú que tiene enlaces debajo y guarda de nuevo.",
       "anchorTooLong": "Un texto que enlaza aquí quedaría demasiado largo. Elige un nombre más corto.",
-      "tooManyLists": "Una página puede tener como máximo {max} listas de productos en secciones en blanco. Quita una y guarda de nuevo.",
+      "tooManyLists": "Una página puede tener como máximo {max} listas de productos o reseñas en secciones en blanco. Quita una y guarda de nuevo.",
       "main": {
         "hint": "Lo que va junto a las fotos de un producto.",
         "arrangement": "Disposición",
@@ -14942,7 +14969,20 @@
           "tools": "Cuenta, búsqueda y carrito en computadoras",
           "cartCount": "Cantidad de artículos en el carrito",
           "menuSize": "Letras del menú",
-          "menuCase": "Menú en mayúsculas"
+          "menuCase": "Menú en mayúsculas",
+          "openSize": "Letras del menú abierto",
+          "rowFill": "Fila del menú: color de fondo",
+          "rowText": "Fila del menú: color del texto",
+          "phoneRow": "Fila de enlaces para deslizar en teléfonos",
+          "phoneLinks": "Enlaces dentro de un enlace en teléfonos",
+          "lineWidth": "Ancho de la línea",
+          "logoHome": "Logotipo en la página de inicio",
+          "toolSize": "Letras de cuenta, búsqueda y carrito",
+          "searchSide": "Lado del icono de búsqueda",
+          "countFill": "Número del carrito: color de fondo",
+          "countText": "Número del carrito: color del texto",
+          "shotShape": "Forma de la imagen del menú",
+          "shotCorners": "Esquinas de la imagen del menú"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
@@ -14981,6 +15021,22 @@
         "counts": {
           "number": "Número",
           "dot": "Punto"
+        },
+        "menuMore": "Menú y teléfonos",
+        "rowHint": "Estos colores son para el menú debajo del logotipo y para la fila de enlaces en teléfonos.",
+        "phoneLinks": {
+          "closed": "Plegados",
+          "first": "El primero abierto",
+          "open": "Todos abiertos"
+        },
+        "lineWidths": {
+          "full": "Toda la pantalla",
+          "page": "Ancho de la página"
+        },
+        "shapes": {
+          "square": "Cuadrada",
+          "tall": "Alta",
+          "wide": "Ancha"
         }
       },
       "statusSaving": "Guardando",
@@ -15103,7 +15159,7 @@
         "done": "Esta sección ahora también está en: {page}",
         "open": "Ver",
         "tooBig": "No se cambió. La tienda está llena y este cambio cuenta una vez por cada página donde está la sección.",
-        "tooManyLists": "No se cambió. Una página con esta sección tendría más de {max} listas de productos."
+        "tooManyLists": "No se cambió. Una página con esta sección tendría más de {max} listas de productos o reseñas."
       },
       "phoneLook": {
         "note": "Los ajustes con esta señal solo cambian el móvil. Los demás cambian todas las pantallas.",
@@ -15217,7 +15273,8 @@
       },
       "backVideoDead": "Este video no se reproduce aquí. Revisa el enlace y que sea un archivo MP4. Los compradores ven la imagen en su lugar.",
       "themeFull": "No se guardó. Los ajustes del tema ocupan demasiado. Usa direcciones web más cortas para imágenes y redes sociales, o sube las imágenes a tu tienda.",
-      "shopFull": "No se guardó. La tienda está llena. Quita una sección, una página o una sección guardada que no necesites."
+      "shopFull": "No se guardó. La tienda está llena. Quita una sección, una página o una sección guardada que no necesites.",
+      "reviewsHint": "Solo las reseñas que aprobaste. Si cambias cuáles, guarda el borrador para verlas aquí. Sin reseñas, los compradores no ven nada."
     },
     "reviews": {
       "title": "Reseñas",
@@ -24671,7 +24728,8 @@
       "details": "Añade tu teléfono, correo o dirección en los ajustes del pie.",
       "hours": "Añade tu horario en los ajustes del pie.",
       "tab": "Título",
-      "tabText": "Escribe lo que dice esta pestaña."
+      "tabText": "Escribe lo que dice esta pestaña.",
+      "review": "Ejemplo. Aquí va una reseña de un comprador tuyo."
     },
     "slider": {
       "previous": "Productos anteriores",
@@ -24741,7 +24799,8 @@
     "backVideo": {
       "pause": "Pausar el video de fondo",
       "play": "Reproducir el video de fondo"
-    }
+    },
+    "menuRow": "Enlaces del menú"
   },
   "ShopMarketing": {
     "email": {

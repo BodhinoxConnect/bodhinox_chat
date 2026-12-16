@@ -48,6 +48,40 @@ describe('the menu of the shop', () => {
   });
 });
 
+describe('the finer settings of the header', () => {
+  const own = (header: object, style: object = {}, content: object = { menu }) => part(draw({ content, theme: { style, design: { header } } }), 'header');
+  it('folds, opens the first of, or opens all links under a link on phones', () => {
+    expect(own({})).not.toMatch(/<details[^>]* open=/);
+    const two = { menu: [{ label: 'Home', link: '/' }, ...menu, { ...menu[0], label: 'More' }] };
+    expect(own({ phoneLinks: 'first' }, {}, two).split(/<details[^>]* open=""/)).toHaveLength(2);
+    const all = own({ phoneLinks: 'open' }, {}, two);
+    expect(all).not.toContain('group/fold');
+    expect(all.split('>Oils ')).toHaveLength(5);
+  });
+  it('has a row of links on phones, once, under a name of its own', () => {
+    expect(own({})).not.toContain('menuRow');
+    expect(own({ phoneRow: true }).split('<nav aria-label="menuRow"')).toHaveLength(2);
+    expect(own({ phoneRow: true, rowFill: '#112233' })).toMatch(/@3xl:hidden [^"]*menuRow/);
+  });
+  it('leaves the logo out on the home page and still says the name', () => {
+    const html = own({ logoHome: 'hide' });
+    expect(html).toContain('<span class="sr-only">Demo</span>');
+    expect(html).not.toContain('aria-label="home"');
+  });
+  it('puts the search icon on the side that was picked, once, and takes search away when it is hidden', () => {
+    for (const template of ['wellness', 'fashion', 'grocery']) for (const searchSide of ['left', 'right']) {
+      const html = part(draw({ template, theme: { style: { search: 'icon' }, design: { header: { searchSide } } } }), 'header');
+      expect(html.split('href="/s/demo/search"'), `${template} ${searchSide}`).toHaveLength(2);
+      expect(html.indexOf('href="/s/demo/search"') < html.indexOf('aria-label="home"'), `${template} ${searchSide}`).toBe(searchSide === 'left');
+    }
+    for (const template of ['wellness', 'fashion', 'grocery']) expect(draw({ template, theme: { style: { search: 'none' } } })).not.toContain('/s/demo/search');
+  });
+  it('is one that goes and comes back only when asked for', () => {
+    expect(own({})).not.toContain('comesBack');
+    expect(own({}, { headerStick: 'up' })).toMatch(/sticky top-0[^"]*comesBack/);
+  });
+});
+
 describe('what opens from the menu', () => {
   it('closes the entry that was open, also one a click kept open, and leaves the focus at it', () => {
     const focus = vi.fn();
@@ -90,6 +124,6 @@ describe('the footer', () => {
   });
   it('leaves nothing outside the parts a page without header and footer takes away', () => {
     const before = (raw: Raw) => draw(raw).replace(/<header[\s\S]*<\/header>/, '').replace(/<footer[\s\S]*<\/footer>/, '').replace(/ style="[^"]*"/, '').replace(/<style[\s\S]*?<\/style>|<link[^>]*>/g, '').replace(/ shop[-_a-zA-Z0-9]*|_[-_a-zA-Z0-9]*/g, '');
-    expect(before({ content: { menu, footer }, theme: { design: { header: { tools: 'words', cartCount: 'dot', phoneMenu: 'right' } } } })).toBe(before({}));
+    expect(before({ content: { menu, footer }, theme: { design: { header: { tools: 'words', cartCount: 'dot', phoneMenu: 'right', phoneRow: true, rowFill: '#112233', logoHome: 'hide' } } } })).toBe(before({}));
   });
 });

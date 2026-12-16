@@ -13539,7 +13539,8 @@
         "contact": "Contact details",
         "quote": "Quote",
         "divider": "Divider",
-        "blocks": "Blank section"
+        "blocks": "Blank section",
+        "shop_reviews": "Customer reviews"
       },
       "fields": {
         "text": "Text",
@@ -13696,7 +13697,12 @@
         "tab5": "Title of tab 5",
         "tabText5": "Words of tab 5",
         "tab6": "Title of tab 6",
-        "tabText6": "Words of tab 6"
+        "tabText6": "Words of tab 6",
+        "reviewOrder": "Which reviews",
+        "reviewLook": "Show as",
+        "reviewCount": "How many reviews",
+        "reviewAverage": "Average and number",
+        "reviewProduct": "Name of the product"
       },
       "choices": {
         "style": {
@@ -13864,7 +13870,8 @@
           "details": "Contact details",
           "hours": "Opening hours",
           "search": "Search",
-          "tabs": "Tabs"
+          "tabs": "Tabs",
+          "reviews": "Customer reviews"
         },
         "focus": {
           "center": "Middle",
@@ -14080,6 +14087,23 @@
         "videoPhone": {
           "no": "No",
           "yes": "Yes"
+        },
+        "reviewOrder": {
+          "newest": "Newest",
+          "best": "Best, with words"
+        },
+        "reviewLook": {
+          "cards": "Cards",
+          "slider": "Slider",
+          "large": "One, large"
+        },
+        "reviewAverage": {
+          "yes": "Yes",
+          "no": "No"
+        },
+        "reviewProduct": {
+          "yes": "Yes",
+          "no": "No"
         }
       },
       "items": {
@@ -14169,7 +14193,8 @@
         "contact": "Your phone, address and opening hours.",
         "quote": "One sentence, large.",
         "divider": "A line or a space between sections.",
-        "blocks": "Your own layout: columns with any blocks you like."
+        "blocks": "Your own layout: columns with any blocks you like.",
+        "shop_reviews": "The reviews buyers wrote, filled in for you."
       },
       "modulesHint": "Switch parts of your shop on or off.",
       "moduleOn": "Show in the shop",
@@ -14381,7 +14406,8 @@
         "search": {
           "label": "Search",
           "bar": "Search bar",
-          "icon": "Icon only"
+          "icon": "Icon only",
+          "none": "Hidden"
         },
         "motion": {
           "label": "Movement",
@@ -14391,7 +14417,8 @@
         "headerStick": {
           "label": "Header while scrolling",
           "always": "Stays at the top",
-          "no": "Scrolls away"
+          "no": "Scrolls away",
+          "up": "Comes back when scrolling up"
         },
         "headerOver": {
           "label": "Header over the first section",
@@ -14729,7 +14756,7 @@
       "headerOverHint": "Shows on Home when its first section has Width: Full width, and a color or picture of its own.",
       "menuNameNeeded": "Name the menu link that has links under it, then save again.",
       "anchorTooLong": "A text that links here would get too long. Pick a shorter name.",
-      "tooManyLists": "A page can have at most {max} product lists in blank sections. Remove one, then save again.",
+      "tooManyLists": "A page can have at most {max} lists of products or reviews in blank sections. Remove one, then save again.",
       "main": {
         "hint": "What stands beside the photos of a product.",
         "arrangement": "Arrangement",
@@ -14942,7 +14969,20 @@
           "tools": "Account, search and cart on computers",
           "cartCount": "Number of items in the cart",
           "menuSize": "Menu letters",
-          "menuCase": "Menu in capital letters"
+          "menuCase": "Menu in capital letters",
+          "openSize": "Letters of the opened menu",
+          "rowFill": "Menu row: color behind",
+          "rowText": "Menu row: text color",
+          "phoneRow": "Row of links to swipe on phones",
+          "phoneLinks": "Links under a link on phones",
+          "lineWidth": "Width of the line",
+          "logoHome": "Logo on the home page",
+          "toolSize": "Letters of account, search and cart",
+          "searchSide": "Side of the search icon",
+          "countFill": "Cart number: color behind",
+          "countText": "Cart number: text color",
+          "shotShape": "Shape of the menu picture",
+          "shotCorners": "Corners of the menu picture"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -14981,6 +15021,22 @@
         "counts": {
           "number": "Number",
           "dot": "Dot"
+        },
+        "menuMore": "Menu and phones",
+        "rowHint": "These colors are for the menu below the logo and for the row of links on phones.",
+        "phoneLinks": {
+          "closed": "Folded",
+          "first": "First one open",
+          "open": "All open"
+        },
+        "lineWidths": {
+          "full": "Whole screen",
+          "page": "Page width"
+        },
+        "shapes": {
+          "square": "Square",
+          "tall": "Tall",
+          "wide": "Wide"
         }
       },
       "statusSaving": "Saving",
@@ -15103,7 +15159,7 @@
         "done": "This section is now on this page too: {page}",
         "open": "Show it",
         "tooBig": "Not changed. The shop is full, and this change counts once for every page the section is on.",
-        "tooManyLists": "Not changed. A page with this section would have more than {max} product lists."
+        "tooManyLists": "Not changed. A page with this section would have more than {max} lists of products or reviews."
       },
       "phoneLook": {
         "note": "Settings with this sign change phones only. The others change every screen.",
@@ -15217,7 +15273,8 @@
       },
       "backVideoDead": "This video does not play here. Check the link, and that it is an MP4 file. Buyers see the picture instead.",
       "themeFull": "Not saved. The theme settings take too much room. Use shorter web addresses for pictures and social links, or put the pictures in your shop.",
-      "shopFull": "Not saved. The shop is full. Remove a section, a page or a saved section you do not need."
+      "shopFull": "Not saved. The shop is full. Remove a section, a page or a saved section you do not need.",
+      "reviewsHint": "Only the reviews you approved. After you change which ones, save the draft to see them here. Without reviews buyers see nothing."
     },
     "reviews": {
       "title": "Reviews",
@@ -24671,7 +24728,8 @@
       "details": "Add your phone, email or address in the footer settings.",
       "hours": "Add your opening hours in the footer settings.",
       "tab": "Title",
-      "tabText": "Write what this tab says."
+      "tabText": "Write what this tab says.",
+      "review": "Example. A review from a buyer of yours stands here."
     },
     "slider": {
       "previous": "Previous products",
@@ -24741,7 +24799,8 @@
     "backVideo": {
       "pause": "Pause the video in the background",
       "play": "Play the video in the background"
-    }
+    },
+    "menuRow": "Menu links"
   },
   "ShopMarketing": {
     "email": {

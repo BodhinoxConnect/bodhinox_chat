@@ -99,6 +99,25 @@ export const SHOP_DESIGN = {
     /** Instead of the number of items in the cart. */
     cartCount: pick('dot'),
     menuSize: px(14, 22), menuCase: pick(...CASES),
+    /** The links that open from the menu. */
+    openSize: px(14, 22),
+    /** The row of the menu: below the logo on computers, and the one on phones. */
+    rowFill: color, rowText: color,
+    /** On phones, a row of the menu's links under the header that can be swiped. */
+    phoneRow: on,
+    /** Links under a link in the menu of phones: folded, unless all of them or the first ones are open. */
+    phoneLinks: pick('open', 'first'),
+    /** The line under the header as wide as the page instead of the screen. */
+    lineWidth: pick('page'),
+    /** Not on the home page; the shop's name is still read out there. */
+    logoHome: pick('hide'),
+    /** Account, search and cart where they are words. */
+    toolSize: px(12, 18),
+    /** The search icon; it stands on the left beside a logo in the middle, else on the right. */
+    searchSide: pick('left', 'right'),
+    countFill: color, countText: color,
+    /** The picture in a wide panel of the menu. */
+    shotShape: pick('square', 'tall', 'wide'), shotCorners: px(0, 40),
   },
   /** Space above and below what the footer says, and the size of its words. */
   footer: { fill: color, text: color, pad: px(16, 160), size: px(14, 20) },

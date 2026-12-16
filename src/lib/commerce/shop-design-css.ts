@@ -17,6 +17,9 @@ const BODY_LEADING = { tight: '1.35', normal: '1.55', loose: '1.9' };
 /** The size each kind of heading has without a design, on wide screens. */
 const USUAL: Record<Exclude<TextLevel, 'body'>, number> = { banner: 48, title: 30, section: 24, small: 18 };
 
+/** The picture in a wide panel of the menu, width / height. */
+const SHAPES = { square: '1', tall: '3 / 4', wide: '16 / 9' };
+
 export const SHADOWS = { none: '0 0 #0000', soft: '0 2px 12px rgb(0 0 0 / 0.1)', medium: '0 10px 28px rgb(0 0 0 / 0.16)', strong: '0 20px 48px rgb(0 0 0 / 0.28)' };
 
 /** `--shop-<name>-<key>` for each value that is set; a number is pixels. */
@@ -125,6 +128,10 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   if (header.logoSize) { vars['--shop-logo'] = `${header.logoSize}px`; vars['--shop-logo-low'] = `${low(header.logoSize, 36)}px`; }
   if (header.logoPhone) vars['--shop-logo-low'] = `${header.logoPhone}px`;
   if (header.menuSize || header.menuCase) Object.assign(vars, named('menu', { size: header.menuSize, case: header.menuCase && (header.menuCase === 'upper' ? 'uppercase' : 'none') }));
+  if (header.openSize) vars['--shop-open-size'] = `${header.openSize}px`;
+  if (header.toolSize) vars['--shop-tool-size'] = `${header.toolSize}px`;
+  Object.assign(vars, named('row', pair(header.rowFill, header.rowText, header.fill ?? colors.surface, page)), named('count', pair(header.countFill, header.countText, colors.primary, page)),
+    named('shot', { shape: header.shotShape && SHAPES[header.shotShape], corners: header.shotCorners }));
   if (footer) {
     Object.assign(vars, named('footer', { fill: footer.fill, text: footer.text ?? (footer.fill && readableOn(solidOn(footer.fill, page))), size: footer.size,
       // A large space gets smaller on phones by itself.

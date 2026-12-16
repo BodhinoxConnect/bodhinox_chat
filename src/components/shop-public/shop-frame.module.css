@@ -18,6 +18,29 @@
 /* The letters of the menu, wide and folded (design.header.menuSize, menuCase); a badge keeps its size. */
 .letters { font-size: var(--shop-menu-size, revert-layer); text-transform: var(--shop-menu-case, revert-layer); }
 
+/* What opens from the menu, and account, search and cart as words. */
+.opened { font-size: var(--shop-open-size); }
+.toolLetters { font-size: var(--shop-tool-size); }
+/* The row of the menu, below the logo and on phones, and the number on the cart. */
+.menuRow { background-color: var(--shop-row-fill); color: var(--shop-row-text); }
+.menuRow :is(a, button, summary):focus-visible { outline-color: currentColor; }
+.count { background-color: var(--shop-count-fill); color: var(--shop-count-text); }
+/* The line under the header as wide as the page. It goes where the whole header is see-through. */
+.pageLine { border-bottom-width: 0; }
+.pageLine::after {
+  position: absolute;
+  inset-inline: max(1rem, calc(50cqw - var(--shop-width, 72rem) / 2 + 1rem));
+  bottom: 0;
+  height: var(--shop-header-border, 1px);
+  background: var(--shop-see-line, var(--shop-header-line, color-mix(in srgb, currentColor 14%, transparent)));
+  content: '';
+  pointer-events: none;
+}
+/* The picture in a wide panel, there and in the folded menu. */
+.ownShot [data-part='header'] details img { aspect-ratio: var(--shop-shot-shape, revert-layer); border-radius: var(--shop-shot-corners, revert-layer); }
+/* A header that goes away while the page scrolls down (HeaderBar says when), but never with the keyboard or an open menu in it. */
+.comesBack[data-gone]:not(:has(:focus-visible, nav > details[open], nav > div > details[open])) { translate: 0 -100%; }
+
 /* ---- The shop's own footer (design.footer): colors, the space above and below, and the size of its words ---- */
 .ownFooter > [data-part='footer'] {
   background-color: var(--shop-footer-fill, revert-layer);
@@ -221,6 +244,7 @@
   box-shadow: none;
   backdrop-filter: none;
   color: var(--over);
+  --shop-see-line: transparent;
   --shop-logo-usual: none;
   --shop-logo-light: block;
 }
@@ -262,7 +286,7 @@
 .over ~ .row { position: relative; z-index: 10; }
 
 .over:has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main {
-  --under: calc(var(--shop-header, var(--usual)) + var(--row));
+  --under: calc(var(--shop-header, calc(var(--usual) + var(--links, 0px))) + var(--row));
   --shop-lead: -1rem;
   margin-top: calc(-1 * var(--under));
 }
@@ -295,6 +319,7 @@
   box-shadow: none;
   backdrop-filter: none;
   color: var(--page-over);
+  --shop-see-line: transparent;
   --shop-logo-usual: none;
   --shop-logo-light: block;
 }
@@ -329,7 +354,7 @@
 .rowed.pageOver ~ main { --row: 58px; }
 .pageOver ~ .row { position: relative; z-index: 10; }
 .pageOver:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main {
-  --under: calc(var(--shop-header, var(--usual)) + var(--row));
+  --under: calc(var(--shop-header, calc(var(--usual) + var(--links, 0px))) + var(--row));
   --shop-lead: -1rem;
   margin-top: calc(-1 * var(--under));
 }
@@ -352,6 +377,12 @@
 .ownBar > :is(.over, .pageOver) ~ main { --usual: max(var(--shop-bar-low, 3.5rem), var(--shop-logo-low, 0px) + 0.5rem); }
 @container (min-width: 42rem) { .ownBar > :is(.over, .pageOver) ~ main { --usual: max(var(--shop-bar, 4rem), var(--shop-logo, 0px) + 0.5rem); } }
 @container (min-width: 48rem) { .ownBar > :is(.over, .pageOver):has(> nav) ~ main { --usual: calc(max(var(--shop-bar, 4rem), var(--shop-logo, 0px) + 0.5rem) + 2.875rem); } }
+
+/* The same for the row of links on phones. */
+@container (max-width: 47.99rem) { :is(.over, .pageOver):has(> .phoneRow) ~ main { --links: calc(3.25rem + 1px); } }
+@media (prefers-reduced-motion: no-preference) {
+  .comesBack { transition: translate 0.25s ease, background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+}
 
 /* ---- Panels of the menu: as wide as their words, never wider than what is left of the screen, and scrolling when they are long ---- */
 .folded { width: min(18rem, calc(100cqw - 8rem)); max-height: calc(100svh - 8rem); overflow-y: auto; overflow-wrap: anywhere; }

@@ -5,18 +5,28 @@ import { usePathname } from 'next/navigation';
 import { ChevronDown } from 'lucide-react';
 import css from './shop-frame.module.css';
 
+/** A finger that rests on the page moves it by less than this. */
+const SMALL_MOVE = 6;
+
+/** The logo, left out on the home page, where the shop's name is only read out. `shownHome`: in the builder, whether this is the home page. */
+export function HomeLogo({ home, shownHome, name, children }: { home: string; shownHome?: boolean; name: string; children: ReactNode }) {
+  const here = usePathname();
+  // The box keeps its place in the row.
+  return (shownHome ?? here === home) ? <div className="min-w-0"><span className="sr-only">{name}</span></div> : children;
+}
+
 /**
- * The header when it may lie see-through over the home page's first section, or with `elsewhere` over that of any other page (shop-frame.module.css does the drawing). It only tells the
- * styles two things they cannot know: its real height, and whether the page has scrolled under it. Before that, and without JavaScript, it
+ * The header when it goes away while the page scrolls down (`back`: it comes back going up), or when it may lie see-through over the home page's first section, or with `elsewhere` over that of any other page (shop-frame.module.css does the drawing). It only tells the
+ * styles what they cannot know: its real height, whether the page has scrolled under it, and which way it last went. Before that, and without JavaScript, it
  * scrolls away with the page, so light words never end up on the sections below.
  */
-export function HeaderBar({ home, over: first, elsewhere = false, className, children }: {
+export function HeaderBar({ home, over: first, elsewhere = false, back = false, className, children }: {
   /** The home page's address; null in the builder, which only gives `over` on the home page. */
   home: string | null;
   /** On the home page. `shade`: light words on a picture. `room`: where the section makes room for it. */
   over: { text: string; shade: boolean; room: string; /** The shop has a light logo, which is not for dark words. */ dark?: boolean } | null;
   /** The other pages say themselves what they start with (leadAttributes in shop-frame.tsx). */
-  elsewhere?: boolean; className: string; children: ReactNode;
+  elsewhere?: boolean; back?: boolean; className: string; children: ReactNode;
 }) {
   const here = usePathname();
   const onHome = home === null ? !!first : here === home;
@@ -34,6 +44,21 @@ export function HeaderBar({ home, over: first, elsewhere = false, className, chi
     size.observe(el);
     return () => { passed.disconnect(); size.disconnect(); delete el.dataset.at; };
   }, [over]);
+  useEffect(() => {
+    const el = bar.current, frame = el?.parentElement;
+    if (!back || !el || !frame) return;
+    // Measured on the frame, so it is the same where the window scrolls and where the builder's canvas does.
+    const at = () => -frame.getBoundingClientRect().top;
+    let last = at();
+    const move = () => {
+      const now = at();
+      if (Math.abs(now - last) < SMALL_MOVE) return;
+      el.toggleAttribute('data-gone', now > last && now > el.offsetHeight * 2);
+      last = now;
+    };
+    document.addEventListener('scroll', move, { capture: true, passive: true });
+    return () => { document.removeEventListener('scroll', move, true); el.removeAttribute('data-gone'); };
+  }, [back]);
   return (
     <>
       <span ref={mark} aria-hidden className="pointer-events-none absolute size-px" />

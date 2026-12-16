@@ -116,12 +116,12 @@ export const SHOP_STYLE_OPTIONS = {
   headingCase: ['normal', 'upper'],
   /** Space between the sections of a page. */
   spacing: ['normal', 'tight', 'roomy'],
-  /** Product search: a bar under the header, or an icon in it. */
-  search: ['bar', 'icon'],
+  /** Product search: a bar under the header, an icon in it, or neither. The search page itself stays. */
+  search: ['bar', 'icon', 'none'],
   /** Sections fade in as the buyer scrolls (never with reduced motion). */
   motion: ['none', 'fade'],
-  /** The header stays at the top while the buyer scrolls, or scrolls away with the page. */
-  headerStick: ['always', 'no'],
+  /** The header stays at the top while the buyer scrolls, scrolls away with the page, or goes away going down and comes back going up. */
+  headerStick: ['always', 'no', 'up'],
   /** The header lies see-through over the home page's first section when that runs to the edges with a picture or color of its own. */
   headerOver: ['no', 'first'],
   /** What a product card does under the pointer: nothing, rise, a closer picture, or the product's second picture. */

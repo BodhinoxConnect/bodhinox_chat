@@ -12,6 +12,7 @@ import {
   CARD_PARTS, HEADING_LEVELS, SHOP_DESIGN, TEXT_LEVELS, USUAL_PARTS, withDesign,
   type CardPart, type DesignField as DesignSpec, type DesignGroup, type DesignOf, type ShopDesign,
 } from "@/lib/commerce/shop-design";
+import { showsPicture } from "@/lib/commerce/shop-menu";
 import { moduleOf } from "@/lib/commerce/shop-sections";
 import { contrastRatio, type ResolvedShopTheme, type ShopLayout } from "@/lib/commerce/shop-templates";
 import { Draggable } from "./builder-block-list";
@@ -49,7 +50,11 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
     case "second": return weak(design?.second?.text, design?.second?.fill ?? colors.background);
     case "badge": return layout.card !== "row" && (weak(design?.badge?.saleText, design?.badge?.saleFill ?? colors.accent) || weak(design?.badge?.soldText, design?.badge?.soldFill ?? "#000000"));
     case "footer": return weak(design?.footer?.text, design?.footer?.fill ?? (layout.footer === "dark" ? colors.text : layout.footer === "centered" ? colors.background : colors.surface));
-    case "header": return weak(design?.header?.text, design?.header?.fill ?? (layout.header === "band" ? colors.primary : layout.header === "minimal" ? colors.background : colors.surface));
+    case "header": {
+      const { fill, text, rowFill, rowText, countFill, countText } = design?.header ?? {};
+      return weak(text, fill ?? (layout.header === "band" ? colors.primary : layout.header === "minimal" ? colors.background : colors.surface))
+        || weak(rowText, rowFill ?? fill ?? colors.surface) || weak(countText, countFill ?? colors.primary);
+    }
     case "options": {
       const { fill, text, chosenFill, chosenText, look } = design?.options ?? {};
       return weak(text, fill ?? colors.surface) || (look !== "list" && weak(chosenText, chosenFill ?? colors.primary));
@@ -75,9 +80,10 @@ const OPTION_WORDS: Record<string, string> = {
   align: "choices.align", logo: "choices.align", menu: "choices.align", shadow: "choices.shadow", font: "choices.font", letterCase: "choices.letterCase", spacing: "choices.spacing",
   nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights", look: "ownDesign.looks", coupon: "ownDesign.coupons",
   phoneMenu: "choices.align", tools: "ownDesign.toolLooks", cartCount: "ownDesign.counts",
+  phoneLinks: "ownDesign.phoneLinks", lineWidth: "ownDesign.lineWidths", logoHome: "ownDesign", searchSide: "choices.align", shotShape: "ownDesign.shapes",
 };
 /** What a choice is called while it is left as it is, where "Automatic" would not say what that looks like. */
-const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number" };
+const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number", phoneLinks: "ownDesign.phoneLinks.closed", lineWidth: "ownDesign.lineWidths.full", logoHome: "ownDesign.show" };
 /** "titleSpacing" has the words of "spacing". */
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
 
@@ -125,13 +131,19 @@ export function DesignField<G extends DesignGroup>({ group, name, label: given, 
 }
 
 /** The first settings of a group, the finer ones behind "More options", and the way back to the theme's own look. */
-function DesignFields<G extends DesignGroup>({ group, first, more }: { group: G; first: readonly FieldName<G>[]; more: readonly FieldName<G>[] }) {
+function DesignFields<G extends DesignGroup>({ group, first, more, folded }: { group: G; first: readonly FieldName<G>[]; more: readonly FieldName<G>[]; /** Settings behind a line of their own, above "More options". */ folded?: { label: string; names: readonly FieldName<G>[]; hint?: string } }) {
   const { theme } = useBuilder();
   const own = theme.design?.[group] as Record<string, unknown> | undefined;
   const draw = (names: readonly FieldName<G>[]) => names.map((name) => <DesignField key={name} group={group} name={name} />);
   return (
     <>
       {draw(first)}
+      {folded && (
+        <MoreOptions label={folded.label} inUse={folded.names.some((name) => own?.[name] !== undefined)}>
+          {draw(folded.names)}
+          {folded.hint && <p className="text-xs text-muted-foreground">{folded.hint}</p>}
+        </MoreOptions>
+      )}
       {more.length > 0 && <MoreOptions inUse={more.some((name) => own?.[name] !== undefined)}>{draw(more)}</MoreOptions>}
       <WeakNote group={group} />
       <DesignReset group={group} />
@@ -504,7 +516,10 @@ export function HeaderDesign() {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, theme } = useBuilder();
   const own = theme.design?.header, look = theme.layout.header;
-  const logoInMiddle = (own?.logo ?? (look === "centered" ? "center" : "left")) === "center";
+  const logoInMiddle = look !== "minimal" && (own?.logo ?? (look === "centered" ? "center" : "left")) === "center";
+  // The menu has a row of its own below the logo, or on phones.
+  const row = own?.phoneRow || (look !== "minimal" && (own?.menu === "below" || (logoInMiddle && (!own?.menu || own.menu === "center"))));
+  const pictures = doc.menu.some((link) => showsPicture(link) && link.picture?.image);
   return (
     <>
       <DesignField group="header" name="over" hint={t("ownDesign.overHint")} />
@@ -518,8 +533,11 @@ export function HeaderDesign() {
       )}
       {/* It takes the logo's place only where the header is see-through. */}
       {doc.theme.logo && (own?.over || theme.style.headerOver === "first") && <DesignField group="header" name="lightLogo" hint={t("ownDesign.lightLogoHint")} />}
-      <DesignFields group="header" first={["height", ...(doc.theme.logo ? ["logoSize", "logoPhone"] as const : []), "fill", "text", "phoneMenu"]}
-        more={["menuSize", "menuCase", "tools", "cartCount", "border", ...(own?.border === 0 ? [] : ["borderColor"] as const)]} />
+      <DesignFields group="header" first={["height", ...(doc.theme.logo ? ["logoSize", "logoPhone"] as const : []), "fill", "text"]}
+        folded={{ label: t("ownDesign.menuMore"), hint: row ? t("ownDesign.rowHint") : undefined,
+          names: ["menuSize", "menuCase", "openSize", "phoneMenu", "phoneLinks", "phoneRow", ...(row ? ["rowFill", "rowText"] as const : []), ...(pictures ? ["shotShape", "shotCorners"] as const : [])] }}
+        more={["logoHome", ...(theme.style.search === "icon" ? ["searchSide"] as const : []), "tools", ...(own?.tools ? ["toolSize"] as const : []), "cartCount", "countFill", ...(own?.cartCount === "dot" ? [] : ["countText"] as const),
+          "border", ...(own?.border === 0 ? [] : ["borderColor", "lineWidth"] as const)]} />
     </>
   );
 }
