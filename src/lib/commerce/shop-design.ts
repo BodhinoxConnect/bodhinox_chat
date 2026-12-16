@@ -6,7 +6,7 @@
  */
 import { colorValue, resolveColor, type Palette } from './shop-color-value';
 import { SHOP_PATH } from './shop-paths';
-import { parseImageRef, safeHttpsUrl } from './shop-templates';
+import { parseImageRef, plainText, safeHttpsUrl } from './shop-templates';
 
 /** The words a product card can show, under (or over, or beside) its photo. The photo and the button have their own places. */
 export const CARD_PARTS = ['category', 'name', 'rating', 'price', 'colors'] as const;
@@ -25,6 +25,8 @@ export type DesignField =
   | { kind: 'image' }
   /** A path of the shop or an https address, like any button's link. */
   | { kind: 'link' }
+  /** One short line in the owner's words, drawn as plain text. Never part of the style sheet. */
+  | { kind: 'words'; max: number }
   /** The words of a card in their order; those left out are not shown. The name is always there: it is what the card's link is called. */
   | { kind: 'parts' };
 
@@ -164,7 +166,9 @@ export const SHOP_DESIGN = {
   /** Pop-ups, the age check and the size guide; the full-screen photo takes the colors. */
   window: over,
   /** The side cart, the filters and the menus of the header. */
-  panel: over,
+  panel: { ...over, /** The lines between what is in it. */ inner: color },
+  /** The list under the search field: its box, and the names in it. */
+  find: { corners: px(0, 40), letterCase: pick(...CASES) },
   /** Small buttons of the categories, search suggestions and the pop-up's discount code. */
   pill: { fill: color, text: color, borderColor: color, corners: px(0, 40) },
   cart: {
@@ -175,7 +179,18 @@ export const SHOP_DESIGN = {
     emptyLink: { kind: 'link' },
     /** The discount code box of the cart page; open without it. */
     coupon: pick('closed', 'hidden'),
+    /** What the cart is called on its page and in the side cart. */
+    title: { kind: 'words', max: 40 },
+    /** The number of items beside that; the side cart alone has it when nothing is chosen. */
+    itemCount: pick('show', 'hide'),
+    /** Between the products, and a line there instead of a box around each. */
+    lineGap: px(8, 36), divide: on,
+    priceFont: pick(...FONTS),
+    /** With a side cart: adding a product changes the number on the cart and opens nothing. */
+    added: pick('count'),
   },
+  /** The box with the total on the cart page. */
+  summary: { fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40) },
   icons: { weight: pick('thin', 'bold') },
   prices: {
     /** The currency's letters after the price, on cards, the product page and in the cart. */
@@ -197,7 +212,7 @@ export type TextLevel = (typeof TEXT_LEVELS)[number];
 /** Those that are headings: they can have a font and capitals of their own. */
 export const HEADING_LEVELS = ['banner', 'title', 'section', 'small'] as const;
 
-type ValueOf<F> = F extends { kind: 'color' | 'image' | 'link' } ? string : F extends { kind: 'px' } ? number : F extends { kind: 'on' } ? true
+type ValueOf<F> = F extends { kind: 'color' | 'image' | 'link' | 'words' } ? string : F extends { kind: 'px' } ? number : F extends { kind: 'on' } ? true
   : F extends { kind: 'parts' } ? CardPart[] : F extends { options: readonly (infer O)[] } ? O : never;
 export type DesignOf<G extends DesignGroup> = { -readonly [K in keyof (typeof SHOP_DESIGN)[G]]?: ValueOf<(typeof SHOP_DESIGN)[G][K]> };
 export type ShopDesign = { [G in DesignGroup]?: DesignOf<G> };
@@ -212,6 +227,9 @@ const isObject = (value: unknown): value is Record<string, unknown> => !!value &
 
 function imageValue(raw: unknown): string | undefined {
   try { return parseImageRef(raw, '') ?? undefined; } catch { return undefined; }
+}
+function wordsValue(raw: unknown, max: number): string | undefined {
+  try { return plainText(raw, max, '') ?? undefined; } catch { return undefined; }
 }
 function linkValue(raw: unknown): string | undefined {
   const text = typeof raw === 'string' ? raw.trim() : '';
@@ -228,6 +246,7 @@ function valueOf(field: DesignField, raw: unknown): unknown {
     case 'on': return raw === true ? true : undefined;
     case 'image': return imageValue(raw);
     case 'link': return linkValue(raw);
+    case 'words': return wordsValue(raw, field.max);
     case 'parts': return Array.isArray(raw) && raw.length <= CARD_PARTS.length && raw.every((part, i) => (CARD_PARTS as readonly unknown[]).includes(part) && raw.indexOf(part) === i) && raw.includes('name')
       ? [...raw] : undefined;
   }
@@ -274,5 +293,5 @@ export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined
 export function keptDesign(design: ShopDesign | undefined): ShopDesign | undefined {
   const { card, header, news, cart, prices, tab, buyBar, together, stars } = design ?? {};
   return readDesign({ card: { view: card?.view, swipe: card?.swipe }, header: { lightLogo: header?.lightLogo }, news: { seconds: news?.seconds },
-    cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon }, prices, tab, buyBar, together, stars: { count: stars?.count } });
+    cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon, title: cart?.title, added: cart?.added }, prices, tab, buyBar, together, stars: { count: stars?.count } });
 }

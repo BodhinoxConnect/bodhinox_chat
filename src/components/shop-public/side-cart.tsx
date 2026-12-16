@@ -1,7 +1,7 @@
 'use client';
 
 /**
- * The side cart (module side_cart): the browser cart in a panel from the right edge. It opens when something was added and
+ * The side cart (module side_cart): the browser cart in a panel from the right edge. It opens when something was added (unless the shop chose otherwise) and
  * when the header's or the tab bar's cart link is pressed, never on the cart and checkout pages and never over another
  * window. Names and prices come from the server while it is open; ordering stays with the cart page. The browser's own
  * modal dialog, like shop-dialog.tsx; in the builder's preview a block inside the shop's frame with two sample lines.
@@ -30,6 +30,9 @@ export function SideCart({ handle, note, preview = false }: { handle: string; no
   const heading = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(false);
   const cart = useCartPreview(handle, { live: open, wait: 300 });
+  const { prices, cart: own } = useDesignExtras();
+  // Then only the number on the cart changes; the button that was pressed says the rest.
+  const opensAfter = own?.added !== 'count';
 
   useEffect(() => {
     if (preview) return;
@@ -40,7 +43,7 @@ export function SideCart({ handle, note, preview = false }: { handle: string; no
     };
     // The browser's Back goes to another page under the panel.
     const hide = () => setOpen(false);
-    window.addEventListener(CART_ADDED_EVENT, show);
+    if (opensAfter) window.addEventListener(CART_ADDED_EVENT, show);
     window.addEventListener(CART_OPEN_EVENT, show);
     window.addEventListener('popstate', hide);
     return () => {
@@ -48,7 +51,7 @@ export function SideCart({ handle, note, preview = false }: { handle: string; no
       window.removeEventListener(CART_OPEN_EVENT, show);
       window.removeEventListener('popstate', hide);
     };
-  }, [handle, preview]);
+  }, [handle, preview, opensAfter]);
 
   useEffect(() => {
     const node = dialog.current;
@@ -69,7 +72,7 @@ export function SideCart({ handle, note, preview = false }: { handle: string; no
   });
   const count = preview ? lines.length : cartCount(held);
   const currency = cart.preview?.currency;
-  const code = useDesignExtras().prices?.code;
+  const code = prices?.code;
   const money = (minor: number) => (preview ? formatMoney(minor, null, { locale }) : priceText(minor, currency, locale, code));
   const subtotal = preview ? 20000 : cart.loading || cart.failed ? null : cart.preview?.estimate?.subtotalMinor ?? cart.preview?.subtotalMinor ?? null;
   const setQty = (variantId: string, qty: number) => {
@@ -83,7 +86,7 @@ export function SideCart({ handle, note, preview = false }: { handle: string; no
     <div className="flex h-full flex-col [overflow-wrap:anywhere]">
       <div className="flex items-center gap-2 border-b border-black/10 py-2 pl-4 pr-2">
         <h2 ref={heading} id={id} tabIndex={-1} className={`min-w-0 flex-1 text-xl font-semibold ${css.heading}`}>
-          {t('cart')}{count > 0 && <> <span className="text-sm font-normal opacity-70">{t('account.items', { count })}</span></>}
+          {own?.title ?? t('cart')}{count > 0 && own?.itemCount !== 'hide' && <> <span className="text-sm font-normal opacity-70">{t('account.items', { count })}</span></>}
         </h2>
         <button type="button" aria-label={t('close')} onClick={close} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-black/5">
           <X className="size-5" aria-hidden />

@@ -117,12 +117,14 @@ export function leadAttributes(sections: ShopSection[], { theme, image, preview 
 /** The classes that turn on the rules of the shop's own design (shop-frame.module.css, shop.module.css), each only for what is set. */
 function designClasses(design: ShopDesign | undefined): string {
   if (!design) return '';
-  const { text = {}, header, news, window: windows, panel, pill, cart } = design;
+  const { text = {}, header, news, window: windows, panel, pill, cart, find, summary } = design;
   const names = [design.main && frame.ownMain, design.second && frame.ownSecond, design.second && !design.second.fill && frame.bareSecond, header && (header.height || header.logoSize || header.logoPhone || header.logo || header.menu) && `${frame.ownBar} ${css.ownBar}`,
     design.options && frame.ownOptions, design.circles && frame.ownCircles, design.fields && frame.ownFields,
     windows && frame.ownWindow, (windows?.fill || windows?.text) && frame.paintWindow, panel && frame.ownPanel, (panel?.fill || panel?.text) && frame.paintPanel,
     (header?.shotShape || header?.shotCorners !== undefined) && frame.ownShot,
     pill && frame.ownPill, (pill?.fill || pill?.text) && frame.paintPill,
+    find && frame.ownFind, summary && frame.ownSummary, (summary?.fill || summary?.text) && frame.paintSummary,
+    cart?.lineGap && frame.cartGap, cart?.divide && frame.cartDivide, cart?.priceFont && frame.cartPrices,
     cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons, design.stars?.color && frame.ownStars, design.footer && frame.ownFooter, (news?.size || news?.letterCase || news?.spacing) && frame.ownNews,
     ...TEXT_LEVELS.map((level) => (text[`${level}Size`] || text[`${level}Leading`] || text[`${level}Spacing`] || HEADING_LEVELS.some((l) => l === level && (text[`${l}Font`] || text[`${l}Case`]))) && css[`${level}Text`])].filter(Boolean);
   return names.length ? ` ${names.join(' ')}` : '';
@@ -320,7 +322,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
 
   return (
     <DesignExtrasProvider prices={design?.prices} emptyLink={design?.cart?.emptyLink} photos={design?.photos}
-      optionLook={design?.options?.look} buyBar={design?.buyBar} starCount={design?.stars?.count} coupon={design?.cart?.coupon}
+      optionLook={design?.options?.look} buyBar={design?.buyBar} starCount={design?.stars?.count} coupon={design?.cart?.coupon} cart={design?.cart}
       circles={design?.card?.view ? moduleOf(shop.modules, 'color_circles') : undefined} stockOff={shop.stockOff}>
     <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(design)}${font.sub ? ` ${css.subFont}` : ''}${font.accent ? ` ${frame.accentFont}` : ''}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}

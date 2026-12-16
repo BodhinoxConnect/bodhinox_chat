@@ -21,6 +21,8 @@ export interface DesignExtras {
   starCount?: DesignOf<'stars'>['count'];
   /** The discount code box of the cart page. */
   coupon?: DesignOf<'cart'>['coupon'];
+  /** What the cart is called, whether the number of items stands beside that, and what adding does where there is a side cart. */
+  cart?: Pick<DesignOf<'cart'>, 'title' | 'itemCount' | 'added'>;
   /** How the photos of the product page are shown. */
   photos?: DesignOf<'photos'>;
   /** The color circles, where options are chosen in a window too. */

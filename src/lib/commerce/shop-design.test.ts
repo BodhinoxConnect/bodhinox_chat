@@ -4,8 +4,8 @@ import { buttonFit } from './shop-design-css';
 import { contrastRatio, mixHex, paintedColors, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, SHOP_TEMPLATES, ShopThemeError, themeCssVars, themeOn } from './shop-templates';
 
 /** A value each field takes, and one it must not. */
-const good = (field: DesignField): unknown => (field.kind === 'color' ? '#12ab9f' : field.kind === 'px' ? field.max : field.kind === 'pick' ? field.options[0] : field.kind === 'on' ? true : field.kind === 'image' ? 'media:11111111-1111-4111-8111-111111111111' : field.kind === 'link' ? '/collections/sale' : ['price', 'name']);
-const bad = (field: DesignField): unknown => (field.kind === 'color' ? 'red;}</style>' : field.kind === 'px' ? field.max + 1 : field.kind === 'pick' ? 'url(x)' : field.kind === 'on' ? 'yes' : field.kind === 'image' ? 'http://a.example/x.png' : field.kind === 'link' ? 'javascript:alert(1)' : ['price']);
+const good = (field: DesignField): unknown => (field.kind === 'color' ? '#12ab9f' : field.kind === 'px' ? field.max : field.kind === 'pick' ? field.options[0] : field.kind === 'on' ? true : field.kind === 'image' ? 'media:11111111-1111-4111-8111-111111111111' : field.kind === 'link' ? '/collections/sale' : field.kind === 'words' ? 'My bag; }</style>' : ['price', 'name']);
+const bad = (field: DesignField): unknown => (field.kind === 'color' ? 'red;}</style>' : field.kind === 'px' ? field.max + 1 : field.kind === 'pick' ? 'url(x)' : field.kind === 'on' ? 'yes' : field.kind === 'image' ? 'http://a.example/x.png' : field.kind === 'link' ? 'javascript:alert(1)' : field.kind === 'words' ? 'x'.repeat(field.max + 1) : ['price']);
 const all = Object.fromEntries(DESIGN_GROUPS.map((group) => [group, Object.fromEntries(Object.entries(SHOP_DESIGN[group] as Record<string, DesignField>).map(([key, field]) => [key, good(field)]))]));
 
 describe('the shop\'s own design', () => {
@@ -17,7 +17,7 @@ describe('the shop\'s own design', () => {
     const theme = resolveTheme('fashion', {});
     expect(theme).not.toHaveProperty('design');
     expect(theme.layout).toEqual(SHOP_TEMPLATES.fashion.layout);
-    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size|news-/.test(name))).toEqual([]);
+    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size|news-|summary-|find-/.test(name))).toEqual([]);
   });
 
   it('takes every field of the table, and drops keys that are not in it', () => {
@@ -71,6 +71,24 @@ describe('the shop\'s own design', () => {
     expect(vars).toMatchObject({ '--shop-footer-fill': '#101010', '--shop-footer-text': '#ffffff', '--shop-footer-size': '16px', '--shop-menu-size': '18px', '--shop-menu-case': 'none' });
     expect(vars['--shop-footer-pad']).toContain('100px');
     expect(themeCssVars(resolveTheme('wellness', { design: { footer: { size: 16 } } }))).not.toHaveProperty('--shop-footer-text');
+  });
+
+  it('keeps the cart readable on a color of its own, and what is the shop\'s through another theme', () => {
+    const vars = (design: ShopDesign) => themeCssVars(resolveTheme('wellness', { design }));
+    const dark = vars({ summary: { fill: '#101010', border: 0 }, main: { fill: '#111111' } });
+    expect(dark).toMatchObject({ '--shop-summary-surface': '#101010', '--shop-summary-text': '#ffffff', '--shop-summary-shadow': '0 0 #0000' });
+    expect(dark).not.toHaveProperty('--shop-summary-main-fill');
+    expect(contrastRatio(dark['--shop-summary-primary'], '#101010')).toBeGreaterThanOrEqual(4.5);
+    expect(vars({ summary: { corners: 4 } })).not.toHaveProperty('--shop-summary-shadow');
+    // A see-through field in it lies on its color.
+    expect(vars({ summary: { fill: '#101010' }, fields: { fill: '#80808022' } })['--shop-card-field-text']).toBe('#ffffff');
+    expect(vars({ cart: { lineGap: 8, priceFont: 'body' }, panel: { inner: '#112233' }, find: { corners: 0, letterCase: 'upper' } })).toMatchObject({
+      '--shop-cart-gap': '8px', '--shop-cart-font': 'var(--shop-font-body)', '--shop-panel-inner': '#112233', '--shop-find-corners': '0px', '--shop-find-case': 'uppercase' });
+    expect(keptDesign({ cart: { title: 'My bag', added: 'count', lineGap: 8 } })).toEqual({ cart: { title: 'My bag', added: 'count' } });
+  });
+  it('takes words as one clean line', () => {
+    expect(readDesign({ cart: { title: '  My\n bag ' } })).toEqual({ cart: { title: 'My bag' } });
+    expect(readDesign({ cart: { title: '   ' } })).toBeUndefined();
   });
 
   it('gives the lines of the footer a color when only their thickness is set, and keeps seconds out of the style sheet', () => {

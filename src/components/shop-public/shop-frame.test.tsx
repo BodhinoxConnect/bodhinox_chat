@@ -7,17 +7,17 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/s/demo', useRouter: () 
 vi.mock('next-intl/server', () => ({ getTranslations: vi.fn() }));
 vi.mock('./shop-fonts', () => ({ SHOP_FONT_CLASSES: '' }));
 
-import { parseShopContent } from '@/lib/commerce/shop-sections';
+import { parseShopContent, type ShopModuleId } from '@/lib/commerce/shop-sections';
 import { parseThemeSettings, resolveTheme } from '@/lib/commerce/shop-templates';
 import { ShopFrameView } from './shop-frame';
 import { closeOthers, panelRoom } from './shop-header';
 
-type Raw = { content?: object; theme?: object; template?: string };
-const draw = ({ content = {}, theme = {}, template = 'wellness' }: Raw = {}) => {
+type Raw = { content?: object; theme?: object; template?: string; openModule?: ShopModuleId };
+const draw = ({ content = {}, theme = {}, template = 'wellness', openModule }: Raw = {}) => {
   const doc = parseShopContent(content);
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: en.ShopPublic }}>
-      <ShopFrameView t={(key) => key} shop={{ handle: 'demo', name: 'Demo', theme: resolveTheme(template, parseThemeSettings(theme)), logoUrl: null, whatsappPhone: null, menu: doc.menu, footer: doc.footer, pages: { about: false, contact: false, faq: false }, modules: doc.modules }}>x</ShopFrameView>
+      <ShopFrameView t={(key) => key} preview={!!openModule} openModule={openModule} shop={{ handle: 'demo', name: 'Demo', theme: resolveTheme(template, parseThemeSettings(theme)), logoUrl: null, whatsappPhone: null, menu: doc.menu, footer: doc.footer, pages: { about: false, contact: false, faq: false }, modules: doc.modules }}>x</ShopFrameView>
     </NextIntlClientProvider>);
 };
 const part = (html: string, tag: 'header' | 'footer') => html.match(new RegExp(`<${tag}[\\s\\S]*</${tag}>`))![0];
@@ -110,6 +110,14 @@ describe('the rest of the header', () => {
     expect(bar({})).not.toContain('Previous message');
     expect(bar({ arrows: 'yes' })).toContain('aria-label="Previous message"');
     expect(bar({ arrows: 'yes' })).toContain('aria-label="Pause"');
+  });
+});
+
+describe('the side cart', () => {
+  const draws = (cart?: object) => draw({ openModule: 'side_cart', theme: { design: { cart } } }).match(/<div data-module="side_cart"[\s\S]*?<\/h2>/)![0];
+  it('has the name the shop gave it, as plain text, and its number of items unless that is off', () => {
+    expect(draws()).toMatch(/>Cart <span[^>]*>2 items<\/span><\/h2>/);
+    expect(draws({ title: 'My <bag>', itemCount: 'hide' })).toMatch(/>My &lt;bag&gt;<\/h2>/);
   });
 });
 

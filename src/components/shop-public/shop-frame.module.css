@@ -230,6 +230,42 @@
   border-radius: var(--shop-cart-corners, revert-layer);
 }
 
+/* The products of a cart, on its page and in the side cart: the room between them, lines instead of boxes, and the letters of all prices. */
+.cartGap :is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) { gap: var(--shop-cart-gap); }
+.cartDivide :is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) > li { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.cartDivide :is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) > li + li { padding-top: var(--shop-cart-gap, 0.75rem); border-top: 1px solid var(--shop-divide, color-mix(in srgb, currentColor 16%, transparent)); }
+.cartDivide [data-module='side_cart'] { --shop-divide: var(--shop-panel-inner); }
+.cartPrices :is(:is([data-module='side_cart'] ul, section[aria-labelledby='cart-heading'] > ul) > li p:is([class='text-sm'], [class='font-semibold']), [data-module='side_cart'] span[class='tabular-nums'], section[aria-labelledby='cart-suggestions'] span[class='block text-sm'], section[aria-labelledby='cart-heading'] + aside dd) { font-family: var(--shop-cart-font); }
+/* The box with the total on the cart page; the fields in it are those of .ownFields. */
+.ownSummary section[aria-labelledby='cart-heading'] + aside {
+  border: var(--shop-summary-border, 0px) solid var(--shop-summary-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-radius: var(--shop-summary-corners, revert-layer);
+  box-shadow: var(--shop-summary-shadow, revert-layer);
+}
+.paintSummary section[aria-labelledby='cart-heading'] + aside {
+  --shop-primary: var(--shop-summary-primary);
+  --shop-on-primary: var(--shop-summary-on-primary);
+  --shop-accent: var(--shop-summary-accent);
+  --shop-on-accent: var(--shop-summary-on-accent);
+  --shop-bg: var(--shop-summary-bg);
+  --shop-surface: var(--shop-summary-surface);
+  --shop-text: var(--shop-summary-text);
+  --shop-main-fill: var(--shop-summary-main-fill);
+  --shop-main-text: var(--shop-summary-main-text);
+  --shop-main-line: var(--shop-summary-main-line);
+  --shop-second-fill: var(--shop-summary-second-fill);
+  --shop-second-text: var(--shop-summary-second-text);
+  --shop-second-line: var(--shop-summary-second-line);
+  color: var(--shop-text);
+}
+/* What is wrong stays readable on any color. */
+.paintSummary section[aria-labelledby='cart-heading'] + aside [class~='text-red-700'] { color: inherit; font-weight: 600; }
+/* The lines inside a panel: in the side cart, and beside the links under a link. */
+.ownPanel :is(header details [class~='shadow-lg'], [class~='max-w-[26rem]'][class~='ml-auto']) :is([class~='border-black/10'], [class~='border-current/15']) { border-color: var(--shop-panel-inner, revert-layer); }
+/* The list under the search field. */
+.ownFind form[role='search'] > :is(ul, p[role='status']) { border-radius: var(--shop-find-corners, revert-layer); }
+.ownFind [role='listbox'] [role='option'] span[class~='font-medium'] { text-transform: var(--shop-find-case, revert-layer); }
+
 /* The filled stars of reviews; on a section where their color could not be seen they have the usual one (buttonFit). */
 .ownStars span[role='img'] > [class~='text-[var(--shop-primary)]'] { color: var(--shop-star, revert-layer); }
 

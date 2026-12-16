@@ -16,6 +16,19 @@ const draw = (coupon?: DesignExtras['coupon']) => renderToStaticMarkup(
     </DesignExtrasProvider>
   </NextIntlClientProvider>);
 
+describe('the name of the cart', () => {
+  it('is not that of "Buy now", which has one product', () => {
+    const html = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: en.ShopPublic }}>
+        <DesignExtrasProvider cart={{ title: 'My bag', itemCount: 'show' }}>
+          <ShopCart buy="11111111-1111-4111-8111-111111111111" shop={{ handle: 'demo', name: 'Demo', checkoutOpen: true, ordering: { otp: true, whatsapp: false }, pricesIncludeTax: true }} />
+        </DesignExtrasProvider>
+      </NextIntlClientProvider>);
+    expect(html).not.toContain('My bag');
+    expect(html).toMatch(/<h1[^>]*>Buy now<\/h1>/);
+  });
+});
+
 describe('the discount code box of the cart', () => {
   it('is open as it always was, or closed under its name, or not there', () => {
     expect(draw()).toContain('<label for="cart-coupon" class="text-xs opacity-70">Coupon code</label>');

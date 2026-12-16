@@ -14894,7 +14894,9 @@
           "together": "Produtos sugeridos",
           "stars": "Estrelas",
           "footer": "Aparência do rodapé",
-          "news": "Anúncio"
+          "news": "Anúncio",
+          "find": "Sugestões de busca",
+          "summary": "Total na página do carrinho"
         },
         "reset": "Redefinir",
         "weak": "Este texto é difícil de ler sobre o fundo. Escolha uma cor mais escura ou mais clara.",
@@ -14986,7 +14988,14 @@
           "shotCorners": "Cantos da imagem do menu",
           "seconds": "Segundos por texto",
           "smallSize": "Tamanho das políticas e formas de pagamento",
-          "fold": "Recolher as colunas em celulares"
+          "fold": "Recolher as colunas em celulares",
+          "title": "Nome do carrinho",
+          "itemCount": "Quantidade de itens ao lado do nome",
+          "lineGap": "Espaço entre os produtos",
+          "divide": "Linhas entre os produtos em vez de caixas",
+          "priceFont": "Fonte dos preços",
+          "added": "Ao adicionar um produto",
+          "inner": "Cor das linhas de dentro"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
         "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
@@ -15045,7 +15054,12 @@
         "newsMore": "Letras e tempo",
         "secondsHint": "Quanto tempo cada texto da barra de ofertas fica. Os compradores podem pausar.",
         "foldHint": "Colunas com título se recolhem sob ele. Os compradores tocam no título para abrir.",
-        "footLine": "Linha acima do rodapé"
+        "footLine": "Linha acima do rodapé",
+        "sideOnly": "Só no carrinho lateral",
+        "addedLooks": {
+          "open": "O carrinho lateral abre",
+          "count": "Só o número muda"
+        }
       },
       "statusSaving": "Salvando",
       "statusRetry": "Não salvo. Vamos tentar de novo em breve.",

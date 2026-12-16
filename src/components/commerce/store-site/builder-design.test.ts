@@ -55,7 +55,7 @@ describe("hardToRead", () => {
     expect(hardToRead("options", themeWith({ options: { chosenText: "#222222", chosenFill: "#ffee00" } }))).toBe(false);
     // A dropdown list has no button of its own for what is chosen.
     expect(hardToRead("options", themeWith({ options: { look: "list", chosenText: "#222222" } }))).toBe(false);
-    for (const group of ["fields", "window", "panel", "pill"] as const) {
+    for (const group of ["fields", "window", "panel", "pill", "summary"] as const) {
       expect(hardToRead(group, themeWith({ [group]: { text: "#eeeeee" } })), group).toBe(true);
       expect(hardToRead(group, themeWith({ [group]: { text: "#eeeeee", fill: "#101010" } })), group).toBe(false);
     }
@@ -89,6 +89,7 @@ describe("the words of the settings", () => {
     const word = (path: string) => path.split(".").reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], storeEditor);
     const { together, options, cart, card, header } = SHOP_DESIGN;
     for (const path of [
+      ...["fields.title", "fields.itemCount", "fields.lineGap", "fields.divide", "fields.priceFont", "fields.added", "fields.inner", "sideOnly", "addedLooks.open", "addedLooks.count"].map((v) => `ownDesign.${v}`),
       ...["fields.smallSize", "fields.fold", "fields.seconds", "secondsHint", "foldHint", "footLine", "newsMore"].map((v) => `ownDesign.${v}`), "fields.textSize", "fields.lineColor",
       ...DESIGN_GROUPS.map((group) => `ownDesign.groups.${group}`), ...["like", "with", "more", "auto"].map((v) => `together.titles.${v}`),
       ...["buttons", ...options.look.options].map((v) => `ownDesign.looks.${v}`), ...["open", ...cart.coupon.options].map((v) => `ownDesign.coupons.${v}`),

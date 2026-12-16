@@ -26,7 +26,7 @@ import type { CartEstimate } from '@/lib/commerce/cart-estimate';
 import { parsePincode } from '@/lib/commerce/pincode';
 import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
 import { CartLines, useCartPreview, type EstimateFor } from './cart-lines';
-import { addToCart, cleanCart, readCart, writeCart, type BrowserCartLine } from './cart-store';
+import { addToCart, cartCount, cleanCart, readCart, writeCart, type BrowserCartLine } from './cart-store';
 import { useDesignExtras } from './design-context';
 import { priceText } from './price-text';
 import { ShopLink } from './shop-link';
@@ -79,7 +79,7 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
 
   const { lines, preview, loading, refresh, setQty } = useCartPreview(shop.handle, { one, onFail: setError });
 
-  const { prices, emptyLink, coupon: couponBox } = useDesignExtras();
+  const { prices, emptyLink, coupon: couponBox, cart: own } = useDesignExtras();
   const money = (minor: number) => priceText(minor, preview?.currency, locale, prices?.code);
   const message = (c: string) => t(shopErrorKey(c));
   const cart = (lines ?? []).map((l) => ({ variantId: l.variantId, qty: l.qty }));
@@ -191,7 +191,9 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
   return (
     <div className="grid gap-6 @5xl:grid-cols-[1fr_380px]">
       <section aria-labelledby="cart-heading" className="flex flex-col gap-3">
-        <h1 id="cart-heading" className={`text-2xl font-semibold ${css.heading}`}>{t(one ? 'buy.buyNow' : 'cart')}</h1>
+        <h1 id="cart-heading" className={`text-2xl font-semibold ${css.heading}`}>
+          {one ? t('buy.buyNow') : own?.title ?? t('cart')}{!one && own?.itemCount === 'show' && <> <span className="text-sm font-normal opacity-70">{t('account.items', { count: cartCount(lines) })}</span></>}
+        </h1>
         {one && <p className="text-sm opacity-70">{t('oneItem.note')}</p>}
         {toCart && <p>{toCart}</p>}
         {loading && !preview && <p className="opacity-70"><Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden />{t('loading')}</p>}

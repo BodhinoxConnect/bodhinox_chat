@@ -74,10 +74,10 @@ export function buttonFit(design: ShopDesign | undefined, on: ShopColors): CssVa
 const low = (px: number, usual: number) => (px <= usual ? px : Math.round(usual + (px - usual) * 0.35));
 
 /**
- * A window's or panel's edge, and the colors of all that is in it when it has a color of its own (shop-frame.module.css gives them their usual
+ * The edge of a window, a panel or the cart's summary, and the colors of all that is in it when it has a color of its own (shop-frame.module.css gives them their usual
  * names there). A button that could not be seen on it is left out, and so has that color's usual one.
  */
-function overVars(name: 'window' | 'panel', over: OverDesign | undefined, design: ShopDesign, colors: ShopColors): CssVars {
+function overVars(name: 'window' | 'panel' | 'summary', over: OverDesign | undefined, design: ShopDesign, colors: ShopColors): CssVars {
   if (!over) return {};
   const edge = named(name, { border: over.border, line: over.borderColor, corners: over.corners, shadow: over.shadow && SHADOWS[over.shadow] });
   if (!over.fill && !over.text) return edge;
@@ -93,7 +93,7 @@ function overVars(name: 'window' | 'panel', over: OverDesign | undefined, design
 export function designCssVars(design: ShopDesign | undefined, headingScale: number, colors: ShopColors): CssVars {
   if (!design) return {};
   const page = colors.background;
-  const { text = {}, header = {}, card, options, circles, fields, pill, cart, icons, footer, news } = design;
+  const { text = {}, header = {}, card, options, circles, fields, pill, cart, icons, footer, news, find, summary } = design;
   const vars: CssVars = { ...buttonVars('main', design.main, page), ...buttonVars('second', design.second, page) };
   for (const level of HEADING_LEVELS) {
     const size = text[`${level}Size`], leading = text[`${level}Leading`], spacing = text[`${level}Spacing`];
@@ -154,15 +154,18 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   if (pill) Object.assign(vars, named('pill', { ...pair(pill.fill, pill.text, colors.surface, page), line: pill.borderColor, corners: pill.corners }));
   // The same things in a window, a panel or the header, or on the color of a card: the options of a card's window and the pop-up's code, the
   // filters, the search in the header, the fields of the cart and the list under the search field.
-  const inWindow = solidOn(design.window?.fill ?? colors.surface, page), inPanel = solidOn(design.panel?.fill ?? colors.surface, page);
+  const inWindow = solidOn(design.window?.fill ?? colors.surface, page), inPanel = solidOn(design.panel?.fill ?? colors.surface, page), inSummary = solidOn(summary?.fill ?? colors.surface, page);
   Object.assign(vars,
     named('window', { 'option-text': textOn(options?.fill, options?.text, inWindow), 'chosen-text': textOn(options?.chosenFill, options?.chosenText, inWindow), 'pill-text': textOn(pill?.fill, pill?.text, inWindow) }),
     named('panel', { 'field-text': textOn(fields?.fill, fields?.text, inPanel) }),
     // Only the header that puts search first has the field in it, and that one has the page's color.
     named('header', { 'field-text': textOn(fields?.fill, fields?.text, solidOn(header.fill ?? page, page)) }),
-    named('card', { 'field-text': textOn(fields?.fill, fields?.text, colors.surface), 'pill-text': textOn(pill?.fill, pill?.text, colors.surface) }));
-  Object.assign(vars, overVars('window', design.window, design, colors), overVars('panel', design.panel, design, colors));
-  if (cart) Object.assign(vars, named('cart', { corners: cart.pictureCorners, border: cart.pictureBorder, line: cart.pictureLine }));
+    named('card', { 'field-text': textOn(fields?.fill, fields?.text, inSummary), 'pill-text': textOn(pill?.fill, pill?.text, colors.surface) }));
+  Object.assign(vars, overVars('window', design.window, design, colors), overVars('panel', design.panel, design, colors),
+    // An edge of its own takes the place of the faint one it has.
+    overVars('summary', summary && { ...summary, ...(summary.border !== undefined && { shadow: 'none' as const }) }, design, colors),
+    named('panel', { inner: design.panel?.inner }), named('find', { corners: find?.corners, case: find?.letterCase && (find.letterCase === 'upper' ? 'uppercase' : 'none') }));
+  if (cart) Object.assign(vars, named('cart', { corners: cart.pictureCorners, border: cart.pictureBorder, line: cart.pictureLine, gap: cart.lineGap, font: cart.priceFont && `var(--shop-font-${cart.priceFont})` }));
   if (design.stars?.color) vars['--shop-star'] = design.stars.color;
   if (icons?.weight) vars['--shop-icon'] = icons.weight === 'thin' ? '1.25' : '2.75';
   return vars;

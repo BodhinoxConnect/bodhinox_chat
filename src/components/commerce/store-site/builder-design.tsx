@@ -7,6 +7,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Info, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { solidOn } from "@/lib/commerce/shop-color-value";
 import {
   CARD_PARTS, HEADING_LEVELS, SHOP_DESIGN, TEXT_LEVELS, USUAL_PARTS, withDesign,
@@ -60,7 +61,7 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
       return weak(text, fill ?? colors.surface) || (look !== "list" && weak(chosenText, chosenFill ?? colors.primary));
     }
     case "fields": return weak(design?.fields?.text, design?.fields?.fill ?? "#ffffff");
-    case "window": case "panel": case "pill": return weak(design?.[group]?.text, design?.[group]?.fill ?? colors.surface);
+    case "window": case "panel": case "pill": case "summary": return weak(design?.[group]?.text, design?.[group]?.fill ?? colors.surface);
     // Stars are a picture, not words, so less is enough.
     case "stars": return !!design?.stars?.color && contrastRatio(design.stars.color, colors.background) < 3;
     default: return false;
@@ -80,17 +81,18 @@ const OPTION_WORDS: Record<string, string> = {
   align: "choices.align", logo: "choices.align", menu: "choices.align", shadow: "choices.shadow", font: "choices.font", letterCase: "choices.letterCase", spacing: "choices.spacing",
   nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights", look: "ownDesign.looks", coupon: "ownDesign.coupons",
   phoneMenu: "choices.align", tools: "ownDesign.toolLooks", cartCount: "ownDesign.counts",
-  phoneLinks: "ownDesign.phoneLinks", lineWidth: "ownDesign.lineWidths", logoHome: "ownDesign", searchSide: "choices.align", shotShape: "ownDesign.shapes",
+  phoneLinks: "ownDesign.phoneLinks", lineWidth: "ownDesign.lineWidths", logoHome: "ownDesign", searchSide: "choices.align", shotShape: "ownDesign.shapes", itemCount: "ownDesign", added: "ownDesign.addedLooks",
 };
 /** What a choice is called while it is left as it is, where "Automatic" would not say what that looks like. */
-const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number", phoneLinks: "ownDesign.phoneLinks.closed", lineWidth: "ownDesign.lineWidths.full", logoHome: "ownDesign.show" };
+const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number", phoneLinks: "ownDesign.phoneLinks.closed", lineWidth: "ownDesign.lineWidths.full", logoHome: "ownDesign.show",
+  itemCount: "ownDesign.sideOnly", added: "ownDesign.addedLooks.open" };
 /** "titleSpacing" has the words of "spacing". */
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
 
 /** One setting of the table. `label`: other words than its usual ones. `merged`: choices that come to the same as another one now. */
-export function DesignField<G extends DesignGroup>({ group, name, label: given, hint, auto, merged: same }: { group: G; name: FieldName<G>; label?: string; /** For a switch, a picture and a link. */ hint?: string; /** Other words than "Automatic". */ auto?: string; merged?: Record<string, string> }) {
+export function DesignField<G extends DesignGroup>({ group, name, label: given, hint, auto, merged: same }: { group: G; name: FieldName<G>; label?: string; /** For a switch, a picture, a link and words. */ hint?: string; /** Other words than "Automatic". */ auto?: string; merged?: Record<string, string> }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, theme, setTheme } = useBuilder();
+  const { doc, theme, setTheme, canEdit } = useBuilder();
   const id = useId();
   // The two extra fonts are there to choose once the shop has them.
   const noFont: Record<string, string> = { ...(!theme.font.sub && { sub: "" }), ...(!theme.font.accent && { accent: "" }) };
@@ -119,9 +121,12 @@ export function DesignField<G extends DesignGroup>({ group, name, label: given, 
       );
     }
     case "on": return <SwitchRow label={label} hint={hint} checked={value === true} onChange={(on) => set(on || undefined)} />;
-    // An address is kept as it is typed, and checked when the draft is saved, like the logo's.
-    case "image": case "link": {
+    // An address and words are kept as they are typed, and checked when the draft is saved, like the logo's.
+    case "image": case "link": case "words": {
       const keep = (next: string | null) => (next ? setTheme({ design: { ...doc.theme.design, [group]: { ...doc.theme.design?.[group], [name]: next } } }, `design-${group}-${name}`) : set(undefined));
+      if (spec.kind === "words") return (
+        <Field id={id} label={label} hint={hint}><Input id={id} disabled={!canEdit} maxLength={spec.max} value={(value as string | undefined) ?? ""} onChange={(e) => keep(e.target.value || null)} /></Field>
+      );
       const props = { id, value: (value as string | undefined) ?? null, onChange: keep };
       return <Field id={id} label={label} hint={hint}>{spec.kind === "image" ? <ImageInput {...props} /> : <LinkInput {...props} />}</Field>;
     }
@@ -297,6 +302,7 @@ export function FieldDesigns() {
         </div>
         <DesignFields group="fields" first={["fill", "text", "corners"]} more={[...edgeOf(own?.border, true)]} />
       </section>
+      <Part title={t("ownDesign.groups.find")}><DesignFields group="find" first={["corners", "letterCase"]} more={[]} /></Part>
       <Part title={t("ownDesign.groups.pill")} hint={t("ownDesign.pillHint")}>
         <DesignFields group="pill" first={["fill", "text", "corners"]} more={["borderColor"]} />
       </Part>
@@ -309,18 +315,20 @@ export function WindowDesigns() {
   const { design } = useBuilder().theme;
   return (
     <>
-      {(["window", "panel"] as const).map((group) => (
-        <Part key={group} title={t(`ownDesign.groups.${group}`)} hint={t(`ownDesign.${group}Hint`)}>
-          <DesignFields group={group} first={["fill", "text", "corners"]} more={[...edgeOf(design?.[group]?.border, false), "shadow"]} />
-        </Part>
-      ))}
+      <Part title={t("ownDesign.groups.window")} hint={t("ownDesign.windowHint")}>
+        <DesignFields group="window" first={["fill", "text", "corners"]} more={[...edgeOf(design?.window?.border, false), "shadow"]} />
+      </Part>
+      <Part title={t("ownDesign.groups.panel")} hint={t("ownDesign.panelHint")}>
+        <DesignFields group="panel" first={["fill", "text", "corners"]} more={[...edgeOf(design?.panel?.border, false), "shadow", "inner"]} />
+      </Part>
     </>
   );
 }
 
 export function CartDesign() {
   const t = useTranslations("Commerce.storeEditor");
-  const own = useBuilder().theme.design?.cart;
+  const { doc, theme } = useBuilder();
+  const { cart: own, summary } = theme.design ?? {};
   return (
     <>
       <div className="space-y-1.5">
@@ -328,7 +336,10 @@ export function CartDesign() {
         <p className="text-xs text-muted-foreground">{t("ownDesign.couponHint")}</p>
       </div>
       <DesignField group="cart" name="emptyLink" hint={t("ownDesign.emptyLinkHint")} />
-      <DesignFields group="cart" first={["nameCaps"]} more={["pictureCorners", "pictureBorder", ...(own?.pictureBorder ? ["pictureLine"] as const : [])]} />
+      <DesignFields group="cart" first={["nameCaps"]} more={["title", "itemCount", "lineGap", "divide", "priceFont", ...(moduleOf(doc.modules, "side_cart").on ? ["added"] as const : []), "pictureCorners", "pictureBorder", ...(own?.pictureBorder ? ["pictureLine"] as const : [])]} />
+      <MoreOptions label={t("ownDesign.groups.summary")} inUse={!!summary}>
+        <DesignFields group="summary" first={["fill", "text", "corners", ...edgeOf(summary?.border, false)]} more={[]} />
+      </MoreOptions>
     </>
   );
 }

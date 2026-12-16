@@ -14894,7 +14894,9 @@
           "together": "Productos sugeridos",
           "stars": "Estrellas",
           "footer": "Aspecto del pie de página",
-          "news": "Anuncio"
+          "news": "Anuncio",
+          "find": "Sugerencias de búsqueda",
+          "summary": "Total en la página del carrito"
         },
         "reset": "Restablecer",
         "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
@@ -14986,7 +14988,14 @@
           "shotCorners": "Esquinas de la imagen del menú",
           "seconds": "Segundos por texto",
           "smallSize": "Tamaño de políticas y formas de pago",
-          "fold": "Plegar las columnas en teléfonos"
+          "fold": "Plegar las columnas en teléfonos",
+          "title": "Nombre del carrito",
+          "itemCount": "Cantidad de artículos junto al nombre",
+          "lineGap": "Espacio entre los productos",
+          "divide": "Líneas entre los productos en vez de cuadros",
+          "priceFont": "Fuente de los precios",
+          "added": "Al añadir un producto",
+          "inner": "Color de las líneas de dentro"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
@@ -15045,7 +15054,12 @@
         "newsMore": "Letras y tiempo",
         "secondsHint": "Cuánto dura cada texto de la barra de ofertas. Los compradores pueden pausarla.",
         "foldHint": "Las columnas con título se pliegan debajo de él. Los compradores pulsan el título para abrirlas.",
-        "footLine": "Línea sobre el pie de página"
+        "footLine": "Línea sobre el pie de página",
+        "sideOnly": "Solo en el carrito lateral",
+        "addedLooks": {
+          "open": "Se abre el carrito lateral",
+          "count": "Solo cambia el número"
+        }
       },
       "statusSaving": "Guardando",
       "statusRetry": "Sin guardar. Lo intentaremos de nuevo pronto.",
