@@ -15587,7 +15587,7 @@
         "sign": "Só alguns visitantes veem"
       },
       "sectionDrag": {
-        "help": "Para mover esta seção, pressione Espaço ou Enter. Escolha um lugar com as setas e pressione Espaço ou Enter para soltar, ou Esc para deixar onde estava.",
+        "help": "Para mover isto, pressione Espaço ou Enter. Escolha um lugar com as setas e pressione Espaço ou Enter para soltar, ou Esc para deixar onde estava.",
         "start": "{name}: pronto para mover.",
         "put": "Você soltou {name}."
       }

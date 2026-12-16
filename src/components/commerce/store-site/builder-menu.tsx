@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SHOP_CONTENT_LIMITS, type ShopMenuLink } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
+import { useDragWords } from "./builder-block-list";
 import { LinkInput } from "./builder-fields";
 import { LinkMore } from "./builder-shop-parts";
 
@@ -44,11 +45,12 @@ function LinkList({ links, max, onChange, idPrefix, add, quiet = false, below }:
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const put = (i: number, link: ShopMenuLink, key?: string) => onChange(links.map((l, j) => (j === i ? link : l)), key);
   const ids = links.map((_, i) => `${idPrefix}-l${i}`);
+  const said = useDragWords(ids, (id) => links[ids.indexOf(id)]?.label || t("linkLabel"));
   const end = ({ active, over }: DragEndEvent) => { if (over && active.id !== over.id) onChange(arrayMove(links, ids.indexOf(String(active.id)), ids.indexOf(String(over.id)))); };
   return (
     <>
       {links.length > 0 && (
-        <DndContext id={`links-${idPrefix}`} sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
+        <DndContext id={`links-${idPrefix}`} sensors={sensors} collisionDetection={closestCenter} onDragEnd={end} accessibility={said}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <ul className="space-y-2">
               {links.map((link, i) => (

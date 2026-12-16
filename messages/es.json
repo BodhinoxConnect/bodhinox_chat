@@ -15587,7 +15587,7 @@
         "sign": "Solo la ven algunos visitantes"
       },
       "sectionDrag": {
-        "help": "Para mover esta sección, pulsa Espacio o Intro. Elige un lugar con las flechas y pulsa Espacio o Intro para soltarla, o Escape para dejarla donde estaba.",
+        "help": "Para mover esto, pulsa Espacio o Intro. Elige un lugar con las flechas y pulsa Espacio o Intro para soltarlo, o Escape para dejarlo donde estaba.",
         "start": "{name}: listo para mover.",
         "put": "Se ha soltado {name}."
       }

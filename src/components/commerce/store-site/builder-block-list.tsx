@@ -150,6 +150,22 @@ export function Draggable({ id, name, level = 0, line = id, onContextMenu, child
   );
 }
 
+/** What a screen reader says while something in a list is moved: its name and that of its neighbor, not their ids. `order` is the list as it stands. For DndContext. */
+export function useDragWords(order: readonly string[], nameOf: (id: string) => string) {
+  const t = useTranslations("Commerce.storeEditor");
+  const told = (id: string, over: string | undefined) => {
+    const name = nameOf(id), way = over === undefined ? 0 : order.indexOf(over) - order.indexOf(id);
+    return way && over !== undefined ? t(way > 0 ? "blockDrag.after" : "blockDrag.before", { name, other: nameOf(over) }) : t("blockDrag.stays", { name });
+  };
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t("sectionDrag.start", { name: nameOf(String(active.id)) }),
+    onDragOver: ({ active, over }) => told(String(active.id), over ? String(over.id) : undefined),
+    onDragEnd: ({ active, over }) => `${t("sectionDrag.put", { name: nameOf(String(active.id)) })} ${told(String(active.id), over ? String(over.id) : undefined)}`,
+    onDragCancel: ({ active }) => t("blockDrag.stays", { name: nameOf(String(active.id)) }),
+  };
+  return { announcements, screenReaderInstructions: { draggable: t("sectionDrag.help") } };
+}
+
 /** "Add section", "Add block": a line of the outline, not a button in a box. */
 export function AddRow({ icon: Icon = CirclePlus, label, onClick, children }: { icon?: LucideIcon; /** For screen readers, where the words alone do not say what it adds to. */ label?: string; onClick: () => void; children: ReactNode }) {
   return (

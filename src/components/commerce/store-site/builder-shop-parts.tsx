@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FOOTER_LIMITS, footerOrder, MENU_LIMITS, withFooter, withMenuExtras, type FooterColumn, type FooterPart } from "@/lib/commerce/shop-menu";
 import { MODULE_SPECS, type FieldValues, type ShopMenuLink } from "@/lib/commerce/shop-sections";
-import { Draggable } from "./builder-block-list";
+import { Draggable, useDragWords } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
 import { AnnouncementDesign, FooterDesign } from "./builder-design";
 import { ChoiceField, Field, FieldGroup, ImageInput, LinkInput, MoreOptions, SpecField } from "./builder-fields";
@@ -129,6 +129,7 @@ function FooterOrder({ onChange }: { onChange: (order: FooterPart[] | null) => v
   const all = footerOrder(doc.footer.order, centered);
   // Columns that are not there have no place to move.
   const shown = doc.footer.columns?.length ? all : all.filter((part) => part !== "columns");
+  const said = useDragWords(shown, (part) => t(`shopParts.parts.${part as FooterPart}`));
   const end = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
     const next = arrayMove(all, all.indexOf(active.id as FooterPart), all.indexOf(over.id as FooterPart));
@@ -138,7 +139,7 @@ function FooterOrder({ onChange }: { onChange: (order: FooterPart[] | null) => v
     <div className="space-y-1.5">
       <h4 className="text-[13px] font-medium">{t("shopParts.order")}</h4>
       <p className="text-xs text-muted-foreground">{t("shopParts.orderHint")}</p>
-      <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
+      <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} onDragEnd={end} accessibility={said}>
         <SortableContext items={shown} strategy={verticalListSortingStrategy}>
           <ul className="-mx-2 space-y-0.5">
             {shown.map((part) => (

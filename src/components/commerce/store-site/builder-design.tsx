@@ -16,7 +16,7 @@ import {
 import { opensMenu, showsPicture } from "@/lib/commerce/shop-menu";
 import { moduleOf } from "@/lib/commerce/shop-sections";
 import { cardButton, contrastRatio, type ResolvedShopTheme, type ShopLayout } from "@/lib/commerce/shop-templates";
-import { Draggable } from "./builder-block-list";
+import { Draggable, useDragWords } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
 import { ChoiceField, ColorRow, Field, ImageInput, LinkInput, MoreOptions, NumberInput, PartRow, SwitchRow } from "./builder-fields";
 
@@ -514,11 +514,12 @@ function CardParts() {
   const names: Record<CardPart, string> = {
     category: t("fields.category"), name: t("productParts.title"), rating: t("ownDesign.rating"), price: t("productParts.price"), colors: t("modules.color_circles.name"),
   };
+  const said = useDragWords(all, (part) => names[part as CardPart]);
   return (
     <div className="space-y-1.5">
       <h4 className="text-[13px] font-medium">{t("ownDesign.parts")}</h4>
       {look === "overlay" && <p className="text-xs text-muted-foreground">{t("ownDesign.overlayHint")}</p>}
-      <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
+      <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} onDragEnd={end} accessibility={said}>
         <SortableContext items={all} strategy={verticalListSortingStrategy}>
           <ul className="-mx-2 space-y-0.5">
             {all.map((part) => (

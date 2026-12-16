@@ -13,7 +13,7 @@ import {
   FIXED_PARTS, LIST_COLUMNS, LIST_PARTS, moduleOf, PART_MODULES, partsInOrder, PRODUCT_PARTS, SHOP_CONTENT_LIMITS,
   type ListPage, type PageDesign, type ProductPage, type ProductPart, type ShopModuleId,
 } from "@/lib/commerce/shop-sections";
-import { Draggable, Row } from "./builder-block-list";
+import { Draggable, Row, useDragWords } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
 import { BuyBarDesign, CardDesign, DesignField, PhotoDesign, PriceDesign, TogetherDesign } from "./builder-design";
 import { ChoiceField, Field, FieldGroup, PartRow, ProductInput, SwitchRow } from "./builder-fields";
@@ -84,6 +84,7 @@ function PartList({ page, set }: { page: string; set: (patch: Partial<ProductPag
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const own = productPageOf(doc, page);
   const parts = partsInOrder(own);
+  const said = useDragWords(parts, (part) => t(`productParts.${part as ProductPart}`));
   const off = own?.off ?? [];
   const inShop = (part: ProductPart) => PART_MODULES[part]?.some((id) => moduleOf(doc.modules, id).on) ?? true;
   const end = ({ active, over }: DragEndEvent) => {
@@ -99,7 +100,7 @@ function PartList({ page, set }: { page: string; set: (patch: Partial<ProductPag
     update(missing ? { ...next, modules: { ...doc.modules, [missing]: { ...moduleOf(doc.modules, missing), on: true } } } : next);
   };
   return (
-    <DndContext id="product-parts" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
+    <DndContext id="product-parts" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end} accessibility={said}>
       <SortableContext items={parts} strategy={verticalListSortingStrategy}>
         <ul className="-mx-2 space-y-0.5">
           {parts.map((part) => {

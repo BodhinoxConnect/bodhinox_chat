@@ -15587,7 +15587,7 @@
         "sign": "Only some visitors see it"
       },
       "sectionDrag": {
-        "help": "To move this section, press Space or Enter. Pick a place with the arrow keys, then press Space or Enter to put it down, or Escape to leave it where it was.",
+        "help": "To move this, press Space or Enter. Pick a place with the arrow keys, then press Space or Enter to put it down, or Escape to leave it where it was.",
         "start": "{name} is picked up.",
         "put": "{name} is put down."
       }
