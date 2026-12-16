@@ -269,6 +269,47 @@ describe('deliverQueuedWebhook', () => {
     errors.mockRestore();
   });
 
+  describe('HTTP 410', () => {
+    const gone = (calls: Calls, disabled: boolean) => deliverQueuedWebhook(
+      makeDb([{ id: 'g', url: 'https://g.test/hook', secret: 's' }], calls, disabled), '22222222-2222-4222-8222-222222222222',
+      { endpointId: 'g', event: 'message.received', payload: '{}' });
+    beforeEach(() => { sf.fetch.mockResolvedValue({ ok: true, status: 410, contentType: '', body: '' }); });
+
+    it('switches the endpoint off at once, says why, sends one notice and is not retried', async () => {
+      tenant.recipients = [{ user_id: '33333333-3333-4333-8333-333333333333', in_app: true, email: false }];
+      const calls = emptyCalls();
+      await expect(gone(calls, true)).resolves.toBeUndefined();
+      expect(calls.rpcs).toHaveLength(1);
+      expect(calls.rpcs[0].args).toMatchObject({ p_http_status: 410, p_delivered: false, p_min_failures: 1, p_disable_after_minutes: 0 });
+      const marks = tenant.sql.filter((sql) => sql.includes("SET disabled_reason='receiver_gone'"));
+      expect(marks).toHaveLength(1);
+      expect(marks[0]).toContain("is_active=false AND disabled_reason='sustained_failure'");
+      const notices = tenant.sql.flatMap((sql, i) => (sql.includes('INSERT INTO notifications(') ? [tenant.params[i].map(String)] : []));
+      expect(notices).toHaveLength(1);
+      expect(notices[0].some((v) => v.includes('no longer wants these events'))).toBe(true);
+    });
+
+    it('is retried when this attempt did not switch it off', async () => {
+      await expect(gone(emptyCalls(), false)).rejects.toThrow('Webhook delivery failed');
+      expect(tenant.sql).toEqual([]);
+    });
+
+    it('still ends without a retry when the reason and the notice cannot be saved', async () => {
+      tenant.fail = true;
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      await expect(gone(emptyCalls(), true)).resolves.toBeUndefined();
+      expect(errors.mock.calls.flat().join(' ')).not.toContain('g.test');
+      errors.mockRestore();
+    });
+
+    it.each([404, 429, 500])('a %i keeps the 15 failures over 24 hours and is retried', async (status) => {
+      sf.fetch.mockResolvedValue({ ok: true, status, contentType: '', body: '' });
+      const calls = emptyCalls();
+      await expect(gone(calls, false)).rejects.toThrow('Webhook delivery failed');
+      expect(calls.rpcs[0].args).toMatchObject({ p_min_failures: MIN_FAILURES_BEFORE_DISABLE, p_disable_after_minutes: DISABLE_AFTER_FAILING_MINUTES });
+    });
+  });
+
   it('skips an endpoint that is no longer active without sending or logging', async () => {
     const calls = emptyCalls();
     await deliverQueuedWebhook(makeDb([], calls), 'acct-1', { endpointId: 'z', event: 'message.received', payload: '{}' });
@@ -334,6 +375,19 @@ describe('dispatchWebhookEvent', () => {
       data: { x: 1 },
     });
     expect(JSON.parse(jobs[1][1].payload as string).id).toBe(payload.id);
+  });
+  it('keeps the body byte for byte: the same keys in the same order, channel only on channel events', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-16T10:00:00.000Z') });
+    try {
+      const db = makeDb([{ id: 'a', url: 'https://a.test', secret: 's1' }], emptyCalls());
+      await dispatchWebhookEvent(db, 'acct-1', 'message.received', { x: 1 });
+      await dispatchWebhookEvent(db, 'acct-1', 'order.paid', { y: 2 });
+      const [first, second] = vi.mocked(enqueueJob).mock.calls.map((call) => call[1].payload as string);
+      expect(first).toBe(`{"id":"${JSON.parse(first).id}","event":"message.received","occurred_at":"2026-12-16T10:00:00.000Z","account_id":"acct-1","channel":"whatsapp","data":{"x":1}}`);
+      expect(second).toBe(`{"id":"${JSON.parse(second).id}","event":"order.paid","occurred_at":"2026-12-16T10:00:00.000Z","account_id":"acct-1","data":{"y":2}}`);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('propagates queue persistence failure so durable processing can retry', async () => {
     vi.mocked(enqueueJob).mockRejectedValueOnce(new Error('Queue unavailable'));

@@ -6307,6 +6307,7 @@
       "noDelivery": "Nenhuma entrega ainda",
       "failures": "{count} falhas seguidas",
       "disabledNotice": "Desativado em {date}: as entregas falharam por {hours} horas. Corrija o servidor de destino e ative-o novamente.",
+      "disabledGoneNotice": "Desativado em {date}: o servidor de destino respondeu que não quer mais estes eventos (HTTP 410). Ative-o novamente se foi um engano.",
       "viewLog": "Registro de entregas",
       "logDesc": "As tentativas de entrega mais recentes para esta URL (até 100, dos últimos 30 dias).",
       "logEmpty": "Ainda não há tentativas de entrega.",
@@ -6337,7 +6338,8 @@
       "done": "Concluído",
       "notifications": {
         "disabledTitle": "O webhook para {host} foi desativado",
-        "disabledBody": "As entregas para {host} falharam por {hours} horas, então o Bodhinox parou de enviar eventos para lá. Corrija o destino e ative o webhook novamente em Configurações."
+        "disabledBody": "As entregas para {host} falharam por {hours} horas, então o Bodhinox parou de enviar eventos para lá. Corrija o destino e ative o webhook novamente em Configurações.",
+        "goneBody": "O servidor {host} respondeu que não quer mais estes eventos, então o Bodhinox parou de enviá-los. Ative o webhook novamente em Configurações se foi um engano."
       },
       "channels": {
         "label": "Canais",

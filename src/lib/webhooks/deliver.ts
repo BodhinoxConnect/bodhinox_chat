@@ -17,6 +17,10 @@ import { planIncludes } from '@/lib/billing/feature-gate';
 // row over at least DISABLE_AFTER_FAILING_MINUTES. Then disabled_at and
 // disabled_reason say why in Settings, and the owners and admins get an
 // in-app notification (type webhook_disabled).
+//
+// One answer switches an endpoint off at once: HTTP 410 (Gone), how a
+// receiver such as an automation tool says "unsubscribed" (disabled_reason
+// receiver_gone). That delivery is not retried.
 // ============================================================
 
 import { randomUUID } from 'node:crypto';
@@ -84,6 +88,20 @@ async function eventChannel(db: DataClient, accountId: string, event: WebhookEve
   return stored === 'instagram' ? 'instagram' : stored === 'webchat' ? 'webchat' : 'whatsapp';
 }
 
+/** The body of every delivery, also used by GET /api/v1/webhooks/samples/{event}. `channel` only on a channel event. */
+export function buildWebhookEnvelope(input: {
+  id: string; event: WebhookEvent; occurredAt: string; accountId: string; channel: WebhookChannel | null; data: unknown;
+}) {
+  return {
+    id: input.id,
+    event: input.event,
+    occurred_at: input.occurredAt,
+    account_id: input.accountId,
+    ...(input.channel ? { channel: input.channel } : {}),
+    data: input.data,
+  };
+}
+
 /**
  * Queue `event` (+ `data`) for every active endpoint of `accountId`
  * subscribed to it and, for a channel event, opted into that channel
@@ -118,14 +136,9 @@ export async function dispatchWebhookEvent(
   // HMAC over the raw request body. `id` is a per-delivery uuid the
   // receiver can dedupe on (deliveries are at-least-once and may
   // repeat / arrive out of order).
-  const payload = JSON.stringify({
-    id: randomUUID(),
-    event,
-    occurred_at: new Date().toISOString(),
-    account_id: accountId,
-    ...(channel ? { channel } : {}),
-    data,
-  });
+  const payload = JSON.stringify(buildWebhookEnvelope({
+    id: randomUUID(), event, occurredAt: new Date().toISOString(), accountId, channel, data,
+  }));
   for (const row of rows) {
     await enqueueJob('webhook.delivery', { endpointId: row.id, event, payload }, {
       tenantId: accountId,
@@ -206,7 +219,8 @@ async function recordAttempt(
   event: WebhookEvent,
   deliveryId: string | null,
   attempt: number,
-  result: Attempt
+  result: Attempt,
+  policy = { minFailures: MIN_FAILURES_BEFORE_DISABLE, afterMinutes: DISABLE_AFTER_FAILING_MINUTES }
 ): Promise<boolean> {
   const { data, error } = await db.rpc('record_webhook_attempt', {
     p_endpoint_id: row.id,
@@ -216,8 +230,8 @@ async function recordAttempt(
     p_delivered: result.delivered,
     p_http_status: result.httpStatus ?? 0, // 0 = no HTTP reply; stored as NULL
     p_error: result.error,
-    p_min_failures: MIN_FAILURES_BEFORE_DISABLE,
-    p_disable_after_minutes: DISABLE_AFTER_FAILING_MINUTES,
+    p_min_failures: policy.minFailures,
+    p_disable_after_minutes: policy.afterMinutes,
   });
   if (error) {
     // Ids only: the endpoint URL and payload stay out of logs.
@@ -227,8 +241,20 @@ async function recordAttempt(
   return data === true;
 }
 
+/** Says why a 410 switched the endpoint off. Never throws: without it the endpoint stays off with the general reason. */
+async function markReceiverGone(accountId: string, endpointId: string): Promise<void> {
+  try {
+    await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+      UPDATE webhook_endpoints SET disabled_reason='receiver_gone'
+      WHERE account_id=${accountId}::uuid AND id=${endpointId}::uuid AND is_active=false AND disabled_reason='sustained_failure'`,
+    getWorkerPrisma());
+  } catch {
+    console.error('[webhooks] disable reason not saved for', endpointId);
+  }
+}
+
 /** In-app notice to the workspace's owners and admins that an endpoint was switched off. */
-async function notifyDisabled(accountId: string, endpoint: EndpointRow): Promise<void> {
+async function notifyDisabled(accountId: string, endpoint: EndpointRow, gone: boolean): Promise<void> {
   const t = getT('Settings.webhooks.notifications');
   let host = 'webhook';
   try {
@@ -238,7 +264,7 @@ async function notifyDisabled(accountId: string, endpoint: EndpointRow): Promise
   }
   const hours = Math.round(DISABLE_AFTER_FAILING_MINUTES / 60);
   const title = t('disabledTitle', { host }).slice(0, 200);
-  const body = t('disabledBody', { host, hours }).slice(0, 1000);
+  const body = (gone ? t('goneBody', { host }) : t('disabledBody', { host, hours })).slice(0, 1000);
   await withTenant({ accountId, role: 'owner' }, async (tx) => {
     const [stamp] = await tx.$queryRaw<{ epoch: string }[]>`
       SELECT floor(extract(epoch FROM disabled_at))::bigint::text AS epoch FROM webhook_endpoints
@@ -278,13 +304,19 @@ export async function deliverQueuedWebhook(db: DataClient, accountId: string, jo
   const row = data as EndpointRow;
   const event = job.event as WebhookEvent;
   const result = await attemptOne(row, event, job.payload, Math.floor(Date.now() / 1000));
-  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(job.payload), Math.max(1, attempt), result);
+  // 410 Gone: the receiver asks to be unsubscribed.
+  const gone = result.httpStatus === 410;
+  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(job.payload), Math.max(1, attempt), result,
+    gone ? { minFailures: 1, afterMinutes: 0 } : undefined);
   if (disabledNow) {
+    if (gone) await markReceiverGone(accountId, row.id);
     try {
-      await notifyDisabled(accountId, row);
+      await notifyDisabled(accountId, row, gone);
     } catch {
       console.error('[webhooks] disable notice failed for', row.id);
     }
+    // The receiver unsubscribed: nothing to retry.
+    if (gone) return;
   }
   if (!result.delivered) {
     console.warn(`[webhooks] delivery to ${row.id} failed: ${result.error}${result.httpStatus ? ` (${result.httpStatus})` : ''}`);

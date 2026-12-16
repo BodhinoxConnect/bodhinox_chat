@@ -4,7 +4,7 @@
 // re-sent. Logs carry the outcome code only.
 import { ContactError, findOrCreateContact, resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { applyCustomFieldPatch, CustomFieldInputError, prepareCustomFieldPatch } from '@/lib/api/v1/custom-fields';
-import { scopeChannels } from '@/lib/api/v1/start-flow';
+import { scopeChannels, startedRunStatus } from '@/lib/api/v1/start-flow';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { PlanLimitError } from '@/lib/billing/entitlements';
@@ -144,18 +144,6 @@ async function saveContact(accountId: string, receiptId: string, fields: StoredF
     }
   }
   return { db, auditUserId, contactId, fieldsSkipped };
-}
-
-/**
- * How the run this receipt already started stands, or null when it started none. Read before every start: the engine
- * refuses a second run only while the first is active, so a retry after a short flow ended would run it again.
- */
-async function startedRunStatus(accountId: string, contactId: string, flowId: string, startId: string): Promise<string | null> {
-  const [run] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ status: string }[]>`
-    SELECT r.status FROM flow_runs r JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id
-    WHERE r.account_id=${accountId}::uuid AND r.contact_id=${contactId}::uuid AND r.flow_id=${flowId}::uuid
-      AND e.event_type='started' AND e.payload->>'meta_message_id'=${startId} LIMIT 1`, getWorkerPrisma());
-  return run?.status ?? null;
 }
 
 interface ReceiptRow extends HookTarget {

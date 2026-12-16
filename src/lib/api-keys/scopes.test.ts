@@ -33,6 +33,12 @@ describe('normalizeScopes', () => {
     for (const scope of CALL_SCOPES) expect(SCOPE_DESCRIPTIONS[scope]).toBeTruthy();
   });
 
+  it('knows the list scopes for automation tools (v1.2-e)', () => {
+    const scopes = ['templates:read', 'flows:read'] as const;
+    expect(normalizeScopes([...scopes])).toEqual(scopes);
+    for (const scope of scopes) expect(SCOPE_DESCRIPTIONS[scope]).toBeTruthy();
+  });
+
   it('treats an empty array as valid (key with no scopes)', () => {
     expect(normalizeScopes([])).toEqual([]);
   });
