@@ -60,4 +60,4 @@ Look of the shop, WhatsApp campaign, Instagram answer and discount start and end
 
 ## Before this branch meets main
 
-`checkout.ts`, `storefront.ts`, the checkout screens and `messages/*.json` also changed on main. The texts need a careful merge. Nothing here has gone through vitest, the database tests, Playwright or the build yet.
+`checkout.ts`, `storefront.ts`, the checkout screens and `messages/*.json` also changed on main. The texts need a careful merge. Nothing here has gone through vitest, the database tests, Playwright or the build yet. Run in particular, against a real database: publishing a draft that holds own CSS or a video address which today's rules refuse (`runThemeAction` in `shop-theme.ts` cleans it first), and automatic saving from two tabs and two shops.

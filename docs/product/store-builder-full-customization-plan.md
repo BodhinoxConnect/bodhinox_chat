@@ -85,4 +85,4 @@ Items 3 (brand), 4 and 8 (reviews) need the shop pages to read a little more fro
 
 ## Better left out
 
-Own CSS or code (buyers sign in and pay on the same address), an app store, own breakpoints, A/B tests (too few visitors), parts dragged anywhere on the page (breaks on phones), moving background art and scroll effects (slow on cheap phones), 3D.
+Free CSS or code (buyers sign in and pay on the same address; a short list of CSS for one section is built, see step 4 of the final plan), an app store, own breakpoints, A/B tests (too few visitors), parts dragged anywhere on the page (breaks on phones), moving background art and scroll effects (slow on cheap phones), 3D.
