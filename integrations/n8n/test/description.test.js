@@ -4,7 +4,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { existsSync } = require('node:fs');
 const { join } = require('node:path');
-const { Workflow } = require('n8n-workflow');
+const { Tournament } = require('@n8n/tournament');
+const { Expression, Workflow } = require('n8n-workflow');
 const { context } = require('./helpers');
 const manifest = require('../package.json');
 const shared = require('../../operations.json');
@@ -84,6 +85,9 @@ test('sends numbers from an expression as text', async () => {
   await module_.updateExisting.call(there, [], { statusCode: 200, body: { data: { id: 'c1' } } });
   assert.deepEqual(there.requests[0][3], { company: '7' });
 });
+
+// n8n registers its expression evaluator when it starts; since n8n-workflow 3.7 the library has none of its own.
+Expression.registerLegacyEvaluator(Tournament);
 
 test('fills the template values as text, with an expression in one item worked out by n8n itself', async () => {
   const sendTemplate = options.find((o) => o.value === 'send_template').routing;
