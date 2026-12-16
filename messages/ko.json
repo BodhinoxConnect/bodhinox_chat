@@ -24088,6 +24088,44 @@
         "saveFailed": "통화 권한 설정을 업데이트할 수 없습니다.",
         "invalidTemplate": "WhatsApp 관리자에 표시된 템플릿 이름과 언어 코드를 입력하거나 둘 다 비워 두세요."
       }
+    },
+    "callSent": "팀원에게 전화를 넘겼습니다",
+    "sendFailed": "전화를 넘기지 못했습니다. 아직 벨이 울리고 있습니다.",
+    "transfer": {
+      "sendTo": "넘기기…",
+      "teammate": "팀원",
+      "offline": "오프라인",
+      "noneOnline": "온라인 상태인 팀원이 없습니다",
+      "loading": "팀원 불러오는 중",
+      "loadFailed": "팀원을 불러오지 못했습니다. 다시 시도하세요.",
+      "ringingFor": "{name}에게 벨이 울리는 중",
+      "takeOver": "대신 받기",
+      "targetUnavailable": "해당 팀원은 지금 이 전화를 받을 수 없습니다"
+    },
+    "bridge": {
+      "addTeammate": "팀원 추가",
+      "inviting": "{name} 초대 중…",
+      "cancel": "취소",
+      "joined": "{name} 님이 통화에 참여 중입니다",
+      "handOver": "통화 넘기기",
+      "remove": "내보내기",
+      "leads": "{name} 님이 이 통화를 맡고 있습니다.",
+      "keepTabOpen": "이 탭을 열어 두세요. 닫으면 모두의 통화가 종료됩니다.",
+      "inviteTitle": "{from} 님이 {caller} 님과의 통화에 참여를 요청합니다",
+      "secondsLeft": "{s}초 남음",
+      "join": "참여",
+      "decline": "거절",
+      "listenOnly": "듣기 전용",
+      "leave": "나가기",
+      "endCall": "통화 종료",
+      "youLead": "이제 이 통화를 맡았습니다. 마이크가 켜져 있습니다.",
+      "teammateLeft": "팀원이 통화에서 나갔습니다",
+      "ended": "더 이상 통화에 참여하고 있지 않습니다",
+      "expired": "초대가 만료되었습니다",
+      "declined": "팀원이 초대를 거절했습니다",
+      "failed": "팀원을 연결하지 못했습니다. 통화는 계속됩니다.",
+      "micDenied": "통화에 참여하려면 브라우저에서 마이크 접근을 허용하세요",
+      "busy": "두 사람 중 한 명이 이미 다른 통화 중입니다"
     }
   },
   "Pwa": {

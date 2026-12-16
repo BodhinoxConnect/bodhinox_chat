@@ -152,3 +152,24 @@ describe('CallSession for a call we place (v2.0-c)', () => {
     expect(second.pc.closed).toBe(true);
   });
 });
+
+describe('setOutgoingTrack (v2.0-h)', () => {
+  it('sends the given track in either direction, and null goes back to the microphone clone', async () => {
+    for (const start of ['start', 'startOutbound'] as const) {
+      const pc = fakePeer();
+      const replaceTrack = vi.fn(async () => undefined);
+      pc.addTrack.mockReturnValueOnce({ replaceTrack });
+      const session = new CallSession({ createPeer: () => pc as unknown as RTCPeerConnection });
+      const mic = new FakeTrack();
+      if (start === 'start') await session.start('v=0', [], mic as unknown as MediaStreamTrack);
+      else await session.startOutbound([], mic as unknown as MediaStreamTrack);
+      const mix = new FakeTrack() as unknown as MediaStreamTrack;
+      await session.setOutgoingTrack(mix);
+      await session.setOutgoingTrack(null);
+      expect(replaceTrack.mock.calls).toEqual([[mix], [mic.clones[0]]]);
+      session.close();
+      await session.setOutgoingTrack(mix);
+      expect(replaceTrack).toHaveBeenCalledTimes(2);
+    }
+  });
+});

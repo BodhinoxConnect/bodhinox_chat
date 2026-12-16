@@ -387,6 +387,14 @@ describe('fixed CRM resource authorization', () => {
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
   });
+  it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
+    for (const table of ['whatsapp_calls', 'whatsapp_call_bridges']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+    expect(JSON.stringify(getResource('conversations', true))).not.toMatch(/ring_user_ids|sdp_/);
+  });
   it('keeps the Stage 4 reminders, scheduled replies and Page connection off the generic API', () => {
     // Reminders and scheduled replies are written through /api/inbox routes (role, CSRF, queue before acknowledgement,
     // outbound intent); the connection kind and Page id belong to instagram_accounts, which is not a resource either.

@@ -4,12 +4,13 @@
 // (NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED). Silence stops the ringtone and hides the call in this tab only.
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
-import { BellOff, Phone, PhoneOff } from 'lucide-react';
+import { BellOff, Phone, PhoneForwarded, PhoneOff } from 'lucide-react';
 
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import type { BannerErrorKey, CallInfo } from '@/lib/calls/call-controller';
 import { MAX_SESSIONS } from '@/lib/calls/limits';
+import { SendToMenu } from './send-to-menu';
 
 export const RINGTONE_SRC = '/sounds/call-ring.wav';
 
@@ -22,6 +23,8 @@ export interface IncomingCallBannerProps {
   onAnswer: (id: string) => void;
   onDecline: (id: string) => void;
   onSilence: (id: string) => void;
+  /** v2.0-h: ring these teammates instead. */
+  onSend: (id: string, userIds: string[]) => void;
 }
 
 export function callerName(call: CallInfo, unknown: string): string {
@@ -46,7 +49,7 @@ function Ringtone({ quiet }: { quiet: boolean }) {
   return <audio ref={ref} loop src={RINGTONE_SRC} className="hidden" aria-hidden="true" />;
 }
 
-export function IncomingCallBanner({ calls, liveCount, busy, error, webrtcSupported, onAnswer, onDecline, onSilence }: IncomingCallBannerProps) {
+export function IncomingCallBanner({ calls, liveCount, busy, error, webrtcSupported, onAnswer, onDecline, onSilence, onSend }: IncomingCallBannerProps) {
   const t = useTranslations('Calls');
   const call = calls[0];
   if (!call) return null;
@@ -73,10 +76,14 @@ export function IncomingCallBanner({ calls, liveCount, busy, error, webrtcSuppor
       </div>
       {error && error.id === call.id ? <p role="alert" className="text-xs text-destructive">{t(error.key)}</p> : null}
       {!webrtcSupported ? <p className="text-xs text-muted-foreground">{t('notSupported')}</p> : null}
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button variant="ghost" size="sm" data-testid="call-silence" onClick={() => onSilence(call.id)} disabled={working}>
           <BellOff aria-hidden="true" />{t('silence')}
         </Button>
+        <SendToMenu
+          key={call.id} callId={call.id} label={t('transfer.sendTo')} icon={<PhoneForwarded aria-hidden="true" />} testId="call-send-to"
+          disabled={working} onPick={(target) => onSend(call.id, [target.user_id])}
+        />
         <Button variant="destructive" size="sm" data-testid="call-decline" onClick={() => onDecline(call.id)} disabled={working}>
           <PhoneOff aria-hidden="true" />{t('decline')}
         </Button>

@@ -40,7 +40,7 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -77,6 +77,12 @@ const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
 const CALLING_OUTBOUND_ON = { ...CALLING_ON, WHATSAPP_CALLING_OUTBOUND_ENABLED: 'true' };
 // Call recording (v2.0-e): every recording route answers 404 while either switch is off, before any lookup.
 const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
+// Joining a live call (v2.0-h): its routes answer 404 unless both switches are on and a relay is configured, before any lookup.
+const BRIDGE_ON = {
+  ...CALLING_ON, WHATSAPP_CALL_BRIDGE_ENABLED: 'true',
+  WHATSAPP_CALL_TURN_URLS: 'turn:turn.example.invalid:3478', WHATSAPP_CALL_TURN_SECRET: 'tenancy-test-turn-secret',
+};
+const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
@@ -349,6 +355,17 @@ export const CASES: Case[] = [
   { route: 'calls/[id]/recording', method: 'POST', params: extra('call'), body: () => ({ mime_type: 'audio/webm' }), env: RECORDING_ON, as: 'agent' },
   { route: 'calls/[id]/recording', method: 'DELETE', params: extra('call'), env: RECORDING_ON },
   { route: 'calls/[id]/recording/complete', method: 'POST', params: extra('call'), body: () => ({}), env: RECORDING_ON, as: 'agent' },
+  // v2.0-h: send a ringing call to a teammate (calling switch); a teammate joins a live call (bridge switch). No Meta call.
+  { route: 'calls/[id]/redirect', method: 'POST', params: extra('call'), body: () => ({ take: true }), env: CALLING_ON },
+  { route: 'calls/[id]/targets', method: 'GET', params: extra('call'), env: CALLING_ON, as: 'agent' },
+  { route: 'calls/[id]/bridge', method: 'POST', params: extra('bridgedCall'), body: (a) => ({ user_id: a.users.agent.userId }), env: BRIDGE_ON },
+  { route: 'calls/[id]/bridge/handover', method: 'POST', params: extra('bridgedCall'), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/session', method: 'GET', params: (b) => ({ bridgeId: b.extra.bridge }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/ice', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/join', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridgeInvite }), body: () => ({ sdp_offer: BRIDGE_SDP }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/answer', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), body: () => ({ sdp_answer: BRIDGE_SDP }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/live', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridgeInvite }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/leave', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), env: BRIDGE_ON },
 ];
 
 /**
@@ -489,6 +506,9 @@ export const KNOWN_UNMAPPED = [
   'calls/[id]/hangup',
   // v2.0-e: takes raw bytes, not JSON; another workspace's call id is not_found: src/lib/calls/recordings.integration.test.ts.
   'calls/[id]/recording/chunks/[index]',
+  // v2.0-h: calls Meta (no positive control here); another workspace's bridge is not_found before Meta:
+  // src/lib/calls/bridge.integration.test.ts.
+  'calls/bridges/[bridgeId]/hangup',
   // Stage 5 (ManyChat parity). Each has a dedicated cross-workspace test:
   // node stats: stage5-engine.integration.test.ts (another workspace's flow reads as null).
   'flows/[id]/node-stats',
@@ -650,6 +670,16 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     // A call the owner placed that Meta has not answered yet.
     outboundCall: await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,last_event_at)
       VALUES($1,$2,$3,'outbound','dialing',$4,now(),now())`, [a, t.whatsappConfigId, `wacid.p15.out.${tag}.${randomUUID()}`, u]),
+    // Live calls with a teammate: one the owner holds with the admin on it, one the owner is invited to.
+    ...(await (async () => {
+      const live = (host: string) => one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,accepted_at,last_event_at)
+        VALUES($1,$2,$3,'inbound','accepted',$4,now(),now(),now())`, [a, t.whatsappConfigId, `wacid.p15.live.${tag}.${randomUUID()}`, host]);
+      const join = (call: string, host: string, guest: string, status: string) => one(`INSERT INTO whatsapp_call_bridges(account_id,call_id,host_user_id,guest_user_id,owner_user_id,status,expires_at)
+        VALUES($1,$2,$3,$4,$3,$5,now() + interval '1 hour')`, [a, call, host, guest, status]);
+      const bridgedCall = await live(u);
+      return { bridgedCall, bridge: await join(bridgedCall, u, t.users.admin.userId, 'live'),
+        bridgeInvite: await join(await live(t.users.agent.userId), t.users.agent.userId, u, 'invited') };
+    })()),
     supportAttachment: await (async () => {
       const fileId = randomUUID();
       return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",
