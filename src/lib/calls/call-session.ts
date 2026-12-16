@@ -3,6 +3,7 @@
  * answer is returned once ICE gathering completes, or after GATHER_TIMEOUT_MS with what was gathered so far.
  * The microphone track is cloned per session so muting or holding one call never touches another. Hold is local
  * (microphone off and the caller's audio muted); there is no renegotiation. No network requests in this file.
+ * v2.0-c: startOutbound makes the offer for a call we place, applyAnswer takes Meta's answer to it.
  */
 import { readQualitySample, type QualitySample } from './quality';
 
@@ -32,6 +33,7 @@ export class CallSession {
   private closed = false;
   private _muted = false;
   private _held = false;
+  private remoteStream: MediaStream | null = null;
 
   constructor(private readonly options: CallSessionOptions) {
     this.audio = options.createAudio ? options.createAudio() : null;
@@ -40,13 +42,14 @@ export class CallSession {
   get muted(): boolean { return this._muted; }
   get held(): boolean { return this._held; }
 
-  /** Applies the offer, attaches a clone of the microphone track and returns the complete local answer SDP. */
-  async start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
+  /** The peer of either direction: plays the other side, keeps its stream for the recorder and reports its state. */
+  private openPeer(iceServers: RTCIceServer[]): RTCPeerConnection {
     const pc = this.options.createPeer({ iceServers });
     this.pc = pc;
     pc.ontrack = (event) => {
+      this.remoteStream = event.streams[0] ?? new MediaStream([event.track]);
       if (!this.audio) return;
-      this.audio.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+      this.audio.srcObject = this.remoteStream;
       this.audio.autoplay = true;
       this.audio.muted = this._held;
       void Promise.resolve(this.audio.play()).catch(() => {});
@@ -54,6 +57,12 @@ export class CallSession {
     pc.onconnectionstatechange = () => {
       for (const listener of this.listeners) listener(pc.connectionState);
     };
+    return pc;
+  }
+
+  /** Applies the offer, attaches a clone of the microphone track and returns the complete local answer SDP. */
+  async start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
+    const pc = this.openPeer(iceServers);
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
       this.track = micTrack.clone();
@@ -65,6 +74,35 @@ export class CallSession {
       const sdp = pc.localDescription?.sdp;
       if (!sdp) throw new Error('no local description');
       return sdp;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  /** v2.0-c: attaches a clone of the microphone track and returns the complete local offer SDP. */
+  async startOutbound(iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
+    const pc = this.openPeer(iceServers);
+    try {
+      this.track = micTrack.clone();
+      this.applyTrack();
+      pc.addTrack(this.track);
+      await pc.setLocalDescription(await pc.createOffer());
+      await this.gathered(pc);
+      const sdp = pc.localDescription?.sdp;
+      if (!sdp) throw new Error('no local description');
+      return sdp;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  /** v2.0-c: Meta's answer to our offer. */
+  async applyAnswer(answerSdp: string): Promise<void> {
+    try {
+      if (!this.pc || this.closed) throw new Error('session closed');
+      await this.pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
     } catch (error) {
       this.close();
       throw error;
@@ -100,6 +138,11 @@ export class CallSession {
     if (this.audio) this.audio.muted = held;
   }
 
+  /** Both sides of the call for the recorder (v2.0-e): our microphone clone (silent while muted or held) and the customer. */
+  recordingSources(): { local: MediaStreamTrack | null; remote: MediaStream | null } {
+    return { local: this.track, remote: this.remoteStream };
+  }
+
   onState(listener: (state: PeerState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -123,6 +166,7 @@ export class CallSession {
     this.closed = true;
     this.listeners.clear();
     this.track?.stop();
+    this.remoteStream = null;
     if (this.audio) {
       this.audio.pause();
       this.audio.srcObject = null;

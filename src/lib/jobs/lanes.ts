@@ -34,6 +34,8 @@ export const BULK_JOB_TYPES = [
   'whatsapp.template_sync',
   // Batch 8: the daily message cost sync per workspace (Meta pricing_analytics for each WABA).
   'whatsapp.message_cost_sync',
+  // v2.0-e: joins one call recording's chunks (up to 32 MiB read and written).
+  'whatsapp.call_recording_finalize',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

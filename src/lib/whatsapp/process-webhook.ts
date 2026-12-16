@@ -22,6 +22,8 @@ import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/wha
 import { handleCoexistenceChange, isCoexistenceWebhookField, type CoexistenceContactResolver } from '@/lib/whatsapp/coexistence-webhooks'
 import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag'
 import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook'
+import { callingOutboundEnabled } from '@/lib/whatsapp/calling/flag'
+import { applyCallPermissionReply, failPermissionRequest } from '@/lib/whatsapp/calling/permissions'
 
 import { createAdminClient } from '@/lib/data/admin';
 import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
@@ -69,7 +71,7 @@ interface WhatsAppMessage {
    * to advance the per-contact run.
    */
   interactive?: {
-    type: 'button_reply' | 'list_reply'
+    type?: 'button_reply' | 'list_reply' | 'call_permission_reply'
     button_reply?: { id: string; title: string }
     list_reply?: { id: string; title: string; description?: string }
     /**
@@ -77,6 +79,8 @@ interface WhatsAppMessage {
      * or a submitted WhatsApp form (`name: 'flow'`, answers plus our flow_token).
      */
     nfm_reply?: { name?: string; response_json?: string }
+    /** v2.0-c: the customer's (or WhatsApp's own) answer to a request to call; read by calling/permissions.ts. */
+    call_permission_reply?: unknown
   }
   /**
    * Set when the customer taps a QUICK_REPLY button on a *template*
@@ -276,13 +280,19 @@ function inboundContactResolver(accountId: string, failureMessage: string): Coex
 const coexistenceContactResolver = (accountId: string) => inboundContactResolver(accountId, 'Coexistence contact persistence failed');
 /** For `calls` webhooks: the marker is `call:<meta call id>`. */
 const callContactResolver = (accountId: string) => inboundContactResolver(accountId, 'Call contact persistence failed');
+async function applyStatus(accountId: string, status: ProviderStatus) {
+  await applyProviderStatus(accountId, status);
+  // v2.0-c: a failed call permission request never reached the customer.
+  if (status.status === 'failed' && status.type !== 'payment' && callingOutboundEnabled())
+    await failPermissionRequest(accountId, status.id, status.errors?.[0]?.code);
+}
 // recipient_id (phone) is absent when the send went to a BSUID and Meta withholds the number;
 // recipient_user_id carries the BSUID. Neither is read: a status matches by its message id.
 async function handleStatusUpdate(status: { id: string; status: string; timestamp: string; recipient_id?: string; recipient_user_id?: string; errors?: MetaStatusError[]; pricing?: ProviderStatus['pricing']; type?: string }) {
   const context=currentJobScope();
   if(!context) throw new Error('Provider status requires a resolved tenant');
   try {
-    await applyProviderStatus(context.accountId,status);
+    await applyStatus(context.accountId,status);
   } catch (error) {
     // A callback that beat the sender's commit retries on its own job, so it
     // cannot fail (and replay) the sibling statuses and messages of this delivery.
@@ -341,7 +351,7 @@ function parseRetryableStatus(value: unknown): ProviderStatus {
  */
 export async function retryProviderStatus(accountId: string, payload: Record<string, unknown>) {
   if (payload.accountId !== accountId) throw new Error('Provider status retry tenant mismatch');
-  await applyProviderStatus(accountId, parseRetryableStatus(payload.status));
+  await applyStatus(accountId, parseRetryableStatus(payload.status));
 }
 
 /**
@@ -473,6 +483,13 @@ async function processMessage(
   )
   if (!contactOutcome) throw new Error('Inbound contact persistence failed')
   const contactRecord = contactOutcome.contact
+
+  // v2.0-c: a reply about permission to call is a system event, never customer text (no message, unread
+  // count, AI, flow or rule), and starts no conversation. Meta may omit the top-level type, so the object decides.
+  if (message.interactive?.call_permission_reply && callingOutboundEnabled()) {
+    await applyCallPermissionReply({ accountId, whatsappConfigId, contactId: contactRecord.id, message })
+    return
+  }
 
   // Find or create conversation
   const convResult = await findOrCreateConversation(

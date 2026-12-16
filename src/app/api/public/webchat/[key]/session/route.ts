@@ -5,6 +5,8 @@
 //   enforcement). A filled honeypot (`website`) gets a success-shaped answer and nothing is written.
 //   Anonymous: Origin is checked here. Off: 404 first thing.
 import { assertOrigin } from '@/lib/auth/csrf';
+import { countryOf } from '@/lib/geo/country';
+import { classifyUserAgent } from '@/lib/webchat/device';
 import { openSession, WebchatPublicError } from '@/lib/webchat/ingest';
 import { limitSessionIp, limitSessionVisitor } from '@/lib/webchat/limits';
 import { parsePageUrl, referrerHost } from '@/lib/webchat/page-url';
@@ -38,6 +40,7 @@ export async function POST(request: Request, { params }: Params) {
     const tokenHash = token ? visitorTokenHash(token) : null;
     const result = await openSession({ accountId: gate.accountId, widgetId: gate.widgetId, tokenHash, page,
       referrerHost: referrerHost(body.referrer),
+      client: { ...classifyUserAgent(request.headers.get('user-agent')), country: countryOf(request.headers) },
       limit: (creating) => limitSessionVisitor(request, gate.widgetId, tokenHash, creating) });
     return result.visitorToken
       ? json({ visitor_token: result.visitorToken, has_chat: false }, 201)

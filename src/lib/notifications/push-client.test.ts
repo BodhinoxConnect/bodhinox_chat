@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ authFetch: vi.fn() }));
 vi.mock('@/lib/auth/client', () => h);
 
-import { enablePush, offlineLabelsFrom, serviceWorkerUrl, syncPwaWorker } from './push-client';
+import { claimPushDevice, enablePush, offlineLabelsFrom, serviceWorkerUrl, syncPwaWorker } from './push-client';
 
 const push = { title: 'Bodhinox', body: 'You have a new notification' };
 const offline = { title: 'Sin conexión', body: 'Revisa & reintenta', retry: 'Reintentar', lang: 'es' };
@@ -84,5 +84,24 @@ describe('enablePush', () => {
     getRegistration.mockResolvedValue(registered(serviceWorkerUrl({ title: 'old', body: 'old' }, offline), slot));
     expect(await enablePush('AAAA', push)).toBe('enabled');
     expect(register.mock.calls[0][0]).toBe(serviceWorkerUrl(push, offline));
+  });
+});
+
+describe('claimPushDevice', () => {
+  beforeEach(() => {
+    h.authFetch.mockReset();
+    vi.stubGlobal('Notification', {});
+    vi.stubGlobal('window', { PushManager: class {}, Notification: {} });
+  });
+
+  it('sends only this browser’s endpoint, and nothing without a subscription', async () => {
+    await claimPushDevice();
+    expect(h.authFetch).not.toHaveBeenCalled();
+    getRegistration.mockResolvedValue({ pushManager: { getSubscription: async () => ({ endpoint: 'https://push.example.test/1' }) } });
+    await claimPushDevice();
+    expect(h.authFetch.mock.calls).toEqual([['/api/notifications/push-subscriptions',
+      expect.objectContaining({ method: 'PATCH', body: '{"endpoint":"https://push.example.test/1"}' })]]);
+    h.authFetch.mockRejectedValue(new Error('offline'));
+    await expect(claimPushDevice()).resolves.toBeUndefined();
   });
 });

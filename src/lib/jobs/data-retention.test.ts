@@ -32,6 +32,8 @@ vi.mock('@/lib/db/tenant', () => ({
     return fn({ $executeRaw: exec, $queryRaw: async () => h.supportRows.shift() ?? [] });
   },
 }));
+const recordings = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/calls/recordings', () => ({ sweepCallRecordings: recordings.sweep }));
 vi.mock('@/lib/support/objects', () => ({
   deleteSupportObjects: async (accountId: string, keys: string[]) => {
     if (h.failObjects) throw new Error('S3 down');
@@ -92,7 +94,7 @@ describe('[SEC-01] data retention sweep', () => {
     const result = await runDataRetentionSweep();
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
       outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
-      authSessions: 0, rateLimits: 0, webchatOrphans: 0 });
+      authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
@@ -176,5 +178,15 @@ describe('[SEC-01] data retention sweep', () => {
     h.results.set('done', Array(DATA_RETENTION.maxBatches + 5).fill(DATA_RETENTION.batchSize));
     const result = await runDataRetentionSweep();
     expect(result.doneJobs).toBe(DATA_RETENTION.maxBatches * DATA_RETENTION.batchSize);
+  });
+
+  it('counts deleted call recordings, and reports a failure there without stopping the other workspaces (v2.0-e)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    recordings.sweep.mockClear().mockRejectedValueOnce(new Error('S3 down')).mockResolvedValueOnce(4);
+    await runDataRetentionSweep().then((result) => expect(result.callRecordings).toBe(4), () => undefined);
+    expect(recordings.sweep.mock.calls).toEqual([[A], [B]]);
+    expect(errors).toHaveBeenCalledWith('[data-retention] step failed', expect.objectContaining({ step: 'call_recordings' }));
+    errors.mockRestore();
   });
 });

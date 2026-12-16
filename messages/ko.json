@@ -6329,7 +6329,8 @@
         "online_meetings": "온라인 회의(Zoom)",
         "courier_shipping": "택배 배송(Shiprocket)",
         "instagram": "Instagram 메시지",
-        "web_chat": "웹사이트 채팅"
+        "web_chat": "웹사이트 채팅",
+        "web_chat_unbranded": "Bodhinox 브랜드 표시 없는 웹사이트 채팅"
       },
       "limits": {
         "seats": "팀원 및 대기 중인 초대",
@@ -15572,7 +15573,8 @@
       "all": "모든 채널",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "whatsappOnlyNote": "캠페인과 템플릿 수치는 WhatsApp 전용입니다."
+      "whatsappOnlyNote": "캠페인과 템플릿 수치는 WhatsApp 전용입니다.",
+      "webchat": "웹사이트 채팅"
     },
     "insights": {
       "chart": {
@@ -15632,6 +15634,10 @@
         "calls": {
           "title": "통화",
           "description": "받은 WhatsApp 통화, 부재중 통화, 회신한 통화."
+        },
+        "webchat": {
+          "title": "웹사이트 채팅",
+          "description": "웹사이트 채팅의 방문, 채팅, 잠재 고객입니다."
         }
       },
       "overview": {
@@ -16063,6 +16069,76 @@
       "empty": "이 기간에 통화가 없습니다",
       "emptyHint": "고객이 번호로 전화하면 WhatsApp 통화가 여기에 표시됩니다.",
       "footnote": "응답률은 받은 통화, 부재중 통화, 거절한 수신 통화로 계산하며 아직 울리는 통화는 제외합니다. 팀이 같은 번호에서 60분 안에 같은 고객에게 다시 전화하면 부재중 통화를 회신한 것으로 봅니다. 시간은 워크스페이스 시간대를 따릅니다."
+    },
+    "webchat": {
+      "stats": {
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객",
+        "leadRate": "잠재 고객 비율",
+        "firstReply": "첫 답장 중앙값",
+        "unanswered": "{count, plural, other {미응답 #건}}"
+      },
+      "series": {
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객"
+      },
+      "cards": {
+        "trend": "기간별 방문, 채팅, 잠재 고객",
+        "country": "국가별",
+        "device": "기기별",
+        "browser": "브라우저별",
+        "source": "유입 경로",
+        "pages": "인기 페이지"
+      },
+      "device": {
+        "desktop": "컴퓨터",
+        "mobile": "휴대전화",
+        "tablet": "태블릿",
+        "unknown": "알 수 없음"
+      },
+      "browser": {
+        "chrome": "Chrome",
+        "safari": "Safari",
+        "firefox": "Firefox",
+        "edge": "Edge",
+        "opera": "Opera",
+        "samsung": "Samsung Internet",
+        "other": "기타",
+        "unknown": "알 수 없음"
+      },
+      "source": {
+        "direct": "직접 방문",
+        "campaign": "캠페인",
+        "search": "검색",
+        "social": "소셜",
+        "referral": "다른 사이트 링크"
+      },
+      "unknownCountry": "알 수 없음",
+      "widget": {
+        "label": "위젯",
+        "all": "모든 위젯",
+        "deleted": "{name} (삭제됨)"
+      },
+      "export": "CSV 다운로드",
+      "exportFailed": "CSV를 다운로드하지 못했습니다. 다시 시도하세요.",
+      "retentionNote": "채팅을 하거나 정보를 남기지 않은 사람의 방문은 30일 동안 보관됩니다. 그 이전 날짜에는 나머지 방문만 표시됩니다.",
+      "empty": "이 기간에 방문이 없습니다",
+      "emptyHint": "채팅이 있는 웹사이트 페이지를 누군가 열면 방문이 여기에 표시됩니다.",
+      "tile": {
+        "title": "웹사이트 채팅",
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객",
+        "link": "웹사이트 채팅 보고서 보기"
+      },
+      "columns": {
+        "page": "페이지",
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객"
+      }
     }
   },
   "Ads": {
@@ -23393,6 +23469,50 @@
         "starterPlaceholder": "제 주문은 어디에 있나요?",
         "removeStarter": "시작 질문 {number} 삭제",
         "invalid": "양식을 확인하세요. 최소 한 가지를 묻고, 모든 질문에 문구와 연락처 필드를 지정하고, 동의 문구를 입력하고, 개인정보 처리방침 링크는 https://로 시작해야 합니다."
+      },
+      "appearance": {
+        "lookTitle": "디자인",
+        "color": "브랜드 색상",
+        "colorHint": "채팅 버튼, 일반 버튼, 방문자 메시지에 사용됩니다. 비워 두면 기본 색상을 사용합니다.",
+        "colorPicker": "색상 선택",
+        "colorInvalid": "#0071e3 형식의 색상을 입력하세요.",
+        "contrastLow": "이 색상은 채팅 창에서 잘 보이지 않습니다. 더 진한 색상이 좋습니다.",
+        "launcherIcon": "채팅 버튼 아이콘",
+        "icon": {
+          "chat": "채팅",
+          "message": "메시지",
+          "help": "도움말"
+        },
+        "launcherImage": "채팅 버튼 사진",
+        "avatar": "상단 사진",
+        "imageHint": "PNG, JPEG, WEBP 또는 GIF, 최대 1MB.",
+        "chooseImage": "사진 선택",
+        "changeImage": "변경",
+        "removeImage": "제거",
+        "bubble": "메시지 모양",
+        "shape": {
+          "round": "둥글게",
+          "soft": "부드럽게",
+          "square": "각지게"
+        },
+        "darkMode": "방문자의 다크 모드 따르기",
+        "darkModeHint": "끄면 채팅이 항상 밝게 표시됩니다.",
+        "textsTitle": "언어 및 문구",
+        "textsHint": "문구를 비워 두면 기본 문구를 사용합니다. 버튼과 오류 메시지는 항상 기본 문구입니다.",
+        "language": "위젯 언어",
+        "languageAuto": "방문자의 브라우저 따르기",
+        "greetingOn": "인사말 표시",
+        "greetingHint": "채팅 맨 위에 표시되는 첫 메시지입니다.",
+        "textLanguage": "문구를 편집할 언어",
+        "title": "상단 문구",
+        "greeting": "인사말",
+        "away": "부재중 메시지",
+        "brandingTitle": "브랜딩",
+        "hideBranding": "“Bodhinox Connect 제공” 문구 제거",
+        "hideBrandingPlan": "현재 요금제에는 포함되어 있지 않습니다.",
+        "invalid": "색상과 문구를 확인한 후 다시 시도하세요.",
+        "previewTitle": "미리보기",
+        "previewHint": "저장하기 전의 변경 사항을 위에서 선택한 언어의 문구로 보여 줍니다. 기본 문구는 내 언어로 표시됩니다. 저장한 변경 사항은 약 1분 후 사이트에 반영됩니다."
       }
     },
     "errors": {
@@ -23402,7 +23522,8 @@
       "not_found": "이 위젯은 더 이상 존재하지 않습니다.",
       "plan_limit": "현재 요금제에서는 할 수 없습니다. 웹사이트 채팅 위젯을 추가하려면 업그레이드하세요.",
       "loadFailed": "웹사이트 채팅 위젯을 불러오지 못했습니다.",
-      "saveFailed": "저장하지 못했습니다. 다시 시도하세요."
+      "saveFailed": "저장하지 못했습니다. 다시 시도하세요.",
+      "invalid_image": "미디어 보관함에서 1MB 이하의 PNG, JPEG, WEBP 또는 GIF 사진을 선택하세요."
     }
   },
   "AiHolding": {
@@ -23660,7 +23781,8 @@
     "photo": "사진",
     "fileType": "사진(PNG, JPEG, WEBP, GIF)과 PDF 파일만 보낼 수 있습니다.",
     "fileTooLarge": "파일이 너무 큽니다. 최대 5MB까지 보낼 수 있습니다.",
-    "filesOff": "지금은 이 채팅에서 파일을 보낼 수 없습니다."
+    "filesOff": "지금은 이 채팅에서 파일을 보낼 수 없습니다.",
+    "greeting": "안녕하세요! 무엇을 도와드릴까요?"
   },
   "Calls": {
     "incomingTitle": "WhatsApp 수신 전화",
@@ -23719,7 +23841,8 @@
         "declined": "거절됨",
         "notConnected": "연결 안 됨",
         "ringing": "벨 울리는 중",
-        "inCall": "통화 중"
+        "inCall": "통화 중",
+        "noAnswer": "응답 없음"
       },
       "notReturned": "회신 안 함",
       "formerMember": "이전 팀원",
@@ -23732,7 +23855,8 @@
       "empty": "아직 통화가 없습니다",
       "emptyMissed": "부재중 전화가 없습니다",
       "failed": "통화를 불러오지 못했습니다",
-      "loadMore": "더 보기"
+      "loadMore": "더 보기",
+      "permissionsLink": "통화 권한"
     },
     "line": {
       "missed": "부재중 전화",
@@ -23746,7 +23870,134 @@
       "durationSeconds": "{s}초",
       "durationMinutes": "{m}분 {s}초",
       "durationHours": "{h}시간 {m}분",
-      "missedGlyph": "회신하지 않은 부재중 전화"
+      "missedGlyph": "회신하지 않은 부재중 전화",
+      "noAnswer": "응답 없음"
+    },
+    "recording": {
+      "recording": "녹음 중",
+      "paused": "녹음 일시중지됨",
+      "record": "녹음",
+      "notRecording": "녹음되지 않음",
+      "player": "통화 녹음",
+      "play": "녹음 재생",
+      "playFailed": "녹음을 재생할 수 없습니다.",
+      "preparing": "녹음 준비 중",
+      "partial": "일부만 녹음됨",
+      "delete": "녹음 삭제",
+      "deleteTitle": "이 녹음을 삭제할까요?",
+      "deleteConfirm": "오디오가 모든 사람에게서 삭제되며 복구할 수 없습니다. 통화는 기록에 남습니다.",
+      "deleted": "녹음이 삭제되었습니다",
+      "deleteFailed": "녹음을 삭제할 수 없습니다.",
+      "settings": {
+        "title": "통화 녹음",
+        "help": "녹음은 워크스페이스 안에서만 볼 수 있습니다. 채팅을 볼 수 있는 멤버는 재생할 수 있고, 관리자만 삭제할 수 있습니다.",
+        "mode": "통화 녹음 방식",
+        "retention": "녹음 보관 기간(일)",
+        "retentionHint": "기간이 지난 녹음은 삭제됩니다.",
+        "retentionInvalid": "{min}에서 {max} 사이의 일수를 입력하세요.",
+        "consent": "통화가 녹음될 수 있음을 고객에게 알리고 있음을 확인합니다",
+        "consentRequired": "녹음을 켜기 전에 고객에게 알리고 있음을 확인하세요.",
+        "notice": "WhatsApp 안내 보내기",
+        "noticeHint": "고객이 최근 24시간 이내에 메시지를 보낸 경우 녹음이 시작될 때 전송됩니다. 직접 보내는 메시지와 마찬가지로 해당 채팅의 자동 응답이 일시중지될 수 있습니다.",
+        "noticeText": "안내 문구",
+        "noticeTextRequired": "안내 문구를 입력하세요.",
+        "noticeDefault": "더 나은 서비스를 위해 이 통화는 녹음됩니다.",
+        "partialNote": "통화 중에 탭을 닫으면 그때까지 녹음된 부분만 보관됩니다. 보류 중에는 녹음되지 않습니다.",
+        "save": "저장",
+        "saved": "통화 녹음 설정이 저장되었습니다",
+        "saveFailed": "설정을 저장할 수 없습니다.",
+        "modes": {
+          "off": "끔",
+          "all": "모든 통화 녹음",
+          "ask": "상담원이 선택"
+        }
+      }
+    },
+    "outbound": {
+      "call": "전화 걸기",
+      "callBack": "다시 전화하기",
+      "calling": "전화 거는 중…",
+      "inCall": "현재 통화를 먼저 끝내세요",
+      "micDenied": "전화를 걸려면 브라우저에서 마이크 사용을 허용하세요",
+      "micMissing": "이 기기에서 마이크를 찾을 수 없습니다",
+      "callFailed": "전화를 시작할 수 없습니다",
+      "callUncertain": "전화가 걸렸을 수 있습니다. 다시 걸지 않습니다.",
+      "callRefused": "WhatsApp이 전화를 거부했습니다",
+      "callNoPermission": "고객이 전화를 허용하지 않았습니다. 먼저 권한을 요청하세요.",
+      "callBusy": "고객이 이미 통화 중이거나 다른 통화가 열려 있습니다"
+    },
+    "permission": {
+      "ask": "권한 요청",
+      "check": "WhatsApp에서 확인",
+      "dialogTitle": "이 고객에게 통화 권한 요청",
+      "dialogBody": "WhatsApp에서는 고객이 전화를 허용해야 합니다. 고객은 허용하거나 거절하는 버튼이 있는 메시지를 받습니다.",
+      "message": "메시지 (선택 사항)",
+      "viaFreeform": "열려 있는 채팅에 메시지로 전송됩니다.",
+      "viaTemplate": "24시간 창이 닫혀 있어 승인된 템플릿이 전송됩니다.",
+      "limits": "24시간에 한 번, 7일에 두 번 요청할 수 있습니다.",
+      "send": "요청 보내기",
+      "sending": "보내는 중…",
+      "sent": "요청을 보냈습니다",
+      "requestLabel": "통화 권한 요청",
+      "defaultBody": "WhatsApp으로 전화드리고 싶습니다. 괜찮으신가요?",
+      "templateMessage": "통화 권한 요청 (템플릿: {name})",
+      "reasons": {
+        "calling_off": "이 WhatsApp 번호는 통화가 꺼져 있습니다",
+        "contact_blocked": "차단된 연락처입니다",
+        "contact_opted_out": "메시지 수신을 거부한 연락처입니다",
+        "no_address": "이 연락처에는 WhatsApp 번호가 없습니다",
+        "no_permission": "먼저 권한을 요청하세요",
+        "already_granted": "이 고객은 이미 전화를 허용했습니다",
+        "limit_24h": "지난 24시간 안에 이미 요청했습니다",
+        "limit_7d": "지난 7일 동안 이미 두 번 요청했습니다",
+        "window_closed": "24시간 창이 닫혀 있고 이 번호에는 통화 권한 템플릿이 없습니다",
+        "invalid_message": "메시지가 너무 깁니다",
+        "workspace_blocked": "이 워크스페이스의 답장이 일시 중지되었습니다",
+        "refused": "WhatsApp이 요청을 거부했습니다",
+        "check_failed": "WhatsApp에 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
+        "uncertain": "요청이 전송되었을 수 있습니다. 다시 보내지 않습니다.",
+        "disconnected": "이 WhatsApp 번호는 연결이 끊겼습니다",
+        "failed": "처리할 수 없습니다. 잠시 후 다시 시도하세요."
+      },
+      "chip": {
+        "none": "통화: 요청 안 함",
+        "pending": "통화: 요청함",
+        "granted": "통화 허용됨",
+        "grantedUntil": "{date}까지 통화 허용",
+        "declined": "통화 거절됨",
+        "expired": "통화: 권한 만료"
+      },
+      "line": {
+        "granted": "고객이 전화를 허용했습니다",
+        "grantedUntil": "고객이 {date}까지 전화를 허용했습니다",
+        "declined": "고객이 전화를 거절했습니다",
+        "declinedAuto": "WhatsApp이 통화 권한을 철회했습니다"
+      },
+      "list": {
+        "title": "통화 권한",
+        "back": "통화 기록",
+        "status": "상태",
+        "allStatuses": "모든 상태",
+        "number": "WhatsApp 번호",
+        "allNumbers": "모든 번호",
+        "contact": "연락처",
+        "lastAsked": "마지막 요청",
+        "openChat": "채팅 열기",
+        "unknown": "알 수 없는 연락처",
+        "empty": "아직 요청한 고객이 없습니다",
+        "failed": "통화 권한을 불러올 수 없습니다",
+        "loadMore": "더 보기"
+      },
+      "settings": {
+        "auto": "부재중 전화 후 통화 권한 요청",
+        "templateName": "통화 권한 템플릿",
+        "templateLanguage": "언어",
+        "templateHint": "WhatsApp 관리자에서 통화 권한 요청이 포함된 템플릿을 변수 없이 만드세요. 24시간 창이 닫혀 있을 때 사용됩니다.",
+        "save": "저장",
+        "saved": "통화 권한 설정이 업데이트되었습니다",
+        "saveFailed": "통화 권한 설정을 업데이트할 수 없습니다.",
+        "invalidTemplate": "WhatsApp 관리자에 표시된 템플릿 이름과 언어 코드를 입력하거나 둘 다 비워 두세요."
+      }
     }
   },
   "Pwa": {
@@ -23771,5 +24022,30 @@
     "settingsDescPrompt": "이 기기에서 앱처럼 여세요.",
     "settingsDescIos": "홈 화면에 추가하세요.",
     "settingsInstalled": "이 기기에 설치됨"
+  },
+  "PushPreview": {
+    "groupTitle": "알림에 표시할 내용",
+    "memberTitle": "알림에 이름과 메시지 표시",
+    "memberHint": "잠금 화면에 표시됩니다. 기기로 암호화되어 전송됩니다.",
+    "forbiddenHint": "워크스페이스에서 허용하지 않습니다.",
+    "workspaceTitle": "이 워크스페이스의 알림에 이름과 메시지 표시 금지",
+    "workspaceHint": "모든 멤버에게 적용됩니다.",
+    "policySaved": "워크스페이스 규칙을 저장했습니다.",
+    "policyFailed": "워크스페이스 규칙을 저장하지 못했습니다. 다시 시도하세요.",
+    "someone": "고객",
+    "newMessage": "새 메시지",
+    "summary": "새 알림 {count}개",
+    "testTitle": "테스트 알림",
+    "testBody": "이름과 메시지가 여기에 표시됩니다.",
+    "media": {
+      "image": "사진을 보냈습니다",
+      "video": "동영상을 보냈습니다",
+      "audio": "음성 메시지를 보냈습니다",
+      "document": "문서를 보냈습니다",
+      "sticker": "스티커를 보냈습니다",
+      "location": "위치를 보냈습니다",
+      "contact": "연락처를 보냈습니다",
+      "other": "메시지를 보냈습니다"
+    }
   }
 }

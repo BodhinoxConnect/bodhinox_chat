@@ -40,7 +40,7 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -73,6 +73,10 @@ const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
 const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
 // Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
 const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
+// Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
+const CALLING_OUTBOUND_ON = { ...CALLING_ON, WHATSAPP_CALLING_OUTBOUND_ENABLED: 'true' };
+// Call recording (v2.0-e): every recording route answers 404 while either switch is off, before any lookup.
+const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
@@ -334,6 +338,16 @@ export const CASES: Case[] = [
   // v2.0-b: claim (the only route that returns a call's SDP offer) and its release; no Meta call.
   { route: 'calls/[id]/claim', method: 'POST', params: extra('call'), env: CALLING_ON, as: 'agent' },
   { route: 'calls/[id]/claim', method: 'DELETE', params: extra('call'), env: CALLING_ON, as: 'agent' },
+  // v2.0-c: the only route that returns Meta's SDP answer (to the member who placed the call), and a number's permission
+  // settings (database only).
+  { route: 'calls/[id]/session', method: 'GET', params: extra('outboundCall'), env: CALLING_OUTBOUND_ON },
+  { route: 'whatsapp/numbers/[id]/calling/permissions', method: 'PUT', params: id('whatsappConfigId'), env: CALLING_OUTBOUND_ON,
+    body: () => ({ auto_request: true, template_name: null, template_language: null }) },
+  // v2.0-e: the recording of a call. GET streams from object storage (not configured here): another workspace's call id is
+  // not_found in src/lib/calls/recordings.integration.test.ts. The settings route has no id in its path.
+  { route: 'calls/[id]/recording', method: 'POST', params: extra('call'), body: () => ({ mime_type: 'audio/webm' }), env: RECORDING_ON, as: 'agent' },
+  { route: 'calls/[id]/recording', method: 'DELETE', params: extra('call'), env: RECORDING_ON },
+  { route: 'calls/[id]/recording/complete', method: 'POST', params: extra('call'), body: () => ({}), env: RECORDING_ON, as: 'agent' },
 ];
 
 /**
@@ -341,6 +355,11 @@ export const CASES: Case[] = [
  * lookup); the positive control expects exactly this status. Any other own-row 403/404 fails it.
  */
 export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }> = {
+  // The fixture call is ringing and has no recording. The owner paths, and another workspace refused on an accepted call
+  // and on a finished recording, are in src/lib/calls/recordings.integration.test.ts.
+  'POST calls/[id]/recording': { status: 404, reason: 'a ringing call cannot be recorded' },
+  'DELETE calls/[id]/recording': { status: 404, reason: 'the fixture call has no recording' },
+  'POST calls/[id]/recording/complete': { status: 404, reason: 'the fixture call has no recording' },
   'POST support/conversations/[id]/csat': {
     status: 409,
     reason: 'the fixture thread is still with the team (not solved), so a rating is csat_not_open; rating a solved thread once is in support.integration.test.ts',
@@ -467,6 +486,8 @@ export const KNOWN_UNMAPPED = [
   'calls/[id]/answer',
   'calls/[id]/reject',
   'calls/[id]/hangup',
+  // v2.0-e: takes raw bytes, not JSON; another workspace's call id is not_found: src/lib/calls/recordings.integration.test.ts.
+  'calls/[id]/recording/chunks/[index]',
   // Stage 5 (ManyChat parity). Each has a dedicated cross-workspace test:
   // node stats: stage5-engine.integration.test.ts (another workspace's flow reads as null).
   'flows/[id]/node-stats',
@@ -625,6 +646,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
       return one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,started_at,last_event_at,sdp_offer)
         VALUES($1,$2,$3,'inbound','ringing',now(),now(),'v=0')`, [a, t.whatsappConfigId, `wacid.p15.${tag}.${randomUUID()}`]);
     })(),
+    // A call the owner placed that Meta has not answered yet.
+    outboundCall: await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,last_event_at)
+      VALUES($1,$2,$3,'outbound','dialing',$4,now(),now())`, [a, t.whatsappConfigId, `wacid.p15.out.${tag}.${randomUUID()}`, u]),
     supportAttachment: await (async () => {
       const fileId = randomUUID();
       return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",

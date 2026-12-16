@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import type { MineInfo, SessionView } from '@/lib/calls/call-controller';
 import { callerName } from './incoming-call-banner';
+import { RecordingControl } from './recording-control';
 
 export interface CallBarProps {
   sessions: SessionView[];
@@ -46,7 +47,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
   const active = sessions.find((s) => !s.held) ?? sessions[0];
   const held = sessions.filter((s) => s !== active);
   const status = (s: SessionView) => s.held ? t('onHold')
-    : s.status === 'live' && s.acceptedAt !== null ? formatDuration(now - s.acceptedAt) : t('connecting');
+    : s.status === 'live' && s.acceptedAt !== null ? formatDuration(now - s.acceptedAt) : t(s.call.direction === 'outbound' ? 'outbound.calling' : 'connecting');
   return (
     <div
       data-testid="call-bar"
@@ -58,6 +59,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
             <p className="truncate font-medium">{callerName(active.call, t('unknownCaller'))}</p>
             <p className="text-xs tabular-nums text-muted-foreground" data-testid="call-timer">{status(active)}</p>
           </div>
+          <RecordingControl callId={active.id} />
           {active.quality === 'weak' ? <Badge variant="outline" data-testid="call-weak">{t('weakConnection')}</Badge> : null}
           {active.audioFailed ? <Badge variant="destructive" data-testid="call-audio-failed">{t('audioFailed')}</Badge> : null}
           <Button
@@ -88,6 +90,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
             <p className="truncate text-sm">{callerName(s.call, t('unknownCaller'))}</p>
             <p className="text-xs text-muted-foreground">{t('onHold')}</p>
           </div>
+          <RecordingControl callId={s.id} />
           <Button variant="outline" size="sm" data-testid="call-swap" onClick={() => onHold(s.id)}>
             <Repeat aria-hidden="true" />{t('swap')}
           </Button>

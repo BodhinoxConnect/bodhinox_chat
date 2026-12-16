@@ -26,11 +26,11 @@ const QUICK: Exclude<Preset, 'custom'>[] = ['today', '7d', '30d', '90d'];
 const CALENDAR: Exclude<Preset, 'custom'>[] = ['this_week', 'last_week', 'this_month', 'last_month'];
 /** Presets whose range ends today (so the shown end day is the workspace's today). */
 const ENDS_TODAY = new Set(['today', '7d', '30d', '90d', 'this_week', 'this_month']);
-export type AnalyticsTab = 'overview' | 'conversations' | 'team' | 'campaigns' | 'failures' | 'calls';
+export type AnalyticsTab = 'overview' | 'conversations' | 'team' | 'campaigns' | 'failures' | 'calls' | 'webchat';
 
 export function tabOf(pathname: string): AnalyticsTab {
   const sub = pathname.split('/')[2];
-  return sub === 'conversations' || sub === 'team' || sub === 'campaigns' || sub === 'failures' || sub === 'calls' ? sub : 'overview';
+  return sub === 'conversations' || sub === 'team' || sub === 'campaigns' || sub === 'failures' || sub === 'calls' || sub === 'webchat' ? sub : 'overview';
 }
 
 /** Today in the browser's zone, YYYY-MM-DD (the server clamps to the workspace's today). */
@@ -105,6 +105,8 @@ export function AnalyticsHeader() {
 
   // Calls are WhatsApp only (v2.0-f): no channel menu, the number filter always, WhatsApp in the caption.
   const callsTab = tab === 'calls';
+  // Website chat (v1.2-w8): neither the channel menu nor the number filter applies.
+  const webchatTab = tab === 'webchat';
   const calendarPick = CALENDAR.includes(range.preset as (typeof CALENDAR)[number]) ? range.preset : NONE;
 
   return (
@@ -134,7 +136,7 @@ export function AnalyticsHeader() {
             {CALENDAR.map((preset) => <SelectItem key={preset} value={preset}>{tr(preset)}</SelectItem>)}
           </SelectContent>
         </Select>
-        {!callsTab && <Select value={channel || NONE} onValueChange={(v) => setChannel(!v || v === NONE ? '' : (v as typeof channel))}>
+        {!callsTab && !webchatTab && <Select value={channel || NONE} onValueChange={(v) => setChannel(!v || v === NONE ? '' : (v as typeof channel))}>
           <SelectTrigger aria-label={tc('label')} className={filterTrigger}>
             <SelectValue>{(v: string) => (v === NONE ? tc('all') : tc(v as 'whatsapp' | 'instagram'))}</SelectValue>
           </SelectTrigger>
@@ -144,14 +146,14 @@ export function AnalyticsHeader() {
             <SelectItem value="instagram">{tc('instagram')}</SelectItem>
           </SelectContent>
         </Select>}
-        {(callsTab || channel !== 'instagram') && <NumberFilter numbers={numbers} value={number} onChange={setNumber} />}
+        {!webchatTab && (callsTab || channel !== 'instagram') && <NumberFilter numbers={numbers} value={number} onChange={setNumber} />}
       </PageHeader>
       {shown && (
         <p className="text-[13px] text-muted-foreground" aria-live="polite">
           {t('caption', {
             from: day(shown.range.startDay),
             to: day(shown.range.endDay),
-            channel: callsTab ? tc('whatsapp') : channel ? tc(channel) : tc('all'),
+            channel: webchatTab ? tc('webchat') : callsTab ? tc('whatsapp') : channel ? tc(channel) : tc('all'),
           })}
           {shown.previousRange ? ` ${t('comparedWith', { from: day(shown.previousRange.startDay), to: day(shown.previousRange.endDay) })}` : ''}
         </p>

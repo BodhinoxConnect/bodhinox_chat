@@ -22,12 +22,13 @@ interface Harness {
   deps: ControllerDeps;
   requests: { url: string; method: string; body?: string; keepalive?: boolean }[];
   routes: Map<string, Reply | ((n: number) => Reply)>;
-  sessions: (SessionLike & { started: number; closed: boolean; muted: boolean; held: boolean; state?: (s: RTCPeerConnectionState) => void })[];
+  sessions: (SessionLike & { started: number; applied: string[]; closed: boolean; muted: boolean; held: boolean; state?: (s: RTCPeerConnectionState) => void })[];
   notices: string[];
   channel: { posted: unknown[]; onmessage: ((e: { data: unknown }) => void) | null; postMessage(m: unknown): void; close(): void };
   storage: Map<string, string>;
   mic: ReturnType<typeof vi.fn<() => Promise<MediaStream>>>;
   sessionFails: boolean;
+  applyFails: boolean;
 }
 
 function harness(): Harness {
@@ -52,8 +53,10 @@ function harness(): Harness {
     getMic: () => h.mic(),
     createSession: () => {
       const session = {
-        started: 0, closed: false, muted: false, held: false, state: undefined as undefined | ((s: RTCPeerConnectionState) => void),
+        started: 0, applied: [] as string[], closed: false, muted: false, held: false, state: undefined as undefined | ((s: RTCPeerConnectionState) => void),
         async start() { session.started++; if (h.sessionFails) throw new Error('no'); return 'v=0 answer'; },
+        async startOutbound() { session.started++; if (h.sessionFails) throw new Error('no'); return 'v=0 offer'; },
+        async applyAnswer(sdp: string) { if (h.applyFails) throw new Error('no'); session.applied.push(sdp); },
         setMuted(m: boolean) { session.muted = m; },
         setHeld(v: boolean) { session.held = v; },
         onState(fn: (s: RTCPeerConnectionState) => void) { session.state = fn; return () => {}; },
@@ -399,5 +402,113 @@ describe('CallController', () => {
     expect(c.getSnapshot().ringing).toEqual([]);
     expect(posts(h, '/reject')).toHaveLength(1);
     expect(posts(h, `/${B}/reject`)).toEqual([]);
+  });
+});
+
+describe('placing a call (v2.0-c)', () => {
+  const who = { contact: { id: 'c', name: 'Asha', phone: null }, number: { id: 'n', label: 'Sales' } };
+  const ID = '99999999-9999-4999-8999-999999999999';
+  const session = `GET /api/calls/${ID}/session`;
+  const place = () => c.placeCall('conv', who, []);
+  const placed = () => h.requests.filter((r) => r.url === '/api/calls');
+  beforeEach(() => {
+    vi.spyOn(crypto, 'randomUUID').mockReturnValue(ID);
+    // Timers fire at once, except the active poll's own.
+    c = new CallController({ ...h.deps, setTimeout: (fn, ms) => { if (ms === 1_000) queueMicrotask(fn); return 0; } });
+    h.routes.set('GET /api/calls/active', active());
+    h.routes.set('POST /api/calls', { status: 201, body: { id: ID, status: 'dialing' } });
+    h.routes.set(session, { status: 200, body: { status: 'dialing', sdp_answer: 'v=0 meta' } });
+    c.start();
+  });
+  afterEach(() => { c.stop(); vi.restoreAllMocks(); });
+
+  it('asks for the microphone first; a denial sends nothing', async () => {
+    h.mic.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+    await place();
+    expect(h.notices).toEqual(['outbound.micDenied']);
+    expect(placed()).toEqual([]);
+    expect(h.sessions).toEqual([]);
+    expect(c.getSnapshot()).toMatchObject({ sessions: [], busy: [] });
+  });
+
+  it('shows the session before posting and applies the answer exactly once', async () => {
+    let seen: unknown;
+    h.routes.set('POST /api/calls', () => { seen = c.getSnapshot().sessions.map((s) => [s.id, s.status, s.call.direction]); return { status: 201, body: {} }; });
+    h.routes.set(session, (n) => ({ status: 200, body: { status: 'dialing', sdp_answer: n < 3 ? null : 'v=0 meta' } }));
+    await place();
+    expect(seen).toEqual([[ID, 'connecting', 'outbound']]);
+    expect(placed()).toHaveLength(1);
+    expect(JSON.parse(placed()[0].body!)).toEqual({ call_id: ID, conversation_id: 'conv', sdp_offer: 'v=0 offer' });
+    expect(h.sessions[0].applied).toEqual(['v=0 meta']);
+    expect(h.requests.filter((r) => r.url.endsWith('/session'))).toHaveLength(3);
+    h.routes.set('GET /api/calls/active', active([], [{ ...mine(ID, 'live'), direction: 'outbound' }]));
+    await c.poll();
+    expect(c.getSnapshot().sessions[0]).toMatchObject({ id: ID, status: 'live' });
+    expect(h.notices).toEqual([]);
+  });
+
+  it('an unclear result closes our side and is never posted again', async () => {
+    for (const reply of [{ status: 202, body: { id: ID, code: 'uncertain' } }, { status: 502 }]) {
+      h.notices.length = 0;
+      h.routes.set('POST /api/calls', reply);
+      const before = placed().length;
+      await place();
+      await c.poll();
+      expect(placed()).toHaveLength(before + 1);
+      expect(h.notices).toEqual(['outbound.callUncertain']);
+      expect(c.getSnapshot().sessions).toEqual([]);
+      expect(h.sessions.at(-1)!.closed).toBe(true);
+    }
+  });
+
+  it('a refusal is named', async () => {
+    const cases: [number, string, string][] = [
+      [409, 'no_permission', 'outbound.callNoPermission'], [409, 'busy', 'outbound.callBusy'], [422, 'refused', 'outbound.callRefused'],
+    ];
+    for (const [status, code, notice] of cases) {
+      h.notices.length = 0;
+      h.routes.set('POST /api/calls', { status, body: { code } });
+      await place();
+      expect(h.notices).toEqual([notice]);
+      expect(c.getSnapshot()).toMatchObject({ sessions: [], busy: [] });
+    }
+  });
+
+  it('refuses a second call here while one is open, and End hangs up', async () => {
+    h.routes.set('GET /api/calls/active', active([], [{ ...mine(ID, 'connecting'), direction: 'outbound' }]));
+    await place();
+    await place();
+    expect(placed()).toHaveLength(1);
+    h.routes.set(`POST /api/calls/${ID}/hangup`, { status: 200, body: { status: 'ending' } });
+    await c.end(ID);
+    expect(posts(h, '/hangup')).toHaveLength(1);
+    expect(c.getSnapshot()).toMatchObject({ sessions: [], lost: [] });
+  });
+
+  it('End while the request is on its way hangs up after it, and applies nothing', async () => {
+    h.routes.set(`POST /api/calls/${ID}/hangup`, { status: 200, body: { status: 'ending' } });
+    let ended: Promise<void> | undefined;
+    h.routes.set('POST /api/calls', () => { ended = c.end(ID); return { status: 201, body: {} }; });
+    await place();
+    await ended;
+    const order = h.requests.filter((r) => r.method === 'POST').map((r) => r.url);
+    expect(order).toEqual(['/api/calls', `/api/calls/${ID}/hangup`]);
+    expect(h.sessions[0].applied).toEqual([]);
+    expect(c.getSnapshot().sessions).toEqual([]);
+  });
+
+  it('a call that is over before it was answered is closed', async () => {
+    h.routes.set(session, { status: 200, body: { status: 'failed', sdp_answer: null } });
+    await place();
+    expect(h.notices).toEqual(['callEnded']);
+    expect(c.getSnapshot().sessions).toEqual([]);
+  });
+
+  it('an answer that cannot be applied ends the call', async () => {
+    h.applyFails = true;
+    h.routes.set(`POST /api/calls/${ID}/hangup`, { status: 200, body: { status: 'ending' } });
+    await place();
+    expect(h.notices).toEqual(['outbound.callFailed']);
+    expect(posts(h, '/hangup')).toHaveLength(1);
   });
 });

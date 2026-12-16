@@ -38,6 +38,7 @@ import {
   AccordionContent,
 } from '@/components/ui/accordion';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
+import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
 import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
 import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
@@ -671,6 +672,7 @@ export function WhatsAppConfig() {
               onChanged={handleNumbersChanged}
             />
           )}
+          {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
           {/* A chat link, QR code and website button for a number (built in the browser). */}
           {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
           {/* Numbers connected through Embedded Signup: what is left before they can send. */}

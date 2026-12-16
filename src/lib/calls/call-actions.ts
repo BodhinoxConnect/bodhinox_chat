@@ -42,6 +42,7 @@ const defaultClient: CallMetaClient = { callAction };
 
 interface CallRow {
   id: string;
+  direction: 'inbound' | 'outbound';
   status: CallStatus;
   whatsapp_config_id: string;
   meta_call_id: string;
@@ -52,28 +53,31 @@ interface CallRow {
   accept_dispatched: boolean;
 }
 
-const asWorker = <T>(member: Member, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
+export const asWorker = <T>(member: Member, fn: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
   withTenant({ accountId: member.accountId, role: 'owner' }, fn, getWorkerPrisma());
 
 const terminal = (status: CallStatus) => CALL_STATUS_RANK[status] >= 2;
 
 /** SQL boolean: the member's role may take calls (calls.use for agent and up, unless restricted for the role). */
-function mayCallSql(member: Member): Prisma.Sql {
+export function mayCallSql(member: Member): Prisma.Sql {
   return Prisma.sql`(${member.role} IN ('owner', 'admin', 'agent') AND (${member.role} = 'owner'
     OR NOT EXISTS (SELECT 1 FROM role_permission_restrictions r
       WHERE r.account_id = ${member.accountId}::uuid AND r.role = ${member.role} AND r.permission = 'calls.use')))`;
 }
 
-/** The inbound call, when the member may take calls on its number; otherwise not_found. */
-async function loadCall(tx: TenantTransaction, member: Member, callId: string, lock = false): Promise<CallRow> {
+/** The inbound call ('any': also one we placed, v2.0-c), when the member may take calls on its number; otherwise not_found. */
+async function loadCall(
+  tx: TenantTransaction, member: Member, callId: string, lock = false, direction: 'inbound' | 'any' = 'inbound',
+): Promise<CallRow> {
   const rows = await tx.$queryRaw<(CallRow & { allowed: boolean })[]>(Prisma.sql`
-    SELECT c.id::text AS id, c.status, c.whatsapp_config_id::text AS whatsapp_config_id, c.meta_call_id,
+    SELECT c.id::text AS id, c.direction, c.status, c.whatsapp_config_id::text AS whatsapp_config_id, c.meta_call_id,
       c.answered_by::text AS answered_by, c.accepted_at, c.started_at, c.last_event_at,
       (c.sdp_answer IS NOT NULL) AS accept_dispatched,
       (${mayCallSql(member)}
         AND member_channel_allows(c.account_id, ${member.userId}::uuid, ${member.role}, 'whatsapp', c.whatsapp_config_id, NULL)) AS allowed
     FROM whatsapp_calls c
-    WHERE c.account_id = ${member.accountId}::uuid AND c.id = ${callId}::uuid AND c.direction = 'inbound'
+    WHERE c.account_id = ${member.accountId}::uuid AND c.id = ${callId}::uuid
+      ${direction === 'inbound' ? Prisma.sql`AND c.direction = 'inbound'` : Prisma.empty}
     ${lock ? Prisma.sql`FOR UPDATE OF c` : Prisma.empty}`);
   const row = rows[0];
   if (!row || !row.allowed) throw new CallError('not_found', 404);
@@ -87,7 +91,7 @@ async function refusal(member: Member, callId: string): Promise<CallError> {
 }
 
 /** The number's Graph id and token (app role, the member's own context); disconnected = 409. */
-async function numberToken(member: Member, configId: string): Promise<{ phoneNumberId: string; accessToken: string }> {
+export async function numberToken(member: Member, configId: string): Promise<{ phoneNumberId: string; accessToken: string }> {
   const row = await withTenant({ accountId: member.accountId, userId: member.userId, role: member.role }, async (tx) => {
     try {
       return await getNumberConfig(tx, member.accountId, configId);
@@ -250,7 +254,7 @@ function refusalIsAboutUs(error: unknown): boolean {
  */
 async function settleRefusedHangup(member: Member, callId: string, wasAccepted: boolean): Promise<HangupResult> {
   return asWorker(member, async (tx) => {
-    const row = await loadCall(tx, member, callId, true);
+    const row = await loadCall(tx, member, callId, true, 'any');
     if (terminal(row.status)) return { status: 'ended' };
     if (row.answered_by !== member.userId || (row.status === 'ringing' && !row.accept_dispatched)) return { status: 'released' };
     // Accepted only after Meta refused: the call is live now, so this End did not count.
@@ -263,15 +267,17 @@ async function settleRefusedHangup(member: Member, callId: string, wasAccepted: 
   });
 }
 
-/** Rule 5: only the member who answered may hang up; Meta is asked once and its terminate webhook ends the row. */
+/** Rule 5: only the member who answered (or placed the call, v2.0-c) may hang up; Meta is asked once and its terminate webhook ends the row. */
 export async function hangupCall(member: Member, callId: string, client: CallMetaClient = defaultClient): Promise<HangupResult> {
-  const row = await asWorker(member, (tx) => loadCall(tx, member, callId));
+  const row = await asWorker(member, (tx) => loadCall(tx, member, callId, false, 'any'));
   if (terminal(row.status)) return { status: 'ended' };
   if (row.answered_by !== member.userId) throw new CallError('not_found', 404);
   if (row.status === 'ringing' && !row.accept_dispatched) {
     await releaseClaim(member, callId);
     return { status: 'released' };
   }
+  // Meta has not told us its id for this call yet, so there is nothing to name in a terminate.
+  if (row.meta_call_id.startsWith('pending/')) return { status: 'uncertain' };
   const number = await numberToken(member, row.whatsapp_config_id);
   try {
     await client.callAction({ ...number, callId: row.meta_call_id, action: 'terminate' });
@@ -293,11 +299,13 @@ export interface RingingCall {
 export interface MyCall extends RingingCall {
   status: 'connecting' | 'live';
   accepted_at: string | null;
+  /** v2.0-c: set on a call this member placed. */
+  direction?: 'outbound';
 }
 export type ActiveCalls = { enabled: false } | { enabled: true; ringing: RingingCall[]; mine: MyCall[] };
 
 interface ActiveRow {
-  id: string; status: CallStatus; started_at: Date; accepted_at: Date | null; conversation_id: string | null;
+  id: string; direction: 'inbound' | 'outbound'; status: CallStatus; started_at: Date; accepted_at: Date | null; conversation_id: string | null;
   contact_id: string | null; contact_name: string | null; contact_phone: string | null;
   answered_by: string | null; dispatched: boolean; fresh_claim: boolean; recent: boolean;
   assignee_id: string | null; assignee_ready: boolean; number_id: string; number_label: string | null;
@@ -315,7 +323,7 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
       )) AS enabled`);
     if (!enabled[0]?.enabled) return { enabled: false };
     const rows = await tx.$queryRaw<ActiveRow[]>(Prisma.sql`
-      SELECT c.id::text AS id, c.status, c.started_at, c.accepted_at, c.conversation_id::text AS conversation_id,
+      SELECT c.id::text AS id, c.direction, c.status, c.started_at, c.accepted_at, c.conversation_id::text AS conversation_id,
         c.contact_id::text AS contact_id, ct.name AS contact_name, ct.phone AS contact_phone,
         c.answered_by::text AS answered_by, (c.sdp_answer IS NOT NULL) AS dispatched,
         (c.answered_by IS NOT NULL AND c.updated_at > now() - make_interval(secs => ${CLAIM_TTL_SECONDS}::int)) AS fresh_claim,
@@ -326,7 +334,8 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
       JOIN whatsapp_config w ON w.account_id = c.account_id AND w.id = c.whatsapp_config_id
       LEFT JOIN conversations cv ON cv.account_id = c.account_id AND cv.id = c.conversation_id
       LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
-      WHERE c.account_id = ${member.accountId}::uuid AND c.direction = 'inbound' AND c.status IN ('ringing', 'accepted')
+      WHERE c.account_id = ${member.accountId}::uuid AND ((c.direction = 'inbound' AND c.status IN ('ringing', 'accepted'))
+          OR (c.direction = 'outbound' AND c.status IN ('dialing', 'accepted') AND c.answered_by = ${member.userId}::uuid))
         AND member_channel_allows(c.account_id, ${member.userId}::uuid, ${member.role}, 'whatsapp', c.whatsapp_config_id, NULL)
         AND (c.answered_by = ${member.userId}::uuid
           OR (c.status = 'ringing' AND c.sdp_answer IS NULL AND c.started_at > now() - make_interval(secs => ${RING_TIMEOUT_SECONDS}::int)
@@ -350,8 +359,12 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
     const mine: MyCall[] = [];
     for (const row of rows) {
       const ownClaim = row.answered_by === member.userId;
-      if (ownClaim && (row.status === 'accepted' || row.dispatched)) {
-        mine.push({ ...shape(row), status: row.status === 'accepted' ? 'live' : 'connecting', accepted_at: row.accepted_at?.toISOString() ?? null });
+      const outbound = row.direction === 'outbound';
+      if (ownClaim && (outbound || row.status === 'accepted' || row.dispatched)) {
+        mine.push({
+          ...shape(row), status: row.status === 'accepted' ? 'live' : 'connecting', accepted_at: row.accepted_at?.toISOString() ?? null,
+          ...(outbound ? { direction: 'outbound' as const } : {}),
+        });
         continue;
       }
       if (row.status !== 'ringing' || row.dispatched || !row.recent) continue;

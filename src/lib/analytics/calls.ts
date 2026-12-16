@@ -24,7 +24,8 @@
 // - time to answer = accepted_at - started_at for answered inbound calls (average and median).
 // - missed call returned = a missed inbound call with a known contact that got an outbound call to the
 //   same contact from the same number within MISSED_RETURN_WINDOW_MINUTES after it ended (the call back
-//   need not be answered). A message reply does not count.
+//   need not be answered, but Meta must have placed it: a refused or unclear dial, closed by us
+//   with ended_by NULL, does not count). A message reply does not count.
 
 import { Prisma } from '@prisma/client';
 
@@ -133,7 +134,8 @@ export function missedReturnedSql(alias: string): string {
         COALESCE(${alias}.ended_at, ${alias}.started_at) + interval '${MISSED_RETURN_WINDOW_MINUTES} minutes' AS until_at OFFSET 0) w
       JOIN whatsapp_calls rc ON rc.started_at > w.after_at AND rc.started_at <= w.until_at
       WHERE rc.account_id = ${alias}.account_id AND rc.contact_id = ${alias}.contact_id
-        AND rc.whatsapp_config_id = ${alias}.whatsapp_config_id AND rc.direction = 'outbound'))`;
+        AND rc.whatsapp_config_id = ${alias}.whatsapp_config_id AND rc.direction = 'outbound'
+        AND NOT (rc.status IN ('failed', 'unknown') AND rc.ended_by IS NULL)))`;
 }
 
 function assertFilters(filters: CallFilters): void {
@@ -147,7 +149,7 @@ const ANSWERED = `(c.accepted_at IS NOT NULL OR c.status IN ('accepted','complet
  * planner's estimate large enough to trigger full JIT compilation, which took longer than the query
  * itself (about 380 ms of 480 ms for 30 days at 200,000 calls; calls.load.test.ts).
  */
-async function withoutJit(tx: TenantTransaction): Promise<void> {
+export async function withoutJit(tx: TenantTransaction): Promise<void> {
   await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
 }
 

@@ -2,17 +2,26 @@
 // (real widget lookup, real rate limits, real writes): a visit, a message, polling, read marks, the
 // cross-widget and cross-workspace refusals, the switch, and responses that never carry internal ids.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// File storage is not part of the test environment; the row lookup in front of it is real.
+vi.mock('@/lib/storage/server', async (original) => ({
+  ...(await original<typeof import('@/lib/storage/server')>()),
+  getMedia: async () => ({ contentType: 'image/png', object: { Body: { transformToWebStream: () => new Blob(['picture']).stream() } } }),
+}));
+
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { __resetRateLimitForTests, RATE_LIMITS, rateLimitStorageKey } from '@/lib/rate-limit';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture,
 } from '@/test/tenancy/fixtures';
+import { GET as asset } from '@/app/api/public/webchat/[key]/asset/[mediaId]/route';
 import { GET as config } from '@/app/api/public/webchat/[key]/config/route';
 import { GET as poll, POST as message } from '@/app/api/public/webchat/[key]/messages/route';
 import { POST as read } from '@/app/api/public/webchat/[key]/read/route';
 import { POST as session } from '@/app/api/public/webchat/[key]/session/route';
 import { clearWidgetGateCache } from './public-config';
+import { visitorTokenHash } from './visitor-token';
 
 const databases = fixtureDatabaseUrls();
 const APP = 'https://app.webchat.test';
@@ -104,6 +113,65 @@ describe.skipIf(!databases)('website chat public routes on PostgreSQL', { timeou
     expect(await resumed.json()).toEqual({ has_chat: true });
     const text = JSON.stringify([body, stored]);
     for (const internal of [a.accountId, conversationId, a.users.owner.userId]) expect(text).not.toContain(internal);
+  });
+
+  it('[v1.2-w6] serves only the pictures the widget names, and never another workspace\'s', async () => {
+    const image = async (t: TenantFixture) => (await q<{ id: string }>(`INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size,in_library)
+      VALUES($1,'chat-media',$2,'image/png',100,true) RETURNING id::text`, [t.accountId, `account-${t.accountId}/library/${randomUUID()}`]))[0].id;
+    const [launcher, other, foreign] = [await image(a), await image(a), await image(b)];
+    // Written straight into the table: the admin API would refuse B's picture.
+    await q('UPDATE web_widgets SET appearance=$2::jsonb WHERE public_key=$1', [keyA2, JSON.stringify({ launcher_image: launcher, avatar: foreign })]);
+    const get = (k: string, mediaId: string) => asset(req(`${k}/asset/${mediaId}`, 'GET'), { params: Promise.resolve({ key: k, mediaId }) });
+    const served = await get(keyA2, launcher);
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe('picture');
+    expect(served.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    for (const [k, id] of [[keyA2, other], [keyA2, foreign], [keyA, launcher], [keyB, foreign], [keyB, launcher]]) {
+      const response = await get(k, id);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ code: 'not_found' });
+    }
+    const cfg = await (await config(req(`${keyA2}/config`, 'GET'), params(keyA2))).json();
+    expect(cfg.launcher.image).toBe(`/api/public/webchat/${keyA2}/asset/${launcher}`);
+    expect(JSON.stringify(cfg)).not.toMatch(new RegExp(`${a.accountId}|${foreign}|library`));
+    process.env.WEBCHAT_ENABLED = 'false';
+    expect((await get(keyA2, launcher)).status).toBe(404);
+  });
+
+  it('stores device, browser and country on a new visit, never the user-agent or an IP (v1.2-w8)', async () => {
+    const PHONE = 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+    const EDGE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0';
+    const open = (extra: Record<string, string>, token?: string) =>
+      session(req(`${keyA}/session`, 'POST', { page_url: 'https://shop.example.com/' }, token, extra), params(keyA));
+    const rows = (token: string) => q<Record<string, unknown>>(`SELECT s.* FROM web_chat_sessions s JOIN web_visitors v ON v.id=s.web_visitor_id
+      WHERE v.token_hash=$1`, [visitorTokenHash(token)]);
+    const opened = async (extra: Record<string, string>) => {
+      const response = await open(extra);
+      expect(response.status).toBe(201);
+      return (await response.json()).visitor_token as string;
+    };
+    try {
+      process.env.GEO_COUNTRY_HEADER = 'CF-IPCountry';
+      const token = await opened({ 'user-agent': PHONE, 'cf-ipcountry': 'in' });
+      expect(await rows(token)).toMatchObject([{ device: 'mobile', browser: 'chrome', country: 'IN' }]);
+      // A visit resumed within 30 minutes keeps its first values.
+      expect((await open({ 'user-agent': EDGE, 'cf-ipcountry': 'us' }, token)).status).toBe(200);
+      const stored = await rows(token);
+      expect(stored).toMatchObject([{ device: 'mobile', browser: 'chrome', country: 'IN' }]);
+      expect(JSON.stringify(stored)).not.toMatch(/Mozilla|203\.0\.113/);
+      const junk = await opened({ 'user-agent': 'x', 'cf-ipcountry': "IN'; DROP" });
+      expect(await rows(junk)).toMatchObject([{ device: 'desktop', browser: 'other', country: null }]);
+      delete process.env.GEO_COUNTRY_HEADER;
+      const unset = await opened({ 'cf-ipcountry': 'IN' });
+      expect(await rows(unset)).toMatchObject([{ country: null }]);
+      const count = async () => (await q<{ n: number }>('SELECT count(*)::int AS n FROM web_chat_sessions WHERE account_id=$1', [a.accountId]))[0].n;
+      const before = await count();
+      process.env.WEBCHAT_ENABLED = 'false';
+      expect((await open({ 'user-agent': PHONE })).status).toBe(404);
+      expect(await count()).toBe(before);
+    } finally {
+      delete process.env.GEO_COUNTRY_HEADER;
+    }
   });
 
   it('a token is unknown on another widget of the same workspace and on another workspace', async () => {

@@ -126,6 +126,19 @@ export async function enablePush(publicKey: string, labels: { title: string; bod
   }
 }
 
+/** Tell the server which session uses this browser now (names and messages go only to a live one). Never throws. */
+export async function claimPushDevice(): Promise<void> {
+  try {
+    const subscription = await currentPushSubscription();
+    if (!subscription) return;
+    await authFetch(PUSH_ENDPOINT, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ endpoint: subscription.endpoint }),
+    });
+  } catch { /* the device keeps getting generic alerts */ }
+}
+
 /** Forget this browser on the server and unsubscribe it. */
 export async function disablePush(): Promise<void> {
   const subscription = await currentPushSubscription();

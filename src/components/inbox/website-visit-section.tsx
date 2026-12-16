@@ -6,13 +6,15 @@
 // v1.2-w5: also what the visitor gave in the pre-chat form. A phone typed there is not verified; when it
 // belongs to another contact, an admin may link the two (the existing, audited contact merge).
 import { useEffect, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { authFetch } from '@/lib/auth/client';
+import { countryName } from '@/lib/geo/country';
 import { announceContactRecordsChanged } from '@/lib/inbox/panel-reload';
 import { cn } from '@/lib/utils';
+import { WEBCHAT_BROWSERS, WEBCHAT_DEVICES } from '@/lib/webchat/device';
 import { ChannelGlyph } from './channel-glyph';
 
 export interface WebsiteVisit {
@@ -74,7 +76,12 @@ export function WebsiteVisitFacts({ visit, onLink, className }: {
   className?: string;
 }) {
   const t = useTranslations('Inbox.visit');
+  const words = useTranslations('Analytics.webchat');
+  const locale = useLocale();
   const format = useFormatter();
+  // Stored as fixed words (src/lib/webchat/device.ts); a word this version does not know is shown as it is.
+  const device = WEBCHAT_DEVICES.find((x) => x === visit.device);
+  const browser = WEBCHAT_BROWSERS.find((x) => x === visit.browser);
   const href = safeHttpUrl(visit.page_url);
   const rows: { key: string; label: string; value: React.ReactNode }[] = [];
   const add = (key: string, label: string, value: React.ReactNode | null | undefined) => {
@@ -89,9 +96,9 @@ export function WebsiteVisitFacts({ visit, onLink, className }: {
   add('source', t('source'), visit.utm.source);
   add('medium', t('medium'), visit.utm.medium);
   add('campaign', t('campaign'), visit.utm.campaign);
-  add('device', t('device'), visit.device);
-  add('browser', t('browser'), visit.browser);
-  add('country', t('country'), visit.country);
+  add('device', t('device'), device ? words(`device.${device}`) : visit.device);
+  add('browser', t('browser'), browser ? words(`browser.${browser}`) : visit.browser);
+  add('country', t('country'), visit.country ? countryName(locale, visit.country) : null);
   add('firstSeen', t('firstSeen'), visit.first_seen_at
     ? format.dateTime(new Date(visit.first_seen_at), { dateStyle: 'medium', timeStyle: 'short' }) : null);
   add('visits', t('visits'), visit.visits > 0 ? format.number(visit.visits) : null);

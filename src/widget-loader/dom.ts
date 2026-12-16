@@ -1,6 +1,9 @@
 // v1.2-w4 loader: the launcher and the chat iframe, inside one closed shadow root. Every node is made
 // with createElement / createElementNS and text goes in through textContent (no innerHTML, no eval).
 
+import type { LauncherLook } from './config';
+import { LAUNCHER_PATHS } from './icons';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MOBILE_QUERY = '(max-width: 640px)';
 
@@ -12,6 +15,7 @@ box-shadow:0 6px 20px rgba(0,0,0,.22);transition:transform .15s ease}
 .l:hover{transform:scale(1.05)}
 .l:focus-visible{outline:3px solid #2563eb;outline-offset:3px}
 .l svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.l img{width:56px;height:56px;border-radius:50%;object-fit:cover}
 .b{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:10px;
 background:#dc2626;color:#fff;font:600 11px/20px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;text-align:center}
 .b[hidden]{display:none}
@@ -34,18 +38,19 @@ export interface WidgetDom {
   remove(): void;
 }
 
-function icon(doc: Document): SVGSVGElement {
+function icon(doc: Document, name: LauncherLook['icon']): SVGSVGElement {
   const svg = doc.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('focusable', 'false');
   const path = doc.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z');
+  path.setAttribute('d', LAUNCHER_PATHS[name]);
   svg.appendChild(path);
   return svg;
 }
 
-export function createDom(doc: Document, win: Window, frameSrc: string, title: string, onLauncher: () => void): WidgetDom {
+/** `look.image` is the picture's full address here; when it cannot load (a strict img-src, a deleted file) the icon shows. */
+export function createDom(doc: Document, win: Window, frameSrc: string, title: string, onLauncher: () => void, look: LauncherLook): WidgetDom {
   const host = doc.createElement('div');
   host.setAttribute('data-bodhinox-chat', '');
   const root = host.attachShadow({ mode: 'closed' });
@@ -57,7 +62,20 @@ export function createDom(doc: Document, win: Window, frameSrc: string, title: s
   launcher.type = 'button';
   launcher.className = 'l';
   launcher.setAttribute('aria-expanded', 'false');
-  launcher.appendChild(icon(doc));
+  if (look.color && look.onColor) {
+    launcher.style.background = look.color;
+    launcher.style.color = look.onColor;
+  }
+  if (look.image) {
+    const image = doc.createElement('img');
+    image.alt = '';
+    image.referrerPolicy = 'no-referrer';
+    image.addEventListener('error', () => image.replaceWith(icon(doc, look.icon)), { once: true });
+    image.src = look.image;
+    launcher.appendChild(image);
+  } else {
+    launcher.appendChild(icon(doc, look.icon));
+  }
   const badge = doc.createElement('span');
   badge.className = 'b';
   badge.hidden = true;

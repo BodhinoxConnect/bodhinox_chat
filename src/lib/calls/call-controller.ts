@@ -17,8 +17,11 @@
  * - A call of mine that the server still has open, with no session here and none in another tab, is shown as the
  *   lost-call bar (after a crash, a reload or an unclear hang-up); End there is a manual hang-up.
  * - Calls ended in this tab are remembered in sessionStorage so a late poll cannot resurrect them.
+ * - Place a call (v2.0-c): microphone first, then one POST with our offer under an id made here; an unclear result is
+ *   never re-posted. Meta's SDP answer is polled from the call's session route and applied once.
  */
-import { ACTIVE_POLL_MS, DISABLED_RECHECK_MS, MAX_SESSIONS } from './limits';
+import { DIAL_TIMEOUT_SECONDS } from '@/lib/whatsapp/calling/state';
+import { ACTIVE_POLL_MS, CALL_SESSION_POLL_MS, DISABLED_RECHECK_MS, MAX_SESSIONS } from './limits';
 import { assessQuality, type Quality, type QualitySample } from './quality';
 
 export interface CallInfo {
@@ -27,6 +30,8 @@ export interface CallInfo {
   conversation_id: string | null;
   contact: { id: string; name: string | null; phone: string | null } | null;
   number: { id: string; label: string };
+  /** v2.0-c: set on a call placed by this member. */
+  direction?: 'outbound';
 }
 export interface MineInfo extends CallInfo {
   status: 'connecting' | 'live';
@@ -35,10 +40,14 @@ export interface MineInfo extends CallInfo {
 
 export interface SessionLike {
   start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string>;
+  startOutbound(iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string>;
+  applyAnswer(answerSdp: string): Promise<void>;
   setMuted(muted: boolean): void;
   setHeld(held: boolean): void;
   onState(listener: (state: RTCPeerConnectionState) => void): () => void;
   sampleQuality(): Promise<QualitySample | null>;
+  /** v2.0-e: both sides of the call, for the recorder. */
+  recordingSources?(): { local: MediaStreamTrack | null; remote: MediaStream | null };
   close(): void;
 }
 
@@ -53,7 +62,10 @@ export interface StorageLike {
   setItem(key: string, value: string): void;
 }
 
-export type NoticeKey = 'teammateAnswering' | 'callEnded' | 'answerFailed' | 'answerUncertain' | 'hangupUncertain' | 'declineFailed';
+export type NoticeKey = 'teammateAnswering' | 'callEnded' | 'answerFailed' | 'answerUncertain' | 'hangupUncertain' | 'declineFailed'
+  // v2.0-c, calling the customer
+  | 'outbound.micDenied' | 'outbound.micMissing' | 'outbound.callFailed' | 'outbound.callUncertain' | 'outbound.callRefused'
+  | 'outbound.callNoPermission' | 'outbound.callBusy';
 export type BannerErrorKey = 'micDenied' | 'micMissing';
 
 export interface ControllerDeps {
@@ -503,6 +515,119 @@ export class CallController {
     done();
   }
 
+  /**
+   * v2.0-c: call the customer of a chat. One call at a time: refused here while another is open. The id is made here so
+   * the call is known before Meta answers; nothing is ever posted twice.
+   */
+  async placeCall(conversationId: string, info: Pick<CallInfo, 'contact' | 'number'>, iceServers: RTCIceServer[]): Promise<void> {
+    if (this.live.size || this.busy.size || !this.running) return;
+    if (!this.deps.webrtcSupported) { this.deps.notify('outbound.callFailed'); return; }
+    const id = crypto.randomUUID();
+    this.busy.add(id);
+    this.emit();
+    const done = () => { this.busy.delete(id); this.releaseMic(); this.emit(); };
+
+    let track: MediaStreamTrack;
+    try {
+      track = await this.mic();
+    } catch (error) {
+      const name = (error as { name?: string })?.name;
+      this.deps.notify(name === 'NotAllowedError' || name === 'SecurityError' ? 'outbound.micDenied' : 'outbound.micMissing');
+      done();
+      return;
+    }
+    // Another call was answered here, or the page was left, while the browser asked for the microphone.
+    if (this.live.size || !this.running) { done(); return; }
+
+    const session = this.deps.createSession();
+    let settle!: () => void;
+    const settled = new Promise<void>((resolve) => { settle = resolve; });
+    const call: CallInfo = { ...info, id, started_at: new Date(this.deps.now()).toISOString(), conversation_id: conversationId, direction: 'outbound' };
+    const entry: Live = {
+      session, pending: true, settled, uncertain: false, connected: false, settledPoll: 0, lastSample: null, unsubscribe: () => {},
+      view: { id, call, status: 'connecting', acceptedAt: null, muted: false, held: false, quality: 'good', audioFailed: false },
+    };
+    entry.unsubscribe = session.onState((state) => {
+      if (!this.live.has(id) || (state !== 'failed' && state !== 'connected')) return;
+      entry.view = { ...entry.view, audioFailed: state === 'failed' };
+      this.emit();
+    });
+    this.live.set(id, entry);
+    this.emit();
+
+    let offer: string | null = null;
+    try {
+      offer = await session.startOutbound(iceServers, track);
+    } catch {
+      offer = null;
+    }
+    const gone = () => this.live.get(id) !== entry || this.ending.has(id);
+    if (offer === null || gone()) {
+      // Nothing was sent. When End was pressed, end() tells the server and closes our side.
+      entry.pending = false;
+      settle();
+      if (!gone()) this.finish(id, 'outbound.callFailed');
+      done();
+      return;
+    }
+
+    let response: Response | null = null;
+    try {
+      response = await this.deps.fetch('/api/calls', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ call_id: id, conversation_id: conversationId, sdp_offer: offer }),
+      });
+    } catch {
+      response = null;
+    }
+    entry.pending = false;
+    entry.settledPoll = this.pollCount;
+    settle();
+    if (gone()) { done(); return; }
+    if (response?.status === 201) {
+      done();
+      await this.awaitAnswer(id, entry);
+      return;
+    }
+    if (response === null || response.status === 202 || response.status >= 500) {
+      // Unclear: never re-posted. If the server has it open, the lost-call bar offers End.
+      this.closeLocal(id);
+      this.deps.notify('outbound.callUncertain');
+      done();
+      return;
+    }
+    const body = await response.json().catch(() => null) as { code?: string } | null;
+    this.finish(id, body?.code === 'no_permission' ? 'outbound.callNoPermission' : body?.code === 'busy' ? 'outbound.callBusy' : 'outbound.callRefused');
+    done();
+  }
+
+  /** Asks for Meta's SDP answer until it is there, and applies it once. The active poll takes the call live and ends it. */
+  private async awaitAnswer(id: string, entry: Live): Promise<void> {
+    const open = () => this.live.get(id) === entry && !this.ending.has(id);
+    const deadline = this.deps.now() + DIAL_TIMEOUT_SECONDS * 1000;
+    while (open() && this.deps.now() < deadline) {
+      const response = await this.deps.fetch(`/api/calls/${id}/session`, { cache: 'no-store' }).catch(() => null);
+      const body = response?.ok ? await response.json().catch(() => null) as { status?: string; sdp_answer?: string | null } | null : null;
+      if (!open()) return;
+      if (body?.sdp_answer) {
+        try {
+          await entry.session.applyAnswer(body.sdp_answer);
+        } catch {
+          if (!open()) return;
+          this.deps.notify('outbound.callFailed');
+          await this.end(id);
+        }
+        return;
+      }
+      if (response?.status === 404 || (body?.status && body.status !== 'dialing' && body.status !== 'accepted')) {
+        this.finish(id, 'callEnded');
+        this.emit();
+        return;
+      }
+      await new Promise<void>((resolve) => { this.deps.setTimeout(resolve, CALL_SESSION_POLL_MS); });
+    }
+  }
+
   async decline(id: string): Promise<void> {
     if (this.busy.has(id)) return;
     this.busy.add(id);
@@ -587,5 +712,10 @@ export class CallController {
     for (const id of new Set([...this.live.keys(), ...this.busy])) {
       void this.deps.fetch(`/api/calls/${id}/hangup`, { method: 'POST', keepalive: true }).catch(() => null);
     }
+  }
+
+  /** The session of a call this tab holds (v2.0-e, the recorder). */
+  sessionFor(id: string): SessionLike | undefined {
+    return this.live.get(id)?.session;
   }
 }

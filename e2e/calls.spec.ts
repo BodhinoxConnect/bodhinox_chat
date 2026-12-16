@@ -50,7 +50,11 @@ test.afterAll(async () => {
 
 test.afterEach(async () => {
   await db((client) => client.query(
-    "UPDATE whatsapp_calls SET status='missed', sdp_offer=NULL, sdp_answer=NULL, ended_at=now() WHERE whatsapp_config_id=$1 AND status IN ('ringing','accepted')",
+    "UPDATE whatsapp_calls SET status='missed', sdp_offer=NULL, sdp_answer=NULL, ended_at=now() WHERE whatsapp_config_id=$1 AND direction='inbound' AND status IN ('ringing','accepted')",
+    [numberId],
+  ));
+  await db((client) => client.query(
+    "UPDATE whatsapp_calls SET status='failed', sdp_answer=NULL, ended_at=now() WHERE whatsapp_config_id=$1 AND direction='outbound' AND status IN ('dialing','accepted')",
     [numberId],
   ));
 });
@@ -92,7 +96,7 @@ async function stubMeta(context: BrowserContext) {
   await context.route('**/api/calls/*/hangup', async (route) => {
     const id = route.request().url().split('/api/calls/')[1].split('/')[0];
     await db((client) => client.query(
-      "UPDATE whatsapp_calls SET status='completed', ended_at=now(), sdp_offer=NULL, sdp_answer=NULL WHERE id=$1 AND status IN ('ringing','accepted')", [id]));
+      "UPDATE whatsapp_calls SET status='completed', ended_at=now(), sdp_offer=NULL, sdp_answer=NULL WHERE id=$1 AND status IN ('ringing','dialing','accepted')", [id]));
     await route.fulfill({ status: 200, json: { status: 'ending' } });
   });
   await context.route('**/api/calls/*/reject', (route) => route.fulfill({ status: 500, json: { error: 'not in e2e' } }));
@@ -217,4 +221,96 @@ test('call history lists a missed call: the header link, the Missed tab, the cha
   await expect(rows).toContainText('Not returned');
   await rows.getByRole('link', { name: 'Open chat' }).click();
   await expect(page).toHaveURL(new RegExp(`c=${conversationId}`), { timeout: 60_000 });
+});
+
+// v2.0-c calling the customer. Placing a call and asking permission are fulfilled here, so Meta is never contacted.
+test('call permission: ask first, then call the customer from the chat', async ({ page, context }) => {
+  test.setTimeout(180_000);
+  const { accountA, users, runId } = fixtures();
+  const name = `Permission ${runId}`;
+  const { contact, conversationId } = await db(async (client) => {
+    const contact = (await client.query<{ id: string }>('INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,$3,$4) RETURNING id',
+      [accountA, users.owner.id, name, `1419${String(Date.now()).slice(-7)}`])).rows[0].id;
+    const conversationId = (await client.query<{ id: string }>(
+      `INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,status,last_message_text,last_message_at)
+       VALUES($1,$2,$3,$4,'open','Hello',now()) RETURNING id`, [accountA, users.owner.id, contact, numberId])).rows[0].id;
+    await client.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'customer','text','Hello',now() - interval '1 hour')",
+      [accountA, conversationId]);
+    return { contact, conversationId };
+  });
+  await stubMeta(context);
+  const asked: unknown[] = [];
+  const placed: { call_id: string; sdp_offer: string }[] = [];
+  await context.route('**/api/calls/permissions', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    asked.push(route.request().postDataJSON());
+    await route.fulfill({ status: 201, json: { message_id: 'e2e', via: 'freeform' } });
+  });
+  await context.route('**/api/calls', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const body = route.request().postDataJSON() as { call_id: string; sdp_offer: string };
+    placed.push(body);
+    await db((client) => client.query(
+      `INSERT INTO whatsapp_calls(id,account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,answered_by,started_at,last_event_at)
+       VALUES($1,$2,$3,$4,'outbound','dialing',$5,$6,$7,now(),now())`,
+      [body.call_id, accountA, numberId, `wacid.e2e.out.${runId}.${Date.now()}`, contact, conversationId, users.owner.id]));
+    await route.fulfill({ status: 201, json: { id: body.call_id, status: 'dialing' } });
+  });
+
+  await login(page, users.owner);
+  await page.goto(`/inbox?c=${conversationId}`);
+  const button = page.getByTestId('call-button').first();
+  await expect(button).toHaveAttribute('data-call-block', 'no_permission', { timeout: 60_000 });
+  await button.click();
+  const dialog = page.getByTestId('call-permission-dialog');
+  await expect(dialog.locator('[data-permission-via="freeform"]')).toBeVisible();
+  await dialog.getByTestId('call-permission-send').click();
+  await expect.poll(() => asked.length).toBe(1);
+  expect(asked[0]).toMatchObject({ conversation_id: conversationId });
+
+  // The customer allows it: the line in the chat, the chip and the button all follow.
+  await db(async (client) => {
+    await client.query(
+      `INSERT INTO whatsapp_call_permissions(account_id,whatsapp_config_id,contact_id,status,is_permanent) VALUES($1,$2,$3,'granted',true)`,
+      [accountA, numberId, contact]);
+    await client.query(
+      `INSERT INTO whatsapp_call_permission_events(account_id,whatsapp_config_id,contact_id,conversation_id,kind,source,is_permanent,occurred_at)
+       VALUES($1,$2,$3,$4,'granted','user_action',true,now())`, [accountA, numberId, contact, conversationId]);
+  });
+  await page.reload();
+  await expect(page.locator('[data-call-permission-line="granted"]').first()).toContainText('Customer allowed calls', { timeout: 60_000 });
+  await expect(button).not.toHaveAttribute('data-call-block', /.+/, { timeout: 40_000 });
+  await button.click();
+  await expect(page.getByTestId('call-timer')).toHaveText('Calling…', { timeout: 40_000 });
+  // The bar shows before the browser has its offer ready to send.
+  await expect.poll(() => placed.length, { timeout: 40_000 }).toBe(1);
+  expect(placed[0].sdp_offer).toContain('m=audio');
+  await page.getByTestId('call-end').click();
+  await expect(page.getByTestId('call-bar')).toHaveCount(0, { timeout: 40_000 });
+  expect(placed).toHaveLength(1);
+
+  await page.goto('/inbox/calls/permissions');
+  await expect(page.locator('[data-permission-row="granted"]').filter({ hasText: name })).toHaveCount(1, { timeout: 60_000 });
+});
+
+test('an admin turns call recording on only after confirming that customers are told', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { accountA, users } = fixtures();
+  await db((client) => client.query('DELETE FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA]));
+  await login(page, users.owner);
+  await page.goto('/settings?tab=whatsapp');
+  const card = page.getByTestId('call-recording-card');
+  await expect(card).toBeVisible({ timeout: 60_000 });
+  await card.locator('[data-call-recording-mode]').click();
+  await page.getByRole('option', { name: 'Record every call' }).click();
+  await card.locator('[data-call-recording-save]').click();
+  await expect(card.getByRole('alert')).toBeVisible();
+  const mode = () => db(async (client) => (await client.query<{ mode: string }>(
+    'SELECT mode FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA])).rows[0]?.mode);
+  expect(await mode()).toBeUndefined();
+  await card.locator('[data-call-recording-consent]').click();
+  await card.locator('[data-call-recording-save]').click();
+  await expect.poll(mode, { timeout: 30_000 }).toBe('all');
+  await expect(card.locator('[data-call-recording-consent]')).toHaveCount(0);
+  await db((client) => client.query('DELETE FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA]));
 });

@@ -2,16 +2,37 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+import { DEFAULT_APPEARANCE } from '@/lib/webchat/appearance';
 import { publicConfig } from '@/lib/webchat/public-config';
-import { isWidgetKey, parseConfig, scriptOrigin, unreadLabel } from './config';
+import { isWidgetKey, parseConfig, parseLauncher, scriptOrigin, unreadLabel } from './config';
 
 const KEY = 'wk_abcdefghijklmnopqrstuvwx';
-const real = () => JSON.parse(JSON.stringify(publicConfig(KEY, { away: false, visitorUploads: false }))) as Record<string, unknown>;
+const IMAGE = '99999999-9999-4999-8999-999999999999';
+const PLAIN = { color: null, onColor: null, icon: 'chat', image: null };
+const made = async (appearance = {}) => JSON.parse(JSON.stringify(
+  await publicConfig(KEY, { away: false, visitorUploads: false, unbranded: false, appearance: { ...DEFAULT_APPEARANCE, ...appearance } }, 'en'))) as Record<string, unknown>;
+const body = await made();
+const real = () => ({ ...body });
 
 describe('parseConfig', () => {
   it('accepts the real publicConfig() output', () => {
     expect(parseConfig(real(), KEY)).toEqual({ key: KEY, maxMessageLength: 4000, poll: { openMs: 3000, closedMs: 20000 }, away: false,
-      labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' } });
+      labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' }, launcher: PLAIN });
+  });
+
+  it('[v1.2-w6] carries a valid launcher look through', async () => {
+    expect(parseConfig(await made({ color: '#0071e3', launcher_icon: 'message', launcher_image: IMAGE }), KEY)?.launcher)
+      .toEqual({ color: '#0071e3', onColor: '#ffffff', icon: 'message', image: `/api/public/webchat/${KEY}/asset/${IMAGE}` });
+  });
+
+  it.each([
+    ['no launcher', undefined], ['a non-object', 'x'], ['null', null],
+    ['a bad colour', { color: 'red;x', on_color: '#ffffff' }], ['one colour only', { color: '#0071e3' }],
+    ['an unknown icon', { icon: '<svg>' }], ['another host', { image: `https://evil.test/api/public/webchat/${KEY}/asset/${IMAGE}` }],
+    ['another path', { image: `/api/public/webchat/${KEY}/asset/../x` }], ['another widget', { image: `/api/public/webchat/wk_zzzzzzzzzzzzzzzzzzzzzzzz/asset/${IMAGE}` }],
+  ])('[v1.2-w6] still parses, with the built-in look, for %s', (_label, launcher) => {
+    expect(parseConfig({ ...real(), launcher }, KEY)?.launcher).toEqual(PLAIN);
+    expect(parseLauncher(launcher, KEY)).toEqual(PLAIN);
   });
 
   it('rejects another key', () => {

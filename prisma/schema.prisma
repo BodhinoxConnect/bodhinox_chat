@@ -1521,6 +1521,8 @@ model workspace_inbox_settings {
   agent_visibility String @default("all")
   /// v1.1-d (20270205100000): minutes before one reminder about an unassigned AI handoff; 0 = off.
   handoff_reminder_minutes Int @default(15)
+  /// v1.1-k (20270209500000_push_preview): no member's push alerts may show names or messages.
+  push_preview_forbidden Boolean @default(false)
 }
 
 model routing_rules {
@@ -1585,6 +1587,8 @@ model member_preferences {
   contacts_columns Json? @db.JsonB
   /// Inbox avatar strip mode after the pins (expiring, recent, unread, mine, pinned); NULL = expiring.
   inbox_strip_mode String?
+  /// v1.1-k (20270209500000_push_preview): show the contact's name and message in this member's push alerts.
+  push_preview Boolean @default(false)
   @@id([account_id, user_id])
 }
 
@@ -1597,6 +1601,8 @@ model push_subscriptions {
   auth String
   created_at DateTime @db.Timestamptz(6) @default(now())
   last_sent_at DateTime? @db.Timestamptz(6)
+  /// The signed-in session that last used this browser; previews go only to a live one.
+  session_id String? @db.Uuid
   @@unique([account_id, user_id, endpoint])
 }
 
@@ -1612,6 +1618,8 @@ model notification_push_queue {
   /// Held by the member's quiet hours until this time.
   not_before DateTime? @db.Timestamptz(6)
   outcome String?
+  /// v1.1-k (20270209500000_push_preview): the chat the entry is about (no FK); NULL = not about a chat.
+  conversation_id String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -4890,6 +4898,10 @@ model whatsapp_call_settings {
   updated_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// v2.0-c (20270209300000): ask for permission to call after a missed call, and the number's permission template.
+  auto_permission_request Boolean @default(false)
+  permission_template_name String?
+  permission_template_language String?
   @@id([account_id, whatsapp_config_id])
 }
 
@@ -4921,6 +4933,89 @@ model whatsapp_calls {
   @@unique([account_id, meta_call_id])
   @@index([account_id, started_at(sort: Desc)])
   @@index([account_id, whatsapp_config_id, started_at(sort: Desc)])
+}
+
+/// v2.0-c (20270209300000_whatsapp_call_permissions): a contact's current call permission on one number (worker writes).
+model whatsapp_call_permissions {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  contact_id String @db.Uuid
+  status String @default("none")
+  is_permanent Boolean @default(false)
+  expires_at DateTime? @db.Timestamptz(6)
+  response_source String?
+  last_request_at DateTime? @db.Timestamptz(6)
+  last_request_by String? @db.Uuid
+  last_reply_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([account_id, whatsapp_config_id, contact_id])
+  @@index([account_id, updated_at(sort: Desc), id(sort: Desc)])
+}
+
+/// v2.0-c (20270209300000): append-only requests and replies: limits, reply idempotency and the chat's lines (worker writes).
+model whatsapp_call_permission_events {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  whatsapp_config_id String @db.Uuid
+  contact_id String @db.Uuid
+  conversation_id String? @db.Uuid
+  kind String
+  source String
+  via String?
+  outcome String?
+  meta_error_code Int?
+  is_permanent Boolean @default(false)
+  expires_at DateTime? @db.Timestamptz(6)
+  actor_user_id String? @db.Uuid
+  call_id String? @db.Uuid
+  wamid String?
+  occurred_at DateTime @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, contact_id, whatsapp_config_id, occurred_at(sort: Desc)])
+}
+
+/// v2.0-e (20270210500000_call_recordings): the workspace's call recording settings, written by admins. 'mode' is 'off' | 'all' |
+/// 'ask' and cannot leave 'off' without consent_confirmed_at (CHECK).
+model whatsapp_call_recording_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  mode String @default("off")
+  retention_days Int @default(90)
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  notice_enabled Boolean @default(false)
+  notice_text String?
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// v2.0-e (20270210500000_call_recordings): one row per recorded call, written by the worker only. The audio is in private object
+/// storage under keys derived from the ids; call_id is nulled when the call goes and the hourly sweep then removes the rest.
+model whatsapp_call_recordings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String? @db.Uuid
+  recorded_by String @db.Uuid
+  /// 'recording' | 'processing' | 'ready' | 'failed'
+  status String @default("recording")
+  mime_type String
+  next_chunk Int @default(0)
+  byte_size BigInt @default(0)
+  partial Boolean @default(false)
+  duration_seconds Int?
+  /// 'none' | 'queued' | 'sent' | 'skipped' | 'failed' | 'uncertain'
+  notice_state String @default("none")
+  chunks_purged_at DateTime? @db.Timestamptz(6)
+  started_at DateTime @db.Timestamptz(6) @default(now())
+  ended_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, status, started_at])
 }
 
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).

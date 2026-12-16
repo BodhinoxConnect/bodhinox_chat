@@ -2,7 +2,7 @@
 
 /**
  * One website chat widget's settings, as tabs. Later batches add one file and one registry line each
- * (v1.2-w6 appearance, w7 display rules); the tab bar shows only while more than one tab is registered.
+ * (v1.2-w7 display rules); the tab bar shows only while more than one tab is registered.
  */
 import { useState, type ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import type { WebWidgetDetail } from '@/lib/webchat/widgets';
 import { SectionTabsBar } from '../section-tabs-bar';
 import { GeneralTab } from './general-tab';
+import { AppearanceTab } from './appearance-tab';
 import { FormTab } from './form-tab';
 
 export interface WidgetTabProps {
@@ -20,12 +21,15 @@ export interface WidgetTabProps {
   embedOrigin: string;
   /** The plan includes website chat (the preview needs it); defaults to true. */
   available?: boolean;
+  /** The plan may hide the "Powered by" line (web_chat_unbranded); defaults to false. */
+  canUnbrand?: boolean;
 }
 
 export type WidgetTabId = 'general' | 'appearance' | 'rules' | 'form';
 
 export const WIDGET_TABS: { id: WidgetTabId; Component: ComponentType<WidgetTabProps> }[] = [
   { id: 'general', Component: GeneralTab },
+  { id: 'appearance', Component: AppearanceTab },
   { id: 'form', Component: FormTab },
 ];
 

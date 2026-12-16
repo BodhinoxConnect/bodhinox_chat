@@ -6329,7 +6329,8 @@
         "online_meetings": "Reuniões online (Zoom)",
         "courier_shipping": "Envios por transportadora (Shiprocket)",
         "instagram": "Mensagens do Instagram",
-        "web_chat": "Chat do site"
+        "web_chat": "Chat do site",
+        "web_chat_unbranded": "Chat do site sem a marca Bodhinox"
       },
       "limits": {
         "seats": "Membros e convites abertos",
@@ -15572,7 +15573,8 @@
       "all": "Todos os canais",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "whatsappOnlyNote": "Os números de campanhas e modelos são só do WhatsApp."
+      "whatsappOnlyNote": "Os números de campanhas e modelos são só do WhatsApp.",
+      "webchat": "Chat do site"
     },
     "insights": {
       "chart": {
@@ -15632,6 +15634,10 @@
         "calls": {
           "title": "Chamadas",
           "description": "Chamadas do WhatsApp atendidas, perdidas e retornadas."
+        },
+        "webchat": {
+          "title": "Chat do site",
+          "description": "Visitas, conversas e leads do chat no seu site."
         }
       },
       "overview": {
@@ -16063,6 +16069,76 @@
       "empty": "Nenhuma chamada neste período",
       "emptyHint": "As chamadas do WhatsApp aparecem aqui quando os clientes ligam para seus números.",
       "footnote": "A taxa de atendimento considera as chamadas recebidas atendidas, perdidas e recusadas; as que ainda estão tocando ficam de fora. Uma chamada perdida é retornada quando sua equipe liga de volta para o mesmo cliente pelo mesmo número em até 60 minutos. Os horários usam o fuso horário do espaço de trabalho."
+    },
+    "webchat": {
+      "stats": {
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads",
+        "leadRate": "Taxa de leads",
+        "firstReply": "Mediana da primeira resposta",
+        "unanswered": "{count, plural, one {# sem resposta} other {# sem resposta}}"
+      },
+      "series": {
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads"
+      },
+      "cards": {
+        "trend": "Visitas, conversas e leads ao longo do tempo",
+        "country": "Por país",
+        "device": "Por dispositivo",
+        "browser": "Por navegador",
+        "source": "Origem do tráfego",
+        "pages": "Páginas principais"
+      },
+      "device": {
+        "desktop": "Computador",
+        "mobile": "Celular",
+        "tablet": "Tablet",
+        "unknown": "Desconhecido"
+      },
+      "browser": {
+        "chrome": "Chrome",
+        "safari": "Safari",
+        "firefox": "Firefox",
+        "edge": "Edge",
+        "opera": "Opera",
+        "samsung": "Samsung Internet",
+        "other": "Outro",
+        "unknown": "Desconhecido"
+      },
+      "source": {
+        "direct": "Direto",
+        "campaign": "Campanha",
+        "search": "Busca",
+        "social": "Redes sociais",
+        "referral": "Link de outro site"
+      },
+      "unknownCountry": "Desconhecido",
+      "widget": {
+        "label": "Widget",
+        "all": "Todos os widgets",
+        "deleted": "{name} (removido)"
+      },
+      "export": "Baixar CSV",
+      "exportFailed": "Não foi possível baixar o CSV. Tente novamente.",
+      "retentionNote": "Visitas de pessoas que não conversaram nem deixaram seus dados são guardadas por 30 dias. Dias anteriores mostram apenas as demais visitas.",
+      "empty": "Nenhuma visita neste período",
+      "emptyHint": "As visitas aparecem aqui quando alguém abre uma página do seu site que tem o chat.",
+      "tile": {
+        "title": "Chat do site",
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads",
+        "link": "Ver relatório do chat do site"
+      },
+      "columns": {
+        "page": "Página",
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads"
+      }
     }
   },
   "Ads": {
@@ -23393,6 +23469,50 @@
         "starterPlaceholder": "Onde está meu pedido?",
         "removeStarter": "Remover a pergunta inicial {number}",
         "invalid": "Confira o formulário: peça pelo menos um dado, dê um texto e um campo de contato a cada pergunta, preencha o texto de consentimento e comece o link da política com https://."
+      },
+      "appearance": {
+        "lookTitle": "Visual",
+        "color": "Cor da marca",
+        "colorHint": "Usada no botão do chat, nos botões e nas mensagens do visitante. Deixe em branco para usar as cores padrão.",
+        "colorPicker": "Escolher uma cor",
+        "colorInvalid": "Digite uma cor como #0071e3.",
+        "contrastLow": "Esta cor aparece pouco na janela do chat. Uma cor mais forte funciona melhor.",
+        "launcherIcon": "Ícone do botão do chat",
+        "icon": {
+          "chat": "Chat",
+          "message": "Mensagem",
+          "help": "Ajuda"
+        },
+        "launcherImage": "Imagem do botão do chat",
+        "avatar": "Imagem do cabeçalho",
+        "imageHint": "PNG, JPEG, WEBP ou GIF, até 1 MB.",
+        "chooseImage": "Escolher imagem",
+        "changeImage": "Alterar",
+        "removeImage": "Remover",
+        "bubble": "Formato das mensagens",
+        "shape": {
+          "round": "Redondo",
+          "soft": "Suave",
+          "square": "Quadrado"
+        },
+        "darkMode": "Seguir o modo escuro do visitante",
+        "darkModeHint": "Desativado: o chat é sempre claro.",
+        "textsTitle": "Idioma e textos",
+        "textsHint": "Deixe um texto em branco para usar o padrão. Botões e mensagens de erro são sempre os padrões.",
+        "language": "Idioma do widget",
+        "languageAuto": "Seguir o navegador do visitante",
+        "greetingOn": "Mostrar uma saudação",
+        "greetingHint": "Uma primeira mensagem no início do chat.",
+        "textLanguage": "Editar textos em",
+        "title": "Texto do cabeçalho",
+        "greeting": "Saudação",
+        "away": "Mensagem de ausência",
+        "brandingTitle": "Marca",
+        "hideBranding": "Remover “Desenvolvido por Bodhinox Connect”",
+        "hideBrandingPlan": "Seu plano não inclui esta opção.",
+        "invalid": "Verifique a cor e os textos e tente novamente.",
+        "previewTitle": "Prévia",
+        "previewHint": "Mostra suas alterações antes de salvar, com os textos do idioma escolhido acima. Os textos padrão aparecem no seu próprio idioma. Seu site mostra as alterações salvas em cerca de um minuto."
       }
     },
     "errors": {
@@ -23402,7 +23522,8 @@
       "not_found": "Este widget não existe mais.",
       "plan_limit": "Seu plano não permite isso. Faça upgrade para adicionar widgets de chat do site.",
       "loadFailed": "Não foi possível carregar seus widgets de chat do site.",
-      "saveFailed": "Não foi possível salvar. Tente novamente."
+      "saveFailed": "Não foi possível salvar. Tente novamente.",
+      "invalid_image": "Escolha uma imagem PNG, JPEG, WEBP ou GIF da sua biblioteca de mídia, de até 1 MB."
     }
   },
   "AiHolding": {
@@ -23660,7 +23781,8 @@
     "photo": "Foto",
     "fileType": "Só é possível enviar fotos (PNG, JPEG, WEBP, GIF) e arquivos PDF.",
     "fileTooLarge": "O arquivo é muito grande. O limite é 5 MB.",
-    "filesOff": "No momento não é possível enviar arquivos nesta conversa."
+    "filesOff": "No momento não é possível enviar arquivos nesta conversa.",
+    "greeting": "Olá! Como podemos ajudar você hoje?"
   },
   "Calls": {
     "incomingTitle": "Chamada de WhatsApp recebida",
@@ -23719,7 +23841,8 @@
         "declined": "Recusada",
         "notConnected": "Não conectada",
         "ringing": "Tocando",
-        "inCall": "Em chamada"
+        "inCall": "Em chamada",
+        "noAnswer": "Sem resposta"
       },
       "notReturned": "Sem retorno",
       "formerMember": "Ex-membro da equipe",
@@ -23732,7 +23855,8 @@
       "empty": "Ainda não há chamadas aqui",
       "emptyMissed": "Nenhuma chamada perdida",
       "failed": "Não foi possível carregar as chamadas",
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "permissionsLink": "Permissões de chamada"
     },
     "line": {
       "missed": "Chamada perdida",
@@ -23746,7 +23870,134 @@
       "durationSeconds": "{s} s",
       "durationMinutes": "{m} min {s} s",
       "durationHours": "{h} h {m} min",
-      "missedGlyph": "Chamada perdida sem retorno"
+      "missedGlyph": "Chamada perdida sem retorno",
+      "noAnswer": "Sem resposta"
+    },
+    "recording": {
+      "recording": "Gravando",
+      "paused": "Gravação em pausa",
+      "record": "Gravar",
+      "notRecording": "Sem gravação",
+      "player": "Gravação da chamada",
+      "play": "Reproduzir gravação",
+      "playFailed": "Não foi possível reproduzir a gravação.",
+      "preparing": "Preparando a gravação",
+      "partial": "Parcial",
+      "delete": "Excluir gravação",
+      "deleteTitle": "Excluir esta gravação?",
+      "deleteConfirm": "O áudio é excluído para todos e não pode ser recuperado. A chamada continua no histórico.",
+      "deleted": "Gravação excluída",
+      "deleteFailed": "Não foi possível excluir a gravação.",
+      "settings": {
+        "title": "Gravação de chamadas",
+        "help": "As gravações são privadas do seu espaço de trabalho. Membros que veem a conversa podem reproduzi-las; só administradores podem excluí-las.",
+        "mode": "Gravar chamadas",
+        "retention": "Guardar gravações por (dias)",
+        "retentionHint": "Gravações mais antigas são excluídas.",
+        "retentionInvalid": "Digite um número de dias entre {min} e {max}.",
+        "consent": "Confirmo que os clientes são avisados de que as chamadas podem ser gravadas",
+        "consentRequired": "Confirme que os clientes são avisados antes de ativar a gravação.",
+        "notice": "Enviar um aviso pelo WhatsApp",
+        "noticeHint": "Enviado quando a gravação começa, se o cliente escreveu nas últimas 24 horas. Como qualquer mensagem que você envia, pode pausar as respostas automáticas nessa conversa.",
+        "noticeText": "Texto do aviso",
+        "noticeTextRequired": "Escreva o texto do aviso.",
+        "noticeDefault": "Esta chamada está sendo gravada para melhor atendê-lo.",
+        "partialNote": "Se a aba for fechada durante uma chamada, só é guardada a parte gravada até ali. Em espera, nada é gravado.",
+        "save": "Salvar",
+        "saved": "Configurações de gravação salvas",
+        "saveFailed": "Não foi possível salvar as configurações.",
+        "modes": {
+          "off": "Desativado",
+          "all": "Gravar todas as chamadas",
+          "ask": "O agente escolhe"
+        }
+      }
+    },
+    "outbound": {
+      "call": "Ligar",
+      "callBack": "Retornar ligação",
+      "calling": "Ligando…",
+      "inCall": "Termine primeiro a chamada atual",
+      "micDenied": "Permita o acesso ao microfone no navegador para fazer chamadas",
+      "micMissing": "Nenhum microfone foi encontrado neste dispositivo",
+      "callFailed": "Não foi possível iniciar a chamada",
+      "callUncertain": "A chamada pode ter sido feita. Ela não será discada novamente.",
+      "callRefused": "O WhatsApp recusou a chamada",
+      "callNoPermission": "O cliente não permitiu chamadas. Peça permissão primeiro.",
+      "callBusy": "Este cliente já está em uma chamada ou você tem outra chamada aberta"
+    },
+    "permission": {
+      "ask": "Pedir permissão",
+      "check": "Verificar no WhatsApp",
+      "dialogTitle": "Pedir permissão para ligar para este cliente",
+      "dialogBody": "O WhatsApp exige que o cliente permita suas chamadas. Ele recebe uma mensagem com um botão para permitir ou recusar.",
+      "message": "Mensagem (opcional)",
+      "viaFreeform": "Enviada como mensagem no chat aberto.",
+      "viaTemplate": "A janela de 24 horas está fechada, então seu modelo aprovado é enviado.",
+      "limits": "Você pode pedir uma vez em 24 horas e duas vezes em 7 dias.",
+      "send": "Enviar solicitação",
+      "sending": "Enviando…",
+      "sent": "Solicitação enviada",
+      "requestLabel": "Solicitação de permissão de chamada",
+      "defaultBody": "Gostaríamos de ligar para você pelo WhatsApp. Podemos?",
+      "templateMessage": "Solicitação de permissão de chamada (modelo: {name})",
+      "reasons": {
+        "calling_off": "As chamadas estão desativadas para este número do WhatsApp",
+        "contact_blocked": "Este contato está bloqueado",
+        "contact_opted_out": "Este contato optou por não receber mensagens",
+        "no_address": "Este contato não tem número do WhatsApp",
+        "no_permission": "Peça permissão primeiro",
+        "already_granted": "Este cliente já permite chamadas",
+        "limit_24h": "Você já pediu nas últimas 24 horas",
+        "limit_7d": "Você já pediu duas vezes nos últimos 7 dias",
+        "window_closed": "A janela de 24 horas está fechada e este número não tem modelo de permissão de chamada",
+        "invalid_message": "A mensagem é longa demais",
+        "workspace_blocked": "As respostas estão pausadas neste espaço de trabalho",
+        "refused": "O WhatsApp recusou a solicitação",
+        "check_failed": "Não foi possível acessar o WhatsApp. Tente novamente em um minuto.",
+        "uncertain": "A solicitação pode ter sido enviada. Ela não será enviada novamente.",
+        "disconnected": "Este número do WhatsApp está desconectado",
+        "failed": "Não foi possível concluir. Tente novamente em um minuto."
+      },
+      "chip": {
+        "none": "Chamadas: não solicitado",
+        "pending": "Chamadas: solicitado",
+        "granted": "Chamadas permitidas",
+        "grantedUntil": "Chamadas permitidas até {date}",
+        "declined": "Chamadas recusadas",
+        "expired": "Chamadas: permissão expirada"
+      },
+      "line": {
+        "granted": "O cliente permitiu chamadas",
+        "grantedUntil": "O cliente permitiu chamadas até {date}",
+        "declined": "O cliente recusou chamadas",
+        "declinedAuto": "O WhatsApp retirou a permissão para ligar"
+      },
+      "list": {
+        "title": "Permissões de chamada",
+        "back": "Histórico de chamadas",
+        "status": "Status",
+        "allStatuses": "Todos os status",
+        "number": "Número do WhatsApp",
+        "allNumbers": "Todos os números",
+        "contact": "Contato",
+        "lastAsked": "Última solicitação",
+        "openChat": "Abrir chat",
+        "unknown": "Contato desconhecido",
+        "empty": "Ninguém foi solicitado ainda",
+        "failed": "Não foi possível carregar as permissões de chamada",
+        "loadMore": "Carregar mais"
+      },
+      "settings": {
+        "auto": "Pedir permissão de chamada após uma chamada perdida",
+        "templateName": "Modelo de permissão de chamada",
+        "templateLanguage": "Idioma",
+        "templateHint": "Crie o modelo com uma solicitação de permissão de chamada no Gerenciador do WhatsApp, sem variáveis. Ele é usado quando a janela de 24 horas está fechada.",
+        "save": "Salvar",
+        "saved": "Configurações de permissão de chamada atualizadas",
+        "saveFailed": "Não foi possível atualizar as configurações de permissão de chamada.",
+        "invalidTemplate": "Digite o nome do modelo e o código do idioma como aparecem no Gerenciador do WhatsApp, ou deixe ambos vazios."
+      }
     }
   },
   "Pwa": {
@@ -23771,5 +24022,30 @@
     "settingsDescPrompt": "Abra neste dispositivo como um app.",
     "settingsDescIos": "Adicione à Tela de Início.",
     "settingsInstalled": "Instalado neste dispositivo"
+  },
+  "PushPreview": {
+    "groupTitle": "O que os alertas mostram",
+    "memberTitle": "Mostrar nome e mensagem nos alertas",
+    "memberHint": "Aparece na tela de bloqueio. Enviado criptografado ao seu dispositivo.",
+    "forbiddenHint": "Seu espaço de trabalho não permite isso.",
+    "workspaceTitle": "Não permitir nomes e mensagens nos alertas deste espaço de trabalho",
+    "workspaceHint": "Vale para todos os membros.",
+    "policySaved": "Regra do espaço de trabalho salva.",
+    "policyFailed": "Não foi possível salvar a regra do espaço de trabalho. Tente novamente.",
+    "someone": "Um cliente",
+    "newMessage": "Nova mensagem",
+    "summary": "{count} novas notificações",
+    "testTitle": "Alerta de teste",
+    "testBody": "Nomes e mensagens aparecerão aqui.",
+    "media": {
+      "image": "Enviou uma foto",
+      "video": "Enviou um vídeo",
+      "audio": "Enviou uma mensagem de voz",
+      "document": "Enviou um documento",
+      "sticker": "Enviou uma figurinha",
+      "location": "Enviou uma localização",
+      "contact": "Enviou um contato",
+      "other": "Enviou uma mensagem"
+    }
   }
 }

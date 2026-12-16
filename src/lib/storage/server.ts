@@ -311,3 +311,35 @@ export async function deletePrivateObjects(keys: string[]): Promise<void> {
   }));
   if (result.Errors?.length) throw new Error('Object delete failed');
 }
+/** Stores a private object unless its key is already taken ('exists'): a repeated upload or a job run again changes nothing. */
+export async function putPrivateObjectOnce(key: string, body: Uint8Array, contentType: string): Promise<'stored' | 'exists'> {
+  try {
+    await putPrivateObject(key, body, contentType);
+    return 'stored';
+  } catch (error) {
+    const e = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+    if (e?.name === 'PreconditionFailed' || e?.$metadata?.httpStatusCode === 412) return 'exists';
+    throw error;
+  }
+}
+/** Whether a storage read failed because the object is not there (rather than storage being unreachable). */
+export function isMissingObject(error: unknown): boolean {
+  const e = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404;
+}
+/** One private object, or the byte range `start`-`end` (inclusive) of it, streamed. `contentRange` is storage's own header. */
+export async function getPrivateObjectRange(key: string, range?: { start: number; end?: number }): Promise<{
+  body: ReadableStream<Uint8Array>; length: number | undefined; total: number | undefined; contentRange: string | undefined;
+}> {
+  const object = await s3().send(new GetObjectCommand({
+    Bucket: process.env.S3_BUCKET, Key: key, ...(range ? { Range: `bytes=${range.start}-${range.end ?? ''}` } : {}),
+  }));
+  if (!object.Body) throw new Error('Object not found');
+  const total = /\/(\d+)$/.exec(object.ContentRange ?? '')?.[1];
+  return {
+    body: object.Body.transformToWebStream() as ReadableStream<Uint8Array>,
+    length: object.ContentLength,
+    total: total ? Number(total) : object.ContentLength,
+    contentRange: object.ContentRange,
+  };
+}

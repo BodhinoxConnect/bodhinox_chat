@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json';
+import { DEFAULT_APPEARANCE, publicAppearance } from '@/lib/webchat/appearance';
 import { offForm, publicPrechat, type PublicPrechat } from '@/lib/webchat/prechat';
 import type { ChatItem } from './chat-state';
 import { PrechatForm } from './prechat-form';
@@ -100,8 +101,9 @@ describe('PrechatForm', () => {
 });
 
 describe('the frame', () => {
+  const look = publicAppearance(DEFAULT_APPEARANCE, { key: 'wk_abcdefghijklmnopqrstuvwx', unbranded: false, locale: 'en' });
   const frame = (prechat: PublicPrechat, uploads = false) => render(<WebchatFrame widgetKey="wk_abcdefghijklmnopqrstuvwx" maxLength={4000}
-    pollOpenMs={3000} pollClosedMs={20000} away={false} allowedDomains={['shop.example.com']} prechat={prechat} uploads={uploads} preview />);
+    pollOpenMs={3000} pollClosedMs={20000} away={false} allowedDomains={['shop.example.com']} prechat={prechat} uploads={uploads} appearance={look} preview />);
 
   it('previews a before form without the message box, and starters as buttons', () => {
     const gated = frame(form());
@@ -126,7 +128,7 @@ describe('the frame', () => {
 
   const LINK = 'https://app.test/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/media/33333333-3333-4333-8333-333333333333?e=1800000900&s=x';
   const item = (over: Partial<ChatItem>): ChatItem => ({ id: 'a', clientId: null, from: 'team', text: 'x', at: '1', state: 'sent', ...over });
-  const chat = (items: ChatItem[]) => render(<ChatView items={items} away={false} maxLength={4000} onSend={() => {}} notice="Careful" />);
+  const chat = (items: ChatItem[]) => render(<ChatView items={items} look={look} away={false} maxLength={4000} onSend={() => {}} notice="Careful" />);
 
   it('shows a photo with alternative text and a PDF as a named link, both in a new tab', () => {
     const photo = chat([item({ text: 'The blue one', file: { url: LINK, name: 'image.png', mime: 'image/png' } })]);
