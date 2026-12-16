@@ -41,6 +41,11 @@ describe('the offers on the product page', () => {
     expect(html).toContain('On your first order');
     expect(html).not.toContain('No code');
   });
+  it('say before the codes what comes off by itself, as a code has to be typed', () => {
+    const html = draw([offer({ percentBps: 1000 })], [{ code: 'TEN' }]);
+    expect(html.indexOf('by itself')).toBeGreaterThan(0);
+    expect(html.indexOf('by itself')).toBeLessThan(html.indexOf('TEN'));
+  });
   it('are nothing without an offer, but for a line in the builder', () => {
     expect(draw([])).toBe('');
     expect(draw([], [], true)).toContain('buyers see nothing');

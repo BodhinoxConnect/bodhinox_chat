@@ -34,16 +34,19 @@ export function ProductOffers({ module, offers, preview, ...told }: Told & { mod
   return (
     <section data-module="offers" aria-labelledby="shop-offers" className={BOX}>
       <h2 id="shop-offers" className="font-semibold">{str(module.settings, 'heading') ?? t('offers.title')}</h2>
-      <ul className="flex flex-col gap-2">
+      {rules.length > 0 && <ul className="flex flex-col gap-2">
         {rules.map((text, i) => <li key={i} className="flex gap-2.5"><Tag className="mt-0.5 size-4 shrink-0 text-[var(--shop-primary)]" aria-hidden /><span className="min-w-0">{text}</span></li>)}
+      </ul>}
+      {/* Before the codes: those are typed at checkout, only the rules count by themselves. */}
+      {rules.length > 0 && <p className="text-xs opacity-70">{t(rivals > 1 ? 'offers.best' : 'offers.byItself')}{offers.filter((o) => o.kind === 'prepaid').length > 1 && ` ${t('offers.bestOnline')}`}</p>}
+      {codes.length > 0 && <ul className="flex flex-col gap-2">
         {codes.map(({ index, code, text }) => (
           <li key={`code-${index}`} data-item={index} className="flex gap-2.5">
             <Tag className="mt-0.5 size-4 shrink-0 text-[var(--shop-primary)]" aria-hidden />
             <span className="min-w-0">{t('offers.code')} <strong className="select-all rounded border border-dashed border-current px-1.5 py-0.5 font-semibold">{code}</strong>{text && <> <span data-field="text">{text}</span></>}</span>
           </li>
         ))}
-      </ul>
-      {rules.length > 0 && <p className="text-xs opacity-70">{t(rivals > 1 ? 'offers.best' : 'offers.byItself')}{offers.filter((o) => o.kind === 'prepaid').length > 1 && ` ${t('offers.bestOnline')}`}</p>}
+      </ul>}
     </section>
   );
 }
