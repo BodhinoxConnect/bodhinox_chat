@@ -179,7 +179,7 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
       {spec.fields.length > 0 && (
         <FieldGroup>
           {section.type === "banner" && <p className="text-xs text-muted-foreground">{t("bannerHint")}</p>}
-          <SpecFields fields={usedFields(section, theme.layout)} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} names={SECTION_NAMES[section.type]}
+          <SpecFields fields={usedFields(section, theme.layout)} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} names={section.type === "banner" && section.settings.press === "picture" ? { buttonLink: "link" } : SECTION_NAMES[section.type]}
             onChange={(settings, key) => setSection(section.id, { settings: withoutDefaults(spec.fields, settings) }, key)} />
           {section.type === "categories" && !section.items.length && <p className="text-xs text-muted-foreground">{t("categoriesHint")}</p>}
         </FieldGroup>

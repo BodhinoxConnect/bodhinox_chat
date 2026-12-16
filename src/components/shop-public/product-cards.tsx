@@ -9,8 +9,9 @@ export function ProductCards({ values, ctx, products, label }: { values: FieldVa
   const own = Number(str(values, 'columns'));
   const columns = own >= 2 && own <= 5 ? own as 2 | 3 | 4 | 5 : ctx.theme.layout.columns;
   const usual = ctx.theme.layout, layout = values.view === 'slider' ? inSlider(usual) : usual;
-  const cards = products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={layout} locale={ctx.locale} labels={cardLabels(ctx.t)} />);
+  const phone = values.onPhones === 'one' && values.view !== 'slider' ? 1 : undefined;
+  const cards = products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={layout} locale={ctx.locale} labels={cardLabels(ctx.t)} phone={phone} />);
   return values.view === 'slider'
     ? <ShopSlider columns={columns} label={label} labels={{ previous: ctx.t('slider.previous'), next: ctx.t('slider.next') }} gap={usual.look?.card?.across}>{cards}</ShopSlider>
-    : <ProductGrid columns={columns} look={usual.look}>{cards}</ProductGrid>;
+    : <ProductGrid columns={columns} look={usual.look} phone={phone}>{cards}</ProductGrid>;
 }

@@ -14,8 +14,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePa
 
 const ID = '11111111-1111-4111-8111-111111111111', PICTURE = 'https://a.example/a.png', FILM = 'https://a.example/a.mp4';
 const section = (type: string, settings: FieldValues, items: FieldValues[] = [], style?: SectionStyle) => parseSection({ id: 'sec001', type, settings, items, style }, 's');
-const draw = (type: string, settings: FieldValues, items: FieldValues[] = [], style?: SectionStyle) => renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: { close: 'Close' } }}><ShopSectionsView sections={[section(type, settings, items, style)]} ctx={{
-  base: '/s/demo', handle: 'demo', shopName: 'Demo', theme: resolveTheme('wellness', {}), currency: 'INR', locale: 'en', products: [], categories: [], tree: [{ id: ID, parentId: null, name: 'Cat' }],
+const draw = (type: string, settings: FieldValues, items: FieldValues[] = [], style?: SectionStyle, products: object[] = []) => renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: { close: 'Close' } }}><ShopSectionsView sections={[section(type, settings, items, style)]} ctx={{
+  base: '/s/demo', handle: 'demo', shopName: 'Demo', theme: resolveTheme('wellness', {}), currency: 'INR', locale: 'en', products, categories: [], tree: [{ id: ID, parentId: null, name: 'Cat' }],
   collections: { [ID]: { slug: 'col', title: 'Col', productIds: [ID] } }, whatsappPhone: null, contact: { phone: null, email: null, address: null, hours: null }, image: (ref: string | null) => ref,
   t: ((key: string) => key) as unknown as ShopT, now: 0,
 } as unknown as SectionContext} /></NextIntlClientProvider>);
@@ -185,6 +185,8 @@ describe('room, sizes and cards', () => {
     expect(section('collection_list', {}, Array.from({ length: 16 }, () => col)).items).toHaveLength(16);
     expect(() => section('collection_list', {}, Array.from({ length: 17 }, () => col))).toThrow();
     expect(draw('collection_list', { nameAt: 'on' }, [col])).toMatch(/text-white.*from-black\/70.*Col/);
+    // Without a position the picture would lie over its layer.
+    expect(draw('collection_list', { nameAt: 'on' }, [col])).toMatch(/<img[^>]*class="(?=[^"]*-z-10)[^"]*\brelative\b/);
     expect(draw('collection_list', { nameAt: 'on', shadeColor: '#ffffff' }, [col])).toContain('color:#000000');
   });
   it('has button widths, space on phones and text on one level', () => {
@@ -193,5 +195,50 @@ describe('room, sizes and cards', () => {
     expect(button({})).not.toContain('@max-3xl:w');
     expect(draw('blocks', {}, [{ kind: 'line', look: 'space', tall: 400, phoneTall: 20 }])).toContain('--phone-tall:20px;--tall:400px');
     expect(draw('blocks', { split: 'two', valign: 'baseline' }, [{ kind: 'text', text: 'Hi' }, { kind: 'text', text: 'Hi', col: 2 }])).toContain('@3xl:items-baseline');
+  });
+});
+
+describe('a banner or slide that is one link', () => {
+  const links = (html: string) => html.match(/<a /g)?.length ?? 0;
+  const words = { heading: 'Diwali sale', buttonLabel: 'Look', buttonLink: '/collections/sale', button2Label: 'More' };
+  it('has one link over it with a name, and no link in it', () => {
+    for (const style of ['full', 'split', 'band']) {
+      const html = draw('banner', { ...words, style, image: PICTURE, press: 'all' });
+      expect(links(html)).toBe(1);
+      expect(html).toMatch(/<section class="relative .*<a [^>]*class="absolute inset-0 [^>]*href="[^"]*\/collections\/sale"[^>]*><span class="sr-only">Diwali sale<\/span><\/a>/);
+      expect(html).not.toContain('>More<');
+    }
+    const slides = draw('slideshow', { press: 'all' }, [{ ...words, image: PICTURE }, { image: PICTURE, alt: 'Poster' }]);
+    expect(links(slides)).toBe(2);
+    expect(slides).toContain('<span class="sr-only">Poster</span>');
+    // The layer is for words: a picture alone has none.
+    expect(slides.match(/from-black\/70/g)).toHaveLength(1);
+  });
+  it('can be a picture alone, whole and with its description as the name of the link', () => {
+    const html = draw('banner', { ...words, image: PICTURE, alt: 'Poster', press: 'picture' });
+    expect(links(html)).toBe(1);
+    expect(html).toMatch(/<a [^>]*href="[^"]*\/collections\/sale"[^>]*><img[^>]*alt="Poster"[^>]*class="block h-auto w-full"/);
+    expect(html).not.toContain('Diwali sale');
+    // Without a picture it is the usual banner.
+    expect(draw('banner', { ...words, press: 'picture' })).toContain('Diwali sale');
+  });
+});
+
+describe('few products and titles', () => {
+  const SAREE = { id: ID, name: 'Saree', slug: 'saree', description: null, categoryId: null, images: [PICTURE, 'https://a.example/b.png'], variants: [{ id: ID, name: 'One', priceMinor: 100000, compareAtMinor: null, inStock: true, available: 3, options: {} }] };
+  it('puts one product in a row on phones', () => {
+    expect(draw('product_grid', { onPhones: 'one' }, [], undefined, [SAREE])).toContain('grid-cols-1 @lg:grid-cols-2');
+    expect(draw('product_grid', {}, [], undefined, [SAREE])).not.toContain('@lg:grid-cols-2');
+  });
+  it('has one photo of a featured product, or all of them', () => {
+    const one = draw('featured_product', { product: ID }, [], undefined, [SAREE]), all = draw('featured_product', { product: ID, photos: 'all' }, [], undefined, [SAREE]);
+    expect(one).not.toContain('data-preview-control');
+    expect(all).toContain('data-preview-control');
+    // A single photo has nothing to swipe to.
+    expect(draw('featured_product', { product: ID, photos: 'all' }, [], undefined, [{ ...SAREE, images: [PICTURE] }])).not.toContain('data-preview-control');
+  });
+  it('puts the title in the middle', () => {
+    expect(draw('product_grid', {}, [], { titles: 'center' })).toContain('centered');
+    expect(section('product_grid', {}, [], { titles: 'left' })).not.toHaveProperty('style');
   });
 });

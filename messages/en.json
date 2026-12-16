@@ -13742,7 +13742,10 @@
         "roomRight": "More space on the right",
         "buttonPhone": "Button width on phones",
         "phoneTall": "Height on phones",
-        "nameAt": "Place of the names"
+        "nameAt": "Place of the names",
+        "press": "What opens the link",
+        "onPhones": "In a row on phones",
+        "photos": "Photos"
       },
       "choices": {
         "style": {
@@ -14251,6 +14254,19 @@
         "nameAt": {
           "below": "Below the picture",
           "on": "On the picture"
+        },
+        "press": {
+          "button": "The button",
+          "all": "Everything, words included",
+          "picture": "A picture alone, without words"
+        },
+        "onPhones": {
+          "two": "2",
+          "one": "1"
+        },
+        "photos": {
+          "one": "The first one",
+          "all": "All, to swipe"
         }
       },
       "items": {
@@ -14710,6 +14726,11 @@
           "label": "Lines of the headings",
           "auto": "As they fit",
           "balance": "About equally long"
+        },
+        "titles": {
+          "label": "Place of the title",
+          "left": "Left",
+          "center": "Middle"
         }
       },
       "addAbove": "Add a section above",

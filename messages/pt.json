@@ -13742,7 +13742,10 @@
         "roomRight": "Mais espaço à direita",
         "buttonPhone": "Largura do botão no celular",
         "phoneTall": "Altura no celular",
-        "nameAt": "Lugar dos nomes"
+        "nameAt": "Lugar dos nomes",
+        "press": "O que abre o link",
+        "onPhones": "Por linha em celulares",
+        "photos": "Fotos"
       },
       "choices": {
         "style": {
@@ -14251,6 +14254,19 @@
         "nameAt": {
           "below": "Abaixo da imagem",
           "on": "Sobre a imagem"
+        },
+        "press": {
+          "button": "O botão",
+          "all": "Tudo, inclusive o texto",
+          "picture": "Só uma imagem, sem texto"
+        },
+        "onPhones": {
+          "two": "2",
+          "one": "1"
+        },
+        "photos": {
+          "one": "A primeira",
+          "all": "Todas, para deslizar"
         }
       },
       "items": {
@@ -14710,6 +14726,11 @@
           "label": "Linhas dos títulos",
           "auto": "Como couberem",
           "balance": "De tamanho parecido"
+        },
+        "titles": {
+          "label": "Lugar do título",
+          "left": "Esquerda",
+          "center": "Centro"
         }
       },
       "addAbove": "Adicionar uma seção acima",

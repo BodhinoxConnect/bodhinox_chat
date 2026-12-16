@@ -18,6 +18,7 @@ import { evenOf, inkOver, layerOf } from './design';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
 import { RichText } from './rich-text';
+import { FeaturedPhotos } from './featured-photos';
 import { FinerRows } from './finer-rows';
 import { shapeClass } from './section-options';
 import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, str, textOr, Title, type SectionProps } from './section-kit';
@@ -113,7 +114,7 @@ export function CollectionList({ s, ctx }: SectionProps) {
             <div key={i} {...itemAttr(index)}>
               <ShopLink link={collection ? `/collections/${collection.slug}` : null} base={ctx.base} className="group block">
                 <div style={ink ? { color: ink } : undefined} className={`relative isolate w-full overflow-hidden text-white ${shapeClass(s.settings, usual, !src)} ${ROUND}`}>
-                  <Picture src={src} preview sizes="(min-width: 768px) 25vw, 50vw" className="-z-10 size-full transition duration-500 group-hover:scale-[1.03]" />
+                  <Picture src={src} preview sizes="(min-width: 768px) 25vw, 50vw" className="relative -z-10 size-full transition duration-500 group-hover:scale-[1.03]" />
                   {layer ? <span aria-hidden className="absolute inset-0 -z-10" style={layer} /> : <span aria-hidden className={`${FADE} -z-10`} />}
                   <div className={`absolute ${str(s.settings, 'shape') === 'round' ? 'inset-0 grid place-content-center p-4 text-center' : 'inset-x-0 bottom-0 p-3 @2xl:p-4'}`}>
                     <BlockHeading under={title} className="text-base font-semibold group-hover:underline">{name}</BlockHeading>
@@ -150,9 +151,11 @@ export function FeaturedProduct({ s, ctx }: SectionProps) {
   const href = product ? productPath(ctx.handle, product) : null;
   return (
     <section className="grid items-center gap-6 @3xl:grid-cols-2 @3xl:gap-12">
-      <div className={`overflow-hidden bg-black/5 ${ROUND} ${ctx.theme.layout.image === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'} ${s.settings.imageSide === 'right' ? '@3xl:order-2' : ''}`}>
+      {product && product.images.length > 1 && str(s.settings, 'photos') === 'all' ? (
+        <div className={`min-w-0 ${s.settings.imageSide === 'right' ? '@3xl:order-2' : ''}`}><FeaturedPhotos images={product.images} name={product.name} portrait={ctx.theme.layout.image === 'portrait'} /></div>
+      ) : <div className={`overflow-hidden bg-black/5 ${ROUND} ${ctx.theme.layout.image === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'} ${s.settings.imageSide === 'right' ? '@3xl:order-2' : ''}`}>
         <Picture src={product?.images[0] ?? null} preview alt={product?.name} sizes="(min-width: 768px) 50vw, 100vw" className="size-full" />
-      </div>
+      </div>}
       <div className="flex flex-col items-start gap-3">
         {kicker && <p className="text-sm font-semibold opacity-80">{kicker}</p>}
         <h2 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product?.name ?? t('sample.product')}</h2>

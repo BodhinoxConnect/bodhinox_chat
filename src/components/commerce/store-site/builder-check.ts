@@ -79,8 +79,8 @@ function partTroubles(fields: readonly ShopField[], values: FieldValues, doc: Sh
     if (typeof value !== "string" || !value) continue;
     switch (field.kind) {
       case "link":
-        // The link of a button without words is not drawn.
-        if (!/^button\d?Link$/.test(field.key) || values[field.key.replace("Link", "Label")]) found.push(linkTrouble(value, doc, known, false));
+        // The link of a button without words is not drawn, unless the whole banner or slide is the link.
+        if ((field.key === "buttonLink" && (values.press === "all" || values.press === "picture")) || !/^button\d?Link$/.test(field.key) || values[field.key.replace("Link", "Label")]) found.push(linkTrouble(value, doc, known, false));
         break;
       case "text": if (field.rich) for (const link of linksIn(value)) found.push(linkTrouble(link, doc, known, false)); break;
       case "product": gone("product", !isGone(value, known)); break;
@@ -191,7 +191,7 @@ export function weakCss(given: ShopSection, { colors, design, banner, layout }: 
     const panel: Ground = { backs: [on.surface], ink };
     const ground = type === "whatsapp" ? (look.painted ? page : panel)
       : type === "blocks" ? (settings.box === "card" ? panel : settings.image || settings.backVideo ? hidden : page)
-        : type === "banner" ? (settings.backVideo || (picture && hero === "full") ? hidden : picture && hero === "split" ? panel : look.backed ? page : filled(on.primary))
+        : type === "banner" ? (settings.backVideo || (picture && (hero === "full" || settings.press === "picture")) ? hidden : picture && hero === "split" ? panel : look.backed ? page : filled(on.primary))
           : type === "slideshow" && settings.wordsAt === "below" ? page : type === "slideshow" ? (items.every((item) => item.image) ? hidden : filled(on.primary))
             : look.backed ? page : type === "announcement" ? filled(on.accent) : type === "offer" ? filled(on.primary) : page;
     if ((section.color || section.backs) && ground.ink === ink && low(ink, ground.backs)) return true;
@@ -246,7 +246,7 @@ export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: 
       section.items.forEach((item, i) => { const half = isHidden(section.items, i) ? null : halfWritten(item); if (half) add(i, { group: "unfinished", why: half }); });
       if (isEmptySection(section, ctx)) add(undefined, { group: "empty" });
       for (const trouble of partTroubles(partFields(section), section.settings, doc, known)) add(undefined, trouble);
-      section.items.forEach((item, i) => { if (!isHidden(section.items, i)) for (const trouble of partTroubles(partFields(section, i), item, doc, known)) add(i, trouble); });
+      section.items.forEach((item, i) => { if (!isHidden(section.items, i)) for (const trouble of partTroubles(partFields(section, i), section.settings.press === "all" ? { ...item, press: "all" } : item, doc, known)) add(i, trouble); });
       for (const at of weakWords(section, theme)) add(at ?? undefined, { group: "contrast" }, "design");
     }
   }

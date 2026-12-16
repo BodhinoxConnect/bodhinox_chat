@@ -13742,7 +13742,10 @@
         "roomRight": "오른쪽 여백 추가",
         "buttonPhone": "휴대폰에서 버튼 너비",
         "phoneTall": "휴대폰에서 높이",
-        "nameAt": "이름 위치"
+        "nameAt": "이름 위치",
+        "press": "링크가 열리는 곳",
+        "onPhones": "휴대폰에서 한 줄에",
+        "photos": "사진"
       },
       "choices": {
         "style": {
@@ -14251,6 +14254,19 @@
         "nameAt": {
           "below": "사진 아래",
           "on": "사진 위"
+        },
+        "press": {
+          "button": "버튼",
+          "all": "글을 포함한 전체",
+          "picture": "글 없이 사진만"
+        },
+        "onPhones": {
+          "two": "2",
+          "one": "1"
+        },
+        "photos": {
+          "one": "첫 번째 사진만",
+          "all": "모두 넘겨 보기"
         }
       },
       "items": {
@@ -14710,6 +14726,11 @@
           "label": "제목 줄 나누기",
           "auto": "들어가는 대로",
           "balance": "길이를 비슷하게"
+        },
+        "titles": {
+          "label": "제목 위치",
+          "left": "왼쪽",
+          "center": "가운데"
         }
       },
       "addAbove": "위에 섹션 추가",
