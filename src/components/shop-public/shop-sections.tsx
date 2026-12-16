@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { MessageCircle, Play } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryPath } from '@/lib/commerce/shop-paths';
-import { anchorId, categoryTree, pickCollectionProducts, pickProducts, showsAt, youtubeId, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
+import { anchorId, categoryTree, pickCollectionProducts, pickProducts, showsAt, takesOwnCss, youtubeId, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
 import { join, sectionLook } from './design';
 import { OfferCountdown } from './offer-countdown';
 import { cardLabels } from './product-card';
@@ -19,7 +19,7 @@ import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
 import { RecentlyViewed } from './recently-viewed';
-import { Button, Empty, Film, filmRoom, Img, itemAttr, NoCover, num, Picture, rows, shopLine, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
+import { Button, Empty, Film, filmRoom, Img, itemAttr, NoCover, num, Picture, rows, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { drawOwnCss, ownCssClass } from '@/lib/commerce/shop-css';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
@@ -491,7 +491,7 @@ function SignUp({ s, ctx }: SectionProps) {
         className="inline-flex h-12 items-center gap-2 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-6 font-semibold text-[var(--shop-on-primary)]">
         <MessageCircle className="size-5" aria-hidden /><span data-field="buttonLabel">{str(s.settings, 'buttonLabel') ?? ctx.t('signup.button')}</span>
       </a>
-      <p {...shopLine(s, ctx)} className="text-xs opacity-70">{ctx.t('signup.note')}</p>
+      <p className="text-xs opacity-70">{ctx.t('signup.note')}</p>
     </section>
   );
 }
@@ -550,18 +550,8 @@ const UNCUT = {
 
 /** Its search suggestions open over what comes after it, so it is not cut off. */
 const opens = (s: ShopSection): boolean => s.type === 'blocks' && hasSearch(s.items);
-
-/** How a section's box is drawn. */
-function drawnBox(s: ShopSection, ctx: SectionContext) {
-  const { style } = s;
-  const full = style?.width === 'full';
-  // A blank section has a box of its own only with a picture behind it; without one it keeps page width on its colors.
-  const box = EDGE_TO_EDGE.has(s.type) && (s.type !== 'blocks' || !!ctx.image(str(s.settings, 'image')) || !!str(s.settings, 'backVideo'));
-  const bleed = full && box;
-  const picture = style?.back === 'picture' ? ctx.image(style.backImage ?? null) : null;
-  const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type), design: ctx.theme.design, ownCss: ctx.ownCss ? style?.css : null });
-  return { full, box, bleed, picture, look };
-}
+/** The owner's own CSS for a section, where it is drawn. */
+const cssOf = (s: ShopSection, ctx: SectionContext) => (s.style?.css && ctx.ownCss && takesOwnCss(ctx.ownCss, s) ? s.style.css : null);
 
 /**
  * One section with its own colors, space, width and screens. Its scheme or the color behind it only sets the shop's color variables again,
@@ -569,18 +559,24 @@ function drawnBox(s: ShopSection, ctx: SectionContext) {
  */
 function SectionBox({ s, ctx, first }: SectionProps) {
   const Render = RENDERERS[s.type];
-  const { style } = s, { full, box, bleed, picture, look } = drawnBox(s, ctx);
+  const { style } = s;
+  const full = style?.width === 'full';
+  // A blank section has a box of its own only with a picture behind it; without one it keeps page width on its colors.
+  const box = EDGE_TO_EDGE.has(s.type) && (s.type !== 'blocks' || !!ctx.image(str(s.settings, 'image')) || !!str(s.settings, 'backVideo'));
+  const bleed = full && box;
   const shown = SHOWN_ON[style?.show ?? 'all'][ctx.preview ? 'preview' : 'shop'];
+  const picture = style?.back === 'picture' ? ctx.image(style.backImage ?? null) : null;
+  const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type), design: ctx.theme.design });
   const height = style?.minHeight ? HEIGHT[style.minHeight] : '';
   const body = <Render s={s} ctx={standingOn(ctx, look.on)} first={first} />;
-  const search = opens(s), corner = look.classes.includes(css.cornered);
+  const search = opens(s), own = cssOf(s, ctx), corner = look.classes.includes(css.cornered);
   const cut = look.classes.includes(css.hug) || (bleed && corner);
   return (
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}
-      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'], ctx.ownCss && !!style?.css && ownCssClass(s.id, style.css),
+      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
         // Nothing the owner's CSS does reaches over what is around the section.
-        ctx.ownCss && !!style?.css && !search && 'isolate overflow-clip!')}>
+        own && `${ownCssClass(s.id, own)} isolate overflow-clip!`)}>
       {look.pictured && (
         <div aria-hidden className={css.backing}>
           <Picture src={picture} preview={ctx.preview} className={join('absolute inset-0 size-full', picture && style?.backMove === 'zoom' && css.closer)} />
@@ -602,7 +598,7 @@ export function ShopSectionsView({ sections, ctx, under = false, title }: { sect
   const visible = sections.filter((s) => !s.hidden && (ctx.now === undefined || showsAt(s, ctx.now)));
   const lead = under ? undefined : visible.find(LEADS)?.id;
   const { spacing, motion } = ctx.theme.style;
-  const own = ctx.ownCss ? visible.flatMap((s) => (s.style?.css && drawOwnCss(s.id, s.style.css, { open: opens(s), ...drawnBox(s, ctx).look.own })) || []).join('\n') : '';
+  const own = visible.flatMap((s) => { const text = cssOf(s, ctx); return (text && drawOwnCss(s.id, text)) || []; }).join('\n');
   return (
     <>
       {own && <style>{own}</style>}

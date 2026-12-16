@@ -11,7 +11,7 @@ import {
   contentOf, drawnSection, groupsOver, isHidden, isPageSlug, MODULE_SPECS, moduleOf, pagesOn, partFields, SHOP_MODULE_IDS, TAB_COUNT, takesOwnCss, fieldsOf,
   type FieldValues, type ShopDocument, type ShopField, type ShopMenuLink, type ShopSection,
 } from "@/lib/commerce/shop-sections";
-import { contrastRatio, readableOn, type ResolvedShopTheme } from "@/lib/commerce/shop-templates";
+import { colorCssVars, contrastRatio, readableOn, type ResolvedShopTheme } from "@/lib/commerce/shop-templates";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { sectionLook } from "@/components/shop-public/design";
 import type { SectionContext } from "@/components/shop-public/section-kit";
@@ -23,7 +23,7 @@ import { designOf, ownPageOf, sectionsOf } from "./builder-pages";
 
 export const CHECK_GROUPS = ["unfinished", "link", "hidden", "empty", "missing", "contrast", "picture"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
-export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "cssColor";
+export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "cssColor" | "cssOff";
 export interface Finding {
   group: CheckGroup;
   why?: CheckWhy;
@@ -159,28 +159,28 @@ function halfTab(item: FieldValues): "tabTitle" | "tabWords" | null {
 }
 
 /** Sections whose smaller words are on their pictures: there only their title is on the section itself. */
-const ON_PICTURES: ReadonlySet<ShopSection["type"]> = new Set(["video", "collage", "lookbook"]);
+const ON_PICTURES: ReadonlySet<ShopSection["type"]> = new Set(["video", "collage"]);
 /** What words of their own lie on: several colors for a blend, null where nobody knows. */
 interface Ground { backs: string[] | null; ink: string }
 
-/** Whether the owner's own CSS makes words hard to read, where both colors are known: not over pictures, nor in product cards. Every color of a blend counts, and so does the one under the pointer. */
+/** Whether the owner's own CSS makes words hard to read, where both colors are known: not over pictures. Every color of a blend counts, and so does the one under the pointer. */
 export function weakCss(given: ShopSection, { colors, design, banner, layout }: ResolvedShopTheme): boolean {
   const { type, style, settings, items } = drawnSection(given, colors);
   if (!style?.css) return false;
-  // As it is drawn (shop-sections.tsx): the shop's colors may have been chosen again for the background in the CSS.
-  const look = sectionLook(style, colors, { picture: "x", full: false, box: false, inside: false, design, ownCss: style.css }), { on, own } = look;
+  const look = sectionLook(style, colors, { picture: "x", full: false, box: false, inside: false, design }), { on } = look, names = colorCssVars(on);
   const laid = (fills: string[], under: string[] | null) => fills.flatMap((fill) => (isSeeThrough(fill) ? under?.map((back) => solidOn(fill, back)) ?? [] : [fill]));
   const low = (ink: string, backs: string[] | null, least = 4.5) => !!backs?.some((back) => contrastRatio(ink, back) < least);
   const picture = settings.image ?? banner, hero = !settings.style || settings.style === "auto" ? layout.hero : settings.style;
   const tiles = !settings.categoryLook || settings.categoryLook === "theme" ? layout.categories : settings.categoryLook;
   return (["phone", "wide"] as const).some((width) => {
-    const paints = ownCssColors(style.css!, own!.colors!, width), { section = {} } = paints;
-    const backs = look.pictured ? null : section.backs && look.backs.length < 2 ? laid(section.backs, [colors.background]) : look.backs;
+    const paints = ownCssColors(style.css!, names, width), { section = {} } = paints;
+    // A blend of the section's own fields lies over a background from the CSS.
+    const backs = look.pictured ? null : section.backs && style.back !== "blend" ? laid(section.backs, [colors.background]) : [on.background];
     // The color of the section's own field is in its style, where no rule reaches.
     const ink = style.textColor ?? section.color ?? on.text, page: Ground = { backs, ink };
     const filled = (color: string): Ground => ({ backs: [color], ink: readableOn(color) }), hidden: Ground = { backs: null, ink };
     const panel: Ground = { backs: [on.surface], ink };
-    const ground = type === "signup" || type === "whatsapp" ? (look.painted ? page : panel)
+    const ground = type === "whatsapp" ? (look.painted ? page : panel)
       : type === "blocks" ? (settings.box === "card" ? panel : settings.image || settings.backVideo ? hidden : page)
         : type === "banner" ? (settings.backVideo || (picture && hero === "full") ? hidden : picture && hero === "split" ? panel : look.backed ? page : filled(on.primary))
           : type === "slideshow" ? (items.every((item) => item.image) ? hidden : filled(on.primary))
@@ -229,7 +229,8 @@ export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: 
       const add = (item: number | undefined, trouble: Pick<Finding, "group" | "why">, tab: SettingsTab = "content") =>
         found.push({ ...trouble, workspace: "sections", page, selection: { kind: "section", id: section.id, item }, tab, section });
       if (waits(section, "backVideo")) add(undefined, { group: "unfinished", why: "video" });
-      if (takesOwnCss(page)) {
+      if (!takesOwnCss(page, section)) { if (section.style?.css) add(undefined, { group: "unfinished", why: "cssOff" }, "design"); }
+      else {
         if (waits(section, "css")) add(undefined, { group: "unfinished", why: "css" }, "design");
         if (weakCss(section, theme)) add(undefined, { group: "contrast", why: "cssColor" }, "design");
       }

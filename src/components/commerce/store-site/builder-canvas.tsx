@@ -22,7 +22,7 @@ import shopCss from "@/components/shop-public/shop.module.css";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import type { PublicProduct } from "@/lib/commerce/shop-products";
 import { shownFooter } from "@/lib/commerce/shop-menu";
-import { chatOnLeft, contentOf, drawnSection, groupsOver, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, takesOwnCss, type ShopModuleId } from "@/lib/commerce/shop-sections";
+import { chatOnLeft, contentOf, drawnSection, groupsOver, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
 import { STEADY_MS } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
@@ -392,7 +392,7 @@ function PreviewPage() {
   const ctx: SectionContext = {
     base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, timeZone, theme, currency: preview.currency, locale,
     products: preview.products, categories: preview.categories, tree: preview.tree, collections,
-    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest, ownCss: takesOwnCss(page), chatLeft: chatOnLeft(doc.modules),
+    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest, ownCss: page, chatLeft: chatOnLeft(doc.modules),
   };
   const kind = mainPageOf(doc, page);
   const ownPage = ownPageOf(doc, page);

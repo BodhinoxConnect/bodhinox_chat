@@ -15182,7 +15182,8 @@
           "video": "O endereço do vídeo ainda não pode ser usado. Os compradores veem o que havia antes",
           "tabTitle": "Uma aba tem texto, mas não tem título, então os compradores não a veem",
           "tabWords": "Uma aba tem título, mas não tem texto, então os compradores não a veem",
-          "cssColor": "Cores do CSS próprio"
+          "cssColor": "Cores do CSS próprio",
+          "cssOff": "O CSS próprio não é usado nesta seção"
         }
       },
       "backVideoHint": "Um link https para um arquivo MP4. Ele toca sem som, repetidamente. A imagem aparece até ele começar e para quem economiza dados ou prefere menos movimento. O site onde o vídeo está pode ver quem visita a sua loja.",
@@ -15197,7 +15198,7 @@
       },
       "ownCss": {
         "title": "CSS próprio",
-        "hint": "Para quem sabe CSS. Muda somente esta seção. Use estes nomes: section, heading, text, button, picture, link. button, picture e link também funcionam com :hover. Os cartões de produto e os preços não mudam.",
+        "hint": "Para quem sabe CSS. Muda somente esta seção. Use estes nomes: section, heading, text, button, picture, link. button, picture e link também funcionam com :hover.",
         "unused": "Ainda não é usado. Sua loja fica como estava até isto estar certo.",
         "back": "Voltar ao que está em uso",
         "why": {
@@ -15210,7 +15211,9 @@
           "property": "Linha {line}: “{word}” não pode ser mudado aqui.",
           "value": "Linha {line}: “{word}” não funciona para {of} ou é demais.",
           "target": "Linha {line}: “{word}” não pode ser usado para {of}."
-        }
+        },
+        "off": "Não é usado aqui. O CSS não funciona em seções com produtos, preços, busca ou inscrição, nem no carrinho ou na conta.",
+        "remove": "Remover"
       },
       "backVideoDead": "Este vídeo não toca aqui. Confira o link e se é um arquivo MP4. Os compradores veem a imagem no lugar dele."
     },

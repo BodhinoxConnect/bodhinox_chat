@@ -5,7 +5,6 @@
  */
 import type { CSSProperties } from 'react';
 import { solidOn } from '@/lib/commerce/shop-color-value';
-import { ownCssColors, type OwnCssLook } from '@/lib/commerce/shop-css';
 import type { ShopDesign } from '@/lib/commerce/shop-design';
 import { buttonFit } from '@/lib/commerce/shop-design-css';
 import type { FieldValues, SectionStyle } from '@/lib/commerce/shop-sections';
@@ -155,16 +154,12 @@ export interface SectionLook {
   classes: string[];
   /** The colors in it: `background` is what its things lie on (a guess for a picture), `surface` that of a card there. */
   on: ShopColors;
-  /** With the owner's own CSS: the colors before it, and whether those in it were chosen again for its background (shop-css.ts). */
-  own?: Pick<OwnCssLook, 'colors' | 'on'>;
-  /** Every color its own fields put behind it. */
-  backs: string[];
 }
 
 /** `picture` is the address of the picture behind the section, `box` whether the section draws a box of its own that its edge should follow. */
-export function sectionLook(style: SectionStyle | undefined, colors: ShopColors, { picture, preview, full, box, inside, design, ownCss }: {
+export function sectionLook(style: SectionStyle | undefined, colors: ShopColors, { picture, preview, full, box, inside, design }: {
   picture: string | null; preview?: boolean; full: boolean; box: boolean; /** The extra room goes inside that box, which runs to the screen's edges. */ inside: boolean;
-  /** The shop's own buttons: those that could not be seen on the section's colors get its colors. */ design?: ShopDesign; ownCss?: string | null;
+  /** The shop's own buttons: those that could not be seen on the section's colors get its colors. */ design?: ShopDesign;
 }): SectionLook {
   const scheme = style?.scheme && style.scheme !== 'page' ? style.scheme : null;
   const words = style?.textColor ?? null;
@@ -175,19 +170,11 @@ export function sectionLook(style: SectionStyle | undefined, colors: ShopColors,
   const backs = style?.back === 'color' ? [first] : style?.back === 'blend' ? [first, solidOn(style.backColor2 ?? mixHex(first, readableOn(first), 0.25), colors.background)] : null;
   const pictured = style?.back === 'picture' && (!!picture || !!preview);
   const backed = !!backs || (pictured && !!picture);
-  const chosen = backs ? paintedColors(colors, backs, words)
+  const set = backs ? paintedColors(colors, backs, words)
     // Nobody knows the picture's colors, so what is drawn on it counts with a dark one under light words, and the other way round.
     : backed ? paintedColors(colors, [words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c'], words ?? '#ffffff')
       : words ? { ...usual, text: words, surface: contrastRatio(words, usual.surface) >= 4.5 ? usual.surface : mixHex(usual.background, words, 0.08) }
         : scheme ? usual : null;
-  const before = chosen ?? colors, names = ownCss ? colorCssVars(before) : undefined;
-  // A picture or a blend of the section's own lies over the background that its CSS gives it.
-  const inCss = !names || pictured || (backs && backs.length > 1) ? [] : (['phone', 'wide'] as const).map((width) => ownCssColors(ownCss!, names, width).section?.backs);
-  const behind = inCss.some(Boolean) ? inCss.flatMap((fills) => fills?.map((fill) => solidOn(fill, colors.background)) ?? [before.background]) : null;
-  const again = behind && paintedColors(colors, behind, words);
-  const fits = !!again && behind.every((back) => Math.min(contrastRatio(again.primary, back), contrastRatio(again.text, back)) >= 4.5);
-  // The other width may still have the section's own color.
-  const set = fits ? { ...again, ...(!inCss.every(Boolean) && { background: before.background }) } : chosen;
   const painted = !!scheme || !!backs || pictured;
   const border = style?.border ?? 0, shadow = style?.shadow && style.shadow !== 'none' ? style.shadow : null;
   // "Round" on something this large would cut off the words in its corners.
@@ -206,8 +193,7 @@ export function sectionLook(style: SectionStyle | undefined, colors: ShopColors,
   };
   const edged = Object.keys(edge).length > 0 && !painted && !(full && box);
   return {
-    style: Object.keys(all).length ? all : undefined, painted, pictured, backed, on: set ?? colors, backs: backs ?? [before.background],
-    ...(names && { own: { colors: names, on: fits ? 'fitted' as const : behind ? 'mixed' as const : null } }),
+    style: Object.keys(all).length ? all : undefined, painted, pictured, backed, on: set ?? colors,
     classes: [
       room && (inside ? css.within : css.spaced), edged && (box ? css.hug : css.boxed), corner && css.cornered, pictured && css.pictured, backed && css.backed,
       words && css.worded, style?.anchor && css.anchor,

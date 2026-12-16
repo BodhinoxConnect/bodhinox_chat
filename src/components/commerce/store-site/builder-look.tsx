@@ -156,7 +156,7 @@ const designField = (key: string): ShopField => SECTION_DESIGN_FIELDS.find((f) =
 export function SectionLook({ section }: { section: ShopSection }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, theme, setSection, update, canEdit } = useBuilder();
-  const style: SectionStyle = section.style ?? {};
+  const style: SectionStyle = section.style ?? {}, ownCss = takesOwnCss(pageOfSection(doc, section.id), section);
   const values = style as FieldValues;
   const back = style.back ?? "scheme";
   const scheme = style.scheme ?? "page";
@@ -229,9 +229,9 @@ export function SectionLook({ section }: { section: ShopSection }) {
             else toast.error(t("anchorTooLong"));
           }} />
         )}
-        {takesOwnCss(pageOfSection(doc, section.id)) && (
+        {(ownCss || style.css) && (
           <MoreOptions inUse={changed("css") || unfinishedOf(unfinishedKey(section, "css"), style.css ?? null) !== null}>
-            <CssInput key={section.id} section={section} onChange={(css) => set({ ...Object.fromEntries(Object.entries(values).filter(([key]) => key !== "css")), ...(css && { css }) }, `${idPrefix}-css`)} />
+            <CssInput key={section.id} section={section} used={ownCss} onChange={(css) => set({ ...Object.fromEntries(Object.entries(values).filter(([key]) => key !== "css")), ...(css && { css }) }, `${idPrefix}-css`)} />
           </MoreOptions>
         )}
       </FieldGroup>

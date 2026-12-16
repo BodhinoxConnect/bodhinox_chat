@@ -831,8 +831,17 @@ export function chatOnLeft(modules: ShopModules | undefined): boolean {
   const { on, settings } = moduleOf(modules, 'chat_button');
   return on && settings.side === 'left';
 }
-/** Own CSS is for the pages that show the shop, never for those where a buyer pays or signs in. */
-export const takesOwnCss = (page: string): boolean => page !== 'cart' && page !== 'account';
+/** Where own CSS can be used: only here, so a new section or block has none until someone decides. Nothing with a price, products, a search field or a sign-up is in these lists. */
+export const OWN_CSS_SECTIONS: ReadonlySet<ShopSectionType> = new Set([
+  'announcement', 'banner', 'slideshow', 'categories', 'image_text', 'testimonials', 'faq', 'video', 'text', 'whatsapp', 'offer', 'trust_badges', 'logo_strip', 'gallery',
+  'columns', 'collage', 'collection_list', 'stats', 'marquee', 'before_after', 'steps', 'contact', 'quote', 'divider', 'blocks',
+]);
+export const OWN_CSS_BLOCKS: ReadonlySet<BlockKind> = new Set([
+  'heading', 'text', 'image', 'button', 'video', 'icon', 'chat', 'line', 'list', 'fold', 'quote', 'label', 'countdown', 'social', 'group', 'pay', 'copyright', 'details', 'hours', 'tabs',
+]);
+/** Whether a section's own CSS is drawn: never on the pages where a buyer pays or signs in, and not while any block in it, also a hidden one, is not in the list. */
+export const takesOwnCss = (page: string, { type, items }: Pick<ShopSection, 'type' | 'items'>): boolean => page !== 'cart' && page !== 'account'
+  && OWN_CSS_SECTIONS.has(type) && (type !== 'blocks' || items.every((item) => OWN_CSS_BLOCKS.has((item.kind ?? 'heading') as BlockKind)));
 export type DesignedPage = (typeof DESIGNED_PAGES)[number];
 
 /** What the product page says beside the photos, in its usual order. */

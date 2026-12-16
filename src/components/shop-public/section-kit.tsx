@@ -44,16 +44,14 @@ export interface SectionContext {
   now?: number;
   /** The shop's chat button is at the left: the button of a video behind a section goes to the right. */
   chatLeft?: boolean;
-  /** The sections' own CSS is drawn (shop-css.ts): not in the cart or the account. */
-  ownCss?: boolean;
+  /** The page the sections are on, where their own CSS is drawn (takesOwnCss). Not given: none is. */
+  ownCss?: string;
   /** The colors of the section, when it has its own: see-through colors are drawn on them. Not given: the page's. */
   on?: Pick<ShopColors, 'background' | 'surface'>;
 }
 
 /** The context for what is drawn on other colors. */
 export const standingOn = (ctx: SectionContext, on: NonNullable<SectionContext['on']>): SectionContext => ({ ...ctx, on, theme: themeOn(ctx.theme, on.background) });
-/** Marks a line that the owner's own CSS never changes: a price, or the shop's own small print (shop-css.ts). */
-export const shopLine = (s: ShopSection, ctx: SectionContext) => (ctx.ownCss && s.style?.css ? { 'data-shop-line': true } : undefined);
 /** The color that a block lies on. */
 export const behind = (ctx: SectionContext): string => (ctx.on ?? ctx.theme.colors).background;
 

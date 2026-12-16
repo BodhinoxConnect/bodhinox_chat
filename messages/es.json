@@ -15182,7 +15182,8 @@
           "video": "La dirección del video aún no se puede usar. Los compradores ven lo que había antes",
           "tabTitle": "Una pestaña tiene texto pero no título, así que los compradores no la ven",
           "tabWords": "Una pestaña tiene título pero no texto, así que los compradores no la ven",
-          "cssColor": "Colores del CSS propio"
+          "cssColor": "Colores del CSS propio",
+          "cssOff": "El CSS propio no se usa en esta sección"
         }
       },
       "backVideoHint": "Un enlace https a un archivo MP4. Se reproduce sin sonido, una y otra vez. La imagen se ve hasta que empieza, y la ven quienes ahorran datos o prefieren menos movimiento. El sitio donde está el video puede ver quién visita tu tienda.",
@@ -15197,7 +15198,7 @@
       },
       "ownCss": {
         "title": "CSS propio",
-        "hint": "Para quienes saben CSS. Solo cambia esta sección. Usa estos nombres: section, heading, text, button, picture, link. button, picture y link también funcionan con :hover. Las tarjetas de producto y los precios no cambian.",
+        "hint": "Para quienes saben CSS. Solo cambia esta sección. Usa estos nombres: section, heading, text, button, picture, link. button, picture y link también funcionan con :hover.",
         "unused": "Aún no se usa. Tu tienda sigue como estaba hasta que esto sea correcto.",
         "back": "Volver a lo que se usa",
         "why": {
@@ -15210,7 +15211,9 @@
           "property": "Línea {line}: “{word}” no se puede cambiar aquí.",
           "value": "Línea {line}: “{word}” no funciona para {of} o es demasiado.",
           "target": "Línea {line}: “{word}” no se puede usar para {of}."
-        }
+        },
+        "off": "No se usa aquí. El CSS no funciona en secciones con productos, precios, búsqueda o suscripción, ni en el carrito o la cuenta.",
+        "remove": "Quitar"
       },
       "backVideoDead": "Este video no se reproduce aquí. Revisa el enlace y que sea un archivo MP4. Los compradores ven la imagen en su lugar."
     },

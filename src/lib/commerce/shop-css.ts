@@ -16,14 +16,13 @@ export interface CssProblem { line: number; code: CssProblemCode; word: string; 
 
 // ---------------------------------------------------------------------------------------------------------------- Selectors
 
-/** What stays as the shop has it: product cards, prices and the shop's own small print (data-shop-line), the search field with its list, and the card of a lookbook. */
-const KEPT = ':is([data-product-card],[data-shop-line],[role=search],[class*=shadow-xl])';
-const OUT = `:not(${KEPT},${KEPT} *)`;
-/** What can be named, and the things of the shop each stands for. Written unquoted: nothing in what is drawn needs a quote, `<`, `>` or `&`. */
+/** What can be named, and the things of the shop each stands for. Written unquoted: nothing in what is drawn needs a quote, `<` or `&`. */
 const TARGETS: Record<CssTarget, string> = {
-  section: '', heading: ` :is(h1,h2,h3)${OUT}`, h1: ` h1${OUT}`, h2: ` h2${OUT}`, h3: ` h3${OUT}`, text: ` :is(p,[data-rich] li,[data-field] li)${OUT}`, picture: ` img${OUT}`,
+  section: '', heading: ' :is(h1,h2,h3)', h1: ' h1', h2: ' h2', h3: ' h3', text: ' :is(p,[data-rich] li,[data-field] li)',
+  // Not one that lies behind words.
+  picture: ' img:not([aria-hidden]>*,[class*=-z-10])',
   // A label has the form of a button, and a link that is drawn as a button is one.
-  button: ` [class*=shop-button-radius][class*=font-semibold]:not([class*=inline-block])${OUT}`, link: ` a:not([class*=shop-button-radius])${OUT}`,
+  button: ' [class*=shop-button-radius][class*=font-semibold]:not([class*=inline-block])', link: ' a:not([class*=shop-button-radius])',
 };
 const NAMES: ReadonlyMap<string, CssTarget> = new Map<string, CssTarget>([
   ...(Object.keys(TARGETS) as CssTarget[]).map((name): [string, CssTarget] => [name, name]), ['p', 'text'], ['img', 'picture'], ['a', 'link'],
@@ -174,7 +173,7 @@ function colorOf(list: Token[]): { css: string; solid: number } | null {
   const solid = parts.length === 4 ? numbers[3] as number : 1;
   return { css: `${hsl ? 'hsl' : 'rgb'}(${numbers.slice(0, 3).join(' ')}${solid < 1 ? ` / ${round(solid)}` : ''})`, solid };
 }
-/** The shop's own colors now, by their names. */
+/** The shop's own colors in a section, by their names. */
 export type OwnColors = Readonly<Record<string, string>>;
 /** A color that was read, as #rrggbb or #rrggbbaa; null when it is not one color. */
 function hexOf(value: string, shop: OwnColors): string | null {
@@ -280,7 +279,7 @@ const alone = (least: number): List => [...EDGE, ...roomy(little),
   ['transform', oneOf(none, transform)], ['opacity', seen(least)], ['transition', oneOf(none, several(change, 6))]];
 const HEADING: ReadonlyMap<string, Reader> = new Map<string, Reader>([...WORDS, ...CASE, ...PLACED, ...SPACED, ...FACE, ['text-shadow', oneOf(none, shadow(4, 12, null))],
   ['font-size', (list) => { const value = upTo(12, size(12, 120))(list); return value && `max(12px,${value})`; }]]);
-/** What can be changed of each thing, and how far: so little that prices and buttons stay in sight, whatever is written. */
+/** What can be changed of each thing, and how far: so little that words and buttons stay in sight, whatever is written. Only in sections without prices (takesOwnCss). */
 const LISTS: Readonly<Record<CssTarget, ReadonlyMap<string, Reader>>> = {
   section: new Map<string, Reader>([['color', ink], ...CASE, ...PLACED, ...SPACED, ...BACK, ...EDGE, ['border-radius', sides((list) => (list[0].t === 'num' && list[0].unit !== 'rem' ? size(0, 40)(list) : null))], ...roomy(room, upTo(6, size(0, 80)))]),
   heading: HEADING, h1: HEADING, h2: HEADING, h3: HEADING,
@@ -290,8 +289,6 @@ const LISTS: Readonly<Record<CssTarget, ReadonlyMap<string, Reader>>> = {
   picture: new Map<string, Reader>(alone(0.3)),
 };
 const HOVERED: ReadonlySet<CssTarget> = new Set(['button', 'link', 'picture']);
-/** What reaches out of its thing. Sections are cut off at their edges (shop-sections.tsx), except one whose search suggestions open over what comes after it: there these are left out. */
-const reaches = ([name, value]: [string, string]): boolean => value !== 'none' && (name === 'transform' || name === 'text-shadow' || (name === 'box-shadow' && value.split(',').some((part) => !part.startsWith('inset'))));
 /** Every name that works, with what can be changed of it. */
 export const OWN_CSS_LISTS: ReadonlyMap<string, readonly string[]> = new Map([...NAMES].map(([name, of]) => [name, [...LISTS[of].keys()]]));
 const KNOWN = new Set([...OWN_CSS_LISTS.values()].flat());
@@ -422,36 +419,20 @@ export function ownCssClass(id: string, css: string): string {
   return `own-${id.replace(/[^a-z0-9]/g, '')}-${hash.toString(36)}`;
 }
 
-export interface OwnCssLook {
-  /** Nothing cuts the section off. */
-  open?: boolean;
-  /** The shop's colors in the section, which its names stand for: those from before the CSS, so a color never turns on itself. */
-  colors?: OwnColors;
-  /** Its background is from the CSS: the shop's colors in it were chosen again for it (design.ts), or there are none that can be read on all of it, and prices and cards lie on the shop's own color. */
-  on?: 'fitted' | 'mixed' | null;
-}
+/** A button has one height; with letters of another size it follows them. */
+const FREE_HEIGHT = ';height:auto;min-height:2.75rem;line-height:1.2';
 /** The rules of a section as they are drawn, each under the section's own class; '' when there are none. */
-export function drawOwnCss(id: string, css: string, { open = false, colors = {}, on }: OwnCssLook = {}): string {
+export function drawOwnCss(id: string, css: string): string {
   const scope = `.${ownCssClass(id, css)}`.repeat(2);
-  const rules = parseOwnCss(css).rules.flatMap(({ at, of, hover, set: all }) => {
-    const set = open ? all.filter((one) => !reaches(one)) : all;
-    if (!set.length) return [];
-    const rule = `${scope}${TARGETS[of]}${hover ? ':hover' : ''}{${set.map(([name, value]) => `${name}:${value.replace(/var\((--shop-[a-z-]+)\)/g, (word, key: string) => colors[key] ?? word)}`).join(';')}}`;
+  return parseOwnCss(css).rules.map(({ at, of, hover, set }) => {
+    const rule = `${scope}${TARGETS[of]}${hover ? ':hover' : ''}{${set.map(([name, value]) => `${name}:${value}`).join(';')}${of === 'button' && set.some(([name]) => name === 'font-size') ? FREE_HEIGHT : ''}}`;
     return at ? `${CONTAINER[at]}{${rule}}` : rule;
-  });
-  if (!rules.length) return '';
-  return [
-    ...(on === 'fitted' ? [`${scope}{color:var(--shop-text)}`] : []),
-    // Nothing that words take from the section reaches these.
-    `${scope} ${KEPT}{color:var(--shop-text);letter-spacing:var(--shop-body-spacing,normal);word-spacing:normal;text-shadow:none;text-transform:none;line-height:var(--shop-body-leading,1.5)}`,
-    ...(on === 'mixed' ? [`${scope} :is([data-product-card],[data-shop-line]){background:var(--shop-surface)}`] : []),
-    ...rules,
-  ].join('\n');
+  }).join('\n');
 }
 
 /** `backs`: every color of its background; see-through ones as they are. */
 export interface OwnCssPaint { color?: string; backs?: string[] }
-/** The colors each name gets, on phones or on wide screens: for the colors of what lies on them, and for the check before publishing. */
+/** The colors each name gets, on phones or on wide screens, for the check before publishing. */
 export function ownCssColors(css: string, colors: OwnColors, width: 'phone' | 'wide'): Partial<Record<CssTarget | `${CssTarget}:hover`, OwnCssPaint>> {
   const out: ReturnType<typeof ownCssColors> = {};
   for (const { at, of, hover, set } of parseOwnCss(css).rules) {

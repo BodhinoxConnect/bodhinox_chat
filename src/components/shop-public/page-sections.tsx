@@ -2,7 +2,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { loadShopPageSections, type ShopHome } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
-import { chatOnLeft, showsAt, takesOwnCss, type DesignedPage } from '@/lib/commerce/shop-sections';
+import { chatOnLeft, showsAt, type DesignedPage } from '@/lib/commerce/shop-sections';
 import type { SectionContext } from './section-kit';
 import { leadAttributes } from './shop-frame';
 import type { ShopT } from './shop-link';
@@ -13,7 +13,7 @@ export async function sectionContext(home: ShopHome): Promise<SectionContext> {
   const { shop } = home;
   return {
     base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, timeZone: shop.timeZone, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
-    products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, now: Date.now(), ownCss: true, chatLeft: chatOnLeft(shop.modules),
+    products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, now: Date.now(), ownCss: 'home', chatLeft: chatOnLeft(shop.modules),
     whatsappPhone: shop.whatsappPhone, contact: shop.footer.contact,
     image: (ref) => themeImageUrl(shop.handle, ref), t: await getTranslations('ShopPublic') as unknown as ShopT,
   };
@@ -25,7 +25,7 @@ export async function PageSections({ handle, page, design = null, above = false 
   const ctx = loaded && await sectionContext(loaded);
   const sections = loaded?.sections.filter((s) => !s.hidden && !!s.above === above && showsAt(s, ctx!.now!));
   if (!ctx || !sections?.length) return null;
-  ctx.ownCss = takesOwnCss(page);
+  ctx.ownCss = page;
   const lead = above ? leadAttributes(sections, ctx) : undefined;
   // Over the main part only the page's top can be reached, under it only its end.
   return <div {...lead} className={above ? 'mb-8 [--shop-tail:0px] @2xl:mb-12' : 'mt-8 [--shop-lead:0px] @2xl:mt-12'}><ShopSectionsView sections={sections} ctx={ctx} under /></div>;

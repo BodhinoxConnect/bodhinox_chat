@@ -94,7 +94,7 @@ export function useShopPreview(view: ThemeEditorView) {
         products: samples && !ownProducts ? sampleProducts(samples.industry) : preview.products, categories: sampled ? categoryNames : preview.categories,
         tree: sampled ? categoryNames.map((c) => ({ ...c, parentId: null })) : preview.tree,
         collections: Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])),
-        whatsappPhone: preview.whatsappPhone, contact: doc.footer.contact, image, t: tShop, preview: true, newest: preview.newest, ownCss: true,
+        whatsappPhone: preview.whatsappPhone, contact: doc.footer.contact, image, t: tShop, preview: true, newest: preview.newest, ownCss: "home",
       };
     };
     const sampled = (sections: ShopSection[], samples: ShopThemePreset, { theme, products }: SectionContext) =>

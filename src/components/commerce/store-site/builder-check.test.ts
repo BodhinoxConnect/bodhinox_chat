@@ -81,6 +81,11 @@ describe("the check before publishing", () => {
     expect(there({ sections: [text("Hi")] })).toEqual([["video", "content"], ["css", "design"]]);
     expect(there({ pageSections: { cart: [text("Hi")] } })).toEqual([["video", "content"]]);
   });
+  it("names own CSS that is not used in its section", () => {
+    const css = "h2{color:#222222}", signup = { id: "sig001", type: "signup", settings: {}, items: [], style: { css } };
+    expect(look({ sections: [signup] }).filter((f) => f.why?.startsWith("css"))).toMatchObject([{ group: "unfinished", why: "cssOff", tab: "design", selection: { id: "sig001" } }]);
+    expect(look({ sections: [{ id: "txt001", type: "text", settings: { text: "Hi" }, items: [], style: { css } }] }).filter((f) => f.why?.startsWith("css"))).toEqual([]);
+  });
   it("names a linked section once", () => {
     const linked = { linked: "labcd1" };
     expect(said({ sections: [{ ...button("/pages/sale"), ...linked }], pageSections: { cart: [{ ...button("/pages/sale"), ...linked, id: "blk002" }] } })).toEqual(["link page"]);
@@ -134,14 +139,10 @@ describe("words that are hard to read", () => {
   it("are found in own CSS where both colors are known", () => {
     const of = (type: string, text: string, more = {}, settings = {}, items: object[] = []) => weakCss(parseSection({ id: "txt001", type, settings, items, style: { css: text, ...more } }, "s"), theme);
     const css = (text: string, more = {}) => of("text", text, more, { text: "Hi" });
-    for (const bad of ["section{color:#fff}", "section{background:#111;color:#222}", "link{color:white;background-color:white}", "section{background:#111;color:#fff} text{color:#222}", "link{color:var(--shop-bg)}", "@media(max-width:767px){p{color:#eee}}", "button{color:red;background:red}",
+    for (const bad of ["section{color:#fff}", "section{background:#111;color:#222}", "section{background:#111}", "link{color:white;background-color:white}", "section{background:#111;color:#fff} text{color:#222}", "link{color:var(--shop-bg)}", "@media(max-width:767px){p{color:#eee}}", "button{color:red;background:red}",
       "link:hover{color:#fff}", "button{color:#fff;background:#000} button:hover{background:#fff}", "section{background:linear-gradient(#fff,#000);color:#fff}", "section { background-image: linear-gradient(#000,#000); background-color: #fff; color: #fff }", "button{color:#000;background:linear-gradient(#fff,#111)}"]) expect(css(bad)).toBe(true);
-    // Without a color of their own, words get one that can be read on the new background.
-    for (const good of ["section{background:#111;color:#fff}", "section{background:#111}", "section{background:var(--shop-primary)}", "text{color:#222}", "section{background:linear-gradient(#300,#003);color:#fff}", "button{color:#fff}", "text{text-align:center}"]) expect(css(good)).toBe(false);
+    for (const good of ["section{background:#111;color:#fff}", "text{color:#222}", "section{background:linear-gradient(#300,#003);color:#fff}", "button{color:#fff}", "text{text-align:center}"]) expect(css(good)).toBe(false);
     expect(css("text{color:#fff}", { back: "picture", backImage: "https://a.example/a.png" })).toBe(false);
-    expect(of("signup", "p { color: #ffffff }")).toBe(true);
-    expect(of("signup", "section { color: #ffffff }")).toBe(true);
-    expect(of("signup", "p { color: #222222 }")).toBe(false);
     expect(of("offer", "p { color: var(--shop-primary) }", {}, { heading: "Hi" })).toBe(true);
     expect(of("announcement", "a { color: var(--shop-accent) }", {}, { text: "Hi" })).toBe(true);
     expect(of("banner", "p { color: #ffffff }", {}, { heading: "Hi", style: "full", image: "https://a.example/a.png" })).toBe(false);

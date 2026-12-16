@@ -1,27 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { drawOwnCss, OWN_CSS_LISTS, OWN_CSS_MAX, ownCssClass, ownCssColors, parseOwnCss, type OwnCssLook } from './shop-css';
+import { drawOwnCss, OWN_CSS_LISTS, OWN_CSS_MAX, ownCssClass, ownCssColors, parseOwnCss } from './shop-css';
 import { readSectionCode, sectionCode } from './shop-section-code';
-import { contentOf, emptyContent, parseSection, parseShopDocument, readShopContent, readShopDocument, videoFile, withoutRefused } from './shop-sections';
+import {
+  BLOCK_KINDS, contentOf, emptyContent, OWN_CSS_BLOCKS, OWN_CSS_SECTIONS, parseSection, parseShopDocument, readShopContent, readShopDocument, SHOP_SECTION_TYPES, takesOwnCss, videoFile, withoutRefused, type BlockKind,
+} from './shop-sections';
 import { EMPTY_THEME, ShopThemeError } from './shop-templates';
 
-const KEPT = ':is([data-product-card],[data-shop-line],[role=search],[class*=shadow-xl])';
-const OUT = `:not(${KEPT},${KEPT} *)`;
-const short = (css: string, look?: OwnCssLook) => drawOwnCss('abc1', css, look).split(`.${ownCssClass('abc1', css)}`).join('$');
-/** The rules of the owner alone: without the one that keeps the shop's own lines as they are. */
-const draw = (css: string) => short(css).split('\n').filter((line) => !line.startsWith(`$$ ${KEPT}{`)).join('\n');
+const draw = (css: string) => drawOwnCss('abc1', css).split(`.${ownCssClass('abc1', css)}`).join('$');
 const codes = (css: string) => parseOwnCss(css).problems.map(({ line, code }) => `${line} ${code}`);
 
 describe('own CSS that can be used', () => {
   it('is put together from its parts, under the section\'s own class', () => {
     expect(draw('Section { BACKGROUND: linear-gradient(to right, #FFF 0%, rgba(0,0,0,.5) 100%); padding: 10px 2rem }'))
       .toBe('$${background:linear-gradient(to right,#fff 0%,rgb(0 0 0 / 0.5) 100%);padding:10px min(2rem,6cqw)}');
-    expect(draw('h2, a:hover { color: var(--shop-primary) }')).toBe(`$$ h2${OUT}{color:var(--shop-primary)}\n$$ a:not([class*=shop-button-radius])${OUT}:hover{color:var(--shop-primary)}`);
+    expect(draw('h2, a:hover { color: var(--shop-primary) }')).toBe(`$$ h2{color:var(--shop-primary)}\n$$ a:not([class*=shop-button-radius]):hover{color:var(--shop-primary)}`);
     expect(draw('p, li-x { color: red }')).toBe('');
-    expect(draw('p { color: red }')).toBe(`$$ :is(p,[data-rich] li,[data-field] li)${OUT}{color:red}`);
-    expect(draw('picture { transition: all .3s ease; }')).toBe(`$$ img${OUT}{transition:0.3s all ease}`);
+    expect(draw('p { color: red }')).toBe(`$$ :is(p,[data-rich] li,[data-field] li){color:red}`);
+    expect(draw('picture { transition: all .3s ease; }')).toBe(`$$ img:not([aria-hidden]>*,[class*=-z-10]){transition:0.3s all ease}`);
   });
   it('follows the width of the shop\'s own frame', () => {
-    expect(draw('@media (max-width: 767px) { h1 { font-size: 2rem } }')).toBe(`@container (max-width:47.99rem){$$ h1${OUT}{font-size:max(12px,min(2rem,12cqw))}}`);
+    expect(draw('@media (max-width: 767px) { h1 { font-size: 2rem } }')).toBe(`@container (max-width:47.99rem){$$ h1{font-size:max(12px,min(2rem,12cqw))}}`);
     expect(draw('@media (min-width:768px){h1{font-size:4rem}}')).toContain('@container (min-width:48rem){');
   });
   it('may have comments in any language', () => expect(codes('/* 제목 "x" */ h1 { color: red } /* it\'s */')).toEqual([]));
@@ -52,7 +50,7 @@ describe('own CSS that is refused', () => {
   it('says the line and why, and draws the rest', () => {
     const css = 'a {\n  color: red;\n  z-index: 3;\n}\n@import x;\nb { color: red }\np { font-size: 999px }';
     expect(codes(css)).toEqual(['3 property', '5 at', '6 selector', '7 value']);
-    expect(draw(css)).toBe(`$$ a:not([class*=shop-button-radius])${OUT}{color:red}`);
+    expect(draw(css)).toBe(`$$ a:not([class*=shop-button-radius]){color:red}`);
   });
 });
 
@@ -78,21 +76,13 @@ describe('own CSS stays inside its section and readable', () => {
     expect(draw('section{padding:10px 80px 200px;padding-left:0}')).toBe('$${padding:10px min(80px,6cqw) 200px;padding-left:0}');
     expect(draw('section{padding:40px}')).toBe('$${padding:40px min(40px,6cqw)}');
   });
-  it('keeps the shop\'s own lines as they are, and draws the one background that counts', () => {
-    const css = 'section { background-image: linear-gradient(#000,#000); letter-spacing: 5px; background-color: #fff }';
-    expect(short(css)).toBe(`$$ ${KEPT}{color:var(--shop-text);letter-spacing:var(--shop-body-spacing,normal);word-spacing:normal;text-shadow:none;text-transform:none;line-height:var(--shop-body-leading,1.5)}\n$\${letter-spacing:5px;background:#fff}`);
-    expect(short(css, { on: 'fitted' }).startsWith('$${color:var(--shop-text)}\n')).toBe(true);
-    expect(short(css, { on: 'mixed' })).toContain('$$ :is([data-product-card],[data-shop-line]){background:var(--shop-surface)}');
+  it('draws the one background that counts', () =>
+    expect(draw('section { background-image: linear-gradient(#000,#000); background-color: #fff }')).toBe('$${background:#fff}'));
+  it('lets a button grow with its letters', () => {
+    expect(draw('button{font-size:40px}')).toContain('{font-size:40px;height:auto;min-height:2.75rem;line-height:1.2}');
+    expect(draw('button{color:red}')).not.toContain('height');
   });
-  it('has the shop\'s colors from before its own background', () =>
-    expect(short('section{background:var(--shop-primary)}button{border-radius:var(--shop-radius)}', { colors: { '--shop-primary': '#123456' } })).toMatch(/\{background:#123456\}\n.*\{border-radius:var\(--shop-radius\)\}$/));
-  it('leaves out what reaches outside where the section is not cut off', () => {
-    const css = 'button{color:red;transform:scale(1.05);box-shadow:0 2px 4px red}heading{text-shadow:0 0 2px red}picture{transform:none;box-shadow:inset 0 0 2px red}img{transform:rotate(2deg)}';
-    const open = drawOwnCss('abc1', css, { open: true }).replace('text-shadow:none', '');
-    expect(open).toContain('{color:red}');
-    expect(open).toContain('{transform:none;box-shadow:inset 0 0 2px red}');
-    expect(open).not.toMatch(/scale|rotate|text-shadow|0 2px 4px/);
-  });
+  it('does not reach pictures behind words', () => expect(draw('img{opacity:.3}')).toBe('$$ img:not([aria-hidden]>*,[class*=-z-10]){opacity:0.3}'));
   it('tells its colors to the check before publishing', () => {
     const css = 'heading{color:#ABC}h2{color:hsl(120,100%,25%)}button{background:rgb(255,0,0,.5);color:var(--shop-text)}section{background:linear-gradient(to top left,red 10%,rgb(0 0 255 / .5),var(--shop-text) 0)}a:hover{color:red}@media(max-width:767px){button{color:white}}';
     expect(ownCssColors(css, { '--shop-text': '#111111' }, 'wide')).toEqual({
@@ -100,6 +90,25 @@ describe('own CSS stays inside its section and readable', () => {
     });
     expect(ownCssColors(css, {}, 'phone').button?.color).toBe('#ffffff');
   });
+});
+
+describe('where own CSS is used', () => {
+  const kinds = (items: object[]) => takesOwnCss('home', { type: 'blocks', items: items as never });
+  it('is in sections without prices, products, search or sign-up', () => {
+    expect(SHOP_SECTION_TYPES.filter((type) => !OWN_CSS_SECTIONS.has(type)).sort()).toEqual(['best_sellers', 'featured_collection', 'featured_product', 'lookbook', 'product_grid', 'recently_viewed', 'signup']);
+    for (const type of SHOP_SECTION_TYPES) expect(takesOwnCss('home', { type, items: [] })).toBe(OWN_CSS_SECTIONS.has(type));
+  });
+  it('is in blank sections without such a block, at any level and also hidden', () => {
+    expect(BLOCK_KINDS.filter((kind) => !OWN_CSS_BLOCKS.has(kind)).sort()).toEqual(['product', 'products', 'search']);
+    for (const kind of BLOCK_KINDS) {
+      const takes = OWN_CSS_BLOCKS.has(kind as BlockKind);
+      expect(kinds([{ kind: 'heading' }, { kind }])).toBe(takes);
+      expect(kinds([{ kind, hide: 'yes' }])).toBe(takes);
+      expect(kinds([{ kind: 'group', groupId: 'grp1' }, { kind: 'group', groupId: 'grp2', inGroup: 'grp1' }, { kind, inGroup: 'grp2' }])).toBe(takes);
+    }
+    expect(kinds([{ kind: 'something_new' }])).toBe(false);
+  });
+  it('is never on the cart or the account', () => expect(['cart', 'account', 'product', 'home'].map((page) => takesOwnCss(page, { type: 'text', items: [] }))).toEqual([false, false, true, true]));
 });
 
 describe('own CSS of a section', () => {
