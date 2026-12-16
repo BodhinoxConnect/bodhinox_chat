@@ -23,6 +23,7 @@
  * full, from the server's ledgers, or its total is zero. Logs carry ids and
  * codes only.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createHash, randomUUID } from 'node:crypto';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -477,7 +478,7 @@ export async function createCheckoutLinkJob(accountId: string, payload: Checkout
   if (!isUuid(payload.orderId) || !Number.isInteger(payload.attempt)) throw new Error('Invalid checkout link job contract');
   const plan = await worker(accountId, async (tx) => {
     const order = await loadOrder(tx, accountId, payload.orderId);
-    if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt || !order.priced_at) return null;
+    if (!order || isExternalOrderSource(order.source) || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt || !order.priced_at) return null;
     const due = (minorFromDb(order.total_minor) ?? 0) - (minorFromDb(order.amount_paid_minor) ?? 0);
     if (due <= 0) return null;
     const callbackUrl = await orderReturnUrl(tx, accountId, order.id);

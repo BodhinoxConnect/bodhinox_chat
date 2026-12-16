@@ -1360,6 +1360,11 @@ model orders {
   buyer_extras Json?
   /// 20261201005000: the email the buyer typed at checkout.
   buyer_email String?
+  /// 20270213200000: a Shopify or WooCommerce order's own number, store, status word and last change.
+  external_number String?
+  external_store_id String?
+  external_status String?
+  external_updated_at DateTime? @db.Timestamptz(6)
 }
 
 model order_items {

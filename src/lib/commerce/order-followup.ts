@@ -27,6 +27,7 @@
  *   not sent later when the bot resumes.
  * Logs carry ids and codes only.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -240,13 +241,14 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     const [order] = await tx.$queryRaw<(FollowupOrderRow & {
       id: string; external_id: string | null; contact_id: string | null; conversation_id: string | null;
       whatsapp_config_id: string | null; paid_at: Date | null; created_at: Date; tracking_note: string | null;
-      marketing_opt_in: boolean | null;
+      marketing_opt_in: boolean | null; source: string;
     })[]>`
       SELECT id::text AS id, external_id, status, refund_state, feedback_score, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, paid_at, created_at, tracking_note,
-        marketing_opt_in
+        marketing_opt_in, source
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-    if (!order) return { kind: 'done' };
+    // A Shopify or WooCommerce order: the store writes to its own buyer.
+    if (!order || isExternalOrderSource(order.source)) return { kind: 'done' };
     const [existing] = await tx.$queryRaw<{ status: string; resolved_at: Date | null }[]>`
       SELECT status, resolved_at FROM order_messages WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind=${kind}`;
     if (existing?.resolved_at || existing?.status === 'sent') return { kind: 'done' };

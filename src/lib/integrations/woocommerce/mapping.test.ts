@@ -145,3 +145,21 @@ describe('normalizeStoreUrl', () => {
     expect(normalizeStoreUrl(42)).toBeNull();
   });
 });
+
+describe('the fields read for saving the order', () => {
+  it('reads them as the store sent them, and leaves them empty when absent', () => {
+    expect(parseWooOrder(orderBody({
+      payment_method: 'cod', total_tax: '18.00', shipping_total: '40.00', discount_total: '5.00', prices_include_tax: false,
+      date_created_gmt: '2026-12-01T09:00:00', date_modified_gmt: '2026-12-01T10:00:00',
+      line_items: [{ name: 'Soap', sku: 'S-1', quantity: 2, subtotal: '200.00', total: '190.00' }, 'junk'],
+    }))).toMatchObject({
+      paymentMethod: 'cod', totalTax: '18.00', shippingTotal: '40.00', discountTotal: '5.00', pricesIncludeTax: false,
+      dateCreated: '2026-12-01T09:00:00', dateModified: '2026-12-01T10:00:00', itemCount: 2,
+      lineItems: [{ name: 'Soap', sku: 'S-1', quantity: 2, subtotal: '200.00', total: '190.00' }, { name: '', sku: '', subtotal: '', total: '' }],
+    });
+    expect(parseWooOrder({ id: 1 })).toMatchObject({
+      paymentMethod: '', totalTax: '', pricesIncludeTax: null, dateCreated: null, dateModified: null, lineItems: [],
+    });
+    expect(parseWooOrder({ id: 1, line_items: Array.from({ length: 600 }, () => ({ quantity: 1 })) })!.lineItems).toHaveLength(500);
+  });
+});
