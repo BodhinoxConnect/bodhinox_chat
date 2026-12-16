@@ -19,6 +19,8 @@
  * - Calls ended in this tab are remembered in sessionStorage so a late poll cannot resurrect them.
  * - Place a call (v2.0-c): microphone first, then one POST with our offer under an id made here; an unclear result is
  *   never re-posted. Meta's SDP answer is polled from the call's session route and applied once.
+ * - Send a ringing call to a teammate, or take one over as an admin (v2.0-h). The active poll also carries the invites and
+ *   bridges of a live call a teammate joins; bridge-controller.ts acts on them.
  */
 import { DIAL_TIMEOUT_SECONDS } from '@/lib/whatsapp/calling/state';
 import { ACTIVE_POLL_MS, CALL_SESSION_POLL_MS, DISABLED_RECHECK_MS, MAX_SESSIONS } from './limits';
@@ -38,6 +40,16 @@ export interface MineInfo extends CallInfo {
   accepted_at: string | null;
 }
 
+/** v2.0-h, owner and admin: a call that rings for someone else. */
+export interface WatchedInfo extends CallInfo { ringing_for: string | null }
+/** v2.0-h: a teammate asks this member to join a live call. */
+export interface BridgeInviteInfo { bridge_id: string; expires_at: string; from: { name: string | null }; call: CallInfo }
+/** v2.0-h: a live call with a teammate on it, seen by either of the two. */
+export interface BridgeInfo {
+  bridge_id: string; call_id: string; role: 'host' | 'guest'; status: string; handed_over: boolean;
+  peer: { id: string; name: string | null }; call?: CallInfo;
+}
+
 export interface SessionLike {
   start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string>;
   startOutbound(iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string>;
@@ -48,6 +60,8 @@ export interface SessionLike {
   sampleQuality(): Promise<QualitySample | null>;
   /** v2.0-e: both sides of the call, for the recorder. */
   recordingSources?(): { local: MediaStreamTrack | null; remote: MediaStream | null };
+  /** v2.0-h: send this track to the customer instead of the microphone; null goes back. */
+  setOutgoingTrack?(track: MediaStreamTrack | null): Promise<void>;
   close(): void;
 }
 
@@ -65,7 +79,9 @@ export interface StorageLike {
 export type NoticeKey = 'teammateAnswering' | 'callEnded' | 'answerFailed' | 'answerUncertain' | 'hangupUncertain' | 'declineFailed'
   // v2.0-c, calling the customer
   | 'outbound.micDenied' | 'outbound.micMissing' | 'outbound.callFailed' | 'outbound.callUncertain' | 'outbound.callRefused'
-  | 'outbound.callNoPermission' | 'outbound.callBusy';
+  | 'outbound.callNoPermission' | 'outbound.callBusy'
+  // v2.0-h, sending a ringing call to a teammate
+  | 'callSent' | 'sendFailed' | 'transfer.targetUnavailable';
 export type BannerErrorKey = 'micDenied' | 'micMissing';
 
 export interface ControllerDeps {
@@ -106,6 +122,11 @@ export interface CallsSnapshot {
   busy: string[];
   bannerError: { id: string; key: BannerErrorKey } | null;
   ending: string[];
+  /** v2.0-h */
+  watching: WatchedInfo[];
+  bridgeEnabled: boolean;
+  invites: BridgeInviteInfo[];
+  bridges: BridgeInfo[];
 }
 
 interface Live {
@@ -136,6 +157,10 @@ export class CallController {
   private enabled = false;
   private ringingAll: CallInfo[] = [];
   private mine: MineInfo[] = [];
+  private watching: WatchedInfo[] = [];
+  private bridgeEnabled = false;
+  private invites: BridgeInviteInfo[] = [];
+  private bridges: BridgeInfo[] = [];
   private live = new Map<string, Live>();
   private busy = new Set<string>();
   private ending = new Set<string>();
@@ -194,6 +219,10 @@ export class CallController {
       busy: [...this.busy],
       bannerError: this.bannerError,
       ending: [...this.ending],
+      watching: this.watching.filter((call) => !this.live.has(call.id) && !this.busy.has(call.id) && !ended.has(call.id)),
+      bridgeEnabled: this.bridgeEnabled,
+      invites: this.invites,
+      bridges: this.bridges,
     };
   }
 
@@ -265,11 +294,16 @@ export class CallController {
       return;
     }
     const body = await response.json().catch(() => null) as
-      | { enabled?: boolean; poll_ms?: number; ringing?: CallInfo[]; mine?: MineInfo[] } | null;
+      | { enabled?: boolean; poll_ms?: number; ringing?: CallInfo[]; mine?: MineInfo[];
+        watching?: WatchedInfo[]; bridge_enabled?: boolean; invites?: BridgeInviteInfo[]; bridges?: BridgeInfo[] } | null;
     if (!body?.enabled) {
       this.enabled = false;
       this.ringingAll = [];
       this.mine = [];
+      this.watching = [];
+      this.bridgeEnabled = false;
+      this.invites = [];
+      this.bridges = [];
       this.emit();
       this.schedule(DISABLED_RECHECK_MS);
       return;
@@ -278,6 +312,10 @@ export class CallController {
     this.interval = typeof body.poll_ms === 'number' && body.poll_ms >= 1_000 ? body.poll_ms : ACTIVE_POLL_MS;
     this.ringingAll = Array.isArray(body.ringing) ? body.ringing : [];
     this.mine = Array.isArray(body.mine) ? body.mine : [];
+    this.watching = Array.isArray(body.watching) ? body.watching : [];
+    this.bridgeEnabled = body.bridge_enabled === true;
+    this.invites = Array.isArray(body.invites) ? body.invites : [];
+    this.bridges = Array.isArray(body.bridges) ? body.bridges : [];
     this.reconcile(poll);
     this.emit();
     this.schedule(this.interval);
@@ -644,6 +682,42 @@ export class CallController {
     }
     this.busy.delete(id);
     this.emit();
+  }
+
+  /** v2.0-h: let a ringing call ring for these teammates instead. */
+  async redirect(id: string, userIds: string[]): Promise<void> {
+    if (await this.postRedirect(id, { user_ids: userIds })) {
+      this.ringingAll = this.ringingAll.filter((c) => c.id !== id);
+      this.deps.notify('callSent');
+    }
+    this.emit();
+  }
+
+  /** v2.0-h, owner and admin: take a call that rings for someone else, and answer it. */
+  async takeOver(id: string): Promise<void> {
+    const watched = this.watching.find((call) => call.id === id);
+    if (!watched || !await this.postRedirect(id, { take: true })) return;
+    await this.poll();
+    // An admin who is not shown as online does not ring for it, but asked for it all the same.
+    if (!this.callInfo(id)) this.ringingAll = [...this.ringingAll, watched];
+    await this.answer(id);
+  }
+
+  private async postRedirect(id: string, body: { user_ids: string[] } | { take: true }): Promise<boolean> {
+    if (this.busy.has(id)) return false;
+    this.busy.add(id);
+    this.emit();
+    const response = await this.deps.fetch(`/api/calls/${id}/redirect`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    }).catch(() => null);
+    this.busy.delete(id);
+    if (!response?.ok) {
+      const code = response?.status === 409 ? (await response.json().catch(() => null) as { code?: string } | null)?.code : undefined;
+      this.deps.notify(code === 'ended' ? 'callEnded' : code === 'claimed' ? 'teammateAnswering'
+        : code === 'target_unavailable' ? 'transfer.targetUnavailable' : 'sendFailed');
+    }
+    this.emit();
+    return response?.ok === true;
   }
 
   silence(id: string): void {

@@ -23998,6 +23998,44 @@
         "saveFailed": "Não foi possível atualizar as configurações de permissão de chamada.",
         "invalidTemplate": "Digite o nome do modelo e o código do idioma como aparecem no Gerenciador do WhatsApp, ou deixe ambos vazios."
       }
+    },
+    "callSent": "Enviada ao seu colega",
+    "sendFailed": "Não foi possível enviar a chamada. Ela ainda está tocando.",
+    "transfer": {
+      "sendTo": "Enviar para…",
+      "teammate": "um colega",
+      "offline": "Offline",
+      "noneOnline": "Nenhum colega está online",
+      "loading": "Carregando colegas",
+      "loadFailed": "Não foi possível carregar os colegas. Tente de novo.",
+      "ringingFor": "Tocando para {name}",
+      "takeOver": "Assumir",
+      "targetUnavailable": "Esse colega não pode atender esta chamada agora"
+    },
+    "bridge": {
+      "addTeammate": "Adicionar colega",
+      "inviting": "Convidando {name}…",
+      "cancel": "Cancelar",
+      "joined": "{name} está na chamada",
+      "handOver": "Transferir",
+      "remove": "Remover",
+      "leads": "{name} conduz esta chamada.",
+      "keepTabOpen": "Mantenha esta aba aberta: fechá-la encerra a chamada para todos.",
+      "inviteTitle": "{from} pede que você entre em uma chamada com {caller}",
+      "secondsLeft": "Restam {s} s",
+      "join": "Entrar",
+      "decline": "Recusar",
+      "listenOnly": "Somente ouvir",
+      "leave": "Sair",
+      "endCall": "Encerrar chamada",
+      "youLead": "Agora você conduz esta chamada. Seu microfone está ligado.",
+      "teammateLeft": "Seu colega não está mais na chamada",
+      "ended": "Você não está mais na chamada",
+      "expired": "O convite expirou",
+      "declined": "Seu colega recusou o convite",
+      "failed": "Não foi possível conectar o colega. A chamada continua.",
+      "micDenied": "Permita o acesso ao microfone no navegador para entrar na chamada",
+      "busy": "Um de vocês já está em outra chamada"
     }
   },
   "Pwa": {

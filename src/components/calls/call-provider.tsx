@@ -3,7 +3,8 @@
 // v2.0-b answer WhatsApp calls anywhere in the dashboard. With NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED unset this
 // returns its children untouched: no request, no element, no listener. Otherwise it runs a CallController
 // (src/lib/calls/call-controller.ts) and renders the incoming-call banner and the call bar beside the page.
-// v2.0-c/h hook into useCalls().
+// v2.0-c/h hook into useCalls(). v2.0-h adds sending a ringing call to a teammate, the admins' list of calls ringing for
+// others, and, behind its own switch, a teammate joining a live call (use-call-bridge.ts).
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -13,8 +14,13 @@ import { CallController, type CallInfo, type CallsSnapshot, type ChannelLike, ty
 import { CallSession } from '@/lib/calls/call-session';
 import { createWorkerTimers, type WorkerLike } from '@/lib/calls/worker-timers';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import { MAX_SESSIONS } from '@/lib/calls/limits';
+import { BridgeBar } from './bridge-bar';
+import { BridgeInviteBanner } from './bridge-invite-banner';
 import { CallBar } from './call-bar';
+import { CallWatchList } from './call-watch-list';
 import { IncomingCallBanner } from './incoming-call-banner';
+import { BridgeContext, useCallBridge } from './use-call-bridge';
 import { useCallRecording } from './use-call-recording';
 
 export interface CallsApi {
@@ -28,6 +34,9 @@ export interface CallsApi {
   toggleHold: (id: string) => void;
   /** v2.0-c: call the customer of a chat; resolves once the call was placed, refused or is over before it connected. */
   call: (conversationId: string, info: Pick<CallInfo, 'contact' | 'number'>, iceServers: RTCIceServer[]) => Promise<void>;
+  /** v2.0-h: ring these teammates instead; take over a call that rings for someone else (owner, admin). */
+  sendTo: (id: string, userIds: string[]) => void;
+  takeOver: (id: string) => void;
 }
 
 const CallsContext = createContext<CallsApi | null>(null);
@@ -39,6 +48,7 @@ export function useCalls(): CallsApi | null {
 
 const EMPTY: CallsSnapshot = {
   enabled: false, webrtcSupported: false, ringing: [], sessions: [], lost: [], busy: [], bannerError: null, ending: [],
+  watching: [], bridgeEnabled: false, invites: [], bridges: [],
 };
 const noopSubscribe = () => () => {};
 
@@ -87,6 +97,7 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
     () => EMPTY,
   );
   useCallRecording(controller, snapshot.sessions);
+  const bridge = useCallBridge(controller, snapshot, (key) => toast(t(key)));
 
   const api = useMemo<CallsApi>(() => ({
     ringing: snapshot.ringing,
@@ -98,6 +109,8 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
     toggleMute: (id) => controller?.toggleMute(id),
     toggleHold: (id) => controller?.toggleHold(id),
     call: async (conversationId, info, iceServers) => { await controller?.placeCall(conversationId, info, iceServers); },
+    sendTo: (id, userIds) => { void controller?.redirect(id, userIds); },
+    takeOver: (id) => { void controller?.takeOver(id); },
   }), [controller, snapshot]);
 
   return (
@@ -113,9 +126,17 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
           onAnswer={api.answer}
           onDecline={api.decline}
           onSilence={api.silence}
+          onSend={api.sendTo}
         />
       ) : null}
-      <CallBar sessions={snapshot.sessions} lost={snapshot.lost} ending={snapshot.ending} onEnd={api.end} onMute={api.toggleMute} onHold={api.toggleHold} />
+      <CallWatchList
+        calls={snapshot.watching} canAnswer={snapshot.webrtcSupported && snapshot.sessions.length < MAX_SESSIONS} onTakeOver={api.takeOver}
+      />
+      <BridgeContext.Provider value={bridge}>
+        <CallBar sessions={snapshot.sessions} lost={snapshot.lost} ending={snapshot.ending} onEnd={api.end} onMute={api.toggleMute} onHold={api.toggleHold} />
+        <BridgeInviteBanner invites={snapshot.invites} below={snapshot.ringing.length > 0} />
+        <BridgeBar />
+      </BridgeContext.Provider>
     </CallsContext.Provider>
   );
 }

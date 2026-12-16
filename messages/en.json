@@ -23998,6 +23998,44 @@
         "saveFailed": "Could not update the call permission settings.",
         "invalidTemplate": "Enter the template name and its language code as shown in WhatsApp Manager, or leave both empty."
       }
+    },
+    "callSent": "Sent to your teammate",
+    "sendFailed": "The call could not be sent. It is still ringing.",
+    "transfer": {
+      "sendTo": "Send to…",
+      "teammate": "a teammate",
+      "offline": "Offline",
+      "noneOnline": "No teammate is online",
+      "loading": "Loading teammates",
+      "loadFailed": "Teammates could not be loaded. Try again.",
+      "ringingFor": "Ringing for {name}",
+      "takeOver": "Take over",
+      "targetUnavailable": "That teammate cannot take this call right now"
+    },
+    "bridge": {
+      "addTeammate": "Add teammate",
+      "inviting": "Inviting {name}…",
+      "cancel": "Cancel",
+      "joined": "{name} is on the call",
+      "handOver": "Hand over",
+      "remove": "Remove",
+      "leads": "{name} leads this call.",
+      "keepTabOpen": "Keep this tab open: closing it ends the call for everyone.",
+      "inviteTitle": "{from} asks you to join a call with {caller}",
+      "secondsLeft": "{s} s left",
+      "join": "Join",
+      "decline": "Decline",
+      "listenOnly": "Listen only",
+      "leave": "Leave",
+      "endCall": "End call",
+      "youLead": "You now lead this call. Your microphone is on.",
+      "teammateLeft": "Your teammate is no longer on the call",
+      "ended": "You are no longer on the call",
+      "expired": "The invite has expired",
+      "declined": "Your teammate declined",
+      "failed": "The teammate could not be connected. The call goes on.",
+      "micDenied": "Allow microphone access in your browser to join the call",
+      "busy": "One of you is already on another call"
     }
   },
   "Pwa": {

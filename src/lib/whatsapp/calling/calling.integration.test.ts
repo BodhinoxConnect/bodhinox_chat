@@ -220,7 +220,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
   });
 
   it('(h) emits no outbox event for call rows and never carries SDP', async () => {
-    expect(await all("SELECT tgname FROM pg_trigger WHERE tgrelid='whatsapp_calls'::regclass AND NOT tgisinternal")).toEqual([]);
+    // v2.0-h: the one trigger closes the call's bridge; it writes no outbox event.
+    expect(await all("SELECT tgname FROM pg_trigger WHERE tgrelid='whatsapp_calls'::regclass AND NOT tgisinternal")).toEqual([{ tgname: 'whatsapp_calls_close_bridges' }]);
+    expect(await all("SELECT tgname FROM pg_trigger WHERE tgrelid='whatsapp_call_bridges'::regclass AND NOT tgisinternal")).toEqual([]);
     expect(await all("SELECT id FROM outbox_events WHERE account_id=$1 AND (payload::text ILIKE '%sdp%' OR event_type ILIKE '%whatsapp_call%')", [A])).toEqual([]);
   });
 

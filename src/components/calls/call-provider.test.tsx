@@ -512,3 +512,66 @@ describe('placing a call (v2.0-c)', () => {
     expect(posts(h, '/hangup')).toHaveLength(1);
   });
 });
+
+describe('sending a ringing call to a teammate (v2.0-h)', () => {
+  const watched = { ...info(B), ringing_for: 'Ravi' };
+  const full = (body: object) => ({ status: 200, body: { enabled: true, poll_ms: 4000, ringing: [], mine: [], ...body } });
+
+  it('reads the new lists, and clears them when calling is off', async () => {
+    const invite = { bridge_id: 'b', expires_at: 'x', from: { name: 'Asha' }, call: info(A) };
+    const bridge = { bridge_id: 'b2', call_id: A, role: 'host', status: 'live', handed_over: false, peer: { id: 'r', name: 'Ravi' } };
+    h.routes.set('GET /api/calls/active', full({ watching: [watched], bridge_enabled: true, invites: [invite], bridges: [bridge] }));
+    await c.poll();
+    expect(c.getSnapshot()).toMatchObject({ watching: [watched], bridgeEnabled: true, invites: [invite], bridges: [bridge] });
+    h.routes.set('GET /api/calls/active', { status: 200, body: { enabled: false } });
+    await c.poll();
+    expect(c.getSnapshot()).toMatchObject({ watching: [], bridgeEnabled: false, invites: [], bridges: [] });
+    // An answer without them (an older server) is the same as none.
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    await c.poll();
+    expect(c.getSnapshot()).toMatchObject({ watching: [], bridgeEnabled: false, invites: [], bridges: [] });
+  });
+
+  it('redirect stops the ringing here and says so; a refusal keeps it ringing', async () => {
+    h.routes.set('GET /api/calls/active', active([info(A)]));
+    await c.poll();
+    const notices: [object, string][] = [[{ status: 500 }, 'sendFailed'], [{ status: 409, body: { code: 'target_unavailable' } }, 'transfer.targetUnavailable'],
+      [{ status: 409, body: { code: 'claimed' } }, 'teammateAnswering'], [{ status: 409, body: { code: 'ended' } }, 'callEnded']];
+    for (const [reply, notice] of notices) {
+      h.routes.set(`POST /api/calls/${A}/redirect`, reply as { status: number });
+      await c.redirect(A, ['ravi']);
+      expect(h.notices.pop()).toBe(notice);
+      expect(c.getSnapshot().ringing).toHaveLength(1);
+    }
+    h.routes.set(`POST /api/calls/${A}/redirect`, { status: 200, body: { status: 'redirected' } });
+    await c.redirect(A, ['ravi']);
+    expect(JSON.parse(posts(h, '/redirect').at(-1)!.body!)).toEqual({ user_ids: ['ravi'] });
+    expect(h.notices).toEqual(['callSent']);
+    expect(c.getSnapshot()).toMatchObject({ ringing: [], busy: [] });
+  });
+
+  it('takeOver asks for the call, polls, then answers it, also when the poll does not ring it for this admin', async () => {
+    for (const rings of [true, false]) {
+      h = harness();
+      c = new CallController(h.deps);
+      h.routes.set('GET /api/calls/active', (n) => (n === 1 || !rings ? full({ watching: [watched] }) : active([info(B)])));
+      h.routes.set(`POST /api/calls/${B}/redirect`, { status: 200, body: { status: 'redirected' } });
+      h.routes.set(`POST /api/calls/${B}/claim`, { status: 200, body: { sdp_offer: 'v=0 offer', ice_servers: [] } });
+      h.routes.set(`POST /api/calls/${B}/answer`, { status: 200, body: { status: 'accepted' } });
+      await c.poll();
+      await c.takeOver(B);
+      expect(h.requests.map((r) => `${r.method} ${r.url.split('/').pop()}`)).toEqual(['GET active', 'POST redirect', 'GET active', 'POST claim', 'POST answer']);
+      expect(JSON.parse(posts(h, '/redirect')[0].body!)).toEqual({ take: true });
+      expect(c.getSnapshot()).toMatchObject({ watching: [], sessions: [{ id: B, status: 'live' }] });
+    }
+  });
+
+  it('takeOver refused: nothing is answered', async () => {
+    h.routes.set('GET /api/calls/active', full({ watching: [watched] }));
+    await c.poll();
+    h.routes.set(`POST /api/calls/${B}/redirect`, { status: 409, body: { code: 'claimed' } });
+    await c.takeOver(B);
+    expect(h.notices).toEqual(['teammateAnswering']);
+    expect(posts(h, '/claim')).toEqual([]);
+  });
+});

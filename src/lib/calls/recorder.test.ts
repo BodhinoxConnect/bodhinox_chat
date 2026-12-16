@@ -297,3 +297,14 @@ describe('CallRecordings', () => {
     expect([FakeRecorder.all.length, t.paths(), state()]).toEqual([0, ['/', '/complete'], 'idle']);
   });
 });
+
+describe('a teammate on the call (v2.0-h)', () => {
+  it('adds their voice to a running recording, and not to a stopped one', async () => {
+    const recorder = createCallRecorder(apis(), context(), sources, 'audio/webm', () => undefined);
+    recorder.addSource('guest' as unknown as MediaStream);
+    expect(connected).toEqual(['stream of mic', 'caller', 'guest']);
+    await recorder.stop();
+    recorder.addSource('late' as unknown as MediaStream);
+    expect(connected).toHaveLength(3);
+  });
+});

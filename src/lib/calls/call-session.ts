@@ -4,6 +4,7 @@
  * The microphone track is cloned per session so muting or holding one call never touches another. Hold is local
  * (microphone off and the caller's audio muted); there is no renegotiation. No network requests in this file.
  * v2.0-c: startOutbound makes the offer for a call we place, applyAnswer takes Meta's answer to it.
+ * v2.0-h: setOutgoingTrack sends a mix (a teammate on the call) instead of the microphone, without renegotiation.
  */
 import { readQualitySample, type QualitySample } from './quality';
 
@@ -28,6 +29,7 @@ export type PeerState = RTCPeerConnectionState;
 export class CallSession {
   private pc: RTCPeerConnection | null = null;
   private track: MediaStreamTrack | null = null;
+  private sender: RTCRtpSender | null = null;
   private readonly audio: AudioSink | null;
   private listeners = new Set<(state: PeerState) => void>();
   private closed = false;
@@ -67,7 +69,7 @@ export class CallSession {
       await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
       this.track = micTrack.clone();
       this.applyTrack();
-      pc.addTrack(this.track);
+      this.sender = pc.addTrack(this.track);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       await this.gathered(pc);
@@ -86,7 +88,7 @@ export class CallSession {
     try {
       this.track = micTrack.clone();
       this.applyTrack();
-      pc.addTrack(this.track);
+      this.sender = pc.addTrack(this.track);
       await pc.setLocalDescription(await pc.createOffer());
       await this.gathered(pc);
       const sdp = pc.localDescription?.sdp;
@@ -143,6 +145,11 @@ export class CallSession {
     return { local: this.track, remote: this.remoteStream };
   }
 
+  /** v2.0-h: what the other side hears; null goes back to our microphone (muted or held as before). */
+  async setOutgoingTrack(track: MediaStreamTrack | null): Promise<void> {
+    await this.sender?.replaceTrack(track ?? this.track);
+  }
+
   onState(listener: (state: PeerState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -167,6 +174,7 @@ export class CallSession {
     this.listeners.clear();
     this.track?.stop();
     this.remoteStream = null;
+    this.sender = null;
     if (this.audio) {
       this.audio.pause();
       this.audio.srcObject = null;

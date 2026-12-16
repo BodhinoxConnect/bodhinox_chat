@@ -14,7 +14,7 @@
  * Logs carry the call id and an outcome enum only: never SDP, a phone number, a name or Meta's message text.
  */
 import { Prisma } from '@prisma/client';
-import type { AccountRole } from '@/lib/auth/roles';
+import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply';
@@ -25,9 +25,11 @@ import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/what
 import { applyCallPatch } from '@/lib/whatsapp/calling/call-webhook';
 import { callAction, metaOutcome } from '@/lib/whatsapp/calling/meta-calls';
 import { CALL_STATUS_RANK, nextCallState, RING_TIMEOUT_SECONDS, type CallStatus } from '@/lib/whatsapp/calling/state';
+import { callBridgeEnabled } from './bridge-flag';
+import { listBridgeState, type BridgeInfo, type BridgeInvite } from './bridge-list';
 import { CallError } from './errors';
 import { ACCEPT_SETTLE_SECONDS, CLAIM_TTL_SECONDS } from './limits';
-import { assigneeReadySql, ringsFor } from './ring-targets';
+import { assigneeReadySql, redirectReadySql, ringsFor } from './ring-targets';
 
 export interface Member {
   accountId: string;
@@ -40,7 +42,7 @@ export interface CallMetaClient {
 }
 const defaultClient: CallMetaClient = { callAction };
 
-interface CallRow {
+export interface CallRow {
   id: string;
   direction: 'inbound' | 'outbound';
   status: CallStatus;
@@ -66,7 +68,7 @@ export function mayCallSql(member: Member): Prisma.Sql {
 }
 
 /** The inbound call ('any': also one we placed, v2.0-c), when the member may take calls on its number; otherwise not_found. */
-async function loadCall(
+export async function loadCall(
   tx: TenantTransaction, member: Member, callId: string, lock = false, direction: 'inbound' | 'any' = 'inbound',
 ): Promise<CallRow> {
   const rows = await tx.$queryRaw<(CallRow & { allowed: boolean })[]>(Prisma.sql`
@@ -85,7 +87,7 @@ async function loadCall(
 }
 
 /** Why a guarded update matched nothing: the call ended, or someone else holds it. */
-async function refusal(member: Member, callId: string): Promise<CallError> {
+export async function refusal(member: Member, callId: string): Promise<CallError> {
   const row = await asWorker(member, (tx) => loadCall(tx, member, callId));
   return terminal(row.status) ? new CallError('ended', 409) : new CallError('claimed', 409);
 }
@@ -252,11 +254,11 @@ function refusalIsAboutUs(error: unknown): boolean {
  * row with an answer on its way may simply not be accepted yet: unclear, and End can be pressed again; once the
  * accept can no longer be running, it is closed the same way.
  */
-async function settleRefusedHangup(member: Member, callId: string, wasAccepted: boolean): Promise<HangupResult> {
+async function settleRefusedHangup(member: Member, callId: string, wasAccepted: boolean, bridgeOwner: boolean): Promise<HangupResult> {
   return asWorker(member, async (tx) => {
     const row = await loadCall(tx, member, callId, true, 'any');
     if (terminal(row.status)) return { status: 'ended' };
-    if (row.answered_by !== member.userId || (row.status === 'ringing' && !row.accept_dispatched)) return { status: 'released' };
+    if (!bridgeOwner && (row.answered_by !== member.userId || (row.status === 'ringing' && !row.accept_dispatched))) return { status: 'released' };
     // Accepted only after Meta refused: the call is live now, so this End did not count.
     if (row.status === 'accepted' && !wasAccepted) return { status: 'uncertain' };
     const closed = await tx.$executeRaw`
@@ -267,11 +269,18 @@ async function settleRefusedHangup(member: Member, callId: string, wasAccepted: 
   });
 }
 
-/** Rule 5: only the member who answered (or placed the call, v2.0-c) may hang up; Meta is asked once and its terminate webhook ends the row. */
-export async function hangupCall(member: Member, callId: string, client: CallMetaClient = defaultClient): Promise<HangupResult> {
+/**
+ * Rule 5: only the member who answered (or placed the call, v2.0-c) may hang up; Meta is asked once and its terminate
+ * webhook ends the row. bridgeOwner (v2.0-h): bridge.ts has checked that a live call was handed over to this member.
+ */
+export async function hangupCall(
+  member: Member, callId: string, client: CallMetaClient = defaultClient, opts: { bridgeOwner?: boolean } = {},
+): Promise<HangupResult> {
   const row = await asWorker(member, (tx) => loadCall(tx, member, callId, false, 'any'));
   if (terminal(row.status)) return { status: 'ended' };
-  if (row.answered_by !== member.userId) throw new CallError('not_found', 404);
+  if (opts.bridgeOwner) {
+    if (row.status !== 'accepted') return { status: 'ended' };
+  } else if (row.answered_by !== member.userId) throw new CallError('not_found', 404);
   if (row.status === 'ringing' && !row.accept_dispatched) {
     await releaseClaim(member, callId);
     return { status: 'released' };
@@ -287,7 +296,7 @@ export async function hangupCall(member: Member, callId: string, client: CallMet
     const outcome = metaOutcome(error);
     log('hangup', callId, outcome);
     if (outcome !== 'refused' || refusalIsAboutUs(error)) return { status: 'uncertain' };
-    return settleRefusedHangup(member, callId, row.status === 'accepted');
+    return settleRefusedHangup(member, callId, row.status === 'accepted', opts.bridgeOwner === true);
   }
 }
 
@@ -302,13 +311,27 @@ export interface MyCall extends RingingCall {
   /** v2.0-c: set on a call this member placed. */
   direction?: 'outbound';
 }
-export type ActiveCalls = { enabled: false } | { enabled: true; ringing: RingingCall[]; mine: MyCall[] };
+export type WatchedCall = RingingCall & { ringing_for: string | null };
+export type ActiveCalls = { enabled: false } | {
+  enabled: true; ringing: RingingCall[]; mine: MyCall[];
+  /** v2.0-h, owner and admin only: calls that ring for someone else. */
+  watching: WatchedCall[];
+  /** v2.0-h, joining a live call: false and empty while WHATSAPP_CALL_BRIDGE_ENABLED is off. */
+  bridge_enabled: boolean; invites: BridgeInvite[]; bridges: BridgeInfo[];
+};
+
+/** What shape() needs of a call, its contact and its number. */
+export interface CallShapeRow {
+  id: string; started_at: Date; conversation_id: string | null;
+  contact_id: string | null; contact_name: string | null; contact_phone: string | null; number_id: string; number_label: string | null;
+}
 
 interface ActiveRow {
   id: string; direction: 'inbound' | 'outbound'; status: CallStatus; started_at: Date; accepted_at: Date | null; conversation_id: string | null;
   contact_id: string | null; contact_name: string | null; contact_phone: string | null;
   answered_by: string | null; dispatched: boolean; fresh_claim: boolean; recent: boolean;
   assignee_id: string | null; assignee_ready: boolean; number_id: string; number_label: string | null;
+  ring_user_ids: string[] | null; redirect_ready: boolean; ringing_for: string | null;
 }
 
 const ACTIVE_LIMIT = 20;
@@ -329,11 +352,15 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
         (c.answered_by IS NOT NULL AND c.updated_at > now() - make_interval(secs => ${CLAIM_TTL_SECONDS}::int)) AS fresh_claim,
         (c.started_at > now() - make_interval(secs => ${RING_TIMEOUT_SECONDS}::int)) AS recent,
         cv.assigned_agent_id::text AS assignee_id, ${assigneeReadySql('cv', 'c')} AS assignee_ready,
+        c.ring_user_ids::text[] AS ring_user_ids, sent.ready AS redirect_ready,
+        (SELECT p.full_name FROM profiles p
+          WHERE p.user_id = CASE WHEN sent.ready THEN c.ring_user_ids[1] ELSE cv.assigned_agent_id END LIMIT 1) AS ringing_for,
         w.id::text AS number_id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number, w.phone_number_id) AS number_label
       FROM whatsapp_calls c
       JOIN whatsapp_config w ON w.account_id = c.account_id AND w.id = c.whatsapp_config_id
       LEFT JOIN conversations cv ON cv.account_id = c.account_id AND cv.id = c.conversation_id
       LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
+      CROSS JOIN LATERAL (SELECT ${redirectReadySql('c')} AS ready) sent
       WHERE c.account_id = ${member.accountId}::uuid AND ((c.direction = 'inbound' AND c.status IN ('ringing', 'accepted'))
           OR (c.direction = 'outbound' AND c.status IN ('dialing', 'accepted') AND c.answered_by = ${member.userId}::uuid))
         AND member_channel_allows(c.account_id, ${member.userId}::uuid, ${member.role}, 'whatsapp', c.whatsapp_config_id, NULL)
@@ -344,7 +371,7 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
       ORDER BY c.started_at
       LIMIT ${ACTIVE_LIMIT}`);
     const mask = await loadPhoneMask(tx, member);
-    const shape = (row: ActiveRow): RingingCall => ({
+    const shape = (row: CallShapeRow): RingingCall => ({
       id: row.id,
       started_at: row.started_at.toISOString(),
       conversation_id: row.conversation_id,
@@ -357,6 +384,7 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
     });
     const ringing: RingingCall[] = [];
     const mine: MyCall[] = [];
+    const watching: WatchedCall[] = [];
     for (const row of rows) {
       const ownClaim = row.answered_by === member.userId;
       const outbound = row.direction === 'outbound';
@@ -369,9 +397,17 @@ export async function listActiveCalls(member: Member): Promise<ActiveCalls> {
       }
       if (row.status !== 'ringing' || row.dispatched || !row.recent) continue;
       if (row.fresh_claim && !ownClaim) continue;
-      if (!ringsFor({ userId: member.userId, assigneeId: row.assignee_id, assigneeReady: row.assignee_ready })) continue;
+      if (!ringsFor({
+        userId: member.userId, assigneeId: row.assignee_id, assigneeReady: row.assignee_ready,
+        ringUserIds: row.ring_user_ids, redirectReady: row.redirect_ready,
+      })) {
+        if (!ownClaim && hasMinRole(member.role, 'admin')) watching.push({ ...shape(row), ringing_for: row.ringing_for?.trim() || null });
+        continue;
+      }
       ringing.push(shape(row));
     }
-    return { enabled: true, ringing, mine };
+    const bridging = callBridgeEnabled();
+    const { invites, bridges } = bridging ? await listBridgeState(tx, member, shape) : { invites: [], bridges: [] };
+    return { enabled: true, ringing, mine, watching, bridge_enabled: bridging, invites, bridges };
   });
 }

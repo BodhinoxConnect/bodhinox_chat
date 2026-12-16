@@ -13,7 +13,7 @@ const call = (contact: CallInfo['contact']): CallInfo => ({
 const noop = () => {};
 const render = (props: Partial<IncomingCallBannerProps>) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={{ Calls: en.Calls }}>
-    <IncomingCallBanner calls={[]} liveCount={0} busy={[]} error={null} webrtcSupported onAnswer={noop} onDecline={noop} onSilence={noop} {...props} />
+    <IncomingCallBanner calls={[]} liveCount={0} busy={[]} error={null} webrtcSupported onAnswer={noop} onDecline={noop} onSilence={noop} onSend={noop} {...props} />
   </NextIntlClientProvider>,
 );
 
@@ -28,7 +28,7 @@ describe('IncomingCallBanner', () => {
     expect(html).toContain('aria-label="Incoming WhatsApp call"');
     expect(html).toContain('Asha Rao');
     expect(html).toContain('On Sales line');
-    for (const id of ['call-answer', 'call-decline', 'call-silence']) expect(html).toContain(`data-testid="${id}"`);
+    for (const id of ['call-answer', 'call-decline', 'call-silence', 'call-send-to']) expect(html).toContain(`data-testid="${id}"`);
     expect(html).toContain('src="/sounds/call-ring.wav"');
   });
 

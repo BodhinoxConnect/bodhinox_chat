@@ -1,0 +1,121 @@
+// v2.0-h the transfer and bridge components rendered to static markup. The flow is in src/lib/calls/bridge-controller.test.ts.
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { describe, expect, it } from 'vitest';
+
+import en from '../../../messages/en.json';
+import es from '../../../messages/es.json';
+import ko from '../../../messages/ko.json';
+import pt from '../../../messages/pt.json';
+import { EMPTY_BRIDGE, type BridgeView, type GuestView, type HostView } from '@/lib/calls/bridge-controller';
+import type { BridgeInviteInfo, CallInfo, SessionView } from '@/lib/calls/call-controller';
+import { BridgeBar } from './bridge-bar';
+import { BridgeInviteBanner } from './bridge-invite-banner';
+import { CallBar } from './call-bar';
+import { CallWatchList } from './call-watch-list';
+import { TargetList } from './send-to-menu';
+import { BridgeContext, type BridgeApi } from './use-call-bridge';
+
+const noop = () => {};
+const call: CallInfo = { id: 'c1', started_at: '2027-01-01T00:00:00Z', conversation_id: null, contact: { id: 'x', name: 'Asha', phone: null }, number: { id: 'n', label: 'Sales' } };
+const api = (view: Partial<BridgeView>): BridgeApi => ({
+  view: { ...EMPTY_BRIDGE, ...view }, invite: noop, handOver: noop, remove: noop, join: noop, decline: noop, toggleListenOnly: noop, leave: noop, endCall: noop,
+});
+const render = (node: React.ReactNode, view?: Partial<BridgeView>) => renderToStaticMarkup(
+  <NextIntlClientProvider locale="en" messages={{ Calls: en.Calls }}>
+    <BridgeContext.Provider value={view ? api(view) : null}>{node}</BridgeContext.Provider>
+  </NextIntlClientProvider>,
+);
+const button = (html: string, id: string) => html.match(new RegExp(`<button[^>]*data-testid="${id}"[^>]*>`))?.[0];
+
+describe('TargetList', () => {
+  it('lists teammates, offline ones disabled, and says when nobody is online or the list failed', () => {
+    const targets = [{ user_id: 'r', name: 'Ravi', online: true }, { user_id: 'm', name: null, online: false }];
+    const html = render(<TargetList targets={targets} onPick={noop} />);
+    expect(html).toMatch(/data-call-target="r"[^>]*>/);
+    expect(html.match(/<button[^>]*data-call-target="r"[^>]*>/)![0]).not.toContain('disabled=""');
+    expect(html.match(/<button[^>]*data-call-target="m"[^>]*>/)![0]).toContain('disabled=""');
+    expect(html).toContain('Offline');
+    expect(html).not.toContain('No teammate is online');
+    expect(render(<TargetList targets={[targets[1]]} onPick={noop} />)).toContain('No teammate is online');
+    expect(render(<TargetList targets={[]} onPick={noop} />)).toContain('No teammate is online');
+    expect(render(<TargetList targets={null} onPick={noop} />)).toContain('role="alert"');
+  });
+});
+
+describe('CallWatchList', () => {
+  it('renders only when a call rings for someone else, without a ringtone', () => {
+    expect(render(<CallWatchList calls={[]} canAnswer onTakeOver={noop} />)).toBe('');
+    const html = render(<CallWatchList calls={[{ ...call, ringing_for: 'Ravi' }]} canAnswer onTakeOver={noop} />);
+    expect(html).toContain('Ringing for Ravi');
+    expect(html).toContain('data-testid="call-take-over"');
+    expect(html).not.toContain('<audio');
+    expect(render(<CallWatchList calls={[{ ...call, ringing_for: null }]} canAnswer={false} onTakeOver={noop} />)).not.toContain('call-take-over');
+  });
+});
+
+describe('the host in the call bar', () => {
+  const session: SessionView = { id: 'c1', call, status: 'live', acceptedAt: 1000, muted: false, held: false, quality: 'good', audioFailed: false };
+  const bar = (view?: Partial<BridgeView>, s = session) => render(<CallBar sessions={[s]} lost={[]} ending={[]} now={2000} onEnd={noop} onMute={noop} onHold={noop} />, view);
+  const host = (extra: Partial<HostView>) => ({ hosting: { c1: { bridgeId: 'b', peer: { id: 'r', name: 'Ravi' }, status: 'inviting' as const, handedOver: false, ...extra } } });
+
+  it('shows nothing while the bridge is off or the call is still connecting', () => {
+    expect(bar()).not.toMatch(/call-add-teammate|data-call-bridge/);
+    expect(bar({}, { ...session, status: 'connecting' })).not.toContain('call-add-teammate');
+    expect(bar({})).toContain('data-testid="call-add-teammate"');
+  });
+  it('invited, joined and handed over; Hold is off meanwhile and Mute after a hand-over', () => {
+    const inviting = bar(host({}));
+    expect(inviting).toContain('Inviting Ravi…');
+    expect(inviting).toContain('Cancel');
+    expect(button(inviting, 'call-hold')).toContain('disabled=""');
+    expect(button(inviting, 'call-mute')).not.toContain('disabled=""');
+    const joined = bar(host({ status: 'joined' }));
+    expect(joined).toContain('Ravi is on the call');
+    expect(joined).toContain('data-testid="call-hand-over"');
+    expect(joined).toContain('Remove');
+    const handed = bar(host({ status: 'joined', handedOver: true }));
+    expect(handed).toContain('Ravi leads this call. Keep this tab open');
+    expect(handed).not.toContain('call-hand-over');
+    expect(button(handed, 'call-mute')).toContain('disabled=""');
+    expect(button(bar({}), 'call-hold')).not.toContain('disabled=""');
+  });
+});
+
+describe('the invited teammate', () => {
+  const invite: BridgeInviteInfo = { bridge_id: 'b', expires_at: new Date(60_000).toISOString(), from: { name: 'Meera' }, call };
+  const banner = (view?: Partial<BridgeView>, now = 15_000) => render(<BridgeInviteBanner invites={[invite]} below={false} now={now} />, view);
+  it('sees who asks, the customer and the time left; nothing when off, answered, expired or already on a call', () => {
+    const html = banner({});
+    expect(html).toContain('Meera asks you to join a call with Asha');
+    expect(html).toContain('45 s left');
+    expect(html).toContain('data-testid="bridge-join"');
+    expect(html).toContain('data-testid="bridge-decline"');
+    expect(html).not.toContain(' loop');
+    expect(banner()).toBe('');
+    expect(banner({ handled: ['b'] })).toBe('');
+    expect(banner({}, 60_000)).toBe('');
+    expect(banner({ error: { bridgeId: 'b', key: 'micDenied' } })).toContain('Allow microphone access in your browser to join the call');
+  });
+
+  const guest = (extra: Partial<GuestView> = {}) => ({ guest: { bridgeId: 'b', call, joinedAt: 1000, listenOnly: true, owner: false, ending: false, ...extra } });
+  it('has listen only and Leave; End call only as the owner', () => {
+    expect(render(<BridgeBar now={6000} />)).toBe('');
+    expect(render(<BridgeBar now={6000} />, {})).toBe('');
+    const html = render(<BridgeBar now={6000} />, guest());
+    expect(html).toContain('00:05');
+    expect(button(html, 'bridge-listen-only')).toContain('aria-pressed="true"');
+    expect(html).toContain('data-testid="bridge-leave"');
+    expect(html).not.toContain('bridge-end');
+    expect(render(<BridgeBar now={6000} />, guest({ owner: true, listenOnly: false }))).toContain('data-testid="bridge-end"');
+    expect(render(<BridgeBar now={6000} />, guest({ joinedAt: null }))).toContain('Connecting');
+  });
+});
+
+it('the texts exist in every language with the same placeholders', () => {
+  const flat = (value: object, prefix = ''): [string, string][] => Object.entries(value).flatMap(([key, v]) =>
+    typeof v === 'string' ? [[prefix + key, (v.match(/{\w+}/g) ?? []).sort().join()]] as [string, string][] : flat(v, `${prefix}${key}.`));
+  const part = (m: typeof en) => flat({ callSent: m.Calls.callSent, sendFailed: m.Calls.sendFailed, transfer: m.Calls.transfer, bridge: m.Calls.bridge });
+  for (const other of [es, ko, pt]) expect(part(other as unknown as typeof en)).toEqual(part(en));
+});

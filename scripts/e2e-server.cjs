@@ -55,6 +55,11 @@ process.env.NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
 // v2.0-e call recording settings. No file storage here, so starting a recording would answer storage_unavailable.
 process.env.WHATSAPP_CALL_RECORDING_ENABLED = 'true';
 process.env.NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+// v2.0-h a teammate joins a live call. No TURN server runs: the two browser contexts connect over loopback. Test-only secret.
+process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
+process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
+process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

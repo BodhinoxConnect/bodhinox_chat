@@ -23998,6 +23998,44 @@
         "saveFailed": "No se pudieron actualizar los ajustes de permiso de llamada.",
         "invalidTemplate": "Escribe el nombre de la plantilla y su código de idioma tal como aparecen en WhatsApp Manager, o deja ambos vacíos."
       }
+    },
+    "callSent": "Enviada a tu compañero",
+    "sendFailed": "No se pudo enviar la llamada. Sigue sonando.",
+    "transfer": {
+      "sendTo": "Enviar a…",
+      "teammate": "un compañero",
+      "offline": "Sin conexión",
+      "noneOnline": "No hay ningún compañero en línea",
+      "loading": "Cargando compañeros",
+      "loadFailed": "No se pudieron cargar los compañeros. Inténtalo de nuevo.",
+      "ringingFor": "Sonando para {name}",
+      "takeOver": "Tomar la llamada",
+      "targetUnavailable": "Ese compañero no puede atender esta llamada ahora"
+    },
+    "bridge": {
+      "addTeammate": "Añadir compañero",
+      "inviting": "Invitando a {name}…",
+      "cancel": "Cancelar",
+      "joined": "{name} está en la llamada",
+      "handOver": "Traspasar",
+      "remove": "Quitar",
+      "leads": "{name} dirige esta llamada.",
+      "keepTabOpen": "Mantén esta pestaña abierta: si la cierras, la llamada termina para todos.",
+      "inviteTitle": "{from} te pide que te unas a una llamada con {caller}",
+      "secondsLeft": "Quedan {s} s",
+      "join": "Unirse",
+      "decline": "Rechazar",
+      "listenOnly": "Solo escuchar",
+      "leave": "Salir",
+      "endCall": "Finalizar llamada",
+      "youLead": "Ahora diriges esta llamada. Tu micrófono está activado.",
+      "teammateLeft": "Tu compañero ya no está en la llamada",
+      "ended": "Ya no estás en la llamada",
+      "expired": "La invitación ha caducado",
+      "declined": "Tu compañero ha rechazado la invitación",
+      "failed": "No se pudo conectar al compañero. La llamada continúa.",
+      "micDenied": "Permite el acceso al micrófono en tu navegador para unirte a la llamada",
+      "busy": "Uno de los dos ya está en otra llamada"
     }
   },
   "Pwa": {

@@ -47,3 +47,21 @@ export const CALL_SESSION_POLL_MS = 1_000;
 
 /** GET /api/calls/[id]/session, per member. */
 export const CALL_SESSION_LIMIT = { limit: 180, windowMs: 60_000 };
+
+/** v2.0-h: a ringing call can be sent to this many members at once (also a CHECK on whatsapp_calls.ring_user_ids). */
+export const MAX_RING_TARGETS = 5;
+
+/** GET /api/calls/[id]/targets (v2.0-h), per member. */
+export const CALL_TARGETS_LIMIT = { limit: 60, windowMs: 60_000 };
+
+/** v2.0-h: how long a teammate has to accept an invite to a live call. */
+export const BRIDGE_INVITE_TTL_SECONDS = 60;
+
+/** v2.0-h: how long each step of the browsers' hand-shake may take after that. */
+export const BRIDGE_JOIN_TTL_SECONDS = 30;
+
+/** How often both tabs ask for the other side's description while a teammate is joining. */
+export const BRIDGE_POLL_MS = 1_000;
+
+/** GET /api/calls/bridges/[bridgeId]/session, per member. */
+export const CALL_BRIDGE_SESSION_LIMIT = { limit: 180, windowMs: 60_000 };
