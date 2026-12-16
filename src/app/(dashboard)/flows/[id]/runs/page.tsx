@@ -3,7 +3,7 @@ import { authFetch } from "@/lib/auth/client";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
   History,
@@ -28,7 +28,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { OptionSelect } from "@/components/ui/option-select";
 import { cn } from "@/lib/utils";
-import { RUN_STATUSES, STATUS_META, EventLine, runStatusKey, useRunStepNames, type EventRow, type RunRow } from "./run-shared";
+import { RUN_STATUSES, STATUS_META, EventLine, runStatusFromParam, runStatusKey, useRunStepNames, type EventRow, type RunRow } from "./run-shared";
 
 /**
  * Run history viewer.
@@ -43,6 +43,7 @@ import { RUN_STATUSES, STATUS_META, EventLine, runStatusKey, useRunStepNames, ty
 export default function FlowRunsPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
   const t = useTranslations("Flows.logs");
   const tEdit = useTranslations("Flows.edit");
   const stepName = useRunStepNames(params.id);
@@ -51,7 +52,8 @@ export default function FlowRunsPage() {
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [versions, setVersions] = useState<Array<{ id: string; version: number }>>([]);
-  const [statusFilter, setStatusFilter] = useState("");
+  // The failure summary opens it with ?status=failed.
+  const [statusFilter, setStatusFilter] = useState<string>(() => runStatusFromParam(searchParams.get("status")));
   const [versionFilter, setVersionFilter] = useState("");
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

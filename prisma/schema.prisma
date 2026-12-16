@@ -522,6 +522,7 @@ model automation_logs {
   error_message String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  // 20270216100200: automation_logs_account_created_idx (account_id, created_at), built CONCURRENTLY, is owned by the SQL.
   @@unique([account_id, id])
 }
 
@@ -631,6 +632,7 @@ model flow_runs {
   run_kind String @default("chat")
   /// P3 row 10a: an event run's start key, unique per workspace and flow (flow_runs_event_start_key_idx, owned by the SQL).
   start_key String?
+  // 20270216100100: the partial index flow_runs_account_failed_ended_idx (WHERE status='failed') is owned by the SQL.
   // 20261110100300: the partial index flow_runs_version_active_idx (WHERE status='active') is owned by the SQL.
   // 20270127100400: idx_one_active_chat_run_per_conversation (WHERE status='active' AND run_kind='chat') is owned by the SQL.
   @@unique([account_id, id])
@@ -3654,7 +3656,7 @@ model consent_settings {
   policy_version String?
 }
 
-/// v1.3-a: which urgent alerts are emailed at once, and the failure summary cadence (used from v1.3-d).
+/// v1.3-a: which urgent alerts are emailed at once, and the failure summary cadence (v1.3-d).
 model workspace_alert_settings {
   account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
   instant_events String[] @default(["number_quality", "flow_failed", "webhook_disabled", "usage_limit", "ai_key_failing", "sla_breach", "handoff_unassigned"])
@@ -3894,6 +3896,7 @@ model sequence_message_sends {
   @@unique([account_id, id])
   @@unique([account_id, subscription_id, round_started_at, sequence_message_id])
   @@index([account_id, sequence_id, sequence_message_id], map: "sequence_message_sends_stats_idx")
+  // 20270216100300: the partial index sequence_message_sends_account_failed_idx (WHERE status='failed') is owned by the SQL.
 }
 
 /// Sales (20261122000000): author-stamped team notes on a deal (FORCE RLS; author or admin deletes).

@@ -2999,7 +2999,10 @@
         "failed": "Fallida"
       },
       "back": "Atrás",
-      "backAria": "Atrás"
+      "backAria": "Atrás",
+      "failedOnly": "Solo ejecuciones fallidas",
+      "showAll": "Mostrar todas las ejecuciones",
+      "emptyFailed": "No hay ejecuciones fallidas."
     },
     "relative": {
       "never": "nunca",
@@ -7707,6 +7710,7 @@
       "new_message_any": "Mensaje nuevo",
       "new_lead": "Nuevo lead",
       "ai_key_failing": "La clave de IA falla",
+      "automation_summary": "Resumen de automatizaciones fallidas",
       "template_approved": "Plantilla aprobada"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
@@ -14643,6 +14647,10 @@
     "ai_key_failing": {
       "label": "La clave de IA falla",
       "description": "La clave de tu propio proveedor de IA falla una y otra vez, así que la IA no puede responder."
+    },
+    "automation_summary": {
+      "label": "Resumen de automatizaciones fallidas",
+      "description": "Un recuento diario o semanal de flujos, automatizaciones y pasos de secuencias que fallaron."
     },
     "template_approved": {
       "label": "Plantillas aprobadas",
@@ -24412,6 +24420,16 @@
     "emailUnavailable": "El envío de correos no está configurado, así que aún no se envía nada.",
     "saved": "Ajustes de alertas guardados.",
     "failed": "No se pudieron guardar los ajustes de alertas. Inténtalo de nuevo."
+  },
+  "FailureSummary": {
+    "groupTitle": "Resumen de automatizaciones fallidas",
+    "hint": "Los propietarios y administradores reciben una notificación a las 9:00 en la zona horaria del espacio de trabajo (los lunes si es semanal). No se envía nada si nada falló.",
+    "rowTitle": "Enviar un resumen",
+    "off": "Desactivado",
+    "daily": "Diario",
+    "weekly": "Semanal",
+    "saved": "Ajuste del resumen guardado.",
+    "failed": "No se pudo guardar el ajuste del resumen. Inténtalo de nuevo."
   },
   "IncomingHooks": {
     "title": "Enlaces de webhook entrantes",

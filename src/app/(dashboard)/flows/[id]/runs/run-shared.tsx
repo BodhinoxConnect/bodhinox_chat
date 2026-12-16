@@ -42,6 +42,11 @@ export interface RunRow {
 
 export const RUN_STATUSES: RunRow["status"][] = ["active", "completed", "handed_off", "timed_out", "paused_by_agent", "cancelled", "failed"];
 
+/** The status filter a link asks for (?status=failed); "" (all) for anything else. */
+export function runStatusFromParam(value: string | null): string {
+  return RUN_STATUSES.find((status) => status === value) ?? "";
+}
+
 export function runStatusKey(status: RunRow["status"]): string {
   return status === "active"
     ? "statusActive"

@@ -61,6 +61,8 @@ export const NOTIFICATION_EVENTS = [
   'template_approved',
   // The workspace's own AI key keeps failing (src/lib/ai/workspace-key-alert.ts).
   'ai_key_failing',
+  // v1.3-d: the daily or weekly count of failed automations (src/lib/automations/failure-summary.ts). Hidden while its switch is off.
+  'automation_summary',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -88,6 +90,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   missed_call: 'missed_call',
   template_approved: 'template_approved',
   ai_key_failing: 'ai_key_failing',
+  automation_summary: 'automation_summary',
 };
 
 export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
