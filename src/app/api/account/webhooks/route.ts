@@ -13,13 +13,18 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
+import { webhookCrmEventsEnabled } from '@/lib/webhooks/events';
 import { createWebhook, listWebhooks, WebhookInputError } from '@/lib/webhooks/manage';
 import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
-    return NextResponse.json({ webhooks: await listWebhooks(ctx.db, ctx.accountId) });
+    return NextResponse.json({
+      webhooks: await listWebhooks(ctx.db, ctx.accountId),
+      // Settings offers the CRM events (v1.2-c) only while the server accepts them.
+      crm_events_enabled: webhookCrmEventsEnabled(),
+    });
   } catch (err) {
     return toErrorResponse(err);
   }

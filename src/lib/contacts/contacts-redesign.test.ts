@@ -35,7 +35,13 @@ function fakeTx(answers: unknown[]) {
   const text = (q: unknown) => (q as Prisma.Sql)?.sql ?? (Array.isArray(q) ? (q as string[]).join('?') : String(q));
   const tx = {
     $queryRaw: vi.fn(async (q: unknown) => { statements.push(text(q)); return next(); }),
-    $executeRaw: vi.fn(async (q: unknown) => { statements.push(text(q)); const n = next(); return typeof n === 'number' ? n : 1; }),
+    $executeRaw: vi.fn(async (q: unknown) => {
+      statements.push(text(q));
+      // The bulk marker of the webhook triggers (v1.2-c) writes no row, so it takes no answer.
+      if (text(q).includes('app.bulk_action')) return 1;
+      const n = next();
+      return typeof n === 'number' ? n : 1;
+    }),
     $queryRawUnsafe: vi.fn(async () => []),
   };
   h.tenant.mockImplementation(async (_ctx: unknown, op: (t: typeof tx) => unknown) => op(tx));

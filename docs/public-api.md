@@ -437,6 +437,13 @@ things happen in your account.
 | `call.missed`             | A WhatsApp call was missed (no `call.ended` follows)         |
 | `call.permission_updated` | A contact's permission to be called changed                  |
 | `call.recording_ready`    | The recording of a call can be played in the app             |
+| `contact.created`         | A contact was created                                        |
+| `contact.updated`         | A contact's name, phone, email or company changed            |
+| `contact.tag_added`       | A tag was added to a contact                                 |
+| `contact.tag_removed`     | A tag was removed from a contact                             |
+| `conversation.assigned`   | A conversation was assigned to a team member                 |
+| `conversation.closed`     | A conversation was closed                                    |
+| `deal.created`            | A deal was created                                           |
 
 The `call.*` events need calling to be turned on for the installation,
 and go to endpoints that receive WhatsApp events. Each of the first four
@@ -447,6 +454,20 @@ outcome was not confirmed; if WhatsApp reports the result later, no second
 `call.ended` is sent, so read the final status and duration from
 `GET /api/v1/calls/{id}`. A temporary permission that runs out sends no
 event; `expires_at` carries the time.
+
+The last seven events (contacts, tags, assignment, closing, new deals)
+need `WEBHOOK_CRM_EVENTS_ENABLED=true` on the installation; without it,
+subscribing to one answers `400`. Good to know:
+
+- `contact.updated` is sent at most once per contact every 10 seconds,
+  with the contact as it is when the 10 seconds end. Changes to custom
+  fields, tags, city, owner or opt-out do not send it.
+- Contact imports, bulk actions, contacts uploaded with a campaign and
+  contact merges send none of these events, and neither does bulk
+  assigning or closing several conversations at once.
+- Deleting a whole tag or a whole contact sends no `contact.tag_removed`.
+- Nothing is sent when the contact, conversation or deal is deleted
+  before the event goes out.
 
 ### Managing endpoints
 
@@ -463,10 +484,10 @@ webhooks**. Through the API, all under scope `webhooks:manage`:
 `"channels": ["whatsapp"]` (the default, and the value of every endpoint
 created before Instagram), `["instagram"]`, or both. Conversation events
 (`message.received`, `message.status_updated`, `conversation.created`,
-`flow.completed`) go only to endpoints that opted into the conversation's
+`flow.completed`, `conversation.assigned`, `conversation.closed`) go only to endpoints that opted into the conversation's
 channel, so an existing endpoint never receives an Instagram event.
 `broadcast.completed` and `template.status_updated` are WhatsApp events.
-Order, payment-link and appointment events are workspace events and go to
+Order, payment-link, appointment, `contact.*` and `deal.created` events are workspace events and go to
 every subscribed endpoint.
 
 ```bash
@@ -525,6 +546,18 @@ absent on workspace events.
   "expires_at": "…", "source": "user_action", "occurred_at": "…" }
 // call.recording_ready: never a link to the audio
 { "call_id": "…", "recording_id": "…", "contact_id": "…", "duration_seconds": 118, "partial": false, "occurred_at": "…" }
+// contact.created, contact.updated: the contact as GET /api/v1/contacts/{id} returns it
+{ "contact_id": "…", "contact": { "id": "…", "phone": "919800000001", "name": "Asha", "email": null, "company": null,
+  "avatar_url": null, "tags": [{ "id": "…", "name": "VIP", "color": "#3b82f6" }], "created_at": "…", "updated_at": "…" } }
+// contact.tag_added, contact.tag_removed: tag.name is null when the tag no longer exists
+{ "contact_id": "…", "tag": { "id": "…", "name": "VIP" }, "contact": { /* as above */ } }
+// conversation.assigned
+{ "conversation_id": "…", "contact_id": "…", "assigned_to_user_id": "…", "status": "open" }
+// conversation.closed
+{ "conversation_id": "…", "contact_id": "…", "assigned_to_user_id": "…", "closed_at": "…" }
+// deal.created
+{ "deal_id": "…", "pipeline_id": "…", "stage_id": "…", "stage_name": "New", "contact_id": "…", "conversation_id": null,
+  "title": "Website order", "value": 1200.5, "currency": "INR", "status": "open", "assigned_to_user_id": null, "created_at": "…" }
 ```
 
 Headers: `X-Wacrm-Event`, `X-Wacrm-Webhook-Id`, and `X-Wacrm-Signature`.

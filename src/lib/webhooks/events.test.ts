@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { CALL_EVENT_TYPES } from '@/lib/events/types';
 import {
   CALL_WEBHOOK_EVENTS,
+  CRM_WEBHOOK_EVENTS,
   WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
@@ -10,6 +11,7 @@ import {
   isWebhookEvent,
   normalizeEvents,
   normalizeWebhookChannels,
+  webhookCrmEventsEnabled,
 } from './events';
 
 describe('isWebhookEvent', () => {
@@ -34,6 +36,30 @@ describe('call events (v2.0-g)', () => {
     ]);
     expect(normalizeEvents([...CALL_EVENT_TYPES])).toEqual(CALL_WEBHOOK_EVENTS);
     for (const event of CALL_WEBHOOK_EVENTS) expect(WEBHOOK_EVENT_SCOPE[event]).toBe('whatsapp');
+  });
+});
+
+describe('CRM events (v1.2-c)', () => {
+  it('are known events with a scope: chats follow their channel, the rest is about the workspace', () => {
+    expect(CRM_WEBHOOK_EVENTS).toEqual(['contact.created', 'contact.updated', 'contact.tag_added', 'contact.tag_removed',
+      'conversation.assigned', 'conversation.closed', 'deal.created']);
+    for (const event of CRM_WEBHOOK_EVENTS) {
+      expect(isWebhookEvent(event)).toBe(true);
+      expect(WEBHOOK_EVENT_SCOPE[event]).toBe(event.startsWith('conversation.') ? 'conversation' : 'workspace');
+    }
+  });
+  it('can be subscribed to only when allowed; older events are unaffected', () => {
+    for (const event of CRM_WEBHOOK_EVENTS) {
+      expect(normalizeEvents([event])).toBeNull();
+      expect(normalizeEvents(['message.received', event], { crmEvents: false })).toBeNull();
+      expect(normalizeEvents(['message.received', event], { crmEvents: true })).toEqual(['message.received', event]);
+    }
+    expect(normalizeEvents(['deal.stage_changed', 'conversation.created'])).toEqual(['deal.stage_changed', 'conversation.created']);
+  });
+  it('are on for exactly "true"', () => {
+    const on = (value?: string) => webhookCrmEventsEnabled({ WEBHOOK_CRM_EVENTS_ENABLED: value } as unknown as NodeJS.ProcessEnv);
+    expect([on('true'), on(' true ')]).toEqual([true, true]);
+    for (const value of [undefined, '', 'TRUE', '1', 'false']) expect(on(value)).toBe(false);
   });
 });
 

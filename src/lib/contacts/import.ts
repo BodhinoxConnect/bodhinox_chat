@@ -72,6 +72,8 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
   let skipped = parsed.data.rows.length - rows.length;
 
   return withTenant(ctx, async (tx) => {
+    // v1.2-c: an import sends no contact webhooks.
+    await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     // A masked member never sees numbers, so may not write or probe them.
     if (await loadPhoneMask(tx, ctx)) throw new ForbiddenError(PHONE_MASKED_MESSAGE);
 

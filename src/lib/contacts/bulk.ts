@@ -270,6 +270,8 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
   const { scope, action, expected } = parsed.data;
 
   return withTenant(ctx, async (tx) => {
+    // v1.2-c: a bulk action sends no contact webhooks.
+    await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     const where = await scopeWhere(tx, ctx, scope, await loadPhoneMask(tx, ctx));
 
     // Lock the matching rows so the count and the action see the same set.

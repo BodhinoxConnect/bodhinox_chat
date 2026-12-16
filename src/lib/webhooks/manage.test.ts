@@ -10,6 +10,7 @@ import { createWebhook, updateWebhook, WebhookInputError } from './manage';
 
 const writes: { op: string; values: Record<string, unknown> }[] = [];
 let storedChannels: string[] | undefined;
+let storedEvents: string[] | undefined;
 const db = {
   from: () => {
     let values: Record<string, unknown> = {};
@@ -20,13 +21,13 @@ const db = {
       eq: () => b,
       select: () => b,
       single: async () => ({ data: { id: 'w1', created_at: 'now', ...values }, error: null }),
-      maybeSingle: async () => ({ data: { id: 'w1', created_at: 'now', channels: storedChannels, ...values }, error: null }),
+      maybeSingle: async () => ({ data: { id: 'w1', created_at: 'now', channels: storedChannels, events: storedEvents, ...values }, error: null }),
     });
     return b;
   },
 } as unknown as DataClient;
 
-beforeEach(() => { writes.length = 0; storedChannels = undefined; });
+beforeEach(() => { writes.length = 0; storedChannels = undefined; storedEvents = undefined; });
 
 describe('webhook channels', () => {
   const body = { url: 'https://example.com/hook', events: ['message.received'] };
@@ -82,5 +83,33 @@ describe('website chat webhook channel (v1.2-w2)', () => {
     expect(created.channels).toEqual(['whatsapp', 'webchat']);
     const updated = await updateWebhook(db, 'acct', 'w1', { channels: ['webchat'] });
     expect(updated?.channels).toEqual(['webchat']);
+  });
+});
+
+describe('CRM events (v1.2-c)', () => {
+  const body = { url: 'https://hooks.example.com/x', events: ['contact.created'] };
+  afterEach(() => vi.unstubAllEnvs());
+  it('switch off: cannot be subscribed to, without writing', async () => {
+    vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', '');
+    storedEvents = ['message.received'];
+    await expect(createWebhook(db, 'acct', 'user', body)).rejects.toBeInstanceOf(WebhookInputError);
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['message.received', 'contact.created'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+  });
+  it('switch off: an endpoint keeps the ones it has on edit, but gains none', async () => {
+    vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', '');
+    storedEvents = ['contact.created'];
+    await updateWebhook(db, 'acct', 'w1', { events: ['contact.created', 'order.paid'] });
+    expect(writes).toEqual([{ op: 'update', values: { events: ['contact.created', 'order.paid'] } }]);
+    writes.length = 0;
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['contact.created', 'deal.created'] })).rejects.toBeInstanceOf(WebhookInputError);
+    await expect(updateWebhook(db, 'acct', 'w1', { events: ['contact.created', 'nope'] })).rejects.toBeInstanceOf(WebhookInputError);
+    expect(writes).toEqual([]);
+  });
+  it('switch on: both writes pass', async () => {
+    vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', 'true');
+    await createWebhook(db, 'acct', 'user', body);
+    await updateWebhook(db, 'acct', 'w1', { events: ['deal.created'] });
+    expect(writes.map((write) => write.values.events)).toEqual([['contact.created'], ['deal.created']]);
   });
 });
