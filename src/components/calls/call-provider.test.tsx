@@ -566,6 +566,15 @@ describe('sending a ringing call to a teammate (v2.0-h)', () => {
     }
   });
 
+  it('takeOver without a microphone sends nothing, so the call keeps ringing for the teammate', async () => {
+    h.routes.set('GET /api/calls/active', full({ watching: [watched] }));
+    await c.poll();
+    h.mic.mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+    await c.takeOver(B);
+    expect(posts(h, '/redirect')).toEqual([]);
+    expect(c.getSnapshot()).toMatchObject({ bannerError: { id: B, key: 'micDenied' }, busy: [], watching: [{ id: B }] });
+  });
+
   it('takeOver refused: nothing is answered', async () => {
     h.routes.set('GET /api/calls/active', full({ watching: [watched] }));
     await c.poll();

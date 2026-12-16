@@ -49,7 +49,8 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
   if (!sessions.length && !lost.length) return null;
   const active = sessions.find((s) => !s.held) ?? sessions[0];
   const held = sessions.filter((s) => s !== active);
-  // v2.0-h: a teammate on or joining this call. Hold would leave them alone with the customer; after a hand-over our microphone is off.
+  // v2.0-h: a teammate on or joining this call. No Hold then: it would leave them alone with the customer (taking another call
+  // still holds this one; Resume, Hand over and Remove stay available). After a hand-over our microphone is off.
   const hosting = active ? bridge?.view.hosting[active.id] : undefined;
   const status = (s: SessionView) => s.held ? t('onHold')
     : s.status === 'live' && s.acceptedAt !== null ? formatDuration(now - s.acceptedAt) : t(s.call.direction === 'outbound' ? 'outbound.calling' : 'connecting');
@@ -77,7 +78,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
           <Button
             variant="outline" size="icon-sm" data-testid="call-hold" aria-pressed={active.held}
             aria-label={active.held ? t('resume') : t('hold')} title={active.held ? t('resume') : t('hold')}
-            onClick={() => onHold(active.id)} disabled={!!hosting}
+            onClick={() => onHold(active.id)} disabled={!!hosting && !active.held}
           >
             {active.held ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
           </Button>
@@ -91,7 +92,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
         </div>
       ) : null}
       {held.map((s) => (
-        <div key={s.id} className="flex items-center gap-2 border-t border-border/60 pt-2" data-testid="call-bar-held">
+        <div key={s.id} className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2" data-testid="call-bar-held">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm">{callerName(s.call, t('unknownCaller'))}</p>
             <p className="text-xs text-muted-foreground">{t('onHold')}</p>
@@ -103,6 +104,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
           <Button variant="destructive" size="sm" disabled={ending.includes(s.id)} onClick={() => onEnd(s.id)} aria-label={t('end')}>
             <PhoneOff aria-hidden="true" />
           </Button>
+          {bridge?.view.hosting[s.id] ? <BridgeControl callId={s.id} /> : null}
         </div>
       ))}
       {lost.map((call) => (

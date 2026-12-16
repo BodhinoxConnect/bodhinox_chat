@@ -13,10 +13,10 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 describe('TURN credentials (v2.0-h)', () => {
   it('match a fixed vector of the coturn shared-secret scheme', () => {
-    expect(mint()).toEqual([{ urls: ['turn:turn.example.com:3478'], username: '1798765200:bx1', credential: 'Dx8f79HMYw63vGzJwocfHOctc8M=' }]);
+    expect(mint({ WHATSAPP_CALL_TURN_TTL_SECONDS: '3600' })).toEqual([{ urls: ['turn:turn.example.com:3478'], username: '1798765200:bx1', credential: 'Dx8f79HMYw63vGzJwocfHOctc8M=' }]);
   });
   it('keeps the lifetime between 10 minutes and 4 hours', () => {
-    expect([ttl('60'), ttl('900'), ttl('999999'), ttl('soon'), ttl('')]).toEqual([600, 900, 14_400, 3600, 3600]);
+    expect([ttl('60'), ttl('900'), ttl('999999'), ttl('soon'), ttl('')]).toEqual([600, 900, 14_400, 14_400, 14_400]);
   });
   it('drops invalid URLs, keeps four, and is off without a URL or a long enough secret', () => {
     expect(mint({ WHATSAPP_CALL_TURN_URLS: 'stun:a, https://b, turn:c d ,turns:ok:443?transport=tcp' })[0].urls).toEqual(['turns:ok:443?transport=tcp']);

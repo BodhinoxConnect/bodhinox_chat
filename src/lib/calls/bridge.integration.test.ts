@@ -14,7 +14,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import {
   answerBridge, bridgeIce, bridgeSession, handOverCall, hangupAsBridgeOwner, inviteToCall, joinBridge, leaveBridge, markBridgeLive,
 } from './bridge';
-import { listActiveCalls, rejectCall, type CallMetaClient, type Member } from './call-actions';
+import { hangupCall, listActiveCalls, rejectCall, type CallMetaClient, type Member } from './call-actions';
 import { CallError } from './errors';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -145,6 +145,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Joining a live call on Post
     expect(results.sort()).toEqual(['bridge_exists', 'ok']);
   });
 
+  it('an answer that ran out cannot go live', async () => {
+    const { bridge } = await invited();
+    await joinBridge(asRavi, bridge, OFFER);
+    await answerBridge(asAgent, bridge, ANSWER);
+    await expire(bridge);
+    expect(await codeOf(markBridgeLive(asRavi, bridge))).toBe('bridge_state');
+    expect((await bridgeRow(bridge)).status).toBe('answered');
+  });
+
+  it('a bridge left open by a call that was ended past the trigger is closed by the next invite', async () => {
+    const { call, bridge } = await live();
+    await owner.query('ALTER TABLE whatsapp_calls DISABLE TRIGGER whatsapp_calls_close_bridges');
+    try {
+      await owner.query("UPDATE whatsapp_calls SET status='completed', ended_at=now() WHERE id=$1", [call]);
+    } finally {
+      await owner.query('ALTER TABLE whatsapp_calls ENABLE TRIGGER whatsapp_calls_close_bridges');
+    }
+    expect((await bridgeRow(bridge)).status).toBe('live');
+    const second = await addCall('accepted', ownerA);
+    expect(await codeOf(inviteToCall(asOwner, second, ravi))).toBe('ok');
+    expect(await bridgeRow(bridge)).toMatchObject({ status: 'ended', ended_at: expect.any(Date) });
+  });
+
   it('each description is read by one member, in one step, and is gone once the bridge is live', async () => {
     const { call, bridge } = await invited();
     expect(await codeOf(answerBridge(asAgent, bridge, ANSWER))).toBe('bridge_state');
@@ -216,6 +239,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Joining a live call on Post
     expect((await row(call)).status).toBe('accepted');
     expect(await hangupAsBridgeOwner(asRavi, bridge, ok.client)).toEqual({ status: 'ending' });
     expect(ok.fn).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: 'terminate' }));
+  });
+
+  it('a teammate taken off the call while ending it does not end it', async () => {
+    const { call, bridge } = await live();
+    await handOverCall(asAgent, call);
+    // Removed while Meta was being asked: the refusal does not close the call either.
+    const gone = meta(async () => {
+      await leaveBridge(asAgent, bridge);
+      throw new MetaApiError('Meta API error: 400', { httpStatus: 400, code: 138006 });
+    });
+    expect(await hangupAsBridgeOwner(asRavi, bridge, gone.client)).toEqual({ status: 'released' });
+    expect((await row(call)).status).toBe('accepted');
+    expect(await audits(call, 'whatsapp.call_handed_back')).toEqual([{ user_id: agentA, metadata: { to: agentA } }]);
+    // Removed after the first check: Meta is not asked.
+    const ok = meta();
+    expect(await codeOf(hangupCall(asRavi, call, ok.client, { bridgeOwner: true }))).toBe('not_found');
+    expect(ok.fn).not.toHaveBeenCalled();
   });
 
   it('a hang-up Meta refuses (the call is over there) closes the call and its bridge', async () => {

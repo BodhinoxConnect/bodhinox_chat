@@ -5,10 +5,12 @@ import { useTranslations } from 'next-intl';
 import { PhoneForwarded } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
-import type { WatchedInfo } from '@/lib/calls/call-controller';
+import type { BannerErrorKey, WatchedInfo } from '@/lib/calls/call-controller';
 import { callerName } from './incoming-call-banner';
 
-export function CallWatchList({ calls, canAnswer, onTakeOver }: { calls: WatchedInfo[]; canAnswer: boolean; onTakeOver: (id: string) => void }) {
+export function CallWatchList({ calls, canAnswer, error, onTakeOver }: {
+  calls: WatchedInfo[]; canAnswer: boolean; error: { id: string; key: BannerErrorKey } | null; onTakeOver: (id: string) => void;
+}) {
   const t = useTranslations('Calls');
   if (!calls.length) return null;
   return (
@@ -21,6 +23,7 @@ export function CallWatchList({ calls, canAnswer, onTakeOver }: { calls: Watched
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{callerName(call, t('unknownCaller'))}</p>
             <p className="truncate text-xs text-muted-foreground">{t('transfer.ringingFor', { name: call.ringing_for ?? t('transfer.teammate') })}</p>
+            {error?.id === call.id ? <p role="alert" className="text-xs text-destructive">{t(error.key)}</p> : null}
           </div>
           {canAnswer ? (
             <Button variant="outline" size="sm" data-testid="call-take-over" onClick={() => onTakeOver(call.id)}>

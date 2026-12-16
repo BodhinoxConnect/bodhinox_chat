@@ -3,7 +3,9 @@
  * src/components/calls/use-call-bridge.ts wires the browser in and feeds it every snapshot of the call controller.
  *
  * - Host (this tab holds the call): invites a teammate, answers their offer once with the mix made for them, and from the
- *   moment they are connected sends the customer the mix of both. Hand-over silences this microphone; the tab must stay open.
+ *   moment they are connected sends the customer the mix of both. Hand-over mutes this call (so a recording does not hear
+ *   the microphone either) until the bridge ends; the tab must stay open. Putting the call on hold to take another one keeps
+ *   the teammate connected to the customer; this member then hears neither.
  * - Guest: microphone first (refused = a message, nothing sent), listen only until they choose to talk or the call is handed
  *   to them. One bridge at a time, and never beside a call of their own.
  * - Nothing is posted twice on an unclear result, except "live", which changes nothing when repeated.
@@ -19,6 +21,8 @@ export interface PeerLike {
   answer(offerSdp: string, iceServers: RTCIceServer[], mix: MediaStreamTrack): Promise<string>;
   applyAnswer(answerSdp: string): Promise<void>;
   setListenOnly(listenOnly: boolean): void;
+  /** Host: do not play the teammate here (the call is on hold). */
+  setSilent(silent: boolean): void;
   readonly remote: MediaStream | null;
   onState(listener: (state: RTCPeerConnectionState) => void): () => void;
   close(): void;
@@ -33,6 +37,8 @@ export interface BridgeDeps {
   createPeer: () => PeerLike;
   createMixer: (mic: MediaStreamTrack, customer: MediaStream) => Promise<BridgeMixer>;
   sessionFor: (callId: string) => SessionLike | undefined;
+  /** Mutes or unmutes a call of this tab and returns what it was before. */
+  setMuted: (callId: string, muted: boolean) => boolean;
   /** The teammate's voice for the call's recording, if there is one. */
   recordGuest: (callId: string, stream: MediaStream) => void;
   notify: (key: BridgeNotice) => void;
@@ -55,7 +61,7 @@ export interface BridgeView {
 }
 export type BridgeSnapshot = Pick<CallsSnapshot, 'sessions' | 'bridges'>;
 
-interface Host { callId: string; view: HostView; peer: PeerLike | null; mixer: BridgeMixer | null; seen: boolean; closed: boolean }
+interface Host { callId: string; view: HostView; peer: PeerLike | null; mixer: BridgeMixer | null; seen: boolean; closed: boolean; mutedBefore: boolean }
 interface Guest { view: GuestView; peer: PeerLike; mic: MediaStream; seen: boolean; closed: boolean }
 interface ServerSession { status?: string; sdp_offer?: string | null; sdp_answer?: string | null }
 
@@ -132,6 +138,7 @@ export class BridgeController {
     }
     const host: Host = {
       callId, view: { bridgeId: body.bridge_id, peer, status: 'inviting', handedOver: false }, peer: null, mixer: null, seen: false, closed: false,
+      mutedBefore: false,
     };
     this.hosts.set(callId, host);
     this.emit();
@@ -216,6 +223,7 @@ export class BridgeController {
   private markHandedOver(host: Host): void {
     if (host.view.handedOver) return;
     host.mixer?.setHandedOver(true);
+    host.mutedBefore = this.deps.setMuted(host.callId, true);
     host.view = { ...host.view, handedOver: true };
     this.emit();
   }
@@ -230,6 +238,7 @@ export class BridgeController {
     if (host.closed) return;
     host.closed = true;
     this.hosts.delete(host.callId);
+    if (host.view.handedOver) this.deps.setMuted(host.callId, host.mutedBefore);
     // Back to the microphone before the mix goes away, so the customer is not cut off in between.
     void Promise.resolve(this.deps.sessionFor(host.callId)?.setOutgoingTrack?.(null)).catch(() => undefined).then(() => host.mixer?.close());
     host.peer?.close();
@@ -367,9 +376,10 @@ export class BridgeController {
   sync(snapshot: BridgeSnapshot): void {
     this.ownCalls = snapshot.sessions.length;
     const listed = new Map(snapshot.bridges.map((bridge) => [bridge.bridge_id, bridge]));
-    const sessions = new Set(snapshot.sessions.map((session) => session.id));
+    const sessions = new Map(snapshot.sessions.map((session) => [session.id, session]));
     for (const host of [...this.hosts.values()]) {
       const bridge = listed.get(host.view.bridgeId);
+      host.peer?.setSilent(sessions.get(host.callId)?.held === true);
       if (!sessions.has(host.callId)) this.closeHost(host, { leave: true });
       else if (bridge) {
         host.seen = true;

@@ -48,6 +48,8 @@ CREATE UNIQUE INDEX whatsapp_call_bridges_open_call_key ON whatsapp_call_bridges
   WHERE status IN ('invited', 'joining', 'answered', 'live');
 CREATE UNIQUE INDEX whatsapp_call_bridges_open_guest_key ON whatsapp_call_bridges (account_id, guest_user_id)
   WHERE status IN ('invited', 'joining', 'answered', 'live');
+-- For the cascade when a call is deleted: the indexes above cover open rows only.
+CREATE INDEX whatsapp_call_bridges_call_idx ON whatsapp_call_bridges (account_id, call_id);
 CREATE INDEX whatsapp_call_bridges_host_idx ON whatsapp_call_bridges (account_id, host_user_id)
   WHERE status IN ('invited', 'joining', 'answered', 'live');
 

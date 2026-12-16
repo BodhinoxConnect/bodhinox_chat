@@ -59,9 +59,16 @@ export async function inviteToCall(member: Member, callId: string, guestUserId: 
       FROM whatsapp_calls c WHERE c.account_id = ${member.accountId}::uuid AND c.id = ${callId}::uuid`);
     if (!eligible) throw new CallError('target_unavailable', 409);
     await tx.$executeRaw`
-      UPDATE whatsapp_call_bridges SET status = 'expired', sdp_offer = NULL, sdp_answer = NULL, ended_at = now(), updated_at = now()
-      WHERE account_id = ${member.accountId}::uuid AND (call_id = ${callId}::uuid OR guest_user_id = ${guestUserId}::uuid)
-        AND status IN ('invited', 'joining', 'answered') AND expires_at <= now()`;
+      UPDATE whatsapp_call_bridges b SET status = 'expired', sdp_offer = NULL, sdp_answer = NULL, ended_at = now(), updated_at = now()
+      WHERE b.account_id = ${member.accountId}::uuid AND (b.call_id = ${callId}::uuid OR b.guest_user_id = ${guestUserId}::uuid)
+        AND b.status IN ('invited', 'joining', 'answered') AND b.expires_at <= now()`;
+    // The trigger closes a bridge with its call, but not when the call was ended by hand under a role that RLS keeps from
+    // this table: such a row would be in the guest's way for good.
+    await tx.$executeRaw`
+      UPDATE whatsapp_call_bridges b SET status = 'ended', sdp_offer = NULL, sdp_answer = NULL, ended_at = now(), updated_at = now()
+      WHERE b.account_id = ${member.accountId}::uuid AND (b.call_id = ${callId}::uuid OR b.guest_user_id = ${guestUserId}::uuid)
+        AND b.status IN ('invited', 'joining', 'answered', 'live')
+        AND NOT EXISTS (SELECT 1 FROM whatsapp_calls c WHERE c.account_id = b.account_id AND c.id = b.call_id AND c.status = 'accepted')`;
     // The partial unique indexes decide: one guest per call, one call per guest.
     const [row] = await tx.$queryRaw<{ id: string; expires_at: Date }[]>`
       INSERT INTO whatsapp_call_bridges(account_id, call_id, host_user_id, guest_user_id, owner_user_id, expires_at)
@@ -133,7 +140,8 @@ export async function markBridgeLive(member: Member, bridgeId: string): Promise<
     const row = await loadBridge(tx, member, bridgeId, 'guest');
     const count = await tx.$executeRaw`
       UPDATE whatsapp_call_bridges SET status = 'live', sdp_answer = NULL, updated_at = now()
-      WHERE account_id = ${member.accountId}::uuid AND id = ${bridgeId}::uuid AND guest_user_id = ${member.userId}::uuid AND status = 'answered'`;
+      WHERE account_id = ${member.accountId}::uuid AND id = ${bridgeId}::uuid AND guest_user_id = ${member.userId}::uuid
+        AND status = 'answered' AND expires_at > now()`;
     if (count === 1) await audit(tx, member, 'whatsapp.call_bridge_joined', row.call_id, {});
     return count === 1 ? 'live' : row.status;
   });
@@ -141,17 +149,20 @@ export async function markBridgeLive(member: Member, bridgeId: string): Promise<
   if (status !== 'live') throw new CallError('bridge_state', 409);
 }
 
-/** Decline, cancel, leave or remove. Already closed: nothing changes. The call itself goes on with the host. */
+/** Decline, cancel, leave or remove. Already closed: nothing changes. The call itself goes on with the host, who leads it again. */
 export async function leaveBridge(member: Member, bridgeId: string): Promise<void> {
-  const count = await asWorker(member, async (tx) => {
+  const closed = await asWorker(member, async (tx) => {
     await loadBridge(tx, member, bridgeId);
-    return tx.$executeRaw`
+    const [row] = await tx.$queryRaw<{ call_id: string; host_user_id: string; handed_over: boolean }[]>`
       UPDATE whatsapp_call_bridges
       SET status = CASE WHEN status = 'invited' AND guest_user_id = ${member.userId}::uuid THEN 'declined' ELSE 'ended' END,
         sdp_offer = NULL, sdp_answer = NULL, ended_at = now(), updated_at = now()
-      WHERE account_id = ${member.accountId}::uuid AND id = ${bridgeId}::uuid AND status IN ('invited', 'joining', 'answered', 'live')`;
+      WHERE account_id = ${member.accountId}::uuid AND id = ${bridgeId}::uuid AND status IN ('invited', 'joining', 'answered', 'live')
+      RETURNING call_id::text AS call_id, host_user_id::text AS host_user_id, (handed_over_at IS NOT NULL) AS handed_over`;
+    if (row?.handed_over) await audit(tx, member, 'whatsapp.call_handed_back', row.call_id, { to: row.host_user_id });
+    return !!row;
   });
-  if (count === 1) log('leave', bridgeId, 'closed');
+  if (closed) log('leave', bridgeId, 'closed');
 }
 
 /** The host makes the guest the one who leads the call (and may end it). The host's tab still carries the sound. */

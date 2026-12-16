@@ -130,7 +130,7 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
         />
       ) : null}
       <CallWatchList
-        calls={snapshot.watching} canAnswer={snapshot.webrtcSupported && snapshot.sessions.length < MAX_SESSIONS} onTakeOver={api.takeOver}
+        calls={snapshot.watching} error={snapshot.bannerError} canAnswer={snapshot.webrtcSupported && snapshot.sessions.length < MAX_SESSIONS} onTakeOver={api.takeOver}
       />
       <BridgeContext.Provider value={bridge}>
         <CallBar sessions={snapshot.sessions} lost={snapshot.lost} ending={snapshot.ending} onEnd={api.end} onMute={api.toggleMute} onHold={api.toggleHold} />

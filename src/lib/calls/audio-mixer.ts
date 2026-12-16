@@ -1,8 +1,8 @@
 /**
  * The sound of a live call with a teammate on it (v2.0-h), mixed in the browser of the member who holds the call (the
  * host): the customer hears host and guest, the guest hears customer and host. What the host hears is played by the call's
- * and the guest's own audio elements, not here. After a hand-over the host's microphone reaches nobody; mute needs nothing
- * here, because the microphone given to the mixer is the call's own clone, already silent while muted.
+ * and the guest's own audio elements, not here. After a hand-over the host's microphone reaches nobody (the call is
+ * also muted, for its recording: bridge-controller.ts); mute needs nothing here, because the microphone given to the mixer is the call's own clone, already silent while muted.
  */
 export interface MixRoutes { micToCustomer: boolean; micToGuest: boolean; guestToCustomer: boolean; customerToGuest: boolean }
 

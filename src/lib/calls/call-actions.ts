@@ -248,6 +248,14 @@ function refusalIsAboutUs(error: unknown): boolean {
     || (code >= 200 && code <= 299);
 }
 
+/** Whether this member leads the call through a live bridge it was handed over on (v2.0-h). */
+async function leadsCall(tx: TenantTransaction, member: Member, callId: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`
+    SELECT 1 FROM whatsapp_call_bridges WHERE account_id = ${member.accountId}::uuid AND call_id = ${callId}::uuid
+      AND status = 'live' AND guest_user_id = ${member.userId}::uuid AND owner_user_id = ${member.userId}::uuid`;
+  return rows.length > 0;
+}
+
 /**
  * Meta refused to end the call. An accepted call it will not end is already over: close the row as unknown with
  * ended_by left NULL, so its terminate webhook, if it still comes, can fill in the real end (state.ts). A ringing
@@ -258,7 +266,7 @@ async function settleRefusedHangup(member: Member, callId: string, wasAccepted: 
   return asWorker(member, async (tx) => {
     const row = await loadCall(tx, member, callId, true, 'any');
     if (terminal(row.status)) return { status: 'ended' };
-    if (!bridgeOwner && (row.answered_by !== member.userId || (row.status === 'ringing' && !row.accept_dispatched))) return { status: 'released' };
+    if (bridgeOwner ? !await leadsCall(tx, member, callId) : (row.answered_by !== member.userId || (row.status === 'ringing' && !row.accept_dispatched))) return { status: 'released' };
     // Accepted only after Meta refused: the call is live now, so this End did not count.
     if (row.status === 'accepted' && !wasAccepted) return { status: 'uncertain' };
     const closed = await tx.$executeRaw`
@@ -271,15 +279,20 @@ async function settleRefusedHangup(member: Member, callId: string, wasAccepted: 
 
 /**
  * Rule 5: only the member who answered (or placed the call, v2.0-c) may hang up; Meta is asked once and its terminate
- * webhook ends the row. bridgeOwner (v2.0-h): bridge.ts has checked that a live call was handed over to this member.
+ * webhook ends the row. bridgeOwner (v2.0-h): the member leads a live call that was handed over to them.
  */
 export async function hangupCall(
   member: Member, callId: string, client: CallMetaClient = defaultClient, opts: { bridgeOwner?: boolean } = {},
 ): Promise<HangupResult> {
-  const row = await asWorker(member, (tx) => loadCall(tx, member, callId, false, 'any'));
+  const { row, leads } = await asWorker(member, async (tx) => {
+    const loaded = await loadCall(tx, member, callId, false, 'any');
+    return { row: loaded, leads: opts.bridgeOwner === true && await leadsCall(tx, member, callId) };
+  });
   if (terminal(row.status)) return { status: 'ended' };
   if (opts.bridgeOwner) {
     if (row.status !== 'accepted') return { status: 'ended' };
+    // Taken off the call, or the call was taken back, since the button was pressed.
+    if (!leads) throw new CallError('not_found', 404);
   } else if (row.answered_by !== member.userId) throw new CallError('not_found', 404);
   if (row.status === 'ringing' && !row.accept_dispatched) {
     await releaseClaim(member, callId);

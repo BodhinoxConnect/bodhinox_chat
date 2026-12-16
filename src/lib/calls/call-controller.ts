@@ -165,6 +165,8 @@ export class CallController {
   private busy = new Set<string>();
   private ending = new Set<string>();
   private silenced = new Set<string>();
+  /** The call being taken over: the microphone is kept until that is settled. */
+  private taking: string | null = null;
   private ended: string[];
   private remote = new Map<string, number>();
   private bannerError: CallsSnapshot['bannerError'] = null;
@@ -394,8 +396,19 @@ export class CallController {
     return track;
   }
 
+  /** The microphone for a ringing call; refused or missing = the message on that call, and null. */
+  private async micFor(id: string): Promise<MediaStreamTrack | null> {
+    try {
+      return await this.mic();
+    } catch (error) {
+      const name = (error as { name?: string })?.name;
+      this.bannerError = { id, key: name === 'NotAllowedError' || name === 'SecurityError' ? 'micDenied' : 'micMissing' };
+      return null;
+    }
+  }
+
   private releaseMic(): void {
-    if (this.live.size || this.busy.size) return;
+    if (this.live.size || this.busy.size || this.taking) return;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.stream = null;
   }
@@ -439,12 +452,8 @@ export class CallController {
     this.emit();
     const done = () => { this.busy.delete(id); this.releaseMic(); this.emit(); };
 
-    let track: MediaStreamTrack;
-    try {
-      track = await this.mic();
-    } catch (error) {
-      const name = (error as { name?: string })?.name;
-      this.bannerError = { id, key: name === 'NotAllowedError' || name === 'SecurityError' ? 'micDenied' : 'micMissing' };
+    const track = await this.micFor(id);
+    if (!track) {
       done();
       return;
     }
@@ -693,14 +702,25 @@ export class CallController {
     this.emit();
   }
 
-  /** v2.0-h, owner and admin: take a call that rings for someone else, and answer it. */
+  /**
+   * v2.0-h, owner and admin: take a call that rings for someone else, and answer it. Microphone first: without one the call
+   * would stop ringing for the member who can answer it.
+   */
   async takeOver(id: string): Promise<void> {
     const watched = this.watching.find((call) => call.id === id);
-    if (!watched || !await this.postRedirect(id, { take: true })) return;
-    await this.poll();
-    // An admin who is not shown as online does not ring for it, but asked for it all the same.
-    if (!this.callInfo(id)) this.ringingAll = [...this.ringingAll, watched];
-    await this.answer(id);
+    if (!watched || this.taking || this.live.size >= MAX_SESSIONS || !this.deps.webrtcSupported) return;
+    this.taking = id;
+    this.bannerError = null;
+    this.emit();
+    if (await this.micFor(id) && await this.postRedirect(id, { take: true })) {
+      await this.poll();
+      // An admin who is not shown as online does not ring for it, but asked for it all the same.
+      if (!this.callInfo(id)) this.ringingAll = [...this.ringingAll, watched];
+      await this.answer(id);
+    }
+    this.taking = null;
+    this.releaseMic();
+    this.emit();
   }
 
   private async postRedirect(id: string, body: { user_ids: string[] } | { take: true }): Promise<boolean> {
@@ -756,11 +776,18 @@ export class CallController {
 
   toggleMute(id: string): void {
     const entry = this.live.get(id);
-    if (!entry) return;
-    const muted = !entry.view.muted;
+    if (entry) this.setMuted(id, !entry.view.muted);
+  }
+
+  /** Mutes or unmutes a call of this tab and says what it was before (v2.0-h: a hand-over mutes, its end restores). */
+  setMuted(id: string, muted: boolean): boolean {
+    const entry = this.live.get(id);
+    if (!entry) return false;
+    const before = entry.view.muted;
     entry.session.setMuted(muted);
     entry.view = { ...entry.view, muted };
     this.emit();
+    return before;
   }
 
   /** Hold or resume; resuming a held call holds the other one (swap). */

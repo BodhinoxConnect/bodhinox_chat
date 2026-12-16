@@ -5,7 +5,8 @@
  *
  * WHATSAPP_CALL_TURN_URLS         comma-separated turn:/turns: URLs (at most 4; invalid ones are dropped)
  * WHATSAPP_CALL_TURN_SECRET       the shared secret, at least 16 characters
- * WHATSAPP_CALL_TURN_TTL_SECONDS  optional, 600 to 14400, default 3600
+ * WHATSAPP_CALL_TURN_TTL_SECONDS  optional, 600 to 14400, default 14400: a call can last 4 hours, and a
+ *                                 relay may refuse to keep a connection whose credentials have run out
  */
 import { createHmac } from 'node:crypto';
 
@@ -15,7 +16,7 @@ export interface TurnServer { urls: string[]; username: string; credential: stri
 const TURN_URL = /^turns?:[^\s,]{1,256}$/i;
 const MAX_URLS = 4;
 const MIN_SECRET = 16;
-const DEFAULT_TTL = 3600;
+const DEFAULT_TTL = 14_400;
 
 function config(env: Env): { urls: string[]; secret: string; ttl: number } | null {
   const urls = (env.WHATSAPP_CALL_TURN_URLS ?? '').split(',').map((url) => url.trim()).filter((url) => TURN_URL.test(url)).slice(0, MAX_URLS);

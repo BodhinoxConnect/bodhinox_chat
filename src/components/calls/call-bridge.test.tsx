@@ -46,12 +46,13 @@ describe('TargetList', () => {
 
 describe('CallWatchList', () => {
   it('renders only when a call rings for someone else, without a ringtone', () => {
-    expect(render(<CallWatchList calls={[]} canAnswer onTakeOver={noop} />)).toBe('');
-    const html = render(<CallWatchList calls={[{ ...call, ringing_for: 'Ravi' }]} canAnswer onTakeOver={noop} />);
+    expect(render(<CallWatchList calls={[]} canAnswer error={null} onTakeOver={noop} />)).toBe('');
+    const html = render(<CallWatchList calls={[{ ...call, ringing_for: 'Ravi' }]} canAnswer error={null} onTakeOver={noop} />);
     expect(html).toContain('Ringing for Ravi');
     expect(html).toContain('data-testid="call-take-over"');
     expect(html).not.toContain('<audio');
-    expect(render(<CallWatchList calls={[{ ...call, ringing_for: null }]} canAnswer={false} onTakeOver={noop} />)).not.toContain('call-take-over');
+    expect(render(<CallWatchList calls={[{ ...call, ringing_for: null }]} canAnswer={false} error={null} onTakeOver={noop} />)).not.toContain('call-take-over');
+    expect(render(<CallWatchList calls={[{ ...call, ringing_for: null }]} canAnswer error={{ id: 'c1', key: 'micDenied' }} onTakeOver={noop} />)).toContain('role="alert"');
   });
 });
 
@@ -80,6 +81,14 @@ describe('the host in the call bar', () => {
     expect(handed).not.toContain('call-hand-over');
     expect(button(handed, 'call-mute')).toContain('disabled=""');
     expect(button(bar({}), 'call-hold')).not.toContain('disabled=""');
+  });
+  it('on hold: Hand over and Remove stay, and Resume works when it is the only call left', () => {
+    const held = { ...session, held: true };
+    const two = render(<CallBar sessions={[held, { ...session, id: 'c2' }]} lost={[]} ending={[]} now={2000} onEnd={noop} onMute={noop} onHold={noop} />, host({ status: 'joined' }));
+    const row = two.slice(two.indexOf('data-testid="call-bar-held"'));
+    expect(row).toContain('data-testid="call-hand-over"');
+    expect(row).toContain('data-testid="call-bridge-remove"');
+    expect(button(bar(host({ status: 'joined' }), held), 'call-hold')).not.toContain('disabled=""');
   });
 });
 

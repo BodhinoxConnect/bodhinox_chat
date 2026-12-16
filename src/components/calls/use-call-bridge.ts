@@ -48,6 +48,7 @@ function browserBridge(controller: CallController, notify: (key: BridgeNotice) =
       }
     },
     sessionFor: (callId) => controller.sessionFor(callId),
+    setMuted: (callId, muted) => controller.setMuted(callId, muted),
     recordGuest: (callId, stream) => recordingStore.addSource(callId, stream),
     notify,
     sleep,

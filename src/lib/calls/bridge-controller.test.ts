@@ -24,6 +24,7 @@ let peer: { [K in keyof PeerLike]: PeerLike[K] };
 let outgoing: ReturnType<typeof vi.fn>;
 let mixer: { [K in keyof BridgeMixer]: BridgeMixer[K] };
 let micTrack: { enabled: boolean; stop: ReturnType<typeof vi.fn> };
+let muted: boolean;
 let deps: BridgeDeps;
 let c: BridgeController;
 
@@ -35,13 +36,14 @@ beforeEach(() => {
   };
   peer = {
     offer: vi.fn(async () => 'guest offer'), answer: vi.fn(async () => 'host answer'), applyAnswer: vi.fn(async () => undefined),
-    setListenOnly: vi.fn(), remote: 'other voice' as unknown as MediaStream, onState: (fn) => { state = fn; return () => {}; }, close: vi.fn(),
+    setListenOnly: vi.fn(), setSilent: vi.fn(), remote: 'other voice' as unknown as MediaStream, onState: (fn) => { state = fn; return () => {}; }, close: vi.fn(),
   };
   mixer = {
     toCustomerTrack: 'to customer' as unknown as MediaStreamTrack, toGuestTrack: 'to guest' as unknown as MediaStreamTrack,
     setGuest: vi.fn(), setHandedOver: vi.fn(), close: vi.fn(),
   };
   outgoing = vi.fn(async () => undefined);
+  muted = false;
   micTrack = { enabled: true, stop: vi.fn() };
   deps = {
     fetch: async (url, init) => {
@@ -55,6 +57,7 @@ beforeEach(() => {
     createPeer: () => peer as PeerLike,
     createMixer: vi.fn(async () => mixer as BridgeMixer),
     sessionFor: (id) => (id === CALL ? { recordingSources: () => ({ local: 'mic', remote: 'customer' }), setOutgoingTrack: outgoing } as never : undefined),
+    setMuted: vi.fn((_id, next) => { const before = muted; muted = next; return before; }),
     recordGuest: vi.fn(), notify: (key) => { notices.push(key); }, sleep: async () => undefined, now: () => 0,
   };
   c = new BridgeController(deps);
@@ -138,6 +141,32 @@ describe('host', () => {
     expect([vi.mocked(mixer.close).mock.calls.length, vi.mocked(peer.close).mock.calls.length]).toEqual([1, 1]);
     expect(notices).toEqual(['bridge.teammateLeft']);
     expect(count(`POST bridges/${BRIDGE}/leave`)).toBe(0);
+  });
+
+  it.each([false, true])('hand-over mutes the call itself, for its recording, and its end gives back the state before (muted: %s)', async (before) => {
+    await hosted();
+    muted = before;
+    await c.handOver(CALL);
+    c.sync(snap([CALL], [bridge('host', { handed_over: true })]));
+    expect(muted).toBe(true);
+    c.sync(snap([CALL], []));
+    expect(muted).toBe(before);
+    expect(deps.setMuted).toHaveBeenCalledTimes(2);
+  });
+
+  it('a bridge that ends without a hand-over leaves mute alone', async () => {
+    await hosted();
+    c.remove(CALL);
+    expect(deps.setMuted).not.toHaveBeenCalled();
+  });
+
+  it('the call on hold for another one keeps its teammate, who is not played here meanwhile', async () => {
+    await hosted();
+    c.sync({ sessions: [{ id: CALL, held: true }, { id: 'other', held: false }] as SessionView[], bridges: [bridge('host')] });
+    expect(peer.setSilent).toHaveBeenLastCalledWith(true);
+    expect(c.getView().hosting[CALL].status).toBe('joined');
+    c.sync(snap([CALL], [bridge('host')]));
+    expect(peer.setSilent).toHaveBeenLastCalledWith(false);
   });
 
   it('an unclear hand-over is settled by the next poll', async () => {
