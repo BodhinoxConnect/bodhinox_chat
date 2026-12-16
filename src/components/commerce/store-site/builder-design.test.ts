@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 // Only the logic is tested here, not what it is drawn with.
 vi.mock("./builder-context", () => ({ useBuilder: vi.fn() }));
 vi.mock("./builder-block-list", () => ({ Draggable: vi.fn() }));
-vi.mock("./builder-fields", () => ({ ChoiceField: vi.fn(), ColorRow: vi.fn(), Field: vi.fn(), MoreOptions: vi.fn(), NumberInput: vi.fn(), PartRow: vi.fn(), SwitchRow: vi.fn() }));
+vi.mock("./builder-fields", () => ({ ChoiceField: vi.fn(), ColorRow: vi.fn(), Field: vi.fn(), ImageInput: vi.fn(), LinkInput: vi.fn(), MoreOptions: vi.fn(), NumberInput: vi.fn(), PartRow: vi.fn(), SwitchRow: vi.fn() }));
 
 import type { ShopDesign } from "@/lib/commerce/shop-design";
 import { SHOP_TEMPLATES, type ShopLayout } from "@/lib/commerce/shop-templates";
@@ -45,6 +45,16 @@ describe("hardToRead", () => {
     expect(hardToRead("main", themeWith({ main: { text: "#ffffff", fill: "#000000" } }))).toBe(false);
     expect(hardToRead("main", themeWith({ main: { text: "#ffffff", fill: "#00000033" } }))).toBe(true);
     expect(hardToRead("main", themeWith({ main: { text: "#ffffff33", fill: "#000000" } }))).toBe(true);
+  });
+  it("looks at options, fields, small buttons, windows and panels too", () => {
+    expect(hardToRead("options", themeWith({ options: { text: "#eeeeee" } }))).toBe(true);
+    expect(hardToRead("options", themeWith({ options: { chosenText: "#222222" } }))).toBe(true);
+    expect(hardToRead("options", themeWith({ options: { chosenText: "#222222", chosenFill: "#ffee00" } }))).toBe(false);
+    for (const group of ["fields", "window", "panel", "pill"] as const) {
+      expect(hardToRead(group, themeWith({ [group]: { text: "#eeeeee" } })), group).toBe(true);
+      expect(hardToRead(group, themeWith({ [group]: { text: "#eeeeee", fill: "#101010" } })), group).toBe(false);
+    }
+    expect(hardToRead("cart", themeWith({ cart: { nameCaps: true } }))).toBe(false);
   });
   it("leaves out colors that the look does not use", () => {
     expect(hardToRead("card", themeWith({ card: { text: "#eeeeee" } }))).toBe(true);

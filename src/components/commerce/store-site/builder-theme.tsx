@@ -15,7 +15,7 @@ import {
 } from "@/lib/commerce/shop-templates";
 import { SHOP_THEMES } from "@/lib/commerce/shop-theme-library";
 import { useBuilder } from "./builder-context";
-import { BadgeDesign, ButtonDesigns, CardDesign, TextDesign } from "./builder-design";
+import { BadgeDesign, ButtonDesigns, CardDesign, CartDesign, FieldDesigns, OptionDesigns, SmallDesigns, TextDesign, WindowDesigns } from "./builder-design";
 import { ChoiceField, ColorInput, Field, ImageInput } from "./builder-fields";
 import { PanelHeader } from "./builder-panels";
 import { LayoutSketch, type LayoutSketchId } from "./builder-sketch";
@@ -176,6 +176,11 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
             <LayoutChoice part="categories" />
           </Group>
           <Group id="badges"><BadgeDesign /></Group>
+          <Group id="options"><OptionDesigns /></Group>
+          <Group id="cart"><CartDesign /></Group>
+          <Group id="fields"><FieldDesigns /></Group>
+          <Group id="windows"><WindowDesigns /></Group>
+          <Group id="small"><SmallDesigns /></Group>
           <Group id="banner">
             <LayoutChoice part="hero" />
             <Field id="theme-banner" label={ts("banner")}><ImageInput id="theme-banner" value={doc.theme.banner} onChange={(banner) => setTheme({ banner }, "theme-banner")} /></Field>
