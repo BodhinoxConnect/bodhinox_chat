@@ -13253,7 +13253,9 @@
       "useTemplateColor": "Usar cor do modelo",
       "font": {
         "heading": "Fonte dos títulos",
-        "body": "Fonte do texto"
+        "body": "Fonte do texto",
+        "sub": "Fonte dos subtítulos",
+        "accent": "Fonte de destaque"
       },
       "templateFont": "Fonte do modelo ({font})",
       "fonts": {
@@ -13285,7 +13287,11 @@
         "x": "Link do X",
         "pinterest": "Link do Pinterest",
         "linkedin": "Link do LinkedIn",
-        "telegram": "Link do Telegram"
+        "telegram": "Link do Telegram",
+        "tiktok": "Link do TikTok",
+        "threads": "Link do Threads",
+        "whatsapp": "Link do canal do WhatsApp",
+        "link": "Qualquer outro link"
       },
       "orderingTitle": "Como os compradores pedem",
       "orderingHint": "Os compradores navegam à vontade. Para pedir, confirmam o número do WhatsApp com um código ou enviam o carrinho para você no WhatsApp. Os dois abrem o checkout de sempre.",
@@ -13657,7 +13663,19 @@
         "wrap": "Blocos que não cabem",
         "minTall": "Altura mínima",
         "hide": "Na loja",
-        "ownName": "Seu nome para este bloco"
+        "ownName": "Seu nome para este bloco",
+        "slideMark": "Lugar entre os slides",
+        "linked": "Vínculo com outras páginas",
+        "phoneWidth": "Largura no celular",
+        "phoneAbove": "Espaço acima no celular",
+        "phonePad": "Espaço interno no celular",
+        "phoneCorners": "Cantos no celular",
+        "phoneTextSize": "Tamanho do texto no celular",
+        "payWays": "Formas de pagamento",
+        "wordsAfter": "Palavras depois do nome",
+        "wordsAbove": "Palavras acima",
+        "wordsInField": "Palavras no campo de busca",
+        "detail": "O que mostrar"
       },
       "choices": {
         "style": {
@@ -13819,7 +13837,12 @@
           "countdown": "Contagem",
           "products": "Vários produtos",
           "social": "Redes sociais",
-          "group": "Grupo"
+          "group": "Grupo",
+          "pay": "Formas de pagamento",
+          "copyright": "Direitos autorais",
+          "details": "Dados de contato",
+          "hours": "Horário",
+          "search": "Busca"
         },
         "focus": {
           "center": "Meio",
@@ -13865,7 +13888,9 @@
         "font": {
           "auto": "Automático",
           "heading": "A dos títulos",
-          "body": "A do texto"
+          "body": "A do texto",
+          "sub": "A dos subtítulos",
+          "accent": "A de destaque"
         },
         "weight": {
           "auto": "Automático",
@@ -13982,6 +14007,32 @@
         "hide": {
           "no": "Visível",
           "yes": "Oculto"
+        },
+        "slideMark": {
+          "none": "Não aparece",
+          "dots": "Pontos",
+          "count": "Número, como 2 / 5"
+        },
+        "detail": {
+          "all": "Tudo",
+          "phone": "Telefone",
+          "email": "E-mail",
+          "address": "Endereço"
+        },
+        "phoneCorners": {
+          "same": "Como no computador",
+          "theme": "Como o tema",
+          "none": "Retos",
+          "small": "Pouco redondos",
+          "medium": "Redondos",
+          "large": "Muito redondos",
+          "round": "Totalmente redondos"
+        },
+        "phoneTextSize": {
+          "same": "Como no computador",
+          "normal": "Normal",
+          "small": "Pequeno",
+          "large": "Grande"
         }
       },
       "items": {
@@ -14191,7 +14242,8 @@
         "cart": "Carrinho",
         "fields": "Campos e botões pequenos",
         "windows": "Janelas e painéis laterais",
-        "small": "Ícones, preços e aba"
+        "small": "Ícones, preços e aba",
+        "stars": "Estrelas das avaliações"
       },
       "weakContrast": "O texto é difícil de ler com estas cores. Escolha um texto mais escuro ou um fundo mais claro.",
       "resetColors": "Usar as cores do tema",
@@ -14601,7 +14653,8 @@
         "media": "Imagens e vídeo",
         "products": "Produtos",
         "buttons": "Botões e chat",
-        "extra": "Outros"
+        "extra": "Outros",
+        "shop": "Sua loja"
       },
       "settingsTabs": {
         "label": "O que mudar",
@@ -14762,7 +14815,10 @@
           "icons": "Ícones",
           "prices": "Preços",
           "tab": "Aba do navegador",
-          "photos": "Fotos do produto"
+          "photos": "Fotos do produto",
+          "buyBar": "Barra de compra sempre à vista",
+          "together": "Produtos sugeridos",
+          "stars": "Estrelas"
         },
         "reset": "Redefinir",
         "weak": "Este texto é difícil de ler sobre o fundo. Escolha uma cor mais escura ou mais clara.",
@@ -14829,7 +14885,11 @@
           "percent": "Desconto em porcentagem",
           "tax": "\"Todos os impostos incluídos\"",
           "stars": "Estrelas das avaliações",
-          "lowStock": "\"Só restam N\" a partir de"
+          "lowStock": "\"Só restam N\" a partir de",
+          "look": "Mostrar as opções como",
+          "swipe": "Deslizar as fotos em celulares",
+          "coupon": "Campo do código de desconto",
+          "wide": "Em computadores"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
         "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
@@ -14848,7 +14908,19 @@
         "codeHint": "Por exemplo, INR depois do preço, nos cartões, na página do produto e no carrinho.",
         "tabHint": "Uma imagem pequena e quadrada funciona melhor. Sem ela, o logotipo é usado.",
         "lightLogoHint": "Aparece enquanto o cabeçalho está transparente sobre uma imagem ou uma cor escura.",
-        "viewHint": "O botão abre uma janela com as fotos, as opções e Adicionar ao carrinho, e o comprador continua na lista. Para os cartões de toda a loja."
+        "viewHint": "O botão abre uma janela com as fotos, as opções e Adicionar ao carrinho, e o comprador continua na lista. Para os cartões de toda a loja.",
+        "looks": {
+          "buttons": "Botões",
+          "list": "Lista suspensa"
+        },
+        "lookHint": "As cores continuam como círculos onde eles estão ativados.",
+        "swipeHint": "O comprador desliza as fotos de um produto no cartão. Não nas linhas de produtos que já são deslizadas.",
+        "coupons": {
+          "open": "Aberto",
+          "closed": "Fechado até ser tocado",
+          "hidden": "Oculto"
+        },
+        "couponHint": "Para a página do carrinho. O comprador ainda pode usar um código ao finalizar a compra."
       },
       "statusSaving": "Salvando",
       "statusRetry": "Não salvo. Vamos tentar de novo em breve.",
@@ -14932,7 +15004,54 @@
         "enters": "Entra em {group}.",
         "leaves": "Sai de {group}.",
         "put": "Você soltou {name}."
-      }
+      },
+      "extraFonts": {
+        "more": "Mais fontes",
+        "sub": "Para títulos pequenos e os nomes dos produtos nos cartões.",
+        "accent": "Para os selos dos cartões e a barra de avisos. Você também pode escolher esta fonte para títulos e botões."
+      },
+      "buyBar": {
+        "hint": "Uma barra com o preço e Adicionar ao carrinho na parte de baixo da página do produto. Ela aparece na sua loja quando o botão principal sai da tela, não nesta prévia.",
+        "phone": "Em celulares"
+      },
+      "stars": {
+        "color": "Cor das estrelas",
+        "colorHint": "Em toda a loja, onde houver estrelas.",
+        "count": "Mostrar o número de avaliações",
+        "countHint": "Nos cartões e na página do produto.",
+        "weak": "Estas estrelas são difíceis de ver na página. Escolha uma cor mais escura ou mais clara."
+      },
+      "together": {
+        "hint": "Os produtos embaixo dos detalhes do produto. A loja sugere até 4.",
+        "count": "Quantos produtos",
+        "columns": "Por linha em computadores",
+        "title": "Título",
+        "titles": {
+          "auto": "Automático",
+          "like": "Você também pode gostar",
+          "with": "Combina com este produto",
+          "more": "Mais para você"
+        }
+      },
+      "linked": {
+        "to": "Vincular a outra página",
+        "stop": "Parar de vincular",
+        "full": "Sem espaço",
+        "also": "Também em: {pages}. As mudanças aparecem em todas.",
+        "sign": "Vinculada. Também em: {pages}",
+        "done": "Esta seção agora também está em: {page}",
+        "open": "Ver",
+        "tooBig": "Nada mudou. A loja está cheia e esta mudança conta uma vez para cada página em que a seção está.",
+        "tooManyLists": "Nada mudou. Uma página com esta seção teria mais de {max} listas de produtos."
+      },
+      "phoneLook": {
+        "note": "Os ajustes com este sinal mudam só o celular. Os outros mudam todas as telas.",
+        "sign": "Só no celular",
+        "back": "{name}: voltar ao valor do computador"
+      },
+      "payHint": "Escreva cada forma de pagamento em sua própria linha. Coloque só as que seus compradores podem usar.",
+      "copyrightHint": "O ano e o nome da sua loja são adicionados sozinhos.",
+      "footerDataHint": "Vem dos dados de contato nas configurações do rodapé."
     },
     "reviews": {
       "title": "Avaliações",
@@ -24028,7 +24147,9 @@
       "percentOff": "{percent}% de desconto",
       "taxIncluded": "Todos os impostos incluídos",
       "allInCart": "Nada foi adicionado: seu carrinho já tem todas as unidades que você pode comprar.",
-      "noMore": "É tudo o que temos agora."
+      "noMore": "É tudo o que temos agora.",
+      "pickOne": "Escolher",
+      "goneOption": "{value}, não disponível"
     },
     "home": "Início",
     "allProducts": "Todos os produtos",
@@ -24377,7 +24498,10 @@
       "reviews": "As avaliações dos clientes aparecem aqui.",
       "buttonLabel": "Botão",
       "points": "Primeiro ponto\nSegundo ponto\nTerceiro ponto",
-      "label": "Etiqueta"
+      "label": "Etiqueta",
+      "pay": "Pix\nCartões\nPagamento na entrega",
+      "details": "Adicione seu telefone, e-mail ou endereço nas configurações do rodapé.",
+      "hours": "Adicione seu horário nas configurações do rodapé."
     },
     "slider": {
       "previous": "Produtos anteriores",
@@ -24437,7 +24561,12 @@
     "missing": {
       "title": "Página não encontrada",
       "text": "Esta página não está mais aqui ou o endereço não está certo."
-    }
+    },
+    "together": {
+      "with": "Combina com este produto",
+      "more": "Mais para você"
+    },
+    "payLabel": "Formas de pagamento"
   },
   "ShopMarketing": {
     "email": {

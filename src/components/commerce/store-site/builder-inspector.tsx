@@ -1,11 +1,12 @@
 "use client";
 
 /** The builder's settings panel: everything about the one thing that is selected (a section, the header, the footer, a module or a store page). */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowDownToLine, ArrowUpToLine, BookmarkPlus, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, MousePointerClick, Paintbrush, PaintRoller, PanelBottom, PanelTop, PencilLine, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { ArrowDownToLine, ArrowUpToLine, BookmarkPlus, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, Link2, MousePointerClick, Paintbrush, PaintRoller, PanelBottom, PanelTop, PencilLine, Plus, Trash2, Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,12 +19,13 @@ import { SHOP_TEXT_LIMITS, SOCIAL_KEYS, type ShopSocial } from "@/lib/commerce/s
 import { groupLink } from "@/components/shop-public/shop-section-blocks";
 import { BlockMenuItems, heldBy, partText, putBlocks, useBlockName, type Blocks } from "./builder-block-menu";
 import { defaultOf, isDesign, pasteLook, withoutDefaults } from "./builder-blocks";
-import { useBuilder, useSectionName } from "./builder-context";
+import { useBuilder, usePageName, useSectionName, type SectionPage } from "./builder-context";
 import { AddToGroup, BlockNameInput, BlockOutline, SectionNameInput, useSectionBlocks } from "./builder-block-list";
 import { HeaderDesign } from "./builder-design";
 import { Field, FieldGroup, ImageInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
 import { duplicateItem, removeItem, sideOfGroup } from "./builder-groups";
 import { MODULE_ICON } from "./builder-icons";
+import { canLinkTo, pagesWith, sectionPages } from "./builder-links";
 import { BlockLook, GroupFields, KIND_NAMES, SectionLook, SettingsTabs } from "./builder-look";
 import { MenuLinks } from "./builder-menu";
 import { DesignInspector, ListMainInspector, ProductMainInspector } from "./builder-main";
@@ -93,6 +95,46 @@ const SECTION_NAMES: Partial<Record<ShopSection["type"], Record<string, string>>
   gallery: { shape: "pictureShape", gap: "pictureGap" }, image_text: { shape: "pictureShape" }, columns: { shape: "pictureShape" }, collection_list: { shape: "pictureShape" },
 };
 
+/** The lines of the section menu that put a section on other pages too, and make this copy a section of its own again. */
+function LinkMenuItems({ section }: { section: ShopSection }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, linkSection, setSection, setPage, select } = useBuilder();
+  const pageName = usePageName();
+  const here = pageOfSection(doc, section.id), on = pagesWith(doc, section);
+  const others = sectionPages(doc).filter((page) => page !== here && !on.includes(page));
+  const link = (page: SectionPage) => {
+    const id = linkSection(section.id, page);
+    if (id) toast.success(t("linked.done", { page: pageName(page) }), { action: { label: t("linked.open"), onClick: () => { setPage(page); select({ kind: "section", id }); } } });
+  };
+  return (
+    <>
+      {others.length > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><Link2 />{t("linked.to")}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="max-w-64">
+            {others.map((page) => {
+              const room = canLinkTo(doc, section, page);
+              return <DropdownMenuItem key={page} disabled={!room} onClick={() => link(page)}><span className="min-w-0 truncate">{pageName(page)}</span>{!room && <span className="ml-auto pl-3 text-muted-foreground">{t("linked.full")}</span>}</DropdownMenuItem>;
+            })}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+      {on.length > 0 && <DropdownMenuItem onClick={() => setSection(section.id, { linked: undefined })}><Unlink />{t("linked.stop")}</DropdownMenuItem>}
+    </>
+  );
+}
+
+/** Says where else a linked section is, above its settings and those of its blocks. */
+function LinkedNote({ section }: { section: ShopSection }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc } = useBuilder();
+  const pageName = usePageName();
+  const on = pagesWith(doc, section);
+  return on.length > 0 && (
+    <p className="flex gap-2 border-b border-border px-4 py-3 text-xs text-muted-foreground"><Link2 className="mt-0.5 size-3.5 shrink-0" aria-hidden /><span className="min-w-0 break-words">{t("linked.also", { pages: on.map(pageName).join(", ") })}</span></p>
+  );
+}
+
 function SectionInspector({ section, item, listed, onBack }: { section: ShopSection; item?: number; /** Its blocks are in the outline beside it. */ listed: boolean; onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, view, setSection, placeSection, duplicateSection, removeSection, copySection, keepSection, copiedLook, copyLook, pasteLook: pasteSectionLook, tabs, setTab, canEdit } = useBuilder();
@@ -108,19 +150,20 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
   const swap = () => { const places = placesOf(doc, pageOfSection(doc, section.id)); placeSection(section.id, section.above ? places[places.indexOf(MAIN) + 1] ?? null : MAIN); };
   const addTo = blocks?.addTo;
   useEffect(() => { if (addTo !== undefined) setTab("section", "content"); }, [addTo, setTab]);
-  if (blocks && item !== undefined && section.items[item]) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} listed={listed} closes={!onBack} />;
+  if (blocks && item !== undefined && section.items[item]) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} listed={listed} closes={!onBack} note={<LinkedNote section={section} />} />;
   return (
     <Shell onBack={onBack} title={name} naming={naming ? <SectionNameInput ref={nameField} section={section} onDone={() => setNaming(false)} /> : undefined} hint={t(`sectionHints.${section.type}` as never)}
       actions={canEdit && (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} />}><Ellipsis /></DropdownMenuTrigger>
           {/* "Rename" hands the focus to the field, not back to this button: leaving the field would end it. */}
-          <DropdownMenuContent align="end" className="w-52" finalFocus={() => nameField.current ?? true}>
+          <DropdownMenuContent align="end" className="w-60" finalFocus={() => nameField.current ?? true}>
             <DropdownMenuItem onClick={() => setNaming(true)}><PencilLine />{t("rename")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <Eye /> : <EyeOff />}{section.hidden ? t("show") : t("hide")}</DropdownMenuItem>
             {main && <DropdownMenuItem onClick={swap}>{section.above ? <ArrowDownToLine /> : <ArrowUpToLine />}{t(section.above ? "sectionBelow" : "sectionAbove", { part: t(`mainPart.${main}`) })}</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => duplicateSection(section.id)}><Copy />{t("duplicate")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => copySection(section.id)}><ClipboardCopy />{t("copySection")}</DropdownMenuItem>
+            <LinkMenuItems section={section} />
             <DropdownMenuItem onClick={() => keepSection(section.id, section.name ?? partText(section.settings, ...section.items) ?? name)}><BookmarkPlus />{t("keepSection")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => copyLook(section.style)}><Paintbrush />{t("copyLook")}</DropdownMenuItem>
             {copiedLook && <DropdownMenuItem onClick={() => pasteSectionLook(section.id)}><PaintRoller />{t("pasteLook")}</DropdownMenuItem>}
@@ -129,6 +172,7 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
       )}
       footer={canEdit && <RemoveButton label={t("remove")} onClick={() => removeSection(section.id)} />}>
       <SettingsTabs of="section" />
+      <LinkedNote section={section} />
       {tabs.section === "design" ? <SectionLook section={section} /> : <>
       {spec.fields.length > 0 && (
         <FieldGroup>
@@ -157,7 +201,7 @@ const RemoveButton = ({ label, disabled, onClick }: { label: string; disabled?: 
 );
 
 /** One block of a section or module, with the way back to it. */
-function BlockInspector({ blocks, index, owner, listed = false, closes }: { blocks: Blocks; index: number; owner: string; /** The outline with it is beside it. */ listed?: boolean; closes: boolean }) {
+function BlockInspector({ blocks, index, owner, listed = false, closes, note }: { blocks: Blocks; index: number; owner: string; /** The outline with it is beside it. */ listed?: boolean; closes: boolean; /** Above the settings. */ note?: ReactNode }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit, tabs, setTab, copiedBlock, copyBlockLook } = useBuilder();
   const { spec, items, id, onPick, onChange } = blocks, held = heldBy(blocks);
@@ -194,6 +238,7 @@ function BlockInspector({ blocks, index, owner, listed = false, closes }: { bloc
       ))}
       footer={canEdit && <RemoveButton label={t("removeItem")} disabled={!rest} onClick={() => putBlocks(blocks, rest)} />}>
       {designed && content.length > 0 && <SettingsTabs of="block" />}
+      {note}
       {designed && (tabs.block === "design" || !content.length) ? <BlockLook fields={fields} values={item} side={sideOfGroup(items, index)} idPrefix={idPrefix} onChange={set} /> : isGroup ? (
         <>
           {!listed && canEdit && <FieldGroup title={t("blocks")}><AddToGroup blocks={blocks} index={index} /></FieldGroup>}

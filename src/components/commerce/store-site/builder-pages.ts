@@ -116,7 +116,7 @@ export function addDesign(doc: ShopDocument, from: "product" | "catalogue" | Des
   const list = source ? source.list : page === "catalogue" ? tidyList({ ...doc.listPage, all: undefined }) : undefined;
   const design: PageDesign = {
     id, name, page, categories: [], products: [], collections: [], ...(product && { product: structuredClone(product) }), ...(list && { list: structuredClone(list) }),
-    sections: sectionsOf(doc, from).map((s) => ({ ...structuredClone(s), id: newId() })),
+    sections: sectionsOf(doc, from).map((s) => ({ ...structuredClone(s), id: newId(), linked: undefined })),
   };
   return { doc: { ...doc, designs: [...(doc.designs ?? []), design] }, id };
 }
@@ -220,7 +220,7 @@ export function copyOwnPage(doc: ShopDocument, source: ShopCustomPage, title: st
   const id = newId();
   const slug = freeSlug(doc, title);
   // Links of the page to its own sections lead to those of the copy.
-  const sections = followLinks(source.sections, `/pages/${source.slug}`, `/pages/${slug}`, true).map((s) => ({ ...structuredClone(s), id: newId() }));
+  const sections = followLinks(source.sections, `/pages/${source.slug}`, `/pages/${slug}`, true).map((s) => ({ ...structuredClone(s), id: newId(), linked: undefined }));
   const page = { ...structuredClone(source), id, title, slug, sections };
   return { doc: { ...doc, customPages: [...(doc.customPages ?? []), page] }, id };
 }

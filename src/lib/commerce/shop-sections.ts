@@ -185,7 +185,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
       { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }, ...cut, ...extra(choice('textPlace', 'auto', 'top', 'middle', 'bottom'))],
   },
   slideshow: {
-    fields: extra(choice('play', 'off', 'on'), number('seconds', 3, 10, 5), choice('height', 'medium', 'small', 'large', 'screen'), choice('align', 'left', 'center', 'right'), choice('textPlace', 'auto', 'top', 'middle', 'bottom'), choice('arrows', 'no', 'yes')),
+    fields: extra(choice('play', 'off', 'on'), number('seconds', 3, 10, 5), choice('height', 'medium', 'small', 'large', 'screen'), choice('align', 'left', 'center', 'right'), choice('textPlace', 'auto', 'top', 'middle', 'bottom'), choice('arrows', 'no', 'yes'), choice('slideMark', 'none', 'dots', 'count')),
     items: { fields: [...picture, line('heading', 80), line('text', 200), ...button, ...cut], min: 1, max: 6 },
   },
   /** Without pictures of its own it shows the shop's categories the way the theme says. */
@@ -510,6 +510,8 @@ export interface ShopSection {
   name?: string;
   /** On a page with a main part of its own (a product, a list, the cart): over that part instead of under it. */
   above?: true;
+  /** The id this section shares with its copies on other pages: the builder changes them together (builder-links.ts). Each has its whole content. */
+  linked?: string;
 }
 
 /** Whether buyers see a section at this moment, by its dates. */
@@ -583,6 +585,7 @@ export function youtubeId(url: string | null): string | null {
 // Parsing
 
 const SECTION_ID = /^[a-z0-9]{4,16}$/;
+const LINK_ID = /^l[a-z0-9]{4,12}$/;
 /** The database holds 131,072 bytes: for the content alone once published, and for a whole draft with the theme in it. */
 export const SHOP_CONTENT_LIMITS = { sections: 25, pageSections: 10, customPages: 20, saved: 12, menu: 8, submenu: 8, footerLinks: 12, bytes: 120_000, draftBytes: 128_000, /** Product lists on one page. */ productBlocks: 12, /** Page designs, and the categories, products or collections one is for. */ designs: 10, designFor: 50 } as const;
 
@@ -680,10 +683,18 @@ export function parseSection(raw: unknown, path: string): ShopSection {
   const spec = SECTION_SPECS[raw.type];
   const style = parseStyle(raw.style, `${path}.style`);
   const name = plainText(raw.name, 40, `${path}.name`);
+  const linked = raw.linked === undefined || raw.linked === null || raw.linked === '' ? null : raw.linked;
+  if (linked !== null && (typeof linked !== 'string' || !LINK_ID.test(linked))) throw new ShopThemeError(`${path}.linked`);
   return {
     id: raw.id, type: raw.type, hidden: raw.hidden === true, settings: parseValues(spec.fields, raw.settings, `${path}.settings`), items: parseItems(spec, raw.items, path),
-    ...(style && { style }), ...(name && { name }), ...(raw.above === true && { above: true as const }),
+    ...(style && { style }), ...(name && { name }), ...(raw.above === true && { above: true as const }), ...(linked && { linked }),
   };
+}
+
+/** A link on one section only, or to one of another type, says nothing: it is taken off these sections, which were just read. */
+function dropLoneLinks(sections: ShopSection[]): void {
+  const copies = (a: ShopSection) => sections.filter((b) => b.linked === a.linked && b.type === a.type).length;
+  for (const section of sections.filter((s) => s.linked && copies(s) < 2)) delete section.linked;
 }
 
 /** A section as it is where there is no main part to stand over. */
@@ -1050,7 +1061,10 @@ function parseSaved(raw: unknown): SavedSection[] | undefined {
     if (!isObject(entry) || typeof entry.id !== 'string' || !SECTION_ID.test(entry.id)) throw new ShopThemeError(`${path}.id`);
     const name = plainText(entry.name, 60, `${path}.name`);
     if (!name) throw new ShopThemeError(`${path}.name`);
-    return { id: entry.id, name, section: withoutPlace(parseSection(entry.section, `${path}.section`)) };
+    const section = withoutPlace(parseSection(entry.section, `${path}.section`));
+    // A kept section is a copy of its own.
+    delete section.linked;
+    return { id: entry.id, name, section };
   });
   return saved.length ? saved : undefined;
 }
@@ -1081,6 +1095,7 @@ export function parseShopContent(input: unknown, sized = true): ShopContent {
   if (hasSeo(seo)) content.seo = seo;
   const saved = parseSaved(input.saved);
   if (saved) content.saved = saved;
+  dropLoneLinks(allSections(content));
   if (sized && storedBytes(content) > SHOP_CONTENT_LIMITS.bytes) throw new ShopThemeError('document');
   return content;
 }

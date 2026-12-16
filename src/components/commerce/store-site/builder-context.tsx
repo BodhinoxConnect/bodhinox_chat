@@ -21,6 +21,7 @@ import { resolveTheme, ShopThemeError, SOCIAL_NAMES, type ResolvedShopTheme, typ
 import { pasteStyle } from "./builder-blocks";
 import { familyOf, insertBlocks } from "./builder-groups";
 import { useDraftCopies } from "./builder-copies";
+import { linkToPage, refusedLink, syncLinks, unlinked } from "./builder-links";
 import { IDLE_MS, OldVersions, outcomeOf, RETRY_MS, sameDocument, saveDue, type SaveTimes } from "./builder-saving";
 import {
   designOf, hasMainSettings, mainPageOf, newId, ownPageOf, pageOfSection, placePart, putSection, sectionLimit, sectionPageOf, sectionsOf, stepPart, withOwnAnchor, withSections, type PreviewPage, type SectionPage,
@@ -110,6 +111,16 @@ export function useSectionName() {
   return (section: ShopSection): string => section.name ?? t(`sections.${section.type}`);
 }
 
+/** What a page with sections is called in the builder. */
+export function usePageName() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc } = useBuilder();
+  return (page: SectionPage): string => {
+    const own = ownPageOf(doc, page), design = designOf(doc, page);
+    return own ? own.title || t("newPageName") : design ? design.name || t(design.page === "product" ? "designs.newProduct" : "designs.newList") : t(`pageNames.${page}` as never);
+  };
+}
+
 /** The same selection after the draft went from `before` to `after`: nothing when its part is gone, the whole part when its block may be another one now. */
 function stillSelected(now: Selection, before: ShopDocument, after: ShopDocument): Selection {
   if (now?.kind === "own") return ownPageOf(after, `own:${now.id}`) ? now : null;
@@ -144,7 +155,7 @@ export interface Builder {
   dropCopy: () => void;
   /** Leaves the latest changes behind: they are not saved and not kept. */
   leaveUnsaved: () => void;
-  /** Change the draft. Calls with the same `key` in quick succession are one undo step. */
+  /** Change the draft. Calls with the same `key` in quick succession are one undo step. What changes in a linked section changes in all its copies in that step. */
   update: (patch: Partial<ShopDocument>, key?: string) => void;
   setTheme: (patch: Partial<ShopThemeSettings>, key?: string) => void;
   setSection: (id: string, patch: Partial<ShopSection> | ((now: ShopSection) => Partial<ShopSection>), key?: string) => void;
@@ -154,6 +165,8 @@ export interface Builder {
   placeSection: (id: string, before: string | null) => void;
   stepSection: (id: string, by: 1 | -1) => void;
   duplicateSection: (id: string) => void;
+  /** Puts a linked copy of a section on another page: from then on they change together. The copy's id; null when it was not made. */
+  linkSection: (id: string, page: SectionPage) => string | null;
   removeSection: (id: string) => void;
   /** The section that was copied, to paste on any page. Copying a block takes its place, and the other way round. */
   copied: ShopSection | null;
@@ -268,9 +281,19 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     return field ? `${te(code as never)} (${t.has(`fields.${field}` as never) ? t(`fields.${field}` as never) : path})` : te(code as never);
   }, [t, te]);
 
-  const commit = useCallback((next: ShopDocument, key?: string) => {
-    if (!canEdit) return;
+  /** A change that reaches other pages too is made on all of them or on none. */
+  const refusesLink = useCallback((before: ShopDocument, after: ShopDocument): boolean => {
+    const why = refusedLink(before, after);
+    if (why) toast.error(why === "tooBig" ? t("linked.tooBig") : t("linked.tooManyLists", { max: SHOP_CONTENT_LIMITS.productBlocks }), { id: "linked-refused" });
+    return !!why;
+  }, [t]);
+
+  /** False when the change was not made. */
+  const commit = useCallback((wanted: ShopDocument, key?: string): boolean => {
+    if (!canEdit) return false;
     const before = latest.current;
+    const next = syncLinks(before, wanted);
+    if (next !== wanted && refusesLink(before, next)) return false;
     latest.current = next;
     const now = Date.now();
     const s = history.current;
@@ -281,10 +304,11 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     keeper.current.old.changed(next);
     keeper.current.editedAt = now;
     mark(true);
-  }, [canEdit, mark, setSteps]);
+    return true;
+  }, [canEdit, mark, refusesLink, setSteps]);
 
-  const update = useCallback((patch: Partial<ShopDocument>, key?: string) => commit({ ...latest.current, ...patch }, key), [commit]);
-  const setTheme = useCallback((patch: Partial<ShopThemeSettings>, key?: string) => commit({ ...latest.current, theme: { ...latest.current.theme, ...patch } }, key), [commit]);
+  const update = useCallback((patch: Partial<ShopDocument>, key?: string) => { commit({ ...latest.current, ...patch }, key); }, [commit]);
+  const setTheme = useCallback((patch: Partial<ShopThemeSettings>, key?: string) => { commit({ ...latest.current, theme: { ...latest.current.theme, ...patch } }, key); }, [commit]);
   const sectionPage = sectionPageOf(doc, page);
   const setSections = useCallback((sections: ShopSection[], key?: string) => commit(withSections(latest.current, sectionPage, sections), key), [commit, sectionPage]);
   const setSection = useCallback((id: string, patch: Partial<ShopSection> | ((now: ShopSection) => Partial<ShopSection>), key?: string) => {
@@ -299,7 +323,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   }, [sectionPage, t]);
   const insertSection = useCallback((section: ShopSection, at: number, above?: boolean) => {
     if (full()) return;
-    setSections(putSection(latest.current, sectionPage, withOwnAnchor(section, sectionsOf(latest.current, sectionPage)), at, above));
+    setSections(putSection(latest.current, sectionPage, withOwnAnchor(unlinked(section), sectionsOf(latest.current, sectionPage)), at, above));
     setPage(sectionPage);
     select({ kind: "section", id: section.id });
   }, [full, sectionPage, setSections]);
@@ -314,10 +338,14 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const at = list.findIndex((s) => s.id === id);
     if (at >= 0) insertSection({ ...structuredClone(list[at]), id: newId() }, at + 1, !!list[at].above);
   }, [insertSection, sectionPage]);
+  const linkSection = useCallback((id: string, page: SectionPage) => {
+    const before = latest.current, next = linkToPage(before, id, page);
+    return next && !refusesLink(before, next.doc) && commit(next.doc) ? next.id : null;
+  }, [commit, refusesLink]);
   const copySection = useCallback((id: string) => {
     const section = allSections(latest.current).find((s) => s.id === id);
     if (!section) return;
-    setCopied(structuredClone(section));
+    setCopied(structuredClone(unlinked(section)));
     setCopiedPart(null);
     toast.success(t("copied"));
   }, [t]);
@@ -335,7 +363,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const next = from?.items[item] && target && insertBlocks(target, familyOf(from.items, item), { col: 1 });
     if (!from || !next) return null;
     // Both sections at once, so it is one step to undo.
-    commit(withSections(latest.current, on, list.map((s) => (s === from ? { ...s, items: withoutBlock(s.items, item) } : s === target ? { ...s, items: next.items } : s))));
+    if (!commit(withSections(latest.current, on, list.map((s) => (s === from ? { ...s, items: withoutBlock(s.items, item) } : s === target ? { ...s, items: next.items } : s))))) return null;
     select({ kind: "section", id: to, item: next.at });
     return next.at;
   }, [commit]);
@@ -347,7 +375,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     if (saved.length >= SHOP_CONTENT_LIMITS.saved) { toast.error(t("savedFull", { max: SHOP_CONTENT_LIMITS.saved })); return false; }
     let kept: ShopSection;
     // A value that is still being typed would stop every later save, and a kept section cannot be corrected.
-    try { kept = parseSection({ ...section, hidden: false }, "section"); } catch (error) {
+    try { kept = parseSection({ ...section, hidden: false, linked: undefined }, "section"); } catch (error) {
       toast.error(refused("invalid", error instanceof ShopThemeError ? error.field : undefined));
       return false;
     }
@@ -619,7 +647,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       view: shownView, doc, theme, canEdit, dirty, busy, saving, trouble: trouble?.kind === "refused" && trouble.doc !== doc ? null : trouble, held, tryAgain, openNewer,
       found: found && canEdit ? { newer: dirty || found.version !== view.draftVersion } : null, restoreCopy, dropCopy: () => answerFound(false),
       leaveUnsaved: () => { keeper.current.left = true; forgetOwn(); },
-      update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, removeSection, copied, copySection, pasteSection, copiedPart, copyPart, moveToSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
+      update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, linkSection, removeSection, copied, copySection, pasteSection, copiedPart, copyPart, moveToSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
       tabs, setTab,
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
       save, publish,

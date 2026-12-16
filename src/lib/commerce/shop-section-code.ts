@@ -62,7 +62,7 @@ function sharedStyle(style: SectionStyle): SectionStyle {
 /** The section without anything that belongs to one shop. */
 export function withoutShopParts(section: ShopSection): ShopSection {
   const { fields, items } = SECTION_SPECS[section.type];
-  return { ...section, hidden: false, name: undefined, ...(section.style && { style: sharedStyle(section.style) }), settings: shared(fields, section.settings), items: section.items.map((item) => sharedBlock(fieldsOf(items, item), item)) };
+  return { ...section, hidden: false, name: undefined, linked: undefined, ...(section.style && { style: sharedStyle(section.style) }), settings: shared(fields, section.settings), items: section.items.map((item) => sharedBlock(fieldsOf(items, item), item)) };
 }
 
 export function sectionCode(name: string, section: ShopSection): string {

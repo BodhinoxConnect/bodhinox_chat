@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Sparkles, User, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Sparkles, User, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
@@ -24,8 +24,9 @@ import {
 import { STEADY_MS } from "./builder-blocks";
 import { AddRow, BlockOutline, Draggable, Row, ROW_TOOL, SectionNameInput, useSectionBlocks } from "./builder-block-list";
 import { partText } from "./builder-block-menu";
-import { useBuilder, useSectionName } from "./builder-context";
+import { useBuilder, usePageName, useSectionName } from "./builder-context";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
+import { pagesWith } from "./builder-links";
 import { addDesign, addOwnPage, designOf, hasMainSettings, MAIN, mainPageOf, ownPageOf, PAGE_STARTERS, placesOf, withModule, type PageStarter } from "./builder-pages";
 import { SectionSketch } from "./builder-sketch";
 
@@ -88,7 +89,9 @@ function SectionRow({ section, dates, open, held, onPick, onOpen }: {
   section: ShopSection; /** Why buyers do not see it now. */ dates: string | null; open: boolean | undefined; /** Was open until the last click, which may be the first of a double click: the rows stay where they are. */ held: boolean; onPick: () => void; onOpen: (open: boolean) => void;
 }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { selection, select, sectionPage, setPage, setSection, canEdit } = useBuilder();
+  const { doc, selection, select, sectionPage, setPage, setSection, canEdit } = useBuilder();
+  const pageName = usePageName();
+  const linked = pagesWith(doc, section), sign = t("linked.sign", { pages: linked.map(pageName).join(", ") });
   const blocks = useSectionBlocks(section);
   const here = selection?.kind === "section" && selection.id === section.id ? selection : null;
   const inside = !!blocks && (blocks.active !== null || blocks.addTo !== undefined);
@@ -106,6 +109,7 @@ function SectionRow({ section, dates, open, held, onPick, onOpen }: {
             <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} aria-hidden />
           </button>
         ) : <Gap />}>
+        {linked.length > 0 && <span role="img" aria-label={sign} title={sign} className="grid size-7 shrink-0 place-items-center text-muted-foreground"><Link2 className="size-4" aria-hidden /></span>}
         {canEdit && (
           <>
             <Button type="button" size="icon-sm" variant="ghost" aria-label={section.hidden ? t("show") : t("hide")} title={section.hidden ? t("show") : t("hide")}

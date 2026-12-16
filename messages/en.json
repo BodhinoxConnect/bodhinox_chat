@@ -13253,7 +13253,9 @@
       "useTemplateColor": "Use template color",
       "font": {
         "heading": "Heading font",
-        "body": "Text font"
+        "body": "Text font",
+        "sub": "Subheading font",
+        "accent": "Accent font"
       },
       "templateFont": "Template font ({font})",
       "fonts": {
@@ -13285,7 +13287,11 @@
         "x": "X link",
         "pinterest": "Pinterest link",
         "linkedin": "LinkedIn link",
-        "telegram": "Telegram link"
+        "telegram": "Telegram link",
+        "tiktok": "TikTok link",
+        "threads": "Threads link",
+        "whatsapp": "WhatsApp channel link",
+        "link": "Any other link"
       },
       "orderingTitle": "How buyers order",
       "orderingHint": "Buyers browse freely. To place an order they confirm their WhatsApp number with a code, or send their cart to you on WhatsApp. Both open the usual checkout.",
@@ -13657,7 +13663,19 @@
         "wrap": "Blocks that do not fit",
         "minTall": "Smallest height",
         "hide": "In the shop",
-        "ownName": "Your name for it"
+        "ownName": "Your name for it",
+        "slideMark": "Place among the slides",
+        "linked": "Link to other pages",
+        "phoneWidth": "Width on phones",
+        "phoneAbove": "Space above on phones",
+        "phonePad": "Space inside on phones",
+        "phoneCorners": "Corners on phones",
+        "phoneTextSize": "Text size on phones",
+        "payWays": "Ways to pay",
+        "wordsAfter": "Words after the name",
+        "wordsAbove": "Words above",
+        "wordsInField": "Words in the search field",
+        "detail": "What to show"
       },
       "choices": {
         "style": {
@@ -13819,7 +13837,12 @@
           "countdown": "Countdown",
           "products": "Product list",
           "social": "Social accounts",
-          "group": "Group"
+          "group": "Group",
+          "pay": "Ways to pay",
+          "copyright": "Copyright",
+          "details": "Contact details",
+          "hours": "Opening hours",
+          "search": "Search"
         },
         "focus": {
           "center": "Middle",
@@ -13865,7 +13888,9 @@
         "font": {
           "auto": "Automatic",
           "heading": "Heading font",
-          "body": "Text font"
+          "body": "Text font",
+          "sub": "Subheading font",
+          "accent": "Accent font"
         },
         "weight": {
           "auto": "Automatic",
@@ -13982,6 +14007,32 @@
         "hide": {
           "no": "Shown",
           "yes": "Hidden"
+        },
+        "slideMark": {
+          "none": "Not shown",
+          "dots": "Dots",
+          "count": "Number, like 2 / 5"
+        },
+        "detail": {
+          "all": "All",
+          "phone": "Phone",
+          "email": "Email",
+          "address": "Address"
+        },
+        "phoneCorners": {
+          "same": "Like on computers",
+          "theme": "Like the theme",
+          "none": "Square",
+          "small": "A little round",
+          "medium": "Round",
+          "large": "Very round",
+          "round": "Fully round"
+        },
+        "phoneTextSize": {
+          "same": "Like on computers",
+          "normal": "Normal",
+          "small": "Small",
+          "large": "Large"
         }
       },
       "items": {
@@ -14191,7 +14242,8 @@
         "cart": "Cart",
         "fields": "Form fields and small buttons",
         "windows": "Windows and side panels",
-        "small": "Icons, prices and browser tab"
+        "small": "Icons, prices and browser tab",
+        "stars": "Stars of the reviews"
       },
       "weakContrast": "Text is hard to read on these colors. Pick a darker text or a lighter background.",
       "resetColors": "Use the theme's colors",
@@ -14601,7 +14653,8 @@
         "media": "Pictures and video",
         "products": "Products",
         "buttons": "Buttons and chat",
-        "extra": "Extra"
+        "extra": "Extra",
+        "shop": "Your shop"
       },
       "settingsTabs": {
         "label": "What to change",
@@ -14762,7 +14815,10 @@
           "icons": "Icons",
           "prices": "Prices",
           "tab": "Browser tab",
-          "photos": "Product photos"
+          "photos": "Product photos",
+          "buyBar": "Buy bar that stays in view",
+          "together": "Suggested products",
+          "stars": "Stars"
         },
         "reset": "Reset",
         "weak": "This text is hard to read on its background. Pick a darker or a lighter color.",
@@ -14829,7 +14885,11 @@
           "percent": "Discount in percent",
           "tax": "\"Inclusive of all taxes\"",
           "stars": "Stars of the reviews",
-          "lowStock": "\"Only N left\" from"
+          "lowStock": "\"Only N left\" from",
+          "look": "Show options as",
+          "swipe": "Swipe photos on phones",
+          "coupon": "Discount code box",
+          "wide": "On computers"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -14848,7 +14908,19 @@
         "codeHint": "For example INR after the price, on product cards, the product page and in the cart.",
         "tabHint": "A small square picture works best. Without one the logo is used.",
         "lightLogoHint": "Shown while the header is see-through over a picture or a dark color.",
-        "viewHint": "The button opens a window with the photos, the options and Add to cart, so buyers stay on the list. For the cards of the whole shop."
+        "viewHint": "The button opens a window with the photos, the options and Add to cart, so buyers stay on the list. For the cards of the whole shop.",
+        "looks": {
+          "buttons": "Buttons",
+          "list": "Dropdown list"
+        },
+        "lookHint": "Colors stay circles where those are turned on.",
+        "swipeHint": "Buyers swipe through the photos of a product on its card. Not in rows of products that are swiped themselves.",
+        "coupons": {
+          "open": "Open",
+          "closed": "Closed until it is pressed",
+          "hidden": "Hidden"
+        },
+        "couponHint": "For the cart page. Buyers can still enter a code at checkout."
       },
       "statusSaving": "Saving",
       "statusRetry": "Not saved. Trying again soon.",
@@ -14932,7 +15004,54 @@
         "enters": "It goes into {group}.",
         "leaves": "It leaves {group}.",
         "put": "{name} is put down."
-      }
+      },
+      "extraFonts": {
+        "more": "More fonts",
+        "sub": "For small headings and the names of products on cards.",
+        "accent": "For badges on cards and the announcement bar. You can choose it for headings and buttons too."
+      },
+      "buyBar": {
+        "hint": "A bar with the price and Add to cart at the bottom of the product page. It comes into view in your shop once the main button has been scrolled away, not in this preview.",
+        "phone": "On phones"
+      },
+      "stars": {
+        "color": "Color of the stars",
+        "colorHint": "Everywhere in the shop where stars are shown.",
+        "count": "Show the number of reviews",
+        "countHint": "On product cards and the product page.",
+        "weak": "These stars are hard to see on the page. Pick a darker or a lighter color."
+      },
+      "together": {
+        "hint": "The products under the product details. The shop suggests up to 4.",
+        "count": "How many products",
+        "columns": "In a row on computers",
+        "title": "Heading",
+        "titles": {
+          "auto": "Automatic",
+          "like": "You may also like",
+          "with": "Goes well with this",
+          "more": "More for you"
+        }
+      },
+      "linked": {
+        "to": "Link to another page",
+        "stop": "Stop linking",
+        "full": "No room",
+        "also": "Also on: {pages}. Changes show on all of them.",
+        "sign": "Linked. Also on: {pages}",
+        "done": "This section is now on this page too: {page}",
+        "open": "Show it",
+        "tooBig": "Not changed. The shop is full, and this change counts once for every page the section is on.",
+        "tooManyLists": "Not changed. A page with this section would have more than {max} product lists."
+      },
+      "phoneLook": {
+        "note": "Settings with this sign change phones only. The others change every screen.",
+        "sign": "Phones only",
+        "back": "{name}: back to the computer's value"
+      },
+      "payHint": "Write each way to pay on its own line. Name only those your buyers can use.",
+      "copyrightHint": "The year and your shop's name are added by themselves.",
+      "footerDataHint": "Comes from the contact details in the footer settings."
     },
     "reviews": {
       "title": "Reviews",
@@ -24028,7 +24147,9 @@
       "percentOff": "{percent}% off",
       "taxIncluded": "Inclusive of all taxes",
       "allInCart": "Nothing was added: your cart already has as many as you can buy.",
-      "noMore": "That is all we have right now."
+      "noMore": "That is all we have right now.",
+      "pickOne": "Choose",
+      "goneOption": "{value}, not available"
     },
     "home": "Home",
     "allProducts": "All products",
@@ -24377,7 +24498,10 @@
       "reviews": "Customer reviews appear here.",
       "buttonLabel": "Button",
       "points": "First point\nSecond point\nThird point",
-      "label": "Label"
+      "label": "Label",
+      "pay": "UPI\nCards\nCash on delivery",
+      "details": "Add your phone, email or address in the footer settings.",
+      "hours": "Add your opening hours in the footer settings."
     },
     "slider": {
       "previous": "Previous products",
@@ -24437,7 +24561,12 @@
     "missing": {
       "title": "Page not found",
       "text": "This page is not here anymore, or the address is not right."
-    }
+    },
+    "together": {
+      "with": "Goes well with this",
+      "more": "More for you"
+    },
+    "payLabel": "Ways to pay"
   },
   "ShopMarketing": {
     "email": {
