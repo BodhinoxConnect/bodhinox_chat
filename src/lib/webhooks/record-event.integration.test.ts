@@ -96,6 +96,13 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.2-c] CRM webhook events', () => {
     await one('conversation.assigned', { conversationId: open, contactId: viaApi.id, agentId: agent });
     await asAgent(a, (tx) => tx.$executeRaw`UPDATE conversations SET status='closed' WHERE account_id=${a.accountId}::uuid AND id=${open}::uuid`);
     await one('conversation.closed', { conversationId: open, contactId: viaApi.id });
+    // The idle auto-resolve job sets lifecycle_state only; the database closes the chat from it.
+    const idle = await addChat(a, inbound.id);
+    await sql('INSERT INTO workspace_inbox_settings(account_id,auto_resolve_after_hours) VALUES($1,24) ON CONFLICT (account_id) DO UPDATE SET auto_resolve_after_hours=24', [a.accountId]);
+    await sql("UPDATE conversations SET last_message_at=now() - interval '3 days' WHERE id=$1", [idle]);
+    const { autoResolveIdle } = await import('@/lib/inbox/lifecycle');
+    expect(await withTenant({ accountId: a.accountId, role: 'owner' }, (tx) => autoResolveIdle(tx, a.accountId), getWorkerPrisma())).toBe(1);
+    await one('conversation.closed', { conversationId: idle, contactId: inbound.id });
     // Already closed and still assigned: no change, no event.
     await asAgent(a, (tx) => tx.$executeRaw`UPDATE conversations SET status='closed', assigned_agent_id=${agent}::uuid WHERE account_id=${a.accountId}::uuid AND id=${open}::uuid`);
     expect(await jobs()).toEqual([]);
@@ -195,14 +202,17 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.2-c] CRM webhook events', () => {
     await endpoint(a, ['contact.updated']);
     await earlyInWindow();
     await rename(a, contactId, 'One');
+    const [first] = await jobs();
+    const bucket = Number(first.payload.key!.split(':').at(-1));
+    // More changes in the window add one job for the next window, so a change that commits late is still sent.
     await rename(a, contactId, 'Two');
-    const found = await jobs();
-    expect(found).toHaveLength(1);
-    const bucket = Number(found[0].payload.key!.split(':').at(-1));
-    expect(found[0].run_at.getTime()).toBe((bucket + 1) * 10_000);
-    await new Promise((resolve) => setTimeout(resolve, 10_000));
     await rename(a, contactId, 'Three');
-    expect(await jobs()).toHaveLength(2);
+    const windows = async () => (await jobs()).map((job) => [Number(job.payload.key!.split(':').at(-1)), job.run_at.getTime()]).sort((x, y) => x[0] - y[0]);
+    const expected = [[bucket, (bucket + 1) * 10_000], [bucket + 1, (bucket + 2) * 10_000]];
+    expect(await windows()).toEqual(expected);
+    await new Promise((resolve) => setTimeout(resolve, 20_000));
+    await rename(a, contactId, 'Four');
+    expect(await windows()).toHaveLength(3);
   }, 60000);
 
   it('keeps workspaces apart', async () => {

@@ -460,11 +460,19 @@ need `WEBHOOK_CRM_EVENTS_ENABLED=true` on the installation; without it,
 subscribing to one answers `400`. Good to know:
 
 - `contact.updated` is sent at most once per contact every 10 seconds,
-  with the contact as it is when the 10 seconds end. Changes to custom
+  with the contact as it is when the 10 seconds end. Several changes
+  within 10 seconds can send a second event for the next 10 seconds with
+  the same contact data. Changes to custom
   fields, tags, city, owner or opt-out do not send it.
 - Contact imports, bulk actions, contacts uploaded with a campaign and
   contact merges send none of these events, and neither does bulk
   assigning or closing several conversations at once.
+- Other automatic work sends one event per contact or conversation, so
+  expect bursts: conversations closed by the idle auto-resolve setting,
+  contacts from Meta lead forms or a connected store, and rules or flows
+  that run for many contacts.
+- Contacts from every channel send `contact.*` events, also those from
+  Instagram or website chat, whatever channels the endpoint opted into.
 - Deleting a whole tag or a whole contact sends no `contact.tag_removed`.
 - Nothing is sent when the contact, conversation or deal is deleted
   before the event goes out.

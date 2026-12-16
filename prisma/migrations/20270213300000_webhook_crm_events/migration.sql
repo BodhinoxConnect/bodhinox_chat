@@ -13,19 +13,21 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
+-- False only when a job with this key was already there; true when it queued one or had nothing to queue.
 CREATE FUNCTION queue_webhook_event(p_account uuid, p_event text, p_payload jsonb, p_key text, p_run_at timestamptz)
-RETURNS void LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
+RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path = public, pg_temp AS $$
 BEGIN
-  IF current_user NOT IN ('bodhinox_app', 'bodhinox_worker') THEN RETURN; END IF;
-  IF current_setting('app.bulk_action', true) = 'on' THEN RETURN; END IF;
+  IF current_user NOT IN ('bodhinox_app', 'bodhinox_worker') THEN RETURN true; END IF;
+  IF current_setting('app.bulk_action', true) = 'on' THEN RETURN true; END IF;
   IF NOT EXISTS (SELECT 1 FROM webhook_endpoints e
       WHERE e.account_id = p_account AND e.is_active AND e.events @> ARRAY[p_event]) THEN
-    RETURN;
+    RETURN true;
   END IF;
   INSERT INTO jobs(type, tenant_id, payload, dedupe_key, run_at, max_attempts)
   VALUES ('webhooks.record_event', p_account, p_payload || jsonb_build_object('event', p_event, 'key', p_key),
     'webhook-event:' || p_key, COALESCE(p_run_at, now()), 5)
   ON CONFLICT (dedupe_key) DO NOTHING;
+  RETURN FOUND;
 END $$;
 
 CREATE FUNCTION webhook_events_contacts() RETURNS trigger LANGUAGE plpgsql SECURITY INVOKER
@@ -41,8 +43,13 @@ BEGIN
   IF NEW.created_at = now() THEN RETURN NEW; END IF;
   -- One event per contact per 10 seconds, sent when the window ends with the contact as it is then.
   v_bucket := floor(extract(epoch FROM clock_timestamp()) / 10)::bigint;
-  PERFORM queue_webhook_event(NEW.account_id, 'contact.updated', jsonb_build_object('contactId', NEW.id::text),
-    'contact.updated:' || NEW.id::text || ':' || v_bucket::text, to_timestamp((v_bucket + 1) * 10));
+  -- A second change in the window also queues the next window: this transaction may commit after the first job has run,
+  -- and the last change must always reach the receiver.
+  IF NOT queue_webhook_event(NEW.account_id, 'contact.updated', jsonb_build_object('contactId', NEW.id::text),
+    'contact.updated:' || NEW.id::text || ':' || v_bucket::text, to_timestamp((v_bucket + 1) * 10)) THEN
+    PERFORM queue_webhook_event(NEW.account_id, 'contact.updated', jsonb_build_object('contactId', NEW.id::text),
+      'contact.updated:' || NEW.id::text || ':' || (v_bucket + 1)::text, to_timestamp((v_bucket + 2) * 10));
+  END IF;
   RETURN NEW;
 END $$;
 
@@ -108,7 +115,8 @@ CREATE TRIGGER contacts_webhook_events_update AFTER UPDATE OF phone, name, email
   EXECUTE FUNCTION webhook_events_contacts();
 CREATE TRIGGER contact_tags_webhook_events AFTER INSERT OR DELETE ON contact_tags -- additive-exception: AFTER ROW trigger, brief SHARE ROW EXCLUSIVE lock (lock_timeout 5s); queues a job only for workspaces with an endpoint subscribed to the event
   FOR EACH ROW EXECUTE FUNCTION webhook_events_contact_tags();
-CREATE TRIGGER conversations_webhook_events AFTER INSERT OR UPDATE OF assigned_agent_id, status ON conversations -- additive-exception: AFTER ROW trigger, brief SHARE ROW EXCLUSIVE lock (lock_timeout 5s); queues a job only for workspaces with an endpoint subscribed to the event
+-- lifecycle_state: resolving (idle auto-resolve) sets only that column, and sync_conversation_lifecycle then closes the chat.
+CREATE TRIGGER conversations_webhook_events AFTER INSERT OR UPDATE OF assigned_agent_id, status, lifecycle_state ON conversations -- additive-exception: AFTER ROW trigger, brief SHARE ROW EXCLUSIVE lock (lock_timeout 5s); queues a job only for workspaces with an endpoint subscribed to the event
   FOR EACH ROW EXECUTE FUNCTION webhook_events_conversations();
 CREATE TRIGGER deals_webhook_events AFTER INSERT ON deals -- additive-exception: AFTER ROW trigger, brief SHARE ROW EXCLUSIVE lock (lock_timeout 5s); queues a job only for workspaces with an endpoint subscribed to the event
   FOR EACH ROW EXECUTE FUNCTION webhook_events_deals();
