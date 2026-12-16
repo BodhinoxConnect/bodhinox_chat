@@ -45,13 +45,18 @@ export function layerOf(values: FieldValues, usual: 'even' | 'below', { even = n
   const at = (percent: number) => `color-mix(in srgb, ${color ?? '#000000'} ${Math.round(Math.min(92, Math.max(0, percent)))}%, transparent)`;
   const way = look ?? usual;
   if (way === 'even') return { background: at(even) };
-  return { background: `linear-gradient(to ${way === 'above' ? 'bottom' : 'top'}, ${at(even * 1.4)}, ${at(even * 0.6)}, ${at(num(values, 'overlay', 40) - 40)})` };
+  // The weak end is never bare where words can be: at the bottom under a layer that is strong at the top, and anywhere in a section that usually has an even one.
+  const end = num(values, 'overlay', 40) - 40;
+  const [middle, weak] = usual === 'even' ? [even * 0.6, Math.max(end, even * 0.6)] : way === 'above' ? [even, Math.max(end, even)] : [even * 0.6, end];
+  return { background: `linear-gradient(to ${way === 'above' ? 'bottom' : 'top'}, ${at(even * 1.4)}, ${at(middle)}, ${at(weak)})` };
 }
-/** The color of words on a light layer; null where the usual white ones can be read. */
-export const inkOver = (values: FieldValues): string | null => {
-  const color = str(values, 'shadeColor');
-  return color && num(values, 'overlay', 40) >= 20 && readableOn(solidOn(color, '#ffffff')) === '#000000' ? '#000000' : null;
+/** Black for words on a layer that alone makes them readable on a dark picture, else null: the words stay white. `even` like in layerOf(). */
+export const inkOver = (values: FieldValues, even = num(values, 'overlay', 40)): string | null => {
+  const color = str(values, 'shadeColor'), dark = '#1c1c1c';
+  return color && contrastRatio('#000000', mixHex(dark, solidOn(color, dark), Math.min(92, even) / 100)) >= 4.5 ? '#000000' : null;
 };
+/** How strong an even layer over a banner, a collage or a tile is, and over slides with their words in the middle: what they always had at 40. */
+export const evenOf = (values: FieldValues, of: 'tile' | 'slide' = 'tile'): number => num(values, 'overlay', 40) * (of === 'slide' ? 1.5 : 1.25);
 
 // ---------------------------------------------------------------------------
 // Blocks

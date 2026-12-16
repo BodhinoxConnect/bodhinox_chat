@@ -524,9 +524,9 @@ export interface SectionStyle {
   css?: string;
 }
 
-/** Whether a picture in a section can run to the screen's edge: not out of a panel, or from content that was made narrower. */
+/** Whether a picture in a section can run to the screen's edge: not out of a panel or the box own CSS is kept in, or from content that was made narrower. */
 export const reachesEdge = (style: SectionStyle | undefined): boolean => !style
-  || (!style.roomLeft && !style.roomRight && (style.width === 'full' || (!style.scheme && !style.back && !style.inner && !style.border && !style.shadow)));
+  || (!style.roomLeft && !style.roomRight && (style.width === 'full' || (!style.scheme && !style.back && !style.inner && !style.border && !style.shadow && !style.css)));
 
 // ---------------------------------------------------------------------------
 // Modules: parts of the shop that are not a section of the home page (a chat

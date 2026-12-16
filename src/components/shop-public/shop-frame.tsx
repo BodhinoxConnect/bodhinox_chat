@@ -26,7 +26,7 @@ import { moduleOf, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleI
 import { readableOn, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
-import { sectionLook } from './design';
+import { evenOf, inkOver, sectionLook } from './design';
 import { DesignExtrasProvider } from './design-context';
 import { LiveBeacon } from './live-beacon';
 import { PromoBar } from './promo-bar';
@@ -84,7 +84,11 @@ function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme,
   if (!s || s.hidden || s.style?.width !== 'full' || (s.style.show ?? 'all') !== 'all') return null;
   const look = sectionLook(s.style, theme.colors, { picture: image(s.style.backImage ?? null), full: true, box: false, inside: false });
   // The words the owner colored, else white on a picture and the readable one on the main color.
-  const words = s.style.textColor, onPicture = words ?? '#ffffff';
+  const words = s.style.textColor, { shadeLook, textPlace, align } = s.settings;
+  // Dark words on a light layer, where it reaches up to the header: not one that fades out from below, as under words at the bottom.
+  const low = s.type !== 'blocks' && !(s.type === 'banner' && align === 'center') && (!textPlace || textPlace === 'auto' || textPlace === 'bottom');
+  const up = shadeLook === 'even' || shadeLook === 'above' || ((!shadeLook || shadeLook === 'auto') && !low);
+  const onPicture = words ?? ((up && inkOver(s.settings, s.type === 'blocks' ? undefined : evenOf(s.settings, s.type === 'slideshow' && !low ? 'slide' : 'tile'))) || '#ffffff');
   const onPrimary = words ?? String(look.style?.['--shop-on-primary'] ?? readableOn(theme.colors.primary));
   if (s.type === 'banner') {
     const style = s.settings.style === 'auto' || !s.settings.style ? theme.layout.hero : s.settings.style;
@@ -93,6 +97,8 @@ function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme,
     // Beside its picture a banner stands on a card; otherwise it has the main color, unless the section has a color behind it.
     if (!look.backed && !(src && style === 'split')) return { text: onPrimary, picture: false, room: 'inside' };
   } else if (s.type === 'slideshow') {
+    // With their words under the pictures the slides have no box for the header to lie on.
+    if (s.settings.wordsAt === 'below') return null;
     const slides = s.items.filter((i) => preview || image(str(i, 'image')) || str(i, 'heading'));
     const pictures = slides.filter((i) => image(str(i, 'image'))).length;
     if (!pictures) return { text: onPrimary, picture: false, room: 'slides' };

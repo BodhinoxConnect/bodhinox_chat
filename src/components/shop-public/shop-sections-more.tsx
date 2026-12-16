@@ -14,7 +14,7 @@ import { productPath } from '@/lib/commerce/shop-paths';
 import type { FieldValues } from '@/lib/commerce/shop-sections';
 import { contrastRatio, readableOn } from '@/lib/commerce/shop-templates';
 import { BeforeAfter } from './before-after';
-import { inkOver, layerOf } from './design';
+import { evenOf, inkOver, layerOf } from './design';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
 import { RichText } from './rich-text';
@@ -62,8 +62,8 @@ export function Collage({ s, ctx }: SectionProps) {
   if (!items.length) return null;
   const title = str(s.settings, 'title');
   const right = s.settings.imageSide === 'right';
-  const three = items.length === 3;
-  const layer = layerOf(s.settings, 'below', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true }), ink = s.style?.textColor ? null : inkOver(s.settings);
+  const three = items.length === 3, even = evenOf(s.settings);
+  const layer = layerOf(s.settings, 'below', { even, fixed: true }), ink = s.style?.textColor ? null : inkOver(s.settings, even);
   return (
     <section className="flex flex-col gap-4">
       {title && <Title>{title}</Title>}
@@ -98,8 +98,8 @@ export function CollectionList({ s, ctx }: SectionProps) {
   const items = rows(s, ctx, (i) => ctx.collections?.[str(i, 'collection') ?? ''], 4);
   if (!items.length) return null;
   const title = str(s.settings, 'title') ?? ctx.t('collections');
-  const usual = ctx.theme.layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
-  const layer = layerOf(s.settings, 'below', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true }), ink = s.style?.textColor ? null : inkOver(s.settings);
+  const usual = ctx.theme.layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square', even = evenOf(s.settings);
+  const layer = layerOf(s.settings, 'below', { even, fixed: true }), ink = s.style?.textColor ? null : inkOver(s.settings, even);
   return (
     <section className="flex flex-col gap-4">
       <Title field="title">{title}</Title>

@@ -3,8 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { readSectionCode, sectionCode } from '@/lib/commerce/shop-section-code';
 import { contentMediaIds, emptyContent, parseSection, type FieldValues, type SectionStyle } from '@/lib/commerce/shop-sections';
-import { EMPTY_THEME, resolveTheme } from '@/lib/commerce/shop-templates';
+import { contrastRatio, EMPTY_THEME, mixHex, resolveTheme } from '@/lib/commerce/shop-templates';
+import { inkOver } from './design';
 import type { SectionContext } from './section-kit';
+import { leadAttributes } from './shop-frame';
 import type { ShopT } from './shop-link';
 import { ShopSectionsView } from './shop-sections';
 
@@ -36,6 +38,40 @@ describe('the layer over a picture', () => {
   });
   it('is not stored while it is the usual one', () =>
     expect(Object.keys(section('slideshow', { overlay: 40, shadeLook: 'auto', gap: 'normal', wordsAt: 'on' }, [slide]).settings)).toEqual([]));
+});
+
+describe('words on a layer', () => {
+  it('are black only where the layer alone makes them readable on a dark picture', () => {
+    expect(inkOver({ shadeColor: '#ff8800' }, 40)).toBe(null);
+    expect(inkOver({ shadeColor: '#ffffff10' }, 92)).toBe(null);
+    expect(inkOver({ shadeColor: '#00000005' }, 92)).toBe(null);
+    expect(inkOver({ shadeColor: '#ffffff' }, 10)).toBe(null);
+    for (const [color, even] of [['#ffffff', 50], ['#ff8800', 92], ['#ffffff', 40]] as const) {
+      expect(inkOver({ shadeColor: color }, even)).toBe('#000000');
+      expect(contrastRatio('#000000', mixHex('#1c1c1c', color, even / 100))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('keep a layer behind them where it is strong at the other end', () => {
+    const html = draw('banner', { image: PICTURE, style: 'full', shadeLook: 'above' });
+    expect(html).toContain('#000000 70%, transparent), color-mix(in srgb, #000000 50%, transparent), color-mix(in srgb, #000000 50%, transparent)');
+  });
+  it('get a stronger layer from a higher number, also in the middle of a slide', () => {
+    const at = (overlay: number) => draw('slideshow', { overlay, textPlace: 'middle' }, [{ image: PICTURE, heading: 'Hi' }]);
+    expect(at(40)).toContain('bg-black/60');
+    expect(at(45)).toContain('#000000 68%');
+  });
+  it('have a fitting color where a whole picture leaves room', () => {
+    expect(draw('blocks', { image: PICTURE, fit: 'whole' }, [{ kind: 'text', text: 'Hi' }])).toContain('style="background:#1c1c1c"');
+    expect(draw('blocks', { image: PICTURE, fit: 'whole', shadeColor: '#ffffff', overlay: 80 }, [{ kind: 'text', text: 'Hi' }])).toContain('color:#000000;background:#ededed');
+    expect(draw('blocks', {}, [{ kind: 'group', groupId: 'g1', image: PICTURE, fit: 'whole' }, { kind: 'text', text: 'Hi', inGroup: 'g1' }])).toContain('background:#1c1c1c');
+  });
+  it('give the header its color, and the usual header over slides with words below', () => {
+    const theme = resolveTheme('wellness', { design: { header: { over: true } } } as never);
+    const lead = (type: string, settings: FieldValues) => leadAttributes([section(type, settings, type === 'slideshow' ? [{ image: PICTURE }] : [], { width: 'full' })], { theme: { ...theme, design: { header: { over: true } } } as never, image: (ref) => ref, now: 0 });
+    expect(lead('slideshow', {})).toMatchObject({ 'data-lead': 'slides', 'data-lead-words': 'light' });
+    expect(lead('slideshow', { wordsAt: 'below' })).toBe(undefined);
+    expect(lead('banner', { image: PICTURE, style: 'full', align: 'center', shadeColor: '#ffffff' })).toMatchObject({ 'data-lead-words': 'dark' });
+  });
 });
 
 describe('pictures and slides', () => {

@@ -141,7 +141,7 @@ export function weakWords(given: ShopSection, { colors, design }: Pick<ResolvedS
   if (look.pictured || (type === "blocks" && (settings.image || settings.backVideo))) return [];
   const { background, surface } = look.on, weak: (number | null)[] = [];
   const words = style?.textColor;
-  if (words && (look.backed || !OWN_BOX.has(type)) && contrastRatio(words, background) < 4.5) weak.push(null);
+  if (words && (look.backed || !OWN_BOX.has(type) || (type === "slideshow" && settings.wordsAt === "below")) && contrastRatio(words, background) < 4.5) weak.push(null);
   if (type !== "blocks") return weak;
   const column = settings.box === "card" ? surface : background;
   items.forEach((item, i) => {

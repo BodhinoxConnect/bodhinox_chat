@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fieldsOf, newSection, readShopDocument, SECTION_SPECS, type ShopSection } from "@/lib/commerce/shop-sections";
-import { columnOf, pasteLook, pasteStyle, styleOf, withChanges, withoutDefaults, withoutLook } from "./builder-blocks";
+import { columnOf, pasteLook, pasteStyle, styleOf, withChanges, withoutDefaults, withoutLook, usedFields } from "./builder-blocks";
 import { moveItem, stepItem } from "./builder-groups";
 import {
   addDesign, addOwnPage, copyOwnPage, exampleOf, freeAnchor, freeSlug, hasMainSettings, listPageOf, MAIN, mainPageOf, moveOwnPage, ownPageOf, pageOfSection, placePart, placesOf, productPageOf, putSection, removeDesign, removeOwnPage, sectionsOf,
@@ -225,5 +225,27 @@ describe("a section's look given to another one", () => {
   it("leaves the days it shows", () => {
     const to = { ...newSection("text", "txt103"), style: { from: "2026-10-01T00:00:00.000Z" } };
     expect(pasteStyle(to, { scheme: "dark", until: "2026-11-01T00:00:00.000Z" })).toEqual({ scheme: "dark", from: "2026-10-01T00:00:00.000Z" });
+  });
+});
+
+describe("the settings of a section that do something", () => {
+  const layout = { categories: "chips", hero: "split" } as const;
+  const keys = (type: ShopSection["type"], settings: ShopSection["settings"], more: Partial<ShopSection> = {}, of: Parameters<typeof usedFields>[1] = layout) =>
+    usedFields({ ...newSection(type, "abcd1"), settings, ...more }, of).map((f) => f.key);
+  it("leaves out those of a layer where no words lie on a picture", () => {
+    for (const key of ["textPlace", "overlay", "shadeColor", "shadeLook"]) {
+      expect(keys("slideshow", { wordsAt: "below" })).not.toContain(key);
+      expect(keys("slideshow", {})).toContain(key);
+    }
+    expect(keys("banner", { style: "band" })).not.toContain("shadeColor");
+    expect(keys("banner", {})).not.toContain("shadeColor");
+    expect(keys("banner", { style: "band", backVideo: "https://a.example/a.mp4" })).toContain("shadeColor");
+    const items = [{ image: "https://a.example/a.png" }];
+    expect(keys("categories", {}, { items })).not.toContain("shadeColor");
+    expect(keys("categories", {}, { items }, { categories: "tiles", hero: "full" })).toContain("shadeColor");
+  });
+  it("has no picture up to the edge out of a panel or the box of own CSS", () => {
+    expect(keys("image_text", {})).toContain("toEdge");
+    for (const style of [{ scheme: "card" as const }, { css: "h2{color:red}" }, { roomLeft: 10 }]) expect(keys("image_text", {}, { style })).not.toContain("toEdge");
   });
 });

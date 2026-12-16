@@ -12,7 +12,7 @@ import { MessageCircle, Play } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryPath } from '@/lib/commerce/shop-paths';
 import { anchorId, categoryTree, pickCollectionProducts, pickProducts, reachesEdge, showsAt, takesOwnCss, youtubeId, type FieldValues, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
-import { inkOver, join, layerOf, sectionLook } from './design';
+import { evenOf, inkOver, join, layerOf, sectionLook } from './design';
 import { OfferCountdown } from './offer-countdown';
 import { cardLabels } from './product-card';
 import { ProductCards } from './product-cards';
@@ -83,7 +83,7 @@ function Banner({ s, ctx, first }: SectionProps) {
   const place = PLACE[str(s.settings, 'textPlace') ?? ''];
   const alt = str(s.settings, 'alt') ?? '';
   const even = center || (!!place && place !== PLACE.bottom), strength = num(s.settings, 'overlay', 40);
-  const dark = layerOf(s.settings, even ? 'even' : 'below', { even: strength * 1.25 }) ?? { background: shade(strength, even) };
+  const dark = layerOf(s.settings, even ? 'even' : 'below', { even: evenOf(s.settings) }) ?? { background: shade(strength, even) };
   // A video is behind the words whatever the style says.
   if ((style === 'full' && image) || str(s.settings, 'backVideo')) return (
     <section className={`relative isolate overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
@@ -108,8 +108,8 @@ function Banner({ s, ctx, first }: SectionProps) {
 }
 
 /** Dark words on a light layer, unless the section's words have a color of their own. */
-const inkStyle = (s: ShopSection) => {
-  const ink = s.style?.textColor ? null : inkOver(s.settings);
+const inkStyle = (s: ShopSection, even = evenOf(s.settings)) => {
+  const ink = s.style?.textColor ? null : inkOver(s.settings, even);
   return ink ? { color: ink } : undefined;
 };
 
@@ -139,7 +139,8 @@ function Slideshow({ s, ctx }: SectionProps) {
   const moves = slides.length > 1 && (plays || arrows || mark);
   // The buttons lie on the slides' bottom: words that stand there end above them.
   const clear = moves && place === 'justify-end' ? '!pb-[4.5rem]' : '';
-  const layer = layerOf(s.settings, place === 'justify-end' ? 'below' : 'even', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true });
+  const even = evenOf(s.settings, place === 'justify-end' ? 'tile' : 'slide');
+  const layer = layerOf(s.settings, place === 'justify-end' ? 'below' : 'even', { even, fixed: true });
   const all = wordsBelow(s) ? (
     <>
       {slides.map(({ item, index, src }, i) => (
@@ -155,7 +156,7 @@ function Slideshow({ s, ctx }: SectionProps) {
     <>
       {slides.map(({ item, index, src }, i) => (
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
-          className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}`} style={src ? inkStyle(s) : undefined}>
+          className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}`} style={src ? inkStyle(s, even) : undefined}>
           {src && <TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" />}
           {src && (layer ? <div className="absolute inset-0 -z-10" style={layer} /> : <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />)}
           <SlideWords item={item} ctx={ctx} />
@@ -181,7 +182,7 @@ function OwnCategories({ s, ctx, look }: SectionProps & { look: string }) {
   if (!items.length) return null;
   const title = str(s.settings, 'title') ?? ctx.t('categories');
   const chips = look === 'chips', round = look === 'round';
-  const layer = layerOf(s.settings, 'below', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true });
+  const layer = layerOf(s.settings, 'below', { even: evenOf(s.settings), fixed: true });
   const cards = items.map(({ item, index }, i) => {
     const category = ctx.tree.find((c) => c.id === str(item, 'category'));
     const name = category?.name ?? ctx.categories.find((c) => c.id === category?.id)?.name ?? ctx.t('sample.collection');

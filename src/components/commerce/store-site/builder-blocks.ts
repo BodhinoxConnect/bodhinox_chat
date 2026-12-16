@@ -1,8 +1,9 @@
 /** The values and the look of sections and blocks: pure. In a blank section a block also has a column. Changing the list of blocks is in builder-groups.ts. */
 import {
-  BLOCK_DESIGN_GROUPS, BLOCK_SPLITS, fieldsOf, SECTION_DESIGN_FIELDS, SECTION_STYLE_OPTIONS,
+  BLOCK_DESIGN_GROUPS, BLOCK_SPLITS, fieldsOf, reachesEdge, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS,
   type BlockSplit, type FieldValue, type FieldValues, type SectionSpec, type SectionStyle, type ShopField, type ShopSection,
 } from "@/lib/commerce/shop-sections";
+import type { ShopLayout } from "@/lib/commerce/shop-templates";
 
 /** Within this time a second click makes a double click: what was clicked stays under the pointer that long. */
 export const STEADY_MS = 400;
@@ -46,6 +47,26 @@ export function styleOf(values: SectionStyle | FieldValues): SectionStyle | unde
   const style = withoutDefaults(STYLE_FIELDS, values as FieldValues, true);
   return Object.keys(style).length ? style as SectionStyle : undefined;
 }
+
+/** The settings that do something in a section as it is now: a layer lies over tiles with words on a picture, and a panel keeps its picture inside. */
+export const usedFields = ({ type, settings, items, style }: ShopSection, layout: Pick<ShopLayout, "categories" | "hero">) => SECTION_SPECS[type].fields.filter(({ key }) => {
+  const look = !settings.categoryLook || settings.categoryLook === "theme" ? layout.categories : settings.categoryLook, hero = !settings.style || settings.style === "auto" ? layout.hero : settings.style;
+  // Words under a slide have no picture behind them.
+  const below = type === "slideshow" && settings.wordsAt === "below";
+  switch (key) {
+    case "textPlace": return !below;
+    case "overlay": case "shadeColor": case "shadeLook":
+      switch (type) {
+        case "categories": return items.some((item) => item.image) && look !== "chips" && look !== "round";
+        case "collection_list": return settings.nameAt === "on";
+        case "banner": return hero === "full" || !!settings.backVideo;
+        default: return !below;
+      }
+    case "cardGap": case "rowGap": return type !== "categories" || (items.length > 0 && look !== "chips");
+    case "toEdge": return reachesEdge(style);
+    default: return true;
+  }
+});
 
 /** Sections with a height of their own, so the look has none to set. */
 export const OWN_HEIGHT: ReadonlySet<ShopSection["type"]> = new Set(["banner", "blocks"]);

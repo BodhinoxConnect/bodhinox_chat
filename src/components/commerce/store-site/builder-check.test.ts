@@ -144,6 +144,11 @@ describe("what waits in a field", () => {
 describe("words that are hard to read", () => {
   const theme = resolveTheme("wellness", { colors: { background: "#ffffff", surface: "#f4f4f4", text: "#111111" } });
   const weak = (raw: Record<string, unknown>) => weakWords(parseSection(raw, "s"), theme);
+  it("looks at the words under slides, which are on the page", () => {
+    const slides = (settings: object) => weak({ id: "sec001", type: "slideshow", settings, items: [{ heading: "Hi" }], style: { textColor: "#ffffff" } });
+    expect(slides({ wordsAt: "below" })).toEqual([null]);
+    expect(slides({})).toEqual([]);
+  });
   it("are found on the section's color, the block's own and that of the group around it", () => {
     expect(weak(text("Hi", { style: { back: "color", backColor: "#eeeeee", textColor: "#dddddd" } }))).toEqual([null]);
     expect(weak(text("Hi", { style: { back: "color", backColor: "#111111", textColor: "#dddddd" } }))).toEqual([]);

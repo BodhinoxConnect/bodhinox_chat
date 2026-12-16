@@ -357,6 +357,8 @@ function Group({ item, index, tree, ctx, onPicture }: { item: FieldValues; index
   const between = num(item, 'between', 16), tall = num(item, 'minTall', 0);
   const style: Vars = {
     ...look?.style, ...(set && { ...colorCssVars(set), ...buttonFit(design, set), '--mark': words ?? 'initial' } as Vars), ...(src && { color: words ?? '#ffffff' }),
+    // What a whole picture leaves free at its sides fits the words too.
+    ...(src && back && str(item, 'fit') === 'whole' && { background: back }),
     // Like every size in pixels, smaller on phones; a usual space stays.
     '--between': `${between}px`, '--between-low': `${Math.min(between, Math.round(16 + (between - 16) * 0.6))}px`,
     ...(tall > 0 && { '--least': `${tall}px`, '--least-low': `${Math.round(tall * 0.6)}px` }),
@@ -425,7 +427,9 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   if (!pictured) return height ? <section className={`grid items-center ${height}`}>{body}</section> : <section>{all.length || ctx.preview ? body : <Empty ctx={ctx} />}</section>;
   const layer = layerOf(settings, 'even'), shade = layer ?? { opacity: num(settings, 'overlay', 40) / 100 }, black = layer ? '' : ' bg-black';
   const film = <Film values={settings} ctx={ctx} shade={{ background: '#000000', ...shade }} />;
-  const lies = join(fitClass(settings), focusClass(settings)), tint = ink ? { color: ink } : undefined;
+  const lies = join(fitClass(settings), focusClass(settings)), whole = !!image && str(settings, 'fit') === 'whole';
+  // What a whole picture leaves free at its sides fits the words too.
+  const tint = ink || whole ? { ...(ink && { color: ink }), ...(whole && { background: under }) } : undefined;
   // The suggestions of a search field can be longer than the section: only the picture is cut off.
   if (hasSearch(s.items)) return (
     <section style={tint} className={join(`isolate grid items-center rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, RAISED)}>
