@@ -186,6 +186,13 @@ describe("actions step", () => {
     expect(wa).toContain("add_tag");
   });
 
+  it("offers Record consent on a WhatsApp flow only with the v1.1-i switch, on the WhatsApp channel", () => {
+    expect(actionPickerGroups(false, true).flatMap((g) => g.types)).toContain("set_channel_consent");
+    expect(actionPickerGroups(false, true).flatMap((g) => g.types)).not.toContain("subscribe_sequence");
+    expect(defaultAction("set_channel_consent", true)).toEqual({ type: "set_channel_consent", channel: "whatsapp", state: "opted_in" });
+    expect(defaultAction("set_channel_consent")).toEqual({ type: "set_channel_consent", channel: "instagram", state: "opted_out" });
+  });
+
   it("reorders, defaults and reads actions", () => {
     expect(moveItem(["a", "b", "c"], 0, 1)).toEqual(["b", "a", "c"]);
     expect(moveItem(["a", "b"], 0, -1)).toEqual(["a", "b"]);

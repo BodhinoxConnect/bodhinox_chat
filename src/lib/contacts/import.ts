@@ -13,6 +13,7 @@ import { AudienceFilterError } from '@/lib/audience/filter';
 import { requireContactRoom } from '@/lib/billing/limits';
 import { loadPhoneMask, PHONE_MASKED_MESSAGE } from '@/lib/inbox/masking-apply';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
+import { consentStatusV2Enabled, setConsentSource } from './consent-events';
 import { MAX_CUSTOM_VALUE, normalizeFieldValue } from './custom-field-types';
 
 export const IMPORT_BATCH_SIZE = 200;
@@ -39,12 +40,23 @@ const rowSchema = z.object({
   /** Set only: an import never clears an opt-out or a block. */
   optedOutAt: consentAt,
   blockedAt: consentAt,
+  /** v1.1-i: the raw SMS consent cell; read only while CONSENT_STATUS_V2_ENABLED is on. */
+  smsConsent: z.string().max(100).optional(),
 }).strict();
 
 const batchSchema = z.object({
   rows: z.array(rowSchema).min(1).max(IMPORT_BATCH_SIZE),
   updateExisting: z.boolean().default(false),
 }).strict();
+
+/** v1.1-i: yes / no as the two SMS consent times; a blank or any other word records nothing. Pure. */
+export function smsConsentTimes(cell: string | undefined, now = new Date()): { smsOptInAt: string | null; smsOptOutAt: string | null } {
+  const word = cell?.trim().toLowerCase() ?? '';
+  return {
+    smsOptInAt: ['yes', 'true', '1', 'y'].includes(word) ? now.toISOString() : null,
+    smsOptOutAt: ['no', 'false', '0', 'n'].includes(word) ? now.toISOString() : null,
+  };
+}
 
 export interface ImportBatchResult {
   /** New contacts created. */
@@ -68,12 +80,15 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
 
   // Keep the first row for each number, as the import preview does.
   const seen = new Set<string>();
-  const rows = parsed.data.rows.filter((row) => !seen.has(row.phone) && seen.add(row.phone));
+  const smsOn = consentStatusV2Enabled();
+  const rows = parsed.data.rows.filter((row) => !seen.has(row.phone) && seen.add(row.phone))
+    .map(({ smsConsent, ...row }) => ({ ...row, ...smsConsentTimes(smsOn ? smsConsent : undefined) }));
   let skipped = parsed.data.rows.length - rows.length;
 
   return withTenant(ctx, async (tx) => {
     // A masked member never sees numbers, so may not write or probe them.
     if (await loadPhoneMask(tx, ctx)) throw new ForbiddenError(PHONE_MASKED_MESSAGE);
+    await setConsentSource(tx, 'import');
 
     const phones = JSON.stringify(rows.map((row) => row.phone));
     const existing = await tx.$queryRaw<{ id: string; phone_normalized: string }[]>`
@@ -89,11 +104,14 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
       // A number added since the read above (another import, an inbound
       // message) hits the unique index and is skipped, not an error.
       const inserted = await tx.$queryRaw<{ id: string; phone_normalized: string }[]>`
-        INSERT INTO contacts(account_id,user_id,phone,name,email,company,city,opted_out_at,opt_out_source,blocked_at)
+        INSERT INTO contacts(account_id,user_id,phone,name,email,company,city,opted_out_at,opt_out_source,blocked_at,
+          sms_opted_in_at,sms_opted_out_at)
         SELECT ${ctx.accountId}::uuid, ${ctx.userId}::uuid, '+' || x.phone, x.name, x.email, x.company, x.city,
-          x."optedOutAt", CASE WHEN x."optedOutAt" IS NOT NULL THEN 'import' END, x."blockedAt"
+          x."optedOutAt", CASE WHEN x."optedOutAt" IS NOT NULL THEN 'import' END, x."blockedAt",
+          x."smsOptInAt", x."smsOptOutAt"
         FROM jsonb_to_recordset(${JSON.stringify(fresh)}::jsonb)
-          AS x(phone text, name text, email text, company text, city text, "optedOutAt" timestamptz, "blockedAt" timestamptz)
+          AS x(phone text, name text, email text, company text, city text, "optedOutAt" timestamptz, "blockedAt" timestamptz,
+            "smsOptInAt" timestamptz, "smsOptOutAt" timestamptz)
         ON CONFLICT (account_id, phone_normalized) WHERE phone_normalized <> '' DO NOTHING
         RETURNING id::text, phone_normalized`;
       for (const row of inserted) {
@@ -108,8 +126,10 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
     if (updateExisting) {
       // Blank cells keep what is stored; only a changed value counts as an
       // update. An opt-out or block is added when the contact has none; an
-      // import never clears one (SET expressions read the row's old values).
-      const changes = others.filter((row) => row.name || row.email || row.company || row.city || row.optedOutAt || row.blockedAt);
+      // import never clears one (SET expressions read the row's old values). An SMS opt-in is added only when
+      // nothing is recorded for SMS, so an import never reverses an SMS opt-out either.
+      const changes = others.filter((row) => row.name || row.email || row.company || row.city || row.optedOutAt || row.blockedAt
+        || row.smsOptInAt || row.smsOptOutAt);
       if (changes.length > 0)
         updated = await tx.$executeRaw`
           UPDATE contacts c SET
@@ -117,13 +137,18 @@ export async function importContactBatch(ctx: TenantContext, input: unknown): Pr
             city=COALESCE(x.city, c.city),
             opted_out_at=COALESCE(c.opted_out_at, x."optedOutAt"),
             opt_out_source=CASE WHEN c.opted_out_at IS NULL AND x."optedOutAt" IS NOT NULL THEN 'import' ELSE c.opt_out_source END,
-            blocked_at=COALESCE(c.blocked_at, x."blockedAt"), updated_at=now()
+            blocked_at=COALESCE(c.blocked_at, x."blockedAt"),
+            sms_opted_out_at=COALESCE(c.sms_opted_out_at, x."smsOptOutAt"),
+            sms_opted_in_at=CASE WHEN c.sms_opted_out_at IS NULL THEN COALESCE(c.sms_opted_in_at, x."smsOptInAt") ELSE c.sms_opted_in_at END,
+            updated_at=now()
           FROM jsonb_to_recordset(${JSON.stringify(changes)}::jsonb)
-            AS x(phone text, name text, email text, company text, city text, "optedOutAt" timestamptz, "blockedAt" timestamptz)
+            AS x(phone text, name text, email text, company text, city text, "optedOutAt" timestamptz, "blockedAt" timestamptz,
+              "smsOptInAt" timestamptz, "smsOptOutAt" timestamptz)
           WHERE c.account_id=${ctx.accountId}::uuid AND c.phone_normalized=x.phone
             AND (c.name IS DISTINCT FROM COALESCE(x.name, c.name) OR c.email IS DISTINCT FROM COALESCE(x.email, c.email)
               OR c.company IS DISTINCT FROM COALESCE(x.company, c.company) OR c.city IS DISTINCT FROM COALESCE(x.city, c.city)
-              OR (c.opted_out_at IS NULL AND x."optedOutAt" IS NOT NULL) OR (c.blocked_at IS NULL AND x."blockedAt" IS NOT NULL))`;
+              OR (c.opted_out_at IS NULL AND x."optedOutAt" IS NOT NULL) OR (c.blocked_at IS NULL AND x."blockedAt" IS NOT NULL)
+              OR (c.sms_opted_out_at IS NULL AND (x."smsOptOutAt" IS NOT NULL OR (c.sms_opted_in_at IS NULL AND x."smsOptInAt" IS NOT NULL))))`;
     }
     skipped += others.length - updated;
 

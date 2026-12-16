@@ -44,6 +44,7 @@ import { MASK_CHAR } from '@/lib/inbox/masking';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
+import { ConsentHistory } from '@/components/inbox/consent';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
@@ -768,6 +769,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                 />
               </div>
             </div>
+            <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at].join(':')} contactId={contact.id} />
             <div className="mt-2 space-y-3">
               <ContactIdentities contactId={contact.id} onChanged={refreshAfterChange} />
               <InstagramFacts contactId={contact.id} className="border-t border-border pt-3" />

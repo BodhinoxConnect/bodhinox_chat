@@ -36,6 +36,7 @@ import { createPaymentLinkRecord, PaymentLinkError } from '@/lib/payments/links'
 import { orderBeneficiary, orderBill, type BillLine } from '@/lib/payments/whatsapp-pay/order-bill';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { checkoutPayInChatReference, closePayInChat, requestPayInChat } from '@/lib/payments/whatsapp-pay/system';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { getT } from '@/lib/i18n/translate';
@@ -738,6 +739,10 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       await settleOrderMessage(accountId, orderId, { status: 'failed', reason: 'provider_rejected' });
+      return;
+    }
+    if (isConsentSuppressed(error)) {
+      await settleOrderMessage(accountId, orderId, { status: 'skipped', reason: 'opted_out' });
       return;
     }
     throw error;

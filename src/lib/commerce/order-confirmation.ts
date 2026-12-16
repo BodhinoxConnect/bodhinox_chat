@@ -15,6 +15,7 @@ import { engineSendTemplate, engineSendText } from '@/lib/automations/meta-send'
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
@@ -26,7 +27,7 @@ import { orderTrackingLink } from './order-tracking';
 import { loadOrderSettingsForWorker } from './orders';
 
 export type OrderConfirmationOutcome =
-  | 'off' | 'sent' | 'bot_paused' | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected';
+  | 'off' | 'sent' | 'bot_paused' | 'number_unavailable' | 'template_not_found' | 'template_refused' | 'provider_rejected' | 'opted_out';
 
 export interface OrderConfirmationInput {
   accountId: string;
@@ -95,6 +96,7 @@ export async function sendOrderConfirmation(input: OrderConfirmationInput): Prom
   } catch (error) {
     // UncertainDispatchError propagates: the stage checkpoint records it for reconciliation.
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return 'provider_rejected';
+    if (isConsentSuppressed(error)) return 'opted_out';
     throw error;
   }
   return 'sent';

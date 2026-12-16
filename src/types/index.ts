@@ -120,6 +120,11 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
+  /** v1.1-i: SMS consent (import only; nothing sends SMS) and privacy consent (website chat form). */
+  sms_opted_in_at?: string | null;
+  sms_opted_out_at?: string | null;
+  privacy_consent_at?: string | null;
+  privacy_policy_version?: string | null;
   avatar_url?: string;
   created_at: string;
   updated_at: string;

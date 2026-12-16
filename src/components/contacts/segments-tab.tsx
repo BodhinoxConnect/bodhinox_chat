@@ -149,6 +149,7 @@ export function SegmentsTab() {
   /** One condition in plain words, from the same labels the segment builder uses. */
   function describe(c: AudienceCondition): string {
     const tagNames = (ids: string[]) => ids.map((id) => tags.find((x) => x.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ');
+    if (c.field === 'consent') return `${tf(`consentKind.${c.kind}`)}: ${tf(c.op === 'given' ? 'consentGiven' : 'consentNotGiven')}`;
     const fieldLabel = c.field === 'whatsapp' || c.field === 'instagram_subscription'
       ? tf(c.field === 'whatsapp' ? 'whatsappField' : 'instagramSubscriptionField')
       : ts(`fields.${c.field}`);

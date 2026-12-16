@@ -9,7 +9,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const h = vi.hoisted(() => ({
   editor: { channelScope: "instagram", flow: { id: "flow-1" }, state: { nodes: [] } } as Record<string, unknown>,
   caps: null as Record<string, boolean> | null,
+  consentV2: false,
 }));
+vi.mock("@/hooks/use-consent-v2", () => ({ useConsentV2: () => h.consentV2 }));
+// Always open, so the action picker's choices are in the markup.
+vi.mock("@/components/ui/dialog", () => {
+  const Open = ({ children }: { children?: React.ReactNode }) => <div>{children}</div>;
+  return { Dialog: Open, DialogContent: Open, DialogHeader: Open, DialogTitle: Open, DialogDescription: Open, DialogFooter: Open, DialogTrigger: Open, DialogClose: Open };
+});
 vi.mock("next-intl", async (original) => ({
   ...(await original<typeof import("next-intl")>()),
   useTranslations: (ns?: string) => (key: string) => `${ns ? `${ns}.` : ""}${key}`,
@@ -42,6 +49,7 @@ const node = (node_type: BuilderNode["node_type"], config: Record<string, unknow
 beforeEach(() => {
   h.editor = { channelScope: "instagram", flow: { id: "flow-1" }, state: { nodes: [] } };
   h.caps = null;
+  h.consentV2 = false;
 });
 
 describe("Actions form", () => {
@@ -55,6 +63,18 @@ describe("Actions form", () => {
     expect(html).toContain('aria-label="Flows.nodes.actions.remove"');
     expect(html).toContain("Flows.nodes.actions.add");
     expect(html).not.toContain("Flows.nodes.actions.empty");
+  });
+
+  it("offers Record consent in a WhatsApp flow only while the v1.1-i switch is on", () => {
+    const html = (channelScope: string, on: boolean) => {
+      h.editor = { ...h.editor, channelScope };
+      h.consentV2 = on;
+      return renderToStaticMarkup(<ActionsForm node={node("actions", { actions: [] })} allNodes={[]} onUpdateConfig={noop} />);
+    };
+    expect(html("whatsapp", false)).toContain("types.add_tag");
+    expect(html("whatsapp", false)).not.toMatch(/recordConsent|set_channel_consent/);
+    expect(html("whatsapp", true)).toContain("Flows.nodes.actions.recordConsent");
+    expect(html("instagram", true)).not.toContain("recordConsent");
   });
 
   it("asks for at least one action", () => {

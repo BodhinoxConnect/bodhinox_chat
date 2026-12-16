@@ -39,6 +39,7 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { marketingConsentRefusal } from './marketing-consent';
 import { shipmentTrackingUrl } from '@/lib/fulfilment/types';
 import { getT } from '@/lib/i18n/translate';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { assertTemplateOnNumber } from '@/lib/whatsapp/sender-config';
@@ -418,6 +419,11 @@ export async function handleOrderFollowupJob(
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       const outcome: Outcome = { status: 'failed', reason: 'provider_rejected' };
+      await settle(outcome);
+      return outcome;
+    }
+    if (isConsentSuppressed(error)) {
+      const outcome: Outcome = { status: 'skipped', reason: 'opted_out' };
       await settle(outcome);
       return outcome;
     }

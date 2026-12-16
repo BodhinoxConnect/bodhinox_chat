@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { OptionSelect } from '@/components/ui/option-select';
+import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { authFetch } from '@/lib/auth/client';
 import { previewSegment, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import type { AudienceCondition, AudienceFilter, AudienceMatch } from '@/lib/audience/filter';
@@ -32,9 +33,12 @@ import { CAMPAIGN_OUTCOMES } from '@/lib/audience/outcomes';
 import type { CustomField, Tag } from '@/types';
 
 type Field = AudienceCondition['field'];
-const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought'];
+const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
-const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField' };
+const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
+/** The fields offered: "Consent on record" only while the v1.1-i switch is on. */
+export const segmentFields = (consentV2: boolean): Field[] => FIELDS.filter((f) => consentV2 || f !== 'consent');
+const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
 /** Same list as IG_SEGMENT_FACTS in lib/audience/filter (a server module, so not imported here). */
 const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
 const OPTION_SELECT = 'w-auto min-w-0 max-w-full';
@@ -56,6 +60,7 @@ function blank(field: Field): AudienceCondition {
     case 'instagram_window': return { field, op: 'open' };
     case 'whatsapp': return { field, op: 'has_number' };
     case 'instagram_subscription': return { field, op: 'subscribed' };
+    case 'consent': return { field, kind: 'whatsapp_opt_in', op: 'given' };
     case 'shop_orders': return { field, op: 'at_least', value: 1 };
     case 'shop_spend': return { field, op: 'at_least', value: 100000 };
     case 'shop_order_date': return { field, which: 'last', op: 'before', value: new Date().toISOString().slice(0, 10) };
@@ -117,10 +122,12 @@ export function SegmentBuilderDialog({
   const t = useTranslations('Contacts.segments');
   const tf = useTranslations('Contacts.filters');
   const ts = useTranslations('Contacts.channelStatus');
-  const fieldOptions = useMemo(() => FIELDS.map((f) => {
+  // v1.1-i: offered while its switch is on; a saved segment that already uses it keeps its label.
+  const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
+  const fieldOptions = useMemo(() => segmentFields(consentV2).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };
-  }), [t, tf]);
+  }), [t, tf, consentV2]);
   const [name, setName] = useState('');
   const [conditions, setConditions] = useState<AudienceCondition[]>([]);
   const [match, setMatch] = useState<AudienceMatch>('all');
@@ -388,6 +395,17 @@ export function SegmentBuilderDialog({
                   <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
                     onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
                     options={[{ value: 'subscribed', label: ts('subscribed') }, { value: 'unsubscribed', label: ts('unsubscribed') }]} />
+                )}
+
+                {c.field === 'consent' && (
+                  <>
+                    <OptionSelect aria-label={tf('consentField')} className={OPTION_SELECT} value={c.kind}
+                      onValueChange={(v) => update(index, { ...c, kind: v as typeof c.kind })}
+                      options={CONSENT_KINDS.map((kind) => ({ value: kind, label: tf(`consentKind.${kind}`) }))} />
+                    <OptionSelect aria-label={t('operatorLabel')} className={OPTION_SELECT} value={c.op}
+                      onValueChange={(v) => update(index, { ...c, op: v as typeof c.op })}
+                      options={[{ value: 'given', label: tf('consentGiven') }, { value: 'not_given', label: tf('consentNotGiven') }]} />
+                  </>
                 )}
 
                 {(c.field === 'shop_orders' || c.field === 'shop_spend') && (

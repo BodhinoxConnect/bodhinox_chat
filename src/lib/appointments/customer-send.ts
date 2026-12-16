@@ -30,6 +30,8 @@ import {
 import { InstagramError } from '@/lib/instagram/errors';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { getT } from '@/lib/i18n/translate';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone } from '@/lib/whatsapp/phone-utils';
@@ -365,6 +367,11 @@ async function settleThrown(spec: CustomerMessageSpec, error: unknown, channel: 
     await settle(spec, outcome, channel);
     return outcome;
   }
+  if (isConsentSuppressed(error)) {
+    const outcome: Outcome = { status: 'skipped', reason: 'opted_out' };
+    await settle(spec, outcome, channel);
+    return outcome;
+  }
   throw error;
 }
 
@@ -429,8 +436,10 @@ export async function sendCustomerMessage(spec: CustomerMessageSpec): Promise<Ou
   const links = linksFor(p.row, p.ctx);
   const base = { accountId, userId, conversationId, contactId: p.contactId, serviceMessage: true as const };
   // Interactive messages are held back while an agent has paused the bot; the reminder then goes as plain text,
-  // decided before the intent so the pause can never turn into an ambiguous send.
-  const buttons = !p.template && spec.actions === true && !(await botRepliesPaused(accountId, conversationId));
+  // decided before the intent so the pause can never turn into an ambiguous send. Same when the workspace's opt-out
+  // stops every automated message (v1.1-i): the plain text is a service message and still goes.
+  const buttons = !p.template && spec.actions === true && !(await botRepliesPaused(accountId, conversationId))
+    && !(await automatedConsentRefusal(accountId, { conversationId }, 'automated'));
 
   try {
     if (!p.template) {

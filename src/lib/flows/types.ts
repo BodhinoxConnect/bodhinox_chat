@@ -785,7 +785,8 @@ export type FlowAction =
   | { type: "set_field"; target: "contact_field" | "custom_field"; key: string; value: string }
   /** A non-secret workspace attribute; `increment` adds a number in one atomic UPDATE. */
   | { type: "set_workspace_field"; key: string; mode: "set" | "increment"; value: string }
-  | { type: "set_channel_consent"; channel: "instagram"; state: "opted_in" | "opted_out" }
+  /** `whatsapp` (v1.1-i, "Record consent"): an opt-in counts only right after the customer's own button tap. */
+  | { type: "set_channel_consent"; channel: "instagram" | "whatsapp"; state: "opted_in" | "opted_out" }
   | { type: "subscribe_sequence"; sequence_id: string }
   | { type: "unsubscribe_sequence"; sequence_id: string }
   /** Queues another active flow for the contact; this run carries on. Never this flow. */

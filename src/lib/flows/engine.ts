@@ -2,6 +2,8 @@
 // ./engine/* (batch 5 split, pure moves); every name callers imported from here is re-exported.
 import { markRunTimedOut } from "./timeout";
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
+import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
+import { CONSENT_NOT_RECORDED } from "./nodes/actions";
 import { normalizeCollectedInput } from "./input-validation";
 import { writeContactField } from "@/lib/contacts/field-write";
 import { isTestContact, isTestUsername, phoneDigits } from "./triggers";
@@ -126,6 +128,11 @@ export async function advanceFromNodeKey(
       if (result.paused) {
         // The step paused automations on this conversation: this run sends nothing more.
         await endRun(db, run.id, "completed", "automations_paused");
+        return { outcome: "completed" };
+      }
+      if (result.skipped.some((s) => CONSENT_NOT_RECORDED.has(s.reason))) {
+        // The next message would tell the customer their choice was saved, and it was not (v1.1-i).
+        await endRun(db, run.id, "cancelled", "consent_not_recorded");
         return { outcome: "completed" };
       }
       currentKey = typeof node.config.next_node_key === "string" ? node.config.next_node_key : null;
@@ -924,6 +931,12 @@ export async function dispatchInboundToFlows(
   const contactUsername = () => (username ??= storedInstagramUsername(input.accountId, input.contactId, input.conversationId));
   try {
     if (await botRepliesPaused(input.accountId, input.conversationId)) return { consumed: true, outcome: 'no_match' };
+    // v1.1-i: opted out of every automated message. A run still waiting here ends; nothing new starts.
+    if (await automatedConsentRefusal(input.accountId, { conversationId: input.conversationId }, "automated")) {
+      const waiting = await loadActiveRunForConversation(db, input.accountId, input.contactId, input.conversationId);
+      if (waiting) await endRun(db, waiting.id, "cancelled", "contact_opted_out");
+      return { consumed: false, outcome: "no_match" };
+    }
     // P3 row 10 (Rules into Flows): message_received flows get every message as an event run, next to
     // whatever chat run takes it; queued before the message is handled (nothing while the flag is off).
     await queueFlowMessageEvent({ accountId: input.accountId, contactId: input.contactId, conversationId: input.conversationId,
@@ -1222,6 +1235,10 @@ async function handleReplyForActiveRun(
           const result = await runActionsNode(db, run, currentNode, onSuccess, ":ok");
           if (result.paused) {
             await endRun(db, run.id, "completed", "automations_paused");
+            return { consumed: true, flow_run_id: run.id, outcome: "completed" };
+          }
+          if (result.skipped.some((s) => CONSENT_NOT_RECORDED.has(s.reason))) {
+            await endRun(db, run.id, "cancelled", "consent_not_recorded");
             return { consumed: true, flow_run_id: run.id, outcome: "completed" };
           }
         }

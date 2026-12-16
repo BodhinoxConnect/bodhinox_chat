@@ -1,5 +1,6 @@
 // Flow engine, commerce group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
+import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestContact, isTestUsername, phoneDigits } from "../triggers";
 import { minorFromDb, parseMoney } from "@/lib/commerce/money";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -320,6 +321,11 @@ export async function resumePaymentLinkRun(args: {
   if (!run.conversation_id || !contact || (contact as { blocked_at?: string | null }).blocked_at ||
       (await botRepliesPaused(run.account_id, run.conversation_id))) {
     await endRun(db, run.id, "cancelled", "bot_paused_during_wait");
+    return "resumed";
+  }
+  // v1.1-i: opted out of every automated message while the run waited.
+  if (await automatedConsentRefusal(run.account_id, { conversationId: run.conversation_id }, "automated")) {
+    await endRun(db, run.id, "cancelled", "contact_opted_out");
     return "resumed";
   }
   if (claimedEarlier) {

@@ -3,7 +3,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma'
 import { assertOutboundAllowed, WorkspaceSuspendedError } from '@/lib/billing/suspension'
 import { isDryRun } from '@/lib/runtime/dry-run-guard'
 import { clearExpiredPause, pauseActive } from '@/lib/inbox/automation-pause'
-import { BotRepliesPausedError } from './bot-pause-error'
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
+import { BotRepliesPausedError, ConsentSuppressedError, isConsentSuppressed } from './bot-pause-error'
 export { BotRepliesPausedError }
 /**
  * Whether an agent (or a flow) has paused automated replies here. Stage 5: a
@@ -23,6 +24,8 @@ export async function assertBotRepliesEnabled(accountId: string, conversationId:
   // A suspended workspace (unpaid after grace) sends nothing automatically.
   await assertOutboundAllowed(accountId)
   if (await botRepliesPaused(accountId, conversationId)) throw new BotRepliesPausedError()
+  // v1.1-i: an opt-out that stops every automated message (no query while the switch is off).
+  if (await automatedConsentRefusal(accountId, { conversationId }, 'automated')) throw new ConsentSuppressedError()
 }
 /**
  * Why an automated send must no longer go, or null (Batch D: checked before an automatic retry
@@ -35,6 +38,7 @@ export async function automatedSendStopReason(accountId: string, conversationId:
     else await assertBotRepliesEnabled(accountId, conversationId)
     return null
   } catch (error) {
+    if (isConsentSuppressed(error)) return 'opted_out'
     if (error instanceof BotRepliesPausedError) return 'bot_paused'
     if (error instanceof WorkspaceSuspendedError) return 'workspace_suspended'
     return 'recheck_failed'
