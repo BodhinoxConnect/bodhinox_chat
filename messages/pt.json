@@ -14716,10 +14716,10 @@
           "body": "Texto normal"
         },
         "secondHint": "Botões que só têm contorno.",
-        "checkoutHint": "Os botões do pagamento mantêm a aparência habitual.",
+        "checkoutHint": "O botão de pagar e os campos do pagamento mantêm a aparência de sempre.",
         "parts": "O que o cartão mostra",
         "rating": "Avaliação",
-        "colorsHint": "Aparece quando o produto tem uma opção de cor.",
+        "colorsHint": "Aparecem em produtos com uma opção de cor cujos nomes a loja conhece, como Vermelho.",
         "buttonHint": "Vale em todas as listas, mesmo que Botão para adicionar rápido diga outra coisa.",
         "show": "Mostrar",
         "hide": "Ocultar",
@@ -14753,7 +14753,8 @@
           "over": "Transparente também em outras páginas"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
-        "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras."
+        "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
+        "overlayHint": "No telefone, só o nome e o preço aparecem sobre a imagem."
       }
     },
     "reviews": {

@@ -230,6 +230,7 @@ function CardParts() {
   return (
     <div className="space-y-1.5">
       <h4 className="text-[13px] font-medium">{t("ownDesign.parts")}</h4>
+      {look === "overlay" && <p className="text-xs text-muted-foreground">{t("ownDesign.overlayHint")}</p>}
       <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
         <SortableContext items={all} strategy={verticalListSortingStrategy}>
           <ul className="-mx-2 space-y-0.5">

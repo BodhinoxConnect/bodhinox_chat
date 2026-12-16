@@ -151,16 +151,17 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   );
   const aspect = layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
   const name = (className: string) => (
-    <h3 style={styled({ fontSize: letters(own.nameSize), lineHeight: own.nameSize === undefined ? undefined : 1.35, fontWeight: own.nameWeight && WEIGHTS[own.nameWeight] })} className={className}>{product.name}</h3>
+    <h3 style={styled({ fontSize: letters(own.nameSize), ...(own.nameSize !== undefined && { lineHeight: 1.35, overflowWrap: 'anywhere' }), fontWeight: own.nameWeight && WEIGHTS[own.nameWeight] })} className={className}>{product.name}</h3>
   );
   /** The words in the shop's own order, or the look's. */
   const parts: readonly CardPart[] = own.parts ?? USUAL_PARTS[card];
+  const other = (part: CardPart) => (part === 'category' ? product.categoryName && <p className="text-xs opacity-70">{product.categoryName}</p>
+    : part === 'rating' ? rating : <Colors product={product} className={lined ?? ''} />);
   const words = (draw: Partial<Record<CardPart, ReactNode>>) => parts.map((part) => (
-    <Fragment key={part}>{part in draw ? draw[part]
-      : part === 'category' ? product.categoryName && <p className="text-xs opacity-70">{product.categoryName}</p>
-        : part === 'rating' ? rating : <Colors product={product} className={lined ?? ''} />}</Fragment>
+    // On a phone there is room on the photo for the name and the price alone.
+    part in draw ? <Fragment key={part}>{draw[part]}</Fragment> : card === 'overlay' ? <div key={part} className="hidden @2xl:block">{other(part)}</div> : <Fragment key={part}>{other(part)}</Fragment>
   ));
-  const wordsStyle = styled({ gap: own.gap === undefined ? undefined : `${own.gap}px`, padding: own.pad === undefined ? undefined : `${own.pad}px` });
+  const wordsStyle = styled({ gap: own.gap === undefined ? undefined : `${own.gap}px`, padding: own.pad === undefined ? undefined : card === 'overlay' ? `min(${own.pad}px, 4cqw)` : `${own.pad}px` });
   const overlay = card === 'overlay';
   // The corners of a card without an edge are those of its photo.
   const photoCorners = card === 'plain' && !boxed ? own.corners : own.photoCorners;
@@ -194,7 +195,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
         {badges}
         <div style={wordsStyle} className={`flex flex-col gap-0.5 p-3 text-white${aligned ? ` ${aligned}` : ''}`}>
-          {words({ name: name('line-clamp-2 text-sm font-semibold @2xl:text-base'), price: price('text-white') })}
+          {words({ name: name(own.nameSize === undefined ? 'line-clamp-2 text-sm font-semibold @2xl:text-base' : 'line-clamp-1 @2xl:line-clamp-2 text-sm font-semibold @2xl:text-base'), price: price('text-white') })}
         </div>
       </>
     );

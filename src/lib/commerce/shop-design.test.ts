@@ -76,7 +76,7 @@ describe('the shop\'s own design', () => {
 
   it('takes a button color back where it could not be seen', () => {
     const design: ShopDesign = { main: { fill: '#202020' }, second: { text: '#ffffff' } };
-    const dark = { ...SHOP_TEMPLATES.wellness.colors, background: '#1c1c1c', primary: '#ffffff' }, light = { ...dark, background: '#ffffff', primary: '#1c1c1c' };
+    const dark = { ...SHOP_TEMPLATES.wellness.colors, background: '#1c1c1c', surface: '#262626', primary: '#ffffff' }, light = { ...dark, background: '#ffffff', surface: '#f4f4f4', primary: '#1c1c1c' };
     expect(buttonFit(design, dark)).toEqual({ '--shop-main-fill': 'initial', '--shop-main-text': 'initial', '--shop-main-line': 'initial' });
     expect(buttonFit(design, light)).toEqual({ '--shop-second-fill': 'initial', '--shop-second-text': 'initial', '--shop-second-line': 'initial' });
     expect(buttonFit(undefined, dark)).toEqual({});

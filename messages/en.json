@@ -14716,10 +14716,10 @@
           "body": "Normal text"
         },
         "secondHint": "Buttons with only an outline.",
-        "checkoutHint": "Buttons at checkout keep their usual look.",
+        "checkoutHint": "The pay button and the fields at checkout keep their usual look.",
         "parts": "What the card shows",
         "rating": "Rating",
-        "colorsHint": "Shown when the product has a color option.",
+        "colorsHint": "Shown for products with a color option whose color names the shop knows, such as Red.",
         "buttonHint": "Used in every list, also where Quick add button says something else.",
         "show": "Show",
         "hide": "Hide",
@@ -14753,7 +14753,8 @@
           "over": "See-through on other pages too"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
-        "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here."
+        "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
+        "overlayHint": "On a phone only the name and the price are shown on the picture."
       }
     },
     "reviews": {
