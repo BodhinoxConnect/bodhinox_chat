@@ -33,6 +33,22 @@ export async function saveIgnoreReplies(accountId: string, next: boolean, show: 
   }
 }
 
+/** One flip of the switch: save, then say how it went. `setSaving(false)` always runs, so the switch never stays disabled. */
+export async function toggleIgnoreReplies(accountId: string, next: boolean, ui: {
+  show: (value: AutomationSettings) => void;
+  setSaving: (saving: boolean) => void;
+  savedText: string;
+  failedText: string;
+}): Promise<void> {
+  ui.setSaving(true);
+  try {
+    if (await saveIgnoreReplies(accountId, next, ui.show)) toast.success(ui.savedText);
+    else toast.error(ui.failedText);
+  } finally {
+    ui.setSaving(false);
+  }
+}
+
 /** The switches themselves, once loaded. */
 export function AutomationSettingsList({ accountId, settings, disabled, onToggle }: {
   accountId: string;
@@ -76,11 +92,7 @@ export function AutomationSettingsCard({ accountId, canEdit }: { accountId: stri
 
   const toggle = async (next: boolean) => {
     if (saving) return;
-    setSaving(true);
-    const saved = await saveIgnoreReplies(accountId, next, setSettings);
-    setSaving(false);
-    if (saved) toast.success(t('saved'));
-    else toast.error(t('saveFailed'));
+    await toggleIgnoreReplies(accountId, next, { show: setSettings, setSaving, savedText: t('saved'), failedText: t('saveFailed') });
   };
 
   return (

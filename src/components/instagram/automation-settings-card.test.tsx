@@ -6,16 +6,18 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import messages from '../../../messages/en.json';
 
 const authFetch = vi.hoisted(() => vi.fn());
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('@/lib/auth/client', () => ({ authFetch }));
+vi.mock('sonner', () => ({ toast }));
 
-import { AutomationSettingsCard, AutomationSettingsList, saveIgnoreReplies } from './automation-settings-card';
+import { AutomationSettingsCard, AutomationSettingsList, saveIgnoreReplies, toggleIgnoreReplies } from './automation-settings-card';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
 const list = (ignoreThreadReplies: boolean, disabled: boolean) =>
   render(<AutomationSettingsList accountId="acc-1" settings={{ ignoreThreadReplies }} disabled={disabled} onToggle={() => {}} />);
 const switchTag = (html: string) => /<[a-z]+[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? '';
 
-beforeEach(() => { authFetch.mockReset(); });
+beforeEach(() => { authFetch.mockReset(); toast.success.mockReset(); toast.error.mockReset(); });
 
 it('shows the loaded state, its label and its help', () => {
   expect(list(true, false)).toContain('Ignore replies under comments');
@@ -55,4 +57,21 @@ it('puts the old value back when the save is refused or the network fails', asyn
     expect(await saveIgnoreReplies('acc-1', false, show)).toBe(false);
     expect(show.mock.calls.map(([value]) => value.ignoreThreadReplies)).toEqual([false, true]);
   }
+});
+
+it('says how the save went and always enables the switch again', async () => {
+  const flip = async () => {
+    const setSaving = vi.fn();
+    await toggleIgnoreReplies('acc-1', false, { show: vi.fn(), setSaving, savedText: 'Saved', failedText: 'Not saved' });
+    expect(setSaving.mock.calls).toEqual([[true], [false]]);
+  };
+  authFetch.mockRejectedValue(new Error('offline'));
+  await flip();
+  expect(toast.error).toHaveBeenCalledWith('Not saved');
+  expect(toast.success).not.toHaveBeenCalled();
+  toast.error.mockReset();
+  authFetch.mockResolvedValue(Response.json({ settings: { ignoreThreadReplies: false } }));
+  await flip();
+  expect(toast.success).toHaveBeenCalledWith('Saved');
+  expect(toast.error).not.toHaveBeenCalled();
 });

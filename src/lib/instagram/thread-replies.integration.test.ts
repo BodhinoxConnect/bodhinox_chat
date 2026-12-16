@@ -153,6 +153,33 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram replies under com
       expect(await jobFor(event.id)).not.toHaveProperty('flows');
     });
 
+    it('counts a thread reply that queued or started a flow before the switch was on as the earlier comment', async () => {
+      for (const started of [false, true]) {
+        vi.stubEnv(SWITCH, '');
+        const value = reply();
+        await deliver(value);
+        const [before] = await events(value.id);
+        expect(await jobFor(before.id)).toHaveProperty('flows');
+        if (started) {
+          const run = (await owner.query<{ id: string }>("INSERT INTO flow_runs(account_id,flow_id,user_id,status) VALUES($1,$2,$3,'completed') RETURNING id", [accountA, flow, ownerA])).rows[0].id;
+          await owner.query("UPDATE instagram_comment_events SET flow_run_id=$1, private_reply_status='sent' WHERE id=$2", [run, before.id]);
+        }
+        vi.stubEnv(SWITCH, 'true');
+        const top = { ...value, id: next('18'), parent_id: undefined };
+        await deliver(top);
+        const [event] = await events(top.id);
+        const job = await jobFor(event.id);
+        if (started) {
+          // The flow answered: no second flow, and no rule DM either.
+          expect(event).toMatchObject({ status: 'no_rule', rule_id: null });
+          expect(job).toBeUndefined();
+        } else {
+          expect(event).toMatchObject({ status: 'queued', rule_id: expect.any(String) });
+          expect(job).not.toHaveProperty('flows');
+        }
+      }
+    });
+
     it('skips the account’s own comment by username only while the switch is on, and never stores a username', async () => {
       const own = () => ({ id: next('18'), text: 'price', media: { id: next('17') }, from: { id: next('7'), username: 'my.shop' } });
       const skipped = own();
