@@ -3239,6 +3239,10 @@
           "name": "传入 Webhook 链接",
           "text": "从其他工具添加联系人。"
         },
+        "automationTools": {
+          "name": "自动化工具",
+          "text": "Zapier、Make、n8n 等"
+        },
         "razorpay": {
           "name": "Razorpay",
           "text": "发送付款链接并跟踪付款。"

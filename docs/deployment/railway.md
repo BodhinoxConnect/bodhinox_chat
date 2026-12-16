@@ -834,6 +834,14 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Check after turning it on:** on a test workspace make a link that saves the contact, post `{"phone":"+91...","name":"Test"}` to it with curl: the answer is 202, the contact appears within seconds and the link's log shows Done. Post again with the same `Idempotency-Key`: the answer says `"duplicate":true`.
 - **Rollback:** unset `INCOMING_HOOKS_ENABLED` on both services: every address answers 404 at once and queued receipts are skipped. Links and receipts stay for when it is turned on again; the hourly retention sweep keeps clearing old receipts either way.
 
+### Automation tools page (v1.2-f), off by default
+
+- No migration, job, dependency or build variable. The packages in `integrations/` are not in the web or worker image (`.dockerignore`) and have their own GitHub workflow (`integrations.yml`).
+- **Switch:** `AUTOMATION_TOOLS_ENABLED=true` (exactly) on Bodhinox-Web only. It takes effect when the service restarts with it.
+- **Links:** `AUTOMATION_TOOL_LINKS` on Bodhinox-Web, one line of JSON such as `{"zapier":"https://zapier.com/apps/...","n8n":"https://www.npmjs.com/package/..."}`. Keys: `zapier`, `make`, `n8n`, `pabbly`, `viasocket`, `integrately`, `zohoFlow`. Every signed-in member can see them, so public pages only. A link that is not https, holds a login or is longer than 500 characters is ignored without an error.
+- **Check after turning it on:** Settings > Integrations has an Automation tools tile and card; the API address on it is this installation's, and each link opens its page in a new tab.
+- **Rollback:** unset `AUTOMATION_TOOLS_ENABLED`: the tile and card are gone. Tools that are already connected keep working; stop one by revoking its API key.
+
 ### Public API for automation tools (v1.2-e), no switch
 
 - No migration, variable, job type or dependency. New `/api/v1` routes and two API-key scopes (`templates:read`, `flows:read`); existing keys do not get them. On from the first deploy, for workspaces whose plan includes API access.

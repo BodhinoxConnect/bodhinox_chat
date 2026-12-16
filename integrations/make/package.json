@@ -1,0 +1,13 @@
+{
+  "name": "bodhinox-connect-make",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bodhinox Connect for Make: draft sources for the Make app editor",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.js\""
+  }
+}

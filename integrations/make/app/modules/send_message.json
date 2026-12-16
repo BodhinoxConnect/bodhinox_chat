@@ -1,0 +1,79 @@
+{
+  "name": "send_message",
+  "label": "Send WhatsApp Message",
+  "description": "Sends a text message to a contact who wrote to you in the last 24 hours.",
+  "type": "action",
+  "connection": "bodhinox-connect",
+  "communication": {
+    "url": "/messages",
+    "method": "POST",
+    "body": {
+      "to": "{{parameters.to}}",
+      "type": "text",
+      "text": "{{parameters.text}}"
+    },
+    "response": {
+      "output": "{{body.data}}",
+      "error": {
+        "type": "RuntimeError",
+        "message": "[{{statusCode}}] {{body.error.message}}",
+        "429": {
+          "type": "RateLimitError",
+          "message": "[{{statusCode}}] {{body.error.message}}"
+        }
+      }
+    }
+  },
+  "static_parameters": [],
+  "mappable_parameters": [
+    {
+      "name": "to",
+      "type": "text",
+      "label": "To",
+      "required": true,
+      "help": "With + and the country code, for example +15550100000."
+    },
+    {
+      "name": "text",
+      "type": "text",
+      "label": "Message",
+      "required": true,
+      "multiline": true,
+      "help": "WhatsApp delivers free text only within 24 hours of the contact's last message."
+    }
+  ],
+  "interface": [
+    {
+      "name": "message_id",
+      "type": "text",
+      "label": "Message ID"
+    },
+    {
+      "name": "whatsapp_message_id",
+      "type": "text",
+      "label": "WhatsApp message ID"
+    },
+    {
+      "name": "conversation_id",
+      "type": "text",
+      "label": "Conversation ID"
+    },
+    {
+      "name": "contact_id",
+      "type": "text",
+      "label": "Contact ID"
+    },
+    {
+      "name": "contact_created",
+      "type": "boolean",
+      "label": "Contact created"
+    }
+  ],
+  "samples": {
+    "message_id": "00000000-0000-4000-8000-000000000030",
+    "whatsapp_message_id": "wamid.SAMPLE",
+    "conversation_id": "00000000-0000-4000-8000-000000000002",
+    "contact_id": "00000000-0000-4000-8000-000000000001",
+    "contact_created": false
+  }
+}

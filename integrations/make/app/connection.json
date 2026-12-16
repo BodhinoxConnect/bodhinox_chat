@@ -1,0 +1,36 @@
+{
+  "name": "bodhinox-connect",
+  "label": "Bodhinox Connect",
+  "type": "basic",
+  "parameters": [
+    {
+      "name": "apiKey",
+      "type": "password",
+      "label": "API key",
+      "required": true,
+      "editable": true,
+      "help": "In Bodhinox Connect, an admin creates a key in Settings > API keys with these scopes: contacts:read, contacts:write, messages:send, webhooks:manage, templates:read, flows:read."
+    }
+  ],
+  "communication": {
+    "url": "https://app.bodhinoxconnect.in/api/v1/me",
+    "method": "GET",
+    "headers": {
+      "authorization": "Bearer {{parameters.apiKey}}"
+    },
+    "response": {
+      "metadata": {
+        "type": "text",
+        "value": "{{body.data.account.name}}"
+      },
+      "error": {
+        "message": "[{{statusCode}}] {{body.error.message}}"
+      }
+    },
+    "log": {
+      "sanitize": [
+        "request.headers.authorization"
+      ]
+    }
+  }
+}

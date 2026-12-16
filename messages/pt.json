@@ -22574,6 +22574,10 @@
           "name": "Links de webhook de entrada",
           "text": "Adicione contatos de outras ferramentas"
         },
+        "automationTools": {
+          "name": "Ferramentas de automação",
+          "text": "Zapier, Make, n8n e outras"
+        },
         "razorpay": {
           "name": "Razorpay",
           "text": "Envie links de pagamento e acompanhe os pagamentos."
@@ -24545,6 +24549,52 @@
       "field_not_found": "Um dos campos do contato não existe mais.",
       "number_not_found": "Escolha um número que ainda esteja conectado.",
       "hook_limit": "Você atingiu o limite de 20 links. Exclua um primeiro."
+    }
+  },
+  "AutomationTools": {
+    "title": "Ferramentas de automação",
+    "description": "Conecte o Bodhinox Connect a milhares de outros aplicativos com uma ferramenta que você já usa.",
+    "stepKey": "Crie uma chave de API para a ferramenta, só com estes escopos:",
+    "stepOpen": "Abra a ferramenta abaixo e adicione o Bodhinox Connect ao seu fluxo de trabalho.",
+    "stepPaste": "Cole a chave de API quando a ferramenta pedir. Use uma chave diferente para cada ferramenta; assim você pode revogar uma sem parar as outras.",
+    "scopesLabel": "Escopos",
+    "apiAddress": "Endereço da API",
+    "copy": "Copiar o endereço da API",
+    "copied": "Endereço da API copiado",
+    "copyFailed": "Não foi possível copiar. Selecione o endereço e copie manualmente.",
+    "createKey": "Criar uma chave de API",
+    "open": "Abrir {tool}",
+    "comingSoon": "Aplicativo pronto em breve",
+    "worksWithWebhooks": "Já funciona com um link de webhook e uma chave de API",
+    "tools": {
+      "zapier": {
+        "name": "Zapier",
+        "text": "Inicie um Zap com uma mensagem, um pedido ou um agendamento e envie mensagens de outros aplicativos."
+      },
+      "make": {
+        "name": "Make",
+        "text": "Use o Bodhinox Connect como uma etapa nos seus cenários do Make."
+      },
+      "n8n": {
+        "name": "n8n",
+        "text": "Um nó e um gatilho para o seu n8n próprio ou hospedado."
+      },
+      "pabbly": {
+        "name": "Pabbly Connect",
+        "text": "Receba eventos em uma etapa de webhook e chame a API em um fluxo de trabalho."
+      },
+      "viasocket": {
+        "name": "viaSocket",
+        "text": "Receba eventos em uma etapa de webhook e chame a API em um fluxo."
+      },
+      "integrately": {
+        "name": "Integrately",
+        "text": "Receba eventos em uma etapa de webhook e chame a API em uma automação."
+      },
+      "zohoFlow": {
+        "name": "Zoho Flow",
+        "text": "Receba eventos em um gatilho de webhook e chame a API em um fluxo."
+      }
     }
   },
   "UsageAlerts": {

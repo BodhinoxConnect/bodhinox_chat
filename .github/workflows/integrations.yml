@@ -1,0 +1,38 @@
+name: Integration packages
+# The Zapier, Make and n8n packages in integrations/. They are not part of the app, so they have their own checks, which
+# run only when a package changes and never block or publish anything.
+on:
+  pull_request:
+    paths: ['integrations/**', '.github/workflows/integrations.yml']
+  push:
+    branches: [main]
+    paths: ['integrations/**', '.github/workflows/integrations.yml']
+permissions:
+  contents: read
+concurrency:
+  group: integrations-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  package:
+    name: ${{ matrix.package }} package
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [zapier, make, n8n]
+    defaults:
+      run:
+        working-directory: integrations/${{ matrix.package }}
+    env:
+      DISABLE_ZAPIER_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # Zapier runs an integration on Node 22.
+          node-version: '22'
+      # No package here needs a dependency's install script.
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - if: matrix.package == 'zapier'
+        run: npm run validate
