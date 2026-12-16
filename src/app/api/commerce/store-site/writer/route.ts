@@ -1,7 +1,7 @@
 // POST /api/commerce/store-site/writer { idea: string (10 to 600 characters) } (admins, the role that edits the store).
 //   200 { writing: StoreWriting }: a theme and texts for the store builder's open DRAFT. It never saves or publishes. The prompt holds only
-//   that text. Uses the workspace's AI provider and is billed as one AI message per request (the plan's AI message and token limits and the
-//   workspace token cap are checked before the model is called). Input and output are never logged.
+//   that text. Uses the workspace's AI provider and is billed as one AI message per request (the plan's AI message and token limits are
+//   checked before the model is called; the workspace's own monthly cap is for the assistant, not for writers: budget.ts). Input and output are never logged.
 //   400 { code: 'invalid' }; 400 { code: 'ai_not_configured' }; 402 a plan without the online store; 402/429 limits; 422 unusable model output.
 
 import { NextResponse } from 'next/server';

@@ -5,6 +5,7 @@ import { useEffect, useId, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Copy, Ruler } from 'lucide-react';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
+import { RichText } from './rich-text';
 import { ShopDialog } from './shop-dialog';
 import { ShopLink } from './shop-link';
 import css from './shop.module.css';
@@ -110,7 +111,7 @@ export function AgeCheck({ handle, minAge, heading, text, preview = false }: {
 export interface SizeGuideContent { buttonLabel: string | null; heading: string | null; text: string | null; image: string | null }
 
 /** The product page's "Size guide" button and its window. In the builder's preview the button does nothing; `windowOnly` is the window the builder has open. */
-export function SizeGuide({ content, preview = false, windowOnly = false }: { content: SizeGuideContent; preview?: boolean; windowOnly?: boolean }) {
+export function SizeGuide({ handle, content, preview = false, windowOnly = false }: { handle: string; content: SizeGuideContent; preview?: boolean; windowOnly?: boolean }) {
   const t = useTranslations('ShopPublic');
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -125,7 +126,7 @@ export function SizeGuide({ content, preview = false, windowOnly = false }: { co
       <ShopDialog name="size_guide" open={windowOnly || open} onClose={() => setOpen(false)} title={id} closeLabel={t('close')} preview={windowOnly}>
         <div className="flex flex-col gap-4 p-6">
           <h2 id={id} className={`pr-10 text-xl font-semibold ${css.heading}`}>{content.heading ?? label}</h2>
-          {content.text && <p className="whitespace-pre-line text-sm leading-relaxed">{content.text}</p>}
+          {content.text && <RichText text={content.text} base={`/s/${handle}`} className="text-sm leading-relaxed" />}
           {content.image && <Photo src={content.image} className="w-full rounded-[min(var(--shop-radius),16px)]" />}
         </div>
       </ShopDialog>

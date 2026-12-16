@@ -55,7 +55,7 @@ import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, type ShopCustomPage, type ShopContent, type DesignedPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
+import { isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, shownLinks, type ShopCustomPage, type ShopContent, type DesignedPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
@@ -184,7 +184,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     whatsappPhone: row.whatsapp_phone,
     ordering: { otp: !!row.otp_template_id && !!row.whatsapp_config_id, whatsapp: !!row.whatsapp_phone && !!row.whatsapp_config_id },
     checkoutOpen: !!settings?.checkout_enabled,
-    menu: content.menu, footer: content.footer, pages: pagesOn(content), modules: content.modules,
+    menu: shownLinks(content.menu, content.customPages), footer: { ...content.footer, links: shownLinks(content.footer.links, content.customPages) }, pages: pagesOn(content), modules: content.modules,
     timeZone: await workspaceTimezone(tx, accountId),
   };
   return { shop, content };
@@ -245,7 +245,8 @@ const sectionLimit = (value: unknown, fallback: number, max: number) => (typeof 
 
 /**
  * The products each visible product section shows, asked one section at a time in SQL: a product grid its first `limit` in its
- * sort; a featured collection its collection's first `limit`, or its category's (with sub-categories) first `limit`. The union is
+ * sort; a featured collection its collection's first `limit`, or its category's (with sub-categories) first `limit`, or
+ * with neither the shop's first `limit`. The union is
  * loaded once, in catalogue order, so the sections' own picking (pickProducts, pickCollectionProducts) finds exactly these.
  */
 async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: string, visible: ShopContent['sections']) {
@@ -272,8 +273,10 @@ async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: 
       const collectionId = typeof s.settings.collection === 'string' && isUuid(s.settings.collection) ? s.settings.collection : null;
       if (collectionId) {
         for (const id of (await addCollection(collectionId)).slice(0, limit)) wanted.add(id);
-      } else if (typeof s.settings.category === 'string' && isUuid(s.settings.category)) {
-        for (const id of (await pageProductIds(tx, accountId, { sort: 'featured', categoryId: s.settings.category, withChildren: true }, null, limit)).ids) wanted.add(id);
+      } else {
+        // Nothing picked: the shop's first products, as the builder shows.
+        const within = typeof s.settings.category === 'string' && isUuid(s.settings.category) ? { categoryId: s.settings.category, withChildren: true } : {};
+        for (const id of (await pageProductIds(tx, accountId, { sort: 'featured', ...within }, null, limit)).ids) wanted.add(id);
       }
     }
   }

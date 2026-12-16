@@ -89,7 +89,7 @@ export function ModuleWindows({ modules, handle, image, t, preview, openModule }
         <AgeCheck handle={handle} minAge={num(age.settings, 'minAge', 18)} heading={str(age.settings, 'heading')} text={str(age.settings, 'text')} preview={preview} />
       )}
       {preview && openModule === 'size_guide' && (
-        <SizeGuide windowOnly content={{ ...guideContent, text: guideContent.text ?? (guideContent.image ? null : t('sample.text')) }} />
+        <SizeGuide windowOnly handle={handle} content={{ ...guideContent, text: guideContent.text ?? (guideContent.image ? null : t('sample.text')) }} />
       )}
     </>
   );
@@ -114,8 +114,8 @@ export function BuyNotes({ modules, t, preview = false }: { modules: ShopModules
 }
 
 /** The product page's size guide, when it is on and says something. */
-export function ProductSizeGuide({ modules, image, preview = false }: { modules: ShopModules | undefined; image: ImageOf; preview?: boolean }) {
+export function ProductSizeGuide({ modules, handle, image, preview = false }: { modules: ShopModules | undefined; handle: string; image: ImageOf; preview?: boolean }) {
   const guide = moduleOf(modules, 'size_guide');
   const content = sizeGuideContent(guide.settings, image);
-  return guide.on && (preview || content.text || content.image) ? <SizeGuide content={content} preview={preview} /> : null;
+  return guide.on && (preview || content.text || content.image) ? <SizeGuide handle={handle} content={content} preview={preview} /> : null;
 }

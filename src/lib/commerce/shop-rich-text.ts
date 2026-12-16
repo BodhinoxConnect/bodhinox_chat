@@ -51,6 +51,15 @@ export function parseRichText(text: string): RichBlock[] {
   return out;
 }
 
+/** A marked text cut to `max` characters, without half a link or an open bold at the end. */
+export function cutRich(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max).replace(/\[[^\]\n]*(?:\]\([^)\s]*)?$/, '').replace(/\*$/, (star) => (text.slice(0, max).endsWith('**') ? star : ''));
+  const last = cut.slice(cut.lastIndexOf('\n') + 1);
+  const open = (last.match(/\*\*/g)?.length ?? 0) % 2 ? cut.lastIndexOf('**') : -1;
+  return (open < 0 ? cut : cut.slice(0, open) + cut.slice(open + 2)).trimEnd();
+}
+
 /** The same words without any marks, for a summary or a search result. */
 export const plainOfRich = (text: string): string => parseRichText(text).map((b) => b.lines.map((l) => l.map((p) => p.text).join('')).join(' ')).join(' ');
 

@@ -16,7 +16,7 @@ import { ShopFrameView, type FrameShop } from "@/components/shop-public/shop-fra
 import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopPageView } from "@/components/shop-public/shop-page";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
-import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, type ShopModuleId } from "@/lib/commerce/shop-sections";
+import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
 import { canAddItem, canRemoveItem, moveItem, stepItem } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
@@ -316,7 +316,7 @@ function PreviewPage() {
   const content = useMemo(() => contentOf(doc), [doc]);
   const shop: FrameShop = {
     handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
-    menu: doc.menu.filter((m) => m.label), footer: { ...doc.footer, links: doc.footer.links.filter((l) => l.label) }, pages: pagesOn(content), modules: doc.modules,
+    menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: { ...doc.footer, links: shownLinks(doc.footer.links, doc.customPages).filter((l) => l.label) }, pages: pagesOn(content), modules: doc.modules,
   };
   const collections = useMemo(() => Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])), [preview.collections]);
   const ctx: SectionContext = {

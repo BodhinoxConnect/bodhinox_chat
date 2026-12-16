@@ -21,7 +21,7 @@ import { RecentlyViewed } from './recently-viewed';
 import { Button, Empty, Img, itemAttr, num, Picture, rows, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { ShopLink } from './shop-link';
-import { Blocks } from './shop-section-blocks';
+import { Blocks, isMainHeading } from './shop-section-blocks';
 import { ShopSlider } from './shop-slider';
 import { TRUST_ICON } from './trust-icons';
 import css from './shop.module.css';
@@ -465,8 +465,8 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   );
 }
 
-/** Sections that can carry the page's main heading. */
-const LEADS = (s: ShopSection) => s.type === 'banner' || (s.type === 'blocks' && s.items.some((item) => (item.kind ?? 'heading') === 'heading' && item.text));
+/** Sections that can carry the page's main heading: those that are there at every width. */
+const LEADS = (s: ShopSection) => (s.style?.show ?? 'all') === 'all' && (s.type === 'banner' || (s.type === 'blocks' && s.items.some(isMainHeading)));
 
 /** `under`: below another page's main content, which already has its h1. `title`: the h1 for screen readers and search when no section has one. */
 export function ShopSectionsView({ sections, ctx, under = false, title }: { sections: ShopSection[]; ctx: SectionContext; under?: boolean; title?: string }) {

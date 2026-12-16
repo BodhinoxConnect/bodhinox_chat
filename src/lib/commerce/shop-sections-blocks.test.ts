@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentMediaIds, newSection, parseLink, parseShopContent, readShopContent, SHOP_CONTENT_LIMITS } from './shop-sections';
+import { contentMediaIds, newSection, parseLink, parseShopContent, parseShopDocument, readShopContent, readShopDocument, SHOP_CONTENT_LIMITS } from './shop-sections';
 import { ShopThemeError } from './shop-templates';
 
 const M1 = 'media:11111111-1111-4111-8111-111111111111';
@@ -68,4 +68,17 @@ describe('saved sections', () => {
     expect(parseShopContent({ saved: saved(2) }).saved).toHaveLength(2);
     expect(fieldOf(() => parseShopContent({ saved: saved(SHOP_CONTENT_LIMITS.saved + 1) }))).toBe('saved');
   });
+});
+
+it('takes out half an emoji, which the database refuses', () => {
+  const [section] = parseShopContent({ sections: [{ id: 'txt001', type: 'text', settings: { heading: 'Gift \ud83c', text: 'Whole \u{1f381} and half \udf81' } }] }).sections;
+  expect(section.settings).toMatchObject({ heading: 'Gift', text: 'Whole \u{1f381} and half' });
+});
+
+it('still opens a draft from before the size limit, and refuses to save it', () => {
+  const long = '\u0915'.repeat(4000);
+  const draft = { template: 'beauty', theme: {}, sections: [], policies: { shipping: long, refund: long, privacy: long, terms: long },
+    pages: { about: { body: '\u0915'.repeat(5000) }, contact: { body: '\u0915'.repeat(2000) }, faq: { items: Array.from({ length: 18 }, () => ({ question: 'Q', answer: '\u0915'.repeat(1000) })) } } };
+  expect(() => parseShopDocument(draft)).toThrow(ShopThemeError);
+  expect(readShopDocument(draft, { template: 'food', theme: {}, document: {} }).template).toBe('beauty');
 });

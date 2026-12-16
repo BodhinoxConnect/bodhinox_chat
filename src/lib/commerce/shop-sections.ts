@@ -306,6 +306,10 @@ export function parseLink(value: unknown, field: string): string | null {
   return url;
 }
 
+/** Menu or footer links without those to a page the owner is hiding. */
+export const shownLinks = <L extends { link: string }>(links: L[], pages: readonly Pick<ShopCustomPage, 'slug' | 'hidden'>[] | undefined): L[] =>
+  links.filter((l) => !pages?.some((p) => p.hidden && l.link === `/pages/${p.slug}`));
+
 /** Where a stored link goes on the shop at `base` ("/s/<handle>"). */
 export function shopHref(link: string | null, base: string): { href: string; external: boolean } | null {
   if (!link) return null;
@@ -354,8 +358,8 @@ export function storedBytes(value: unknown): number {
 function paragraphs(value: unknown, max: number, field: string): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'string') throw new ShopThemeError(field);
-  // Line breaks kept (at most one blank line in a row); other control characters out.
-  const cleaned = value.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+  // Line breaks kept (at most one blank line in a row); other control characters and half emoji out.
+  const cleaned = value.replace(/\p{Surrogate}/gu, '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
     .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   if (cleaned.length > max) throw new ShopThemeError(field);
   return cleaned || null;
@@ -631,8 +635,8 @@ function parseSaved(raw: unknown): SavedSection[] | undefined {
   return saved.length ? saved : undefined;
 }
 
-/** Validate content from the editor. A bad value throws ShopThemeError with its path. */
-export function parseShopContent(input: unknown): ShopContent {
+/** Validate content from the editor. A bad value throws ShopThemeError with its path. `sized` false: read back without the size limit. */
+export function parseShopContent(input: unknown, sized = true): ShopContent {
   if (!isObject(input)) throw new ShopThemeError('document');
   const content: ShopContent = {
     sections: parseSections(input.sections ?? [], SHOP_CONTENT_LIMITS.sections, 'sections'),
@@ -651,17 +655,17 @@ export function parseShopContent(input: unknown): ShopContent {
   if (hasSeo(seo)) content.seo = seo;
   const saved = parseSaved(input.saved);
   if (saved) content.saved = saved;
-  if (storedBytes(content) > SHOP_CONTENT_LIMITS.bytes) throw new ShopThemeError('document');
+  if (sized && storedBytes(content) > SHOP_CONTENT_LIMITS.bytes) throw new ShopThemeError('document');
   return content;
 }
 
 /** Validate a whole draft (template, brand settings and content). */
-export function parseShopDocument(input: unknown): ShopDocument {
+export function parseShopDocument(input: unknown, sized = true): ShopDocument {
   if (!isObject(input)) throw new ShopThemeError('document');
   if (!isShopTemplateId(input.template)) throw new ShopThemeError('template');
-  const doc: ShopDocument = { template: input.template, theme: parseThemeSettings(input.theme ?? {}), ...parseShopContent(input) };
+  const doc: ShopDocument = { template: input.template, theme: parseThemeSettings(input.theme ?? {}), ...parseShopContent(input, sized) };
   // The draft is stored in one column with the theme, so the two together must fit too.
-  if (storedBytes(doc) > SHOP_CONTENT_LIMITS.draftBytes) throw new ShopThemeError('document');
+  if (sized && storedBytes(doc) > SHOP_CONTENT_LIMITS.draftBytes) throw new ShopThemeError('document');
   return doc;
 }
 
@@ -725,7 +729,8 @@ function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
 export function readShopDocument(stored: unknown, fallback: { template: unknown; theme: unknown; document: unknown }): ShopDocument {
   if (isObject(stored)) {
     try {
-      return parseShopDocument(stored);
+      // A draft from before today's size limit still opens; saving it asks for less.
+      return parseShopDocument(stored, false);
     } catch { /* fall through to the published state */ }
   }
   let theme: ShopThemeSettings;

@@ -83,8 +83,13 @@ export function removeOwnPage(doc: ShopDocument, page: ShopCustomPage): ShopDocu
   return { ...doc, customPages: pages?.length ? pages : undefined, menu: others(doc.menu), footer: { ...doc.footer, links: others(doc.footer.links) } };
 }
 
-/** A page's new address, with every menu link that pointed at the old one. */
+/** A page's new address, with every link in the draft that pointed at the old one: menus, buttons, pictures and links in a text. */
 export function moveOwnPage(doc: ShopDocument, page: ShopCustomPage, slug: string, patch: Partial<ShopCustomPage> = {}): ShopDocument {
-  const follow = (links: ShopDocument["menu"]) => links.map((l) => (l.link === `/pages/${page.slug}` ? { ...l, link: `/pages/${slug}` } : l));
-  return { ...withOwn(doc, page.id, { ...patch, slug }), menu: follow(doc.menu), footer: { ...doc.footer, links: follow(doc.footer.links) } };
+  const [from, to] = [`/pages/${page.slug}`, `/pages/${slug}`];
+  const follow = (value: unknown): unknown => {
+    if (typeof value === "string") return value === from ? to : value.replaceAll(`](${from})`, `](${to})`);
+    if (Array.isArray(value)) return value.map(follow);
+    return value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, follow(inner)])) : value;
+  };
+  return withOwn(follow(doc) as ShopDocument, page.id, { ...patch, slug });
 }

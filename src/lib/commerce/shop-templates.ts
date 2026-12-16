@@ -256,8 +256,8 @@ export const mediaIdOf = (ref: ShopImageRef | null): string | null => (ref && re
 export function plainText(value: unknown, max: number, field: string): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'string') throw new ShopThemeError(field);
-  // Control characters out, whitespace folded; React escapes the rest on render.
-  const text = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+  // Control characters and half emoji (a text cut in the middle of one) out, whitespace folded; React escapes the rest on render.
+  const text = value.replace(/\p{Surrogate}/gu, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
   if (text.length > max) throw new ShopThemeError(field);
   return text || null;
 }

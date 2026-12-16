@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseRichText, plainOfRich, writeRichText } from './shop-rich-text';
+import { cutRich, parseRichText, plainOfRich, writeRichText } from './shop-rich-text';
 
 describe('marked text', () => {
   it('reads bold, italic, links and lists, and writes them back the same', () => {
@@ -16,6 +16,13 @@ describe('marked text', () => {
     const text = '1. Wash\n\nBy hand.\n\n2. Dry';
     expect(writeRichText(parseRichText(text))).toBe(text);
     expect(writeRichText([{ kind: 'p', lines: [[{ text: 'a' }, { text: ' b ', bold: true }, { text: 'c' }]] }])).toBe('a **b** c');
+  });
+
+  it('is cut to its limit without half a mark at the end', () => {
+    expect(cutRich('Soft **cotton**', 40)).toBe('Soft **cotton**');
+    expect(cutRich('Soft **cotton** saree', 11)).toBe('Soft cott');
+    expect(cutRich('Soft **cotton** saree', 14)).toBe('Soft cotton');
+    expect(cutRich('See [all sarees](/all) now', 18)).toBe('See');
   });
 
   it('leaves unclosed marks, snake_case, refused links and HTML as plain words', () => {

@@ -20,7 +20,7 @@ import { readStoredRules, type CollectionKind, type CollectionMatch, type Collec
 import { loadCategoryTree, loadPolicyFacts, type PublicProduct, type ShopPolicyFacts } from './public-shop';
 import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-products';
 import {
-  allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, type ShopDocument,
+  allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, SHOP_CONTENT_LIMITS, storedBytes, type ShopDocument,
 } from './shop-sections';
 import { ShopThemeError } from './shop-templates';
 import { loadCatalogueCategories } from './storefront';
@@ -225,7 +225,10 @@ export async function runThemeAction(ctx: TenantContext & { userId: string }, in
       const [version] = await tx.$queryRaw<{ template: string; theme: unknown; document: unknown }[]>`
         SELECT template, theme, document FROM shop_theme_versions WHERE account_id=${ctx.accountId}::uuid AND number=${input.number}`;
       if (!version) throw new StoreError('not_found');
-      const doc = readShopDocument(null, version);
+      // The owner's saved sections are not part of how the shop looked: today's stay, when they fit.
+      const old = readShopDocument(null, version);
+      const kept = { ...old, saved: documentOf(row).saved };
+      const doc = storedBytes(contentOf(kept)) <= SHOP_CONTENT_LIMITS.bytes && storedBytes(kept) <= SHOP_CONTENT_LIMITS.draftBytes ? kept : old;
       await tx.$executeRaw`UPDATE shop_storefronts SET draft=${JSON.stringify(doc)}::jsonb, draft_version=draft_version+1
         WHERE account_id=${ctx.accountId}::uuid`;
       await audit(tx, ctx, 'commerce.shop_theme_restored', { number: input.number });

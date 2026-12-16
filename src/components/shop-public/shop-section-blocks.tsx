@@ -21,7 +21,7 @@ const SIDE: Record<BlockSplit, string> = {
 };
 const GAP: Record<string, string> = { none: 'gap-0', small: 'gap-3', normal: 'gap-5 @3xl:gap-8', large: 'gap-8 @3xl:gap-14' };
 const VALIGN: Record<string, string> = { top: 'justify-start', middle: 'justify-center', bottom: 'justify-end' };
-const BOX: Record<string, string> = { none: '', card: 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5', outline: 'rounded-[var(--shop-radius)] border border-current/20 p-5' };
+const BOX: Record<string, string> = { none: '', card: 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 text-[var(--shop-text)] ring-1 ring-black/5', outline: 'rounded-[var(--shop-radius)] border border-current/20 p-5' };
 const HEIGHT: Record<string, string> = {
   auto: '', small: 'min-h-[220px] @3xl:min-h-[300px]', medium: 'min-h-[340px] @3xl:min-h-[460px]', large: 'min-h-[460px] @3xl:min-h-[620px]', screen: 'min-h-[min(calc(100svh-8rem),860px)]',
 };
@@ -35,10 +35,14 @@ const SHAPE: Record<string, string> = { auto: 'h-auto', square: 'aspect-square',
 const SHOWN: Record<string, { shop: string; preview: string }> = {
   all: { shop: '', preview: '' }, phone: { shop: '@3xl:hidden', preview: '@3xl:opacity-35' }, desktop: { shop: 'max-@3xl:hidden', preview: 'max-@3xl:opacity-35' },
 };
+/** Product cards drawn on the shop's surface color; over a picture their words keep the shop's text color. */
+const SURFACE_CARDS: ReadonlySet<string> = new Set(['bordered', 'row']);
 const TONE = { filled: 'primary', accent: 'accent', outline: 'outline' } as const;
 
 const pick = (values: FieldValues, key: string, fallback: string) => str(values, key) ?? fallback;
 const kindOf = (item: FieldValues) => pick(item, 'kind', 'heading') as BlockKind;
+/** A heading that can be the page's h1: written, and there at every width. */
+export const isMainHeading = (item: FieldValues) => kindOf(item) === 'heading' && !!str(item, 'text') && pick(item, 'show', 'all') === 'all';
 
 /** Whether a block has something to show on the shop. */
 function filled(item: FieldValues, ctx: SectionContext): boolean {
@@ -83,7 +87,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'product': {
       const product = ctx.products.find((p) => p.id === str(item, 'product')) ?? null;
       return product
-        ? <div className="w-full text-left"><ProductCard handle={ctx.handle} product={product} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} /></div>
+        ? <div className={`w-full text-left ${SURFACE_CARDS.has(ctx.theme.layout.card) ? 'text-[var(--shop-text)]' : ''}`}><ProductCard handle={ctx.handle} product={product} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} /></div>
         : <Picture src={null} preview className="aspect-square w-full rounded-[var(--shop-radius)]" />;
     }
     case 'video': return <VideoBlock item={item} ctx={ctx} />;
@@ -138,12 +142,12 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   if (!all.length && !image && !ctx.preview) return null;
   const columns = Array.from({ length: count }, (_, c): Row[] => all.filter(({ item }) => Math.min(num(item, 'col', 1), count) - 1 === c));
   const phone = pick(settings, 'phone', 'stack');
-  const main = first ? all.find(({ item }) => kindOf(item) === 'heading')?.item : undefined;
+  const main = first ? all.find(({ item }) => isMainHeading(item))?.item : undefined;
   const body = (
     <div className={`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[split] : COLUMNS[split]}`}>
       {columns.map((column, c) => (
         <div key={c} data-col={c + 1} style={phone === 'reverse' ? { order: count - c } : undefined}
-          className={`flex min-w-0 flex-col gap-4 ${VALIGN[pick(settings, 'valign', 'top')]} ${BOX[pick(settings, 'box', 'none')]} ${phone === 'reverse' ? '@3xl:!order-none' : ''} ${column.length || ctx.preview ? '' : 'max-@3xl:hidden'}`}>
+          className={`flex min-w-0 flex-col gap-4 ${VALIGN[pick(settings, 'valign', 'top')]} ${phone === 'reverse' ? '@3xl:!order-none' : ''} ${column.length || ctx.preview ? BOX[pick(settings, 'box', 'none')] : 'max-@3xl:hidden'}`}>
           {column.map(({ item, index }, i) => {
             const align = pick(item, 'align', 'left');
             const onPhone = pick(item, 'phoneAlign', 'same');

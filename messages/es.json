@@ -13443,6 +13443,7 @@
       "productPrefix": "Producto",
       "noLink": "Sin enlace",
       "webAddress": "Dirección web (https)",
+      "linkRefused": "Elige una página de tu tienda o usa una dirección que empiece por https://",
       "videoHint": "Un enlace de YouTube o un enlace https a un archivo MP4.",
       "allCategories": "Todos los productos",
       "bannerHint": "Los campos vacíos usan el título, el texto y la imagen del banner de la marca.",

@@ -19,6 +19,12 @@ describe("own pages in the draft", () => {
     const linked = { ...added.doc, menu: [{ label: "Offer", link: `/pages/${page.slug}` }, { label: "All", link: "/all" }] };
     const moved = moveOwnPage(linked, page, "big-offer");
     expect(moved.menu[0].link).toBe("/pages/big-offer");
+    // Buttons and links in a text follow too; another page's address that starts the same does not.
+    const on: ShopSection[] = [{ ...newSection("banner", "ban002"), settings: { buttonLink: `/pages/${page.slug}`, button2Link: `/pages/${page.slug}-2` } },
+      { ...newSection("text", "txt002"), settings: { text: `See [the offer](/pages/${page.slug})` } }];
+    const { sections } = moveOwnPage({ ...linked, sections: on }, page, "big-offer");
+    expect(sections[0].settings).toMatchObject({ buttonLink: "/pages/big-offer", button2Link: `/pages/${page.slug}-2` });
+    expect(sections[1].settings.text).toBe("See [the offer](/pages/big-offer)");
     expect(removeOwnPage(moved, ownPageOf(moved, `own:${added.id}`)!).menu.map((m) => m.link)).toEqual(["/all"]);
   });
 

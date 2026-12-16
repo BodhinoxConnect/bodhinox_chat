@@ -35,7 +35,8 @@ export function clip(text: string | null | undefined, max: number): string | und
 export function listingMetadata(listing: Listing, at: { handle: string; path: string; parent: ResolvedMetadata; name?: string }): Metadata {
   const url = absoluteUrl(at.path);
   const image = themeImageUrl(at.handle, listing.image);
-  const description = clip(listing.description, 160);
+  // As long as the builder lets the owner write it.
+  const description = clip(listing.description, 170);
   // openGraph and twitter replace the layout's whole objects, so what is not set here is carried over.
   const shared = { ...(listing.title && { title: listing.title }), ...(description && { description }), ...(image && { images: absoluteUrl(image) }) };
   return {

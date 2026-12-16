@@ -81,6 +81,10 @@
 /* Bands and edge-to-edge pictures touch each other, the header and the footer; plain sections keep a whole gap to them. */
 .flush { margin-block: 0; }
 .bleed[data-space='small'], .bleed[data-space='large'] { margin-block: calc(var(--own) / 2); }
+@container (max-width: 47.99rem) {
+  .bleed[data-phone-space='small'], .bleed[data-phone-space='large'] { margin-block: calc(var(--own) / 2); }
+  .bleed[data-phone-space='normal'] { margin-block: 0; }
+}
 .flush:first-child { margin-top: var(--shop-lead, 0px); }
 .flush:last-child { margin-bottom: var(--shop-tail, 0px); }
 .section:not(.flush):has(+ .flush) { margin-bottom: var(--own); }

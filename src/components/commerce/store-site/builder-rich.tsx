@@ -10,7 +10,8 @@ import { useTranslations } from "next-intl";
 import { Bold, Italic, Link2, List, ListOrdered } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { parseRichText, writeRichText, type RichBlock, type RichPiece } from "@/lib/commerce/shop-rich-text";
+import { cutRich, parseRichText, writeRichText, type RichBlock, type RichPiece } from "@/lib/commerce/shop-rich-text";
+import { parseLink } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
 import { LinkInput } from "./builder-fields";
 
@@ -92,7 +93,7 @@ const linkAt = (root: HTMLElement): HTMLAnchorElement | null => {
 export function RichTools({ target, className }: { target: RefObject<HTMLElement | null>; className?: string }) {
   const t = useTranslations("Commerce.storeEditor");
   const [on, setOn] = useState<Record<string, boolean>>({});
-  const [link, setLink] = useState<{ value: string | null } | null>(null);
+  const [link, setLink] = useState<{ value: string | null; refused?: boolean } | null>(null);
   const range = useRef<Range | null>(null);
 
   useEffect(() => {
@@ -122,13 +123,16 @@ export function RichTools({ target, className }: { target: RefObject<HTMLElement
     document.execCommand(command, false, value);
   };
   const applyLink = () => {
+    let href: string | null;
+    // An address the shop would not open is said here, not left as marks in the words.
+    try { href = parseLink(link?.value, "link"); } catch { setLink({ value: link!.value, refused: true }); return; }
     const el = target.current;
     const selection = el && resume();
     if (!selection) return;
     const current = linkAt(el);
     if (current) selection.selectAllChildren(current);
     else if (selection.isCollapsed) { selection.modify("move", "backward", "word"); selection.modify("extend", "forward", "word"); }
-    document.execCommand(link?.value ? "createLink" : "unlink", false, link?.value ?? undefined);
+    document.execCommand(href ? "createLink" : "unlink", false, href ?? undefined);
     setLink(null);
   };
 
@@ -157,6 +161,7 @@ export function RichTools({ target, className }: { target: RefObject<HTMLElement
       {link && (
         <div className="mt-1.5 min-w-52 space-y-1.5 border-t border-border px-1 pb-1 pt-2">
           <LinkInput id="rich-link" label={t("fields.link")} value={link.value} onChange={(value) => setLink({ value })} />
+          {link.refused && <p role="alert" className="text-xs text-destructive">{t("linkRefused")}</p>}
           <Button type="button" size="sm" variant="outline" className="w-full" onClick={applyLink}>{t("done")}</Button>
         </div>
       )}
@@ -176,8 +181,18 @@ export function RichInput({ id, label, value, max, rows = 4, onChange }: { id: s
     known.current = text;
     drawRich(el.current, text);
   }, [value]);
+  // Typing stops at the limit, as in a plain field.
+  useEffect(() => {
+    const node = el.current;
+    const stop = (e: InputEvent) => { if (e.inputType.startsWith("insert") && !e.isComposing && getSelection()?.isCollapsed && (known.current ?? "").length >= max) e.preventDefault(); };
+    node?.addEventListener("beforeinput", stop);
+    return () => node?.removeEventListener("beforeinput", stop);
+  }, [max]);
   const read = () => {
-    const text = el.current ? readRich(el.current).slice(0, max) : "";
+    const full = el.current ? readRich(el.current) : "";
+    const text = cutRich(full, max);
+    // What does not fit leaves the field too, so it shows what is kept.
+    if (el.current && text !== full) { drawRich(el.current, text); getSelection()?.selectAllChildren(el.current); getSelection()?.collapseToEnd(); }
     if (text === known.current) return;
     known.current = text;
     onChange(text || null);

@@ -14,8 +14,8 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
-import { allSections, SHOP_CONTENT_LIMITS, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
-import { resolveTheme, type ResolvedShopTheme, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
+import { allSections, parseSection, SHOP_CONTENT_LIMITS, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
+import { resolveTheme, ShopThemeError, type ResolvedShopTheme, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
 import { newId, ownPageOf, pageOfSection, sectionLimit, sectionPageOf, sectionsOf, withSections, type PreviewPage, type SectionPage } from "./builder-pages";
 
 export type Workspace = "sections" | "theme" | "modules" | "pages" | "history";
@@ -119,6 +119,12 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const latest = useRef(doc);
   useEffect(() => { latest.current = doc; }, [doc]);
 
+  /** Why something was not accepted, with the name of the field it is in. */
+  const refused = useCallback((code: string, path?: string) => {
+    const field = path?.split(".").pop();
+    return field ? `${te(code as never)} (${t.has(`fields.${field}` as never) ? t(`fields.${field}` as never) : path})` : te(code as never);
+  }, [t, te]);
+
   const commit = useCallback((next: ShopDocument, key?: string) => {
     if (!canEdit) return;
     const before = latest.current;
@@ -178,9 +184,15 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const saved = latest.current.saved ?? [];
     if (!section) return;
     if (saved.length >= SHOP_CONTENT_LIMITS.saved) { toast.error(t("savedFull", { max: SHOP_CONTENT_LIMITS.saved })); return; }
-    update({ saved: [...saved, { id: newId(), name: name.trim().slice(0, 60), section: { ...structuredClone(section), hidden: false } }] });
+    let kept: ShopSection;
+    // A value that is still being typed would stop every later save, and a kept section cannot be corrected.
+    try { kept = parseSection({ ...section, hidden: false }, "section"); } catch (error) {
+      toast.error(refused("invalid", error instanceof ShopThemeError ? error.field : undefined));
+      return;
+    }
+    update({ saved: [...saved, { id: newId(), name: name.trim().slice(0, 60), section: kept }] });
     toast.success(t("sectionKept"));
-  }, [t, update]);
+  }, [refused, t, update]);
   const removeSection = useCallback((id: string) => {
     setSections(sectionsOf(latest.current, sectionPage).filter((s) => s.id !== id));
     select((current) => (current?.kind === "section" && current.id === id ? null : current));
@@ -220,9 +232,9 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const call = useCallback(async (method: "PUT" | "POST", body: unknown, kind: NonNullable<Busy>, success: string) => {
+  /** `sent`: the draft the server works with, when changes made meanwhile must stay. */
+  const call = useCallback(async (method: "PUT" | "POST", body: unknown, kind: NonNullable<Busy>, success: string, sent: ShopDocument | null = null) => {
     setBusy(kind);
-    const sent = kind === "save" || kind === "publish" ? latest.current : null;
     const res = await authFetch("/api/commerce/store-site/theme", {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     }).catch(() => null);
@@ -237,28 +249,30 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       const bad = where ? sectionsOf(latest.current, on)[Number(where[3])] : null;
       if (bad) { setWorkspace("sections"); setPage(on); select({ kind: "section", id: bad.id }); }
       else if (own) { setWorkspace("pages"); setPage(on); select({ kind: "own", id: own.id }); }
-      const field = data?.field?.split(".").pop();
-      toast.error(field ? `${te(code as never)} (${t.has(`fields.${field}` as never) ? t(`fields.${field}` as never) : data.field})` : te(code as never));
+      toast.error(refused(code, data?.field));
       return null;
     }
     apply(data, sent);
     toast.success(success);
     return data;
-  }, [apply, t, te]);
+  }, [apply, refused]);
 
   // A menu row still being typed (no label yet) is left out rather than refused.
   const ready = (d: ShopDocument): ShopDocument => ({
     ...d, menu: d.menu.filter((m) => m.label.trim()), footer: { ...d.footer, links: d.footer.links.filter((l) => l.label.trim()) },
   });
-  const save = () => call("PUT", { expectedDraftVersion: view.draftVersion, document: ready(latest.current) }, "save", t("draftSaved"));
+  const save = () => call("PUT", { expectedDraftVersion: view.draftVersion, document: ready(latest.current) }, "save", t("draftSaved"), latest.current);
   const publish = async () => {
     let version = view.draftVersion;
+    let sent = latest.current;
     if (dirty) {
       const saved = await save();
       if (!saved) return;
       version = saved.draftVersion;
+      // Changes made while it was saving are not in it: they stay in the builder, unsaved.
+      sent = saved.draft;
     }
-    await call("POST", { action: "publish", expectedDraftVersion: version }, "publish", t("published"));
+    await call("POST", { action: "publish", expectedDraftVersion: version }, "publish", t("published"), sent);
   };
   const reset = async (body: Record<string, unknown>, kind: "discard" | "restore", message: string) => {
     const done = await call("POST", { ...body, expectedDraftVersion: view.draftVersion }, kind, message);

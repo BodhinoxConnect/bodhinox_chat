@@ -9,12 +9,15 @@ import type { ResolvedShopTheme } from './shop-templates';
 /** `image` is a stored picture ref. `title` null: the shop's name. */
 export interface Listing { title: string | null; description: string | null; image: string | null }
 
+/** An offer whose time is over is not on the page any more. */
+const ended = (s: ShopSection) => s.type === 'offer' && typeof s.settings.endsAt === 'string' && Date.parse(s.settings.endsAt) <= Date.now();
+
 /** The first longer text and the first picture the sections show, in page order. */
 export function sectionsListing(sections: readonly ShopSection[]): { description: string | null; image: string | null } {
   let description: string | null = null;
   let image: string | null = null;
   for (const section of sections) {
-    if (section.hidden) continue;
+    if (section.hidden || ended(section)) continue;
     const look = (values: FieldValues, item?: number) => {
       for (const f of partFields(section, item)) {
         const value = values[f.key];

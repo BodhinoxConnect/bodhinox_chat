@@ -1,13 +1,13 @@
 // POST /api/commerce/store-site/section-writer { idea: string (3 to 400 characters), section?: ShopSection } (admins, the role that edits the store).
 //   200 { section: ShopSection }: a new section, or the given one with new words, for the store builder's open DRAFT. It never saves or
-//   publishes. The prompt holds only the request and that section's words. Uses the workspace's AI provider and is billed as one AI message per request (the plan's AI message and token limits and the
-//   workspace token cap are checked before the model is called). Input and output are never logged.
+//   publishes. The prompt holds only the request and that section's words. Uses the workspace's AI provider and is billed as one AI message per request (the plan's AI message and token limits are
+//   checked before the model is called; the workspace's own monthly cap is for the assistant, not for writers: budget.ts). Input and output are never logged.
 //   400 { code: 'invalid' }; 400 { code: 'ai_not_configured' }; 402 a plan without the online store; 402/429 limits; 422 unusable model output.
 
 import { NextResponse } from 'next/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { loadAiConfig } from '@/lib/ai/config';
-import { requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget';
+import { chatTokenEstimate, requestMeter, ROUTE_GENERATION_TOKENS } from '@/lib/ai/budget';
 import { parseSectionRequest, writeSection } from '@/lib/ai/section-writer';
 import { AiError } from '@/lib/ai/types';
 import { tenantOf } from '@/lib/audience/http';
@@ -42,7 +42,9 @@ export async function POST(request: Request) {
     if (!config) return NextResponse.json({ error: t('ai.noAgentConfigured'), code: 'ai_not_configured' }, { status: 400 });
 
     // One AI message per request (a corrective retry included), held before the first model call and settled once.
-    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
+    // A long section is in the prompt of both attempts, so the hold grows with it.
+    const words = input.section ? 2 * chatTokenEstimate('', [{ content: JSON.stringify(input.section) }], 0) : 0;
+    const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS + words, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
     const section = await writeSection({ config, request: input, hooks: meter.hooks }).catch(async (error: unknown) => {
       await meter.finish(error);
       throw error;

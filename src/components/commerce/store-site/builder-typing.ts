@@ -3,6 +3,7 @@
  * The shop's own components stay as they are; the field is found by the name on its element (`data-field`, or `data-rich` for a marked
  * text), else by its words. Saved through the same rules as the settings panel.
  */
+import { cutRich } from "@/lib/commerce/shop-rich-text";
 import { partFields, type FieldValues, type ShopField, type ShopSection } from "@/lib/commerce/shop-sections";
 import { drawRich, pastePlain, readRich } from "./builder-rich";
 
@@ -82,7 +83,7 @@ export function startTyping({ el, field }: Found, value: string | null, point: {
   }
 
   const read = () => {
-    if (field.rich) return readRich(el).slice(0, field.max);
+    if (field.rich) return cutRich(readRich(el), field.max);
     const copy = el.cloneNode(true) as HTMLElement;
     copy.querySelectorAll("br").forEach((br) => br.replaceWith("\n"));
     const text = (copy.textContent ?? "").replace(/ /g, " ");

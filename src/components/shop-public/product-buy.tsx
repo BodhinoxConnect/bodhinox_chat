@@ -177,7 +177,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           </fieldset>
         ))}
 
-        <ProductSizeGuide modules={modules} image={(ref) => themeImageUrl(handle, ref)} preview={preview} />
+        <ProductSizeGuide modules={modules} handle={handle} image={(ref) => themeImageUrl(handle, ref)} preview={preview} />
 
         <p className="text-sm" role="status">
           {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
