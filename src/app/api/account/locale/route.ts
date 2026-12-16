@@ -1,8 +1,9 @@
 // GET /api/account/locale — the signed-in member's interface language. Any member.
-//   200 { language, workspace_language, effective, changed } and sets the bodhinox_locale cookie to
+//   200 { language, workspace_language, effective, changed, available } and sets the bodhinox_locale cookie to
 //   `effective` (the member's choice, else the workspace default, else the deployment default).
 //   `changed` is true when the browser's cookie differed, so the client reloads its messages.
-// PUT /api/account/locale — { language: 'en'|'es'|'ko'|'pt'|null } stores the member's own choice
+//   `available` lists the languages this deployment offers (the core four plus APP_EXTRA_LOCALES).
+// PUT /api/account/locale — { language: one of `available`, or null } stores the member's own choice
 //   (null follows the workspace default). 200 same shape; 400 invalid.
 
 import { NextResponse } from 'next/server';
@@ -10,7 +11,7 @@ import { cookies } from 'next/headers';
 
 import { getCurrentAccount, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
-import { effectiveLocale, isAppLocale, LOCALE_COOKIE, type AppLocale } from '@/lib/i18n/locales';
+import { effectiveLocale, enabledLocales, isAppLocale, LOCALE_COOKIE, type AppLocale } from '@/lib/i18n/locales';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { getMemberPreferences, saveMemberLanguage } from '@/lib/settings/member-preferences';
 import { getWorkspaceSettings } from '@/lib/settings/workspace-settings';
@@ -22,7 +23,7 @@ async function respond(language: AppLocale | null, workspace: AppLocale | null) 
   const effective = effectiveLocale(language, workspace);
   const current = (await cookies()).get(LOCALE_COOKIE)?.value;
   const response = NextResponse.json(
-    { language, workspace_language: workspace, effective, changed: current !== effective },
+    { language, workspace_language: workspace, effective, changed: current !== effective, available: enabledLocales() },
     { headers: PRIVATE },
   );
   response.cookies.set(LOCALE_COOKIE, effective, {

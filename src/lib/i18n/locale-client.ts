@@ -8,6 +8,8 @@ export interface LocaleState {
   workspace_language: AppLocale | null;
   effective: AppLocale;
   changed: boolean;
+  /** The languages this deployment offers. */
+  available: AppLocale[];
 }
 
 /**

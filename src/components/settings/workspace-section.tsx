@@ -93,6 +93,7 @@ export function WorkspaceSection() {
   const [saved, setSaved] = useState<Draft | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [canEdit, setCanEdit] = useState(false);
+  const [languages, setLanguages] = useState<readonly AppLocale[]>(APP_LOCALES);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -107,7 +108,7 @@ export function WorkspaceSection() {
       authFetch('/api/account/workspace', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
       authFetch('/api/inbox/settings', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
     ])
-      .then(([ws, ib]: [{ workspace: { name: string; default_language: AppLocale | null; slug: string | null }; can_edit: boolean }, { settings: WorkspaceInboxSettings }]) => {
+      .then(([ws, ib]: [{ workspace: { name: string; default_language: AppLocale | null; slug: string | null }; can_edit: boolean; languages: AppLocale[] }, { settings: WorkspaceInboxSettings }]) => {
         if (!live) return;
         const next: Draft = {
           name: ws.workspace.name,
@@ -120,6 +121,7 @@ export function WorkspaceSection() {
         setSaved(next);
         setDraft(next);
         setCanEdit(ws.can_edit);
+        setLanguages(ws.languages ?? APP_LOCALES);
       })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
@@ -285,7 +287,7 @@ export function WorkspaceSection() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={UNSET}>{t('languageUnset')}</SelectItem>
-                  {APP_LOCALES.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                  {languages.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
                 </SelectContent>
               </Select>
             </SettingsRow>

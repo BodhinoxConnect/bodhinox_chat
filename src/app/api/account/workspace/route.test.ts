@@ -41,12 +41,13 @@ beforeEach(() => {
   h.values = [];
   h.fail = null;
   h.saved = 'acme';
+  delete process.env.APP_EXTRA_LOCALES;
 });
 
 it('lets any member read the name and default language, saying whether they can edit', async () => {
   h.role = 'viewer';
   const res = await GET();
-  expect(await res.json()).toEqual({ workspace: { name: 'Acme Ltd', default_language: 'es', slug: 'acme' }, can_edit: false });
+  expect(await res.json()).toEqual({ workspace: { name: 'Acme Ltd', default_language: 'es', slug: 'acme' }, can_edit: false, languages: ['en', 'es', 'ko', 'pt'] });
 });
 
 it.each(['agent', 'viewer'])('refuses a %s save without writing', async (role) => {
@@ -105,4 +106,21 @@ it('does not audit a link name change when the name is unchanged', async () => {
 it('parses updates strictly', () => {
   expect(parseWorkspaceUpdate({ default_language: null })).toEqual({ default_language: null });
   expect(() => parseWorkspaceUpdate([])).toThrow(WorkspaceSettingsError);
+});
+
+it('offers and stores Hindi only while APP_EXTRA_LOCALES lists it, and only for admins', async () => {
+  const refused = await PUT(put({ default_language: 'hi' }));
+  expect(refused.status).toBe(400);
+  expect((await refused.json()).code).toBe('invalid_language');
+  process.env.APP_EXTRA_LOCALES = 'hi';
+  expect((await (await GET()).json()).languages).toEqual(['en', 'es', 'ko', 'pt', 'hi']);
+  h.sql = [];
+  h.values = [];
+  h.role = 'agent';
+  expect((await PUT(put({ default_language: 'hi' }))).status).toBe(403);
+  expect(h.sql).toEqual([]);
+  h.role = 'admin';
+  expect((await PUT(put({ default_language: 'hi' }))).status).toBe(200);
+  expect(h.values[0]).toContain('hi');
+  delete process.env.APP_EXTRA_LOCALES;
 });

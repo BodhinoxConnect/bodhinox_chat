@@ -10,19 +10,22 @@
 import { createTranslator } from 'next-intl';
 import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
+import hi from '../../../messages/hi.json';
 import ko from '../../../messages/ko.json';
 import pt from '../../../messages/pt.json';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { mergeMessages } from './fallback';
 import { effectiveLocale, type AppLocale } from './locales';
 import type { Translate, TranslateValues } from './translate';
 
-const CATALOGUES: Record<AppLocale, Record<string, unknown>> = { en, es, ko, pt };
+// One entry per language with a messages file; an extra language shows English for what it lacks.
+const CATALOGUES: Partial<Record<AppLocale, Record<string, unknown>>> = { en, es, ko, pt, hi: mergeMessages(en, hi) };
 
 /** A `t(key, values)` for `namespace` in `locale` (getT, with the locale chosen per recipient). */
 export function getLocaleT(locale: AppLocale, namespace: string): Translate {
   const t = createTranslator({
     locale,
-    messages: CATALOGUES[locale],
+    messages: CATALOGUES[locale] ?? en,
     namespace: namespace as never,
   }) as unknown as (key: string, values?: TranslateValues) => string;
   return (key, values) => t(key, values);

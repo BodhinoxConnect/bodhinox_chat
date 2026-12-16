@@ -22413,7 +22413,12 @@
       "en": "English",
       "es": "Spanish (Español)",
       "ko": "Korean (한국어)",
-      "pt": "Portuguese (Português)"
+      "pt": "Portuguese (Português)",
+      "hi": "Hindi (हिन्दी)",
+      "ar": "Arabic (العربية)",
+      "de": "German (Deutsch)",
+      "fr": "French (Français)",
+      "zh": "Chinese (中文)"
     },
     "consentKeywords": {
       "title": "Opt-out and opt-in keywords",

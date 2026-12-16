@@ -59,6 +59,7 @@ export function ProfileForm() {
   const [language, setLanguage] = useState<AppLocale | null>(null);
   const [savedLanguage, setSavedLanguage] = useState<AppLocale | null>(null);
   const [workspaceLanguage, setWorkspaceLanguage] = useState<AppLocale | null>(null);
+  const [available, setAvailable] = useState<readonly AppLocale[]>(APP_LOCALES);
   useEffect(() => {
     let live = true;
     void syncLocale().then((state) => {
@@ -66,6 +67,7 @@ export function ProfileForm() {
       setLanguage(state.language);
       setSavedLanguage(state.language);
       setWorkspaceLanguage(state.workspace_language);
+      setAvailable(state.available ?? APP_LOCALES);
     });
     return () => { live = false; };
   }, []);
@@ -389,7 +391,7 @@ export function ProfileForm() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={INHERIT}>{inheritLabel}</SelectItem>
-                {APP_LOCALES.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                {available.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
               </SelectContent>
             </Select>
           </SettingsRow>

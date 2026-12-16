@@ -22413,7 +22413,12 @@
       "en": "Inglês (English)",
       "es": "Espanhol (Español)",
       "ko": "Coreano (한국어)",
-      "pt": "Português"
+      "pt": "Português",
+      "hi": "Hindi (हिन्दी)",
+      "ar": "Árabe (العربية)",
+      "de": "Alemão (Deutsch)",
+      "fr": "Francês (Français)",
+      "zh": "Chinês (中文)"
     },
     "consentKeywords": {
       "title": "Palavras para cancelar e reativar",

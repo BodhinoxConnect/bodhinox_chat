@@ -4,11 +4,12 @@ import { BrowserMessages } from '@/i18n/browser-messages-bridge';
 import { StagingRibbon } from '@/components/layout/staging-ribbon';
 import { isStaging } from '@/lib/runtime/app-env';
 import { getLocale, getMessages, getTranslations } from 'next-intl/server';
-import { Inter } from "next/font/google";
+import { Inter, Noto_Sans_Devanagari } from "next/font/google";
 import Script from "next/script";
 import { headers } from "next/headers";
 import "./globals.css";
 import { ThemeProvider } from "@/hooks/use-theme";
+import { LOCALE_META, type AppLocale } from "@/lib/i18n/locales";
 import { publicBaseUrl } from "@/lib/public-base-url";
 import { ThemedToaster } from "@/components/themed-toaster";
 import { clientMessages } from "@/lib/webchat/frame-messages";
@@ -24,6 +25,14 @@ import {
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
+});
+
+// Added to <html> only for a Devanagari language (globals.css reads it under :lang(hi)).
+const devanagari = Noto_Sans_Devanagari({
+  variable: "--font-devanagari",
+  subsets: ["devanagari"],
+  preload: false,
+  display: "swap",
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -94,6 +103,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const locale = await getLocale();
+  const scriptFont = LOCALE_META[locale as AppLocale]?.font === "devanagari" ? `${devanagari.variable} ` : "";
   const messages = await getMessages();
   // The website chat frame (v1.2-w4) gets only its own small catalogue; see src/lib/webchat/frame-messages.ts.
   const clientCatalogue = await clientMessages(messages, async () => (await headers()).get("x-webchat-frame"));
@@ -103,7 +113,7 @@ export default async function RootLayout({
       lang={locale}
       data-theme={DEFAULT_THEME}
       data-mode={DEFAULT_MODE}
-      className={`${inter.variable} h-full antialiased`}
+      className={`${inter.variable} ${scriptFont}h-full antialiased`}
       // The `theme-boot` script below rewrites `data-theme` and
       // `data-mode` on <html> from localStorage before React hydrates,
       // so for any non-default choice the client DOM intentionally

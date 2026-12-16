@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GET } from './route';
 import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
+import hi from '../../../messages/hi.json';
 import ko from '../../../messages/ko.json';
 
 const get = (query = '') => GET(new Request(`https://app.example.test/manifest.webmanifest${query}`));
@@ -35,5 +36,13 @@ describe('GET /manifest.webmanifest', () => {
     expect(manifest).toMatchObject({ id: '/', lang, description: catalogue.Pwa.description });
     expect(manifest.shortcuts.map((s: { name: string }) => s.name))
       .toEqual([catalogue.Pwa.shortcutInbox, catalogue.Pwa.shortcutContacts, catalogue.Pwa.shortcutNotifications]);
+  });
+
+  it('serves Hindi only while APP_EXTRA_LOCALES lists it', async () => {
+    vi.stubEnv('PWA_INSTALL_ENABLED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_APP_LOCALE', 'es');
+    expect(await (await get('?lang=hi')).json()).toMatchObject({ lang: 'es', description: es.Pwa.description });
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    expect(await (await get('?lang=hi')).json()).toMatchObject({ lang: 'hi', description: hi.Pwa.description });
   });
 });
