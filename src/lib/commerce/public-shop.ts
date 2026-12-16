@@ -53,9 +53,11 @@ import { currencyExponent, minorFromDb } from './money';
 import { loadProductReviews, loadShopReviews, type ProductReviews, type ShopReviews } from './review-data';
 import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
+import { loadAutoDiscountsTx } from './auto-discount-rules';
+import { offerRules, offersFor, type ShopCod, type ShopOffer } from './shop-offers';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { designFor, drawnContent, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
+import { designFor, drawnContent, isCustomPageSlug, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shownFooter } from './shop-menu';
 import { shopImageUrl, themeImageUrl } from './shop-images';
@@ -443,6 +445,10 @@ export interface ShopProductPage {
   /** The page design made for this product or its category, and how the page is put together (the design's, else the usual). */
   design: string | null;
   main?: ProductPage;
+  /** Rules that can count for this product, also those still to come: runningOffers() when the page is drawn. Read while "offers" or "cod" is on the page. */
+  offers?: ShopOffer[];
+  /** Read while "cod" is on the page. */
+  cod?: ShopCod;
 }
 
 /** Candidates fetched before unsellable ones are dropped; the page shows at most SUGGESTION_LIMIT. */
@@ -481,8 +487,8 @@ async function productTx(tx: TenantTransaction, accountId: string, handle: strin
   const shop = loaded?.shop;
   const [product] = await loadProducts(tx, accountId, handle, { ...('id' in by ? { productId: by.id } : { productSlug: by.slug }), limit: 1 });
   if (!shop || !product) return null;
-  const [meta] = await tx.$queryRaw<{ seo_title: string | null; seo_description: string | null; seo_image_id: string | null; sku: string | null; updated_at: Date }[]>`
-    SELECT p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id, p.updated_at,
+  const [meta] = await tx.$queryRaw<{ seo_title: string | null; seo_description: string | null; seo_image_id: string | null; sku: string | null; updated_at: Date; cod_available: boolean }[]>`
+    SELECT p.seo_title, p.seo_description, p.seo_image_id::text AS seo_image_id, p.updated_at, p.cod_available,
       (SELECT v.sku FROM shop_variants v WHERE v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL
         ORDER BY v.position, v.sku LIMIT 1) AS sku
     FROM shop_products p WHERE p.account_id=${accountId}::uuid AND p.id=${product.id}::uuid`;
@@ -501,8 +507,13 @@ async function productTx(tx: TenantTransaction, accountId: string, handle: strin
     ? await tx.$queryRaw<{ parent: string | null }[]>`SELECT parent_id::text AS parent FROM shop_categories WHERE account_id=${accountId}::uuid AND id=${product.categoryId}::uuid` : [];
   const design = designFor(designs, 'product', { product: product.id, category: product.categoryId, parent: above?.parent });
   const main = design ? design.product : productPage;
+  const codOn = partIsOn('cod', loaded.content.modules, main);
+  const offers = codOn || partIsOn('offers', loaded.content.modules, main) ? offersFor(offerRules(await loadAutoDiscountsTx(tx, accountId)), product) : undefined;
+  const shopCod = codOn ? (await loadPolicyFacts(tx, accountId)).cod : undefined;
   return { shop, product, related, boughtTogether: together.length >= 2 ? together : related, togetherIsRelated: together.length < 2, reviews: await loadProductReviews(tx, accountId, product.id), seo,
-    design: design?.id ?? null, ...(main && { main }) };
+    design: design?.id ?? null, ...(main && { main }), ...(offers && { offers }),
+    // The same as at the checkout (pricing.ts), but for the address, which is not known yet.
+    ...(shopCod && { cod: { available: shopCod.enabled && !!meta?.cod_available && !product.digital, feeMinor: shopCod.feeMinor } }) };
 }
 
 /**

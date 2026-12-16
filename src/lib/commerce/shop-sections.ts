@@ -495,7 +495,7 @@ export interface SectionStyle {
 export const SHOP_MODULE_IDS = [
   'chat_button', 'tab_bar', 'promo_bar', 'welcome_popup', 'buy_notes', 'size_guide', 'share_buttons', 'back_to_top', 'age_check',
   'pincode_check', 'save_button', 'ask_button', 'stock_alert', 'reviews', 'bought_together',
-  'side_cart', 'buy_now', 'photo_zoom', 'color_circles',
+  'side_cart', 'buy_now', 'photo_zoom', 'color_circles', 'offers', 'cod',
 ] as const;
 export type ShopModuleId = (typeof SHOP_MODULE_IDS)[number];
 export const isModuleId = (value: unknown): value is ShopModuleId => typeof value === 'string' && (SHOP_MODULE_IDS as readonly string[]).includes(value);
@@ -528,6 +528,9 @@ export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
   photo_zoom: { fields: [] },
   /** Colors to choose from as circles instead of words. Common names are known (shop-colors.ts); `items` are the shop's own. */
   color_circles: { fields: [choice('circleLook', 'circle', 'square', 'photo'), line('option', 30)], items: { fields: [line('name', 40), { key: 'color', kind: 'color', plain: true }], min: 0, max: 40 } },
+  /** The automatic discounts that run (shop-offers.ts), and codes the owner types here: the shop's stored coupons are never told. */
+  offers: { fields: [line('heading', 80)], items: { fields: [line('code', 30), line('text', 120)], min: 0, max: 3 } },
+  cod: { fields: [] },
 };
 
 export interface ShopModule { on: boolean; settings: FieldValues; items: FieldValues[] }
@@ -539,7 +542,7 @@ const MODULES_ON_BY_DEFAULT: ReadonlySet<ShopModuleId> = new Set(['chat_button',
 /** The modules in the builder's two lists: the whole shop, and the product page. */
 export const MODULE_GROUPS = {
   shop: ['chat_button', 'side_cart', 'tab_bar', 'promo_bar', 'welcome_popup', 'back_to_top', 'age_check'],
-  product: ['buy_now', 'photo_zoom', 'color_circles', 'buy_notes', 'size_guide', 'pincode_check', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
+  product: ['buy_now', 'photo_zoom', 'color_circles', 'offers', 'buy_notes', 'size_guide', 'pincode_check', 'cod', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
 } as const satisfies Record<string, readonly ShopModuleId[]>;
 
 /** A module as it applies to the shop: what was saved, or its default. */
@@ -866,15 +869,18 @@ export type DesignedPage = (typeof DESIGNED_PAGES)[number];
 
 /** What the product page says beside the photos, in its usual order. */
 export const PRODUCT_PARTS = [
-  'title', 'price', 'options', 'size_guide', 'stock', 'buy', 'notes', 'share', 'pincode', 'save', 'alert', 'description', 'details', 'disclosure',
+  'title', 'price', 'offers', 'options', 'size_guide', 'stock', 'buy', 'notes', 'share', 'pincode', 'cod', 'save', 'alert', 'description', 'details', 'disclosure',
 ] as const;
 export type ProductPart = (typeof PRODUCT_PARTS)[number];
 /** These can be moved, never left out: without them a product cannot be told, chosen or bought, and the last is the seller's duty to say. */
 export const FIXED_PARTS: ReadonlySet<ProductPart> = new Set(['title', 'options', 'buy', 'disclosure']);
 /** The parts a module switches on and off for the whole shop. */
 export const PART_MODULES: Partial<Record<ProductPart, readonly ShopModuleId[]>> = {
-  size_guide: ['size_guide'], notes: ['buy_notes'], share: ['share_buttons', 'ask_button'], pincode: ['pincode_check'], save: ['save_button'], alert: ['stock_alert'],
+  offers: ['offers'], cod: ['cod'], size_guide: ['size_guide'], notes: ['buy_notes'], share: ['share_buttons', 'ask_button'], pincode: ['pincode_check'], save: ['save_button'], alert: ['stock_alert'],
 };
+/** Whether a part that modules switch on is on this product page: one of them is, and the page does not leave the part out. */
+export const partIsOn = (part: ProductPart, modules: ShopModules | undefined, page: ProductPage | undefined): boolean =>
+  !page?.off?.includes(part) && (PART_MODULES[part]?.some((id) => moduleOf(modules, id).on) ?? true);
 /** How the product page is put together; only what differs from the usual is kept. */
 export interface ProductPage { order?: ProductPart[]; off?: ProductPart[]; /** The photos on the right on wide screens. */ side?: 'right' }
 

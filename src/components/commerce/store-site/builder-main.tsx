@@ -27,10 +27,10 @@ import { LayoutChoice } from "./builder-theme";
 
 /** Parts that are not on every product, or are written somewhere else. */
 const PART_HINT: Partial<Record<ProductPart, "options" | "below" | "soldOut" | "fromProduct">> = {
-  options: "options", size_guide: "below", notes: "below", alert: "soldOut", description: "fromProduct", details: "fromProduct", disclosure: "fromProduct",
+  options: "options", offers: "below", size_guide: "below", notes: "below", alert: "soldOut", description: "fromProduct", details: "fromProduct", disclosure: "fromProduct",
 };
 /** Modules of the product page that have settings, or stand outside the list of parts. */
-const MORE_MODULES = ["buy_now", "photo_zoom", "color_circles", "buy_notes", "size_guide", "reviews", "bought_together"] as const satisfies readonly ShopModuleId[];
+const MORE_MODULES = ["buy_now", "photo_zoom", "color_circles", "offers", "buy_notes", "size_guide", "reviews", "bought_together"] as const satisfies readonly ShopModuleId[];
 
 export function ProductMainInspector({ onBack }: { onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");

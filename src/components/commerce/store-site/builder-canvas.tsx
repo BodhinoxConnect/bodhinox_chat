@@ -22,6 +22,7 @@ import shopCss from "@/components/shop-public/shop.module.css";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import type { PublicProduct } from "@/lib/commerce/shop-products";
 import { shownFooter } from "@/lib/commerce/shop-menu";
+import { offersFor, runningOffers } from "@/lib/commerce/shop-offers";
 import { chatOnLeft, contentOf, drawnSection, groupsOver, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
 import { STEADY_MS } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
@@ -407,7 +408,8 @@ function PreviewPage() {
     const searched = preview.products[0]?.categoryName ?? preview.products[0]?.name ?? "";
     const products = kind === "search" ? listed.filter((p) => (p.categoryName ?? p.name) === searched) : listed;
     const main = kind === "product" && product
-      ? <ProductBuy key={product.id} handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} main={productPageOf(doc, page)} taxIncluded={preview.pricesIncludeTax} preview />
+      ? <ProductBuy key={product.id} handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} main={productPageOf(doc, page)}
+          offers={runningOffers(offersFor(preview.offerRules ?? [], product))} cod={{ available: preview.facts.cod.enabled && !product.digital, feeMinor: preview.facts.cod.feeMinor }} taxIncluded={preview.pricesIncludeTax} preview />
       : kind === "cart" ? (
         <div className="flex flex-col gap-4">
           <h1 className={`text-2xl font-semibold ${shopCss.heading}`}>{tShop("cart")}</h1>

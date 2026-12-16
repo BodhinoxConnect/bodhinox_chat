@@ -14123,7 +14123,8 @@
         "promo_bar": "Message {n}",
         "buy_notes": "Note {n}",
         "categories": "Category {n}",
-        "color_circles": "Color {n}"
+        "color_circles": "Color {n}",
+        "offers": "Code {n}"
       },
       "collectionPrefix": "Collection",
       "collectionHint": "A collection replaces the category when both are set.",
@@ -14275,6 +14276,14 @@
         "color_circles": {
           "name": "Color circles",
           "hint": "Colors show as circles or small photos, not words."
+        },
+        "offers": {
+          "name": "Offers",
+          "hint": "Your running automatic discounts, told by the price. Add up to 3 codes here; other coupons are never shown."
+        },
+        "cod": {
+          "name": "Cash on delivery",
+          "hint": "Says if the product can be paid on delivery, the fee, and what paying online saves."
         }
       },
       "pagesPanelHint": "Write your store pages and set your menus.",
@@ -14783,7 +14792,9 @@
         "alert": "Back in stock alert",
         "description": "Description",
         "details": "Details",
-        "disclosure": "Legal note"
+        "disclosure": "Legal note",
+        "offers": "Offers",
+        "cod": "Cash on delivery"
       },
       "partHints": {
         "options": "Only when a product has options.",
@@ -24751,7 +24762,8 @@
       "hours": "Add your opening hours in the footer settings.",
       "tab": "Title",
       "tabText": "Write what this tab says.",
-      "review": "Example. A review from a buyer of yours stands here."
+      "review": "Example. A review from a buyer of yours stands here.",
+      "offers": "Your running automatic discounts stand here. None runs for this product now, so buyers see nothing."
     },
     "slider": {
       "previous": "Previous products",
@@ -24822,7 +24834,30 @@
       "pause": "Pause the video in the background",
       "play": "Play the video in the background"
     },
-    "menuRow": "Menu links"
+    "menuRow": "Menu links",
+    "offers": {
+      "title": "Offers",
+      "off": "{value} off your order",
+      "offOver": "{value} off on orders of {min} or more",
+      "free": "Free delivery",
+      "freeOver": "Free delivery on orders of {min} or more",
+      "buy": "Buy {buy}, get {get} free",
+      "buyOver": "Buy {buy}, get {get} free on orders of {min} or more",
+      "buySome": "Buy {buy}, get {get} free, with this and other chosen products",
+      "buySomeOver": "Buy {buy}, get {get} free, with this and other chosen products, on orders of {min} or more",
+      "online": "{value} off when you pay online",
+      "onlineOver": "{value} off when you pay online, on orders of {min} or more",
+      "code": "Code",
+      "byItself": "Taken off at checkout by itself.",
+      "best": "Taken off at checkout by itself. When more than one order discount fits, you get the largest."
+    },
+    "cod": {
+      "fee": "{amount} extra for cash on delivery",
+      "feeTax": "{amount} extra for cash on delivery, plus tax",
+      "save": "Pay online and save {value}",
+      "saveOver": "Pay online and save {value} on orders of {min} or more",
+      "address": "Confirmed at checkout for your address."
+    }
   },
   "ShopMarketing": {
     "email": {

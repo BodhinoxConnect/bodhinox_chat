@@ -14123,7 +14123,8 @@
         "promo_bar": "Mensagem {n}",
         "buy_notes": "Nota {n}",
         "categories": "Categoria {n}",
-        "color_circles": "Cor {n}"
+        "color_circles": "Cor {n}",
+        "offers": "Código {n}"
       },
       "collectionPrefix": "Coleção",
       "collectionHint": "Se ambas forem definidas, a coleção substitui a categoria.",
@@ -14275,6 +14276,14 @@
         "color_circles": {
           "name": "Círculos de cor",
           "hint": "As cores aparecem como círculos ou fotos pequenas, não como palavras."
+        },
+        "offers": {
+          "name": "Ofertas",
+          "hint": "Seus descontos automáticos ativos, junto ao preço. Adicione aqui até 3 códigos; os outros cupons nunca aparecem."
+        },
+        "cod": {
+          "name": "Pagamento na entrega",
+          "hint": "Diz se o produto pode ser pago na entrega, a taxa e quanto se economiza pagando on-line."
         }
       },
       "pagesPanelHint": "Escreva as páginas da loja e configure os menus.",
@@ -14783,7 +14792,9 @@
         "alert": "Aviso de reposição",
         "description": "Descrição",
         "details": "Detalhes",
-        "disclosure": "Nota legal"
+        "disclosure": "Nota legal",
+        "offers": "Ofertas",
+        "cod": "Pagamento na entrega"
       },
       "partHints": {
         "options": "Só quando o produto tem opções.",
@@ -24751,7 +24762,8 @@
       "hours": "Adicione seu horário nas configurações do rodapé.",
       "tab": "Título",
       "tabText": "Escreva o que esta aba diz.",
-      "review": "Exemplo. Aqui fica uma avaliação de um comprador seu."
+      "review": "Exemplo. Aqui fica uma avaliação de um comprador seu.",
+      "offers": "Aqui ficam seus descontos automáticos ativos. Agora não há nenhum para este produto, então os compradores não veem nada."
     },
     "slider": {
       "previous": "Produtos anteriores",
@@ -24822,7 +24834,30 @@
       "pause": "Pausar o vídeo de fundo",
       "play": "Tocar o vídeo de fundo"
     },
-    "menuRow": "Links do menu"
+    "menuRow": "Links do menu",
+    "offers": {
+      "title": "Ofertas",
+      "off": "{value} de desconto no seu pedido",
+      "offOver": "{value} de desconto em pedidos de {min} ou mais",
+      "free": "Frete grátis",
+      "freeOver": "Frete grátis em pedidos de {min} ou mais",
+      "buy": "Compre {buy} e leve {get} grátis",
+      "buyOver": "Compre {buy} e leve {get} grátis em pedidos de {min} ou mais",
+      "buySome": "Compre {buy} e leve {get} grátis, com este e outros produtos escolhidos",
+      "buySomeOver": "Compre {buy} e leve {get} grátis, com este e outros produtos escolhidos, em pedidos de {min} ou mais",
+      "online": "{value} de desconto ao pagar on-line",
+      "onlineOver": "{value} de desconto ao pagar on-line, em pedidos de {min} ou mais",
+      "code": "Código",
+      "byItself": "Aplicado automaticamente no checkout.",
+      "best": "Aplicado automaticamente no checkout. Se mais de um desconto do pedido servir, você recebe o maior."
+    },
+    "cod": {
+      "fee": "{amount} a mais pelo pagamento na entrega",
+      "feeTax": "{amount} a mais pelo pagamento na entrega, mais impostos",
+      "save": "Pague on-line e economize {value}",
+      "saveOver": "Pague on-line e economize {value} em pedidos de {min} ou mais",
+      "address": "Confirmado no checkout com o seu endereço."
+    }
   },
   "ShopMarketing": {
     "email": {

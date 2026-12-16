@@ -21,7 +21,8 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Heart, Loader2, MessageCircle, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
-import { moduleOf, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
+import type { ShopCod, ShopOffer } from '@/lib/commerce/shop-offers';
+import { moduleOf, partIsOn, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
 import { addToCart } from './cart-store';
 import { useDesignExtras } from './design-context';
@@ -31,6 +32,7 @@ import { priceText } from './price-text';
 import { Stars } from './product-reviews';
 import { ProductGallery, showsAllPhotos } from './product-gallery';
 import { productArrangement } from './product-layout';
+import { CodLine, ProductOffers } from './product-offers';
 import { clampQty, qtyCap, variantFor } from './product-options';
 import { AddedLine, DeliveryNotes, MostLine, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine, type AddResult } from './product-parts';
 import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
@@ -40,7 +42,7 @@ import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-store';
 
-export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, taxIncluded = false, preview = false }: {
+export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, offers = [], cod, taxIncluded = false, preview = false }: {
   handle: string; product: PublicProduct; currency: string | null; canNotify: boolean;
   /** The template's layout: the page arrangement (layout.product) and the image shape (layout.image). */
   layout: Pick<ShopLayout, 'product' | 'image'>;
@@ -50,6 +52,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   modules?: ShopModules;
   /** The order of the details, what is left out and the side of the photos; left out, the usual page. */
   main?: ProductPage;
+  /** The rules for the parts "offers" and "cod", and whether the product can be paid on delivery. */
+  offers?: ShopOffer[]; cod?: ShopCod;
   /** The shop's prices include tax: "Inclusive of all taxes" is said only then. */
   taxIncluded?: boolean;
   /** The builder's preview: the page can be tried out, but nothing is stored, sent or opened. */
@@ -172,6 +176,9 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   ) : <PriceLine variant={variant} money={money} space={space} />);
   const addedLine = <AddedLine handle={handle} result={added} />;
   const isOff = (part: ProductPart) => !!main?.off?.includes(part);
+  // Paying online is told once: beside paying on delivery, where that is said.
+  const beside = !!cod?.available && partIsOn('cod', modules, main);
+  const told = { t: t as unknown as ShopT, locale, money };
 
   // What the details column says, one entry per part; the page decides the order and what is left out.
   const parts: Record<ProductPart, ReactNode> = {
@@ -180,6 +187,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       <h1 className={`mt-1 text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product.name}</h1>
     </>,
     price: price(),
+    offers: on('offers') && currency && <ProductOffers {...told} module={moduleOf(modules, 'offers')} offers={beside ? offers.filter((o) => o.kind !== 'prepaid') : offers} preview={preview} />,
     options: <OptionPickers product={product} names={optionNames} picked={picked} circles={circles} onPick={(next) => {
       setPicked(next);
       setAdded(null);
@@ -225,6 +233,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       )}
     </div>,
     pincode: on('pincode_check') && <PincodeCheck handle={handle} variantId={variant?.id ?? null} quantity={qty} preview={preview} />,
+    cod: on('cod') && cod && <CodLine {...told} cod={cod} offers={offers} taxIncluded={taxIncluded} />,
     save: on('save_button') && variant && (
       <div data-module="save_button" className="flex flex-col gap-1">
         <button type="button" aria-pressed={saved} onClick={() => { if (!preview) toggleWishlist(variant.id); }}
@@ -260,7 +269,9 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     ),
     disclosure: product.disclosure && <p className="text-xs opacity-60">{product.disclosure}</p>,
   };
-  const shown = partsInOrder(main).filter((part) => !isOff(part) || (part === 'stock' && !canAdd));
+  // With nothing to say these two leave no trace, also not between the name and the price, which stand together.
+  const silent = (part: ProductPart) => (part === 'offers' || part === 'cod') && !parts[part];
+  const shown = partsInOrder(main).filter((part) => (!isOff(part) && !silent(part)) || (part === 'stock' && !canAdd));
   // "Added to your cart" keeps its usual place; in an order of the owner's own it stays with the button.
   const addedAfter: ProductPart = main?.order || isOff('alert') ? 'buy' : 'alert';
 

@@ -14123,7 +14123,8 @@
         "promo_bar": "메시지 {n}",
         "buy_notes": "안내 {n}",
         "categories": "카테고리 {n}",
-        "color_circles": "색상 {n}"
+        "color_circles": "색상 {n}",
+        "offers": "코드 {n}"
       },
       "collectionPrefix": "컬렉션",
       "collectionHint": "카테고리와 컬렉션을 둘 다 지정하면 컬렉션이 우선합니다.",
@@ -14275,6 +14276,14 @@
         "color_circles": {
           "name": "색상 원",
           "hint": "색상이 글자 대신 원이나 작은 사진으로 보입니다."
+        },
+        "offers": {
+          "name": "할인 혜택",
+          "hint": "진행 중인 자동 할인을 가격 옆에 알려 줍니다. 코드는 여기에 3개까지 추가하세요. 다른 쿠폰은 보이지 않습니다."
+        },
+        "cod": {
+          "name": "착불 결제",
+          "hint": "착불 결제 가능 여부와 수수료, 온라인 결제 시 절약되는 금액을 알려 줍니다."
         }
       },
       "pagesPanelHint": "상점 페이지를 쓰고 메뉴를 정하세요.",
@@ -14783,7 +14792,9 @@
         "alert": "재입고 알림",
         "description": "설명",
         "details": "상세 정보",
-        "disclosure": "법적 고지"
+        "disclosure": "법적 고지",
+        "offers": "할인 혜택",
+        "cod": "착불 결제"
       },
       "partHints": {
         "options": "옵션이 있는 상품에만 보입니다.",
@@ -24751,7 +24762,8 @@
       "hours": "푸터 설정에서 영업시간을 추가하세요.",
       "tab": "제목",
       "tabText": "이 탭의 내용을 쓰세요.",
-      "review": "예시입니다. 여기에 구매자의 리뷰가 나타납니다."
+      "review": "예시입니다. 여기에 구매자의 리뷰가 나타납니다.",
+      "offers": "진행 중인 자동 할인이 여기에 나타납니다. 지금은 이 상품에 해당하는 할인이 없어 구매자에게는 아무것도 보이지 않습니다."
     },
     "slider": {
       "previous": "이전 상품",
@@ -24822,7 +24834,30 @@
       "pause": "배경 동영상 일시 정지",
       "play": "배경 동영상 재생"
     },
-    "menuRow": "메뉴 링크"
+    "menuRow": "메뉴 링크",
+    "offers": {
+      "title": "할인 혜택",
+      "off": "주문 금액에서 {value} 할인",
+      "offOver": "{min} 이상 주문 시 {value} 할인",
+      "free": "무료 배송",
+      "freeOver": "{min} 이상 주문 시 무료 배송",
+      "buy": "{buy}개 구매 시 {get}개 무료",
+      "buyOver": "{min} 이상 주문 시 {buy}개 구매하면 {get}개 무료",
+      "buySome": "이 상품과 일부 다른 상품을 {buy}개 구매 시 {get}개 무료",
+      "buySomeOver": "{min} 이상 주문 시 이 상품과 일부 다른 상품을 {buy}개 구매하면 {get}개 무료",
+      "online": "온라인 결제 시 {value} 할인",
+      "onlineOver": "{min} 이상 주문을 온라인 결제하면 {value} 할인",
+      "code": "코드",
+      "byItself": "결제 시 자동으로 적용됩니다.",
+      "best": "결제 시 자동으로 적용됩니다. 주문 할인이 여러 개 해당되면 가장 큰 할인이 적용됩니다."
+    },
+    "cod": {
+      "fee": "착불 결제 수수료 {amount}",
+      "feeTax": "착불 결제 수수료 {amount}, 세금 별도",
+      "save": "온라인 결제 시 {value} 절약",
+      "saveOver": "{min} 이상 주문을 온라인 결제하면 {value} 절약",
+      "address": "결제 시 입력한 주소로 확인됩니다."
+    }
   },
   "ShopMarketing": {
     "email": {

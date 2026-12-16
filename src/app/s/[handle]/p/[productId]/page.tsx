@@ -9,6 +9,7 @@ import { RecordRecentlyViewed } from '@/components/shop-public/recently-viewed';
 import type { ShopT } from '@/components/shop-public/shop-link';
 import { loadShopProduct } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
+import { runningOffers } from '@/lib/commerce/shop-offers';
 import { moduleOf, type ShopModuleId } from '@/lib/commerce/shop-sections';
 import { categoryPath, isUuidShaped, jsonLdScript, productPath } from '@/lib/commerce/shop-paths';
 import { absoluteUrl, productJsonLd, productListing } from '@/lib/commerce/shop-seo';
@@ -60,7 +61,7 @@ export default async function ShopProductPage({ params }: Props) {
         )}
       </nav>
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
-        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} taxIncluded={page.shop.pricesIncludeTax} />
+        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} offers={page.offers && runningOffers(page.offers)} cod={page.cod} taxIncluded={page.shop.pricesIncludeTax} />
       <RecordRecentlyViewed handle={handle} productId={product.id} />
       {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} linked={page.shop.theme.design?.prices?.stars} noCount={!!page.shop.theme.design?.stars?.count} />}
       {on('bought_together') && <TogetherBlock products={page.boughtTogether} related={page.togetherIsRelated} handle={handle} currency={page.shop.currency}

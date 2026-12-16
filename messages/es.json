@@ -14123,7 +14123,8 @@
         "promo_bar": "Mensaje {n}",
         "buy_notes": "Nota {n}",
         "categories": "Categoría {n}",
-        "color_circles": "Color {n}"
+        "color_circles": "Color {n}",
+        "offers": "Código {n}"
       },
       "collectionPrefix": "Colección",
       "collectionHint": "Si defines ambas, la colección sustituye a la categoría.",
@@ -14275,6 +14276,14 @@
         "color_circles": {
           "name": "Círculos de color",
           "hint": "Los colores se muestran como círculos o fotos pequeñas, no como palabras."
+        },
+        "offers": {
+          "name": "Ofertas",
+          "hint": "Tus descuentos automáticos activos, junto al precio. Añade aquí hasta 3 códigos; los demás cupones nunca se muestran."
+        },
+        "cod": {
+          "name": "Pago contra reembolso",
+          "hint": "Dice si el producto se puede pagar al recibirlo, el cargo y cuánto se ahorra pagando en línea."
         }
       },
       "pagesPanelHint": "Escribe las páginas de tu tienda y configura los menús.",
@@ -14783,7 +14792,9 @@
         "alert": "Aviso de reposición",
         "description": "Descripción",
         "details": "Detalles",
-        "disclosure": "Nota legal"
+        "disclosure": "Nota legal",
+        "offers": "Ofertas",
+        "cod": "Pago contra reembolso"
       },
       "partHints": {
         "options": "Solo si el producto tiene opciones.",
@@ -24751,7 +24762,8 @@
       "hours": "Añade tu horario en los ajustes del pie.",
       "tab": "Título",
       "tabText": "Escribe lo que dice esta pestaña.",
-      "review": "Ejemplo. Aquí va una reseña de un comprador tuyo."
+      "review": "Ejemplo. Aquí va una reseña de un comprador tuyo.",
+      "offers": "Aquí van tus descuentos automáticos activos. Ahora no hay ninguno para este producto, así que los compradores no ven nada."
     },
     "slider": {
       "previous": "Productos anteriores",
@@ -24822,7 +24834,30 @@
       "pause": "Pausar el video de fondo",
       "play": "Reproducir el video de fondo"
     },
-    "menuRow": "Enlaces del menú"
+    "menuRow": "Enlaces del menú",
+    "offers": {
+      "title": "Ofertas",
+      "off": "{value} de descuento en tu pedido",
+      "offOver": "{value} de descuento en pedidos de {min} o más",
+      "free": "Envío gratis",
+      "freeOver": "Envío gratis en pedidos de {min} o más",
+      "buy": "Compra {buy} y llévate {get} gratis",
+      "buyOver": "Compra {buy} y llévate {get} gratis en pedidos de {min} o más",
+      "buySome": "Compra {buy} y llévate {get} gratis, con este y otros productos elegidos",
+      "buySomeOver": "Compra {buy} y llévate {get} gratis, con este y otros productos elegidos, en pedidos de {min} o más",
+      "online": "{value} de descuento si pagas en línea",
+      "onlineOver": "{value} de descuento si pagas en línea, en pedidos de {min} o más",
+      "code": "Código",
+      "byItself": "Se aplica solo al finalizar la compra.",
+      "best": "Se aplica solo al finalizar la compra. Si valen varios descuentos del pedido, recibes el mayor."
+    },
+    "cod": {
+      "fee": "{amount} más por pago contra reembolso",
+      "feeTax": "{amount} más por pago contra reembolso, más impuestos",
+      "save": "Paga en línea y ahorra {value}",
+      "saveOver": "Paga en línea y ahorra {value} en pedidos de {min} o más",
+      "address": "Se confirma al finalizar la compra con tu dirección."
+    }
   },
   "ShopMarketing": {
     "email": {

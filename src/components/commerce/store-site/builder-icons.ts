@@ -1,5 +1,5 @@
 import {
-  AlignLeft, ArrowUpToLine, BadgeCheck, Banknote, BellRing, Blocks, Clock, Copyright, CreditCard, Heading, Minus, MousePointerClick, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Group, Headset, Heart, HelpCircle,
+  AlignLeft, ArrowUpToLine, BadgeCheck, BadgePercent, Banknote, BellRing, Blocks, Clock, Copyright, CreditCard, Heading, Minus, MousePointerClick, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Group, Headset, Heart, HelpCircle,
   History, Image as ImageIcon, Images, LayoutGrid, LayoutPanelLeft, LayoutTemplate, Leaf, List, ListOrdered, MapPin, Megaphone, MessageCircle, MessageSquareQuote, MessagesSquare, MoveHorizontal, Package, PackagePlus, PanelBottom, PanelRight, PanelsTopLeft, PanelTop,
   Quote, RotateCcw, Ruler, Search, Share2, ShieldCheck, ShoppingBag, SplitSquareHorizontal, SquareMinus, Star, SwatchBook, Tag, Tags, Target, Timer, TrendingUp, Truck, UserCheck, Video, Zap, ZoomIn,
   type LucideIcon,
@@ -23,7 +23,7 @@ export const BLOCK_ICON: Record<BlockKind, LucideIcon> = {
 export const MODULE_ICON: Record<ShopModuleId, LucideIcon> = {
   chat_button: MessageCircle, tab_bar: PanelBottom, promo_bar: PanelTop, welcome_popup: Gift, buy_notes: ShoppingBag, size_guide: Ruler,
   share_buttons: Share2, back_to_top: ArrowUpToLine, age_check: UserCheck,
-  pincode_check: MapPin, save_button: Heart, ask_button: MessagesSquare, stock_alert: BellRing, reviews: Star, bought_together: PackagePlus, side_cart: PanelRight, buy_now: Zap, photo_zoom: ZoomIn, color_circles: SwatchBook,
+  pincode_check: MapPin, save_button: Heart, ask_button: MessagesSquare, stock_alert: BellRing, reviews: Star, bought_together: PackagePlus, side_cart: PanelRight, buy_now: Zap, photo_zoom: ZoomIn, color_circles: SwatchBook, offers: BadgePercent, cod: Banknote,
 };
 
 export const TRUST_ICON: Record<TrustIcon, LucideIcon> = {
