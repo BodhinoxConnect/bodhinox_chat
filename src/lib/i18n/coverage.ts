@@ -50,6 +50,9 @@ export const HI_KEEP_ENGLISH = [
   // Store: printed order documents (legally required fields), customer emails and messages, payment link text
   'Commerce.documents.print', 'ShopMarketing', 'Storefront.payment', 'Commerce.orderEdit',
   'ShopPublic.stockAlert.intro', 'ShopPublic.stockAlert.ack', 'ShopPublic.stockAlert.back', 'ShopPublic.whatsapp', 'ShopPublic.priceDrop',
+  // Prefilled and sent with a payment link, and the suggested STOP and START replies (saved as the workspace's own)
+  'Inbox.sendPaymentLink.defaultMessage',
+  'SettingsRedesign.consentKeywords.suggestedOptOut', 'SettingsRedesign.consentKeywords.suggestedOptIn',
   // Sent with a WhatsApp Pay request when nobody wrote a text
   'Validation.payments.wp_default_item', 'Validation.payments.wp_flow_default_body',
   // The expiry and order status texts of a WhatsApp Pay request (src/lib/payments/whatsapp-pay)

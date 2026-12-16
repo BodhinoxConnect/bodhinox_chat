@@ -22,6 +22,7 @@ The list lives in `src/lib/i18n/locales.ts`. `src/lib/i18n/fallback.ts` merges E
 - Public pages (shop, booking, marketing) follow the visitor's own language cookie, never the workspace's language.
 - The website chat widget and `NEXT_PUBLIC_APP_LOCALE` take the four core languages only; `WebchatWidget` is translated for parity.
 - Printed order documents and subscription invoices stay in English (legally required fields). Legal and help pages are in English.
+- In Hindi the form builder shows its field type names (Short answer, Dropdown...) in English, because a new field is saved with its type name as the label customers see (`Forms.fieldTypes`).
 
 ## Dates, numbers and currency (v1.1-q)
 

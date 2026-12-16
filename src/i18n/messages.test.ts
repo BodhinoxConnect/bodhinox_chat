@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createTranslator } from 'next-intl';
 
 import enMessages from '../../messages/en.json';
-import { coverage, HI_KEEP_ENGLISH, keysUnder, PART1_HI } from '@/lib/i18n/coverage';
+import { coverage, HI_KEEP_ENGLISH, keysUnder, leaves, PART1_HI } from '@/lib/i18n/coverage';
 import { mergeMessages } from '@/lib/i18n/fallback';
 import { APP_LOCALES } from '@/lib/i18n/locales';
 
@@ -391,6 +391,15 @@ describe('Hindi and text that customers receive', () => {
     expect(keysUnder(hi, HI_KEEP_ENGLISH)).toEqual([]);
   });
 
+  // An English copy in hi.json looks untranslated to a reviewer, who would then translate a text customers receive.
+  it('hi.json holds no English sentence: it is translated, or left out through HI_KEEP_ENGLISH', () => {
+    const allowed = ['AiStudio.editor.keywordsPlaceholder', 'WebchatWidget.poweredBy'];
+    const source = leaves(en);
+    const copies = [...leaves(hi)].filter(([key, value]) => typeof value === 'string' && value === source.get(key)
+      && value.replace(/\{[^}]*\}/g, '').split(/\s+/).filter((word) => /[a-z]{2}/.test(word)).length > 3);
+    expect(copies.map(([key]) => key).filter((key) => !allowed.includes(key))).toEqual([]);
+  });
+
   it('a Hindi screen still hands customers the English defaults', () => {
     const merged = mergeMessages(en, hi) as typeof enMessages;
     const defaults = (m: typeof enMessages) => [
@@ -400,7 +409,8 @@ describe('Hindi and text that customers receive', () => {
       m.Commerce.documents.print.taxInvoice, m.Commerce.documents.print.gstin, m.Commerce.documents.print.total,
       m.Commerce.storefrontLink.defaultMessage, m.Calls.permission.defaultBody, m.Calls.recording.settings.noticeDefault,
       m.Webchat.settings.form.consentDefault, m.ShopMarketing.orderEmail.subject, m.OrderNotices.dispatched,
-      m.Validation.forms.defaults, m.Api.formsEndpoint,
+      m.Validation.forms.defaults, m.Api.formsEndpoint, m.Inbox.sendPaymentLink.defaultMessage,
+      m.SettingsRedesign.consentKeywords.suggestedOptOut, m.SettingsRedesign.consentKeywords.suggestedOptIn,
     ];
     expect(defaults(merged)).toEqual(defaults(enMessages));
     // The suggested agent name carries its own role word, so the translated role labels cannot reach it.
