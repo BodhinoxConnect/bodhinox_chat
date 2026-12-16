@@ -9,13 +9,15 @@ import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { requireItemRoom } from '@/lib/billing/limits';
 import { dataError } from '@/lib/data/errors';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { APPEARANCE_IMAGE_MAX, mediaIdsOf, parseAppearance, parseAppearanceInput, type WidgetAppearance } from './appearance';
 import { normalizeAllowedDomains, WIDGET_NAME_MAX } from './config';
 import { fieldType } from '@/lib/contacts/custom-field-types';
 import { MAX_CONSENT_HISTORY, parsePrechatForm, parsePrechatInput, type PrechatForm, type PrechatInput } from './prechat';
 
-export type WebchatErrorCode = 'invalid_request' | 'invalid_domain' | 'duplicate_name' | 'not_found';
+export type WebchatErrorCode = 'invalid_request' | 'invalid_domain' | 'invalid_image' | 'duplicate_name' | 'not_found';
 
-const STATUS: Record<WebchatErrorCode, number> = { invalid_request: 400, invalid_domain: 400, duplicate_name: 409, not_found: 404 };
+const STATUS: Record<WebchatErrorCode, number> = { invalid_request: 400, invalid_domain: 400, invalid_image: 400, duplicate_name: 409,
+  not_found: 404 };
 
 export class WebchatError extends Error {
   readonly status: number;
@@ -47,14 +49,14 @@ export interface WebWidgetDetail extends WebWidgetSummary {
 
 export interface WidgetCreate { name: string; allowed_domains: string[] }
 export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[]; visitor_uploads?: boolean;
-  prechat_form?: PrechatInput }
+  prechat_form?: PrechatInput; appearance?: WidgetAppearance }
 
 // Control characters (NUL makes PostgreSQL refuse the text with 22021) answer 400, not 500.
 const Name = z.string().trim().min(1).max(WIDGET_NAME_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
 const Domains = z.array(z.string().max(300)).max(100);
 const CreateBody = z.object({ name: Name, allowed_domains: Domains.optional() }).strict();
 const PatchBody = z.object({ name: Name.optional(), enabled: z.boolean().optional(), allowed_domains: Domains.optional(),
-  visitor_uploads: z.boolean().optional(), prechat_form: z.unknown().optional() })
+  visitor_uploads: z.boolean().optional(), prechat_form: z.unknown().optional(), appearance: z.unknown().optional() })
   .strict().refine((value) => Object.keys(value).length > 0);
 
 function domainsOf(input: string[] | undefined): string[] | undefined {
@@ -71,7 +73,7 @@ export function parseWidgetCreate(body: unknown): WidgetCreate {
   return { name: parsed.data.name, allowed_domains: domainsOf(parsed.data.allowed_domains) ?? [] };
 }
 
-/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads, prechat_form }`, at least one. */
+/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads, prechat_form, appearance }`, at least one. */
 export function parseWidgetPatch(body: unknown): WidgetPatch {
   const parsed = PatchBody.safeParse(body);
   if (!parsed.success) throw new WebchatError('invalid_request');
@@ -84,6 +86,11 @@ export function parseWidgetPatch(body: unknown): WidgetPatch {
     const form = parsePrechatInput(parsed.data.prechat_form);
     if (!form) throw new WebchatError('invalid_request');
     patch.prechat_form = form;
+  }
+  if (parsed.data.appearance !== undefined) {
+    const appearance = parseAppearanceInput(parsed.data.appearance);
+    if (!appearance) throw new WebchatError('invalid_request');
+    patch.appearance = appearance;
   }
   return patch;
 }
@@ -196,12 +203,22 @@ async function assertQuestionFields(tx: TenantTransaction, accountId: string, fo
   if (!ids.every((id) => usable.has(id))) throw new WebchatError('invalid_request');
 }
 
+/** Every picture must be a live image of this workspace's media library, up to 1 MB. */
+async function assertImages(tx: TenantTransaction, accountId: string, ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  const rows = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id::text FROM media_objects
+    WHERE account_id=${accountId}::uuid AND id = ANY(${ids}::uuid[]) AND deleted_at IS NULL
+      AND content_type IN ('image/png','image/jpeg','image/webp','image/gif') AND byte_size <= ${APPEARANCE_IMAGE_MAX}`);
+  if (rows.length !== ids.length) throw new WebchatError('invalid_image');
+}
+
 /** Turning a widget off needs no plan feature (a workspace that lost the plan can still switch it off). */
 export async function updateWidget(tx: TenantTransaction, ctx: { accountId: string; userId: string }, id: string,
   patch: WidgetPatch): Promise<WebWidgetDetail> {
   const keys = Object.keys(patch);
   const onlyDisabling = keys.length === 1 && patch.enabled === false;
-  if (!onlyDisabling) assertFeature(await getEntitlements(tx, ctx.accountId), 'web_chat');
+  const entitlements = onlyDisabling ? null : await getEntitlements(tx, ctx.accountId);
+  if (entitlements) assertFeature(entitlements, 'web_chat');
   const current = await selectWidget(tx, ctx.accountId, id, true);
   if (!current) throw new WebchatError('not_found');
   const sets: Prisma.Sql[] = [];
@@ -233,6 +250,18 @@ export async function updateWidget(tx: TenantTransaction, ctx: { accountId: stri
     if (JSON.stringify(parsePrechatForm(next)) !== JSON.stringify(stored)) {
       sets.push(Prisma.sql`prechat_form=${JSON.stringify(next)}::jsonb`);
       fields.push('prechat_form');
+    }
+  }
+  // v1.2-w6: the look and texts; audited as the field name only.
+  if (patch.appearance !== undefined) {
+    const stored = parseAppearance(current.appearance);
+    if (JSON.stringify(patch.appearance) !== JSON.stringify(stored)) {
+      // Hiding the branding is checked when it is switched on; a kept `true` has no effect without the
+      // feature (publicAppearance), so a workspace that lost it can still change everything else.
+      if (entitlements && patch.appearance.hide_branding && !stored.hide_branding) assertFeature(entitlements, 'web_chat_unbranded');
+      await assertImages(tx, ctx.accountId, mediaIdsOf(patch.appearance));
+      sets.push(Prisma.sql`appearance=${JSON.stringify(patch.appearance)}::jsonb`);
+      fields.push('appearance');
     }
   }
   if (!sets.length) return detail(current);

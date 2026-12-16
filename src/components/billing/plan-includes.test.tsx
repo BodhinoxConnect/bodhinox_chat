@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
-import { FEATURE_GROUPS, FEATURES, LIMITS, type Feature, type LimitKey, type PlanTermsView } from '@/lib/billing/entitlements-catalogue';
+import { FEATURE_GROUPS, FEATURES, LIMITS, SWITCHED_PLAN_KEYS, type Feature, type LimitKey, type PlanTermsView } from '@/lib/billing/entitlements-catalogue';
 import { PlanPicker } from '@/components/settings/billing/plan-picker';
 import en from '../../../messages/en.json';
 import { PlanComparison, PlanIncludes } from './plan-includes';
@@ -90,7 +90,7 @@ describe('PlanComparison with the website chat switch (V1.2)', () => {
     expect(html).not.toContain('web_chat');
     expect(html).not.toContain('Website chat');
     // The row list is the one before V1.2: every grouped feature but web_chat, in group order.
-    const before = FEATURE_GROUPS.flatMap((g) => g.features as readonly Feature[]).filter((f) => f !== 'web_chat');
+    const before = FEATURE_GROUPS.flatMap((g) => g.features as readonly Feature[]).filter((f) => !(SWITCHED_PLAN_KEYS.features as readonly string[]).includes(f));
     expect(ids(html)).toEqual(before.flatMap((f) => [`compare-basic-${f}`, `compare-pro-${f}`]));
   });
 

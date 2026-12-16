@@ -11,8 +11,11 @@
  * v1.2-w5: the pre-chat form (before the chat, or after the first message), starter questions, photos
  * and PDFs through their signed links (renewed by listing again), and an attach button while the widget
  * takes visitor files. What the page passes to BodhinoxChat.identify() only fills the form's inputs.
+ *
+ * v1.2-w6: the owner's look (theme.ts) and texts, in the language the server picked. The owner's texts are
+ * plain strings. The "Powered by" line follows the server's `branded`.
  */
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslations } from 'next-intl';
 import { AwayNotice } from './away-notice';
 import { chatReducer, cursorOf, initialChat, unreadCount, type ChatItem } from './chat-state';
@@ -25,7 +28,10 @@ import { createParentBridge, pageUrlFor, parentOriginFromHash, type ParentBridge
 import { PrechatForm, type DetailsOutcome } from './prechat-form';
 import { prechatView } from './prechat-view';
 import { Starters } from './starters';
+import { frameStyle } from './theme';
 import { createTokenStore } from './token-store';
+import { cn } from '@/lib/utils';
+import type { PublicAppearance } from '@/lib/webchat/appearance';
 import type { PublicPrechat } from '@/lib/webchat/prechat';
 import type { ParentMessage, WidgetIdentity } from '@/lib/webchat/widget-protocol';
 
@@ -39,6 +45,7 @@ export interface WebchatFrameProps {
   prechat: PublicPrechat;
   /** The widget takes visitor files. */
   uploads: boolean;
+  appearance: PublicAppearance;
   preview?: boolean;
 }
 
@@ -49,9 +56,9 @@ const DETAILS_WAIT_MAX_MS = 10_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The frame's look, without any network or window wiring (also what the tests render). */
-export function ChatView({ items, away, unavailable, maxLength, onClose, onSend, onRetry, onAttach, onRenewFile,
-  composerRef, gate, card, starters, notice }: {
-  items: ChatItem[]; away: boolean; unavailable?: boolean; maxLength: number;
+export function ChatView({ items, away, look, unavailable, maxLength, onClose, onSend, onRetry, onAttach, onRenewFile,
+  composerRef, gate, card, starters, notice, className }: {
+  items: ChatItem[]; away: boolean; look: PublicAppearance; unavailable?: boolean; maxLength: number;
   onClose?: () => void; onSend(text: string, website: string): void; onRetry?: (clientId: string) => void;
   onAttach?: (file: File) => void; onRenewFile?: (id: string) => Promise<string | null>;
   composerRef?: Ref<HTMLTextAreaElement>;
@@ -61,20 +68,23 @@ export function ChatView({ items, away, unavailable, maxLength, onClose, onSend,
   card?: ReactNode;
   starters?: ReactNode;
   notice?: string | null;
+  /** The Settings preview gives it a fixed height. */
+  className?: string;
 }) {
   const t = useTranslations('WebchatWidget');
   return (
-    <div className="flex h-dvh min-w-[300px] flex-col bg-background text-foreground [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif]"
-      data-testid="webchat-frame">
-      <FrameHeader onClose={onClose} />
+    <div lang={look.locale} style={frameStyle(look)} data-testid="webchat-frame"
+      className={cn("flex h-dvh min-w-[300px] flex-col bg-background text-foreground [font-family:-apple-system,BlinkMacSystemFont,'Segoe_UI',Roboto,sans-serif]", className)}>
+      <FrameHeader onClose={onClose} title={look.title} avatarUrl={look.avatarUrl} />
       {unavailable ? (
         <p role="status" className="m-auto px-6 text-center text-sm text-muted-foreground" data-testid="webchat-unavailable">{t('unavailable')}</p>
       ) : (
         <>
-          {away && <AwayNotice />}
+          {away && <AwayNotice text={look.away} />}
           {gate ? <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{gate}</div> : (
             <>
-              <MessageList items={items} onRetry={onRetry} onRenewFile={onRenewFile} />
+              <MessageList items={items} title={look.title} greeting={look.greeting.on ? look.greeting.text ?? t('greeting') : null}
+                onRetry={onRetry} onRenewFile={onRenewFile} />
               {card && <div className="max-h-[60%] shrink-0 overflow-y-auto border-t border-border px-4 py-4">{card}</div>}
               {starters}
               {notice && <p role="alert" className="px-4 pb-2 text-sm text-destructive" data-testid="webchat-notice">{notice}</p>}
@@ -83,12 +93,12 @@ export function ChatView({ items, away, unavailable, maxLength, onClose, onSend,
           )}
         </>
       )}
-      <p className="pb-2 text-center text-[11px] text-muted-foreground">{t('poweredBy')}</p>
+      {look.branded && <p className="pb-2 text-center text-[11px] text-muted-foreground" data-testid="webchat-powered-by">{t('poweredBy')}</p>}
     </div>
   );
 }
 
-function PreviewFrame({ maxLength, away, prechat, uploads }: Pick<WebchatFrameProps, 'maxLength' | 'away' | 'prechat' | 'uploads'>) {
+function PreviewFrame({ maxLength, away, prechat, uploads, appearance }: Pick<WebchatFrameProps, 'maxLength' | 'away' | 'prechat' | 'uploads' | 'appearance'>) {
   const t = useTranslations('WebchatWidget');
   const [items, setItems] = useState<ChatItem[]>(() => [
     { id: 'p1', clientId: null, from: 'visitor', text: t('previewSample1'), at: '1', state: 'sent' },
@@ -106,20 +116,36 @@ function PreviewFrame({ maxLength, away, prechat, uploads }: Pick<WebchatFramePr
   const form = <PrechatForm prechat={prechat} onSubmit={async () => { setDone(true); return 'ok'; }}
     onDismiss={prechat.mode === 'after' ? () => setDone(true) : undefined} />;
   return (
-    <ChatView items={items} away={away} maxLength={maxLength} onSend={(text) => send(text)}
+    <ChatView items={items} away={away} look={appearance} maxLength={maxLength} onSend={(text) => send(text)}
       onAttach={uploads ? (file) => { if (!fileProblem(file)) send(file.name, { url: null, name: file.name, mime: file.type }); } : undefined}
       gate={view.gate && form} card={view.card && form}
       starters={view.starters && <Starters items={prechat.starters} onPick={(text) => send(text)} />} />
   );
 }
 
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+/** The whole frame document is light, or follows the visitor's system; never the app's own saved mode. */
+function useFrameMode(darkMode: PublicAppearance['darkMode']) {
+  useIsoLayoutEffect(() => {
+    const root = document.documentElement;
+    const query = darkMode === 'auto' && typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const apply = () => { root.dataset.mode = query?.matches ? 'dark' : 'light'; };
+    apply();
+    query?.addEventListener('change', apply);
+    return () => query?.removeEventListener('change', apply);
+  }, [darkMode]);
+}
+
 export function WebchatFrame(props: WebchatFrameProps) {
-  if (props.preview) return <PreviewFrame maxLength={props.maxLength} away={props.away} prechat={props.prechat} uploads={props.uploads} />;
+  useFrameMode(props.appearance.darkMode);
+  if (props.preview) return <PreviewFrame maxLength={props.maxLength} away={props.away} prechat={props.prechat} uploads={props.uploads}
+    appearance={props.appearance} />;
   return <LiveFrame {...props} />;
 }
 
 function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initialAway, allowedDomains, prechat,
-  uploads: initialUploads }: WebchatFrameProps) {
+  uploads: initialUploads, appearance }: WebchatFrameProps) {
   const t = useTranslations('WebchatWidget');
   const tokens = useMemo(() => createTokenStore(widgetKey), [widgetKey]);
   const [chat, dispatch] = useReducer(chatReducer, undefined, () => initialChat(tokens.readAt()));
@@ -395,7 +421,7 @@ function LiveFrame({ widgetKey, maxLength, pollOpenMs, pollClosedMs, away: initi
   const view = prechatView({ prechat, hasChat, done: detailsDone, dismissed, sentNow, items: chat.items.length });
 
   return (
-    <ChatView items={chat.items} away={away} unavailable={unavailable} maxLength={maxLength} composerRef={composerRef}
+    <ChatView items={chat.items} away={away} look={appearance} unavailable={unavailable} maxLength={maxLength} composerRef={composerRef}
       onClose={unavailable ? undefined : () => bridgeRef.current?.post({ type: 'close' })} onSend={send} onRetry={retry}
       onAttach={uploads ? attach : undefined} onRenewFile={renewFile} notice={notice}
       gate={view.gate === 'form' ? <PrechatForm prechat={prechat} prefill={identity} onSubmit={submitDetails} focus={chat.open} />

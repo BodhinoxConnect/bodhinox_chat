@@ -139,7 +139,8 @@ const OPEN_HASH = '#bodhinox-chat=open';
     const ready = (loaded: LoaderConfig) => {
       config = loaded;
       const frameSrc = `${appOrigin}/widget/frame/${key}#o=${encodeURIComponent(location.origin)}`;
-      dom = createDom(doc, win, frameSrc, loaded.labels.title, () => apply('toggle'));
+      dom = createDom(doc, win, frameSrc, loaded.labels.title, () => apply('toggle'),
+        { ...loaded.launcher, image: loaded.launcher.image && appOrigin + loaded.launcher.image });
       win.addEventListener('message', onMessage);
       doc.addEventListener('keydown', (event) => { if (event.key === 'Escape' && isOpen) setOpen(false); });
       label();

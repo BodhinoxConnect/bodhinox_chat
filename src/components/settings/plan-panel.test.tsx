@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it, vi } from 'vitest';
 
-import { FEATURES, LIMITS } from '@/lib/billing/entitlements-catalogue';
+import { FEATURES, LIMITS, SWITCHED_PLAN_KEYS } from '@/lib/billing/entitlements-catalogue';
 import en from '../../../messages/en.json';
 
 // The plan as the workspace's plan read returns it: API access off, everything else on, no limits.
@@ -46,7 +46,7 @@ describe('PlanPanel with the website chat switch (V1.2)', () => {
     h.env = {};
     const html = render();
     expect(html).not.toContain('Website chat');
-    expect(html.match(/<span class="sr-only">, (?:<!-- -->)?(?:Not included|Included)<\/span>/g)).toHaveLength(FEATURES.length - 1);
+    expect(html.match(/<span class="sr-only">, (?:<!-- -->)?(?:Not included|Included)<\/span>/g)).toHaveLength(FEATURES.length - SWITCHED_PLAN_KEYS.features.length);
     h.env = { WEBCHAT_ENABLED: 'true' };
   });
 

@@ -17,8 +17,8 @@ export function MessageItem({ item, onRetry, onRenewFile }: {
   return (
     <li className={cn('flex flex-col gap-1', mine ? 'items-end' : 'items-start')} data-testid="webchat-message" data-from={item.from}>
       <span className="sr-only">{mine ? t('you') : t('team')}:</span>
-      <div className={cn('max-w-[85%] rounded-2xl px-3.5 py-2 text-[15px] leading-snug break-words whitespace-pre-wrap',
-        mine ? 'rounded-br-md bg-primary text-primary-foreground' : 'rounded-bl-md bg-muted text-foreground')}>
+      <div className={cn('max-w-[85%] rounded-[var(--wc-bubble)] px-3.5 py-2 text-[15px] leading-snug break-words whitespace-pre-wrap',
+        mine ? 'rounded-br-[min(var(--wc-bubble),calc(var(--radius)*0.8))] bg-primary text-primary-foreground' : 'rounded-bl-[min(var(--wc-bubble),calc(var(--radius)*0.8))] bg-muted text-foreground')}>
         {item.file && <MessageFile id={item.id} file={item.file} caption={text || null} onRenew={onRenewFile} />}
         {text && <p className={item.file ? 'mt-1.5' : undefined}>{linkify(text).map((segment, index) => segment.kind === 'link'
           ? (

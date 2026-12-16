@@ -37,9 +37,10 @@ describe('[SEC-01] GET /api/public/webchat/[key]/config', () => {
     await expectNoLeak(allowed);
     expect(await allowed.json()).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 },
       uploads: { enabled: false, max_bytes: 5242880, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'] },
-      away: false, labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' } });
+      away: false, labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' },
+      launcher: { color: null, on_color: null, icon: 'chat', image: null } });
     expect(allowed.headers.get('access-control-allow-origin')).toBe('https://shop.example.com');
-    expect(allowed.headers.get('vary')).toBe('Origin');
+    expect(allowed.headers.get('vary')).toBe('Origin, Accept-Language');
     expect(allowed.headers.get('cache-control')).toBe('public, max-age=60');
     const other = await get('https://evil.test');
     expect(other.status).toBe(200);
@@ -51,6 +52,11 @@ describe('[SEC-01] GET /api/public/webchat/[key]/config', () => {
   it('[v1.2-w4] passes the gate\'s away flag through', async () => {
     mocks.widgetGate.mockResolvedValue({ ...GATE, away: true });
     expect((await (await get('https://shop.example.com')).json()).away).toBe(true);
+  });
+
+  it('[v1.2-w6] answers the labels in the visitor\'s language', async () => {
+    const response = await GET(new Request(`https://app.test/api/public/webchat/${KEY}/config`, { headers: { 'accept-language': 'pt-BR,pt;q=0.9' } }), params());
+    expect((await response.json()).labels.close).toBe('Fechar chat');
   });
 
   it('answers 429 with Retry-After and a code-only body', async () => {

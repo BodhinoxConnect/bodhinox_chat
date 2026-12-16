@@ -87,7 +87,7 @@ describe('GET /api/webchat/widgets', () => {
       const res = await get();
       expect(res.status).toBe(200);
       expect(res.headers.get('cache-control')).toBe('private, no-store');
-      expect(await res.json()).toEqual({ widgets: [summary], limit: 3, embedOrigin: 'https://app.example.com' });
+      expect(await res.json()).toEqual({ widgets: [summary], limit: 3, unbranded: false, embedOrigin: 'https://app.example.com' });
       expect(h.tenant).toHaveBeenLastCalledWith({ accountId: ACCOUNT, userId: USER, role });
       expect(h.list).toHaveBeenLastCalledWith({ tx: true }, ACCOUNT);
     }

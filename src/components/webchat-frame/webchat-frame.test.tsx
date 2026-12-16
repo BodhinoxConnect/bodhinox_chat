@@ -6,15 +6,17 @@ import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json';
+import { DEFAULT_APPEARANCE, publicAppearance, type WidgetAppearance } from '@/lib/webchat/appearance';
 import { offForm, publicPrechat } from '@/lib/webchat/prechat';
 import { ChatView, WebchatFrame } from './webchat-frame';
 import type { ChatItem } from './chat-state';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={en}>{node}</NextIntlClientProvider>);
 const KEY = 'wk_abcdefghijklmnopqrstuvwx';
+const look = (over: Partial<WidgetAppearance> = {}, unbranded = false) => publicAppearance({ ...DEFAULT_APPEARANCE, ...over }, { key: KEY, unbranded, locale: 'en' });
 const frame = (over: Partial<React.ComponentProps<typeof WebchatFrame>> = {}) => render(
   <WebchatFrame widgetKey={KEY} maxLength={4000} pollOpenMs={3000} pollClosedMs={20000} away={false} allowedDomains={['shop.example.com']}
-    prechat={publicPrechat(offForm())} uploads={false} preview {...over} />);
+    prechat={publicPrechat(offForm())} uploads={false} appearance={look()} preview {...over} />);
 const item = (over: Partial<ChatItem>): ChatItem => ({ id: 'a', clientId: null, from: 'team', text: 'x', at: '1', state: 'sent', ...over });
 
 describe('WebchatFrame', () => {
@@ -36,14 +38,14 @@ describe('WebchatFrame', () => {
   });
 
   it('renders the unavailable state without a composer', () => {
-    const html = render(<ChatView items={[]} away={false} unavailable maxLength={4000} onSend={() => {}} />);
+    const html = render(<ChatView items={[]} look={look()} away={false} unavailable maxLength={4000} onSend={() => {}} />);
     expect(html).toContain('data-testid="webchat-unavailable"');
     expect(html).toContain(en.WebchatWidget.unavailable);
     expect(html).not.toContain('webchat-composer');
   });
 
   it('escapes message text and shows failed messages with a retry button', () => {
-    const html = render(<ChatView maxLength={4000} away={false} onSend={() => {}} onRetry={() => {}} items={[
+    const html = render(<ChatView look={look()} maxLength={4000} away={false} onSend={() => {}} onRetry={() => {}} items={[
       item({ text: '<img src=x onerror=alert(1)> javascript:alert(1)' }),
       item({ id: null, clientId: 'c1', from: 'visitor', text: 'hi', state: 'failed' }),
     ]} />);
@@ -52,6 +54,42 @@ describe('WebchatFrame', () => {
     expect(html).not.toContain('href="javascript');
     expect(html).toContain(en.WebchatWidget.failed);
     expect(html).toContain(`>${en.WebchatWidget.retry}</button>`);
+  });
+
+  it('[v1.2-w6] hides the Powered by line only when the owner asked and the plan allows it', () => {
+    expect(frame({ appearance: look({ hide_branding: true }) })).toContain(en.WebchatWidget.poweredBy);
+    expect(frame({ appearance: look({}, true) })).toContain(en.WebchatWidget.poweredBy);
+    expect(frame({ appearance: look({ hide_branding: true }, true) })).not.toContain(en.WebchatWidget.poweredBy);
+  });
+
+  it('[v1.2-w6] shows the greeting as a first team message that is not part of the chat', () => {
+    const chat = (appearance: Partial<WidgetAppearance>, items: ChatItem[] = []) => render(
+      <ChatView items={items} look={look(appearance)} away={false} maxLength={4000} onSend={() => {}} />);
+    expect(chat({})).toContain(en.WebchatWidget.empty);
+    expect(chat({})).not.toContain('data-testid="webchat-message"');
+    const on = chat({ greeting: true });
+    expect(on).toContain(en.WebchatWidget.greeting);
+    expect(on).not.toContain(en.WebchatWidget.empty);
+    expect(chat({ greeting: true, texts: { en: { greeting: 'Namaste!' } } }, [item({ text: 'later' })])).toMatch(/Namaste!.*later/);
+    // The starters still see a chat without messages.
+    expect(frame({ appearance: look({ greeting: true }), prechat: { ...publicPrechat(offForm()), starters: ['Where is my order?'] } })).toContain('webchat-starters');
+  });
+
+  it('[v1.2-w6] shows the owner texts literally, as text', () => {
+    const html = frame({ away: true, appearance: look({ greeting: true, texts: { en: { title: 'Hi {name} <b>', greeting: "It's {count, plural}", away: '<i>{x}</i>' } } }) });
+    expect(html).toContain('Hi {name} &lt;b&gt;</h1>');
+    expect(html).toContain('It&#x27;s {count, plural}');
+    expect(html).toContain('&lt;i&gt;{x}&lt;/i&gt;');
+  });
+
+  it('[v1.2-w6] sets the colour variables, language and header picture on the frame', () => {
+    const id = '99999999-9999-4999-8999-999999999999';
+    const html = frame({ appearance: look({ color: '#0071e3', bubble: 'square', avatar: id }) });
+    expect(html).toContain('lang="en"');
+    expect(html).toContain('--wc-bubble:0.25rem;--primary:#0071e3;--primary-foreground:#ffffff');
+    expect(html).toContain(`src="/api/public/webchat/${KEY}/asset/${id}" alt=""`);
+    expect(frame()).not.toContain('--primary');
+    expect(frame()).not.toContain('webchat-avatar');
   });
 
   it('never uses dangerouslySetInnerHTML', () => {

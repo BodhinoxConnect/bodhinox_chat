@@ -1,12 +1,16 @@
 // /api/webchat/widgets/[id] — one website chat widget (V1.2, wave 1). Admins and owners only.
 //   GET     200 { widget } (with settings, appearance, display_rules, prechat_form)
-//   PATCH   { name?, enabled?, allowed_domains?, visitor_uploads?, prechat_form? } (at least one) -> 200 { widget }.
+//   PATCH   { name?, enabled?, allowed_domains?, visitor_uploads?, prechat_form?, appearance? } (at least one)
+//           -> 200 { widget }.
 //           Needs Origin + CSRF. visitor_uploads (v1.2-w3, boolean) sets settings.visitor_uploads:
 //           whether visitors may attach files; audited as the field name only.
 //           prechat_form (v1.2-w5) is the whole pre-chat form (src/lib/webchat/prechat.ts); the server
 //           sets the consent version and keeps the earlier wordings; each question's field_id must be a
 //           text custom field of this workspace. Audited as the field name only.
-//           400 invalid_request | invalid_domain; 402 plan_limit (anything but switching it off needs
+//           appearance (v1.2-w6) is the whole look and texts (src/lib/webchat/appearance.ts): its pictures
+//           must be images of this workspace's media library (400 invalid_image), and switching
+//           hide_branding on needs the web_chat_unbranded feature (402). Audited as the field name only.
+//           400 invalid_request | invalid_domain | invalid_image; 402 plan_limit (anything but switching it off needs
 //           the web_chat feature); 409 duplicate_name.
 //   DELETE  soft delete -> 200 { ok: true }. Needs Origin + CSRF.
 // A malformed id, a deleted widget or another workspace's widget is 404 not_found.

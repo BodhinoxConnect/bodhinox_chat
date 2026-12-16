@@ -6329,7 +6329,8 @@
         "online_meetings": "Reuniones en línea (Zoom)",
         "courier_shipping": "Envíos por mensajería (Shiprocket)",
         "instagram": "Mensajería de Instagram",
-        "web_chat": "Chat web"
+        "web_chat": "Chat web",
+        "web_chat_unbranded": "Chat web sin la marca Bodhinox"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -23393,6 +23394,50 @@
         "starterPlaceholder": "¿Dónde está mi pedido?",
         "removeStarter": "Quitar la pregunta de inicio {number}",
         "invalid": "Revisa el formulario: pide al menos un dato, pon texto y campo de contacto a cada pregunta, completa el texto de consentimiento y empieza el enlace de la política con https://."
+      },
+      "appearance": {
+        "lookTitle": "Aspecto",
+        "color": "Color de marca",
+        "colorHint": "Se usa en el botón de chat, los botones y los mensajes del visitante. Déjalo vacío para usar los colores predeterminados.",
+        "colorPicker": "Elegir un color",
+        "colorInvalid": "Escribe un color como #0071e3.",
+        "contrastLow": "Este color se ve poco sobre la ventana de chat. Uno más intenso funciona mejor.",
+        "launcherIcon": "Icono del botón de chat",
+        "icon": {
+          "chat": "Chat",
+          "message": "Mensaje",
+          "help": "Ayuda"
+        },
+        "launcherImage": "Imagen del botón de chat",
+        "avatar": "Imagen del encabezado",
+        "imageHint": "PNG, JPEG, WEBP o GIF, hasta 1 MB.",
+        "chooseImage": "Elegir imagen",
+        "changeImage": "Cambiar",
+        "removeImage": "Quitar",
+        "bubble": "Forma de los mensajes",
+        "shape": {
+          "round": "Redonda",
+          "soft": "Suave",
+          "square": "Cuadrada"
+        },
+        "darkMode": "Seguir el modo oscuro del visitante",
+        "darkModeHint": "Desactivado: el chat siempre es claro.",
+        "textsTitle": "Idioma y textos",
+        "textsHint": "Deja un texto vacío para usar el predeterminado. Los botones y los mensajes de error siempre son los predeterminados.",
+        "language": "Idioma del widget",
+        "languageAuto": "Seguir el navegador del visitante",
+        "greetingOn": "Mostrar un saludo",
+        "greetingHint": "Un primer mensaje al inicio del chat.",
+        "textLanguage": "Editar textos en",
+        "title": "Texto del encabezado",
+        "greeting": "Saludo",
+        "away": "Mensaje de ausencia",
+        "brandingTitle": "Marca",
+        "hideBranding": "Quitar «Con la tecnología de Bodhinox Connect»",
+        "hideBrandingPlan": "Tu plan no incluye esta opción.",
+        "invalid": "Revisa el color y los textos e inténtalo de nuevo.",
+        "previewTitle": "Vista previa",
+        "previewHint": "Muestra tus cambios antes de guardar, con los textos del idioma elegido arriba. Los textos predeterminados aparecen en tu propio idioma. Tu sitio muestra los cambios guardados en aproximadamente un minuto."
       }
     },
     "errors": {
@@ -23402,7 +23447,8 @@
       "not_found": "Este widget ya no existe.",
       "plan_limit": "Tu plan no lo permite. Mejora tu plan para añadir widgets de chat web.",
       "loadFailed": "No se pudieron cargar tus widgets de chat web.",
-      "saveFailed": "No se pudo guardar. Inténtalo de nuevo."
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+      "invalid_image": "Elige una imagen PNG, JPEG, WEBP o GIF de tu biblioteca de medios, de hasta 1 MB."
     }
   },
   "AiHolding": {
@@ -23660,7 +23706,8 @@
     "photo": "Foto",
     "fileType": "Solo se pueden enviar fotos (PNG, JPEG, WEBP, GIF) y archivos PDF.",
     "fileTooLarge": "El archivo es demasiado grande. El límite es 5 MB.",
-    "filesOff": "Ahora mismo no se pueden enviar archivos en este chat."
+    "filesOff": "Ahora mismo no se pueden enviar archivos en este chat.",
+    "greeting": "¡Hola! ¿En qué podemos ayudarte hoy?"
   },
   "Calls": {
     "incomingTitle": "Llamada de WhatsApp entrante",

@@ -1017,6 +1017,13 @@ Website chat pre-chat form (V1.2 wave 4, `feat/v1-2-w5`): two additive migration
 - **Consent wording:** each wording gets its own version (`v` + 12 hex characters) and the last ten are kept in the widget (fewer when they are very long), so `web_chat_sessions.consent_version` can be traced to its text.
 - **Check after deploy:** `SELECT convalidated FROM pg_constraint WHERE conrelid='web_chat_sessions'::regclass AND pg_get_constraintdef(oid) LIKE '%typed_phone%';` is `true`.
 - **Rollback:** set the widget's form to Off, unset `WEBCHAT_ENABLED`, or redeploy the previous release; leave the migrations (older code never reads the column).
+Website chat look and languages (V1.2 wave 5, `feat/v1-2-w6`): one additive migration, no new variable, job type or dependency. The loader `public/widget/v1.js` changed (launcher colour, icon and picture); browsers pick it up within 5 minutes, and an older cached loader ignores the new config fields.
+- **Migration:** `20270209300000_web_chat_unbranded_plan_key` replaces `crm_plan_feature_keys()` with the same list plus `web_chat_unbranded`. No table, plan or plan version changes.
+- **Variable:** `WEBCHAT_ENABLED` as before. Off: `/api/public/webchat/<key>/asset/<id>` answers 404 like the other visitor routes.
+- **Owner step:** decide which plans may remove "Powered by Bodhinox Connect" and set `web_chat_unbranded` on them in Platform > Plans, or give one workspace an override. Until then the line shows on every widget.
+- **Budgets:** widget pictures share the media limit (240/min per IP and widget key, in-process) and are cached by browsers for a day.
+- **Check after deploy:** `SELECT 'web_chat_unbranded' = ANY(crm_plan_feature_keys());` is `true`.
+- **Rollback:** unset `WEBCHAT_ENABLED` or redeploy the previous release (it ignores `appearance` and shows the built-in look); leave the migration. If a plan version already carries the key, older code ignores it.
 
 Embedded Signup switch-on (Tech Provider; no migration, no new job type). Meta approved App Review on 11 December 2026 and confirmed Bodhinox as a WhatsApp Tech Provider, so Embedded Signup is no longer approval-blocked.
 - **To turn Connect with Facebook on (Bodhinox-Web):** set `NEXT_PUBLIC_META_APP_ID` (numeric Meta app id) and `NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID` (the Facebook Login for Business configuration id, created for Embedded Signup v4 or later). Both are **build-time**: the web `Dockerfile` declares them as `ARG`s, so set them as service variables and redeploy to rebuild the image. The code exchange also needs `META_APP_SECRET` (or `META_APP_SECRET_PRIMARY`) on Bodhinox-Web, the same app as `NEXT_PUBLIC_META_APP_ID`. The worker needs neither `NEXT_PUBLIC_*` variable.

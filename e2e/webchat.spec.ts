@@ -257,6 +257,38 @@ test.describe('website chat widget (v1.2-w4)', () => {
     }
   });
 
+  test('[v1.2-w6] a colour and header text saved in Settings reach the customer site', async ({ page }) => {
+    const { webchat, outsider } = fixtures();
+    const key = await ownWidget({}, {});
+    const { name } = await withDb(async (db) => (await db.query<{ name: string }>('SELECT name FROM web_widgets WHERE public_key=$1', [key])).rows[0]);
+    try {
+      await login(page, outsider);
+      await page.goto('/settings?tab=webchat');
+      await page.locator('[data-testid="webchat-widget-row"]', { hasText: name }).click();
+      await page.locator('#webchat-widget-tab-appearance').click();
+      await page.locator('#webchat-appearance-color').fill('#8a1c4a');
+      await page.locator('#webchat-appearance-title').fill('Asha {Shop}');
+      await expect(page.locator('[data-testid="webchat-appearance-preview"] h1')).toHaveText('Asha {Shop}');
+      await expect(page.locator('[data-testid="webchat-appearance-branding"]')).toHaveAttribute('aria-checked', 'false');
+      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/api/webchat/widgets/'));
+      await page.locator('[data-testid="webchat-appearance-save"]').click();
+      expect((await saved).status()).toBe(200);
+
+      await serve(page, webchat.host, '', key);
+      // The preview on the General tab just filled the 15 s gate cache, so the saved look may take that long.
+      await expect(async () => {
+        await page.goto(`http://${webchat.host}/`);
+        await expect(launcher(page)).toHaveCSS('background-color', 'rgb(138, 28, 74)');
+        await expect((await openChat(page)).locator('h1')).toHaveText('Asha {Shop}', { timeout: 1_000 });
+      }).toPass({ timeout: 45_000 });
+      const frame = await chatFrame(page);
+      await expect(frame.locator('[data-testid="webchat-powered-by"]')).toBeVisible();
+      expect(await axeProblems(frame)).toEqual([]);
+    } finally {
+      await removeWidget(key);
+    }
+  });
+
   test('BodhinoxChat.open, close and toggle drive the widget', async ({ page }) => {
     const { webchat } = fixtures();
     await serve(page, webchat.host);

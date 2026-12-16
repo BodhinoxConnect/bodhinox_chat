@@ -3,7 +3,9 @@ export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns
   // 20261229000000_plan_feature_locks: whole features a plan can lock (a missing key reads as off).
   'broadcasts', 'ai_assistant', 'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log',
   // 20270204200000_web_chat_tables (2026-12-15): website chat (V1.2). Shown to customers only while WEBCHAT_ENABLED.
-  'web_chat'] as const;
+  'web_chat',
+  // 20270209300000_web_chat_unbranded_plan_key (2026-12-16): the widget without its "Powered by Bodhinox Connect" line.
+  'web_chat_unbranded'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
   // Phase 13: AI tokens per IST month across every AI feature (usage_counters metric 'ai_tokens').
@@ -30,7 +32,7 @@ export type LimitKey = (typeof LIMITS)[number];
 /** Features in the order the plan panel, the pricing page and the console show them; every feature is in exactly one group. */
 export const FEATURE_GROUPS = [
   { id: 'messaging', features: ['broadcasts', 'campaign_scheduling', 'click_tracking', 'retargeting', 'api_campaigns'] },
-  { id: 'channels', features: ['instagram', 'web_chat'] },
+  { id: 'channels', features: ['instagram', 'web_chat', 'web_chat_unbranded'] },
   { id: 'ai', features: ['ai_assistant'] },
   { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads'] },
   { id: 'data', features: ['contact_export', 'workspace_attributes', 'advanced_reports', 'member_channel_access', 'audit_log'] },
@@ -53,7 +55,7 @@ export interface PlanTermsView {
  * removed from the customer plan payloads (src/lib/webchat/plan-keys.ts) and the customer plan components
  * skip keys absent from the payload; the platform console always shows them so the owner can set them.
  */
-export const SWITCHED_PLAN_KEYS = { features: ['web_chat'], limits: ['web_widgets'] } as const satisfies {
+export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded'], limits: ['web_widgets'] } as const satisfies {
   features: readonly Feature[]; limits: readonly LimitKey[];
 };
 
