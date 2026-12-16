@@ -139,11 +139,15 @@ async function countFailures(tx: TenantTransaction, accountId: string, period: {
     WHERE l.account_id=${accountId}::uuid AND l.status='failed'
       AND l.created_at >= ${from}::timestamptz AND l.created_at < ${to}::timestamptz
     GROUP BY a.id, a.name, a.channel`;
+  // updated_at is when a step failed, but merging two contacts also moves it, for every old step of the merged one.
+  // Only steps first tried from a day before the period count, so those old failures are not counted again.
+  const stepsSince = new Date(from.getTime() - DAY_MS);
   const steps = await tx.$queryRaw<{ id: string; name: string | null; channel: string; failures: number }[]>`
     SELECT q.id::text AS id, q.name, q.channel, count(*)::int AS failures
     FROM sequence_message_sends s JOIN sequences q ON q.account_id=s.account_id AND q.id=s.sequence_id
     WHERE s.account_id=${accountId}::uuid AND s.status='failed'
       AND s.updated_at >= ${from}::timestamptz AND s.updated_at < ${to}::timestamptz
+      AND s.created_at >= ${stepsSince}::timestamptz
     GROUP BY q.id, q.name, q.channel`;
   const [replays] = await tx.$queryRaw<{ retried: number }[]>`
     SELECT count(*)::int AS retried FROM audit_logs

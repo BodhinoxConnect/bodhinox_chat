@@ -5,6 +5,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { handleJob } from '@/lib/jobs/handlers';
+import type { Job } from '@/lib/jobs/queue';
 import { URGENT_ALERT_EVENTS } from '@/lib/notifications/alert-settings';
 import { loadFailureSummary, runFailureSummary, saveFailureSummary, scheduleFailureSummaries } from './failure-summary';
 
@@ -41,12 +43,12 @@ async function run(account: string, at: string, status = 'failed', handoff = fal
 }
 const log = (account: string, at: string, status = 'failed') => all(`INSERT INTO automation_logs(account_id,automation_id,user_id,trigger_event,status,created_at,error_message)
   VALUES($1,$2,$3,'new_message_received',$4,$5,'No address for +14155550100')`, [account, ids[account].rule, ids[account].user, status, at]);
-async function step(account: string, at: string, status = 'failed') {
+async function step(account: string, at: string, status = 'failed', firstTried = at) {
   const { sequence, message, contact } = ids[account];
   const [existing] = await all('SELECT id FROM sequence_subscriptions WHERE account_id=$1', [account]);
   const subscription = existing?.id ?? await id('INSERT INTO sequence_subscriptions(account_id,sequence_id,contact_id) VALUES($1,$2,$3)', [account, sequence, contact]);
-  await all(`INSERT INTO sequence_message_sends(account_id,subscription_id,round_started_at,sequence_id,sequence_message_id,contact_id,status,reason,updated_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,'provider_rejected',$3)`, [account, subscription, at, sequence, message, contact, status]);
+  await all(`INSERT INTO sequence_message_sends(account_id,subscription_id,round_started_at,sequence_id,sequence_message_id,contact_id,status,reason,created_at,updated_at)
+    VALUES($1,$2,$8,$4,$5,$6,$7,'provider_rejected',$8,$3)`, [account, subscription, at, sequence, message, contact, status, firstTried]);
 }
 const replay = (account: string, at: string) => all("INSERT INTO audit_logs(account_id,user_id,action,resource_id,created_at) VALUES($1,$2,'flows.run_replayed','x',$3)", [account, ids[account].user, at]);
 const cadence = (account: string, value: string) => all(`INSERT INTO workspace_alert_settings(account_id,failure_summary) VALUES($1,$2)
@@ -163,6 +165,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('failed automations summary 
     expect(await runFailureSummary(A, new Date('2027-03-01T09:00:00Z'))).toEqual({ sent: false });
     expect(await runFailureSummary(A, TUESDAY)).toEqual({ sent: true });
     expect((await alerts(A))[0].title).toBe('1 automation failure in the last day');
+  });
+
+  it('does not count an old failed step again when a contact merge touches it', async () => {
+    await cadence(A, 'daily');
+    await step(A, '2027-03-01T08:00:00Z', 'failed', '2027-02-20T08:00:00Z');
+    expect(await runFailureSummary(A, MONDAY)).toEqual({ sent: false });
+    // First tried before the period, failed in it.
+    await step(A, '2027-03-01T08:00:00Z', 'failed', '2027-02-28T08:50:00Z');
+    expect(await runFailureSummary(A, MONDAY)).toEqual({ sent: true });
+    expect((await alerts(A))[0].title).toBe('1 automation failure in the last day');
+  });
+
+  it('runs a queued job through the worker handler for its own workspace', async () => {
+    await cadence(A, 'daily');
+    await run(A, '2027-03-01T08:00:00Z');
+    await run(B, '2027-03-01T08:00:00Z');
+    await scheduleFailureSummaries(MONDAY.getTime(), true);
+    const [job] = await all("SELECT * FROM jobs WHERE type='automations.failure_summary'");
+    vi.useFakeTimers({ toFake: ['Date'], now: MONDAY });
+    try { await handleJob(job as Job); } finally { vi.useRealTimers(); }
+    expect(await alerts(A)).toHaveLength(2);
+    expect(await alerts(B)).toEqual([]);
   });
 
   it('emails through the digest for a member who chose email', async () => {
