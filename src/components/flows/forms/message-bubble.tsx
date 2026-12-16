@@ -133,8 +133,11 @@ export function AddRowButton({ label, onClick }: { label: string; onClick: () =>
 /** What switching a step across the 24-hour window turns it into, or null when it cannot switch. */
 export function switchSendWindow(node: BuilderNode, outside: boolean): Partial<BuilderNode> | null {
   const next = typeof node.config.next_node_key === "string" ? node.config.next_node_key : "";
-  // The typing delay belongs to the step, not its kind: it carries across.
-  const timing = typeof node.config.delay_seconds === "number" ? { delay_seconds: node.config.delay_seconds } : {};
+  // The typing delay and the Failed path belong to the step, not its kind: they carry across.
+  const timing = {
+    ...(typeof node.config.delay_seconds === "number" ? { delay_seconds: node.config.delay_seconds } : {}),
+    ...(typeof node.config.failure_next === "string" ? { failure_next: node.config.failure_next } : {}),
+  };
   if (outside && node.node_type === "send_message") {
     return { node_type: "send_template", config: { template_name: "", body_params: [], buttons: [], next_node_key: next, ...timing } };
   }
