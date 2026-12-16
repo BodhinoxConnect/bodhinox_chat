@@ -179,7 +179,7 @@ function KindPicker({ groups, onPick }: { groups: boolean; onPick: (kind: BlockK
       {(Object.keys(KIND_GROUPS) as (keyof typeof KIND_GROUPS)[]).map((group) => (
         <div key={group} role="group" aria-label={t(`kindGroups.${group}`)}>
           <p aria-hidden className="pb-1 text-xs text-muted-foreground">{t(`kindGroups.${group}`)}</p>
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-1.5">
             {(KIND_GROUPS[group] as readonly BlockKind[]).filter((kind) => groups || kind !== "group").map((kind) => {
               const Icon = BLOCK_ICON[kind];
               return (

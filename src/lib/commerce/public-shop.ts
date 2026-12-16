@@ -148,6 +148,8 @@ export interface PublicShop {
   leads?: ShopSection[];
   /** The not-found page has sections. Said here, with what the layout reads anyway: Next draws that page's element with every page of the shop. */
   missing?: true;
+  /** The product page leaves out the stock line, and so does the window of options on the cards. */
+  stockOff?: true;
 }
 
 export type { PublicProduct } from './shop-products';
@@ -200,6 +202,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     timeZone: await workspaceTimezone(tx, accountId),
     ...(theme.style.headerOver === 'first' && { leads: firstOnes(content.sections) }),
     ...(content.pageSections?.missing?.some((s) => !s.hidden) && { missing: true as const }),
+    ...(content.productPage?.off?.includes('stock') && { stockOff: true as const }),
   };
   return { shop, content };
 }

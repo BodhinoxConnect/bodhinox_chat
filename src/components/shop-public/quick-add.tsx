@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Check, Plus } from 'lucide-react';
 import { addToCart } from './cart-store';
 
@@ -15,26 +16,30 @@ export function QuickAdd({ handle, variantId, available, label, addedLabel, roun
   available: number | null;
   label: string; addedLabel: string; round?: boolean;
 }) {
-  const [added, setAdded] = useState(false);
+  const t = useTranslations('ShopPublic.buy');
+  const [result, setResult] = useState<'added' | 'full' | null>(null);
   useEffect(() => {
-    if (!added) return;
-    const timer = window.setTimeout(() => setAdded(false), 1500);
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(null), result === 'full' ? 4000 : 1500);
     return () => window.clearTimeout(timer);
-  }, [added]);
+  }, [result]);
+  const added = result === 'added';
   const Icon = added ? Check : Plus;
   return (
     <button type="button" onClick={(e) => {
         // The builder's preview shows the button; it never fills a cart.
         if (e.currentTarget.closest('[data-preview]')) return;
-        addToCart(handle, variantId, 1, available); setAdded(true);
+        setResult(addToCart(handle, variantId, 1, available) ? 'added' : 'full');
       }}
       aria-label={added ? addedLabel : label}
-      className={round
+      className={`${result === 'full' ? 'relative ' : ''}${round
         ? 'grid size-11 shrink-0 place-items-center rounded-full bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
-        : 'flex h-11 w-full items-center justify-center gap-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 text-sm font-semibold text-[var(--shop-on-primary)]'}>
+        : 'flex h-11 w-full items-center justify-center gap-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 text-sm font-semibold text-[var(--shop-on-primary)]'}`}>
       <Icon className="size-4" aria-hidden />
       {!round && <span aria-hidden>{added ? addedLabel : label}</span>}
-      <span className="sr-only" aria-live="polite">{added ? addedLabel : ''}</span>
+      <span className="sr-only" aria-live="polite">{added ? addedLabel : result === 'full' ? t('allInCart') : ''}</span>
+      {/* The cart already holds all there is: said above the button. */}
+      {result === 'full' && <span aria-hidden className="absolute bottom-full right-0 z-10 mb-1 w-40 rounded-lg bg-[var(--shop-text)] p-2 text-left text-xs font-normal normal-case text-[var(--shop-bg)]">{t('allInCart')}</span>}
     </button>
   );
 }
