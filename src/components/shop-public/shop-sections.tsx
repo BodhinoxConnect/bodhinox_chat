@@ -139,13 +139,15 @@ function Slideshow({ s, ctx }: SectionProps) {
   const moves = slides.length > 1 && (plays || arrows || mark);
   // The buttons lie on the slides' bottom: words that stand there end above them.
   const clear = moves && place === 'justify-end' ? '!pb-[4.5rem]' : '';
+  // On a narrow phone many dots beside the pause button take two lines.
+  const twoLines = mark === 'dots' && plays && slides.length > 4 && (wordsBelow(s) || place === 'justify-end') && '@max-sm:!pb-[7.25rem]';
   const even = evenOf(s.settings, place === 'justify-end' ? 'tile' : 'slide');
   const layer = layerOf(s.settings, place === 'justify-end' ? 'below' : 'even', { even, fixed: true });
   const all = wordsBelow(s) ? (
     <>
       {slides.map(({ item, index, src }, i) => (
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
-          className={join('flex shrink-0 snap-center flex-col gap-4', s.style?.width === 'full' ? 'w-full' : 'w-[88%] @2xl:w-full', moves && 'pb-[4.5rem]')}>
+          className={join('flex shrink-0 snap-center flex-col gap-4', s.style?.width === 'full' ? 'w-full' : 'w-[88%] @2xl:w-full', moves && 'pb-[4.5rem]', twoLines)}>
           {src ? <span className={`relative block ${tall} overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}><TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 size-full object-cover" /></span>
             : <Picture src={null} preview={ctx.preview} className={`w-full rounded-[var(--shop-radius)] ${tall} ${css.round}`} />}
           <div className={join('flex flex-col gap-3', css.inset, side)}><SlideWords item={item} ctx={ctx} /></div>
@@ -156,7 +158,7 @@ function Slideshow({ s, ctx }: SectionProps) {
     <>
       {slides.map(({ item, index, src }, i) => (
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
-          className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}`} style={src ? inkStyle(s, even) : undefined}>
+          className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}${twoLines ? ` ${twoLines}` : ''}`} style={src ? inkStyle(s, even) : undefined}>
           {src && <TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" />}
           {src && (layer ? <div className="absolute inset-0 -z-10" style={layer} /> : <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />)}
           <SlideWords item={item} ctx={ctx} />
@@ -167,7 +169,7 @@ function Slideshow({ s, ctx }: SectionProps) {
   if (!moves) return <section aria-roledescription="carousel" className={row}>{all}</section>;
   return (
     <SlideShow className={row} seconds={plays ? num(s.settings, 'seconds', 5) : null} arrows={arrows} mark={mark} total={slides.length} preview={ctx.preview}
-      labels={{ previous: ctx.t('slider.back'), next: ctx.t('slider.on'), play: ctx.t('promo.play'), pause: ctx.t('promo.pause') }}>{all}</SlideShow>
+      labels={{ previous: ctx.t('slider.back'), next: ctx.t('slider.on'), play: ctx.t('promo.play'), pause: ctx.t('promo.pause'), slides: slides.map((_, i) => ctx.t('slider.slide', { n: i + 1 })) }}>{all}</SlideShow>
   );
 }
 const SLIDE_HEIGHT: Record<string, string> = {

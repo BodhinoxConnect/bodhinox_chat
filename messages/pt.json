@@ -15559,6 +15559,11 @@
         },
         "hint": "Até você escolher algo, todos veem. Alguns apps não dizem de onde vem um visitante, então um link com uma palavra de campanha é o mais seguro. Qualquer pessoa pode encontrar o conteúdo no código da página: não use para segredos. Ela aparece um momento depois da página, então fica melhor mais abaixo.",
         "sign": "Só alguns visitantes veem"
+      },
+      "sectionDrag": {
+        "help": "Para mover esta seção, pressione Espaço ou Enter. Escolha um lugar com as setas e pressione Espaço ou Enter para soltar, ou Esc para deixar onde estava.",
+        "start": "{name}: pronto para mover.",
+        "put": "Você soltou {name}."
       }
     },
     "reviews": {
@@ -25024,7 +25029,8 @@
       "on": "Próximo",
       "pictures": "Imagens",
       "brands": "Marcas",
-      "cards": "Cartões"
+      "cards": "Cartões",
+      "slide": "Slide {n}"
     },
     "compare": {
       "label": "Comparar antes e depois",

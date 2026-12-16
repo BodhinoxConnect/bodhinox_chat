@@ -6,7 +6,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type Announcements, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
   ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Sparkles, User, Users, X, type LucideIcon,
@@ -166,6 +166,19 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
     const to = places.indexOf(String(over.id));
     placeSection(String(active.id), places.indexOf(String(active.id)) < to ? places[to + 1] ?? null : places[to]);
   };
+  // What a screen reader says while a section is moved: names, not ids.
+  const sectionName = useSectionName();
+  const nameOf = (id: string | number) => { const section = sections.find((s) => s.id === id); return section ? sectionName(section) : main ? t(`mainPart.${main}`) : ""; };
+  const told = (id: string | number, over: string | number | undefined) => {
+    const name = nameOf(id), way = over === undefined ? 0 : places.indexOf(String(over)) - places.indexOf(String(id));
+    return way && over !== undefined ? t(way > 0 ? "blockDrag.after" : "blockDrag.before", { name, other: nameOf(over) }) : t("blockDrag.stays", { name });
+  };
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t("sectionDrag.start", { name: nameOf(active.id) }),
+    onDragOver: ({ active, over }) => told(active.id, over?.id),
+    onDragEnd: ({ active, over }) => `${t("sectionDrag.put", { name: nameOf(active.id) })} ${told(active.id, over?.id)}`,
+    onDragCancel: ({ active }) => t("blockDrag.stays", { name: nameOf(active.id) }),
+  };
   return (
     <>
       <PanelHeader title={own?.title ?? design?.name ?? t(`pageNames.${sectionPage}` as never)} />
@@ -173,7 +186,7 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
         <GroupTitle>{t("header")}</GroupTitle>
         <Row icon={PanelTop} label={t("header")} detail={doc.theme.announcement} lead={<Gap />} active={selection?.kind === "header"} onClick={() => select({ kind: "header" })} />
         <GroupTitle>{t("tabs.sections")}</GroupTitle>
-        <DndContext id="store-sections" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
+        <DndContext id="store-sections" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end} accessibility={{ announcements, screenReaderInstructions: { draggable: t("sectionDrag.help") } }}>
           <SortableContext items={places} strategy={verticalListSortingStrategy}>
             <ul className="space-y-0.5">{places.map((id) => {
               const section = sections.find((s) => s.id === id);

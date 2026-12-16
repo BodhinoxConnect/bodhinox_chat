@@ -15559,6 +15559,11 @@
         },
         "hint": "Until you pick one, everyone sees it. Some apps do not say where a visitor comes from, so a link with a campaign word is the surest. Anyone can find the content in the page's source: do not use this for secrets. It appears a moment after the page, so it fits best lower on the page.",
         "sign": "Only some visitors see it"
+      },
+      "sectionDrag": {
+        "help": "To move this section, press Space or Enter. Pick a place with the arrow keys, then press Space or Enter to put it down, or Escape to leave it where it was.",
+        "start": "{name} is picked up.",
+        "put": "{name} is put down."
       }
     },
     "reviews": {
@@ -25024,7 +25029,8 @@
       "on": "Next",
       "pictures": "Pictures",
       "brands": "Brands",
-      "cards": "Cards"
+      "cards": "Cards",
+      "slide": "Slide {n}"
     },
     "compare": {
       "label": "Compare before and after",
