@@ -398,6 +398,14 @@ describe('failed payloads and Resend (v1.3-o)', () => {
     expect(stored.remove).not.toHaveBeenCalled();
   });
 
+  it('frees it when the last attempt ends in any other error, and not before', async () => {
+    stored.load.mockRejectedValue(new Error('database unavailable'));
+    await expect(run(resend, false)).rejects.toThrow('database unavailable');
+    expect(stored.release).not.toHaveBeenCalled();
+    await expect(run(resend, true)).rejects.toThrow('database unavailable');
+    expect(stored.release.mock.calls).toEqual([['acct-1', 'row-1']]);
+  });
+
   it('frees it when the endpoint is off or answers 410', async () => {
     await run(resend, false, []);
     expect(sf.fetch).not.toHaveBeenCalled();
@@ -410,11 +418,12 @@ describe('failed payloads and Resend (v1.3-o)', () => {
   it('sends nothing when the stored payload is gone or the switch was turned off', async () => {
     stored.load.mockResolvedValue(null);
     await run(resend, false);
+    expect(stored.release).toHaveBeenCalledTimes(1);
     vi.stubEnv('API_LOGS_ENABLED', '');
     stored.load.mockClear();
     await run(resend, false);
     expect(stored.load).not.toHaveBeenCalled();
-    expect(stored.release).toHaveBeenCalledTimes(1);
+    expect(stored.release).toHaveBeenCalledTimes(2);
     expect(sf.fetch).not.toHaveBeenCalled();
   });
 

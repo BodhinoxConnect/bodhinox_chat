@@ -9,9 +9,10 @@ const h = vi.hoisted(() => ({
   supportRows: [] as { id: string; object_key: string }[][],
   deletedObjects: [] as { accountId: string; keys: string[] }[],
   failObjects: false,
+  apiLogCutoff: [] as { id: string; at: string }[],
 }));
 
-const KINDS: [string, string][] = [['OFFSET', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -29,7 +30,8 @@ vi.mock('@/lib/db/prisma', () => ({
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (ctx: unknown, fn: (tx: unknown) => unknown) => {
     h.contexts.push(ctx);
-    return fn({ $executeRaw: exec, $queryRaw: async () => h.supportRows.shift() ?? [] });
+    return fn({ $executeRaw: exec, $queryRaw: async (s: TemplateStringsArray) =>
+      (s.join('?').includes('FROM api_request_log') ? h.apiLogCutoff : h.supportRows.shift() ?? []) });
   },
 }));
 const recordings = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
@@ -58,6 +60,7 @@ beforeEach(() => {
   h.supportRows = [];
   h.deletedObjects = [];
   h.failObjects = false;
+  h.apiLogCutoff = [];
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
 });
 
@@ -191,12 +194,13 @@ describe('[SEC-01] data retention sweep', () => {
   it('clears the API request log by age, then by count, and old failed webhook payloads, with the switch off (v1.3-o)', async () => {
     h.accounts = [{ account_id: A }, { account_id: B }];
     h.results.set('apiLog', [2, 1]);
+    h.apiLogCutoff = [{ id: B, at: '2026-12-01 10:00:00.000001+00' }];
     h.results.set('apiLogCap', [5, 0]);
     h.results.set('failedPayloads', [3, 4]);
     expect(await runDataRetentionSweep()).toMatchObject({ apiRequestLogs: 8, webhookFailedPayloads: 7 });
     const values = (k: string) => h.statements.filter((s) => kind(s.sql) === k).map((s) => s.values);
     expect(values('apiLog')).toEqual([[A, 30, DATA_RETENTION.batchSize], [B, 30, DATA_RETENTION.batchSize]]);
-    expect(values('apiLogCap')).toEqual([[A, 100_000, DATA_RETENTION.batchSize], [B, 100_000, DATA_RETENTION.batchSize]]);
+    expect(values('apiLogCap')).toEqual([A, B].map((id) => [id, '2026-12-01 10:00:00.000001+00', B, DATA_RETENTION.batchSize]));
     expect(values('failedPayloads')).toEqual([[A, 7, DATA_RETENTION.batchSize], [B, 7, DATA_RETENTION.batchSize]]);
   });
 

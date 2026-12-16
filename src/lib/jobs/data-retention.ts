@@ -59,6 +59,8 @@ export const DATA_RETENTION = {
   webhookFailedPayloadDays: FAILED_PAYLOAD_DAYS,
   batchSize: 5000,
   maxBatches: 20,
+  // The API request log grows with the callers' traffic: its sweep must always catch up, so this is only a safety stop.
+  apiRequestLogMaxBatches: 1000,
 } as const;
 
 /** Recurring per-workspace scheduler jobs: their done rows are kept DATA_RETENTION.scheduleJobDays. */
@@ -90,12 +92,13 @@ export function resetDataRetentionScheduleForTests(): void {
 }
 
 /** Runs `step` until it removes less than a full batch or the per-run cap is reached. */
-async function inBatches(step: () => Promise<number>): Promise<number> {
+async function inBatches(step: () => Promise<number>, batchSize: number = DATA_RETENTION.batchSize,
+  maxBatches: number = DATA_RETENTION.maxBatches): Promise<number> {
   let removed = 0;
-  for (let i = 0; i < DATA_RETENTION.maxBatches; i++) {
+  for (let i = 0; i < maxBatches; i++) {
     const n = await step();
     removed += n;
-    if (n < DATA_RETENTION.batchSize) break;
+    if (n < batchSize) break;
   }
   return removed;
 }
@@ -220,16 +223,21 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
 }
 
 /** One workspace's API request log (v1.3-o): rows past 30 days, then everything older than its newest `maxRows`. */
-export async function sweepApiRequestLog(accountId: string, maxRows: number = DATA_RETENTION.apiRequestLogMaxRows): Promise<number> {
+export async function sweepApiRequestLog(accountId: string, maxRows: number = DATA_RETENTION.apiRequestLogMaxRows,
+  batchSize: number = DATA_RETENTION.batchSize): Promise<number> {
   const db = getWorkerPrisma();
   const scope = { accountId, role: 'owner' } as const;
-  const { batchSize } = DATA_RETENTION;
+  const { apiRequestLogMaxBatches } = DATA_RETENTION;
   const old = await inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_request_log WHERE id IN (
     SELECT id FROM api_request_log WHERE account_id=${accountId}::uuid
-      AND created_at < now() - make_interval(days => ${DATA_RETENTION.apiRequestLogDays}::int) LIMIT ${batchSize})`, db));
+      AND created_at < now() - make_interval(days => ${DATA_RETENTION.apiRequestLogDays}::int) LIMIT ${batchSize})`, db), batchSize, apiRequestLogMaxBatches);
+  // The newest row over the cap, read once; as text, which keeps its microseconds.
+  const [cutoff] = await withTenant(scope, (tx) => tx.$queryRaw<{ id: string; at: string }[]>`SELECT id::text AS id, created_at::text AS at
+    FROM api_request_log WHERE account_id=${accountId}::uuid ORDER BY created_at DESC, id DESC OFFSET ${maxRows} LIMIT 1`, db);
+  if (!cutoff) return old;
   return old + await inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM api_request_log WHERE id IN (
     SELECT id FROM api_request_log WHERE account_id=${accountId}::uuid
-    ORDER BY created_at DESC, id DESC OFFSET ${maxRows} LIMIT ${batchSize})`, db));
+      AND (created_at, id) <= (${cutoff.at}::timestamptz, ${cutoff.id}::uuid) LIMIT ${batchSize})`, db), batchSize, apiRequestLogMaxBatches);
 }
 
 /**

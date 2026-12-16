@@ -8,8 +8,10 @@ export function apiLogsEnabled(env: Record<string, string | undefined> = process
 
 /** Request log rows shown per page. */
 export const API_LOG_PAGE = 50;
-/** Log writes in flight at once in one process; more are dropped, never queued. */
-export const MAX_PENDING_LOG_WRITES = 50;
+/** Log writes in flight at once in one process, well under its database pool (10), which authentication shares; more are dropped, never queued. */
+export const MAX_PENDING_LOG_WRITES = 4;
+/** A key over its rate limit is logged once per this long in each process: refused calls have no limit of their own. */
+export const RATE_LIMITED_LOG_MS = 60_000;
 
 /** How long a failed webhook payload can be sent again, and how many are kept per endpoint. */
 export const FAILED_PAYLOAD_DAYS = 7;

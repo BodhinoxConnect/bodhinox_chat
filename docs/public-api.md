@@ -93,7 +93,8 @@ most the newest 100,000 per workspace: time, key, method, route template
 (`/api/v1/contacts/:id`, never the real id), status, duration and request
 id. Request and response content, query strings, IP addresses and phone
 numbers are not stored. A call with an unknown key gets the header but no
-log entry.
+log entry, repeated `429` answers to one key are logged about once a
+minute, and in a busy moment some calls may be left out of the log.
 
 ## Rate limits
 
@@ -687,7 +688,8 @@ endpoints when it matters.
 **Sending a failed event again.** While the installation has
 `API_LOGS_ENABLED=true`, the payload of a delivery whose last attempt
 failed is kept, encrypted, for 7 days (the newest 200 per endpoint,
-payloads up to 256,000 characters). An admin can press **Resend** on it
+payloads up to 256,000 characters). So is one still being retried when a
+day of failures switches its endpoint off. An admin can press **Resend** on it
 in the endpoint's delivery log. The receiver gets the same body with the
 same `id` and a fresh signature, so keep deduping on `id`; it is tried up
 to 5 times over about 26 minutes. One click queues one delivery, and the

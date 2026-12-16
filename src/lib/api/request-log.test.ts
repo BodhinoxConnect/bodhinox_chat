@@ -57,6 +57,22 @@ describe('withApiLog', () => {
     expect(h.writes).toEqual([]);
   });
 
+  it('writes only the first 429 of a key in a minute, and everything else', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const limited = known(() => new Response(null, { status: 429 }));
+      for (let i = 0; i < 5; i++) { expect((await limited(req())).headers.get('X-Request-Id')).toMatch(UUID); await flushApiRequestLog(); }
+      await known(() => new Response())(req());
+      await flushApiRequestLog();
+      expect(h.writes.map((w) => w.values[5])).toEqual([429, 200]);
+      vi.setSystemTime(Date.now() + 60_000);
+      await limited(req());
+      expect(h.writes).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('records a throw as a 500 and rethrows it', async () => {
     const error = new Error('boom');
     await expect(known(() => { throw error; })(req())).rejects.toBe(error);

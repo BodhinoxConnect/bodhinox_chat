@@ -55,7 +55,8 @@ describe.skipIf(!databases)('[TEN-01] API request log', () => {
     for (let i = 1; i < RATE_LIMITS.publicApi.limit; i++) await GET(apiKeyRequest(key.plaintext, 'GET', '/api/v1/contacts'));
     await flushApiRequestLog();
     await q('DELETE FROM api_request_log WHERE account_id=$1 AND status=403 AND id NOT IN (SELECT id FROM api_request_log WHERE account_id=$1 LIMIT 1)', [a.accountId]);
-    expect((await me(key.plaintext)).status).toBe(429);
+    // A client that keeps retrying past its limit adds one row a minute, not one per call.
+    for (let i = 0; i < 3; i++) expect((await me(key.plaintext)).status).toBe(429);
     expect((await rowsOf(a)).map((r) => [r.api_key_id, r.route, r.status])).toEqual([[keyId, '/api/v1/contacts', 403], [keyId, '/api/v1/me', 429]]);
 
     const unknown = await me(generateApiKey().plaintext);
@@ -83,7 +84,7 @@ describe.skipIf(!databases)('[TEN-01] API request log', () => {
 
   it('pages through every row once (microseconds and ties included), filters errors, and keeps the newest rows over the cap', async () => {
     const seed = (t: TenantFixture, n: number) => q(`INSERT INTO api_request_log(account_id,api_key_id,method,route,status,duration_ms,created_at)
-      SELECT $1,$2,'GET','/api/v1/me',CASE WHEN g % 10 = 0 THEN 500 ELSE 200 END,g,timestamptz '2027-01-01 10:00+05:30' + make_interval(secs => (g/3) * 0.000001) FROM generate_series(1,$3::int) g`,
+      SELECT $1,$2,'GET','/api/v1/me',CASE WHEN g % 10 = 0 THEN 500 ELSE 200 END,g,now() - interval '1 hour' + make_interval(secs => (g/3) * 0.000001) FROM generate_series(1,$3::int) g`,
     [t.accountId, randomUUID(), n]);
     await seed(a, 120);
     await seed(b, 3);
@@ -105,8 +106,8 @@ describe.skipIf(!databases)('[TEN-01] API request log', () => {
       expect((await listApiRequestLog(a.users.admin.context, { cursor: bad })).entries[0].id).toBe(seen[0]);
 
     await q("UPDATE api_request_log SET created_at=now()-interval '31 days' WHERE id=$1", [seen[0]]);
-    // These seeded rows are dated 2027, so only the aged one is past 30 days.
-    expect(await sweepApiRequestLog(a.accountId, 10)).toBe(110);
+    // One row by age, 109 over the cap: more than the 20 batches of 5 the other retention steps stop at.
+    expect(await sweepApiRequestLog(a.accountId, 10, 5)).toBe(110);
     expect((await listApiRequestLog(a.users.admin.context)).entries.map((e) => e.id)).toEqual(seen.slice(1, 11));
     expect(await rowsOf(b)).toHaveLength(3);
   }, 60000);

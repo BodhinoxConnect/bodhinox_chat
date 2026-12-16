@@ -68,6 +68,7 @@ export function ApiKeysSettings() {
   const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
   const [keys, setKeys] = useState<ApiKey[]>([]);
+  const [logsEnabled, setLogsEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
@@ -80,8 +81,9 @@ export function ApiKeysSettings() {
         toast.error(payload.error || t('loadFailed'));
         return;
       }
-      const data = (await res.json()) as { keys: ApiKey[] };
+      const data = (await res.json()) as { keys: ApiKey[]; api_logs_enabled?: boolean };
       setKeys(data.keys);
+      setLogsEnabled(data.api_logs_enabled === true);
     } catch (err) {
       console.error('[ApiKeysSettings] load error:', err);
       toast.error(t('networkError'));
@@ -247,7 +249,7 @@ export function ApiKeysSettings() {
         </SettingsGroup>
       )}
 
-      <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} />
+      {logsEnabled && <ApiRequestLog keys={keys.map((k) => ({ id: k.id, name: k.name }))} />}
 
       <CreateKeyDialog
         open={createOpen}

@@ -27,6 +27,8 @@ import { planIncludes } from '@/lib/billing/feature-gate';
 // is kept encrypted (7 days, newest 200 per endpoint) so an admin can send it
 // again: a Resend job names that row (`failedPayloadId`) instead of carrying the
 // body, and goes through the same checks, signature and log (failed-payloads.ts).
+// A delivery still being retried when a day of failures switches its endpoint off has no
+// further attempt, so its body is kept then.
 // ============================================================
 
 import { randomUUID } from 'node:crypto';
@@ -320,7 +322,32 @@ async function keepOutcome(endpointId: string, work: () => Promise<void>): Promi
  * One attempt of a queued delivery; `attempt` is the job's attempt number (1-based) and `lastAttempt` says
  * the queue will not retry it. A Resend job carries `failedPayloadId` instead of `payload`.
  */
-export async function deliverQueuedWebhook(db: DataClient, accountId: string, job: Record<string, unknown>, attempt = 1, lastAttempt = false) {
+export async function deliverQueuedWebhook(db: DataClient, accountId: string, job: Record<string, unknown>, attempt = 1, lastAttempt = false): Promise<void> {
+  try {
+    await deliverOnce(db, accountId, job, attempt, lastAttempt);
+  } catch (error) {
+    // Whatever ended the last attempt, a Resend that will not run again can be asked for again.
+    const { failedPayloadId: id, endpointId } = job;
+    if (lastAttempt && typeof id === 'string') await keepOutcome(String(endpointId), () => releaseResendClaim(accountId, id));
+    throw error;
+  }
+}
+
+/**
+ * The endpoint is off. If a day of failures switched it off while this delivery was being retried, this is
+ * the delivery's end, so its body is kept. Not for one never tried: it has no entry in the log to resend from.
+ */
+async function keepIfSwitchedOffByFailures(db: DataClient, accountId: string, endpointId: string, event: string, payload: string, attempt: number) {
+  if (!apiLogsEnabled() || attempt <= 1) return;
+  await keepOutcome(endpointId, async () => {
+    const { data, error } = await db.from('webhook_endpoints').select('disabled_reason').eq('id', endpointId).eq('account_id', accountId).maybeSingle();
+    if (error) throw new Error('Webhook lookup failed');
+    if ((data as { disabled_reason?: string | null } | null)?.disabled_reason !== 'sustained_failure') return;
+    await storeFailedPayload(accountId, endpointId, deliveryIdOf(payload), event, payload);
+  });
+}
+
+async function deliverOnce(db: DataClient, accountId: string, job: Record<string, unknown>, attempt: number, lastAttempt: boolean): Promise<void> {
   const resendId = typeof job.failedPayloadId === 'string' ? job.failedPayloadId : null;
   if (typeof job.endpointId !== 'string' || typeof job.event !== 'string' || (!resendId && typeof job.payload !== 'string')) throw new Error('Invalid delivery job');
   const endpointId = job.endpointId;
@@ -329,10 +356,10 @@ export async function deliverQueuedWebhook(db: DataClient, accountId: string, jo
   if (resendId && !apiLogsEnabled()) return release();
   const { data, error } = await db.from('webhook_endpoints').select('id,url,secret').eq('id', job.endpointId).eq('account_id', accountId).eq('is_active', true).maybeSingle();
   if (error) throw new Error('Webhook lookup failed');
-  if (!data) return release();
+  if (!data) return resendId ? release() : keepIfSwitchedOffByFailures(db, accountId, endpointId, job.event, job.payload as string, attempt);
   const payload = resendId ? await loadFailedPayload(accountId, resendId) : job.payload as string;
   // Past its 7 days, removed by a contact erasure, or unreadable.
-  if (payload === null) return;
+  if (payload === null) return release();
   const row = data as EndpointRow;
   const event = job.event as WebhookEvent;
   const result = await attemptOne(row, event, payload, Math.floor(Date.now() / 1000));
@@ -351,9 +378,8 @@ export async function deliverQueuedWebhook(db: DataClient, accountId: string, jo
   if (result.delivered) {
     if (resendId) await keepOutcome(endpointId, () => deleteFailedPayload(accountId, resendId));
   } else {
-    if (lastAttempt) {
-      if (resendId) await release();
-      else await keepOutcome(endpointId, () => storeFailedPayload(accountId, endpointId, deliveryIdOf(payload), event, payload));
+    if (lastAttempt && !resendId) {
+      await keepOutcome(endpointId, () => storeFailedPayload(accountId, endpointId, deliveryIdOf(payload), event, payload));
     }
     console.warn(`[webhooks] delivery to ${row.id} failed: ${result.error}${result.httpStatus ? ` (${result.httpStatus})` : ''}`);
     // Throw so the queue retries with backoff; once disabled, the next attempt is a no-op.

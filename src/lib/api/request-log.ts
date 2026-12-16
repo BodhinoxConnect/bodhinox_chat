@@ -5,13 +5,14 @@
 // known, one api_request_log row is written in the background. The call never waits for that write
 // and never fails because of it. A row holds the method, the route template (never the real path),
 // the status, the duration and the key: no body, query string, IP, phone number or token. A call
-// with an unknown key has no workspace, so it gets the header but no row.
+// with an unknown key has no workspace, so it gets the header but no row. Of a key's 429 answers only
+// the first in a minute gets a row, so a client retrying in a loop cannot fill the table.
 // ============================================================
 
 import { randomUUID } from 'node:crypto';
 
 import { Prisma } from '@prisma/client';
-import { API_LOG_PAGE, apiLogsEnabled, MAX_PENDING_LOG_WRITES } from '@/lib/api/logs-config';
+import { API_LOG_PAGE, apiLogsEnabled, MAX_PENDING_LOG_WRITES, RATE_LIMITED_LOG_MS } from '@/lib/api/logs-config';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 
@@ -21,6 +22,8 @@ const callers = new WeakMap<Request, ApiCaller>();
 const pending = new Set<Promise<void>>();
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 const DROP_NOTICE_MS = 60_000;
+/** When each key's last 429 was logged; holds only the keys limited within RATE_LIMITED_LOG_MS. */
+const limitedAt = new Map<string, number>();
 let dropped = 0;
 let lastDropNotice = Number.NEGATIVE_INFINITY;
 
@@ -63,14 +66,20 @@ function record(id: string, route: string, request: Request, status: number, sta
   const caller = callers.get(request);
   const method = request.method.toUpperCase();
   if (!caller || !METHODS.has(method)) return;
+  const now = Date.now();
+  if (status === 429 && now - (limitedAt.get(caller.keyId) ?? Number.NEGATIVE_INFINITY) < RATE_LIMITED_LOG_MS) return;
   if (pending.size >= MAX_PENDING_LOG_WRITES) {
     dropped += 1;
-    if (Date.now() - lastDropNotice >= DROP_NOTICE_MS) {
-      lastDropNotice = Date.now();
+    if (now - lastDropNotice >= DROP_NOTICE_MS) {
+      lastDropNotice = now;
       console.warn('[api-log] writes dropped', { dropped });
       dropped = 0;
     }
     return;
+  }
+  if (status === 429) {
+    for (const [key, at] of limitedAt) if (now - at >= RATE_LIMITED_LOG_MS) limitedAt.delete(key);
+    limitedAt.set(caller.keyId, now);
   }
   const duration = Math.max(0, Math.round(performance.now() - started));
   const write = writeRow({ id, route, method, status: Math.min(599, Math.max(100, status)), duration, ...caller })

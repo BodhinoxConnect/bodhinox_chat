@@ -69,6 +69,29 @@ describe.skipIf(!databases)('[SEC-03][TEN-01] failed webhook payloads and Resend
     expect(http.bodies).toHaveLength(sent);
   }, 60000);
 
+  it('keeps a delivery cut short when a day of failures switched its endpoint off, not one an admin switched off', async () => {
+    const db = createAdminClient({ accountId: a.accountId, role: 'owner' });
+    const attempt = (id: string, n: number) =>
+      deliverQueuedWebhook(db, a.accountId, { endpointId: a.webhookEndpointId, event: 'message.received', payload: body(id) }, n, false);
+    const off = (reason: string | null) => q('UPDATE webhook_endpoints SET is_active=false, disabled_at=now(), disabled_reason=$2 WHERE id=$1', [a.webhookEndpointId, reason]);
+    try {
+      await off(null);
+      await attempt('evt-admin', 4);
+      await off('receiver_gone');
+      await attempt('evt-gone', 4);
+      await off('sustained_failure');
+      await attempt('evt-untried', 1);
+      vi.stubEnv('API_LOGS_ENABLED', '');
+      await attempt('evt-off', 4);
+      vi.stubEnv('API_LOGS_ENABLED', 'true');
+      await attempt('evt-cut', 4);
+      expect((await stored(a)).map((r) => r.delivery_id)).toEqual(['evt-cut']);
+      expect(http.bodies).toEqual([]);
+    } finally {
+      await q('UPDATE webhook_endpoints SET is_active=true, disabled_at=NULL, disabled_reason=NULL WHERE id=$1', [a.webhookEndpointId]);
+    }
+  }, 60000);
+
   it('stores nothing while off, for a payload too large, or without an event id', async () => {
     await storeFailedPayload(a.accountId, a.webhookEndpointId, null, 'message.received', body('x'));
     await storeFailedPayload(a.accountId, a.webhookEndpointId, 'big', 'message.received', 'x'.repeat(256_001));

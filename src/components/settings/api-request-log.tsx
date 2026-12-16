@@ -4,8 +4,8 @@
 // ApiRequestLog — Settings → API keys, under the keys (v1.3-o)
 //
 // The workspace's public API calls from the past 30 days: time, key, method, route, status,
-// duration and the request id the caller received. Admins only. While API_LOGS_ENABLED is off the
-// route answers 404 and nothing is shown.
+// duration and the request id the caller received. Admins only. Rendered only while the keys list says
+// API_LOGS_ENABLED is on; if it was switched off since, the route answers 404 and nothing is shown.
 // ============================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react';
