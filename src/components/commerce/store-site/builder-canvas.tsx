@@ -25,6 +25,7 @@ import { shownFooter } from "@/lib/commerce/shop-menu";
 import { contentOf, drawnSection, groupsOver, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
 import { STEADY_MS } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
 import { canMove, duplicateItem, moveItem, removeItem, stepItem } from "./builder-groups";
 import { designOf, exampleOf, hasMainSettings, listPageOf, mainPageOf, ownPageOf, placesOf, productPageOf } from "./builder-pages";
@@ -215,7 +216,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
       const section = what.kind === "item" ? latest.current.find((s) => s.id === what.section) : null;
       if (!section || what.kind !== "item") return;
       const { items, at } = moveItem(section, what.item, landing.place);
-      if (items !== section.items) setSection(section.id, { items });
+      if (items !== section.items && !setSection(section.id, { items })) return;
       select({ kind: "section", id: section.id, item: at });
     });
   };
@@ -224,8 +225,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
   const section = index >= 0 ? sections[index] : null;
   const item = section && selection?.kind === "section" && selection.item !== undefined && section.items[selection.item] ? selection.item : null;
   const toItem = (next: { items: typeof sections[number]["items"]; at: number | null } | null) => {
-    if (!next || !section) return;
-    setSection(section.id, { items: next.items });
+    if (!next || !section || !setSection(section.id, { items: next.items })) return;
     select({ kind: "section", id: section.id, item: next.at ?? undefined });
   };
   const around = section && item !== null ? groupsOver(section.items, item)[0] : undefined;
@@ -381,6 +381,7 @@ function PreviewPage() {
   // Colors that follow the palette are drawn as it is now; the draft keeps them as they are.
   const sections = useMemo(() => own.map((s) => drawnSection(s, theme.colors)), [own, theme.colors]);
   const { preview } = view;
+  const { timeZone } = useWorkspaceTime();
   const content = useMemo(() => contentOf(doc), [doc]);
   const shop: FrameShop = {
     handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
@@ -389,7 +390,7 @@ function PreviewPage() {
   };
   const collections = useMemo(() => Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])), [preview.collections]);
   const ctx: SectionContext = {
-    base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, theme, currency: preview.currency, locale,
+    base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, timeZone, theme, currency: preview.currency, locale,
     products: preview.products, categories: preview.categories, tree: preview.tree, collections,
     whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest,
   };

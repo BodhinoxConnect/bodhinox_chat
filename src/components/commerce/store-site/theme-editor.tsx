@@ -146,8 +146,7 @@ function Builder() {
       if (!canEdit) return;
       const plain = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
       const put = (id: string, next: { items: typeof sections[number]["items"]; at: number | null } | null) => {
-        if (!next) return;
-        setSection(id, { items: next.items });
+        if (!next || !setSection(id, { items: next.items })) return;
         select({ kind: "section", id, item: next.at ?? undefined });
         // In the outline, the focus goes with the block.
         if (document.activeElement?.closest("[data-line]")) focusLine(id, next.at);

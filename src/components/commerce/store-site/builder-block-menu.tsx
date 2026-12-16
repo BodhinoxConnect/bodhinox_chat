@@ -32,7 +32,8 @@ export interface Blocks {
   /** The block whose settings are open. */
   active: number | null;
   onPick: (i: number | null) => void;
-  onChange: (items: FieldValues[], key?: string) => void;
+  /** False when the change was not made. */
+  onChange: (items: FieldValues[], key?: string) => boolean;
   /** The blank section these blocks are in. */
   section?: ShopSection;
   /** A column picked on the canvas to add to. */
@@ -41,11 +42,11 @@ export interface Blocks {
 /** The blocks for the operations of builder-groups.ts. */
 export const heldBy = ({ section, spec, items }: Blocks): Held => section ?? { items, min: spec.min, max: spec.max };
 
-/** Takes a change of the list, and the selection goes with the block. */
-export const putBlocks = ({ items, onChange, onPick }: Blocks, next: { items: FieldValues[]; at: number | null } | null): void => {
-  if (!next) return;
-  if (next.items !== items) onChange(next.items);
+/** Takes a change of the list, and the selection goes with the block. False, with everything as it was, when the change was not made. */
+export const putBlocks = ({ items, onChange, onPick }: Blocks, next: { items: FieldValues[]; at: number | null } | null): boolean => {
+  if (!next || (next.items !== items && !onChange(next.items))) return false;
   onPick(next.at);
+  return true;
 };
 
 /**
@@ -73,7 +74,7 @@ export function BlockMenuItems({ blocks, index, onRename, onMoved, children }: {
   const { doc, copiedPart, copyPart, moveToSection } = useBuilder();
   const nameOf = useBlockName(), sectionName = useSectionName();
   const { items, section, onChange } = blocks, held = heldBy(blocks), hidden = items[index].hide === "yes";
-  const put = (next: Parameters<typeof putBlocks>[1]) => { putBlocks(blocks, next); if (next) onMoved?.(blocks.id, next.at); };
+  const put = (next: Parameters<typeof putBlocks>[1]) => { if (putBlocks(blocks, next)) onMoved?.(blocks.id, next!.at); };
   const send = (to: string) => { const at = moveToSection(blocks.id, index, to); if (at !== null) onMoved?.(to, at); };
   const copy = duplicateItem(held, index), rest = removeItem(held, index);
   const duplicate = <DropdownMenuItem disabled={!copy} onClick={() => put(copy)}><Copy />{t("duplicate")}</DropdownMenuItem>;

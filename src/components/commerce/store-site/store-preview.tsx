@@ -18,6 +18,7 @@ import { currentTheme, SHOP_THEMES, type ShopThemeIndustry, type ShopThemePreset
 import { shownFooter } from "@/lib/commerce/shop-menu";
 import { contentOf, drawnSection, moduleOf, pagesOn, shownLinks, type FieldValues, type ShopDocument, type ShopSection } from "@/lib/commerce/shop-sections";
 import { resolveTheme, themeCssVars } from "@/lib/commerce/shop-templates";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
 
 export const PREVIEW_WIDTHS = { desktop: 1280, phone: 390 } as const;
@@ -53,6 +54,7 @@ export function useShopPreview(view: ThemeEditorView) {
   const t = useTranslations("Commerce.storeThemes");
   const tShop = useTranslations("ShopPublic") as unknown as ShopT;
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   return useMemo(() => {
     const { preview, mediaUrls } = view;
     const image = (ref: string | null) => {
@@ -88,7 +90,7 @@ export function useShopPreview(view: ThemeEditorView) {
     const contextOf = (doc: ShopDocument, samples?: ShopThemePreset): SectionContext => {
       const sampled = !!samples && (!ownProducts || !preview.categories.length);
       return {
-        base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, theme: resolveTheme(doc.template, doc.theme), currency: preview.currency, locale,
+        base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, timeZone, theme: resolveTheme(doc.template, doc.theme), currency: preview.currency, locale,
         products: samples && !ownProducts ? sampleProducts(samples.industry) : preview.products, categories: sampled ? categoryNames : preview.categories,
         tree: sampled ? categoryNames.map((c) => ({ ...c, parentId: null })) : preview.tree,
         collections: Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])),
@@ -128,7 +130,7 @@ export function useShopPreview(view: ThemeEditorView) {
         return <ShopFrameView shop={{ ...shop, lead: shown.find((s) => !s.hidden) }} t={tShop} preview image={image}><ShopSectionsView sections={shown} ctx={ctx} /></ShopFrameView>;
       },
     };
-  }, [view, t, tShop, locale]);
+  }, [view, t, tShop, locale, timeZone]);
 }
 
 /** The width of an element, followed as it changes (0 until known). */

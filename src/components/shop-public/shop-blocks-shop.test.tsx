@@ -9,8 +9,8 @@ import { Blocks } from './shop-section-blocks';
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => '/s/demo', useSearchParams: () => new URLSearchParams() }));
 
 const contact = { phone: '+91 98000 00000', email: 'hi@shop.example', address: '1 Main Road\nPune', hours: 'Monday to Friday, 9 to 6' };
-const draw = (items: FieldValues[], more: Partial<SectionContext> = {}) => {
-  const section: ShopSection = parseSection({ id: 'blk001', type: 'blocks', settings: {}, items }, 's');
+const draw = (items: FieldValues[], more: Partial<SectionContext> = {}, settings: FieldValues = {}) => {
+  const section: ShopSection = parseSection({ id: 'blk001', type: 'blocks', settings, items }, 's');
   const ctx: SectionContext = {
     base: '/s/demo', handle: 'demo', shopName: 'Demo <Shop>', theme: resolveTheme('wellness', {}), currency: 'INR', locale: 'en', products: [], categories: [], tree: [], whatsappPhone: null,
     contact, image: () => null, t: ((key: string) => key) as unknown as ShopT, now: Date.UTC(2031, 4, 1), ...more,
@@ -23,6 +23,11 @@ describe('the blocks about the shop', () => {
   it('say the year and the shop\'s name, as plain text', () => {
     expect(draw([{ kind: 'copyright', text: 'All rights reserved.' }])).toContain('© 2031 Demo &lt;Shop&gt; <span data-field="text">All rights reserved.</span>');
     expect(draw([{ kind: 'copyright' }], { shopName: undefined })).toBe('');
+  });
+  it('take the year from the shop\'s own time zone', () => {
+    const now = Date.UTC(2030, 11, 31, 20);
+    expect(draw([{ kind: 'copyright' }], { now, timeZone: 'Asia/Kolkata' })).toContain('© 2031');
+    expect(draw([{ kind: 'copyright' }], { now, timeZone: 'America/New_York' })).toContain('© 2030');
   });
   it('show the footer\'s contact details, all of them or one', () => {
     const all = draw([{ kind: 'details' }]);
@@ -48,6 +53,14 @@ describe('the blocks about the shop', () => {
       expect(html).not.toContain('href="/s/demo/cart"');
       expect(html).toMatch(/<form|mailto:/);
     }
+  });
+  it('leave the suggestions of a search field room over a section with a picture, and cut off only the picture', () => {
+    const over = (kind: string) => draw([{ kind, text: 'Words' }], { image: () => '/a.png' }, { image: 'https://a.example/a.png' });
+    expect(over('text')).toContain('overflow-hidden');
+    expect(over('text')).not.toContain('aria-expanded=true');
+    expect(over('search')).not.toContain('overflow-hidden');
+    expect(over('search')).toContain('aria-expanded=true');
+    expect(over('search')).toContain('src="/a.png"');
   });
   it('search the shop with a plain form', () => {
     const html = draw([{ kind: 'search', text: 'Find a saree' }]);

@@ -21,6 +21,15 @@ const isLinked = (a: ShopSection, b: ShopSection): boolean => !!a.linked && a.li
 export const pagesWith = (doc: ShopDocument, section: ShopSection): SectionPage[] =>
   (section.linked ? sectionPages(doc).filter((page) => sectionsOf(doc, page).some((s) => s.id !== section.id && isLinked(s, section))) : []);
 
+/**
+ * The section to open for a refused value in `bad`, where `key` is the value's place in it: the copy that is selected when it has the same
+ * value, so the page on the canvas stays. A name and a link name belong to one copy.
+ */
+export function copyToFix(doc: ShopDocument, bad: ShopSection, key: string, selected: string | null): ShopSection {
+  if (key === "name" || key === "style.anchor") return bad;
+  return everySection(doc).find((s) => s.id === selected && isLinked(s, bad)) ?? bad;
+}
+
 /** A section that is linked to no other one: what every copy made by "Duplicate" or "Copy" is. */
 export function unlinked(section: ShopSection): ShopSection {
   if (!section.linked) return section;

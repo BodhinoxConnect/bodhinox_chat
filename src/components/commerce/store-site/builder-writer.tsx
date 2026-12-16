@@ -59,7 +59,8 @@ export function useSectionWriter(section: ShopSection | null, onBuilt?: (section
       return;
     }
     const built = data.section;
-    if (section) setSection(section.id, (now) => withChanges(now, section, built));
+    // A change that was refused has said why; the idea stays, to be asked for again.
+    if (section) { if (!setSection(section.id, (now) => withChanges(now, section, built))) return; }
     else onBuilt?.({ ...built, id: newId() });
     setIdea("");
     setOpen(false);
@@ -114,7 +115,7 @@ export function StoreWriterDialog({ open, onOpenChange }: { open: boolean; onOpe
       setProblem(t(problemKey(data?.code ?? "", res?.status) as never));
       return;
     }
-    update(applyWriting(doc, data.writing, themes));
+    if (!update(applyWriting(doc, data.writing, themes))) return;
     select(null);
     setPage("home");
     onOpenChange(false);

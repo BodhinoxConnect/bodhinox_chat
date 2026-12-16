@@ -14,6 +14,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
+import { useMatchMedia } from "@/hooks/use-match-media";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { allSections, DESIGNED_PAGES, moduleOf, parseSection, parseShopDocument, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection, withoutBlock } from "@/lib/commerce/shop-sections";
@@ -21,7 +22,7 @@ import { resolveTheme, ShopThemeError, SOCIAL_NAMES, type ResolvedShopTheme, typ
 import { pasteStyle } from "./builder-blocks";
 import { familyOf, insertBlocks } from "./builder-groups";
 import { useDraftCopies } from "./builder-copies";
-import { linkToPage, refusedLink, syncLinks, unlinked } from "./builder-links";
+import { copyToFix, linkToPage, refusedLink, syncLinks, unlinked } from "./builder-links";
 import { IDLE_MS, OldVersions, outcomeOf, RETRY_MS, sameDocument, saveDue, type SaveTimes } from "./builder-saving";
 import {
   designOf, hasMainSettings, mainPageOf, newId, ownPageOf, pageOfSection, placePart, putSection, sectionLimit, sectionPageOf, sectionsOf, stepPart, withOwnAnchor, withSections, type PreviewPage, type SectionPage,
@@ -155,10 +156,10 @@ export interface Builder {
   dropCopy: () => void;
   /** Leaves the latest changes behind: they are not saved and not kept. */
   leaveUnsaved: () => void;
-  /** Change the draft. Calls with the same `key` in quick succession are one undo step. What changes in a linked section changes in all its copies in that step. */
-  update: (patch: Partial<ShopDocument>, key?: string) => void;
+  /** Change the draft. Calls with the same `key` in quick succession are one undo step. What changes in a linked section changes in all its copies in that step, or the change is not made at all: then this is false. */
+  update: (patch: Partial<ShopDocument>, key?: string) => boolean;
   setTheme: (patch: Partial<ShopThemeSettings>, key?: string) => void;
-  setSection: (id: string, patch: Partial<ShopSection> | ((now: ShopSection) => Partial<ShopSection>), key?: string) => void;
+  setSection: (id: string, patch: Partial<ShopSection> | ((now: ShopSection) => Partial<ShopSection>), key?: string) => boolean;
   /** `above`: over the page's main part, where "at" alone does not tell. */
   insertSection: (section: ShopSection, at: number, above?: boolean) => void;
   /** A section, or the page's main part (MAIN), before another one or at the end. */
@@ -206,7 +207,7 @@ export interface Builder {
   /** The size the owner chose for the page; null until then. */
   device: Device | null;
   setDevice: (device: Device) => void;
-  /** The phone was chosen: the look of a block is set for phones alone. On a small window the page is as wide as a phone by itself, and that is not a choice. */
+  /** The phone was chosen: the look of a block is set for phones alone. On a small window the page is as wide as a phone by itself, and that is not a choice; where the top bar has no room to choose, this is false. */
   phoneView: boolean;
   /** The page whose sections the outline lists: the page on the canvas, or Home while a text page is shown. */
   sectionPage: SectionPage;
@@ -262,6 +263,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const [workspace, setWorkspace] = useState<Workspace>(startOn);
   const [page, setPage] = useState<PreviewPage>("home");
   const [device, setDevice] = useState<Device | null>(null);
+  // As wide as the window has to be for the top bar's switch (theme-editor.tsx: max-md:hidden).
+  const canSwitch = useMatchMedia("(min-width: 768px)");
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>(initial.mediaUrls);
   // With the pictures chosen since the last save, for the small pictures of the shop.
   const shownView = useMemo(() => ({ ...view, mediaUrls }), [view, mediaUrls]);
@@ -275,6 +278,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   // The newest draft, for callbacks that run after a state change (a picked picture, a key press).
   const latest = useRef(doc);
   useEffect(() => { latest.current = doc; }, [doc]);
+  const chosen = useRef(selection);
+  useEffect(() => { chosen.current = selection; }, [selection]);
 
   /** Why something was not accepted, with the name of the field it is in. */
   const refused = useCallback((code: string, path?: string) => {
@@ -313,13 +318,13 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     return true;
   }, [canEdit, mark, refusesLink, setSteps]);
 
-  const update = useCallback((patch: Partial<ShopDocument>, key?: string) => { commit({ ...latest.current, ...patch }, key); }, [commit]);
+  const update = useCallback((patch: Partial<ShopDocument>, key?: string) => commit({ ...latest.current, ...patch }, key), [commit]);
   const setTheme = useCallback((patch: Partial<ShopThemeSettings>, key?: string) => { commit({ ...latest.current, theme: { ...latest.current.theme, ...patch } }, key); }, [commit]);
   const sectionPage = sectionPageOf(doc, page);
   const setSections = useCallback((sections: ShopSection[], key?: string) => commit(withSections(latest.current, sectionPage, sections), key), [commit, sectionPage]);
   const setSection = useCallback((id: string, patch: Partial<ShopSection> | ((now: ShopSection) => Partial<ShopSection>), key?: string) => {
     const on = pageOfSection(latest.current, id);
-    commit(withSections(latest.current, on, sectionsOf(latest.current, on).map((s) => (s.id === id ? { ...s, ...(typeof patch === "function" ? patch(s) : patch) } : s))), key);
+    return commit(withSections(latest.current, on, sectionsOf(latest.current, on).map((s) => (s.id === id ? { ...s, ...(typeof patch === "function" ? patch(s) : patch) } : s))), key);
   }, [commit]);
 
   const full = useCallback(() => {
@@ -567,7 +572,10 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       const on = (own ? `own:${own.id}` : design ? `design:${design.id}` : where?.[1] ?? "home") as SectionPage;
       const bad = where ? sectionsOf(latest.current, on)[Number(where[2])] : null;
       if (bad) setTab("section", field?.includes(`.${where![2]}.style.`) ? "design" : "content");
-      if (bad) { setWorkspace("sections"); setPage(on); select({ kind: "section", id: bad.id }); }
+      if (bad) {
+        const { id } = copyToFix(latest.current, bad, field!.slice(where![0].length), chosen.current?.kind === "section" ? chosen.current.id : null);
+        setWorkspace("sections"); setPage(pageOfSection(latest.current, id)); select({ kind: "section", id });
+      }
       else if (own) { setWorkspace("pages"); setPage(on); select({ kind: "own", id: own.id }); }
       else if (design) { setWorkspace("pages"); setPage(on); select({ kind: "design", id: design.id }); }
       toast.error(refused(answer.code ?? "invalid", field));
@@ -659,7 +667,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       save, publish,
       discard: () => reset({ action: "discard" }, "discard", t("discarded")),
       restore: (number) => reset({ action: "restore", number }, "restore", t("restored", { number })),
-      selection: picked, select, workspace, setWorkspace, device, setDevice, phoneView: device === "phone", sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,
+      selection: picked, select, workspace, setWorkspace, device, setDevice, phoneView: device === "phone" && canSwitch, sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,
       pickImage: (target) => setPicking(() => target), picking, closePicker: () => setPicking(null),
       addMedia: (id, url) => setMediaUrls((m) => ({ ...m, [id]: url })),
       addProducts: (found) => setView((v) => {

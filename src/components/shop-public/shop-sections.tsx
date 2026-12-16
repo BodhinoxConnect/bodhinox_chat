@@ -22,6 +22,7 @@ import { RecentlyViewed } from './recently-viewed';
 import { Button, Empty, Img, itemAttr, num, Picture, rows, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
+import { hasSearch, RAISED } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
 import { SlideShow } from './slide-show';
 import { Blocks, HEIGHT, isMainHeading } from './shop-section-blocks';
@@ -537,6 +538,12 @@ const SHOWN_ON = {
 const ROOM_INSIDE: ReadonlySet<ShopSectionType> = new Set(['banner', 'slideshow', 'announcement', 'offer', 'blocks']);
 const GROWS: ReadonlySet<ShopSectionType> = new Set([...ROOM_INSIDE, 'marquee']);
 
+/** A section that cuts off what is in it at its corners, when it has a search field: only its picture is cut off, at the same corners. */
+const UNCUT = {
+  shop: 'overflow-visible! [&>section]:rounded-[var(--shop-radius)]! [&>div>section]:rounded-[var(--shop-radius)]!',
+  own: 'overflow-visible! [&>section]:rounded-[var(--corner)]! [&>div>section]:rounded-[var(--corner)]!',
+} as const;
+
 /**
  * One section with its own colors, space, width and screens. Its scheme or the color behind it only sets the shop's color variables again,
  * so everything inside follows. Its name is for the builder alone.
@@ -553,10 +560,12 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type), design: ctx.theme.design });
   const height = style?.minHeight ? HEIGHT[style.minHeight] : '';
   const body = <Render s={s} ctx={standingOn(ctx, look.on)} first={first} />;
+  const search = s.type === 'blocks' && hasSearch(s.items), corner = look.classes.includes(css.cornered);
+  const cut = look.classes.includes(css.hug) || (bleed && corner);
   return (
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}
-      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes)}>
+      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'])}>
       {look.pictured && (
         <div aria-hidden className={css.backing}>
           <Picture src={picture} preview={ctx.preview} className={join('absolute inset-0 size-full', picture && style?.backMove === 'zoom' && css.closer)} />

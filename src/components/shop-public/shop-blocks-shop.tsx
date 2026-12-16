@@ -35,7 +35,7 @@ export function PayBlock({ item, ctx }: BlockProps) {
   );
 }
 
-const yearOf = (ctx: SectionContext) => new Date(ctx.now ?? Date.now()).getUTCFullYear();
+const yearOf = (ctx: SectionContext) => new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: ctx.timeZone ?? 'UTC' }).format(ctx.now ?? Date.now());
 
 export function CopyrightBlock({ item, ctx }: BlockProps) {
   const words = str(item, 'text');
@@ -89,6 +89,10 @@ export function HoursBlock({ item, ctx }: BlockProps) {
     </div>
   );
 }
+
+export const hasSearch = (items: FieldValues[]): boolean => items.some((item) => item.kind === 'search');
+/** For what is around a search field: while its suggestions are open, it lies over what comes after it. */
+export const RAISED = 'relative has-[[role=combobox][aria-expanded=true]]:z-10';
 
 /** The search of the shop's header. It lies on the shop's surface color, so its words keep the shop's text color. */
 export function SearchBlock({ item, ctx }: BlockProps) {

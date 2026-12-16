@@ -250,8 +250,7 @@ export function BlockOutline({ blocks }: { blocks: Blocks }) {
     const from = Number(String(dragged.id).slice(1)), to = landing(from, String(at.id));
     if (!to) return;
     const next = moveItem(held, from, to);
-    if (next.items === items) return;
-    blocks.onChange(next.items);
+    if (next.items === items || !blocks.onChange(next.items)) return;
     // The open block stays open where it is now.
     if (active !== null) onPick(active === from ? next.at : next.items.indexOf(items[active]));
     focusLine(id, next.at, true);
@@ -285,7 +284,7 @@ export function BlockOutline({ blocks }: { blocks: Blocks }) {
     setFolded(shut ? folded.filter((g) => g !== key) : [...folded, key]);
   };
   const addAt = (key: string, place: Place, group: string | null, name?: string) => (spec.kinds && (adding === key || empty === key)
-    ? <KindPicker groups={canHoldGroup(items, group)} onPick={(kind) => { addBlock(blocks, kind, place); setAdding(null); }} />
+    ? <KindPicker groups={canHoldGroup(items, group)} onPick={(kind) => { if (addBlock(blocks, kind, place)) setAdding(null); }} />
     : <AddRow label={name && t("blockMenu.addInside", { name })} onClick={() => (spec.kinds ? setAdding(key) : addBlock(blocks, null, place))}>{addName ?? t("addBlock")}</AddRow>);
   const line = (l: Line) => {
     const { groupId } = items[l.index];

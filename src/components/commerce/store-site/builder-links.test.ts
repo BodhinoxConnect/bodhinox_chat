@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readSectionCode, sectionCode } from "@/lib/commerce/shop-section-code";
 import { emptyContent, newSection, parseSection, parseShopContent, parseShopDocument, SHOP_CONTENT_LIMITS, type ShopDocument } from "@/lib/commerce/shop-sections";
 import { EMPTY_THEME } from "@/lib/commerce/shop-templates";
-import { canLinkTo, linkToPage, pagesWith, refusedLink, syncLinks, unlinked } from "./builder-links";
+import { canLinkTo, copyToFix, linkToPage, pagesWith, refusedLink, syncLinks, unlinked } from "./builder-links";
 import { addOwnPage, copyOwnPage, sectionsOf, withSections, type SectionPage } from "./builder-pages";
 
 const start = (): ShopDocument => ({ template: "wellness", theme: EMPTY_THEME, ...emptyContent(), sections: [{ ...newSection("blocks", "blk001"), name: "Offer", style: { scheme: "dark", anchor: "offer" } }, newSection("faq", "faq001")] });
@@ -35,6 +35,13 @@ describe("linked sections", () => {
     expect(on(next, own)).toMatchObject({ items, name: "Offer", hidden: false, style: { back: "color", backColor: "#112233" } });
     expect(on(next, own).style?.anchor).toBeUndefined();
     expect(sectionsOf(next, "home")[1]).toBe(sectionsOf(doc, "home")[1]);
+  });
+  it("are corrected on the copy that is open, but for what belongs to one copy", () => {
+    const { doc } = linkedShop(), home = on(doc, "home"), cart = on(doc, "cart");
+    expect(copyToFix(doc, home, "items.0.text", cart.id)).toBe(cart);
+    expect(copyToFix(doc, home, "items.0.name", cart.id)).toBe(cart);
+    for (const key of ["name", "style.anchor"]) expect(copyToFix(doc, home, key, cart.id)).toBe(home);
+    for (const other of ["faq001", null]) expect(copyToFix(doc, home, "items.0.text", other)).toBe(home);
   });
   it("stay as they are while only their own things change", () => {
     const { doc } = linkedShop();

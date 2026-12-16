@@ -413,8 +413,8 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
  * The control of a setting while the phone is looked at: it shows what a phone shows, and what is picked is kept for phones alone (`own`). The sign says so, and
  * the arrow goes back to the computer's value.
  */
-export function PhoneField({ field, own, usual, values, onChange, idPrefix, name }: {
-  field: ShopField; own: ShopField; /** What a phone shows without a value of its own. */ usual: string | number | null | undefined; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string; name?: string;
+export function PhoneField({ field, own, usual, values, onChange, idPrefix, name, hint }: {
+  field: ShopField; own: ShopField; /** What a phone shows without a value of its own. */ usual: string | number | null | undefined; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string; name?: string; hint?: string;
 }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit } = useBuilder();
@@ -428,7 +428,7 @@ export function PhoneField({ field, own, usual, values, onChange, idPrefix, name
       <span role="img" aria-label={t("phoneLook.sign")} title={t("phoneLook.sign")} className="grid h-8 shrink-0 place-items-center text-primary"><Smartphone className="size-3.5" aria-hidden /></span>
       <div className="min-w-0 flex-1">
         {field.kind === "number" ? (
-          <Field id={id} row label={label}><NumberInput id={id} value={(value as number | null | undefined) ?? field.default} min={field.min} max={own.kind === "number" ? own.max : field.max} auto={auto} onChange={change} unit={unitOf(field.key)} /></Field>
+          <Field id={id} row label={label} hint={hint}><NumberInput id={id} value={(value as number | null | undefined) ?? field.default} min={field.min} max={own.kind === "number" ? own.max : field.max} auto={auto} onChange={change} unit={unitOf(field.key)} /></Field>
         ) : field.kind === "choice" && (
           <ChoiceField id={id} label={label} value={(value as string | null | undefined) ?? field.options[0]} onChange={change} options={field.options.map((o) => ({ value: o, label: t(`choices.${field.key}.${o}` as never) }))} />
         )}

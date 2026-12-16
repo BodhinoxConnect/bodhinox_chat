@@ -15,7 +15,7 @@ import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
 import { behind, Button, buttonTone, Empty, Img, itemAttr, MoreLink, num, Picture, rows, standingOn, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TONE } from './shop-blocks-more';
-import { CopyrightBlock, DetailsBlock, detailsOf, HoursBlock, PayBlock, SearchBlock } from './shop-blocks-shop';
+import { CopyrightBlock, DetailsBlock, detailsOf, hasSearch, HoursBlock, PayBlock, RAISED, SearchBlock } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
 import { TRUST_ICON } from './trust-icons';
 import css from './shop.module.css';
@@ -302,11 +302,12 @@ function Placed({ index, tree, ctx, onPicture, row, side = 'left' }: PlacedProps
   };
   // A group goes with the countdowns in it when there is nothing else there.
   const ends = !ctx.preview && (kind === 'countdown' || (kind === 'group' && blocksUnder(items, index).every((i) => !drawn.has(i) || ['countdown', 'group'].includes(kindOf(items[i])))));
+  const raised = hasSearch([item, ...(kind === 'group' ? blocksUnder(items, index).map((i) => items[i]) : [])]);
   const own = shares || onPhones ? { ...item, ...(shares && { width: null }), ...(onPhones && { phoneWidth: null }) } : item;
   return (
     <div {...itemAttr(index)} {...place.attributes} style={Object.keys(style).length ? style : undefined}
       className={join(`flex flex-col ${row === 'all' ? '' : 'w-full'} ${ALIGN[onPhone === 'same' ? align : onPhone]} ${onPhone === 'same' ? '' : WIDE_ALIGN[align]} ${SHOWN[pick(item, 'show', 'all')][ctx.preview ? 'preview' : 'shop']}`,
-        row && `min-w-0 ${row === 'wide' ? '@3xl:w-auto' : ''} ${IN_ROW[inRow(item)][row]}`, onPhones?.className, place.className, ends && css.vanish)}>
+        row && `min-w-0 ${row === 'wide' ? '@3xl:w-auto' : ''} ${IN_ROW[inRow(item)][row]}`, onPhones?.className, place.className, ends && css.vanish, raised && RAISED)}>
       {kind === 'group' ? <Group item={own} index={index} tree={tree} ctx={ctx} onPicture={onPicture} /> : <Block item={own} ctx={ctx} main={index === tree.main} />}
     </div>
   );
@@ -336,7 +337,7 @@ function Group({ item, index, tree, ctx, onPicture }: { item: FieldValues; index
     <div style={style} className={join('flex w-full min-w-0 max-w-full grow gap-[var(--between-low)] @3xl:gap-[var(--between)]', ALONG[pick(item, 'along', 'start')],
       !row ? 'flex-col' : row === 'all' ? `flex-wrap ${ACROSS[across]}` : `flex-col @3xl:flex-row ${WIDE_ACROSS[across]}`,
       row && (pick(item, 'wrap', 'yes') === 'no' ? '@3xl:flex-nowrap' : '@3xl:flex-wrap'),
-      tall > 0 && 'min-h-[var(--least-low)] @3xl:min-h-[var(--least)]', src && `rounded-[var(--shop-radius)] ${css.pictured}`, look?.className)}>
+      tall > 0 && 'min-h-[var(--least-low)] @3xl:min-h-[var(--least)]', src && `rounded-[var(--shop-radius)] ${css.pictured}`, look?.className, hasSearch(blocksUnder(tree.items, index).map((i) => tree.items[i])) && RAISED)}>
       {src && (
         <div aria-hidden className={css.backing}>
           {/* Behind the page's main heading, it is what the page opens with. */}
@@ -391,11 +392,22 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   );
   const height = HEIGHT[pick(settings, 'height', 'auto')];
   if (!image) return height ? <section className={`grid items-center ${height}`}>{body}</section> : <section>{all.length || ctx.preview ? body : <Empty ctx={ctx} />}</section>;
+  const shade = { opacity: num(settings, 'overlay', 40) / 100 };
+  // The suggestions of a search field can be longer than the section: only the picture is cut off.
+  if (hasSearch(s.items)) return (
+    <section className={join(`isolate grid items-center rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, RAISED)}>
+      <div aria-hidden className={css.backing}>
+        <Img src={image} eager={first} className="absolute inset-0 size-full object-cover" />
+        <div className="absolute inset-0 bg-black" style={shade} />
+      </div>
+      <div className={`p-6 @3xl:p-10 ${css.inset}`}>{body}</div>
+    </section>
+  );
   return (
     // Blocks that come into view look for what scrolls around them: a box that only cuts off must not count as that.
     <section className={join(`relative isolate grid items-center overflow-hidden rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, all.some(({ item }) => pick(item, 'enter', 'none') !== 'none') && css.clipped)}>
       <Img src={image} eager={first} className="absolute inset-0 -z-10 size-full object-cover" />
-      <div aria-hidden className="absolute inset-0 -z-10 bg-black" style={{ opacity: num(settings, 'overlay', 40) / 100 }} />
+      <div aria-hidden className="absolute inset-0 -z-10 bg-black" style={shade} />
       <div className={`p-6 @3xl:p-10 ${css.inset}`}>{body}</div>
     </section>
   );

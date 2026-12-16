@@ -12,7 +12,7 @@ import { ShopSectionsView } from './shop-sections';
 export async function sectionContext(home: ShopHome): Promise<SectionContext> {
   const { shop } = home;
   return {
-    base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
+    base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, timeZone: shop.timeZone, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
     products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, now: Date.now(),
     whatsappPhone: shop.whatsappPhone, contact: shop.footer.contact,
     image: (ref) => themeImageUrl(shop.handle, ref), t: await getTranslations('ShopPublic') as unknown as ShopT,

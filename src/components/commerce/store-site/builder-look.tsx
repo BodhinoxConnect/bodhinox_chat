@@ -113,13 +113,15 @@ export function BlockLook({ fields, values, side = "left", stacked = false, idPr
   const phoneOf = (f: ShopField) => (phoneView ? design.find((own) => own.key === ON_PHONE[f.key]) : undefined);
   // Letters without a named size are set by their pixels.
   const sized = design.some((f) => f.key === "size" || f.key === "textSize");
+  // A size in pixels is drawn in place of the named one above it. A named size of the words on phones is only beaten by pixels for phones.
+  const inPixels = sized && (phoneView && !design.some((f) => f.key === "size") ? !!values.phonePx : !!values.px || (phoneView && !!values.phonePx));
   const first = (f: ShopField) => FIRST.has(f.key) || (!sized && (f.key === "px" || f.key === "phonePx"));
   const draw = (list: ShopField[]) => list.map((f) => {
     const own = phoneOf(f);
-    if (own) return <PhoneField key={own.key} field={f} own={own} usual={usualOnPhone(f.key, values, { side, stacked })} values={values} idPrefix={idPrefix} onChange={onChange} name={KIND_NAMES[values.kind as BlockKind]?.[f.key]} />;
+    if (own) return <PhoneField key={own.key} hint={f.key === "px" && inPixels ? t("pxHint") : undefined} field={f} own={own} usual={usualOnPhone(f.key, values, { side, stacked })} values={values} idPrefix={idPrefix} onChange={onChange} name={KIND_NAMES[values.kind as BlockKind]?.[f.key]} />;
     return f.key === "align" ? <AlignField key={f.key} values={values} side={side} idPrefix={idPrefix} onChange={onChange} /> :
     <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={KIND_NAMES[values.kind as BlockKind]?.[f.key]}
-      hint={f.key === "px" && sized && values.px ? t("pxHint") : undefined} />;
+      hint={f.key === "px" && inPixels ? t("pxHint") : undefined} />;
   });
   return (
     <>
