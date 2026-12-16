@@ -245,7 +245,7 @@ describe('the finer design of cards and lists', () => {
   it('sets the room between the cards and around them', () => {
     const html = withLook({ card: { across: 24, down: 0, around: 40 } });
     expect(html).toContain('column-gap:min(24px, 5cqw);row-gap:min(0px, 10cqw)');
-    expect(html).toContain('padding:min(40px, 12cqw) min(40px, 3cqw)');
+    expect(html).toContain('padding:min(40px, 12cqw) min(40px, 3cqw + max(0px, 100cqw - 48rem))');
   });
   it('shows each filter in use as a link to the list without it', () => {
     const html = withLook({ chips: true }, 'plain', {}, { ...category, hidden: { q: 'a b' } });

@@ -120,7 +120,7 @@ export function ProductList({ handle, products, currency, layout, locale, t, lis
   );
 
   // Its sides stay small on phones, where two cards need the width.
-  const found = around ? <div style={{ padding: `min(${around}px, 12cqw) min(${around}px, 3cqw)` }} className="flex flex-col gap-5">{content}</div> : content;
+  const found = around ? <div style={{ padding: `min(${around}px, 12cqw) min(${around}px, 3cqw + max(0px, 100cqw - 48rem))` }} className="flex flex-col gap-5">{content}</div> : content;
 
   if (!side) return <>{form('flex flex-wrap items-end gap-2')}{found}</>;
   const filtered = !!(price?.min || price?.max || (options.length && filters?.option));

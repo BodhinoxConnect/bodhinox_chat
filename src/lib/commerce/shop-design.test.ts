@@ -292,6 +292,10 @@ describe('cards, prices and lists', () => {
     expect(look({ prices: { oldFirst: true }, stars: { look: 'single' }, fields: { chips: true } })).toEqual({ oldFirst: true, stars: 'single', chips: true });
     expect(look({ prices: { few: true }, viewAll: { label: 'See more' } })).toBeUndefined();
   });
+  it('have words that can be read on a see-through button', () => {
+    expect(look({ card: { buttonFill: '#00000010' } })?.card?.buttonText).toBe('#000000');
+    expect(look({ card: { buttonFill: '#000000' } })?.card).toEqual({ buttonFill: '#000000' });
+  });
   it('keep their words and what buyers can do through another theme', () => {
     expect(keptDesign({ card: { swipe: true, swipeWide: true, buttonPhone: 'hide', across: 4 }, viewAll: { label: 'See more', look: 'main' }, fields: { chips: true, corners: 2 } }))
       .toEqual({ card: { swipe: true, swipeWide: true, buttonPhone: 'hide' }, viewAll: { label: 'See more' }, fields: { chips: true } });

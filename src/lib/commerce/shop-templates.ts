@@ -436,6 +436,10 @@ const drawnBadge = (badge: BadgeDesign, page: string): BadgeDesign => ({
   ...(badge.soldFill && isSeeThrough(badge.soldFill) && { soldText: badge.soldText ?? readableOn(solidOn(badge.soldFill, page)) }),
 });
 
+/** A card with the color of the words on its button, where that is see-through: it lies on the card. */
+const drawnCard = (card: CardDesign, colors: ShopColors): CardDesign => (card.buttonFill && isSeeThrough(card.buttonFill)
+  ? { ...card, buttonText: card.buttonText ?? readableOn(solidOn(card.buttonFill, solidOn(card.fill ?? colors.surface, colors.background))) } : card);
+
 /** The one place where the design's colors that follow the palette become colors to draw with. */
 export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTheme {
   const base = SHOP_TEMPLATES[isShopTemplateId(template) ? template : 'wellness'];
@@ -444,7 +448,7 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
   const design = settings.design && drawnDesign(settings.design, colors);
   const paint = design && cardPaint(design, colors, colors.background);
   const look: CardLook | undefined = design?.card || design?.badge || design?.prices?.code || design?.prices?.oldFirst || design?.stars?.count || design?.stars?.look || design?.fields?.chips || design?.together ? {
-    ...(design.card && { card: design.card }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
+    ...(design.card && { card: drawnCard(design.card, colors) }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
     ...(design.prices?.code && { code: true }), ...(design.prices?.oldFirst && { oldFirst: true }), ...(design.stars?.count && { noCount: true }), ...(design.stars?.look && { stars: design.stars.look }), ...(design.fields?.chips && { chips: true }), ...(design.together && { together: design.together }),
   } : undefined;
   return {
