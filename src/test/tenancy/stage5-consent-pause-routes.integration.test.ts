@@ -2,7 +2,8 @@
 //   POST /api/inbox/pause                  agent role; another workspace's conversation is 404 and untouched.
 //   GET/PUT /api/instagram/consent-settings members read their own; admins save; another
 //                                          workspace's flow id is invalid_flow and nothing is saved.
-// Both mutations are refused by the proxy without the CSRF header.
+//   GET/PUT /api/account/consent-settings   (v1.1-h) members read their own; admins save; a removed member is refused.
+// Every mutation is refused by the proxy without the CSRF header.
 import { randomUUID } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -91,11 +92,35 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] Stage 5 consent and pause routes k
     expect((await readB.json()).settings).toMatchObject({ opt_out_keywords: [], opt_out_flow_id: null });
   });
 
-  it('refuses both mutations at the proxy without the CSRF header', async () => {
+  it('saves the WhatsApp consent settings for admins only, per workspace, and refuses a removed member', async () => {
+    const path = '/api/account/consent-settings';
+    const { GET, PUT } = await import('@/app/api/account/consent-settings/route');
+    expect((await callRoute(GET, await signedRequest(pair.a.users.admin, 'GET', path))).status).toBe(404);
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    const body = { opt_out_keywords: ['Basta'], opt_out_reply: 'Done.', all_channels: true };
+    expect((await callRoute(PUT, await signedRequest(pair.a.users.admin, 'PUT', path, body))).status).toBe(200);
+    expect((await callRoute(PUT, await signedRequest(pair.a.users.agent, 'PUT', path, { opt_out_keywords: [] }))).status).toBe(403);
+    const readA = await callRoute(GET, await signedRequest(pair.a.users.viewer, 'GET', path));
+    expect((await readA.json()).settings).toMatchObject({ opt_out_keywords: ['basta'], opt_out_reply: 'Done.', all_channels: true });
+
+    const readB = await callRoute(GET, await signedRequest(pair.b.users.owner, 'GET', path));
+    expect((await readB.json()).settings).toMatchObject({ opt_out_keywords: [], opt_out_reply: null, all_channels: false });
+    expect((await callRoute(PUT, await signedRequest(pair.b.users.owner, 'PUT', path, { opt_out_keywords: ['fin'] }))).status).toBe(200);
+    expect((await fixtureOwnerPool().query('SELECT opt_out_keywords FROM consent_settings WHERE account_id=$1', [pair.a.accountId])).rows)
+      .toEqual([{ opt_out_keywords: ['basta'] }]);
+
+    // A member whose session no earlier request cached.
+    const request = await signedRequest(pair.b.users.agent, 'GET', path);
+    await fixtureOwnerPool().query('DELETE FROM account_memberships WHERE account_id=$1 AND user_id=$2', [pair.b.accountId, pair.b.users.agent.userId]);
+    expect([401, 403]).toContain((await callRoute(GET, request)).status);
+  });
+
+  it('refuses every mutation at the proxy without the CSRF header', async () => {
     const { proxy } = await import('@/proxy');
     const requests = [
       await signedRequest(pair.a.users.owner, 'POST', '/api/inbox/pause', { conversation_id: pair.a.conversationId, action: 'resume' }, { omitCsrf: true }),
       await signedRequest(pair.a.users.owner, 'PUT', '/api/instagram/consent-settings', {}, { omitCsrf: true }),
+      await signedRequest(pair.a.users.owner, 'PUT', '/api/account/consent-settings', {}, { omitCsrf: true }),
     ];
     for (const request of requests) expect((await proxy(new NextRequest(request))).status).toBe(403);
   });

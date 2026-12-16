@@ -3587,6 +3587,20 @@ model instagram_consent_settings {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// v1.1-h (20270211400000): own WhatsApp opt-out/opt-in words, replies, Resubscribe button and the all-channels flag (admin-managed).
+model consent_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  opt_out_keywords String[] @default([])
+  opt_in_keywords String[] @default([])
+  opt_out_reply String?
+  opt_in_reply String?
+  resubscribe_button Boolean @default(false)
+  resubscribe_label String?
+  all_channels Boolean @default(false)
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
 /// 20261121000100: saved Instagram card / button messages sent from the inbox (lower(name) unique per workspace).
 model instagram_message_templates {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

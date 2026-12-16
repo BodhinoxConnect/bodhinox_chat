@@ -11,7 +11,9 @@
 import type { DataClient } from '@/lib/data/types';
 
 // Built-in English keywords on every channel. Instagram workspaces can add their
-// own words in any language (instagram_consent_settings, Stage 5); WhatsApp keeps this set.
+// own words in any language (instagram_consent_settings, Stage 5), and so can WhatsApp ones
+// (consent_settings, v1.1-h) while WHATSAPP_CONSENT_SETTINGS_ENABLED is on.
+// Client components import this file: keep it free of server imports.
 // 'STOP PROMOTIONS' is the label of Meta's marketing opt-out quick-reply button.
 const OPT_OUT = new Set(['STOP', 'STOP ALL', 'STOP PROMOTIONS', 'UNSUBSCRIBE', 'OPT OUT', 'OPTOUT']);
 const OPT_IN = new Set(['START', 'SUBSCRIBE', 'UNSTOP', 'OPT IN', 'OPTIN']);
