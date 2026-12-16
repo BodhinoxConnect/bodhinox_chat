@@ -151,7 +151,8 @@ const SLIDE_GAP: Record<string, string> = { none: 'gap-0!', small: 'gap-1.5!', l
 function Slideshow({ s, ctx }: SectionProps) {
   const slides = rows(s, ctx, (i) => ctx.image(str(i, 'image')) || str(i, 'heading'), 1).map((r) => ({ ...r, src: ctx.image(str(r.item, 'image')) }));
   if (!slides.length) return null;
-  const row = join(`-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 ${css.strip}`, SLIDE_GAP[str(s.settings, 'gap') ?? '']);
+  // Where one slide fills the row, the row is as wide as the slide: no strip of the ones beside it.
+  const row = join(`-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 @2xl:mx-0 @2xl:px-0 ${css.strip}`, SLIDE_GAP[str(s.settings, 'gap') ?? '']);
   const tall = SLIDE_HEIGHT[str(s.settings, 'height') ?? 'medium'];
   const place = PLACE[str(s.settings, 'textPlace') ?? ''] ?? 'justify-end';
   const side = SLIDE_SIDE[str(s.settings, 'align') ?? ''] ?? '';
