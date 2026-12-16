@@ -17,10 +17,9 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
-import { loadCategoryTree, loadPolicyFacts, loadSectionReviews, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
-import { loadAutoDiscountsTx } from './auto-discount-rules';
+import { loadCategoryTree, loadOfferRules, loadPolicyFacts, loadSectionReviews, loadShopCod, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
 import type { ShopReviews } from './review-data';
-import { offerRules, type OfferRule } from './shop-offers';
+import type { OfferRule, ShopCod } from './shop-offers';
 import { UUID_PART } from './shop-paths';
 import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-products';
 import {
@@ -71,6 +70,8 @@ export interface ThemeEditorView {
     reviews?: Record<string, ShopReviews>;
     /** The shop's automatic discounts that are switched on, for the offers on the product page. */
     offerRules?: OfferRule[];
+    /** Whether the shop takes cash on delivery, and its fee. A product can still refuse it. */
+    cod?: ShopCod;
     /** Buyers can sign in: the WhatsApp number and the code message are set. */
     otp: boolean;
   };
@@ -184,7 +185,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       preview: {
         handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null, pricesIncludeTax: account?.prices_include_tax ?? true,
         whatsappPhone: row?.whatsapp_phone ?? null, otp: !!row?.otp, products, categories,
-        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone, reviews, offerRules: offerRules(await loadAutoDiscountsTx(tx, ctx.accountId)),
+        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone, reviews, offerRules: await loadOfferRules(tx, ctx.accountId), cod: await loadShopCod(tx, ctx.accountId),
         newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),
       },
     };

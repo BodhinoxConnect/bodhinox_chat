@@ -54,7 +54,7 @@ import { loadProductReviews, loadShopReviews, type ProductReviews, type ShopRevi
 import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
 import { loadAutoDiscountsTx } from './auto-discount-rules';
-import { offerRules, offersFor, type ShopCod, type ShopOffer } from './shop-offers';
+import { offerRules, offersFor, type OfferRule, type ShopCod, type ShopOffer } from './shop-offers';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
 import { allSections, designFor, drawnContent, isCustomPageSlug, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
@@ -70,7 +70,7 @@ import {
   sendStorefrontText, STOREFRONT_TTL,
 } from './storefront';
 import { deriveStorefrontToken, isStorefrontTokenFormat, shopCheckoutUrl, storefrontTokenHash } from './storefront-token';
-import { isUuid, loadPricingSettings, StoreError } from './store-settings';
+import { isUuid, loadPricingSettings, onlinePaymentReady, StoreError } from './store-settings';
 import { lookupReferralCodeTx } from './referrals';
 import { loadHomeBestSellers } from './shop-best-sellers';
 import type { CartEstimate } from './cart-estimate';
@@ -430,6 +430,21 @@ export async function loadPolicyFacts(tx: TenantTransaction, accountId: string):
   };
 }
 
+/** The automatic discounts that are switched on. Those for paying online only while the shop can take it: the checkout refuses it otherwise. */
+export async function loadOfferRules(tx: TenantTransaction, accountId: string): Promise<OfferRule[]> {
+  const rules = offerRules(await loadAutoDiscountsTx(tx, accountId));
+  return rules.some((r) => r.kind === 'prepaid') && !(await onlinePaymentReady(tx, accountId)) ? rules.filter((r) => r.kind !== 'prepaid') : rules;
+}
+
+/** Whether the shop takes cash on delivery anywhere, as pricing.ts decides it for an address: a delivery price that allows it, or local delivery, which always does. */
+export async function loadShopCod(tx: TenantTransaction, accountId: string): Promise<ShopCod> {
+  const [row] = await tx.$queryRaw<{ available: boolean; cod_fee_minor: bigint }[]>`SELECT s.cod_fee_minor, s.cod_enabled AND (
+      EXISTS (SELECT 1 FROM shipping_rates r WHERE r.account_id=s.account_id AND r.active AND r.cod_allowed)
+      OR EXISTS (SELECT 1 FROM shop_delivery_options d WHERE d.account_id=s.account_id AND d.local_enabled)) AS available
+    FROM commerce_settings s WHERE s.account_id=${accountId}::uuid`;
+  return { available: !!row?.available, feeMinor: minorFromDb(row?.cod_fee_minor ?? null) ?? 0 };
+}
+
 async function pageTx(tx: TenantTransaction, accountId: string): Promise<{ shop: PublicShop; content: ShopContent; facts: ShopPolicyFacts } | null> {
   const loaded = await loadPublicShopWithContent(tx, accountId);
   if (!loaded) return null;
@@ -515,12 +530,12 @@ async function productTx(tx: TenantTransaction, accountId: string, handle: strin
   const design = designFor(designs, 'product', { product: product.id, category: product.categoryId, parent: above?.parent });
   const main = design ? design.product : productPage;
   const codOn = partIsOn('cod', loaded.content.modules, main);
-  const offers = codOn || partIsOn('offers', loaded.content.modules, main) ? offersFor(offerRules(await loadAutoDiscountsTx(tx, accountId)), product) : undefined;
-  const shopCod = codOn ? (await loadPolicyFacts(tx, accountId)).cod : undefined;
+  const offers = codOn || partIsOn('offers', loaded.content.modules, main) ? offersFor(await loadOfferRules(tx, accountId), product) : undefined;
+  const shopCod = codOn ? await loadShopCod(tx, accountId) : undefined;
   return { shop, product, related, boughtTogether: together.length >= 2 ? together : related, togetherIsRelated: together.length < 2, reviews: await loadProductReviews(tx, accountId, product.id), seo,
     design: design?.id ?? null, ...(main && { main }), ...(offers && { offers }),
     // The same as at the checkout (pricing.ts), but for the address, which is not known yet.
-    ...(shopCod && { cod: { available: shopCod.enabled && !!meta?.cod_available && !product.digital, feeMinor: shopCod.feeMinor } }) };
+    ...(shopCod && { cod: { available: shopCod.available && !!meta?.cod_available && !product.digital, feeMinor: shopCod.feeMinor } }) };
 }
 
 /**

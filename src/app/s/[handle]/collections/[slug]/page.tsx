@@ -35,7 +35,7 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
   const { handle, slug } = await params;
   const query = await searchParams;
   const page = await loadShopCollection(handle, slug, query);
-  if (!page) return notFoundOrRedirect(handle, `/collections/${slug}`);
+  if (!page) return notFoundOrRedirect(handle, `/collections/${slug}`, query);
   const t = await getTranslations('ShopPublic');
   const locale = await getLocale();
   const base = `/s/${handle}/collections/${slug}`;

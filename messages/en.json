@@ -15387,7 +15387,7 @@
           "google": "From Google",
           "youtube": "From YouTube"
         },
-        "hint": "Until you pick one, everyone sees it. Some apps do not say where a visitor comes from, so a link with a campaign word is the surest. Anyone can find the content in the page's source: do not use this for secrets.",
+        "hint": "Until you pick one, everyone sees it. Some apps do not say where a visitor comes from, so a link with a campaign word is the surest. Anyone can find the content in the page's source: do not use this for secrets. It appears a moment after the page, so it fits best lower on the page.",
         "sign": "Only some visitors see it"
       }
     },
@@ -24931,7 +24931,8 @@
       "onlineOver": "{value} off when you pay online, on orders of {min} or more",
       "code": "Code",
       "byItself": "Taken off at checkout by itself.",
-      "best": "Taken off at checkout by itself. When more than one order discount fits, you get the largest."
+      "best": "Taken off at checkout by itself. When more than one order discount fits, you get the largest.",
+      "bestOnline": "Of the discounts for paying online, you get the largest."
     },
     "cod": {
       "fee": "{amount} extra for cash on delivery",

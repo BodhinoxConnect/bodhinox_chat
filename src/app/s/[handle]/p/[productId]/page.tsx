@@ -11,15 +11,15 @@ import { loadShopProduct } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { runningOffers } from '@/lib/commerce/shop-offers';
 import { moduleOf, type ShopModuleId } from '@/lib/commerce/shop-sections';
-import { categoryPath, isUuidShaped, jsonLdScript, productPath } from '@/lib/commerce/shop-paths';
+import { categoryPath, isUuidShaped, jsonLdScript, productPath, withCampaign, type AddressQuery } from '@/lib/commerce/shop-paths';
 import { absoluteUrl, productJsonLd, productListing } from '@/lib/commerce/shop-seo';
 
 export const dynamic = 'force-dynamic';
 
 // `productId` is the address segment: the product's slug, or its id from an old link (answered with a 308 to the slug address).
-type Props = { params: Promise<{ handle: string; productId: string }> };
+type Props = { params: Promise<{ handle: string; productId: string }>; searchParams: Promise<AddressQuery> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Pick<Props, 'params'>): Promise<Metadata> {
   const { handle, productId } = await params;
   const page = await loadShopProduct(handle, productId);
   if (!page) return { robots: { index: false, follow: false } };
@@ -35,12 +35,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ShopProductPage({ params }: Props) {
+export default async function ShopProductPage({ params, searchParams }: Props) {
   const { handle, productId } = await params;
   const page = await loadShopProduct(handle, productId);
-  if (!page) return notFoundOrRedirect(handle, `/p/${productId}`);
-  // An old id link moves for good to the readable address (308).
-  if (isUuidShaped(productId) && page.product.slug) permanentRedirect(productPath(handle, page.product));
+  if (!page) return notFoundOrRedirect(handle, `/p/${productId}`, await searchParams);
+  // An old id link moves for good to the readable address (308), keeping its campaign words.
+  if (isUuidShaped(productId) && page.product.slug) permanentRedirect(withCampaign(productPath(handle, page.product), await searchParams));
   const t = await getTranslations('ShopPublic') as unknown as ShopT;
   const locale = await getLocale();
   const { product, reviews } = page;

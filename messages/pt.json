@@ -15387,7 +15387,7 @@
           "google": "Do Google",
           "youtube": "Do YouTube"
         },
-        "hint": "Até você escolher algo, todos veem. Alguns apps não dizem de onde vem um visitante, então um link com uma palavra de campanha é o mais seguro. Qualquer pessoa pode encontrar o conteúdo no código da página: não use para segredos.",
+        "hint": "Até você escolher algo, todos veem. Alguns apps não dizem de onde vem um visitante, então um link com uma palavra de campanha é o mais seguro. Qualquer pessoa pode encontrar o conteúdo no código da página: não use para segredos. Ela aparece um momento depois da página, então fica melhor mais abaixo.",
         "sign": "Só alguns visitantes veem"
       }
     },
@@ -24931,7 +24931,8 @@
       "onlineOver": "{value} de desconto ao pagar on-line, em pedidos de {min} ou mais",
       "code": "Código",
       "byItself": "Aplicado automaticamente no checkout.",
-      "best": "Aplicado automaticamente no checkout. Se mais de um desconto do pedido servir, você recebe o maior."
+      "best": "Aplicado automaticamente no checkout. Se mais de um desconto do pedido servir, você recebe o maior.",
+      "bestOnline": "Dos descontos por pagar on-line, você recebe o maior."
     },
     "cod": {
       "fee": "{amount} a mais pelo pagamento na entrega",

@@ -10,12 +10,13 @@ import { loadShopCustomPage, loadShopPage } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { sectionsListing } from '@/lib/commerce/shop-listing';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
+import type { AddressQuery } from '@/lib/commerce/shop-paths';
 import { listingMetadata } from '@/lib/commerce/shop-seo';
 import { isPageSlug, pagesOn } from '@/lib/commerce/shop-sections';
 
 export const dynamic = 'force-dynamic';
 
-type Props = { params: Promise<{ handle: string; slug: string }> };
+type Props = { params: Promise<{ handle: string; slug: string }>; searchParams: Promise<AddressQuery> };
 
 export async function generateMetadata({ params }: Props, parent: ResolvingMetadata): Promise<Metadata> {
   const { handle, slug } = await params;
@@ -33,12 +34,13 @@ export async function generateMetadata({ params }: Props, parent: ResolvingMetad
   return { title: own ?? (await getTranslations('ShopPublic'))(`pages.${slug}`) };
 }
 
-export default async function ShopStorePage({ params }: Props) {
+export default async function ShopStorePage({ params, searchParams }: Props) {
   const { handle, slug } = await params;
+  const elsewhere = async () => notFoundOrRedirect(handle, `/pages/${slug}`, await searchParams);
   if (!isPageSlug(slug)) {
     // A page the shop built itself comes before its redirect rules.
     const own = await loadShopCustomPage(handle, slug);
-    if (!own) return notFoundOrRedirect(handle, `/pages/${slug}`);
+    if (!own) return elsewhere();
     const ctx = await sectionContext(own), { frame } = own.page;
     const sections = <ShopSectionsView sections={own.page.sections} ctx={ctx} title={own.page.title} />;
     if (frame) return <LandingPage frame={frame} shop={own.shop} t={(await getTranslations('ShopPublic')) as unknown as ShopT}>{sections}</LandingPage>;
@@ -46,10 +48,10 @@ export default async function ShopStorePage({ params }: Props) {
     return lead ? <div {...lead}>{sections}</div> : sections;
   }
   const data = await loadShopPage(handle);
-  if (!data) return notFoundOrRedirect(handle, `/pages/${slug}`);
+  if (!data) return elsewhere();
   const on = pagesOn(data.content);
   // About, Contact and FAQ exist only when the shop wrote them; the policy pages always exist.
-  if ((slug === 'about' || slug === 'contact' || slug === 'faq') && !on[slug]) return notFoundOrRedirect(handle, `/pages/${slug}`);
+  if ((slug === 'about' || slug === 'contact' || slug === 'faq') && !on[slug]) return elsewhere();
   const t = await getTranslations('ShopPublic');
   const content = { ...data.content, pages: { ...data.content.pages, about: { ...data.content.pages.about, image: themeImageUrl(handle, data.content.pages.about.image) } } };
   return <ShopPageView slug={slug} base={`/s/${handle}`} content={content} facts={data.facts} shopName={data.shop.name} t={t as unknown as ShopT}

@@ -37,7 +37,7 @@ export default async function ShopCategoryPage({ params, searchParams }: Props) 
   const { handle, categoryId } = await params;
   const query = await searchParams;
   const page = await loadShopCategory(handle, categoryId, query);
-  if (!page) return notFoundOrRedirect(handle, `/c/${categoryId}`);
+  if (!page) return notFoundOrRedirect(handle, `/c/${categoryId}`, query);
   const base = categoryPath(handle, page.category);
   // An old id link moves for good to the readable address (308), keeping its filters.
   if (isUuidShaped(categoryId) && page.category.slug) {

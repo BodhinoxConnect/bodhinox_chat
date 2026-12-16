@@ -29,7 +29,7 @@ export function ProductOffers({ module, offers, preview, ...told }: Told & { mod
   const rules = offers.flatMap((o) => offerText(o, told) ?? []);
   const codes = module.items.flatMap((item, index) => { const code = str(item, 'code'); return code ? [{ index, code, text: str(item, 'text') }] : []; });
   if (!rules.length && !codes.length) return preview ? <p data-module="offers" className={BOX}>{t('sample.offers')}</p> : null;
-  // Of these, an order gets the one that takes the most off.
+  // Of these, an order gets the one that takes the most off, and of those for paying online too.
   const rivals = offers.filter((o) => o.kind === 'amount_off_over' || o.kind === 'percent_off_over' || o.kind === 'buy_x_get_y').length;
   return (
     <section data-module="offers" aria-labelledby="shop-offers" className={BOX}>
@@ -43,7 +43,7 @@ export function ProductOffers({ module, offers, preview, ...told }: Told & { mod
           </li>
         ))}
       </ul>
-      {rules.length > 0 && <p className="text-xs opacity-70">{t(rivals > 1 ? 'offers.best' : 'offers.byItself')}</p>}
+      {rules.length > 0 && <p className="text-xs opacity-70">{t(rivals > 1 ? 'offers.best' : 'offers.byItself')}{offers.filter((o) => o.kind === 'prepaid').length > 1 && ` ${t('offers.bestOnline')}`}</p>}
     </section>
   );
 }
@@ -59,6 +59,7 @@ export function CodLine({ cod, offers, taxIncluded, ...told }: Told & { cod: Sho
         <p className="font-medium">{t(cod.available ? 'pincode.codYes' : 'pincode.codNo')}</p>
         {cod.available && cod.feeMinor > 0 && <p>{t(taxIncluded ? 'cod.fee' : 'cod.feeTax', { amount: money(cod.feeMinor) })}</p>}
         {saves.map((text, i) => <p key={i}>{text}</p>)}
+        {saves.length > 1 && <p className="text-xs opacity-70">{t('offers.bestOnline')}</p>}
         {cod.available && <p className="text-xs opacity-70">{t('cod.address')}</p>}
       </div>
     </div>

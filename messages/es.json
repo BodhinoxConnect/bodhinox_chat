@@ -15387,7 +15387,7 @@
           "google": "Desde Google",
           "youtube": "Desde YouTube"
         },
-        "hint": "Hasta que elijas algo, la ven todos. Algunas apps no dicen de dónde viene un visitante, así que un enlace con una palabra de campaña es lo más seguro. Cualquiera puede encontrar el contenido en el código de la página: no lo uses para secretos.",
+        "hint": "Hasta que elijas algo, la ven todos. Algunas apps no dicen de dónde viene un visitante, así que un enlace con una palabra de campaña es lo más seguro. Cualquiera puede encontrar el contenido en el código de la página: no lo uses para secretos. Aparece un momento después que la página, así que queda mejor más abajo.",
         "sign": "Solo la ven algunos visitantes"
       }
     },
@@ -24931,7 +24931,8 @@
       "onlineOver": "{value} de descuento si pagas en línea, en pedidos de {min} o más",
       "code": "Código",
       "byItself": "Se aplica solo al finalizar la compra.",
-      "best": "Se aplica solo al finalizar la compra. Si valen varios descuentos del pedido, recibes el mayor."
+      "best": "Se aplica solo al finalizar la compra. Si valen varios descuentos del pedido, recibes el mayor.",
+      "bestOnline": "De los descuentos por pagar en línea, recibes el mayor."
     },
     "cod": {
       "fee": "{amount} más por pago contra reembolso",

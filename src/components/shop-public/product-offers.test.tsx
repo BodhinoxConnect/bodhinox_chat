@@ -28,6 +28,13 @@ describe('the offers on the product page', () => {
     expect(draw([offer({ percentBps: 1000 })])).not.toContain('you get the largest');
     expect(draw([offer({ percentBps: 1000 }), offer({ kind: 'amount_off_over', amountMinor: 100 })])).toContain('you get the largest');
   });
+  it('say the same of several for paying online', () => {
+    const two = [offer({ kind: 'prepaid', percentBps: 500 }), offer({ kind: 'prepaid', percentBps: 1000, minMinor: 100000 })], words = 'Of the discounts for paying online, you get the largest.';
+    expect(draw(two)).toContain(words);
+    expect(cod(true, 0, two)).toContain(words);
+    expect(draw(two.slice(1))).not.toContain(words);
+    expect(cod(true, 0, two.slice(1))).not.toContain(words);
+  });
   it('have the codes the owner typed, as plain text', () => {
     const html = draw([], [{ code: '<b>TEN', text: 'On your first order' }, { code: null, text: 'No code' }]);
     expect(html).toContain('&lt;b&gt;TEN');

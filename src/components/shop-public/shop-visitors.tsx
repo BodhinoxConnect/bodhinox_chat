@@ -5,7 +5,7 @@
  * to this component instead of drawing them: until the browser has found out where the visitor comes from they are not on the page at all,
  * so nothing in them plays, loads or takes the focus. Without JavaScript they stay away. Their words can be found in the page's source.
  */
-import { Fragment, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { VISITOR_PLACES, type SectionVisitors } from '@/lib/commerce/shop-sections';
 import { isFor, visitOf, type Visit } from '@/lib/commerce/shop-visitors';
 
@@ -41,5 +41,15 @@ const never = () => () => {};
 /** `parts`: all sections of a page in their order; those with `visitors` are only for these. */
 export function VisitorSections({ handle, words, parts }: { handle: string; words: string[]; parts: { id: string; visitors?: SectionVisitors; node: ReactNode }[] }) {
   const visit = useSyncExternalStore(never, () => visitHere(handle, words), () => null);
+  // A link to the name of such a section: the browser looked for it before it was there, so once it is, the page goes to it, one time.
+  const missed = useRef('');
+  useEffect(() => {
+    const name = window.location.hash.slice(1);
+    if (!visit) missed.current = name && !document.getElementById(name) ? name : '';
+    else if (missed.current) {
+      if (missed.current === name) document.getElementById(name)?.scrollIntoView();
+      missed.current = '';
+    }
+  }, [visit]);
   return parts.map(({ id, visitors, node }) => (!visitors || (visit && isFor(visitors, visit))) && <Fragment key={id}>{node}</Fragment>);
 }
