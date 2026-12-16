@@ -4,13 +4,12 @@
  * The builder's left side: the page's outline with the section picker, the modules, the shop's pages and menus, and the
  * published versions. The theme's look is in builder-theme.tsx.
  */
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, GripVertical, House, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, ShieldCheck, ShoppingBag, Sparkles, Trash2, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, ShieldCheck, ShoppingBag, Sparkles, Trash2, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
@@ -22,19 +21,22 @@ import {
   contentOf, MODULE_GROUPS, moduleOf, newSection, pagesOn, POLICY_SLUGS, SECTION_GROUPS, SHOP_CONTENT_LIMITS,
   type SectionGroup, type ShopModuleId, type ShopPageSlug, type ShopSection, type ShopSectionType,
 } from "@/lib/commerce/shop-sections";
-import { partText } from "./builder-block-list";
+import { AddRow, BlockOutline, Draggable, partText, Row, ROW_TOOL, useSectionBlocks } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
 import { addOwnPage, newId, ownPageOf, PAGE_STARTERS, type PageStarter } from "./builder-pages";
 import { SectionSketch } from "./builder-sketch";
-import { SectionWriter } from "./builder-writer";
+import { SectionWriter, useSectionWriter } from "./builder-writer";
 
 export function PanelHeader({ title, hint, onBack, backLabel, children }: { title: string; hint?: string; onBack?: () => void; backLabel?: string; children?: ReactNode }) {
+  const name = useRef<HTMLHeadingElement>(null);
+  // A panel that took the place of the one that was being used (a block opened, "Back") takes the focus that went with it.
+  useEffect(() => { if (document.activeElement === document.body && navigator.userActivation?.hasBeenActive) name.current?.focus({ preventScroll: true }); }, []);
   return (
     <header className="shrink-0 border-b border-border px-4 py-3">
       <div className="flex min-h-8 items-center gap-2">
         {onBack && <Button type="button" size="icon-sm" variant="ghost" className="-ml-1.5" aria-label={backLabel} onClick={onBack}><ArrowLeft /></Button>}
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</h2>
+        <h2 ref={name} tabIndex={-1} className="min-w-0 flex-1 truncate text-[15px] font-semibold outline-none">{title}</h2>
         {children}
       </div>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
@@ -42,37 +44,24 @@ export function PanelHeader({ title, hint, onBack, backLabel, children }: { titl
   );
 }
 
-/** The frame of every settings panel. */
-export function Shell({ title, hint, onBack, actions, children }: { title: string; hint?: string; onBack?: () => void; actions?: ReactNode; children: ReactNode }) {
+/** The frame of every settings panel. `closes`: it can be closed, also when it has a way back; `footer` ends the settings, and on a computer it stays in view. */
+export function Shell({ title, hint, onBack, closes = !onBack, actions, footer, children }: {
+  title: string; hint?: string; onBack?: () => void; closes?: boolean; actions?: ReactNode; footer?: ReactNode; children: ReactNode;
+}) {
   const t = useTranslations("Commerce.storeEditor");
   const { select } = useBuilder();
   return (
     <>
       <PanelHeader title={title} hint={hint} onBack={onBack} backLabel={t("backToList")}>
         {actions}
-        {!onBack && <Button type="button" size="icon-sm" variant="ghost" aria-label={t("closeSettings")} title={t("closeSettings")} onClick={() => select(null)}><X /></Button>}
+        {closes && <Button type="button" size="icon-sm" variant="ghost" aria-label={t("closeSettings")} title={t("closeSettings")} onClick={() => select(null)}><X /></Button>}
       </PanelHeader>
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      {/* What gets the focus by keyboard scrolls clear of the footer. */}
+      <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", footer && "lg:scroll-pb-16")}>
+        <div className="shrink-0">{children}</div>
+        {footer && <div className="mt-auto shrink-0 border-t border-border bg-card p-2 lg:sticky lg:bottom-0 lg:z-10">{footer}</div>}
+      </div>
     </>
-  );
-}
-
-/** One line of an outline: an icon, a name and what it holds. */
-function Row({ icon: Icon, label, detail, active, muted, onClick, children }: {
-  icon: LucideIcon; label: string; detail?: string | null; active?: boolean; muted?: boolean; onClick: () => void; children?: ReactNode;
-}) {
-  return (
-    <div className={cn("group/row flex min-h-9 items-center gap-1 rounded-lg pr-1 transition-colors", active ? "bg-primary-soft text-primary" : "hover:bg-muted")}>
-      <button type="button" aria-current={active || undefined} onClick={onClick}
-        className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11">
-        <Icon className={cn("size-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} aria-hidden />
-        <span className={cn("min-w-0 flex-1 truncate", muted && "opacity-55")}>
-          <span className="font-medium">{label}</span>
-          {detail && <span className={cn("ml-1.5", active ? "opacity-80" : "text-muted-foreground")}>{detail}</span>}
-        </span>
-      </button>
-      {children}
-    </div>
   );
 }
 
@@ -81,33 +70,44 @@ const GroupTitle = ({ children }: { children: ReactNode }) => <h3 className="px-
 // ---------------------------------------------------------------------------
 // Sections
 
-function SectionRow({ section }: { section: ShopSection }) {
+function SectionRow({ section, open, onOpen }: { section: ShopSection; open: boolean | undefined; onOpen: (open: boolean) => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { selection, select, sectionPage, setPage, setSection, canEdit } = useBuilder();
-  const { setNodeRef, setActivatorNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({ id: section.id, disabled: !canEdit });
-  const active = selection?.kind === "section" && selection.id === section.id;
+  const blocks = useSectionBlocks(section);
+  const here = selection?.kind === "section" && selection.id === section.id ? selection : null;
+  const inside = !!blocks && (blocks.active !== null || blocks.addTo !== undefined);
+  const expanded = !!blocks && (inside || (open ?? !!here));
   const name = t(`sections.${section.type}`);
+  const pick = () => { select({ kind: "section", id: section.id }); setPage(sectionPage); };
   return (
-    <li ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} className={cn("relative", isDragging && "z-10 rounded-lg bg-card shadow-lg")}>
-      <Row icon={SECTION_ICON[section.type]} label={name} detail={partText(section.settings, ...section.items.slice(0, 1))} active={active} muted={section.hidden}
-        onClick={() => { select({ kind: "section", id: section.id }); setPage(sectionPage); }}>
+    <Draggable id={section.id} name={name}>{(handle) => (<>
+      <Row icon={SECTION_ICON[section.type]} label={name} detail={partText(section.settings, ...section.items.slice(0, 1))} active={!!here && !inside} muted={section.hidden} onClick={pick}
+        lead={blocks ? (
+          <button type="button" aria-expanded={expanded} aria-label={`${name}: ${t("blocks")}`} onClick={() => { if (inside) pick(); onOpen(!expanded); }}
+            className="grid h-9 w-6 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-11">
+            <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} aria-hidden />
+          </button>
+        ) : <Gap />}>
         {canEdit && (
           <>
             <Button type="button" size="icon-sm" variant="ghost" aria-label={section.hidden ? t("show") : t("hide")} title={section.hidden ? t("show") : t("hide")}
-              className={cn(!section.hidden && "opacity-0 focus-visible:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100")}
-              onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <EyeOff /> : <Eye />}</Button>
-            <button ref={setActivatorNodeRef} type="button" {...attributes} {...listeners} aria-label={t("dragSection", { name })}
-              className="grid size-7 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing pointer-coarse:size-11">
-              <GripVertical className="size-4" aria-hidden />
-            </button>
+              className={cn(!section.hidden && cn("min-w-0 border-0 p-0 transition-none", ROW_TOOL))} onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <EyeOff /> : <Eye />}</Button>
+            {handle}
           </>
         )}
       </Row>
-    </li>
+      {expanded && <div className="pb-1 pl-11 pointer-coarse:pl-14"><BlockOutline blocks={blocks} /></div>}
+    </>)}</Draggable>
   );
 }
 
-export function SectionsPanel({ onAdd, onWrite }: { onAdd: (at: number) => void; onWrite: () => void }) {
+/** Where the arrow of a line with nothing inside it would be, so every name starts at one edge. */
+const Gap = () => <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-11" />;
+
+/** Which sections of the outline were opened or closed by hand; the others are open while they are selected. */
+export type OpenSections = Record<string, boolean>;
+
+export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: number) => void; onWrite: () => void; open: OpenSections; onOpen: (open: OpenSections) => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, sections, sectionPage, selection, select, setPage, setWorkspace, moveSection, copied, pasteSection, canEdit } = useBuilder();
   const own = ownPageOf(doc, sectionPage);
@@ -117,34 +117,30 @@ export function SectionsPanel({ onAdd, onWrite }: { onAdd: (at: number) => void;
   };
   return (
     <>
-      <PanelHeader title={t("tabs.sections")} hint={t("sectionsHint")} />
+      <PanelHeader title={own ? own.title : t(`pageNames.${sectionPage}` as never)} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-        <GroupTitle>{t("groupHeader")}</GroupTitle>
-        <Row icon={PanelTop} label={t("header")} active={selection?.kind === "header"} onClick={() => select({ kind: "header" })} />
-        <GroupTitle>{own ? own.title : t(`pageNames.${sectionPage}` as never)}</GroupTitle>
+        <GroupTitle>{t("header")}</GroupTitle>
+        <Row icon={PanelTop} label={t("header")} detail={doc.theme.announcement} lead={<Gap />} active={selection?.kind === "header"} onClick={() => select({ kind: "header" })} />
+        <GroupTitle>{t("tabs.sections")}</GroupTitle>
         {sectionPage !== "home" && !own && (
-          <Row icon={sectionPage === "cart" ? ShoppingBag : Package} label={t(`mainPart.${sectionPage}` as never)}
+          <Row icon={sectionPage === "cart" ? ShoppingBag : Package} label={t(`mainPart.${sectionPage}` as never)} lead={<Gap />}
             onClick={() => { select(null); setPage(sectionPage); setWorkspace(sectionPage === "product" ? "modules" : "theme"); }}><Chevron /></Row>
         )}
         <DndContext id="store-sections" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
           <SortableContext items={sections.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-            <ul className="space-y-0.5">{sections.map((section) => <SectionRow key={section.id} section={section} />)}</ul>
+            <ul className="space-y-0.5">{sections.map((section) => <SectionRow key={section.id} section={section} open={open[section.id]} onOpen={(on) => onOpen({ ...open, [section.id]: on })} />)}</ul>
           </SortableContext>
         </DndContext>
         {sections.length === 0 && <p className="px-2 py-2 text-[13px] text-muted-foreground">{t(sectionPage === "home" || own ? "noSections" : "noPageSections")}</p>}
         {canEdit && (
-          <Button type="button" variant="outline" className="mx-2 mt-2 w-[calc(100%-1rem)]" onClick={() => { setPage(sectionPage); onAdd(sections.length); }}>
-            <Plus />{t("addSection")}
-          </Button>
+          <div className="pl-6 pointer-coarse:pl-11">
+            <AddRow onClick={() => { setPage(sectionPage); onAdd(sections.length); }}>{t("addSection")}</AddRow>
+            {copied && <AddRow icon={ClipboardPaste} onClick={() => pasteSection(sections.length)}>{t("pasteSection")}</AddRow>}
+            {sectionPage === "home" && <AddRow icon={Sparkles} onClick={onWrite}>{t("writer.open")}</AddRow>}
+          </div>
         )}
-        {canEdit && copied && (
-          <Button type="button" variant="ghost" className="mx-2 mt-1 w-[calc(100%-1rem)]" onClick={() => pasteSection(sections.length)}><ClipboardPaste />{t("pasteSection")}</Button>
-        )}
-        {canEdit && sectionPage === "home" && (
-          <Button type="button" variant="ghost" className="mx-2 mt-1 w-[calc(100%-1rem)]" onClick={onWrite}><Sparkles />{t("writer.open")}</Button>
-        )}
-        <GroupTitle>{t("groupFooter")}</GroupTitle>
-        <Row icon={PanelBottom} label={t("footer")} active={selection?.kind === "footer"} onClick={() => select({ kind: "footer" })} />
+        <GroupTitle>{t("footer")}</GroupTitle>
+        <Row icon={PanelBottom} label={t("footer")} lead={<Gap />} active={selection?.kind === "footer"} onClick={() => select({ kind: "footer" })} />
       </div>
     </>
   );
@@ -154,6 +150,7 @@ export function SectionsPanel({ onAdd, onWrite }: { onAdd: (at: number) => void;
 export function SectionPicker({ at, onClose }: { at: number; onClose: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, insertSection, update } = useBuilder();
+  const writer = useSectionWriter(null, (section) => { insertSection(section, at); onClose(); });
   const [query, setQuery] = useState("");
   const wanted = useDeferredValue(query.trim().toLowerCase());
   const groups = (Object.keys(SECTION_GROUPS) as SectionGroup[]).map((id) => ({
@@ -169,7 +166,7 @@ export function SectionPicker({ at, onClose }: { at: number; onClose: () => void
         <Input autoFocus type="search" className="pl-9" aria-label={t("searchSections")} placeholder={t("searchSections")} value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        {!wanted && <SectionWriter section={null} onBuilt={(section) => { insertSection(section, at); onClose(); }} />}
+        {!wanted && <div className="pt-3"><SectionWriter writer={writer} /></div>}
         {!wanted && !!doc.saved?.length && (
           <section>
             <h3 className="pb-2 pt-4 text-[13px] font-semibold">{t("keptSections")}</h3>

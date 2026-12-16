@@ -27,8 +27,11 @@ import { newId } from "./builder-pages";
 const KNOWN = ["ai_not_configured", "invalid"];
 const problemKey = (code: string, status?: number) => `errors.${KNOWN.includes(code) ? code : status === 402 || status === 429 ? "limit" : "generic"}`;
 
-/** Asks for a new section, or for new words in `section`, right in the panel it is used from. */
-export function SectionWriter({ section, onBuilt }: { section: ShopSection | null; onBuilt?: (section: ShopSection) => void }) {
+/**
+ * Asks for a new section, or for new words in `section`. Kept by the panel of the section, so the request goes on while one of its blocks is
+ * open in the writer's place.
+ */
+export function useSectionWriter(section: ShopSection | null, onBuilt?: (section: ShopSection) => void) {
   const t = useTranslations("Commerce.storeEditor.writer");
   const { setSection, undo } = useBuilder();
   const id = useId();
@@ -48,7 +51,13 @@ export function SectionWriter({ section, onBuilt }: { section: ShopSection | nul
     }).catch(() => null);
     const data = (await res?.json().catch(() => ({}))) as { section?: ShopSection; code?: string } | undefined;
     setBusy(false);
-    if (!res?.ok || !data?.section) { const key = problemKey(data?.code ?? "", res?.status); setProblem(t((key === "errors.invalid" ? "sectionInvalid" : key === "errors.generic" ? "sectionFailed" : key) as never)); return; }
+    if (!res?.ok || !data?.section) { 
+      const key = problemKey(data?.code ?? "", res?.status);
+      const message = t((key === "errors.invalid" ? "sectionInvalid" : key === "errors.generic" ? "sectionFailed" : key) as never);
+      setProblem(message);
+      if (!document.getElementById(id)) toast.error(message);
+      return;
+    }
     const built = data.section;
     if (section) setSection(section.id, (now) => withChanges(now, section, built));
     else onBuilt?.({ ...built, id: newId() });
@@ -56,13 +65,17 @@ export function SectionWriter({ section, onBuilt }: { section: ShopSection | nul
     setOpen(false);
     toast.success(t("sectionDone"), { action: { label: t("undo"), onClick: () => back.current() } });
   };
+  return { id, title, change: !!section, open, setOpen, idea, setIdea, busy, problem, write };
+}
 
+export function SectionWriter({ writer: { id, title, change, open, setOpen, idea, setIdea, busy, problem, write } }: { writer: ReturnType<typeof useSectionWriter> }) {
+  const t = useTranslations("Commerce.storeEditor.writer");
   return (
-    <div className={section ? "border-b border-border px-4 py-3" : "pt-3"}>
+    <div>
       {!open ? <Button type="button" variant="outline" className="w-full" onClick={() => setOpen(true)}><Sparkles />{title}</Button> : (
         <div className="space-y-2">
           <Label htmlFor={id} className="text-[13px] font-medium">{title}</Label>
-          <Textarea id={id} autoFocus rows={3} value={idea} maxLength={SECTION_IDEA_LIMITS.max} disabled={busy} placeholder={t(section ? "changePlaceholder" : "buildPlaceholder")} onChange={(e) => setIdea(e.target.value)} />
+          <Textarea id={id} autoFocus rows={3} value={idea} maxLength={SECTION_IDEA_LIMITS.max} disabled={busy} placeholder={t(change ? "changePlaceholder" : "buildPlaceholder")} onChange={(e) => setIdea(e.target.value)} />
           <p className="text-xs text-muted-foreground">{t("sectionHint")}</p>
           {problem && <p role="alert" className="text-xs text-destructive">{problem}</p>}
           <div className="flex justify-end gap-2">

@@ -22,11 +22,14 @@ import { useBuilder } from "./builder-context";
 import { TRUST_ICON } from "./builder-icons";
 import { RichInput } from "./builder-rich";
 
-export function Field({ id, label, hint, children }: { id?: string; label: string; hint?: string; children: ReactNode }) {
+/** A setting and its name: above each other, or side by side (`row`) for a small control. */
+export function Field({ id, label, hint, row, children }: { id?: string; label: string; hint?: string; row?: boolean; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-[13px] font-medium">{label}</Label>
-      {children}
+      <div className={row ? "grid grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)] items-center gap-3" : "space-y-1.5"}>
+        <Label htmlFor={id} className={cn("text-[13px]", row ? "font-normal leading-snug" : "font-medium")}>{label}</Label>
+        {row ? <div className="min-w-0">{children}</div> : children}
+      </div>
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -167,7 +170,7 @@ export function NumberInput({ id, value, min, max, onChange, unit }: { id: strin
   const { canEdit } = useBuilder();
   const set = (raw: string) => { const n = Math.round(Number(raw)); if (Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n))); };
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2">
       <input type="range" aria-hidden tabIndex={-1} min={min} max={max} value={value} disabled={!canEdit} onChange={(e) => set(e.target.value)}
         className="h-5 min-w-0 flex-1 cursor-pointer accent-primary disabled:cursor-default" />
       <div className="relative w-20 shrink-0">
@@ -178,14 +181,21 @@ export function NumberInput({ id, value, min, max, onChange, unit }: { id: strin
   );
 }
 
-/** One of a few options: buttons side by side when they fit, else a menu. */
-export function ChoiceInput<T extends string>({ id, label, value, options, onChange }: {
+/** How long some words are drawn, in Latin letters: a Korean one takes the room of two. */
+const lengthOf = (words: string): number => [...words].reduce((n, letter) => n + (letter > "\u10ff" ? 2 : 1), 0);
+
+/** One of a few options beside its name: buttons side by side when they fit, else a menu. Options with many words get a line of their own. */
+export function ChoiceField<T extends string>(props: { id?: string; label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return <Field id={props.id} row={props.options.every((o) => lengthOf(o.label) <= 15)} label={props.label}><ChoiceInput {...props} /></Field>;
+}
+
+function ChoiceInput<T extends string>({ id, label, value, options, onChange }: {
   id?: string; label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void;
 }) {
   const { canEdit } = useBuilder();
-  const short = options.length <= 3 && options.reduce((n, o) => n + o.label.length, 0) <= 26;
+  const short = options.length <= 3 && options.reduce((n, o) => n + lengthOf(o.label), 0) <= 15;
   if (short) return (
-    <SegmentedControl size="sm" aria-label={label} value={value} onValueChange={onChange} className="w-full [&>[role=radiogroup]]:w-full [&_[role=radio]]:flex-1"
+    <SegmentedControl size="sm" aria-label={label} value={value} onValueChange={onChange} className="w-full [&>[role=radiogroup]]:w-full [&_[role=radio]]:flex-1 [&_[role=radio]]:px-1.5"
       options={options.map((o) => ({ ...o, disabled: !canEdit }))} />
   );
   return <OptionSelect id={id} aria-label={label} value={value} disabled={!canEdit} onValueChange={(v) => onChange(v as T)} options={options} />;
@@ -268,10 +278,8 @@ export function SpecField({ field, values, onChange, idPrefix, name }: {
       if (field.key === "split") return <SplitInput label={label} value={(value as BlockSplit) ?? "one"} onChange={set} />;
       if (field.key === "icon") return <IconInput label={label} value={(value as TrustIcon) ?? field.options[0]} options={field.options as readonly TrustIcon[]} onChange={set} />;
       return (
-        <Field id={id} label={label}>
-          <ChoiceInput id={id} label={label} value={(value as string) ?? field.options[0]} onChange={set}
-            options={field.options.map((o) => ({ value: o, label: t(`choices.${field.key}.${o}` as never) }))} />
-        </Field>
+        <ChoiceField id={id} label={label} value={(value as string) ?? field.options[0]} onChange={set}
+          options={field.options.map((o) => ({ value: o, label: t(`choices.${field.key}.${o}` as never) }))} />
       );
     case "datetime": return (
       <Field id={id} label={`${label} (${zoneShort})`} hint={t("endsAtHint")}>
@@ -284,7 +292,7 @@ export function SpecField({ field, values, onChange, idPrefix, name }: {
       </Field>
     );
     case "number": return (
-      <Field id={id} label={label}>
+      <Field id={id} row label={label}>
         <NumberInput id={id} value={(value as number) ?? field.default} min={field.min} max={field.max} onChange={set}
           unit={["overlay", "x", "y", "width"].includes(field.key) ? "%" : undefined} />
       </Field>

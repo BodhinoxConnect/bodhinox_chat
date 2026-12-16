@@ -15,7 +15,7 @@ import {
 } from "@/lib/commerce/shop-templates";
 import { SHOP_THEMES } from "@/lib/commerce/shop-theme-library";
 import { useBuilder } from "./builder-context";
-import { ChoiceInput, ColorInput, Field, ImageInput } from "./builder-fields";
+import { ChoiceField, ColorInput, Field, ImageInput } from "./builder-fields";
 import { PanelHeader } from "./builder-panels";
 import { LayoutSketch, type LayoutSketchId } from "./builder-sketch";
 
@@ -66,10 +66,8 @@ export function StyleChoice({ name }: { name: keyof ShopStyle }) {
   const options = SHOP_STYLE_OPTIONS[name] as readonly string[];
   const label = t(`look.${name}.label` as never);
   return (
-    <Field label={label}>
-      <ChoiceInput label={label} value={theme.style[name] as string} options={options.map((o) => ({ value: o, label: t(`look.${name}.${o}` as never) }))}
-        onChange={(value) => setTheme({ style: withChoice<ShopStyle>(doc.theme.style, name, value as never, options[0] as never) })} />
-    </Field>
+    <ChoiceField label={label} value={theme.style[name] as string} options={options.map((o) => ({ value: o, label: t(`look.${name}.${o}` as never) }))}
+      onChange={(value) => setTheme({ style: withChoice<ShopStyle>(doc.theme.style, name, value as never, options[0] as never) })} />
   );
 }
 
@@ -156,23 +154,17 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
           <Group id="page">
             <StyleChoice name="width" />
             <StyleChoice name="spacing" />
-            <Field label={t("look.radius.label")}>
-              <ChoiceInput label={t("look.radius.label")} value={String(layout.radius)} onChange={(v) => setLayout("radius", Number(v))}
-                options={SHOP_LAYOUT_OPTIONS.radius.map((r) => ({ value: String(r), label: t(`look.radius.r${r}` as never) }))} />
-            </Field>
+            <ChoiceField label={t("look.radius.label")} value={String(layout.radius)} onChange={(v) => setLayout("radius", Number(v))}
+              options={SHOP_LAYOUT_OPTIONS.radius.map((r) => ({ value: String(r), label: t(`look.radius.r${r}` as never) }))} />
             <StyleChoice name="buttons" />
             <StyleChoice name="motion" />
           </Group>
           <Group id="products">
             <LayoutChoice part="card" />
-            <Field label={t("look.columns.label")}>
-              <ChoiceInput label={t("look.columns.label")} value={String(layout.columns)} onChange={(v) => setLayout("columns", Number(v) as ShopLayout["columns"])}
-                options={SHOP_LAYOUT_OPTIONS.columns.map((c) => ({ value: String(c), label: String(c) }))} />
-            </Field>
-            <Field label={t("look.image.label")}>
-              <ChoiceInput label={t("look.image.label")} value={layout.image} onChange={(v) => setLayout("image", v)}
-                options={SHOP_LAYOUT_OPTIONS.image.map((o) => ({ value: o, label: t(`look.image.${o}`) }))} />
-            </Field>
+            <ChoiceField label={t("look.columns.label")} value={String(layout.columns)} onChange={(v) => setLayout("columns", Number(v) as ShopLayout["columns"])}
+              options={SHOP_LAYOUT_OPTIONS.columns.map((c) => ({ value: String(c), label: String(c) }))} />
+            <ChoiceField label={t("look.image.label")} value={layout.image} onChange={(v) => setLayout("image", v)}
+              options={SHOP_LAYOUT_OPTIONS.image.map((o) => ({ value: o, label: t(`look.image.${o}`) }))} />
             <LayoutChoice part="product" />
             <LayoutChoice part="categories" />
           </Group>

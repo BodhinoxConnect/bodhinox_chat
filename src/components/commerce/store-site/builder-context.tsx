@@ -14,7 +14,7 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
-import { allSections, parseSection, SHOP_CONTENT_LIMITS, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
+import { allSections, moduleOf, parseSection, SHOP_CONTENT_LIMITS, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
 import { resolveTheme, ShopThemeError, type ResolvedShopTheme, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
 import { newId, ownPageOf, pageOfSection, sectionLimit, sectionPageOf, sectionsOf, withSections, type PreviewPage, type SectionPage } from "./builder-pages";
 
@@ -39,6 +39,17 @@ const SAME_STEP_MS = 900;
 
 interface Steps { past: ShopDocument[]; future: ShopDocument[]; key: string | null; at: number }
 const NO_STEPS: Steps = { past: [], future: [], key: null, at: 0 };
+
+/** The same selection after the draft went from `before` to `after`: nothing when its part is gone, the whole part when its block may be another one now. */
+function stillSelected(now: Selection, before: ShopDocument, after: ShopDocument): Selection {
+  if (now?.kind === "own") return ownPageOf(after, `own:${now.id}`) ? now : null;
+  if (now?.kind !== "section" && now?.kind !== "module") return now;
+  const itemsIn = (doc: ShopDocument) => (now.kind === "module" ? moduleOf(doc.modules, now.id).items : allSections(doc).find((s) => s.id === now.id)?.items);
+  const [was, is] = [itemsIn(before), itemsIn(after)];
+  if (!is) return null;
+  const same = now.item === undefined || (was?.length === is.length && is.every((block, i) => i === now.item || JSON.stringify(block) === JSON.stringify(was[i])));
+  return same ? now : { ...now, item: undefined };
+}
 
 export interface Builder {
   view: ThemeEditorView;
@@ -104,7 +115,10 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const canEdit = useCan("edit-settings");
   const [view, setView] = useState(initial);
   const [doc, setDoc] = useState<ShopDocument>(initial.draft);
-  const [steps, setSteps] = useState<Steps>(NO_STEPS);
+  const [steps, drawSteps] = useState<Steps>(NO_STEPS);
+  // The steps of now, for an undo that is offered in a message and pressed later.
+  const history = useRef(steps);
+  const setSteps = useCallback((next: Steps) => { history.current = next; drawSteps(next); }, []);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [selection, select] = useState<Selection>(null);
@@ -130,12 +144,13 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const before = latest.current;
     latest.current = next;
     const now = Date.now();
-    setSteps((s) => (key && s.key === key && now - s.at < SAME_STEP_MS
+    const s = history.current;
+    setSteps(key && s.key === key && now - s.at < SAME_STEP_MS
       ? { ...s, future: [], at: now }
-      : { past: [...s.past, before].slice(-HISTORY), future: [], key: key ?? null, at: now }));
+      : { past: [...s.past, before].slice(-HISTORY), future: [], key: key ?? null, at: now });
     setDoc(next);
     setDirty(true);
-  }, [canEdit]);
+  }, [canEdit, setSteps]);
 
   const update = useCallback((patch: Partial<ShopDocument>, key?: string) => commit({ ...latest.current, ...patch }, key), [commit]);
   const setTheme = useCallback((patch: Partial<ShopThemeSettings>, key?: string) => commit({ ...latest.current, theme: { ...latest.current.theme, ...patch } }, key), [commit]);
@@ -199,6 +214,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   }, [sectionPage, setSections]);
 
   const step = useCallback((direction: "past" | "future") => {
+    const steps = history.current;
     if (!steps[direction].length) return;
     const back = direction === "past";
     const target = back ? steps.past[steps.past.length - 1] : steps.future[0];
@@ -207,12 +223,12 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       future: back ? [latest.current, ...steps.future] : steps.future.slice(1),
       key: null, at: 0,
     });
+    const before = latest.current;
     latest.current = target;
     setDoc(target);
     setDirty(true);
-    select((current) => ((current?.kind === "section" && !allSections(target).some((s) => s.id === current.id))
-      || (current?.kind === "own" && !ownPageOf(target, `own:${current.id}`)) ? null : current));
-  }, [steps]);
+    select((current) => stillSelected(current, before, target));
+  }, [setSteps]);
 
   /** Takes the server's answer. Changes made since `sent` left stay in the draft, still unsaved. */
   const apply = useCallback((data: ThemeEditorView, sent: ShopDocument | null) => {

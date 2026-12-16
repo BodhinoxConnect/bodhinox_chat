@@ -19,10 +19,12 @@ Decided 2026-12-12: roll out module by module; pop-up windows stay; "Campaign" i
 
 ### Online store and its builder (Shopify's layout, decided 2026-12-16)
 - Online store page: the live shop large, on a computer and a phone, with "View store" and one filled "Edit theme"; then the themes, drawn with the shop's own products; then the store details as rows with "Change".
-- Builder: full screen. Five places on the left (Sections, Theme, Modules, Pages, History), the real shop in the middle, the settings of what is selected on the right. Between 1024 and 1280 pixels the settings take the list's place; on a phone they slide up under the preview, and a first tap selects while a second one types.
-- Easy first: click words on the page and type; "+" between sections adds one there; change, move, copy, hide or remove from the row on the section; ready color sets before single colors; "Write my shop with AI" fills a draft from one description. Nothing reaches buyers before Publish, and every step can be undone.
+- Builder: full screen. A strip of five icons on the left (Sections, Theme, Modules, Pages, History; with their names on phones), the open one beside it, the real shop in the middle, the settings of what is selected on the right. Below 1440 pixels the settings appear with a selection; between 1024 and 1180 they take the list's place; on a phone they slide up under the preview, and a first tap selects while a second one types.
+- Sections is a tree: Header, Sections, Footer. A section opens to show its blocks, with "Add block" under them and "Add section" at the end. A line's tools (hide, drag) show when it is pointed at, and always on touch screens.
+- The settings show one thing only: a section, or one block with the way back to its section. Small controls sit beside their name, words and pictures below it. Everything else about a section is in its "..." menu; Remove is at the end, in red.
+- Easy first: click words on the page and type; "+" between sections adds one there; change, move, copy, hide or remove from the row under the section; ready color sets before single colors; "Write my shop with AI" fills a draft from one description. Nothing reaches buyers before Publish, and every step can be undone.
 - A section or module with nothing in it shows neutral pictures and sample words in the builder only, never in the live shop.
-- A blank section holds one to four columns of blocks (heading, text, picture, button, product, video, icon, WhatsApp, line). Every list of blocks works the same way: drag to order, open one to edit it, Add below. Settings few people need wait behind More options.
+- A blank section holds one to four columns of blocks (heading, text, picture, button, product, video, icon, WhatsApp, line). Every list of blocks works the same way: drag to order, pick one to edit it, Add block below. Settings few people need wait behind More options.
 - The shop's own pages sit beside Home in Pages. A page starts from a ready layout, and its address follows its name until the owner writes one.
 
 ## 2. A list page (Contacts, Leads, Orders, Products, Campaigns, Templates, ...)

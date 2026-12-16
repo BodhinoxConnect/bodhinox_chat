@@ -25,6 +25,10 @@ import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
 
 const WIDTH: Record<Device, number> = { desktop: 1280, tablet: 820, phone: 390 };
+/** The narrowest computer: the shop's widest layout starts at 1024 (and the scroll bar takes 10), and it is easier to read than a wider one scaled down more. */
+const DESKTOP_MIN = 1040;
+/** After a press the page keeps its size this long, so the second click of a double-click meets the same words when the settings open beside it. */
+const STEADY_MS = 400;
 
 type Box = { left: number; top: number; width: number; height: number };
 const same = (a: Selection, b: Selection) => a?.kind === b?.kind && JSON.stringify({ ...a, item: undefined, col: undefined }) === JSON.stringify({ ...b, item: undefined, col: undefined });
@@ -51,13 +55,17 @@ const selectorOf = (part: Selection): string | null =>
   part?.kind === "section" ? `[data-section="${part.id}"]` : part?.kind === "module" ? `[data-module="${part.id}"]`
     : part?.kind === "header" || part?.kind === "footer" ? `[data-part="${part.kind}"]` : null;
 
-export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) => void }) {
+/** What the shop's own header covers at the top of the canvas, with room for the name of the selected part. */
+const coveredTop = (root: HTMLElement): number => (root.querySelector<HTMLElement>('[data-part="header"]')?.offsetHeight ?? 0) + 36;
+
+export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: number) => void; /** A part was picked on the page. */ onPick: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, sections, selection, select, setWorkspace, page, canEdit, moveSection, duplicateSection, removeSection, setSection, pickImage } = useBuilder();
   const tShop = useTranslations("ShopPublic");
   const outer = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
+  const pressed = useRef(-STEADY_MS);
   const over = useRef<HTMLElement | null>(null);
   const [hovered, setHovered] = useState<Selection>(null);
   const [boxes, setBoxes] = useState<{ selected: Box | null; hovered: Box | null; item: Box | null; typing: Box | null }>({ selected: null, hovered: null, item: null, typing: null });
@@ -70,14 +78,20 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
   useLayoutEffect(() => {
     const el = outer.current;
     if (!el) return;
-    const update = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const update = () => {
+      clearTimeout(timer);
+      const wait = pressed.current + STEADY_MS - performance.now();
+      if (wait > 0) timer = setTimeout(update, wait);
+      else setSize({ width: el.clientWidth, height: el.clientHeight });
+    };
     update();
     const observer = new ResizeObserver(update);
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => { clearTimeout(timer); observer.disconnect(); };
   }, []);
 
-  const width = WIDTH[device];
+  const width = device === "desktop" ? Math.min(WIDTH.desktop, Math.max(DESKTOP_MIN, size.width)) : WIDTH[device];
   const scale = size.width ? Math.min(1, size.width / width) : 1;
 
   /** Where a part is on the canvas, in the canvas's own pixels. */
@@ -94,7 +108,7 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
   }), [boxOf, selection, hovered]);
 
   // Measured again whenever something can move: the draft, the page, the size, a picture that loads, a scroll.
-  useLayoutEffect(() => { measure(); }, [measure, doc, page, device, scale, rich]);
+  useLayoutEffect(() => { measure(); }, [measure, doc, page, device, size.width, rich]);
   useEffect(() => {
     const content = scroller.current?.firstElementChild;
     if (!content) return;
@@ -108,7 +122,8 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
 
   // A part picked in a list scrolls into view; one picked on the canvas already is.
   const picked = useRef<string | null>(null);
-  const target = selectorOf(selection);
+  const part = selection;
+  const target = selectorOf(part);
   useEffect(() => {
     if (!target || picked.current === target) { picked.current = null; return; }
     const el = scroller.current?.querySelector(target);
@@ -116,7 +131,8 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
     if (!el || !root) return;
     const a = el.getBoundingClientRect();
     const b = root.getBoundingClientRect();
-    if (a.top < b.top || a.top > b.bottom - 80) root.scrollBy({ top: (a.top - b.top) / scale - 60, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const covered = part?.kind === "section" ? coveredTop(root) : 60;
+    if (a.top < b.top + covered * scale || a.top > b.bottom - 80) root.scrollBy({ top: (a.top - b.top) / scale - covered, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection scrolls, not a new size
   }, [target]);
 
@@ -125,7 +141,7 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
     const root = scroller.current;
     const el = target && size.height < 460 ? root?.querySelector(target) : null;
     if (!root || !el) return;
-    root.scrollBy({ top: (el.getBoundingClientRect().top - root.getBoundingClientRect().top) / scale - 80 });
+    root.scrollBy({ top: (el.getBoundingClientRect().top - root.getBoundingClientRect().top) / scale - (part?.kind === "section" ? coveredTop(root) : 80) });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- when the room shrinks or another part is picked
   }, [target, size.height]);
 
@@ -214,10 +230,17 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
     </>
   );
   // While something is dragged the tools are only unseen: the handle being held is one of them, and must stay on the page.
-  const toolbar = tools && !rich && (
-    // Beside a low block there is no room inside, so its tools sit above it and leave the words readable.
-    <div className={cn(item !== null && boxes.item && boxes.item.height < 88 && boxes.item.top > 44 ? "absolute bottom-full right-0" : "sticky top-0 flex items-start justify-end", line && "opacity-0")}>
-      <div role="toolbar" aria-label={label(selection)} className="pointer-events-auto m-1 hidden rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-md sm:flex">{tools}</div>
+  const framed = item !== null ? boxes.item : boxes.selected;
+  const toolbar = tools && !rich && framed && (
+    // A section has its tools in the middle under it, or at the bottom of what is in view of it. A low block has no room inside, so they
+    // sit above it. Either way its words stay readable.
+    <div className={cn(item !== null
+      ? framed.height < 88 && framed.top > 44 ? "absolute bottom-full right-0" : "sticky top-0 flex items-start justify-end"
+      : framed.top + framed.height + 76 < size.height ? "absolute inset-x-0 top-full flex justify-center pt-5"
+      : framed.height < 120 ? "absolute inset-x-0 bottom-full flex justify-center pb-5"
+      : "flex h-full flex-col items-center justify-end pb-5 pointer-coarse:pb-7", line && "opacity-0")}>
+      <div role="toolbar" aria-label={label(selection)}
+        className={cn("pointer-events-auto hidden rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-md sm:flex", item !== null ? "m-1" : "sticky bottom-4")}>{tools}</div>
     </div>
   );
 
@@ -230,6 +253,7 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
             // A text cursor over words that can be typed over.
             const el = e.target as HTMLElement;
             if (el !== over.current) { over.current?.style.removeProperty("cursor"); over.current = el; if (wordsAt(el, next)) el.style.cursor = "text"; } }}
+          onPointerDownCapture={() => { pressed.current = performance.now(); }}
           onSubmitCapture={(e) => { e.preventDefault(); e.stopPropagation(); }}
           onClickCapture={(e) => {
             const el = e.target as HTMLElement;
@@ -240,6 +264,7 @@ export function Canvas({ device, onAdd }: { device: Device; onAdd: (at: number) 
             if (!part) return;
             picked.current = selectorOf(part);
             select(part);
+            onPick();
             setWorkspace(part.kind === "module" ? "modules" : "sections");
             // With a mouse one click starts typing; on a touch screen the first tap only selects, so the keyboard stays away.
             if (matchMedia("(pointer: fine)").matches || same(part, selection)) type(el, part, { x: e.clientX, y: e.clientY });

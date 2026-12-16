@@ -1,39 +1,40 @@
 "use client";
 
 /** The builder's settings panel: everything about the one thing that is selected (a section, the header, the footer, a module or a store page). */
-import { useEffect, useRef } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, BookmarkPlus, ClipboardCopy, Copy, Eye, EyeOff, MousePointerClick, PanelBottom, PanelTop, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BookmarkPlus, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, MousePointerClick, PanelBottom, PanelTop, Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { REWRITTEN_SECTIONS } from "@/lib/ai/section-writer-limits";
 import {
-  allSections, MODULE_SPECS, moduleOf, newSection, SECTION_SPECS, SECTION_STYLE_OPTIONS, SHOP_CONTENT_LIMITS,
-  type SectionStyle, type ShopMenuLink, type ShopModuleId, type ShopPageSlug, type ShopSection,
+  allSections, fieldsOf, MODULE_SPECS, moduleOf, SECTION_SPECS, SECTION_STYLE_OPTIONS, SHOP_CONTENT_LIMITS,
+  type BlockKind, type SectionStyle, type ShopMenuLink, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { schemeColors, SHOP_SCHEMES, SHOP_TEXT_LIMITS } from "@/lib/commerce/shop-templates";
 import { useBuilder } from "./builder-context";
-import { BlockList, partText } from "./builder-block-list";
-import { ChoiceInput, Field, FieldGroup, ImageInput, LinkInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
-import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
+import { BlockOutline, partText, useBlockName, useSectionBlocks, type Blocks } from "./builder-block-list";
+import { ChoiceField, Field, FieldGroup, ImageInput, LinkInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
+import { MODULE_ICON } from "./builder-icons";
 import { ListingInspector, OwnPageInspector } from "./builder-own-page";
 import { Shell } from "./builder-panels";
 import { RichInput } from "./builder-rich";
 import { LayoutChoice, StyleChoice } from "./builder-theme";
-import { SectionWriter } from "./builder-writer";
+import { SectionWriter, useSectionWriter } from "./builder-writer";
 
 type CountedT = (key: string, values: Record<string, string | number>) => string;
 
-export function Inspector({ onBack }: { onBack?: () => void }) {
-  const { selection, doc } = useBuilder();
+/** `outlined`: the outline is beside it, with the blocks of the sections it lists. */
+export function Inspector({ onBack, outlined = false }: { onBack?: () => void; outlined?: boolean }) {
+  const { selection, doc, sections } = useBuilder();
   if (!selection) return <NothingSelected />;
   switch (selection.kind) {
     case "section": {
       const section = allSections(doc).find((s) => s.id === selection.id);
-      return section ? <SectionInspector key={section.id} section={section} item={selection.item} col={selection.col} onBack={onBack} /> : <NothingSelected />;
+      return section ? <SectionInspector key={section.id} section={section} item={selection.item} listed={outlined && sections.includes(section)} onBack={onBack} /> : <NothingSelected />;
     }
     case "header": return <HeaderInspector onBack={onBack} />;
     case "footer": return <FooterInspector onBack={onBack} />;
@@ -67,48 +68,63 @@ function NothingSelected() {
 // ---------------------------------------------------------------------------
 // Section
 
-/** Brings a block's fields into view when the block was picked in the preview. */
-function useScrollTo(item: number | undefined) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (item !== undefined) ref.current?.scrollIntoView({ block: "nearest" }); }, [item]);
-  return ref;
-}
-
-function SectionInspector({ section, item, col, onBack }: { section: ShopSection; item?: number; col?: number; onBack?: () => void }) {
+function SectionInspector({ section, item, listed, onBack }: { section: ShopSection; item?: number; /** Its blocks are in the outline beside it. */ listed: boolean; onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { setSection, duplicateSection, removeSection, copySection, keepSection, select, canEdit } = useBuilder();
+  const { setSection, duplicateSection, removeSection, copySection, keepSection, canEdit } = useBuilder();
+  const blocks = useSectionBlocks(section);
+  const writer = useSectionWriter(section);
   const spec = SECTION_SPECS[section.type];
-  const Icon = SECTION_ICON[section.type];
-  const blocks = useScrollTo(item ?? col);
-  const free = section.type === "blocks";
+  const name = t(`sections.${section.type}`);
+  if (blocks && item !== undefined && section.items[item]) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} closes={!onBack} />;
   return (
-    <Shell onBack={onBack} title={t(`sections.${section.type}`)} hint={t(`sectionHints.${section.type}` as never)}
-      actions={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}>
+    <Shell onBack={onBack} title={name} hint={t(`sectionHints.${section.type}` as never)}
+      actions={canEdit && (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} />}><Ellipsis /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <Eye /> : <EyeOff />}{section.hidden ? t("show") : t("hide")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => duplicateSection(section.id)}><Copy />{t("duplicate")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => copySection(section.id)}><ClipboardCopy />{t("copySection")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => keepSection(section.id, partText(section.settings, ...section.items) ?? name)}><BookmarkPlus />{t("keepSection")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+      footer={canEdit && <RemoveButton label={t("remove")} onClick={() => removeSection(section.id)} />}>
       {spec.fields.length > 0 && (
         <FieldGroup>
           {section.type === "banner" && <p className="text-xs text-muted-foreground">{t("bannerHint")}</p>}
-          <SpecFields fields={spec.fields} values={section.settings} idPrefix={section.id} tucked={free} onChange={(settings, key) => setSection(section.id, { settings }, key)} />
+          <SpecFields fields={spec.fields} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} onChange={(settings, key) => setSection(section.id, { settings }, key)} />
         </FieldGroup>
       )}
-      {spec.items && (
-        <div ref={blocks}>
-          <BlockList spec={spec.items} items={section.items} idPrefix={section.id} section={free ? section : undefined} addTo={col} open={item ?? null} empty={() => newSection(section.type, "tmpx").items[0]}
-            name={(n) => (t as unknown as CountedT)(`items.${section.type}`, { n })}
-            onOpen={(i) => select({ kind: "section", id: section.id, item: i ?? undefined })}
-            onChange={(items, key) => setSection(section.id, { items }, key)} />
-        </div>
-      )}
-      {canEdit && REWRITTEN_SECTIONS.includes(section.type) && <SectionWriter section={section} />}
+      {blocks && !listed && <FieldGroup title={t("blocks")}><div className="-mx-2"><BlockOutline blocks={blocks} /></div></FieldGroup>}
+      {canEdit && REWRITTEN_SECTIONS.includes(section.type) && <div className="border-b border-border px-4 py-3"><SectionWriter writer={writer} /></div>}
       <SectionLook section={section} />
-      {canEdit && (
-        <div className="flex flex-wrap gap-1 px-3 py-3">
-          <Button type="button" size="sm" variant="ghost" onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <EyeOff /> : <Eye />}{section.hidden ? t("show") : t("hide")}</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => duplicateSection(section.id)}><Copy />{t("duplicate")}</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => copySection(section.id)}><ClipboardCopy />{t("copySection")}</Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => keepSection(section.id, partText(section.settings, ...section.items) ?? t(`sections.${section.type}`))}><BookmarkPlus />{t("keepSection")}</Button>
-          <Button type="button" size="sm" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => removeSection(section.id)}><Trash2 />{t("remove")}</Button>
-        </div>
+    </Shell>
+  );
+}
+
+const RemoveButton = ({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) => (
+  <Button type="button" variant="ghost" className="w-full text-destructive hover:text-destructive" disabled={disabled} onClick={onClick}><Trash2 />{label}</Button>
+);
+
+/** One block of a section or module, with the way back to it. */
+function BlockInspector({ blocks, index, owner, closes }: { blocks: Blocks; index: number; owner: string; closes: boolean }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { canEdit } = useBuilder();
+  const { spec, items, id, onPick, onChange } = blocks;
+  const title = useBlockName()(blocks, index);
+  const item = items[index];
+  return (
+    <Shell title={spec.kinds ? t(`choices.kind.${item.kind as BlockKind}`) : title} hint={owner} onBack={() => onPick(null)} closes={closes}
+      actions={canEdit && (
+        <Button type="button" size="icon-sm" variant="ghost" disabled={items.length >= spec.max} aria-label={t("duplicate")} title={t("duplicate")}
+          onClick={() => { onChange([...items.slice(0, index + 1), { ...item }, ...items.slice(index + 1)]); onPick(index + 1); }}><Copy /></Button>
       )}
+      footer={canEdit && <RemoveButton label={t("removeItem")} disabled={items.length <= spec.min} onClick={() => { onChange(items.filter((_, i) => i !== index)); onPick(null); }} />}>
+      <FieldGroup>
+        <SpecFields fields={fieldsOf(spec, item).filter((f) => f.key !== "kind" && f.key !== "col")} values={item} idPrefix={`${id}-${index}`} tucked={!!spec.kinds}
+          onChange={(next, key) => onChange(items.map((it, i) => (i === index ? next : it)), key)} />
+      </FieldGroup>
     </Shell>
   );
 }
@@ -124,11 +140,9 @@ function SectionLook({ section }: { section: ShopSection }) {
   };
   const scheme = section.style?.scheme ?? "page";
   const choice = (key: Exclude<keyof SectionStyle, "scheme">) => (
-    <Field key={key} label={t(`sectionStyle.${key}.label`)}>
-      <ChoiceInput label={t(`sectionStyle.${key}.label`)} value={section.style?.[key] ?? SECTION_STYLE_OPTIONS[key][0]}
-        options={(SECTION_STYLE_OPTIONS[key] as readonly string[]).map((o) => ({ value: o, label: t(`sectionStyle.${key}.${o}` as never) }))}
-        onChange={(v) => set(key, v as never)} />
-    </Field>
+    <ChoiceField key={key} label={t(`sectionStyle.${key}.label`)} value={section.style?.[key] ?? SECTION_STYLE_OPTIONS[key][0]}
+      options={(SECTION_STYLE_OPTIONS[key] as readonly string[]).map((o) => ({ value: o, label: t(`sectionStyle.${key}.${o}` as never) }))}
+      onChange={(v) => set(key, v as never)} />
   );
   return (
     <FieldGroup title={t("sectionLook")}>
@@ -268,8 +282,13 @@ function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void
   const Icon = MODULE_ICON[id];
   const set = (patch: Partial<typeof entry>, key?: string) => update({ modules: { ...doc.modules, [id]: { ...entry, ...patch } } }, key);
   const { selection, select } = useBuilder();
-  const open = selection?.kind === "module" ? selection.item ?? null : null;
   const name = t(`modules.${id}.name` as never);
+  const item = selection?.kind === "module" && selection.item !== undefined && entry.items[selection.item] ? selection.item : null;
+  const blocks: Blocks | null = spec.items ? {
+    spec: spec.items, items: entry.items, id, active: item, empty: () => moduleOf(undefined, id).items[0], name: (n) => (t as unknown as CountedT)(`items.${id}`, { n }),
+    onPick: (i) => select({ kind: "module", id, item: i ?? undefined }), onChange: (items, key) => set({ items }, key),
+  } : null;
+  if (blocks && item !== null) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} closes={!onBack} />;
   return (
     <Shell title={name} hint={t(`modules.${id}.hint` as never)} onBack={onBack} actions={<Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />}>
       <FieldGroup>
@@ -282,10 +301,7 @@ function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void
           <SpecField key={f.key} field={f} values={entry.settings} idPrefix={id} onChange={(settings, key) => set({ settings }, key)} />
         ))}
       </FieldGroup>
-      {spec.items && (
-        <BlockList spec={spec.items} items={entry.items} idPrefix={id} open={open} empty={() => moduleOf(undefined, id).items[0]}
-          name={(n) => (t as unknown as CountedT)(`items.${id}`, { n })} onOpen={(i) => select({ kind: "module", id, item: i ?? undefined })} onChange={(items, key) => set({ items }, key)} />
-      )}
+      {blocks && <FieldGroup title={t("blocks")}><div className="-mx-2"><BlockOutline blocks={blocks} /></div></FieldGroup>}
     </Shell>
   );
 }

@@ -2,9 +2,9 @@
 
 /**
  * Commerce → Online store → Edit theme: the store builder, on the whole screen (the dashboard shell hides its sidebar and
- * header here). Five workspaces on the left (sections, theme, modules, pages, history), the live shop in the middle and the
- * settings of whatever is selected on the right; on narrower screens the settings take the left panel's place, and on phones
- * the panel and the preview swap. "Save draft" never changes the live shop; "Publish" does, and keeps a version to go back
+ * header here). A strip of five workspaces (sections, theme, modules, pages, history) with the open one beside it, the live shop in
+ * the middle and the settings of the one thing that is selected on the right; on narrower screens the settings take the left
+ * panel's place, and on phones the panel and the preview swap. "Save draft" never changes the live shop; "Publish" does, and keeps a version to go back
  * to. Admins edit; agents look (the API and RLS enforce the same rule). Every value is validated again on the server
  * (shop-sections.ts).
  */
@@ -33,7 +33,7 @@ import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { BuilderProvider, useBuilder, type Device, type PreviewPage, type Workspace } from "./builder-context";
 import { Canvas } from "./builder-canvas";
 import { Inspector } from "./builder-inspector";
-import { HistoryPanel, ModulesPanel, PagesPanel, SectionPicker, SectionsPanel } from "./builder-panels";
+import { HistoryPanel, ModulesPanel, PagesPanel, SectionPicker, SectionsPanel, type OpenSections } from "./builder-panels";
 import { ThemePanel } from "./builder-theme";
 import { StoreWriterDialog } from "./builder-writer";
 import { canRemoveItem } from "./builder-blocks";
@@ -85,11 +85,14 @@ function Builder() {
   const themes = useTranslations("Commerce.storeThemes");
   const b = useBuilder();
   const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, canEdit, doc, sections, setSection, copied, copySection, pasteSection, removeSection } = b;
-  const wide = useMatchMedia("(min-width: 1280px)");
+  const wide = useMatchMedia("(min-width: 1180px)");
+  // Where there is room the settings stay beside the shop; else they come with a selection and leave the shop the space after it.
+  const roomy = useMatchMedia("(min-width: 1440px)");
   const phone = !useMatchMedia("(min-width: 1024px)");
   const [device, setDevice] = useState<Device | null>(null);
   const shown = device ?? (phone ? "phone" : "desktop");
   const [adding, setAdding] = useState<number | null>(null);
+  const [open, setOpen] = useState<OpenSections>({});
   const [browsing, setBrowsing] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -111,7 +114,10 @@ function Builder() {
       const at = selection?.kind === "section" ? sections.findIndex((s) => s.id === selection.id) : -1;
       const item = selection?.kind === "section" ? selection.item : undefined;
       // Escape steps out: from a block to its section, then to nothing.
-      if (key === "escape") { select(at >= 0 && item !== undefined ? { kind: "section", id: sections[at].id } : null); return; }
+      if (key === "escape") {
+        select(at >= 0 && item !== undefined ? { kind: "section", id: sections[at].id } : selection?.kind === "module" && selection.item !== undefined ? { kind: "module", id: selection.id } : null);
+        return;
+      }
       if (!canEdit) return;
       const plain = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
       if (plain && key === "c" && at >= 0 && getSelection()?.isCollapsed !== false) { e.preventDefault(); copySection(sections[at].id); }
@@ -133,7 +139,7 @@ function Builder() {
   const settingsInPanel = !wide && !!selection && adding === null;
   const panel = settingsInPanel ? <Inspector onBack={() => select(null)} />
     : adding !== null ? <SectionPicker at={adding} onClose={() => setAdding(null)} />
-    : workspace === "sections" ? <SectionsPanel onAdd={add} onWrite={() => setWriting(true)} />
+    : workspace === "sections" ? <SectionsPanel onAdd={add} onWrite={() => setWriting(true)} open={open} onOpen={setOpen} />
     : workspace === "theme" ? <ThemePanel themeName={themeName} onBrowse={() => { setBrowsing(true); setPreviewing(true); }} />
     : workspace === "modules" ? <ModulesPanel />
     : workspace === "pages" ? <PagesPanel /> : <HistoryPanel />;
@@ -143,11 +149,11 @@ function Builder() {
       <TopBar device={shown} onDevice={setDevice} phone={phone} previewing={previewing} onPreview={setPreviewing} onHistory={() => { setWorkspace("history"); setAdding(null); select(null); setPreviewing(false); }} />
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         <Rail onPick={() => { setAdding(null); setBrowsing(false); setPreviewing(false); select(null); }} />
-        <div className={cn("min-h-0 w-full flex-1 flex-col border-border bg-card lg:flex lg:w-80 lg:flex-none lg:border-r", previewing ? "hidden" : "flex")}>{panel}</div>
-        <div className={cn("min-h-0 min-w-0 flex-1 flex-col bg-muted/60 p-3 lg:flex lg:p-4", previewing ? "flex" : "hidden")}>
+        <div className={cn("min-h-0 w-full flex-1 flex-col border-border bg-card lg:flex lg:flex-none lg:border-r", wide ? "lg:w-72" : "lg:w-80", previewing ? "hidden" : "flex")}>{panel}</div>
+        <div className={cn("min-h-0 min-w-0 flex-1 flex-col bg-muted/60 p-3 lg:flex", previewing ? "flex" : "hidden")}>
           {browsing
             ? <div className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-card p-4 sm:p-6"><Gallery onClose={() => setBrowsing(false)} /></div>
-            : <Canvas device={shown} onAdd={add} />}
+            : <Canvas device={shown} onAdd={add} onPick={() => setAdding(null)} />}
           {/* On a phone the settings of what was tapped slide up under the page, which stays in view while they change. */}
           {phone && previewing && !browsing && selection && (
             <div className="-mx-3 -mb-3 mt-3 flex h-[52%] shrink-0 flex-col overflow-hidden rounded-t-2xl border-t border-border bg-card shadow-[0_-8px_24px_rgba(0,0,0,0.12)] motion-safe:animate-in motion-safe:slide-in-from-bottom">
@@ -155,7 +161,7 @@ function Builder() {
             </div>
           )}
         </div>
-        {wide && <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-card"><Inspector /></aside>}
+        {wide && (roomy || selection) && <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-card"><Inspector outlined={workspace === "sections" && adding === null} /></aside>}
       </div>
       <Pictures />
       <StoreWriterDialog open={writing} onOpenChange={setWriting} />
@@ -167,15 +173,15 @@ function Rail({ onPick }: { onPick: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { workspace, setWorkspace } = useBuilder();
   return (
-    <nav aria-label={t("workspaces")} className="flex shrink-0 justify-around border-t border-border bg-card px-1 py-1 lg:w-[76px] lg:flex-col lg:justify-start lg:gap-1 lg:border-r lg:border-t-0 lg:px-2 lg:py-3">
+    <nav aria-label={t("workspaces")} className="flex shrink-0 justify-around border-t border-border bg-card px-1 py-1 lg:flex-col lg:justify-start lg:gap-1 lg:border-r lg:border-t-0 lg:p-1.5">
       {WORKSPACES.map(({ id, icon: Icon }) => {
         const on = workspace === id;
         return (
-          <button key={id} type="button" aria-current={on ? "page" : undefined} onClick={() => { setWorkspace(id); onPick(); }}
-            className={cn("flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring lg:flex-none lg:py-2",
+          <button key={id} type="button" aria-current={on ? "page" : undefined} title={t(`rail.${id}`)} onClick={() => { setWorkspace(id); onPick(); }}
+            className={cn("flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl px-0.5 py-1.5 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring lg:size-10 lg:min-h-0 lg:flex-none pointer-coarse:lg:size-11",
               on ? "bg-primary-soft text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
             <Icon className="size-5" aria-hidden />
-            <span className="max-w-full truncate">{t(`rail.${id}`)}</span>
+            <span className="max-w-full truncate lg:sr-only">{t(`rail.${id}`)}</span>
           </button>
         );
       })}
@@ -214,25 +220,21 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, onHistory }: {
     <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-2 border-b border-border bg-card px-3 py-2">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <Button type="button" size="icon" variant="ghost" aria-label={t("exit")} title={t("exit")} onClick={leave}><LogOut className="rotate-180" /></Button>
-        <div className="min-w-0 max-[359px]:sr-only">
+        <div className="min-w-0 max-[359px]:sr-only lg:flex lg:items-center lg:gap-2.5">
           <h1 className="truncate text-sm font-semibold leading-tight">{view.preview.name}</h1>
-          <p role="status" className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
+          <p role="status" className="flex items-center gap-1.5 truncate text-xs text-muted-foreground lg:min-w-0 lg:rounded-full lg:bg-muted lg:px-2.5 lg:py-1">
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dirty || view.hasDraft ? "bg-amber-500" : "bg-emerald-500")} /><span className="truncate">{status}</span>
           </p>
         </div>
       </div>
 
       <div className="order-last flex w-full items-center gap-2 lg:order-none lg:w-auto">
-        <OptionSelect fit aria-label={t("previewOf")} value={page} onValueChange={(v) => setPage(v as PreviewPage)}
+        <OptionSelect fit className="lg:max-w-56" aria-label={t("previewOf")} value={page} onValueChange={(v) => setPage(v as PreviewPage)}
           options={[
             { value: "home", label: tp("home") }, { value: "product", label: t("pageNames.product") }, { value: "catalogue", label: t("pageNames.catalogue") }, { value: "cart", label: tp("cart") },
             ...(doc.customPages ?? []).map((p) => ({ value: `own:${p.id}`, label: p.title || t("newPageName") })),
             ...SHOP_PAGE_SLUGS.map((slug) => ({ value: slug, label: tp(`pages.${slug}`) })),
           ]} />
-        {!phone && (
-          <SegmentedControl size="sm" aria-label={t("device")} value={device} onValueChange={onDevice}
-            options={sizes.map(({ value, label, icon: Icon }) => ({ value, label: <><Icon className="size-4" aria-hidden /><span className="sr-only">{label}</span></> }))} />
-        )}
         {phone && canEdit && <div className="flex items-center sm:hidden">{history}</div>}
         {phone && (
           <Button type="button" variant="outline" className="ml-auto" onClick={() => onPreview(!previewing)}>{previewing ? <Pencil /> : <Eye />}{previewing ? t("edit") : t("preview")}</Button>
@@ -240,6 +242,10 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, onHistory }: {
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5 lg:flex-1 lg:justify-end">
+        {!phone && (
+          <SegmentedControl size="sm" aria-label={t("device")} value={device} onValueChange={onDevice}
+            options={sizes.map(({ value, label, icon: Icon }) => ({ value, label: <><Icon className="size-4" aria-hidden /><span className="sr-only">{label}</span></> }))} />
+        )}
         {canEdit && (
           <div className="hidden items-center sm:flex">{history}</div>
         )}
