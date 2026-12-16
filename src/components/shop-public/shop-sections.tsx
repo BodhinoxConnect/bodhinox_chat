@@ -57,7 +57,7 @@ const PLACE: Record<string, string> = { top: 'justify-start', middle: 'justify-c
 
 /**
  * The one link of a whole banner or slide: it lies over the words and under the buttons that stop a video or move the slides. The preview has
- * none, as there the words are pressed to write in them.
+ * none, as there the words are pressed to write in them. The owner's own CSS for links leaves it out by its `inset-0` (shop-css.ts).
  */
 const WholeLink = ({ link, ctx, name }: { link: string | null; ctx: SectionContext; name: string }) => (ctx.preview ? null
   : <ShopLink link={link ?? '/all'} base={ctx.base} className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:!-outline-offset-4"><span className="sr-only">{name}</span></ShopLink>);

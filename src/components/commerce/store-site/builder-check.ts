@@ -17,6 +17,7 @@ import { sectionLook } from "@/components/shop-public/design";
 import type { SectionContext } from "@/components/shop-public/section-kit";
 import { reviewsOf } from "@/components/shop-public/shop-reviews";
 import { filled as isFilled } from "@/components/shop-public/shop-section-blocks";
+import { usedFields } from "./builder-blocks";
 import type { PreviewPage, Selection, SettingsTab, Workspace } from "./builder-context";
 import { hardToRead } from "./builder-design";
 import { sectionPages } from "./builder-links";
@@ -245,7 +246,8 @@ export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: 
       }
       section.items.forEach((item, i) => { const half = isHidden(section.items, i) ? null : halfWritten(item); if (half) add(i, { group: "unfinished", why: half }); });
       if (isEmptySection(section, ctx)) add(undefined, { group: "empty" });
-      for (const trouble of partTroubles(partFields(section), section.settings, doc, known)) add(undefined, trouble);
+      // A setting that does nothing now, like the second button of a banner that is one link, has nothing wrong.
+      for (const trouble of partTroubles(usedFields(section, theme), section.settings, doc, known)) add(undefined, trouble);
       section.items.forEach((item, i) => { if (!isHidden(section.items, i)) for (const trouble of partTroubles(partFields(section, i), section.settings.press === "all" ? { ...item, press: "all" } : item, doc, known)) add(i, trouble); });
       for (const at of weakWords(section, theme)) add(at ?? undefined, { group: "contrast" }, "design");
     }
@@ -284,8 +286,9 @@ export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: 
 
   const { colors } = theme;
   if (contrastRatio(colors.text, colors.background) < 4.5 || contrastRatio(colors.text, colors.surface) < 4.5) found.push({ group: "contrast", why: "palette", workspace: "theme", selection: null });
-  for (const design of Object.keys(SHOP_DESIGN) as DesignGroup[]) if (hardToRead(design, theme)) {
-    const part = design === "header" || design === "footer" ? design : null;
+  for (const design of Object.keys(SHOP_DESIGN) as DesignGroup[]) if (hardToRead(design, theme, moduleOf(doc.modules, "promo_bar").on)) {
+    // The colors of the announcement and the offer bar are in the header's settings.
+    const part = design === "header" || design === "news" ? "header" : design === "footer" ? design : null;
     found.push({ group: "contrast", design, workspace: part ? "sections" : "theme", selection: part && { kind: part } });
   }
   const emptied = theme.design?.cart?.emptyLink, trouble = emptied && linkTrouble(emptied, doc, known, false);

@@ -15398,7 +15398,6 @@
         "hint": "Para las páginas de producto de toda la tienda.",
         "percentHint": "Cuando el producto tenía antes un precio más alto.",
         "taxHint": "Debajo del precio de cada producto.",
-        "taxOff": "No se muestra: según los ajustes de tu tienda, los precios no incluyen impuestos.",
         "starsHint": "Para productos con reseñas. Al pulsarlas se va a las reseñas.",
         "lowHint": "Se muestra cuando quedan estas unidades o menos. Sin número son 5, y con 0 no se muestra nunca.",
         "taxLaterHint": "Dice Los impuestos, si los hay, se añaden al pagar. Según los ajustes de tu tienda, los precios no incluyen impuestos."

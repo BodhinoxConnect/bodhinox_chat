@@ -22,7 +22,9 @@ const TARGETS: Record<CssTarget, string> = {
   // Not one that lies behind words.
   picture: ' img:not([aria-hidden]>*,[class*=-z-10])',
   // A label has the form of a button, and a link that is drawn as a button is one.
-  button: ' [class*=shop-button-radius][class*=font-semibold]:not([class*=inline-block])', link: ' a:not([class*=shop-button-radius])',
+  button: ' [class*=shop-button-radius][class*=font-semibold]:not([class*=inline-block])',
+  // Nor is one that lies over all of a banner or a slide: a color behind its words would cover everything.
+  link: ' a:not([class*=shop-button-radius],[class*=inset-0])',
 };
 const NAMES: ReadonlyMap<string, CssTarget> = new Map<string, CssTarget>([
   ...(Object.keys(TARGETS) as CssTarget[]).map((name): [string, CssTarget] => [name, name]), ['p', 'text'], ['img', 'picture'], ['a', 'link'],

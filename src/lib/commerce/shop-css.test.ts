@@ -13,7 +13,7 @@ describe('own CSS that can be used', () => {
   it('is put together from its parts, under the section\'s own class', () => {
     expect(draw('Section { BACKGROUND: linear-gradient(to right, #FFF 0%, rgba(0,0,0,.5) 100%); padding: 10px 2rem }'))
       .toBe('$${background:linear-gradient(to right,#fff 0%,rgb(0 0 0 / 0.5) 100%);padding:10px min(2rem,6cqw)}');
-    expect(draw('h2, a:hover { color: var(--shop-primary) }')).toBe(`$$ h2{color:var(--shop-primary)}\n$$ a:not([class*=shop-button-radius]):hover{color:var(--shop-primary)}`);
+    expect(draw('h2, a:hover { color: var(--shop-primary) }')).toBe(`$$ h2{color:var(--shop-primary)}\n$$ a:not([class*=shop-button-radius],[class*=inset-0]):hover{color:var(--shop-primary)}`);
     expect(draw('p, li-x { color: red }')).toBe('');
     expect(draw('p { color: red }')).toBe(`$$ :is(p,[data-rich] li,[data-field] li){color:red}`);
     expect(draw('picture { transition: all .3s ease; }')).toBe(`$$ img:not([aria-hidden]>*,[class*=-z-10]){transition:0.3s all ease}`);
@@ -23,6 +23,11 @@ describe('own CSS that can be used', () => {
     expect(draw('@media (min-width:768px){h1{font-size:4rem}}')).toContain('@container (min-width:48rem){');
   });
   it('may have comments in any language', () => expect(codes('/* 제목 "x" */ h1 { color: red } /* it\'s */')).toEqual([]));
+  it('reaches no link that lies over a whole banner or slide', () => {
+    // The link of shop-sections.tsx is found by this word of its classes.
+    for (const css of ['a{background-color:#fff}', 'link:hover{background-color:#fff}']) expect(draw(css)).toContain(':not([class*=shop-button-radius],[class*=inset-0])');
+    expect(draw('picture{opacity:.5}')).not.toMatch(/ a[:{]/);
+  });
   it('has another class when the words are others', () => expect(ownCssClass('abc1', 'a{color:red}')).not.toBe(ownCssClass('abc1', 'a{color:blue}')));
 });
 
@@ -50,7 +55,7 @@ describe('own CSS that is refused', () => {
   it('says the line and why, and draws the rest', () => {
     const css = 'a {\n  color: red;\n  z-index: 3;\n}\n@import x;\nb { color: red }\np { font-size: 999px }';
     expect(codes(css)).toEqual(['3 property', '5 at', '6 selector', '7 value']);
-    expect(draw(css)).toBe(`$$ a:not([class*=shop-button-radius]){color:red}`);
+    expect(draw(css)).toBe(`$$ a:not([class*=shop-button-radius],[class*=inset-0]){color:red}`);
   });
 });
 

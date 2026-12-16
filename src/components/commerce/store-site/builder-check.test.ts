@@ -110,6 +110,19 @@ describe("the check before publishing", () => {
     expect(slides()).toEqual([]);
     expect(slides("all")).toMatchObject([{ group: "link", why: "collection", selection: { item: 0 } }]);
   });
+  it("says nothing about the second button of a banner that is one link or a picture alone", () => {
+    const banner = (settings: Record<string, unknown>) => look({ sections: [{ id: "ban001", type: "banner", items: [], settings: { image: "https://a.example/a.png", alt: "Sale", buttonLink: "/all", button2Label: "More", button2Link: "/collections/nowhere", ...settings } }] });
+    expect(banner({})).toMatchObject([{ group: "link", why: "collection" }]);
+    expect(banner({ press: "all" })).toEqual([]);
+    expect(banner({ press: "picture" })).toEqual([]);
+    expect(banner({ press: "picture", buttonLink: "/collections/nowhere" })).toMatchObject([{ group: "link", why: "collection" }]);
+  });
+  it("compares the announcement's words with the offer bar where that is on, and opens the header", () => {
+    const theme = resolveTheme("wellness", { design: { news: { text: "#111111" } }, colors: { background: "#ffffff", surface: "#ffffff", text: "#111111", primary: "#ffffff", accent: "#ffffff" } });
+    const news = (on: boolean) => lookThrough(doc(on ? { modules: { promo_bar: { on: true, settings: {}, items: [{ text: "Hi" }] } } } : {}), theme, known).filter((f) => f.design === "news");
+    expect(news(false)).toEqual([]);
+    expect(news(true)).toMatchObject([{ group: "contrast", workspace: "sections", selection: { kind: "header" } }]);
+  });
   it("names what waits in a field, and own CSS only where it is drawn", () => {
     const there = (patch: Record<string, unknown>) => lookThrough(doc(patch), resolveTheme("wellness", {}), known, () => true).map((f) => [f.why, f.tab]);
     expect(there({ sections: [text("Hi")] })).toEqual([["video", "content"], ["css", "design"]]);

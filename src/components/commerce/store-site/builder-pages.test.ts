@@ -229,7 +229,7 @@ describe("a section's look given to another one", () => {
 });
 
 describe("the settings of a section that do something", () => {
-  const layout = { categories: "chips", hero: "split" } as const;
+  const layout = { layout: { categories: "chips", hero: "split" } } as const;
   const keys = (type: ShopSection["type"], settings: ShopSection["settings"], more: Partial<ShopSection> = {}, of: Parameters<typeof usedFields>[1] = layout) =>
     usedFields({ ...newSection(type, "abcd1"), settings, ...more }, of).map((f) => f.key);
   it("leaves out those of a layer where no words lie on a picture", () => {
@@ -242,7 +242,7 @@ describe("the settings of a section that do something", () => {
     expect(keys("banner", { style: "band", backVideo: "https://a.example/a.mp4" })).toContain("shadeColor");
     const items = [{ image: "https://a.example/a.png" }];
     expect(keys("categories", {}, { items })).not.toContain("shadeColor");
-    expect(keys("categories", {}, { items }, { categories: "tiles", hero: "full" })).toContain("shadeColor");
+    expect(keys("categories", {}, { items }, { layout: { categories: "tiles", hero: "full" } })).toContain("shadeColor");
   });
   it("has no words for a picture alone, and no second button where all is one link", () => {
     const image = "https://a.example/a.png";
@@ -250,6 +250,8 @@ describe("the settings of a section that do something", () => {
     for (const key of ["image", "alt", "buttonLink", "press"]) expect(alone).toContain(key);
     for (const key of ["heading", "text", "buttonLabel", "button2Label", "height", "overlay"]) expect(alone).not.toContain(key);
     expect(keys("banner", { press: "picture" })).toContain("heading");
+    // The shop's own banner picture stands there too.
+    expect(keys("banner", { press: "picture" }, {}, { ...layout, banner: image })).not.toContain("heading");
     expect(keys("banner", { press: "all", image })).not.toContain("button2Label");
   });
   it("has no picture up to the edge out of a panel or the box of own CSS", () => {

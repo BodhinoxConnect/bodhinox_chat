@@ -15398,7 +15398,6 @@
         "hint": "For the product pages of the whole shop.",
         "percentHint": "When the product had a higher price before.",
         "taxHint": "Under the price of every product.",
-        "taxOff": "Not shown: in your store settings, prices do not include tax.",
         "starsHint": "For products with reviews. Pressing them leads to the reviews.",
         "lowHint": "Shown when this many pieces or fewer are left. Without a number it is 5, and 0 never shows it.",
         "taxLaterHint": "Says Tax, if any, is added at checkout. In your store settings, prices do not include tax."

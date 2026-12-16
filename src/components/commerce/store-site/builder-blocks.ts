@@ -3,7 +3,7 @@ import {
   BLOCK_DESIGN_GROUPS, BLOCK_SPLITS, fieldsOf, reachesEdge, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS,
   type BlockSplit, type FieldValue, type FieldValues, type SectionSpec, type SectionStyle, type ShopField, type ShopSection,
 } from "@/lib/commerce/shop-sections";
-import type { ShopLayout } from "@/lib/commerce/shop-templates";
+import type { ResolvedShopTheme } from "@/lib/commerce/shop-templates";
 
 /** Within this time a second click makes a double click: what was clicked stays under the pointer that long. */
 export const STEADY_MS = 400;
@@ -50,12 +50,12 @@ export function styleOf(values: SectionStyle | FieldValues): SectionStyle | unde
 
 const POSTER_HAS_NO = new Set(["style", "heading", "text", "buttonLabel", "button2Label", "button2Link", "height", "align", "overlay", "textPlace", "shadeColor", "shadeLook", "videoPhone"]);
 /** The settings that do something in a section as it is now: a layer lies over tiles with words on a picture, and a panel keeps its picture inside. */
-export const usedFields = ({ type, settings, items, style }: ShopSection, layout: Pick<ShopLayout, "categories" | "hero">) => SECTION_SPECS[type].fields.filter(({ key }) => {
+export const usedFields = ({ type, settings, items, style }: ShopSection, { layout, banner }: { layout: Pick<ResolvedShopTheme["layout"], "categories" | "hero">; /** The shop's own picture for banners without one. */ banner?: ResolvedShopTheme["banner"] }) => SECTION_SPECS[type].fields.filter(({ key }) => {
   const look = !settings.categoryLook || settings.categoryLook === "theme" ? layout.categories : settings.categoryLook, hero = !settings.style || settings.style === "auto" ? layout.hero : settings.style;
   // Words under a slide have no picture behind them.
   const below = type === "slideshow" && settings.wordsAt === "below";
   // A picture alone has no words, no buttons and its own height; one whole link has no second one.
-  if (type === "banner" && settings.press === "picture" && settings.image && !settings.backVideo && POSTER_HAS_NO.has(key)) return false;
+  if (type === "banner" && settings.press === "picture" && (settings.image || banner) && !settings.backVideo && POSTER_HAS_NO.has(key)) return false;
   switch (key) {
     case "button2Label": case "button2Link": return settings.press !== "all";
     case "textPlace": return !below;
