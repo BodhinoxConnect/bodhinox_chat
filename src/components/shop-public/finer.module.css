@@ -38,6 +38,10 @@
   .phoneSlider.words > div > * { flex-basis: 85%; }
 }
 
+/* ---- The title over a section in the middle, with a link to all products beside it ---- */
+.centered :is(section, section > div:first-child) > h2 { text-align: center; }
+.centered section > div:first-child:has(> h2 + a) { flex-wrap: wrap; justify-content: center; }
+
 /* A slider has its arrows on computers only: above the cards they stand at the end of the title's line. */
 .arrowsAbove > [data-card] > div > button { top: -3.5rem; }
 .arrowsAbove > [data-card] > div > button:nth-of-type(1) { right: 3.25rem; left: auto; }
@@ -45,5 +49,5 @@
 @container (min-width: 48rem) {
   .untitled { margin-top: 3.5rem; }
   section:has(> .titled) > h2 { padding-right: 7rem; }
-  section[class~='text-center']:has(> .titled) > h2 { padding-left: 7rem; }
+  section[class~='text-center']:has(> .titled) > h2, .centered section:has(> .titled) > h2 { padding-left: 7rem; }
 }

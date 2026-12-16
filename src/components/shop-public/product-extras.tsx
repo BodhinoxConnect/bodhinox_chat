@@ -5,9 +5,10 @@
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ProductReviews } from '@/lib/commerce/review-data';
 import type { DrawnLayout } from '@/lib/commerce/shop-templates';
-import { buttonLabels, ProductCard, ProductGrid } from './product-card';
+import { buttonLabels, inSlider, ProductCard, ProductGrid } from './product-card';
 import { ProductReviewsSection, Stars, type StarLook } from './product-reviews';
 import type { ShopT } from './shop-link';
+import { ShopSlider } from './shop-slider';
 import css from './shop.module.css';
 
 /** Nothing without reviews; `preview` shows where they will be, without making any up. */
@@ -36,12 +37,14 @@ export function TogetherBlock({ products, related, handle, currency, layout, loc
   if (!products.length) return null;
   const own = layout.look?.together;
   const title = own?.title && own.title !== 'like' ? `together.${own.title}` : own?.title || related ? 'related' : 'boughtTogether';
+  const slides = own?.view === 'slider', columns = own?.columns ? Number(own.columns) as 2 | 3 | 4 : layout.columns;
+  const cards = (own?.count ? products.slice(0, Number(own.count)) : products).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={slides ? inSlider(layout) : layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />);
   return (
     <section data-module="bought_together" className="flex flex-col gap-4">
       <h2 className={`text-xl font-semibold ${css.heading}`}>{t(title)}</h2>
-      <ProductGrid columns={own?.columns ? Number(own.columns) as 2 | 3 | 4 : layout.columns} look={layout.look}>
-        {(own?.count ? products.slice(0, Number(own.count)) : products).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />)}
-      </ProductGrid>
+      {slides
+        ? <ShopSlider columns={columns} label={t(title)} labels={{ previous: t('slider.previous'), next: t('slider.next') }} gap={layout.look?.card?.across}>{cards}</ShopSlider>
+        : <ProductGrid columns={columns} look={layout.look}>{cards}</ProductGrid>}
     </section>
   );
 }

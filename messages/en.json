@@ -15200,7 +15200,9 @@
           "around": "Space around the list",
           "few": "Low stock without the number",
           "oldFirst": "Old price before the new one",
-          "chips": "Chosen filters as labels"
+          "chips": "Chosen filters as labels",
+          "fit": "Photo on the card",
+          "taxLater": "Tax line at the price"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -15261,7 +15263,7 @@
           "tall": "Tall",
           "wide": "Wide"
         },
-        "newsMore": "Letters and time",
+        "newsMore": "Colors, letters and time",
         "secondsHint": "How long each text of the offer bar stays. Buyers can pause it.",
         "foldHint": "Columns with a title fold under it. Buyers press the title to open them.",
         "footLine": "Line above the footer",
@@ -15377,7 +15379,8 @@
         "taxHint": "Under the price of every product.",
         "taxOff": "Not shown: in your store settings, prices do not include tax.",
         "starsHint": "For products with reviews. Pressing them leads to the reviews.",
-        "lowHint": "Shown when this many pieces or fewer are left. Without a number it is 5, and 0 never shows it."
+        "lowHint": "Shown when this many pieces or fewer are left. Without a number it is 5, and 0 never shows it.",
+        "taxLaterHint": "Says Tax, if any, is added at checkout. In your store settings, prices do not include tax."
       },
       "blockDrag": {
         "help": "To move this block, press Space or Enter. Pick a place with the arrow keys, then press Space or Enter to put it down, or Escape to leave it where it was.",
@@ -24667,7 +24670,8 @@
       "pickOne": "Choose",
       "goneOption": "{value}, not available",
       "noMoreAdded": "No more can be added.",
-      "optionMoved": "{name} is now {value}."
+      "optionMoved": "{name} is now {value}.",
+      "taxLater": "Tax, if any, is added at checkout."
     },
     "home": "Home",
     "allProducts": "All products",

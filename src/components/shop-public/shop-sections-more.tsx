@@ -18,6 +18,7 @@ import { evenOf, inkOver, layerOf } from './design';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
 import { RichText } from './rich-text';
+import { FeaturedPhotos } from './featured-photos';
 import { FinerRows } from './finer-rows';
 import { shapeClass } from './section-options';
 import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, str, textOr, Title, type SectionProps } from './section-kit';
@@ -150,9 +151,11 @@ export function FeaturedProduct({ s, ctx }: SectionProps) {
   const href = product ? productPath(ctx.handle, product) : null;
   return (
     <section className="grid items-center gap-6 @3xl:grid-cols-2 @3xl:gap-12">
-      <div className={`overflow-hidden bg-black/5 ${ROUND} ${ctx.theme.layout.image === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'} ${s.settings.imageSide === 'right' ? '@3xl:order-2' : ''}`}>
+      {product && product.images.length > 1 && str(s.settings, 'photos') === 'all' ? (
+        <div className={`min-w-0 ${s.settings.imageSide === 'right' ? '@3xl:order-2' : ''}`}><FeaturedPhotos images={product.images} name={product.name} portrait={ctx.theme.layout.image === 'portrait'} /></div>
+      ) : <div className={`overflow-hidden bg-black/5 ${ROUND} ${ctx.theme.layout.image === 'portrait' ? 'aspect-[4/5]' : 'aspect-square'} ${s.settings.imageSide === 'right' ? '@3xl:order-2' : ''}`}>
         <Picture src={product?.images[0] ?? null} preview alt={product?.name} sizes="(min-width: 768px) 50vw, 100vw" className="size-full" />
-      </div>
+      </div>}
       <div className="flex flex-col items-start gap-3">
         {kicker && <p className="text-sm font-semibold opacity-80">{kicker}</p>}
         <h2 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product?.name ?? t('sample.product')}</h2>

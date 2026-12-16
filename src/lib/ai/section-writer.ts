@@ -31,7 +31,7 @@ export function parseSectionRequest(body: unknown): SectionRequest | null {
 }
 
 /** Colors, letters, edges and effects stay the owner's; of a block's look the writer only picks its place and its size. */
-const OWNERS: ReadonlySet<string> = new Set([...BLOCK_DESIGN_GROUPS.paint, ...BLOCK_DESIGN_GROUPS.effects, 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase', 'breaks'])
+const OWNERS: ReadonlySet<string> = new Set([...BLOCK_DESIGN_GROUPS.paint, ...BLOCK_DESIGN_GROUPS.effects, 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase', 'breaks', 'press'])
 /** The fields the writer fills: words and options. Where a block sits on the page is an option too. */
 const written = (f: ShopField) => !OWNERS.has(f.key) && (f.kind === 'line' || f.kind === 'text' || f.kind === 'choice' || (f.kind === 'number' && f.key === 'col'))
 const describe = (fields: ShopField[]) => fields.filter(written).map((f) => (f.kind === 'choice' ? `${f.key}: ${f.options.join('|')}`

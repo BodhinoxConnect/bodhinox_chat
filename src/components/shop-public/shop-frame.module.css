@@ -47,6 +47,8 @@
   text-transform: var(--shop-news-case, revert-layer);
   letter-spacing: var(--shop-news-spacing, revert-layer);
 }
+.ownNews :is([data-part='announcement'], [data-module='promo_bar']) { background-color: var(--shop-news-fill, revert-layer); color: var(--shop-news-text, revert-layer); }
+.ownNews [data-module='promo_bar'] :is(a, button):focus-visible { outline-color: var(--shop-news-text, var(--shop-text)); }
 
 /* ---- The shop's own footer (design.footer): colors, lines, the space above and below, and the size of its words ---- */
 .ownFooter > [data-part='footer'] {

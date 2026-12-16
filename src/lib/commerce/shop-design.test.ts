@@ -312,3 +312,12 @@ describe('cards, prices and lists', () => {
       .toEqual({ card: { swipe: true, swipeWide: true, buttonPhone: 'hide' }, viewAll: { label: 'See more' }, fields: { chips: true } });
   });
 });
+
+describe('the bar above the header', () => {
+  it('has words that can be read on a color of its own, and only a color where one was chosen', () => {
+    const vars = (news: ShopDesign['news']) => themeCssVars(resolveTheme('wellness', { design: { news } }));
+    expect(vars({ fill: '#101010' })).toMatchObject({ '--shop-news-fill': '#101010', '--shop-news-text': '#ffffff' });
+    expect(vars({ text: '#eeeeee' })).not.toHaveProperty('--shop-news-fill');
+    expect(vars({ size: 14 })).not.toHaveProperty('--shop-news-text');
+  });
+});

@@ -65,6 +65,8 @@ export const SHOP_DESIGN = {
     photoPad: px(0, 24), photoCorners: px(0, 40),
     /** On phones the photos of a product are swiped on its card; for the looks with the photo above the words. */
     swipe: on,
+    /** The whole photo on a quiet color instead of one that fills its frame. Not where the photo is behind the words. */
+    fit: pick('whole'),
     /** The same on wide screens, with arrows under the mouse. Only together with `swipe`. */
     swipeWide: on,
     /** The button on the card, apart from the other main buttons, and whether phones have it. */
@@ -134,6 +136,7 @@ export const SHOP_DESIGN = {
     /** Not pixels: how long each text of the offer bar stays; 5 without it. */
     seconds: px(2, 10),
     size: px(12, 20), letterCase: pick(...CASES), spacing: pick(...SPACING),
+    fill: color, text: color,
   },
   footer: {
     fill: color, text: color,
@@ -179,7 +182,7 @@ export const SHOP_DESIGN = {
   /** The bar with the price and the button that stays in view on the product page: on phones unless it is hidden, on computers when asked for. */
   buyBar: { phone: pick('hide'), wide: on },
   /** The products under the product (TogetherBlock). At most 4 are loaded, so there can be fewer but not more. The heading is one of our own phrases. */
-  together: { count: pick('1', '2', '3'), columns: pick('2', '3', '4'), title: pick('like', 'with', 'more') },
+  together: { count: pick('1', '2', '3'), columns: pick('2', '3', '4'), title: pick('like', 'with', 'more'), /** One row that is swiped. */ view: pick('slider') },
   /** The stars of reviews, and whether the number of reviews stands beside them. "single" is one star with the rating in numbers. */
   stars: { color, count: pick('hide'), look: pick('outline', 'single') },
   /** The link of a list of products in a section to all of them: its words, as one of the shop's buttons, and under the products instead of above them. */
@@ -224,6 +227,8 @@ export const SHOP_DESIGN = {
     code: on,
     /** At the price of the product page: the discount in percent, that taxes are in it (only when they are), and stars that lead to the reviews. */
     percent: on, tax: on, stars: on,
+    /** The same place in a shop whose prices do not include tax: that it is added at checkout. Apart from `tax`, which says nothing there. */
+    taxLater: on,
     /** Pieces, not pixels: from how many left "Only N left" shows; 5 without it, and never with 0. */
     lowStock: px(0, 99),
     /** "Only a few left", without the number. */

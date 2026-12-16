@@ -244,6 +244,14 @@ describe("the settings of a section that do something", () => {
     expect(keys("categories", {}, { items })).not.toContain("shadeColor");
     expect(keys("categories", {}, { items }, { categories: "tiles", hero: "full" })).toContain("shadeColor");
   });
+  it("has no words for a picture alone, and no second button where all is one link", () => {
+    const image = "https://a.example/a.png";
+    const alone = keys("banner", { press: "picture", image });
+    for (const key of ["image", "alt", "buttonLink", "press"]) expect(alone).toContain(key);
+    for (const key of ["heading", "text", "buttonLabel", "button2Label", "height", "overlay"]) expect(alone).not.toContain(key);
+    expect(keys("banner", { press: "picture" })).toContain("heading");
+    expect(keys("banner", { press: "all", image })).not.toContain("button2Label");
+  });
   it("has no picture up to the edge out of a panel or the box of own CSS", () => {
     expect(keys("image_text", {})).toContain("toEdge");
     for (const style of [{ scheme: "card" as const }, { css: "h2{color:red}" }, { roomLeft: 10 }]) expect(keys("image_text", {}, { style })).not.toContain("toEdge");

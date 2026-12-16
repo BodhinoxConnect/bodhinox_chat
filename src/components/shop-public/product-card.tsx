@@ -42,6 +42,12 @@ const styled = (style: CSSProperties): CSSProperties | undefined => {
   return set.length ? Object.fromEntries(set) : undefined;
 };
 
+/** The layout for cards in a row that is swiped itself: photos that are swiped would keep it from moving. */
+export const inSlider = (layout: DrawnLayout): DrawnLayout => (layout.look?.card?.swipe ? { ...layout, look: { ...layout.look, card: { ...layout.look.card, swipe: undefined } } } : layout);
+
+/** Behind a photo that does not fill its frame, and solid, for a second one lies on the first. */
+const QUIET = 'bg-[var(--shop-surface)] bg-[linear-gradient(rgb(0_0_0/0.05),rgb(0_0_0/0.05))]';
+
 /** The product's colors as small circles, for those with a name we know the color of. `like`: as the circles of its page are, or the photos of the variants. */
 function Colors({ product, className, like }: { product: PublicProduct; className: string; like?: CardDesign['dots'] }) {
   const option = [...new Set(product.variants.flatMap((v) => Object.keys(v.options)))].find((name) => isColorOption(name));
@@ -148,7 +154,9 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const sizes = card === 'row' ? '80px' : phone ? CARD_IMAGE_SIZES.replace(/50vw$/, '100vw') : CARD_IMAGE_SIZES;
   // Only where the photo stands above the words: one behind them, or a small one beside them, leaves no room for a finger.
   const swiped = own.swipe && (card === 'plain' || card === 'bordered') && product.images.length > 1;
-  const picture = (className: string) => (swiped ? (
+  const whole = own.fit === 'whole' && card !== 'overlay', quiet = whole ? QUIET : 'bg-black/5';
+  const second = product.images[1] && <SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} whole={whole ? QUIET : undefined} />;
+  const picture = (look: string, className = whole ? look.replace('object-cover', 'object-contain') : look) => (swiped ? (
     <>
       <SwipePhotos total={product.images.length} wide={own.swipeWide} left={badge.place === 'bottom-right'}>
         {product.images.map((src, i) => (
@@ -156,14 +164,14 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
           <img key={i} src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={i ? '' : product.name} loading="lazy" className={`${className} shrink-0 snap-center snap-always ${i && !own.swipeWide ? '@2xl:hidden' : ''}`} />
         ))}
       </SwipePhotos>
-      {!own.swipeWide && <span className="hidden @2xl:contents"><SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} /></span>}
+      {!own.swipeWide && <span className="hidden @2xl:contents">{second}</span>}
     </>
   ) : product.images[0]
     ? (
       <>
         {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
         <img src={product.images[0]} srcSet={imageSrcSet(product.images[0])} sizes={sizes} alt={product.name} loading="lazy" className={className} />
-        {product.images[1] && <SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} />}
+        {second}
       </>
     ) : <div className="grid size-full place-items-center text-3xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>);
   // A card that has an edge or a color around it keeps its words away from that edge.
@@ -215,7 +223,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   if (card === 'row') return (
     <div data-product-card style={boxStyle} className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 ring-1 ring-black/5">
       <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
-        <div style={photoStyle} className="relative size-20 shrink-0 overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{picture('size-full object-cover')}</div>
+        <div style={photoStyle} className={`relative size-20 shrink-0 overflow-hidden rounded-[var(--shop-radius)] ${quiet}`}>{picture('size-full object-cover')}</div>
         <div style={wordsStyle} className={`flex min-w-0 ${aligned ? `flex-1 ${aligned} ` : ''}flex-col gap-0.5`}>
           {words({ name: name('line-clamp-2 text-sm font-medium'), price: price('text-[var(--shop-primary)]') })}
           {soldOut ? <span style={styled({ textTransform: letterCase })} className="text-xs opacity-70">{labels.soldOut}</span>
@@ -255,7 +263,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
       ? 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/10 transition hover:shadow-md' : boxed ? 'rounded-[var(--shop-radius)]' : ''}`}>
       <Link href={href} className="flex flex-1 flex-col">
         {framed(
-          <div style={photoStyle} className={`relative w-full overflow-hidden bg-black/5 ${aspect} ${boxed && !own.photoPad ? '' : 'rounded-[var(--shop-radius)]'}`}>
+          <div style={photoStyle} className={`relative w-full overflow-hidden ${quiet} ${aspect} ${boxed && !own.photoPad ? '' : 'rounded-[var(--shop-radius)]'}`}>
             {picture('size-full object-cover transition group-hover:scale-[1.03]')}
             {badges}
           </div>)}

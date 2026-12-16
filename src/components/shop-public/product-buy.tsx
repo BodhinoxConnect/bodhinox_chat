@@ -43,7 +43,7 @@ import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-store';
 
-export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, offers = [], cod, taxIncluded = false, preview = false }: {
+export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, offers = [], cod, taxIncluded, preview = false }: {
   handle: string; product: PublicProduct; currency: string | null; canNotify: boolean;
   /** The template's layout: the page arrangement (layout.product) and the image shape (layout.image). */
   layout: Pick<DrawnLayout, 'product' | 'image' | 'look'>;
@@ -55,7 +55,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   main?: ProductPage;
   /** The rules for the parts "offers" and "cod", and whether the product can be paid on delivery. */
   offers?: ShopOffer[]; cod?: ShopCod;
-  /** The shop's prices include tax: "Inclusive of all taxes" is said only then. */
+  /** The shop's prices include tax: "Inclusive of all taxes" is said only then, and that tax is added at checkout only when they do not. */
   taxIncluded?: boolean;
   /** The builder's preview: the page can be tried out, but nothing is stored, sent or opened. */
   preview?: boolean;
@@ -171,7 +171,9 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       {starCount !== 'hide' && <span className="underline underline-offset-4">{t('reviews.count', { count: product.rating.count })}</span>}
     </>
   );
-  const taxNote = prices.tax && taxIncluded && <p className="text-sm opacity-70">{t('buy.taxIncluded')}</p>;
+  // Nothing about tax where it is not known which of the two is true.
+  const taxWords = prices.tax && taxIncluded ? 'buy.taxIncluded' : prices.taxLater && taxIncluded === false ? 'buy.taxLater' : null;
+  const taxNote = taxWords && <p className="text-sm opacity-70">{t(taxWords)}</p>;
   const price = (space = '') => variant && (taxNote || (stars && on('reviews')) ? (
     <div className={`${space}flex flex-col items-start gap-1`}>
       <PriceLine variant={variant} money={money} />
@@ -239,7 +241,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       )}
     </div>,
     pincode: on('pincode_check') && <PincodeCheck handle={handle} variantId={variant?.id ?? null} quantity={qty} preview={preview} />,
-    cod: on('cod') && cod && <CodLine {...told} cod={cod} offers={offers} taxIncluded={taxIncluded} />,
+    cod: on('cod') && cod && <CodLine {...told} cod={cod} offers={offers} taxIncluded={!!taxIncluded} />,
     save: on('save_button') && variant && (
       <div data-module="save_button" className="flex flex-col gap-1">
         <button type="button" aria-pressed={saved} onClick={() => { if (!preview) toggleWishlist(variant.id); }}

@@ -15200,7 +15200,9 @@
           "around": "Espaço ao redor da lista",
           "few": "Pouco estoque sem o número",
           "oldFirst": "Preço antigo antes do novo",
-          "chips": "Filtros escolhidos como etiquetas"
+          "chips": "Filtros escolhidos como etiquetas",
+          "fit": "Foto no cartão",
+          "taxLater": "Linha de impostos junto ao preço"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
         "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
@@ -15261,7 +15263,7 @@
           "tall": "Alta",
           "wide": "Larga"
         },
-        "newsMore": "Letras e tempo",
+        "newsMore": "Cores, letras e tempo",
         "secondsHint": "Quanto tempo cada texto da barra de ofertas fica. Os compradores podem pausar.",
         "foldHint": "Colunas com título se recolhem sob ele. Os compradores tocam no título para abrir.",
         "footLine": "Linha acima do rodapé",
@@ -15377,7 +15379,8 @@
         "taxHint": "Embaixo do preço de cada produto.",
         "taxOff": "Não aparece: nas configurações da sua loja, os preços não incluem impostos.",
         "starsHint": "Para produtos com avaliações. Ao tocar nelas, o comprador vai para as avaliações.",
-        "lowHint": "Aparece quando restam estas unidades ou menos. Sem número são 5, e com 0 nunca aparece."
+        "lowHint": "Aparece quando restam estas unidades ou menos. Sem número são 5, e com 0 nunca aparece.",
+        "taxLaterHint": "Diz Impostos, se houver, entram no checkout. Nas configurações da sua loja, os preços não incluem impostos."
       },
       "blockDrag": {
         "help": "Para mover este bloco, pressione Espaço ou Enter. Escolha um lugar com as setas e pressione Espaço ou Enter para soltar, ou Esc para deixar onde estava.",
@@ -24667,7 +24670,8 @@
       "pickOne": "Escolher",
       "goneOption": "{value}, não disponível",
       "noMoreAdded": "Não é possível adicionar mais.",
-      "optionMoved": "{name}: agora {value}."
+      "optionMoved": "{name}: agora {value}.",
+      "taxLater": "Impostos, se houver, entram no checkout."
     },
     "home": "Início",
     "allProducts": "Todos os produtos",

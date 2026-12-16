@@ -40,8 +40,8 @@ export function hasMenuRow(own: DesignOf<"header"> | undefined, look: ShopLayout
   return look !== "minimal" && (own?.menu === "below" || ((own?.logo ?? (look === "centered" ? "center" : "left")) === "center" && (!own?.menu || own.menu === "center")));
 }
 
-/** Whether a text color the shop chose is hard to read on what is behind it. Without one the shop picks a readable color by itself. */
-export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<ResolvedShopTheme, "design" | "colors" | "layout">): boolean {
+/** Whether a text color the shop chose is hard to read on what is behind it. Without one the shop picks a readable color by itself. `offers`: the offer bar stands in the place of the announcement. */
+export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<ResolvedShopTheme, "design" | "colors" | "layout">, offers = false): boolean {
   // What is see-through shows the page behind it.
   const weak = (text: string | undefined, back: string) => !!text && contrastRatio(text, solidOn(back, colors.background)) < 4.5;
   switch (group) {
@@ -69,6 +69,7 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
       const { fill, text, chosenFill, chosenText, look } = design?.options ?? {};
       return weak(text, fill ?? colors.surface) || (look !== "list" && weak(chosenText, chosenFill ?? colors.primary));
     }
+    case "news": return weak(design?.news?.text, design?.news?.fill ?? (offers ? colors.text : layout.header === "band" ? colors.accent : colors.primary));
     case "fields": return weak(design?.fields?.text, design?.fields?.fill ?? "#ffffff");
     case "window": case "panel": case "pill": case "summary": return weak(design?.[group]?.text, design?.[group]?.fill ?? colors.surface);
     // Stars are a picture, not words, so less is enough.
@@ -91,12 +92,12 @@ const OPTION_WORDS: Record<string, string> = {
   nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights", look: "ownDesign.looks", coupon: "ownDesign.coupons",
   phoneMenu: "choices.align", tools: "ownDesign.toolLooks", cartCount: "ownDesign.counts",
   phoneLinks: "ownDesign.phoneLinks", lineWidth: "ownDesign.lineWidths", logoHome: "ownDesign", searchSide: "choices.align", shotShape: "ownDesign.shapes", itemCount: "ownDesign", added: "ownDesign.addedLooks",
-  buttonPhone: "ownDesign", dots: "ownDesign.dotLooks",
+  fit: "photoLook.fits", buttonPhone: "ownDesign", dots: "ownDesign.dotLooks",
   phone: "photoLook.phones", details: "photoLook.shares", arrow: "photoLook.signs", arrowBox: "photoLook.boxes",
 };
 /** What a choice is called while it is left as it is, where "Automatic" would not say what that looks like. */
 const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number", phoneLinks: "ownDesign.phoneLinks.closed", lineWidth: "ownDesign.lineWidths.full", logoHome: "ownDesign.show",
-  buttonPhone: "ownDesign.show", dots: "ownDesign.dotLooks.circles", arrow: "photoLook.signs.thin", arrowBox: "photoLook.boxes.circle", itemCount: "ownDesign.sideOnly", added: "ownDesign.addedLooks.open" };
+  fit: "photoLook.fits.fill", buttonPhone: "ownDesign.show", dots: "ownDesign.dotLooks.circles", arrow: "photoLook.signs.thin", arrowBox: "photoLook.boxes.circle", itemCount: "ownDesign.sideOnly", added: "ownDesign.addedLooks.open" };
 /** "titleSpacing" has the words of "spacing". */
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
 
@@ -169,8 +170,8 @@ function DesignFields<G extends DesignGroup>({ group, first, more, folded, hints
 
 function WeakNote({ group }: { group: DesignGroup }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { theme } = useBuilder();
-  if (!hardToRead(group, theme)) return null;
+  const { doc, theme } = useBuilder();
+  if (!hardToRead(group, theme, moduleOf(doc.modules, "promo_bar").on)) return null;
   return <p role="status" className="flex gap-2 text-xs text-muted-foreground"><Info className="mt-px size-3.5 shrink-0" aria-hidden />{t(group === "stars" ? "stars.weak" : "ownDesign.weak")}</p>;
 }
 
@@ -428,6 +429,8 @@ export function TogetherDesign() {
         <ChoiceField label={t("together.columns")} value={own?.columns ?? "auto"} onChange={(v) => set({ columns: v === "auto" ? undefined : v })}
           options={(["auto", ...SHOP_DESIGN.together.columns.options] as const).map((v) => ({ value: v, label: v === "auto" ? t("list.ofTheme", { n: theme.layout.columns }) : v }))} />
       )}
+      <ChoiceField label={t("fields.view")} value={own?.view ?? "grid"} onChange={(v) => set({ view: v === "slider" ? v : undefined })}
+        options={(["grid", "slider"] as const).map((v) => ({ value: v, label: t(`choices.view.${v}`) }))} />
       <DesignReset group="together" />
     </>
   );
@@ -478,7 +481,7 @@ export function PriceDesign() {
     <>
       <p className="text-xs text-muted-foreground">{t("atPrice.hint")}</p>
       <DesignField group="prices" name="percent" hint={t("atPrice.percentHint")} />
-      <DesignField group="prices" name="tax" hint={t(view.preview.pricesIncludeTax === false ? "atPrice.taxOff" : "atPrice.taxHint")} />
+      {view.preview.pricesIncludeTax === false ? <DesignField group="prices" name="taxLater" hint={t("atPrice.taxLaterHint")} /> : <DesignField group="prices" name="tax" hint={t("atPrice.taxHint")} />}
       <DesignField group="prices" name="stars" hint={t("atPrice.starsHint")} />
       <Field id={id} row label={t("ownDesign.fields.lowStock")} hint={t("atPrice.lowHint")}>
         <NumberInput id={id} auto first={min} value={low ?? min - 1} min={min} max={max}
@@ -554,7 +557,7 @@ export function CardDesign() {
       {(look === "plain" || look === "bordered") && <DesignField group="card" name="swipe" hint={t("ownDesign.swipeHint")} />}
       {/* The edge a look has by itself has no color to choose: only one of the shop's own does. */}
       <DesignFields group="card" first={["align", ...(onPicture ? [] : ["fill", "text"] as const), "corners"]}
-        more={["gap", "pad", "border", ...(own?.border ? ["borderColor"] as const : []), "shadow", ...(onPicture || look === "row" ? [] : ["photoPad"] as const), ...(onPicture || bare ? [] : ["photoCorners"] as const),
+        more={["gap", "pad", "border", ...(own?.border ? ["borderColor"] as const : []), "shadow", ...(onPicture ? [] : ["fit"] as const), ...(onPicture || look === "row" ? [] : ["photoPad"] as const), ...(onPicture || bare ? [] : ["photoCorners"] as const),
           "nameSize", "nameWeight", "priceSize", "priceColor", ...(shownParts(look, own?.parts).includes("colors") ? ["dots"] as const : []),
           ...(own?.swipe && (look === "plain" || look === "bordered") ? ["swipeWide"] as const : []), "across", "down", "around"]} hints={{ around: t("ownDesign.aroundHint") }}
         folded={own?.button === "hide" ? undefined : { label: t("ownDesign.buttonMore"), names: ["buttonFill", "buttonText", "buttonPhone"] }} />
@@ -603,6 +606,9 @@ export function AnnouncementDesign() {
   const { min, max } = SHOP_DESIGN.news.seconds;
   return (
     <MoreOptions label={t("ownDesign.newsMore")} inUse={!!own}>
+      <DesignField group="news" name="fill" />
+      <DesignField group="news" name="text" />
+      <WeakNote group="news" />
       <DesignField group="news" name="size" label={t("fields.textSize")} />
       <DesignField group="news" name="letterCase" />
       <DesignField group="news" name="spacing" />

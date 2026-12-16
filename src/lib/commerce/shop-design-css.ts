@@ -133,7 +133,7 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   if (header.toolSize) vars['--shop-tool-size'] = `${header.toolSize}px`;
   Object.assign(vars, named('row', { fill: header.rowFill, text: header.rowText ?? (header.rowFill && readableOn(solidOn(header.rowFill, page))) }), named('count', pair(header.countFill, header.countText, colors.primary, page)),
     named('shot', { shape: header.shotShape && SHAPES[header.shotShape], corners: header.shotCorners }));
-  if (news) Object.assign(vars, named('news', { size: news.size, case: news.letterCase && (news.letterCase === 'upper' ? 'uppercase' : 'none'), spacing: news.spacing && SPACING[news.spacing] }));
+  if (news) Object.assign(vars, named('news', { fill: news.fill, text: news.text ?? (news.fill && readableOn(solidOn(news.fill, page))), size: news.size, case: news.letterCase && (news.letterCase === 'upper' ? 'uppercase' : 'none'), spacing: news.spacing && SPACING[news.spacing] }));
   if (footer) {
     Object.assign(vars, named('footer', { fill: footer.fill, text: footer.text ?? (footer.fill && readableOn(solidOn(footer.fill, page))), size: footer.size, small: footer.smallSize, border: footer.border,
       line: footer.borderColor ?? (footer.border ? 'color-mix(in srgb, currentColor 22%, transparent)' : undefined),

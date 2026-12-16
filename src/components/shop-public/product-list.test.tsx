@@ -212,6 +212,8 @@ describe('the products under a product', () => {
     expect(count(html, 'data-product-card')).toBe(2);
     expect(html).toContain('@5xl:grid-cols-4');
     expect(html).toContain('>together.with</h2>');
+    expect(block({ view: 'slider' })).toContain('role="group"');
+    expect(block()).not.toContain('role="group"');
     expect(block({ title: 'like' })).toContain('>related</h2>');
     expect(block({ count: '1' }, true)).toContain('>related</h2>');
   });
@@ -268,6 +270,11 @@ describe('the finer design of cards and lists', () => {
     expect(html).not.toContain('@2xl:hidden');
     expect(count(html, '<span aria-hidden="true" class="absolute top-1/2')).toBe(2);
     expect(html).not.toContain('<button');
+  });
+  it('shows the whole photo on a quiet color, except behind words', () => {
+    const photo = (card: ShopLayout['card']) => withLook({ card: { fit: 'whole' } }, card);
+    for (const card of ['plain', 'bordered', 'row'] as const) { expect(photo(card)).toContain('object-contain'); expect(photo(card)).not.toMatch(/object-cover|bg-black\/5/); }
+    expect(photo('overlay')).toBe(withLook({}, 'overlay'));
   });
   it('draws stars with edges, or one with the number', () => {
     const rated = { ...one, rating: { average: 4.5, count: 12 } };

@@ -551,7 +551,7 @@ export function matters(field: ShopField, values: FieldValues): boolean {
     case "dotInk": return !!values.dotColor;
     case "arrowsAt": return values.view === "slider";
     // Cards in a slider are one row.
-    case "rowGap": return values.view !== "slider";
+    case "rowGap": case "onPhones": return values.view !== "slider";
     case "phoneTall": return values.look === "space";
     // Thin ends look the same.
     case "ends": return values.look !== "space" && ((values.thick as number | null | undefined) ?? 1) > 2;

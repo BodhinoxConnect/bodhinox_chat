@@ -15200,7 +15200,9 @@
           "around": "Espacio alrededor de la lista",
           "few": "Pocas unidades sin el número",
           "oldFirst": "Precio anterior antes del nuevo",
-          "chips": "Filtros elegidos como etiquetas"
+          "chips": "Filtros elegidos como etiquetas",
+          "fit": "Foto en la tarjeta",
+          "taxLater": "Línea de impuestos junto al precio"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
@@ -15261,7 +15263,7 @@
           "tall": "Alta",
           "wide": "Ancha"
         },
-        "newsMore": "Letras y tiempo",
+        "newsMore": "Colores, letras y tiempo",
         "secondsHint": "Cuánto dura cada texto de la barra de ofertas. Los compradores pueden pausarla.",
         "foldHint": "Las columnas con título se pliegan debajo de él. Los compradores pulsan el título para abrirlas.",
         "footLine": "Línea sobre el pie de página",
@@ -15377,7 +15379,8 @@
         "taxHint": "Debajo del precio de cada producto.",
         "taxOff": "No se muestra: según los ajustes de tu tienda, los precios no incluyen impuestos.",
         "starsHint": "Para productos con reseñas. Al pulsarlas se va a las reseñas.",
-        "lowHint": "Se muestra cuando quedan estas unidades o menos. Sin número son 5, y con 0 no se muestra nunca."
+        "lowHint": "Se muestra cuando quedan estas unidades o menos. Sin número son 5, y con 0 no se muestra nunca.",
+        "taxLaterHint": "Dice Los impuestos, si los hay, se añaden al pagar. Según los ajustes de tu tienda, los precios no incluyen impuestos."
       },
       "blockDrag": {
         "help": "Para mover este bloque, pulsa Espacio o Intro. Elige un lugar con las flechas y pulsa Espacio o Intro para soltarlo, o Escape para dejarlo donde estaba.",
@@ -24667,7 +24670,8 @@
       "pickOne": "Elegir",
       "goneOption": "{value}, no disponible",
       "noMoreAdded": "No se puede añadir más.",
-      "optionMoved": "{name}: ahora {value}."
+      "optionMoved": "{name}: ahora {value}.",
+      "taxLater": "Los impuestos, si los hay, se añaden al pagar."
     },
     "home": "Inicio",
     "allProducts": "Todos los productos",
