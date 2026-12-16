@@ -147,7 +147,7 @@ const ANSWERED = `(c.accepted_at IS NOT NULL OR c.status IN ('accepted','complet
  * planner's estimate large enough to trigger full JIT compilation, which took longer than the query
  * itself (about 380 ms of 480 ms for 30 days at 200,000 calls; calls.load.test.ts).
  */
-async function withoutJit(tx: TenantTransaction): Promise<void> {
+export async function withoutJit(tx: TenantTransaction): Promise<void> {
   await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
 }
 

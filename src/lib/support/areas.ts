@@ -337,6 +337,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "analytics.campaigns": { crumbs: ["Campaigns"], files: ["src/components/analytics/insights/campaigns-tab.tsx", "src/app/(dashboard)/analytics/campaigns/page.tsx"] },
   "analytics.failures": { crumbs: ["Failed messages"], files: ["src/components/analytics/insights/failures-tab.tsx", "src/app/(dashboard)/analytics/failures/page.tsx"] },
   "analytics.calls": { crumbs: ["Calls"], files: ["src/components/analytics/insights/calls-tab.tsx", "src/app/(dashboard)/analytics/calls/page.tsx"] },
+  "analytics.webchat": { crumbs: ["Website chat"], files: ["src/components/analytics/webchat/webchat-tab.tsx", "src/app/(dashboard)/analytics/webchat/page.tsx"] },
   "analytics.reports": { crumbs: ["Reports"], files: ["src/app/(dashboard)/reports/page.tsx"] },
   "analytics.reports.saved": { crumbs: ["Reports", "Saved reports"], files: ["src/components/analytics/reports/saved-reports.tsx", "src/app/(dashboard)/reports/page.tsx"] },
   "analytics.reports.files": { crumbs: ["Reports", "Report files"], files: ["src/components/analytics/reports/reports-tab.tsx", "src/components/analytics/reports/schedules-panel.tsx", "src/app/(dashboard)/reports/page.tsx"] },

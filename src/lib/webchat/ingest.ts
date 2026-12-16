@@ -125,6 +125,8 @@ export interface OpenSessionInput extends WidgetRef {
   tokenHash: string | null;
   page: ParsedPage;
   referrerHost: string | null;
+  /** v1.2-w8, for the report: device and browser family and country, stored on a new visit only. */
+  client?: { device: string | null; browser: string | null; country: string | null };
   /** Rate limits, run after the visitor lookup and before any write; `creating` = a new visitor. */
   limit?: (creating: boolean) => Promise<RateLimitResult | null>;
 }
@@ -143,9 +145,11 @@ export async function openSession(input: OpenSessionInput): Promise<{ visitorTok
     if (limited) throw new WebchatRateLimited(limited);
     const { page } = input;
     const insertSession = (visitorId: string, contactId: string | null) => tx.$executeRaw`INSERT INTO web_chat_sessions(
-        account_id,web_widget_id,web_visitor_id,contact_id,page_url,referrer_host,utm_source,utm_medium,utm_campaign,utm_term,utm_content)
+        account_id,web_widget_id,web_visitor_id,contact_id,page_url,referrer_host,utm_source,utm_medium,utm_campaign,utm_term,utm_content,
+        device,browser,country)
       VALUES(${input.accountId}::uuid,${input.widgetId}::uuid,${visitorId}::uuid,${contactId}::uuid,${page.pageUrl},${input.referrerHost},
-        ${page.utm.source},${page.utm.medium},${page.utm.campaign},${page.utm.term},${page.utm.content})`;
+        ${page.utm.source},${page.utm.medium},${page.utm.campaign},${page.utm.term},${page.utm.content},
+        ${input.client?.device ?? null},${input.client?.browser ?? null},${input.client?.country ?? null})`;
     if (visitor) {
       const reused = await tx.$executeRaw`UPDATE web_chat_sessions SET last_seen_at=now() WHERE id=(
         SELECT id FROM web_chat_sessions WHERE account_id=${input.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid

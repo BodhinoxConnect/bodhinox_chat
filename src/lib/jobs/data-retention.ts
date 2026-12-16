@@ -24,6 +24,7 @@
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { deleteSupportObjects } from '@/lib/support/objects';
+import { WEBCHAT_ORPHAN_DAYS } from '@/lib/webchat/config';
 import { sweepWebchatOrphans } from '@/lib/webchat/ingest';
 
 export const DATA_RETENTION_JOB = 'data.retention_sweep';
@@ -39,7 +40,7 @@ export const DATA_RETENTION = {
   supportClosedFileMonths: 12,
   supportReceiptDays: 30,
   supportFileBatch: 500,
-  webchatOrphanDays: 30,
+  webchatOrphanDays: WEBCHAT_ORPHAN_DAYS,
   batchSize: 5000,
   maxBatches: 20,
 } as const;

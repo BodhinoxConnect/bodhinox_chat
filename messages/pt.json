@@ -15572,7 +15572,8 @@
       "all": "Todos os canais",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "whatsappOnlyNote": "Os números de campanhas e modelos são só do WhatsApp."
+      "whatsappOnlyNote": "Os números de campanhas e modelos são só do WhatsApp.",
+      "webchat": "Chat do site"
     },
     "insights": {
       "chart": {
@@ -15632,6 +15633,10 @@
         "calls": {
           "title": "Chamadas",
           "description": "Chamadas do WhatsApp atendidas, perdidas e retornadas."
+        },
+        "webchat": {
+          "title": "Chat do site",
+          "description": "Visitas, conversas e leads do chat no seu site."
         }
       },
       "overview": {
@@ -16063,6 +16068,76 @@
       "empty": "Nenhuma chamada neste período",
       "emptyHint": "As chamadas do WhatsApp aparecem aqui quando os clientes ligam para seus números.",
       "footnote": "A taxa de atendimento considera as chamadas recebidas atendidas, perdidas e recusadas; as que ainda estão tocando ficam de fora. Uma chamada perdida é retornada quando sua equipe liga de volta para o mesmo cliente pelo mesmo número em até 60 minutos. Os horários usam o fuso horário do espaço de trabalho."
+    },
+    "webchat": {
+      "stats": {
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads",
+        "leadRate": "Taxa de leads",
+        "firstReply": "Mediana da primeira resposta",
+        "unanswered": "{count, plural, one {# sem resposta} other {# sem resposta}}"
+      },
+      "series": {
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads"
+      },
+      "cards": {
+        "trend": "Visitas, conversas e leads ao longo do tempo",
+        "country": "Por país",
+        "device": "Por dispositivo",
+        "browser": "Por navegador",
+        "source": "Origem do tráfego",
+        "pages": "Páginas principais"
+      },
+      "device": {
+        "desktop": "Computador",
+        "mobile": "Celular",
+        "tablet": "Tablet",
+        "unknown": "Desconhecido"
+      },
+      "browser": {
+        "chrome": "Chrome",
+        "safari": "Safari",
+        "firefox": "Firefox",
+        "edge": "Edge",
+        "opera": "Opera",
+        "samsung": "Samsung Internet",
+        "other": "Outro",
+        "unknown": "Desconhecido"
+      },
+      "source": {
+        "direct": "Direto",
+        "campaign": "Campanha",
+        "search": "Busca",
+        "social": "Redes sociais",
+        "referral": "Link de outro site"
+      },
+      "unknownCountry": "Desconhecido",
+      "widget": {
+        "label": "Widget",
+        "all": "Todos os widgets",
+        "deleted": "{name} (removido)"
+      },
+      "export": "Baixar CSV",
+      "exportFailed": "Não foi possível baixar o CSV. Tente novamente.",
+      "retentionNote": "Visitas sem conversa são guardadas por 30 dias. Dias anteriores mostram apenas visitas que viraram conversas.",
+      "empty": "Nenhuma visita neste período",
+      "emptyHint": "As visitas aparecem aqui quando alguém abre o chat no seu site.",
+      "tile": {
+        "title": "Chat do site",
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads",
+        "link": "Ver relatório do chat do site"
+      },
+      "columns": {
+        "page": "Página",
+        "visits": "Visitas",
+        "chats": "Conversas iniciadas",
+        "leads": "Leads"
+      }
     }
   },
   "Ads": {
