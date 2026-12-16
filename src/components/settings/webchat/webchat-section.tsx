@@ -29,7 +29,9 @@ import { WidgetTabs } from './widget-tabs';
 
 const PLAN_PATH = '/settings?tab=plan';
 
-export interface WebchatListState { widgets: WebWidgetSummary[]; limit: number | null; embedOrigin: string }
+export interface WebchatListState { widgets: WebWidgetSummary[]; limit: number | null; embedOrigin: string;
+  /** The plan may hide the widget's "Powered by" line (v1.2-w6). */
+  unbranded?: boolean }
 
 export function WebchatSection() {
   const t = useTranslations('Webchat.settings');
@@ -108,6 +110,7 @@ export function WebchatAdmin({ available, initial = null }: { available: boolean
         </Button>
         <h2 className="text-lg font-semibold text-foreground">{selected.name}</h2>
         <WidgetTabs key={selected.id} widget={selected} canEdit embedOrigin={list.embedOrigin} available={available}
+          canUnbrand={list.unbranded === true}
           onSaved={(widget) => { setSelected(widget); void load(); }}
           onDeleted={() => { setSelected(null); void load(); }} />
       </div>

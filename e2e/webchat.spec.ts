@@ -16,11 +16,11 @@ const EVIL = 'evil.e2e-widget.test';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 /** A widget of its own for one test, so the shared one keeps its settings. */
-async function ownWidget(settings: object, prechat: object): Promise<string> {
+async function ownWidget(settings: object, prechat: object, appearance: object = {}): Promise<string> {
   const { webchat, accountB } = fixtures();
   const key = `wk_${randomBytes(18).toString('base64url')}`;
-  await withDb((db) => db.query(`INSERT INTO web_widgets(account_id,name,public_key,allowed_domains,settings,prechat_form) VALUES($1,$2,$3,$4,$5,$6)`,
-    [accountB, `E2E ${randomUUID().slice(0, 8)}`, key, [webchat.host], settings, prechat]));
+  await withDb((db) => db.query(`INSERT INTO web_widgets(account_id,name,public_key,allowed_domains,settings,prechat_form,appearance) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    [accountB, `E2E ${randomUUID().slice(0, 8)}`, key, [webchat.host], settings, prechat, appearance]));
   return key;
 }
 const removeWidget = (key: string) => withDb((db) => db.query('UPDATE web_widgets SET deleted_at=now(), enabled=false WHERE public_key=$1', [key]));
@@ -39,13 +39,13 @@ function hostPage(key: string, extra = ''): string {
 <script async src="${APP}/widget/v1.js" data-bodhinox-widget="${key}"></script></body></html>`;
 }
 
-async function serve(page: Page, host: string, extra = '', key = fixtures().webchat.key) {
+async function serve(page: Page, host: string, extra = '', key = fixtures().webchat.key, headers: Record<string, string> = {}) {
   // The loader uses a closed shadow root, which Playwright cannot pierce; open it on the test host page only.
   await page.addInitScript(() => {
     const attach = Element.prototype.attachShadow;
     Element.prototype.attachShadow = function attachOpen(init: ShadowRootInit) { return attach.call(this, { ...init, mode: 'open' }); };
   });
-  await page.route(`http://${host}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: hostPage(key, extra) }));
+  await page.route(`http://${host}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', headers, body: hostPage(key, extra) }));
 }
 
 const launcher = (page: Page) => page.locator('[data-bodhinox-chat]').locator('button');
@@ -252,6 +252,75 @@ test.describe('website chat widget (v1.2-w4)', () => {
       expect(uploaded).toEqual({ name: 'my%20photo.png', type: 'application/octet-stream' });
       expect(listings).toBeGreaterThan(0);
       expect(await axeProblems(frame)).toEqual([]);
+    } finally {
+      await removeWidget(key);
+    }
+  });
+
+  test('[v1.2-w6] a colour and header text saved in Settings reach the customer site', async ({ page }) => {
+    const { webchat, outsider } = fixtures();
+    const key = await ownWidget({}, {});
+    const { name } = await withDb(async (db) => (await db.query<{ name: string }>('SELECT name FROM web_widgets WHERE public_key=$1', [key])).rows[0]);
+    try {
+      await login(page, outsider);
+      await page.goto('/settings?tab=webchat');
+      await page.locator('[data-testid="webchat-widget-row"]', { hasText: name }).click();
+      await page.locator('#webchat-widget-tab-appearance').click();
+      await page.locator('#webchat-appearance-color').fill('#8a1c4a');
+      await page.locator('#webchat-appearance-title').fill('Asha {Shop}');
+      await expect(page.locator('[data-testid="webchat-appearance-preview"] h1')).toHaveText('Asha {Shop}');
+      await expect(page.locator('[data-testid="webchat-appearance-branding"]')).toHaveAttribute('aria-checked', 'false');
+      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/api/webchat/widgets/'));
+      await page.locator('[data-testid="webchat-appearance-save"]').click();
+      expect((await saved).status()).toBe(200);
+
+      await serve(page, webchat.host, '', key);
+      // The preview on the General tab just filled the 15 s gate cache, so the saved look may take that long.
+      await expect(async () => {
+        await page.goto(`http://${webchat.host}/`);
+        await expect(launcher(page)).toHaveCSS('background-color', 'rgb(138, 28, 74)');
+        await expect((await openChat(page)).locator('h1')).toHaveText('Asha {Shop}', { timeout: 1_000 });
+      }).toPass({ timeout: 45_000 });
+      const frame = await chatFrame(page);
+      await expect(frame.locator('[data-testid="webchat-powered-by"]')).toBeVisible();
+      expect(await axeProblems(frame)).toEqual([]);
+    } finally {
+      await removeWidget(key);
+    }
+  });
+
+  test('[v1.2-w6] the chat follows the visitor\'s dark mode only when the owner turned it on', async ({ page }) => {
+    const { webchat } = fixtures();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    for (const mode of ['auto', 'light'] as const) {
+      const key = await ownWidget({}, {}, { dark_mode: mode, language: 'ko' });
+      try {
+        await page.unrouteAll();
+        await serve(page, webchat.host, '', key);
+        await page.goto(`http://${webchat.host}/`);
+        const frame = await openChat(page);
+        await expect(frame.locator('html')).toHaveAttribute('data-mode', mode === 'auto' ? 'dark' : 'light');
+        await expect(frame.locator('html')).toHaveAttribute('lang', 'ko');
+      } finally {
+        await removeWidget(key);
+      }
+    }
+  });
+
+  test('[v1.2-w6] a site whose img-src blocks the launcher picture gets the icon', async ({ page }) => {
+    const { webchat } = fixtures();
+    const key = await ownWidget({}, {}, { launcher_image: randomUUID() });
+    try {
+      await page.addInitScript(() => {
+        const blocked: string[] = [];
+        Object.assign(window, { blocked });
+        document.addEventListener('securitypolicyviolation', (event) => blocked.push(event.effectiveDirective));
+      });
+      await serve(page, webchat.host, '', key, { 'content-security-policy': "img-src 'self'" });
+      await page.goto(`http://${webchat.host}/`);
+      await expect(launcher(page).locator('svg')).toBeVisible();
+      await expect(launcher(page).locator('img')).toHaveCount(0);
+      expect(await page.evaluate(() => (window as unknown as { blocked: string[] }).blocked)).toContain('img-src');
     } finally {
       await removeWidget(key);
     }

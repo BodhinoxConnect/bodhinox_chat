@@ -8,12 +8,15 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { dataError } from '@/lib/data/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
+import { FEATURES } from '@/lib/billing/entitlements-catalogue';
+import { prepareLibraryDelete } from '@/lib/inbox/media-library';
 import type { ExportSink } from '@/lib/account/export';
 import { buildWorkspaceExport } from '@/lib/jobs/workspace-export';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool,
   type TenantFixture,
 } from '@/test/tenancy/fixtures';
+import { DEFAULT_APPEARANCE, parseAppearance, type WidgetAppearance } from './appearance';
 import { createWidget, deleteWidget, getWidget, listWidgets, updateWidget, WebchatError } from './widgets';
 
 const databases = fixtureDatabaseUrls();
@@ -297,6 +300,98 @@ describe.skipIf(!databases)('website chat foundation on PostgreSQL', { timeout: 
     expect(await countB()).toBe(before);
   });
 
+  describe('appearance (v1.2-w6)', () => {
+    const look = (over: Partial<WidgetAppearance> = {}): WidgetAppearance => ({ ...DEFAULT_APPEARANCE, ...over });
+    const save = (t: TenantFixture, id: string, appearance: WidgetAppearance, role: 'admin' | 'agent' = 'admin') =>
+      withTenant(ctx(t, role), (tx) => updateWidget(tx, who(t), id, { appearance }));
+    const image = async (t: TenantFixture, over: { type?: string; size?: number; deleted?: boolean; library?: boolean } = {}) => (await q<{ id: string }>(
+      `INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size,in_library,deleted_at)
+        VALUES($1,'chat-media',$2,$3,$4,$6,CASE WHEN $5 THEN now() END) RETURNING id::text`,
+      [t.accountId, `account-${t.accountId}/library/${randomUUID()}`, over.type ?? 'image/png', over.size ?? 1000, over.deleted ?? false, over.library ?? true]))[0].id;
+    const stored = async (id: string) => (await q<{ appearance: Record<string, unknown> }>('SELECT appearance FROM web_widgets WHERE id=$1', [id]))[0].appearance;
+
+    it('saves the look once, with the field name only in the audit row', async () => {
+      const id = await ownerWidget(a, `Look ${randomUUID().slice(0, 6)}`);
+      const next = look({ color: '#0071e3', avatar: await image(a), launcher_image: await image(a, { type: 'image/webp', size: 1048576 }),
+        texts: { ko: { title: '안녕 {x}', away: 'a\nb "quoted"' } } });
+      expect((await save(a, id, next)).appearance).toEqual(next);
+      expect(parseAppearance(await stored(id))).toEqual(next);
+      await save(a, id, next);
+      const audit = await q<{ metadata: unknown }>("SELECT metadata FROM audit_logs WHERE account_id=$1 AND resource_id=$2", [a.accountId, id]);
+      expect(audit.map((row) => row.metadata)).toEqual([{ fields: ['appearance'], enabled: true }]);
+    });
+
+    it('refuses another workspace\'s picture, a deleted one, a PDF and one over 1 MB, in either place', async () => {
+      const id = await ownerWidget(a, `Pictures ${randomUUID().slice(0, 6)}`);
+      const good = await image(a);
+      for (const bad of [await image(b), await image(a, { deleted: true }), await image(a, { type: 'application/pdf' }), await image(a, { type: 'image/svg+xml' }),
+        await image(a, { size: 1048577 }), randomUUID()]) {
+        expect(await code(save(a, id, look({ avatar: bad, launcher_image: good })))).toBe('invalid_image');
+        expect(await code(save(a, id, look({ launcher_image: bad })))).toBe('invalid_image');
+      }
+      expect(await stored(id)).toEqual({});
+    });
+
+    it('refuses a chat photo that is not in the library, but keeps a hidden picture the widget already uses', async () => {
+      const id = await ownerWidget(a, `Library ${randomUUID().slice(0, 6)}`);
+      const chatPhoto = await image(a, { library: false });
+      expect(await code(save(a, id, look({ avatar: chatPhoto })))).toBe('invalid_image');
+      const used = await image(a);
+      await save(a, id, look({ avatar: used }));
+      await q('UPDATE media_objects SET in_library=false WHERE id=$1', [used]);
+      expect((await save(a, id, look({ avatar: used, color: '#0071e3' }))).appearance).toMatchObject({ avatar: used, color: '#0071e3' });
+      expect(await code(save(a, id, look({ avatar: used, launcher_image: chatPhoto })))).toBe('invalid_image');
+    });
+
+    it('a library delete waits for a look being saved, then only hides the picture', async () => {
+      const id = await ownerWidget(a, `Race ${randomUUID().slice(0, 6)}`);
+      const used = await image(a);
+      let deleting: Promise<{ outcome: string }> | undefined;
+      let settled = false;
+      await withTenant(ctx(a, 'admin'), async (tx) => {
+        await updateWidget(tx, who(a), id, { appearance: look({ avatar: used }) });
+        deleting = withTenant(ctx(a, 'admin'), (other) => prepareLibraryDelete(other, a.accountId, used, { userId: a.users.admin.userId, role: 'admin' }))
+          .finally(() => { settled = true; });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(settled).toBe(false);
+      });
+      expect((await deleting)?.outcome).toBe('hidden');
+    });
+
+    it('is closed to a non-admin and to another workspace', async () => {
+      const id = await ownerWidget(a, `Closed ${randomUUID().slice(0, 6)}`);
+      expect(await code(save(a, id, look({ color: '#000000' }), 'agent'))).not.toBe('ok');
+      expect(await code(save(b, id, look({ color: '#000000' })))).toBe('not_found');
+      expect(await code(withTenant(ctx(b), (tx) => getWidget(tx, b.accountId, id)))).toBe('not_found');
+      expect(await stored(id)).toEqual({});
+    });
+
+    it('lets the branding be hidden only with web_chat_unbranded, and keeps a widget editable after the plan loses it', async () => {
+      const id = await ownerWidget(a, `Brand ${randomUUID().slice(0, 6)}`);
+      expect(await code(save(a, id, look({ hide_branding: true })))).toBe('plan_limit');
+      expect(await stored(id)).toEqual({});
+      try {
+        await override(a, { web_chat: true, web_chat_unbranded: true });
+        expect((await save(a, id, look({ hide_branding: true }))).appearance).toMatchObject({ hide_branding: true });
+      } finally {
+        await override(a, { web_chat: true });
+      }
+      expect((await save(a, id, look({ hide_branding: true, color: '#123456' }))).appearance).toMatchObject({ hide_branding: true, color: '#123456' });
+      await save(a, id, look({ color: '#123456' }));
+      expect(await code(save(a, id, look({ hide_branding: true, color: '#123456' })))).toBe('plan_limit');
+    });
+  });
+
+  it('[v1.2-w6] the plan key list keeps every earlier key and adds web_chat_unbranded', async () => {
+    const [{ keys }] = await q<{ keys: string[] }>('SELECT crm_plan_feature_keys() AS keys');
+    expect(keys).toEqual([...FEATURES]);
+    // The keys of 20270204200000, spelled out: a later list must stay a superset.
+    expect(keys).toEqual(expect.arrayContaining(['campaign_scheduling', 'contact_export', 'api_campaigns', 'click_tracking', 'retargeting',
+      'workspace_attributes', 'appointments', 'storefront', 'online_meetings', 'courier_shipping', 'instagram', 'broadcasts', 'ai_assistant',
+      'meta_ads', 'api_access', 'advanced_reports', 'member_channel_access', 'audit_log', 'web_chat']));
+    expect(keys).toContain('web_chat_unbranded');
+  });
+
   it('lets a plan version carry web_chat and web_widgets, and nothing outside the key lists', async () => {
     await q("INSERT INTO plans(id,name,features,limits) VALUES($1,'Web chat test','{}','{}')", [plan]);
     const publish = async (features: Record<string, unknown>, limits: Record<string, unknown>) => {
@@ -306,10 +401,10 @@ describe.skipIf(!databases)('website chat foundation on PostgreSQL', { timeout: 
       return pool().query('SELECT crm_platform_publish_plan_version($1,$2::jsonb,$3::jsonb,$4,$5,$6) AS v',
         [plan, JSON.stringify(features), JSON.stringify(limits), 'web chat test', 'ops@bodhinox.test', h]);
     };
-    const published = await publish({ web_chat: true }, { web_widgets: 2 });
+    const published = await publish({ web_chat: true, web_chat_unbranded: true }, { web_widgets: 2 });
     expect(published.rows[0].v).toBeGreaterThan(0);
     const [row] = await q<{ features: Record<string, unknown>; limits: Record<string, unknown> }>('SELECT features, limits FROM plans WHERE id=$1', [plan]);
-    expect(row).toEqual({ features: { web_chat: true }, limits: { web_widgets: 2 } });
+    expect(row).toEqual({ features: { web_chat: true, web_chat_unbranded: true }, limits: { web_widgets: 2 } });
     await expect(publish({ web_chat_unknown: true }, {})).rejects.toThrow();
     await expect(publish({}, { web_widgets_unknown: 1 })).rejects.toThrow();
   });

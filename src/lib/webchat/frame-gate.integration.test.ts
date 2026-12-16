@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
+import { publicAppearance } from './appearance';
 import { frameGuard } from './frame-headers';
 import { clearWidgetGateCache, widgetGate } from './public-config';
 
@@ -23,10 +24,10 @@ async function widget(t: TenantFixture, domains: string[]): Promise<{ key: strin
     [t.accountId, `F ${randomUUID().slice(0, 8)}`, k, domains]);
   return { key: k, id };
 }
-async function override(t: TenantFixture, webChat: boolean) {
+async function override(t: TenantFixture, webChat: boolean, unbranded = false) {
   await q(`INSERT INTO account_entitlement_overrides(account_id, features, limits, reason, set_by_email)
     VALUES ($1, $2::jsonb, '{}'::jsonb, 'frame gate test', 'ops@bodhinox.test')
-    ON CONFLICT (account_id) DO UPDATE SET features = EXCLUDED.features`, [t.accountId, JSON.stringify({ web_chat: webChat })]);
+    ON CONFLICT (account_id) DO UPDATE SET features = EXCLUDED.features`, [t.accountId, JSON.stringify({ web_chat: webChat, ...(unbranded ? { web_chat_unbranded: true } : {}) })]);
 }
 const guard = (k: string) => frameGuard(new Request(`https://app.test/widget/frame/${k}`, { headers: { 'x-forwarded-for': `203.0.113.${ip}` } }),
   `/widget/frame/${k}`);
@@ -78,6 +79,25 @@ describe.skipIf(!databases)('website chat frame gate on PostgreSQL', { timeout: 
     expect(await guard(wB.key)).toEqual({ kind: 'allow', csp: "frame-ancestors 'self' https://b-shop.example.net http://b-shop.example.net" });
     const empty = await widget(a, []);
     expect(await guard(empty.key)).toEqual({ kind: 'allow', csp: "frame-ancestors 'self'" });
+  });
+
+  it('[v1.2-w6] a hidden branding line written straight into the table needs the plan feature, at every load', async () => {
+    const w = await widget(a, ['shop.example.com']);
+    await q('UPDATE web_widgets SET appearance=$2::jsonb WHERE id=$1', [w.id, JSON.stringify({ hide_branding: true, color: 'url(x)' })]);
+    const branded = async () => {
+      clearWidgetGateCache();
+      const gate = (await widgetGate(w.key))!;
+      expect(gate.appearance.color).toBeNull();
+      return publicAppearance(gate.appearance, { key: w.key, unbranded: gate.unbranded, locale: 'en' }).branded;
+    };
+    expect(await branded()).toBe(true);
+    try {
+      await override(a, true, true);
+      expect(await branded()).toBe(false);
+    } finally {
+      await override(a, true);
+    }
+    expect(await branded()).toBe(true);
   });
 
   it('denies a disabled, deleted, unplanned or suspended widget, an unknown key and the switch off', async () => {

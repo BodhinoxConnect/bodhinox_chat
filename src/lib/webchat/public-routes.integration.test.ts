@@ -2,12 +2,20 @@
 // (real widget lookup, real rate limits, real writes): a visit, a message, polling, read marks, the
 // cross-widget and cross-workspace refusals, the switch, and responses that never carry internal ids.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// File storage is not part of the test environment; the row lookup in front of it is real.
+vi.mock('@/lib/storage/server', async (original) => ({
+  ...(await original<typeof import('@/lib/storage/server')>()),
+  getMedia: async () => ({ contentType: 'image/png', object: { Body: { transformToWebStream: () => new Blob(['picture']).stream() } } }),
+}));
+
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { __resetRateLimitForTests, RATE_LIMITS, rateLimitStorageKey } from '@/lib/rate-limit';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture,
 } from '@/test/tenancy/fixtures';
+import { GET as asset } from '@/app/api/public/webchat/[key]/asset/[mediaId]/route';
 import { GET as config } from '@/app/api/public/webchat/[key]/config/route';
 import { GET as poll, POST as message } from '@/app/api/public/webchat/[key]/messages/route';
 import { POST as read } from '@/app/api/public/webchat/[key]/read/route';
@@ -104,6 +112,29 @@ describe.skipIf(!databases)('website chat public routes on PostgreSQL', { timeou
     expect(await resumed.json()).toEqual({ has_chat: true });
     const text = JSON.stringify([body, stored]);
     for (const internal of [a.accountId, conversationId, a.users.owner.userId]) expect(text).not.toContain(internal);
+  });
+
+  it('[v1.2-w6] serves only the pictures the widget names, and never another workspace\'s', async () => {
+    const image = async (t: TenantFixture) => (await q<{ id: string }>(`INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size,in_library)
+      VALUES($1,'chat-media',$2,'image/png',100,true) RETURNING id::text`, [t.accountId, `account-${t.accountId}/library/${randomUUID()}`]))[0].id;
+    const [launcher, other, foreign] = [await image(a), await image(a), await image(b)];
+    // Written straight into the table: the admin API would refuse B's picture.
+    await q('UPDATE web_widgets SET appearance=$2::jsonb WHERE public_key=$1', [keyA2, JSON.stringify({ launcher_image: launcher, avatar: foreign })]);
+    const get = (k: string, mediaId: string) => asset(req(`${k}/asset/${mediaId}`, 'GET'), { params: Promise.resolve({ key: k, mediaId }) });
+    const served = await get(keyA2, launcher);
+    expect(served.status).toBe(200);
+    expect(await served.text()).toBe('picture');
+    expect(served.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+    for (const [k, id] of [[keyA2, other], [keyA2, foreign], [keyA, launcher], [keyB, foreign], [keyB, launcher]]) {
+      const response = await get(k, id);
+      expect(response.status).toBe(404);
+      expect(await response.json()).toEqual({ code: 'not_found' });
+    }
+    const cfg = await (await config(req(`${keyA2}/config`, 'GET'), params(keyA2))).json();
+    expect(cfg.launcher.image).toBe(`/api/public/webchat/${keyA2}/asset/${launcher}`);
+    expect(JSON.stringify(cfg)).not.toMatch(new RegExp(`${a.accountId}|${foreign}|library`));
+    process.env.WEBCHAT_ENABLED = 'false';
+    expect((await get(keyA2, launcher)).status).toBe(404);
   });
 
   it('a token is unknown on another widget of the same workspace and on another workspace', async () => {

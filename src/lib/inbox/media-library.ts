@@ -29,7 +29,7 @@ export const MEDIA_LIBRARY_MAX_PAGE_SIZE = 100;
 export const MEDIA_FILENAME_MAX = 200;
 export const MEDIA_SEARCH_MAX = 100;
 
-export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign';
+export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'webchat';
 
 export interface MediaLibraryItem {
   id: string;
@@ -239,7 +239,11 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
         AND strpos(s.theme::text || s.document::text || COALESCE(s.draft::text,''), 'media:' || m.id::text) > 0)
     UNION ALL SELECT 'form' WHERE EXISTS (SELECT 1 FROM whatsapp_forms WHERE account_id=${accountId}::uuid AND ${has(Prisma.sql`definition::text`)})
     UNION ALL SELECT 'campaign' WHERE EXISTS (SELECT 1 FROM jobs WHERE tenant_id=${accountId}::uuid AND type='broadcast.dispatch'
-      AND status IN ('pending','running') AND ${has(Prisma.sql`payload::text`)})`;
+      AND status IN ('pending','running') AND ${has(Prisma.sql`payload::text`)})
+    -- A website chat widget names its launcher and header pictures by id (web_widgets.appearance).
+    UNION ALL SELECT 'webchat' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_widgets w ON w.account_id=m.account_id
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
+        AND w.deleted_at IS NULL AND strpos(w.appearance::text, m.id::text) > 0)`;
   return [...new Set(rows.map((row) => row.source))];
 }
 

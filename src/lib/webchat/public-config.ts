@@ -4,17 +4,18 @@
 // web_chat and not suspended. Every refusal is the same null (the routes answer a plain 404).
 // The gate result is cached per process for 15 s (GET config, GET messages, POST read); POST session
 // and POST messages re-check inside their own transaction. Nothing here logs.
-import { requireFeature, PlanLimitError } from '@/lib/billing/entitlements';
+import { assertFeature, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { getT } from '@/lib/i18n/translate';
 import { readInboxSettings } from '@/lib/inbox/inbox-settings';
 import { isWithinWorkingHours } from '@/lib/inbox/working-hours';
+import { parseAppearance, pickLocale, publicAppearance, type WidgetAppearance } from './appearance';
 import { WEBCHAT_FILE_TYPES, WEBCHAT_VISITOR_MAX } from './capabilities';
 import { WEBCHAT_MAX_TEXT } from './config';
 import { hostAllowed } from './page-url';
 import { parsePrechatForm, publicPrechat, type PublicPrechat } from './prechat';
+import { widgetStrings, widgetTranslator } from './widget-strings';
 
 export { WEBCHAT_MAX_TEXT };
 export const WIDGET_KEY = /^wk_[A-Za-z0-9_-]{24}$/;
@@ -32,6 +33,10 @@ export interface WidgetGate {
   away: boolean;
   /** v1.2-w5: the pre-chat form and starters as a visitor sees them (the frame's server props only, not GET config). */
   prechat: PublicPrechat;
+  /** v1.2-w6: the look as stored (server only: publicAppearance picks what a visitor gets). */
+  appearance: WidgetAppearance;
+  /** v1.2-w6: the plan may hide the "Powered by" line. */
+  unbranded: boolean;
 }
 
 export const isWidgetKey = (value: unknown): value is string => typeof value === 'string' && WIDGET_KEY.test(value);
@@ -63,15 +68,17 @@ async function loadGate(key: string): Promise<WidgetGate | null> {
   if (!widget) return null;
   try {
     return await withTenant({ accountId: widget.accountId, role: 'owner' }, async (tx) => {
-      await requireFeature(tx, widget.accountId, 'web_chat');
+      const entitlements = await getEntitlements(tx, widget.accountId);
+      assertFeature(entitlements, 'web_chat');
       await requireSendingAllowed(tx, widget.accountId);
-      const [row] = await tx.$queryRaw<{ allowed_domains: string[]; visitor_uploads: boolean | null; prechat_form: unknown }[]>`SELECT allowed_domains, prechat_form,
+      const [row] = await tx.$queryRaw<{ allowed_domains: string[]; visitor_uploads: boolean | null; prechat_form: unknown; appearance: unknown }[]>`SELECT allowed_domains, prechat_form, appearance,
           (settings->>'visitor_uploads')='true' AS visitor_uploads FROM web_widgets
         WHERE account_id=${widget.accountId}::uuid AND id=${widget.widgetId}::uuid AND enabled AND deleted_at IS NULL`;
       if (!row) return null;
       const away = !isWithinWorkingHours(await readInboxSettings(tx, widget.accountId));
       return { ...widget, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true, away,
-        prechat: publicPrechat(parsePrechatForm(row.prechat_form)) };
+        prechat: publicPrechat(parsePrechatForm(row.prechat_form)), appearance: parseAppearance(row.appearance),
+        unbranded: entitlements.features.web_chat_unbranded === true };
     }, getWorkerPrisma());
   } catch (error) {
     // No web_chat on the plan, or a suspended workspace (WorkspaceSuspendedError extends PlanLimitError).
@@ -94,23 +101,27 @@ export async function widgetGate(key: string, now: number = Date.now()): Promise
   return value;
 }
 
-const widgetT = getT('WebchatWidget');
-
 /**
  * Exactly what GET config returns. Later waves add their own strictly parsed fields here. v1.2-w3:
  * `uploads` (whether the visitor may attach files, and which) comes from the gate only. v1.2-w4: `away`
- * (from the gate) and the launcher labels in the deployment locale; `unread` keeps a literal {count} for
- * the loader to fill in.
+ * (from the gate) and the launcher labels; `unread` keeps a literal {count} for the loader to fill in.
+ * v1.2-w6: the labels are in the widget's language (fixed, or the visitor's Accept-Language), the owner's
+ * header text replaces the title, and `launcher` carries its colours, icon and picture path.
  */
-export function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 'visitorUploads'>) {
+export async function publicConfig(key: string, gate: Pick<WidgetGate, 'away' | 'visitorUploads' | 'appearance' | 'unbranded'>,
+  acceptLanguage: string | null) {
+  const locale = pickLocale(acceptLanguage, gate.appearance.language);
+  const look = publicAppearance(gate.appearance, { key, unbranded: gate.unbranded, locale });
+  const t = widgetTranslator(locale, await widgetStrings(locale));
   return {
     key, max_message_length: WEBCHAT_MAX_TEXT, poll: { open_ms: POLL_OPEN_MS, closed_ms: POLL_CLOSED_MS },
     uploads: { enabled: gate.visitorUploads === true, max_bytes: WEBCHAT_VISITOR_MAX, types: [...WEBCHAT_FILE_TYPES] },
     away: gate.away,
     labels: {
-      open: widgetT('launcherOpen'), close: widgetT('launcherClose'),
-      unread: widgetT('launcherUnread', { count: '{count}' }), title: widgetT('title'),
+      open: t('launcherOpen'), close: t('launcherClose'),
+      unread: t('launcherUnread', { count: '{count}' }), title: look.title ?? t('title'),
     },
+    launcher: { color: look.color, on_color: look.onColor, icon: look.launcher.icon, image: look.launcher.image },
   };
 }
 

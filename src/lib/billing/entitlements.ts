@@ -166,6 +166,7 @@ const FEATURE_NAMES: Record<Feature, string> = {
   member_channel_access: 'Per-member channel access',
   audit_log: 'Audit log',
   web_chat: 'Website chat',
+  web_chat_unbranded: 'Website chat without Bodhinox branding',
 };
 const LIMIT_NAMES: Record<LimitKey, string> = {
   seats: 'team members',
