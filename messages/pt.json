@@ -13684,7 +13684,19 @@
         "badge": "Etiqueta",
         "pay": "Formas de pagamento",
         "backVideo": "Vídeo de fundo",
-        "videoPhone": "Mostrar o vídeo em celulares"
+        "videoPhone": "Mostrar o vídeo em celulares",
+        "tab1": "Título da aba 1",
+        "tabText1": "Texto da aba 1",
+        "tab2": "Título da aba 2",
+        "tabText2": "Texto da aba 2",
+        "tab3": "Título da aba 3",
+        "tabText3": "Texto da aba 3",
+        "tab4": "Título da aba 4",
+        "tabText4": "Texto da aba 4",
+        "tab5": "Título da aba 5",
+        "tabText5": "Texto da aba 5",
+        "tab6": "Título da aba 6",
+        "tabText6": "Texto da aba 6"
       },
       "choices": {
         "style": {
@@ -13851,7 +13863,8 @@
           "copyright": "Direitos autorais",
           "details": "Dados de contato",
           "hours": "Horário",
-          "search": "Busca"
+          "search": "Busca",
+          "tabs": "Abas"
         },
         "focus": {
           "center": "Meio",
@@ -15167,7 +15180,15 @@
         }
       },
       "backVideoHint": "Um link https para um arquivo MP4. Ele toca sem som, repetidamente. A imagem aparece até ele começar e para quem economiza dados ou prefere menos movimento.",
-      "backVideoWrong": "Ainda não é usado: é preciso um link https para um arquivo de vídeo. Um link do YouTube não funciona aqui."
+      "backVideoWrong": "Ainda não é usado: é preciso um link https para um arquivo de vídeo. Um link do YouTube não funciona aqui.",
+      "tabsBlock": {
+        "tab": "Aba {n}",
+        "add": "Adicionar uma aba",
+        "up": "Mover a aba {n} para cima",
+        "down": "Mover a aba {n} para baixo",
+        "remove": "Remover a aba {n}",
+        "hint": "Até 6 abas. Em celulares elas se abrem uma embaixo da outra. Uma aba sem título ou sem texto não aparece."
+      }
     },
     "reviews": {
       "title": "Avaliações",
@@ -24619,7 +24640,9 @@
       "label": "Etiqueta",
       "pay": "Pix\nCartões\nPagamento na entrega",
       "details": "Adicione seu telefone, e-mail ou endereço nas configurações do rodapé.",
-      "hours": "Adicione seu horário nas configurações do rodapé."
+      "hours": "Adicione seu horário nas configurações do rodapé.",
+      "tab": "Título",
+      "tabText": "Escreva o que esta aba diz."
     },
     "slider": {
       "previous": "Produtos anteriores",

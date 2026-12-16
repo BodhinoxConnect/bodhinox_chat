@@ -162,7 +162,7 @@ export function AddRow({ icon: Icon = CirclePlus, label, onClick, children }: { 
 
 /** The kinds of block as the picker groups them. Every kind is in exactly one. */
 const KIND_GROUPS = {
-  words: ["heading", "text", "list", "quote", "fold", "label"],
+  words: ["heading", "text", "list", "quote", "fold", "tabs", "label"],
   media: ["image", "video", "icon"],
   products: ["product", "products"],
   buttons: ["button", "chat"],

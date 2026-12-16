@@ -104,7 +104,11 @@ export const BLOCK_KINDS = [
   'group',
   // About the shop itself (shop-blocks-shop.tsx).
   'pay', 'copyright', 'details', 'hours', 'search',
+  // Titles that each open their own words (shop-tabs.tsx).
+  'tabs',
 ] as const;
+/** The most tabs of a `tabs` block: `tab1` is the title of the first, `tabText1` its words. */
+export const TAB_COUNT = 6;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 /** The columns of a blank section, as shares of its width. */
 export const BLOCK_SPLITS = {
@@ -188,6 +192,7 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
   hours: [line('text', 60), ...textSize, ...placed, ...letters, ...wide, ...design],
   /** The shop's search. `text`: what stands in the empty field. */
   search: [line('text', 60), ...shown, ...wide, ...design],
+  tabs: [...Array.from({ length: TAB_COUNT }, (_, i) => [line(`tab${i + 1}`, 40), rich(`tabText${i + 1}`, 1000)]).flat(), ...shown, ...wide, ...design],
 };
 /**
  * What any block of a blank section can have besides the fields of its kind (so fieldsOf() does not name them): hidden for everyone, and

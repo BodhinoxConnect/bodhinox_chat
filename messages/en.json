@@ -13684,7 +13684,19 @@
         "badge": "Badge",
         "pay": "Ways to pay",
         "backVideo": "Video behind it",
-        "videoPhone": "Play the video on phones"
+        "videoPhone": "Play the video on phones",
+        "tab1": "Title of tab 1",
+        "tabText1": "Words of tab 1",
+        "tab2": "Title of tab 2",
+        "tabText2": "Words of tab 2",
+        "tab3": "Title of tab 3",
+        "tabText3": "Words of tab 3",
+        "tab4": "Title of tab 4",
+        "tabText4": "Words of tab 4",
+        "tab5": "Title of tab 5",
+        "tabText5": "Words of tab 5",
+        "tab6": "Title of tab 6",
+        "tabText6": "Words of tab 6"
       },
       "choices": {
         "style": {
@@ -13851,7 +13863,8 @@
           "copyright": "Copyright",
           "details": "Contact details",
           "hours": "Opening hours",
-          "search": "Search"
+          "search": "Search",
+          "tabs": "Tabs"
         },
         "focus": {
           "center": "Middle",
@@ -15167,7 +15180,15 @@
         }
       },
       "backVideoHint": "An https link to an MP4 file. It plays without sound, again and again. The picture is shown until it starts, and to people who save data or want less motion.",
-      "backVideoWrong": "Not used yet: this needs an https link to a video file. A YouTube link does not work here."
+      "backVideoWrong": "Not used yet: this needs an https link to a video file. A YouTube link does not work here.",
+      "tabsBlock": {
+        "tab": "Tab {n}",
+        "add": "Add a tab",
+        "up": "Move tab {n} up",
+        "down": "Move tab {n} down",
+        "remove": "Remove tab {n}",
+        "hint": "Up to 6 tabs. On phones they open under each other. A tab without a title or words is not shown."
+      }
     },
     "reviews": {
       "title": "Reviews",
@@ -24619,7 +24640,9 @@
       "label": "Label",
       "pay": "UPI\nCards\nCash on delivery",
       "details": "Add your phone, email or address in the footer settings.",
-      "hours": "Add your opening hours in the footer settings."
+      "hours": "Add your opening hours in the footer settings.",
+      "tab": "Title",
+      "tabText": "Write what this tab says."
     },
     "slider": {
       "previous": "Previous products",

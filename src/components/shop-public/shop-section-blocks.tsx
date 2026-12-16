@@ -14,7 +14,7 @@ import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-tem
 import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
 import { behind, Button, buttonTone, Empty, Film, filmRoom, Img, itemAttr, MoreLink, NoCover, num, Picture, rows, standingOn, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
-import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TONE } from './shop-blocks-more';
+import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TabsBlock, tabsIn, TONE } from './shop-blocks-more';
 import { CopyrightBlock, DetailsBlock, detailsOf, hasSearch, HoursBlock, PayBlock, RAISED, SearchBlock } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
 import { TRUST_ICON } from './trust-icons';
@@ -69,6 +69,7 @@ export function filled(item: FieldValues, ctx: SectionContext, items: FieldValue
     case 'chat': return !!ctx.whatsappPhone;
     case 'list': case 'pay': return !!str(item, 'points');
     case 'fold': return !!str(item, 'question') && !!str(item, 'answer');
+    case 'tabs': return tabsIn(item, { ...ctx, preview: false }).length > 0;
     case 'quote': return !!str(item, 'quote');
     case 'label': return !!str(item, 'text');
     case 'countdown': { const endsAt = str(item, 'endsAt'); return !!endsAt && !isOver(endsAt); }
@@ -181,6 +182,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     }
     case 'list': return <ListBlock item={item} ctx={ctx} />;
     case 'fold': return <FoldBlock item={item} ctx={ctx} />;
+    case 'tabs': return <TabsBlock item={item} ctx={ctx} />;
     case 'quote': return <QuoteBlock item={item} ctx={ctx} />;
     case 'label': return <LabelBlock item={item} ctx={ctx} />;
     case 'countdown': return <CountdownBlock item={item} ctx={ctx} />;

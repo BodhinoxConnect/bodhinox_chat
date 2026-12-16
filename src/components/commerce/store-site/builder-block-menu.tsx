@@ -12,7 +12,7 @@ import { useBuilder, useSectionName } from "./builder-context";
 import { duplicateItem, familyOf, groupsFor, hasRoom, moveItem, moveOut, pasteAfter, removeItem, wrapItem, type Held } from "./builder-groups";
 import { pageOfSection, sectionsOf } from "./builder-pages";
 
-const TELLING = ["heading", "title", "text", "quote", "question", "label", "value", "name", "caption", "buttonLabel", "points"];
+const TELLING = ["heading", "title", "text", "quote", "question", "label", "value", "name", "caption", "buttonLabel", "points", "tab1"];
 /** The words that tell one section or block from another: its heading, text or name. */
 export function partText(...values: FieldValues[]): string | null {
   for (const v of values) for (const key of TELLING) if (typeof v[key] === "string" && v[key]) return plainOfRich(v[key] as string);

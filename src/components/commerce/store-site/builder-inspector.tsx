@@ -35,6 +35,7 @@ import { Shell } from "./builder-panels";
 import { RichInput } from "./builder-rich";
 import { LayoutChoice, StyleChoice } from "./builder-theme";
 import { FooterMore, PopupFields, SeveralTexts } from "./builder-shop-parts";
+import { TabsFields } from "./builder-tabs";
 import { SectionWriter, useSectionWriter } from "./builder-writer";
 
 type CountedT = (key: string, values: Record<string, string | number>) => string;
@@ -249,7 +250,8 @@ function BlockInspector({ blocks, index, owner, listed = false, closes, note }: 
         </>
       ) : (
         <FieldGroup>
-          <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={KIND_NAMES[item.kind as BlockKind]} onChange={set} />
+          {item.kind === "tabs" ? <TabsFields fields={content} values={item} idPrefix={idPrefix} onChange={set} />
+            : <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={KIND_NAMES[item.kind as BlockKind]} onChange={set} />}
           {item.kind === "social" && <p className="text-xs text-muted-foreground">{t("socialHint")}</p>}
           {item.kind === "copyright" && <p className="text-xs text-muted-foreground">{t("copyrightHint")}</p>}
           {(item.kind === "details" || item.kind === "hours") && <p className="text-xs text-muted-foreground">{t("footerDataHint")}</p>}

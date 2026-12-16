@@ -6,7 +6,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { ArrowRight, Check, Star, type LucideIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
-import { categoryTree, pickCollectionProducts, pickProducts, type FieldValues } from '@/lib/commerce/shop-sections';
+import { categoryTree, pickCollectionProducts, pickProducts, TAB_COUNT, type FieldValues } from '@/lib/commerce/shop-sections';
 import { SOCIAL_KEYS, socialName, type ShopSocial } from '@/lib/commerce/shop-templates';
 import { both, boxOf, join, lettersOf, pick, widthOf } from './design';
 import { OfferCountdown } from './offer-countdown';
@@ -14,6 +14,7 @@ import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
 import { behind, buttonTone, Empty, num, str, textOr, type SectionContext } from './section-kit';
+import { ShopTabs, type ShopTab } from './shop-tabs';
 import css from './shop.module.css';
 
 type BlockProps = { item: FieldValues; ctx: SectionContext };
@@ -55,6 +56,19 @@ export function FoldBlock({ item, ctx }: BlockProps) {
       <RichText text={textOr(str(item, 'answer'), ctx, 'answer')!} base={ctx.base} name="answer" className="mt-2 opacity-80" />
     </details>
   );
+}
+
+/** The tabs with a title and words, in their order; the preview also draws the ones that are begun, and two to begin with. */
+export function tabsIn(item: FieldValues, ctx: SectionContext): ShopTab[] {
+  return Array.from({ length: TAB_COUNT }, (_, i) => i + 1).flatMap((n) => {
+    const title = str(item, `tab${n}`), words = str(item, `tabText${n}`);
+    if (ctx.preview ? !title && !words && n > 2 : !title || !words) return [];
+    return { field: `tab${n}`, title: textOr(title, ctx, 'tab')!, words: <RichText text={textOr(words, ctx, 'tabText')!} base={ctx.base} name={`tabText${n}`} className="opacity-80" /> };
+  });
+}
+export function TabsBlock({ item, ctx }: BlockProps) {
+  const look = both(boxOf(item, ctx.theme.colors, behind(ctx)), widthOf(item));
+  return <div style={look?.style} className={join('w-full min-w-0 text-left', look?.className)}><ShopTabs tabs={tabsIn(item, ctx)} preview={ctx.preview} /></div>;
 }
 
 export function QuoteBlock({ item, ctx }: BlockProps) {
