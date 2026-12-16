@@ -45,7 +45,7 @@ const WIDE_SIZE: Record<string, string> = { small: '@3xl:text-xl', medium: '@3xl
 const TEXT_SIZE: Record<string, string> = { normal: '', small: 'text-sm', large: 'text-lg @3xl:text-xl' };
 const SHAPE: Record<string, string> = { auto: 'h-auto', square: 'aspect-square', portrait: 'aspect-[3/4]', wide: 'aspect-[16/9]', round: 'aspect-square !rounded-full' };
 const SHOWN: Record<string, { shop: string; preview: string }> = {
-  all: { shop: '', preview: '' }, phone: { shop: '@3xl:hidden', preview: '@3xl:opacity-35' }, desktop: { shop: 'max-@3xl:hidden', preview: 'max-@3xl:opacity-35' },
+  all: { shop: '', preview: '' }, phone: { shop: '@3xl:hidden', preview: '@3xl:opacity-35' }, desktop: { shop: '@max-3xl:hidden', preview: '@max-3xl:opacity-35' },
 };
 /** Product cards drawn on the shop's surface color; over a picture their words keep the shop's text color. */
 const SURFACE_CARDS: ReadonlySet<string> = new Set(['bordered', 'row']);
@@ -382,7 +382,7 @@ export function Blocks({ s, ctx, first }: SectionProps) {
     <div className={`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[grid] : COLUMNS[grid]}`}>
       {kept.map(({ column, c }) => (
         <div key={c} data-col={c + 1} style={phone === 'reverse' ? { order: count - c } : undefined}
-          className={`flex min-w-0 flex-col gap-4 ${VALIGN[pick(settings, 'valign', 'top')]} ${phone === 'reverse' ? '@3xl:!order-none' : ''} ${column.length || ctx.preview ? BOX[pick(settings, 'box', 'none')] : 'max-@3xl:hidden'}`}>
+          className={`flex min-w-0 flex-col gap-4 ${VALIGN[pick(settings, 'valign', 'top')]} ${phone === 'reverse' ? '@3xl:!order-none' : ''} ${column.length || ctx.preview ? BOX[pick(settings, 'box', 'none')] : '@max-3xl:hidden'}`}>
           {column.map(({ index }, i) => <Placed key={i} index={index!} tree={tree} ctx={inside} onPicture={onPicture} />)}
           {!column.length && ctx.preview && <AddHere ctx={ctx} />}
         </div>

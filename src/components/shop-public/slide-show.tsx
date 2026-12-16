@@ -60,13 +60,13 @@ export function SlideShow({ className, seconds, arrows, mark, total = 0, preview
         </div>
       )}
       <div className="absolute bottom-5 right-4 z-10 flex gap-2">
-        {arrows && <button type="button" data-preview-control aria-label={labels.previous} onClick={() => go(-1)} className={`${control} max-@3xl:hidden`}><ChevronLeft className="size-5" aria-hidden /></button>}
+        {arrows && <button type="button" data-preview-control aria-label={labels.previous} onClick={() => go(-1)} className={`${control} @max-3xl:hidden`}><ChevronLeft className="size-5" aria-hidden /></button>}
         {seconds !== null && !reduced && (
           <button type="button" data-preview-control aria-label={paused ? labels.play : labels.pause} onClick={() => setPaused((on) => !on)} className={control}>
             {paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
           </button>
         )}
-        {arrows && <button type="button" data-preview-control aria-label={labels.next} onClick={() => go(1)} className={`${control} max-@3xl:hidden`}><ChevronRight className="size-5" aria-hidden /></button>}
+        {arrows && <button type="button" data-preview-control aria-label={labels.next} onClick={() => go(1)} className={`${control} @max-3xl:hidden`}><ChevronRight className="size-5" aria-hidden /></button>}
       </div>
     </div>
   );

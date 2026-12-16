@@ -27,7 +27,7 @@ export function TwoPictures({ values, ctx, src, className, alt = '', eager }: { 
   return (
     <>
       <Img src={phone} alt={alt} className={`${look} @3xl:hidden`} />
-      <Img src={src} alt={alt} className={`${look} max-@3xl:hidden`} />
+      <Img src={src} alt={alt} className={`${look} @max-3xl:hidden`} />
     </>
   );
 }
