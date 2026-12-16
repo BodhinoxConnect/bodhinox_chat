@@ -5832,7 +5832,25 @@
       "discardBody": "This template has changes you haven't saved. Closing it loses them.",
       "keepEditing": "Keep editing",
       "discardChanges": "Discard",
-      "browseLibrary": "Browse ready-made templates"
+      "browseLibrary": "Browse ready-made templates",
+      "ttl": {
+        "label": "Stop trying to deliver after",
+        "defaultAuth": "Meta default (usually 10 minutes)",
+        "defaultOther": "Meta default (30 days)",
+        "helpAuth": "If the message can't be delivered in this time (phone off, no internet), WhatsApp drops it. Keep it no longer than the code works. Some older authentication templates default to 30 days; going back to the default sets 10 minutes.",
+        "helpUtility": "If the message can't be delivered in this time (phone off, no internet), WhatsApp drops it. Use it for messages that are no use when late.",
+        "marketingNote": "Marketing templates use Meta's default for now.",
+        "note": "Stops trying to deliver after {duration}",
+        "seconds": "{n, plural, one {# second} other {# seconds}}",
+        "minutes": "{n, plural, one {# minute} other {# minutes}}",
+        "hours": "{n, plural, one {# hour} other {# hours}}",
+        "days": "{n, plural, one {# day} other {# days}}"
+      },
+      "editApproved": {
+        "title": "Edit an approved template?",
+        "body": "The template goes back to Meta for review and can't be sent until it is approved again. Meta allows one edit of an approved template in 24 hours and ten in 30 days.",
+        "confirm": "Save and resubmit"
+      }
     },
     "roles": {
       "admin": "Admin",
@@ -9327,7 +9345,10 @@
       "tooManyFlowButtons": "Templates can have at most {max} form button (found {got}).",
       "flowButtonMissingForm": "Button {n}: pick a published form.",
       "flowButtonBadScreen": "Button {n}: the form's first screen isn't valid. Pick the form again.",
-      "flowButtonBadAction": "Button {n}: this form button type isn't supported."
+      "flowButtonBadAction": "Button {n}: this form button type isn't supported.",
+      "ttlInvalid": "The delivery time limit must be a whole number of seconds.",
+      "ttlRange": "The delivery time limit for this category must be between {min} and {max} seconds.",
+      "ttlMarketing": "Marketing templates use Meta's default delivery time limit. Remove the limit and try again."
     },
     "interactive": {
       "buttonCount": "Interactive button message requires 1-{max} buttons (got {got}).",

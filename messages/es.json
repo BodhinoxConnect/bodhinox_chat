@@ -5832,7 +5832,25 @@
       "discardBody": "Esta plantilla tiene cambios sin guardar. Si la cierras, se perderán.",
       "keepEditing": "Seguir editando",
       "discardChanges": "Descartar",
-      "browseLibrary": "Ver plantillas listas para usar"
+      "browseLibrary": "Ver plantillas listas para usar",
+      "ttl": {
+        "label": "Dejar de intentar la entrega después de",
+        "defaultAuth": "Predeterminado de Meta (normalmente 10 minutos)",
+        "defaultOther": "Predeterminado de Meta (30 días)",
+        "helpAuth": "Si el mensaje no se puede entregar en este tiempo (teléfono apagado, sin internet), WhatsApp lo descarta. No pongas más tiempo del que dura el código. Algunas plantillas de autenticación antiguas usan 30 días de forma predeterminada; volver al valor predeterminado pone 10 minutos.",
+        "helpUtility": "Si el mensaje no se puede entregar en este tiempo (teléfono apagado, sin internet), WhatsApp lo descarta. Úsalo para mensajes que ya no sirven si llegan tarde.",
+        "marketingNote": "Por ahora, las plantillas de marketing usan el valor predeterminado de Meta.",
+        "note": "Deja de intentar la entrega después de {duration}",
+        "seconds": "{n, plural, one {# segundo} other {# segundos}}",
+        "minutes": "{n, plural, one {# minuto} other {# minutos}}",
+        "hours": "{n, plural, one {# hora} other {# horas}}",
+        "days": "{n, plural, one {# día} other {# días}}"
+      },
+      "editApproved": {
+        "title": "¿Editar una plantilla aprobada?",
+        "body": "La plantilla vuelve a revisión de Meta y no se puede enviar hasta que se apruebe de nuevo. Meta permite una edición de una plantilla aprobada cada 24 horas y diez cada 30 días.",
+        "confirm": "Guardar y reenviar"
+      }
     },
     "roles": {
       "admin": "Administrador",
@@ -9327,7 +9345,10 @@
       "tooManyFlowButtons": "Las plantillas pueden tener como máximo {max} botón de formulario (hay {got}).",
       "flowButtonMissingForm": "Botón {n}: elige un formulario publicado.",
       "flowButtonBadScreen": "Botón {n}: la primera pantalla del formulario no es válida. Vuelve a elegir el formulario.",
-      "flowButtonBadAction": "Botón {n}: este tipo de botón de formulario no es compatible."
+      "flowButtonBadAction": "Botón {n}: este tipo de botón de formulario no es compatible.",
+      "ttlInvalid": "El límite de tiempo de entrega debe ser un número entero de segundos.",
+      "ttlRange": "El límite de tiempo de entrega para esta categoría debe estar entre {min} y {max} segundos.",
+      "ttlMarketing": "Las plantillas de marketing usan el límite de tiempo de entrega predeterminado de Meta. Quita el límite e inténtalo de nuevo."
     },
     "interactive": {
       "buttonCount": "El mensaje interactivo con botones requiere de 1 a {max} botones (tiene {got}).",

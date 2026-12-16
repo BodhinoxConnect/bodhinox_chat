@@ -12,6 +12,7 @@ import {
 } from '@/lib/whatsapp/meta-api'
 import {
   validateTemplatePayload,
+  validateTemplateTtl,
   type TemplatePayload,
 } from '@/lib/whatsapp/template-validators'
 import { buildMetaTemplatePayload } from '@/lib/whatsapp/template-components'
@@ -20,6 +21,7 @@ import {
   ensureMediaHeaderHandle,
 } from '@/lib/whatsapp/template-header-handle'
 import { recordTemplateEvents } from '@/lib/whatsapp/template-events'
+import { metaTtlForEdit, templateTtlEnabled } from '@/lib/whatsapp/template-ttl'
 import { templateRowFields } from '@/lib/whatsapp/template-row'
 import { tenantOf } from '@/lib/audience/http'
 import { requirePermission } from '@/lib/auth/permissions'
@@ -97,7 +99,7 @@ export async function PATCH(
     // meta_template_id and status — fetch explicitly.
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id, name, status, meta_template_id, language, template_kind, waba_id')
+      .select('id, name, status, meta_template_id, language, template_kind, waba_id, category, message_send_ttl_seconds')
       .eq('id', id)
       .eq('account_id', accountId)
       .maybeSingle()
@@ -149,7 +151,18 @@ export async function PATCH(
       )
     }
 
+    // The delivery time limit: ignored with the switch off, left alone when the body does not name it or names
+    // the stored one (the editor always posts it), so an edit of the text never depends on Meta taking the field.
+    const storedTtl = (existing.message_send_ttl_seconds as number | null | undefined) ?? null
+    const ttl =
+      templateTtlEnabled() && payload.message_send_ttl_seconds !== storedTtl
+        ? payload.message_send_ttl_seconds
+        : undefined
+    payload.message_send_ttl_seconds = ttl
+
     try {
+      // An edit does not move the template to another category at Meta, so the stored one counts too.
+      if (existing.category === 'Marketing') validateTemplateTtl('Marketing', ttl)
       validateTemplatePayload(payload)
     } catch (e) {
       return NextResponse.json(
@@ -157,6 +170,11 @@ export async function PATCH(
         { status: 400 },
       )
     }
+
+    const writeTtl = ttl !== undefined && payload.category !== 'Marketing' && existing.category !== 'Marketing'
+    const metaTtl = writeTtl
+      ? metaTtlForEdit(payload.category, ttl, storedTtl)
+      : undefined
 
     if (!isDryRun()) {
       // The template lives in one WABA: edit it with a number from there.
@@ -188,6 +206,7 @@ export async function PATCH(
           metaTemplateId: existing.meta_template_id,
           accessToken,
           components: metaPayload.components,
+          messageSendTtlSeconds: metaTtl,
         })
       } catch (e) {
         const message = e instanceof Error ? e.message : t('templates.metaEditFailed')
@@ -208,6 +227,7 @@ export async function PATCH(
       .from('message_templates')
       .update({
         ...templateRowFields(payload),
+        ...(writeTtl ? { message_send_ttl_seconds: metaTtl ?? null } : {}),
         status: 'PENDING',
         submission_error: null,
         rejection_reason: null,

@@ -672,6 +672,8 @@ export interface MessageTemplate {
   cards?: CarouselCard[];
   auth_options?: AuthTemplateOptions;
   lto?: LimitedTimeOffer;
+  /** Seconds Meta keeps trying to deliver; null = Meta's default, -1 = 30 days (lib/whatsapp/template-ttl.ts). */
+  message_send_ttl_seconds?: number | null;
   status?: MessageTemplateStatus;
   meta_template_id?: string;
   /** The WABA the template was submitted to or synced from; null for a local draft or a template from before multi-number. */

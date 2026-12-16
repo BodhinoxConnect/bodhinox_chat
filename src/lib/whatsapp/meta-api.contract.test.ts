@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fixtureFetch, loadProviderFixture } from '@/test/fixtures/providers';
-import { MetaApiError, sendMediaMessage, sendTemplateMessage, sendTextMessage, submitMessageTemplate } from './meta-api';
+import { MetaApiError, editMessageTemplate, sendMediaMessage, sendTemplateMessage, sendTextMessage, submitMessageTemplate } from './meta-api';
 import { explainMetaError } from './meta-error-explain';
 import { categorizeHealthError } from './health-sync';
 import { THROTTLE_CODES } from './broadcast-core';
@@ -56,6 +56,22 @@ describe('[WA-01] [WA-04] WhatsApp Cloud API outbound contract (docs-derived)', 
     expect(await submitMessageTemplate({ wabaId: '102290129340398', accessToken: 'test-only-token', payload: req }))
       .toEqual({ id: '594425479261596', status: 'PENDING', category: 'UTILITY' });
     expectRequest(fetch.calls[0], 'template-create');
+  });
+
+  it('sends a template delivery time limit at the top level, and only when there is one', async () => {
+    const fetch = stub('template-create', 'template-create', 'template-create', 'template-create');
+    const payload = fx('template-create').request!.body as Parameters<typeof submitMessageTemplate>[0]['payload'];
+    const create = { wabaId: '102290129340398', accessToken: 'test-only-token' };
+    await submitMessageTemplate({ ...create, payload: { ...payload, message_send_ttl_seconds: 300 } });
+    await submitMessageTemplate({ ...create, payload });
+    const edit = { metaTemplateId: '594425479261596', accessToken: 'test-only-token', components: payload.components };
+    await editMessageTemplate({ ...edit, messageSendTtlSeconds: -1 });
+    await editMessageTemplate(edit);
+    const [created, plain, edited, plainEdit] = fetch.calls.map((c) => c.body);
+    expect(created).toEqual({ ...payload, message_send_ttl_seconds: 300 });
+    expect(plain).not.toHaveProperty('message_send_ttl_seconds');
+    expect(edited).toEqual({ components: payload.components, message_send_ttl_seconds: -1 });
+    expect(plainEdit).toEqual({ components: payload.components });
   });
 
   it.each([

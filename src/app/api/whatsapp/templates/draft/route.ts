@@ -8,6 +8,7 @@ import {
 import { tenantOf } from '@/lib/audience/http'
 import { recordTemplateEvents } from '@/lib/whatsapp/template-events'
 import { parseTemplateDraft } from '@/lib/whatsapp/template-draft'
+import { templateTtlEnabled } from '@/lib/whatsapp/template-ttl'
 import { templateRowFields } from '@/lib/whatsapp/template-row'
 import { getT } from '@/lib/i18n/translate'
 
@@ -47,6 +48,10 @@ export async function POST(request: Request) {
     } catch {
       return NextResponse.json({ error: t('templates.invalidJsonBody') }, { status: 400 })
     }
+
+    // Switch off: a delivery time limit in the body is ignored, and the stored one is left alone.
+    const ttlOn = templateTtlEnabled()
+    if (!ttlOn && body && typeof body === 'object') delete (body as Record<string, unknown>).message_send_ttl_seconds
 
     const parsed = parseTemplateDraft(body)
     if (!parsed.ok) {
@@ -93,6 +98,10 @@ export async function POST(request: Request) {
       name: payload.name,
       language: payload.language,
       ...templateRowFields(payload),
+      // Left alone when the body does not name it (a tab opened before the deploy), like the edit route.
+      ...(ttlOn && (payload.category === 'Marketing' || payload.message_send_ttl_seconds !== undefined)
+        ? { message_send_ttl_seconds: payload.category === 'Marketing' ? null : payload.message_send_ttl_seconds }
+        : {}),
       status: 'DRAFT',
     }
     const { data: row, error: saveErr } = id

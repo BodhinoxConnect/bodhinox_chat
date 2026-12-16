@@ -96,6 +96,8 @@ interface EditorState {
   initial: TemplateFormData;
   editingId: string | null;
   draftId: string | null;
+  /** The submitted template's status; absent for new templates and drafts. */
+  editingStatus?: MessageTemplate['status'];
 }
 
 /** The Campaigns header on the Templates tab; the Settings panel header elsewhere. */
@@ -229,6 +231,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
       initial: formFromTemplate(template),
       editingId: local ? null : template.id,
       draftId: local ? template.id : null,
+      editingStatus: local ? undefined : template.status,
     });
   }
 
@@ -670,6 +673,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           initial={editor.initial}
           editingId={editor.editingId}
           draftId={editor.draftId}
+          editingStatus={editor.editingStatus}
           whatsappConfigId={numberId}
           onRefresh={fetchTemplates}
         />

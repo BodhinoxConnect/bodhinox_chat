@@ -26,6 +26,7 @@ const SOURCE = {
   ],
   auth_options: null,
   lto: null,
+  message_send_ttl_seconds: 300,
 }
 
 interface Op { table: string; kind: string; values?: Record<string, unknown>; filters: [string, unknown][]; like?: string }
@@ -114,6 +115,11 @@ describe('POST /api/whatsapp/templates/[id]/duplicate', () => {
       expect.objectContaining({ accountId: ACCOUNT }),
       [{ templateId: COPY_ID, status: 'DRAFT', source: 'draft' }],
     )
+  })
+
+  it('copies the delivery time limit', async () => {
+    await duplicate()
+    expect(ops.find((o) => o.kind === 'insert')!.values!.message_send_ttl_seconds).toBe(300)
   })
 
   it('looks for taken names in the same account and language only', async () => {
