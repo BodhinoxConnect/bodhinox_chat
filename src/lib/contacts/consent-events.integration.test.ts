@@ -212,7 +212,7 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
     };
 
     it("records the customer's own tap, once", async () => {
-      const id = await contact(a, { opted_out_at: new Date(), opt_out_source: 'keyword' }), chat = await conversation(a, id);
+      const id = await contact(a, { opted_out_at: new Date(Date.now() - 3_600_000), opt_out_source: 'keyword' }), chat = await conversation(a, id);
       await tap(id, chat);
       expect(await step(id, chat, 'opted_in')).toEqual([]);
       expect(await step(id, chat, 'opted_in')).toEqual([]);
@@ -244,6 +244,20 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
       await tap(id, chat, '0 seconds', '31 minutes');
       expect(await step(id, chat, 'opted_in')).toEqual(['consent_needs_button_tap']);
       expect((await row(id)).opted_out_at).not.toBeNull();
+    });
+
+    it('never undoes an opt-out saved after the tap', async () => {
+      const id = await contact(a), chat = await conversation(a, id);
+      await tap(id, chat, '2 minutes');
+      await setWhatsAppConsent(id, 'opted_out');
+      expect(await step(id, chat, 'opted_in')).toEqual(['consent_needs_button_tap']);
+      expect((await row(id)).opted_out_at).not.toBeNull();
+      // An import can carry an opt-out date older than the tap; it was still saved after it.
+      const imported = await contact(a), importedChat = await conversation(a, imported);
+      await tap(imported, importedChat, '2 minutes');
+      await q("UPDATE contacts SET opted_out_at=now()-interval '1 day', opt_out_source='import' WHERE id=$1", [imported]);
+      expect(await step(imported, importedChat, 'opted_in')).toEqual(['consent_needs_button_tap']);
+      expect((await row(imported)).opted_out_at).not.toBeNull();
     });
 
     it('opts out without a tap, and does nothing off WhatsApp or with the switch off', async () => {

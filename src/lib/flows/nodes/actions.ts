@@ -215,7 +215,8 @@ export const CONSENT_NOT_RECORDED: ReadonlySet<string> = new Set(['consent_needs
  * v1.1-i, the "Record consent" step on WhatsApp. An opt-in is recorded only when the customer's newest message in this
  * conversation is their own button or list tap on a message the bot sent since this run started (never the tap on a
  * campaign or template that started the run): the contact row is locked before that check, so a STOP that arrives at
- * the same time either is the newest message (nothing is recorded) or is applied after this. An opt-out needs no proof;
+ * the same time either is the newest message (nothing is recorded) or is applied after this. An opt-out saved after the
+ * tap wins, also one from an import with an older date of its own (hence the history check). An opt-out needs no proof;
  * it only blocks more. The contact keeps no source (its column has no 'flow' value); the consent history says 'flow'.
  */
 async function recordWhatsAppConsent({ run, channel }: ActionsContext, state: unknown): Promise<Outcome> {
@@ -234,7 +235,10 @@ async function recordWhatsAppConsent({ run, channel }: ActionsContext, state: un
       SELECT m.interactive_reply_id IS NOT NULL AND m.created_at > now() - make_interval(mins => ${CONSENT_TAP_MINUTES}::int)
         AND EXISTS (SELECT 1 FROM messages asked JOIN flow_runs r ON r.account_id=asked.account_id AND r.id=${run.id}::uuid
           WHERE asked.account_id=m.account_id AND asked.conversation_id=m.conversation_id AND asked.id=m.reply_to_message_id
-            AND asked.sender_type='bot' AND asked.created_at >= r.started_at) AS tapped
+            AND asked.sender_type='bot' AND asked.created_at >= r.started_at)
+        AND NOT EXISTS (SELECT 1 FROM contacts c WHERE c.account_id=m.account_id AND c.id=v.contact_id AND c.opted_out_at >= m.created_at)
+        AND NOT EXISTS (SELECT 1 FROM contact_consent_events e WHERE e.account_id=m.account_id AND e.contact_id=v.contact_id
+          AND e.channel='whatsapp' AND e.state='opted_out' AND e.created_at >= m.created_at) AS tapped
       FROM messages m JOIN conversations v ON v.account_id=m.account_id AND v.id=m.conversation_id AND v.contact_id=${contactId}::uuid
       WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid AND m.sender_type='customer'
       ORDER BY m.created_at DESC, (m.interactive_reply_id IS NULL) DESC LIMIT 1`);
