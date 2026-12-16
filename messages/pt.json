@@ -15105,7 +15105,8 @@
         "picture": "Imagem no painel",
         "title": "Título",
         "text": "Texto",
-        "link": "Link da imagem"
+        "link": "Link da imagem",
+        "foldedHint": "Este cabeçalho sempre guarda o menu atrás do botão de menu, então os links e a imagem se abrem ali, também em computadores. Escolha outro cabeçalho para ter o painel largo."
       },
       "shopParts": {
         "several": "Vários textos que se alternam",

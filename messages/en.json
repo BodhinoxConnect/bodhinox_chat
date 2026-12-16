@@ -15105,7 +15105,8 @@
         "picture": "Picture in the panel",
         "title": "Title",
         "text": "Text",
-        "link": "Picture link"
+        "link": "Picture link",
+        "foldedHint": "This header always keeps its menu behind the menu button, so the links and the picture fold open there, on computers too. Pick another header to get the wide panel."
       },
       "shopParts": {
         "several": "Several texts that take turns",

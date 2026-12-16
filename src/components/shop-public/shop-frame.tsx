@@ -277,8 +277,9 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       <div className={`mx-auto flex max-w-[var(--shop-width)] items-center gap-3 px-4 ${layout.header === 'band' ? (grows ? rowHeight('min-h-16 @2xl:min-h-20') : 'h-16 @2xl:h-20') : grows ? rowHeight('min-h-14 @2xl:min-h-16') : 'h-14 @2xl:h-16'}`}>
         {menuFirst && <nav aria-label={t('menu')} className="-ml-3 -mr-2 text-sm @3xl:hidden">{menuFolded(false)}</nav>}
         {logo}
-        {/* Without its button on phones this only keeps the icons at the other edge. */}
-        {menuFirst && menuAt === 'below' ? <span aria-hidden className="ml-auto" /> : <nav className={`ml-auto flex items-center gap-1 text-sm${menuAt === 'left' ? ' @3xl:ml-3 @3xl:mr-auto' : menuAt === 'center' ? ' @3xl:mx-auto' : ''}`} aria-label={t('menu')}>
+        {/* With the button on the left this keeps the icons at the other edge wherever the links are not shown. */}
+        {menuFirst && <span aria-hidden className={menuAt === 'below' ? 'ml-auto' : 'ml-auto @3xl:hidden'} />}
+        {!(menuFirst && menuAt === 'below') && <nav className={`ml-auto ${menuFirst ? 'hidden @3xl:flex' : 'flex'} items-center gap-1 text-sm${menuAt === 'left' ? ' @3xl:ml-3 @3xl:mr-auto' : menuAt === 'center' ? ' @3xl:mx-auto' : ''}`} aria-label={t('menu')}>
           {menuAt !== 'below' && menuInline(`hidden items-center gap-1 @3xl:flex ${bold}`)}
           {!menuFirst && menuFolded(false)}
         </nav>}

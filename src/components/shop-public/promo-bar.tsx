@@ -22,9 +22,11 @@ export function PromoBar({ lines, base, arrows = false }: { lines: Array<{ index
   const reduced = useSyncExternalStore(subscribe, () => window.matchMedia(REDUCED).matches, () => false);
   const [at, setAt] = useState(0);
   const [paused, setPaused] = useState(false);
-  const [held, setHeld] = useState(false);
+  /** The mouse on it and the keyboard in it each hold the line that is shown. */
+  const [pointed, setPointed] = useState(false);
+  const [focused, setFocused] = useState(false);
   const many = lines.length > 1;
-  const running = many && !paused && !held && !reduced;
+  const running = many && !paused && !pointed && !focused && !reduced;
   useEffect(() => {
     if (!running) return;
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') setAt((n) => n + 1); }, EVERY_MS);
@@ -40,7 +42,7 @@ export function PromoBar({ lines, base, arrows = false }: { lines: Array<{ index
   );
   return (
     <section aria-label={t('promo.label')} data-module="promo_bar" className="bg-[var(--shop-text)] text-[var(--shop-bg)]"
-      onMouseEnter={() => setHeld(true)} onMouseLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>
+      onMouseEnter={() => setPointed(true)} onMouseLeave={() => setPointed(false)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
       <div className="mx-auto flex min-h-10 max-w-[var(--shop-width)] items-center px-4">
         {steps ? step(-1) : many && <span aria-hidden className="hidden w-11 shrink-0 @2xl:block" />}
         {/* The line a visitor asks for is read out; those that come by themselves are not. */}

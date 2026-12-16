@@ -15105,7 +15105,8 @@
         "picture": "Imagen en el panel",
         "title": "Título",
         "text": "Texto",
-        "link": "Enlace de la imagen"
+        "link": "Enlace de la imagen",
+        "foldedHint": "Este encabezado siempre guarda el menú detrás del botón de menú, así que los enlaces y la imagen se despliegan ahí, también en computadoras. Elige otro encabezado para tener el panel ancho."
       },
       "shopParts": {
         "several": "Varios textos que se turnan",

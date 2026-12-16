@@ -2,6 +2,7 @@
 
 /** The shop's popup windows: the welcome popup, the age check and the size guide. Their texts and pictures arrive ready to show. */
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Check, Copy, Ruler } from 'lucide-react';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
@@ -57,6 +58,9 @@ export function WelcomePopup({ handle, content, preview = false }: { handle: str
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const { delay, side } = content, { when, scrollPart, pages, often } = content.rules ?? USUAL_POPUP;
+  // The window belongs to the frame, which stays while the pages change: Back or a link to a page where it may not show closes it for good.
+  const path = usePathname();
+  if (open && !popupOn(pages, path, `/s/${handle}`)) setOpen(false);
   useEffect(() => {
     if (preview) return;
     const key = `bodhinox-welcome:${handle}`, where = often === 'visit' ? 'sessionStorage' : 'localStorage';

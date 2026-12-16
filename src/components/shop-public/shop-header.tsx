@@ -48,6 +48,20 @@ const PANEL = 288 + 8;
 const CLOSE_MS = 180;
 /** A wide panel hangs under the whole header, so the mouse has a way to go before it gets there. */
 const WIDE_CLOSE_MS = 320;
+/** The least a panel gets, however low the window is. */
+const LEAST_ROOM = 120;
+
+/** How tall a panel that starts at `top` can be so that its end is in view above `end`, in the shop's own pixels (`scale`: how large the builder draws them). */
+export const panelRoom = (top: number, end: number, scale: number): number => Math.max(LEAST_ROOM, Math.floor((end - top) / scale));
+
+/** Closes what is open beside this menu entry. The focus of a panel that goes away stays at its entry. */
+export function closeOthers(entry: HTMLDetailsElement): void {
+  for (const other of entry.parentElement?.querySelectorAll<HTMLDetailsElement>(':scope > details[open]') ?? []) {
+    if (other === entry) continue;
+    if (other.contains(document.activeElement)) other.querySelector('summary')?.focus({ preventScroll: true });
+    other.open = false;
+  }
+}
 
 /**
  * A top menu link with more links under it, on wide screens. A plain <details>, so it opens by click, touch, Enter and Space even without
@@ -75,21 +89,26 @@ export function MenuDrop({ label, className, wide = false, children }: { label: 
   }, [open]);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  /** A panel that would pass the right edge hangs from the link's other end. Measured before it opens, in the shop's own pixels (the builder draws it scaled). */
+  /** A panel that would pass the right edge hangs from the link's other end, and a wide one ends where the window does. Measured before it opens, in the shop's own pixels (the builder draws it scaled). */
   const place = () => {
     const el = box.current, frame = el?.closest<HTMLElement>('[data-template]');
     if (!el || !frame) return;
-    const edge = frame.getBoundingClientRect();
-    el.toggleAttribute('data-end', (edge.right - el.getBoundingClientRect().left) / (edge.width / frame.offsetWidth || 1) < PANEL);
+    const edge = frame.getBoundingClientRect(), scale = edge.width / frame.offsetWidth || 1;
+    if (wide) {
+      const top = el.closest('header')?.getBoundingClientRect().bottom ?? 0;
+      const end = Math.min(window.innerHeight, frame.closest('[data-canvas]')?.getBoundingClientRect().bottom ?? Infinity);
+      el.style.setProperty('--shop-panel-room', `${panelRoom(top, end, scale)}px`);
+    }
+    el.toggleAttribute('data-end', (edge.right - el.getBoundingClientRect().left) / scale < PANEL);
   };
   return (
-    <details ref={box} open={open} className={wide ? undefined : 'relative'} onToggle={(e) => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) pointed.current = false; }}
+    <details ref={box} open={open} className={wide ? undefined : 'relative'} onToggle={(e) => { setOpen(e.currentTarget.open); if (e.currentTarget.open) place(); else pointed.current = false; }}
       onPointerDownCapture={place} onFocus={place}
       onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
       onPointerEnter={(e) => {
         if (e.pointerType !== 'mouse') return;
         window.clearTimeout(timer.current);
-        if (!open) { place(); pointed.current = true; setOpen(true); }
+        if (!open) { closeOthers(e.currentTarget); place(); pointed.current = true; setOpen(true); }
       }}
       onPointerLeave={(e) => { if (e.pointerType === 'mouse' && pointed.current) timer.current = window.setTimeout(() => setOpen(false), wide ? WIDE_CLOSE_MS : CLOSE_MS); }}>
       <summary className={`${className} relative flex cursor-pointer list-none items-center gap-1 after:absolute after:inset-x-0 after:-inset-y-1`}

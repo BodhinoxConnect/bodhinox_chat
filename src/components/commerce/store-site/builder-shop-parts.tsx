@@ -23,7 +23,7 @@ import { MenuLinks } from "./builder-menu";
 /** The finer settings of one link: its badge, and for one of the first level how it opens. `onChange` gets the link as it is typed. */
 export function LinkMore({ link, top, id, onChange }: { link: ShopMenuLink; top: boolean; id: string; onChange: (link: ShopMenuLink, key?: string) => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { canEdit } = useBuilder();
+  const { canEdit, theme } = useBuilder();
   const { badge, wide, picture } = link;
   const set = (patch: Parameters<typeof withMenuExtras>[1], key?: string) => onChange(withMenuExtras(link, patch), key && `${id}-${key}`);
   return (
@@ -35,7 +35,7 @@ export function LinkMore({ link, top, id, onChange }: { link: ShopMenuLink; top:
         <div className="space-y-1.5">
           <ChoiceField id={`${id}-opens`} label={t("menuMore.opens")} value={wide ? "wide" : "list"} onChange={(v) => set({ wide: v === "wide" })}
             options={(["list", "wide"] as const).map((v) => ({ value: v, label: t(`menuMore.${v}`) }))} />
-          {wide && <p className="text-xs text-muted-foreground">{t("menuMore.wideHint")}</p>}
+          {wide && <p className="text-xs text-muted-foreground">{t(theme.layout.header === "minimal" ? "menuMore.foldedHint" : "menuMore.wideHint")}</p>}
         </div>
       )}
       {top && wide && (

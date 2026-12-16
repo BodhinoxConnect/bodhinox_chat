@@ -10,6 +10,7 @@ vi.mock('./shop-fonts', () => ({ SHOP_FONT_CLASSES: '' }));
 import { parseShopContent } from '@/lib/commerce/shop-sections';
 import { parseThemeSettings, resolveTheme } from '@/lib/commerce/shop-templates';
 import { ShopFrameView } from './shop-frame';
+import { closeOthers, panelRoom } from './shop-header';
 
 type Raw = { content?: object; theme?: object; template?: string };
 const draw = ({ content = {}, theme = {}, template = 'wellness' }: Raw = {}) => {
@@ -40,8 +41,26 @@ describe('the menu of the shop', () => {
     for (const template of ['wellness', 'fashion', 'food', 'grocery']) for (const phoneMenu of [undefined, 'left', 'right']) {
       const header = part(draw({ template, theme: { design: { header: { phoneMenu } } } }), 'header');
       expect(header.split('lucide-menu ')).toHaveLength(2);
+      // On phones the links beside the logo are not shown, and so is the landmark around them when its button is elsewhere.
+      if (phoneMenu === 'left') for (const [, names] of header.matchAll(/<nav([^>]*)>(?:(?!<\/nav>)[\s\S])*?<\/nav>/g)) expect(/@3xl:hidden|"text-sm"| hidden |"hidden /.test(names), names).toBe(true);
       if (phoneMenu) expect(header.indexOf('lucide-menu ') < header.indexOf('aria-label="home"'), `${template} ${phoneMenu}`).toBe(phoneMenu === 'left');
     }
+  });
+});
+
+describe('what opens from the menu', () => {
+  it('closes the entry that was open, also one a click kept open, and leaves the focus at it', () => {
+    const focus = vi.fn();
+    const entry = (open: boolean, focused = false) => ({ open, contains: () => focused, querySelector: () => ({ focus }) });
+    const [women, men, shoes] = [entry(true, true), entry(false), entry(true)], parentElement = { querySelectorAll: () => [women, men, shoes].filter((e) => e.open) };
+    vi.stubGlobal('document', { activeElement: null });
+    closeOthers(Object.assign(men, { open: true, parentElement }) as unknown as HTMLDetailsElement);
+    vi.unstubAllGlobals();
+    expect([women.open, men.open, shoes.open]).toEqual([false, true, false]);
+    expect(focus).toHaveBeenCalledTimes(1);
+  });
+  it('is as tall as the window has room under the header, also where the builder draws it smaller, and never nothing', () => {
+    expect([panelRoom(230, 800, 1), panelRoom(115, 400, 0.5), panelRoom(700, 720, 1)]).toEqual([570, 570, 120]);
   });
 });
 
