@@ -3250,6 +3250,10 @@
           "name": "Links für eingehende Webhooks",
           "text": "Fügen Sie Kontakte aus anderen Tools hinzu."
         },
+        "automationTools": {
+          "name": "Automatisierungstools",
+          "text": "Zapier, Make, n8n und weitere"
+        },
         "razorpay": {
           "name": "Razorpay",
           "text": "Senden Sie Zahlungslinks und verfolgen Sie Zahlungen."

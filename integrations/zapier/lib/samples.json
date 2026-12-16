@@ -1,0 +1,266 @@
+{
+  "message.received": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "message.received",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "channel": "whatsapp",
+    "data": {
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "whatsapp_message_id": "wamid.SAMPLE",
+      "content_type": "text",
+      "content_text": "Hello, this is a sample message"
+    }
+  },
+  "conversation.created": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "conversation.created",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "channel": "whatsapp",
+    "data": {
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "contact_id": "00000000-0000-4000-8000-000000000001"
+    }
+  },
+  "conversation.assigned": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "conversation.assigned",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "channel": "whatsapp",
+    "data": {
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "assigned_to_user_id": "00000000-0000-4000-8000-000000000003",
+      "status": "open"
+    }
+  },
+  "conversation.closed": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "conversation.closed",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "channel": "whatsapp",
+    "data": {
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "assigned_to_user_id": "00000000-0000-4000-8000-000000000003",
+      "closed_at": "2027-01-01T00:00:00.000Z"
+    }
+  },
+  "contact.created": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "contact.created",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "contact": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "phone": "+15550100000",
+        "name": "Asha Example",
+        "email": "asha@example.com",
+        "company": "Example Store",
+        "avatar_url": null,
+        "tags": [
+          {
+            "id": "00000000-0000-4000-8000-000000000013",
+            "name": "VIP",
+            "color": "#3b82f6"
+          }
+        ],
+        "created_at": "2027-01-01T00:00:00.000Z",
+        "updated_at": "2027-01-01T00:00:00.000Z"
+      }
+    }
+  },
+  "contact.tag_added": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "contact.tag_added",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "tag": {
+        "id": "00000000-0000-4000-8000-000000000013",
+        "name": "VIP"
+      },
+      "contact": {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "phone": "+15550100000",
+        "name": "Asha Example",
+        "email": "asha@example.com",
+        "company": "Example Store",
+        "avatar_url": null,
+        "tags": [
+          {
+            "id": "00000000-0000-4000-8000-000000000013",
+            "name": "VIP",
+            "color": "#3b82f6"
+          }
+        ],
+        "created_at": "2027-01-01T00:00:00.000Z",
+        "updated_at": "2027-01-01T00:00:00.000Z"
+      }
+    }
+  },
+  "deal.created": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "deal.created",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "deal_id": "00000000-0000-4000-8000-000000000010",
+      "pipeline_id": "00000000-0000-4000-8000-000000000011",
+      "stage_id": "00000000-0000-4000-8000-000000000012",
+      "stage_name": "New",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "title": "Sample deal",
+      "value": 1200.5,
+      "currency": "INR",
+      "status": "open",
+      "assigned_to_user_id": "00000000-0000-4000-8000-000000000003",
+      "created_at": "2027-01-01T00:00:00.000Z"
+    }
+  },
+  "order.created": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "order.created",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "order_id": "00000000-0000-4000-8000-000000000005",
+      "source": "whatsapp_cart",
+      "external_id": null,
+      "order_number": null,
+      "status": "new",
+      "total_minor": 49900,
+      "total": "₹499.00",
+      "currency": "INR",
+      "item_count": 2,
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "customer_name": "Asha Example",
+      "customer_phone": "+15550100000",
+      "occurred_at": "2027-01-01T00:00:00.000Z"
+    }
+  },
+  "order.paid": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "order.paid",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "order_id": "00000000-0000-4000-8000-000000000005",
+      "source": "whatsapp_cart",
+      "external_id": null,
+      "order_number": null,
+      "status": "paid",
+      "total_minor": 49900,
+      "total": "₹499.00",
+      "currency": "INR",
+      "item_count": 2,
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "customer_name": "Asha Example",
+      "customer_phone": "+15550100000",
+      "occurred_at": "2027-01-01T00:00:00.000Z",
+      "from_status": "awaiting_payment"
+    }
+  },
+  "payment_link.paid": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "payment_link.paid",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "payment_link_id": "00000000-0000-4000-8000-000000000007",
+      "provider": "razorpay",
+      "reference_id": "SAMPLE-1",
+      "provider_link_id": "plink_SAMPLE",
+      "amount_minor": 49900,
+      "amount_paid_minor": 49900,
+      "amount_paid": "₹499.00",
+      "currency": "INR",
+      "order_id": "00000000-0000-4000-8000-000000000005",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "paid_at": "2027-01-01T00:00:00.000Z"
+    }
+  },
+  "appointment.booked": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "appointment.booked",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "appointment_id": "00000000-0000-4000-8000-000000000008",
+      "version": 1,
+      "status": "confirmed",
+      "source": "public",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "service_id": "00000000-0000-4000-8000-000000000014",
+      "service_name": "Consultation",
+      "staff_id": "00000000-0000-4000-8000-000000000015",
+      "location_id": "00000000-0000-4000-8000-000000000016",
+      "start_at": "2027-01-05T05:30:00.000Z",
+      "end_at": "2027-01-05T06:00:00.000Z",
+      "timezone": "Asia/Kolkata",
+      "local_date": "2027-01-05",
+      "local_time": "11:00",
+      "price_minor": 50000,
+      "currency": "INR"
+    }
+  },
+  "flow.completed": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "flow.completed",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "channel": "whatsapp",
+    "data": {
+      "flow_run_id": "00000000-0000-4000-8000-000000000019",
+      "flow_id": "00000000-0000-4000-8000-000000000006",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "vars": {
+        "name": "Asha Example"
+      },
+      "end_reason": "end_node"
+    }
+  },
+  "form.submitted": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "form.submitted",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "data": {
+      "form_id": "00000000-0000-4000-8000-000000000023",
+      "response_id": "00000000-0000-4000-8000-000000000024",
+      "conversation_id": "00000000-0000-4000-8000-000000000002",
+      "contact_id": "00000000-0000-4000-8000-000000000001",
+      "occurred_at": "2027-01-01T00:00:00.000Z"
+    }
+  },
+  "broadcast.completed": {
+    "id": "00000000-0000-4000-8000-000000000000",
+    "event": "broadcast.completed",
+    "occurred_at": "2027-01-01T00:00:00.000Z",
+    "account_id": "00000000-0000-4000-8000-000000000099",
+    "channel": "whatsapp",
+    "data": {
+      "broadcast_id": "00000000-0000-4000-8000-000000000017",
+      "name": "Sample campaign",
+      "status": "sent",
+      "total_recipients": 10,
+      "sent": 9,
+      "delivered": 8,
+      "read": 5,
+      "replied": 2,
+      "failed": 1
+    }
+  }
+}

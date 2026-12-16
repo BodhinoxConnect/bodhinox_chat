@@ -22590,6 +22590,10 @@
           "name": "Incoming webhook links",
           "text": "Add contacts from other tools"
         },
+        "automationTools": {
+          "name": "Automation tools",
+          "text": "Zapier, Make, n8n and others"
+        },
         "razorpay": {
           "name": "Razorpay",
           "text": "Send payment links and track payments."
@@ -24571,6 +24575,52 @@
       "field_not_found": "One of the contact fields no longer exists.",
       "number_not_found": "Choose a number that is still connected.",
       "hook_limit": "You have reached the limit of 20 links. Delete one first."
+    }
+  },
+  "AutomationTools": {
+    "title": "Automation tools",
+    "description": "Connect Bodhinox Connect to thousands of other apps through a tool you already use.",
+    "stepKey": "Create an API key for the tool, with only these scopes:",
+    "stepOpen": "Open the tool below and add Bodhinox Connect to your workflow.",
+    "stepPaste": "Paste the API key when the tool asks for it. Use a separate key for each tool, so you can revoke one without stopping the others.",
+    "scopesLabel": "Scopes",
+    "apiAddress": "API address",
+    "copy": "Copy the API address",
+    "copied": "API address copied",
+    "copyFailed": "Could not copy. Select the address and copy it yourself.",
+    "createKey": "Create an API key",
+    "open": "Open {tool}",
+    "comingSoon": "Ready-made app coming soon",
+    "worksWithWebhooks": "Works today with a webhook link and an API key",
+    "tools": {
+      "zapier": {
+        "name": "Zapier",
+        "text": "Start a Zap from a message, order or booking, and send messages from other apps."
+      },
+      "make": {
+        "name": "Make",
+        "text": "Use Bodhinox Connect as a step in your Make scenarios."
+      },
+      "n8n": {
+        "name": "n8n",
+        "text": "A node and a trigger for your own or hosted n8n."
+      },
+      "pabbly": {
+        "name": "Pabbly Connect",
+        "text": "Receive events in a webhook step and call the API from a workflow."
+      },
+      "viasocket": {
+        "name": "viaSocket",
+        "text": "Receive events in a webhook step and call the API from a flow."
+      },
+      "integrately": {
+        "name": "Integrately",
+        "text": "Receive events in a webhook step and call the API from an automation."
+      },
+      "zohoFlow": {
+        "name": "Zoho Flow",
+        "text": "Receive events in a webhook trigger and call the API from a flow."
+      }
     }
   },
   "UsageAlerts": {

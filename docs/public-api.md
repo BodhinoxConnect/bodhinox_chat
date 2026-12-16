@@ -748,6 +748,12 @@ What a Zapier, Make or n8n style app needs, in order:
    `POST /contacts/{id}/tags`, `PATCH /contacts/{id}` or
    `POST /contacts/{id}/flows` (send an `Idempotency-Key` there).
 
+## Ready-made apps
+
+Packages for Zapier, Make and n8n that do all of the above are in `integrations/`; they are not published yet. Their
+state, a partner pack for other tools and guides for Pabbly Connect, viaSocket, Integrately and Zoho Flow are in
+[docs/integrations/automation-tools.md](integrations/automation-tools.md).
+
 ## Roadmap
 
 Deals and pipelines, and creating tags, custom fields, templates or flows,
