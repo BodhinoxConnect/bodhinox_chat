@@ -1,6 +1,6 @@
 import {
   AlignLeft, ArrowUpToLine, BadgeCheck, Banknote, BellRing, Blocks, Clock, Copyright, CreditCard, Heading, Minus, MousePointerClick, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Group, Headset, Heart, HelpCircle,
-  History, Image as ImageIcon, Images, LayoutGrid, LayoutPanelLeft, LayoutTemplate, Leaf, List, ListOrdered, MapPin, Megaphone, MessageCircle, MessagesSquare, MoveHorizontal, Package, PackagePlus, PanelBottom, PanelRight, PanelsTopLeft, PanelTop,
+  History, Image as ImageIcon, Images, LayoutGrid, LayoutPanelLeft, LayoutTemplate, Leaf, List, ListOrdered, MapPin, Megaphone, MessageCircle, MessageSquareQuote, MessagesSquare, MoveHorizontal, Package, PackagePlus, PanelBottom, PanelRight, PanelsTopLeft, PanelTop,
   Quote, RotateCcw, Ruler, Search, Share2, ShieldCheck, ShoppingBag, SplitSquareHorizontal, SquareMinus, Star, SwatchBook, Tag, Tags, Target, Timer, TrendingUp, Truck, UserCheck, Video, Zap, ZoomIn,
   type LucideIcon,
 } from "lucide-react";
@@ -11,13 +11,13 @@ export const SECTION_ICON: Record<ShopSectionType, LucideIcon> = {
   image_text: LayoutPanelLeft, testimonials: Star, faq: HelpCircle, video: Video, text: AlignLeft, whatsapp: MessageCircle, offer: Timer, trust_badges: ShieldCheck,
   logo_strip: BadgeCheck, gallery: Images, signup: BellRing, best_sellers: TrendingUp, recently_viewed: History, columns: Columns3, collage: LayoutTemplate,
   collection_list: GalleryThumbnails, featured_product: Package, stats: TrendingUp, marquee: MoveHorizontal, before_after: SplitSquareHorizontal, lookbook: Target,
-  steps: ListOrdered, contact: Contact, quote: Quote, divider: SquareMinus, blocks: Blocks,
+  steps: ListOrdered, contact: Contact, quote: Quote, divider: SquareMinus, blocks: Blocks, shop_reviews: MessageSquareQuote,
 };
 
 export const BLOCK_ICON: Record<BlockKind, LucideIcon> = {
   heading: Heading, text: AlignLeft, image: ImageIcon, button: MousePointerClick, product: Package, video: Video, icon: BadgeCheck, chat: MessageCircle, line: Minus,
   list: List, fold: HelpCircle, quote: Quote, label: Tag, countdown: Timer, products: LayoutGrid, social: Share2, group: Group,
-  pay: CreditCard, copyright: Copyright, details: Contact, hours: Clock, search: Search, tabs: PanelsTopLeft,
+  pay: CreditCard, copyright: Copyright, details: Contact, hours: Clock, search: Search, tabs: PanelsTopLeft, reviews: MessageSquareQuote,
 };
 
 export const MODULE_ICON: Record<ShopModuleId, LucideIcon> = {

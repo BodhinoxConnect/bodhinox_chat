@@ -13,7 +13,7 @@ export async function sectionContext(home: ShopHome): Promise<SectionContext> {
   const { shop } = home;
   return {
     base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, timeZone: shop.timeZone, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
-    products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, now: Date.now(), ownCss: 'home', chatLeft: chatOnLeft(shop.modules),
+    products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, reviews: home.reviews, now: Date.now(), ownCss: 'home', chatLeft: chatOnLeft(shop.modules),
     whatsappPhone: shop.whatsappPhone, contact: shop.footer.contact,
     image: (ref) => themeImageUrl(shop.handle, ref), t: await getTranslations('ShopPublic') as unknown as ShopT,
   };

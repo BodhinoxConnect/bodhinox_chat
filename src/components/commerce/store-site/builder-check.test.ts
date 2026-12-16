@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { emptyContent, parseSection, parseShopDocument, type ShopDocument } from "@/lib/commerce/shop-sections";
+import { emptyContent, parseSection, parseShopDocument, reviewsKey, type ShopDocument } from "@/lib/commerce/shop-sections";
 import { EMPTY_THEME, resolveTheme } from "@/lib/commerce/shop-templates";
 import { checkDraft, lookThrough, weakCss, weakWords } from "./builder-check";
 import { clearUnfinished, keepUnfinished, unfinishedKey, unfinishedOf } from "./builder-unfinished";
@@ -20,6 +20,18 @@ const blocks = (items: Record<string, unknown>[], more = {}) => ({ id: "blk001",
 const button = (buttonLink: string) => blocks([{ kind: "button", buttonLabel: "Go", buttonLink }]);
 const look = (patch: Record<string, unknown>, facts = known) => lookThrough(doc(patch), resolveTheme("wellness", {}), facts);
 const said = (patch: Record<string, unknown>) => look(patch).map((f) => (f.why ? `${f.group} ${f.why}` : f.group));
+
+describe("a section of reviews", () => {
+  const section = (settings = {}) => ({ id: "rev001", type: "shop_reviews", settings, items: [] });
+  const read = (latest: unknown[]) => ({ ...known, reviews: { [reviewsKey({})]: { summary: null, latest } } }) as typeof known;
+  it("is empty only when its reviews were looked for and are not there", () => {
+    for (const part of [section(), blocks([{ kind: "reviews" }])]) {
+      expect(look({ sections: [part] }, read([])).map((f) => f.group)).toEqual(["empty"]);
+      expect(look({ sections: [part] }, read([{}]))).toEqual([]);
+    }
+    expect(look({ sections: [section({ reviewOrder: "best" })] }, read([]))).toEqual([]);
+  });
+});
 
 describe("the check before publishing", () => {
   it("finds nothing in a shop that is in order, so publishing has no extra step", () => {

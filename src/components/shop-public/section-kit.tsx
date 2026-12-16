@@ -6,6 +6,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { ArrowRight, ImageIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
+import type { ShopReviews } from '@/lib/commerce/review-data';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
 import { isHidden, type FieldValues, type ShopFooter, type ShopSection } from '@/lib/commerce/shop-sections';
 import { themeOn, type ResolvedShopTheme, type ShopColors } from '@/lib/commerce/shop-templates';
@@ -30,6 +31,8 @@ export interface SectionContext {
   tree: Array<{ id: string; slug?: string | null; parentId: string | null; name?: string }>;
   /** Collections that sections name (published ones on the shop; every one in the editor's preview). */
   collections?: Record<string, { slug: string; title: string; productIds: string[] }>;
+  /** The shop's reviews for the sections that show them, by reviewsKey(). In the builder those that were not read yet are missing. */
+  reviews?: Record<string, ShopReviews>;
   whatsappPhone: string | null;
   /** The footer's contact details, for the contact section. */
   contact?: ShopFooter['contact'];

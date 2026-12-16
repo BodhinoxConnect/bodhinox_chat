@@ -17,7 +17,8 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
-import { loadCategoryTree, loadPolicyFacts, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
+import { loadCategoryTree, loadPolicyFacts, loadSectionReviews, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
+import type { ShopReviews } from './review-data';
 import { UUID_PART } from './shop-paths';
 import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-products';
 import {
@@ -64,6 +65,8 @@ export interface ThemeEditorView {
     /** Products the draft names or links to that buyers cannot open now. Not those that were not looked for. */
     gone: string[];
     facts: ShopPolicyFacts;
+    /** The reviews that the saved draft's sections show, by reviewsKey(); others are read once the draft is saved. */
+    reviews?: Record<string, ShopReviews>;
     /** Buyers can sign in: the WhatsApp number and the code message are set. */
     otp: boolean;
   };
@@ -167,6 +170,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
     }
     const named = [...new Set([...draftProductIds(draft, collections), ...linkedProductIds(draft), ...latest.ids, ...shownWith])].filter((id) => !products.some((p) => p.id === id));
     if (named.length) products.push(...await loadProductsWith(tx, ctx.accountId, { productIds: named, limit: named.length }, previewImage));
+    const reviews = await loadSectionReviews(tx, ctx.accountId, allSections(draft));
     const gone = named.filter((id) => !products.some((p) => p.id === id));
     return {
       ready: !!row, accountId: ctx.accountId, userId: ctx.userId ?? null, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
@@ -176,7 +180,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       preview: {
         handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null, pricesIncludeTax: account?.prices_include_tax ?? true,
         whatsappPhone: row?.whatsapp_phone ?? null, otp: !!row?.otp, products, categories,
-        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone,
+        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone, reviews,
         newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),
       },
     };

@@ -392,7 +392,7 @@ function PreviewPage() {
   const ctx: SectionContext = {
     base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, timeZone, theme, currency: preview.currency, locale,
     products: preview.products, categories: preview.categories, tree: preview.tree, collections,
-    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest, ownCss: page, chatLeft: chatOnLeft(doc.modules),
+    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest, reviews: preview.reviews, ownCss: page, chatLeft: chatOnLeft(doc.modules),
   };
   const kind = mainPageOf(doc, page);
   const ownPage = ownPageOf(doc, page);

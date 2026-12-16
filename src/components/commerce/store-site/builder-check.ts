@@ -15,6 +15,7 @@ import { colorCssVars, contrastRatio, readableOn, type ResolvedShopTheme } from 
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { sectionLook } from "@/components/shop-public/design";
 import type { SectionContext } from "@/components/shop-public/section-kit";
+import { reviewsOf } from "@/components/shop-public/shop-reviews";
 import { filled as isFilled } from "@/components/shop-public/shop-section-blocks";
 import type { PreviewPage, Selection, SettingsTab, Workspace } from "./builder-context";
 import { hardToRead } from "./builder-design";
@@ -36,7 +37,7 @@ export interface Finding {
   section?: ShopSection;
   design?: DesignGroup;
 }
-type Known = Pick<ThemeEditorView["preview"], "products" | "gone" | "tree" | "collections" | "whatsappPhone" | "facts" | "name">;
+type Known = Pick<ThemeEditorView["preview"], "products" | "gone" | "tree" | "collections" | "whatsappPhone" | "facts" | "name" | "reviews">;
 
 /** A product buyers cannot open: it was looked for and not found, and was not picked since. */
 const isGone = (id: string, known: Known): boolean => known.gone.includes(id) && !known.products.some((p) => p.id === id);
@@ -111,11 +112,15 @@ const has = (values: FieldValues, needs: string[][]): boolean => needs.every((an
 const hasList = (item: FieldValues, ctx: SectionContext): boolean => item.kind === "products"
   && (item.collection ? !!ctx.collections?.[item.collection as string] : !!item.category && ctx.tree.some((c) => c.id === item.category));
 
+/** Reviews that were looked for and are not there. Those of a scope that was picked since the draft was saved are not known. */
+const noReviews = (values: FieldValues, ctx: SectionContext): boolean => reviewsOf(values, ctx)?.latest.length === 0;
+
 /** Whether buyers see nothing of a section, which is there in the builder only. */
 export function isEmptySection(section: ShopSection, ctx: SectionContext): boolean {
   const { type, settings, items } = section;
   if (type === "whatsapp" || type === "signup") return !ctx.whatsappPhone;
-  if (type === "blocks") return !settings.image && !settings.backVideo && !items.some((item, i) => item.kind !== "group" && !isHidden(items, i) && (hasList(item, ctx) || isFilled(item, ctx, items)));
+  if (type === "shop_reviews") return noReviews(settings, ctx);
+  if (type === "blocks") return !settings.image && !settings.backVideo && !items.some((item, i) => item.kind !== "group" && !isHidden(items, i) && (hasList(item, ctx) || (item.kind === "reviews" ? !noReviews(item, ctx) : isFilled(item, ctx, items))));
   const needs = NEEDS[type], each = ITEM_NEEDS[type];
   return (!!needs && !has(settings, needs)) || (!!each && !items.some((item) => has(item, each)));
 }
@@ -123,7 +128,7 @@ export function isEmptySection(section: ShopSection, ctx: SectionContext): boole
 /** Sections whose words can lie on a box of their own color, or on their own picture. */
 const OWN_BOX: ReadonlySet<ShopSection["type"]> = new Set(["banner", "slideshow", "announcement", "offer", "whatsapp", "signup", "marquee", "lookbook", "video", "collage", "categories"]);
 /** Blocks whose text color is not that of words on what is behind them. */
-const NOT_WORDS: ReadonlySet<unknown> = new Set(["line", "icon", "image", "video", "product", "products", "group", "search"]);
+const NOT_WORDS: ReadonlySet<unknown> = new Set(["line", "icon", "image", "video", "product", "products", "group", "search", "reviews"]);
 /** Blocks with a color of their own behind their words, unless they are an outline or plain. */
 const FILLED: ReadonlySet<unknown> = new Set(["button", "label"]);
 
@@ -212,7 +217,7 @@ export function checkDraft(doc: ShopDocument, theme: ResolvedShopTheme, known: K
 export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: Known, waits: Waits = () => false): Finding[] {
   const found: Finding[] = [], seen = new Set<string>();
   const ctx = {
-    products: known.products, collections: Object.fromEntries(known.collections.map((c) => [c.id, c])), tree: known.tree, whatsappPhone: known.whatsappPhone, contact: doc.footer.contact,
+    products: known.products, collections: Object.fromEntries(known.collections.map((c) => [c.id, c])), tree: known.tree, reviews: known.reviews, whatsappPhone: known.whatsappPhone, contact: doc.footer.contact,
     shopName: known.name, theme, image: (ref: string | null) => ref,
   } as unknown as SectionContext;
 

@@ -79,7 +79,7 @@ export const SHOP_SECTION_TYPES = [
   'announcement', 'banner', 'slideshow', 'categories', 'featured_collection', 'product_grid', 'image_text', 'testimonials',
   'faq', 'video', 'text', 'whatsapp',
   'offer', 'trust_badges', 'logo_strip', 'gallery', 'signup', 'best_sellers', 'recently_viewed',
-  'columns', 'collage', 'collection_list', 'featured_product', 'stats', 'marquee', 'before_after', 'lookbook', 'steps', 'contact', 'quote', 'divider', 'blocks',
+  'columns', 'collage', 'collection_list', 'featured_product', 'stats', 'marquee', 'before_after', 'lookbook', 'steps', 'contact', 'quote', 'divider', 'blocks', 'shop_reviews',
 ] as const;
 export type ShopSectionType = (typeof SHOP_SECTION_TYPES)[number];
 export const isSectionType = (value: unknown): value is ShopSectionType =>
@@ -107,6 +107,8 @@ export const BLOCK_KINDS = [
   'pay', 'copyright', 'details', 'hours', 'search',
   // Titles that each open their own words (shop-tabs.tsx).
   'tabs',
+  // The reviews buyers wrote (shop-reviews.tsx).
+  'reviews',
 ] as const;
 /** The most tabs of a `tabs` block: `tab1` is the title of the first, `tabText1` its words. */
 export const TAB_COUNT = 6;
@@ -120,6 +122,21 @@ export type BlockSplit = keyof typeof BLOCK_SPLITS;
 
 /** The order of the products a section picks. `newest` is told by the date they were added. */
 export const PRODUCT_SORTS = ['featured', 'price_asc', 'price_desc', 'name', 'newest'] as const;
+
+/**
+ * Which of the reviews buyers wrote are shown, and how. "best": five and then four stars, with words. Keys of their own, as `limit`, `sort`
+ * and `view` have words about products.
+ */
+const reviews: ShopField[] = [
+  choice('reviewOrder', 'newest', 'best'), { key: 'collection', kind: 'collection' }, { key: 'category', kind: 'category' }, choice('reviewLook', 'cards', 'slider', 'large'), number('reviewCount', 2, 12, 6),
+  ...extra(choice('reviewAverage', 'yes', 'no'), choice('reviewProduct', 'yes', 'no')),
+];
+/** What has to be read for a section or block of reviews: those with the same key show the same ones. A collection wins over a category. */
+export const reviewsKey = ({ reviewOrder, collection, category }: FieldValues): string =>
+  `${reviewOrder === 'best' ? 'best' : 'newest'} ${collection ? `collection ${collection}` : category ? `category ${category}` : 'all'}`;
+/** The values of every section and block of reviews. */
+export const reviewParts = (sections: readonly Pick<ShopSection, 'type' | 'settings' | 'items'>[]): FieldValues[] =>
+  sections.flatMap((s) => (s.type === 'shop_reviews' ? [s.settings] : s.type === 'blocks' ? s.items.filter((item) => item.kind === 'reviews') : []));
 
 /** Where a block sits and where it shows; every kind has these. */
 const placed: ShopField[] = [choice('align', 'left', 'center', 'right'), choice('phoneAlign', 'same', 'left', 'center', 'right'), choice('show', 'all', 'phone', 'desktop')];
@@ -194,6 +211,7 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
   /** The shop's search. `text`: what stands in the empty field. */
   search: [line('text', 60), ...shown, ...wide, ...design],
   tabs: [...Array.from({ length: TAB_COUNT }, (_, i) => [line(`tab${i + 1}`, 40), rich(`tabText${i + 1}`, 1000)]).flat(), ...shown, ...wide, ...design],
+  reviews: [...reviews, ...shown, ...design],
 };
 /**
  * What any block of a blank section can have besides the fields of its kind (so fieldsOf() does not name them): hidden for everyone, and
@@ -273,6 +291,8 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   contact: { fields: [line('title', 60), line('text', 200)] },
   quote: { fields: [text('quote', 400), line('name', 60)] },
   divider: { fields: [{ key: 'look', kind: 'choice', options: ['line', 'space'] }] },
+  /** The published reviews of the shop's products (review-data.ts): never typed here, so never made up. */
+  shop_reviews: { fields: [line('title', 60), ...reviews] },
   /** An empty section: one to four columns the owner fills with blocks, over its colors or a picture. */
   blocks: {
     fields: [choice('split', ...Object.keys(BLOCK_SPLITS)), choice('gap', 'normal', 'none', 'small', 'large'), choice('valign', 'top', 'middle', 'bottom'),
@@ -402,7 +422,7 @@ export const SECTION_GROUPS = {
   top: ['banner', 'slideshow', 'announcement', 'marquee', 'offer'],
   products: ['product_grid', 'featured_collection', 'best_sellers', 'featured_product', 'categories', 'collection_list', 'lookbook', 'recently_viewed'],
   story: ['image_text', 'text', 'columns', 'steps', 'collage', 'gallery', 'before_after', 'video', 'quote'],
-  trust: ['testimonials', 'trust_badges', 'stats', 'logo_strip', 'faq'],
+  trust: ['shop_reviews', 'testimonials', 'trust_badges', 'stats', 'logo_strip', 'faq'],
   connect: ['whatsapp', 'signup', 'contact'],
 } as const satisfies Record<string, readonly ShopSectionType[]>;
 export type SectionGroup = keyof typeof SECTION_GROUPS;
@@ -834,10 +854,10 @@ export function chatOnLeft(modules: ShopModules | undefined): boolean {
 /** Where own CSS can be used: only here, so a new section or block has none until someone decides. Nothing with a price, products, a search field or a sign-up is in these lists. */
 export const OWN_CSS_SECTIONS: ReadonlySet<ShopSectionType> = new Set([
   'announcement', 'banner', 'slideshow', 'categories', 'image_text', 'testimonials', 'faq', 'video', 'text', 'whatsapp', 'offer', 'trust_badges', 'logo_strip', 'gallery',
-  'columns', 'collage', 'collection_list', 'stats', 'marquee', 'before_after', 'steps', 'contact', 'quote', 'divider', 'blocks',
+  'columns', 'collage', 'collection_list', 'stats', 'marquee', 'before_after', 'steps', 'contact', 'quote', 'divider', 'blocks', 'shop_reviews',
 ]);
 export const OWN_CSS_BLOCKS: ReadonlySet<BlockKind> = new Set([
-  'heading', 'text', 'image', 'button', 'video', 'icon', 'chat', 'line', 'list', 'fold', 'quote', 'label', 'countdown', 'social', 'group', 'pay', 'copyright', 'details', 'hours', 'tabs',
+  'heading', 'text', 'image', 'button', 'video', 'icon', 'chat', 'line', 'list', 'fold', 'quote', 'label', 'countdown', 'social', 'group', 'pay', 'copyright', 'details', 'hours', 'tabs', 'reviews',
 ]);
 /** Whether a section's own CSS is drawn: never on the pages where a buyer pays or signs in, and not while any block in it, also a hidden one, is not in the list. */
 export const takesOwnCss = (page: string, { type, items }: Pick<ShopSection, 'type' | 'items'>): boolean => page !== 'cart' && page !== 'account'
@@ -1001,10 +1021,10 @@ function parseSections(raw: unknown, max: number, path: string, beside = false):
   if (!Array.isArray(raw) || raw.length > max) throw new ShopThemeError(path);
   const sections = raw.map((s, i) => (beside ? parseSection(s, `${path}.${i}`) : withoutPlace(parseSection(s, `${path}.${i}`))));
   if (new Set(sections.map((s) => s.id)).size !== sections.length) throw new ShopThemeError(`${path}.id`);
-  // Each product list is a read of its own and up to twelve cards on every visit.
+  // Each list of products or reviews is a read of its own and up to twelve cards on every visit.
   let lists = 0;
   sections.forEach((s, i) => {
-    if (s.type === 'blocks') lists += s.items.filter((item) => item.kind === 'products').length;
+    if (s.type === 'blocks') lists += s.items.filter((item) => item.kind === 'products' || item.kind === 'reviews').length;
     if (lists > SHOP_CONTENT_LIMITS.productBlocks) throw new ShopThemeError(`${path}.${i}.items`);
   });
   return sections;

@@ -50,12 +50,12 @@ import { queueAbandonedCartTx } from './cart-followups';
 import { loadShopAccessTx, visitorMayEnterTx } from './shop-access';
 import { STOCK_ALERT_CODE_HOURS, stockAlertMessage } from './stock-alerts';
 import { currencyExponent, minorFromDb } from './money';
-import { loadProductReviews, type ProductReviews } from './review-data';
+import { loadProductReviews, loadShopReviews, type ProductReviews, type ShopReviews } from './review-data';
 import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { designFor, drawnContent, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
+import { designFor, drawnContent, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shownFooter } from './shop-menu';
 import { shopImageUrl, themeImageUrl } from './shop-images';
@@ -249,6 +249,8 @@ export interface ShopHome {
   newest: string[];
   /** "Best sellers" sections' products in sales rank order (shop-best-sellers.ts); [] when no such section is visible. */
   bestSellers: PublicProduct[];
+  /** The shop's reviews that its sections show, by reviewsKey(); left out when none asks. */
+  reviews?: Record<string, ShopReviews>;
 }
 
 /** The most categories the category rows of the home page and the theme editor hold. */
@@ -330,6 +332,20 @@ export async function newestFirst(tx: TenantTransaction, accountId: string, ids:
   return rows.map((r) => r.id);
 }
 
+/** The reviews that sections and blocks of reviews show, read once for each order and scope. A collection that is gone or not published has none. */
+export async function loadSectionReviews(tx: TenantTransaction, accountId: string, sections: ShopSection[]): Promise<Record<string, ShopReviews>> {
+  const out: Record<string, ShopReviews> = {};
+  for (const values of reviewParts(sections)) {
+    const key = reviewsKey(values), best = values.reviewOrder === 'best', { collection: collectionId, category } = values;
+    if (out[key]) continue;
+    if (collectionId) {
+      const collection = isUuid(collectionId) ? await loadPublishedCollection(tx, accountId, { id: collectionId }) : null;
+      out[key] = await loadShopReviews(tx, accountId, { best, productIds: collection ? await collectionProductIds(tx, accountId, collection.def) : [] });
+    } else out[key] = await loadShopReviews(tx, accountId, { best, ...(isUuid(category) && { categoryId: category }) });
+  }
+  return out;
+}
+
 /** What a list of sections draws from: their products, categories, collections and best sellers. */
 async function sectionsDataTx(tx: TenantTransaction, accountId: string, handle: string, sections: ShopContent['sections']): Promise<Omit<ShopHome, 'shop' | 'content'>> {
   const now = Date.now();
@@ -343,7 +359,8 @@ async function sectionsDataTx(tx: TenantTransaction, accountId: string, handle: 
   // Ranked over the days of the first section it is given: one that shows now, where there is one.
   const showing = [...visible.filter((s) => showsAt(s, now)), ...visible.filter((s) => !showsAt(s, now))];
   const bestSellers = await loadHomeBestSellers(tx, accountId, showing, (ids) => loadProducts(tx, accountId, handle, { productIds: ids, limit: ids.length }));
-  return { products, categories, tree, collections, newest, bestSellers };
+  const reviews = reviewParts(visible).length ? await loadSectionReviews(tx, accountId, visible) : undefined;
+  return { products, categories, tree, collections, newest, bestSellers, ...(reviews && { reviews }) };
 }
 
 async function homeTx(tx: TenantTransaction, accountId: string, handle: string): Promise<ShopHome | null> {

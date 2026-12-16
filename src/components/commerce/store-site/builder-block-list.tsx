@@ -164,7 +164,7 @@ export function AddRow({ icon: Icon = CirclePlus, label, onClick, children }: { 
 const KIND_GROUPS = {
   words: ["heading", "text", "list", "quote", "fold", "tabs", "label"],
   media: ["image", "video", "icon"],
-  products: ["product", "products"],
+  products: ["product", "products", "reviews"],
   buttons: ["button", "chat"],
   shop: ["search", "details", "hours", "pay", "copyright"],
   extra: ["group", "line", "countdown", "social"],

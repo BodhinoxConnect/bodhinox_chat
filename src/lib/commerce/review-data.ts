@@ -9,7 +9,9 @@
  *   reviews only: stars, text, the first-name initial and the date. A phone number,
  *   a full name or a contact id never leaves the database for the public.
  */
+import { Prisma } from '@prisma/client';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { SELLABLE } from './catalogue/collections';
 import { PUBLIC_REVIEW_LIMIT, type RatingSummary, type ReviewStatus } from './reviews';
 import { auditStoreChange, isUuid, StoreError } from './store-settings';
 
@@ -38,6 +40,35 @@ export async function loadProductReviews(tx: TenantTransaction, accountId: strin
     WHERE account_id=${accountId}::uuid AND product_id=${productId}::uuid AND status='published'
     ORDER BY created_at DESC, id DESC LIMIT ${PUBLIC_REVIEW_LIMIT}` : [];
   return { summary, latest: rows.map((r) => ({ rating: r.rating, body: r.body, reviewer: r.reviewer_initial, date: r.created_at.toISOString() })) };
+}
+
+/** A published review beside the product it is about. `address`: the last part of that product's page. */
+export interface ShopReview extends PublicReview { product: { name: string; address: string } }
+export interface ShopReviews { summary: RatingSummary | null; latest: ShopReview[] }
+/** `best`: five and then four stars, with words. A category counts with its sub-categories. Left out, the whole shop. */
+export interface ReviewScope { best: boolean; categoryId?: string; productIds?: string[] }
+
+/** The most reviews a section or block shows. */
+const SHOP_REVIEW_LIMIT = 12;
+
+/** The shop's published reviews of products buyers can open now, with the average and the number of all of them in that scope. */
+export async function loadShopReviews(tx: TenantTransaction, accountId: string, { best, categoryId, productIds }: ReviewScope): Promise<ShopReviews> {
+  if (productIds && !productIds.length) return { summary: null, latest: [] };
+  const inCategory = categoryId ? Prisma.sql`AND (p.category_id=${categoryId}::uuid
+    OR p.category_id IN (SELECT c.id FROM shop_categories c WHERE c.account_id=p.account_id AND c.parent_id=${categoryId}::uuid))` : Prisma.empty;
+  const ofProducts = productIds ? Prisma.sql`AND r.product_id = ANY(${productIds}::uuid[])` : Prisma.empty;
+  const scope = Prisma.sql`FROM shop_reviews r JOIN shop_products p ON p.account_id=r.account_id AND p.id=r.product_id
+    WHERE r.account_id=${accountId}::uuid AND r.status='published' AND ${SELLABLE} ${inCategory} ${ofProducts}`;
+  const [all] = await tx.$queryRaw<{ n: number; avg: number | null }[]>(Prisma.sql`SELECT count(*)::int AS n, avg(r.rating)::float8 AS avg ${scope}`);
+  if (!all?.n) return { summary: null, latest: [] };
+  const rows = await tx.$queryRaw<{ rating: number; body: string | null; reviewer_initial: string | null; created_at: Date; name: string; address: string }[]>(Prisma.sql`
+    SELECT r.rating::int AS rating, r.body, r.reviewer_initial, r.created_at, p.name, COALESCE(p.slug, p.id::text) AS address ${scope}
+    ${best ? Prisma.sql`AND r.rating >= 4 AND r.body IS NOT NULL ORDER BY r.rating DESC, r.created_at DESC, r.id DESC` : Prisma.sql`ORDER BY r.created_at DESC, r.id DESC`}
+    LIMIT ${SHOP_REVIEW_LIMIT}`);
+  return {
+    summary: { average: Math.round((all.avg ?? 0) * 10) / 10, count: all.n },
+    latest: rows.map((r) => ({ rating: r.rating, body: r.body, reviewer: r.reviewer_initial, date: r.created_at.toISOString(), product: { name: r.name, address: r.address } })),
+  };
 }
 
 // ---------------------------------------------------------------------------

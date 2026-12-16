@@ -78,7 +78,7 @@ export const canLinkTo = (doc: ShopDocument, section: ShopSection, page: Section
 };
 
 const listsOn = (doc: ShopDocument, page: SectionPage): number =>
-  sectionsOf(doc, page).reduce((n, s) => n + (s.type === "blocks" ? s.items.filter((item) => item.kind === "products").length : 0), 0);
+  sectionsOf(doc, page).reduce((n, s) => n + (s.type === "blocks" ? s.items.filter((item) => item.kind === "products" || item.kind === "reviews").length : 0), 0);
 function tooBig(doc: ShopDocument): boolean {
   try { parseShopDocument(doc); return false; } catch (error) {
     // A value that is half typed ends the check before the size is counted: then it is counted as it stands.

@@ -17,6 +17,7 @@ import { behind, Button, buttonTone, Empty, Film, filmRoom, Img, itemAttr, MoreL
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TabsBlock, tabsIn, TONE } from './shop-blocks-more';
 import { CopyrightBlock, DetailsBlock, detailsOf, hasSearch, HoursBlock, PayBlock, RAISED, SearchBlock } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
+import { ReviewsBlock, reviewsOf } from './shop-reviews';
 import { TRUST_ICON } from './trust-icons';
 import css from './shop.module.css';
 
@@ -74,6 +75,7 @@ export function filled(item: FieldValues, ctx: SectionContext, items: FieldValue
     case 'label': return !!str(item, 'text');
     case 'countdown': { const endsAt = str(item, 'endsAt'); return !!endsAt && !isOver(endsAt); }
     case 'products': return productsOf(item, ctx).length > 0;
+    case 'reviews': return !!reviewsOf(item, ctx)?.latest.length;
     case 'social': return hasSocial(ctx);
     case 'copyright': return !!ctx.shopName;
     case 'details': return Object.values(detailsOf(item, ctx)).some(Boolean);
@@ -187,6 +189,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'label': return <LabelBlock item={item} ctx={ctx} />;
     case 'countdown': return <CountdownBlock item={item} ctx={ctx} />;
     case 'products': return <ProductsBlock item={item} ctx={ctx} textClass={surfaceText(ctx)} />;
+    case 'reviews': return <ReviewsBlock item={item} ctx={ctx} />;
     case 'social': return <SocialBlock item={item} ctx={ctx} />;
     case 'pay': return <PayBlock item={item} ctx={ctx} />;
     case 'copyright': return <CopyrightBlock item={item} ctx={ctx} />;
@@ -228,7 +231,7 @@ function VideoBlock({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
 }
 
 /** Blocks with marks, stars or prices in the shop's colors. */
-const PAINTED: ReadonlySet<BlockKind> = new Set(['list', 'quote', 'products', 'details', 'hours']);
+const PAINTED: ReadonlySet<BlockKind> = new Set(['list', 'quote', 'products', 'details', 'hours', 'reviews']);
 /** The color something counts with on a picture nobody knows the colors of: dark under light words, and the other way round. */
 const underWords = (words: string | null): string => (words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c');
 

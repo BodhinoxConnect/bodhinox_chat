@@ -25,6 +25,7 @@ import { drawOwnCss, ownCssClass } from '@/lib/commerce/shop-css';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
 import { hasSearch, RAISED } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
+import { ShopReviewsSection } from './shop-reviews';
 import { SlideShow } from './slide-show';
 import { Blocks, HEIGHT, isMainHeading } from './shop-section-blocks';
 import { ShopSlider } from './shop-slider';
@@ -526,7 +527,7 @@ const RENDERERS: Record<ShopSectionType, (props: SectionProps) => ReactNode> = {
   product_grid: Products, image_text: ImageText, testimonials: Testimonials, faq: Faq, video: Video, text: Text, whatsapp: WhatsApp,
   offer: Offer, trust_badges: TrustBadges, logo_strip: LogoStrip, gallery: Gallery, signup: SignUp, best_sellers: BestSellers, recently_viewed: Recent,
   columns: Columns, collage: Collage, collection_list: CollectionList, featured_product: FeaturedProduct, stats: Stats, marquee: Marquee,
-  before_after: BeforeAfterSection, lookbook: LookbookSection, steps: Steps, contact: Contact, quote: Quote, divider: Divider, blocks: Blocks,
+  before_after: BeforeAfterSection, lookbook: LookbookSection, steps: Steps, contact: Contact, quote: Quote, divider: Divider, blocks: Blocks, shop_reviews: ShopReviewsSection,
 };
 
 /** Sections whose own picture or color runs to the screen's edges at full width; the others get a band behind content of page width. */

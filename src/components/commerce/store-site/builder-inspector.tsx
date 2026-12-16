@@ -186,6 +186,7 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
       )}
       {spec.fields.length === 0 && listed && <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{t("blocksInList")}</p>}
       {needsNumber(section) && !view.preview.whatsappPhone && <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{t("chatNeedsNumber")}</p>}
+      {section.type === "shop_reviews" && <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{t("reviewsHint")}</p>}
       {PRODUCT_SECTIONS.has(section.type) && (
         <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">
           {t("productPhotos")} <a href="/commerce/catalogue" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-2 hover:underline">{t("openProducts")}</a>
@@ -253,6 +254,7 @@ function BlockInspector({ blocks, index, owner, listed = false, closes, note }: 
           {item.kind === "tabs" ? <TabsFields fields={content} values={item} idPrefix={idPrefix} onChange={set} />
             : <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={KIND_NAMES[item.kind as BlockKind]} onChange={set} />}
           {item.kind === "social" && <p className="text-xs text-muted-foreground">{t("socialHint")}</p>}
+          {item.kind === "reviews" && <p className="text-xs text-muted-foreground">{t("reviewsHint")}</p>}
           {item.kind === "copyright" && <p className="text-xs text-muted-foreground">{t("copyrightHint")}</p>}
           {(item.kind === "details" || item.kind === "hours") && <p className="text-xs text-muted-foreground">{t("footerDataHint")}</p>}
         </FieldGroup>

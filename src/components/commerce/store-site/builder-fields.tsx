@@ -537,6 +537,8 @@ export function matters(field: ShopField, values: FieldValues): boolean {
   switch (field.key) {
     // A picture in its own shape is not cut.
     case "focusX": case "focusY": return (values.shape ?? "auto") !== "auto";
+    // One large review is one.
+    case "reviewCount": return values.reviewLook !== "large";
     case "seconds": return values.play === "on";
     case "videoPhone": return !!values.backVideo;
     // An outline button has an edge without one set here.
