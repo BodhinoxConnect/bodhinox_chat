@@ -22,7 +22,7 @@ import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { moduleOf, POLICY_SLUGS, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
-import { readableOn, SOCIAL_KEYS, SOCIAL_NAMES, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
+import { readableOn, SOCIAL_KEYS, socialName, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
 import { sectionLook } from './design';
@@ -117,7 +117,7 @@ function designClasses(design: ShopDesign | undefined): string {
     design.options && frame.ownOptions, design.circles && frame.ownCircles, design.fields && frame.ownFields,
     windows && frame.ownWindow, (windows?.fill || windows?.text) && frame.paintWindow, panel && frame.ownPanel, (panel?.fill || panel?.text) && frame.paintPanel,
     pill && frame.ownPill, (pill?.fill || pill?.text) && frame.paintPill,
-    cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons,
+    cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons, design.stars?.color && frame.ownStars,
     ...TEXT_LEVELS.map((level) => (text[`${level}Size`] || text[`${level}Leading`] || text[`${level}Spacing`] || HEADING_LEVELS.some((l) => l === level && (text[`${l}Font`] || text[`${l}Case`]))) && css[`${level}Text`])].filter(Boolean);
   return names.length ? ` ${names.join(' ')}` : '';
 }
@@ -137,7 +137,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const style = { ...themeCssVars(shop.theme), fontFamily: 'var(--shop-font-body)' } as CSSProperties;
   const social = SOCIAL_KEYS.flatMap((key) => {
     const href = shop.theme.social[key];
-    return href ? [{ href, label: SOCIAL_NAMES[key] }] : [];
+    return href ? [{ href, label: socialName(key, href) }] : [];
   });
   // A link still without its words (in the builder, while it is typed) is not drawn.
   const menu: ShopMenuLink[] = shop.menu.length ? shop.menu.map((m) => ({ ...m, under: m.under?.filter((u) => u.label) })) : [{ label: t('allProducts'), link: '/all' }];
@@ -340,15 +340,16 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     </footer>
   );
 
-  const { headerStick, cardHover } = shop.theme.style;
+  const { headerStick, cardHover } = shop.theme.style, { design, font } = shop.theme;
   const { over: elsewhere } = own;
   const bar = `${headerStick === 'no' ? 'relative' : 'sticky top-0'} z-20 ${HEADER_TONE[layout.header]}${own.fill ? ` ${frame.filled}` : ''}${own.fill || own.text ? ` ${frame.worded}` : ''}${own.border !== undefined || own.borderColor ? ` ${frame.lined}` : ''}`;
   const searchRow = !searchFirst && !searchIcon;
 
   return (
-    <DesignExtrasProvider prices={shop.theme.design?.prices} emptyLink={shop.theme.design?.cart?.emptyLink} photos={shop.theme.design?.photos}
-      circles={shop.theme.design?.card?.view ? moduleOf(shop.modules, 'color_circles') : undefined} stockOff={shop.stockOff}>
-    <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(shop.theme.design)}`}
+    <DesignExtrasProvider prices={design?.prices} emptyLink={design?.cart?.emptyLink} photos={design?.photos}
+      optionLook={design?.options?.look} buyBar={design?.buyBar} starCount={design?.stars?.count} coupon={design?.cart?.coupon}
+      circles={design?.card?.view ? moduleOf(shop.modules, 'color_circles') : undefined} stockOff={shop.stockOff}>
+    <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(design)}${font.sub ? ` ${css.subFont}` : ''}${font.accent ? ` ${frame.accentFont}` : ''}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>
       <a href="#shop-main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[var(--shop-radius)] focus:bg-[var(--shop-surface)] focus:px-4 focus:py-3 focus:text-sm focus:font-medium">{t('skipToContent')}</a>

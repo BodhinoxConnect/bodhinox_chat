@@ -1,6 +1,7 @@
 'use client';
 
 /** What a buyer chooses a product with, drawn the same on its page (product-buy.tsx) and in the window of its card (quick-view.tsx). */
+import { useId } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check, Minus, Plus } from 'lucide-react';
@@ -11,7 +12,7 @@ import type { ShopModule } from '@/lib/commerce/shop-sections';
 import { ColorCircle, type ColorFace } from './color-circle';
 import { useDesignExtras } from './design-context';
 import { percentOff } from './price-text';
-import { LINE_MAX, pickValue, valueState } from './product-options';
+import { LINE_MAX, pickValue, valueState, type ValueState } from './product-options';
 import { str } from './section-kit';
 
 type Variant = PublicProduct['variants'][number];
@@ -23,6 +24,7 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
   product: Pick<PublicProduct, 'variants' | 'images'>; names: readonly string[]; picked: Record<string, string>; onPick: (next: Record<string, string>) => void; circles?: ShopModule;
 }) {
   const t = useTranslations('ShopPublic');
+  const asList = useDesignExtras().optionLook === 'list';
   const circleLook = circles && str(circles.settings, 'circleLook');
   const valuesOf = (name: string) => [...new Set(product.variants.map((v) => v.options[name]).filter(Boolean))];
   /** What a value is drawn as instead of its word: the photo of a variant that has it, or its color. Null keeps the word. */
@@ -34,6 +36,10 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
   };
   return names.map((name) => {
     const values = valuesOf(name).map((value) => ({ value, face: faceOf(name, value) }));
+    if (asList && !values.some((v) => v.face)) return (
+      <OptionList key={name} name={name} picked={picked[name]} values={values.map(({ value }) => ({ value, state: valueState(product.variants, names, picked, name, value) }))}
+        onPick={(value) => onPick(pickValue(product.variants, names, picked, name, value))} />
+    );
     return (
       <fieldset key={name} className="flex flex-col gap-2">
         {/* Circles do not show their names, so the one that is chosen is written here. */}
@@ -62,6 +68,26 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
       </fieldset>
     );
   });
+}
+
+/** One option as a dropdown list. A value that is sold out can be picked, as with the buttons, and says so; one that does not go with the other picks cannot. */
+function OptionList({ name, picked, values, onPick }: { name: string; picked: string | undefined; values: { value: string; state: ValueState }[]; onPick: (value: string) => void }) {
+  const t = useTranslations('ShopPublic');
+  const id = useId();
+  return (
+    <div data-option-list className="flex flex-col gap-2">
+      <label htmlFor={id} className="text-sm font-medium">{name}</label>
+      <select id={id} value={picked ?? ''} onChange={(e) => onPick(e.target.value)}
+        className="h-11 w-full max-w-md rounded-[var(--shop-radius)] border border-black/15 bg-[var(--shop-surface)] px-3 text-base text-[var(--shop-text)] [&_option]:bg-white [&_option]:text-black">
+        {!picked && <option value="" disabled>{t('buy.pickOne')}</option>}
+        {values.map(({ value, state }) => (
+          <option key={value} value={value} disabled={state === 'none' && value !== picked}>
+            {state === 'sold_out' ? t('buy.soldOutOption', { value }) : state === 'none' ? t('buy.goneOption', { value }) : value}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 }
 
 export function PriceLine({ variant, money, space = '' }: { variant: Variant; money: (minor: number) => string; space?: string }) {

@@ -51,7 +51,7 @@ function buttonVars(name: 'main' | 'second', b: ButtonDesign | undefined, page: 
  */
 export function buttonFit(design: ShopDesign | undefined, on: ShopColors): CssVars {
   const none = (name: string) => ({ [`--shop-${name}-fill`]: 'initial', [`--shop-${name}-text`]: 'initial', [`--shop-${name}-line`]: 'initial' });
-  const { main, second, card } = design ?? {};
+  const { main, second, card, stars } = design ?? {};
   const unread = (color: string | undefined) => !!color && Math.min(contrastRatio(color, on.background), contrastRatio(color, on.surface)) < 3;
   const lost = (b: ButtonDesign | undefined, under: string) => (b?.fill ? contrastRatio(b.fill, on.background) < 1.5 : !!b?.text && contrastRatio(b.text, under) < 3);
   const fit = (name: 'main' | 'second', b: ButtonDesign | undefined, under: string): CssVars => {
@@ -62,7 +62,9 @@ export function buttonFit(design: ShopDesign | undefined, on: ShopColors): CssVa
     return { [`--shop-${name}-text`]: text, ...(name === 'second' && !b.borderColor && { '--shop-second-line': text }) };
   };
   return { ...fit('main', main, on.primary), ...fit('second', second, on.background),
-    ...(unread(card?.text) && { '--shop-card-text': 'initial' }), ...(unread(card?.priceColor) && { '--shop-card-price': 'initial' }) };
+    ...(unread(card?.text) && { '--shop-card-text': 'initial' }), ...(unread(card?.priceColor) && { '--shop-card-price': 'initial' }),
+    // Stars are often yellow, which is pale on white: only a color that is as good as gone is taken back.
+    ...(stars?.color && Math.min(contrastRatio(stars.color, on.background), contrastRatio(stars.color, on.surface)) < 1.5 && { '--shop-star': 'initial' }) };
 }
 
 /** A header's or a logo's height on phones: a tall one gets less tall. */
@@ -146,6 +148,7 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
     named('card', { 'field-text': textOn(fields?.fill, fields?.text, colors.surface), 'pill-text': textOn(pill?.fill, pill?.text, colors.surface) }));
   Object.assign(vars, overVars('window', design.window, design, colors), overVars('panel', design.panel, design, colors));
   if (cart) Object.assign(vars, named('cart', { corners: cart.pictureCorners, border: cart.pictureBorder, line: cart.pictureLine }));
+  if (design.stars?.color) vars['--shop-star'] = design.stars.color;
   if (icons?.weight) vars['--shop-icon'] = icons.weight === 'thin' ? '1.25' : '2.75';
   return vars;
 }

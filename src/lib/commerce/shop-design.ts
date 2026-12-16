@@ -37,7 +37,8 @@ const pick = <const T extends readonly string[]>(...options: T) => ({ kind: 'pic
 const LEADING = ['tight', 'normal', 'loose'] as const;
 const SPACING = ['tight', 'normal', 'wide', 'wider'] as const;
 const CASES = ['normal', 'upper'] as const;
-const FONTS = ['body', 'heading'] as const;
+/** The last two only count where the shop chose them (theme.font); without one the text keeps its usual font. */
+const FONTS = ['body', 'heading', 'sub', 'accent'] as const;
 const SHADOW = ['none', 'soft', 'medium', 'strong'] as const;
 /** A filled button ("main") and one with only an edge ("second"). The size of a button is not a choice: it stays easy to press. */
 const button = {
@@ -60,6 +61,8 @@ export const SHOP_DESIGN = {
     gap: px(0, 32), pad: px(0, 32),
     fill: color, text: color, border: px(0, 8), borderColor: color, corners: px(0, 40), shadow: pick(...SHADOW),
     photoPad: px(0, 24), photoCorners: px(0, 40),
+    /** On phones the photos of a product are swiped on its card; for the looks with the photo above the words. */
+    swipe: on,
     nameSize: px(12, 28), nameWeight: pick('normal', 'medium', 'bold'), priceSize: px(12, 28), priceColor: color,
   },
   main: button,
@@ -96,6 +99,8 @@ export const SHOP_DESIGN = {
     chosenFill: color, chosenText: color, chosenBorder: color,
     /** The buttons share the whole row instead of being as wide as their words. */
     stretch: on,
+    /** A dropdown list instead of buttons. Colors that are circles stay circles. */
+    look: pick('list'),
   },
   /** The product page's color circles (and squares and small photos). What is pressed around one stays 44px or more. */
   circles: { size: px(24, 64), corners: px(0, 32), border: px(0, 6), borderColor: color },
@@ -105,6 +110,12 @@ export const SHOP_DESIGN = {
     show: pick('side', 'none', 'column', 'grid'),
     fit: pick('whole'),
   },
+  /** The bar with the price and the button that stays in view on the product page: on phones unless it is hidden, on computers when asked for. */
+  buyBar: { phone: pick('hide'), wide: on },
+  /** The products under the product (TogetherBlock). At most 4 are loaded, so there can be fewer but not more. The heading is one of our own phrases. */
+  together: { count: pick('1', '2', '3'), columns: pick('2', '3', '4'), title: pick('like', 'with', 'more') },
+  /** The stars of reviews, and whether the number of reviews stands beside them. */
+  stars: { color, count: pick('hide') },
   /** Fields of the shop itself: search, sorting and filters, pincode and discount code. Never those of sign-in, account and checkout. */
   fields: { fill: color, text: color, border: px(0, 4), borderColor: color, corners: px(0, 40) },
   /** Pop-ups, the age check and the size guide; the full-screen photo takes the colors. */
@@ -119,6 +130,8 @@ export const SHOP_DESIGN = {
     pictureCorners: px(0, 40), pictureBorder: px(0, 6), pictureLine: color,
     /** Where the button of an empty cart leads; the home page without it. */
     emptyLink: { kind: 'link' },
+    /** The discount code box of the cart page; open without it. */
+    coupon: pick('closed', 'hidden'),
   },
   icons: { weight: pick('thin', 'bold') },
   prices: {
@@ -216,6 +229,7 @@ export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined
 
 /** What is the shop's and not a look, so it stays when the shop takes another theme. */
 export function keptDesign(design: ShopDesign | undefined): ShopDesign | undefined {
-  const { card, header, cart, prices, tab } = design ?? {};
-  return readDesign({ card: { view: card?.view }, header: { lightLogo: header?.lightLogo }, cart: { emptyLink: cart?.emptyLink }, prices, tab });
+  const { card, header, cart, prices, tab, buyBar, together, stars } = design ?? {};
+  return readDesign({ card: { view: card?.view, swipe: card?.swipe }, header: { lightLogo: header?.lightLogo },
+    cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon }, prices, tab, buyBar, together, stars: { count: stars?.count } });
 }

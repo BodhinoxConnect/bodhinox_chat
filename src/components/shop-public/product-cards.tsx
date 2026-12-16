@@ -8,7 +8,10 @@ import { ShopSlider } from './shop-slider';
 export function ProductCards({ values, ctx, products, label }: { values: FieldValues; ctx: SectionContext; products: PublicProduct[]; label: string }) {
   const own = Number(str(values, 'columns'));
   const columns = own >= 2 && own <= 5 ? own as 2 | 3 | 4 | 5 : ctx.theme.layout.columns;
-  const cards = products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} />);
+  // Photos that are swiped would keep a row of cards from being swiped.
+  const usual = ctx.theme.layout, card = usual.look?.card;
+  const layout = values.view === 'slider' && card?.swipe ? { ...usual, look: { ...usual.look, card: { ...card, swipe: undefined } } } : usual;
+  const cards = products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={layout} locale={ctx.locale} labels={cardLabels(ctx.t)} />);
   return values.view === 'slider'
     ? <ShopSlider columns={columns} label={label} labels={{ previous: ctx.t('slider.previous'), next: ctx.t('slider.next') }}>{cards}</ShopSlider>
     : <ProductGrid columns={columns}>{cards}</ProductGrid>;

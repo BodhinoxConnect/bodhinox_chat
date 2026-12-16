@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from 'react';
 import { ArrowRight, Check, Star, type LucideIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryTree, pickCollectionProducts, pickProducts, type FieldValues } from '@/lib/commerce/shop-sections';
-import { SOCIAL_KEYS, SOCIAL_NAMES, type ShopSocial } from '@/lib/commerce/shop-templates';
+import { SOCIAL_KEYS, socialName, type ShopSocial } from '@/lib/commerce/shop-templates';
 import { both, boxOf, join, lettersOf, pick, widthOf } from './design';
 import { OfferCountdown } from './offer-countdown';
 import { ProductCards } from './product-cards';
@@ -130,6 +130,10 @@ const GLYPHS: Record<keyof ShopSocial, ReactNode> = {
   pinterest: <g fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M10 17.2V7.6h2.8a3 3 0 0 1 0 6H10" /></g>,
   linkedin: <g fill="currentColor"><circle cx="5.5" cy="5.4" r="2" /><path d="M3.8 9.4h3.4v11.1H3.8zM10 9.4h3.4v1.5c.7-1.1 1.8-1.8 3.4-1.8 2.9 0 4.2 1.8 4.2 5v6.4h-3.4v-5.9c0-1.6-.6-2.5-1.9-2.5s-2.3.9-2.3 2.6v5.8H10z" /></g>,
   telegram: <path fill="currentColor" d="M21.5 3.5 2.5 11l5.3 1.9L18 6.4 10.6 14l7.2 5.8zM8.9 14.4l.7 5.2 2.6-2.7z" />,
+  tiktok: <g fill="none" stroke="currentColor" strokeWidth={2.6}><circle cx="9.5" cy="15.7" r="4" /><path d="M13.5 15.7V3.2c.3 3 2.6 5.2 5.8 5.4" /></g>,
+  threads: <g fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><circle cx="11.5" cy="12.5" r="3.6" /><path d="M15.1 8.9v4.6c0 3.4 5.4 3.2 5.4-1.5a8.5 8.5 0 1 0-3.6 6.9" /></g>,
+  whatsapp: <g fill="none" stroke="currentColor" strokeLinejoin="round" strokeLinecap="round"><path strokeWidth={1.9} d="M4 20l1.2-4.1a8.3 8.3 0 1 1 3 2.9z" /><path strokeWidth={2} d="M9.2 8.8c.2 3.2 2.6 5.6 5.8 6l1-1.6-2-1-1 .9c-.9-.5-1.5-1.1-2-2l.9-1-1-2z" /></g>,
+  link: <g fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3A4.5 4.5 0 0 0 13 4.6l-1.3 1.3" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3A4.5 4.5 0 0 0 11 19.4l1.3-1.3" /></g>,
 };
 
 /** Whether the shop has a social profile to show. */
@@ -144,7 +148,7 @@ export function SocialBlock({ item, ctx }: BlockProps) {
   return (
     <div style={room?.style} className={join('flex max-w-full flex-wrap gap-2', room?.className)}>
       {(own.length ? own : SOCIAL_KEYS.slice(0, 3)).map((key) => {
-        const href = ctx.theme.social[key], name = SOCIAL_NAMES[key];
+        const href = ctx.theme.social[key], name = socialName(key, href);
         const inside = names ? name : <svg viewBox="0 0 24 24" className="size-5" aria-hidden>{GLYPHS[key]}</svg>;
         return href
           ? <a key={key} href={href} target="_blank" rel="noopener noreferrer nofollow" aria-label={names ? undefined : name} style={look?.style} className={className}>{inside}</a>

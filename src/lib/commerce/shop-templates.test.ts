@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  contrastRatio, normaliseHandle, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, safeHttpsUrl, SHOP_TEMPLATE_IDS, SHOP_TEMPLATES,
-  ShopThemeError, suggestHandle, themeCssVars,
+  contrastRatio, normaliseHandle, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, safeHttpsUrl, SHOP_FONTS, SHOP_TEMPLATE_IDS, SHOP_TEMPLATES,
+  ShopThemeError, socialName, suggestHandle, themeCssVars,
 } from './shop-templates';
 
 describe('shop templates', () => {
@@ -57,11 +57,40 @@ describe('shop templates', () => {
     }
   });
 
-  it.each([['x', 'x.com'], ['pinterest', 'pinterest.com'], ['linkedin', 'linkedin.com'], ['telegram', 't.me']])('refuses an address that only looks like one of %s', (key, host) => {
+  it.each([['x', 'x.com'], ['pinterest', 'pinterest.com'], ['linkedin', 'linkedin.com'], ['telegram', 't.me'], ['tiktok', 'tiktok.com'], ['threads', 'threads.com'], ['whatsapp', 'whatsapp.com/channel']])('refuses an address that only looks like one of %s', (key, host) => {
     for (const url of [
       `https://${host}.evil.example/shop`, `https://evil.example/${host}`, `https://not${host}/shop`, `https://${host}@evil.example/shop`, `https://user@${host}/shop`,
       `https://user:pass@${host}/shop`, `http://${host}/shop`, `javascript:alert('https://${host}/shop')`, `//${host}/shop`, `${host}/shop`,
     ]) expect(() => parseThemeSettings({ social: { [key]: url } }), url).toThrow(new ShopThemeError(`social.${key}`));
+  });
+
+  it('takes TikTok, Threads and a WhatsApp channel on their own hosts, and one free https link', () => {
+    for (const [key, url] of [['tiktok', 'https://www.tiktok.com/@shop'], ['tiktok', 'https://vm.tiktok.com/Z1/'], ['threads', 'https://www.threads.net/@shop'], ['threads', 'https://threads.com/@shop'],
+      ['whatsapp', 'https://whatsapp.com/channel/0029VaAbC'], ['link', 'https://linktr.ee/shop']]) {
+      expect(parseThemeSettings({ social: { [key]: url } }).social).toMatchObject({ [key]: url });
+    }
+    // A chat or a group is not a channel.
+    for (const url of ['https://whatsapp.com/', 'https://whatsapp.com/channel/', 'https://whatsapp.com/channel/a/../../send', 'https://wa.me/911234567890', 'https://chat.whatsapp.com/AbC', 'https://evil.example/channel/a']) {
+      expect(() => parseThemeSettings({ social: { whatsapp: url } }), url).toThrow(new ShopThemeError('social.whatsapp'));
+    }
+    for (const url of ['http://linktr.ee/shop', 'javascript:alert(1)', '//linktr.ee', 'linktr.ee/shop', 'https://user@linktr.ee/', 'data:text/html,x']) {
+      expect(() => parseThemeSettings({ social: { link: url } }), url).toThrow(new ShopThemeError('social.link'));
+    }
+  });
+
+  it('calls the free link by the host it leads to', () => {
+    expect(socialName('link', 'https://www.blog.example/about')).toBe('blog.example');
+    expect(socialName('tiktok', 'https://www.tiktok.com/@shop')).toBe('TikTok');
+    expect(socialName('link')).toBe('Link');
+  });
+
+  it('keeps two more fonts of the list, and says nothing about them in a shop without', () => {
+    expect(parseThemeSettings({ font: { sub: 'lora', accent: 'poppins' } }).font).toEqual({ sub: 'lora', accent: 'poppins' });
+    for (const font of [{ sub: 'Comic Sans' }, { accent: 'url(x)' }, { accent: '__proto__' }]) expect(() => parseThemeSettings({ font })).toThrow(ShopThemeError);
+    const theme = resolveTheme('fashion', { font: { accent: 'poppins' } });
+    expect(theme.font).toEqual({ ...SHOP_TEMPLATES.fashion.font, accent: 'poppins' });
+    expect(themeCssVars(theme)['--shop-font-accent']).toBe(SHOP_FONTS.poppins);
+    expect(themeCssVars(theme)).not.toHaveProperty('--shop-font-sub');
   });
 
   it('reads stored settings leniently and falls back to the template', () => {

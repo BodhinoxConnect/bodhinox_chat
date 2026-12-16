@@ -62,7 +62,7 @@ export default async function ShopProductPage({ params }: Props) {
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
         layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} taxIncluded={page.shop.pricesIncludeTax} />
       <RecordRecentlyViewed handle={handle} productId={product.id} />
-      {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} linked={page.shop.theme.design?.prices?.stars} />}
+      {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} linked={page.shop.theme.design?.prices?.stars} noCount={!!page.shop.theme.design?.stars?.count} />}
       {on('bought_together') && <TogetherBlock products={page.boughtTogether} related={page.togetherIsRelated} handle={handle} currency={page.shop.currency}
         layout={page.shop.theme.layout} locale={locale} t={t} />}
       <PageSections handle={handle} page="product" design={page.design} />

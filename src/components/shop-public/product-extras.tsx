@@ -11,7 +11,7 @@ import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 
 /** Nothing without reviews; `preview` shows where they will be, without making any up. */
-export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, linked = false }: { reviews: ProductReviews | null; locale: string; timeZone: string; t: ShopT; preview?: boolean; /** The stars at the price lead here: it then stops below the header. */ linked?: boolean }) {
+export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, linked = false, noCount = false }: { reviews: ProductReviews | null; locale: string; timeZone: string; t: ShopT; preview?: boolean; /** The stars at the price lead here: it then stops below the header. */ linked?: boolean; /** The number of reviews is left out. */ noCount?: boolean }) {
   const summary = reviews?.summary;
   if (!reviews || !summary) return preview ? (
     <section data-module="reviews" className="flex flex-col gap-4">
@@ -23,7 +23,7 @@ export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, li
     <div data-module="reviews" className={linked ? '[&>section]:scroll-mt-36' : undefined}>
       <ProductReviewsSection reviews={reviews} locale={locale} timeZone={timeZone} labels={{
         title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
-        average: t('reviews.average', { average: summary.average }), count: t('reviews.count', { count: summary.count }),
+        average: t('reviews.average', { average: summary.average }), count: noCount ? null : t('reviews.count', { count: summary.count }),
       }} />
     </div>
   );
@@ -34,11 +34,13 @@ export function TogetherBlock({ products, related, handle, currency, layout, loc
   products: PublicProduct[]; related: boolean; handle: string; currency: string | null; layout: DrawnLayout; locale: string; t: ShopT;
 }) {
   if (!products.length) return null;
+  const own = layout.look?.together;
+  const title = own?.title && own.title !== 'like' ? `together.${own.title}` : own?.title || related ? 'related' : 'boughtTogether';
   return (
     <section data-module="bought_together" className="flex flex-col gap-4">
-      <h2 className={`text-xl font-semibold ${css.heading}`}>{t(related ? 'related' : 'boughtTogether')}</h2>
-      <ProductGrid columns={layout.columns}>
-        {products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />)}
+      <h2 className={`text-xl font-semibold ${css.heading}`}>{t(title)}</h2>
+      <ProductGrid columns={own?.columns ? Number(own.columns) as 2 | 3 | 4 : layout.columns}>
+        {(own?.count ? products.slice(0, Number(own.count)) : products).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />)}
       </ProductGrid>
     </section>
   );

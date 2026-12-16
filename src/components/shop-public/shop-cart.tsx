@@ -21,7 +21,7 @@ import { useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Loader2, MessageCircle } from 'lucide-react';
+import { ChevronDown, Loader2, MessageCircle } from 'lucide-react';
 import type { CartEstimate } from '@/lib/commerce/cart-estimate';
 import { parsePincode } from '@/lib/commerce/pincode';
 import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
@@ -79,7 +79,7 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
 
   const { lines, preview, loading, refresh, setQty } = useCartPreview(shop.handle, { one, onFail: setError });
 
-  const { prices, emptyLink } = useDesignExtras();
+  const { prices, emptyLink, coupon: couponBox } = useDesignExtras();
   const money = (minor: number) => priceText(minor, preview?.currency, locale, prices?.code);
   const message = (c: string) => t(shopErrorKey(c));
   const cart = (lines ?? []).map((l) => ({ variantId: l.variantId, qty: l.qty }));
@@ -170,6 +170,24 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
     </div>
   );
 
+  const couponForm = (
+    <form className="flex flex-col gap-1" onSubmit={(e) => { e.preventDefault(); applyCoupon(); }}>
+      <label htmlFor="cart-coupon" className={couponBox === 'closed' ? 'sr-only' : 'text-xs opacity-70'}>{t('estimate.coupon')}</label>
+      <div className="flex gap-2">
+        <input id="cart-coupon" autoCapitalize="characters" autoComplete="off" maxLength={32} value={couponInput}
+          onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
+          className="h-11 min-w-0 flex-1 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base uppercase text-black" />
+        <button type="submit" disabled={loading}
+          className="h-11 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-primary)] disabled:opacity-40">
+          {t('estimate.apply')}
+        </button>
+      </div>
+      {estimate?.couponError && (
+        <p role="alert" className="text-xs text-red-700">{t('estimate.couponNotApplicable')}</p>
+      )}
+    </form>
+  );
+
   return (
     <div className="grid gap-6 @5xl:grid-cols-[1fr_380px]">
       <section aria-labelledby="cart-heading" className="flex flex-col gap-3">
@@ -227,21 +245,14 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
           </div>
           {pincodeError && <p role="alert" className="text-xs text-red-700">{t('pincode.invalid')}</p>}
         </form>
-        <form className="flex flex-col gap-1" onSubmit={(e) => { e.preventDefault(); applyCoupon(); }}>
-          <label htmlFor="cart-coupon" className="text-xs opacity-70">{t('estimate.coupon')}</label>
-          <div className="flex gap-2">
-            <input id="cart-coupon" autoCapitalize="characters" autoComplete="off" maxLength={32} value={couponInput}
-              onChange={(e) => setCouponInput(e.target.value.toUpperCase())}
-              className="h-11 min-w-0 flex-1 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-base uppercase text-black" />
-            <button type="submit" disabled={loading}
-              className="h-11 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-4 text-sm font-semibold text-[var(--shop-primary)] disabled:opacity-40">
-              {t('estimate.apply')}
-            </button>
-          </div>
-          {estimate?.couponError && (
-            <p role="alert" className="text-xs text-red-700">{t('estimate.couponNotApplicable')}</p>
-          )}
-        </form>
+        {couponBox === 'closed' ? (
+          <details className="group/code">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium [&::-webkit-details-marker]:hidden">
+              {t('estimate.coupon')}<ChevronDown className="size-4 shrink-0 transition group-open/code:rotate-180" aria-hidden />
+            </summary>
+            {couponForm}
+          </details>
+        ) : couponBox !== 'hidden' && couponForm}
         <dl className="flex flex-col gap-1 text-sm" aria-live="polite">
           <EstimateRow label={t('subtotal')} value={preview ? money(estimate?.subtotalMinor ?? preview.subtotalMinor) : '…'} />
           {estimate?.autoDiscounts.map((d, i) => (

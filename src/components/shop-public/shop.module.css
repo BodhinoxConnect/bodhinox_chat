@@ -51,6 +51,9 @@
   font-family: var(--shop-small-font, var(--shop-font-heading));
   text-transform: var(--shop-small-case, var(--shop-heading-case, none));
 }
+/* The shop's font for small headings and the names on product cards (theme.font.sub); a level with a font of its own keeps that. */
+.subFont .heading:is(h2, h3)[class~='text-lg']:not([class*='@3xl:text-']) { font-family: var(--shop-small-font, var(--shop-font-sub)); }
+.subFont [data-product-card] h3 { font-family: var(--shop-font-sub); }
 @container (min-width: 42rem) {
   .bannerText .heading:is(h1, h2):is([class~='@2xl:text-5xl'], [class~='@2xl:text-4xl']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-banner, 1)); }
   .titleText h1.heading[class~='text-2xl'] { --k: calc(var(--shop-heading-scale, 1) * var(--shop-title, 1)); }
@@ -306,8 +309,12 @@
 @container (max-width: 47.99rem) {
   .floats[data-tabs] { --lift: calc(4.5rem + env(safe-area-inset-bottom)); }
 }
-/* While the product page's buy bar shows, it takes the tab bar's place and the round buttons sit above it. */
+/* While the product page's buy bar shows, it takes the tab bar's place and the round buttons sit above it. The bar is
+   of phones alone, of computers alone ("wide") or of "both". */
 @media (max-width: 47.99rem) {
-  body:has([data-shop-buy-bar]) .floats { --lift: 5rem; }
-  body:has([data-shop-buy-bar]) .tabs { display: none; }
+  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .floats { --lift: 5rem; }
+  body:has([data-shop-buy-bar]:not([data-shop-buy-bar='wide'])) .tabs { display: none; }
+}
+@media (min-width: 48rem) {
+  body:has([data-shop-buy-bar='wide'], [data-shop-buy-bar='both']) .floats { --lift: 5rem; }
 }

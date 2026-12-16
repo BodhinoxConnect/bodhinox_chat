@@ -80,10 +80,10 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // "Save for later": kept in this browser until the visitor comes in through a shop session, which saves it to their contact.
   const savedIds = useSyncExternalStore(subscribeWishlist, wishlistSnapshot, () => '');
   const saved = variant ? savedIds.split(',').includes(variant.id) : false;
-  const { prices = {}, photos = {} } = useDesignExtras();
+  const { prices = {}, photos = {}, buyBar = {}, starCount } = useDesignExtras();
   const money = (minor: number) => priceText(minor, currency, locale, prices.code);
 
-  // The phone's buy bar: shown once the main button has scrolled up out of view (no scroll polling).
+  // The buy bar, of phones unless the shop chose otherwise: shown once the main button has scrolled up out of view (no scroll polling).
   const buyButton = useRef<HTMLButtonElement>(null);
   const [barShown, setBarShown] = useState(false);
   useEffect(() => {
@@ -144,11 +144,12 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const allPhotos = showsAllPhotos(photos.show) && product.images.length > 1;
   const arrangement = productArrangement(layout.product, main?.side, allPhotos);
   const atSide = photos.show === 'side';
+  const barOnPhone = buyBar.phone !== 'hide';
 
   const stars = prices.stars && product.rating && (
     <>
       <Stars value={product.rating.average} label={t('reviews.average', { average: product.rating.average })} />
-      <span className="underline underline-offset-4">{t('reviews.count', { count: product.rating.count })}</span>
+      {starCount !== 'hide' && <span className="underline underline-offset-4">{t('reviews.count', { count: product.rating.count })}</span>}
     </>
   );
   const taxNote = prices.tax && taxIncluded && <p className="text-sm opacity-70">{t('buy.taxIncluded')}</p>;
@@ -284,9 +285,11 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
         })}
       </div>
 
-      {barShown && variant && (
-        <div role="region" aria-label={t('buy.buyBar')} data-shop-buy-bar
-          className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-black/10 bg-[var(--shop-surface)] px-4 pt-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] motion-safe:animate-in motion-safe:slide-in-from-bottom md:hidden"
+      {barShown && variant && (barOnPhone || buyBar.wide) && (
+        <div role="region" aria-label={t('buy.buyBar')} data-shop-buy-bar={!buyBar.wide ? true : barOnPhone ? 'both' : 'wide'}
+          className={`fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-black/10 bg-[var(--shop-surface)] px-4 pt-2 shadow-[0_-4px_16px_rgba(0,0,0,0.08)] motion-safe:animate-in motion-safe:slide-in-from-bottom ${!buyBar.wide ? 'md:hidden'
+            // On a computer its ends are in line with the page.
+            : `md:px-[max(1rem,calc((100%-var(--shop-width))/2+1rem))] ${barOnPhone ? '' : 'max-md:hidden'}`}`}
           style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm">{product.name}</p>

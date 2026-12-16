@@ -10,7 +10,7 @@
  * server imports), so the admin preview and the public pages share it.
  */
 
-import { drawnDesign, readDesign, type BadgeDesign, type CardDesign, type ShopDesign } from './shop-design';
+import { drawnDesign, readDesign, type BadgeDesign, type CardDesign, type DesignOf, type ShopDesign } from './shop-design';
 import { colorValue, isSeeThrough, mix, PALETTE_KEYS, plainColor, solidOn } from './shop-color-value';
 import { buttonFit, designCssVars } from './shop-design-css';
 
@@ -188,17 +188,27 @@ export interface ShopSocial {
   pinterest?: string;
   linkedin?: string;
   telegram?: string;
+  tiktok?: string;
+  threads?: string;
+  /** A channel, not a chat. */
+  whatsapp?: string;
+  /** Any https address, shown by its host (socialName). */
+  link?: string;
 }
 /** Every profile a shop can link to, in the order they are shown, by the name buyers know. */
 export const SOCIAL_NAMES = {
   instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', x: 'X', pinterest: 'Pinterest', linkedin: 'LinkedIn', telegram: 'Telegram',
+  tiktok: 'TikTok', threads: 'Threads', whatsapp: 'WhatsApp', link: 'Link',
 } as const satisfies Record<keyof ShopSocial, string>;
 export const SOCIAL_KEYS = Object.keys(SOCIAL_NAMES) as (keyof ShopSocial)[];
+/** What a link is called: the free one by the host it leads to, so buyers see where they go. */
+export const socialName = (key: keyof ShopSocial, url?: string | null): string => (key === 'link' && url ? new URL(url).hostname.replace(/^www\./, '') : SOCIAL_NAMES[key]);
 
 /** What the workspace stores (shop_storefronts.theme). Every field is optional; null means the template default. */
 export interface ShopThemeSettings {
   colors: Partial<ShopColors>;
-  font: { heading?: ShopFontId; body?: ShopFontId };
+  /** `sub` (small headings and the names on cards) and `accent` (badges and the announcement): without them those keep their usual font. */
+  font: { heading?: ShopFontId; body?: ShopFontId; sub?: ShopFontId; accent?: ShopFontId };
   logo: ShopImageRef | null;
   banner: ShopImageRef | null;
   headline: string | null;
@@ -213,8 +223,8 @@ export interface ShopThemeSettings {
   design?: ShopDesign;
 }
 
-/** How product cards look beyond the layout: the shop's own design, the color variables of a card with a background of its own, and the currency's letters after its prices. */
-export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string>; code?: true }
+/** How product cards look beyond the layout: the shop's own design, the color variables of a card with a background of its own, the currency's letters after its prices, and stars without the number of reviews. `together` is for the block of suggested products, which is given the layout alone. */
+export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string>; code?: true; noCount?: true; together?: DesignOf<'together'> }
 /** The layout as drawn. Whatever draws product cards is given it, so the cards' own design goes along. */
 export type DrawnLayout = ShopLayout & { look?: CardLook };
 
@@ -222,7 +232,7 @@ export type DrawnLayout = ShopLayout & { look?: CardLook };
 export interface ResolvedShopTheme {
   template: ShopTemplateId;
   colors: ShopColors;
-  font: { heading: ShopFontId; body: ShopFontId };
+  font: { heading: ShopFontId; body: ShopFontId; sub?: ShopFontId; accent?: ShopFontId };
   layout: DrawnLayout;
   style: ShopStyle;
   design?: ShopDesign;
@@ -249,7 +259,7 @@ export class ShopThemeError extends Error {
 }
 
 export const MEDIA_REF = /^media:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const SOCIAL_HOSTS: Record<keyof ShopSocial, RegExp> = {
+const SOCIAL_HOSTS: Record<Exclude<keyof ShopSocial, 'link'>, RegExp> = {
   instagram: /^(www\.)?instagram\.com$/,
   facebook: /^(www\.|m\.)?facebook\.com$/,
   youtube: /^(www\.|m\.)?youtube\.com$|^youtu\.be$/,
@@ -257,7 +267,11 @@ const SOCIAL_HOSTS: Record<keyof ShopSocial, RegExp> = {
   pinterest: /^([a-z]{2}\.|www\.)?pinterest\.com$|^pin\.it$/,
   linkedin: /^([a-z]{2}\.|www\.)?linkedin\.com$/,
   telegram: /^t\.me$|^telegram\.me$/,
+  tiktok: /^(www\.|m\.|vm\.|vt\.)?tiktok\.com$/,
+  threads: /^(www\.)?threads\.(com|net)$/,
+  whatsapp: /^(www\.)?whatsapp\.com$/,
 };
+const WHATSAPP_CHANNEL = /^\/channel\/[A-Za-z0-9]+\/?$/;
 
 /** A plain https URL without credentials, at most 500 characters, or null. */
 export function safeHttpsUrl(value: unknown, host?: RegExp): string | null {
@@ -328,7 +342,7 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   }
   const rawFont = raw.font && typeof raw.font === 'object' ? raw.font as Record<string, unknown> : {};
   const font: ShopThemeSettings['font'] = {};
-  for (const key of ['heading', 'body'] as const) {
+  for (const key of ['heading', 'body', 'sub', 'accent'] as const) {
     const value = rawFont[key];
     if (value === null || value === undefined || value === '') continue;
     if (!isFontId(value)) throw new ShopThemeError(`font.${key}`);
@@ -339,8 +353,8 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   for (const key of SOCIAL_KEYS) {
     const value = rawSocial[key];
     if (value === null || value === undefined || value === '') continue;
-    const url = safeHttpsUrl(value, SOCIAL_HOSTS[key]);
-    if (!url) throw new ShopThemeError(`social.${key}`);
+    const url = safeHttpsUrl(value, key === 'link' ? undefined : SOCIAL_HOSTS[key]);
+    if (!url || (key === 'whatsapp' && !WHATSAPP_CHANNEL.test(new URL(url).pathname))) throw new ShopThemeError(`social.${key}`);
     social[key] = url;
   }
   const layout = parseOptions<ShopLayout>(raw.layout, SHOP_LAYOUT_OPTIONS, 'layout');
@@ -397,14 +411,15 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
   const colors = { ...base.colors, ...settings.colors };
   const design = settings.design && drawnDesign(settings.design, colors);
   const paint = design && cardPaint(design, colors, colors.background);
-  const look: CardLook | undefined = design?.card || design?.badge || design?.prices?.code ? {
+  const look: CardLook | undefined = design?.card || design?.badge || design?.prices?.code || design?.stars?.count || design?.together ? {
     ...(design.card && { card: design.card }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
-    ...(design.prices?.code && { code: true }),
+    ...(design.prices?.code && { code: true }), ...(design.stars?.count && { noCount: true }), ...(design.together && { together: design.together }),
   } : undefined;
   return {
     template: base.id,
     colors,
-    font: { heading: settings.font.heading ?? base.font.heading, body: settings.font.body ?? base.font.body },
+    font: { heading: settings.font.heading ?? base.font.heading, body: settings.font.body ?? base.font.body,
+      ...(settings.font.sub && { sub: settings.font.sub }), ...(settings.font.accent && { accent: settings.font.accent }) },
     layout: { ...base.layout, ...settings.layout, ...(look && { look }) },
     style: { ...DEFAULT_STYLE, ...settings.style }, ...(design && { design }),
     logo: settings.logo, banner: settings.banner, headline: settings.headline, subheadline: settings.subheadline,
@@ -490,6 +505,8 @@ export function themeCssVars(theme: ResolvedShopTheme): Record<string, string> {
     '--shop-heading-case': theme.style.headingCase === 'upper' ? 'uppercase' : 'none',
     '--shop-font-heading': SHOP_FONTS[theme.font.heading],
     '--shop-font-body': SHOP_FONTS[theme.font.body],
+    ...(theme.font.sub && { '--shop-font-sub': SHOP_FONTS[theme.font.sub] }),
+    ...(theme.font.accent && { '--shop-font-accent': SHOP_FONTS[theme.font.accent] }),
     ...designCssVars(theme.design, Number(headingScale), theme.colors),
   };
 }

@@ -17,7 +17,7 @@ describe('the shop\'s own design', () => {
     const theme = resolveTheme('fashion', {});
     expect(theme).not.toHaveProperty('design');
     expect(theme.layout).toEqual(SHOP_TEMPLATES.fashion.layout);
-    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$/.test(name))).toEqual([]);
+    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent/.test(name))).toEqual([]);
   });
 
   it('takes every field of the table, and drops keys that are not in it', () => {
@@ -204,7 +204,23 @@ describe('options, fields, windows, panels and the rest', () => {
     expect(resolveTheme('wellness', { design: { prices: { code: true } } }).layout.look).toEqual({ code: true });
   });
 
+  it('draw stars in their color, and in the usual one where it could not be seen', () => {
+    const design: ShopDesign = { stars: { color: '#ffc800', count: 'hide' } }, page = SHOP_TEMPLATES.wellness.colors;
+    expect(vars(design)['--shop-star']).toBe('#ffc800');
+    expect(buttonFit(design, { ...page, background: '#ffd000', surface: '#ffe060' })).toEqual({ '--shop-star': 'initial' });
+    expect(buttonFit(design, { ...page, background: '#1c1c1c', surface: '#262626' })).toEqual({});
+  });
+
+  it('tell product cards and the suggested products what the layout alone does not say', () => {
+    expect(resolveTheme('wellness', { design: { stars: { count: 'hide' }, together: { count: '2', title: 'more' } } }).layout.look).toEqual({ noCount: true, together: { count: '2', title: 'more' } });
+    expect(resolveTheme('wellness', { design: { stars: { color: '#ffc800' } } }).layout).not.toHaveProperty('look');
+    // No more products than are loaded, and no heading but one of ours.
+    for (const together of [{ count: '5' }, { count: 4 }, { title: 'Buy now!' }]) expect(() => parseThemeSettings({ design: { together } })).toThrow(ShopThemeError);
+  });
+
   it('keep what is not a look when the shop takes another theme', () => {
+    expect(keptDesign({ card: { swipe: true }, options: { look: 'list' }, cart: { coupon: 'closed' }, buyBar: { phone: 'hide', wide: true }, together: { count: '2' }, stars: { color: '#ffc800', count: 'hide' } }))
+      .toEqual({ card: { swipe: true }, cart: { coupon: 'closed' }, buyBar: { phone: 'hide', wide: true }, together: { count: '2' }, stars: { count: 'hide' } });
     expect(keptDesign(undefined)).toBeUndefined();
     expect(keptDesign({ main: { corners: 4 } })).toBeUndefined();
     expect(keptDesign({ main: { corners: 4 }, card: { view: true, gap: 4 }, header: { height: 60, lightLogo: 'https://a.example/l.png' }, cart: { nameCaps: true, emptyLink: '/all' }, prices: { code: true } }))

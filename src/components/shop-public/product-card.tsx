@@ -9,6 +9,7 @@ import { USUAL_PARTS, type CardPart } from '@/lib/commerce/shop-design';
 import { SHADOWS } from '@/lib/commerce/shop-design-css';
 import { readableOn, type DrawnLayout } from '@/lib/commerce/shop-templates';
 import { SecondPicture } from './card-second';
+import { SwipePhotos } from './product-swipe';
 import { Stars } from './product-reviews';
 import { QuickAdd } from './quick-add';
 import { QuickView } from './quick-view';
@@ -128,7 +129,19 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
     </>
   );
   const sizes = card === 'row' ? '80px' : phone ? CARD_IMAGE_SIZES.replace(/50vw$/, '100vw') : CARD_IMAGE_SIZES;
-  const picture = (className: string) => (product.images[0]
+  // Only where the photo stands above the words: one behind them, or a small one beside them, leaves no room for a finger.
+  const swiped = own.swipe && (card === 'plain' || card === 'bordered') && product.images.length > 1;
+  const picture = (className: string) => (swiped ? (
+    <>
+      <SwipePhotos total={product.images.length} left={badge.place === 'bottom-right'}>
+        {product.images.map((src, i) => (
+          // eslint-disable-next-line @next/next/no-img-element -- as below
+          <img key={i} src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={i ? '' : product.name} loading="lazy" className={`${className} shrink-0 snap-center snap-always ${i ? '@2xl:hidden' : ''}`} />
+        ))}
+      </SwipePhotos>
+      <span className="hidden @2xl:contents"><SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} /></span>
+    </>
+  ) : product.images[0]
     ? (
       <>
         {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
@@ -151,7 +164,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const rating = product.rating && (
     <p className={`flex items-center gap-1 text-xs @2xl:text-sm${lineUp}`}>
       <Stars value={product.rating.average} label={`${product.rating.average}/5`} />
-      <span className="opacity-70">({product.rating.count})</span>
+      {!layout.look?.noCount && <span className="opacity-70">({product.rating.count})</span>}
     </p>
   );
   const aspect = layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';

@@ -16,8 +16,8 @@ export interface ReviewLabels {
   title: string;
   /** "4.5 out of 5" */
   average: string;
-  /** "12 reviews" */
-  count: string;
+  /** "12 reviews"; null leaves it out. */
+  count: string | null;
   customer: string;
   /** (rating) => "4 out of 5 stars" */
   stars: (rating: number) => string;
@@ -33,7 +33,7 @@ export function ProductReviewsSection({ reviews, locale, timeZone, labels }: { r
         <h2 id="reviews-title" className={`text-xl font-semibold ${css.heading}`}>{labels.title}</h2>
         <p className="flex items-center gap-2 text-sm">
           <Stars value={reviews.summary.average} label={labels.average} />
-          <span>{labels.average} · {labels.count}</span>
+          {labels.count === null ? <span>{labels.average}</span> : <span>{labels.average} · {labels.count}</span>}
         </p>
       </div>
       <ul className="grid gap-3 @3xl:grid-cols-2">

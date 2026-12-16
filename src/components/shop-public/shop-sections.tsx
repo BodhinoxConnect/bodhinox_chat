@@ -105,7 +105,8 @@ function Slideshow({ s, ctx }: SectionProps) {
   const place = PLACE[str(s.settings, 'textPlace') ?? ''] ?? 'justify-end';
   const side = SLIDE_SIDE[str(s.settings, 'align') ?? ''] ?? '';
   const plays = str(s.settings, 'play') === 'on', arrows = str(s.settings, 'arrows') === 'yes';
-  const moves = slides.length > 1 && (plays || arrows);
+  const chosen = str(s.settings, 'slideMark'), mark = chosen === 'dots' || chosen === 'count' ? chosen : undefined;
+  const moves = slides.length > 1 && (plays || arrows || mark);
   // The buttons lie on the slides' bottom: words that stand there end above them.
   const clear = moves && place === 'justify-end' ? '!pb-[4.5rem]' : '';
   const all = (
@@ -124,7 +125,7 @@ function Slideshow({ s, ctx }: SectionProps) {
   );
   if (!moves) return <section aria-roledescription="carousel" className={row}>{all}</section>;
   return (
-    <SlideShow className={row} seconds={plays ? num(s.settings, 'seconds', 5) : null} arrows={arrows} preview={ctx.preview}
+    <SlideShow className={row} seconds={plays ? num(s.settings, 'seconds', 5) : null} arrows={arrows} mark={mark} total={slides.length} preview={ctx.preview}
       labels={{ previous: ctx.t('slider.back'), next: ctx.t('slider.on'), play: ctx.t('promo.play'), pause: ctx.t('promo.pause') }}>{all}</SlideShow>
   );
 }

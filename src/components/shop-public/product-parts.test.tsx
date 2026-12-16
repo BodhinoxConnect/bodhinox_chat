@@ -4,11 +4,11 @@ import { describe, expect, it } from 'vitest';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import en from '../../../messages/en.json';
 import { DesignExtrasProvider, type DesignExtras } from './design-context';
-import { AddedLine, MostLine, PriceLine, StockLine } from './product-parts';
+import { AddedLine, MostLine, OptionPickers, PriceLine, StockLine } from './product-parts';
 
 const variant = (patch: object = {}): PublicProduct['variants'][number] => ({ id: 'a', options: {}, priceMinor: 8000, compareAtMinor: 10000, inStock: true, imageIndex: null, available: 4, shipsBy: null, ...patch });
-const draw = (prices: DesignExtras['prices'], part: React.ReactNode) => renderToStaticMarkup(
-  <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: en.ShopPublic }}><DesignExtrasProvider prices={prices}>{part}</DesignExtrasProvider></NextIntlClientProvider>);
+const draw = (prices: DesignExtras['prices'], part: React.ReactNode, rest: Partial<DesignExtras> = {}) => renderToStaticMarkup(
+  <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: en.ShopPublic }}><DesignExtrasProvider prices={prices} {...rest}>{part}</DesignExtrasProvider></NextIntlClientProvider>);
 const money = (minor: number) => String(minor / 100);
 
 describe('what Add to cart did', () => {
@@ -18,6 +18,30 @@ describe('what Add to cart did', () => {
     expect(line('added')).toContain('Added to your cart.');
     expect(line('full')).toContain('Nothing was added');
     expect(line('full')).toContain('href="/s/demo/cart"');
+  });
+});
+
+describe('the options of a product', () => {
+  const product = { images: [], variants: [variant({ id: 'a', options: { Size: 'S', Color: 'Red' } }), variant({ id: 'b', options: { Size: 'M', Color: 'Red' }, inStock: false }), variant({ id: 'c', options: { Size: 'L', Color: 'Blue' } })] };
+  const circles = { on: true, settings: {}, items: [] };
+  const options = (rest: Partial<DesignExtras>, withCircles = false) => draw(undefined, <OptionPickers product={product} names={['Size', 'Color']} picked={{ Size: 'S', Color: 'Red' }} onPick={() => {}} circles={withCircles ? circles : undefined} />, rest);
+  it('are buttons unless the shop asks for lists', () => {
+    expect(options({})).not.toContain('<select');
+    expect(options({}).split('<button').length - 1).toBe(5);
+  });
+  it('are lists with a name, the one that is chosen, and in words what cannot be bought', () => {
+    const html = options({ optionLook: 'list' });
+    expect(html).not.toContain('<button');
+    for (const name of ['Size', 'Color']) expect(html).toMatch(new RegExp(`<label for="([^"]+)"[^>]*>${name}</label><select id="\\1"`));
+    expect(html).toContain('<option value="S" selected="">S</option>');
+    // Sold out can be picked, so "Notify me" can be reached; what does not exist cannot.
+    expect(html).toContain('<option value="M">M, sold out</option>');
+    expect(html).toContain('<option value="L" disabled="">L, not available</option>');
+  });
+  it('keep colors as circles', () => {
+    const html = options({ optionLook: 'list' }, true);
+    expect(html.split('<select').length - 1).toBe(1);
+    expect(html).toContain('aria-label="Red"');
   });
 });
 

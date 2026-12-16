@@ -67,6 +67,15 @@
 /* In the window of a card, where see-through colors lie on the window. */
 .ownOptions [data-sheet] [data-product-layout] fieldset button[class~='border'] { color: var(--shop-window-option-text, var(--shop-option-text, revert-layer)); }
 .ownOptions [data-sheet] [data-product-layout] fieldset button[class~='border'][aria-pressed='true'] { color: var(--shop-window-chosen-text, var(--shop-chosen-text, revert-layer)); }
+/* The same options as a dropdown list. The list a browser opens has dark words on white (the classes of its lines). */
+.ownOptions [data-product-layout] [data-option-list] select {
+  background-color: var(--shop-option-fill, revert-layer);
+  color: var(--shop-option-text, revert-layer);
+  border-width: var(--shop-option-border, revert-layer);
+  border-color: var(--shop-option-line, revert-layer);
+  border-radius: var(--shop-option-corners, revert-layer);
+}
+.ownOptions [data-sheet] [data-product-layout] [data-option-list] select { color: var(--shop-window-option-text, var(--shop-option-text, revert-layer)); }
 /* A color circle, and the button around it, which is never smaller than a finger. */
 .ownCircles [data-product-layout] fieldset button[class~='place-items-center'] { width: var(--shop-circle-box, revert-layer); height: var(--shop-circle-box, revert-layer); }
 .ownCircles [data-product-layout] fieldset button[class~='place-items-center'] > span {
@@ -171,6 +180,12 @@
   border: var(--shop-cart-border, 0px) solid var(--shop-cart-line, color-mix(in srgb, currentColor 22%, transparent));
   border-radius: var(--shop-cart-corners, revert-layer);
 }
+
+/* The filled stars of reviews; on a section where their color could not be seen they have the usual one (buttonFit). */
+.ownStars span[role='img'] > [class~='text-[var(--shop-primary)]'] { color: var(--shop-star, revert-layer); }
+
+/* The shop's accent font (theme.font.accent): the badges on cards and the bar above the header. */
+.accentFont :is([data-part='announcement'], [data-module='promo_bar'], [data-product-card] span[class~='absolute'][class~='rounded-full']) { font-family: var(--shop-font-accent); }
 
 /* Line icons that have the usual thickness; not those at checkout, whose box sets the app's own colors. */
 .ownIcons svg[class~='lucide'][stroke-width='2']:not([style*='--primary-foreground'] *) { stroke-width: var(--shop-icon); }

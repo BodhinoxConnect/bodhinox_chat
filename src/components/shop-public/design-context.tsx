@@ -13,6 +13,14 @@ export interface DesignExtras {
   prices?: DesignOf<'prices'>;
   /** Where the button of an empty cart leads. */
   emptyLink?: string;
+  /** Options as a dropdown list, on the product page and in the window of a card. */
+  optionLook?: DesignOf<'options'>['look'];
+  /** The bar that stays in view on the product page. */
+  buyBar?: DesignOf<'buyBar'>;
+  /** The stars at the price leave out the number of reviews. */
+  starCount?: DesignOf<'stars'>['count'];
+  /** The discount code box of the cart page. */
+  coupon?: DesignOf<'cart'>['coupon'];
   /** How the photos of the product page are shown. */
   photos?: DesignOf<'photos'>;
   /** The color circles, where options are chosen in a window too. */
@@ -23,6 +31,6 @@ export interface DesignExtras {
 const Extras = createContext<DesignExtras>({});
 export const useDesignExtras = (): DesignExtras => use(Extras);
 
-export function DesignExtrasProvider({ prices, emptyLink, photos, circles, stockOff, children }: DesignExtras & { children: ReactNode }) {
-  return <Extras value={{ prices, emptyLink, photos, circles, stockOff }}>{children}</Extras>;
+export function DesignExtrasProvider({ children, ...extras }: DesignExtras & { children: ReactNode }) {
+  return <Extras value={extras}>{children}</Extras>;
 }

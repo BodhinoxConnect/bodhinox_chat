@@ -5,6 +5,7 @@ import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ListPage } from '@/lib/commerce/shop-sections';
 import { SHOP_TEMPLATES, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { ProductCard, ProductGrid } from './product-card';
+import { TogetherBlock } from './product-extras';
 import { ProductList, type ListFilters } from './product-list';
 import { ShopMissingView } from './shop-missing';
 
@@ -26,8 +27,9 @@ const common = { handle: 'demo', products, currency: 'INR', locale: 'en', t, emp
 const category: ListFilters = {
   action: '/s/demo/c/soap', sorts: ['featured', 'name'], sort: 'name', price: { min: '5', max: '' }, options: { Size: ['S', 'L'] }, option: 'Size:S',
 };
+// The quick add button has words of its own, so a list is drawn inside the shop's translations.
 const draw = (list?: ListPage, filters: ListFilters | undefined = category, card: ShopLayout['card'] = 'plain', rest: Partial<typeof common> = {}) =>
-  renderToStaticMarkup(<ProductList {...common} {...rest} layout={{ ...base, card }} list={list} filters={filters} total={filters && 3} />);
+  renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: { buy: { allInCart: 'All in cart' } } }}><ProductList {...common} {...rest} layout={{ ...base, card }} list={list} filters={filters} total={filters && 3} /></NextIntlClientProvider>);
 const count = (html: string, part: string) => html.split(part).length - 1;
 
 describe('a product list without settings of its own', () => {
@@ -163,6 +165,55 @@ describe('options chosen in a window', () => {
     const html = withView('bordered', {});
     expect(html).not.toContain('aria-haspopup');
     expect(html).not.toContain('card.choose');
+  });
+});
+
+describe('photos that are swiped on cards', () => {
+  const photos = ['a', 'b', 'c'].map((name) => `https://cdn.example.test/${name}.jpg`);
+  const withPhotos = (card: ShopLayout['card'], images: string[], swipe?: true) => renderToStaticMarkup(
+    <ProductCard handle="demo" product={{ ...one, images }} currency="INR" layout={{ ...base, card, ...(swipe && { look: { card: { swipe } } }) }} locale="en" labels={{ soldOut: 'soldOut', from: 'from' }} />);
+  it.each(['plain', 'bordered'] as const)('are all in the %s card, the later ones for phones alone and without words of their own', (card) => {
+    const html = withPhotos(card, photos, true);
+    expect(count(html, '<img')).toBe(3);
+    expect(count(html, 'loading="lazy"')).toBe(3);
+    expect(count(html, '@2xl:hidden"/>')).toBe(2);
+    expect(count(html, 'alt="Soap"')).toBe(1);
+    expect(count(html, 'alt=""')).toBe(2);
+    expect(html).toContain('1 / 3');
+  });
+  it('change nothing for one photo, for the other looks, and while they are off', () => {
+    for (const card of CARDS) expect(withPhotos(card, photos.slice(0, 1), true)).toBe(withPhotos(card, photos.slice(0, 1)));
+    for (const card of ['overlay', 'row'] as const) expect(withPhotos(card, photos, true)).toBe(withPhotos(card, photos));
+    expect(count(withPhotos('plain', photos), '<img')).toBe(1);
+  });
+});
+
+describe('the stars of a card', () => {
+  it('stand without the number of reviews where the shop leaves it out', () => {
+    const rated = { ...one, rating: { average: 4.5, count: 12 } };
+    const stars = (noCount?: true) => renderToStaticMarkup(<ProductCard handle="demo" product={rated} currency="INR" layout={{ ...base, ...(noCount && { look: { noCount } }) }} locale="en" labels={{ soldOut: 'soldOut', from: 'from' }} />);
+    expect(stars()).toContain('(12)');
+    expect(stars(true)).not.toContain('12');
+    expect(stars(true)).toContain('aria-label="4.5/5"');
+  });
+});
+
+describe('the products under a product', () => {
+  type Look = NonNullable<NonNullable<Parameters<typeof TogetherBlock>[0]['layout']['look']>['together']>;
+  const block = (together?: Look, related = false) => renderToStaticMarkup(
+    <TogetherBlock products={products} related={related} handle="demo" currency="INR" layout={{ ...base, ...(together && { look: { together } }) }} locale="en" t={t} />);
+  it('are all that were found, under the words that fit them', () => {
+    expect(count(block(), 'data-product-card')).toBe(3);
+    expect(block()).toContain('>boughtTogether</h2>');
+    expect(block(undefined, true)).toContain('>related</h2>');
+  });
+  it('are fewer, of another width and under other words where the shop says so', () => {
+    const html = block({ count: '2', columns: '4', title: 'with' });
+    expect(count(html, 'data-product-card')).toBe(2);
+    expect(html).toContain('@5xl:grid-cols-4');
+    expect(html).toContain('>together.with</h2>');
+    expect(block({ title: 'like' })).toContain('>related</h2>');
+    expect(block({ count: '1' }, true)).toContain('>related</h2>');
   });
 });
 
