@@ -3,7 +3,7 @@
  * title, buttons and pictures, and the neutral stand-ins the editor's preview
  * shows where nothing was written yet. Pure, for the server and the browser.
  */
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ArrowRight, ImageIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
@@ -76,12 +76,14 @@ export function BlockHeading({ under, children, className = 'text-lg font-semibo
   return <Tag className={`${className} ${css.heading}`}>{children}</Tag>;
 }
 
-export function Button({ link, base, label, field, tone = 'primary' }: { link: string | null; base: string; label: string; field?: string; tone?: 'primary' | 'accent' | 'outline' }) {
-  const color = tone === 'accent' ? 'bg-[var(--shop-accent)] text-[var(--shop-on-accent)]'
-    : tone === 'outline' ? 'border border-current'
-      : 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)]';
+export type ButtonTone = 'primary' | 'accent' | 'outline';
+export const buttonTone = (tone: ButtonTone): string => (tone === 'accent' ? 'bg-[var(--shop-accent)] text-[var(--shop-on-accent)]'
+  : tone === 'outline' ? 'border border-current'
+    : 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)]');
+
+export function Button({ link, base, label, field, tone = 'primary' }: { link: string | null; base: string; label: string; field?: string; tone?: ButtonTone }) {
   return (
-    <ShopLink link={link} base={base} className={`inline-flex h-12 items-center rounded-[var(--shop-button-radius)] px-6 font-semibold ${color}`}>
+    <ShopLink link={link} base={base} className={`inline-flex h-12 items-center rounded-[var(--shop-button-radius)] px-6 font-semibold ${buttonTone(tone)}`}>
       <span data-field={field}>{label}</span>
     </ShopLink>
   );
@@ -96,17 +98,17 @@ export function MoreLink({ link, base, label, field }: { link: string | null; ba
   );
 }
 
-export function Img({ src, className, alt = '', sizes = '100vw', eager = false }: { src: string; className: string; alt?: string; sizes?: string; /** The picture the page opens with. */ eager?: boolean }) {
+export function Img({ src, className, style, alt = '', sizes = '100vw', eager = false }: { src: string; className: string; style?: CSSProperties; alt?: string; sizes?: string; /** The picture the page opens with. */ eager?: boolean }) {
   // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
-  return <img src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={alt} loading={eager ? 'eager' : 'lazy'} className={className} />;
+  return <img src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={alt} loading={eager ? 'eager' : 'lazy'} className={className} style={style} />;
 }
 
 /** A picture, or in the preview a neutral block of the same shape (the shop itself shows nothing). */
-export function Picture({ src, preview, className, alt, sizes }: { src: string | null; preview?: boolean; className: string; alt?: string; sizes?: string }) {
-  if (src) return <Img src={src} alt={alt} sizes={sizes} className={`${className} object-cover`} />;
+export function Picture({ src, preview, className, style, alt, sizes }: { src: string | null; preview?: boolean; className: string; style?: CSSProperties; alt?: string; sizes?: string }) {
+  if (src) return <Img src={src} alt={alt} sizes={sizes} className={`${className} object-cover`} style={style} />;
   if (!preview) return null;
   return (
-    <span aria-hidden className={`${className} grid place-items-center bg-[color-mix(in_srgb,var(--shop-text)_10%,var(--shop-bg))] text-[var(--shop-text)]`}>
+    <span aria-hidden className={`${className} grid place-items-center bg-[color-mix(in_srgb,var(--shop-text)_10%,var(--shop-bg))] text-[var(--shop-text)]`} style={style}>
       <ImageIcon className="size-8 opacity-35" strokeWidth={1.5} />
     </span>
   );

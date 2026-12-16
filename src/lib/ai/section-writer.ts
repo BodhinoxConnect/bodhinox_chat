@@ -7,7 +7,7 @@
 // ============================================================
 
 import {
-  fieldsOf, isSectionType, newSection, parseSection, SECTION_SPECS, type FieldValues, type ShopField, type ShopSection, type ShopSectionType,
+  BLOCK_DESIGN_GROUPS, fieldsOf, isSectionType, newSection, parseSection, SECTION_SPECS, type FieldValues, type ShopField, type ShopSection, type ShopSectionType,
 } from '@/lib/commerce/shop-sections'
 import { extractJsonObject, quoteData, runJsonGeneration, type Generate, type GenerationHooks, type ParseResult } from './flow-generator'
 import { BUILT_SECTIONS, REWRITTEN_SECTIONS, SECTION_IDEA_LIMITS } from './section-writer-limits'
@@ -30,15 +30,20 @@ export function parseSectionRequest(body: unknown): SectionRequest | null {
   } catch { return null }
 }
 
+/** Colors, letters, edges and effects stay the owner's; of a block's look the writer only picks its place and its size. */
+const OWNERS: ReadonlySet<string> = new Set([...BLOCK_DESIGN_GROUPS.paint, ...BLOCK_DESIGN_GROUPS.effects, 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase'])
 /** The fields the writer fills: words and options. Where a block sits on the page is an option too. */
-const written = (f: ShopField) => f.kind === 'line' || f.kind === 'text' || f.kind === 'choice' || (f.kind === 'number' && f.key === 'col')
+const written = (f: ShopField) => !OWNERS.has(f.key) && (f.kind === 'line' || f.kind === 'text' || f.kind === 'choice' || (f.kind === 'number' && f.key === 'col'))
 const describe = (fields: ShopField[]) => fields.filter(written).map((f) => (f.kind === 'choice' ? `${f.key}: ${f.options.join('|')}`
   : f.kind === 'number' ? `${f.key}: ${f.min}-${f.max}` : f.kind === 'line' || f.kind === 'text' ? `${f.key}: text ${f.max}${f.kind === 'text' && f.rich ? ' rich' : ''}` : '')).join(', ')
+
+/** The block with a customer's words: never written or changed here, like the sections made of them (section-writer-limits.ts). */
+const CUSTOMER_WORDS = 'quote'
 
 function describeSection(type: ShopSectionType): string {
   const { fields, items } = SECTION_SPECS[type]
   const blocks = !items ? '' : items.kinds
-    ? `; items up to ${items.max}, each { ${describe(items.fields)} } and by kind: ${Object.entries(items.kinds).map(([kind, own]) => `${kind} { ${describe(own)} }`).join(', ')}`
+    ? `; items up to ${items.max}, each { ${describe(items.fields)} } and by kind: ${Object.entries(items.kinds).filter(([kind]) => kind !== CUSTOMER_WORDS).map(([kind, own]) => `${kind} { ${describe(own)} }`).join(', ')}`
     : `; items ${items.min} to ${items.max}, each { ${describe(items.fields)} }`
   return `${type}: settings { ${describe(fields)} }${blocks}`
 }
@@ -46,7 +51,7 @@ function describeSection(type: ShopSectionType): string {
 export function buildSectionWriterPrompt(section: ShopSection | null): string {
   return [
     section ? 'You change the words of one section of an online shop\'s page as its owner asks.' : 'You build one section of an online shop\'s page from its owner\'s request.',
-    section ? `The section: ${describeSection(section.type)}.` : `Pick the type that fits best; "blocks" is a free section of one to four columns for anything the others do not cover. Types:\n${BUILT_SECTIONS.map(describeSection).join('\n')}`,
+    section ? `The section: ${describeSection(section.type)}.` : `Pick the type that fits best; "blocks" is a free section of one to six columns for anything the others do not cover. Types:\n${BUILT_SECTIONS.map(describeSection).join('\n')}`,
     'Numbers after "text" are the most characters. Only in fields marked rich you may use **bold** and lines that start with "- "; everywhere else plain text. No HTML, no links, no emoji.',
     `Write in the language of the request${section ? ', or of the section\'s own words when the request names no other' : ''}, simple and warm, for the shop's customers.`,
     'Use only facts in the request and the section. Do not invent prices, discounts, delivery times, return rules, years in business, awards, reviews, customer numbers, certifications, medical or health claims, or guarantees.',
@@ -68,7 +73,7 @@ function fitValues(fields: ShopField[], raw: unknown, own: FieldValues): FieldVa
   for (const f of fields) {
     const value = source[f.key]
     if ((f.kind === 'line' || f.kind === 'text') && typeof value === 'string' && value.trim()) out[f.key] = clip(f.kind === 'line' ? value.replace(/\s+/g, ' ') : value, f.max)
-    else if (f.kind === 'choice' && typeof value === 'string' && f.options.includes(value)) out[f.key] = value
+    else if (f.kind === 'choice' && written(f) && typeof value === 'string' && f.options.includes(value)) out[f.key] = value
     else if (f.kind === 'number' && f.key === 'col' && Number.isInteger(value) && (value as number) >= f.min && (value as number) <= f.max) out[f.key] = value as number
   }
   return out
@@ -81,14 +86,14 @@ export function fitSection(raw: unknown, own: ShopSection | null): ShopSection |
   if (!isSectionType(type) || !(own ? REWRITTEN_SECTIONS : BUILT_SECTIONS).includes(type)) return null
   const { fields, items: spec } = SECTION_SPECS[type]
   const base = own ?? { ...newSection(type, 'draft'), items: [] }
-  const given = Array.isArray(raw.items) && spec ? raw.items.filter(isObject).filter((item) => own || !spec.kinds || (typeof item.kind === 'string' && Object.hasOwn(spec.kinds, item.kind))).slice(0, spec.max) : []
+  const given = Array.isArray(raw.items) && spec ? raw.items.filter(isObject).filter((item) => own || !spec.kinds || (typeof item.kind === 'string' && item.kind !== CUSTOMER_WORDS && Object.hasOwn(spec.kinds, item.kind))).slice(0, spec.max) : []
   // Changing words never removes a block, or moves one to another kind or column.
-  const count = spec ? Math.max(given.length, base.items.length) : 0
+  const count = spec ? Math.max(given.findIndex((item, i) => i >= base.items.length && item.kind === CUSTOMER_WORDS) >= 0 ? base.items.length : given.length, base.items.length) : 0
   const items = Array.from({ length: count }, (_, i) => {
     const mine = base.items[i]
     const item = given[i]
     if (!spec) return {}
-    if (!item) return mine
+    if (!item || mine?.kind === CUSTOMER_WORDS) return mine
     if (mine && spec.kinds) return fitValues(fieldsOf(spec, mine).filter((f) => f.key !== 'kind' && f.key !== 'col'), item, mine)
     return fitValues(fieldsOf(spec, item), item, mine ?? {})
   })

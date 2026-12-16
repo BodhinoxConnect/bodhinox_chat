@@ -34,6 +34,8 @@ export function SectionPicker({ at, onClose }: { at: number; onClose: () => void
   const { view, doc, insertSection } = useBuilder();
   const preview = useShopPreview(view);
   const add = (section: ShopSection) => { insertSection(section, at); onClose(); };
+  /** A ready-made or saved section, listed by the name it was picked by. */
+  const addNamed = (section: ShopSection, name: string) => add({ ...structuredClone(section), id: newId(), name: name.slice(0, 40).trim() });
   const writer = useSectionWriter(null, add);
   const [shelf, setShelf] = useState<Shelf>("basic");
   const [query, setQuery] = useState("");
@@ -84,7 +86,7 @@ export function SectionPicker({ at, onClose }: { at: number; onClose: () => void
             <Title>{wanted ? `${t("library.ready")}: ${t(`sectionGroups.${id}`)}` : t(`sectionGroups.${id}`)}</Title>
             <ul className="space-y-3">
               {entries.map((entry) => (
-                <SectionCard key={entry.id} name={tr(`names.${entry.id}`)} note={needsNumber(entry.section) && !view.preview.whatsappPhone ? t("chatNeedsNumber") : undefined} picture={() => preview.drawSection(doc, entry.section, true)} onAdd={() => add({ ...structuredClone(entry.section), id: newId() })} />
+                <SectionCard key={entry.id} name={tr(`names.${entry.id}`)} note={needsNumber(entry.section) && !view.preview.whatsappPhone ? t("chatNeedsNumber") : undefined} picture={() => preview.drawSection(doc, entry.section, true)} onAdd={() => addNamed(entry.section, tr(`names.${entry.id}`))} />
               ))}
             </ul>
           </section>
@@ -95,7 +97,7 @@ export function SectionPicker({ at, onClose }: { at: number; onClose: () => void
         {saved.length > 0 && (
           <ul className="space-y-3 pt-3">
             {saved.map((entry) => (
-              <SavedCard key={entry.id} entry={entry} picture={() => preview.drawSection(doc, entry.section)} onAdd={() => add({ ...structuredClone(entry.section), id: newId() })} />
+              <SavedCard key={entry.id} entry={entry} picture={() => preview.drawSection(doc, entry.section)} onAdd={() => addNamed(entry.section, entry.name)} />
             ))}
           </ul>
         )}

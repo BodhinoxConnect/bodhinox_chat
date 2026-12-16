@@ -1,0 +1,165 @@
+"use client";
+
+/**
+ * How a section or a block looks: the Design side of its settings. The settings used most are in view, the others behind "More options",
+ * and one that does nothing right now is not shown. A default is never stored.
+ */
+import { useTranslations } from "next-intl";
+import { RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import {
+  BLOCK_DESIGN_GROUPS, SECTION_DESIGN_FIELDS, SECTION_STYLE_OPTIONS, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
+} from "@/lib/commerce/shop-sections";
+import { schemeColors, SHOP_SCHEMES } from "@/lib/commerce/shop-templates";
+import { inUse, isDesign, OWN_HEIGHT, styleOf, withoutLook } from "./builder-blocks";
+import { useBuilder, type SettingsTab } from "./builder-context";
+import { ChoiceField, Field, FieldGroup, matters, MoreOptions, SpecField } from "./builder-fields";
+import { linkPathOf, linksFit, pageOfSection, setAnchor } from "./builder-pages";
+
+/** Content and Design, at the top of the settings of a section or block. It stays in view while the settings scroll. */
+export function SettingsTabs({ of }: { of: "section" | "block" }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { tabs, setTab } = useBuilder();
+  return (
+    <div className="sticky top-0 z-10 border-b border-border bg-card px-4 py-2">
+      <SegmentedControl<SettingsTab> size="sm" aria-label={t("settingsTabs.label")} value={tabs[of]} onValueChange={(tab) => setTab(of, tab)}
+        className="w-full [&>[role=radiogroup]]:w-full [&_[role=radio]]:flex-1"
+        options={[{ value: "content", label: t("settingsTabs.content") }, { value: "design", label: t("settingsTabs.design") }]} />
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Block
+
+const GROUPS = Object.keys(BLOCK_DESIGN_GROUPS) as BlockDesignGroup[];
+/** The settings of each group that are in view; the others are behind "More options". */
+const FIRST: ReadonlySet<string> = new Set([
+  "align", "phoneAlign", "width", "above", "size", "phoneSize", "textSize", "font", "weight", "textColor", "fill", "corners", "hover", "enter",
+]);
+
+/** Fields that need other words in one kind of block. */
+export const KIND_NAMES: Partial<Record<BlockKind, Record<string, string>>> = { label: { tone: "labelTone" }, line: { textColor: "lineColor" } };
+
+export function BlockLook({ fields, values, idPrefix, onChange }: { fields: ShopField[]; values: FieldValues; idPrefix: string; onChange: (next: FieldValues, key?: string) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { canEdit } = useBuilder();
+  const design = fields.filter(isDesign);
+  // Letters without a named size are set by their pixels.
+  const sized = design.some((f) => f.key === "size" || f.key === "textSize");
+  const first = (f: ShopField) => FIRST.has(f.key) || (!sized && (f.key === "px" || f.key === "phonePx"));
+  const draw = (list: ShopField[]) => list.map((f) => (
+    <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={KIND_NAMES[values.kind as BlockKind]?.[f.key]}
+      hint={f.key === "px" && sized && values.px ? t("pxHint") : undefined} />
+  ));
+  return (
+    <>
+      {GROUPS.map((group) => {
+        const mine = (BLOCK_DESIGN_GROUPS[group] as readonly string[]).flatMap((key) => design.filter((f) => f.key === key && matters(f, values)));
+        const more = mine.filter((f) => !first(f));
+        return mine.length > 0 && (
+          <FieldGroup key={group} title={t(`lookGroups.${group}`)}>
+            {draw(mine.filter(first))}
+            {more.length > 0 && <MoreOptions inUse={inUse(more, values)}>{draw(more)}</MoreOptions>}
+          </FieldGroup>
+        );
+      })}
+      {canEdit && inUse(design, values) && (
+        <div className="px-3 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => onChange(withoutLook(values))}><RotateCcw />{t("resetLook")}</Button></div>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Section
+
+type StyleChoice = Exclude<keyof typeof SECTION_STYLE_OPTIONS, "scheme">;
+const designField = (key: string): ShopField => SECTION_DESIGN_FIELDS.find((f) => f.key === key)!;
+
+export function SectionLook({ section }: { section: ShopSection }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, theme, setSection, update, canEdit } = useBuilder();
+  const style: SectionStyle = section.style ?? {};
+  const values = style as FieldValues;
+  const back = style.back ?? "scheme";
+  const scheme = style.scheme ?? "page";
+  const idPrefix = `${section.id}-look`;
+  const set = (next: FieldValues, key?: string) => setSection(section.id, { style: styleOf(next) }, key);
+
+  const choice = (key: StyleChoice) => (
+    <ChoiceField key={key} label={t(`sectionStyle.${key}.label`)} value={(style[key] as string | undefined) ?? SECTION_STYLE_OPTIONS[key][0]}
+      options={(SECTION_STYLE_OPTIONS[key] as readonly string[]).map((o) => ({ value: o, label: t(`sectionStyle.${key}.${o}` as never) }))}
+      onChange={(v) => set({ ...values, [key]: v })} />
+  );
+  const field = (key: string) => <SpecField key={key} field={designField(key)} values={values} idPrefix={idPrefix} onChange={set} />;
+  const changed = (...keys: (keyof SectionStyle)[]) => keys.some((key) => style[key] !== undefined);
+  const ownHeight = OWN_HEIGHT.has(section.type);
+
+  return (
+    <>
+      <FieldGroup title={t("lookGroups.colors")}>
+        <Field label={t("sectionStyle.scheme.label")}>
+          <div role="group" aria-label={t("sectionStyle.scheme.label")} className="grid grid-cols-5 gap-1.5">
+            {SHOP_SCHEMES.map((id) => {
+              const colors = schemeColors(theme.colors, id);
+              const on = scheme === id;
+              const name = t(`sectionStyle.scheme.${id}`);
+              return (
+                <button key={id} type="button" aria-pressed={on} aria-label={name} title={name} disabled={!canEdit} onClick={() => set({ ...values, scheme: id })}
+                  className={cn("flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    on ? "border-primary ring-1 ring-primary" : "border-border")} style={{ background: colors.background, color: colors.text }}>
+                  <span aria-hidden>Aa</span>
+                  <span aria-hidden className="h-1.5 w-5 rounded-full" style={{ background: colors.primary }} />
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-xs text-muted-foreground">{t(`sectionStyle.scheme.${scheme}`)}</p>
+        </Field>
+        {choice("headings")}
+      </FieldGroup>
+
+      <FieldGroup title={t("lookGroups.back")}>
+        {choice("back")}
+        {back === "color" && <>{field("backColor")}{field("textColor")}</>}
+        {back === "blend" && <>{field("backColor")}{field("backColor2")}<MoreOptions inUse={changed("angle", "textColor")}>{field("angle")}{field("textColor")}</MoreOptions></>}
+        {back === "picture" && <>{field("backImage")}{field("overlay")}<MoreOptions inUse={changed("textColor", "backMove")}>{field("textColor")}{choice("backMove")}</MoreOptions></>}
+      </FieldGroup>
+
+      <FieldGroup title={t("lookGroups.space")}>
+        {choice("space")}
+        {choice("width")}
+        <MoreOptions inUse={changed("phoneSpace", "top", "bottom", "inner") || (!ownHeight && changed("minHeight"))}>
+          {choice("phoneSpace")}{field("top")}{field("bottom")}{choice("inner")}{!ownHeight && choice("minHeight")}
+        </MoreOptions>
+      </FieldGroup>
+
+      <FieldGroup title={t("lookGroups.edge")}>
+        {choice("corners")}
+        {field("border")}
+        {matters(designField("borderColor"), values) && field("borderColor")}
+        {choice("shadow")}
+      </FieldGroup>
+
+      <FieldGroup title={t("lookGroups.page")}>
+        {choice("motion")}
+        {choice("show")}
+        {/* Links can lead to a section of Home or of an own page only. */}
+        {linkPathOf(doc, pageOfSection(doc, section.id)) !== null && (
+          <SpecField field={designField("anchor")} values={values} idPrefix={idPrefix} onChange={(next) => {
+            const changed = setAnchor(doc, section.id, next.anchor as string | null);
+            if (linksFit(doc, changed)) update(changed);
+            else toast.error(t("anchorTooLong"));
+          }} />
+        )}
+      </FieldGroup>
+      {canEdit && Object.keys(style).some((key) => key !== "anchor") && (
+        <div className="px-3 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => set({ anchor: style.anchor ?? null })}><RotateCcw />{t("resetLook")}</Button></div>
+      )}
+    </>
+  );
+}

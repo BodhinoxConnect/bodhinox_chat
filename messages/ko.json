@@ -13510,7 +13510,7 @@
         "text": "글",
         "whatsapp": "WhatsApp 버튼",
         "offer": "Offer with countdown",
-        "trust_badges": "Trust badges",
+        "trust_badges": "신뢰 배지",
         "logo_strip": "Logo strip",
         "gallery": "Gallery",
         "signup": "Sign up",
@@ -13588,7 +13588,56 @@
         "shape": "모양",
         "width": "너비",
         "tone": "버튼 스타일",
-        "background": "블록 뒤 배경 사진"
+        "background": "블록 뒤 배경 사진",
+        "phoneImage": "휴대폰용 사진",
+        "focus": "항상 보이는 부분",
+        "textPlace": "글의 위치",
+        "play": "자동으로 넘기기",
+        "seconds": "한 장당 시간(초)",
+        "arrows": "화살표",
+        "categoryLook": "표시 방식",
+        "perRow": "컴퓨터에서 한 줄 개수",
+        "imageShare": "사진이 차지하는 폭",
+        "px": "픽셀 크기",
+        "phonePx": "휴대폰 픽셀 크기",
+        "font": "글꼴",
+        "weight": "굵기",
+        "spacing": "글자 사이 간격",
+        "leading": "줄 사이 간격",
+        "letterCase": "대문자",
+        "above": "위 여백",
+        "pad": "안쪽 여백",
+        "textColor": "글자 색",
+        "fill": "배경 색",
+        "border": "테두리",
+        "borderColor": "테두리 색",
+        "corners": "모서리",
+        "shadow": "그림자",
+        "hover": "마우스를 올리면",
+        "enter": "나타나는 방식",
+        "focusX": "보이는 부분, 왼쪽에서",
+        "focusY": "보이는 부분, 위에서",
+        "buttonSize": "버튼 크기",
+        "buttonWide": "버튼 너비",
+        "buttonIcon": "버튼 아이콘",
+        "iconPx": "아이콘 크기",
+        "tall": "여백 높이",
+        "thick": "두께",
+        "points": "항목",
+        "mark": "항목 앞 표시",
+        "folded": "처음 상태",
+        "socialLook": "표시 방식",
+        "top": "위 여백 더하기",
+        "bottom": "아래 여백 더하기",
+        "backColor": "색",
+        "backColor2": "두 번째 색",
+        "angle": "방향",
+        "backImage": "사진",
+        "anchor": "링크 이름",
+        "labelTone": "라벨 스타일",
+        "lineColor": "선 색",
+        "pictureShape": "사진 모양",
+        "pictureGap": "사진 사이 간격"
       },
       "choices": {
         "style": {
@@ -13659,7 +13708,14 @@
           "two_left": "왼쪽이 넓은 2열",
           "two_right": "오른쪽이 넓은 2열",
           "three": "3열",
-          "four": "4열"
+          "four": "4열",
+          "bit_left": "왼쪽이 조금 넓은 2열",
+          "bit_right": "오른쪽이 조금 넓은 2열",
+          "most_left": "왼쪽이 훨씬 넓은 2열",
+          "most_right": "오른쪽이 훨씬 넓은 2열",
+          "middle": "가운데가 넓은 3열",
+          "five": "5열",
+          "six": "6열"
         },
         "gap": {
           "normal": "보통",
@@ -13716,7 +13772,8 @@
           "square": "정사각형",
           "portrait": "세로",
           "wide": "가로",
-          "round": "원"
+          "round": "원",
+          "usual": "기본 모양"
         },
         "tone": {
           "filled": "기본 색",
@@ -13733,14 +13790,150 @@
           "video": "동영상",
           "icon": "아이콘",
           "chat": "WhatsApp",
-          "line": "선"
+          "line": "선",
+          "list": "목록",
+          "fold": "질문",
+          "quote": "후기",
+          "label": "라벨",
+          "countdown": "카운트다운",
+          "products": "상품 목록",
+          "social": "소셜 계정"
+        },
+        "focus": {
+          "center": "가운데",
+          "top": "위",
+          "bottom": "아래",
+          "left": "왼쪽",
+          "right": "오른쪽"
+        },
+        "textPlace": {
+          "auto": "자동",
+          "top": "위",
+          "middle": "가운데",
+          "bottom": "아래"
+        },
+        "play": {
+          "off": "아니요",
+          "on": "예"
+        },
+        "arrows": {
+          "no": "아니요",
+          "yes": "예"
+        },
+        "categoryLook": {
+          "theme": "테마와 같게",
+          "chips": "작은 버튼",
+          "tiles": "사진 타일",
+          "round": "둥근 사진"
+        },
+        "perRow": {
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "6": "6",
+          "auto": "자동"
+        },
+        "imageShare": {
+          "half": "절반",
+          "small": "절반보다 좁게",
+          "large": "절반보다 넓게"
+        },
+        "font": {
+          "auto": "자동",
+          "heading": "제목 글꼴",
+          "body": "본문 글꼴"
+        },
+        "weight": {
+          "auto": "자동",
+          "light": "가늘게",
+          "normal": "보통",
+          "medium": "조금 굵게",
+          "bold": "굵게",
+          "black": "아주 굵게"
+        },
+        "spacing": {
+          "normal": "보통",
+          "tight": "좁게",
+          "wide": "넓게",
+          "wider": "아주 넓게"
+        },
+        "leading": {
+          "auto": "자동",
+          "tight": "좁게",
+          "normal": "보통",
+          "loose": "넓게"
+        },
+        "letterCase": {
+          "auto": "자동",
+          "upper": "모두 대문자",
+          "normal": "입력한 대로"
+        },
+        "corners": {
+          "theme": "테마와 같게",
+          "none": "각지게",
+          "small": "조금 둥글게",
+          "medium": "둥글게",
+          "large": "많이 둥글게",
+          "round": "완전히 둥글게"
+        },
+        "shadow": {
+          "none": "없음",
+          "soft": "약하게",
+          "medium": "보통",
+          "strong": "강하게"
+        },
+        "hover": {
+          "none": "변화 없음",
+          "lift": "떠오름",
+          "grow": "커짐",
+          "fade": "조금 흐려짐"
+        },
+        "enter": {
+          "none": "움직임 없음",
+          "fade": "서서히 나타남",
+          "up": "위로 올라옴",
+          "zoom": "커지며 나타남",
+          "left": "왼쪽에서",
+          "right": "오른쪽에서"
+        },
+        "buttonSize": {
+          "normal": "보통",
+          "small": "작게",
+          "large": "크게"
+        },
+        "buttonWide": {
+          "auto": "글자에 맞춤",
+          "full": "열 전체"
+        },
+        "buttonIcon": {
+          "none": "없음",
+          "arrow": "화살표",
+          "bag": "쇼핑백",
+          "star": "별"
+        },
+        "mark": {
+          "check": "체크",
+          "dot": "점",
+          "arrow": "화살표",
+          "star": "별",
+          "number": "번호"
+        },
+        "folded": {
+          "closed": "닫힘",
+          "open": "열림"
+        },
+        "socialLook": {
+          "icons": "아이콘",
+          "names": "이름"
         }
       },
       "items": {
         "slideshow": "슬라이드 {n}",
         "testimonials": "후기 {n}",
         "faq": "질문 {n}",
-        "trust_badges": "Badge {n}",
+        "trust_badges": "배지 {n}",
         "logo_strip": "Logo {n}",
         "gallery": "Picture {n}",
         "columns": "열 {n}",
@@ -13751,7 +13944,8 @@
         "lookbook": "상품 {n}",
         "steps": "단계 {n}",
         "promo_bar": "메시지 {n}",
-        "buy_notes": "안내 {n}"
+        "buy_notes": "안내 {n}",
+        "categories": "카테고리 {n}"
       },
       "collectionPrefix": "컬렉션",
       "collectionHint": "카테고리와 컬렉션을 둘 다 지정하면 컬렉션이 우선합니다.",
@@ -14015,6 +14209,23 @@
           "label": "움직임",
           "none": "없음",
           "fade": "서서히 나타남"
+        },
+        "headerStick": {
+          "label": "스크롤할 때 헤더",
+          "always": "항상 위에 고정",
+          "no": "함께 올라가 사라짐"
+        },
+        "headerOver": {
+          "label": "첫 섹션 위에 헤더 겹치기",
+          "no": "아니요",
+          "first": "투명하게 겹치기"
+        },
+        "cardHover": {
+          "label": "마우스를 올린 상품 카드",
+          "none": "변화 없음",
+          "lift": "카드가 떠오름",
+          "zoom": "사진이 확대됨",
+          "second": "두 번째 사진"
         }
       },
       "pickTitle": "선택된 항목 없음",
@@ -14065,6 +14276,55 @@
           "zoom": "커지며 나타남",
           "left": "왼쪽에서",
           "right": "오른쪽에서"
+        },
+        "inner": {
+          "label": "내용 너비",
+          "normal": "보통",
+          "medium": "조금 좁게",
+          "narrow": "좁게"
+        },
+        "headings": {
+          "label": "제목 크기",
+          "theme": "테마와 같게",
+          "small": "작게",
+          "large": "크게",
+          "huge": "아주 크게"
+        },
+        "minHeight": {
+          "label": "높이",
+          "auto": "내용에 맞춤",
+          "small": "작게",
+          "medium": "중간",
+          "large": "크게",
+          "screen": "화면 전체"
+        },
+        "back": {
+          "label": "섹션 배경",
+          "scheme": "위에서 고른 색",
+          "color": "한 가지 색",
+          "blend": "두 가지 색",
+          "picture": "사진"
+        },
+        "corners": {
+          "label": "모서리",
+          "theme": "테마와 같게",
+          "none": "각지게",
+          "small": "조금 둥글게",
+          "medium": "둥글게",
+          "large": "많이 둥글게",
+          "round": "완전히 둥글게"
+        },
+        "shadow": {
+          "label": "그림자",
+          "none": "없음",
+          "soft": "약하게",
+          "medium": "보통",
+          "strong": "강하게"
+        },
+        "backMove": {
+          "label": "사진 움직임",
+          "none": "없음",
+          "zoom": "천천히 다가옴"
         }
       },
       "addAbove": "위에 섹션 추가",
@@ -14150,6 +14410,14 @@
       "savedFull": "섹션은 {max}개까지 저장할 수 있습니다. 먼저 하나를 지우세요.",
       "productPhotos": "사진, 이름, 가격은 상품에서 가져옵니다. 사진을 추가하려면 상품을 열고 사진으로 이동하세요.",
       "openProducts": "상품 열기",
+      "hidePanels": "패널 숨기기",
+      "showPanels": "패널 보기",
+      "openSettings": "설정",
+      "managePages": "페이지 추가 또는 변경",
+      "zoom": "확대/축소",
+      "zoomFit": "화면에 맞춤",
+      "resizeList": "끌어서 목록 공간 조절",
+      "resizePanel": "끌어서 패널 너비 조절",
       "library": {
         "show": "표시할 항목",
         "basic": "섹션",
@@ -14226,7 +14494,52 @@
         "noDescription": "아직 설명이 없습니다. 검색 엔진이 페이지에서 고릅니다.",
         "homeHint": "검색 결과와 링크 공유에서 상점이 보이는 모습입니다.",
         "count": "{max}자 중 {count}자"
-      }
+      },
+      "lookGroups": {
+        "place": "위치",
+        "letters": "글자",
+        "paint": "색과 테두리",
+        "effects": "효과",
+        "colors": "색과 제목",
+        "back": "배경",
+        "space": "여백",
+        "edge": "테두리",
+        "page": "페이지에서"
+      },
+      "kindGroups": {
+        "words": "글",
+        "media": "사진과 동영상",
+        "products": "상품",
+        "buttons": "버튼과 채팅",
+        "extra": "기타"
+      },
+      "settingsTabs": {
+        "label": "바꿀 항목",
+        "content": "내용",
+        "design": "디자인"
+      },
+      "pxHint": "위에서 고른 크기 대신 쓰입니다.",
+      "resetLook": "모양 초기화",
+      "rename": "이름 바꾸기",
+      "sectionName": "이 섹션의 이름",
+      "copyLook": "모양 복사",
+      "pasteLook": "모양 붙여넣기",
+      "lookCopied": "모양을 복사했습니다. 다른 항목을 열고 모양 붙여넣기를 선택하세요.",
+      "categoriesHint": "모든 카테고리를 보여 줍니다. 블록을 추가하면 원하는 카테고리와 사진을 고를 수 있습니다.",
+      "blocksInList": "목록에서 블록을 골라 내용을 바꾸세요.",
+      "socialHint": "푸터 설정에 추가한 소셜 계정을 보여 줍니다.",
+      "sectionGone": "없어진 섹션 ({name})",
+      "automatic": "자동",
+      "backToAuto": "{name}: 자동으로 되돌리기",
+      "pointsHint": "한 줄에 하나씩 쓰세요.",
+      "anchorHint": "이름을 정하면 메뉴와 버튼이 이 섹션으로 바로 연결될 수 있습니다.",
+      "moreColumns": "열 더 보기",
+      "addLinkUnder": "아래에 링크 추가",
+      "linksUnder": "{name} 아래 링크",
+      "headerOverHint": "홈의 첫 섹션 너비가 '전체 너비'이고 자체 색상이나 이미지가 있을 때 보입니다.",
+      "menuNameNeeded": "하위 링크가 있는 메뉴 링크에 이름을 넣고 다시 저장하세요.",
+      "anchorTooLong": "여기로 연결된 글이 너무 길어집니다. 더 짧은 이름을 고르세요.",
+      "tooManyLists": "한 페이지의 빈 섹션에는 상품 목록을 최대 {max}개까지 둘 수 있습니다. 하나를 지우고 다시 저장하세요."
     },
     "reviews": {
       "title": "리뷰",
@@ -14594,6 +14907,17 @@
     },
     "storeReady": {
       "names": {
+        "poster": "큰 글자 포스터",
+        "window": "넓은 사진과 글",
+        "launch": "출시 카운트다운",
+        "rack": "글 옆의 상품 줄",
+        "tiles": "사진 타일",
+        "stairs": "계단식 사진",
+        "words": "큰 문장 하나",
+        "ticks": "사진과 체크 목록",
+        "answers": "질문과 답변",
+        "voice": "고객의 말",
+        "meet": "온라인에서 만나요",
         "splash": "큰 사진",
         "duo": "사진 옆 글",
         "hello": "색으로 인사하기",
@@ -14610,6 +14934,32 @@
         "chat": "채팅 카드",
         "follow": "소식 받기"
       },
+      "posterLabel": "환영합니다",
+      "poster": "천천히 둘러보세요",
+      "posterText": "상품을 열면 모든 사진과 설명을 볼 수 있어요.",
+      "windowLabel": "우리 가게",
+      "window": "마음에 드는 것을 골라 보세요",
+      "windowText": "모든 상품을 한 번에 볼 수 있어요.",
+      "launchLabel": "곧 만나요",
+      "launch": "새로운 소식이 오고 있어요",
+      "launchText": "이 페이지를 열어 두거나 시간이 끝나면 다시 와 주세요.",
+      "rack": "가까이서 볼 만해요",
+      "rackText": "옆으로 넘기며 마음에 드는 것을 열어 보세요.",
+      "tiles": "쓰고 즐기기 위해 만들었어요",
+      "words": "작은 가게, 진짜 사람들, 우리가 좋아하는 물건들.",
+      "wordsText": "시간을 내어 둘러봐 주셔서 감사합니다.",
+      "ticks": "이용 방법",
+      "ticksList": "상품을 열어 사진 보기\n크기, 색상, 수량 고르기\n장바구니에 담기\n궁금한 점은 메시지 보내기",
+      "answers": "알아 두세요",
+      "answersText": "자주 받는 질문이에요. 찾는 질문이 없으면 메시지를 보내 주세요.",
+      "ask1": "어떻게 주문하나요?",
+      "answer1": "상품을 열어 장바구니에 담고 결제 단계를 따라가세요.",
+      "ask2": "장바구니를 바꿀 수 있나요?",
+      "answer2": "네, 주문하기 전까지 가능해요. 장바구니에서 수량을 바꾸거나 상품을 뺄 수 있어요.",
+      "ask3": "배송과 반품 안내는 어디에 있나요?",
+      "answer3": "모든 페이지 아래의 링크에 설명이 있어요.",
+      "meet": "인사하러 오세요",
+      "meetText": "우리가 하는 일을 보거나 메시지를 보내 주세요.",
       "shopNow": "지금 쇼핑하기",
       "seeAll": "모든 상품 보기",
       "haveALook": "둘러보기",
@@ -23626,11 +23976,18 @@
       "product": "상품 이름",
       "collection": "컬렉션",
       "reviews": "고객 리뷰가 여기에 표시됩니다.",
-      "buttonLabel": "버튼"
+      "buttonLabel": "버튼",
+      "points": "첫 번째 내용\n두 번째 내용\n세 번째 내용",
+      "label": "라벨"
     },
     "slider": {
       "previous": "이전 상품",
-      "next": "상품 더 보기"
+      "next": "상품 더 보기",
+      "back": "이전",
+      "on": "다음",
+      "pictures": "이미지",
+      "brands": "브랜드",
+      "cards": "카드"
     },
     "compare": {
       "label": "전후 비교",

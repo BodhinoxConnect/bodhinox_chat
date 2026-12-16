@@ -161,6 +161,7 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
           </Group>
           <Group id="products">
             <LayoutChoice part="card" />
+            <StyleChoice name="cardHover" />
             <ChoiceField label={t("look.columns.label")} value={String(layout.columns)} onChange={(v) => setLayout("columns", Number(v) as ShopLayout["columns"])}
               options={SHOP_LAYOUT_OPTIONS.columns.map((c) => ({ value: String(c), label: String(c) }))} />
             <ChoiceField label={t("look.image.label")} value={layout.image} onChange={(v) => setLayout("image", v)}

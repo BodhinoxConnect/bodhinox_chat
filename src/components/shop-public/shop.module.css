@@ -90,6 +90,95 @@
 .section:not(.flush):has(+ .flush) { margin-bottom: var(--own); }
 .flush + .section:not(.flush) { margin-top: var(--own); }
 
+/* ---- A section's own design (design.ts): each rule only for a section that has that field set ---- */
+/* An edge or a shadow around a plain section: it gets the room a colored one has. Around a banner it follows the banner. */
+.boxed { padding: max(1rem, var(--own)) 1.25rem; border-radius: var(--shop-radius); }
+@container (min-width: 42rem) { .boxed { padding-inline: 2.5rem; } }
+.boxed.full { padding-inline: var(--inset); border-radius: 0; }
+.hug { overflow: clip; border-radius: var(--shop-radius); }
+.section.cornered { border-radius: var(--corner); }
+.cornered:not(.painted, .boxed, .bleed) .round { border-radius: var(--corner); }
+.bleed.cornered { overflow: clip; }
+
+/* More room above and below, six tenths of it on phones: around what is inside, or inside a box that runs to the screen's edges. */
+.spaced, .within { --room-top: calc(var(--more-top) * 0.6); --room-bottom: calc(var(--more-bottom) * 0.6); }
+@container (min-width: 48rem) { .spaced, .within { --room-top: var(--more-top); --room-bottom: var(--more-bottom); } }
+.section.spaced { padding-top: calc(var(--base, 0px) + var(--room-top)); padding-bottom: calc(var(--base, 0px) + var(--room-bottom)); }
+.spaced.painted, .spaced.boxed { --base: max(1rem, var(--own)); }
+.spaced.bleed { --base: 0px; }
+.within > .round:not(.inset, a, span), .within > .inner > .round:not(.inset, a, span) { padding-block: var(--room-top) var(--room-bottom); }
+/* These have a padding of their own, so the room is an edge one can see the color through. */
+.within > .round:is(.inset, a, span), .within > .inner > .round:is(.inset, a, span) { border: 0 solid transparent; border-block-width: var(--room-top) var(--room-bottom); }
+.within .slide { padding-block: calc(1.5rem + var(--room-top)) calc(1.5rem + var(--room-bottom)); }
+@container (min-width: 42rem) { .within .slide { padding-block: calc(2.5rem + var(--room-top)) calc(2.5rem + var(--room-bottom)); } }
+
+.inner { width: 100%; min-width: 0; margin-inline: auto; }
+.section:has(> .inner:empty) { display: none; }
+.section[data-inner='medium']:not(.full) > .inner { max-width: 56rem; }
+.section[data-inner='narrow']:not(.full) > .inner { max-width: 40rem; }
+.full[data-inner='medium'] { --inset: max(1rem, calc(50cqw - 28rem)); }
+.full[data-inner='narrow'] { --inset: max(1rem, calc(50cqw - 20rem)); }
+
+/* A taller section: a banner fills it with its picture or color, with its words in the middle (or where the banner puts them). */
+.grows > .round:not(.inset, a, span) { display: grid; grid-template-columns: minmax(0, 1fr); }
+.grows > div.inset { justify-content: center; }
+.grows > .round:is(a, span) { display: grid; align-items: center; }
+.grows .strip { height: 100%; }
+
+/* The picture behind a section. It is cut off without being something that scrolls, so its own movement can follow the page. */
+.pictured { position: relative; isolation: isolate; }
+.backing { position: absolute; inset: 0; z-index: -1; overflow: clip; border-radius: inherit; }
+/* On a color of the section's own, a banner, offer or announcement inside does not paint its color over it. */
+.backed > .round:is(.inset, a, span), .backed > .inner > .round:is(.inset, a, span) { background: none; box-shadow: none; color: inherit; }
+.worded > .round, .worded > .inner > .round, .worded .round .inset, .worded .slide { color: inherit; }
+
+/* A link to a section stops below the header, which stays on top of the page. */
+.anchor { scroll-margin-top: 5.5rem; }
+@container (max-width: 47.99rem) { [data-header='minimal'] .anchor { scroll-margin-top: 8rem; } }
+@container (min-width: 48rem) { [data-header='centered'] .anchor { scroll-margin-top: 8.5rem; } }
+
+/* Headings larger or smaller than the shop's; a little less of it on phones, and a long word breaks before it leaves the screen. */
+.section[data-headings='small'] { --shop-heading-scale: 0.85; }
+.section[data-headings='large'] { --shop-heading-scale: 1.15; }
+.section[data-headings='huge'] { --shop-heading-scale: 1.3; }
+@container (min-width: 48rem) {
+  .section[data-headings='large'] { --shop-heading-scale: 1.25; }
+  .section[data-headings='huge'] { --shop-heading-scale: 1.5; }
+}
+.section[data-headings] .heading { overflow-wrap: anywhere; }
+
+/* ---- A block's own design (design.ts). Room and letters in pixels are smaller on phones; a long word breaks before it pushes the page ---- */
+.box, .px, .phonePx { overflow-wrap: anywhere; }
+@container (max-width: 47.99rem) { .phonePx { font-size: var(--phone-px); } }
+.pad { --room: calc(var(--pad) * 0.6); padding: calc(var(--pad-y, 0px) + var(--room)) calc(var(--pad-x, 0px) + var(--room)); }
+.lower { margin-top: calc(var(--above) * 0.6); }
+.tall { height: calc(var(--tall) * 0.6); }
+@container (min-width: 48rem) {
+  .px { font-size: var(--px); }
+  .pad { --room: var(--pad); }
+  .lower { margin-top: var(--above); }
+  .tall { height: var(--tall); }
+}
+/* Cut off at its corners, without becoming something that scrolls. */
+.clipped { overflow: clip; }
+.numbers { counter-reset: point; }
+.numbers > li { counter-increment: point; }
+.numbers > li::before { content: counter(point) '.'; flex: none; min-width: 1.25em; font-weight: 600; color: var(--mark, var(--shop-primary)); }
+/* The countdown's numbers go on a second line in a narrow column, and the block goes when its time has passed. */
+.clock [role='timer'] { flex-wrap: wrap; margin-top: 0; }
+.vanish:not(:has([role='timer'])) { display: none; }
+/* A column too narrow for two cards side by side shows one. */
+@container (max-width: 15rem) { .goods > div:not([class*=relative]) { grid-template-columns: minmax(0, 1fr); } }
+/* A slider in a narrow column keeps its arrows where there is no finger to swipe with. */
+@media (hover: hover) { .goods > div > button { display: grid; } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lift, .grow, .dim { transition: transform 0.25s ease, opacity 0.25s ease; }
+  .lift:hover { transform: translateY(-4px); }
+  /* Wide things grow less, so they never reach past the screen. */
+  .grow:hover { transform: scale(var(--grow, 1.02)); }
+  .dim:hover { opacity: 0.8; }
+}
+
 /* ---- How sections come into view: drawn by the browser alone. Without support, or with reduced motion, sections are simply there.
    The theme's fade applies to every section that does not choose for itself. In the builder it plays once, when it is chosen. ---- */
 @media (prefers-reduced-motion: no-preference) {
@@ -101,8 +190,18 @@
   .section[data-motion='left'] { animation-name: from-left; }
   .section[data-motion='right'] { animation-name: from-right; }
   .sections[data-preview] > .section { animation-duration: 0.7s; animation-timing-function: ease-out; }
+  .enter[data-enter='fade'] { animation-name: appear; }
+  .enter[data-enter='up'] { animation-name: rise; }
+  .enter[data-enter='zoom'] { animation-name: grow; }
+  .enter[data-enter='left'] { animation-name: from-left; }
+  .enter[data-enter='right'] { animation-name: from-right; }
+  .sections[data-preview] .enter { animation-duration: 0.7s; animation-timing-function: ease-out; }
+  /* The picture behind a section comes closer as the visitor scrolls past it, so nothing on the page moves by itself. */
+  .closer { animation-name: closer; }
+  .sections[data-preview] .closer { animation-duration: 8s; animation-timing-function: ease-in-out; animation-fill-mode: both; }
   @supports (animation-timeline: view()) {
-    .sections:not([data-preview]) > .section {
+    .sections:not([data-preview]) .closer { animation-timing-function: linear; animation-fill-mode: both; animation-timeline: view(); }
+    .sections:not([data-preview]) > .section, .sections:not([data-preview]) .enter {
       animation-timing-function: linear;
       animation-fill-mode: both;
       animation-timeline: view();
@@ -112,6 +211,7 @@
 }
 @keyframes rise { from { opacity: 0; transform: translateY(1.5rem); } }
 @keyframes appear { from { opacity: 0; } }
+@keyframes closer { to { transform: scale(1.15); } }
 @keyframes grow { from { opacity: 0; transform: scale(0.94); } }
 /* Sideways is a wipe, not a move, so a full-width section never widens the page. */
 @keyframes from-left { from { opacity: 0; clip-path: inset(0 100% 0 0); } }

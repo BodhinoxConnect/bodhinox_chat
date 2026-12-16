@@ -5,21 +5,22 @@
  * picked one are in the inspector. In a blank section each block is of a kind the owner picks, and the list is split by column, so a
  * block can be dragged to another one.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { CirclePlus, GripVertical, RectangleHorizontal, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
 import { plainOfRich } from "@/lib/commerce/shop-rich-text";
-import { BLOCK_KINDS, newSection, SECTION_SPECS, type BlockKind, type FieldValues, type SectionSpec, type ShopSection } from "@/lib/commerce/shop-sections";
-import { columnOf, columnsOf } from "./builder-blocks";
+import { newSection, SECTION_SPECS, type BlockKind, type FieldValues, type SectionSpec, type ShopSection } from "@/lib/commerce/shop-sections";
+import { STEADY_MS, columnOf, columnsOf, defaultOf, isExtra } from "./builder-blocks";
 import { useBuilder } from "./builder-context";
 import { BLOCK_ICON } from "./builder-icons";
 import { pageOfSection } from "./builder-pages";
 
-const TELLING = ["heading", "title", "text", "quote", "question", "label", "value", "name", "caption", "buttonLabel"];
+const TELLING = ["heading", "title", "text", "quote", "question", "label", "value", "name", "caption", "buttonLabel", "points"];
 /** The words that tell one section or block from another: its heading, text or name. */
 export function partText(...values: FieldValues[]): string | null {
   for (const v of values) for (const key of TELLING) if (typeof v[key] === "string" && v[key]) return plainOfRich(v[key] as string);
@@ -54,7 +55,9 @@ export function useSectionBlocks(section: ShopSection): Blocks | null {
   if (!spec) return null;
   const here = selection?.kind === "section" && selection.id === section.id ? selection : null;
   return {
-    spec, items: section.items, id: section.id, name: (n) => t(`items.${section.type}`, { n }), empty: () => newSection(section.type, "tmpx").items[0],
+    spec, items: section.items, id: section.id, name: (n) => t(`items.${section.type}`, { n }),
+    // A section that may have no blocks at all starts without one to take after.
+    empty: () => newSection(section.type, "tmpx").items[0] ?? Object.fromEntries(spec.fields.filter((f) => !isExtra(f)).map((f) => [f.key, defaultOf(f)])),
     active: here?.item !== undefined && section.items[here.item] ? here.item : null, addTo: here?.col, section: section.type === "blocks" ? section : undefined,
     // Its page comes with it: a text page may be on the canvas while the outline lists Home.
     onPick: (i) => { select({ kind: "section", id: section.id, item: i ?? undefined }); setPage(pageOfSection(doc, section.id)); },
@@ -68,17 +71,54 @@ export function useBlockName() {
   return ({ spec, items, name }: Blocks, i: number) => partText(items[i]) ?? (spec.kinds ? t(`choices.kind.${items[i].kind as BlockKind}`) : name(i + 1));
 }
 
-/** One line of an outline: an icon, a name and what it holds, then `children`. A tool that should show only when the line is pointed at takes ROW_TOOL. */
-export function Row({ icon: Icon, picture, label, detail, active, muted, lead, onClick, children }: {
-  icon: LucideIcon; picture?: string | null; label: string; detail?: string | null; active?: boolean; muted?: boolean; lead?: ReactNode; onClick: () => void; children?: ReactNode;
+/** The owner's own name for a section, being typed. Enter or leaving the field keeps it, Escape does not, and an empty one goes back to the type's name. */
+export function NameInput({ section, onDone, ref }: { section: ShopSection; onDone: () => void; ref?: Ref<HTMLInputElement> }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { setSection } = useBuilder();
+  const typeName = t(`sections.${section.type}`);
+  const ended = useRef(false);
+  const end = (typed: string | null) => {
+    // Enter takes the field away, which also leaves it.
+    if (ended.current) return;
+    ended.current = true;
+    const name = typed === null ? section.name : typed.replace(/\s+/g, " ").trim() || undefined;
+    if (name !== section.name) setSection(section.id, { name });
+    onDone();
+  };
+  return (
+    <Input ref={ref} autoFocus aria-label={t("sectionName")} placeholder={typeName} maxLength={40} defaultValue={section.name ?? ""} className="h-8 min-w-0 flex-1 pointer-coarse:h-11"
+      onFocus={(e) => e.target.select()} onBlur={(e) => end(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter") { e.preventDefault(); end(e.currentTarget.value); }
+        else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); end(null); }
+      }} />
+  );
+}
+
+/** One line of an outline: an icon, a name and what it holds, then `children`. A tool that should show only when the line is pointed at takes ROW_TOOL. `naming`: the field its name is being typed in. */
+export function Row({ icon: Icon, picture, label, detail, active, muted, lead, naming, onClick, onDoubleClick, children }: {
+  icon: LucideIcon; picture?: string | null; label: string; detail?: string | null; active?: boolean; muted?: boolean; lead?: ReactNode; naming?: ReactNode; onClick: () => void; onDoubleClick?: () => void;
+  children?: ReactNode;
 }) {
   const row = useRef<HTMLDivElement>(null);
-  // Picked on the canvas: bring its line into view, with the blocks under it as far as they fit.
-  useEffect(() => { if (active) { row.current?.closest("li")?.scrollIntoView({ block: "nearest" }); row.current?.scrollIntoView({ block: "nearest" }); } }, [active]);
+  const button = useRef<HTMLButtonElement>(null);
+  const typing = !!naming;
+  const typed = useRef(false);
+  // The line takes back the focus that went with the field.
+  useEffect(() => { if (!typing && typed.current && document.activeElement === document.body) button.current?.focus({ preventScroll: true }); typed.current = typing; }, [typing]);
+  // Picked on the canvas: bring its line into view, with the blocks under it as far as they fit. Picked here, it first waits for a second click.
+  useEffect(() => {
+    if (!active) return;
+    const show = () => { row.current?.closest("li")?.scrollIntoView({ block: "nearest" }); row.current?.scrollIntoView({ block: "nearest" }); };
+    if (!row.current?.matches(":hover")) { show(); return; }
+    const timer = window.setTimeout(show, STEADY_MS);
+    return () => window.clearTimeout(timer);
+  }, [active]);
   return (
     <div ref={row} className={cn("group/row flex min-h-9 items-center rounded-lg pr-1 transition-colors", active ? "bg-primary-soft text-primary" : "hover:bg-muted")}>
       {lead}
-      <button type="button" aria-current={active || undefined} onClick={onClick}
+      {naming ?? <button ref={button} type="button" aria-current={active || undefined} onClick={onClick} onDoubleClick={onDoubleClick}
         className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11">
         {picture
           // eslint-disable-next-line @next/next/no-img-element -- the shop's own picture
@@ -88,7 +128,7 @@ export function Row({ icon: Icon, picture, label, detail, active, muted, lead, o
           <span className="font-medium">{label}</span>
           {detail && <span className={cn("ml-1.5", active ? "opacity-80" : "text-muted-foreground")}>{detail}</span>}
         </span>
-      </button>
+      </button>}
       {children}
     </div>
   );
@@ -127,22 +167,38 @@ export function AddRow({ icon: Icon = CirclePlus, onClick, children }: { icon?: 
   );
 }
 
+/** The kinds of block as the picker groups them. Every kind is in exactly one. */
+const KIND_GROUPS = {
+  words: ["heading", "text", "list", "quote", "fold", "label"],
+  media: ["image", "video", "icon"],
+  products: ["product", "products"],
+  buttons: ["button", "chat"],
+  extra: ["line", "countdown", "social"],
+} as const satisfies Record<string, readonly BlockKind[]>;
+
 /** The buttons of every kind of block. */
 function KindPicker({ onPick }: { onPick: (kind: BlockKind) => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.scrollIntoView({ block: "nearest" }); }, []);
   return (
-    <div ref={box} role="group" aria-label={t("addBlock")} className="grid grid-cols-3 gap-1.5 py-1">
-      {BLOCK_KINDS.map((kind) => {
-        const Icon = BLOCK_ICON[kind];
-        return (
-          <button key={kind} type="button" onClick={() => onPick(kind)}
-            className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border border-border px-1 py-2 text-xs font-medium outline-none transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring">
-            <Icon className="size-4 text-muted-foreground" aria-hidden />{t(`choices.kind.${kind}`)}
-          </button>
-        );
-      })}
+    <div ref={box} role="group" aria-label={t("addBlock")} className="space-y-2.5 py-1">
+      {(Object.keys(KIND_GROUPS) as (keyof typeof KIND_GROUPS)[]).map((group) => (
+        <div key={group} role="group" aria-label={t(`kindGroups.${group}`)}>
+          <p aria-hidden className="pb-1 text-xs text-muted-foreground">{t(`kindGroups.${group}`)}</p>
+          <div className="grid grid-cols-3 gap-1.5">
+            {(KIND_GROUPS[group] as readonly BlockKind[]).map((kind) => {
+              const Icon = BLOCK_ICON[kind];
+              return (
+                <button key={kind} type="button" onClick={() => onPick(kind)}
+                  className="flex min-h-16 min-w-0 flex-col items-center justify-center gap-1.5 rounded-xl border border-border px-1 py-2 text-center text-xs font-medium leading-tight outline-none transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring">
+                  <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden /><span className="max-w-full break-words">{t(`choices.kind.${kind}`)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

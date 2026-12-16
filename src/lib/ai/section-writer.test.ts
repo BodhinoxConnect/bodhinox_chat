@@ -20,6 +20,14 @@ describe('section request', () => {
 });
 
 describe('fitting the answer', () => {
+  it("never writes or changes a customer's words", () => {
+    const made = fitSection({ type: 'blocks', items: [{ kind: 'heading', text: 'Loved' }, { kind: 'quote', quote: 'Best saree!', name: 'Priya' }] }, null)!;
+    expect(made.items.map((item) => item.kind)).toEqual(['heading']);
+    const own: ShopSection = { ...newSection('blocks', 'abcd1'), items: [{ kind: 'quote', quote: 'Very good.', name: 'Meera' }, { kind: 'heading', text: 'Old' }] };
+    const changed = fitSection({ items: [{ quote: 'Great!', name: 'Other' }, { text: 'New' }, { kind: 'quote', quote: 'Made up' }] }, own)!;
+    expect(changed.items).toEqual([own.items[0], expect.objectContaining({ kind: 'heading', text: 'New' })]);
+  });
+
   it('changes words and options only: pictures and links stay the owner\'s', () => {
     const next = fitSection({ type: 'text', settings: { heading: 'New words', image: 'https://evil.example/a.png', buttonLink: 'https://evil.example', html: '<script>' } }, banner)!;
     expect(next.type).toBe('banner');

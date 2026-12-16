@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, Copy, EyeOff, GripVertical, ImageUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, EyeOff, GripVertical, ImageUp, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductBuy } from "@/components/shop-public/product-buy";
 import { ReviewsBlock, TogetherBlock } from "@/components/shop-public/product-extras";
@@ -17,18 +17,17 @@ import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopPageView } from "@/components/shop-public/shop-page";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
-import { canAddItem, canRemoveItem, moveItem, stepItem } from "./builder-blocks";
+import { canAddItem, canRemoveItem, moveItem, STEADY_MS, stepItem } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
 import { ownPageOf } from "./builder-pages";
 import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
 
-const WIDTH: Record<Device, number> = { desktop: 1280, tablet: 820, phone: 390 };
+/** The widest computer shows a shop whose pages are set to "wide" (84rem) as wide as it is. */
+const WIDTH: Record<Device, number> = { desktop: 1440, tablet: 820, phone: 390 };
 /** The narrowest computer: the shop's widest layout starts at 1024 (and the scroll bar takes 10), and it is easier to read than a wider one scaled down more. */
 const DESKTOP_MIN = 1040;
-/** After a press the page keeps its size this long, so the second click of a double-click meets the same words when the settings open beside it. */
-const STEADY_MS = 400;
 
 type Box = { left: number; top: number; width: number; height: number };
 const same = (a: Selection, b: Selection) => a?.kind === b?.kind && JSON.stringify({ ...a, item: undefined, col: undefined }) === JSON.stringify({ ...b, item: undefined, col: undefined });
@@ -58,7 +57,10 @@ const selectorOf = (part: Selection): string | null =>
 /** What the shop's own header covers at the top of the canvas, with room for the name of the selected part. */
 const coveredTop = (root: HTMLElement): number => (root.querySelector<HTMLElement>('[data-part="header"]')?.offsetHeight ?? 0) + 36;
 
-export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: number) => void; /** A part was picked on the page. */ onPick: () => void }) {
+export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
+  device: Device; /** The share of the true size (1 is as large as fits). */ zoom?: number; onAdd: (at: number) => void; /** A part was picked on the page. */ onPick: () => void;
+  /** Given while the settings are hidden: brings them back. */ onSettings?: () => void;
+}) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, sections, selection, select, setWorkspace, page, canEdit, moveSection, duplicateSection, removeSection, setSection, pickImage } = useBuilder();
   const tShop = useTranslations("ShopPublic");
@@ -92,7 +94,7 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
   }, []);
 
   const width = device === "desktop" ? Math.min(WIDTH.desktop, Math.max(DESKTOP_MIN, size.width)) : WIDTH[device];
-  const scale = size.width ? Math.min(1, size.width / width) : 1;
+  const scale = Math.min(zoom, size.width ? size.width / width : 1);
 
   /** Where a part is on the canvas, in the canvas's own pixels. */
   const boxOf = useCallback((of: string | HTMLElement | null): Box | null => {
@@ -108,7 +110,7 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
   }), [boxOf, selection, hovered]);
 
   // Measured again whenever something can move: the draft, the page, the size, a picture that loads, a scroll.
-  useLayoutEffect(() => { measure(); }, [measure, doc, page, device, size.width, rich]);
+  useLayoutEffect(() => { measure(); }, [measure, doc, page, device, size.width, zoom, rich]);
   useEffect(() => {
     const content = scroller.current?.firstElementChild;
     if (!content) return;
@@ -147,7 +149,7 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
 
   const index = selection?.kind === "section" ? sections.findIndex((s) => s.id === selection.id) : -1;
   const label = (part: Selection): string => {
-    if (part?.kind === "section") { const s = sections.find((x) => x.id === part.id); return s ? t(`sections.${s.type}`) : ""; }
+    if (part?.kind === "section") { const s = sections.find((x) => x.id === part.id); return s ? s.name ?? t(`sections.${s.type}`) : ""; }
     if (part?.kind === "module") return t(`modules.${part.id}.name` as never);
     return part?.kind === "footer" ? t("footer") : t("header");
   };
@@ -177,7 +179,7 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
     const section = sections[index];
     if (!section || selection?.kind !== "section") return null;
     const item = selection.item !== undefined && section.items[selection.item] ? selection.item : undefined;
-    const keys = partFields(section, item).filter((f) => f.kind === "image").map((f) => f.key);
+    const keys = partFields(section, item).filter((f) => f.kind === "image" && f.key !== "phoneImage").map((f) => f.key);
     if (keys.length !== 1) return null;
     return () => pickImage((ref) => {
       const now = latest.current.find((s) => s.id === section.id);
@@ -190,7 +192,13 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
     if (e.button !== 0 || !scroller.current || !outer.current) return;
     e.preventDefault();
     startDrag(e.currentTarget, e.pointerId, what, scroller.current, outer.current, scale, setLine, (landing) => {
-      if (landing.kind === "section") { if (what.kind === "section") moveSection(what.index, landing.index); return; }
+      if (landing.kind === "section") { 
+        if (what.kind !== "section") return;
+        // Hidden sections are in the list but not on the page.
+        const to = landing.before === null ? latest.current.length : latest.current.findIndex((s) => s.id === landing.before);
+        moveSection(what.index, to > what.index ? to - 1 : to);
+        return;
+      }
       const section = what.kind === "item" ? latest.current.find((s) => s.id === what.section) : null;
       if (!section || what.kind !== "item") return;
       const { items, at } = moveItem(section, what.item, landing.place);
@@ -231,6 +239,7 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
   );
   // While something is dragged the tools are only unseen: the handle being held is one of them, and must stay on the page.
   const framed = item !== null ? boxes.item : boxes.selected;
+  const settings = onSettings && <Tool label={t("openSettings")} onClick={onSettings}><SlidersHorizontal /></Tool>;
   const toolbar = tools && !rich && framed && (
     // A section has its tools in the middle under it, or at the bottom of what is in view of it. A low block has no room inside, so they
     // sit above it. Either way its words stay readable.
@@ -240,9 +249,13 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
       : framed.height < 120 ? "absolute inset-x-0 bottom-full flex justify-center pb-5"
       : "flex h-full flex-col items-center justify-end pb-5 pointer-coarse:pb-7", line && "opacity-0")}>
       <div role="toolbar" aria-label={label(selection)}
-        className={cn("pointer-events-auto hidden rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-md sm:flex", item !== null ? "m-1" : "sticky bottom-4")}>{tools}</div>
+        className={cn("pointer-events-auto hidden rounded-lg border border-border bg-popover p-0.5 text-popover-foreground shadow-md sm:flex", item !== null ? "m-1" : "sticky bottom-4")}>{settings}{tools}</div>
     </div>
   );
+
+  const under = hovered?.kind === "section" ? sections.findIndex((s) => s.id === hovered.id) : -1;
+  const addAt = [...(index >= 0 && item === null && boxes.selected ? [{ index, box: boxes.selected }] : []), ...(under >= 0 && boxes.hovered ? [{ index: under, box: boxes.hovered }] : [])]
+    .flatMap(({ index: i, box }) => [{ at: i, above: true, box }, { at: i + 1, above: false, box }]).filter((a, i, all) => all.findIndex((b) => b.at === a.at) === i);
 
   return (
     <div ref={outer} data-canvas className="relative min-h-0 flex-1 overflow-hidden" onMouseLeave={() => setHovered(null)}>
@@ -294,10 +307,11 @@ export function Canvas({ device, onAdd, onPick }: { device: Device; onAdd: (at: 
             <RichTools target={writing} />
           </div>
         )}
-        {canEdit && index >= 0 && item === null && !line && !rich && boxes.selected && [index, index + 1].map((at) => (
-          <button key={at} type="button" aria-label={t(at === index ? "addAbove" : "addBelow")} title={t(at === index ? "addAbove" : "addBelow")} onClick={() => onAdd(at)}
+        {/* Around the selected section, and the one that is pointed at. */}
+        {canEdit && !line && !rich && addAt.map(({ at, above, box }) => (
+          <button key={at} type="button" aria-label={t(above ? "addAbove" : "addBelow")} title={t(above ? "addAbove" : "addBelow")} onClick={() => onAdd(at)}
             className="pointer-events-auto absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-primary-foreground shadow-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 pointer-coarse:size-11"
-            style={{ left: boxes.selected!.left + boxes.selected!.width / 2, top: boxes.selected!.top + (at === index ? 0 : boxes.selected!.height) }}>
+            style={{ left: box.left + box.width / 2, top: box.top + (above ? 0 : box.height) }}>
             <Plus className="size-4" aria-hidden />
           </button>
         ))}
@@ -342,6 +356,7 @@ function PreviewPage() {
   const shop: FrameShop = {
     handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
     menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: { ...doc.footer, links: shownLinks(doc.footer.links, doc.customPages).filter((l) => l.label) }, pages: pagesOn(content), modules: doc.modules,
+    lead: page === "home" ? sections.find((s) => !s.hidden) : null,
   };
   const collections = useMemo(() => Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])), [preview.collections]);
   const ctx: SectionContext = {

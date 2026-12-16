@@ -18,20 +18,25 @@
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Menu, Search, User } from 'lucide-react';
+import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
-import { POLICY_SLUGS, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
-import { themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
+import { POLICY_SLUGS, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
+import { readableOn, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
+import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
+import { sectionLook } from './design';
 import { LiveBeacon } from './live-beacon';
 import { PromoBar } from './promo-bar';
 import { ReferralCapture } from './referral-capture';
+import { str } from './section-kit';
 import { SHOP_FONT_CLASSES } from './shop-fonts';
+import { HeaderBar, MenuDrop, MenuFold } from './shop-header';
 import { ModuleFloats, ModuleWindows, promoLines } from './shop-modules';
 import { ShopSearch } from './shop-search';
 import { ShopLink, type ShopT } from './shop-link';
 import css from './shop.module.css';
+import frame from './shop-frame.module.css';
 
 export interface FrameShop {
   handle: string;
@@ -44,6 +49,8 @@ export interface FrameShop {
   pages: Record<'about' | 'contact' | 'faq', boolean>;
   /** Chat button, promo bar, popups, tab bar and so on; left out, only the chat button. */
   modules?: ShopModules;
+  /** The home page's first section that is not hidden, for a header that lies over it. Left out, the header is the usual one. */
+  lead?: ShopSection | null;
 }
 
 const navLink = 'rounded-[var(--shop-radius)] px-3 py-2 hover:bg-black/5';
@@ -55,6 +62,35 @@ const HEADER_TONE: Record<ShopLayout['header'], string> = {
   minimal: 'border-b border-black/5 bg-[var(--shop-bg)]/95 backdrop-blur',
   band: 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)] shadow-sm',
 };
+
+/** A header over the home page's first section: the color of its words, whether a picture is under it, and where the section makes room for it. */
+interface Over { text: string; picture: boolean; room: 'inside' | 'slides' | 'box' }
+
+/**
+ * The section has to run to the screen's edges at every width with a picture or color of its own; anything else keeps the usual header.
+ * What it looks like is decided by shop-sections.tsx and design.ts, so this follows the same choices.
+ */
+function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme, image: (ref: string | null) => string | null, preview: boolean): Over | null {
+  if (theme.style.headerOver !== 'first' || !s || s.hidden || s.style?.width !== 'full' || (s.style.show ?? 'all') !== 'all') return null;
+  const look = sectionLook(s.style, theme.colors, { picture: image(s.style.backImage ?? null), full: true, box: false, inside: false });
+  // The words the owner colored, else white on a picture and the readable one on the main color.
+  const words = s.style.textColor, onPicture = words ?? '#ffffff';
+  const onPrimary = words ?? String(look.style?.['--shop-on-primary'] ?? readableOn(theme.colors.primary));
+  if (s.type === 'banner') {
+    const style = s.settings.style === 'auto' || !s.settings.style ? theme.layout.hero : s.settings.style;
+    const src = image(str(s.settings, 'image') ?? theme.banner);
+    if (src && style === 'full') return { text: onPicture, picture: true, room: 'inside' };
+    // Beside its picture a banner stands on a card; otherwise it has the main color, unless the section has a color behind it.
+    if (!look.backed && !(src && style === 'split')) return { text: onPrimary, picture: false, room: 'inside' };
+  } else if (s.type === 'slideshow') {
+    const slides = s.items.filter((i) => preview || image(str(i, 'image')) || str(i, 'heading'));
+    const pictures = slides.filter((i) => image(str(i, 'image'))).length;
+    if (!pictures) return { text: onPrimary, picture: false, room: 'slides' };
+    // Slides without a picture have the main color: the same words have to read on all of them.
+    return pictures === slides.length || onPrimary === onPicture ? { text: onPicture, picture: true, room: 'slides' } : null;
+  } else if (s.type === 'blocks' && image(str(s.settings, 'image'))) return { text: onPicture, picture: true, room: 'inside' };
+  return look.backed ? { text: String(look.style?.['--shop-text']), picture: look.pictured, room: 'box' } : null;
+}
 
 /** The builder's preview looks like the shop but leads nowhere. */
 const stayHere = (event: MouseEvent) => { if ((event.target as HTMLElement).closest('a, button[type=submit]')) event.preventDefault(); };
@@ -74,13 +110,17 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     { href: shop.theme.social.facebook, label: 'Facebook' },
     { href: shop.theme.social.youtube, label: 'YouTube' },
   ].filter((s): s is { href: string; label: string } => !!s.href);
-  const menu = shop.menu.length ? shop.menu : [{ label: t('allProducts'), link: '/all' }];
+  // A link still without its words (in the builder, while it is typed) is not drawn.
+  const menu: ShopMenuLink[] = shop.menu.length ? shop.menu.map((m) => ({ ...m, under: m.under?.filter((u) => u.label) })) : [{ label: t('allProducts'), link: '/all' }];
+  const folds = menu.some((m) => m.under?.length);
   const pageLinks = (['about', 'contact', 'faq'] as const).filter((slug) => shop.pages[slug]).map((slug) => ({ label: t(`pages.${slug}`), link: `/pages/${slug}` }));
   const policyLinks = POLICY_SLUGS.map((slug) => ({ label: t(`pages.${slug}`), link: `/pages/${slug}` }));
   const contact = shop.footer.contact;
   const hasContact = !!(contact.phone || contact.email || contact.address || contact.hours);
   const searchIcon = shop.theme.style.search === 'icon';
   const searchFirst = layout.header === 'minimal';
+  const imageOf = image ?? ((ref: string | null) => themeImageUrl(shop.handle, ref));
+  const over = headerOver(shop.lead, shop.theme, imageOf, preview);
   const promo = promoLines({ modules: shop.modules, t, preview });
 
   // The search icon sits beside the menu button in the centred header; elsewhere it joins the icons, and on the narrowest phones the account link moves into the menu to leave room for the shop's name.
@@ -99,20 +139,37 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
         : <span className={`truncate font-semibold ${layout.header === 'centered' ? 'text-xl @2xl:text-2xl' : 'text-lg'} ${css.heading}`}>{shop.name}</span>}
     </Link>
   );
+  // Under a link that opens, the link itself comes first, so its own page stays in reach.
+  const linksUnder = (item: ShopMenuLink) => [item, ...(item.under ?? [])].map((u, i) => (
+    <ShopLink key={i} link={u.link} base={base} className={`${navLink} flex min-h-11 shrink-0 items-center ${i ? '' : 'font-semibold'}`}>{u.label}</ShopLink>
+  ));
+  // These two have the menu button near the right edge.
+  const menuAtEnd = layout.header === 'inline' || layout.header === 'band';
   const menuFolded = (alwaysFolded: boolean) => (
-    <details className={`relative ${alwaysFolded ? '' : '@3xl:hidden'}`}>
+    <MenuFold className={`relative ${alwaysFolded ? '' : '@3xl:hidden'}`}>
       <summary className="flex h-11 cursor-pointer list-none items-center gap-1 rounded-[var(--shop-radius)] px-3 hover:bg-black/5">
         <Menu className="size-5" aria-hidden /><span className="sr-only">{t('menu')}</span>
       </summary>
-      <div className="absolute left-0 top-12 z-30 flex min-w-48 flex-col rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 text-[var(--shop-text)] shadow-lg ring-1 ring-black/10">
-        {menu.map((item) => <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={`${navLink} flex min-h-11 items-center`}>{item.label}</ShopLink>)}
+      <div className={`absolute ${menuAtEnd ? 'right-0' : 'left-0'} top-12 z-30 flex min-w-48 flex-col rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 text-[var(--shop-text)] shadow-lg ring-1 ring-black/10${folds ? ` ${frame.folded} ${menuAtEnd && accountInMenu ? frame.beside : ''}` : ''}`}>
+        {menu.map((item) => (item.under?.length ? (
+          <details key={`${item.label}${item.link}`} className="group/fold shrink-0">
+            <summary className={`${navLink} flex min-h-11 cursor-pointer list-none items-center justify-between gap-2`}>
+              <span className="min-w-0">{item.label}</span><ChevronDown className="size-4 shrink-0 transition group-open/fold:rotate-180" aria-hidden />
+            </summary>
+            <div className="mb-1 ml-3 flex flex-col border-l border-current/15 pl-1">{linksUnder(item)}</div>
+          </details>
+        ) : <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={`${navLink} flex min-h-11 items-center`}>{item.label}</ShopLink>))}
         {accountInMenu && <Link href={`${base}/account`} className={`${navLink} flex min-h-11 items-center @sm:hidden`}>{t('account.link')}</Link>}
       </div>
-    </details>
+    </MenuFold>
   );
   const menuInline = (className: string) => (
     <div className={className}>
-      {menu.map((item) => <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={navLink}>{item.label}</ShopLink>)}
+      {menu.map((item) => (item.under?.length ? (
+        <MenuDrop key={`${item.label}${item.link}`} label={item.label} className={navLink}>
+          <div className={`${frame.drop} flex flex-col rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 text-[var(--shop-text)] shadow-lg ring-1 ring-black/10`}>{linksUnder(item)}</div>
+        </MenuDrop>
+      ) : <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={navLink}>{item.label}</ShopLink>))}
     </div>
   );
   const icons = (
@@ -228,8 +285,12 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     </footer>
   );
 
+  const { headerStick, cardHover } = shop.theme.style;
+  const bar = `${headerStick === 'no' ? 'relative' : 'sticky top-0'} z-20 ${HEADER_TONE[layout.header]}`;
+  const searchRow = !searchFirst && !searchIcon;
+
   return (
-    <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}`}
+    <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>
       <a href="#shop-main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[var(--shop-radius)] focus:bg-[var(--shop-surface)] focus:px-4 focus:py-3 focus:text-sm focus:font-medium">{t('skipToContent')}</a>
@@ -240,15 +301,16 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
           {shop.theme.announcement}
         </p>
       )}
-      <header data-part="header" className={`sticky top-0 z-20 ${HEADER_TONE[layout.header]}`}>{header}</header>
-      {!searchFirst && !searchIcon && <div className="mx-auto max-w-[var(--shop-width)] px-4 pt-3">{search}</div>}
+      {over ? <HeaderBar home={preview ? null : base} text={over.text} room={over.room} shade={over.picture && readableOn(over.text) === '#000000'} className={searchRow ? `${bar} ${frame.rowed}` : bar}>{header}</HeaderBar>
+        : <header data-part="header" className={bar}>{header}</header>}
+      {searchRow && <div className={`mx-auto max-w-[var(--shop-width)] px-4 pt-3${over ? ` ${frame.row}` : ''}`}>{search}</div>}
       {/* --shop-lead and --shop-tail pull a full-width first or last section up to the header and down to the footer. */}
       <main id="shop-main" tabIndex={-1}
         className={`mx-auto max-w-[var(--shop-width)] px-4 pb-24 pt-4 outline-none [--shop-tail:-6rem] @2xl:pt-6 ${searchFirst || searchIcon
-          ? '[--shop-lead:-1rem] @2xl:[--shop-lead:-1.5rem]' : '@2xl:[--shop-lead:-0.75rem]'}`}>{children}</main>
+          ? '[--shop-lead:-1rem] @2xl:[--shop-lead:-1.5rem]' : '@2xl:[--shop-lead:-0.75rem]'}`}><SecondPictures on={cardHover === 'second'}>{children}</SecondPictures></main>
       {footer}
       <ModuleFloats modules={shop.modules} handle={shop.handle} whatsappPhone={shop.whatsappPhone} t={t} preview={preview} />
-      <ModuleWindows modules={shop.modules} handle={shop.handle} image={image ?? ((ref) => themeImageUrl(shop.handle, ref))} t={t} preview={preview} openModule={openModule} />
+      <ModuleWindows modules={shop.modules} handle={shop.handle} image={imageOf} t={t} preview={preview} openModule={openModule} />
     </div>
   );
 }

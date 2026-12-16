@@ -13588,7 +13588,56 @@
         "shape": "Shape",
         "width": "Width",
         "tone": "Button style",
-        "background": "Picture behind the blocks"
+        "background": "Picture behind the blocks",
+        "phoneImage": "Picture on phones",
+        "focus": "Part that stays in view",
+        "textPlace": "Place of the words",
+        "play": "Change slides by itself",
+        "seconds": "Seconds for each slide",
+        "arrows": "Arrows",
+        "categoryLook": "Show as",
+        "perRow": "In a row on computers",
+        "imageShare": "Room for the picture",
+        "px": "Size in pixels",
+        "phonePx": "Pixels on phones",
+        "font": "Font",
+        "weight": "Thickness",
+        "spacing": "Space between letters",
+        "leading": "Space between lines",
+        "letterCase": "Capital letters",
+        "above": "Space above",
+        "pad": "Space inside",
+        "textColor": "Text color",
+        "fill": "Color behind",
+        "border": "Border",
+        "borderColor": "Border color",
+        "corners": "Corners",
+        "shadow": "Shadow",
+        "hover": "When pointed at",
+        "enter": "Comes in with",
+        "focusX": "Keep in view, from the left",
+        "focusY": "Keep in view, from the top",
+        "buttonSize": "Button size",
+        "buttonWide": "Button width",
+        "buttonIcon": "Icon in the button",
+        "iconPx": "Icon size",
+        "tall": "Height of the space",
+        "thick": "Thickness",
+        "points": "Points",
+        "mark": "Sign before each point",
+        "folded": "At first",
+        "socialLook": "Show as",
+        "top": "More space above",
+        "bottom": "More space below",
+        "backColor": "Color",
+        "backColor2": "Second color",
+        "angle": "Direction",
+        "backImage": "Picture",
+        "anchor": "Link name",
+        "labelTone": "Label style",
+        "lineColor": "Line color",
+        "pictureShape": "Picture shape",
+        "pictureGap": "Space between pictures"
       },
       "choices": {
         "style": {
@@ -13659,7 +13708,14 @@
           "two_left": "Wide left, narrow right",
           "two_right": "Narrow left, wide right",
           "three": "Three columns",
-          "four": "Four columns"
+          "four": "Four columns",
+          "bit_left": "Left a little wider",
+          "bit_right": "Right a little wider",
+          "most_left": "Left much wider",
+          "most_right": "Right much wider",
+          "middle": "Three columns, wide middle",
+          "five": "Five columns",
+          "six": "Six columns"
         },
         "gap": {
           "normal": "Normal",
@@ -13716,7 +13772,8 @@
           "square": "Square",
           "portrait": "Tall",
           "wide": "Wide",
-          "round": "Circle"
+          "round": "Circle",
+          "usual": "Usual shape"
         },
         "tone": {
           "filled": "Main color",
@@ -13733,7 +13790,143 @@
           "video": "Video",
           "icon": "Icon",
           "chat": "WhatsApp",
-          "line": "Line"
+          "line": "Line",
+          "list": "List",
+          "fold": "Question",
+          "quote": "Review",
+          "label": "Label",
+          "countdown": "Countdown",
+          "products": "Product list",
+          "social": "Social accounts"
+        },
+        "focus": {
+          "center": "Middle",
+          "top": "Top",
+          "bottom": "Bottom",
+          "left": "Left",
+          "right": "Right"
+        },
+        "textPlace": {
+          "auto": "Automatic",
+          "top": "Top",
+          "middle": "Middle",
+          "bottom": "Bottom"
+        },
+        "play": {
+          "off": "No",
+          "on": "Yes"
+        },
+        "arrows": {
+          "no": "No",
+          "yes": "Yes"
+        },
+        "categoryLook": {
+          "theme": "Like the theme",
+          "chips": "Small buttons",
+          "tiles": "Picture tiles",
+          "round": "Round pictures"
+        },
+        "perRow": {
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "6": "6",
+          "auto": "Automatic"
+        },
+        "imageShare": {
+          "half": "Half",
+          "small": "Less than half",
+          "large": "More than half"
+        },
+        "font": {
+          "auto": "Automatic",
+          "heading": "Heading font",
+          "body": "Text font"
+        },
+        "weight": {
+          "auto": "Automatic",
+          "light": "Thin",
+          "normal": "Normal",
+          "medium": "A little bold",
+          "bold": "Bold",
+          "black": "Very bold"
+        },
+        "spacing": {
+          "normal": "Normal",
+          "tight": "Tight",
+          "wide": "Wide",
+          "wider": "Very wide"
+        },
+        "leading": {
+          "auto": "Automatic",
+          "tight": "Tight",
+          "normal": "Normal",
+          "loose": "Wide"
+        },
+        "letterCase": {
+          "auto": "Automatic",
+          "upper": "ALL CAPS",
+          "normal": "As typed"
+        },
+        "corners": {
+          "theme": "Like the theme",
+          "none": "Square",
+          "small": "A little round",
+          "medium": "Round",
+          "large": "Very round",
+          "round": "Fully round"
+        },
+        "shadow": {
+          "none": "None",
+          "soft": "Soft",
+          "medium": "Medium",
+          "strong": "Strong"
+        },
+        "hover": {
+          "none": "Nothing",
+          "lift": "Rises",
+          "grow": "Grows",
+          "fade": "Fades a little"
+        },
+        "enter": {
+          "none": "No motion",
+          "fade": "Fade in",
+          "up": "Slide up",
+          "zoom": "Grow",
+          "left": "From the left",
+          "right": "From the right"
+        },
+        "buttonSize": {
+          "normal": "Normal",
+          "small": "Small",
+          "large": "Large"
+        },
+        "buttonWide": {
+          "auto": "As wide as its words",
+          "full": "Whole column"
+        },
+        "buttonIcon": {
+          "none": "None",
+          "arrow": "Arrow",
+          "bag": "Shopping bag",
+          "star": "Star"
+        },
+        "mark": {
+          "check": "Check mark",
+          "dot": "Dot",
+          "arrow": "Arrow",
+          "star": "Star",
+          "number": "Number"
+        },
+        "folded": {
+          "closed": "Closed",
+          "open": "Open"
+        },
+        "socialLook": {
+          "icons": "Icons",
+          "names": "Names"
         }
       },
       "items": {
@@ -13751,7 +13944,8 @@
         "lookbook": "Product {n}",
         "steps": "Step {n}",
         "promo_bar": "Message {n}",
-        "buy_notes": "Note {n}"
+        "buy_notes": "Note {n}",
+        "categories": "Category {n}"
       },
       "collectionPrefix": "Collection",
       "collectionHint": "A collection replaces the category when both are set.",
@@ -14015,6 +14209,23 @@
           "label": "Movement",
           "none": "None",
           "fade": "Fade in"
+        },
+        "headerStick": {
+          "label": "Header while scrolling",
+          "always": "Stays at the top",
+          "no": "Scrolls away"
+        },
+        "headerOver": {
+          "label": "Header over the first section",
+          "no": "No",
+          "first": "See-through on top of it"
+        },
+        "cardHover": {
+          "label": "Card under the mouse",
+          "none": "Nothing more",
+          "lift": "Card rises",
+          "zoom": "Picture gets closer",
+          "second": "Second picture"
         }
       },
       "pickTitle": "Nothing selected",
@@ -14065,6 +14276,55 @@
           "zoom": "Grow",
           "left": "From the left",
           "right": "From the right"
+        },
+        "inner": {
+          "label": "Width of what is inside",
+          "normal": "Normal",
+          "medium": "Narrower",
+          "narrow": "Narrow"
+        },
+        "headings": {
+          "label": "Heading size",
+          "theme": "Like the theme",
+          "small": "Small",
+          "large": "Large",
+          "huge": "Extra large"
+        },
+        "minHeight": {
+          "label": "Height",
+          "auto": "As tall as it needs",
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "screen": "Whole screen"
+        },
+        "back": {
+          "label": "Behind the section",
+          "scheme": "The colors above",
+          "color": "One color",
+          "blend": "Two colors",
+          "picture": "Picture"
+        },
+        "corners": {
+          "label": "Corners",
+          "theme": "Like the theme",
+          "none": "Square",
+          "small": "A little round",
+          "medium": "Round",
+          "large": "Very round",
+          "round": "Fully round"
+        },
+        "shadow": {
+          "label": "Shadow",
+          "none": "None",
+          "soft": "Soft",
+          "medium": "Medium",
+          "strong": "Strong"
+        },
+        "backMove": {
+          "label": "Picture moves",
+          "none": "No",
+          "zoom": "Slowly closer"
         }
       },
       "addAbove": "Add a section above",
@@ -14150,6 +14410,14 @@
       "savedFull": "You can keep {max} sections. Remove one first.",
       "productPhotos": "The photos, names and prices come from your products. To add photos, open a product and go to Photos.",
       "openProducts": "Open products",
+      "hidePanels": "Hide the panels",
+      "showPanels": "Show the panels",
+      "openSettings": "Settings",
+      "managePages": "Add or change pages",
+      "zoom": "Zoom",
+      "zoomFit": "As large as fits",
+      "resizeList": "Drag to give the list more or less room",
+      "resizePanel": "Drag to make the panel wider or narrower",
       "library": {
         "show": "What to show",
         "basic": "Sections",
@@ -14226,7 +14494,52 @@
         "noDescription": "No description yet. Search engines pick words from the page.",
         "homeHint": "How your shop looks in search and when someone shares its link.",
         "count": "{count} of {max} letters"
-      }
+      },
+      "lookGroups": {
+        "place": "Place",
+        "letters": "Letters",
+        "paint": "Colors and edge",
+        "effects": "Effects",
+        "colors": "Colors and headings",
+        "back": "Background",
+        "space": "Space",
+        "edge": "Edge",
+        "page": "On the page"
+      },
+      "kindGroups": {
+        "words": "Words",
+        "media": "Pictures and video",
+        "products": "Products",
+        "buttons": "Buttons and chat",
+        "extra": "Extra"
+      },
+      "settingsTabs": {
+        "label": "What to change",
+        "content": "Content",
+        "design": "Design"
+      },
+      "pxHint": "Used instead of the size above.",
+      "resetLook": "Reset the look",
+      "rename": "Rename",
+      "sectionName": "Name of this section",
+      "copyLook": "Copy look",
+      "pasteLook": "Paste look",
+      "lookCopied": "Look copied. Open another one and choose Paste look.",
+      "categoriesHint": "Shows all your categories. Add blocks to pick some and give them pictures.",
+      "blocksInList": "Pick a block in the list to change what it says.",
+      "socialHint": "Shows the social accounts you added in the footer settings.",
+      "sectionGone": "Section no longer there ({name})",
+      "automatic": "Automatic",
+      "backToAuto": "{name}: back to automatic",
+      "pointsHint": "Write each point on its own line.",
+      "anchorHint": "With a name, menus and buttons can lead straight to this section.",
+      "moreColumns": "More columns",
+      "addLinkUnder": "Add link under it",
+      "linksUnder": "Links under {name}",
+      "headerOverHint": "Shows on Home when its first section has Width: Full width, and a color or picture of its own.",
+      "menuNameNeeded": "Name the menu link that has links under it, then save again.",
+      "anchorTooLong": "A text that links here would get too long. Pick a shorter name.",
+      "tooManyLists": "A page can have at most {max} product lists in blank sections. Remove one, then save again."
     },
     "reviews": {
       "title": "Reviews",
@@ -14594,6 +14907,17 @@
     },
     "storeReady": {
       "names": {
+        "poster": "Poster with large words",
+        "window": "Wide picture with words",
+        "launch": "Countdown to a launch",
+        "rack": "Words beside a product row",
+        "tiles": "Picture tiles",
+        "stairs": "Stepped pictures",
+        "words": "One big sentence",
+        "ticks": "Picture with a checklist",
+        "answers": "Questions and answers",
+        "voice": "Customer quote",
+        "meet": "Meet us online",
         "splash": "Big picture",
         "duo": "Words beside a picture",
         "hello": "Color welcome",
@@ -14610,6 +14934,32 @@
         "chat": "Chat card",
         "follow": "Stay in touch"
       },
+      "posterLabel": "Welcome",
+      "poster": "Look around and stay a while",
+      "posterText": "Open any product to see every photo and detail.",
+      "windowLabel": "Our shop",
+      "window": "Pick something you will enjoy",
+      "windowText": "Everything we have is one press away.",
+      "launchLabel": "Coming soon",
+      "launch": "Something new is on its way",
+      "launchText": "Keep this page open or come back when the time is up.",
+      "rack": "Worth a closer look",
+      "rackText": "Swipe through and open the ones you like.",
+      "tiles": "Made to be used and enjoyed",
+      "words": "Small shop, real people, things we like ourselves.",
+      "wordsText": "Thank you for taking the time to look around.",
+      "ticks": "How it works here",
+      "ticksList": "Open a product to see its photos\nPick your size, color or quantity\nAdd it to your cart\nWrite to us when you have a question",
+      "answers": "Good to know",
+      "answersText": "The questions we hear most. Yours is not here? Send us a message.",
+      "ask1": "How do I order?",
+      "answer1": "Open a product, add it to your cart and follow the steps at checkout.",
+      "ask2": "Can I change my cart?",
+      "answer2": "Yes, until you place the order. Open the cart to change the quantity or remove an item.",
+      "ask3": "Where do I find delivery and returns?",
+      "answer3": "The links at the bottom of every page explain both.",
+      "meet": "Come and say hello",
+      "meetText": "See what we are working on, or send us a message.",
       "shopNow": "Shop now",
       "seeAll": "See all products",
       "haveALook": "Have a look",
@@ -23626,11 +23976,18 @@
       "product": "Product name",
       "collection": "Collection",
       "reviews": "Customer reviews appear here.",
-      "buttonLabel": "Button"
+      "buttonLabel": "Button",
+      "points": "First point\nSecond point\nThird point",
+      "label": "Label"
     },
     "slider": {
       "previous": "Previous products",
-      "next": "More products"
+      "next": "More products",
+      "back": "Previous",
+      "on": "Next",
+      "pictures": "Pictures",
+      "brands": "Brands",
+      "cards": "Cards"
     },
     "compare": {
       "label": "Compare before and after",

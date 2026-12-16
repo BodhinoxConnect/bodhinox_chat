@@ -6,20 +6,20 @@ import type { Place } from "./builder-blocks";
 
 export interface Line { left: number; top: number; width: number; height: number }
 export type Dragged = { kind: "section"; index: number } | { kind: "item"; section: string; item: number };
-export type Landing = { kind: "section"; index: number } | { kind: "item"; place: Place };
+export type Landing = { kind: "section"; /** The section it comes before; null for the end. */ before: string | null } | { kind: "item"; place: Place };
 
 /** Pixels from the canvas's edge where the page scrolls along. */
 const EDGE = 48;
 
 interface Hit { line: DOMRect | { left: number; top: number; width: number; height: number }; landing: Landing }
 
-function sectionHit(root: HTMLElement, from: number, y: number): Hit | null {
-  const all = [...root.querySelectorAll<HTMLElement>("[data-section]")].map((el) => el.getBoundingClientRect());
+function sectionHit(root: HTMLElement, y: number): Hit | null {
+  const drawn = [...root.querySelectorAll<HTMLElement>("[data-section]")];
+  const all = drawn.map((el) => el.getBoundingClientRect());
   if (!all.length) return null;
   const at = all.findIndex((r) => y < r.top + r.height / 2);
-  const slot = at < 0 ? all.length : at;
   const edge = at < 0 ? all[all.length - 1].bottom : all[at].top;
-  return { line: { left: all[0].left, top: edge - 1.5, width: all[0].width, height: 3 }, landing: { kind: "section", index: slot > from ? slot - 1 : slot } };
+  return { line: { left: all[0].left, top: edge - 1.5, width: all[0].width, height: 3 }, landing: { kind: "section", before: at < 0 ? null : drawn[at].dataset.section ?? null } };
 }
 
 function itemHit(root: HTMLElement, id: string, x: number, y: number): Hit | null {
@@ -50,7 +50,7 @@ export function startDrag(handle: HTMLElement, pointer: number, what: Dragged, r
     const box = root.getBoundingClientRect();
     if (e.clientY < box.top + EDGE) root.scrollBy({ top: -14 / scale });
     else if (e.clientY > box.bottom - EDGE) root.scrollBy({ top: 14 / scale });
-    const hit = what.kind === "section" ? sectionHit(root, what.index, e.clientY) : itemHit(root, what.section, e.clientX, e.clientY);
+    const hit = what.kind === "section" ? sectionHit(root, e.clientY) : itemHit(root, what.section, e.clientX, e.clientY);
     landing = hit?.landing ?? null;
     const o = outer.getBoundingClientRect();
     onLine(hit && { left: hit.line.left - o.left, top: hit.line.top - o.top, width: hit.line.width, height: hit.line.height });

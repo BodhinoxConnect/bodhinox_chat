@@ -27,7 +27,109 @@ const image = (shape: string, more?: FieldValues): FieldValues => ({ kind: 'imag
 const column = (col: number, ...items: FieldValues[]): FieldValues[] => items.map((item) => ({ ...item, col }));
 const center = { align: 'center' };
 
+/** Very large letters, smaller on phones. */
+const poster = (px: number, phonePx: number, more?: FieldValues): FieldValues => ({ px, phonePx, weight: 'bold', spacing: 'tight', leading: 'tight', ...more });
+const soft = { corners: 'large', shadow: 'medium' };
+
 export const READY_SECTIONS: readonly ReadySection[] = [
+  {
+    id: 'poster', group: 'top',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'one', height: 'large' }, style: { back: 'color', backColor: '#171412', width: 'full', inner: 'medium' },
+      items: [
+        { kind: 'label', text: t('posterLabel'), tone: 'outline', ...center }, heading(t('poster'), 'huge', { ...poster(96, 44), ...center, above: 12, enter: 'up' }),
+        text(t('posterText'), 'large', center), button(t('shopNow'), 'accent', { ...center, buttonSize: 'large', buttonIcon: 'arrow', above: 16, hover: 'lift' }),
+      ],
+    }),
+  },
+  {
+    id: 'window', group: 'top',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'bit_right', valign: 'middle', gap: 'large' }, style: { scheme: 'card', width: 'full', top: 24, bottom: 24 },
+      items: [
+        ...column(1, { kind: 'label', text: t('windowLabel'), tone: 'accent' }, heading(t('window'), 'huge', { ...poster(64, 38), above: 8 }), text(t('windowText'), 'large'), button(t('seeAll'), 'filled', { buttonSize: 'large', buttonIcon: 'arrow', above: 12, hover: 'lift' })),
+        ...column(2, image('wide', { corners: 'large', shadow: 'strong', enter: 'right' })),
+      ],
+    }),
+  },
+  {
+    id: 'launch', group: 'top',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'one' }, style: { back: 'blend', backColor: '#0f2a3d', backColor2: '#173f4f', angle: 120, width: 'full', top: 40, bottom: 40 },
+      items: [
+        { kind: 'label', text: t('launchLabel'), tone: 'accent', ...center }, heading(t('launch'), 'huge', { ...poster(72, 38), ...center }), text(t('launchText'), 'large', center),
+        { kind: 'countdown', ...center, above: 12 }, button(t('seeAll'), 'outline', { ...center, above: 12 }),
+      ],
+    }),
+  },
+  {
+    id: 'rack', group: 'products',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'most_right', valign: 'middle', gap: 'large' }, style: { space: 'large' },
+      items: [
+        ...column(1, heading(t('rack'), 'large', poster(44, 30)), text(t('rackText')), button(t('seeAll'), 'outline', { buttonIcon: 'arrow' })),
+        ...column(2, { kind: 'products', limit: 6, view: 'slider', columns: '3' }),
+      ],
+    }),
+  },
+  {
+    id: 'tiles', group: 'products',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'two_left', gap: 'small' },
+      items: [
+        ...column(1, image('wide', { corners: 'large', hover: 'grow' }), heading(t('tiles'), 'medium', { fill: '#1d2b24', textColor: '#ffffff', pad: 32, corners: 'large', ...poster(40, 28) })),
+        ...column(2, image('square', { corners: 'large', hover: 'grow' }), button(t('shopNow'), 'filled', { buttonSize: 'large', buttonWide: 'full', buttonIcon: 'bag' })),
+      ],
+    }),
+  },
+  {
+    id: 'stairs', group: 'story',
+    layout: () => ({
+      type: 'blocks', settings: { split: 'three', phone: 'side', gap: 'normal' }, style: { space: 'large' },
+      items: [1, 2, 3].flatMap((n) => column(n, image('portrait', { ...soft, above: [0, 72, 144][n - 1], enter: 'up' }))),
+    }),
+  },
+  {
+    id: 'words', group: 'story',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'one' }, style: { inner: 'medium', top: 40, bottom: 40 },
+      items: [heading(t('words'), 'huge', { px: 60, phonePx: 32, weight: 'light', leading: 'tight', ...center, enter: 'fade' }), { kind: 'line', width: 12, thick: 3, above: 12 }, text(t('wordsText'), 'large', center)],
+    }),
+  },
+  {
+    id: 'ticks', group: 'trust',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'two', valign: 'middle', gap: 'large' }, style: { scheme: 'card', width: 'full' },
+      items: [
+        ...column(1, image('square', soft)),
+        ...column(2, heading(t('ticks'), 'large', poster(48, 32)), { kind: 'list', points: t('ticksList'), mark: 'check', textSize: 'large', above: 8 }, button(t('seeAll'), 'filled', { buttonIcon: 'arrow', above: 12 })),
+      ],
+    }),
+  },
+  {
+    id: 'answers', group: 'trust',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'bit_right', gap: 'large' }, style: { space: 'large' },
+      items: [
+        ...column(1, heading(t('answers'), 'large', poster(48, 32)), text(t('answersText'), 'large'), { kind: 'chat', buttonLabel: t('chatButton'), above: 8 }),
+        ...column(2, ...[1, 2, 3].map((n) => ({ kind: 'fold', question: t(`ask${n}`), answer: t(`answer${n}`), folded: n === 1 ? 'open' : 'closed', border: 1, corners: 'medium', pad: 16 }))),
+      ],
+    }),
+  },
+  {
+    id: 'voice', group: 'trust',
+    layout: () => ({
+      type: 'blocks', settings: { split: 'one' }, style: { scheme: 'primary', width: 'full', inner: 'medium', top: 32, bottom: 32 },
+      items: [image('round', { width: 14, ...center }), { kind: 'quote', px: 34, phonePx: 22, leading: 'normal', ...center }],
+    }),
+  },
+  {
+    id: 'meet', group: 'connect',
+    layout: (t) => ({
+      type: 'blocks', settings: { split: 'one' }, style: { back: 'color', backColor: '#171412', corners: 'large', inner: 'narrow', top: 40, bottom: 40 },
+      items: [heading(t('meet'), 'huge', { ...poster(56, 34), ...center }), text(t('meetText'), 'large', center), { kind: 'social', ...center, above: 12 }, { kind: 'chat', buttonLabel: t('chatButton'), ...center }],
+    }),
+  },
   {
     id: 'splash', group: 'top',
     layout: (t) => ({ type: 'banner', settings: { style: 'full', height: 'large', align: 'center', overlay: 45, heading: t('splash'), text: t('splashText'), buttonLabel: t('shopNow'), buttonLink: '/all' }, style: { width: 'full' } }),

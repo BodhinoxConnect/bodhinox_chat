@@ -20,21 +20,24 @@ import {
   contentOf, MODULE_GROUPS, moduleOf, pagesOn, POLICY_SLUGS, SHOP_CONTENT_LIMITS,
   type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
-import { AddRow, BlockOutline, Draggable, partText, Row, ROW_TOOL, useSectionBlocks } from "./builder-block-list";
-import { useBuilder } from "./builder-context";
+import { STEADY_MS } from "./builder-blocks";
+import { AddRow, BlockOutline, Draggable, NameInput, partText, Row, ROW_TOOL, useSectionBlocks } from "./builder-block-list";
+import { useBuilder, useSectionName } from "./builder-context";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
 import { addOwnPage, ownPageOf, PAGE_STARTERS, type PageStarter } from "./builder-pages";
 import { SectionSketch } from "./builder-sketch";
 
-export function PanelHeader({ title, hint, onBack, backLabel, children }: { title: string; hint?: string; onBack?: () => void; backLabel?: string; children?: ReactNode }) {
+/** `naming`: the field the title is being typed in, in its place. */
+export function PanelHeader({ title, naming, hint, onBack, backLabel, children }: { title: string; naming?: ReactNode; hint?: string; onBack?: () => void; backLabel?: string; children?: ReactNode }) {
   const name = useRef<HTMLHeadingElement>(null);
-  // A panel that took the place of the one that was being used (a block opened, "Back") takes the focus that went with it.
-  useEffect(() => { if (document.activeElement === document.body && navigator.userActivation?.hasBeenActive) name.current?.focus({ preventScroll: true }); }, []);
+  const typing = !!naming;
+  // A panel that took the place of the one that was being used (a block opened, "Back") takes the focus that went with it; so does a title after it was typed.
+  useEffect(() => { if (document.activeElement === document.body && navigator.userActivation?.hasBeenActive) name.current?.focus({ preventScroll: true }); }, [typing]);
   return (
     <header className="shrink-0 border-b border-border px-4 py-3">
       <div className="flex min-h-8 items-center gap-2">
         {onBack && <Button type="button" size="icon-sm" variant="ghost" className="-ml-1.5" aria-label={backLabel} onClick={onBack}><ArrowLeft /></Button>}
-        <h2 ref={name} tabIndex={-1} className="min-w-0 flex-1 truncate text-[15px] font-semibold outline-none">{title}</h2>
+        {naming ?? <h2 ref={name} tabIndex={-1} title={title} className="min-w-0 flex-1 truncate text-[15px] font-semibold outline-none">{title}</h2>}
         {children}
       </div>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
@@ -43,19 +46,19 @@ export function PanelHeader({ title, hint, onBack, backLabel, children }: { titl
 }
 
 /** The frame of every settings panel. `closes`: it can be closed, also when it has a way back; `footer` ends the settings, and on a computer it stays in view. */
-export function Shell({ title, hint, onBack, closes = !onBack, actions, footer, children }: {
-  title: string; hint?: string; onBack?: () => void; closes?: boolean; actions?: ReactNode; footer?: ReactNode; children: ReactNode;
+export function Shell({ title, naming, hint, onBack, closes = !onBack, actions, footer, children }: {
+  title: string; naming?: ReactNode; hint?: string; onBack?: () => void; closes?: boolean; actions?: ReactNode; footer?: ReactNode; children: ReactNode;
 }) {
   const t = useTranslations("Commerce.storeEditor");
   const { select } = useBuilder();
   return (
     <>
-      <PanelHeader title={title} hint={hint} onBack={onBack} backLabel={t("backToList")}>
+      <PanelHeader title={title} naming={naming} hint={hint} onBack={onBack} backLabel={t("backToList")}>
         {actions}
         {closes && <Button type="button" size="icon-sm" variant="ghost" aria-label={t("closeSettings")} title={t("closeSettings")} onClick={() => select(null)}><X /></Button>}
       </PanelHeader>
-      {/* What gets the focus by keyboard scrolls clear of the footer. */}
-      <div className={cn("flex min-h-0 flex-1 flex-col overflow-y-auto", footer && "lg:scroll-pb-16")}>
+      {/* What gets the focus by keyboard scrolls clear of the footer, and of the tabs a section or block has at the top. */}
+      <div className={cn("flex min-h-0 flex-1 scroll-pt-14 flex-col overflow-y-auto", footer && "lg:scroll-pb-16")}>
         <div className="shrink-0">{children}</div>
         {footer && <div className="mt-auto shrink-0 border-t border-border bg-card p-2 lg:sticky lg:bottom-0 lg:z-10">{footer}</div>}
       </div>
@@ -68,18 +71,22 @@ const GroupTitle = ({ children }: { children: ReactNode }) => <h3 className="px-
 // ---------------------------------------------------------------------------
 // Sections
 
-function SectionRow({ section, open, onOpen }: { section: ShopSection; open: boolean | undefined; onOpen: (open: boolean) => void }) {
+function SectionRow({ section, open, held, onPick, onOpen }: {
+  section: ShopSection; open: boolean | undefined; /** Was open until the last click, which may be the first of a double click: the rows stay where they are. */ held: boolean; onPick: () => void; onOpen: (open: boolean) => void;
+}) {
   const t = useTranslations("Commerce.storeEditor");
   const { selection, select, sectionPage, setPage, setSection, canEdit } = useBuilder();
   const blocks = useSectionBlocks(section);
   const here = selection?.kind === "section" && selection.id === section.id ? selection : null;
   const inside = !!blocks && (blocks.active !== null || blocks.addTo !== undefined);
-  const expanded = !!blocks && (inside || (open ?? !!here));
-  const name = t(`sections.${section.type}`);
-  const pick = () => { select({ kind: "section", id: section.id }); setPage(sectionPage); };
+  const expanded = !!blocks && (inside || (open ?? (!!here || held)));
+  const name = useSectionName()(section);
+  const [naming, setNaming] = useState(false);
+  const pick = () => { onPick(); select({ kind: "section", id: section.id }); setPage(sectionPage); };
   return (
     <Draggable id={section.id} name={name}>{(handle) => (<>
       <Row icon={SECTION_ICON[section.type]} label={name} detail={partText(section.settings, ...(section.type === "blocks" ? section.items : section.items.slice(0, 1)))} active={!!here && !inside} muted={section.hidden} onClick={pick}
+        naming={naming ? <NameInput section={section} onDone={() => setNaming(false)} /> : undefined} onDoubleClick={canEdit ? () => setNaming(true) : undefined}
         lead={blocks ? (
           <button type="button" aria-expanded={expanded} aria-label={`${name}: ${t("blocks")}`} onClick={() => { if (inside) pick(); onOpen(!expanded); }}
             className="grid h-9 w-6 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-11">
@@ -109,6 +116,15 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
   const t = useTranslations("Commerce.storeEditor");
   const { doc, sections, sectionPage, selection, select, setPage, setWorkspace, moveSection, copied, pasteSection, canEdit } = useBuilder();
   const own = ownPageOf(doc, sectionPage);
+  const [held, setHeld] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const hold = () => {
+    if (selection?.kind !== "section") return;
+    setHeld(selection.id);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setHeld(null), STEADY_MS);
+  };
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const end = ({ active, over }: DragEndEvent) => {
     if (over) moveSection(sections.findIndex((s) => s.id === active.id), sections.findIndex((s) => s.id === over.id));
@@ -126,7 +142,7 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
         )}
         <DndContext id="store-sections" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
           <SortableContext items={sections.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-            <ul className="space-y-0.5">{sections.map((section) => <SectionRow key={section.id} section={section} open={open[section.id]} onOpen={(on) => onOpen({ ...open, [section.id]: on })} />)}</ul>
+            <ul className="space-y-0.5">{sections.map((section) => <SectionRow key={section.id} section={section} open={open[section.id]} held={held === section.id} onPick={hold} onOpen={(on) => onOpen({ ...open, [section.id]: on })} />)}</ul>
           </SortableContext>
         </DndContext>
         {sections.length === 0 && <p className="px-2 py-2 text-[13px] text-muted-foreground">{t(sectionPage === "home" || own ? "noSections" : "noPageSections")}</p>}
@@ -202,7 +218,7 @@ const Chevron = () => <ChevronRight className="mr-1 size-4 shrink-0 text-muted-f
 export function PagesPanel() {
   const t = useTranslations("Commerce.storeEditor");
   const tp = useTranslations("ShopPublic");
-  const { doc, selection, select, setPage, update, canEdit } = useBuilder();
+  const { doc, selection, select, setPage, setWorkspace, update, canEdit } = useBuilder();
   const [adding, setAdding] = useState(false);
   const pages = doc.customPages ?? [];
   const add = (starter: PageStarter) => {
@@ -222,7 +238,7 @@ export function PagesPanel() {
   );
   return (
     <>
-      <PanelHeader title={t("tabs.pages")} hint={t("pagesPanelHint")} />
+      <PanelHeader title={t("tabs.pages")} hint={t("pagesPanelHint")} onBack={() => setWorkspace("sections")} backLabel={t("backToSections")} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <GroupTitle>{t("groupOwn")}</GroupTitle>
         <ul className="space-y-0.5">
@@ -277,7 +293,7 @@ function StarterPicker({ onPick, onClose }: { onPick: (starter: PageStarter) => 
 
 export function HistoryPanel() {
   const t = useTranslations("Commerce.storeEditor");
-  const { view, canEdit, busy, dirty, restore } = useBuilder();
+  const { view, canEdit, busy, dirty, restore, setWorkspace } = useBuilder();
   const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   // Going back replaces the draft, so a saved one that is not live yet is asked about first.
@@ -287,7 +303,7 @@ export function HistoryPanel() {
   };
   return (
     <>
-      <PanelHeader title={t("tabs.history")} hint={t("historyHint")} />
+      <PanelHeader title={t("tabs.history")} hint={t("historyHint")} onBack={() => setWorkspace("sections")} backLabel={t("backToSections")} />
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-2">
         {dirty && view.versions.length > 0 && <p className="py-2 text-xs text-muted-foreground">{t("saveBeforeRestore")}</p>}
         {view.versions.length === 0 ? <p className="py-6 text-center text-[13px] text-muted-foreground">{t("noVersions")}</p> : (

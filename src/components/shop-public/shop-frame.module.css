@@ -1,0 +1,105 @@
+/* The shop's frame: a header that lies over the home page's first section, the panels of the menu, and what product cards do under the
+   pointer. All of it belongs to choices of the shop (headerOver, menu links with links under them, cardHover); without them nothing here
+   applies. Widths are container queries on the frame, like everywhere in the shop. */
+
+/* ---- The header over the first section ----
+   The page is pulled up under the header by the header's height, and the first section keeps that much room free inside, so its picture or
+   color starts at the top of the page and its words do not. Only while that section draws something (a section with nothing to show is
+   empty); otherwise, and in a browser without :has(), the header is the usual one. */
+.over { transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+.over:not([data-at='away']):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--over);
+}
+.over:not([data-at='away']):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) nav { border-color: transparent; }
+/* Until the script has told whether the page is scrolled, the header goes away with the page. */
+.over:not([data-at]):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) { position: relative; }
+/* The search box in a header keeps its own color, so it keeps the words that go with it; a ring follows the words it is around. */
+.over form { color: var(--shop-text); }
+.over[data-part] :is(a, button, summary):focus-visible { outline-color: currentColor; }
+/* A picture can be light at the top: a soft shade keeps light words readable on any of them. */
+.over[data-picture]::before {
+  position: absolute;
+  inset: 0 0 -50% 0;
+  z-index: -1;
+  background: linear-gradient(rgb(0 0 0 / 0.55) 66%, transparent);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.over[data-picture]:not([data-at='away']):has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty))::before { opacity: 1; }
+
+/* The header's height is measured in the browser (--shop-header); until then it is what its layout makes it. */
+.over ~ main { --usual: calc(3.5rem + 1px); --row: 0px; }
+[data-header='band'] > .over ~ main { --usual: 4rem; }
+[data-header='minimal'] > .over ~ main { --usual: calc(3.75rem + 1px); }
+[data-header='minimal'] > .over:has(form) ~ main { --usual: calc(7.125rem + 1px); }
+@container (min-width: 42rem) {
+  [data-header='inline'] > .over ~ main { --usual: calc(4rem + 1px); }
+  [data-header='band'] > .over ~ main { --usual: 5rem; }
+  [data-header='centered'] > .over ~ main { --usual: calc(5rem + 1px); }
+}
+@container (min-width: 48rem) {
+  [data-header='centered'] > .over ~ main { --usual: 7.875rem; }
+  [data-header='minimal'] > .over:has(form) ~ main { --usual: calc(3.875rem + 1px); }
+}
+/* The search bar's own row (12px, then a 46px field) lies on the section too, just under the header. */
+.rowed.over ~ main { --row: 58px; }
+.over ~ .row { position: relative; z-index: 10; }
+
+.over:has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main {
+  --under: calc(var(--shop-header, var(--usual)) + var(--row));
+  --shop-lead: -1rem;
+  margin-top: calc(-1 * var(--under));
+}
+@container (min-width: 42rem) {
+  .over:has(~ main [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main { --shop-lead: -1.5rem; }
+}
+/* The room itself: inside a banner or a blank section with a picture, inside every slide, or at the top of the section's own color. */
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > section::before,
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > div > section::before,
+.over[data-room='slides'] ~ main [data-spacing] > [data-section]:first-child [aria-roledescription='slide']::before,
+.over[data-room='box'] ~ main [data-spacing] > [data-section]:first-child::before {
+  display: block;
+  flex: none;
+  height: var(--under, 0px);
+  content: '';
+}
+/* Where the box is a grid, what is written takes all the height that is left. */
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > section,
+.over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > div > section { grid-template-rows: auto 1fr; }
+
+/* ---- Panels of the menu: as wide as their words, never wider than what is left of the screen, and scrolling when they are long ---- */
+.folded { width: min(18rem, calc(100cqw - 8rem)); max-height: calc(100svh - 8rem); overflow-y: auto; overflow-wrap: anywhere; }
+/* With the search icon there are three icons after the menu button, from the width where the account joins them. */
+@container (min-width: 24rem) { .folded.beside { width: min(18rem, calc(100cqw - 11rem)); } }
+.panel { left: 0; }
+[data-end] > .panel { right: 0; left: auto; }
+.drop { width: max-content; min-width: 12rem; max-width: 18rem; max-height: calc(100svh - 10rem); overflow-y: auto; overflow-wrap: anywhere; }
+
+/* ---- Product cards under the pointer, and the same for the one in use with the keyboard ---- */
+.second { opacity: 0; transition: opacity 0.35s; }
+[data-product-card]:is(:focus-visible, :has(:focus-visible)) .second { opacity: 1; }
+@media (hover: hover) { [data-product-card]:hover .second { opacity: 1; } }
+/* Where nothing can point, the second picture is not drawn, and so not loaded. */
+@media (hover: none) { [data-product-card]:not(:focus-visible, :has(:focus-visible)) .second { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Growing from the bottom edge keeps the card under the pointer, where one that moved away from it would start to shake. */
+  .lift [data-product-card] { transform-origin: bottom; transition: transform 0.25s ease, box-shadow 0.25s ease; }
+  .lift [data-product-card]:is(:focus-visible, :has(:focus-visible)) { transform: scale(1.025); box-shadow: var(--tw-ring-shadow, 0 0 #0000), 0 12px 24px -8px rgb(0 0 0 / 0.28); }
+  .zoom [data-product-card] img { transition: scale 0.5s ease; }
+  .zoom [data-product-card]:is(:focus-visible, :has(:focus-visible)) img { scale: 1.1; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .lift [data-product-card]:hover { transform: scale(1.025); box-shadow: var(--tw-ring-shadow, 0 0 #0000), 0 12px 24px -8px rgb(0 0 0 / 0.28); }
+  .zoom [data-product-card]:hover img { scale: 1.1; }
+}
+/* A plain card has no box for a shadow to belong to. */
+.lift[data-card='plain'] [data-product-card] { box-shadow: none !important; }
+/* A slider cuts off what rises out of it: it gets that much room above and below, taken from the space around it. */
+.lift [role='group']:has(> [data-product-card]) { margin-block: -0.625rem -2rem; padding-block: 0.625rem 2rem; }

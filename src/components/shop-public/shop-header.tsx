@@ -1,0 +1,120 @@
+'use client';
+
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { usePathname } from 'next/navigation';
+import { ChevronDown } from 'lucide-react';
+import css from './shop-frame.module.css';
+
+/**
+ * The header when it may lie see-through over the home page's first section (shop-frame.module.css does the drawing). It only tells the
+ * styles two things they cannot know: its real height, and whether the page has scrolled under it. Before that, and without JavaScript, it
+ * scrolls away with the page, so light words never end up on the sections below.
+ */
+export function HeaderBar({ home, text, shade, room, className, children }: {
+  /** The home page's address; null in the builder, which only asks for this on the home page. */
+  home: string | null; text: string; /** Light words on a picture. */ shade: boolean; /** Where the section makes room for it. */ room: string; className: string; children: ReactNode;
+}) {
+  const here = usePathname();
+  const over = home === null || here === home;
+  const bar = useRef<HTMLElement>(null);
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const el = bar.current, top = mark.current, frame = el?.parentElement;
+    if (!over || !el || !top || !frame) return;
+    el.dataset.at = 'top';
+    // Once the header stands still at the top of what scrolls (the window, or the builder's canvas), its mark is above it.
+    const passed = new IntersectionObserver(() => { el.dataset.at = el.getBoundingClientRect().top > top.getBoundingClientRect().top + 0.25 ? 'away' : 'top'; });
+    passed.observe(top);
+    const size = new ResizeObserver(() => frame.style.setProperty('--shop-header', `${el.offsetHeight}px`));
+    size.observe(el);
+    return () => { passed.disconnect(); size.disconnect(); delete el.dataset.at; };
+  }, [over]);
+  return (
+    <>
+      <span ref={mark} aria-hidden className="pointer-events-none absolute size-px" />
+      <header ref={bar} data-part="header" data-room={over ? room : undefined} data-picture={(over && shade) || undefined}
+        style={over ? { '--over': text } as CSSProperties : undefined} className={over ? `${className} ${css.over}` : className}>{children}</header>
+    </>
+  );
+}
+
+/** The widest a panel gets (w-72), and the room it keeps to the edge of the screen. */
+const PANEL = 288 + 8;
+const CLOSE_MS = 180;
+
+/**
+ * A top menu link with more links under it, on wide screens. A plain <details>, so it opens by click, touch, Enter and Space even without
+ * JavaScript; this adds opening under a mouse, and closing with Escape, a press outside it, leaving it or following a link.
+ */
+export function MenuDrop({ label, className, children }: { label: string; className: string; children: ReactNode }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  /** Opened by the mouse only being there: the first click then keeps it open instead of closing it. */
+  const pointed = useRef(false);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const press = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (box.current?.contains(document.activeElement)) box.current.querySelector('summary')?.focus();
+      setOpen(false);
+    };
+    document.addEventListener('pointerdown', press, true);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', key, true); };
+  }, [open]);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  /** A panel that would pass the right edge hangs from the link's other end. Measured before it opens, in the shop's own pixels (the builder draws it scaled). */
+  const place = () => {
+    const el = box.current, frame = el?.closest<HTMLElement>('[data-template]');
+    if (!el || !frame) return;
+    const edge = frame.getBoundingClientRect();
+    el.toggleAttribute('data-end', (edge.right - el.getBoundingClientRect().left) / (edge.width / frame.offsetWidth || 1) < PANEL);
+  };
+  return (
+    <details ref={box} open={open} className="relative" onToggle={(e) => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) pointed.current = false; }}
+      onPointerDownCapture={place} onFocus={place}
+      onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'mouse') return;
+        window.clearTimeout(timer.current);
+        if (!open) { place(); pointed.current = true; setOpen(true); }
+      }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse' && pointed.current) timer.current = window.setTimeout(() => setOpen(false), CLOSE_MS); }}>
+      <summary className={`${className} relative flex cursor-pointer list-none items-center gap-1 after:absolute after:inset-x-0 after:-inset-y-1`}
+        onClick={(e) => { if (open && pointed.current) { e.preventDefault(); pointed.current = false; } }}>
+        {label}<ChevronDown className={`size-4 shrink-0 transition ${open ? 'rotate-180' : ''}`} aria-hidden />
+      </summary>
+      {/* The space above the panel belongs to it, so the mouse can cross it. */}
+      <div className={`${css.panel} absolute top-full z-30 pt-2`} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setOpen(false); }}>{children}</div>
+    </details>
+  );
+}
+
+/** The folded menu: a plain <details> that also closes when a link in it is followed, by Escape and by a press outside, so it never stays over what the link led to. */
+export function MenuFold({ className, children }: { className: string; children: ReactNode }) {
+  const box = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => { if (box.current) box.current.open = false; };
+    const press = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (box.current?.contains(document.activeElement)) box.current.querySelector('summary')?.focus();
+      close();
+    };
+    document.addEventListener('pointerdown', press, true);
+    document.addEventListener('keydown', key, true);
+    return () => { document.removeEventListener('pointerdown', press, true); document.removeEventListener('keydown', key, true); };
+  }, [open]);
+  return (
+    <details ref={box} className={className} onToggle={(e) => { if (e.target === e.currentTarget) setOpen(e.currentTarget.open); }}
+      onClick={(e) => { if ((e.target as HTMLElement).closest('a') && box.current) box.current.open = false; }}>{children}</details>
+  );
+}

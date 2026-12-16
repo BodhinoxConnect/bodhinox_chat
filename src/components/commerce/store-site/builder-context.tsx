@@ -14,9 +14,10 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
-import { allSections, moduleOf, parseSection, SHOP_CONTENT_LIMITS, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
+import { allSections, moduleOf, parseSection, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
 import { resolveTheme, ShopThemeError, type ResolvedShopTheme, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
-import { newId, ownPageOf, pageOfSection, sectionLimit, sectionPageOf, sectionsOf, withSections, type PreviewPage, type SectionPage } from "./builder-pages";
+import { pasteStyle } from "./builder-blocks";
+import { newId, ownPageOf, pageOfSection, sectionLimit, sectionPageOf, sectionsOf, withOwnAnchor, withSections, type PreviewPage, type SectionPage } from "./builder-pages";
 
 export type Workspace = "sections" | "theme" | "modules" | "pages" | "history";
 export type Device = "desktop" | "tablet" | "phone";
@@ -30,6 +31,8 @@ export type Selection =
   | { kind: "own"; id: string }
   | { kind: "listing" }
   | null;
+/** The two sides of the settings of a section or block: what it says, and how it looks. */
+export type SettingsTab = "content" | "design";
 export type Busy = null | "save" | "publish" | "discard" | "restore";
 
 /** Steps kept for undo. */
@@ -39,6 +42,16 @@ const SAME_STEP_MS = 900;
 
 interface Steps { past: ShopDocument[]; future: ShopDocument[]; key: string | null; at: number }
 const NO_STEPS: Steps = { past: [], future: [], key: null, at: 0 };
+
+/** A menu row still being typed (no label yet) is left out of what is saved. */
+const named = (links: ShopDocument["menu"]): ShopDocument["menu"] =>
+  links.filter((l) => l.label.trim()).map((l) => (l.under ? { ...l, under: l.under.filter((u) => u.label.trim()) } : l));
+
+/** What a section is called in the builder: the owner's name for it, else its type. */
+export function useSectionName() {
+  const t = useTranslations("Commerce.storeEditor");
+  return (section: ShopSection): string => section.name ?? t(`sections.${section.type}`);
+}
 
 /** The same selection after the draft went from `before` to `after`: nothing when its part is gone, the whole part when its block may be another one now. */
 function stillSelected(now: Selection, before: ShopDocument, after: ShopDocument): Selection {
@@ -70,6 +83,13 @@ export interface Builder {
   copied: ShopSection | null;
   copySection: (id: string) => void;
   pasteSection: (at: number) => void;
+  /** The look of a section that was copied, to give to another one. */
+  copiedLook: SectionStyle | null;
+  copyLook: (style: SectionStyle | undefined) => void;
+  pasteLook: (id: string) => void;
+  /** The block whose look was copied. */
+  copiedBlock: FieldValues | null;
+  copyBlockLook: (item: FieldValues) => void;
   /** Keep a copy of a section to use again. */
   keepSection: (id: string, name: string) => void;
   /** Adds a section to the saved ones. False, with the reason in a message, when it cannot be kept. */
@@ -84,6 +104,9 @@ export interface Builder {
   restore: (number: number) => Promise<unknown>;
   selection: Selection;
   select: (selection: Selection) => void;
+  /** The side that is open, kept from one section or block to the next. */
+  tabs: Record<"section" | "block", SettingsTab>;
+  setTab: (of: "section" | "block", tab: SettingsTab) => void;
   workspace: Workspace;
   setWorkspace: (workspace: Workspace) => void;
   /** The page whose sections the outline lists: the page on the canvas, or Home while a text page is shown. */
@@ -132,6 +155,10 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   // With the pictures chosen since the last save, for the small pictures of the shop.
   const shownView = useMemo(() => ({ ...view, mediaUrls }), [view, mediaUrls]);
   const [copied, setCopied] = useState<ShopSection | null>(null);
+  const [copiedLook, setCopiedLook] = useState<SectionStyle | null>(null);
+  const [copiedBlock, setCopiedBlock] = useState<FieldValues | null>(null);
+  const [tabs, setTabs] = useState<Builder["tabs"]>({ section: "content", block: "content" });
+  const setTab = useCallback<Builder["setTab"]>((of, tab) => setTabs((now) => ({ ...now, [of]: tab })), []);
   const [picking, setPicking] = useState<((ref: string) => void) | null>(null);
   // The newest draft, for callbacks that run after a state change (a picked picture, a key press).
   const latest = useRef(doc);
@@ -173,7 +200,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const insertSection = useCallback((section: ShopSection, at: number) => {
     if (full()) return;
     const next = [...sectionsOf(latest.current, sectionPage)];
-    next.splice(at, 0, section);
+    next.splice(at, 0, withOwnAnchor(section, next));
     setSections(next);
     setPage(sectionPage);
     select({ kind: "section", id: section.id });
@@ -198,6 +225,9 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     toast.success(t("copied"));
   }, [t]);
   const pasteSection = useCallback((at: number) => { if (copied) insertSection({ ...structuredClone(copied), id: newId() }, at); }, [copied, insertSection]);
+  const copyLook = useCallback((style: SectionStyle | undefined) => { setCopiedLook(style ?? {}); toast.success(t("lookCopied")); }, [t]);
+  const pasteLook = useCallback((id: string) => { if (copiedLook) setSection(id, (now) => ({ style: pasteStyle(now, copiedLook) })); }, [copiedLook, setSection]);
+  const copyBlockLook = useCallback((item: FieldValues) => { setCopiedBlock(item); toast.success(t("lookCopied")); }, [t]);
   const addSaved = useCallback((name: string, section: ShopSection): boolean => {
     const saved = latest.current.saved ?? [];
     if (saved.length >= SHOP_CONTENT_LIMITS.saved) { toast.error(t("savedFull", { max: SHOP_CONTENT_LIMITS.saved })); return false; }
@@ -269,6 +299,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       const own = latest.current.customPages?.[Number(data?.field?.match(/^customPages\.(\d+)\./)?.[1] ?? -1)];
       const on = (own ? `own:${own.id}` : where?.[1] ?? "home") as SectionPage;
       const bad = where ? sectionsOf(latest.current, on)[Number(where[3])] : null;
+      if (bad) setTab("section", data?.field?.includes(`.${where![3]}.style.`) ? "design" : "content");
       if (bad) { setWorkspace("sections"); setPage(on); select({ kind: "section", id: bad.id }); }
       else if (own) { setWorkspace("pages"); setPage(on); select({ kind: "own", id: own.id }); }
       toast.error(refused(code, data?.field));
@@ -277,13 +308,22 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     apply(data, sent);
     toast.success(success);
     return data;
-  }, [apply, refused]);
+  }, [apply, refused, setTab]);
 
-  // A menu row still being typed (no label yet) is left out rather than refused.
-  const ready = (d: ShopDocument): ShopDocument => ({
-    ...d, menu: d.menu.filter((m) => m.label.trim()), footer: { ...d.footer, links: d.footer.links.filter((l) => l.label.trim()) },
-  });
-  const save = () => call("PUT", { expectedDraftVersion: view.draftVersion, document: ready(latest.current) }, "save", t("draftSaved"), latest.current);
+  const ready = (d: ShopDocument): ShopDocument => ({ ...d, menu: named(d.menu), footer: { ...d.footer, links: named(d.footer.links) } });
+  const save = async () => {
+    // Left out with the rest of the nameless rows, its finished links would be lost with it.
+    if (latest.current.menu.some((l) => !l.label.trim() && l.under?.some((u) => u.label.trim()))) {
+      toast.error(t("menuNameNeeded"));
+      setWorkspace("sections");
+      select({ kind: "header" });
+      return null;
+    }
+    const crowded = [latest.current.sections, ...Object.values(latest.current.pageSections ?? {}), ...(latest.current.customPages ?? []).map((p) => p.sections)]
+      .some((list) => list.flatMap((s) => (s.type === "blocks" ? s.items : [])).filter((item) => item.kind === "products").length > SHOP_CONTENT_LIMITS.productBlocks);
+    if (crowded) { toast.error(t("tooManyLists", { max: SHOP_CONTENT_LIMITS.productBlocks })); return null; }
+    return call("PUT", { expectedDraftVersion: view.draftVersion, document: ready(latest.current) }, "save", t("draftSaved"), latest.current);
+  };
   const publish = async () => {
     let version = view.draftVersion;
     let sent = latest.current;
@@ -314,7 +354,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   return (
     <Context.Provider value={{
-      view: shownView, doc, theme, canEdit, dirty, busy, update, setTheme, setSection, insertSection, moveSection, duplicateSection, removeSection, copied, copySection, pasteSection, keepSection, addSaved,
+      view: shownView, doc, theme, canEdit, dirty, busy, update, setTheme, setSection, insertSection, moveSection, duplicateSection, removeSection, copied, copySection, pasteSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
+      tabs, setTab,
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
       save, publish,
       discard: () => reset({ action: "discard" }, "discard", t("discarded")),

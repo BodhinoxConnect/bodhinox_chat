@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { newSection, readShopDocument, type ShopSection } from "@/lib/commerce/shop-sections";
-import { moveItem, stepItem, withChanges } from "./builder-blocks";
-import { addOwnPage, copyOwnPage, freeSlug, moveOwnPage, ownPageOf, pageOfSection, removeOwnPage, sectionsOf, withSections } from "./builder-pages";
+import { fieldsOf, newSection, readShopDocument, SECTION_SPECS, type ShopSection } from "@/lib/commerce/shop-sections";
+import { columnOf, moveItem, pasteLook, pasteStyle, stepItem, styleOf, withChanges, withoutDefaults, withoutLook } from "./builder-blocks";
+import { addOwnPage, copyOwnPage, freeAnchor, freeSlug, moveOwnPage, ownPageOf, pageOfSection, removeOwnPage, sectionsOf, setAnchor, withOwnAnchor, withSections } from "./builder-pages";
 
 const start = () => readShopDocument(null, { template: "food", theme: {}, document: {} });
 
@@ -26,6 +26,24 @@ describe("own pages in the draft", () => {
     expect(sections[0].settings).toMatchObject({ buttonLink: "/pages/big-offer", button2Link: `/pages/${page.slug}-2` });
     expect(sections[1].settings.text).toBe("See [the offer](/pages/big-offer)");
     expect(removeOwnPage(moved, ownPageOf(moved, `own:${added.id}`)!).menu.map((m) => m.link)).toEqual(["/all"]);
+    // So do links to one of its sections, also below a menu link.
+    const deep = { ...linked, menu: [{ label: "All", link: "/all", under: [{ label: "Prices", link: `/pages/${page.slug}#prices` }] }],
+      sections: [{ ...newSection("text", "txt003"), settings: { text: `See [prices](/pages/${page.slug}#prices)` } }] };
+    const followed = moveOwnPage(deep, page, "big-offer");
+    expect(followed.menu[0].under![0].link).toBe("/pages/big-offer#prices");
+    expect(followed.sections[0].settings.text).toBe("See [prices](/pages/big-offer#prices)");
+    expect(removeOwnPage(followed, ownPageOf(followed, `own:${added.id}`)!).menu).toEqual([{ label: "All", link: "/all" }]);
+  });
+
+  it("give a section a link name of its own, which links follow", () => {
+    const sections = [{ ...newSection("text", "txt004"), style: { anchor: "offers" } }, newSection("faq", "faq004")];
+    const doc = { ...start(), sections, menu: [{ label: "Offers", link: "/#offers" }] };
+    expect(freeAnchor(doc, "faq004", "Offers!")).toBe("offers-2");
+    expect(freeAnchor(doc, "faq004", "ऑफ़र")).toBe("section");
+    const renamed = setAnchor(doc, "txt004", "big-offers");
+    expect(renamed.menu[0].link).toBe("/#big-offers");
+    expect(setAnchor(renamed, "txt004", null).sections[0].style).toBeUndefined();
+    expect(withOwnAnchor({ ...sections[0], id: "txt005" }, sections).style).toBeUndefined();
   });
 
   it("edit their own sections, not Home's, also in a copy", () => {
@@ -48,6 +66,27 @@ it("puts late changes on top of what was edited in the meantime", () => {
   expect(withChanges(now, before, after).settings).toEqual({ heading: "New", text: "Typed meanwhile", image: "https://example.com/a.png" });
 });
 
+describe("looks", () => {
+  const { items } = SECTION_SPECS.blocks;
+
+  it("keep only what differs from the default", () => {
+    expect(styleOf({ scheme: "page", top: 0, overlay: 40, backColor: null, shadow: "soft" })).toEqual({ shadow: "soft" });
+    expect(styleOf({ space: "normal" })).toBeUndefined();
+    const heading = { kind: "heading", text: "Hi", size: "large", px: 0, weight: "bold" };
+    expect(withoutDefaults(fieldsOf(items, heading), heading, true)).toEqual({ kind: "heading", text: "Hi", weight: "bold" });
+    // A plain section keeps its first fields filled and leaves out only the ones that were added later.
+    expect(withoutDefaults(SECTION_SPECS.gallery.fields, { title: null, view: "grid", shape: "wide" })).toEqual({ title: null, shape: "wide" });
+  });
+
+  it("go to another section without its link name, and to another block where its kind has them", () => {
+    const to: ShopSection = { ...newSection("banner", "ban003"), style: { anchor: "top", space: "large" } };
+    expect(pasteStyle(to, { back: "color", backColor: "#112233", anchor: "offers", minHeight: "large" })).toEqual({ back: "color", backColor: "#112233", anchor: "top" });
+    const button = { kind: "button", buttonLabel: "Buy", fill: "#112233", corners: "round" };
+    expect(pasteLook(items, { kind: "heading", text: "Hi", weight: "bold", fill: "#ffffff", shadow: "soft" }, button)).toEqual({ kind: "heading", text: "Hi", weight: "bold", fill: "#112233", corners: "round" });
+    expect(withoutLook(button)).toEqual({ kind: "button", buttonLabel: "Buy" });
+  });
+});
+
 describe("moving blocks", () => {
   const section: ShopSection = {
     ...newSection("blocks", "blk001"), settings: { split: "two" },
@@ -63,6 +102,12 @@ describe("moving blocks", () => {
 
   it("goes to the end of an empty column", () => {
     expect(moveItem({ ...section, settings: { split: "three" } }, 1, { col: 3 }).items.at(-1)).toMatchObject({ text: "B", col: 3 });
+  });
+
+  it("keeps every block when there are fewer columns, and its column for when there are more again", () => {
+    const item = { kind: "text", text: "F", col: 6 };
+    expect([columnOf(item, 6), columnOf(item, 2), columnOf(item, 1)]).toEqual([6, 2, 1]);
+    expect(item.col).toBe(6);
   });
 
   it("steps inside its own column only", () => {

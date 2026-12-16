@@ -1,9 +1,9 @@
 "use client";
 
 /** The builder's settings panel: everything about the one thing that is selected (a section, the header, the footer, a module or a store page). */
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, BookmarkPlus, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, MousePointerClick, PanelBottom, PanelTop, Plus, Trash2 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { BookmarkPlus, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, MousePointerClick, Paintbrush, PaintRoller, PanelBottom, PanelTop, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -11,14 +11,17 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { REWRITTEN_SECTIONS } from "@/lib/ai/section-writer-limits";
 import {
-  allSections, fieldsOf, MODULE_SPECS, moduleOf, SECTION_SPECS, SECTION_STYLE_OPTIONS, SHOP_CONTENT_LIMITS,
-  type BlockKind, type SectionStyle, type ShopMenuLink, type ShopModuleId, type ShopPageSlug, type ShopSection,
+  allSections, fieldsOf, MODULE_SPECS, moduleOf, SECTION_SPECS, SHOP_CONTENT_LIMITS,
+  type BlockKind, type FieldValues, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
-import { schemeColors, SHOP_SCHEMES, SHOP_TEXT_LIMITS } from "@/lib/commerce/shop-templates";
-import { useBuilder } from "./builder-context";
-import { BlockOutline, partText, useBlockName, useSectionBlocks, type Blocks } from "./builder-block-list";
-import { ChoiceField, Field, FieldGroup, ImageInput, LinkInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
+import { SHOP_TEXT_LIMITS } from "@/lib/commerce/shop-templates";
+import { isDesign, pasteLook, withoutDefaults } from "./builder-blocks";
+import { useBuilder, useSectionName } from "./builder-context";
+import { BlockOutline, NameInput, partText, useBlockName, useSectionBlocks, type Blocks } from "./builder-block-list";
+import { Field, FieldGroup, ImageInput, SpecField, SpecFields } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
+import { BlockLook, KIND_NAMES, SectionLook, SettingsTabs } from "./builder-look";
+import { MenuLinks } from "./builder-menu";
 import { ListingInspector, OwnPageInspector } from "./builder-own-page";
 import { Shell } from "./builder-panels";
 import { RichInput } from "./builder-rich";
@@ -47,7 +50,7 @@ export function Inspector({ onBack, outlined = false }: { onBack?: () => void; o
 
 function NothingSelected() {
   const t = useTranslations("Commerce.storeEditor");
-  const keys: [string, string][] = [["Ctrl Z", t("undo")], ["Ctrl Y", t("redo")], ["Ctrl C", t("copySection")], ["Ctrl V", t("pasteSection")], ["Del", t("removeItem")], ["Ctrl S", t("saveDraft")], ["Esc", t("closeSettings")]];
+  const keys: [string, string][] = [["Ctrl Z", t("undo")], ["Ctrl Y", t("redo")], ["Ctrl C", t("copySection")], ["Ctrl V", t("pasteSection")], ["Ctrl D", t("duplicate")], ["Del", t("removeItem")], ["Ctrl S", t("saveDraft")], ["Ctrl \\", t("hidePanels")], ["Esc", t("closeSettings")]];
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
       <MousePointerClick className="size-6 text-muted-foreground" aria-hidden />
@@ -74,34 +77,53 @@ const PRODUCT_SECTIONS: ReadonlySet<ShopSection["type"]> = new Set(["product_gri
 /** Sections that show nothing, or a text without its button, until the shop has a WhatsApp number. */
 export const needsNumber = ({ type, items }: ShopSection): boolean => type === "whatsapp" || type === "signup" || (type === "blocks" && items.some((item) => item.kind === "chat"));
 
+/** Fields that need other words in one type of section. */
+const SECTION_NAMES: Partial<Record<ShopSection["type"], Record<string, string>>> = {
+  gallery: { shape: "pictureShape", gap: "pictureGap" }, image_text: { shape: "pictureShape" }, columns: { shape: "pictureShape" }, collection_list: { shape: "pictureShape" },
+};
+
 function SectionInspector({ section, item, listed, onBack }: { section: ShopSection; item?: number; /** Its blocks are in the outline beside it. */ listed: boolean; onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { view, setSection, duplicateSection, removeSection, copySection, keepSection, canEdit } = useBuilder();
+  const { view, setSection, duplicateSection, removeSection, copySection, keepSection, copiedLook, copyLook, pasteLook: pasteSectionLook, tabs, setTab, canEdit } = useBuilder();
   const blocks = useSectionBlocks(section);
   const writer = useSectionWriter(section);
   const spec = SECTION_SPECS[section.type];
-  const name = t(`sections.${section.type}`);
+  const name = useSectionName()(section);
+  const [naming, setNaming] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null);
+  // An empty column was picked on the page: the kinds of block to put in it are on the Content side.
+  const addTo = blocks?.addTo;
+  useEffect(() => { if (addTo !== undefined) setTab("section", "content"); }, [addTo, setTab]);
   if (blocks && item !== undefined && section.items[item]) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} closes={!onBack} />;
   return (
-    <Shell onBack={onBack} title={name} hint={t(`sectionHints.${section.type}` as never)}
+    <Shell onBack={onBack} title={name} naming={naming ? <NameInput ref={nameField} section={section} onDone={() => setNaming(false)} /> : undefined} hint={t(`sectionHints.${section.type}` as never)}
       actions={canEdit && (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} />}><Ellipsis /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
+          {/* "Rename" hands the focus to the field, not back to this button: leaving the field would end it. */}
+          <DropdownMenuContent align="end" className="w-52" finalFocus={() => nameField.current ?? true}>
+            <DropdownMenuItem onClick={() => setNaming(true)}><PencilLine />{t("rename")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <Eye /> : <EyeOff />}{section.hidden ? t("show") : t("hide")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => duplicateSection(section.id)}><Copy />{t("duplicate")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => copySection(section.id)}><ClipboardCopy />{t("copySection")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => keepSection(section.id, partText(section.settings, ...section.items) ?? name)}><BookmarkPlus />{t("keepSection")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => keepSection(section.id, section.name ?? partText(section.settings, ...section.items) ?? name)}><BookmarkPlus />{t("keepSection")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => copyLook(section.style)}><Paintbrush />{t("copyLook")}</DropdownMenuItem>
+            {copiedLook && <DropdownMenuItem onClick={() => pasteSectionLook(section.id)}><PaintRoller />{t("pasteLook")}</DropdownMenuItem>}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
       footer={canEdit && <RemoveButton label={t("remove")} onClick={() => removeSection(section.id)} />}>
+      <SettingsTabs of="section" />
+      {tabs.section === "design" ? <SectionLook section={section} /> : <>
       {spec.fields.length > 0 && (
         <FieldGroup>
           {section.type === "banner" && <p className="text-xs text-muted-foreground">{t("bannerHint")}</p>}
-          <SpecFields fields={spec.fields} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} onChange={(settings, key) => setSection(section.id, { settings }, key)} />
+          <SpecFields fields={spec.fields} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} names={SECTION_NAMES[section.type]}
+            onChange={(settings, key) => setSection(section.id, { settings: withoutDefaults(spec.fields, settings) }, key)} />
+          {section.type === "categories" && !section.items.length && <p className="text-xs text-muted-foreground">{t("categoriesHint")}</p>}
         </FieldGroup>
       )}
+      {spec.fields.length === 0 && listed && <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{t("blocksInList")}</p>}
       {needsNumber(section) && !view.preview.whatsappPhone && <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{t("chatNeedsNumber")}</p>}
       {PRODUCT_SECTIONS.has(section.type) && (
         <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">
@@ -110,7 +132,7 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
       )}
       {blocks && !listed && <FieldGroup title={t("blocks")}><div className="-mx-2"><BlockOutline blocks={blocks} /></div></FieldGroup>}
       {canEdit && REWRITTEN_SECTIONS.includes(section.type) && <div className="border-b border-border px-4 py-3"><SectionWriter writer={writer} /></div>}
-      <SectionLook section={section} />
+      </>}
     </Shell>
   );
 }
@@ -122,99 +144,45 @@ const RemoveButton = ({ label, disabled, onClick }: { label: string; disabled?: 
 /** One block of a section or module, with the way back to it. */
 function BlockInspector({ blocks, index, owner, closes }: { blocks: Blocks; index: number; owner: string; closes: boolean }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { canEdit } = useBuilder();
+  const { canEdit, tabs, copiedBlock, copyBlockLook } = useBuilder();
   const { spec, items, id, onPick, onChange } = blocks;
   const title = useBlockName()(blocks, index);
   const item = items[index];
+  const idPrefix = `${id}-${index}`;
+  const fields = fieldsOf(spec, item).filter((f) => f.key !== "kind" && f.key !== "col");
+  // Only the blocks of a blank section have a look of their own.
+  const content = spec.kinds ? fields.filter((f) => !isDesign(f)) : fields;
+  const designed = content.length < fields.length;
+  const set = (next: FieldValues, key?: string) => onChange(items.map((it, i) => (i === index ? withoutDefaults(fields, next, !!spec.kinds) : it)), key);
+  const duplicate = () => { onChange([...items.slice(0, index + 1), { ...item }, ...items.slice(index + 1)]); onPick(index + 1); };
   return (
     <Shell title={spec.kinds ? t(`choices.kind.${item.kind as BlockKind}`) : title} hint={owner} onBack={() => onPick(null)} closes={closes}
-      actions={canEdit && (
-        <Button type="button" size="icon-sm" variant="ghost" disabled={items.length >= spec.max} aria-label={t("duplicate")} title={t("duplicate")}
-          onClick={() => { onChange([...items.slice(0, index + 1), { ...item }, ...items.slice(index + 1)]); onPick(index + 1); }}><Copy /></Button>
-      )}
+      actions={canEdit && (designed ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} />}><Ellipsis /></DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuItem disabled={items.length >= spec.max} onClick={duplicate}><Copy />{t("duplicate")}</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => copyBlockLook(item)}><Paintbrush />{t("copyLook")}</DropdownMenuItem>
+            {copiedBlock && <DropdownMenuItem onClick={() => set(pasteLook(spec, item, copiedBlock))}><PaintRoller />{t("pasteLook")}</DropdownMenuItem>}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <Button type="button" size="icon-sm" variant="ghost" disabled={items.length >= spec.max} aria-label={t("duplicate")} title={t("duplicate")} onClick={duplicate}><Copy /></Button>
+      ))}
       footer={canEdit && <RemoveButton label={t("removeItem")} disabled={items.length <= spec.min} onClick={() => { onChange(items.filter((_, i) => i !== index)); onPick(null); }} />}>
-      <FieldGroup>
-        <SpecFields fields={fieldsOf(spec, item).filter((f) => f.key !== "kind" && f.key !== "col")} values={item} idPrefix={`${id}-${index}`} tucked={!!spec.kinds}
-          onChange={(next, key) => onChange(items.map((it, i) => (i === index ? next : it)), key)} />
-      </FieldGroup>
+      {designed && content.length > 0 && <SettingsTabs of="block" />}
+      {designed && (tabs.block === "design" || !content.length) ? <BlockLook fields={fields} values={item} idPrefix={idPrefix} onChange={set} /> : (
+        <FieldGroup>
+          <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={KIND_NAMES[item.kind as BlockKind]} onChange={set} />
+          {item.kind === "social" && <p className="text-xs text-muted-foreground">{t("socialHint")}</p>}
+        </FieldGroup>
+      )}
     </Shell>
-  );
-}
-
-/** Colors, spacing, width and where a section shows. A default is not stored. */
-function SectionLook({ section }: { section: ShopSection }) {
-  const t = useTranslations("Commerce.storeEditor");
-  const { theme, setSection, canEdit } = useBuilder();
-  const set = <K extends keyof SectionStyle>(key: K, value: SectionStyle[K]) => {
-    const style = { ...section.style, [key]: value };
-    if (value === SECTION_STYLE_OPTIONS[key][0]) delete style[key];
-    setSection(section.id, { style: Object.keys(style).length ? style : undefined });
-  };
-  const scheme = section.style?.scheme ?? "page";
-  const choice = (key: Exclude<keyof SectionStyle, "scheme">) => (
-    <ChoiceField key={key} label={t(`sectionStyle.${key}.label`)} value={section.style?.[key] ?? SECTION_STYLE_OPTIONS[key][0]}
-      options={(SECTION_STYLE_OPTIONS[key] as readonly string[]).map((o) => ({ value: o, label: t(`sectionStyle.${key}.${o}` as never) }))}
-      onChange={(v) => set(key, v as never)} />
-  );
-  return (
-    <FieldGroup title={t("sectionLook")}>
-      <Field label={t("sectionStyle.scheme.label")}>
-        <div role="group" aria-label={t("sectionStyle.scheme.label")} className="grid grid-cols-5 gap-1.5">
-          {SHOP_SCHEMES.map((id) => {
-            const colors = schemeColors(theme.colors, id);
-            const on = scheme === id;
-            const name = t(`sectionStyle.scheme.${id}`);
-            return (
-              <button key={id} type="button" aria-pressed={on} aria-label={name} title={name} disabled={!canEdit} onClick={() => set("scheme", id)}
-                className={cn("flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border text-[15px] font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  on ? "border-primary ring-1 ring-primary" : "border-border")} style={{ background: colors.background, color: colors.text }}>
-                <span aria-hidden>Aa</span>
-                <span aria-hidden className="h-1.5 w-5 rounded-full" style={{ background: colors.primary }} />
-              </button>
-            );
-          })}
-        </div>
-        <p className="text-xs text-muted-foreground">{t(`sectionStyle.scheme.${scheme}`)}</p>
-      </Field>
-      {choice("space")}
-      {choice("width")}
-      {choice("show")}
-      <MoreOptions>{choice("phoneSpace")}{choice("motion")}</MoreOptions>
-    </FieldGroup>
   );
 }
 
 // ---------------------------------------------------------------------------
 // Header and footer
-
-function Links({ links, max, onChange, idPrefix }: { links: ShopMenuLink[]; max: number; onChange: (links: ShopMenuLink[], key?: string) => void; idPrefix: string }) {
-  const t = useTranslations("Commerce.storeEditor");
-  const { canEdit } = useBuilder();
-  const set = (i: number, patch: Partial<ShopMenuLink>, key?: string) => onChange(links.map((l, j) => (j === i ? { ...l, ...patch } : l)), key);
-  const swap = (i: number, j: number) => { const next = [...links]; [next[i], next[j]] = [next[j], next[i]]; onChange(next); };
-  return (
-    <>
-      {links.length > 0 && (
-        <ul className="space-y-2">
-          {links.map((link, i) => (
-            <li key={i} className="space-y-2 rounded-xl border border-border p-2.5">
-              <Input aria-label={t("linkLabel")} placeholder={t("linkLabel")} disabled={!canEdit} maxLength={40} value={link.label} onChange={(e) => set(i, { label: e.target.value }, `${idPrefix}-${i}`)} />
-              <LinkInput id={`${idPrefix}-${i}`} label={t("fields.link")} value={link.link} onChange={(v) => set(i, { link: v ?? "/" })} />
-              {canEdit && (
-                <div className="flex items-center gap-1">
-                  <Button type="button" size="icon-sm" variant="ghost" disabled={i === 0} aria-label={t("moveUp")} title={t("moveUp")} onClick={() => swap(i, i - 1)}><ArrowUp /></Button>
-                  <Button type="button" size="icon-sm" variant="ghost" disabled={i === links.length - 1} aria-label={t("moveDown")} title={t("moveDown")} onClick={() => swap(i, i + 1)}><ArrowDown /></Button>
-                  <Button type="button" size="sm" variant="ghost" className="ml-auto" onClick={() => onChange(links.filter((_, j) => j !== i))}><Trash2 />{t("removeItem")}</Button>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {canEdit && links.length < max && <Button type="button" variant="outline" size="sm" onClick={() => onChange([...links, { label: "", link: "/all" }])}><Plus />{t("addLink")}</Button>}
-    </>
-  );
-}
 
 function HeaderInspector({ onBack }: { onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
@@ -226,6 +194,9 @@ function HeaderInspector({ onBack }: { onBack?: () => void }) {
         <Field id="theme-logo" label={ts("logo")}><ImageInput id="theme-logo" value={doc.theme.logo} onChange={(logo) => setTheme({ logo }, "theme-logo")} /></Field>
         <LayoutChoice part="header" />
         <StyleChoice name="search" />
+        <StyleChoice name="headerStick" />
+        <StyleChoice name="headerOver" />
+        {doc.theme.style?.headerOver === "first" && <p className="text-xs text-muted-foreground">{t("headerOverHint")}</p>}
       </FieldGroup>
       <FieldGroup title={t("announcementTitle")}>
         <Field id="theme-announcement" label={ts("announcement")} hint={t("announcementHint")}>
@@ -235,7 +206,7 @@ function HeaderInspector({ onBack }: { onBack?: () => void }) {
       </FieldGroup>
       <FieldGroup title={t("menuTitle")}>
         <p className="text-xs text-muted-foreground">{t("menuHint")}</p>
-        <Links links={doc.menu} max={SHOP_CONTENT_LIMITS.menu} idPrefix="menu" onChange={(menu, key) => update({ menu }, key)} />
+        <MenuLinks nested links={doc.menu} max={SHOP_CONTENT_LIMITS.menu} idPrefix="menu" onChange={(menu, key) => update({ menu }, key)} />
       </FieldGroup>
     </Shell>
   );
@@ -259,7 +230,7 @@ function FooterInspector({ onBack }: { onBack?: () => void }) {
       </FieldGroup>
       <FieldGroup title={t("footerMenu")}>
         <p className="text-xs text-muted-foreground">{t("footerPagesHint")}</p>
-        <Links links={footer.links} max={SHOP_CONTENT_LIMITS.footerLinks} idPrefix="footer" onChange={(links, key) => update({ footer: { ...footer, links } }, key)} />
+        <MenuLinks links={footer.links} max={SHOP_CONTENT_LIMITS.footerLinks} idPrefix="footer" onChange={(links, key) => update({ footer: { ...footer, links } }, key)} />
       </FieldGroup>
       <FieldGroup title={t("contactTitle")}>
         {(["phone", "email", "hours"] as const).map((key) => (

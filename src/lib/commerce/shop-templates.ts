@@ -116,6 +116,12 @@ export const SHOP_STYLE_OPTIONS = {
   search: ['bar', 'icon'],
   /** Sections fade in as the buyer scrolls (never with reduced motion). */
   motion: ['none', 'fade'],
+  /** The header stays at the top while the buyer scrolls, or scrolls away with the page. */
+  headerStick: ['always', 'no'],
+  /** The header lies see-through over the home page's first section when that runs to the edges with a picture or color of its own. */
+  headerOver: ['no', 'first'],
+  /** What a product card does under the pointer: nothing, rise, a closer picture, or the product's second picture. */
+  cardHover: ['none', 'lift', 'zoom', 'second'],
 } as const;
 export type ShopStyle = { [K in keyof typeof SHOP_STYLE_OPTIONS]: (typeof SHOP_STYLE_OPTIONS)[K][number] };
 const DEFAULT_STYLE = Object.fromEntries(Object.entries(SHOP_STYLE_OPTIONS).map(([key, options]) => [key, options[0]])) as ShopStyle;
@@ -235,7 +241,9 @@ export function safeHttpsUrl(value: unknown, host?: RegExp): string | null {
     const url = new URL(value.trim());
     if (url.protocol !== 'https:' || url.username || url.password) return null;
     if (host && !host.test(url.hostname.toLowerCase())) return null;
-    return url.toString();
+    // Letters outside plain Latin grow when written as an address; what is stored has to pass this same check when it is read back.
+    const text = url.toString();
+    return text.length > 500 ? null : text;
   } catch {
     return null;
   }
@@ -248,6 +256,13 @@ export function parseImageRef(value: unknown, field: string): ShopImageRef | nul
   const url = safeHttpsUrl(value);
   if (!url) throw new ShopThemeError(field);
   return url;
+}
+
+/** A color as stored: #rrggbb, or null for the automatic one. */
+export function parseColor(value: unknown, field: string): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value !== 'string' || !HEX.test(value.toLowerCase())) throw new ShopThemeError(field);
+  return value.toLowerCase();
 }
 
 /** The media library id of an image ref, or null for a URL. */

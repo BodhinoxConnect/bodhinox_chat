@@ -14,6 +14,7 @@ import { BeforeAfter } from './before-after';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
 import { RichText } from './rich-text';
+import { CardRows, shapeClass } from './section-options';
 import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, str, textOr, Title, type SectionProps } from './section-kit';
 import { ShopLink } from './shop-link';
 import css from './shop.module.css';
@@ -32,21 +33,21 @@ export function Columns({ s, ctx }: SectionProps) {
   return (
     <section className={`flex flex-col gap-5 ${center ? 'text-center' : ''}`}>
       {title && <Title>{title}</Title>}
-      <div className={`grid gap-x-5 gap-y-8 ${GRID[items.length]}`}>
+      <CardRows values={s.settings} ctx={ctx} label={title ?? ctx.t('slider.cards')} words gap="gap-x-5 gap-y-8" usual={`grid gap-x-5 gap-y-8 ${GRID[Math.min(items.length, 4)]}`} usualColumns={Math.min(items.length, 4)}>
         {items.map(({ item, index }, i) => {
           const head = textOr(str(item, 'heading'), ctx, 'heading');
           const body = textOr(str(item, 'text'), ctx, 'text');
           const label = str(item, 'buttonLabel');
           return (
             <div key={i} {...itemAttr(index)} className={`flex flex-col gap-2 ${center ? 'items-center' : 'items-start'}`}>
-              <Picture src={ctx.image(str(item, 'image'))} alt={str(item, 'alt') ?? ''} preview={ctx.preview} sizes="(min-width: 768px) 33vw, 100vw" className={`mb-1 aspect-[4/3] w-full ${ROUND}`} />
+              <Picture src={ctx.image(str(item, 'image'))} alt={str(item, 'alt') ?? ''} preview={ctx.preview} sizes="(min-width: 768px) 33vw, 100vw" className={`mb-1 ${shapeClass(s.settings, 'aspect-[4/3]', !ctx.image(str(item, 'image')))} w-full ${ROUND}`} />
               {head && <BlockHeading under={title}>{head}</BlockHeading>}
               {body && <RichText text={body} base={ctx.base} className="opacity-80" />}
               {label && <MoreLink link={str(item, 'buttonLink') ?? '/all'} base={ctx.base} label={label} />}
             </div>
           );
         })}
-      </div>
+      </CardRows>
     </section>
   );
 }
@@ -91,27 +92,28 @@ export function CollectionList({ s, ctx }: SectionProps) {
   const items = rows(s, ctx, (i) => ctx.collections?.[str(i, 'collection') ?? ''], 4);
   if (!items.length) return null;
   const title = str(s.settings, 'title') ?? ctx.t('collections');
-  const shape = ctx.theme.layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
+  const usual = ctx.theme.layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
   return (
     <section className="flex flex-col gap-4">
       <Title field="title">{title}</Title>
-      <div className={`grid grid-cols-2 gap-x-3 gap-y-5 @2xl:gap-x-4 ${items.length % 3 === 0 ? '@2xl:grid-cols-3' : '@3xl:grid-cols-4'}`}>
+      <CardRows values={s.settings} ctx={ctx} label={title} gap="gap-x-3 gap-y-5 @2xl:gap-x-4" usual={`grid grid-cols-2 gap-x-3 gap-y-5 @2xl:gap-x-4 ${items.length % 3 === 0 ? '@2xl:grid-cols-3' : '@3xl:grid-cols-4'}`} usualColumns={4}>
         {items.map(({ item, index }, i) => {
           const collection = ctx.collections?.[str(item, 'collection') ?? ''];
           const first = collection && ctx.products.find((p) => collection.productIds.includes(p.id) && p.images[0]);
           const name = str(item, 'heading') ?? collection?.title ?? ctx.t('sample.collection');
+          const src = ctx.image(str(item, 'image')) ?? first?.images[0] ?? null;
           return (
             <div key={i} {...itemAttr(index)}>
               <ShopLink link={collection ? `/collections/${collection.slug}` : null} base={ctx.base} className="group flex flex-col gap-2">
-                <span className={`block w-full overflow-hidden bg-black/5 ${shape} ${ROUND}`}>
-                  <Picture src={ctx.image(str(item, 'image')) ?? first?.images[0] ?? null} preview sizes="(min-width: 768px) 25vw, 50vw" className="size-full transition duration-500 group-hover:scale-[1.03]" />
+                <span className={`block w-full overflow-hidden bg-black/5 ${shapeClass(s.settings, usual, !src)} ${ROUND}`}>
+                  <Picture src={src} preview sizes="(min-width: 768px) 25vw, 50vw" className="size-full transition duration-500 group-hover:scale-[1.03]" />
                 </span>
                 <BlockHeading under={title} className="text-base font-semibold group-hover:underline">{name}</BlockHeading>
               </ShopLink>
             </div>
           );
         })}
-      </div>
+      </CardRows>
     </section>
   );
 }

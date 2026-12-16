@@ -7,7 +7,7 @@
  * code can be changed by hand and a link in it could lead a buyer to somebody else's site. Client-safe.
  */
 import {
-  fieldsOf, parseLink, parseSection, SECTION_SPECS, SHOP_PAGE_SLUGS, youtubeId, type FieldValue, type FieldValues, type ShopField, type ShopSection,
+  fieldsOf, parseLink, parseSection, SECTION_DESIGN_FIELDS, SECTION_SPECS, SHOP_PAGE_SLUGS, youtubeId, type FieldValue, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
 } from './shop-sections';
 import { plainText } from './shop-templates';
 
@@ -48,10 +48,17 @@ function sharedValue(field: ShopField, value: FieldValue): FieldValue {
 const shared = (fields: ShopField[], values: FieldValues): FieldValues =>
   Object.fromEntries(fields.filter((f) => values[f.key] !== undefined).map((f) => [f.key, sharedValue(f, values[f.key])]));
 
+/** A look without its picture, and without the name links lead to it by. */
+function sharedStyle(style: SectionStyle): SectionStyle {
+  const kept = Object.fromEntries(Object.entries(style).filter(([key]) => !SECTION_DESIGN_FIELDS.some((f) => f.key === key && (f.kind === 'image' || f.kind === 'anchor')))) as SectionStyle;
+  // Words written for a picture stay readable on a plain dark color.
+  return kept.back === 'picture' ? { ...kept, back: 'color', backColor: kept.backColor ?? '#1f2937' } : kept;
+}
+
 /** The section without anything that belongs to one shop. */
 export function withoutShopParts(section: ShopSection): ShopSection {
   const { fields, items } = SECTION_SPECS[section.type];
-  return { ...section, hidden: false, settings: shared(fields, section.settings), items: section.items.map((item) => shared(fieldsOf(items, item), item)) };
+  return { ...section, hidden: false, name: undefined, ...(section.style && { style: sharedStyle(section.style) }), settings: shared(fields, section.settings), items: section.items.map((item) => shared(fieldsOf(items, item), item)) };
 }
 
 export function sectionCode(name: string, section: ShopSection): string {

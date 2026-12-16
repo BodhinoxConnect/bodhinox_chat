@@ -144,6 +144,8 @@ export interface PublicShop {
   modules?: ShopModules;
   /** The owning workspace's time zone (IANA name only): order dates and times on the shop are shown in it. */
   timeZone: string;
+  /** The home page's first section, only when the header lies over it. */
+  lead?: ShopSection | null;
 }
 
 export type { PublicProduct } from './shop-products';
@@ -186,6 +188,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     checkoutOpen: !!settings?.checkout_enabled,
     menu: shownLinks(content.menu, content.customPages), footer: { ...content.footer, links: shownLinks(content.footer.links, content.customPages) }, pages: pagesOn(content), modules: content.modules,
     timeZone: await workspaceTimezone(tx, accountId),
+    ...(theme.style.headerOver === 'first' && { lead: content.sections.find((s) => !s.hidden) ?? null }),
   };
   return { shop, content };
 }
@@ -223,8 +226,8 @@ export interface ShopHome {
   /** The products every product section shows (each section's own first `limit`, asked in SQL), in catalogue order. */
   products: PublicProduct[];
   categories: Array<{ id: string; slug?: string | null; name: string }>;
-  /** Category rows, for "featured collection" sections (a category and its sub-categories). */
-  tree: Array<{ id: string; slug?: string | null; parentId: string | null }>;
+  /** Category rows, for what shows a category's products (with its sub-categories'); with their names when a categories section has cards of its own. */
+  tree: Array<{ id: string; slug?: string | null; parentId: string | null; name?: string }>;
   /** Published collections that "featured collection" sections name: address, title and product ids in order. */
   collections: Record<string, { slug: string; title: string; productIds: string[] }>;
   /** "Best sellers" sections' products in sales rank order (shop-best-sellers.ts); [] when no such section is visible. */
@@ -235,10 +238,17 @@ export interface ShopHome {
 export const CATEGORY_TREE_LIMIT = 500;
 
 export async function loadCategoryTree(tx: TenantTransaction, accountId: string): Promise<Array<{ id: string; slug: string | null; parentId: string | null }>> {
-  const rows = await tx.$queryRaw<{ id: string; slug: string | null; parent_id: string | null }[]>`SELECT id::text AS id, slug, parent_id::text AS parent_id
-    FROM shop_categories WHERE account_id=${accountId}::uuid AND archived_at IS NULL ORDER BY position, name LIMIT ${CATEGORY_TREE_LIMIT}`;
-  return rows.map((r) => ({ id: r.id, slug: r.slug, parentId: r.parent_id }));
+  return (await loadNamedCategories(tx, accountId)).map(({ id, slug, parentId }) => ({ id, slug, parentId }));
 }
+
+async function loadNamedCategories(tx: TenantTransaction, accountId: string): Promise<Array<{ id: string; slug: string | null; parentId: string | null; name: string }>> {
+  const rows = await tx.$queryRaw<{ id: string; slug: string | null; parent_id: string | null; name: string }[]>`SELECT id::text AS id, slug, parent_id::text AS parent_id, name
+    FROM shop_categories WHERE account_id=${accountId}::uuid AND archived_at IS NULL ORDER BY position, name LIMIT ${CATEGORY_TREE_LIMIT}`;
+  return rows.map((r) => ({ id: r.id, slug: r.slug, parentId: r.parent_id, name: r.name }));
+}
+
+/** The most products a featured collection or a products block shows. */
+const ROW_LIMIT = 12;
 
 /** A section's `limit` setting within its bounds. */
 const sectionLimit = (value: unknown, fallback: number, max: number) => (typeof value === 'number' && Number.isInteger(value) ? Math.min(Math.max(value, 1), max) : fallback);
@@ -246,39 +256,48 @@ const sectionLimit = (value: unknown, fallback: number, max: number) => (typeof 
 /**
  * The products each visible product section shows, asked one section at a time in SQL: a product grid its first `limit` in its
  * sort; a featured collection its collection's first `limit`, or its category's (with sub-categories) first `limit`, or
- * with neither the shop's first `limit`. The union is
+ * with neither the shop's first `limit`; a products block of a blank section the same. The union is
  * loaded once, in catalogue order, so the sections' own picking (pickProducts, pickCollectionProducts) finds exactly these.
  */
 async function homeProductsTx(tx: TenantTransaction, accountId: string, handle: string, visible: ShopContent['sections']) {
   const wanted = new Set<string>();
   const collections: ShopHome['collections'] = {};
+  const asked = new Set<string>();
   const addCollection = async (id: unknown): Promise<string[]> => {
     if (typeof id !== 'string' || !isUuid(id)) return [];
-    const found = collections[id] ? null : await loadPublishedCollection(tx, accountId, { id });
-    if (found) collections[id] = { slug: found.slug, title: found.title, productIds: await collectionProductIds(tx, accountId, found.def, 12) };
+    // Asked once, also for one that is gone.
+    const found = asked.has(id) ? null : await loadPublishedCollection(tx, accountId, { id });
+    asked.add(id);
+    if (found) collections[id] = { slug: found.slug, title: found.title, productIds: await collectionProductIds(tx, accountId, found.def, ROW_LIMIT) };
     return collections[id]?.productIds ?? [];
   };
   const addProduct = (id: unknown) => { if (typeof id === 'string' && isUuid(id)) wanted.add(id); };
+  /** The products of a collection, of a category, or the shop's first ones. Asked once for each category, so many blocks with the same one cost one read. */
+  const firstOf = new Map<string | null, string[]>();
+  const addRow = async (from: ShopSection['settings']) => {
+    const limit = sectionLimit(from.limit, 4, ROW_LIMIT);
+    if (typeof from.collection === 'string' && isUuid(from.collection)) {
+      for (const id of (await addCollection(from.collection)).slice(0, limit)) wanted.add(id);
+      return;
+    }
+    // Nothing picked: the shop's first products, as the builder shows.
+    const categoryId = typeof from.category === 'string' && isUuid(from.category) ? from.category : null;
+    const ids = firstOf.get(categoryId) ?? (await pageProductIds(tx, accountId, { sort: 'featured', ...(categoryId && { categoryId, withChildren: true }) }, null, ROW_LIMIT)).ids;
+    firstOf.set(categoryId, ids);
+    for (const id of ids.slice(0, limit)) wanted.add(id);
+  };
   for (const s of visible) {
     // loadProducts keeps only published products of this workspace, so a product picked here and later hidden simply does not come back.
     if (s.type === 'featured_product') addProduct(s.settings.product);
-    else if (s.type === 'lookbook' || s.type === 'blocks') s.items.forEach((item) => addProduct(item.product));
-    else if (s.type === 'collection_list') {
+    else if (s.type === 'lookbook') s.items.forEach((item) => addProduct(item.product));
+    else if (s.type === 'blocks') {
+      for (const item of s.items) { if (item.kind === 'products') await addRow(item); else addProduct(item.product); }
+    } else if (s.type === 'collection_list') {
       for (const item of s.items) for (const id of (await addCollection(item.collection)).slice(0, 1)) wanted.add(id);
     } else if (s.type === 'product_grid') {
       const sort = (PRODUCT_SORTS as readonly string[]).includes(s.settings.sort as string) ? s.settings.sort as ListSort : 'featured';
       for (const id of (await pageProductIds(tx, accountId, { sort }, null, sectionLimit(s.settings.limit, 8, 24))).ids) wanted.add(id);
-    } else if (s.type === 'featured_collection') {
-      const limit = sectionLimit(s.settings.limit, 4, 12);
-      const collectionId = typeof s.settings.collection === 'string' && isUuid(s.settings.collection) ? s.settings.collection : null;
-      if (collectionId) {
-        for (const id of (await addCollection(collectionId)).slice(0, limit)) wanted.add(id);
-      } else {
-        // Nothing picked: the shop's first products, as the builder shows.
-        const within = typeof s.settings.category === 'string' && isUuid(s.settings.category) ? { categoryId: s.settings.category, withChildren: true } : {};
-        for (const id of (await pageProductIds(tx, accountId, { sort: 'featured', ...within }, null, limit)).ids) wanted.add(id);
-      }
-    }
+    } else if (s.type === 'featured_collection') await addRow(s.settings);
   }
   const products = wanted.size ? await loadProducts(tx, accountId, handle, { productIds: [...wanted], limit: wanted.size }) : [];
   return { products, collections };
@@ -289,7 +308,8 @@ async function sectionsDataTx(tx: TenantTransaction, accountId: string, handle: 
   const visible = sections.filter((s) => !s.hidden);
   const { products, collections } = await homeProductsTx(tx, accountId, handle, visible);
   const categories = visible.some((s) => s.type === 'categories') ? await loadCatalogueCategories(tx, accountId) : [];
-  const tree = visible.some((s) => s.type === 'featured_collection') ? await loadCategoryTree(tx, accountId) : [];
+  const byCategory = visible.some((s) => s.type === 'featured_collection' || (s.type === 'blocks' && s.items.some((item) => item.kind === 'products' && item.category)));
+  const tree = visible.some((s) => s.type === 'categories' && s.items.length) ? await loadNamedCategories(tx, accountId) : byCategory ? await loadCategoryTree(tx, accountId) : [];
   const bestSellers = await loadHomeBestSellers(tx, accountId, visible, (ids) => loadProducts(tx, accountId, handle, { productIds: ids, limit: ids.length }));
   return { products, categories, tree, collections, bestSellers };
 }

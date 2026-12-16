@@ -13510,7 +13510,7 @@
         "text": "Texto",
         "whatsapp": "Botón de WhatsApp",
         "offer": "Offer with countdown",
-        "trust_badges": "Trust badges",
+        "trust_badges": "Sellos de confianza",
         "logo_strip": "Logo strip",
         "gallery": "Gallery",
         "signup": "Sign up",
@@ -13588,7 +13588,56 @@
         "shape": "Forma",
         "width": "Ancho",
         "tone": "Estilo del botón",
-        "background": "Imagen detrás de los bloques"
+        "background": "Imagen detrás de los bloques",
+        "phoneImage": "Imagen en el teléfono",
+        "focus": "Parte que siempre se ve",
+        "textPlace": "Lugar del texto",
+        "play": "Cambiar solo de imagen",
+        "seconds": "Segundos por imagen",
+        "arrows": "Flechas",
+        "categoryLook": "Mostrar como",
+        "perRow": "Por fila en el ordenador",
+        "imageShare": "Espacio para la imagen",
+        "px": "Tamaño en píxeles",
+        "phonePx": "Píxeles en el teléfono",
+        "font": "Tipo de letra",
+        "weight": "Grosor",
+        "spacing": "Espacio entre letras",
+        "leading": "Espacio entre líneas",
+        "letterCase": "Mayúsculas",
+        "above": "Espacio arriba",
+        "pad": "Espacio interior",
+        "textColor": "Color del texto",
+        "fill": "Color de fondo",
+        "border": "Borde",
+        "borderColor": "Color del borde",
+        "corners": "Esquinas",
+        "shadow": "Sombra",
+        "hover": "Al pasar el ratón",
+        "enter": "Aparece",
+        "focusX": "Parte visible, desde la izquierda",
+        "focusY": "Parte visible, desde arriba",
+        "buttonSize": "Tamaño del botón",
+        "buttonWide": "Ancho del botón",
+        "buttonIcon": "Icono del botón",
+        "iconPx": "Tamaño del icono",
+        "tall": "Altura del espacio",
+        "thick": "Grosor",
+        "points": "Puntos",
+        "mark": "Signo de cada punto",
+        "folded": "Al principio",
+        "socialLook": "Mostrar como",
+        "top": "Más espacio arriba",
+        "bottom": "Más espacio abajo",
+        "backColor": "Color",
+        "backColor2": "Segundo color",
+        "angle": "Dirección",
+        "backImage": "Imagen",
+        "anchor": "Nombre para enlaces",
+        "labelTone": "Estilo de la etiqueta",
+        "lineColor": "Color de la línea",
+        "pictureShape": "Forma de la imagen",
+        "pictureGap": "Espacio entre imágenes"
       },
       "choices": {
         "style": {
@@ -13659,7 +13708,14 @@
           "two_left": "Izquierda ancha, derecha estrecha",
           "two_right": "Izquierda estrecha, derecha ancha",
           "three": "Tres columnas",
-          "four": "Cuatro columnas"
+          "four": "Cuatro columnas",
+          "bit_left": "Izquierda un poco más ancha",
+          "bit_right": "Derecha un poco más ancha",
+          "most_left": "Izquierda mucho más ancha",
+          "most_right": "Derecha mucho más ancha",
+          "middle": "Tres columnas, la del medio ancha",
+          "five": "Cinco columnas",
+          "six": "Seis columnas"
         },
         "gap": {
           "normal": "Normal",
@@ -13716,7 +13772,8 @@
           "square": "Cuadrada",
           "portrait": "Vertical",
           "wide": "Horizontal",
-          "round": "Círculo"
+          "round": "Círculo",
+          "usual": "Forma habitual"
         },
         "tone": {
           "filled": "Color principal",
@@ -13733,14 +13790,150 @@
           "video": "Vídeo",
           "icon": "Icono",
           "chat": "WhatsApp",
-          "line": "Línea"
+          "line": "Línea",
+          "list": "Lista",
+          "fold": "Pregunta",
+          "quote": "Opinión",
+          "label": "Etiqueta",
+          "countdown": "Cuenta atrás",
+          "products": "Varios productos",
+          "social": "Redes sociales"
+        },
+        "focus": {
+          "center": "Centro",
+          "top": "Arriba",
+          "bottom": "Abajo",
+          "left": "Izquierda",
+          "right": "Derecha"
+        },
+        "textPlace": {
+          "auto": "Automático",
+          "top": "Arriba",
+          "middle": "Centro",
+          "bottom": "Abajo"
+        },
+        "play": {
+          "off": "No",
+          "on": "Sí"
+        },
+        "arrows": {
+          "no": "No",
+          "yes": "Sí"
+        },
+        "categoryLook": {
+          "theme": "Como el tema",
+          "chips": "Botones pequeños",
+          "tiles": "Mosaicos con imagen",
+          "round": "Imágenes redondas"
+        },
+        "perRow": {
+          "1": "1",
+          "2": "2",
+          "3": "3",
+          "4": "4",
+          "5": "5",
+          "6": "6",
+          "auto": "Automático"
+        },
+        "imageShare": {
+          "half": "La mitad",
+          "small": "Menos de la mitad",
+          "large": "Más de la mitad"
+        },
+        "font": {
+          "auto": "Automático",
+          "heading": "La de los títulos",
+          "body": "La del texto"
+        },
+        "weight": {
+          "auto": "Automático",
+          "light": "Fina",
+          "normal": "Normal",
+          "medium": "Algo gruesa",
+          "bold": "Negrita",
+          "black": "Muy gruesa"
+        },
+        "spacing": {
+          "normal": "Normal",
+          "tight": "Ajustado",
+          "wide": "Amplio",
+          "wider": "Muy amplio"
+        },
+        "leading": {
+          "auto": "Automático",
+          "tight": "Ajustado",
+          "normal": "Normal",
+          "loose": "Amplio"
+        },
+        "letterCase": {
+          "auto": "Automático",
+          "upper": "MAYÚSCULAS",
+          "normal": "Como se escribe"
+        },
+        "corners": {
+          "theme": "Como el tema",
+          "none": "Rectas",
+          "small": "Algo redondas",
+          "medium": "Redondas",
+          "large": "Muy redondas",
+          "round": "Del todo redondas"
+        },
+        "shadow": {
+          "none": "Ninguna",
+          "soft": "Suave",
+          "medium": "Media",
+          "strong": "Fuerte"
+        },
+        "hover": {
+          "none": "Nada",
+          "lift": "Se levanta",
+          "grow": "Crece",
+          "fade": "Se aclara un poco"
+        },
+        "enter": {
+          "none": "Sin movimiento",
+          "fade": "Poco a poco",
+          "up": "Desde abajo",
+          "zoom": "Creciendo",
+          "left": "Desde la izquierda",
+          "right": "Desde la derecha"
+        },
+        "buttonSize": {
+          "normal": "Normal",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "buttonWide": {
+          "auto": "Según el texto",
+          "full": "Toda la columna"
+        },
+        "buttonIcon": {
+          "none": "Ninguno",
+          "arrow": "Flecha",
+          "bag": "Bolsa de compra",
+          "star": "Estrella"
+        },
+        "mark": {
+          "check": "Visto",
+          "dot": "Punto",
+          "arrow": "Flecha",
+          "star": "Estrella",
+          "number": "Número"
+        },
+        "folded": {
+          "closed": "Cerrada",
+          "open": "Abierta"
+        },
+        "socialLook": {
+          "icons": "Iconos",
+          "names": "Nombres"
         }
       },
       "items": {
         "slideshow": "Diapositiva {n}",
         "testimonials": "Opinión {n}",
         "faq": "Pregunta {n}",
-        "trust_badges": "Badge {n}",
+        "trust_badges": "Sello {n}",
         "logo_strip": "Logo {n}",
         "gallery": "Picture {n}",
         "columns": "Columna {n}",
@@ -13751,7 +13944,8 @@
         "lookbook": "Producto {n}",
         "steps": "Paso {n}",
         "promo_bar": "Mensaje {n}",
-        "buy_notes": "Nota {n}"
+        "buy_notes": "Nota {n}",
+        "categories": "Categoría {n}"
       },
       "collectionPrefix": "Colección",
       "collectionHint": "Si defines ambas, la colección sustituye a la categoría.",
@@ -14015,6 +14209,23 @@
           "label": "Movimiento",
           "none": "Ninguno",
           "fade": "Aparecer"
+        },
+        "headerStick": {
+          "label": "Encabezado al desplazarse",
+          "always": "Se queda arriba",
+          "no": "Se va con la página"
+        },
+        "headerOver": {
+          "label": "Encabezado sobre la primera sección",
+          "no": "No",
+          "first": "Transparente encima"
+        },
+        "cardHover": {
+          "label": "Tarjeta bajo el ratón",
+          "none": "Nada más",
+          "lift": "La tarjeta se eleva",
+          "zoom": "La foto se acerca",
+          "second": "Segunda foto"
         }
       },
       "pickTitle": "Nada seleccionado",
@@ -14065,6 +14276,55 @@
           "zoom": "Crece",
           "left": "Desde la izquierda",
           "right": "Desde la derecha"
+        },
+        "inner": {
+          "label": "Ancho del contenido",
+          "normal": "Normal",
+          "medium": "Más estrecho",
+          "narrow": "Estrecho"
+        },
+        "headings": {
+          "label": "Tamaño de los títulos",
+          "theme": "Como el tema",
+          "small": "Pequeño",
+          "large": "Grande",
+          "huge": "Muy grande"
+        },
+        "minHeight": {
+          "label": "Altura",
+          "auto": "La necesaria",
+          "small": "Pequeña",
+          "medium": "Media",
+          "large": "Grande",
+          "screen": "Pantalla completa"
+        },
+        "back": {
+          "label": "Detrás de la sección",
+          "scheme": "Los colores de arriba",
+          "color": "Un color",
+          "blend": "Dos colores",
+          "picture": "Imagen"
+        },
+        "corners": {
+          "label": "Esquinas",
+          "theme": "Como el tema",
+          "none": "Rectas",
+          "small": "Algo redondas",
+          "medium": "Redondas",
+          "large": "Muy redondas",
+          "round": "Del todo redondas"
+        },
+        "shadow": {
+          "label": "Sombra",
+          "none": "Ninguna",
+          "soft": "Suave",
+          "medium": "Media",
+          "strong": "Fuerte"
+        },
+        "backMove": {
+          "label": "La imagen se mueve",
+          "none": "No",
+          "zoom": "Se acerca despacio"
         }
       },
       "addAbove": "Añadir una sección arriba",
@@ -14150,6 +14410,14 @@
       "savedFull": "Puedes guardar {max} secciones. Quita una primero.",
       "productPhotos": "Las fotos, los nombres y los precios vienen de tus productos. Para añadir fotos, abre un producto y ve a Fotos.",
       "openProducts": "Abrir productos",
+      "hidePanels": "Ocultar los paneles",
+      "showPanels": "Mostrar los paneles",
+      "openSettings": "Ajustes",
+      "managePages": "Añadir o cambiar páginas",
+      "zoom": "Zoom",
+      "zoomFit": "Ajustar al espacio",
+      "resizeList": "Arrastra para dar más o menos espacio a la lista",
+      "resizePanel": "Arrastra para ensanchar o estrechar el panel",
       "library": {
         "show": "Qué mostrar",
         "basic": "Secciones",
@@ -14226,7 +14494,52 @@
         "noDescription": "Aún sin descripción. El buscador elige palabras de la página.",
         "homeHint": "Cómo se ve tu tienda en buscadores y al compartir su enlace.",
         "count": "{count} de {max} letras"
-      }
+      },
+      "lookGroups": {
+        "place": "Lugar",
+        "letters": "Letras",
+        "paint": "Colores y borde",
+        "effects": "Efectos",
+        "colors": "Colores y títulos",
+        "back": "Fondo",
+        "space": "Espacio",
+        "edge": "Borde",
+        "page": "En la página"
+      },
+      "kindGroups": {
+        "words": "Texto",
+        "media": "Imágenes y vídeo",
+        "products": "Productos",
+        "buttons": "Botones y chat",
+        "extra": "Otros"
+      },
+      "settingsTabs": {
+        "label": "Qué cambiar",
+        "content": "Contenido",
+        "design": "Diseño"
+      },
+      "pxHint": "Se usa en lugar del tamaño de arriba.",
+      "resetLook": "Restablecer el aspecto",
+      "rename": "Cambiar nombre",
+      "sectionName": "Nombre de esta sección",
+      "copyLook": "Copiar aspecto",
+      "pasteLook": "Pegar aspecto",
+      "lookCopied": "Aspecto copiado. Abre otro elemento y elige Pegar aspecto.",
+      "categoriesHint": "Muestra todas tus categorías. Añade bloques para elegir algunas y ponerles imágenes.",
+      "blocksInList": "Elige un bloque de la lista para cambiar lo que dice.",
+      "socialHint": "Muestra las redes sociales que añadiste en los ajustes del pie.",
+      "sectionGone": "La sección ya no está ({name})",
+      "automatic": "Automático",
+      "backToAuto": "{name}: volver a automático",
+      "pointsHint": "Escribe cada punto en su propia línea.",
+      "anchorHint": "Con un nombre, los menús y botones pueden llevar directo a esta sección.",
+      "moreColumns": "Más columnas",
+      "addLinkUnder": "Añadir enlace debajo",
+      "linksUnder": "Enlaces bajo {name}",
+      "headerOverHint": "Se ve en la página de inicio cuando su primera sección tiene Ancho: Completo y un color o una imagen propios.",
+      "menuNameNeeded": "Pon nombre al enlace del menú que tiene enlaces debajo y guarda de nuevo.",
+      "anchorTooLong": "Un texto que enlaza aquí quedaría demasiado largo. Elige un nombre más corto.",
+      "tooManyLists": "Una página puede tener como máximo {max} listas de productos en secciones en blanco. Quita una y guarda de nuevo."
     },
     "reviews": {
       "title": "Reseñas",
@@ -14594,6 +14907,17 @@
     },
     "storeReady": {
       "names": {
+        "poster": "Cartel con letras grandes",
+        "window": "Foto ancha con texto",
+        "launch": "Cuenta atrás para un lanzamiento",
+        "rack": "Texto junto a una fila de productos",
+        "tiles": "Mosaico de fotos",
+        "stairs": "Fotos escalonadas",
+        "words": "Una gran frase",
+        "ticks": "Foto con lista de puntos",
+        "answers": "Preguntas y respuestas",
+        "voice": "Opinión de un cliente",
+        "meet": "Encuéntranos en internet",
         "splash": "Imagen grande",
         "duo": "Texto junto a una imagen",
         "hello": "Bienvenida a color",
@@ -14610,6 +14934,32 @@
         "chat": "Tarjeta de chat",
         "follow": "Sigamos en contacto"
       },
+      "posterLabel": "Te damos la bienvenida",
+      "poster": "Echa un vistazo con calma",
+      "posterText": "Abre cualquier producto para ver todas las fotos y detalles.",
+      "windowLabel": "Nuestra tienda",
+      "window": "Elige algo que vayas a disfrutar",
+      "windowText": "Todo lo que tenemos está a un toque.",
+      "launchLabel": "Muy pronto",
+      "launch": "Algo nuevo está en camino",
+      "launchText": "Deja esta página abierta o vuelve cuando termine el tiempo.",
+      "rack": "Merece una mirada más de cerca",
+      "rackText": "Desliza y abre los que te gusten.",
+      "tiles": "Hecho para usar y disfrutar",
+      "words": "Una tienda pequeña, personas reales y cosas que nos gustan.",
+      "wordsText": "Gracias por tomarte el tiempo de mirar.",
+      "ticks": "Así funciona",
+      "ticksList": "Abre un producto para ver sus fotos\nElige talla, color o cantidad\nAñádelo al carrito\nEscríbenos si tienes una pregunta",
+      "answers": "Bueno saberlo",
+      "answersText": "Las preguntas que más nos hacen. ¿No está la tuya? Escríbenos.",
+      "ask1": "¿Cómo hago un pedido?",
+      "answer1": "Abre un producto, añádelo al carrito y sigue los pasos para pagar.",
+      "ask2": "¿Puedo cambiar mi carrito?",
+      "answer2": "Sí, hasta que hagas el pedido. Abre el carrito para cambiar la cantidad o quitar un artículo.",
+      "ask3": "¿Dónde veo los envíos y las devoluciones?",
+      "answer3": "Los enlaces al final de cada página explican las dos cosas.",
+      "meet": "Ven a saludarnos",
+      "meetText": "Mira en qué estamos trabajando o envíanos un mensaje.",
       "shopNow": "Comprar ahora",
       "seeAll": "Ver todos los productos",
       "haveALook": "Echar un vistazo",
@@ -23626,11 +23976,18 @@
       "product": "Nombre del producto",
       "collection": "Colección",
       "reviews": "Aquí aparecen las reseñas de tus clientes.",
-      "buttonLabel": "Botón"
+      "buttonLabel": "Botón",
+      "points": "Primer punto\nSegundo punto\nTercer punto",
+      "label": "Etiqueta"
     },
     "slider": {
       "previous": "Productos anteriores",
-      "next": "Más productos"
+      "next": "Más productos",
+      "back": "Anterior",
+      "on": "Siguiente",
+      "pictures": "Imágenes",
+      "brands": "Marcas",
+      "cards": "Tarjetas"
     },
     "compare": {
       "label": "Comparar antes y después",

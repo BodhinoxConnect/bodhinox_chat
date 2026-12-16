@@ -4,6 +4,7 @@ import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
 import { productPath } from '@/lib/commerce/shop-paths';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
 import { formatMoney } from '@/lib/format/money';
+import { SecondPicture } from './card-second';
 import { Stars } from './product-reviews';
 import { QuickAdd } from './quick-add';
 import type { ShopT } from './shop-link';
@@ -28,6 +29,8 @@ const productHref = (handle: string, product: PublicProduct) => productPath(hand
  * button), `overlay` (name and price over the image) or `row` (a compact row
  * with a round + button, for long grocery lists). Lowest price with the
  * compare-at price struck through, a sale badge, sold out, the rating.
+ * What a card does under the pointer is the shop's choice (a class on
+ * the frame); shop-frame.module.css finds the cards by data-product-card.
  */
 export function ProductCard({ handle, product, currency, layout, locale, labels }: {
   handle: string; product: PublicProduct; currency: string | null; layout: ShopLayout; locale: string; labels: CardLabels;
@@ -52,10 +55,15 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
       )}
     </>
   );
+  const sizes = card === 'row' ? '80px' : CARD_IMAGE_SIZES;
   const picture = (className: string) => (product.images[0]
-    // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
-    ? <img src={product.images[0]} srcSet={imageSrcSet(product.images[0])} sizes={card === 'row' ? '80px' : CARD_IMAGE_SIZES} alt={product.name} loading="lazy" className={className} />
-    : <div className="grid size-full place-items-center text-3xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>);
+    ? (
+      <>
+        {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
+        <img src={product.images[0]} srcSet={imageSrcSet(product.images[0])} sizes={sizes} alt={product.name} loading="lazy" className={className} />
+        {product.images[1] && <SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} />}
+      </>
+    ) : <div className="grid size-full place-items-center text-3xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>);
   const price = (tone: string) => cheapest && (
     <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
       <span className={`font-semibold ${tone}`}>{varied ? `${labels.from} ` : ''}{money(cheapest.priceMinor)}</span>
@@ -71,7 +79,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
   const aspect = layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
 
   if (card === 'row') return (
-    <div className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 ring-1 ring-black/5">
+    <div data-product-card className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 ring-1 ring-black/5">
       <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
         <div className="relative size-20 shrink-0 overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{picture('size-full object-cover')}</div>
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -86,7 +94,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
   );
 
   if (card === 'overlay') return (
-    <Link href={href} className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>
+    <Link href={href} data-product-card className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>
       <div className="absolute inset-0 -z-10">{picture('size-full object-cover transition group-hover:scale-[1.03]')}</div>
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
       {badges}
@@ -99,7 +107,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
 
   const bordered = card === 'bordered';
   return (
-    <div className={`group flex flex-col overflow-hidden ${bordered
+    <div data-product-card className={`group flex flex-col overflow-hidden ${bordered
       ? 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/10 transition hover:shadow-md' : ''}`}>
       <Link href={href} className="flex flex-1 flex-col">
         <div className={`relative w-full overflow-hidden bg-black/5 ${aspect} ${bordered ? '' : 'rounded-[var(--shop-radius)]'}`}>

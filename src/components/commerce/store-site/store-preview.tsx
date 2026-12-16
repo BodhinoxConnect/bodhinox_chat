@@ -124,7 +124,7 @@ export function useShopPreview(view: ThemeEditorView) {
           modules: { chat_button: { ...moduleOf(doc.modules, "chat_button"), ...(small && { on: false }) } },
         };
         const shown = samples ? sampled(sections, samples, ctx) : sections;
-        return <ShopFrameView shop={shop} t={tShop} preview><ShopSectionsView sections={shown} ctx={ctx} /></ShopFrameView>;
+        return <ShopFrameView shop={{ ...shop, lead: shown.find((s) => !s.hidden) }} t={tShop} preview><ShopSectionsView sections={shown} ctx={ctx} /></ShopFrameView>;
       },
     };
   }, [view, t, tShop, locale]);

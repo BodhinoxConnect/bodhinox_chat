@@ -1,0 +1,169 @@
+/**
+ * How a section or a block looks beyond the shop's own look: its colors, edge, letters, room and effects. Every helper gives nothing
+ * back while its fields are not set, so whatever was saved before they existed is drawn exactly as before. Only validated numbers, hex
+ * colors and fixed options come in (shop-sections.ts), and what depends on the width goes through variables that shop.module.css reads.
+ */
+import type { CSSProperties } from 'react';
+import type { FieldValues, SectionStyle } from '@/lib/commerce/shop-sections';
+import { colorCssVars, contrastRatio, readableOn, schemeColors, type ShopColors } from '@/lib/commerce/shop-templates';
+import { num, str } from './section-kit';
+import css from './shop.module.css';
+
+export type Vars = CSSProperties & { [name: `--${string}`]: string | number | undefined };
+type Names = (string | false | null | undefined)[];
+export const join = (...names: Names): string => names.filter(Boolean).join(' ');
+export const pick = (values: FieldValues, key: string, fallback: string) => str(values, key) ?? fallback;
+
+// ---------------------------------------------------------------------------
+// Colors and edges
+
+const mix = (a: string, b: string, share: number): string =>
+  `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - share) + parseInt(b.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
+
+/** The colors inside a box painted with `backs` (two when they run into each other), made the way schemeColors does: cards, buttons and words stay readable on all of it. */
+export function paintedColors(colors: ShopColors, backs: string[], words: string | null): ShopColors {
+  const least = (c: string) => Math.min(...backs.map((back) => contrastRatio(c, back)));
+  const text = words ?? (least('#ffffff') >= least('#000000') ? '#ffffff' : '#000000');
+  const background = backs.length > 1 ? mix(backs[0], backs[1], 0.5) : backs[0];
+  const own = [colors.primary, colors.accent, colors.background];
+  // The main color is also used for words (prices), the second one only for buttons.
+  return {
+    background, text, surface: mix(background, text, 0.08),
+    primary: own.find((c) => least(c) >= 4.5) ?? text, accent: [colors.accent, ...own].find((c) => least(c) >= 3) ?? text,
+  };
+}
+
+const CORNERS: Record<string, string> = { none: '0px', small: '6px', medium: '14px', large: '28px', round: '999px' };
+const SHADOWS: Record<string, string> = { soft: '0 2px 12px rgb(0 0 0 / 0.1)', medium: '0 10px 28px rgb(0 0 0 / 0.16)', strong: '0 20px 48px rgb(0 0 0 / 0.28)' };
+
+function edgeStyle(border: number, borderColor: string | null, shadow: string | null): Vars {
+  return {
+    ...(border > 0 && { borderWidth: `${border}px`, borderStyle: 'solid', borderColor: borderColor ?? 'color-mix(in srgb, currentColor 22%, transparent)' }),
+    ...(!border && borderColor && { borderColor }),
+    ...(shadow && SHADOWS[shadow] && { boxShadow: SHADOWS[shadow] }),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Blocks
+
+export interface Look { className: string; style?: Vars }
+const look = (names: Names, style: Vars): Look | undefined => {
+  const className = join(...names), any = Object.keys(style).length > 0;
+  return className || any ? { className, ...(any && { style }) } : undefined;
+};
+/** Several looks on one element; undefined when none of them has anything set. */
+export const both = (...looks: (Look | undefined)[]): Look | undefined => look(looks.map((l) => l?.className), Object.assign({}, ...looks.map((l) => l?.style)) as Vars);
+
+const HOVER: Record<string, string> = { lift: css.lift, grow: css.grow, fade: css.dim };
+
+/**
+ * A block's colors, edge, room inside and what it does under the pointer. `colors` (the shop's own) is given for what has no shape of its
+ * own: its box then takes the shop's corners, and everything drawn in it follows its color. A button or a picture keeps its own.
+ */
+export function boxOf(item: FieldValues, colors?: ShopColors): Look | undefined {
+  const fill = str(item, 'fill'), words = str(item, 'textColor'), pad = num(item, 'pad', 0), border = num(item, 'border', 0);
+  const corners = CORNERS[str(item, 'corners') ?? ''], shadow = str(item, 'shadow');
+  const radius = corners ?? (colors && (fill || border || SHADOWS[shadow ?? '']) ? 'var(--shop-radius)' : undefined);
+  const set = look([pad > 0 && css.pad, HOVER[str(item, 'hover') ?? '']], {
+    ...(fill && colors && colorCssVars(paintedColors(colors, [fill], words)) as Vars),
+    ...(fill && { background: fill }),
+    ...((words || fill) && { color: words ?? readableOn(fill!) }),
+    ...(words && { '--mark': words }),
+    ...(pad > 0 && { '--pad': `${pad}px` }),
+    ...edgeStyle(border, str(item, 'borderColor'), shadow),
+    ...(radius && { borderRadius: radius }),
+  });
+  return set && { ...set, className: join(css.box, set.className) };
+}
+
+const FONTS: Record<string, string> = { heading: 'var(--shop-font-heading)', body: 'var(--shop-font-body)' };
+const WEIGHTS: Record<string, number> = { light: 300, normal: 400, medium: 500, bold: 700, black: 900 };
+const SPACING: Record<string, string> = { tight: '-0.03em', wide: '0.06em', wider: '0.16em' };
+const LEADING: Record<string, number> = { tight: 1.05, normal: 1.45, loose: 1.9 };
+const CASES: Record<string, 'uppercase' | 'none'> = { upper: 'uppercase', normal: 'none' };
+
+/** Letters of `px` on a phone, when the owner gave no size for it: small ones as they are, large ones much smaller and never wider than a part of the screen. */
+const phoneSize = (px: number): string => (px <= 20 ? `${px}px` : `min(${Math.round(20 + (px - 20) * 0.45)}px, 17cqw)`);
+
+/** How a block's letters look. */
+export function lettersOf(item: FieldValues): Look | undefined {
+  const px = num(item, 'px', 0), phone = num(item, 'phonePx', 0);
+  const font = FONTS[str(item, 'font') ?? ''], weight = WEIGHTS[str(item, 'weight') ?? ''], spacing = SPACING[str(item, 'spacing') ?? ''];
+  const leading = LEADING[str(item, 'leading') ?? ''], textTransform = CASES[str(item, 'letterCase') ?? ''];
+  return look([px > 0 && css.px, (px > 0 || phone > 0) && css.phonePx], {
+    ...(px > 0 && { '--px': `${px}px` }), ...((px > 0 || phone > 0) && { '--phone-px': phone > 0 ? `${phone}px` : phoneSize(px) }),
+    ...(font && { fontFamily: font }), ...(weight && { fontWeight: weight }), ...(spacing && { letterSpacing: spacing }),
+    ...(leading && { lineHeight: leading }), ...(textTransform && { textTransform }),
+  });
+}
+
+/** A block's share of its column; nothing for the whole of it. */
+export function widthOf(item: FieldValues): Look | undefined {
+  const width = num(item, 'width', 100);
+  return look([], width < 100 ? { width: `${width}%`, maxWidth: '100%' } : {});
+}
+
+/** A block's place in its column: the extra room above it, and how it comes into view. */
+export function placeOf(item: FieldValues): { className: string; attributes: { 'data-enter'?: string; style?: Vars } } {
+  const above = num(item, 'above', 0), enter = str(item, 'enter');
+  const comes = !!enter && enter !== 'none';
+  return { className: join(above > 0 && css.lower, comes && css.enter), attributes: { ...(comes && { 'data-enter': enter }), ...(above > 0 && { style: { '--above': `${above}px` } }) } };
+}
+
+// ---------------------------------------------------------------------------
+// Sections
+
+export interface SectionLook {
+  style: Vars | undefined;
+  /** It has a color or a picture behind it. */
+  painted: boolean;
+  /** The picture behind it is drawn (in the preview also while it is not chosen yet). */
+  pictured: boolean;
+  /** A color, blend or picture of its own, so a banner inside does not paint its own color over it. */
+  backed: boolean;
+  classes: string[];
+}
+
+/** `picture` is the address of the picture behind the section, `box` whether the section draws a box of its own that its edge should follow. */
+export function sectionLook(style: SectionStyle | undefined, colors: ShopColors, { picture, preview, full, box, inside }: {
+  picture: string | null; preview?: boolean; full: boolean; box: boolean; /** The extra room goes inside that box, which runs to the screen's edges. */ inside: boolean;
+}): SectionLook {
+  const scheme = style?.scheme && style.scheme !== 'page' ? style.scheme : null;
+  const words = style?.textColor ?? null;
+  const usual = scheme ? schemeColors(colors, scheme) : colors;
+  // A color that is not chosen yet is the color of a card, or the scheme's own.
+  const first = style?.backColor ?? (scheme ? usual.background : colors.surface);
+  const backs = style?.back === 'color' ? [first] : style?.back === 'blend' ? [first, style.backColor2 ?? mix(first, readableOn(first), 0.25)] : null;
+  const pictured = style?.back === 'picture' && (!!picture || !!preview);
+  const backed = !!backs || (pictured && !!picture);
+  const set = backs ? paintedColors(colors, backs, words)
+    // Nobody knows the picture's colors, so what is drawn on it counts with a dark one under light words, and the other way round.
+    : backed ? paintedColors(colors, [words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c'], words ?? '#ffffff')
+      : words ? { ...usual, text: words, surface: contrastRatio(words, usual.surface) >= 4.5 ? usual.surface : mix(usual.background, words, 0.08) }
+        : scheme ? usual : null;
+  const painted = !!scheme || !!backs || pictured;
+  const border = style?.border ?? 0, shadow = style?.shadow && style.shadow !== 'none' ? style.shadow : null;
+  // "Round" on something this large would cut off the words in its corners.
+  const corner = style?.corners === 'round' ? '48px' : CORNERS[style?.corners ?? ''];
+  const edge = edgeStyle(border, border ? style?.borderColor ?? null : null, shadow);
+  const room = !!style?.top || !!style?.bottom;
+  const all: Vars = {
+    ...(set && colorCssVars(set) as Vars),
+    ...(words && { color: words }),
+    ...(backs && backs.length > 1 && { background: `linear-gradient(${style?.angle ?? 180}deg, ${backs[0]}, ${backs[1]})` }),
+    ...edge,
+    // At the screen's edges a line down the side would only look cut off.
+    ...(full && border > 0 && { borderWidth: `${border}px 0` }),
+    ...(corner && { '--corner': corner }),
+    ...(room && { '--more-top': `${style?.top ?? 0}px`, '--more-bottom': `${style?.bottom ?? 0}px` }),
+  };
+  const edged = Object.keys(edge).length > 0 && !painted && !(full && box);
+  return {
+    style: Object.keys(all).length ? all : undefined, painted, pictured, backed,
+    classes: [
+      room && (inside ? css.within : css.spaced), edged && (box ? css.hug : css.boxed), corner && css.cornered, pictured && css.pictured, backed && css.backed,
+      words && css.worded, style?.anchor && css.anchor,
+    ].filter((name): name is string => !!name),
+  };
+}
