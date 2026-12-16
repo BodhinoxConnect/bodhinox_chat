@@ -537,6 +537,9 @@ export interface Message {
   error_details?: string | null;
   /** WhatsApp Business app coexistence: 'history' (imported) or 'echo' (sent from the phone app). */
   coexistence_origin?: 'history' | 'echo' | null;
+  /** v1.1-r: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared. */
+  deleted_by_customer_at?: string | null;
+  deleted_in_phone_app_at?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';

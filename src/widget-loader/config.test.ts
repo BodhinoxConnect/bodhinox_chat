@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 import { DEFAULT_APPEARANCE } from '@/lib/webchat/appearance';
+import { DEFAULT_DISPLAY_RULES, parsePublicDisplay } from '@/lib/webchat/display-rules';
 import { publicConfig } from '@/lib/webchat/public-config';
 import { isWidgetKey, parseConfig, parseLauncher, scriptOrigin, unreadLabel } from './config';
 
@@ -10,14 +11,25 @@ const KEY = 'wk_abcdefghijklmnopqrstuvwx';
 const IMAGE = '99999999-9999-4999-8999-999999999999';
 const PLAIN = { color: null, onColor: null, icon: 'chat', image: null };
 const made = async (appearance = {}) => JSON.parse(JSON.stringify(
-  await publicConfig(KEY, { away: false, visitorUploads: false, unbranded: false, appearance: { ...DEFAULT_APPEARANCE, ...appearance } }, 'en'))) as Record<string, unknown>;
+  await publicConfig(KEY, { away: false, visitorUploads: false, unbranded: false, displayRules: DEFAULT_DISPLAY_RULES,
+    appearance: { ...DEFAULT_APPEARANCE, ...appearance } }, 'en'))) as Record<string, unknown>;
 const body = await made();
 const real = () => ({ ...body });
 
 describe('parseConfig', () => {
   it('accepts the real publicConfig() output', () => {
     expect(parseConfig(real(), KEY)).toEqual({ key: KEY, maxMessageLength: 4000, poll: { openMs: 3000, closedMs: 20000 }, away: false,
-      labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' }, launcher: PLAIN });
+      labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us', dismiss: 'Dismiss message' }, launcher: PLAIN,
+      display: parsePublicDisplay(undefined) });
+  });
+
+  it('[v1.2-w7] a config cached before display rules is the widget as before', () => {
+    const old = { ...real(), display: undefined, labels: { ...(body.labels as object), dismiss: undefined } };
+    expect(parseConfig(old, KEY)).toMatchObject({ display: parsePublicDisplay(undefined), labels: { dismiss: 'Close chat' } });
+  });
+
+  it('[v1.2-w7] carries the display rules through', () => {
+    expect(parseConfig({ ...real(), display: { side: 'left', x: 0, launcher: 'hide' } }, KEY)?.display).toMatchObject({ side: 'left', x: 0, y: 20, launcher: 'hide' });
   });
 
   it('[v1.2-w6] carries a valid launcher look through', async () => {

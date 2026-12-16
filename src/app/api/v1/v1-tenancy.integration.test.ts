@@ -62,9 +62,9 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     await disconnectDatabases();
   }, 60000);
 
-  it('covers all 13 v1 route files', () => {
-    // Stage 5 (5G) added contacts/[id]/flows.
-    expect(Object.keys(routes)).toHaveLength(13);
+  it('covers all 17 v1 route files', () => {
+    // Stage 5 (5G) added contacts/[id]/flows; v2.0-g the four calls routes (their own test below).
+    expect(Object.keys(routes)).toHaveLength(17);
   });
 
   it("tenant A's key gets 404 for every tenant B id and B is unchanged", async () => {
@@ -152,6 +152,63 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     expect((await call('conversations', 'GET', readOnly)).status).toBe(403);
     expect((await call('broadcasts', 'POST', readOnly, {}, { template_name: 'x', recipients: [] })).status).toBe(403);
     expect(await rows(a.accountId)).toEqual(before);
+  }, 60000);
+
+  it("calls and call permissions: only the key's own workspace, each once across pages (v2.0-g)", async () => {
+    const pool = fixtureOwnerPool();
+    // Microseconds apart, and two at the same instant: a cursor cut to milliseconds would skip or repeat some.
+    const addCall = async (t: TenantFixture, micros: number, status = 'missed') => (await pool.query(
+      `INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,started_at,last_event_at)
+       VALUES($1,$2,$3,'inbound',$4,$5,$6,'2026-12-16T10:00:00Z'::timestamptz + $7 * interval '1 microsecond',now()) RETURNING id::text AS id`,
+      [t.accountId, t.whatsappConfigId, `wacid.${randomUUID()}`, status, t.contactId, t.conversationId, micros])).rows[0].id as string;
+    const mine: string[] = [];
+    for (const micros of [1, 2, 2, 3, 900]) mine.push(await addCall(a, micros));
+    const done = await addCall(a, 5_000_000, 'completed');
+    const foreign = await addCall(b, 4);
+    await pool.query("INSERT INTO whatsapp_call_recordings(account_id,call_id,recorded_by,status,mime_type) VALUES($1,$2,$3,'ready','audio/webm')",
+      [a.accountId, done, a.users.owner.userId]);
+    const permit = async (t: TenantFixture) => (await pool.query(
+      `INSERT INTO whatsapp_call_permissions(account_id,whatsapp_config_id,contact_id,status,expires_at) VALUES($1,$2,$3,'granted',now() - interval '1 hour') RETURNING id::text AS id`,
+      [t.accountId, t.whatsappConfigId, t.contactId])).rows[0].id as string;
+    const lapsed = await permit(a), foreignPermission = await permit(b);
+    try {
+      for (const name of ['WHATSAPP_CALLING_ENABLED', 'WHATSAPP_CALLING_OUTBOUND_ENABLED']) vi.stubEnv(name, 'true');
+      const seen: string[] = [];
+      let cursor = '';
+      do {
+        const body = await (await call('calls', 'GET', a.apiKey, {}, undefined, `?status=missed&limit=1${cursor && `&cursor=${cursor}`}`)).json();
+        seen.push(...body.data.map((item: { id: string }) => item.id));
+        cursor = body.meta.next_cursor ?? '';
+      } while (cursor && seen.length < 20);
+      expect(seen).toHaveLength(mine.length);
+      expect([...seen].sort()).toEqual([...mine].sort());
+      const ids = async (query: string) => (await (await call('calls', 'GET', a.apiKey, {}, undefined, query)).json()).data.map((item: { id: string }) => item.id);
+      expect(await ids('?from=2026-12-16T10:00:05Z')).toEqual([done]);
+      expect(await ids(`?contact_id=${a.contactId}&status=completed`)).toEqual([done]);
+      expect(await ids(`?contact_id=${b.contactId}`)).toEqual([]);
+      expect(await ids('')).not.toContain(foreign);
+      expect((await call('calls/[id]', 'GET', a.apiKey, { id: foreign })).status).toBe(404);
+      // A recording is told of only while recording is on.
+      const one = async () => (await (await call('calls/[id]', 'GET', a.apiKey, { id: done })).json()).data;
+      expect(await one()).toMatchObject({ id: done, contact_id: a.contactId, has_recording: false });
+      vi.stubEnv('WHATSAPP_CALL_RECORDING_ENABLED', 'true');
+      expect((await one()).has_recording).toBe(true);
+
+      const permissions = async (query = '') => (await (await call('calls/permissions', 'GET', a.apiKey, {}, undefined, query)).json()).data;
+      expect(await permissions()).toMatchObject([{ id: lapsed, contact_id: a.contactId, status: 'expired' }]);
+      expect(JSON.stringify(await permissions())).not.toContain(foreignPermission);
+      expect(await permissions('?status=granted')).toEqual([]);
+      expect(await permissions('?status=expired')).toHaveLength(1);
+
+      // A key whose creator is limited to some numbers is refused, as everywhere.
+      await pool.query('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [a.accountId, a.users.agent.userId]);
+      const limited = await extraKey(a, ['calls:read']);
+      await pool.query('UPDATE api_keys SET created_by=$2 WHERE account_id=$1 AND scopes=$3', [a.accountId, a.users.agent.userId, ['calls:read']]);
+      expect((await call('calls', 'GET', limited)).status).toBe(401);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   }, 60000);
 
   it("v1/messages and v1/broadcasts cannot send from tenant B's number", async () => {

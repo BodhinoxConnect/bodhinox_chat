@@ -4,6 +4,7 @@
  */
 import { parseAllowedDomain } from '@/lib/webchat/config';
 import type { WidgetAppearance } from '@/lib/webchat/appearance';
+import type { DisplayRules } from '@/lib/webchat/display-rules';
 import type { PrechatInput } from '@/lib/webchat/prechat';
 import type { InstallCheck } from '@/lib/webchat/install-check';
 import type { WebWidgetDetail } from '@/lib/webchat/widgets';
@@ -102,6 +103,20 @@ export function savePrechatForm(send: Send, id: string, form: PrechatInput): Pro
 /** v1.2-w6: saves a widget's whole appearance (PATCH appearance). */
 export function saveAppearance(send: Send, id: string, appearance: WidgetAppearance): Promise<ActionResult<WebWidgetDetail>> {
   return saveWidgetRequest(send, id, { appearance });
+}
+
+/** v1.2-w7: saves a widget's whole display rules (PATCH display_rules). */
+export function saveDisplayRules(send: Send, id: string, rules: DisplayRules): Promise<ActionResult<WebWidgetDetail>> {
+  return saveWidgetRequest(send, id, { display_rules: rules });
+}
+
+/** v1.2-w7: copies a widget (POST duplicate); the copy is switched off. */
+export async function duplicateWidgetRequest(send: Send, id: string): Promise<ActionResult<WebWidgetDetail>> {
+  try {
+    return await widgetFrom(await send(`/api/webchat/widgets/${id}/duplicate`, { method: 'POST' }), 'saveFailed');
+  } catch {
+    return { ok: false, key: 'saveFailed' };
+  }
 }
 
 /** GET install-check (v1.2-w4); read-only. */

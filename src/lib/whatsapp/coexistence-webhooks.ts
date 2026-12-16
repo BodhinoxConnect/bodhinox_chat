@@ -44,6 +44,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { conversationFor } from '@/lib/broadcasts/thread-message';
+import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { applyPhoneAppRevoke } from './message-revoke';
 import { isNumberDisconnected } from './numbers';
 import { normalizePhone } from './phone-utils';
 import { hasUsableIdentity, isBusinessScopedUserId, type WaIdentity } from './wa-identity';
@@ -182,7 +184,8 @@ const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'document', 'sticker']);
 
 /**
  * What the Inbox stores for one history or echo message, or null for one it does
- * not show (reactions, edits, revokes, system notices). A media_placeholder is an
+ * not show (reactions, edits, revokes, system notices; applyEchoes handles a revoke echo
+ * itself while WHATSAPP_MESSAGE_DELETE_ENABLED is on). A media_placeholder is an
  * attachment whose file may follow in a later history webhook.
  */
 export function coexistenceContent(message: Json): Pick<StoredMessage, 'contentType' | 'contentText' | 'mediaUrl' | 'mediaType'> | null {
@@ -256,7 +259,7 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
     let newest: StoredMessage | null = null;
     let newestAgent: StoredMessage | null = null;
     for (const m of sorted) {
-      // A history media chunk fills in the placeholder stored from the thread chunk.
+      // A history media chunk fills in the placeholder stored from the thread chunk, never a deleted message (v1.1-r).
       const rows = await tx.$queryRaw<{ inserted: boolean }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
           content_text,media_url,media_type,message_id,status,created_at,coexistence_origin)
         VALUES(${accountId}::uuid,${conversationId}::uuid,${m.sender},${m.contentType},${m.contentText},${m.mediaUrl},${m.mediaType},
@@ -264,6 +267,7 @@ async function storeThread(ctx: Ctx, contactId: string, messages: StoredMessage[
         ON CONFLICT(conversation_id,message_id) DO UPDATE SET content_type=EXCLUDED.content_type,
           content_text=COALESCE(EXCLUDED.content_text,messages.content_text),media_url=EXCLUDED.media_url,media_type=EXCLUDED.media_type
           WHERE messages.coexistence_origin='history' AND messages.media_url IS NULL AND EXCLUDED.media_url IS NOT NULL
+            AND messages.deleted_by_customer_at IS NULL AND messages.deleted_in_phone_app_at IS NULL
         RETURNING (xmax=0) AS inserted`;
       if (rows[0]?.inserted) {
         inserted++;
@@ -345,6 +349,17 @@ async function applyEchoes(ctx: Ctx, value: Json, businessPhone: string, origin:
     const identity = fromBusiness
       ? identityOf(message.to ?? card.wa_id, message.to_user_id ?? card.user_id, message.to_parent_user_id ?? card.parent_user_id)
       : identityOf(message.from, message.from_user_id, message.from_parent_user_id);
+    // v1.1-r: deleted in the phone app. Not a reply, so it is not counted and pauses no AI.
+    if (origin === 'echo' && str(message.type) === 'revoke' && messageDeleteEnabled()) {
+      await applyPhoneAppRevoke({
+        accountId: ctx.accountId,
+        whatsappConfigId: ctx.number.id,
+        originalMessageId: obj(message.revoke).original_message_id,
+        identity: hasUsableIdentity(identity) ? identity : null,
+        at: timestampOf(message.timestamp),
+      });
+      continue;
+    }
     if (!hasUsableIdentity(identity)) continue;
     const row = stored(message, fromBusiness ? 'agent' : 'customer', fromBusiness ? 'sent' : 'delivered');
     if (!row) continue;

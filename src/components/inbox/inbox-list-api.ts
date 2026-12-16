@@ -56,7 +56,8 @@ export type BulkAction =
   | { type: 'assign'; agentId: string | null }
   | { type: 'resolve' }
   | { type: 'label'; labelId: string }
-  | { type: 'read' };
+  | { type: 'read' }
+  | { type: 'unread' };
 
 export interface BulkResult {
   matched: number;

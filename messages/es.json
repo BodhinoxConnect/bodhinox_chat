@@ -527,6 +527,9 @@
       "bulkResolve": "Resolver",
       "bulkLabel": "Etiquetar",
       "bulkMarkRead": "Marcar como leído",
+      "bulkMark": "Marcar",
+      "bulkMarkUnread": "Marcar como no leído",
+      "deletedMessage": "Mensaje eliminado",
       "bulkDone": "{count, plural, =0 {Nada que cambiar} one {# conversación actualizada} other {# conversaciones actualizadas}}",
       "bulkRefused": "{count, plural, one {Se omitió # conversación porque no puedes cambiarla} other {Se omitieron # conversaciones porque no puedes cambiarlas}}",
       "bulkFailed": "No se pudieron actualizar las conversaciones. Inténtalo de nuevo.",
@@ -726,6 +729,8 @@
     },
     "bubble": {
       "photo": "Foto",
+      "deletedByCustomer": "El cliente eliminó este mensaje",
+      "deletedInPhoneApp": "Este mensaje se eliminó en la app WhatsApp Business",
       "video": "Video",
       "audio": "Audio",
       "unavailable": "{label} no disponible",
@@ -786,6 +791,7 @@
     },
     "replyQuote": {
       "photo": "[Foto]",
+      "deleted": "Mensaje eliminado",
       "video": "[Video]",
       "document": "[Documento]",
       "audio": "[Audio]",
@@ -6699,7 +6705,10 @@
       "channelAny": "Cualquier canal",
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
-      "channelWebchat": "Chat del sitio web"
+      "channelWebchat": "Chat del sitio web",
+      "widget": "Widget del sitio web",
+      "anyWidget": "Cualquier widget",
+      "deletedWidget": "widget eliminado"
     },
     "teams": {
       "title": "Equipos",
@@ -9435,7 +9444,8 @@
       "unknown_number": "Ese número de WhatsApp no pertenece a este espacio de trabajo.",
       "limit": "Un espacio de trabajo puede tener como máximo 50 reglas de asignación.",
       "not_found": "Esa regla ya no existe.",
-      "unknown_team": "Ese equipo ya no existe."
+      "unknown_team": "Ese equipo ya no existe.",
+      "unknown_widget": "Ese widget del sitio web ya no existe."
     },
     "notes": {
       "invalidRequest": "Envía la nota como un objeto JSON.",
@@ -22411,7 +22421,30 @@
       "optIn": "Volver a suscribirse (START)",
       "whatsappNote": "Un mensaje que sea exactamente una de estas palabras da de baja al contacto de campañas y marketing, o lo vuelve a suscribir. Incluidas en WhatsApp; tu equipo puede seguir respondiendo a mano.",
       "instagramNote": "Las palabras incluidas en gris, las tuyas en color. Un contacto dado de baja no recibe mensajes automáticos de Instagram; tu equipo puede seguir respondiendo a mano.",
-      "edit": "Editar palabras y respuestas de Instagram"
+      "edit": "Editar palabras y respuestas de Instagram",
+      "whatsappNoteEditable": "Un mensaje que sea exactamente una de estas palabras da de baja al contacto de campañas y marketing, o lo vuelve a suscribir. Tu equipo puede seguir respondiendo a mano.",
+      "ownOptOut": "Tus palabras de baja",
+      "ownOptIn": "Tus palabras de alta",
+      "builtInWords": "Siempre incluidas: {words}",
+      "keywordsHelp": "Pulsa Intro después de cada palabra. Hasta 20 palabras; debe coincidir el mensaje completo. Si una palabra pudiera significar ambas cosas, prevalece la baja.",
+      "optOutReply": "Respuesta tras la baja",
+      "optInReply": "Respuesta tras el alta",
+      "replyHelp": "Se envía una vez por cada STOP o START. Déjala vacía para no enviar nada. Que sea neutral, sin ofertas.",
+      "useSuggested": "Usar texto sugerido",
+      "suggestedOptOut": "Te has dado de baja y no recibirás mensajes de marketing de nuestra parte. Responde START para volver a suscribirte.",
+      "suggestedOptIn": "Te has vuelto a suscribir. Responde STOP en cualquier momento para darte de baja.",
+      "resubscribeButton": "Añadir un botón para volver a suscribirse a la respuesta de baja",
+      "resubscribeButtonHelp": "Un toque vuelve a suscribir al contacto. Necesita una respuesta de baja.",
+      "resubscribeLabel": "Texto del botón",
+      "allChannels": "Aplicar STOP y START a todos los canales",
+      "allChannelsHelp": "Un STOP o START en WhatsApp o Instagram vale para ambos.",
+      "save": "Guardar",
+      "saved": "Ajustes de baja guardados",
+      "saveFailed": "No se pudo guardar. Inténtalo de nuevo.",
+      "adminOnly": "Solo los administradores pueden cambiar estos ajustes.",
+      "invalidKeywords": "Revisa tus palabras: hasta 20 en cada lista, hasta 50 caracteres, ninguna en ambas listas y ninguna palabra incluida en la lista contraria (STOP no puede dar de alta ni START de baja).",
+      "invalidReply": "Una respuesta puede tener hasta 1000 caracteres.",
+      "invalidButton": "El botón necesita una respuesta de baja y su texto puede tener hasta 20 caracteres."
     }
   },
   "ShopPublic": {
@@ -23513,7 +23546,68 @@
         "invalid": "Revisa el color y los textos e inténtalo de nuevo.",
         "previewTitle": "Vista previa",
         "previewHint": "Muestra tus cambios antes de guardar, con los textos del idioma elegido arriba. Los textos predeterminados aparecen en tu propio idioma. Tu sitio muestra los cambios guardados en aproximadamente un minuto."
-      }
+      },
+      "rules": {
+        "pagesTitle": "Páginas",
+        "pagesHint": "Solo cuenta la ruta de la página. Se ignora lo que va después de ? o #, y las mayúsculas importan. El navegador de los visitantes recibe esta lista, así que no incluyas páginas privadas.",
+        "pagesLabel": "Mostrar el widget en",
+        "pageMode": {
+          "all": "Todas las páginas",
+          "only": "Solo estas páginas",
+          "except": "Todas las páginas excepto estas"
+        },
+        "patterns": "Páginas, una por línea",
+        "patternsHint": "Hasta {max} páginas. * equivale a cualquier texto, por ejemplo /precios, /blog/* o */checkout.",
+        "patternInvalid": "No es una ruta de página: {pattern}",
+        "patternsFull": "Puedes añadir hasta {max} páginas.",
+        "test": "Prueba una dirección",
+        "testShown": "El widget se muestra en esta página.",
+        "testHidden": "El widget está oculto en esta página.",
+        "testInvalid": "Escribe la dirección de una página o una ruta como /precios.",
+        "placeTitle": "Dispositivos y posición",
+        "placeHint": "En los teléfonos, el chat abierto siempre ocupa toda la pantalla.",
+        "devices": "Mostrar en",
+        "device": {
+          "all": "Todos los dispositivos",
+          "desktop": "Solo ordenadores",
+          "mobile": "Solo teléfonos"
+        },
+        "side": "Lado de la pantalla",
+        "sideOption": {
+          "right": "Derecha",
+          "left": "Izquierda"
+        },
+        "offsetX": "Distancia desde el lado (px)",
+        "offsetY": "Distancia desde abajo (px)",
+        "launcherTitle": "Botón de chat",
+        "launcherHint": "Cada página muestra un solo widget. Si hay dos códigos de instalación en la misma página, se usa el primero.",
+        "launcherShow": "Mostrar el botón de chat redondo",
+        "launcherShowHint": "Desactívalo para abrir el chat solo desde tus propios botones.",
+        "ownButton": "Tus propios botones",
+        "ownButtonHint": "Añade data-bodhinox-chat a cualquier botón o enlace de tu sitio y abrirá el chat. La última línea avisa a tu propio código cuando se abre el chat. Un enlace con su propia dirección abre esa dirección si se pulsa antes de que cargue el chat.",
+        "autoTitle": "Se abre solo",
+        "autoHint": "Como máximo una vez al día por visitante y nunca en teléfonos.",
+        "autoSeconds": "Después de estos segundos",
+        "autoScroll": "Después de recorrer esta parte de la página (%)",
+        "blankOff": "Desactivado",
+        "teaserTitle": "Mensaje de invitación",
+        "teaserHint": "Un mensaje breve sobre el botón de chat. Quien lo cierra o abre el chat no vuelve a verlo ese día.",
+        "teaserOn": "Mostrar un mensaje de invitación",
+        "teaserText": "Texto de la invitación",
+        "teaserDelay": "Mostrar después de estos segundos",
+        "teaserNeedsLauncher": "La invitación necesita el botón de chat, que está desactivado.",
+        "scheduleTitle": "Horario",
+        "scheduleHint": "Usa el horario de atención de Ajustes > Bandeja de entrada. Los visitantes que ya tienen un chat siempre ven el widget.",
+        "scheduleLabel": "Mostrar el widget",
+        "schedule": {
+          "always": "Siempre",
+          "working_hours": "Solo en el horario de atención"
+        },
+        "invalid": "Revisa las páginas y los números e inténtalo de nuevo.",
+        "delayNote": "Tu sitio muestra los cambios guardados en aproximadamente un minuto."
+      },
+      "duplicate": "Duplicar widget",
+      "duplicated": "Widget duplicado. La copia está desactivada."
     },
     "errors": {
       "invalid_request": "Revisa el nombre e inténtalo de nuevo.",
@@ -23782,7 +23876,9 @@
     "fileType": "Solo se pueden enviar fotos (PNG, JPEG, WEBP, GIF) y archivos PDF.",
     "fileTooLarge": "El archivo es demasiado grande. El límite es 5 MB.",
     "filesOff": "Ahora mismo no se pueden enviar archivos en este chat.",
-    "greeting": "¡Hola! ¿En qué podemos ayudarte hoy?"
+    "greeting": "¡Hola! ¿En qué podemos ayudarte hoy?",
+    "teaser": "¿Tienes preguntas? Chatea con nosotros.",
+    "teaserDismiss": "Cerrar mensaje"
   },
   "Calls": {
     "incomingTitle": "Llamada de WhatsApp entrante",
@@ -23998,6 +24094,44 @@
         "saveFailed": "No se pudieron actualizar los ajustes de permiso de llamada.",
         "invalidTemplate": "Escribe el nombre de la plantilla y su código de idioma tal como aparecen en WhatsApp Manager, o deja ambos vacíos."
       }
+    },
+    "callSent": "Enviada a tu compañero",
+    "sendFailed": "No se pudo enviar la llamada. Sigue sonando.",
+    "transfer": {
+      "sendTo": "Enviar a…",
+      "teammate": "un compañero",
+      "offline": "Sin conexión",
+      "noneOnline": "No hay ningún compañero en línea",
+      "loading": "Cargando compañeros",
+      "loadFailed": "No se pudieron cargar los compañeros. Inténtalo de nuevo.",
+      "ringingFor": "Sonando para {name}",
+      "takeOver": "Tomar la llamada",
+      "targetUnavailable": "Ese compañero no puede atender esta llamada ahora"
+    },
+    "bridge": {
+      "addTeammate": "Añadir compañero",
+      "inviting": "Invitando a {name}…",
+      "cancel": "Cancelar",
+      "joined": "{name} está en la llamada",
+      "handOver": "Traspasar",
+      "remove": "Quitar",
+      "leads": "{name} dirige esta llamada.",
+      "keepTabOpen": "Mantén esta pestaña abierta: si la cierras, la llamada termina para todos.",
+      "inviteTitle": "{from} te pide que te unas a una llamada con {caller}",
+      "secondsLeft": "Quedan {s} s",
+      "join": "Unirse",
+      "decline": "Rechazar",
+      "listenOnly": "Solo escuchar",
+      "leave": "Salir",
+      "endCall": "Finalizar llamada",
+      "youLead": "Ahora diriges esta llamada. Tu micrófono está activado.",
+      "teammateLeft": "Tu compañero ya no está en la llamada",
+      "ended": "Ya no estás en la llamada",
+      "expired": "La invitación ha caducado",
+      "declined": "Tu compañero ha rechazado la invitación",
+      "failed": "No se pudo conectar al compañero. La llamada continúa.",
+      "micDenied": "Permite el acceso al micrófono en tu navegador para unirte a la llamada",
+      "busy": "Uno de los dos ya está en otra llamada"
     }
   },
   "Pwa": {

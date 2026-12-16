@@ -8,7 +8,7 @@ import { PlanLimitError } from '@/lib/billing/entitlements';
 import { MergeError, mergeContacts, previewMerge } from '@/lib/contacts/merge';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { createRoutingRule, deleteRoutingRule } from '@/lib/inbox/routing';
+import { createRoutingRule, deleteRoutingRule, RoutingRuleError } from '@/lib/inbox/routing';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import type { InboundActionsPayload } from '@/lib/whatsapp/ingest';
 import {
@@ -357,6 +357,30 @@ describe.skipIf(!databases)('website chat visitor API on PostgreSQL', { timeout:
       await deleteRoutingRule(ctx, whatsappRule.id);
       await deleteRoutingRule(ctx, webRule.id);
       await q('DELETE FROM member_channel_scopes WHERE account_id=$1 AND user_id=$2', [a.accountId, agent]);
+    }
+  });
+
+  it('[v1.2-w7] routes by widget, and refuses another workspace\'s or a deleted one', async () => {
+    const admin = a.users.admin.userId, ctx = a.users.admin.context;
+    const input = (web_widget_id: string) => ({ name: 'Widget', enabled: true, reassign_after_minutes: null,
+      conditions: { channel: 'webchat' as const, web_widget_id }, assign_to: { mode: 'member' as const, user_id: admin } });
+    const refused = (id: string) => createRoutingRule(ctx, input(id)).then(() => 'ok', (e: unknown) => (e instanceof RoutingRuleError ? e.code : String(e)));
+    expect(await refused(wB.widgetId)).toBe('unknown_widget');
+    const gone = await widget(a);
+    await q('UPDATE web_widgets SET deleted_at=now(), enabled=false WHERE id=$1', [gone.widgetId]);
+    expect(await refused(gone.widgetId)).toBe('unknown_widget');
+    const rule = await createRoutingRule(ctx, input(wA2.widgetId));
+    try {
+      const assignee = async (w: Widget) => {
+        const token = await visitor(w);
+        await processInboundActions((await queuedJob((await send(w, token)).messageId))!);
+        return (await q<{ assigned_agent_id: string | null }>('SELECT assigned_agent_id FROM conversations WHERE contact_id=$1',
+          [(await visitorRow(token)).contact_id]))[0].assigned_agent_id;
+      };
+      expect(await assignee(wA)).toBeNull();
+      expect(await assignee(wA2)).toBe(admin);
+    } finally {
+      await deleteRoutingRule(ctx, rule.id);
     }
   });
 

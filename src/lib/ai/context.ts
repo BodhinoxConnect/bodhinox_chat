@@ -70,6 +70,8 @@ export async function buildConversationContext(
     .from('messages')
     .select('sender_type, content_type, content_text, interactive_payload')
     .eq('conversation_id', conversationId)
+    // v1.1-r: a deleted message is empty and must not use up one of the limited slots.
+    .is('deleted_by_customer_at', null).is('deleted_in_phone_app_at', null)
     .order('created_at', { ascending: false }).order('arrival_sequence', { ascending: false })
     .limit(boundedLimit)
 

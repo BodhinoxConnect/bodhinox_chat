@@ -527,6 +527,9 @@
       "bulkResolve": "Resolve",
       "bulkLabel": "Label",
       "bulkMarkRead": "Mark read",
+      "bulkMark": "Mark",
+      "bulkMarkUnread": "Mark unread",
+      "deletedMessage": "Message deleted",
       "bulkDone": "{count, plural, =0 {Nothing to change} one {# conversation updated} other {# conversations updated}}",
       "bulkRefused": "{count, plural, one {# conversation was skipped because you can't change it} other {# conversations were skipped because you can't change them}}",
       "bulkFailed": "Couldn't update the conversations. Try again.",
@@ -726,6 +729,8 @@
     },
     "bubble": {
       "photo": "Photo",
+      "deletedByCustomer": "The customer deleted this message",
+      "deletedInPhoneApp": "This message was deleted in the WhatsApp Business app",
       "video": "Video",
       "audio": "Audio",
       "unavailable": "{label} unavailable",
@@ -786,6 +791,7 @@
     },
     "replyQuote": {
       "photo": "[Photo]",
+      "deleted": "Deleted message",
       "video": "[Video]",
       "document": "[Document]",
       "audio": "[Audio]",
@@ -6699,7 +6705,10 @@
       "channelAny": "Any channel",
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
-      "channelWebchat": "Website chat"
+      "channelWebchat": "Website chat",
+      "widget": "Website widget",
+      "anyWidget": "Any widget",
+      "deletedWidget": "deleted widget"
     },
     "teams": {
       "title": "Teams",
@@ -9435,7 +9444,8 @@
       "unknown_number": "That WhatsApp number is not part of this workspace.",
       "limit": "A workspace can have at most 50 routing rules.",
       "not_found": "That rule no longer exists.",
-      "unknown_team": "That team no longer exists."
+      "unknown_team": "That team no longer exists.",
+      "unknown_widget": "That website widget no longer exists."
     },
     "notes": {
       "invalidRequest": "Send the note as a JSON object.",
@@ -22411,7 +22421,30 @@
       "optIn": "Opt back in (START)",
       "whatsappNote": "A message that is exactly one of these words opts the contact out of campaigns and marketing, or back in. Built in on WhatsApp; your team can still reply by hand.",
       "instagramNote": "Built-in words in grey, your own in colour. An opted-out contact gets no automated Instagram messages; your team can still reply by hand.",
-      "edit": "Edit Instagram keywords and replies"
+      "edit": "Edit Instagram keywords and replies",
+      "whatsappNoteEditable": "A message that is exactly one of these words opts the contact out of campaigns and marketing, or back in. Your team can still reply by hand.",
+      "ownOptOut": "Your own opt-out words",
+      "ownOptIn": "Your own opt-in words",
+      "builtInWords": "Always included: {words}",
+      "keywordsHelp": "Press Enter after each word. Up to 20 words; the whole message must match. If a word could mean both, opting out wins.",
+      "optOutReply": "Reply after opt-out",
+      "optInReply": "Reply after opt-in",
+      "replyHelp": "Sent once for each STOP or START. Leave empty to send nothing. Keep it neutral, with no offers.",
+      "useSuggested": "Use suggested text",
+      "suggestedOptOut": "You have been unsubscribed and will not receive marketing messages from us. Reply START to subscribe again.",
+      "suggestedOptIn": "You are subscribed again. Reply STOP at any time to unsubscribe.",
+      "resubscribeButton": "Add a Resubscribe button to the opt-out reply",
+      "resubscribeButtonHelp": "One tap opts the contact back in. Needs an opt-out reply.",
+      "resubscribeLabel": "Button text",
+      "allChannels": "Apply STOP and START to every channel",
+      "allChannelsHelp": "A STOP or START on WhatsApp or Instagram counts for both.",
+      "save": "Save",
+      "saved": "Opt-out settings saved",
+      "saveFailed": "Could not save. Try again.",
+      "adminOnly": "Only admins can change these settings.",
+      "invalidKeywords": "Check your words: up to 20 each, up to 50 characters, no word in both lists, and no built-in word in the opposite list (STOP cannot opt in, START cannot opt out).",
+      "invalidReply": "A reply can have up to 1,000 characters.",
+      "invalidButton": "The button needs an opt-out reply, and its text can have up to 20 characters."
     }
   },
   "ShopPublic": {
@@ -23513,7 +23546,68 @@
         "invalid": "Check the colour and the texts, then try again.",
         "previewTitle": "Preview",
         "previewHint": "Shows your changes before you save, with the texts of the language chosen above. Built-in wording appears in your own language. Your site shows saved changes after about a minute."
-      }
+      },
+      "rules": {
+        "pagesTitle": "Pages",
+        "pagesHint": "Only the page path counts. Anything after ? or # is ignored, and capital letters matter. Visitors' browsers receive this list, so do not name private pages.",
+        "pagesLabel": "Show the widget on",
+        "pageMode": {
+          "all": "All pages",
+          "only": "Only these pages",
+          "except": "All pages except these"
+        },
+        "patterns": "Pages, one per line",
+        "patternsHint": "Up to {max} pages. * stands for anything, for example /pricing, /blog/* or */checkout.",
+        "patternInvalid": "Not a page path: {pattern}",
+        "patternsFull": "You can add up to {max} pages.",
+        "test": "Try a page address",
+        "testShown": "The widget shows on this page.",
+        "testHidden": "The widget is hidden on this page.",
+        "testInvalid": "Enter a page address or a path like /pricing.",
+        "placeTitle": "Devices and position",
+        "placeHint": "On phones the open chat always fills the screen.",
+        "devices": "Show on",
+        "device": {
+          "all": "All devices",
+          "desktop": "Computers only",
+          "mobile": "Phones only"
+        },
+        "side": "Side of the screen",
+        "sideOption": {
+          "right": "Right",
+          "left": "Left"
+        },
+        "offsetX": "Distance from the side (px)",
+        "offsetY": "Distance from the bottom (px)",
+        "launcherTitle": "Chat button",
+        "launcherHint": "A page shows one widget. If two install codes are on the same page, the first one is used.",
+        "launcherShow": "Show the round chat button",
+        "launcherShowHint": "Turn it off to open the chat only from your own buttons.",
+        "ownButton": "Your own buttons",
+        "ownButtonHint": "Add data-bodhinox-chat to any button or link on your site and it opens the chat. The last line tells your own code when the chat is opened. A link with its own address opens that address if it is clicked before the chat has loaded.",
+        "autoTitle": "Opens by itself",
+        "autoHint": "At most once a day for each visitor, and never on phones.",
+        "autoSeconds": "After this many seconds",
+        "autoScroll": "After scrolling this much of the page (%)",
+        "blankOff": "Off",
+        "teaserTitle": "Teaser",
+        "teaserHint": "A small message above the chat button. A visitor who closes it or opens the chat does not see it again that day.",
+        "teaserOn": "Show a teaser",
+        "teaserText": "Teaser text",
+        "teaserDelay": "Show after this many seconds",
+        "teaserNeedsLauncher": "The teaser needs the chat button, which is off.",
+        "scheduleTitle": "Schedule",
+        "scheduleHint": "Uses the working hours in Settings > Inbox. Visitors who already have a chat always see the widget.",
+        "scheduleLabel": "Show the widget",
+        "schedule": {
+          "always": "Always",
+          "working_hours": "Only during working hours"
+        },
+        "invalid": "Check the pages and the numbers, then try again.",
+        "delayNote": "Your site shows saved changes after about a minute."
+      },
+      "duplicate": "Duplicate widget",
+      "duplicated": "Widget duplicated. The copy is off."
     },
     "errors": {
       "invalid_request": "Check the name and try again.",
@@ -23782,7 +23876,9 @@
     "fileType": "Only photos (PNG, JPEG, WEBP, GIF) and PDF files can be sent.",
     "fileTooLarge": "The file is too large. The limit is 5 MB.",
     "filesOff": "Files cannot be sent in this chat right now.",
-    "greeting": "Hi! How can we help you today?"
+    "greeting": "Hi! How can we help you today?",
+    "teaser": "Questions? Chat with us.",
+    "teaserDismiss": "Dismiss message"
   },
   "Calls": {
     "incomingTitle": "Incoming WhatsApp call",
@@ -23998,6 +24094,44 @@
         "saveFailed": "Could not update the call permission settings.",
         "invalidTemplate": "Enter the template name and its language code as shown in WhatsApp Manager, or leave both empty."
       }
+    },
+    "callSent": "Sent to your teammate",
+    "sendFailed": "The call could not be sent. It is still ringing.",
+    "transfer": {
+      "sendTo": "Send to…",
+      "teammate": "a teammate",
+      "offline": "Offline",
+      "noneOnline": "No teammate is online",
+      "loading": "Loading teammates",
+      "loadFailed": "Teammates could not be loaded. Try again.",
+      "ringingFor": "Ringing for {name}",
+      "takeOver": "Take over",
+      "targetUnavailable": "That teammate cannot take this call right now"
+    },
+    "bridge": {
+      "addTeammate": "Add teammate",
+      "inviting": "Inviting {name}…",
+      "cancel": "Cancel",
+      "joined": "{name} is on the call",
+      "handOver": "Hand over",
+      "remove": "Remove",
+      "leads": "{name} leads this call.",
+      "keepTabOpen": "Keep this tab open: closing it ends the call for everyone.",
+      "inviteTitle": "{from} asks you to join a call with {caller}",
+      "secondsLeft": "{s} s left",
+      "join": "Join",
+      "decline": "Decline",
+      "listenOnly": "Listen only",
+      "leave": "Leave",
+      "endCall": "End call",
+      "youLead": "You now lead this call. Your microphone is on.",
+      "teammateLeft": "Your teammate is no longer on the call",
+      "ended": "You are no longer on the call",
+      "expired": "The invite has expired",
+      "declined": "Your teammate declined",
+      "failed": "The teammate could not be connected. The call goes on.",
+      "micDenied": "Allow microphone access in your browser to join the call",
+      "busy": "One of you is already on another call"
     }
   },
   "Pwa": {

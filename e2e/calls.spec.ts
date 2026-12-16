@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { fixtures, login } from './fixtures';
 import { testDatabase } from './global-setup';
 
@@ -313,4 +313,85 @@ test('an admin turns call recording on only after confirming that customers are 
   await expect.poll(mode, { timeout: 30_000 }).toBe('all');
   await expect(card.locator('[data-call-recording-consent]')).toHaveCount(0);
   await db((client) => client.query('DELETE FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA]));
+});
+
+// v2.0-h sending a ringing call to a teammate and joining a live call (WHATSAPP_CALL_BRIDGE_ENABLED and its build variable
+// come from scripts/e2e-server.cjs). The two browsers really connect to each other, over loopback; the hang-up of the
+// teammate who leads the call is fulfilled here like the others, so Meta is never contacted.
+async function twoMembers(browser: Browser) {
+  const { accountA, users } = fixtures();
+  const contexts = [await browser.newContext(), await browser.newContext()];
+  const pages: Page[] = [];
+  for (const [i, user] of [users.owner, users.agent].entries()) {
+    await stubMeta(contexts[i]);
+    await contexts[i].route('**/api/calls/bridges/*/hangup', async (route) => {
+      const id = route.request().url().split('/bridges/')[1].split('/')[0];
+      await db((client) => client.query(
+        "UPDATE whatsapp_calls SET status='completed', ended_at=now(), sdp_offer=NULL, sdp_answer=NULL WHERE id=(SELECT call_id FROM whatsapp_call_bridges WHERE id=$1)", [id]));
+      await route.fulfill({ status: 200, json: { status: 'ending' } });
+    });
+    pages.push(await contexts[i].newPage());
+    await login(pages[i], user);
+  }
+  // A call can only be sent to a member who is online.
+  const bothOnline = () => db(async (client) => {
+    for (const user of [users.owner, users.agent]) {
+      await client.query(`INSERT INTO member_presence(account_id,user_id,status,last_seen_at) VALUES($1,$2,'online',now())
+        ON CONFLICT (account_id,user_id) DO UPDATE SET status='online', last_seen_at=now()`, [accountA, user.id]);
+    }
+  });
+  return { ownerPage: pages[0], agentPage: pages[1], bothOnline, agentId: users.agent.id, close: () => Promise.all(contexts.map((context) => context.close())) };
+}
+
+test('a ringing call sent to a teammate rings only for them', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { ownerPage, agentPage, bothOnline, agentId, close } = await twoMembers(browser);
+  try {
+    const id = await ring(ownerPage);
+    await expect(ownerPage.getByTestId('incoming-call')).toBeVisible({ timeout: 40_000 });
+    await bothOnline();
+    await ownerPage.getByTestId('call-send-to').click();
+    await ownerPage.locator(`[data-call-target="${agentId}"]`).click({ timeout: 40_000 });
+    await expect(ownerPage.getByTestId('incoming-call')).toBeHidden({ timeout: 40_000 });
+    // The owner still sees who it rings for, and could take it over.
+    await expect(ownerPage.getByTestId('call-take-over')).toBeVisible({ timeout: 40_000 });
+    await expect(agentPage.getByTestId('incoming-call')).toBeVisible({ timeout: 40_000 });
+    expect(await db(async (client) => (await client.query('SELECT ring_user_ids::text[] AS ids FROM whatsapp_calls WHERE id=$1', [id])).rows[0].ids)).toEqual([agentId]);
+  } finally {
+    await close();
+  }
+});
+
+test('a teammate joins a live call, gets it handed over and ends it', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const { ownerPage, agentPage, bothOnline, agentId, close } = await twoMembers(browser);
+  try {
+    const id = await ring(ownerPage);
+    await ownerPage.getByTestId('call-answer').click({ timeout: 40_000 });
+    const bar = ownerPage.getByTestId('call-bar');
+    await expect(bar.getByTestId('call-timer')).toHaveText(/^\d\d:\d\d$/, { timeout: 40_000 });
+    await expect(agentPage.getByTestId('bridge-invite')).toBeHidden();
+    await bothOnline();
+    await bar.getByTestId('call-add-teammate').click();
+    await ownerPage.locator(`[data-call-target="${agentId}"]`).click({ timeout: 40_000 });
+    await agentPage.getByTestId('bridge-join').click({ timeout: 40_000 });
+
+    const guestBar = agentPage.getByTestId('bridge-bar');
+    await expect(guestBar).toHaveAttribute('data-status', 'joined', { timeout: 40_000 });
+    await expect(guestBar.getByTestId('bridge-listen-only')).toHaveAttribute('aria-pressed', 'true');
+    await expect(guestBar.getByTestId('bridge-end')).toBeHidden();
+    await expect(bar.locator('[data-call-bridge="joined"]')).toBeVisible({ timeout: 40_000 });
+
+    await bar.getByTestId('call-hand-over').click();
+    await expect(bar).toContainText('Keep this tab open', { timeout: 40_000 });
+    await expect(guestBar.getByTestId('bridge-end')).toBeVisible({ timeout: 40_000 });
+    await expect(guestBar.getByTestId('bridge-listen-only')).toHaveAttribute('aria-pressed', 'false');
+
+    await guestBar.getByTestId('bridge-end').click();
+    await expect(guestBar).toBeHidden({ timeout: 40_000 });
+    await expect(bar).toBeHidden({ timeout: 40_000 });
+    expect((await callRow(id)).status).toBe('completed');
+  } finally {
+    await close();
+  }
 });

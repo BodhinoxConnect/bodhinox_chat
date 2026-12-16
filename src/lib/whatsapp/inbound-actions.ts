@@ -6,13 +6,15 @@ import { flowSend } from "@/lib/flows/channel-send";
 import type { ParsedInbound } from "@/lib/flows/types";
 import { InstagramError } from "@/lib/instagram/errors";
 import { instagramAiReadable, instagramAiUnreadable } from "@/lib/instagram/ai-readable";
-import { applyInstagramConsent, customKeywords, workerConsentSettings, type InstagramConsentSettings } from "@/lib/contacts/channel-consent";
+import { applyConsentAllChannels, applyInstagramConsent, customKeywords, workerConsentSettings, type ConsentState, type InstagramConsentSettings } from "@/lib/contacts/channel-consent";
 import { clearExpiredPause, pauseActive } from "@/lib/inbox/automation-pause";
 import { dispatchInboundToAiReply, recordUnreadableInbound } from "@/lib/ai/auto-reply";
 import { dispatchWebhookEvent } from "@/lib/webhooks/deliver";
 import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
+import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from "@/lib/contacts/consent-settings";
+import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from "@/lib/contacts/whatsapp-consent-inbound";
 import { withTenant } from "@/lib/db/tenant";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { applyFormSaveTo, loadFormDefinition } from "./forms/responses";
@@ -125,8 +127,11 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     }
     // A STOP/START message only records consent, and a blocked contact gets
     // no automated response; both still reach the message.received webhook.
-    const keyword=inboundConsentKeyword(input,text);
-    if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
+    // v1.1-h (switch on): also the workspace's own words, a Resubscribe tap and one confirmation reply.
+    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,text) : null;
+    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,text);
+    if(consent?.keyword) await recordWhatsAppConsent(db,input,consent,stage);
+    else if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
     // STOP also ends the contact's running flows, so no timer or payment resume sends more.
     if(keyword==="opt_out") await endRunsOnOptOut(db,input);
     const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at")
@@ -195,6 +200,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
     }));
+    // The only send for a STOP/START, so it comes last: an unclear result stops the job here, after the consent, the
+    // ended flows and the webhook.
+    if(consent?.keyword) await replyToWhatsAppConsent(input,consent,stage);
     // Advisory AI assessment (Phase 13): only queues a debounced job for typed
     // customer text, never sends, and never throws. The env check keeps the
     // stage off the hot path when the deployment kill switch is off.
@@ -292,14 +300,15 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   const text=input.contentText??"";
   // Stage 5: Instagram consent is per channel. STOP (built-in or the workspace's
   // own words) sets instagram_opted_out_at only and ends the contact's Instagram
-  // runs; START clears it. The contact-wide WhatsApp opt-out is not touched.
+  // runs; START clears it. The contact-wide WhatsApp opt-out is touched only with the
+  // workspace's all-channels switch (recordInstagramConsent).
   const consent=await workerConsentSettings(input.accountId);
   const keyword=inboundConsentKeyword(input,text,customKeywords(consent));
   // A plan without Instagram: the message was stored and is routed below, but nothing automatic
   // answers (no consent reply, flow, automation, AI or away message). STOP/START is still recorded.
   const planned=await planIncludes(input.accountId,"instagram");
   if(keyword&&planned) await respondToInstagramConsent(input,keyword,consent,stage);
-  else if(keyword) await applyInstagramConsent(input.accountId,input.contactId,keyword==="opt_out" ? "opted_out" : "opted_in");
+  else if(keyword) await recordInstagramConsent(input,keyword==="opt_out" ? "opted_out" : "opted_in");
   const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at,instagram_opted_out_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(contactError) throw new Error("Contact consent lookup failed");
@@ -351,6 +360,13 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     await aiAssistantStages(input,text,stage);
 }
 
+/** Records an Instagram STOP or START: on Instagram only, or on every channel when the workspace chose that (v1.1-h, switch on). */
+async function recordInstagramConsent(input:MessageInput,state:ConsentState): Promise<void> {
+  if(whatsappConsentSettingsEnabled()&&(await workerWhatsAppConsentSettings(input.accountId)).all_channels)
+    await applyConsentAllChannels(input.accountId,input.contactId,state,"instagram");
+  else await applyInstagramConsent(input.accountId,input.contactId,state);
+}
+
 /**
  * An Instagram STOP or START: record it (ending Instagram runs on STOP), then
  * the workspace's confirmation and attached flow, each at most once per
@@ -363,7 +379,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
  */
 async function respondToInstagramConsent(input:MessageInput,keyword:ConsentKeyword,consent:InstagramConsentSettings,stage:Stage): Promise<void> {
   const state=keyword==="opt_out" ? "opted_out" as const : "opted_in" as const;
-  await applyInstagramConsent(input.accountId,input.contactId,state);
+  await recordInstagramConsent(input,state);
   const reply=keyword==="opt_out" ? consent.opt_out_reply : consent.opt_in_reply;
   if(reply) await stage(`consent_reply:${keyword}`,async()=>{
     try {

@@ -19,6 +19,8 @@ import {
 } from '@/lib/whatsapp/template-webhook'
 import { ACCOUNT_UPDATE_FIELD, applyAccountUpdate, parseAccountUpdate } from '@/lib/whatsapp/account-update'
 import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/whatsapp/waba-webhooks'
+import { applyCustomerRevoke } from '@/lib/whatsapp/message-revoke'
+import { messageDeleteEnabled } from '@/lib/inbox/deleted-message'
 import { handleCoexistenceChange, isCoexistenceWebhookField, type CoexistenceContactResolver } from '@/lib/whatsapp/coexistence-webhooks'
 import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag'
 import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook'
@@ -64,6 +66,8 @@ interface WhatsAppMessage {
   sticker?: { id: string; mime_type: string }
   location?: { latitude: number; longitude: number; name?: string; address?: string }
   reaction?: { message_id: string; emoji: string }
+  /** v1.1-r: the customer deleted a message they had sent (type 'revoke'). */
+  revoke?: { original_message_id?: string }
   /**
    * Set when the customer taps a button or list row on an interactive
    * message we sent. `button_reply.id` / `list_reply.id` is whatever id
@@ -472,6 +476,20 @@ async function processMessage(
     // unreachable contact that can never be matched again; the caller
     // records it as unroutable rather than dropping it silently.
     return 'no_sender'
+  }
+
+  // v1.1-r: the customer deleted a message. Never a message of its own, and it creates no contact or
+  // conversation. With the switch off it is stored as an unsupported message, as before.
+  if (message.type === 'revoke' && messageDeleteEnabled()) {
+    const seconds = Number(message.timestamp)
+    await applyCustomerRevoke({
+      accountId,
+      whatsappConfigId,
+      originalMessageId: message.revoke?.original_message_id,
+      identity,
+      at: seconds > 0 && seconds < 1e11 ? new Date(seconds * 1000) : null,
+    })
+    return
   }
 
   // Find or create contact

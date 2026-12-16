@@ -25,7 +25,7 @@ describe("consentKeyword with a workspace's own words (Stage 5)", () => {
     expect(consentKeyword('STOP', custom)).toBe('opt_out');
     expect(consentKeyword('start', custom)).toBe('opt_in');
   });
-  it.each(['basta ya', 'bastante', 'volver!', ''])('matches exactly after trimming and case folding, so %j is ignored', (text) => {
+  it.each(['please basta', 'basta ya', 'bastante', 'volver!', ''])('matches exactly after trimming and case folding, so %j is ignored', (text) => {
     expect(consentKeyword(text, custom)).toBeNull();
   });
   it('lets an opt-out word win over an opt-in word, and leaves the built-in set alone without custom words', () => {

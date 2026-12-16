@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assertEvent } from './emit';
 import { eventVars } from './dispatch';
 import { decodeTimelineCursor, encodeTimelineCursor } from './store';
-import { DOMAIN_EVENT_TYPES, triggerForEvent, isEventTriggerType } from './types';
+import { CALL_EVENT_TYPES, DOMAIN_EVENT_TYPES, DOMAIN_SUBJECT_KINDS, CALL_SUBJECT_KINDS, EVENT_TRIGGER_TYPES, triggerForEvent, isEventTriggerType } from './types';
 
 const id = '11111111-1111-4111-8111-111111111111';
 const base = { accountId: id, type: 'order.paid' as const, subject: { kind: 'order' as const, id }, data: { order_id: id } };
@@ -23,6 +23,16 @@ describe('event feed contract', () => {
   it('maps every event type to a rule and flow trigger', () => {
     for (const type of DOMAIN_EVENT_TYPES) expect(isEventTriggerType(triggerForEvent(type))).toBe(true);
     expect(triggerForEvent('deal.stage_changed')).toBe('deal_stage_changed');
+  });
+
+  it('keeps call events out of rules, flows and the application emitter (they are webhook-only)', () => {
+    for (const type of CALL_EVENT_TYPES) {
+      expect(DOMAIN_EVENT_TYPES as readonly string[]).not.toContain(type);
+      expect(isEventTriggerType(type.replace('.', '_'))).toBe(false);
+      expect(() => assertEvent({ ...base, type: type as never })).toThrow(/type/);
+    }
+    expect(EVENT_TRIGGER_TYPES.filter((type) => type.startsWith('call_'))).toEqual([]);
+    expect(CALL_SUBJECT_KINDS.filter((kind) => (DOMAIN_SUBJECT_KINDS as readonly string[]).includes(kind))).toEqual([]);
   });
 
   it('exposes event fields as event_* vars, and appointment vars under their old names', () => {

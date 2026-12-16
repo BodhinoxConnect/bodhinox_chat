@@ -18,6 +18,8 @@
 //     were last seen more than 30 days ago; a visitor's sessions cascade with it;
 //   - call recordings (v2.0-e), per workspace: past the workspace's own retention or without their call (objects
 //     deleted first, then rows); unfinished ones are finished from what was uploaded (src/lib/calls/recordings.ts);
+//   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
+//     job did not remove (src/lib/whatsapp/message-revoke.ts);
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
@@ -87,7 +89,7 @@ async function inBatches(step: () => Promise<number>): Promise<number> {
 export interface RetentionResult {
   doneJobs: number; scheduleJobs: number; failedJobs: number; webhookReceipts: number; outboxEvents: number;
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
-  authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number;
+  authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -132,6 +134,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let supportDrafts = 0;
   let webchatOrphans = 0;
   let callRecordings = 0;
+  let revokedMedia = 0;
   const accounts = await db.$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_retention()`;
   for (const { account_id: accountId } of accounts) {
     if (!UUID.test(accountId)) continue;
@@ -159,6 +162,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     webchatOrphans += await step('webchat_orphans', failed, () => inBatches(() => withTenant(scope,
       (tx) => sweepWebchatOrphans(tx, accountId, DATA_RETENTION.webchatOrphanDays, batchSize), db)));
     callRecordings += await step('call_recordings', failed, async () => (await import('@/lib/calls/recordings')).sweepCallRecordings(accountId));
+    revokedMedia += await step('revoked_media', failed, async () => (await import('@/lib/whatsapp/message-revoke')).sweepRevokedMedia(accountId));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
@@ -170,7 +174,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   const rateLimits = await step('rate_limits', failed, () => inBatches(() => getAuthPrisma().$executeRaw`DELETE FROM auth_rate_limits WHERE key IN (
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
-    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings };
+    supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

@@ -34,7 +34,7 @@ export * from './routing-contract';
 
 export type RoutingErrorCode =
   | 'invalid_name' | 'invalid_conditions' | 'invalid_assignee' | 'invalid_reassign' | 'invalid_order'
-  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'limit' | 'not_found' | 'invalid_capacity';
+  | 'unknown_tag' | 'unknown_member' | 'unknown_number' | 'unknown_team' | 'unknown_widget' | 'limit' | 'not_found' | 'invalid_capacity';
 
 export class RoutingRuleError extends Error {
   constructor(readonly code: RoutingErrorCode, readonly status: 400 | 404 | 409 = 400) {
@@ -66,7 +66,7 @@ export function normalizeKeywordText(text: string): string {
 export function parseConditions(value: unknown, allowWebchat = false): RoutingConditions | null {
   if (value === undefined || value === null) return {};
   if (!isObject(value)) return null;
-  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'within_working_hours']);
+  const allowed = new Set(['tags_any', 'keywords_any', 'whatsapp_config_id', 'channel', 'web_widget_id', 'within_working_hours']);
   if (Object.keys(value).some((key) => !allowed.has(key))) return null;
   const out: RoutingConditions = {};
   if (value.tags_any !== undefined) {
@@ -93,6 +93,10 @@ export function parseConditions(value: unknown, allowWebchat = false): RoutingCo
     // 'webchat' only when the caller allows it (writes: only while website chat is switched on, v1.2-w2).
     if (value.channel !== 'whatsapp' && value.channel !== 'instagram' && !(value.channel === 'webchat' && allowWebchat)) return null;
     out.channel = value.channel;
+  }
+  if (value.web_widget_id !== undefined && value.web_widget_id !== null) {
+    if (!allowWebchat || out.channel !== 'webchat' || !isUuid(value.web_widget_id)) return null;
+    out.web_widget_id = value.web_widget_id.toLowerCase();
   }
   if (value.within_working_hours !== undefined && value.within_working_hours !== null) {
     if (typeof value.within_working_hours !== 'boolean') return null;
@@ -147,6 +151,8 @@ export interface RoutingContext {
   channel?: 'whatsapp' | 'instagram' | 'webchat';
   /** The Instagram account of an Instagram conversation: per-channel team access skips members without it. */
   instagramAccountId?: string | null;
+  /** The website widget of a web chat (v1.2-w7). */
+  webWidgetId?: string | null;
   withinWorkingHours: boolean;
 }
 
@@ -164,6 +170,7 @@ export function ruleMatches(conditions: RoutingConditions, context: RoutingConte
   }
   if (conditions.whatsapp_config_id && conditions.whatsapp_config_id !== context.whatsappConfigId?.toLowerCase()) return false;
   if (conditions.channel && conditions.channel !== context.channel) return false;
+  if (conditions.web_widget_id && conditions.web_widget_id !== context.webWidgetId?.toLowerCase()) return false;
   if (conditions.within_working_hours !== undefined && conditions.within_working_hours !== context.withinWorkingHours) return false;
   return true;
 }
@@ -255,7 +262,7 @@ async function selectRules(tx: TenantTransaction, accountId: string): Promise<Ru
     FROM routing_rules WHERE account_id=${accountId}::uuid ORDER BY position,created_at,id`;
 }
 
-/** Tags, numbers and members a rule names must belong to this workspace. */
+/** Tags, numbers, widgets and members a rule names must belong to this workspace. */
 async function assertReferences(tx: TenantTransaction, accountId: string, input: RoutingRuleInput): Promise<void> {
   const tags = input.conditions.tags_any ?? [];
   if (tags.length) {
@@ -267,6 +274,11 @@ async function assertReferences(tx: TenantTransaction, accountId: string, input:
     const found = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM whatsapp_config
       WHERE account_id=${accountId}::uuid AND id=${input.conditions.whatsapp_config_id}::uuid`;
     if (!found.length) throw new RoutingRuleError('unknown_number');
+  }
+  if (input.conditions.web_widget_id) {
+    const found = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM web_widgets
+      WHERE account_id=${accountId}::uuid AND id=${input.conditions.web_widget_id}::uuid AND deleted_at IS NULL`;
+    if (!found.length) throw new RoutingRuleError('unknown_widget');
   }
   if (input.assign_to.mode === 'team') {
     if (!(await teamExists(tx, accountId, input.assign_to.team_id))) throw new RoutingRuleError('unknown_team');

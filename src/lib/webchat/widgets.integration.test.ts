@@ -17,7 +17,8 @@ import {
   type TenantFixture,
 } from '@/test/tenancy/fixtures';
 import { DEFAULT_APPEARANCE, parseAppearance, type WidgetAppearance } from './appearance';
-import { createWidget, deleteWidget, getWidget, listWidgets, updateWidget, WebchatError } from './widgets';
+import { DEFAULT_DISPLAY_RULES, type DisplayRules } from './display-rules';
+import { createWidget, deleteWidget, duplicateWidget, getWidget, listWidgets, updateWidget, WebchatError } from './widgets';
 
 const databases = fixtureDatabaseUrls();
 const pool = () => fixtureOwnerPool();
@@ -379,6 +380,73 @@ describe.skipIf(!databases)('website chat foundation on PostgreSQL', { timeout: 
       expect((await save(a, id, look({ hide_branding: true, color: '#123456' }))).appearance).toMatchObject({ hide_branding: true, color: '#123456' });
       await save(a, id, look({ color: '#123456' }));
       expect(await code(save(a, id, look({ hide_branding: true, color: '#123456' })))).toBe('plan_limit');
+    });
+  });
+
+  describe('display rules and duplicate (v1.2-w7)', () => {
+    const RULES: DisplayRules = { ...DEFAULT_DISPLAY_RULES, pages: { mode: 'only', patterns: ['/pricing', '/blog/*'] }, launcher: 'hide',
+      teaser: { enabled: true, text: 'Private teaser', after_seconds: 3 } };
+    const audits = (id: string) => q<{ action: string; metadata: Record<string, unknown> }>(
+      'SELECT action, metadata FROM audit_logs WHERE resource_id=$1 ORDER BY created_at, id', [id]);
+    const row = async (id: string) => (await q('SELECT * FROM web_widgets WHERE id=$1', [id]))[0];
+    const count = async (t: TenantFixture) => (await q<{ n: number }>('SELECT count(*)::int AS n FROM web_widgets WHERE account_id=$1', [t.accountId]))[0].n;
+    const rename = `Rules ${randomUUID().slice(0, 8)}`;
+
+    it('saves the rules once, with the field name only in the audit row', async () => {
+      await override(a, { web_chat: true }, { web_widgets: null });
+      const id = await ownerWidget(a, rename);
+      const saved = await withTenant(ctx(a), (tx) => updateWidget(tx, who(a), id, { display_rules: RULES }));
+      expect(saved.display_rules).toEqual(RULES);
+      const before = await row(id);
+      await withTenant(ctx(a), (tx) => updateWidget(tx, who(a), id, { display_rules: RULES }));
+      expect(await row(id)).toEqual(before);
+      const log = await audits(id);
+      expect(log).toEqual([{ action: 'webchat.widget_updated', metadata: { fields: ['display_rules'], enabled: true } }]);
+      expect(JSON.stringify(log)).not.toContain('Private teaser');
+    });
+
+    it('is closed to another workspace and to a non-admin', async () => {
+      const id = await ownerWidget(b, `Rules ${randomUUID().slice(0, 8)}`);
+      const before = await row(id);
+      expect(await code(withTenant(ctx(a), (tx) => updateWidget(tx, who(a), id, { display_rules: RULES })))).toBe('not_found');
+      expect(await code(withTenant(ctx(b, 'agent'), (tx) => updateWidget(tx, who(b), id, { display_rules: RULES })))).not.toBe('ok');
+      const [inA, inB] = [await count(a), await count(b)];
+      expect(await code(withTenant(ctx(a), (tx) => duplicateWidget(tx, who(a), id)))).toBe('not_found');
+      expect(await code(withTenant(ctx(b, 'agent'), (tx) => duplicateWidget(tx, who(b), id)))).not.toBe('ok');
+      expect([await count(a), await count(b)]).toEqual([inA, inB]);
+      expect(await row(id)).toEqual(before);
+    });
+
+    it('copies everything under a new key, switched off, with the next free name', async () => {
+      const name = `Copy ${randomUUID().slice(0, 8)}`;
+      const id = await ownerWidget(a, name);
+      await q(`UPDATE web_widgets SET allowed_domains='{shop.example.com}', settings='{"visitor_uploads":true}', appearance='{"color":"#0071e3"}',
+        prechat_form='{"mode":"before"}', display_rules=$2::jsonb WHERE id=$1`, [id, JSON.stringify(RULES)]);
+      const source = await row(id);
+      const copy = await withTenant(ctx(a), (tx) => duplicateWidget(tx, who(a), id));
+      expect(copy).toMatchObject({ name: `${name} (2)`, enabled: false });
+      const stored = await row(copy.id);
+      for (const column of ['account_id', 'allowed_domains', 'settings', 'appearance', 'display_rules', 'prechat_form']) expect(stored[column], column).toEqual(source[column]);
+      expect(stored.public_key).not.toBe(source.public_key);
+      expect(stored.created_by_user_id).toBe(a.users.admin.userId);
+      expect(await audits(copy.id)).toEqual([{ action: 'webchat.widget_duplicated', metadata: { source_id: id, fields: [] } }]);
+      expect((await withTenant(ctx(a), (tx) => duplicateWidget(tx, who(a), id))).name).toBe(`${name} (3)`);
+      const long = await ownerWidget(a, `${'x'.repeat(74)}😀xxxx`);
+      const cut = await withTenant(ctx(a), (tx) => duplicateWidget(tx, who(a), long));
+      expect(cut.name).toBe(`${'x'.repeat(74)} (2)`);
+      await withTenant(ctx(a), (tx) => deleteWidget(tx, who(a), id));
+      expect(await code(withTenant(ctx(a), (tx) => duplicateWidget(tx, who(a), id)))).toBe('not_found');
+    });
+
+    it('needs room under web_widgets and the web_chat feature', async () => {
+      const id = await ownerWidget(a, `Full ${randomUUID().slice(0, 8)}`);
+      const before = await count(a);
+      await override(a, { web_chat: true }, { web_widgets: 1 });
+      expect(await code(withTenant(ctx(a), (tx) => duplicateWidget(tx, who(a), id)))).toBe('plan_limit');
+      await override(a, { web_chat: false }, { web_widgets: null });
+      expect(await code(withTenant(ctx(a), (tx) => duplicateWidget(tx, who(a), id)))).toBe('plan_limit');
+      expect(await count(a)).toBe(before);
+      await override(a, { web_chat: true }, { web_widgets: null });
     });
   });
 

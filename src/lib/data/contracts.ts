@@ -85,7 +85,8 @@ const sensitive = new Set([
   'fts',
   // A click token alone records a click for its recipient; it stays server-side.
   'click_token',
-  // v2.0-a WhatsApp call session descriptions (whatsapp_calls is not a browser table; defence in depth).
+  // v2.0-a WhatsApp call session descriptions (whatsapp_calls and, v2.0-h,
+  // whatsapp_call_bridges are not browser tables; defence in depth).
   'sdp_offer',
   'sdp_answer',
   // What an AI call cost is platform-only (ai_usage_log; the app role cannot read these columns either).
@@ -175,6 +176,9 @@ const immutable = new Set([
   'phone_app_reply_at',
   'phone_app_paused_until',
   'coexistence_origin',
+  // Written only by message-revoke.ts (v1.1-r): no caller may set or clear a message's deleted mark.
+  'deleted_by_customer_at',
+  'deleted_in_phone_app_at',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,

@@ -32,9 +32,11 @@ import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import {
   API_SCOPES,
+  CALL_SCOPES,
   SCOPE_DESCRIPTIONS,
   type ApiScope,
 } from '@/lib/api-keys/scopes';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -253,6 +255,11 @@ export function ApiKeysSettings() {
   );
 }
 
+/** The scopes a new key can be given here: the calling ones only while calling is on. */
+export function apiScopeOptions(): ApiScope[] {
+  return API_SCOPES.filter((scope) => callingPublicEnabled() || !CALL_SCOPES.includes(scope));
+}
+
 // ------------------------------------------------------------
 // Create dialog — form → one-time plaintext reveal.
 // ------------------------------------------------------------
@@ -399,7 +406,7 @@ function CreateKeyDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('scopesLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {API_SCOPES.map((scope) => (
+                  {apiScopeOptions().map((scope) => (
                     <label
                       key={scope}
                       className="flex cursor-pointer items-start gap-2.5"

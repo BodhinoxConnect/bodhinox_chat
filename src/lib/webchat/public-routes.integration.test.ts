@@ -20,6 +20,7 @@ import { GET as config } from '@/app/api/public/webchat/[key]/config/route';
 import { GET as poll, POST as message } from '@/app/api/public/webchat/[key]/messages/route';
 import { POST as read } from '@/app/api/public/webchat/[key]/read/route';
 import { POST as session } from '@/app/api/public/webchat/[key]/session/route';
+import { DEFAULT_DISPLAY_RULES, publicDisplay } from './display-rules';
 import { clearWidgetGateCache } from './public-config';
 import { visitorTokenHash } from './visitor-token';
 
@@ -136,6 +137,22 @@ describe.skipIf(!databases)('website chat public routes on PostgreSQL', { timeou
     expect(JSON.stringify(cfg)).not.toMatch(new RegExp(`${a.accountId}|${foreign}|library`));
     process.env.WEBCHAT_ENABLED = 'false';
     expect((await get(keyA2, launcher)).status).toBe(404);
+  });
+
+  it('[v1.2-w7] config carries the stored display rules, and off_hours outside the working hours', async () => {
+    const k = await widget(a);
+    const rules = { ...DEFAULT_DISPLAY_RULES, pages: { mode: 'except' as const, patterns: ['/cart'] }, schedule: 'working_hours' as const };
+    await q('UPDATE web_widgets SET display_rules=$2::jsonb WHERE public_key=$1', [k, JSON.stringify(rules)]);
+    const display = async () => (await (await config(req(`${k}/config`, 'GET'), params(k))).json()).display;
+    expect(await display()).toEqual(publicDisplay(rules, { away: false, teaserText: '' }));
+    // Open for one minute on another day of the week: away now.
+    const day = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][(new Date().getUTCDay() + 3) % 7];
+    await q(`INSERT INTO workspace_inbox_settings(account_id,timezone,working_hours) VALUES($1,'UTC',$2::jsonb)
+      ON CONFLICT (account_id) DO UPDATE SET timezone='UTC', working_hours=EXCLUDED.working_hours`, [a.accountId, JSON.stringify({ [day]: [{ start: '00:00', end: '00:01' }] })]);
+    clearWidgetGateCache();
+    expect(await display()).toEqual(publicDisplay(rules, { away: true, teaserText: '' }));
+    process.env.WEBCHAT_ENABLED = '';
+    expect((await config(req(`${k}/config`, 'GET'), params(k))).status).toBe(404);
   });
 
   it('stores device, browser and country on a new visit, never the user-agent or an IP (v1.2-w8)', async () => {

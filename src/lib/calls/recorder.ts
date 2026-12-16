@@ -34,6 +34,8 @@ export interface RecordingSources { local: MediaStreamTrack | null; remote: Medi
 export interface CallRecorder {
   pause(): void;
   resume(): void;
+  /** v2.0-h: one more voice in the recording (a teammate who joined the call). */
+  addSource(stream: MediaStream): void;
   /** Resolves once the last piece has been handed over. */
   stop(): Promise<void>;
 }
@@ -55,8 +57,9 @@ export async function openAudioContext(apis: Pick<RecorderApis, 'createContext'>
 export function createCallRecorder(apis: Pick<RecorderApis, 'createRecorder' | 'createStream'>, context: AudioContext,
   sources: RecordingSources, mime: string, onChunk: (chunk: Blob) => void): CallRecorder {
   let recorder: MediaRecorder;
+  let mixed: MediaStreamAudioDestinationNode;
   try {
-    const mixed = context.createMediaStreamDestination();
+    mixed = context.createMediaStreamDestination();
     if (sources.local) context.createMediaStreamSource(apis.createStream(sources.local)).connect(mixed);
     if (sources.remote) context.createMediaStreamSource(sources.remote).connect(mixed);
     recorder = apis.createRecorder(mixed.stream, { mimeType: mime, audioBitsPerSecond: RECORDING_BITRATE });
@@ -70,6 +73,7 @@ export function createCallRecorder(apis: Pick<RecorderApis, 'createRecorder' | '
   return {
     pause: () => { if (recorder.state === 'recording') recorder.pause(); },
     resume: () => { if (recorder.state === 'paused') recorder.resume(); },
+    addSource: (stream) => { if (recorder.state !== 'inactive') context.createMediaStreamSource(stream).connect(mixed); },
     stop: () => stopping ??= new Promise<void>((resolve) => {
       // The browser fires the last dataavailable, then stop.
       recorder.onstop = () => resolve();
@@ -172,6 +176,7 @@ export type RecordingState = 'idle' | 'ask' | 'recording' | 'paused' | 'failed';
 const states = new Map<string, RecordingState>();
 const listeners = new Set<() => void>();
 let onManual: ((callId: string) => void) | null = null;
+let onSource: ((callId: string, stream: MediaStream) => void) | null = null;
 
 /** The state of each call's recording in this tab, for the call bar. */
 export const recordingStore = {
@@ -189,6 +194,9 @@ export const recordingStore = {
   /** The agent pressed Record ("agent chooses"). */
   requestManual: (callId: string): void => onManual?.(callId),
   onManual(handler: ((callId: string) => void) | null): void { onManual = handler; },
+  /** v2.0-h: a teammate joined the call; their voice goes into its recording, now or when it starts. */
+  addSource: (callId: string, stream: MediaStream): void => onSource?.(callId, stream),
+  onSource(handler: ((callId: string, stream: MediaStream) => void) | null): void { onSource = handler; },
 };
 
 // ---- one recording per live call -----------------------------------------------------------------------------
@@ -207,6 +215,8 @@ interface Entry {
   recorder: CallRecorder | null;
   uploader: ChunkUploader | null;
   closed: boolean;
+  /** v2.0-h: the teammate on the call. */
+  guest?: MediaStream;
 }
 
 /** An unclear answer can connect before the server has it as accepted: ask again for a short while. */
@@ -219,6 +229,12 @@ export class CallRecordings {
 
   constructor(private readonly deps: CallRecordingsDeps) {
     recordingStore.onManual((callId) => { void this.start(callId, true); });
+    recordingStore.onSource((callId, stream) => {
+      const entry = this.entries.get(callId);
+      if (!entry) return;
+      entry.guest = stream;
+      entry.recorder?.addSource(stream);
+    });
   }
 
   /** Follows the controller's sessions: called with every new snapshot. */
@@ -241,6 +257,7 @@ export class CallRecordings {
   /** The dashboard is going away: close what is being recorded. */
   stop(): void {
     recordingStore.onManual(null);
+    recordingStore.onSource(null);
     for (const [id, entry] of this.entries) this.leave(id, entry);
   }
 
@@ -294,6 +311,7 @@ export class CallRecordings {
         await this.close(id, entry);
         return;
       }
+      if (entry.guest) entry.recorder.addSource(entry.guest);
       show('recording');
       if (entry.held) this.applyHold(id, entry);
     } catch {

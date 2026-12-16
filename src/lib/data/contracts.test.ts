@@ -282,6 +282,15 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, true, 'update')).toThrow();
     expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, false, 'update')).not.toThrow();
   });
+  it('v1.1-r: shows the deleted marks of a message but lets no caller set or clear them', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    for (const field of ['deleted_by_customer_at', 'deleted_in_phone_app_at']) {
+      expect(getResource('messages', true).read).toContain(field);
+      for (const browser of [true, false])
+        for (const operation of ['insert', 'update'] as const)
+          expect(() => validateWrite('messages', { [field]: null }, admin, browser, operation, true)).toThrow();
+    }
+  });
   it('lets no browser claim or move who resolved a conversation, but shows it', () => {
     for (const operation of ['insert', 'update'] as const)
       expect(() => validateWrite('conversations', { resolved_by: tenant.userId }, tenant, true, operation)).toThrow(/server-managed/);
@@ -386,6 +395,14 @@ describe('fixed CRM resource authorization', () => {
       expect(() => getResource(table), table).toThrow();
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
     }
+  });
+  it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
+    for (const table of ['whatsapp_calls', 'whatsapp_call_bridges']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+    expect(JSON.stringify(getResource('conversations', true))).not.toMatch(/ring_user_ids|sdp_/);
   });
   it('keeps the Stage 4 reminders, scheduled replies and Page connection off the generic API', () => {
     // Reminders and scheduled replies are written through /api/inbox routes (role, CSRF, queue before acknowledgement,
