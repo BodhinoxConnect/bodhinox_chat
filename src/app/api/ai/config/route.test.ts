@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   platformEmbeddings: vi.fn(),
   phoneAppRows: [] as unknown[],
   withTenant: vi.fn(),
+  clearKeyFailures: vi.fn(async () => {}),
+  readKeyAlert: vi.fn<(tx: unknown, accountId: string) => Promise<{ code: string; since: string } | null>>(async () => null),
   managed: { available: true, provider: 'anthropic', planCredits: 300, includesAi: true } as Record<string, unknown>,
 }))
 
@@ -28,6 +30,7 @@ vi.mock('@/lib/ai/validate', () => ({ validateAiCredentials: mocks.validateAiCre
 vi.mock('@/lib/ai/embedding-runtime', () => ({ platformEmbeddingRuntime: mocks.platformEmbeddings }))
 vi.mock('@/lib/ai/runtime', () => ({ managedAiSummary: async () => mocks.managed }))
 vi.mock('@/lib/db/tenant', () => ({ withTenant: mocks.withTenant }))
+vi.mock('@/lib/ai/workspace-key-alert', () => ({ clearWorkspaceKeyFailures: mocks.clearKeyFailures, readWorkspaceKeyAlert: mocks.readKeyAlert }))
 
 import { GET, POST } from './route'
 import { encrypt } from '@/lib/whatsapp/encryption'
@@ -297,6 +300,53 @@ describe('Bodhinox AI (key_mode, managed AI PR 5)', () => {
     expect(body).toMatchObject({ configured: true, key_mode: 'managed', managed: { available: true, provider: 'anthropic', plan_credits: 300 } })
     mocks.existing = null
     expect(await (await GET()).json()).toMatchObject({ configured: false, key_mode: null, managed: { available: true } })
+  })
+})
+
+describe('own key alert (v1.3-c)', () => {
+  const alert = { code: 'invalid_key', since: '2027-02-15T10:00:00.000Z' }
+  const own = (over: Record<string, unknown> = {}) => ({ id: 'c1', provider: 'openai', model: 'gpt-x', base_url: null, api_key: encrypt('sk-stored'), embeddings_api_key: null, key_mode: 'own', ...over })
+  const read = async (role: string) => {
+    mocks.getCurrentAccount.mockResolvedValue({ db: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: mocks.existing, error: null }) }) }) }) },
+      accountId: 'account-1', userId: 'user-1', role })
+    return (await (await GET()).json()).key_alert
+  }
+  const post = (body: Record<string, unknown>) => POST(new Request('https://crm.test/api/ai/config', { method: 'POST', body: JSON.stringify(body) }))
+  beforeEach(() => { mocks.readKeyAlert.mockResolvedValue(alert) })
+  afterEach(() => { mocks.readKeyAlert.mockResolvedValue(null) })
+
+  it('is returned to owners and admins only, read as the member', async () => {
+    mocks.existing = own()
+    expect(await read('agent')).toBeNull()
+    expect(await read('viewer')).toBeNull()
+    expect(mocks.readKeyAlert).not.toHaveBeenCalled()
+    expect(await read('owner')).toEqual(alert)
+    expect(await read('admin')).toEqual(alert)
+    expect(mocks.withTenant).toHaveBeenLastCalledWith({ accountId: 'account-1', userId: 'user-1', role: 'admin' }, expect.any(Function))
+  })
+
+  it('is null on Bodhinox AI, on Gemini, and when the read fails', async () => {
+    mocks.existing = own({ key_mode: 'managed' })
+    expect(await read('admin')).toBeNull()
+    mocks.existing = own({ provider: 'gemini' })
+    expect(await read('admin')).toBeNull()
+    mocks.existing = own()
+    mocks.readKeyAlert.mockRejectedValue(new Error('db down'))
+    expect(await read('admin')).toBeNull()
+  })
+
+  it('is cleared by verified new credentials or a switch to Bodhinox AI, not by another save', async () => {
+    mocks.existing = own()
+    expect((await post({ key_mode: 'own', provider: 'openai', model: 'gpt-x', is_active: true })).status).toBe(200)
+    expect(mocks.clearKeyFailures).not.toHaveBeenCalled()
+    mocks.validateAiCredentials.mockRejectedValueOnce(new Error('refused'))
+    expect((await post({ key_mode: 'own', provider: 'openai', model: 'gpt-x', api_key: 'sk-bad' })).status).toBe(400)
+    expect(mocks.clearKeyFailures).not.toHaveBeenCalled()
+    expect((await post({ key_mode: 'own', provider: 'openai', model: 'gpt-x', api_key: 'sk-new' })).status).toBe(200)
+    expect(mocks.clearKeyFailures).toHaveBeenCalledTimes(1)
+    expect((await post({ key_mode: 'managed' })).status).toBe(200)
+    expect(mocks.clearKeyFailures).toHaveBeenCalledTimes(2)
+    expect(mocks.clearKeyFailures).toHaveBeenLastCalledWith('account-1')
   })
 })
 

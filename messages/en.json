@@ -6171,6 +6171,17 @@
       "testSuccess": "Key works — the provider responded.",
       "testRejected": "The provider rejected the request.",
       "testNetworkError": "Could not reach the provider.",
+      "keyAlert": {
+        "title": "Your AI key is failing",
+        "reasons": {
+          "invalid_key": "The provider refused the API key. Enter a working key, then test it.",
+          "quota_exceeded": "The provider account is out of credit or over its quota. Top it up or use another key.",
+          "unsupported_model": "The provider does not offer this model on your key. Pick another model.",
+          "invalid_base_url": "The provider address is not valid or not allowed. Check it below.",
+          "rate_limited": "The provider keeps limiting requests on this key.",
+          "unreachable": "The provider did not answer several times today. Check its status page, then test the key."
+        }
+      },
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
       "businessContext": "Business context & instructions",
       "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates — hand off to a human for those.",
@@ -7695,6 +7706,7 @@
       "missed_call": "Missed call",
       "new_message_any": "New message",
       "new_lead": "New lead",
+      "ai_key_failing": "AI key failing",
       "template_approved": "Template approved"
     },
     "loadFailed": "Couldn't load notifications."
@@ -14627,6 +14639,10 @@
     "new_lead": {
       "label": "New leads",
       "description": "Someone writes to your business for the first time."
+    },
+    "ai_key_failing": {
+      "label": "AI key failing",
+      "description": "Your own AI provider key keeps failing, so the AI cannot answer."
     },
     "template_approved": {
       "label": "Templates approved",
@@ -22126,6 +22142,7 @@
       "barLabel": "Budget used",
       "pct": "{n}% used",
       "resets": "Resets {date}",
+      "runsOut": "At this pace it runs out around {date}",
       "overNote": "You are over your limit. The AI keeps working because pausing is off.",
       "pausedNote": "The AI is paused until the budget resets or you raise the limit.",
       "planLimit": "Your plan allows {n} tokens a month.",
@@ -23177,6 +23194,8 @@
     "unlimited": "no limit",
     "creditsPlan": "{plan} credits a month in your plan.",
     "creditsPlanPacks": "{plan} credits a month in your plan, plus {packs} from credit packs.",
+    "creditsRunOut": "At this pace, credits run out around {date}.",
+    "tokensRunOut": "At this pace, the token budget runs out around {date}.",
     "tokensHint": "Knowledge indexing does not count toward your tokens.",
     "empty": "No AI usage this month yet.",
     "emptyHint": "This fills in as the AI replies, helps your team and indexes your knowledge.",

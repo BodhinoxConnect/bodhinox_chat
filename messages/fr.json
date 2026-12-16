@@ -2774,6 +2774,7 @@
       "missed_call": "Appel manqué",
       "new_message_any": "Nouveau message",
       "new_lead": "Nouveau lead",
+      "ai_key_failing": "Clé d’IA en échec",
       "template_approved": "Modèle approuvé"
     },
     "loadFailed": "Impossible de charger les notifications."
@@ -3010,6 +3011,10 @@
     "new_lead": {
       "label": "Nouveaux leads",
       "description": "Quelqu’un écrit à votre entreprise pour la première fois."
+    },
+    "ai_key_failing": {
+      "label": "Clé d’IA en échec",
+      "description": "La clé de votre propre fournisseur d’IA échoue sans cesse : l’IA ne peut donc pas répondre."
     },
     "template_approved": {
       "label": "Modèles approuvés",

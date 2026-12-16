@@ -443,6 +443,7 @@ export const NOTIFICATION_TYPES = [
   'new_message_any',
   'new_lead',
   'template_approved',
+  'ai_key_failing',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

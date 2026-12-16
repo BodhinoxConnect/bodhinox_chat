@@ -2774,6 +2774,7 @@
       "missed_call": "Verpasster Anruf",
       "new_message_any": "Neue Nachricht",
       "new_lead": "Neuer Lead",
+      "ai_key_failing": "KI-Schlüssel funktioniert nicht",
       "template_approved": "Vorlage genehmigt"
     },
     "loadFailed": "Benachrichtigungen konnten nicht geladen werden."
@@ -3010,6 +3011,10 @@
     "new_lead": {
       "label": "Neue Leads",
       "description": "Jemand schreibt Ihrem Unternehmen zum ersten Mal."
+    },
+    "ai_key_failing": {
+      "label": "KI-Schlüssel funktioniert nicht",
+      "description": "Der Schlüssel Ihres eigenen KI-Anbieters schlägt immer wieder fehl, daher kann die KI nicht antworten."
     },
     "template_approved": {
       "label": "Genehmigte Vorlagen",
