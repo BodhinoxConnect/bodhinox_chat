@@ -89,7 +89,7 @@ function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme,
   if (s.type === 'banner') {
     const style = s.settings.style === 'auto' || !s.settings.style ? theme.layout.hero : s.settings.style;
     const src = image(str(s.settings, 'image') ?? theme.banner);
-    if (src && style === 'full') return { text: onPicture, picture: true, room: 'inside' };
+    if ((src && style === 'full') || str(s.settings, 'backVideo')) return { text: onPicture, picture: true, room: 'inside' };
     // Beside its picture a banner stands on a card; otherwise it has the main color, unless the section has a color behind it.
     if (!look.backed && !(src && style === 'split')) return { text: onPrimary, picture: false, room: 'inside' };
   } else if (s.type === 'slideshow') {
@@ -98,7 +98,7 @@ function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme,
     if (!pictures) return { text: onPrimary, picture: false, room: 'slides' };
     // Slides without a picture have the main color: the same words have to read on all of them.
     return pictures === slides.length || onPrimary === onPicture ? { text: onPicture, picture: true, room: 'slides' } : null;
-  } else if (s.type === 'blocks' && image(str(s.settings, 'image'))) return { text: onPicture, picture: true, room: 'inside' };
+  } else if (s.type === 'blocks' && (image(str(s.settings, 'image')) || str(s.settings, 'backVideo'))) return { text: onPicture, picture: true, room: 'inside' };
   return look.backed ? { text: String(look.style?.['--shop-text']), picture: look.pictured, room: 'box' } : null;
 }
 

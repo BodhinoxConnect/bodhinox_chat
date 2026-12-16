@@ -13682,7 +13682,9 @@
         "pages": "En estas páginas",
         "often": "Cada cuánto",
         "badge": "Etiqueta",
-        "pay": "Formas de pago"
+        "pay": "Formas de pago",
+        "backVideo": "Video de fondo",
+        "videoPhone": "Mostrar el video en teléfonos"
       },
       "choices": {
         "style": {
@@ -14061,6 +14063,10 @@
           "visit": "Una vez por visita",
           "day": "Una vez al día",
           "week": "Una vez a la semana"
+        },
+        "videoPhone": {
+          "no": "No",
+          "yes": "Sí"
         }
       },
       "items": {
@@ -15159,7 +15165,9 @@
           "terms": "Sin nombre ni dirección del negocio, ni texto tuyo",
           "palette": "Texto sobre el fondo o sobre las tarjetas"
         }
-      }
+      },
+      "backVideoHint": "Un enlace https a un archivo MP4. Se reproduce sin sonido, una y otra vez. La imagen se ve hasta que empieza, y la ven quienes ahorran datos o prefieren menos movimiento.",
+      "backVideoWrong": "Aún no se usa: hace falta un enlace https a un archivo de video. Un enlace de YouTube no sirve aquí."
     },
     "reviews": {
       "title": "Reseñas",
@@ -24677,7 +24685,11 @@
       "with": "Va bien con este producto",
       "more": "Más para ti"
     },
-    "payLabel": "Formas de pago"
+    "payLabel": "Formas de pago",
+    "backVideo": {
+      "pause": "Pausar el video de fondo",
+      "play": "Reproducir el video de fondo"
+    }
   },
   "ShopMarketing": {
     "email": {

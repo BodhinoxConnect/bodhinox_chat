@@ -19,7 +19,7 @@ import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
 import { RecentlyViewed } from './recently-viewed';
-import { Button, Empty, Img, itemAttr, num, Picture, rows, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
+import { Button, Empty, Film, filmRoom, Img, itemAttr, NoCover, num, Picture, rows, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
 import { hasSearch, RAISED } from './shop-blocks-shop';
@@ -77,11 +77,14 @@ function Banner({ s, ctx, first }: SectionProps) {
   const side = center ? 'items-center text-center' : '';
   const place = PLACE[str(s.settings, 'textPlace') ?? ''];
   const alt = str(s.settings, 'alt') ?? '';
-  if (style === 'full' && image) return (
+  const dark = { background: shade(num(s.settings, 'overlay', 40), center || (!!place && place !== PLACE.bottom)) };
+  // A video is behind the words whatever the style says.
+  if ((style === 'full' && image) || str(s.settings, 'backVideo')) return (
     <section className={`relative isolate overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
-      <TwoPictures values={s.settings} ctx={ctx} src={image} alt={alt} eager={first} className="absolute inset-0 -z-10 size-full object-cover" />
-      <div className="absolute inset-0 -z-10" style={{ background: shade(num(s.settings, 'overlay', 40), center || (!!place && place !== PLACE.bottom)) }} />
-      <div className={`flex ${PICTURE_HEIGHT[height]} flex-col gap-4 p-6 text-white @2xl:p-10 ${place ?? (center ? 'justify-center' : 'justify-end')} ${side} ${css.inset}`}>{text}{buttons('primary')}</div>
+      {image ? <TwoPictures values={s.settings} ctx={ctx} src={image} alt={alt} eager={first} className="absolute inset-0 -z-10 size-full object-cover" /> : <NoCover />}
+      <div className="absolute inset-0 -z-10" style={dark} />
+      <Film values={s.settings} ctx={ctx} shade={dark} />
+      <div className={`flex ${PICTURE_HEIGHT[height]} flex-col gap-4 p-6 text-white @2xl:p-10 ${place ?? (center ? 'justify-center' : 'justify-end')} ${side} ${css.inset}${filmRoom(s.settings)}`}>{text}{buttons('primary')}</div>
     </section>
   );
   if (style === 'split' && image) return (
@@ -553,7 +556,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const { style } = s;
   const full = style?.width === 'full';
   // A blank section has a box of its own only with a picture behind it; without one it keeps page width on its colors.
-  const box = EDGE_TO_EDGE.has(s.type) && (s.type !== 'blocks' || !!ctx.image(str(s.settings, 'image')));
+  const box = EDGE_TO_EDGE.has(s.type) && (s.type !== 'blocks' || !!ctx.image(str(s.settings, 'image')) || !!str(s.settings, 'backVideo'));
   const bleed = full && box;
   const shown = SHOWN_ON[style?.show ?? 'all'][ctx.preview ? 'preview' : 'shop'];
   const picture = style?.back === 'picture' ? ctx.image(style.backImage ?? null) : null;

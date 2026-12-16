@@ -13682,7 +13682,9 @@
         "pages": "On these pages",
         "often": "How often",
         "badge": "Badge",
-        "pay": "Ways to pay"
+        "pay": "Ways to pay",
+        "backVideo": "Video behind it",
+        "videoPhone": "Play the video on phones"
       },
       "choices": {
         "style": {
@@ -14061,6 +14063,10 @@
           "visit": "Once for each visit",
           "day": "Once a day",
           "week": "Once a week"
+        },
+        "videoPhone": {
+          "no": "No",
+          "yes": "Yes"
         }
       },
       "items": {
@@ -15159,7 +15165,9 @@
           "terms": "No business name or address, and no words of yours",
           "palette": "Text on the background or on cards"
         }
-      }
+      },
+      "backVideoHint": "An https link to an MP4 file. It plays without sound, again and again. The picture is shown until it starts, and to people who save data or want less motion.",
+      "backVideoWrong": "Not used yet: this needs an https link to a video file. A YouTube link does not work here."
     },
     "reviews": {
       "title": "Reviews",
@@ -24677,7 +24685,11 @@
       "with": "Goes well with this",
       "more": "More for you"
     },
-    "payLabel": "Ways to pay"
+    "payLabel": "Ways to pay",
+    "backVideo": {
+      "pause": "Pause the video in the background",
+      "play": "Play the video in the background"
+    }
   },
   "ShopMarketing": {
     "email": {

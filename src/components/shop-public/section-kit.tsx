@@ -9,6 +9,7 @@ import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
 import { isHidden, type FieldValues, type ShopFooter, type ShopSection } from '@/lib/commerce/shop-sections';
 import { themeOn, type ResolvedShopTheme, type ShopColors } from '@/lib/commerce/shop-templates';
+import { BackVideo } from './back-video';
 import { priceText } from './price-text';
 import { ShopLink, type ShopT } from './shop-link';
 import css from './shop.module.css';
@@ -127,6 +128,16 @@ export function Picture({ src, preview, className, style, alt, sizes }: { src: s
     </span>
   );
 }
+
+/** The owner's video behind a section (the fields `backVideo` and `videoPhone`), over its picture and under its words; `shade` is the section's own dark layer. */
+export function Film({ values, ctx, shade }: { values: FieldValues; ctx: SectionContext; shade: CSSProperties }) {
+  const src = str(values, 'backVideo');
+  return src && <BackVideo src={src} shade={shade} phones={str(values, 'videoPhone') === 'yes'} labels={{ pause: ctx.t('backVideo.pause'), play: ctx.t('backVideo.play') }} />;
+}
+/** What lies behind a video without a picture: white words can be read on it until it plays, and where it does not. */
+export const NoCover = () => <div aria-hidden className="absolute inset-0 -z-10 bg-neutral-800" />;
+/** Room for the video's button under the words, where it can play. */
+export const filmRoom = (values: FieldValues): string => (!str(values, 'backVideo') ? '' : str(values, 'videoPhone') === 'yes' ? ' pb-[4.25rem]!' : ' @3xl:pb-[4.25rem]!');
 
 /** The preview's stand-in for a section that has nothing to draw yet: its shape in grey, and what to do. */
 export function Empty({ ctx, blocks = 3 }: { ctx: SectionContext; blocks?: number }) {

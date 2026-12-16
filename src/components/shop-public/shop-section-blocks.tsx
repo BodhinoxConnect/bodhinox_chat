@@ -13,7 +13,7 @@ import { both, boxOf, join, lettersOf, phoneShareOf, phoneWidthOf, pick, placeOf
 import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-templates';
 import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
-import { behind, Button, buttonTone, Empty, Img, itemAttr, MoreLink, num, Picture, rows, standingOn, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
+import { behind, Button, buttonTone, Empty, Film, filmRoom, Img, itemAttr, MoreLink, NoCover, num, Picture, rows, standingOn, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TONE } from './shop-blocks-more';
 import { CopyrightBlock, DetailsBlock, detailsOf, hasSearch, HoursBlock, PayBlock, RAISED, SearchBlock } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
@@ -362,7 +362,9 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   const split = pick(settings, 'split', 'one') as BlockSplit;
   const count = BLOCK_SPLITS[split].length;
   const image = ctx.image(str(settings, 'image'));
-  if (!all.length && !image && !ctx.preview) return null;
+  // With a video behind them, words are drawn as on a picture, also while there is none.
+  const pictured = !!image || !!str(settings, 'backVideo');
+  if (!all.length && !pictured && !ctx.preview) return null;
   // What is in a group stands in the group's column.
   const inColumn = (item: FieldValues, c: number) => !item.inGroup && Math.min(num(item, 'col', 1), count) - 1 === c;
   const columns = Array.from({ length: count }, (_, c): Row[] => all.filter(({ item }) => inColumn(item, c)));
@@ -373,12 +375,12 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   const drawn = new Set(all.map(({ index }) => index!));
   const tree: Tree = { items: s.items, drawn, main: first ? blockOrder(s).find((i) => drawn.has(i) && isMainHeading(s.items[i], i, s.items)) ?? -1 : -1 };
   // What the newer blocks draw in the shop's colors has to be seen on the section's own picture too.
-  const words = s.style?.textColor ?? null, pictured = underWords(words), box = pick(settings, 'box', 'none');
-  const onPicture = image && box === 'none'
-    ? colorCssVars(paintedColors(ctx.theme.colors, [pictured], words ?? '#ffffff')) as CSSProperties : undefined;
+  const words = s.style?.textColor ?? null, under = underWords(words), box = pick(settings, 'box', 'none');
+  const onPicture = pictured && box === 'none'
+    ? colorCssVars(paintedColors(ctx.theme.colors, [under], words ?? '#ffffff')) as CSSProperties : undefined;
   // A see-through block lies on its column's card, on the section's own picture, or on the section.
   const { background, surface } = ctx.on ?? ctx.theme.colors;
-  const inside = standingOn(ctx, { background: box === 'card' ? surface : image ? pictured : background, surface });
+  const inside = standingOn(ctx, { background: box === 'card' ? surface : pictured ? under : background, surface });
   const body = (
     <div className={`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[grid] : COLUMNS[grid]}`}>
       {kept.map(({ column, c }) => (
@@ -391,24 +393,27 @@ export function Blocks({ s, ctx, first }: SectionProps) {
     </div>
   );
   const height = HEIGHT[pick(settings, 'height', 'auto')];
-  if (!image) return height ? <section className={`grid items-center ${height}`}>{body}</section> : <section>{all.length || ctx.preview ? body : <Empty ctx={ctx} />}</section>;
+  if (!pictured) return height ? <section className={`grid items-center ${height}`}>{body}</section> : <section>{all.length || ctx.preview ? body : <Empty ctx={ctx} />}</section>;
   const shade = { opacity: num(settings, 'overlay', 40) / 100 };
+  const film = <Film values={settings} ctx={ctx} shade={{ ...shade, background: '#000000' }} />;
   // The suggestions of a search field can be longer than the section: only the picture is cut off.
   if (hasSearch(s.items)) return (
     <section className={join(`isolate grid items-center rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, RAISED)}>
       <div aria-hidden className={css.backing}>
-        <Img src={image} eager={first} className="absolute inset-0 size-full object-cover" />
+        {image ? <Img src={image} eager={first} className="absolute inset-0 size-full object-cover" /> : <NoCover />}
         <div className="absolute inset-0 bg-black" style={shade} />
       </div>
-      <div className={`p-6 @3xl:p-10 ${css.inset}`}>{body}</div>
+      {film}
+      <div className={`p-6 @3xl:p-10 ${css.inset}${filmRoom(settings)}`}>{body}</div>
     </section>
   );
   return (
     // Blocks that come into view look for what scrolls around them: a box that only cuts off must not count as that.
     <section className={join(`relative isolate grid items-center overflow-hidden rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, all.some(({ item }) => pick(item, 'enter', 'none') !== 'none') && css.clipped)}>
-      <Img src={image} eager={first} className="absolute inset-0 -z-10 size-full object-cover" />
+      {image ? <Img src={image} eager={first} className="absolute inset-0 -z-10 size-full object-cover" /> : <NoCover />}
       <div aria-hidden className="absolute inset-0 -z-10 bg-black" style={shade} />
-      <div className={`p-6 @3xl:p-10 ${css.inset}`}>{body}</div>
+      {film}
+      <div className={`p-6 @3xl:p-10 ${css.inset}${filmRoom(settings)}`}>{body}</div>
     </section>
   );
 }

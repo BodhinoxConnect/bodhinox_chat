@@ -106,7 +106,7 @@ const has = (values: FieldValues, needs: string[][]): boolean => needs.every((an
 export function isEmptySection(section: ShopSection, ctx: SectionContext): boolean {
   const { type, settings, items } = section;
   if (type === "whatsapp" || type === "signup") return !ctx.whatsappPhone;
-  if (type === "blocks") return !settings.image && !shownBlocks(items).some((item) => isFilled(item, ctx, items));
+  if (type === "blocks") return !settings.image && !settings.backVideo && !shownBlocks(items).some((item) => isFilled(item, ctx, items));
   const needs = NEEDS[type], each = ITEM_NEEDS[type];
   return (!!needs && !has(settings, needs)) || (!!each && !items.some((item) => has(item, each)));
 }
@@ -122,7 +122,7 @@ const FILLED: ReadonlySet<unknown> = new Set(["button", "label"]);
 export function weakWords(given: ShopSection, { colors, design }: Pick<ResolvedShopTheme, "colors" | "design">): (number | null)[] {
   const section = drawnSection(given, colors), { type, style, settings, items } = section;
   const look = sectionLook(style, colors, { picture: "x", full: false, box: false, inside: false, design });
-  if (look.pictured || (type === "blocks" && settings.image)) return [];
+  if (look.pictured || (type === "blocks" && (settings.image || settings.backVideo))) return [];
   const { background, surface } = look.on, weak: (number | null)[] = [];
   const words = style?.textColor;
   if (words && (look.backed || !OWN_BOX.has(type)) && contrastRatio(words, background) < 4.5) weak.push(null);

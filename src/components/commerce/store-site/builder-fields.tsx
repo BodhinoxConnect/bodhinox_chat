@@ -18,7 +18,8 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { BLOCK_SPLITS, SHOP_PAGE_SLUGS, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
+import { safeHttpsUrl } from "@/lib/commerce/shop-templates";
+import { BLOCK_SPLITS, isYoutube, SHOP_PAGE_SLUGS, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { inUse, isExtra } from "./builder-blocks";
 import { ColorPicker, HexInput, swatchStyle } from "./builder-color-picker";
 import { useBuilder, useSectionName } from "./builder-context";
@@ -333,6 +334,23 @@ function AnchorInput({ id, value, onChange }: { id: string; value: string | null
   );
 }
 
+/** The address of a video file. What is typed is only taken over once it is one the shop can use, so the draft can always be saved. */
+function FileInput({ id, label, value, onChange }: { id: string; label: string; value: string | null; onChange: (v: string | null) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { canEdit } = useBuilder();
+  const [typed, setTyped] = useState<string | null>(null);
+  const usable = (text: string) => { const url = safeHttpsUrl(text); return !!url && !isYoutube(url) && /^https:\/\/[^/]+\.[^/]+\/./.test(url); };
+  const wrong = !!typed?.trim() && !usable(typed);
+  return (
+    <Field id={id} label={label} hint={wrong ? undefined : t("backVideoHint")}>
+      <Input id={id} inputMode="url" disabled={!canEdit} placeholder="https://" value={typed ?? value ?? ""} aria-invalid={wrong || undefined} aria-describedby={wrong ? `${id}-wrong` : undefined}
+        onChange={(e) => { const text = e.target.value; setTyped(text); if (!text.trim()) onChange(null); else if (usable(text)) onChange(text.trim()); }}
+        onBlur={() => { if (!wrong) setTyped(null); }} />
+      {wrong && <p id={`${id}-wrong`} role="status" className="text-xs text-destructive">{t("backVideoWrong")}</p>}
+    </Field>
+  );
+}
+
 const PERCENT = new Set(["overlay", "x", "y", "width", "focusX", "focusY"]);
 const PIXELS = new Set(["between", "minTall", "px", "phonePx", "iconPx", "tall", "thick", "above", "pad", "border", "top", "bottom"]);
 const unitOf = (key: string): string | undefined => (PERCENT.has(key) ? "%" : PIXELS.has(key) ? "px" : key === "angle" ? "°" : undefined);
@@ -359,7 +377,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
     );
     case "image": return <Field id={id} label={label}><ImageInput id={id} value={value as string | null} onChange={set} /></Field>;
     case "link": return <Field id={id} label={label}><LinkInput id={id} value={value as string | null} onChange={set} /></Field>;
-    case "video": return (
+    case "video": return field.file ? <FileInput id={id} label={label} value={value as string | null} onChange={set} /> : (
       <Field id={id} label={label} hint={t("videoHint")}>
         <Input id={id} inputMode="url" disabled={!canEdit} placeholder="https://youtu.be/" value={(value as string) ?? ""} onChange={(e) => set(e.target.value || null)} />
       </Field>
@@ -492,6 +510,7 @@ export function matters(field: ShopField, values: FieldValues): boolean {
     // A picture in its own shape is not cut.
     case "focusX": case "focusY": return (values.shape ?? "auto") !== "auto";
     case "seconds": return values.play === "on";
+    case "videoPhone": return !!values.backVideo;
     // An outline button has an edge without one set here.
     case "borderColor": return !!values.border || values.tone === "outline";
     // A group as wide as its place has no side to be on.
@@ -507,7 +526,7 @@ export function matters(field: ShopField, values: FieldValues): boolean {
 export function SpecFields({ fields, values, onChange, idPrefix, tucked = false, names }: {
   fields: ShopField[]; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string; tucked?: boolean; /** Fields with the words of another one. */ names?: Record<string, string>;
 }) {
-  const shown = fields.filter((f) => matters(f, values) && (values.image || !(tucked && f.key === "overlay")));
+  const shown = fields.filter((f) => matters(f, values) && (values.image || values.backVideo || !(tucked && f.key === "overlay")));
   // The picture of a blank section lies behind its blocks; that of a block is the block itself.
   const behind = tucked && fields.some((f) => f.key === "split");
   const draw = (list: ShopField[]) => list.map((f) => <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={behind && f.key === "image" ? "background" : names?.[f.key]} />);

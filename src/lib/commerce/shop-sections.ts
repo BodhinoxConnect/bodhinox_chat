@@ -29,7 +29,8 @@ export type ShopField = { extra?: true } & (
   | { key: string; kind: 'text'; max: number; rich?: true }
   | { key: string; kind: 'image' }
   | { key: string; kind: 'link' }
-  | { key: string; kind: 'video' }
+  /** `file`: a video file alone, not a link to YouTube. */
+  | { key: string; kind: 'video'; file?: true }
   | { key: string; kind: 'category' }
   | { key: string; kind: 'collection' }
   | { key: string; kind: 'product' }
@@ -67,6 +68,8 @@ const button: ShopField[] = [line('buttonLabel', 30), { key: 'buttonLink', kind:
 const extra = (...fields: ShopField[]): ShopField[] => fields.map((field) => ({ ...field, extra: true }));
 /** Another picture for phones, and the part of a picture that stays in view when it is cut to fit. */
 const cut: ShopField[] = extra({ key: 'phoneImage', kind: 'image' }, choice('focus', 'center', 'top', 'bottom', 'left', 'right'));
+/** A video behind the words, over the picture that is its cover. */
+const film: ShopField[] = extra({ key: 'backVideo', kind: 'video', file: true }, choice('videoPhone', 'no', 'yes'));
 /** Cards side by side: how many on a computer, and in a row to swipe instead. */
 const perRow = choice('perRow', 'auto', '1', '2', '3', '4', '5', '6');
 const cards: ShopField[] = extra(choice('view', 'grid', 'slider'), perRow);
@@ -200,7 +203,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
     fields: [{ key: 'style', kind: 'choice', options: ['auto', 'split', 'full', 'band'] }, ...picture, line('heading', 80), line('text', 200), ...button,
       line('button2Label', 30), { key: 'button2Link', kind: 'link' },
       { key: 'height', kind: 'choice', options: ['medium', 'small', 'large', 'screen'] }, { key: 'align', kind: 'choice', options: ['left', 'center'] },
-      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }, ...cut, ...extra(choice('textPlace', 'auto', 'top', 'middle', 'bottom'))],
+      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }, ...cut, ...extra(choice('textPlace', 'auto', 'top', 'middle', 'bottom')), ...film],
   },
   slideshow: {
     fields: extra(choice('play', 'off', 'on'), number('seconds', 3, 10, 5), choice('height', 'medium', 'small', 'large', 'screen'), choice('align', 'left', 'center', 'right'), choice('textPlace', 'auto', 'top', 'middle', 'bottom'), choice('arrows', 'no', 'yes'), choice('slideMark', 'none', 'dots', 'count')),
@@ -268,7 +271,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   blocks: {
     fields: [choice('split', ...Object.keys(BLOCK_SPLITS)), choice('gap', 'normal', 'none', 'small', 'large'), choice('valign', 'top', 'middle', 'bottom'),
       choice('box', 'none', 'card', 'outline'), choice('phone', 'stack', 'reverse', 'side'), choice('height', 'auto', 'small', 'medium', 'large', 'screen'), image,
-      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }],
+      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }, ...film],
     items: { fields: [choice('kind', ...BLOCK_KINDS), number('col', 1, 6, 1)], kinds: BLOCK_FIELDS, min: 0, max: 60 },
   },
 };
@@ -600,6 +603,9 @@ export function youtubeId(url: string | null): string | null {
   }
 }
 
+/** Any address of YouTube's, also one without a video: no file can be played from there. */
+export const isYoutube = (url: string): boolean => /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)(?::\d+)?\//.test(url);
+
 // ---------------------------------------------------------------------------
 // Parsing
 
@@ -653,7 +659,7 @@ function parseField(field: ShopField, value: unknown, path: string): FieldValue 
     case 'video': {
       if (value === null || value === undefined || value === '') return null;
       const url = safeHttpsUrl(value);
-      if (!url) throw new ShopThemeError(at);
+      if (!url || (field.file && isYoutube(url))) throw new ShopThemeError(at);
       return url;
     }
     case 'category': {
