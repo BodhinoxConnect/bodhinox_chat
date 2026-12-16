@@ -21,6 +21,7 @@ vi.mock('@/lib/analytics/report-storage', async (original) => ({
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { parseRange } from '@/lib/analytics/range';
+import { createShare, openShare, peekShare } from '@/lib/analytics/report-shares';
 import { openReportDownload, runReportJob } from '@/lib/analytics/reports';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import { GET } from '@/app/api/analytics/message-log/route';
@@ -206,6 +207,59 @@ describe.skipIf(!fixtureDatabaseUrls())('message log on PostgreSQL', { timeout: 
     expect(new Set(seen).size).toBe(120);
   });
 
+  it('reads a bounded window per statement and goes on from it: nothing is missed, repeated or invented', async () => {
+    const step = (over: Partial<MessageLogFilter>, budgetMs: number) =>
+      withTenant(a.users.owner.context, (tx) => listMessageLog(tx, { accountId: a.accountId, masked: false }, filter(over), { scanRows: 2, budgetMs }));
+    const { decodeMessageLogCursor } = await import('./message-log');
+    for (const over of [{}, { source: 'campaign' }, { status: 'unknown' }, { whatsappConfigId: secondNumber }, { contactIds: [second.contact] }] as Partial<MessageLogFilter>[]) {
+      const want = ids(await list(a.users.owner, over));
+      expect(ids(await step({ ...over, limit: 1 }, 10_000)), JSON.stringify(over)).toEqual(want.slice(0, 1));
+      // No time left after one statement: each answer holds one window's matches and a cursor.
+      const seen: string[] = [];
+      let cursor: MessageLogFilter['cursor'] = null;
+      let steps = 0;
+      do {
+        const page = await step({ ...over, limit: 1, cursor }, 0);
+        seen.push(...ids(page));
+        cursor = decodeMessageLogCursor(page.next_cursor);
+        steps += 1;
+      } while (cursor && steps < 50);
+      expect(seen, JSON.stringify(over)).toEqual(want);
+    }
+    // Searched within the time budget, no match at all ends without a cursor.
+    expect(await step({ status: 'sending' }, 10_000)).toEqual({ messages: [], next_cursor: null });
+  });
+
+  it('a file is downloaded only with contacts.export and contact_export, and is never shared', async () => {
+    const run = await requestMessageLogExport(actor(a), input());
+    await runReportJob(a.accountId, { reportId: run.id });
+    const admin = { ...a.users.admin.context, userId: a.users.admin.userId, role: 'admin' as const };
+    expect(await openReportDownload(admin, run.id)).toMatchObject({ objectKey: keyOf(a, run.id) });
+    await q("INSERT INTO role_permission_restrictions(account_id,role,permission,created_by) VALUES($1,'admin','contacts.export',$2)", [a.accountId, a.users.owner.userId]);
+    try {
+      await expect(openReportDownload(admin, run.id)).rejects.toMatchObject({ status: 403 });
+      expect(await openReportDownload(actor(a), run.id)).toMatchObject({ format: 'csv' });
+    } finally {
+      await q('DELETE FROM role_permission_restrictions WHERE account_id=$1', [a.accountId]);
+    }
+    // The same after a downgrade to a plan without contact export.
+    const plan = `msglog_${randomUUID().slice(0, 8)}`;
+    await q("INSERT INTO plans(id,name,sort,features,limits) VALUES($1,'Small',904,'{\"advanced_reports\":true}','{}')", [plan]);
+    await q("INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,$2,'active')", [a.accountId, plan]);
+    try {
+      await expect(openReportDownload(actor(a), run.id)).rejects.toMatchObject({ status: 402 });
+    } finally {
+      await q('DELETE FROM account_subscriptions WHERE account_id=$1', [a.accountId]);
+      await q('DELETE FROM plans WHERE id=$1', [plan]);
+    }
+    await expect(createShare(actor(a), run.id, { minRole: 'admin', expiresInHours: 1 })).rejects.toMatchObject({ code: 'not_found', status: 404 });
+    // A share row made some other way does not open either.
+    const [share] = await q<{ id: string }>(`INSERT INTO report_shares(account_id,report_run_id,min_role,created_by,expires_at)
+      VALUES($1,$2,'admin',$3,now() + interval '1 hour') RETURNING id`, [a.accountId, run.id, a.users.owner.userId]);
+    await expect(openShare(actor(a), share.id)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(peekShare(actor(a), share.id)).rejects.toMatchObject({ code: 'not_found' });
+  });
+
   it('exports exactly the list, without text, phone filter or content in the run, job and audit rows', async () => {
     const run = await requestMessageLogExport(actor(a), input({ phone: `+${PHONE_A}` }));
     expect(run).toMatchObject({ status: 'queued', include_text: false });
@@ -261,6 +315,12 @@ describe.skipIf(!fixtureDatabaseUrls())('message log on PostgreSQL', { timeout: 
     const exact = await build({ maxRows: all.length, chunk: 2 });
     expect(exact.built.truncated).toBe(false);
     expect(exact.rows).toEqual(all);
+    // Filtered, with windows smaller than the gaps between matches and the cap met exactly.
+    const id = randomUUID();
+    const team = ids(await list(a.users.owner, { source: 'team' }));
+    const sparse = await buildMessageLogExport(a.accountId, id, { ...params, log: { ...params.log, source: 'team' } }, new Date(), { maxRows: team.length, chunk: 1, scanRows: 2 });
+    expect(sparse).toMatchObject({ rowCount: team.length, truncated: false });
+    expect(dataRows(files.done.get(keyOf(a, id))!).map((cells) => cells.at(-1))).toEqual(team);
     let clock = 0;
     const slow = await build({ chunk: 3, budgetMs: 1, now: () => (clock += 1) });
     expect(slow.built).toMatchObject({ rowCount: 3, truncated: true });

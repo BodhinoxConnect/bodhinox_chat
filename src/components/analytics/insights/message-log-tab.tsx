@@ -57,12 +57,15 @@ export function appendPage(shown: MessageLogItem[], next: MessageLogItem[]): Mes
 
 export const isPhoneSearch = (value: string): boolean => /^\+?[\d\s().-]{1,32}$/.test(value) && /\d/.test(value);
 
-interface Loaded { query: string; data: LogResponse | null; status: number }
+interface Page { data: LogResponse | null; tooLong: boolean }
+interface Loaded extends Page { query: string }
 
-async function fetchPage(query: string, cursor?: string, signal?: AbortSignal): Promise<{ status: number; data: LogResponse | null }> {
+async function fetchPage(query: string, cursor?: string, signal?: AbortSignal): Promise<Page> {
   const url = `/api/analytics/message-log?${query}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`;
   const res = await authFetch(url, { cache: 'no-store', signal });
-  return { status: res.status, data: res.ok ? ((await res.json()) as LogResponse) : null };
+  if (res.ok) return { data: (await res.json()) as LogResponse, tooLong: false };
+  const body = (await res.json().catch(() => null)) as { code?: unknown } | null;
+  return { data: null, tooLong: body?.code === 'range_too_long' };
 }
 
 export function MessageLogTab() {
@@ -77,7 +80,7 @@ export function MessageLogTab() {
     const controller = new AbortController();
     fetchPage(query, undefined, controller.signal)
       .then((page) => { if (!controller.signal.aborted) { setLoaded({ query, ...page }); setMore('idle'); } })
-      .catch(() => { if (!controller.signal.aborted) setLoaded({ query, data: null, status: 0 }); });
+      .catch(() => { if (!controller.signal.aborted) setLoaded({ query, data: null, tooLong: false }); });
     return () => controller.abort();
   }, [query, attempt]);
 
@@ -103,7 +106,7 @@ export function MessageLogTab() {
   return (
     <MessageLogView
       messages={data?.messages ?? null} timeZone={range?.timezone} hasMore={Boolean(data?.next_cursor)} more={more} onMore={() => void loadMore()}
-      loading={!current} error={Boolean(current && !data)} tooLong={current?.status === 400}
+      loading={!current} error={Boolean(current && !data)} tooLong={current?.tooLong ?? false}
       onRetry={() => { setLoaded(null); setAttempt((n) => n + 1); }}
       masked={data?.masked ?? false} filters={filters} onFilters={setFilters}
       exports={data?.canExport ? <MessageLogExports query={query} /> : null} />
@@ -134,7 +137,8 @@ export function MessageLogView({ messages, timeZone, hasMore, more, onMore, load
       <InsightCard title={t('title')}>
         {tooLong ? <Empty title={t('rangeTooLong')} /> : (
           <Loadable loading={loading} error={error} onRetry={onRetry}>
-            {messages?.length ? <LogTable rows={messages} timeZone={timeZone} /> : <Empty title={t('empty')} text={t('emptyHint')} />}
+            {messages?.length ? <LogTable rows={messages} timeZone={timeZone} />
+              : hasMore ? <Empty title={t('emptySoFar')} text={t('emptySoFarHint')} /> : <Empty title={t('empty')} text={t('emptyHint')} />}
             {more === 'failed' && <p role="alert" className="text-center text-xs text-destructive">{t('loadFailed')}</p>}
             {hasMore && (
               <Button type="button" variant="outline" className="self-center" onClick={onMore} disabled={more === 'loading'}>

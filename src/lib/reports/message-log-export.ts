@@ -2,7 +2,7 @@
 // 'message_log' straight into private storage. Called by runReportJob (src/lib/analytics/reports.ts),
 // which owns the row's state. Reads only; nothing is sent.
 //
-// Read in keyset chunks, each in its own short tenant transaction, and streamed as a multipart upload, so
+// Read in keyset chunks of bounded work (messageLogRows), each in its own short tenant transaction, and streamed as a multipart upload, so
 // neither the whole file nor a long transaction is ever held. Over the row cap or the time budget the file
 // is finished as it is and marked truncated. Messages sent after the request are left out, so a retried
 // job covers the same period.
@@ -15,7 +15,7 @@ import {
   MESSAGE_LOG_EXPORT_BUDGET_MS, MESSAGE_LOG_EXPORT_CHUNK, MESSAGE_LOG_EXPORT_MAX_ROWS, MESSAGE_LOG_MAX_CONTACTS,
   MESSAGE_LOG_SOURCES, MESSAGE_LOG_STATUSES, type MessageLogSource, type MessageLogStatus,
 } from './message-log-config';
-import { messageLogCsvHeader, messageLogCsvLine, messageLogRows, toMessageLogItem, type MessageLogCursor, type MessageLogRow } from './message-log';
+import { messageLogCsvHeader, messageLogCsvLine, messageLogRows, toMessageLogItem, type MessageLogChunk, type MessageLogCursor } from './message-log';
 
 const STATEMENT_TIMEOUT_MS = 25_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,6 +52,8 @@ export interface MessageLogExportDeps {
   chunk: number;
   budgetMs: number;
   now: () => number;
+  /** Messages one statement reads; the module's default when not set. */
+  scanRows?: number;
 }
 
 export async function buildMessageLogExport(accountId: string, reportId: string,
@@ -74,26 +76,24 @@ export async function buildMessageLogExport(accountId: string, reportId: string,
     for (;;) {
       const take = Math.min(deps.chunk, deps.maxRows - rowCount);
       const after: MessageLogCursor | null = cursor;
-      // One row more than needed tells whether anything is left.
-      const rows: MessageLogRow[] = await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const { rows: page, next, more }: MessageLogChunk = await withTenant({ accountId, role: 'owner' }, async (tx) => {
         await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(STATEMENT_TIMEOUT_MS)}, true)`;
         return messageLogRows(tx, accountId, {
           from: range.from, to, channel: log.channel, whatsappConfigId: log.numberId, source: log.source, status: log.status,
-          contactIds: log.contactIds, cursor: after, limit: take + 1,
-        }, { withText: log.includeText });
+          contactIds: log.contactIds, cursor: after, limit: take,
+        }, { withText: log.includeText, scanRows: deps.scanRows });
       }, getWorkerPrisma());
-      const page = rows.slice(0, take);
       if (page.length)
         await sink.write(encoder.encode(page.map((row) =>
           messageLogCsvLine(toMessageLogItem(row, false), log.includeText ? row.content_text ?? null : undefined, timezone)).join('')));
       rowCount += page.length;
-      if (rows.length <= take) break;
-      if (rowCount >= deps.maxRows || deps.now() >= deadline) {
+      if (!next) break;
+      // At the cap with nothing certain to follow, the next steps (take 0) look for one more message.
+      if ((more && rowCount >= deps.maxRows) || deps.now() >= deadline) {
         truncated = true;
         break;
       }
-      const last = page[page.length - 1];
-      cursor = { at: last.cursor_at, id: last.id };
+      cursor = next;
     }
     return { key, rowCount, truncated, byteSize: await sink.finish() };
   } catch (error) {

@@ -58,6 +58,9 @@ describe('MessageLogView', () => {
 
   it('explains an empty list and a range that is too long', () => {
     expect(render(view({ messages: [] }))).toContain('No messages found');
+    const partly = render(view({ messages: [], hasMore: true }));
+    for (const text of ['No matching messages so far', 'Load more']) expect(partly).toContain(text);
+    expect(partly).not.toContain('No messages found');
     const html = render(view({ messages: null, error: true, tooLong: true }));
     expect(html).toContain('up to 90 days');
     expect(html).not.toContain('<table');

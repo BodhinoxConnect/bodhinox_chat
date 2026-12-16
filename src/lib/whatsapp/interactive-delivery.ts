@@ -1,4 +1,5 @@
 import type { DataClient } from '@/lib/data/types'
+import { apiSendMarker } from '@/lib/reports/message-log-config'
 import { providerMediaUrl } from '@/lib/storage/server'
 import type { InteractiveMessagePayload } from './interactive'
 import { agentSenderId } from './agent-attribution'
@@ -21,6 +22,7 @@ export function createInteractiveDelivery(args: {
   /** Set by the public API only: marks the preceding media row for the message log. */
   source?: 'api'
 }) {
+  const apiMarker = apiSendMarker(args.source)
   let preludeSent = false
   let persistenceFailure: Error | undefined
   let signedMediaUrl: string | undefined
@@ -54,7 +56,7 @@ export function createInteractiveDelivery(args: {
           message_id: result.messageId,
           status: 'sent',
           reply_to_message_id: args.replyToMessageId || null,
-          ...(args.source === 'api' ? { interactive_payload: { sent_via: 'api' } } : {}),
+          ...(apiMarker ? { interactive_payload: apiMarker } : {}),
           })
           if (error) throw new Error(error.message)
         } catch (error) {

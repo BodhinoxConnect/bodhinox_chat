@@ -18,7 +18,7 @@ import { listMessageLog, parseMessageLogQuery, resolvePhoneContactIds } from '@/
 export async function GET(request: Request) {
   if (!messageLogEnabled()) return NextResponse.json({ error: 'Not found' }, { status: 404 });
   return analyticsReport(request, 'viewer', async ({ tx, accountId, userId, role, range, params }) => {
-    if (range.days > MESSAGE_LOG_MAX_DAYS) throw new AnalyticsRangeError('Range too long for the message log');
+    if (range.days > MESSAGE_LOG_MAX_DAYS) throw new AnalyticsRangeError('Range too long for the message log', 'range_too_long');
     const { phone, ...query } = parseMessageLogQuery(params);
     const filters = insightFilters(params);
     const masked = await loadPhoneMask(tx, { accountId, userId, role });

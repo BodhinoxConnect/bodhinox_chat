@@ -18,13 +18,13 @@ import { toZonedIso } from '@/lib/time/workspace-time';
 import { failureReasonFor, type FailureReasonId, type FailureRetry } from '@/lib/whatsapp/failure-reasons';
 import { normalizePhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
 import {
-  MESSAGE_LOG_MAX_CONTACTS, MESSAGE_LOG_PAGE_MAX, MESSAGE_LOG_PAGE_SIZE, MESSAGE_LOG_SOURCES, MESSAGE_LOG_STATUSES,
+  MESSAGE_LOG_MAX_CONTACTS, MESSAGE_LOG_PAGE_BUDGET_MS, MESSAGE_LOG_PAGE_MAX, MESSAGE_LOG_PAGE_SIZE, MESSAGE_LOG_SCAN_ROWS, MESSAGE_LOG_SOURCES, MESSAGE_LOG_STATUSES,
   type MessageLogSource, type MessageLogStatus,
 } from './message-log-config';
 
 /**
  * Where message `m` came from; the first match wins. A campaign marks its messages with broadcast_id, the
- * public API with sent_via (messages sent through the API before v1.3-n have no marker and are 'system',
+ * public API with sent_via (messages sent through the API while the log was off have no marker and are 'system',
  * as are appointment, payment and call notices).
  */
 export const MESSAGE_SOURCE_SQL = `CASE
@@ -146,35 +146,60 @@ export async function resolvePhoneContactIds(tx: TenantTransaction, accountId: s
   return rows.map((row) => row.id);
 }
 
-/** One keyset page, newest first. JIT is off for the transaction: compiling costs more than the query. */
+/** A message's time as the cursor carries it: UTC, to the microsecond. */
+const CURSOR_AT_SQL = Prisma.raw(`to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`);
+
+export interface MessageLogChunk {
+  /** At most filter.limit rows, newest first. */
+  rows: MessageLogRow[];
+  /** Where to read on; null when the range is read to its end. */
+  next: MessageLogCursor | null;
+  /** Another matching row certainly follows. False with a `next` means: not known yet, read on. */
+  more: boolean;
+}
+
+/**
+ * One keyset step, newest first. It reads at most scanRows outgoing messages of the workspace (or of the
+ * searched customers' chats) and applies every other filter, and who may see the chat, to those. With
+ * fewer matches than asked for and messages left, `next` is the last message read, so the caller goes on
+ * from there. JIT is off for the transaction: compiling costs more than the query.
+ */
 export async function messageLogRows(tx: TenantTransaction, accountId: string, f: MessageLogFilter,
-  opts: { withText: boolean }): Promise<MessageLogRow[]> {
-  if (f.contactIds && !f.contactIds.length) return [];
+  opts: { withText: boolean; scanRows?: number }): Promise<MessageLogChunk> {
+  if (f.contactIds && !f.contactIds.length) return { rows: [], next: null, more: false };
   await tx.$queryRaw(Prisma.sql`SELECT set_config('jit', 'off', true)`);
   const acc = Prisma.sql`${accountId}::uuid`;
   const source = Prisma.raw(MESSAGE_SOURCE_SQL);
   // A legacy WhatsApp chat without a number belongs to the default number, as in the other reports.
   const numberId = Prisma.sql`COALESCE(c.whatsapp_config_id,
     CASE WHEN COALESCE(c.channel, 'whatsapp') = 'whatsapp' THEN (SELECT id FROM dn) END)`;
-  const where = [
+  // One row more than asked for tells whether another follows.
+  const take = f.limit + 1;
+  const scan = Math.max(opts.scanRows ?? MESSAGE_LOG_SCAN_ROWS, take);
+  const range = [
     Prisma.sql`m.account_id = ${acc}`,
     Prisma.sql`m.sender_type <> 'customer'`,
     Prisma.sql`m.created_at >= ${f.from.toISOString()}::timestamptz`,
     Prisma.sql`m.created_at < ${f.to.toISOString()}::timestamptz`,
-    Prisma.raw(conversationVisibleSql('c')),
   ];
+  // A customer's messages are read through their chats (messages_conversation_time_idx).
+  if (f.contactIds) range.push(Prisma.sql`m.conversation_id = ANY(ARRAY(SELECT s.id FROM conversations s
+    WHERE s.account_id = ${acc} AND s.contact_id = ANY(${f.contactIds}::uuid[])))`);
+  if (f.cursor) range.push(Prisma.sql`(m.created_at, m.id) < (${f.cursor.at}::timestamptz, ${f.cursor.id}::uuid)`);
+  const scanned = Prisma.sql`FROM messages m WHERE ${Prisma.join(range, ' AND ')} ORDER BY m.created_at DESC, m.id DESC`;
+  const where = [Prisma.raw(conversationVisibleSql('c'))];
   if (f.channel) where.push(Prisma.sql`COALESCE(c.channel, 'whatsapp') = ${f.channel}`);
   if (f.whatsappConfigId) where.push(Prisma.sql`COALESCE(c.channel, 'whatsapp') = 'whatsapp' AND ${numberId} = ${f.whatsappConfigId}::uuid`);
   if (f.source) where.push(Prisma.sql`(${source}) = ${f.source}`);
   if (f.status) where.push(Prisma.sql`m.status = ${f.status}`);
-  if (f.contactIds) where.push(Prisma.sql`c.contact_id = ANY(${f.contactIds}::uuid[])`);
-  if (f.cursor) where.push(Prisma.sql`(m.created_at, m.id) < (${f.cursor.at}::timestamptz, ${f.cursor.id}::uuid)`);
-  return tx.$queryRaw<MessageLogRow[]>(Prisma.sql`
+  // `page` stops at its limit, so a full page reads only its own messages. `tail`, the last message of the
+  // window, is looked up in the same snapshot and only when the page is not full.
+  const found = await tx.$queryRaw<(Omit<MessageLogRow, 'id'> & { id: string | null; scan_at: string | null; scan_id: string | null })[]>(Prisma.sql`
     WITH dn AS (
       SELECT CASE WHEN bool_or(w.is_default) OR count(*)=1 THEN (array_agg(w.id ORDER BY w.is_default DESC, w.created_at))[1] END AS id
-      FROM whatsapp_config w WHERE w.account_id=${acc})
-    SELECT m.id::text AS id, m.created_at,
-      to_char(m.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at,
+      FROM whatsapp_config w WHERE w.account_id=${acc}),
+    page AS MATERIALIZED (SELECT m.id::text AS id, m.created_at,
+      ${CURSOR_AT_SQL} AS cursor_at,
       m.conversation_id::text AS conversation_id, COALESCE(c.channel, 'whatsapp') AS channel,
       ct.id::text AS contact_id, ct.name AS contact_name, ct.phone AS contact_phone,
       w.id::text AS number_id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number, w.phone_number_id) AS number_label,
@@ -185,13 +210,27 @@ export async function messageLogRows(tx: TenantTransaction, accountId: string, f
       m.interactive_payload->>'broadcast_id' AS campaign_id, m.interactive_payload->>'broadcast_name' AS campaign_name,
       m.status, m.error_code, m.pricing_category, m.pricing_billable
       ${opts.withText ? Prisma.sql`, m.content_text` : Prisma.empty}
-    FROM messages m
+    FROM (SELECT m.* ${scanned} LIMIT ${scan}) m
     JOIN conversations c ON c.account_id = m.account_id AND c.id = m.conversation_id
     JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
     LEFT JOIN whatsapp_config w ON w.account_id = c.account_id AND w.id = ${numberId}
     LEFT JOIN instagram_accounts ia ON ia.account_id = c.account_id AND ia.id = c.instagram_account_id
     WHERE ${Prisma.join(where, ' AND ')}
-    ORDER BY m.created_at DESC, m.id DESC LIMIT ${f.limit}`);
+    ORDER BY m.created_at DESC, m.id DESC LIMIT ${take})
+    SELECT page.*, tail.scan_at, tail.scan_id
+    FROM (SELECT 1) one LEFT JOIN page ON true
+    LEFT JOIN LATERAL (SELECT ${CURSOR_AT_SQL} AS scan_at, m.id::text AS scan_id
+      FROM (SELECT m.id, m.created_at ${scanned} OFFSET ${scan - 1} LIMIT 1) m
+      WHERE (SELECT count(*) FROM page) < ${take}) tail ON true
+    ORDER BY page.created_at DESC, page.id::uuid DESC`);
+  const matches = found.filter((row): row is typeof row & { id: string } => row.id !== null);
+  const rows: MessageLogRow[] = matches.slice(0, f.limit);
+  if (matches.length > f.limit) {
+    const last = rows[rows.length - 1];
+    return { rows, next: last ? { at: last.cursor_at, id: last.id } : f.cursor, more: true };
+  }
+  const tail = found[0];
+  return { rows, next: tail?.scan_at && tail.scan_id ? { at: tail.scan_at, id: tail.scan_id } : null, more: false };
 }
 
 function failureOf(row: MessageLogRow): MessageLogItem['failure'] {
@@ -221,15 +260,25 @@ export function toMessageLogItem(row: MessageLogRow, mask: boolean): MessageLogI
   };
 }
 
-/** One page for the screen; `masked` is the member's live masking (loadPhoneMask). */
+/**
+ * One page for the screen; `masked` is the member's live masking (loadPhoneMask). Reads on until the page
+ * is full, the range ends or the time budget is used: the page may then hold few or no rows and still
+ * have a next_cursor.
+ */
 export async function listMessageLog(tx: TenantTransaction, ctx: { accountId: string; masked: boolean },
-  filter: MessageLogFilter): Promise<{ messages: MessageLogItem[]; next_cursor: string | null }> {
-  const rows = await messageLogRows(tx, ctx.accountId, { ...filter, limit: filter.limit + 1 }, { withText: false });
-  const page = rows.slice(0, filter.limit);
-  const last = page[page.length - 1];
+  filter: MessageLogFilter, opts: { scanRows?: number; budgetMs?: number } = {}): Promise<{ messages: MessageLogItem[]; next_cursor: string | null }> {
+  const deadline = Date.now() + (opts.budgetMs ?? MESSAGE_LOG_PAGE_BUDGET_MS);
+  const page: MessageLogRow[] = [];
+  let cursor = filter.cursor;
+  let chunk: MessageLogChunk;
+  do {
+    chunk = await messageLogRows(tx, ctx.accountId, { ...filter, cursor, limit: filter.limit - page.length }, { withText: false, scanRows: opts.scanRows });
+    page.push(...chunk.rows);
+    cursor = chunk.next;
+  } while (cursor && !chunk.more && Date.now() < deadline);
   return {
     messages: page.map((row) => toMessageLogItem(row, ctx.masked)),
-    next_cursor: rows.length > filter.limit && last ? encodeMessageLogCursor({ at: last.cursor_at, id: last.id }) : null,
+    next_cursor: cursor ? encodeMessageLogCursor(cursor) : null,
   };
 }
 

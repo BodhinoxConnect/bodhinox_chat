@@ -55,6 +55,7 @@ import {
 } from '@/lib/whatsapp/sender-config';
 import type { MessageTemplate } from '@/types';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { apiSendMarker } from '@/lib/reports/message-log-config';
 import { getSessionWindow } from '@/lib/inbox/session';
 import { pauseForAgentReplyNow } from '@/lib/inbox/automation-pause';
 import {
@@ -160,7 +161,7 @@ export interface SendMessageParams {
    * member), so those messages stay unattributed.
    */
   senderId?: string | null;
-  /** Set by the public API only: stored as interactive_payload.sent_via, never sent to Meta (the message log's source). */
+  /** Set by the public API only: stored as interactive_payload.sent_via while the message log is on, never sent to Meta. */
   source?: 'api';
 }
 
@@ -655,6 +656,7 @@ export async function sendMessageToConversation(
         ? { location: { latitude: location.latitude, longitude: location.longitude,
             name: location.name ?? undefined, address: location.address ?? undefined } }
         : null;
+  const apiMarker = apiSendMarker(params.source);
 
   const { data: messageRecord, error: msgError } = await db
     .from('messages')
@@ -666,7 +668,7 @@ export async function sendMessageToConversation(
       content_text: persistedText,
       media_url: mediaUrl || null,
       template_name: templateName || null,
-      interactive_payload: params.source === 'api' ? { ...storedPayload, sent_via: 'api' } : storedPayload,
+      interactive_payload: apiMarker ? { ...storedPayload, ...apiMarker } : storedPayload,
       message_id: waMessageId,
       status: 'sent',
       reply_to_message_id: replyToMessageId || null,

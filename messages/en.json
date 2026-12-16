@@ -16398,7 +16398,9 @@
       "emptyHint": "Try a longer period or remove a filter.",
       "loadFailed": "More messages could not be loaded. Try again.",
       "rangeTooLong": "The message log covers up to 90 days. Pick a shorter range.",
-      "campaignNote": "Campaign messages Meta refused straight away are only in the campaign's own report.",
+      "emptySoFar": "No matching messages so far",
+      "emptySoFarHint": "There are older messages still to search. Load more to keep looking.",
+      "campaignNote": "Messages Meta refused straight away are not listed: a campaign's are in its own report, and one sent from the inbox or the API was refused there.",
       "export": {
         "button": "Export CSV",
         "title": "Export the message log",

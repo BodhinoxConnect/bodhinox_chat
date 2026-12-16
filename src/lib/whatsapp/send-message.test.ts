@@ -176,7 +176,8 @@ describe('sendMessageToConversation — enriched interactive persistence', () =>
     expect(captured.message?.interactive_payload).toEqual(payload);
   });
 
-  it("marks an API send with sent_via in the stored row only; every other send is stored as before", async () => {
+  it("marks an API send with sent_via in the stored row only, while the message log is on; every other send is stored as before", async () => {
+    vi.stubEnv('MESSAGE_LOG_ENABLED', 'true');
     const meta = await import('./meta-api');
     const buttons = { kind: 'buttons' as const, body: 'Pick', buttons: [{ id: 'a', title: 'A' }] };
     const before = structuredClone(buttons);
@@ -193,7 +194,13 @@ describe('sendMessageToConversation — enriched interactive persistence', () =>
       await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], member), 'acct-1', { conversationId: 'cv-1', ...params });
       expect(api.message?.interactive_payload, params.messageType).toEqual({ ...stored, sent_via: 'api' });
       expect(member.message?.interactive_payload, params.messageType).toEqual(stored);
+      vi.stubEnv('MESSAGE_LOG_ENABLED', '');
+      const off: CapturedWrites = {};
+      await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], off), 'acct-1', { conversationId: 'cv-1', ...params, source: 'api' });
+      expect(off.message?.interactive_payload, params.messageType).toEqual(stored);
+      vi.stubEnv('MESSAGE_LOG_ENABLED', 'true');
     }
+    vi.unstubAllEnvs();
     expect(buttons).toEqual(before);
     const toMeta = [meta.sendTextMessage, meta.sendInteractiveButtons, meta.sendLocationMessage, sendTemplateMessage].map((fn) => vi.mocked(fn as never as ReturnType<typeof vi.fn>).mock.calls);
     expect(toMeta.every((calls) => calls.length > 0)).toBe(true);

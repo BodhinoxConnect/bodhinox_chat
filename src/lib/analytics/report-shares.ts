@@ -12,11 +12,12 @@
 // expired) is a uniform not_found. A call summary (v2.0-f) is also not_found
 // while WHATSAPP_CALLING_ENABLED is off, and opens only for roles at or above
 // its kind minimum (admin: the file holds every number), whatever the share says.
+// A message log export (v1.3-n) is never shared: its download checks contacts.export.
 
 import { Prisma } from '@prisma/client';
 import { hasMinRole, roleRank, type AccountRole } from '@/lib/auth/roles';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { isRunKind, KIND_MIN_ROLE, SHARE_ROLES, type ReportFormat, type RunKind, type ShareRole } from './report-kinds';
+import { isRunKind, isShareableKind, KIND_MIN_ROLE, SHARE_ROLES, type ReportFormat, type RunKind, type ShareRole } from './report-kinds';
 import { runKindAvailable } from './report-switches';
 import { reportFilename, validParams } from './reports';
 
@@ -58,8 +59,8 @@ export function shareRoleAllowed(kind: RunKind, minRole: ShareRole): boolean {
   return roleRank(minRole) >= roleRank(KIND_MIN_ROLE[kind]);
 }
 
-/** A stored share's kind opens for this session: its feature switch is on and the live role meets the kind's minimum. */
-const kindOpens = (kind: RunKind, role: AccountRole) => runKindAvailable(kind) && hasMinRole(role, KIND_MIN_ROLE[kind]);
+/** A stored share's kind opens for this session: it can be shared, its feature switch is on and the live role meets the kind's minimum. */
+const kindOpens = (kind: RunKind, role: AccountRole) => isShareableKind(kind) && runKindAvailable(kind) && hasMinRole(role, KIND_MIN_ROLE[kind]);
 
 /** The in-app path of a share; the URL adds APP_URL when it is configured. */
 export const sharePath = (shareId: string) => `/reports/shared/${shareId}`;
@@ -110,7 +111,7 @@ export async function createShare(actor: ShareActor, reportId: string, input: { 
     const runs = await tx.$queryRaw<{ kind: string; status: string; live: boolean }[]>`SELECT kind, status, expires_at > now() AS live
       FROM report_runs WHERE account_id=${actor.accountId}::uuid AND id=${reportId}::uuid`;
     const run = runs[0];
-    if (!run || !isRunKind(run.kind) || !runKindAvailable(run.kind)) throw new ShareError('not_found', 404);
+    if (!run || !isRunKind(run.kind) || !isShareableKind(run.kind) || !runKindAvailable(run.kind)) throw new ShareError('not_found', 404);
     if (run.status !== 'ready' || !run.live) throw new ShareError('not_ready', 409);
     if (!shareRoleAllowed(run.kind, minRole)) throw new ShareError('role_too_low', 400);
     const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO report_shares(account_id,report_run_id,min_role,created_by,expires_at)

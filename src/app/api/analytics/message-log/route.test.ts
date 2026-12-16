@@ -67,6 +67,11 @@ describe('GET /api/analytics/message-log', () => {
       expect(h.lists).toEqual([]);
     });
 
+  it('names a range that is too long, and only that', async () => {
+    expect(await (await get('preset=custom&from=2026-01-01&to=2026-04-01')).json()).toMatchObject({ code: 'range_too_long' });
+    expect(await (await get('preset=30d&cursor=x')).json()).not.toHaveProperty('code');
+  });
+
   it('a member who sees masked numbers gets a masked list and may not search by number', async () => {
     Object.assign(h, { role: 'agent', masked: true });
     expect((await (await get()).json()).masked).toBe(true);

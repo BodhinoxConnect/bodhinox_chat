@@ -16398,7 +16398,9 @@
       "emptyHint": "Tente um período maior ou remova um filtro.",
       "loadFailed": "Não foi possível carregar mais mensagens. Tente de novo.",
       "rangeTooLong": "O registro de mensagens cobre até 90 dias. Escolha um período mais curto.",
-      "campaignNote": "As mensagens de campanha que a Meta recusou na hora estão só no relatório da campanha.",
+      "emptySoFar": "Nenhuma mensagem encontrada até agora",
+      "emptySoFarHint": "Ainda há mensagens mais antigas para pesquisar. Carregue mais para continuar.",
+      "campaignNote": "As mensagens que a Meta recusou na hora não aparecem aqui: as de uma campanha estão no relatório dela, e as enviadas pela caixa de entrada ou pela API foram recusadas lá mesmo.",
       "export": {
         "button": "Exportar CSV",
         "title": "Exportar o registro de mensagens",

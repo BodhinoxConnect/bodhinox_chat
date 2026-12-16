@@ -36,7 +36,10 @@
 
 import { Prisma } from '@prisma/client';
 import { authEmailTransport } from '@/lib/auth/email';
+import { ForbiddenError } from '@/lib/auth/errors';
+import { can } from '@/lib/auth/permissions';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import { requireFeature } from '@/lib/billing/entitlements';
 import { csvCell } from '@/lib/audience/export';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -633,7 +636,8 @@ export function reportFilename(kind: RunKind, params: ReportParams, format: Repo
 /**
  * Authorises one download and audit-logs it in the same transaction. Returns
  * the private object key; the caller streams the file. Not ready, failed or
- * expired reports are refused.
+ * expired reports are refused. A message log export holds customers' numbers, so
+ * it also needs contacts.export and the contact_export plan feature, as asking for one does.
  */
 export async function openReportDownload(actor: ReportActor, reportId: string): Promise<{ objectKey: string; filename: string; format: ReportFormat }> {
   assertAdmin(actor);
@@ -645,6 +649,10 @@ export async function openReportDownload(actor: ReportActor, reportId: string): 
     const row = rows[0];
     // A call summary or message log built while its switch was on is not served once the switch is off.
     if (!row || !runKindAvailable(row.kind)) throw new ReportError('not_found', 404);
+    if (row.kind === MESSAGE_LOG_KIND) {
+      if (!(await can(tx, actor, 'contacts.export'))) throw new ForbiddenError('This feature is turned off for your role');
+      await requireFeature(tx, actor.accountId, 'contact_export');
+    }
     if (row.status !== 'ready' || !row.object_key || !row.live) throw new ReportError('not_ready', 409);
     const format: ReportFormat = row.format === 'pdf' ? 'pdf' : 'csv';
     await audit(tx, actor, 'analytics.report_downloaded', reportId, { kind: row.kind, format, rows: row.row_count ?? 0 });

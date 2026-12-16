@@ -16398,7 +16398,9 @@
       "emptyHint": "Prueba con un periodo más largo o quita un filtro.",
       "loadFailed": "No se pudieron cargar más mensajes. Inténtalo de nuevo.",
       "rangeTooLong": "El registro de mensajes abarca hasta 90 días. Elige un periodo más corto.",
-      "campaignNote": "Los mensajes de campaña que Meta rechazó de inmediato solo están en el informe de la campaña.",
+      "emptySoFar": "Ningún mensaje coincide por ahora",
+      "emptySoFarHint": "Quedan mensajes más antiguos por buscar. Carga más para seguir buscando.",
+      "campaignNote": "Los mensajes que Meta rechazó de inmediato no aparecen aquí: los de una campaña están en su informe, y los enviados desde la bandeja o la API se rechazaron allí mismo.",
       "export": {
         "button": "Exportar CSV",
         "title": "Exportar el registro de mensajes",

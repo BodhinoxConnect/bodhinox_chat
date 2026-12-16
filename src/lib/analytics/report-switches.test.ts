@@ -9,7 +9,7 @@ describe('the message log export kind', () => {
     expect(isRunKind('message_log')).toBe(true);
     expect(isReportKind('message_log')).toBe(false);
     expect([...requestableKinds(true), ...REPORT_KINDS]).not.toContain('message_log');
-    expect(shareRolesFor('message_log')).toEqual(['admin']);
+    expect(shareRolesFor('message_log')).toEqual([]);
   });
 
   it('follows MESSAGE_LOG_ENABLED and leaves the other kinds alone', () => {

@@ -55,13 +55,18 @@ describe('interactive delivery', () => {
     await createInteractiveDelivery({ ...bot.base, senderType: 'bot', senderId: 'flow-owner', payload }).send('recipient')
     expect(bot.rows[0]).toMatchObject({ sender_type: 'bot', sender_id: null })
   })
-  it('marks the prelude of an API send, and leaves any other without a payload', async () => {
+  it('marks the prelude of an API send while the message log is on, and leaves any other without a payload', async () => {
+    vi.stubEnv('MESSAGE_LOG_ENABLED', 'true')
     const payload = { kind: 'buttons' as const, body: 'Pick', media: { type: 'location' as const, latitude: 1, longitude: 2 }, buttons: [{ id: 'a', title: 'A' }] }
-    const api = setup(), plain = setup()
+    const api = setup(), plain = setup(), off = setup()
     await createInteractiveDelivery({ ...api.base, source: 'api', payload }).send('recipient')
     await createInteractiveDelivery({ ...plain.base, payload }).send('recipient')
     expect(api.rows[0]).toMatchObject({ interactive_payload: { sent_via: 'api' } })
     expect(plain.rows[0]).not.toHaveProperty('interactive_payload')
+    vi.stubEnv('MESSAGE_LOG_ENABLED', '')
+    await createInteractiveDelivery({ ...off.base, source: 'api', payload }).send('recipient')
+    expect(off.rows[0]).not.toHaveProperty('interactive_payload')
+    vi.unstubAllEnvs()
   })
   it('fails before sending the prompt if the preceding sent message cannot be saved', async () => {
     const { base } = setup(true)

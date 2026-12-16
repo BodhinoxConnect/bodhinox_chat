@@ -102,6 +102,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
   });
 
   it('a repeated Idempotency-Key sends once and answers the same message; reusing it for other text is refused', async () => {
+    vi.stubEnv('MESSAGE_LOG_ENABLED', 'true');
     const mid = `mid.api.${randomUUID()}`;
     const fetcher = vi.fn(async () => json(200, { recipient_id: `971${seed}`, message_id: mid }));
     vi.stubGlobal('fetch', fetcher);

@@ -65,11 +65,14 @@ export const KIND_MIN_ROLE: Record<RunKind, ShareRole> = {
   message_log: 'admin',
 };
 
+/** False for a message log export: it holds customers' numbers, so every download is checked against contacts.export. */
+export const isShareableKind = (kind: RunKind): boolean => kind !== MESSAGE_LOG_KIND;
+
 const RANK: Record<ShareRole, number> = { viewer: 0, agent: 1, admin: 2 };
 
-/** The share roles allowed for a kind (at least its live minimum). */
+/** The share roles allowed for a kind (at least its live minimum); none for a kind that cannot be shared. */
 export function shareRolesFor(kind: RunKind): ShareRole[] {
-  return SHARE_ROLES.filter((role) => RANK[role] >= RANK[KIND_MIN_ROLE[kind]]);
+  return !isShareableKind(kind) ? [] : SHARE_ROLES.filter((role) => RANK[role] >= RANK[KIND_MIN_ROLE[kind]]);
 }
 
 /** A kind that can be requested or scheduled by name. */
