@@ -16,6 +16,7 @@ import {
   Search,
   BookOpen,
   Sparkles,
+  Clock,
   Send,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -44,6 +45,7 @@ import {
 import type { MessageTemplate, TemplateKind } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { cn } from '@/lib/utils';
 import { NumberSelect, pickableNumbers } from '@/components/settings/numbers/number-select';
 import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
@@ -637,6 +639,11 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                           <Button size="sm" variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
                             <Send />
                             {tc('templates.use')}
+                          </Button>
+                        ) : statusKey === 'PENDING' && canSend && templateApprovalAutosendPublicEnabled() ? (
+                          <Button size="sm" variant="outline" render={<Link href={`/broadcasts/new?templateId=${template.id}`} />} nativeButton={false}>
+                            <Clock />
+                            {tc('templates.sendWhenApproved')}
                           </Button>
                         ) : canEdit && local ? (
                           <Button size="sm" variant="outline" onClick={() => openRow(template)}>

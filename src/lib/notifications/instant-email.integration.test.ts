@@ -18,7 +18,7 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
 const MINUTE = 60_000;
-const NEW_EVENTS = ['template_approved', 'ai_key_failing', 'automation_summary', 'task_due'];
+const NEW_EVENTS = ['automation_summary', 'task_due'];
 const CHECKS = ['notifications_type_check', 'notification_preferences_event_check', 'notification_email_queue_event_check', 'notification_push_queue_event_check'];
 const ada = randomUUID(), ben = randomUUID();
 const accounts: string[] = [];
@@ -73,7 +73,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
   });
   afterEach(() => vi.unstubAllEnvs());
 
-  it('the four checks take every event so far plus the four new ones, and no other', async () => {
+  it('the four checks take every event so far plus the ones later batches raise, and no other', async () => {
     const acc = await workspace();
     const insert = async (event: string, type: string) => {
       await all("INSERT INTO notifications(account_id,user_id,type,title) VALUES($1,$2,$3,'x')", [acc, ada, type]);
@@ -82,7 +82,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
       await all('INSERT INTO notification_push_queue(account_id,user_id,event) VALUES($1,$2,$3)', [acc, ada, event]);
     };
     for (const event of NOTIFICATION_EVENTS) await insert(event, NOTIFICATION_TYPE_BY_EVENT[event]);
-    for (const event of NEW_EVENTS) await insert(event, event);
+    // The ones a later batch has not added to the code yet.
+    for (const event of NEW_EVENTS.filter((e) => !(NOTIFICATION_EVENTS as readonly string[]).includes(e))) await insert(event, event);
     for (const type of ['conversation_assigned', 'payment_received', 'low_stock', 'payment_exception', 'instagram_account_health'])
       await all("INSERT INTO notifications(account_id,user_id,type,title) VALUES($1,$2,$3,'x')", [acc, ada, type]);
     for (const sql of [

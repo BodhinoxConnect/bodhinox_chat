@@ -15,6 +15,7 @@ import { normalizeOpenAiCompatibleBaseUrl } from '@/lib/ai/providers/openai-comp
 import { getT } from '@/lib/i18n/translate'
 import { aiDeploymentEnabled } from '@/lib/ai/gate'
 import { logAiEvent } from '@/lib/ai/log'
+import { clearWorkspaceKeyFailures, readWorkspaceKeyAlert } from '@/lib/ai/workspace-key-alert'
 import { withTenant } from '@/lib/db/tenant'
 import type { AccountRole } from '@/lib/auth/roles'
 
@@ -38,6 +39,16 @@ async function hasPhoneAppNumber(accountId: string, userId: string, role: Accoun
   }
 }
 
+/** v1.3-c: the current alert about the workspace's own key, for its admins (null on error). */
+async function ownKeyAlert(accountId: string, userId: string, role: AccountRole) {
+  if (role !== 'owner' && role !== 'admin') return null
+  try {
+    return await withTenant({ accountId, userId, role }, (tx) => readWorkspaceKeyAlert(tx, accountId))
+  } catch {
+    return null
+  }
+}
+
 /**
  * GET /api/ai/config
  *
@@ -53,6 +64,8 @@ async function hasPhoneAppNumber(accountId: string, userId: string, role: Accoun
  * `phone_app_pause_minutes` (v1.1-c): how long a reply from the WhatsApp
  * Business phone app pauses automated replies in that chat; `phone_app_numbers`:
  * whether the workspace has such a number (the settings show the field only then).
+ * `key_alert` (v1.3-c): { code, since } while the workspace's own key keeps
+ * failing, for owners and admins; null otherwise. A reason code, never provider text.
  */
 export async function GET() {
   try {
@@ -90,6 +103,7 @@ export async function GET() {
       has_key: safe.provider === 'gemini' ? !!geminiApiKey() : !!api_key,
       semantic_search: platformEmbeddings || (aiDeploymentEnabled() && !!embeddings_api_key),
       phone_app_numbers,
+      key_alert: safe.key_mode !== 'managed' && safe.provider !== 'gemini' ? await ownKeyAlert(accountId, userId, role) : null,
       ...safe,
     })
   } catch (err) {
@@ -206,6 +220,7 @@ export async function POST(request: Request) {
         logAiEvent({ feature: 'config', reason: existing ? 'update_failed' : 'insert_failed', accountId })
         return NextResponse.json({ error: t('ai.saveConfigFailed') }, { status: 500 })
       }
+      await clearWorkspaceKeyFailures(accountId)
       return NextResponse.json({ success: true })
     }
 
@@ -340,6 +355,8 @@ export async function POST(request: Request) {
       }
     }
 
+    // The new credentials were just verified, so failures of the old ones no longer matter.
+    if (credentialsChanged) await clearWorkspaceKeyFailures(accountId)
     return NextResponse.json({ success: true })
   } catch (err) {
     return toErrorResponse(err)

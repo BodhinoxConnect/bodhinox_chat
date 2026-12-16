@@ -19,7 +19,8 @@
 //     (a copy, unless that job is still pending or running); the job's next dispatchOnce claims
 //     the key afresh and sends once. A send that ran outside a job has nothing to queue: the
 //     intent is retired and staff send again from the chat. A campaign recipient goes back to
-//     its campaign's "Retry failed", which re-claims a failed intent.
+//     its campaign's "Retry failed", which re-claims a failed intent. An Instagram comment action is
+//     only marked not sent: its key stays taken, so its job can never run it a second time.
 // The intent row is locked (FOR UPDATE) and re-checked, so a second click or a concurrent one
 // finds it no longer open: one send at most. Every resolution writes an audit_logs row.
 // Rows carry ids, a kind, a reason code, the contact's name and times; never message text.
@@ -31,7 +32,7 @@ import { reconcileBroadcastRecipients, ReconcileError } from '@/lib/broadcasts/r
 import { AttentionError, resolveCommerceEventTx } from '@/lib/commerce/event-attention';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 
-export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'other'] as const;
+export const NEEDS_REVIEW_KINDS = ['order', 'appointment', 'store_event', 'flow', 'rule', 'campaign', 'scheduled_reply', 'instagram_comment', 'other'] as const;
 export type NeedsReviewKind = (typeof NEEDS_REVIEW_KINDS)[number];
 export const NEEDS_REVIEW_ACTIONS = ['was_sent', 'send_again'] as const;
 export type NeedsReviewAction = (typeof NEEDS_REVIEW_ACTIONS)[number];
@@ -109,6 +110,7 @@ export function parseReviewKey(key: string): ParsedReviewKey {
   if (head === 'contact-event') return { ...base, kind: 'rule' };
   if (head === 'broadcast') return { ...base, kind: 'campaign' };
   if (head === 'scheduled-reply') return { ...base, kind: 'scheduled_reply' };
+  if (head === 'ig-comment-action') return { ...base, kind: 'instagram_comment' };
   return { ...base, kind: 'other' };
 }
 
@@ -120,6 +122,7 @@ const KIND_SQL = Prisma.sql`CASE
     WHEN t.head IN ('automation','contact-event') THEN 'rule'
     WHEN t.head = 'broadcast' THEN 'campaign'
     WHEN t.head = 'scheduled-reply' THEN 'scheduled_reply'
+    WHEN t.head = 'ig-comment-action' THEN 'instagram_comment'
     ELSE 'other' END`;
 
 /** The intent alias i is open for review, in this workspace. */
@@ -202,7 +205,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
-        can_send_again: row.kind === 'campaign' || row.queueable,
+        can_send_again: row.kind === 'campaign' || (row.queueable && row.kind !== 'instagram_comment'),
       })),
       total,
       page,
@@ -279,6 +282,11 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
         await reconcileBroadcastRecipients(tx, { accountId, userId, broadcastId: key.ref1, recipientIds: [key.ref2], resolution: 'not_sent' })
           .catch((error) => { if (!(error instanceof ReconcileError)) throw error; });
       }
+    } else if (key.kind === 'instagram_comment') {
+      // An Instagram comment action (igp-d) runs once. Its key stays taken: a job still pending or running then
+      // finds the intent 'failed', calls nothing and settles the action as unknown. The admin asks again in Moderate.
+      await tx.$executeRaw`UPDATE outbound_intents SET status = 'failed', last_error = 'Marked not sent after review',
+        updated_at = now() WHERE id = ${row.id}::uuid`;
     } else {
       // Retire the intent: its key is free, so the job's next dispatchOnce claims it and sends once.
       await tx.$executeRaw`UPDATE outbound_intents SET idempotency_key = idempotency_key || '#reviewed:' || id::text,

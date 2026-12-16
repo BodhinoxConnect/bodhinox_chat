@@ -8,6 +8,8 @@ const h = vi.hoisted(() => ({
   timedOut: [] as string[],
   versionQueries: [] as unknown[][],
   instant: vi.fn(async () => undefined),
+  costSync: vi.fn(async () => undefined),
+  spendAlert: vi.fn(async () => false),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -54,6 +56,8 @@ vi.mock('@/lib/analytics/report-schedules', () => ({
   scheduleReportSchedules: vi.fn(),
 }));
 vi.mock('@/lib/notifications/instant-email', () => ({ sendInstantAlertEmails: h.instant }));
+vi.mock('@/lib/whatsapp/message-cost-sync', () => ({ runMessageCostSync: h.costSync, scheduleMessageCostSync: vi.fn() }));
+vi.mock('@/lib/billing/usage-alert-settings', () => ({ runSpendAlert: h.spendAlert }));
 vi.mock('@/lib/webhooks/deliver', () => ({ deliverQueuedWebhook: vi.fn() }));
 vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health_sync', scheduleHealthSync: vi.fn(), syncNumberHealth: vi.fn() }));
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
@@ -74,6 +78,23 @@ describe('inbox.notification_instant_email', () => {
   it('sends for the job tenant only (v1.3-a)', async () => {
     await handleJob(job('inbox.notification_instant_email'));
     expect(h.instant).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+  });
+});
+
+describe('whatsapp.message_cost_sync', () => {
+  it('checks the spend alert after the figures are in, and not when the sync fails (v1.3-e)', async () => {
+    await handleJob(job('whatsapp.message_cost_sync'));
+    expect(h.costSync).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    expect(h.spendAlert).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+    expect(h.costSync.mock.invocationCallOrder[0]).toBeLessThan(h.spendAlert.mock.invocationCallOrder[0]);
+    h.costSync.mockRejectedValueOnce(new Error('database unavailable'));
+    await expect(handleJob(job('whatsapp.message_cost_sync'))).rejects.toThrow('database unavailable');
+    expect(h.spendAlert).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails the job when the spend alert fails, so it is retried', async () => {
+    h.spendAlert.mockRejectedValueOnce(new Error('database down'));
+    await expect(handleJob(job('whatsapp.message_cost_sync'))).rejects.toThrow('database down');
   });
 });
 

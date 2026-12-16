@@ -2696,7 +2696,10 @@
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
-        "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume."
+        "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
+        "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
+        "awaiting_template_manual": "Waiting for Meta to approve this campaign's template. Once it is approved, press Resume to send. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
+        "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
       },
       "recipientReason": {
         "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
@@ -2738,7 +2741,8 @@
         "newTemplate": "New template",
         "waitingTitle": "Waiting for approval",
         "checkStatus": "Check status",
-        "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick."
+        "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick.",
+        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template."
       },
       "selectAudience": {
         "title": "Select Audience",
@@ -2894,7 +2898,11 @@
         "testNotSent": "Not sent to {phone}: {error}",
         "confirmSendFrom": "It will be sent from {number}.",
         "reachFailed": "Couldn't count",
-        "dailyLimitWarning": "This campaign reaches {reach} people, but this number can start conversations with about {room} more today (limit {limit} per day). Meta refuses the rest: split the audience or send it over several days."
+        "dailyLimitWarning": "This campaign reaches {reach} people, but this number can start conversations with about {room} more today (limit {limit} per day). Meta refuses the rest: split the audience or send it over several days.",
+        "sendWhenApproved": "Send when approved",
+        "awaitingNote": "Meta is still reviewing this template. The campaign is saved now and starts by itself the moment it is approved. You will get an alert.",
+        "awaitingNoTest": "A test can be sent once the template is approved.",
+        "confirmAwaiting": "This campaign will wait for Meta to approve the template and then send to {count, number} {count, plural, =1 {contact} other {contacts}} without asking again."
       }
     },
     "sending": {
@@ -6164,6 +6172,17 @@
       "testSuccess": "Key works — the provider responded.",
       "testRejected": "The provider rejected the request.",
       "testNetworkError": "Could not reach the provider.",
+      "keyAlert": {
+        "title": "Your AI key is failing",
+        "reasons": {
+          "invalid_key": "The provider refused the API key. Enter a working key, then test it.",
+          "quota_exceeded": "The provider account is out of credit or over its quota. Top it up or use another key.",
+          "unsupported_model": "The provider does not offer this model on your key. Pick another model.",
+          "invalid_base_url": "The provider address is not valid or not allowed. Check it below.",
+          "rate_limited": "The provider keeps limiting requests on this key.",
+          "unreachable": "The provider did not answer, or answered with an error, several times today. Check your account and model with the provider and its status page, then test the key."
+        }
+      },
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
       "businessContext": "Business context & instructions",
       "promptPlaceholder": "e.g. We are Acme, a coffee-equipment store. Be warm and concise. Never quote prices or delivery dates — hand off to a human for those.",
@@ -6307,6 +6326,7 @@
       "noDelivery": "No deliveries yet",
       "failures": "{count} failed in a row",
       "disabledNotice": "Switched off {date}: deliveries kept failing for {hours} hours. Fix the receiving server, then switch it back on.",
+      "disabledGoneNotice": "Switched off {date}: the receiving server answered that it no longer wants these events (HTTP 410). Switch it back on if that was a mistake.",
       "viewLog": "Delivery log",
       "logDesc": "The latest delivery attempts to this URL (up to 100, from the past 30 days).",
       "logEmpty": "No delivery attempts yet.",
@@ -6337,7 +6357,8 @@
       "done": "Done",
       "notifications": {
         "disabledTitle": "Webhook to {host} was switched off",
-        "disabledBody": "Deliveries to {host} failed for {hours} hours, so Bodhinox stopped sending events there. Fix the receiver, then switch the webhook back on in Settings."
+        "disabledBody": "Deliveries to {host} failed for {hours} hours, so Bodhinox stopped sending events there. Fix the receiver, then switch the webhook back on in Settings.",
+        "goneBody": "The server at {host} answered that it no longer wants these events, so Bodhinox stopped sending them. Switch the webhook back on in Settings if that was a mistake."
       },
       "channels": {
         "label": "Channels",
@@ -7685,7 +7706,9 @@
       "incoming_call": "Incoming call",
       "missed_call": "Missed call",
       "new_message_any": "New message",
-      "new_lead": "New lead"
+      "new_lead": "New lead",
+      "ai_key_failing": "AI key failing",
+      "template_approved": "Template approved"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -14617,6 +14640,14 @@
     "new_lead": {
       "label": "New leads",
       "description": "Someone writes to your business for the first time."
+    },
+    "ai_key_failing": {
+      "label": "AI key failing",
+      "description": "Your own AI provider key keeps failing, so the AI cannot answer."
+    },
+    "template_approved": {
+      "label": "Templates approved",
+      "description": "Meta approves a message template, and campaigns waiting for it start."
     }
   },
   "TimeZonePicker": {
@@ -21034,6 +21065,61 @@
       "loadFailed": "Could not load these settings.",
       "retry": "Try again",
       "loading": "Loading"
+    },
+    "moderation": {
+      "tab": "Moderate",
+      "title": "Moderate comments",
+      "description": "Read the comments on a post as Instagram shows them now, then reply, hide or delete. Bodhinox doesn’t store comment text.",
+      "pickAccount": "Instagram account",
+      "pickPost": "Choose a post",
+      "noPosts": "No posts on this account yet.",
+      "loadMorePosts": "Load more posts",
+      "back": "All posts",
+      "openOnInstagram": "Open on Instagram",
+      "refresh": "Refresh",
+      "commentsOnPost": "Comments on this post",
+      "commentsOn": "On",
+      "commentsOff": "Off",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "commentsStateUnknown": "Instagram didn’t say whether comments are on.",
+      "noComments": "No comments on this post.",
+      "loadMoreComments": "Load more comments",
+      "hidden": "Hidden",
+      "likes": "{count, plural, one {# like} other {# likes}}",
+      "reply": "Reply",
+      "replyPlaceholder": "Write a public reply",
+      "sendReply": "Send reply",
+      "hide": "Hide",
+      "unhide": "Unhide",
+      "delete": "Delete",
+      "deleteTitle": "Delete this comment?",
+      "deleteBody": "It is removed from Instagram with its replies. This can’t be undone.",
+      "deleteConfirm": "Delete comment",
+      "working": "Working on it…",
+      "checkOnInstagram": "Check on Instagram",
+      "checkOnInstagramHint": "Instagram didn’t confirm the last action. Look at the post before you try it again.",
+      "ownCommentHint": "This is your own comment. Instagram always shows it, so it can’t be hidden.",
+      "done": {
+        "reply": "Reply posted.",
+        "hide": "Comment hidden.",
+        "unhide": "Comment visible again.",
+        "delete": "Comment deleted.",
+        "comments_off": "Comments turned off for this post.",
+        "comments_on": "Comments turned on for this post."
+      },
+      "errors": {
+        "action_in_progress": "Already working on this.",
+        "disabled": "Comment moderation was turned off before this ran.",
+        "account_unavailable": "This Instagram account isn’t connected any more.",
+        "permission_missing": "This account hasn’t given permission to manage comments.",
+        "token_invalid": "The Instagram connection has expired. Connect the account again in Settings.",
+        "rate_limited": "Instagram is limiting requests. Wait a few minutes and try again.",
+        "meta_rejected": "Instagram refused this. The comment or post may have been removed.",
+        "invalid": "Instagram can’t accept this request.",
+        "staging_refused": "The test site may not change comments on Instagram.",
+        "generic": "Something went wrong. Try again."
+      }
     }
   },
   "AutomationList": {
@@ -21225,7 +21311,8 @@
       "paused": "Paused",
       "cancelled": "Cancelled",
       "sent": "Sent {when}",
-      "failed": "Failed {when}"
+      "failed": "Failed {when}",
+      "awaitingTemplate": "Waiting for template approval"
     },
     "channels": {
       "whatsapp": "WhatsApp",
@@ -21346,7 +21433,8 @@
       "category": "Category",
       "allCategories": "All categories",
       "counts": "{variables, plural, one {# variable} other {# variables}} · {buttons, plural, one {# button} other {# buttons}}",
-      "use": "Use"
+      "use": "Use",
+      "sendWhenApproved": "Send when approved"
     },
     "forms": {
       "summary": "{count, plural, one {# form} other {# forms}} · {published} published",
@@ -22110,6 +22198,7 @@
       "barLabel": "Budget used",
       "pct": "{n}% used",
       "resets": "Resets {date}",
+      "runsOut": "At this pace it runs out around {date}",
       "overNote": "You are over your limit. The AI keeps working because pausing is off.",
       "pausedNote": "The AI is paused until the budget resets or you raise the limit.",
       "planLimit": "Your plan allows {n} tokens a month.",
@@ -22981,6 +23070,7 @@
     "loadMore": "Show more",
     "unnamed": "Unnamed contact",
     "openChat": "Open chat",
+    "openComments": "Open comments",
     "wasSent": "Was sent",
     "sendAgain": "Send again",
     "markNotSent": "Mark not sent",
@@ -22988,6 +23078,7 @@
     "confirmSendBody": "Do this only after checking the chat. If the first message did arrive, the customer gets it twice.",
     "confirmNotSentTitle": "Mark as not sent?",
     "confirmNotSentBody": "It leaves this list. Send it again from the chat if it is still needed.",
+    "confirmNotSentCommentBody": "It leaves this list. If it is still needed, do it again under Instagram comments.",
     "doneSent": "Marked as sent",
     "doneQueued": "Queued to send again",
     "doneCampaign": "Marked not sent. Use Retry failed on the campaign to send it.",
@@ -23002,6 +23093,7 @@
       "rule": "Rule message",
       "campaign": "Campaign message",
       "scheduled_reply": "Scheduled reply",
+      "instagram_comment": "Instagram comment action",
       "other": "Message"
     },
     "reasons": {
@@ -23161,6 +23253,8 @@
     "unlimited": "no limit",
     "creditsPlan": "{plan} credits a month in your plan.",
     "creditsPlanPacks": "{plan} credits a month in your plan, plus {packs} from credit packs.",
+    "creditsRunOut": "At this pace, credits run out around {date}.",
+    "tokensRunOut": "At this pace, the token budget runs out around {date}.",
     "tokensHint": "Knowledge indexing does not count toward your tokens.",
     "empty": "No AI usage this month yet.",
     "emptyHint": "This fills in as the AI replies, helps your team and indexes your knowledge.",
@@ -24452,6 +24546,34 @@
       "field_not_found": "One of the contact fields no longer exists.",
       "number_not_found": "Choose a number that is still connected.",
       "hook_limit": "You have reached the limit of 20 links. Delete one first."
+    }
+  },
+  "UsageAlerts": {
+    "title": "Usage alerts",
+    "thresholdsLabel": "Warn when a plan limit reaches",
+    "thresholdsHint": "Up to 3 warning levels between 10% and 99%. You are always told at 100%.",
+    "always": "100%",
+    "addThreshold": "Add a level",
+    "removeThreshold": "Remove {percent}%",
+    "recipientsLabel": "Who gets these alerts",
+    "recipientsAll": "All owners and admins",
+    "recipientsChosen": "Only these people",
+    "recipientsHint": "Only owners and admins can be chosen. Someone who leaves the workspace stops getting alerts.",
+    "spendLabel": "Warn when estimated WhatsApp charges this month pass",
+    "spendHint": "This is an estimate from Meta's daily figures, not your balance or your invoice. Meta bills you directly and the figures can be a day late. You are told once a month.",
+    "spendSoFar": "This month so far: about {amount}",
+    "spendUnavailable": "Available once Meta reports charges for your WhatsApp account.",
+    "save": "Save",
+    "saved": "Usage alerts saved",
+    "failed": "Could not save usage alerts",
+    "invalidThresholds": "Use whole numbers from 10 to 99, each one once.",
+    "invalidRecipients": "Choose owners or admins of this workspace.",
+    "invalidAmount": "Enter an amount above 0.",
+    "notice": {
+      "thresholdTitle": "{percent}% of a plan limit used",
+      "spendTitle": "Estimated WhatsApp charges passed {limit}",
+      "spendBody": "Meta's figures show about {amount} in WhatsApp charges so far this month. This is an estimate; check Meta's billing page for the exact amount.",
+      "spendBodyLastMonth": "Meta's figures show about {amount} in WhatsApp charges for last month. This is an estimate; check Meta's billing page for the exact amount."
     }
   }
 }

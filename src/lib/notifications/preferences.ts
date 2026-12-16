@@ -14,6 +14,7 @@ import {
   type NotificationEvent,
 } from '@/lib/inbox/notify';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
+import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { notifyAllChatsEnabled } from './all-chats';
 
 export interface NotificationPreference {
@@ -37,11 +38,12 @@ export function emailDigestAvailable(): boolean {
   return Boolean(process.env.SMTP_URL && process.env.AUTH_EMAIL_FROM && (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL));
 }
 
-/** The events a member can set: the calling ones and the "all chats" ones only while their own switch is on. */
+/** The events a member can set: the calling, "all chats" and template approved ones only while their own switch is on. */
 export function visibleNotificationEvents(env: Record<string, string | undefined> = process.env): readonly NotificationEvent[] {
   const hidden: readonly string[] = [
     ...(callingEnabled(env) ? [] : CALL_NOTIFICATION_EVENTS),
     ...(notifyAllChatsEnabled(env) ? [] : ALL_CHATS_NOTIFICATION_EVENTS),
+    ...(templateApprovalAutosendEnabled(env) ? [] : ['template_approved']),
   ];
   return NOTIFICATION_EVENTS.filter((event) => !hidden.includes(event));
 }

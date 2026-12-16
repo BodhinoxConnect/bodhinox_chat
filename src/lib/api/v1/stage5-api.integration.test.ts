@@ -10,6 +10,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { generateApiKey } from '@/lib/api-keys/keys';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { handleApiStartFlowJob } from '@/lib/api/v1/start-flow';
+import { withJobScope } from '@/lib/jobs/scope';
 import { POST as sendMessage } from '@/app/api/v1/conversations/[id]/messages/route';
 import { POST as startFlow } from '@/app/api/v1/contacts/[id]/flows/route';
 import { GET as getContact, PATCH as patchContact } from '@/app/api/v1/contacts/[id]/route';
@@ -166,6 +168,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Stage 5 public API (real da
     const paused = await startFlow(request('POST', `/api/v1/contacts/${contact}/flows`, { flow_id: otherFlow }), params(contact));
     expect(paused.status).toBe(409);
     expect(await count("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type='api.start_flow' AND payload->>'flowId'=$2", [account, otherFlow])).toBe(0);
+  });
+
+  it('a start job that runs again never starts a second run, while the first is going or once it is over', async () => {
+    const flowId = (await owner.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,status,entry_node_id,channel_scope)
+      VALUES($1,$2,'S5 once','keyword','active','start','whatsapp') RETURNING id`, [account, user])).rows[0].id as string;
+    await owner.query(`INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config)
+      VALUES($1,$2,'start','start','{"next_node_key":"end"}'),($1,$2,'end','end','{}')`, [account, flowId]);
+    const person = (await owner.query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Crash') RETURNING id",
+      [account, user, `+14195${seed.slice(-6)}`])).rows[0].id as string;
+    const chat = (await owner.query('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3) RETURNING id', [account, user, person])).rows[0].id as string;
+    const runs = () => count('SELECT count(*)::int AS n FROM flow_runs WHERE account_id=$1 AND flow_id=$2', [account, flowId]);
+    const job = (request: string) => withJobScope({ accountId: account, role: 'owner' }, () =>
+      handleApiStartFlowJob(account, { contactId: person, conversationId: chat, flowId, request, fingerprint: 'x' }));
+    const request1 = 'a'.repeat(40);
+    await job(request1);
+    expect(await runs()).toBe(1);
+    // As after a crash before the job was marked done: the run still going, then over.
+    for (const status of ['active', 'completed', 'failed']) {
+      await owner.query('UPDATE flow_runs SET status=$2 WHERE flow_id=$1', [flowId, status]);
+      await job(request1);
+      expect(await runs(), status).toBe(1);
+    }
+    // Another request is a new start.
+    await job('b'.repeat(40));
+    expect(await runs()).toBe(2);
   });
 
   it('reads and writes custom fields by name; an ambiguous or unknown name writes nothing', async () => {

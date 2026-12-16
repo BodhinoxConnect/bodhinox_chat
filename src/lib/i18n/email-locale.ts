@@ -22,7 +22,7 @@ import { effectiveLocale, type AppLocale } from './locales';
 import type { Translate, TranslateValues } from './translate';
 
 const CATALOGUES: Partial<Record<AppLocale, Record<string, unknown>>> = { en, es, ko, pt };
-// Languages still being translated: English for what they lack. Merged on first use, so a deployment without them pays nothing.
+// Extra languages: English for what they lack (hi: only the text that customers receive). Merged on first use, so a deployment without them pays nothing.
 const PARTIAL: Partial<Record<AppLocale, Record<string, unknown>>> = { hi, de, fr, zh };
 
 function catalogue(locale: AppLocale): Record<string, unknown> {

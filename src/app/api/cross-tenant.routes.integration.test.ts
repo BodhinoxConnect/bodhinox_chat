@@ -482,6 +482,10 @@ export const KNOWN_UNMAPPED = [
   // Reminder and scheduled-reply ids: a row of another member or workspace is notFound; proved by src/lib/inbox/follow-ups.integration.test.ts.
   'inbox/scheduled-replies/[id]',
   'instagram/accounts/[id]',
+  // Comment moderation (igp-d): another workspace's account or action is not_found, proved by comment-moderation.integration.test.ts.
+  'instagram/accounts/[id]/comment-actions',
+  'instagram/accounts/[id]/comment-actions/[actionId]',
+  'instagram/accounts/[id]/comments',
   'instagram/accounts/[id]/comment-rules',
   'instagram/accounts/[id]/comment-rules/[ruleId]',
   // Another workspace's account or rule is not_found: src/lib/instagram/tools.integration.test.ts.

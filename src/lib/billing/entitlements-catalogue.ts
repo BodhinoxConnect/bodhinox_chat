@@ -131,3 +131,7 @@ export const withinCeiling = (key: keyof typeof LIMIT_CEILINGS, value: number | 
 export const MONTHLY_LIMITS: readonly LimitKey[] = ['ai_messages', 'ai_tokens_monthly', 'monthly_active_contacts', 'messages_monthly'];
 /** Usage-warning thresholds, percent of a finite limit (usage_notices.threshold). */
 export const USAGE_NOTICE_THRESHOLDS = [80, 100] as const;
+/** v1.3-e, USAGE_ALERT_SETTINGS_ENABLED: the sweep's levels until a workspace saves its own (100 is always one). */
+export const DEFAULT_USAGE_ALERT_THRESHOLDS = [80, 90, 100] as const;
+export const MAX_USAGE_ALERT_THRESHOLDS = 4;
+export const MIN_USAGE_ALERT_THRESHOLD = 10;

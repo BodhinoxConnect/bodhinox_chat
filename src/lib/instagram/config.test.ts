@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instagramAvailable, instagramConfig, instagramEnabled, instagramLoginConfig, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  instagramAvailable, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramLoginConfig, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -151,6 +151,19 @@ describe('instagram config gate', () => {
     expect(missingScopes(['instagram_business_basic', 'instagram_business_manage_messages'], 'comments'))
       .toEqual(['instagram_business_manage_comments']);
     expect(missingScopes([], 'dm')).toEqual(['instagram_business_basic', 'instagram_business_manage_messages']);
+  });
+});
+
+describe('Instagram comment moderation (igp-d)', () => {
+  it('is on only for a trimmed "true" with INSTAGRAM_ENABLED, and the status says so', () => {
+    const on = { INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true' };
+    expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true' })).toBe(false);
+    expect(instagramCommentModerationEnabled(on)).toBe(false);
+    for (const value of ['1', 'TRUE ', 'yes', ''])
+      expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: value }), value).toBe(false);
+    expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: ' true ' })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, commentModerationEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('commentModerationEnabled');
   });
 });
 

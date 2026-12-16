@@ -6,13 +6,14 @@
 // per month however usage moves; the write path's notice suppresses a second alert; one workspace's
 // usage never notifies or writes for another; the sweep lists only workspaces with a finite limit; and
 // the console's "Near a limit" list shows workspace, limit, used and cap.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import pg from 'pg';
 import { disconnectDatabases } from '@/lib/db/prisma';
 import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool,
   type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
+import { nearLimits } from '@/lib/platform/announcements';
 import { runUsageAlerts } from './usage-alerts';
 import { usagePeriod } from './usage';
 
@@ -174,5 +175,165 @@ describe.skipIf(!databases)('usage alerts on PostgreSQL', { timeout: 120_000 }, 
     expect(await runUsageAlerts(a.accountId)).toEqual([]);
     const after = (await platform.query('SELECT * FROM crm_platform_near_limits(100)')).rows.filter((r) => r.account_id === a.accountId);
     expect(after).toEqual([]);
+  });
+});
+
+// v1.3-e: the workspace's own levels and recipients (workspace_alert_settings), USAGE_ALERT_SETTINGS_ENABLED.
+describe.skipIf(!databases)('usage alerts with the workspace\u2019s own settings on PostgreSQL', { timeout: 120_000 }, () => {
+  let a: TenantFixture, b: TenantFixture;
+  const settings = (accountId: string, thresholds: number[] | null, recipients: string[] | null) => pool().query(
+    `INSERT INTO workspace_alert_settings(account_id, usage_thresholds, usage_recipients) VALUES ($1,$2,$3)
+     ON CONFLICT (account_id) DO UPDATE SET usage_thresholds=EXCLUDED.usage_thresholds, usage_recipients=EXCLUDED.usage_recipients`,
+    [accountId, thresholds, recipients]);
+  const rows = async (accountId: string) => (await pool().query(`SELECT threshold, cleared_at IS NULL AS armed FROM usage_alerts
+    WHERE account_id=$1 AND limit_key='segments' ORDER BY threshold`, [accountId])).rows.map((r) => [r.threshold, r.armed]);
+  const reset = async (accountId: string) => {
+    for (const table of ['notifications', 'usage_alerts', 'usage_notices', 'workspace_alert_settings'])
+      await pool().query(`DELETE FROM ${table} WHERE account_id=$1`, [accountId]);
+    await segmentsTo(a, 0);
+  };
+  const told = async (accountId: string) => (await alertsFor(accountId)).map((n) => n.user_id).sort();
+
+  beforeAll(async () => {
+    ({ a, b } = await createTenantPair({ label: 'usagelevels' }));
+    await override(a.accountId, { segments: 10 });
+    await override(b.accountId, { segments: 10 });
+    await segmentsTo(b, 0);
+  }, 60000);
+  beforeEach(async () => { vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', 'true'); await reset(a.accountId); });
+  afterEach(() => vi.unstubAllEnvs());
+  afterAll(async () => {
+    if (a) await cleanupTenants([a.accountId, b.accountId]);
+    await closeFixture();
+    await disconnectDatabases();
+  }, 60000);
+
+  it('warns once at 90% by default, with its own title', async () => {
+    await segmentsTo(a, 9);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:90']);
+    const alerts = await alertsFor(a.accountId);
+    expect(alerts.map((n) => n.user_id).sort()).toEqual([a.users.owner.userId, a.users.admin.userId].sort());
+    expect(alerts[0].title).toBe('90% of a plan limit used');
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await alertsFor(a.accountId)).toHaveLength(2);
+    // usage_notices holds 80 and 100 only.
+    expect((await pool().query('SELECT threshold FROM usage_notices WHERE account_id=$1', [a.accountId])).rows).toEqual([{ threshold: 80 }]);
+  });
+
+  it('ignores saved settings and writes no 90% row while the switch is off', async () => {
+    vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', '');
+    await settings(a.accountId, [50, 100], [a.users.owner.userId]);
+    await segmentsTo(a, 9);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:80']);
+    expect(await rows(a.accountId)).toEqual([[80, true]]);
+    expect((await alertsFor(a.accountId))[0].title).toBe('80% of a plan limit used');
+    expect(await told(a.accountId)).toHaveLength(2);
+  });
+
+  it('never announces a lower level after a higher one was told', async () => {
+    vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', '');
+    await segmentsTo(a, 10);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:100']);
+    // Switched on with the limit already reached: the new 90% level is recorded, nobody is told again.
+    vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', 'true');
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await rows(a.accountId)).toEqual([[80, true], [90, true], [100, true]]);
+    // The same when the write path told them about 100%.
+    await reset(a.accountId);
+    await segmentsTo(a, 10);
+    await pool().query(`INSERT INTO usage_notices(account_id, limit_key, period, threshold, limit_value, used_value)
+      VALUES ($1,'segments',$2,80,10,10),($1,'segments',$2,100,10,10)`, [a.accountId, usagePeriod()]);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await alertsFor(a.accountId)).toEqual([]);
+  });
+
+  it('clears the row of a removed level once usage is below it, and never repeats it before that', async () => {
+    await settings(a.accountId, [50, 100], null);
+    await segmentsTo(a, 6);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:50']);
+    // Removed, then added back, at the same usage: no second notification.
+    await settings(a.accountId, [70, 100], null);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await rows(a.accountId)).toEqual([[50, true]]);
+    await settings(a.accountId, [50, 100], null);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await alertsFor(a.accountId)).toHaveLength(2);
+    // A lower level than the removed one is old news too.
+    await settings(a.accountId, [40, 100], null);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+
+    await settings(a.accountId, [70, 100], null);
+    await segmentsTo(a, 3);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await rows(a.accountId)).toEqual([[40, false], [50, false]]);
+    await settings(a.accountId, [50, 100], null);
+    await segmentsTo(a, 6);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:50']);
+  });
+
+  it('does not repeat a level after the switch goes off and on again', async () => {
+    await override(a.accountId, { segments: 10, ai_tokens_monthly: 100 });
+    const period = usagePeriod();
+    const tokens = (value: number) => pool().query(`INSERT INTO usage_counters(account_id, metric, period, value) VALUES ($1,'ai_tokens',$2,$3)
+      ON CONFLICT (account_id, metric, period) DO UPDATE SET value=EXCLUDED.value`, [a.accountId, period, value]);
+    try {
+      await tokens(92);
+      await segmentsTo(a, 9);
+      expect((await runUsageAlerts(a.accountId)).sort()).toEqual(['ai_tokens_monthly:90', 'segments:90']);
+      const before = (await alertsFor(a.accountId)).length;
+      vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', '');
+      await tokens(95);
+      expect(await runUsageAlerts(a.accountId)).toEqual([]);
+      // The kept row shows today's usage, as the console reads the highest level.
+      expect((await pool().query(`SELECT used_value::int AS used, cleared_at FROM usage_alerts
+        WHERE account_id=$1 AND limit_key='ai_tokens_monthly' AND threshold=90`, [a.accountId])).rows).toEqual([{ used: 95, cleared_at: null }]);
+      vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', 'true');
+      expect(await runUsageAlerts(a.accountId)).toEqual([]);
+      expect(await alertsFor(a.accountId)).toHaveLength(before);
+    } finally {
+      await pool().query("DELETE FROM usage_counters WHERE account_id=$1 AND metric='ai_tokens'", [a.accountId]);
+      await override(a.accountId, { segments: 10 });
+    }
+  });
+
+  it('keeps levels under 80% out of the console list', async () => {
+    if (!process.env.TEST_PLATFORM_DATABASE_URL) return;
+    const listed = async () => (await nearLimits(100)).filter((r) => r.accountId === a.accountId).map((r) => [r.limitKey, r.used, r.cap]);
+    await settings(a.accountId, [50, 100], null);
+    await segmentsTo(a, 6);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:50']);
+    expect(await listed()).toEqual([]);
+    await segmentsTo(a, 8);
+    await runUsageAlerts(a.accountId);
+    expect(await listed()).toEqual([['segments', 8, 10]]);
+  });
+
+  it('tells only the chosen people who are still owners or admins, else everyone', async () => {
+    const { owner, admin, agent } = a.users;
+    await settings(a.accountId, null, [owner.userId]);
+    await segmentsTo(a, 9);
+    await runUsageAlerts(a.accountId);
+    expect(await told(a.accountId)).toEqual([owner.userId]);
+
+    // Saved while an admin, an agent now: skipped, and not told at all.
+    await reset(a.accountId);
+    await settings(a.accountId, null, [owner.userId, agent.userId]);
+    await segmentsTo(a, 9);
+    await runUsageAlerts(a.accountId);
+    expect(await told(a.accountId)).toEqual([owner.userId]);
+
+    // Nobody chosen is left (a former member, and someone of another workspace): every owner and admin.
+    await reset(a.accountId);
+    await settings(a.accountId, null, [agent.userId, b.users.owner.userId]);
+    await segmentsTo(a, 9);
+    await runUsageAlerts(a.accountId);
+    expect(await told(a.accountId)).toEqual([owner.userId, admin.userId].sort());
+  });
+
+  it('is not affected by another workspace\u2019s settings', async () => {
+    await settings(b.accountId, [10, 100], [b.users.owner.userId]);
+    await segmentsTo(a, 5);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await rows(a.accountId)).toEqual([]);
   });
 });

@@ -261,4 +261,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     const left = (await q('SELECT id::text AS id, fields IS NOT NULL AS kept FROM incoming_hook_receipts WHERE id = ANY($1::uuid[])', [[oldA, openA, reviewA, freshA, oldB, freshB]])).rows;
     expect(Object.fromEntries(left.map((r) => [r.id, r.kept]))).toEqual({ [openA]: false, [reviewA]: false, [freshA]: true, [freshB]: true });
   });
+
+  it('deletes settled Instagram comment actions after 90 days and keeps queued and newer ones (igp-d)', async () => {
+    const account = async (workspaceId: string) => (await q(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,status) VALUES($1,$2,'retention','disconnected') RETURNING id`,
+      [workspaceId, `74${randomInt(1e9, 9e9)}`])).rows[0].id as string;
+    const igA = await account(A), igB = await account(B);
+    let n = 0;
+    const action = async (workspaceId: string, ig: string, status: string, days: number) => (await q(`INSERT INTO instagram_comment_actions
+      (account_id,instagram_account_id,media_id,comment_id,action,status,created_at) VALUES($1,$2,'1',$3,'hide',$4,now()-make_interval(days=>$5)) RETURNING id::text AS id`,
+    [workspaceId, ig, String(++n), status, days])).rows[0].id as string;
+    const old = [await action(A, igA, 'done', 91), await action(A, igA, 'unknown', 91), await action(B, igB, 'failed', 91)];
+    const kept = [await action(A, igA, 'queued', 91), await action(A, igA, 'done', 89), await action(B, igB, 'done', 1)];
+    expect((await runDataRetentionSweep()).instagramCommentActions).toBeGreaterThanOrEqual(3);
+    const left = (await q('SELECT id::text AS id FROM instagram_comment_actions WHERE id = ANY($1::uuid[])', [[...old, ...kept]])).rows.map((r) => r.id);
+    expect(left.sort()).toEqual(kept.sort());
+  });
 });

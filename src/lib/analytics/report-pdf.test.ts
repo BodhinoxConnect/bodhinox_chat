@@ -1,6 +1,7 @@
 import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 
+import { getLocaleT } from '@/lib/i18n/email-locale';
 import { PDF_MAX_ROWS, sanitizePdfText, toPdf } from './report-pdf';
 
 /** The /BaseFont names of the document's fonts and how many embedded TrueType programs (FontFile2) it carries. */
@@ -63,6 +64,15 @@ describe('PDF rendering (pdf-lib, no browser)', { timeout: 60_000 }, () => {
     expect(built).toMatchObject({ rowCount: PDF_MAX_ROWS, truncated: true });
     const marked = await toPdf({ ...table(2), truncated: true });
     expect(marked.truncated).toBe(true);
+  });
+
+  it('draws a report with Hindi titles, headers and cells without replacing anything (v1.1-o)', async () => {
+    const t = getLocaleT('hi', 'Analytics.reports');
+    const built = await toPdf({ ...table(2, 'दिवाली ऑफ़र'), title: t('kinds.campaign_summary'), columns: [t('kind'), t('statusLabel'), t('requested')] });
+    expect(new TextDecoder().decode(built.bytes.slice(0, 4))).toBe('%PDF');
+    expect(built.replacedCharacters).toBe(0);
+    expect(built.pages).toBeGreaterThanOrEqual(1);
+    expect((await PDFDocument.load(built.bytes)).getTitle()).toBe(t('kinds.campaign_summary'));
   });
 
   it('counts characters it could not draw (Korean names) for the CSV notice', async () => {

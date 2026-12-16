@@ -3,6 +3,7 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 import { AlertSettingsError, instantAlertEmailEnabled, instantEmailApplies, parseAlertSettingsInput, URGENT_ALERT_EVENTS } from './alert-settings';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
+// Any urgent event whose feature is hidden cannot be chosen.
 const selectable = URGENT_ALERT_EVENTS.filter((event) => event !== 'ai_key_failing');
 const txWith = (rows: unknown[]) => {
   const query = vi.fn(async () => rows);

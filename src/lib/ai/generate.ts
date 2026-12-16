@@ -14,6 +14,7 @@ import { generateGemini } from './providers/gemini'
 import { assertProviderCallAllowed } from './gate'
 import { testTransport } from './providers/fake'
 import { recordPlatformChatFailure } from './platform-alert'
+import { recordWorkspaceKeyFailure } from './workspace-key-alert'
 
 export { setAiTransportForTests } from './providers/fake'
 
@@ -34,11 +35,21 @@ export interface GenerateArgs {
  * Dispatches to the right adapter, then parses the handoff sentinel out
  * of the raw text. Throws `AiError` on any provider/network failure, and
  * `AiError` ai_disabled (503) before any request while the deployment kill
- * switch AI_ENABLED is off (see gate.ts).
+ * switch AI_ENABLED is off (see gate.ts). A failure on the workspace's own key
+ * is counted for its admins (workspace-key-alert.ts) and thrown unchanged, except
+ * a timeout of the caller's own shorter limit: a healthy, slower model does that too.
  */
 export async function generateReply(args: GenerateArgs): Promise<GenerateResult> {
   assertProviderCallAllowed()
-  if (args.config.keyMode !== 'managed') return generateOnce(args)
+  if (args.config.keyMode !== 'managed') {
+    try {
+      return await generateOnce(args)
+    } catch (error) {
+      // Not Gemini's server key, nor the bare config of a key check (no keySource).
+      if (args.config.keySource === 'workspace' && !hitShorterLimit(args, error)) await recordWorkspaceKeyFailure(args.config.accountId ?? null, error)
+      throw error
+    }
+  }
   // Bodhinox AI (the platform chat key): a refused key is retried once on the replaced key while its
   // rotation window is open; any failure is recorded for the platform console (reason code only) and
   // thrown, so the caller hands the chat to a person. Never another model or the workspace's key.
@@ -58,6 +69,10 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
     throw error
   }
 }
+
+/** The call ran out of a limit the caller set below the normal one, so the timeout says nothing about the key. */
+const hitShorterLimit = ({ timeoutMs }: GenerateArgs, error: unknown) =>
+  error instanceof AiError && error.code === 'timeout' && !!timeoutMs && timeoutMs > 0 && timeoutMs < aiRequestTimeoutMs()
 
 async function generateOnce(args: GenerateArgs): Promise<GenerateResult> {
   const { config, systemPrompt, messages, maxOutputTokens } = args

@@ -424,7 +424,13 @@ model broadcasts {
   csv_consent_user_id String? @db.Uuid
   csv_consent_at DateTime? @db.Timestamptz(6)
   /// 20270128120000: why the system paused it (spam_limit, payment_issue, template_unavailable); NULL otherwise.
+  /// 20270215200000 adds awaiting_template and template_changed (lib/broadcasts/awaiting-template).
   pause_reason String?
+  /// 20270215200000: the template's category when the campaign was set up, and header media the member chose instead of the template's own; cleared on release.
+  awaiting_template_category String?
+  awaiting_header_media_url String?
+  /// 20270215700000: the template's header type at that time ('none' without one); cleared on release.
+  awaiting_header_type String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -3192,6 +3198,32 @@ model instagram_ai_comment_queue {
   @@index([account_id, created_at], map: "instagram_ai_comment_queue_created_idx")
 }
 
+/// igp-d (20270215600000_instagram_comment_actions): one moderation action an admin asked for on an Instagram comment
+/// or post. No customer comment text is stored; reply_text is the workspace's own. Members read, admins insert queued
+/// rows, the worker settles them once. SQL only: the partial unique index instagram_comment_actions_one_queued_idx
+/// (one queued action per comment or post) and the guard trigger.
+model instagram_comment_actions {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instagram_account_id String @db.Uuid
+  media_id String
+  comment_id String?
+  /// 'reply' | 'hide' | 'unhide' | 'delete' | 'comments_off' | 'comments_on'
+  action String
+  reply_text String?
+  /// 'queued' | 'done' | 'failed' | 'unknown'
+  status String @default("queued")
+  result_id String?
+  error_code String?
+  requested_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([account_id, id])
+  @@index([account_id, instagram_account_id, media_id, created_at(sort: Desc)], map: "instagram_comment_actions_media_idx")
+  @@index([created_at], map: "instagram_comment_actions_created_idx")
+}
+
 /// Stage 4 (20261117190000_conversation_reminders): a personal reminder or snooze on a conversation, both channels.
 /// Staff text only (note). Members read; an agent or above writes their own rows (remind_at, note, status); the worker fires them.
 model conversation_reminders {
@@ -3630,8 +3662,30 @@ model workspace_alert_settings {
   instant_events String[] @default(["number_quality", "flow_failed", "webhook_disabled", "usage_limit", "ai_key_failing", "sla_breach", "handoff_unassigned"])
   /// off | daily | weekly
   failure_summary String @default("off")
+  /// v1.3-e (20270215400000): NULL = default levels; NULL = every owner and admin
+  usage_thresholds Int[] @db.SmallInt
+  usage_recipients String[] @db.Uuid
+  spend_alert_amount Decimal? @db.Decimal(14, 2)
+  spend_alert_currency String?
+  /// 'YYYY-MM' (IST) last alerted
+  spend_alert_notified_period String?
+  /// 20270215700000: the month before, once alerted (checked on the first two days of a month)
+  spend_alert_prior_period String?
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// v1.3-c (20270215300000): failing calls on the workspace's own AI key, counts per reason code.
+model ai_workspace_key_failures {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  code String
+  day DateTime @db.Date
+  count Int @default(1)
+  window_started_at DateTime @default(now()) @db.Timestamptz(6)
+  window_count Int @default(1)
+  last_at DateTime @default(now()) @db.Timestamptz(6)
+  alerted_day DateTime? @db.Date
+  @@id([account_id, code])
 }
 
 /// v1.1-i (20270213100000): append-only consent history, written by the contacts_consent_event_* triggers only.

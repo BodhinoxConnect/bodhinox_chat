@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
@@ -379,6 +380,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp Pay for flows, boo
         [`outbound-webhook:whatsapp_pay.paid:${row.id}:%`])).rows;
       expect(deliveries).toHaveLength(1);
       expect(deliveries[0].tenant_id).toBe(A);
+      // The API sample shows the same fields (v1.2-e).
+      expect(Object.keys(JSON.parse(deliveries[0].payload.payload).data).sort()).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA['whatsapp_pay.paid']).sort());
       const text = JSON.stringify(deliveries[0].payload);
       expect(text).toContain(hookActive);
       expect(text).toContain(id);

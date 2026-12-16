@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { InlineError } from '@/components/ui/inline-error';
+import { RunOut } from '../run-out';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { InstagramGoalsEditor } from '@/components/settings/ai-assistant-settings';
@@ -46,6 +47,7 @@ interface SettingsView {
 interface BudgetView {
   used: number; cap: number | null; plan_limit: number | null; limit: number | null; pause_at_cap: boolean;
   resets_at: string; by_mode: { mode: string; tokens: number }[]; state: 'ok' | 'warn' | 'over' | 'none';
+  runs_out_at: string | null;
 }
 
 const ICONS: Record<FeatureKey, typeof Tag> = {
@@ -197,6 +199,7 @@ export function FeaturesPanel() {
                   {budget.limit !== null && <span className="tabular-nums">{t('budget.pct', { n: pct })}</span>}
                   <span>{t('budget.resets', { date: format.dateTime(new Date(budget.resets_at), { day: 'numeric', month: 'short' }) })}</span>
                 </div>
+                <RunOut at={budget.runs_out_at} text={(date) => t('budget.runsOut', { date })} />
                 {budget.state === 'over' && (
                   <p className="rounded-lg bg-amber-500/10 px-3 py-2 text-[13px] text-amber-800 dark:text-amber-200">
                     {budget.cap !== null && !s.pause_at_cap && (budget.plan_limit === null || budget.used < budget.plan_limit) ? t('budget.overNote') : t('budget.pausedNote')}

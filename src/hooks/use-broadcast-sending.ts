@@ -45,6 +45,7 @@ export function useBroadcastSending() {
         ...(payload.whatsappConfigId ? { whatsappConfigId: payload.whatsappConfigId } : {}),
         ...(payload.clientRequestId ? { clientRequestId: payload.clientRequestId } : {}),
         ...(payload.sendWindow ? { sendWindow: payload.sendWindow } : {}),
+        ...(payload.template.status === 'PENDING' ? { whenApproved: true } : {}),
       });
       return id;
     } finally {

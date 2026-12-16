@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { Skeleton } from '@/components/dashboard/skeleton';
+import { RunOut } from '@/components/ai/run-out';
 import { BarChart } from '@/components/tremor/bar-chart';
 import { formatCompactNumber } from '@/lib/currency';
 import { cn } from '@/lib/utils';
@@ -154,6 +155,7 @@ export function AiUsageCard() {
                 </span>
               </p>
               <Meter used={data.credits.used} limit={data.credits.limit} label={t('credits')} />
+              <RunOut at={data.credits.runs_out_at} text={(date) => t('creditsRunOut', { date })} />
               {data.credits.plan !== null && (
                 <p className="text-xs text-muted-foreground">
                   {data.credits.packs > 0
@@ -171,6 +173,7 @@ export function AiUsageCard() {
                 </span>
               </p>
               <Meter used={data.tokens.used} limit={data.tokens.limit} label={t('tokens')} />
+              <RunOut at={data.tokens.runs_out_at} text={(date) => t('tokensRunOut', { date })} />
               <p className="text-xs text-muted-foreground">{t('tokensHint')}</p>
             </section>
           </div>

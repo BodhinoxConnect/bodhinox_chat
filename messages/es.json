@@ -2696,7 +2696,10 @@
         "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",
         "payment_issue": "Pausada por un problema de pago en tu cuenta de WhatsApp Business (131042). Meta te factura directamente: corrige el método de pago en WhatsApp Manager y luego reanuda.",
         "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
-        "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda."
+        "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda.",
+        "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
+        "awaiting_template_manual": "Esperando a que Meta apruebe la plantilla de esta campaña. Cuando se apruebe, pulsa Reanudar para enviarla. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
+        "template_changed": "No enviada: esta plantilla cambió durante la revisión o su oferta ya terminó, así que la campaña ya no coincide con ella. Duplica la campaña para enviarla con la plantilla actual."
       },
       "recipientReason": {
         "131026": "No entregado: este número no puede recibir mensajes de WhatsApp (no usa WhatsApp o tiene una app desactualizada).",
@@ -2738,7 +2741,8 @@
         "newTemplate": "Nueva plantilla",
         "waitingTitle": "Esperando aprobación",
         "checkStatus": "Ver estado",
-        "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla."
+        "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla.",
+        "pendingSendsOnApproval": "En revisión. Puedes preparar la campaña ahora; se envía cuando Meta apruebe la plantilla."
       },
       "selectAudience": {
         "title": "Seleccionar audiencia",
@@ -2894,7 +2898,11 @@
         "testNotSent": "No se envió a {phone}: {error}",
         "confirmSendFrom": "Se enviará desde {number}.",
         "reachFailed": "No se pudo contar",
-        "dailyLimitWarning": "Esta campaña llega a {reach} personas, pero este número puede iniciar conversaciones con unas {room} más hoy (límite de {limit} por día). Meta rechaza el resto: divide la audiencia o envíala en varios días."
+        "dailyLimitWarning": "Esta campaña llega a {reach} personas, pero este número puede iniciar conversaciones con unas {room} más hoy (límite de {limit} por día). Meta rechaza el resto: divide la audiencia o envíala en varios días.",
+        "sendWhenApproved": "Enviar al aprobarse",
+        "awaitingNote": "Meta todavía está revisando esta plantilla. La campaña se guarda ahora y empieza sola en cuanto se apruebe. Recibirás un aviso.",
+        "awaitingNoTest": "Podrás enviar una prueba cuando la plantilla esté aprobada.",
+        "confirmAwaiting": "Esta campaña esperará a que Meta apruebe la plantilla y luego se enviará a {count, number} {count, plural, =1 {contacto} other {contactos}} sin volver a preguntar."
       }
     },
     "sending": {
@@ -6164,6 +6172,17 @@
       "testSuccess": "La clave funciona: el proveedor respondió.",
       "testRejected": "El proveedor rechazó la solicitud.",
       "testNetworkError": "No se pudo conectar con el proveedor.",
+      "keyAlert": {
+        "title": "Tu clave de IA está fallando",
+        "reasons": {
+          "invalid_key": "El proveedor rechazó la clave de API. Introduce una clave que funcione y pruébala.",
+          "quota_exceeded": "La cuenta del proveedor no tiene saldo o superó su cuota. Recárgala o usa otra clave.",
+          "unsupported_model": "El proveedor no ofrece este modelo con tu clave. Elige otro modelo.",
+          "invalid_base_url": "La dirección del proveedor no es válida o no está permitida. Revísala más abajo.",
+          "rate_limited": "El proveedor limita continuamente las solicitudes de esta clave.",
+          "unreachable": "El proveedor no respondió, o respondió con un error, varias veces hoy. Revisa tu cuenta y el modelo con el proveedor y su página de estado, y luego prueba la clave."
+        }
+      },
       "behaviourDesc": "Cuéntale al asistente sobre tu negocio: productos, tono, qué puede y qué no puede prometer. Este contexto alimenta tanto los borradores como las respuestas automáticas.",
       "businessContext": "Contexto del negocio e instrucciones",
       "promptPlaceholder": "p. ej. Somos Acme, una tienda de equipos para café. Sé cálido y conciso. Nunca des precios ni fechas de entrega; deriva a una persona para eso.",
@@ -6307,6 +6326,7 @@
       "noDelivery": "Sin entregas todavía",
       "failures": "{count} fallos seguidos",
       "disabledNotice": "Desactivado el {date}: las entregas fallaron durante {hours} horas. Corrige el servidor receptor y vuelve a activarlo.",
+      "disabledGoneNotice": "Desactivado el {date}: el servidor receptor respondió que ya no quiere estos eventos (HTTP 410). Vuelve a activarlo si fue un error.",
       "viewLog": "Registro de entregas",
       "logDesc": "Los últimos intentos de entrega a esta URL (hasta 100, de los últimos 30 días).",
       "logEmpty": "Aún no hay intentos de entrega.",
@@ -6337,7 +6357,8 @@
       "done": "Listo",
       "notifications": {
         "disabledTitle": "Se desactivó el webhook a {host}",
-        "disabledBody": "Las entregas a {host} fallaron durante {hours} horas, así que Bodhinox dejó de enviar eventos allí. Corrige el receptor y vuelve a activar el webhook en Configuración."
+        "disabledBody": "Las entregas a {host} fallaron durante {hours} horas, así que Bodhinox dejó de enviar eventos allí. Corrige el receptor y vuelve a activar el webhook en Configuración.",
+        "goneBody": "El servidor {host} respondió que ya no quiere estos eventos, así que Bodhinox dejó de enviarlos. Vuelve a activar el webhook en Configuración si fue un error."
       },
       "channels": {
         "label": "Canales",
@@ -7685,7 +7706,9 @@
       "incoming_call": "Llamada entrante",
       "missed_call": "Llamada perdida",
       "new_message_any": "Mensaje nuevo",
-      "new_lead": "Nuevo lead"
+      "new_lead": "Nuevo lead",
+      "ai_key_failing": "La clave de IA falla",
+      "template_approved": "Plantilla aprobada"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -14617,6 +14640,14 @@
     "new_lead": {
       "label": "Nuevos leads",
       "description": "Alguien escribe a tu empresa por primera vez."
+    },
+    "ai_key_failing": {
+      "label": "La clave de IA falla",
+      "description": "La clave de tu propio proveedor de IA falla una y otra vez, así que la IA no puede responder."
+    },
+    "template_approved": {
+      "label": "Plantillas aprobadas",
+      "description": "Meta aprueba una plantilla de mensaje y empiezan las campañas que la esperaban."
     }
   },
   "TimeZonePicker": {
@@ -21034,6 +21065,61 @@
       "loadFailed": "No se pudo cargar esta configuración.",
       "retry": "Reintentar",
       "loading": "Cargando"
+    },
+    "moderation": {
+      "tab": "Moderar",
+      "title": "Moderar comentarios",
+      "description": "Lee los comentarios de una publicación tal como los muestra Instagram ahora y responde, oculta o elimina. Bodhinox no guarda el texto de los comentarios.",
+      "pickAccount": "Cuenta de Instagram",
+      "pickPost": "Elige una publicación",
+      "noPosts": "Esta cuenta aún no tiene publicaciones.",
+      "loadMorePosts": "Cargar más publicaciones",
+      "back": "Todas las publicaciones",
+      "openOnInstagram": "Abrir en Instagram",
+      "refresh": "Actualizar",
+      "commentsOnPost": "Comentarios en esta publicación",
+      "commentsOn": "Activados",
+      "commentsOff": "Desactivados",
+      "turnOn": "Activar",
+      "turnOff": "Desactivar",
+      "commentsStateUnknown": "Instagram no indicó si los comentarios están activados.",
+      "noComments": "No hay comentarios en esta publicación.",
+      "loadMoreComments": "Cargar más comentarios",
+      "hidden": "Oculto",
+      "likes": "{count, plural, one {# me gusta} other {# me gusta}}",
+      "reply": "Responder",
+      "replyPlaceholder": "Escribe una respuesta pública",
+      "sendReply": "Enviar respuesta",
+      "hide": "Ocultar",
+      "unhide": "Mostrar",
+      "delete": "Eliminar",
+      "deleteTitle": "¿Eliminar este comentario?",
+      "deleteBody": "Se elimina de Instagram junto con sus respuestas. No se puede deshacer.",
+      "deleteConfirm": "Eliminar comentario",
+      "working": "Procesando…",
+      "checkOnInstagram": "Compruébalo en Instagram",
+      "checkOnInstagramHint": "Instagram no confirmó la última acción. Mira la publicación antes de volver a intentarlo.",
+      "ownCommentHint": "Este comentario es tuyo. Instagram siempre lo muestra, así que no se puede ocultar.",
+      "done": {
+        "reply": "Respuesta publicada.",
+        "hide": "Comentario oculto.",
+        "unhide": "El comentario vuelve a ser visible.",
+        "delete": "Comentario eliminado.",
+        "comments_off": "Comentarios desactivados en esta publicación.",
+        "comments_on": "Comentarios activados en esta publicación."
+      },
+      "errors": {
+        "action_in_progress": "Ya se está procesando.",
+        "disabled": "La moderación de comentarios se desactivó antes de ejecutar esta acción.",
+        "account_unavailable": "Esta cuenta de Instagram ya no está conectada.",
+        "permission_missing": "Esta cuenta no ha dado permiso para gestionar comentarios.",
+        "token_invalid": "La conexión con Instagram ha caducado. Vuelve a conectar la cuenta en Ajustes.",
+        "rate_limited": "Instagram está limitando las solicitudes. Espera unos minutos e inténtalo de nuevo.",
+        "meta_rejected": "Instagram lo rechazó. Es posible que el comentario o la publicación se haya eliminado.",
+        "invalid": "Instagram no puede aceptar esta solicitud.",
+        "staging_refused": "El sitio de pruebas no puede modificar comentarios en Instagram.",
+        "generic": "Algo salió mal. Inténtalo de nuevo."
+      }
     }
   },
   "AutomationList": {
@@ -21225,7 +21311,8 @@
       "paused": "En pausa",
       "cancelled": "Cancelada",
       "sent": "Enviada {when}",
-      "failed": "Fallida {when}"
+      "failed": "Fallida {when}",
+      "awaitingTemplate": "Esperando la aprobación de la plantilla"
     },
     "channels": {
       "whatsapp": "WhatsApp",
@@ -21346,7 +21433,8 @@
       "category": "Categoría",
       "allCategories": "Todas las categorías",
       "counts": "{variables, plural, one {# variable} other {# variables}} · {buttons, plural, one {# botón} other {# botones}}",
-      "use": "Usar"
+      "use": "Usar",
+      "sendWhenApproved": "Enviar al aprobarse"
     },
     "forms": {
       "summary": "{count, plural, one {# formulario} other {# formularios}} · {published} publicados",
@@ -22110,6 +22198,7 @@
       "barLabel": "Presupuesto usado",
       "pct": "{n} % usado",
       "resets": "Se renueva el {date}",
+      "runsOut": "A este ritmo se agota hacia el {date}",
       "overNote": "Has superado tu límite. La IA sigue funcionando porque la pausa está desactivada.",
       "pausedNote": "La IA está en pausa hasta que se renueve el presupuesto o subas el límite.",
       "planLimit": "Tu plan permite {n} tokens al mes.",
@@ -22981,6 +23070,7 @@
     "loadMore": "Ver más",
     "unnamed": "Contacto sin nombre",
     "openChat": "Abrir chat",
+    "openComments": "Abrir comentarios",
     "wasSent": "Se envió",
     "sendAgain": "Enviar de nuevo",
     "markNotSent": "Marcar no enviado",
@@ -22988,6 +23078,7 @@
     "confirmSendBody": "Hazlo solo después de revisar el chat. Si el primer mensaje llegó, el cliente lo recibirá dos veces.",
     "confirmNotSentTitle": "¿Marcar como no enviado?",
     "confirmNotSentBody": "Sale de esta lista. Envíalo de nuevo desde el chat si todavía hace falta.",
+    "confirmNotSentCommentBody": "Sale de esta lista. Si todavía hace falta, repite la acción en los comentarios de Instagram.",
     "doneSent": "Marcado como enviado",
     "doneQueued": "En cola para enviar de nuevo",
     "doneCampaign": "Marcado no enviado. Usa Reintentar fallidos en la campaña para enviarlo.",
@@ -23002,6 +23093,7 @@
       "rule": "Mensaje de regla",
       "campaign": "Mensaje de campaña",
       "scheduled_reply": "Respuesta programada",
+      "instagram_comment": "Acción en un comentario de Instagram",
       "other": "Mensaje"
     },
     "reasons": {
@@ -23161,6 +23253,8 @@
     "unlimited": "sin límite",
     "creditsPlan": "{plan} créditos al mes en tu plan.",
     "creditsPlanPacks": "{plan} créditos al mes en tu plan, más {packs} de paquetes de créditos.",
+    "creditsRunOut": "A este ritmo, los créditos se agotan hacia el {date}.",
+    "tokensRunOut": "A este ritmo, el presupuesto de tokens se agota hacia el {date}.",
     "tokensHint": "La indexación del conocimiento no cuenta en tus tokens.",
     "empty": "Aún no hay uso de IA este mes.",
     "emptyHint": "Se llena a medida que la IA responde, ayuda a tu equipo e indexa tu conocimiento.",
@@ -24452,6 +24546,34 @@
       "field_not_found": "Uno de los campos del contacto ya no existe.",
       "number_not_found": "Elige un número que siga conectado.",
       "hook_limit": "Alcanzaste el límite de 20 enlaces. Elimina uno primero."
+    }
+  },
+  "UsageAlerts": {
+    "title": "Alertas de uso",
+    "thresholdsLabel": "Avisar cuando un límite del plan llegue al",
+    "thresholdsHint": "Hasta 3 niveles de aviso entre el 10 % y el 99 %. Siempre se avisa al llegar al 100 %.",
+    "always": "100 %",
+    "addThreshold": "Añadir un nivel",
+    "removeThreshold": "Quitar {percent} %",
+    "recipientsLabel": "Quién recibe estas alertas",
+    "recipientsAll": "Todos los propietarios y administradores",
+    "recipientsChosen": "Solo estas personas",
+    "recipientsHint": "Solo se puede elegir a propietarios y administradores. Quien deja el espacio de trabajo deja de recibir alertas.",
+    "spendLabel": "Avisar cuando los cargos estimados de WhatsApp de este mes superen",
+    "spendHint": "Es una estimación a partir de las cifras diarias de Meta, no tu saldo ni tu factura. Meta te cobra directamente y las cifras pueden llegar con un día de retraso. Se avisa una vez al mes.",
+    "spendSoFar": "En lo que va de mes: unos {amount}",
+    "spendUnavailable": "Disponible cuando Meta informe de cargos en tu cuenta de WhatsApp.",
+    "save": "Guardar",
+    "saved": "Alertas de uso guardadas",
+    "failed": "No se pudieron guardar las alertas de uso",
+    "invalidThresholds": "Usa números enteros del 10 al 99, sin repetir ninguno.",
+    "invalidRecipients": "Elige propietarios o administradores de este espacio de trabajo.",
+    "invalidAmount": "Introduce un importe mayor que 0.",
+    "notice": {
+      "thresholdTitle": "Se ha usado el {percent} % de un límite del plan",
+      "spendTitle": "Los cargos estimados de WhatsApp superaron {limit}",
+      "spendBody": "Las cifras de Meta muestran unos {amount} en cargos de WhatsApp en lo que va de mes. Es una estimación; consulta el importe exacto en la página de facturación de Meta.",
+      "spendBodyLastMonth": "Las cifras de Meta muestran unos {amount} en cargos de WhatsApp el mes pasado. Es una estimación; consulta el importe exacto en la página de facturación de Meta."
     }
   }
 }

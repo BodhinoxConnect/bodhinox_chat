@@ -5,7 +5,7 @@ import { emailDigestAvailable, mergePreferences, NotificationPreferenceError, pa
 // With WHATSAPP_CALLING_ENABLED and NOTIFY_ALL_CHATS_ENABLED off (the default) their events are not listed: the list is
 // exactly the one before v2.0-a and v1.1-l.
 const without = (...hidden: (readonly string[])[]) => NOTIFICATION_EVENTS.filter((e) => !hidden.some((list) => list.includes(e)));
-const PRE_CALLING_EVENTS = without(CALL_NOTIFICATION_EVENTS, ALL_CHATS_NOTIFICATION_EVENTS);
+const PRE_CALLING_EVENTS = without(CALL_NOTIFICATION_EVENTS, ALL_CHATS_NOTIFICATION_EVENTS, ['template_approved']);
 
 describe('mergePreferences', () => {
   it('lists every event, stored values over in-app-only defaults', () => {
@@ -33,6 +33,13 @@ describe('mergePreferences', () => {
       { event: 'handoff_unassigned', in_app: true, email: false, push: true });
     // A stored row with no push value (older rows) still uses the event's default.
     expect(merged.find((p) => p.event === 'number_quality')).toMatchObject({ in_app: false, push: true });
+  });
+});
+
+describe('template approved alert (v1.3-b)', () => {
+  it('is listed only while its switch is on', () => {
+    expect(visibleNotificationEvents({})).not.toContain('template_approved');
+    expect(visibleNotificationEvents({ TEMPLATE_APPROVAL_AUTOSEND_ENABLED: 'true' })).toContain('template_approved');
   });
 });
 
@@ -83,7 +90,6 @@ describe('calling events (v2.0-a)', () => {
   it('are hidden while the calling switch is off', () => {
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
     expect(visibleNotificationEvents()).toEqual(PRE_CALLING_EVENTS);
-    expect(PRE_CALLING_EVENTS.at(-1)).toBe('handoff_unassigned');
     expect(mergePreferences([{ event: 'incoming_call', in_app: false, email: true }]).map((p) => p.event)).toEqual(PRE_CALLING_EVENTS);
     expect(() => parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
       .toThrow('Unknown notification event.');
@@ -92,11 +98,16 @@ describe('calling events (v2.0-a)', () => {
   it('are listed with defaults while it is on', () => {
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
     const merged = mergePreferences([]);
-    expect(merged.map((p) => p.event)).toEqual(without(ALL_CHATS_NOTIFICATION_EVENTS));
+    expect(merged.map((p) => p.event)).toEqual(without(ALL_CHATS_NOTIFICATION_EVENTS, ['template_approved']));
     expect(merged.find((p) => p.event === 'missed_call')).toEqual({ event: 'missed_call', in_app: true, email: false, push: false });
     expect(parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
       .toEqual([{ event: 'incoming_call', in_app: true, email: false }]);
   });
+});
+
+it('lists the own AI key alert (v1.3-c): in-app on, email and push off, and choosable', () => {
+  expect(mergePreferences([]).find((p) => p.event === 'ai_key_failing')).toEqual({ event: 'ai_key_failing', in_app: true, email: false, push: false });
+  expect(parsePreferenceUpdate({ preferences: [{ event: 'ai_key_failing', in_app: true, email: true }] })).toEqual([{ event: 'ai_key_failing', in_app: true, email: true }]);
 });
 
 describe('all-chats events (v1.1-l)', () => {
@@ -123,6 +134,6 @@ describe('all-chats events (v1.1-l)', () => {
   it('and the calling events each follow their own switch', () => {
     for (const calling of ['', 'true']) for (const all of ['', 'true'])
       expect(visibleNotificationEvents({ WHATSAPP_CALLING_ENABLED: calling, NOTIFY_ALL_CHATS_ENABLED: all }))
-        .toEqual(without(calling ? [] : CALL_NOTIFICATION_EVENTS, all ? [] : ALL_CHATS_NOTIFICATION_EVENTS));
+        .toEqual(without(calling ? [] : CALL_NOTIFICATION_EVENTS, all ? [] : ALL_CHATS_NOTIFICATION_EVENTS, ['template_approved']));
   });
 });

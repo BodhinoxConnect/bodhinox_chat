@@ -16,7 +16,6 @@ export function instantAlertEmailEnabled(env: Record<string, string | undefined>
   return env.INSTANT_ALERT_EMAIL_ENABLED === 'true';
 }
 
-/** ai_key_failing is not a NotificationEvent until v1.3-c, so it cannot be chosen yet. */
 export const URGENT_ALERT_EVENTS = [
   'number_quality', 'flow_failed', 'webhook_disabled', 'usage_limit', 'ai_key_failing', 'sla_breach', 'handoff_unassigned',
 ] as const;

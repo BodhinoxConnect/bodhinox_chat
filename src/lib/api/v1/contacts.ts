@@ -12,10 +12,11 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { requireContactRoom } from '@/lib/billing/limits';
 
-import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe';
+import { findExistingContact, isUniqueViolation, pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { resolveImportTagIds } from '@/lib/contacts/resolve-import-tags';
 import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
-import { parseInternationalPhone } from '@/lib/whatsapp/phone-utils';
+import { ContactTagWriteError, removeContactTag } from '@/lib/contacts/tag-write';
+import { normalizePhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
 
 /** Row select that embeds the contact's tags for serialization. */
 export const CONTACT_SELECT = '*, contact_tags(tags(*))';
@@ -41,6 +42,9 @@ export class ContactError extends Error {
     this.status = status;
   }
 }
+
+export const CONTACT_PHONE_ERROR =
+  "'phone' must be an international phone number with a leading + and country code (e.g. +14155550123)";
 
 type RawTagJoin = { tags: { id: string; name: string; color: string } | null };
 
@@ -133,10 +137,7 @@ export async function findOrCreateContact(
   // (issue #586).
   const sanitized = parseInternationalPhone(input.phone);
   if (!sanitized) {
-    throw new ContactError(
-      "'phone' must be an international phone number with a leading + and country code (e.g. +14155550123)",
-      400
-    );
+    throw new ContactError(CONTACT_PHONE_ERROR, 400);
   }
 
   const existing = await findExistingContact(db, accountId, sanitized);
@@ -258,6 +259,86 @@ export async function setContactTags(
       }
     }
   }
+}
+
+const tagKey = (name: string) => name.trim().toLowerCase();
+
+/** The tag names of a request: 1 to 50, each 1 to 100 characters, once per name whatever the case. Null when unusable. */
+export function parseTagNames(input: unknown): string[] | null {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 50) return null;
+  const names = new Map<string, string>();
+  for (const entry of input) {
+    const name = typeof entry === 'string' ? entry.trim() : '';
+    if (!name || name.length > 100) return null;
+    if (!names.has(tagKey(name))) names.set(tagKey(name), name);
+  }
+  return [...names.values()];
+}
+
+/** A failed tag write as a ContactError. Ids only in the log: a database message can carry a tag name. */
+function tagWriteError(error: unknown, accountId: string, contactId: string): ContactError {
+  if (error instanceof ContactTagWriteError && error.status === 404) return new ContactError('Contact or tag not found', 404);
+  console.error('[api/v1/contacts] tag write failed', { accountId, contactId });
+  return new ContactError('Failed to update contact tags', 500);
+}
+
+/**
+ * Existing tags by name. A live tag wins over an archived one with the same name, so the API adds the tag its own list
+ * shows; then the oldest. SQL because the data client does not know archived_at.
+ */
+async function existingTagIds(accountId: string, names: string[]): Promise<Map<string, string>> {
+  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ id: string; key: string }[]>`
+    SELECT DISTINCT ON (lower(btrim(name))) id::text AS id, lower(btrim(name)) AS key FROM tags
+    WHERE account_id=${accountId}::uuid AND lower(btrim(name)) = ANY(${names.map(tagKey)}::text[])
+    ORDER BY lower(btrim(name)), (archived_at IS NULL) DESC, created_at, id`, getWorkerPrisma());
+  return new Map(rows.map((row) => [row.key, row.id]));
+}
+
+/** Adds the named tags and keeps the contact's others; a missing tag is created. Each add fires tag rules and webhooks. */
+export async function addContactTagsByName(db: DataClient, accountId: string, auditUserId: string, contactId: string, names: string[]): Promise<void> {
+  try {
+    const existing = await existingTagIds(accountId, names);
+    const missing = names.filter((name) => !existing.has(tagKey(name)));
+    const created = missing.length
+      ? (await resolveImportTagIds(db, { accountId, userId: auditUserId, tagNames: missing, canCreateTags: true })).tagIdByKey : null;
+    // The resolver's map holds every tag of the workspace: only the requested names count (#560).
+    for (const name of names) {
+      const tagId = existing.get(tagKey(name)) ?? created?.get(tagKey(name));
+      if (!tagId) throw new Error('Tag not resolved');
+      await addContactTagAndDispatch({ db, accountId, contactId, tagId });
+    }
+  } catch (error) {
+    throw tagWriteError(error, accountId, contactId);
+  }
+}
+
+/**
+ * Removes the named tags from a contact. Matched on the tags it carries, so a name it does not carry is ignored, nothing
+ * is ever created, and two tags that share a name are both removed.
+ */
+export async function removeContactTagsByName(db: DataClient, accountId: string, contactId: string, names: string[]): Promise<void> {
+  const wanted = new Set(names.map(tagKey));
+  try {
+    const { data, error } = await db.from('contact_tags').select('tag_id, tags(name)').eq('account_id', accountId).eq('contact_id', contactId);
+    if (error) throw new Error('Contact tags could not be read');
+    for (const row of (data ?? []) as Array<{ tag_id: string; tags: { name: string } | null }>)
+      if (row.tags && wanted.has(tagKey(row.tags.name))) await removeContactTag(db, { accountId, contactId, tagId: row.tag_id });
+  } catch (error) {
+    throw tagWriteError(error, accountId, contactId);
+  }
+}
+
+/**
+ * The contact with this phone number (the same match a create uses), null when there is none. Never creates one. A failed
+ * read throws instead of reading as "none" (findExistingContact), or a find-then-create tool would go on to create.
+ */
+export async function findContactIdByPhone(db: DataClient, accountId: string, rawPhone: string): Promise<string | null | 'invalid'> {
+  const phone = parseInternationalPhone(rawPhone);
+  if (!phone) return 'invalid';
+  const { data, error } = await db.from('contacts').select('id, phone').eq('account_id', accountId)
+    .in('phone_normalized', phoneVariants(normalizePhone(phone)));
+  if (error) throw new Error('Contact lookup failed');
+  return pickBestPhoneMatch((data ?? []) as Array<{ id: string; phone: string }>, phone)?.id ?? null;
 }
 
 /** Fetch + serialize a single contact scoped to the account, or null. */
