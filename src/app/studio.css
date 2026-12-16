@@ -166,7 +166,7 @@ button:not(:disabled), a { touch-action: manipulation; }
   .studio-sidebar-compact .studio-sidebar-link { position: relative; justify-content: center; gap: 0; min-height: 44px; padding: 0; font-size: 0; }
   .studio-sidebar-compact .studio-sidebar-link > span.flex-1 { display: none; }
   .studio-sidebar-compact .studio-sidebar-link > [data-nav-beta] { display: none; }
-  .studio-sidebar-compact .studio-sidebar-link > span:not(.flex-1):not([data-nav-beta]) { position: absolute; top: 4px; right: 4px; font-size: 9px; }
+  .studio-sidebar-compact .studio-sidebar-link > span:not(.flex-1):not([data-nav-beta]) { position: absolute; top: 4px; inset-inline-end: 4px; font-size: 9px; }
   .studio-sidebar-compact > div:last-child { padding: 6px; }
   .studio-sidebar-compact > div:last-child > div { display: none; }
   .studio-sidebar-compact > div:last-child button { justify-content: center; padding-inline: 4px; }

@@ -10,6 +10,7 @@ body:has([data-pwa]) [data-slot="sheet-content"][data-side="left"] { left: env(s
 body:has([data-pwa]) [data-slot="sheet-content"][data-side="right"] { right: env(safe-area-inset-right); }
 @media (width < 64rem) {
   body:has([data-pwa]) .studio-sidebar { box-sizing: border-box; width: calc(16rem + env(safe-area-inset-left)); padding-left: env(safe-area-inset-left); }
+  [dir="rtl"] body:has([data-pwa]) .studio-sidebar { width: calc(16rem + env(safe-area-inset-right)); padding-left: 0; padding-right: env(safe-area-inset-right); }
 }
 /* Opened from the home screen or as an installed app: no pull-to-refresh in the middle of a chat. */
 @media (display-mode: standalone) {

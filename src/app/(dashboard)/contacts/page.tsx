@@ -73,6 +73,8 @@ import {
 } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
+import { Bdi, Ltr } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import { changeListMembers, fetchLists, fetchSegments, type ListSummary, type SegmentSummary } from '@/lib/audience/client';
 import { groupTagsByCategory } from '@/lib/contacts/tag-groups';
 import { Label } from '@/components/ui/label';
@@ -905,7 +907,7 @@ function ContactsPeople() {
       <div className="space-y-2" data-support-area="contacts.toolbar">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute start-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               type="search"
               value={search}
@@ -917,7 +919,7 @@ function ContactsPeople() {
                 setPage(0);
               }}
               placeholder={t('searchPlaceholder')}
-              className="h-9 rounded-xl border-transparent bg-muted pl-10 text-foreground placeholder:text-muted-foreground focus-visible:bg-card"
+              className="h-9 rounded-xl border-transparent bg-muted ps-10 text-foreground placeholder:text-muted-foreground focus-visible:bg-card"
             />
           </div>
 
@@ -981,7 +983,7 @@ function ContactsPeople() {
           <DropdownMenu>
             <DropdownMenuTrigger
               data-contact-columns
-              render={<button type="button" className={cn(CHIP, 'ml-auto inline-flex items-center gap-1.5')} aria-label={tr('columns.picker')} />}
+              render={<button type="button" className={cn(CHIP, 'ms-auto inline-flex items-center gap-1.5')} aria-label={tr('columns.picker')} />}
             >
               <Columns3 className="size-3.5" aria-hidden />
               <span className="hidden sm:inline">{tr('columns.picker')}</span>
@@ -1080,7 +1082,7 @@ function ContactsPeople() {
           role="toolbar"
           aria-label={t('selectedCount', { count: selectionCount })}
           data-support-area="contacts.bulk-actions"
-          className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 py-1.5 pl-2 pr-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.08)] backdrop-blur"
+          className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 py-1.5 ps-2 pe-1.5 shadow-[0_4px_16px_rgba(0,0,0,0.08)] backdrop-blur"
         >
           <Button
             variant="ghost"
@@ -1108,7 +1110,7 @@ function ContactsPeople() {
               {t('selectAllMatching', { count: totalCount })}
             </button>
           )}
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+          <div className="ms-auto flex flex-wrap items-center gap-1.5">
             {canEdit && allTags.length > 0 && (
               <DropdownMenu>
                 <DropdownMenuTrigger render={<Button variant="outline" size="sm" disabled={listBusy} />}>
@@ -1240,7 +1242,7 @@ function ContactsPeople() {
         <Table className="table-fixed">
           <TableHeader>
             <TableRow className="border-border bg-muted/50 hover:bg-muted/50">
-              <TableHead className="h-11 w-12 pl-5">
+              <TableHead className="h-11 w-12 ps-5">
                 <Checkbox
                   checked={allOnPageSelected}
                   indeterminate={!allOnPageSelected && someOnPageSelected}
@@ -1302,7 +1304,7 @@ function ContactsPeople() {
               </TableRow>
             ) : (
               contacts.map((contact) => {
-                const label = contact.name || contact.phone || contact.instagram_username || '';
+                const label = safeName(contact.name) || contact.phone || contact.instagram_username || '';
                 const sub = contact.email || contact.city || '';
                 return (
                 <TableRow
@@ -1311,7 +1313,7 @@ function ContactsPeople() {
                   className="h-14 cursor-pointer border-border transition-colors duration-150 hover:bg-muted/40 data-[state=selected]:bg-primary/5"
                   onClick={() => router.push(`/contacts/${contact.id}`)}
                 >
-                  <TableCell className="pl-5" onClick={(e) => e.stopPropagation()}>
+                  <TableCell className="ps-5" onClick={(e) => e.stopPropagation()}>
                     <Checkbox
                       checked={selected.has(contact.id)}
                       onCheckedChange={() => toggleSelect(contact.id)}
@@ -1333,7 +1335,7 @@ function ContactsPeople() {
                       <span className="flex min-w-0 flex-col">
                         <span className="flex min-w-0 items-center gap-1.5">
                           <span className="truncate text-[14px] font-semibold">
-                            {contact.name || <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
+                            {safeName(contact.name) ? <Bdi>{contact.name}</Bdi> : <span className="font-normal italic text-muted-foreground">{t('unnamed')}</span>}
                           </span>
                           <LeadScoreCell entry={leadScores[contact.id]} />
                         </span>
@@ -1342,7 +1344,7 @@ function ContactsPeople() {
                         {(contact.phone || contact.instagram_username || contact.opted_out_at || contact.blocked_at) && (
                           <span className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground sm:hidden">
                             {(contact.phone || contact.instagram_username) && (
-                              <span className="min-w-0 truncate tabular-nums">{contact.phone || `@${contact.instagram_username}`}</span>
+                              <span className="min-w-0 truncate tabular-nums"><Ltr>{contact.phone || `@${contact.instagram_username}`}</Ltr></span>
                             )}
                             {contact.opted_out_at && <span className="text-amber-700 dark:text-amber-300">{tr('badges.optedOut')}</span>}
                             {contact.blocked_at && <span className="text-destructive">{tr('badges.blocked')}</span>}
@@ -1366,7 +1368,7 @@ function ContactsPeople() {
                       {contact.phone && (
                         <span className="inline-flex min-w-0 items-center gap-2 tabular-nums">
                           <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-500" />
-                          <span className="truncate">{contact.phone}</span>
+                          <span className="truncate"><Ltr>{contact.phone}</Ltr></span>
                         </span>
                       )}
                       {!contact.phone && contact.wa_user_id && (
@@ -1447,7 +1449,7 @@ function ContactsPeople() {
                   </TableCell>}
                   {show('email') && (
                     <TableCell className="hidden truncate text-[13px] text-muted-foreground lg:table-cell">
-                      {contact.email || <span aria-hidden>—</span>}
+                      {contact.email ? <Ltr>{contact.email}</Ltr> : <span aria-hidden>—</span>}
                     </TableCell>
                   )}
                   {show('company') && (
@@ -1460,7 +1462,7 @@ function ContactsPeople() {
                       {formatDay(contact.created_at, locale, timeZone)}
                     </TableCell>
                   )}
-                  <TableCell className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>
+                  <TableCell className="pe-3 text-end" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={
@@ -1484,7 +1486,7 @@ function ContactsPeople() {
                         </DropdownMenuItem>
                         {canEdit && (
                           <DropdownMenuItem onClick={() => router.push(`/contacts/${contact.id}?message=1`)}>
-                            <Send className="size-4" />
+                            <Send className="size-4 rtl:-scale-x-100" />
                             {tr('row.message')}
                           </DropdownMenuItem>
                         )}
@@ -1592,7 +1594,7 @@ function ContactsPeople() {
           <DialogHeader>
             <DialogTitle className="text-popover-foreground">{t('deleteContactTitle')}</DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              {t('deleteContactDesc', { name: deleteTarget?.name || deleteTarget?.phone || '' })}
+              {t('deleteContactDesc', { name: safeName(deleteTarget?.name) || deleteTarget?.phone || '' })}
             </DialogDescription>
             {canEditSettings && <p className="text-xs text-muted-foreground">{t('eraseHint')}</p>}
           </DialogHeader>

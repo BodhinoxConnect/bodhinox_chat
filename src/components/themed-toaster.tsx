@@ -4,6 +4,7 @@ import type React from "react";
 
 import { useSyncExternalStore } from "react";
 import { Toaster } from "sonner";
+import { useDirection } from "@base-ui/react/direction-provider";
 import { AlertTriangle, Check, Info, Loader2, X } from "lucide-react";
 
 import { useTheme } from "@/hooks/use-theme";
@@ -51,8 +52,10 @@ const ICONS = {
 export function ThemedToaster() {
   const { mode } = useTheme();
   const isClient = useIsClient();
+  const dir = useDirection();
   return (
     <Toaster
+      dir={dir}
       theme={isClient ? mode : DEFAULT_MODE}
       // Apple-style: centred at the top, a frosted card with a coloured icon tile (studio.css .apple-toast).
       position="top-center"

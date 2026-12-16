@@ -66,6 +66,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from 'sonner';
 import { useSessionClock } from '@/hooks/use-session-clock';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import Link from 'next/link';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
@@ -1134,7 +1136,7 @@ export function ConversationList({
 
   const searchField = (className?: string, header = false) => (
     <div className={cn('relative min-w-0', className)}>
-      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2" aria-hidden />
+      <Search className="text-muted-foreground pointer-events-none absolute top-1/2 start-2.5 h-4 w-4 -translate-y-1/2" aria-hidden />
       <Input
         type="search"
         value={search}
@@ -1145,7 +1147,7 @@ export function ConversationList({
         autoFocus={header}
         onBlur={header ? () => { if (!search) setHeaderSearchOpen(false); } : undefined}
         onKeyDown={header ? (event) => { if (event.key === 'Escape' && !search) setHeaderSearchOpen(false); } : undefined}
-        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-8 rounded-lg pl-8 text-[13px] pointer-coarse:h-11"
+        className="border-border bg-muted text-foreground placeholder-muted-foreground focus:border-primary/50 h-8 rounded-lg ps-8 text-[13px] pointer-coarse:h-11"
       />
     </div>
   );
@@ -1473,7 +1475,7 @@ export function ConversationList({
         type="button"
         data-select-all
         onClick={toggleAllLoaded}
-        className="text-primary hover:text-primary/80 h-8 min-w-0 truncate justify-self-start text-left text-[14px] transition-colors pointer-coarse:h-11"
+        className="text-primary hover:text-primary/80 h-8 min-w-0 truncate justify-self-start text-start text-[14px] transition-colors pointer-coarse:h-11"
       >
         {allLoadedSelected && loadedIds.length > 0 ? t('deselectAll') : t('selectAllLoaded')}
       </button>
@@ -1484,7 +1486,7 @@ export function ConversationList({
         type="button"
         onClick={clearSelection}
         data-select-done
-        className="text-primary hover:text-primary/80 h-8 justify-self-end text-right text-[14px] font-semibold transition-colors pointer-coarse:h-11"
+        className="text-primary hover:text-primary/80 h-8 justify-self-end text-end text-[14px] font-semibold transition-colors pointer-coarse:h-11"
       >
         {t('done')}
       </button>
@@ -1608,7 +1610,7 @@ export function ConversationList({
       {selectBar || (
         <div className="flex h-12 min-w-0 items-center gap-1.5 px-3">
           <div className="flex shrink-0 items-center gap-1.5">{pills(true)}</div>
-          {searchField('ml-auto w-60 min-w-32 shrink')}
+          {searchField('ms-auto w-60 min-w-32 shrink')}
           {newMessageButton(true)}
         </div>
       )}
@@ -1630,7 +1632,7 @@ export function ConversationList({
   const listSearch = combinedHeader && railShown;
   const pickedLabel = listSearch ? folderEntries.find((entry) => entry.color && entry.value === filter) : undefined;
   const headerBar = (
-    <div data-inbox-header-bar data-support-area="inbox.conversation-list.header-bar" className="@container flex h-full w-full min-w-0 items-center gap-2 pl-2">
+    <div data-inbox-header-bar data-support-area="inbox.conversation-list.header-bar" className="@container flex h-full w-full min-w-0 items-center gap-2 ps-2">
       <div className="flex shrink-0 items-center gap-1.5">{headerPills}</div>
       <div className="flex min-w-0 flex-1 justify-center">{windowStrip}</div>
       {attentionChannels.map((kind) => (
@@ -1832,7 +1834,7 @@ export function ConversationList({
             </div>
             <div className="-mx-3 flex min-w-0 items-center">
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none]">{pills(false)}</div>
-              {resetButton && <div className="border-border bg-card shrink-0 border-l pr-2 pl-1">{resetButton}</div>}
+              {resetButton && <div className="border-border bg-card shrink-0 border-s pe-2 ps-1">{resetButton}</div>}
             </div>
           </>
         )}
@@ -1883,7 +1885,7 @@ export function ConversationList({
   );
 
   return (
-    <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-r lg:w-72 xl:w-80 2xl:w-[340px]">
+    <div className="studio-conversation-list border-border bg-card flex h-full w-full min-w-0 flex-col border-e lg:w-72 xl:w-80 2xl:w-[340px]">
       {stripInHeader && createPortal(combinedHeader ? headerBar : windowStrip, headerSlot)}
       {toolbarInSlot && toolbarSlot && createPortal(combinedHeader ? underHeader : toolbar, toolbarSlot)}
       {railShown && railSlot && createPortal(rail, railSlot)}
@@ -1971,7 +1973,7 @@ export function ConversationList({
                         selecting,
                         selected: allMatching || selected.has(conv.id),
                         onToggle: (range) => toggleSelected(conv.id, range),
-                        label: t('selectRow', { name: conv.contact?.name || conv.contact?.phone || t(rowNameFallback(conversationChannel(conv))) }),
+                        label: t('selectRow', { name: safeName(conv.contact?.name) || conv.contact?.phone || t(rowNameFallback(conversationChannel(conv))) }),
                       }
                     : undefined
                 }
@@ -2145,7 +2147,7 @@ function RowContextMenu({
           type="button"
           role="menuitem"
           onClick={() => onAction(item.action)}
-          className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm outline-none [&_svg]:text-muted-foreground"
+          className="hover:bg-muted focus-visible:bg-muted flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm outline-none [&_svg]:text-muted-foreground"
         >
           {item.icon}
           {item.label}
@@ -2238,7 +2240,7 @@ function BulkBar({
             {labels.map((label) => (
               <DropdownMenuItem key={label.id} onClick={() => onAction({ type: 'label', labelId: label.id }, t('bulkLabel'))} className="min-h-11 gap-2">
                 <LabelDot color={label.color} />
-                <span className="truncate">{label.name}</span>
+                <span className="truncate"><Bdi>{label.name}</Bdi></span>
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>
@@ -2325,7 +2327,7 @@ function labelsFor(ids: ReadonlySet<string> | undefined, byId: ReadonlyMap<strin
   return [...byId.values()].filter((label) => ids.has(label.id));
 }
 
-function ConversationItem({
+export function ConversationItem({
   conversation,
   isActive,
   onSelect,
@@ -2355,7 +2357,7 @@ function ConversationItem({
   const lifecycle = lifecycleOf(conversation);
   const sla = firstResponseSla(conversation, now);
   // An Instagram contact has no phone, and only gets a name once Meta shares the profile.
-  const displayName = contact?.name || contact?.phone || t(rowNameFallback(channel));
+  const displayName = safeName(contact?.name) || contact?.phone || t(rowNameFallback(channel));
   // Same seed as the thread header and contact panel, so a person keeps one colour.
   const avatarSeed = contact?.name || (contact ? contactHandle(contact) : '') || displayName;
   const avatarText = initials(avatarSeed);
@@ -2378,7 +2380,7 @@ function ConversationItem({
           shiftRef.current = event.shiftKey;
         }}
         className={cn(
-          'absolute top-2 left-2.5 z-10 flex size-10 items-center justify-center'
+          'absolute top-2 start-2.5 z-10 flex size-10 items-center justify-center'
         )}
       >
         <Checkbox
@@ -2398,7 +2400,7 @@ function ConversationItem({
       aria-current={isActive ? 'true' : undefined}
       data-unread={conversation.unread_count > 0 || undefined}
       className={cn(
-        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-left',
+        'studio-conversation hover:bg-muted/60 flex w-full min-w-0 items-start gap-2.5 rounded-xl px-2.5 py-2 text-start',
         isActive && 'bg-primary/10 hover:bg-primary/10',
         selection?.selected && 'bg-primary/[0.07] hover:bg-primary/10'
       )}
@@ -2423,14 +2425,14 @@ function ConversationItem({
         ) : (
           avatarText
         )}
-        <ChannelGlyph channel={channel} className="ring-card absolute -right-1 -bottom-1 size-[18px] ring-2" />
+        <ChannelGlyph channel={channel} className="ring-card absolute -end-1 -bottom-1 size-[18px] ring-2" />
       </div>
 
       {/* Content */}
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="text-foreground flex min-w-0 items-center gap-1 truncate text-sm font-semibold">
-            <span className="truncate">{displayName}</span>
+            <span className="truncate"><Bdi>{displayName}</Bdi></span>
             {pinned && (
               <Pin className="text-muted-foreground h-3 w-3 shrink-0 rotate-45" aria-label={pinnedLabel} data-row-pinned />
             )}
@@ -2471,7 +2473,7 @@ function ConversationItem({
           </span>
         </div>
         <div className="mt-0.5 flex items-center gap-2">
-          <p className={cn('truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
+          <p className={cn('customer-text truncate text-[13px]', conversation.unread_count > 0 ? 'text-foreground font-medium' : 'text-muted-foreground')}>
             {snippet
               ? splitSnippet(snippet).map((part, i) =>
                   part.match ? (
@@ -2502,7 +2504,7 @@ function ConversationItem({
           {labels.map((label) => (
             <span key={label.id} className="bg-muted text-muted-foreground inline-flex min-w-0 items-center gap-1 rounded-full px-2 py-px text-[11px] font-medium">
               <LabelDot color={label.color} className="h-1.5 w-1.5" />
-              <span className="max-w-20 truncate">{label.name}</span>
+              <span className="max-w-20 truncate"><Bdi>{label.name}</Bdi></span>
             </span>
           ))}
           {/* Requesting is where every new chat starts: only the other stages are worth a pill. */}

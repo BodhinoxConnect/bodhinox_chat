@@ -115,7 +115,7 @@ export function SlashQuickReplies({
       aria-label={t("quickReplies")}
       data-slash-quick-replies
       data-support-area="inbox.composer.quick-replies"
-      className="border-border bg-popover text-popover-foreground absolute right-0 bottom-full left-0 z-20 mb-2 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-lg"
+      className="border-border bg-popover text-popover-foreground absolute end-0 bottom-full start-0 z-20 mb-2 max-h-64 overflow-y-auto rounded-xl border p-1 shadow-lg"
     >
       <p className="text-muted-foreground px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">{t("quickReplies")}</p>
       {items === null ? (

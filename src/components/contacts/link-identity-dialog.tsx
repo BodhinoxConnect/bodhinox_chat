@@ -125,13 +125,13 @@ export function LinkIdentityDialog({ open, onOpenChange, contactId, identity, on
           <div className="space-y-1.5">
             <Label htmlFor="identity-link-search" className="text-xs text-muted-foreground">{t('pickContact')}</Label>
             <div className="relative">
-              <Search className="absolute left-2 top-2 size-4 text-muted-foreground" aria-hidden />
+              <Search className="absolute start-2 top-2 size-4 text-muted-foreground" aria-hidden />
               <Input
                 id="identity-link-search"
                 value={query}
                 onChange={(e) => { setQuery(e.target.value); setTarget(null); }}
                 placeholder={t('searchPlaceholder')}
-                className="h-8 pl-8 text-sm"
+                className="h-8 ps-8 text-sm"
                 autoComplete="off"
               />
             </div>
@@ -148,7 +148,7 @@ export function LinkIdentityDialog({ open, onOpenChange, contactId, identity, on
                     role="option"
                     aria-selected={target?.id === c.id}
                     onClick={() => setTarget(c)}
-                    className={`flex w-full flex-col items-start px-2 py-1.5 text-left text-sm hover:bg-muted ${target?.id === c.id ? 'bg-muted' : ''}`}
+                    className={`flex w-full flex-col items-start px-2 py-1.5 text-start text-sm hover:bg-muted ${target?.id === c.id ? 'bg-muted' : ''}`}
                   >
                     <span className="truncate">{targetLabel(c)}</span>
                     {c.name && c.phone ? <span className="text-xs text-muted-foreground">{c.phone}</span> : null}

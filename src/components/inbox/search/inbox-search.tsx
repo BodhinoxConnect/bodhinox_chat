@@ -488,7 +488,7 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
                 <button
                   type="button"
                   onClick={() => onOpen(hit.conversation_id, hit.message_id)}
-                  className="hover:bg-muted focus-visible:bg-muted flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-left transition-colors duration-150 outline-none"
+                  className="hover:bg-muted focus-visible:bg-muted flex w-full items-start gap-3 rounded-xl px-3 py-2.5 text-start transition-colors duration-150 outline-none"
                 >
                   <span
                     aria-hidden

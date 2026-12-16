@@ -117,7 +117,7 @@ export function AiReplySuggestionsView({
 
   return (
     <section aria-label={t("suggestionsTitle")} data-ai-suggestions className="bg-muted/40 relative mb-2 rounded-lg p-3 text-sm">
-      <button type="button" aria-label={t("close")} onClick={onClose} className="text-muted-foreground hover:text-foreground absolute top-2 right-2">
+      <button type="button" aria-label={t("close")} onClick={onClose} className="text-muted-foreground hover:text-foreground absolute top-2 end-2">
         <X className="h-4 w-4" />
       </button>
       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold">
@@ -145,7 +145,7 @@ export function AiReplySuggestionsView({
           <ul className="space-y-2">
             {state.options.map((option) => (
               <li key={option.suggestionId} className="bg-background border-border flex items-start gap-2 rounded-md border p-2">
-                <p className="min-w-0 flex-1 whitespace-pre-wrap">{option.text}</p>
+                <p className="customer-text min-w-0 flex-1 whitespace-pre-wrap">{option.text}</p>
                 <div className="flex shrink-0 gap-1">
                   <Button size="sm" variant="secondary" className="h-7 px-2 text-xs" onClick={() => onUse(option)}>{t("use")}</Button>
                   <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => onDismiss(option)}>{t("dismiss")}</Button>

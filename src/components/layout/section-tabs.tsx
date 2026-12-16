@@ -51,7 +51,7 @@ export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
                 )}
               >
                 {label(tab)}
-                {feature && !planAllows(plan, feature) && <span className="ml-1.5"><UpgradePill /></span>}
+                {feature && !planAllows(plan, feature) && <span className="ms-1.5"><UpgradePill /></span>}
               </Link>
             </li>
           );

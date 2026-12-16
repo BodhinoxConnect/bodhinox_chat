@@ -128,7 +128,7 @@ export function TranslationPanel({ state }: { state: TranslateState }) {
       <Languages className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-xs font-medium text-muted-foreground">{language ? t("panelTitle", { language: tl(language) }) : t("panelTitleAny")}</p>
-        <p className="whitespace-pre-wrap break-words">{state.incoming.text}</p>
+        <p className="customer-text whitespace-pre-wrap break-words">{state.incoming.text}</p>
       </div>
       <Button type="button" variant="ghost" size="icon-sm" aria-label={t("close")} onClick={state.clear}><X aria-hidden /></Button>
     </div>

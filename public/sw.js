@@ -90,7 +90,7 @@ const esc = (value) => value.replace(/[&<>"']/g, (c) => ENTITIES[c]);
 
 function offlineResponse() {
   const html = `<!doctype html>
-<html lang="${OFFLINE.lang}">
+<html lang="${OFFLINE.lang}"${OFFLINE.lang === 'ar' ? ' dir="rtl"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

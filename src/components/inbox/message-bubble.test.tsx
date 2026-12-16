@@ -174,3 +174,12 @@ it('shows a deleted message as a notice only, with no media, text, buttons or to
   expect(buildReplyPreview({ ...message, deleted_by_customer_at: message.created_at }, t)).toBe('deleted');
   expect(buildReplyPreview(message, t)).toBe('Order 10 ready');
 });
+
+it('lets a customer message keep its own direction on a right-to-left page', () => {
+  const html = renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={{ Inbox: { bubble: en.Inbox.bubble } }}>
+      <MessageBubble message={{ ...message, sender_type: 'customer', content_type: 'text', template_name: undefined, media_url: undefined, content_text: 'Hello \u05D0' }} />
+    </NextIntlClientProvider>,
+  );
+  expect(html).toMatch(/<p class="customer-text [^"]*">Hello/);
+});

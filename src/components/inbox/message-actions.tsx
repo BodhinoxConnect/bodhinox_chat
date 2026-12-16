@@ -116,7 +116,7 @@ export function MessageActions({
   ) : null;
   const replyButton = onReply ? (
     <button key="reply" type="button" onClick={handleReply} className={"grid size-7 shrink-0 place-items-center rounded-full bg-black/[0.07] text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-black/[0.12] hover:text-foreground active:scale-90 outline-none focus-visible:ring-2 focus-visible:ring-ring/50 dark:bg-white/10 dark:hover:bg-white/15 pointer-coarse:size-9"} aria-label={t("reply")} title={t("reply")}>
-      <CornerUpLeft className="size-4" />
+      <CornerUpLeft className="size-4 rtl:-scale-x-100" />
     </button>
   ) : null;
   const copyButton = (
@@ -143,7 +143,7 @@ export function MessageActions({
           data-touch-open={touchOpen || pickerOpen ? "true" : undefined}
           className={cn(
             "absolute top-0 bottom-5 z-10 flex items-center gap-1 transition-opacity duration-150",
-            isAgent ? "right-full pr-1.5" : "left-full pl-1.5",
+            isAgent ? "end-full pe-1.5" : "start-full ps-1.5",
             "pointer-events-none opacity-0 group-hover/actions:pointer-events-auto group-hover/actions:opacity-100 group-focus-within/actions:pointer-events-auto group-focus-within/actions:opacity-100 data-[touch-open=true]:pointer-events-auto data-[touch-open=true]:opacity-100",
             isAgent && "flex-row-reverse",
           )}

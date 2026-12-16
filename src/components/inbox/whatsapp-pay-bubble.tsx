@@ -78,7 +78,7 @@ export function WhatsAppPayBubble({ payload, now }: { payload: WhatsAppPayView; 
         </span>
         <Badge variant="secondary" className={cn(CHIP_CLASS[chip])} data-chip={chip}>{t(`status_${chip}`)}</Badge>
       </span>
-      <p className="text-sm break-words whitespace-pre-wrap">{payload.body}</p>
+      <p className="customer-text text-sm break-words whitespace-pre-wrap">{payload.body}</p>
       <ul className="space-y-0.5 text-sm">
         {payload.items.slice(0, MAX_LINES).map((item, i) => (
           <li key={`${item.name}-${i}`} className="flex justify-between gap-3">

@@ -65,7 +65,7 @@ function CallPermissionRequest({ text }: { text: string }) {
         <Phone className="size-3" aria-hidden />
         {t('requestLabel')}
       </p>
-      <p className="text-sm break-words whitespace-pre-wrap">{text}</p>
+      <p className="customer-text text-sm break-words whitespace-pre-wrap">{text}</p>
     </div>
   );
 }
@@ -296,7 +296,7 @@ function MessageContent({
       return (
         <div className="flex flex-col gap-0.5">
           <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px] font-medium">
-            <CornerDownLeft className="h-3 w-3" />
+            <CornerDownLeft className="h-3 w-3 rtl:-scale-x-100" />
             {story ? (
               <a href={story} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="hover:underline">
                 {tc('storyReply')}
@@ -306,7 +306,7 @@ function MessageContent({
             )}
           </span>
           {message.content_text && (
-            <p className="text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
+            <p className="customer-text text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
           )}
         </div>
       );
@@ -327,7 +327,7 @@ function MessageContent({
             )}
           </span>
           {message.content_text && (
-            <p className="text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
+            <p className="customer-text text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
           )}
         </div>
       );
@@ -338,14 +338,14 @@ function MessageContent({
         <div className="flex flex-col gap-1">
           <p className="text-muted-foreground text-xs italic">{tc('unsupported')}</p>
           {message.content_text && (
-            <p className="text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
+            <p className="customer-text text-sm break-words whitespace-pre-wrap">{message.content_text}</p>
           )}
         </div>
       );
 
     case 'text':
       return (
-        <p className="text-sm break-words whitespace-pre-wrap">
+        <p className="customer-text text-sm break-words whitespace-pre-wrap">
           {message.content_text}
         </p>
       );
@@ -359,7 +359,7 @@ function MessageContent({
             <MediaUnavailable label={t('photo')} t={t} />
           )}
           {message.content_text && (
-            <p className="mt-1 text-sm break-words whitespace-pre-wrap">
+            <p className="customer-text mt-1 text-sm break-words whitespace-pre-wrap">
               {message.content_text}
             </p>
           )}
@@ -375,7 +375,7 @@ function MessageContent({
             <MediaUnavailable label={t('video')} t={t} />
           )}
           {message.content_text && (
-            <p className="mt-1 text-sm break-words whitespace-pre-wrap">
+            <p className="customer-text mt-1 text-sm break-words whitespace-pre-wrap">
               {message.content_text}
             </p>
           )}
@@ -421,7 +421,7 @@ function MessageContent({
             {t('template')}
           </span>
           {view.header?.type === 'text' && (
-            <p className="mt-1 text-sm font-semibold break-words whitespace-pre-wrap">
+            <p className="customer-text mt-1 text-sm font-semibold break-words whitespace-pre-wrap">
               {view.header.text}
             </p>
           )}
@@ -453,7 +453,7 @@ function MessageContent({
               />
             ))}
           {message.content_text ? (
-            <p className="mt-1 text-sm break-words whitespace-pre-wrap">
+            <p className="customer-text mt-1 text-sm break-words whitespace-pre-wrap">
               {message.content_text}
             </p>
           ) : (
@@ -464,7 +464,7 @@ function MessageContent({
             )
           )}
           {view.footer && (
-            <p className="mt-2 text-xs break-words whitespace-pre-wrap opacity-70">
+            <p className="customer-text mt-2 text-xs break-words whitespace-pre-wrap opacity-70">
               {view.footer}
             </p>
           )}
@@ -522,17 +522,17 @@ function MessageContent({
         return (
           <div className="flex flex-col gap-0.5">
             <span className="text-muted-foreground inline-flex items-center gap-1 text-[11px] font-medium">
-              <CornerDownLeft className="h-3 w-3" />
+              <CornerDownLeft className="h-3 w-3 rtl:-scale-x-100" />
               {t('buttonReply')}
             </span>
-            <p className="text-sm break-words whitespace-pre-wrap">
+            <p className="customer-text text-sm break-words whitespace-pre-wrap">
               {message.content_text || t('interactiveReply')}
             </p>
           </div>
         );
       }
       return (
-        <p className="text-sm break-words whitespace-pre-wrap">
+        <p className="customer-text text-sm break-words whitespace-pre-wrap">
           {message.content_text || t('interactiveReply')}
         </p>
       );
@@ -540,7 +540,7 @@ function MessageContent({
 
     default:
       return (
-        <p className="text-sm break-words whitespace-pre-wrap">
+        <p className="customer-text text-sm break-words whitespace-pre-wrap">
           {message.content_text || t('unsupported')}
         </p>
       );
@@ -646,7 +646,7 @@ export function MessageBubble({
     // and Sent / Seen under the newest outgoing message instead of ticks.
     const state = isAgent && receipt ? instagramReceipt(message.status) : null;
     return (
-      <div className={cn('flex flex-col', !wrapped && 'max-w-[85%] @xl:max-w-[min(65%,40rem)]', isAgent ? 'ml-auto items-end' : 'mr-auto items-start')}>
+      <div className={cn('flex flex-col', !wrapped && 'max-w-[85%] @xl:max-w-[min(65%,40rem)]', isAgent ? 'ms-auto items-end' : 'me-auto items-start')}>
         <div
           title={time}
           className={cn('ig-message relative px-3 py-2 leading-snug', isAgent ? 'ig-message-outgoing' : 'ig-message-incoming')}
@@ -658,7 +658,7 @@ export function MessageBubble({
         {(message.ai_generated || state) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
-              <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+              <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pe-1.5 ps-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
                 data-khaga-badge title={t('aiBadgeTitle')}>
                 <KhagaIcon className="size-3.5" />
                 {t('aiBadge')}
@@ -690,8 +690,8 @@ export function MessageBubble({
           'studio-message relative cursor-pointer rounded-[18px] px-3 py-2 leading-relaxed transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] motion-reduce:transition-none',
           infoOpen && 'scale-[1.02]',
           isAgent
-            ? 'studio-message-outgoing bg-primary text-primary-foreground rounded-br-md'
-            : 'bg-muted text-foreground rounded-bl-md'
+            ? 'studio-message-outgoing bg-primary text-primary-foreground rounded-ee-md'
+            : 'bg-muted text-foreground rounded-es-md'
         )}
       >
         {reply && (
@@ -710,7 +710,7 @@ export function MessageBubble({
         {message.ai_generated && (
           <div className={cn('mt-1 flex items-center gap-1', isAgent ? 'justify-end' : 'justify-start')}>
             <span
-              className="studio-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+              className="studio-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pe-1.5 ps-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
               data-khaga-badge
               title={t('aiBadgeTitle')}
             >
@@ -732,7 +732,7 @@ export function MessageBubble({
           aria-hidden={!infoOpen}
           className={cn(
             'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-48 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
-            isAgent ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
+            isAgent ? 'end-0 origin-top-right rtl:origin-top-left' : 'start-0 origin-top-left rtl:origin-top-right',
             infoOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-75 opacity-0'
           )}
         >
@@ -741,7 +741,7 @@ export function MessageBubble({
               <li key={row.key} data-info-step={row.key} className={cn('flex items-center gap-2', !row.lit && 'opacity-40')}>
                 <span className="text-muted-foreground inline-flex w-3 justify-center">{row.icon}</span>
                 <span className="font-semibold">{row.label}</span>
-                {row.time && <span className="text-muted-foreground ml-auto pl-3 tabular-nums">{row.time}</span>}
+                {row.time && <span className="text-muted-foreground ms-auto ps-3 tabular-nums">{row.time}</span>}
               </li>
             ))}
           </ul>

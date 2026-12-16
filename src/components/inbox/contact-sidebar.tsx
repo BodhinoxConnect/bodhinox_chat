@@ -32,6 +32,8 @@ import { MASK_CHAR } from '@/lib/inbox/masking';
 import type { Contact, ConversationChannel } from '@/types';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { Bdi, Ltr } from "@/components/ui/bdi";
+import { safeName } from "@/lib/ui/bidi";
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { HandlingHistory } from '@/components/inbox/handling-history';
@@ -226,8 +228,8 @@ export function ContactSidebar({
     (field) => field.field_name.trim().toLowerCase() === 'address'
   );
   const accountBadge = !onAccount ? null : channel === 'instagram'
-    ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ml-1.5 text-[11px]" />
-    : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ml-1.5 text-[11px]" />;
+    ? <ConversationAccountBadge conversation={onAccount} accounts={igAccounts} className="ms-1.5 text-[11px]" />
+    : <ConversationNumberBadge conversation={onAccount} numbers={whatsappNumbers} className="ms-1.5 text-[11px]" />;
   const detailRows: Array<{ key: string; label: string; value: string | null | undefined; extra?: ReactNode }> = [
     { key: 'phone', label: t('phone'), value: current.phone },
     { key: 'email', label: t('email'), value: current.email },
@@ -266,7 +268,7 @@ export function ContactSidebar({
       aria-label={t('contactDetails')}
       data-support-redact=""
       data-support-area="inbox.contact-sidebar"
-      className="studio-contact-panel border-border bg-card flex h-full w-[280px] flex-col border-l"
+      className="studio-contact-panel border-border bg-card flex h-full w-[280px] flex-col border-s"
     >
       <ScrollArea className="min-h-0 flex-1">
         <div className="studio-panel-body pb-5">
@@ -281,9 +283,9 @@ export function ContactSidebar({
                 title={tThread('hideContactPanel')}
                 disabled={busy}
                 onClick={onCollapse}
-                className="text-muted-foreground absolute top-2 left-2"
+                className="text-muted-foreground absolute top-2 start-2"
               >
-                <ChevronRight className="size-4" />
+                <ChevronRight className="size-4 rtl:-scale-x-100" />
               </Button>
             )}
             <Button
@@ -293,7 +295,7 @@ export function ContactSidebar({
               title={t('refresh')}
               disabled={loading || busy}
               onClick={refreshAll}
-              className="text-muted-foreground absolute top-2 right-2"
+              className="text-muted-foreground absolute top-2 end-2"
             >
               <RefreshCw className={cn('size-4', loading && 'animate-spin')} />
             </Button>
@@ -311,14 +313,14 @@ export function ContactSidebar({
                 ) : (
                   initials(current.name || handle || visitorName)
                 )}
-                <ChannelGlyph channel={channel} className="ring-card absolute -right-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
+                <ChannelGlyph channel={channel} className="ring-card absolute -end-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
               </div>
               <h3 className="mt-3 max-w-full truncate text-[16px] leading-6 font-semibold tracking-[-0.015em]">
-                {current.name || handle || visitorName}
+                <Bdi>{safeName(current.name) || handle || visitorName}</Bdi>
               </h3>
               {/* An Instagram-only contact has no phone or WhatsApp handle. */}
               {!handle ? null : handleMasked ? (
-                <span className="text-muted-foreground inline-flex max-w-full text-[13px] break-all">{handle}</span>
+                <span className="text-muted-foreground inline-flex max-w-full text-[13px] break-all"><Ltr>{handle}</Ltr></span>
               ) : (
                 <button
                   className="text-muted-foreground hover:text-foreground group inline-flex max-w-full items-center gap-1.5 text-[13px] tabular-nums transition-colors duration-150"
@@ -333,13 +335,13 @@ export function ContactSidebar({
                     }
                   }}
                 >
-                  <span className="break-all">{handle}</span>
+                  <span className="break-all"><Ltr>{handle}</Ltr></span>
                   {copied ? <Check className="size-3 shrink-0" /> : <Copy className="size-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-60 group-focus-visible:opacity-60" />}
                 </button>
               )}
               {current.phone && current.wa_username ? (
                 <span className="text-muted-foreground max-w-full truncate text-[13px]" title={t('whatsappUsername')}>
-                  @{current.wa_username}
+                  <Ltr>{`@${current.wa_username}`}</Ltr>
                 </span>
               ) : null}
               {/* The channel and its number or account, as one quiet pill. */}
@@ -383,7 +385,7 @@ export function ContactSidebar({
           {error && (
             <div role="alert" className="border-destructive/40 text-destructive mx-4 mb-3 rounded-lg border p-3 text-xs">
               {error}
-              <button className="ml-2 underline" onClick={refreshAll}>
+              <button className="ms-2 underline" onClick={refreshAll}>
                 {t('retry')}
               </button>
             </div>
@@ -464,7 +466,7 @@ export function ContactSidebar({
                           style={{ backgroundColor: `${tag.color}1f`, color: tag.color }}
                         >
                           <span aria-hidden className="size-1.5 rounded-full" style={{ backgroundColor: tag.color }} />
-                          <span className="max-w-32 truncate">{tag.name}</span>
+                          <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>
                         </li>
                       ))}
                     </ul>
@@ -508,7 +510,7 @@ export function ContactSidebar({
                                   }
                                 >
                                   <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: tag.color }} />
-                                  <span className="max-w-32 truncate">{tag.name}</span>
+                                  <span className="max-w-32 truncate"><Bdi>{tag.name}</Bdi></span>
                                   {selected && <Check className="size-3" aria-hidden />}
                                 </button>
                               </li>
@@ -608,7 +610,7 @@ export function ContactSidebar({
                               setLists(await loadWorkspaceLists(accountId, { fresh: true }));
                             })
                           }
-                          className="text-primary ml-auto inline-flex items-center gap-1 text-[12px] font-semibold hover:underline disabled:opacity-50"
+                          className="text-primary ms-auto inline-flex items-center gap-1 text-[12px] font-semibold hover:underline disabled:opacity-50"
                         >
                           <Plus className="size-3.5" aria-hidden />
                           {t('addAddress')}
@@ -623,8 +625,8 @@ export function ContactSidebar({
                       {visibleRows.map((row) => (
                         <div key={row.key} className="group/row flex min-h-10 items-center gap-3 py-2">
                           <dt className="text-muted-foreground max-w-28 shrink-0 text-[12px] break-words">{row.label}</dt>
-                          <dd className={cn('min-w-0 flex-1 text-right font-medium break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground/70 font-normal')}>
-                            {row.value || t('notSet')}
+                          <dd className={cn('min-w-0 flex-1 text-end font-medium break-words whitespace-pre-wrap', !row.value && 'text-muted-foreground/70 font-normal')}>
+                            {row.value ? (row.key === 'phone' || row.key === 'email' ? <Ltr>{row.value}</Ltr> : <Bdi>{row.value}</Bdi>) : t('notSet')}
                           </dd>
                           {/* Phone and email copy with one tap (hover shows the button). */}
                           {row.value && (row.key === 'phone' || row.key === 'email') && !row.value.includes(MASK_CHAR) && (
@@ -633,7 +635,7 @@ export function ContactSidebar({
                               aria-label={t('copyValue', { field: row.label })}
                               title={t('copyValue', { field: row.label })}
                               onClick={() => void copyValue(row.key, row.value!)}
-                              className="text-muted-foreground hover:text-foreground -mr-1 grid size-6 shrink-0 place-items-center rounded-md opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
+                              className="text-muted-foreground hover:text-foreground -me-1 grid size-6 shrink-0 place-items-center rounded-md opacity-0 transition-opacity group-hover/row:opacity-100 focus-visible:opacity-100"
                             >
                               {copiedKey === row.key ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
                             </button>
@@ -649,10 +651,10 @@ export function ContactSidebar({
                         onClick={() => setShowAllFields((v) => !v)}
                         className="text-primary hover:bg-muted/50 border-border/70 flex h-9 w-full items-center gap-1 border-t px-3 text-[12px] font-semibold transition-colors duration-150"
                       >
-                        <span className="flex-1 text-left">
+                        <span className="flex-1 text-start">
                           {showAllFields ? t('fewerFields') : t('moreFields', { count: detailRows.length - filledRows.length })}
                         </span>
-                        <ChevronRight className={cn('size-3.5 opacity-70 transition-transform duration-150', showAllFields && '-rotate-90')} aria-hidden />
+                        <ChevronRight className={cn('size-3.5 opacity-70 transition-transform duration-150 rtl:-scale-x-100', showAllFields && '-rotate-90 rtl:rotate-90')} aria-hidden />
                       </button>
                     )}
                   </div>
@@ -687,7 +689,7 @@ export function ContactSidebar({
                 <div className="space-y-2">
                   {canSendMessages && (
                     <form
-                      className="border-border bg-card focus-within:border-ring/60 focus-within:ring-ring/20 flex items-end gap-1 rounded-xl border py-1 pr-1 pl-3 transition-shadow duration-150 focus-within:ring-2"
+                      className="border-border bg-card focus-within:border-ring/60 focus-within:ring-ring/20 flex items-end gap-1 rounded-xl border py-1 pe-1 ps-3 transition-shadow duration-150 focus-within:ring-2"
                       onSubmit={(event) => {
                         event.preventDefault();
                         if (!newNote.trim()) return;
@@ -706,7 +708,7 @@ export function ContactSidebar({
                     >
                       <textarea
                         ref={noteRef}
-                        className="placeholder:text-muted-foreground max-h-32 min-h-7 flex-1 resize-none bg-transparent py-1 text-[13px] leading-5 outline-none disabled:opacity-60"
+                        className="customer-text placeholder:text-muted-foreground max-h-32 min-h-7 flex-1 resize-none bg-transparent py-1 text-[13px] leading-5 outline-none disabled:opacity-60"
                         aria-label={t('addNotePlaceholder')}
                         placeholder={t('addNotePlaceholder')}
                         maxLength={10000}
@@ -736,7 +738,7 @@ export function ContactSidebar({
                     <ul className="space-y-1.5">
                       {data.notes.map((note) => (
                         <li key={note.id} className="rounded-xl bg-amber-500/[0.07] px-3 py-2 text-[13px] ring-1 ring-amber-500/15 dark:bg-amber-400/[0.06]">
-                          <p className="text-foreground break-words whitespace-pre-wrap">{note.note_text}</p>
+                          <p className="customer-text text-foreground break-words whitespace-pre-wrap">{note.note_text}</p>
                           <p className="text-muted-foreground mt-1 text-[11px]">
                             {note.user_id === user?.id ? `${t('you')} · ` : ''}
                             <time dateTime={note.created_at} title={format.dateTime(new Date(note.created_at), { dateStyle: 'medium', timeStyle: 'short' })}>
@@ -785,13 +787,13 @@ export function ContactSidebar({
                             {friendlyTime(run.last_advanced_at)}
                           </span>
                         </span>
-                        <ChevronRight className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open/run:rotate-90" aria-hidden />
+                        <ChevronRight className="text-muted-foreground size-3.5 shrink-0 transition-transform duration-150 group-open/run:rotate-90 rtl:-scale-x-100 rtl:group-open/run:-rotate-90" aria-hidden />
                       </summary>
                       <dl className="border-border mt-2 space-y-2 border-t pt-2">
                         {flowAnswers(run.vars).map((answer) => (
                           <div key={answer.key}>
                             <dt className="font-medium break-words">{answer.key}</dt>
-                            <dd className="text-muted-foreground break-words whitespace-pre-wrap">{answer.value}</dd>
+                            <dd className="customer-text text-muted-foreground break-words whitespace-pre-wrap">{answer.value}</dd>
                           </div>
                         ))}
                       </dl>

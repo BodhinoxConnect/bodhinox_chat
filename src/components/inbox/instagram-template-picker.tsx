@@ -169,7 +169,7 @@ export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }:
           <div className="flex items-center gap-2">
             {draft && (
               <Button type="button" variant="ghost" size="icon-sm" aria-label={t('back')} onClick={() => setDraft(null)}>
-                <ArrowLeft className="size-4" />
+                <ArrowLeft className="size-4 rtl:-scale-x-100" />
               </Button>
             )}
             <DialogTitle>{draft ? (draft.id ? t('editTitle') : t('newTitle')) : t('title')}</DialogTitle>
@@ -228,7 +228,7 @@ export function InstagramTemplatePicker({ open, onOpenChange, onSend, canEdit }:
                   {canEdit && (
                     <div className="mt-3 flex justify-end">
                       <Button type="button" size="sm" className="rounded-full" onClick={() => { onSend(template); close(false); }}>
-                        <Send className="size-3.5" />
+                        <Send className="size-3.5 rtl:-scale-x-100" />
                         {t('send')}
                       </Button>
                     </div>

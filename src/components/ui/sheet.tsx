@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
+import { useDirection } from "@base-ui/react/direction-provider"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -55,7 +56,8 @@ export const SHEET_SIZES = {
 /**
  * A see-through sheet that slides over the page for a task. Side sheets have rounded leading corners
  * (full width on phones); side="bottom" has rounded top corners and a grab handle. `size` sets a side
- * sheet's width (default "sm"); a className max-width still wins.
+ * sheet's width (default "sm"); a className max-width still wins. In a right-to-left language "left" and
+ * "right" swap; `data-side` always names the real side of the screen.
  */
 function SheetContent({
   className,
@@ -69,18 +71,22 @@ function SheetContent({
   size?: keyof typeof SHEET_SIZES
   showCloseButton?: boolean
 }) {
+  const rtl = useDirection() === "rtl"
+  const physicalSide = rtl && side === "right" ? "left" : rtl && side === "left" ? "right" : side
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
-        data-side={side}
+        data-side={physicalSide}
         data-size={size}
         className={cn(
           "material-sheet fixed z-50 flex flex-col gap-4 border-border bg-clip-padding text-sm text-popover-foreground shadow-[0_24px_80px_rgb(0_0_0/0.22)] transition duration-(--motion-base) ease-(--motion-ease-out) data-ending-style:opacity-0 data-starting-style:opacity-0",
           "data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:max-h-[calc(100dvh-2rem)] data-[side=bottom]:rounded-t-sheet data-[side=bottom]:border-t data-[side=bottom]:pb-[env(safe-area-inset-bottom)] data-[side=bottom]:data-ending-style:translate-y-full data-[side=bottom]:data-starting-style:translate-y-full",
           "data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:rounded-b-sheet data-[side=top]:border-b data-[side=top]:data-ending-style:-translate-y-full data-[side=top]:data-starting-style:-translate-y-full",
+          // eslint-disable-next-line no-restricted-syntax -- data-side is the real side of the screen
           "data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-full data-[side=left]:sm:w-3/4 data-[side=left]:border-r data-[side=left]:sm:rounded-r-sheet data-[side=left]:data-ending-style:-translate-x-full data-[side=left]:data-starting-style:-translate-x-full",
+          // eslint-disable-next-line no-restricted-syntax -- data-side is the real side of the screen
           "data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-full data-[side=right]:sm:w-3/4 data-[side=right]:border-l data-[side=right]:sm:rounded-l-sheet data-[side=right]:data-ending-style:translate-x-full data-[side=right]:data-starting-style:translate-x-full",
           SHEET_SIZES[size],
           className
@@ -101,7 +107,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-3 right-3"
+                className="absolute top-3 end-3"
                 size="icon-sm"
               />
             }

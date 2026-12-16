@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import { physicalClassRule } from "./scripts/lint/physical-classes.mjs";
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -33,6 +34,8 @@ const eslintConfig = defineConfig([
       }],
     },
   },
+  // v1.1-p: the screens that mirror in Arabic use logical classes only (scripts/lint/physical-classes.mjs).
+  physicalClassRule,
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

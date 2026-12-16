@@ -126,7 +126,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-3xl">
-        <DialogHeader className="flex-row items-center gap-3 pr-8">
+        <DialogHeader className="flex-row items-center gap-3 pe-8">
           <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
             <ClipboardList className="size-[18px]" />
           </span>
@@ -165,7 +165,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
                     <textarea id="send-form-body" aria-label={t("body", { max: BODY_MAX })} value={body} maxLength={BODY_MAX} rows={3}
                       onChange={(e) => setBody(e.target.value)} placeholder={t("bodyShort")}
                       className="placeholder:text-muted-foreground field-sizing-content max-h-40 min-h-16 w-full resize-none bg-transparent text-[13px] leading-5 outline-none" />
-                    <p className={cn("text-right text-[11px] tabular-nums", body.length > BODY_MAX - 50 ? "text-amber-600" : "text-muted-foreground/70")}>
+                    <p className={cn("text-end text-[11px] tabular-nums", body.length > BODY_MAX - 50 ? "text-amber-600" : "text-muted-foreground/70")}>
                       {BODY_MAX - body.length}
                     </p>
                   </div>
@@ -207,7 +207,7 @@ export function SendFormDialog({ open, onOpenChange, conversationId }: {
         <DialogFooter className="gap-2">
           <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)}>{t("cancel")}</Button>
           <Button className="rounded-full" onClick={() => void send()} disabled={!ready}>
-            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
+            {sending ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4 rtl:-scale-x-100" />}
             {t("send")}
           </Button>
         </DialogFooter>

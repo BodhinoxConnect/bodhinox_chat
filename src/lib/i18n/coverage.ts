@@ -1,6 +1,6 @@
 /** How much of the English catalogue another one translates. Used by the tests and scripts/i18n-coverage.ts. */
 
-/** Dotted path prefixes of en.json of the daily screens: all that German, French and Chinese cover so far (v1.1-q). Hindi covers the whole catalogue. */
+/** Dotted path prefixes of en.json of the daily screens: all that German, French, Chinese and Arabic cover so far (v1.1-q, v1.1-p). Hindi covers the whole catalogue. */
 export const PART1_HI = [
   // Shell and navigation
   'Sidebar', 'Header', 'DashboardShell', 'ModeToggle', 'PageSearch', 'Workspaces', 'WorkspaceLink',

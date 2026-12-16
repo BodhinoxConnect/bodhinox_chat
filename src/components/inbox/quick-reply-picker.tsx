@@ -152,7 +152,7 @@ export function QuickReplyPicker({
                       data-qr-index={index}
                       data-active={index === current || undefined}
                       onPointerMove={() => index !== current && setActive(index)}
-                      className="group data-active:bg-muted flex items-center gap-1 rounded-xl pr-1.5 transition-colors duration-100"
+                      className="group data-active:bg-muted flex items-center gap-1 rounded-xl pe-1.5 transition-colors duration-100"
                     >
                       <button
                         type="button"
@@ -161,7 +161,7 @@ export function QuickReplyPicker({
                         aria-selected={index === current}
                         tabIndex={-1}
                         onClick={() => pick(qr)}
-                        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left outline-none"
+                        className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-start outline-none"
                       >
                         <PanelIcon
                           icon={qr.kind === "interactive" ? Zap : MessageSquare}
@@ -174,7 +174,7 @@ export function QuickReplyPicker({
                         </span>
                       </button>
                       {/* The active row shows ↵ (Enter inserts it); a starred row keeps its star. */}
-                      <CornerDownLeft className="text-muted-foreground hidden size-3.5 shrink-0 group-data-active:block" aria-hidden />
+                      <CornerDownLeft className="text-muted-foreground hidden size-3.5 shrink-0 group-data-active:block rtl:-scale-x-100" aria-hidden />
                       {canSendMessages && (
                         <FavouriteToggle
                           favourite={favourite}

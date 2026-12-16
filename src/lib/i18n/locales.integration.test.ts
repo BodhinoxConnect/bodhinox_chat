@@ -96,6 +96,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('interface languages on Post
     expect(() => parseWorkspaceUpdate({ default_language: 'hi' })).toThrow(WorkspaceSettingsError);
   });
 
+  it('Arabic follows the same switch: stored and used only where it is listed, and only in this workspace', async () => {
+    vi.stubEnv('APP_EXTRA_LOCALES', 'ar');
+    expect((await saveMemberLocale(tenantA, { language: 'ar' })).language).toBe('ar');
+    expect((await saveWorkspaceSettings(tenantA, parseWorkspaceUpdate({ default_language: 'ar' }))).default_language).toBe('ar');
+    expect((await getMemberPreferences(tenantA)).language).toBe('ar');
+    const emailLocale = () => withTenant({ accountId: accountA }, (tx) => memberEmailLocales(tx, accountA, [userA]), getWorkerPrisma());
+    expect((await emailLocale()).get(userA)).toBe('ar');
+    expect(await rowB()).toEqual({ default_language: 'ko', language: 'es' });
+
+    vi.stubEnv('APP_EXTRA_LOCALES', '');
+    expect((await getMemberPreferences(tenantA)).language).toBeNull();
+    expect((await emailLocale()).get(userA)).toBe('en');
+    expect(() => parseWorkspaceUpdate({ default_language: 'ar' })).toThrow(WorkspaceSettingsError);
+  });
+
   it('another workspace cannot read or change this one’s language', async () => {
     await saveMemberLocale(tenantA, { language: 'hi' });
     const seen = await withTenant(tenantB, async (tx) => ({

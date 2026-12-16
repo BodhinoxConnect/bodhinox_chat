@@ -127,8 +127,8 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
         </div>
       )}
       {state.kind === "done" && (
-        <section aria-label={t("summaryTitle")} className="khaga-reveal relative rounded-2xl rounded-tl-sm bg-orange-50/60 p-3 text-sm ring-1 ring-orange-200/70 dark:bg-orange-500/5 dark:ring-orange-500/20">
-          <button type="button" aria-label={t("close")} onClick={onClose} className="text-muted-foreground hover:text-foreground absolute top-2 right-2">
+        <section aria-label={t("summaryTitle")} className="khaga-reveal relative rounded-2xl rounded-ss-sm bg-orange-50/60 p-3 text-sm ring-1 ring-orange-200/70 dark:bg-orange-500/5 dark:ring-orange-500/20">
+          <button type="button" aria-label={t("close")} onClick={onClose} className="text-muted-foreground hover:text-foreground absolute top-2 end-2">
             <X className="h-4 w-4" />
           </button>
           <p className="mb-1 text-xs font-semibold">{t("summaryTitle")}</p>
@@ -138,17 +138,17 @@ export function AiSummaryPanelView({ state, onRun, onClose, embedded = false }: 
               {t("sensitiveBanner")}
             </p>
           )}
-          <p className="whitespace-pre-wrap">{state.view.summary}</p>
+          <p className="customer-text whitespace-pre-wrap">{state.view.summary}</p>
           {state.view.openQuestions.length > 0 && (
             <>
               <p className="mt-2 text-xs font-semibold">{t("openQuestions")}</p>
-              <ul className="list-disc pl-5">{state.view.openQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
+              <ul className="list-disc ps-5">{state.view.openQuestions.map((q, i) => <li key={i}>{q}</li>)}</ul>
             </>
           )}
           {state.view.nextSteps.length > 0 && (
             <>
               <p className="mt-2 text-xs font-semibold">{t("nextSteps")}</p>
-              <ul className="list-disc pl-5">{state.view.nextSteps.map((s, i) => <li key={i}>{s}</li>)}</ul>
+              <ul className="list-disc ps-5">{state.view.nextSteps.map((s, i) => <li key={i}>{s}</li>)}</ul>
             </>
           )}
           <p className="text-muted-foreground mt-2 text-[11px]">

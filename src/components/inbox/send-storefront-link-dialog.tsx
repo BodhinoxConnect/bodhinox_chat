@@ -76,7 +76,7 @@ export function SendStorefrontLinkDialog({ open, onOpenChange, conversationId }:
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="gap-3 sm:max-w-md">
-        <DialogHeader className="flex-row items-center gap-3 pr-8">
+        <DialogHeader className="flex-row items-center gap-3 pe-8">
           <span className="bg-primary/12 text-primary grid size-9 shrink-0 place-items-center rounded-xl" aria-hidden>
             <Store className="size-[18px]" />
           </span>
@@ -91,7 +91,7 @@ export function SendStorefrontLinkDialog({ open, onOpenChange, conversationId }:
             {purposes.map(({ value, icon: Icon, text }) => (
               <button key={value} type="button" role="radio" aria-checked={purpose === value} onClick={() => setPurpose(value)}
                 className={cn(
-                  "flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium ring-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                  "flex min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-start text-[13px] font-medium ring-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
                   purpose === value ? "bg-primary/10 text-primary ring-primary/40" : "bg-muted/60 hover:bg-muted ring-transparent"
                 )}>
                 <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", purpose === value ? "bg-primary text-primary-foreground" : "bg-card text-muted-foreground")}>
@@ -112,7 +112,7 @@ export function SendStorefrontLinkDialog({ open, onOpenChange, conversationId }:
                   {h}h
                 </button>
               ))}
-              <div className={cn("bg-muted/60 flex h-8 items-center rounded-full pr-3 pl-1 ring-1", ttlValid ? "ring-transparent" : "ring-destructive/60")}>
+              <div className={cn("bg-muted/60 flex h-8 items-center rounded-full pe-3 ps-1 ring-1", ttlValid ? "ring-transparent" : "ring-destructive/60")}>
                 <input id="sfl-ttl" type="number" min={1} max={168} value={ttl} onChange={(e) => setTtl(e.target.value)} aria-invalid={!ttlValid}
                   className="w-12 bg-transparent text-center text-[12px] font-semibold tabular-nums outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
                 <span className="text-muted-foreground text-[12px]">h</span>
@@ -141,7 +141,7 @@ export function SendStorefrontLinkDialog({ open, onOpenChange, conversationId }:
         <DialogFooter className="gap-2">
           <Button variant="outline" className="rounded-full" onClick={() => onOpenChange(false)} disabled={busy}>{t("cancel")}</Button>
           <Button className="rounded-full" onClick={submit} disabled={busy || !ttlValid || !requestId}>
-            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4" aria-hidden />} {t("send")}
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Send className="size-4 rtl:-scale-x-100" aria-hidden />} {t("send")}
           </Button>
         </DialogFooter>
       </DialogContent>

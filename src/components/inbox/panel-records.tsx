@@ -91,7 +91,7 @@ export function PanelSeeAll({ href, children }: { href: string; children: React.
         className="text-primary hover:bg-muted/50 flex h-9 items-center gap-1 px-3 text-[12px] font-semibold transition-colors duration-150"
       >
         <span className="flex-1">{children}</span>
-        <ChevronRight className="size-3.5 opacity-70" aria-hidden />
+        <ChevronRight className="size-3.5 opacity-70 rtl:-scale-x-100" aria-hidden />
       </Link>
     </li>
   );

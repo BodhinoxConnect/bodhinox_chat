@@ -25,6 +25,8 @@ import { usePresence } from '@/hooks/use-presence';
 import { PresenceDot } from '@/components/presence/presence-dot';
 import { presenceLabel } from '@/lib/presence';
 import { cn } from '@/lib/utils';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import { conversationChannel } from '@/components/inbox/channel-badge';
 import { ReminderBanner, ReminderDialog } from './follow-up-bar';
 import { InlineNote, useThreadNotes } from './notes/inline-notes';
@@ -1282,7 +1284,7 @@ export function MessageThread({
   }, [reactions]);
 
   const contactDisplayName =
-    contact?.name || (contact ? contactHandle(contact) : '') || (isWebchat ? tList('websiteVisitor') : t('customer'));
+    safeName(contact?.name) || (contact ? contactHandle(contact) : '') || (isWebchat ? tList('websiteVisitor') : t('customer'));
 
   // Author label for a quoted message: "You" when we sent the parent,
   // contact name when the customer sent it.
@@ -1524,7 +1526,7 @@ export function MessageThread({
         const closed = await db.from('conversations').update({ status: 'closed' }).eq('id', conversation.id);
         if (!closed.error) onStatusChange(conversation.id, 'closed');
       }
-      const name = contact.name || contactHandle(contact);
+      const name = safeName(contact.name) || contactHandle(contact);
       toast.success(block ? t('blockedToast', { name }) : t('unblockedToast', { name }));
     } catch {
       toast.error(t('actionFailed'));
@@ -1568,7 +1570,7 @@ export function MessageThread({
     );
   }
 
-  const displayName = contact.name || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
+  const displayName = safeName(contact.name) || contactHandle(contact) || (isWebchat ? tList('websiteVisitor') : '');
   const contactBlocked = !!contact.blocked_at;
   const handlingEvents = handling && handling.conversationId === conversationId ? handling.events : [];
   const systemEvents = hideSystem ? [] : handlingEvents;
@@ -1645,21 +1647,21 @@ export function MessageThread({
               aria-label={t('backToConversations')}
               className="text-muted-foreground hover:bg-muted hover:text-foreground flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors duration-150 lg:hidden"
             >
-              <ArrowLeft className="h-5 w-5" />
+              <ArrowLeft className="h-5 w-5 rtl:-scale-x-100" />
             </button>
           )}
           {/* The contact: tapping the name (or avatar) opens their details, like the panel button
               on the right. The assignee sits under the name (ManyChat). The heading stays
               outside the button so screen readers can still jump to it. */}
           <h2 className="sr-only">{displayName}</h2>
-          <div className="-my-1 flex min-w-0 shrink items-center gap-2.5 py-1 pl-1 @md:gap-3">
+          <div className="-my-1 flex min-w-0 shrink items-center gap-2.5 py-1 ps-1 @md:gap-3">
             <span
               aria-hidden
               onClick={onToggleContactPanel}
               className={cn(
                 'relative flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold',
                 onToggleContactPanel && 'cursor-pointer',
-                avatarTone(displayName)
+                avatarTone(contact.name || displayName)
               )}
             >
               {initials(contact.name || displayName)}
@@ -1674,9 +1676,9 @@ export function MessageThread({
                 disabled={!onToggleContactPanel}
                 aria-expanded={onToggleContactPanel ? contactPanelOpen : undefined}
                 title={contactPanelOpen ? t('hideContact') : t('showContact')}
-                className="text-foreground -mx-1 min-w-0 truncate rounded-md px-1 text-left text-[15px] leading-5 font-semibold transition-colors duration-150 hover:bg-muted/60 disabled:pointer-events-none"
+                className="text-foreground -mx-1 min-w-0 truncate rounded-md px-1 text-start text-[15px] leading-5 font-semibold transition-colors duration-150 hover:bg-muted/60 disabled:pointer-events-none"
               >
-                {displayName}
+                <Bdi>{displayName}</Bdi>
               </button>
               {/* The channel, as a dot; the side panel names it with the number and consent. */}
               <ChannelGlyph channel={threadChannel} title={tChannel(threadChannel)} className="size-4" />
@@ -1727,7 +1729,7 @@ export function MessageThread({
                               )}
                             >
                               {initials(p.full_name || '?')}
-                              <PresenceDot status={presence} className="ring-popover absolute -right-0.5 -bottom-0.5 size-2.5 ring-2" />
+                              <PresenceDot status={presence} className="ring-popover absolute -end-0.5 -bottom-0.5 size-2.5 ring-2" />
                             </span>
                             <span className="flex min-w-0 flex-1 flex-col leading-tight">
                               <span className={cn('truncate font-medium', isSelected && 'text-primary')}>
@@ -1789,7 +1791,7 @@ export function MessageThread({
               <span className="sr-only">{headerWindowLabel}</span>
             </TooltipTrigger>
             {/* What the chip means: when the window closes and what happens then. */}
-            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-start leading-snug">
               <span className="block font-semibold">{headerWindowLabel}</span>
               <span className="mt-0.5 block opacity-80">
                 {tChannel(
@@ -1813,7 +1815,7 @@ export function MessageThread({
               <span className="hidden @md:inline">{tChannel('windowClosedChip')}</span>
               <span className="sr-only @md:hidden">{tChannel('windowClosedChip')}</span>
             </TooltipTrigger>
-            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-left leading-snug">
+            <TooltipContent side="bottom" className="block max-w-64 px-3 py-2 text-start leading-snug">
               <span className="block font-semibold">{tChannel('windowClosedChip')}</span>
               <span className="mt-0.5 block opacity-80">{tChannel('windowClosedExplain')}</span>
             </TooltipContent>
@@ -1853,7 +1855,7 @@ export function MessageThread({
                 contactPanelOpen ? 'bg-muted text-foreground' : 'text-muted-foreground'
               )}
             >
-              <PanelRight className="h-[18px] w-[18px]" />
+              <PanelRight className="h-[18px] w-[18px] rtl:-scale-x-100" />
             </button>
           )}
 
@@ -1945,7 +1947,7 @@ export function MessageThread({
                         return (
                           <DropdownMenuItem key={label.id} onClick={() => void toggleLabel(label.id, !on)} className="gap-2 text-sm">
                             <LabelDot color={label.color} />
-                            <span className="flex-1 truncate">{label.name}</span>
+                            <span className="flex-1 truncate"><Bdi>{label.name}</Bdi></span>
                             <Check className={cn('size-3.5', on ? 'text-primary' : 'invisible')} />
                           </DropdownMenuItem>
                         );
@@ -2180,7 +2182,7 @@ export function MessageThread({
                             parent.sender_type === 'agent' ||
                             parent.sender_type === 'bot'
                               ? t('me')
-                              : contact?.name || contact?.phone || t('unknown'),
+                              : safeName(contact?.name) || contact?.phone || t('unknown'),
                           preview: buildReplyPreview(parent, tQuote),
                         }
                       : null;
@@ -2220,7 +2222,7 @@ export function MessageThread({
                         </div>
                       )}
                       {showSender && (
-                        <p className="studio-sender text-muted-foreground mb-0.5 truncate pr-2 text-right text-[11px] font-medium" data-sender={msg.sender_id ?? msg.sender_type}>
+                        <p className="studio-sender text-muted-foreground mb-0.5 truncate pe-2 text-end text-[11px] font-medium" data-sender={msg.sender_id ?? msg.sender_type}>
                           {label}
                         </p>
                       )}
@@ -2318,7 +2320,7 @@ export function MessageThread({
       {notesOpen && (
         <aside
           aria-label={t('notes')}
-          className="border-border bg-card w-full min-w-0 overflow-y-auto border-l p-4 sm:w-[300px] sm:shrink-0"
+          className="border-border bg-card w-full min-w-0 overflow-y-auto border-s p-4 sm:w-[300px] sm:shrink-0"
           data-support-area="inbox.thread.notes"
         >
           <NotesPanel

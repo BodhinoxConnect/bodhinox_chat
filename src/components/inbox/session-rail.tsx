@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useDirection } from '@base-ui/react/direction-provider';
 import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, Pin, UserRound } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Conversation } from '@/types';
@@ -121,6 +122,7 @@ export function WindowStrip({
   const slot = compact ? 44 : 56;
   const stride = slot + GAP;
   const rootRef = useRef<HTMLDivElement>(null);
+  const rtl = useDirection() === 'rtl';
   const viewportRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<number | null>(null);
   useEffect(() => {
@@ -157,16 +159,17 @@ export function WindowStrip({
       setPage(next);
       if (!el) return;
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      el.scrollTo({ left: next * perPage * stride, behavior: reduce ? 'auto' : 'smooth' });
+      // Right-to-left scrolling counts down from 0.
+      el.scrollTo({ left: next * perPage * stride * (rtl ? -1 : 1), behavior: reduce ? 'auto' : 'smooth' });
     },
-    [pages, perPage, stride, setPage]
+    [pages, perPage, stride, setPage, rtl]
   );
   useEffect(() => {
     viewportRef.current?.scrollTo({ left: 0 });
   }, [mode, perPage]);
   const onScroll = () => {
     const el = viewportRef.current;
-    if (el) setPage(Math.round(el.scrollLeft / (perPage * stride)));
+    if (el) setPage(Math.round(Math.abs(el.scrollLeft) / (perPage * stride)));
   };
 
   // One tab stop: arrow keys, Home and End move between the avatars (roving tabindex).
@@ -182,7 +185,7 @@ export function WindowStrip({
   const onKeyDown = (event: KeyboardEvent) => {
     const at = Number((event.target as HTMLElement).closest('[data-strip-index]')?.getAttribute('data-strip-index'));
     if (!Number.isFinite(at)) return;
-    const moves: Record<string, number> = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: count - 1 };
+    const moves: Record<string, number> = { ArrowRight: rtl ? at - 1 : at + 1, ArrowLeft: rtl ? at + 1 : at - 1, Home: 0, End: count - 1 };
     if (!(event.key in moves)) return;
     event.preventDefault();
     focusItem(moves[event.key]);
@@ -205,7 +208,7 @@ export function WindowStrip({
           !compact && 'max-sm:hidden'
         )}
       >
-        <Icon className="size-4" aria-hidden />
+        <Icon className="size-4 rtl:-scale-x-100" aria-hidden />
       </button>
     );
   };
@@ -378,13 +381,13 @@ function StripAvatar({
             >
               {hasName ? initials(name) : <UserRound className="size-[18px]" strokeWidth={1.75} aria-hidden />}
             </span>
-            <ChannelGlyph channel={conversationChannel(conversation)} className="ring-background absolute -top-0.5 -right-0.5 size-3.5 ring-2" />
+            <ChannelGlyph channel={conversationChannel(conversation)} className="ring-background absolute -top-0.5 -end-0.5 size-3.5 ring-2" />
             {isPinned && (
               // A light badge at the bottom-left (the channel sits top-right): the accent pin on white.
               <span
                 aria-hidden
                 data-strip-pin
-                className="bg-card text-primary ring-background absolute -bottom-0.5 -left-0.5 grid size-4 place-items-center rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.18)] ring-2"
+                className="bg-card text-primary ring-background absolute -bottom-0.5 -start-0.5 grid size-4 place-items-center rounded-full shadow-[0_1px_3px_rgb(0_0_0/0.18)] ring-2"
               >
                 <Pin className="size-2.5 rotate-45 fill-current" strokeWidth={2.25} />
               </span>

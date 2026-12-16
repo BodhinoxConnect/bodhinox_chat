@@ -70,16 +70,16 @@ export function MonthCalendar({ value, onChange, min, className }: {
 
   return (
     <div className={cn('bg-muted/60 rounded-2xl px-2.5 pt-0.5 pb-1', className)}>
-      <div className="flex items-center justify-between pl-1.5">
+      <div className="flex items-center justify-between ps-1.5">
         <p aria-live="polite" className="text-[13px] font-semibold">{format.dateTime(first, { month: 'long', year: 'numeric' })}</p>
         <div className="flex items-center gap-0.5">
           <button type="button" aria-label={format.dateTime(new Date(view.y, view.m - 1, 1), { month: 'long', year: 'numeric' })}
             disabled={tooEarly(lastOfPrev)} onClick={() => shiftMonth(-1)} className={arrow}>
-            <ChevronLeft className="size-4" aria-hidden />
+            <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden />
           </button>
           <button type="button" aria-label={format.dateTime(new Date(view.y, view.m + 1, 1), { month: 'long', year: 'numeric' })}
             onClick={() => shiftMonth(1)} className={arrow}>
-            <ChevronRight className="size-4" aria-hidden />
+            <ChevronRight className="size-4 rtl:-scale-x-100" aria-hidden />
           </button>
         </div>
       </div>
