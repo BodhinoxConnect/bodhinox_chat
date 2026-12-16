@@ -3217,7 +3217,7 @@
         "notifyAssignee": "La persona asignada a la conversación",
         "notifyAdmins": "Propietarios y administradores",
         "notifyTextLabel": "Texto del aviso",
-        "notifyTextPlaceholder": "Nuevo lead de {name}",
+        "notifyTextPlaceholder": "Nuevo cliente potencial de {name}",
         "notifyTextHint": "Aviso dentro de la app, hasta 200 caracteres. Puedes usar {contact} y {automation}; nunca incluye el contenido de los mensajes.",
         "bodyTemplateHint": "JSON. Los marcadores se completan de forma segura dentro de cadenas entre comillas, por ejemplo {example}.",
         "dealStatusLabel": "Después marcar el lead",
