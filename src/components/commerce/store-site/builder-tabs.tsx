@@ -39,7 +39,7 @@ export function TabsFields({ fields, values, idPrefix, onChange }: { fields: Sho
     onChange(withTabs(values, next));
     setOpen(to);
   };
-  const tool = "size-11 shrink-0 sm:size-8";
+  const tool = "shrink-0 pointer-coarse:size-11";
   return (
     <>
       <p className="text-xs text-muted-foreground">{t("tabsBlock.hint")}</p>
@@ -69,7 +69,7 @@ export function TabsFields({ fields, values, idPrefix, onChange }: { fields: Sho
           );
         })}
       </ul>
-      {canEdit && count < TAB_COUNT && <Button type="button" size="sm" variant="outline" className="min-h-11 w-full sm:min-h-8" onClick={() => { setListed(count + 1); setOpen(count); }}><Plus />{t("tabsBlock.add")}</Button>}
+      {canEdit && count < TAB_COUNT && <Button type="button" size="sm" variant="outline" className="w-full pointer-coarse:min-h-11" onClick={() => { setListed(count + 1); setOpen(count); }}><Plus />{t("tabsBlock.add")}</Button>}
     </>
   );
 }
