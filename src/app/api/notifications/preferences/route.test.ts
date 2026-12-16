@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getCurrentAccount: vi.fn(),
@@ -95,6 +95,17 @@ it('rejects an invalid body without writing', async () => {
   const response = await PUT(put({ preferences: [{ event: 'mention', in_app: true, email: true, user_id: 'other' }] }));
   expect(response.status).toBe(400);
   expect(mocks.save).not.toHaveBeenCalled();
+});
+
+afterEach(() => vi.unstubAllEnvs());
+it.each(['new_message_any', 'new_lead'])('answers 400 for %s while NOTIFY_ALL_CHATS_ENABLED is off and saves it while on (v1.1-l)', async (event) => {
+  const body = { preferences: [{ event, in_app: true, email: false, push: true }] };
+  vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', '');
+  expect((await PUT(put(body))).status).toBe(400);
+  expect(mocks.save).not.toHaveBeenCalled();
+  vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', 'true');
+  expect((await PUT(put(body))).status).toBe(200);
+  expect(mocks.save).toHaveBeenCalledOnce();
 });
 
 it('does not read or write without a session', async () => {

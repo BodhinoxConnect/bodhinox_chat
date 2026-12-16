@@ -23,6 +23,7 @@ import { asOrderMessagePayload, orderFlowVars, type OrderMessagePayload } from "
 import { sendOrderConfirmation } from "@/lib/commerce/order-confirmation";
 import { applyInboundLifecycle } from "@/lib/inbox/lifecycle";
 import { sendAwayMessage } from "@/lib/inbox/away-message";
+import { notifyInboundAlerts } from "@/lib/notifications/emit";
 import { parseHoldCodeMessage } from "@/lib/appointments/types";
 import { handleBookingCode } from "@/lib/appointments/inbound";
 import { handleReminderAction, parseReminderActionId } from "@/lib/appointments/reminder-actions";
@@ -192,6 +193,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       // transactional, so a retried job repeats it safely without a checkpoint.
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
         contactId:input.contactId,messageId:input.messageId,text});
+      await alertTeam(input);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
@@ -211,6 +213,13 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     if(!keyword&&!contact?.blocked_at&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await aiAssistantStages(input,text,stage);
   });
+}
+
+/** v1.1-l: members who chose "every new message" or "new leads", once routing has settled who has the chat. Never
+ * throws, sends nothing itself, and a retried job adds nothing (dedupe keys), so it needs no stage checkpoint. */
+function alertTeam(input:MessageInput) {
+  return notifyInboundAlerts({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+    messageId:input.messageId,isFirstInboundMessage:input.isFirstInboundMessage===true});
 }
 
 /**
@@ -270,8 +279,11 @@ async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Prom
   const {data:contact,error}=await db.from("contacts").select("blocked_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(error) throw new Error("Contact lookup failed");
-  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) await applyInboundLifecycle({accountId:input.accountId,
-    conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
+    await applyInboundLifecycle({accountId:input.accountId,
+      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+    await alertTeam(input);
+  }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
     content_type:input.contentType,content_text:input.contentText,
@@ -322,6 +334,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     // Lifecycle and routing still run, so a person sees and answers the message.
     await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
+    await alertTeam(input);
   } else if(!keyword&&!contact?.blocked_at) {
     // Read before the stage claims its checkpoint: a failed read sends nothing, so the job retries.
     const message=await flowMessage(db,input,text);
@@ -348,6 +361,8 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     }));
     const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
+    // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
+    await alertTeam(input);
     // Out of hours and nobody automatic answered: the away message, once per window.
     if(!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
       userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));

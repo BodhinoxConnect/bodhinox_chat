@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-const h = vi.hoisted(() => ({ waSettings: vi.fn(), resolveConsent: vi.fn(), recordConsent: vi.fn(), replyConsent: vi.fn(), lifecycle: vi.fn(), away: vi.fn(), explicit: vi.fn(), flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), webhook: vi.fn(), stages: new Map<string, unknown>(),
+const h = vi.hoisted(() => ({ waSettings: vi.fn(), resolveConsent: vi.fn(), recordConsent: vi.fn(), replyConsent: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), explicit: vi.fn(), flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), webhook: vi.fn(), stages: new Map<string, unknown>(),
   contact: { blocked_at: null as string | null }, consentUpdates: [] as Record<string, unknown>[], runUpdates: [] as Record<string, unknown>[], message: null as Record<string, unknown> | null, conversation: null as Record<string, unknown> | null, recipients: [] as unknown[], messageError: false }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
   const b = { select: () => b, eq: () => b, in: () => b, is: () => b, gte: () => b, order: () => b, limit: async () => ({ data: table === 'broadcast_recipients' ? h.recipients : [], error: null }),
@@ -23,6 +23,7 @@ vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow }));
 vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai, recordUnreadableInbound: h.mediaSkip }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/notifications/emit', () => ({ notifyInboundAlerts: h.alerts }));
 vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('./ingest', () => ({ runInboundStage: async (_account: string, _message: string, stage: string, action: () => Promise<unknown>) => {
@@ -69,6 +70,18 @@ it('gives a blocked contact no automated response but still emits message.receiv
   await processInboundActions(text('Hello'));
   expect(h.explicit).not.toHaveBeenCalled(); expect(h.flow).not.toHaveBeenCalled(); expect(h.automations).not.toHaveBeenCalled(); expect(h.ai).not.toHaveBeenCalled();
   expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
+});
+it('tells the opted-in team once, after routing, and never for STOP/START, a blocked contact or a status (v1.1-l)', async () => {
+  await processInboundActions(input);
+  expect(h.alerts.mock.calls).toEqual([[{ accountId: id, conversationId: id, contactId: id, messageId: id, isFirstInboundMessage: true }]]);
+  expect(h.lifecycle.mock.invocationCallOrder[0]).toBeLessThan(h.alerts.mock.invocationCallOrder[0]);
+  h.alerts.mockClear();
+  await processInboundActions(text('STOP'));
+  await processInboundActions(text('START'));
+  await processInboundActions({ kind: 'status', accountId: id, conversationId: id, messageId: id, metaMessageId: 'wamid.x', status: 'read' });
+  h.contact = { blocked_at: '2026-11-01T00:00:00Z' };
+  await processInboundActions(text('Hello'));
+  expect(h.alerts).not.toHaveBeenCalled();
 });
 it.each(['started', 'unavailable', 'conflict'])('consumes an explicit CTA with outcome %s and preserves external message events', async outcome => {
   h.explicit.mockResolvedValue({ handled: true, outcome });

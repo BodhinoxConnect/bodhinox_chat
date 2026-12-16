@@ -10,10 +10,17 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
-import { createNotification, type CreateNotificationResult } from '@/lib/inbox/notify';
+import { createNotification, MAX_NOTIFICATION_RECIPIENTS, type CreateNotificationResult, type NotificationEvent } from '@/lib/inbox/notify';
+import { notifyAllChatsEnabled } from './all-chats';
 
-/** One "new message" alert per assignee and conversation in this window. */
+/** One "a customer wrote" alert (any of CHAT_ALERT_EVENTS) per member and conversation in this window. */
 export const ASSIGNED_MESSAGE_DEBOUNCE_MINUTES = 5;
+/** The alerts that say a customer wrote; notifications.type and the queues' event are the same words. */
+export const CHAT_ALERT_EVENTS = ['assigned_message', 'new_message_any', 'new_lead'] as const satisfies readonly NotificationEvent[];
+/** At most this many new_message_any and new_lead alerts together per member in an hour. */
+export const INBOUND_ALERT_HOURLY_CAP = 30;
+export const NEW_MESSAGE_ANY_TITLE = 'New message in a chat';
+export const NEW_LEAD_TITLE = 'A new lead wrote in';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMPTY: CreateNotificationResult = { inApp: [], emailQueued: [] };
@@ -25,12 +32,40 @@ export const conversationLink = (conversationId: string) => `/inbox?c=${conversa
 export const assignedMessageKeyPrefix = (conversationId: string) => `assigned-message:${conversationId}:`;
 
 /**
+ * Which of these members were told, in the last few minutes, that a customer wrote in this chat. Looks at
+ * the in-app row and the email and push entries, so it also holds for a member with in-app turned off.
+ */
+export async function chatAlertedRecently(
+  tx: TenantTransaction,
+  accountId: string,
+  userIds: string[],
+  conversationId: string,
+): Promise<Set<string>> {
+  if (!userIds.length) return new Set();
+  const events = [...CHAT_ALERT_EVENTS];
+  const rows = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT u.id::text AS user_id FROM unnest(${userIds}::uuid[]) AS u(id)
+    WHERE EXISTS (SELECT 1 FROM notifications n
+        WHERE n.account_id=${accountId}::uuid AND n.user_id=u.id AND n.type=ANY(${events}::text[])
+          AND n.conversation_id=${conversationId}::uuid
+          AND n.created_at > now() - make_interval(mins => ${ASSIGNED_MESSAGE_DEBOUNCE_MINUTES}))
+      OR EXISTS (SELECT 1 FROM notification_email_queue e
+        WHERE e.account_id=${accountId}::uuid AND e.user_id=u.id AND e.event=ANY(${events}::text[])
+          AND e.link=${conversationLink(conversationId)}
+          AND e.created_at > now() - make_interval(mins => ${ASSIGNED_MESSAGE_DEBOUNCE_MINUTES}))
+      OR EXISTS (SELECT 1 FROM notification_push_queue q
+        WHERE q.account_id=${accountId}::uuid AND q.user_id=u.id AND q.event=ANY(${events}::text[])
+          AND q.conversation_id=${conversationId}::uuid
+          AND q.created_at > now() - make_interval(mins => ${ASSIGNED_MESSAGE_DEBOUNCE_MINUTES}))`;
+  return new Set(rows.map((row) => row.user_id));
+}
+
+/**
  * Tell the conversation's assignee that the customer wrote, at most once per
  * ASSIGNED_MESSAGE_DEBOUNCE_MINUTES. Call it inside the transaction that
  * inserted the inbound message, after the conversation row is locked, so
  * concurrent messages for one conversation are serialised and a rollback
- * drops the alert with the message. The debounce looks at both the in-app row
- * and the email and push entries, so it also holds for a member with in-app turned off.
+ * drops the alert with the message. The debounce is chatAlertedRecently.
  */
 export async function notifyAssignedMessage(
   tx: TenantTransaction,
@@ -41,33 +76,115 @@ export async function notifyAssignedMessage(
     WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
   const assignee = rows[0]?.assignee;
   if (!assignee) return EMPTY;
-  const prefix = assignedMessageKeyPrefix(input.conversationId);
-  const recent = await tx.$queryRaw<{ recent: boolean }[]>`
-    SELECT (
-      EXISTS (SELECT 1 FROM notifications
-        WHERE account_id=${input.accountId}::uuid AND user_id=${assignee}::uuid AND type='assigned_message'
-          AND conversation_id=${input.conversationId}::uuid
-          AND created_at > now() - make_interval(mins => ${ASSIGNED_MESSAGE_DEBOUNCE_MINUTES}))
-      OR EXISTS (SELECT 1 FROM notification_email_queue
-        WHERE account_id=${input.accountId}::uuid AND user_id=${assignee}::uuid AND event='assigned_message'
-          AND starts_with(dedupe_key, ${prefix})
-          AND created_at > now() - make_interval(mins => ${ASSIGNED_MESSAGE_DEBOUNCE_MINUTES}))
-      OR EXISTS (SELECT 1 FROM notification_push_queue
-        WHERE account_id=${input.accountId}::uuid AND user_id=${assignee}::uuid AND event='assigned_message'
-          AND starts_with(dedupe_key, ${prefix})
-          AND created_at > now() - make_interval(mins => ${ASSIGNED_MESSAGE_DEBOUNCE_MINUTES}))
-    ) AS recent`;
-  if (recent[0]?.recent) return EMPTY;
+  if ((await chatAlertedRecently(tx, input.accountId, [assignee], input.conversationId)).has(assignee)) return EMPTY;
   return createNotification(tx, {
     accountId: input.accountId,
     userIds: [assignee],
     event: 'assigned_message',
     title: 'New message in a conversation assigned to you',
     link: conversationLink(input.conversationId),
-    dedupeKey: `${prefix}${input.messageId}`,
+    dedupeKey: `${assignedMessageKeyPrefix(input.conversationId)}${input.messageId}`,
     conversationId: input.conversationId,
     contactId: input.contactId,
   });
+}
+
+export interface InboundAlertInput {
+  accountId: string;
+  conversationId: string;
+  contactId: string;
+  messageId: string;
+  /** The customer's first message in this conversation (from the stored job payload). */
+  isFirstInboundMessage: boolean;
+}
+
+/**
+ * v1.1-l: tell the members who opted in that a customer wrote (new_message_any: the chat is unassigned or
+ * theirs) or that a new lead wrote in (new_lead: the contact's first-ever message, in a chat they can see).
+ * One alert per member and chat per ASSIGNED_MESSAGE_DEBOUNCE_MINUTES, assigned_message included, a lead
+ * alert instead of a message alert, and at most INBOUND_ALERT_HOURLY_CAP an hour. A repeated call for the
+ * same message adds nothing (dedupe keys). Neither the message nor the contact's name is stored: the email
+ * queue keeps its rows and contact erasure does not reach them. A member this very message got the chat
+ * assigned to already has the "assigned" row, so only their email and push are added.
+ */
+export async function notifyInboundAlertsTx(tx: TenantTransaction, input: InboundAlertInput): Promise<CreateNotificationResult> {
+  const { accountId, conversationId, contactId, messageId } = input;
+  if (!notifyAllChatsEnabled() || ![accountId, conversationId, contactId, messageId].every((id) => UUID.test(id))) return EMPTY;
+  // Stored choices first: with nobody opted in this is the only query. lead_visible is agentVisibilitySql
+  // (src/lib/inbox/inbox-scope.ts) for each member instead of the session's own.
+  const candidates = await tx.$queryRaw<{ user_id: string; event: string; mine_or_unassigned: boolean; lead_visible: boolean }[]>`
+    SELECT m.user_id::text AS user_id, p.event,
+      (c.assigned_agent_id IS NULL OR c.assigned_agent_id = m.user_id) AS mine_or_unassigned,
+      (m.role NOT IN ('agent','viewer')
+        OR c.assigned_agent_id IS NULL
+        OR c.assigned_agent_id = m.user_id
+        OR NOT EXISTS (SELECT 1 FROM workspace_inbox_settings s
+          WHERE s.account_id = m.account_id AND s.agent_visibility = 'assigned_or_team')
+        OR EXISTS (SELECT 1 FROM team_members mine
+          JOIN team_members theirs ON theirs.account_id = mine.account_id AND theirs.team_id = mine.team_id
+          WHERE mine.account_id = m.account_id AND mine.user_id = m.user_id
+            AND theirs.user_id = c.assigned_agent_id)) AS lead_visible
+    FROM notification_preferences p
+    JOIN account_memberships m ON m.account_id = p.account_id AND m.user_id = p.user_id
+    JOIN conversations c ON c.account_id = p.account_id AND c.id = ${conversationId}::uuid
+    WHERE p.account_id = ${accountId}::uuid AND p.event IN ('new_message_any','new_lead')
+      AND (p.in_app OR p.email OR p.push)
+      AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)
+    ORDER BY (m.role NOT IN ('owner','admin')), m.user_id, p.event
+    LIMIT 400`;
+  if (!candidates.length) return EMPTY;
+  // One workspace's alerts are counted one at a time, so the hourly cap holds across concurrent chats.
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`inbound-alerts:${accountId}`}, 0))`;
+  // The payload's flag is per conversation: a contact who already wrote in another one is not a new lead.
+  const isLead = input.isFirstInboundMessage && !(await tx.$queryRaw<{ found: number }[]>`
+    SELECT 1 AS found FROM conversations c2 JOIN messages msg ON msg.account_id = c2.account_id AND msg.conversation_id = c2.id
+    WHERE c2.account_id = ${accountId}::uuid AND c2.contact_id = ${contactId}::uuid AND c2.id <> ${conversationId}::uuid
+      AND msg.sender_type = 'customer' LIMIT 1`).length;
+  const ids = [...new Set(candidates.map((row) => row.user_id))];
+  const recent = await chatAlertedRecently(tx, accountId, ids, conversationId);
+  const counts = await tx.$queryRaw<{ user_id: string; used: number }[]>`
+    SELECT u.id::text AS user_id, GREATEST(
+      (SELECT count(*) FROM notifications n WHERE n.account_id=${accountId}::uuid AND n.user_id=u.id
+        AND n.type IN ('new_message_any','new_lead') AND n.created_at > now() - interval '1 hour'),
+      (SELECT count(*) FROM notification_email_queue e WHERE e.account_id=${accountId}::uuid AND e.user_id=u.id
+        AND e.event IN ('new_message_any','new_lead') AND e.created_at > now() - interval '1 hour'),
+      (SELECT count(*) FROM notification_push_queue q WHERE q.account_id=${accountId}::uuid AND q.user_id=u.id
+        AND q.event IN ('new_message_any','new_lead') AND q.created_at > now() - interval '1 hour'))::int AS used
+    FROM unnest(${ids}::uuid[]) AS u(id)`;
+  const capped = new Set(counts.filter((row) => row.used >= INBOUND_ALERT_HOURLY_CAP).map((row) => row.user_id));
+  const open = candidates.filter((row) => !recent.has(row.user_id) && !capped.has(row.user_id));
+  const leads = isLead
+    ? open.filter((row) => row.event === 'new_lead' && row.lead_visible).map((row) => row.user_id).slice(0, MAX_NOTIFICATION_RECIPIENTS)
+    : [];
+  const others = open.filter((row) => row.event === 'new_message_any' && row.mine_or_unassigned && !leads.includes(row.user_id))
+    .map((row) => row.user_id).slice(0, MAX_NOTIFICATION_RECIPIENTS);
+  if (!leads.length && !others.length) return EMPTY;
+  const assigned = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT DISTINCT n.user_id::text AS user_id FROM notifications n
+    JOIN messages msg ON msg.account_id = n.account_id AND msg.id = ${messageId}::uuid
+    WHERE n.account_id = ${accountId}::uuid AND n.user_id = ANY(${[...leads, ...others]}::uuid[])
+      AND n.type = 'conversation_assigned' AND n.conversation_id = ${conversationId}::uuid AND n.created_at >= msg.created_at`;
+  const shared = { accountId, link: conversationLink(conversationId), conversationId, contactId, body: null,
+    skipInAppUserIds: assigned.map((row) => row.user_id) };
+  const lead = leads.length ? await createNotification(tx, { ...shared, userIds: leads, event: 'new_lead',
+    title: NEW_LEAD_TITLE, dedupeKey: `new-lead:${contactId}` }) : EMPTY;
+  const message = others.length ? await createNotification(tx, { ...shared, userIds: others, event: 'new_message_any',
+    title: NEW_MESSAGE_ANY_TITLE, dedupeKey: `new-message-any:${conversationId}:${messageId}` }) : EMPTY;
+  return { inApp: [...lead.inApp, ...message.inApp], emailQueued: [...lead.emailQueued, ...message.emailQueued] };
+}
+
+/**
+ * notifyInboundAlertsTx from the inbound.actions job, in its own transaction. Never throws: a lost alert must
+ * not fail or repeat the job. Opens no transaction while the switch is off.
+ */
+export async function notifyInboundAlerts(input: InboundAlertInput): Promise<CreateNotificationResult> {
+  if (!notifyAllChatsEnabled()) return EMPTY;
+  try {
+    return await withTenant({ accountId: input.accountId, role: 'owner' }, (tx) => notifyInboundAlertsTx(tx, input), getWorkerPrisma());
+  } catch {
+    console.error('[notifications] inbound alert failed', { accountId: input.accountId, conversationId: input.conversationId });
+    return EMPTY;
+  }
 }
 
 /** Owners and admins of the workspace, for workspace-level alerts. */

@@ -36,6 +36,9 @@ const WORDED_TYPES = ['text', 'interactive', 'story_reply'];
 const PLACEHOLDER = /^\[[^\]]*\]$/;
 const MEDIA_TYPES = ['image', 'video', 'audio', 'document', 'sticker', 'location', 'contact'];
 
+/** Alerts that say a customer wrote: their preview is the message itself. */
+const MESSAGE_PUSH_EVENTS: readonly string[] = ['assigned_message', 'new_message_any', 'new_lead'];
+
 export function pushPreviewEnabled(env: Record<string, string | undefined> = process.env): boolean {
   return env.PUSH_PREVIEW_ENABLED === 'true';
 }
@@ -104,7 +107,7 @@ export function previewBody(
   tEvents: Translate,
   mask: boolean,
 ): string {
-  if (event !== 'assigned_message') {
+  if (!MESSAGE_PUSH_EVENTS.includes(event)) {
     const label = tEvents(`${event}.label`);
     // A missing translation comes back as its own key.
     return label.endsWith(`${event}.label`) ? t('newMessage') : label;

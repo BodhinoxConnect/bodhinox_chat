@@ -2730,7 +2730,9 @@
       "flow_failed": "ऑटोमेशन असफल रहा",
       "handoff_unassigned": "किसी व्यक्ति के इंतज़ार में",
       "incoming_call": "इनकमिंग कॉल",
-      "missed_call": "मिस्ड कॉल"
+      "missed_call": "मिस्ड कॉल",
+      "new_message_any": "नया मैसेज",
+      "new_lead": "नई लीड"
     },
     "loadFailed": "सूचनाएँ लोड नहीं हो सकीं।"
   },
@@ -2958,6 +2960,14 @@
     "missed_call": {
       "label": "मिस्ड WhatsApp कॉल",
       "description": "किसी के उठाने से पहले ही ग्राहक की WhatsApp कॉल कट गई।"
+    },
+    "new_message_any": {
+      "label": "हर नया मैसेज",
+      "description": "ग्राहक ऐसी चैट में मैसेज करता है जो किसी को असाइन नहीं है या आपको असाइन है। हर चैट के लिए 5 मिनट में ज़्यादा से ज़्यादा एक अलर्ट।"
+    },
+    "new_lead": {
+      "label": "नई लीड",
+      "description": "कोई आपके बिज़नेस को पहली बार मैसेज करता है।"
     }
   },
   "TimeZonePicker": {

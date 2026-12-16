@@ -7657,7 +7657,9 @@
       "flow_failed": "Automation failed",
       "handoff_unassigned": "Waiting for a person",
       "incoming_call": "Incoming call",
-      "missed_call": "Missed call"
+      "missed_call": "Missed call",
+      "new_message_any": "New message",
+      "new_lead": "New lead"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -14569,6 +14571,14 @@
     "missed_call": {
       "label": "Missed WhatsApp calls",
       "description": "A customer's WhatsApp call ended before anyone answered."
+    },
+    "new_message_any": {
+      "label": "Every new message",
+      "description": "A customer writes in a chat that is unassigned or assigned to you. At most one alert per chat every 5 minutes."
+    },
+    "new_lead": {
+      "label": "New leads",
+      "description": "Someone writes to your business for the first time."
     }
   },
   "TimeZonePicker": {

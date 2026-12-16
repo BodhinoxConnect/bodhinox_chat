@@ -7657,7 +7657,9 @@
       "flow_failed": "Falha na automação",
       "handoff_unassigned": "Aguardando uma pessoa",
       "incoming_call": "Chamada recebida",
-      "missed_call": "Chamada perdida"
+      "missed_call": "Chamada perdida",
+      "new_message_any": "Nova mensagem",
+      "new_lead": "Novo lead"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -14569,6 +14571,14 @@
     "missed_call": {
       "label": "Chamadas do WhatsApp perdidas",
       "description": "A chamada do WhatsApp de um cliente terminou antes de alguém atender."
+    },
+    "new_message_any": {
+      "label": "Todas as novas mensagens",
+      "description": "Um cliente escreve em um chat sem responsável ou atribuído a você. No máximo um alerta por chat a cada 5 minutos."
+    },
+    "new_lead": {
+      "label": "Novos leads",
+      "description": "Alguém escreve para a sua empresa pela primeira vez."
     }
   },
   "TimeZonePicker": {
