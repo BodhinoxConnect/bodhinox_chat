@@ -50,7 +50,7 @@ const shared = (fields: ShopField[], values: FieldValues): FieldValues =>
 
 /** A block without what belongs to one shop and the owner's name for it; which group it is in and whether it is hidden go with it. */
 const sharedBlock = (fields: ShopField[], item: FieldValues): FieldValues =>
-  ({ ...shared(fields, item), ...Object.fromEntries(['groupId', 'inGroup', 'hide'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]])) });
+  ({ ...shared(fields, item), ...Object.fromEntries(['groupId', 'inGroup', 'left', 'hide'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]])) });
 
 /** A look without its picture, and without the name links lead to it by. */
 function sharedStyle(style: SectionStyle): SectionStyle {

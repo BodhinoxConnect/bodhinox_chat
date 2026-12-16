@@ -16,9 +16,10 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
-import { allSections, DESIGNED_PAGES, moduleOf, parseSection, parseShopDocument, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
+import { allSections, DESIGNED_PAGES, moduleOf, parseSection, parseShopDocument, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection, withoutBlock } from "@/lib/commerce/shop-sections";
 import { resolveTheme, ShopThemeError, SOCIAL_NAMES, type ResolvedShopTheme, type ShopSocial, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
 import { pasteStyle } from "./builder-blocks";
+import { familyOf, insertBlocks } from "./builder-groups";
 import { useDraftCopies } from "./builder-copies";
 import { IDLE_MS, OldVersions, outcomeOf, RETRY_MS, sameDocument, saveDue, type SaveTimes } from "./builder-saving";
 import {
@@ -154,10 +155,15 @@ export interface Builder {
   stepSection: (id: string, by: 1 | -1) => void;
   duplicateSection: (id: string) => void;
   removeSection: (id: string) => void;
-  /** The section that was copied, to paste on any page. */
+  /** The section that was copied, to paste on any page. Copying a block takes its place, and the other way round. */
   copied: ShopSection | null;
   copySection: (id: string) => void;
   pasteSection: (at: number, above?: boolean) => void;
+  /** The block that was copied, with everything in it, to paste in any blank section. */
+  copiedPart: FieldValues[] | null;
+  copyPart: (section: string, item: number) => void;
+  /** Moves a block, with everything in it, to the end of another blank section of the same page. */
+  moveToSection: (section: string, item: number, to: string) => void;
   /** The look of a section that was copied, to give to another one. */
   copiedLook: SectionStyle | null;
   copyLook: (style: SectionStyle | undefined) => void;
@@ -241,6 +247,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   // With the pictures chosen since the last save, for the small pictures of the shop.
   const shownView = useMemo(() => ({ ...view, mediaUrls }), [view, mediaUrls]);
   const [copied, setCopied] = useState<ShopSection | null>(null);
+  const [copiedPart, setCopiedPart] = useState<FieldValues[] | null>(null);
   const [copiedLook, setCopiedLook] = useState<SectionStyle | null>(null);
   const [copiedBlock, setCopiedBlock] = useState<FieldValues | null>(null);
   const [tabs, setTabs] = useState<Builder["tabs"]>({ section: "content", block: "content" });
@@ -311,9 +318,26 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const section = allSections(latest.current).find((s) => s.id === id);
     if (!section) return;
     setCopied(structuredClone(section));
+    setCopiedPart(null);
     toast.success(t("copied"));
   }, [t]);
   const pasteSection = useCallback((at: number, above?: boolean) => { if (copied) insertSection({ ...structuredClone(copied), id: newId() }, at, above); }, [copied, insertSection]);
+  const copyPart = useCallback((id: string, item: number) => {
+    const section = allSections(latest.current).find((s) => s.id === id);
+    if (!section?.items[item]) return;
+    setCopiedPart(structuredClone(familyOf(section.items, item)));
+    setCopied(null);
+    toast.success(t("blockMenu.copied"));
+  }, [t]);
+  const moveToSection = useCallback((id: string, item: number, to: string) => {
+    const on = pageOfSection(latest.current, id), list = sectionsOf(latest.current, on);
+    const from = list.find((s) => s.id === id), target = list.find((s) => s.id === to);
+    const next = from?.items[item] && target && insertBlocks(target, familyOf(from.items, item), { col: 1 });
+    if (!from || !next) return;
+    // Both sections at once, so it is one step to undo.
+    commit(withSections(latest.current, on, list.map((s) => (s === from ? { ...s, items: withoutBlock(s.items, item) } : s === target ? { ...s, items: next.items } : s))));
+    select({ kind: "section", id: to, item: next.at });
+  }, [commit]);
   const copyLook = useCallback((style: SectionStyle | undefined) => { setCopiedLook(style ?? {}); toast.success(t("lookCopied")); }, [t]);
   const pasteLook = useCallback((id: string) => { if (copiedLook) setSection(id, (now) => ({ style: pasteStyle(now, copiedLook) })); }, [copiedLook, setSection]);
   const copyBlockLook = useCallback((item: FieldValues) => { setCopiedBlock(item); toast.success(t("lookCopied")); }, [t]);
@@ -594,7 +618,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       view: shownView, doc, theme, canEdit, dirty, busy, saving, trouble: trouble?.kind === "refused" && trouble.doc !== doc ? null : trouble, held, tryAgain, openNewer,
       found: found && canEdit ? { newer: dirty || found.version !== view.draftVersion } : null, restoreCopy, dropCopy: () => answerFound(false),
       leaveUnsaved: () => { keeper.current.left = true; forgetOwn(); },
-      update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, removeSection, copied, copySection, pasteSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
+      update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, removeSection, copied, copySection, pasteSection, copiedPart, copyPart, moveToSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
       tabs, setTab,
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
       save, publish,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldsOf, newSection, readShopDocument, SECTION_SPECS, type ShopSection } from "@/lib/commerce/shop-sections";
-import { columnOf, moveItem, pasteLook, pasteStyle, stepItem, styleOf, withChanges, withoutDefaults, withoutLook } from "./builder-blocks";
+import { columnOf, pasteLook, pasteStyle, styleOf, withChanges, withoutDefaults, withoutLook } from "./builder-blocks";
+import { moveItem, stepItem } from "./builder-groups";
 import {
   addDesign, addOwnPage, copyOwnPage, exampleOf, freeAnchor, freeSlug, hasMainSettings, listPageOf, MAIN, mainPageOf, moveOwnPage, ownPageOf, pageOfSection, placePart, placesOf, productPageOf, putSection, removeDesign, removeOwnPage, sectionsOf,
   setAnchor, setDesign, stepPart, withListPage, withModule, withOwnAnchor, withProductPage, withSections,

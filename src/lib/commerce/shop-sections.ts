@@ -173,6 +173,8 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
  * what the owner calls it, which buyers never see. Like `groupId` and `inGroup` they are only stored when they say something.
  */
 export const BLOCK_EXTRAS = { hide: choice('hide', 'no', 'yes'), ownName: line('ownName', 40) } as const;
+/** A block that is on the left in a group that puts its blocks elsewhere. `align` cannot say so: its "left" is never stored, and means "not chosen". */
+const LEFT = choice('left', 'no', 'yes');
 
 export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   announcement: { fields: [line('text', 120), { key: 'link', kind: 'link' }] },
@@ -330,7 +332,8 @@ function parseExtras(raw: unknown, kind: FieldValue, path: string): FieldValues 
   const groupId = kind === 'group' ? id('groupId') : null, inGroup = id('inGroup');
   if (kind === 'group' && !groupId) throw new ShopThemeError(`${path}.groupId`);
   const hide = parseField(BLOCK_EXTRAS.hide, raw.hide, path), ownName = parseField(BLOCK_EXTRAS.ownName, raw.ownName, path);
-  return { ...(groupId && { groupId }), ...(inGroup && { inGroup }), ...(hide === 'yes' && { hide }), ...(ownName && { ownName }) };
+  const left = inGroup && parseField(LEFT, raw.left, path) === 'yes';
+  return { ...(groupId && { groupId }), ...(inGroup && { inGroup }), ...(left && { left: 'yes' }), ...(hide === 'yes' && { hide }), ...(ownName && { ownName }) };
 }
 
 /** Refuses two groups with one id, a block in a group that is not there, and groups in each other or too deep. */

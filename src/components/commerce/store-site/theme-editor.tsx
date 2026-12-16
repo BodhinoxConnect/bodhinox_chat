@@ -27,7 +27,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioG
 import { InlineError } from "@/components/ui/inline-error";
 import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { SHOP_PAGE_SLUGS } from "@/lib/commerce/shop-sections";
+import { groupsOver, SECTION_SPECS, SHOP_PAGE_SLUGS } from "@/lib/commerce/shop-sections";
 import { currentTheme } from "@/lib/commerce/shop-theme-library";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { BuilderProvider, useBuilder, type Device, type PreviewPage, type Workspace } from "./builder-context";
@@ -39,7 +39,8 @@ import { SectionPicker } from "./builder-picker";
 import { Splitter, useKeptSize } from "./builder-splitter";
 import { ThemePanel } from "./builder-theme";
 import { StoreWriterDialog } from "./builder-writer";
-import { canAddItem, canRemoveItem, STEADY_MS } from "./builder-blocks";
+import { STEADY_MS } from "./builder-blocks";
+import { duplicateItem, pasteAfter, removeItem } from "./builder-groups";
 import { ThemeGallery } from "./theme-gallery";
 
 const WORKSPACES: { id: Workspace; icon: LucideIcon }[] = [{ id: "sections", icon: Layers }, { id: "theme", icon: Palette }, { id: "modules", icon: Blocks }];
@@ -95,7 +96,7 @@ function Builder() {
   const ts = useTranslations("Commerce.storeSite");
   const themes = useTranslations("Commerce.storeThemes");
   const b = useBuilder();
-  const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, trouble, canEdit, doc, sections, setSection, copied, copySection, duplicateSection, pasteSection, removeSection } = b;
+  const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, trouble, canEdit, doc, sections, setSection, copied, copySection, copiedPart, copyPart, duplicateSection, pasteSection, removeSection } = b;
   // The settings have a side of their own only where the shop keeps its computer width next to both panels. They stay there, so a click never resizes the shop.
   const wide = useMatchMedia("(min-width: 1680px)");
   const phone = !useMatchMedia("(min-width: 1024px)");
@@ -137,34 +138,47 @@ function Builder() {
       if ([...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")].some((el) => !el.closest("[data-canvas]"))) return;
       const at = selection?.kind === "section" ? sections.findIndex((s) => s.id === selection.id) : -1;
       const item = selection?.kind === "section" ? selection.item : undefined;
-      // Escape steps out: from a block to its section, then to nothing.
+      // Escape steps out: from a block to the group around it, then to its section, then to nothing.
       if (key === "escape") {
-        select(at >= 0 && item !== undefined ? { kind: "section", id: sections[at].id } : selection?.kind === "module" && selection.item !== undefined ? { kind: "module", id: selection.id } : null);
+        select(at >= 0 && item !== undefined ? { kind: "section", id: sections[at].id, item: groupsOver(sections[at].items, item)[0] } : selection?.kind === "module" && selection.item !== undefined ? { kind: "module", id: selection.id } : null);
         return;
       }
       if (!canEdit) return;
       const plain = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+      const put = (id: string, next: { items: typeof sections[number]["items"]; at: number | null } | null) => {
+        if (!next) return;
+        setSection(id, { items: next.items });
+        select({ kind: "section", id, item: next.at ?? undefined });
+      };
       if (plain && key === "d" && at >= 0) {
         e.preventDefault();
         const section = sections[at];
         if (item === undefined || !section.items[item]) duplicateSection(section.id);
-        else if (canAddItem(section)) {
-          setSection(section.id, { items: [...section.items.slice(0, item + 1), { ...section.items[item] }, ...section.items.slice(item + 1)] });
-          select({ kind: "section", id: section.id, item: item + 1 });
-        }
+        else put(section.id, duplicateItem(section, item));
       }
-      else if (plain && key === "c" && at >= 0 && getSelection()?.isCollapsed !== false) { e.preventDefault(); copySection(sections[at].id); }
+      else if (plain && key === "c" && at >= 0 && getSelection()?.isCollapsed !== false) {
+        e.preventDefault();
+        const { id, type, items } = sections[at];
+        if (type === "blocks" && item !== undefined && items[item]) copyPart(id, item); else copySection(id);
+      }
+      else if (plain && key === "v" && copiedPart) {
+        e.preventDefault();
+        const section = at >= 0 && sections[at].type === "blocks" ? sections[at] : null;
+        const next = section && pasteAfter(section, copiedPart, item);
+        if (section && next) put(section.id, next);
+        else toast.error(section ? t("blockMenu.noPaste", { max: SECTION_SPECS.blocks.items!.max }) : t("blockMenu.pasteWhere"));
+      }
       else if (plain && key === "v" && copied) { e.preventDefault(); pasteSection(at >= 0 ? at + 1 : sections.length, at >= 0 ? !!sections[at].above : undefined); }
       else if (key === "delete" && at >= 0) {
         e.preventDefault();
         const section = sections[at];
         if (item === undefined || !section.items[item]) removeSection(section.id);
-        else if (canRemoveItem(section)) { setSection(section.id, { items: section.items.filter((_, i) => i !== item) }); select({ kind: "section", id: section.id }); }
+        else put(section.id, removeItem(section, item));
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, canEdit, copied, copySection, dirty, duplicateSection, pasteSection, redo, removeSection, save, sections, select, selection, setSection, trouble, undo]);
+  }, [busy, canEdit, copied, copiedPart, copyPart, copySection, dirty, duplicateSection, pasteSection, redo, removeSection, save, sections, select, selection, setSection, t, trouble, undo]);
 
   const openWorkspace = (id: Workspace) => { setWorkspace(id); setAdding(null); setBrowsing(false); setPreviewing(false); setAlone(false); select(null); };
   // The one that is open already puts the panels away, and brings them back.

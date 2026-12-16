@@ -278,7 +278,7 @@ interface PlacedProps {
 /** A block at its place in a column or a group. */
 function Placed({ index, tree, ctx, onPicture, row, side = 'left' }: PlacedProps) {
   const { items, drawn } = tree, item = items[index], kind = kindOf(item);
-  const align = pick(item, 'align', side);
+  const align = item.left === 'yes' ? 'left' : pick(item, 'align', side);
   const onPhone = pick(item, 'phoneAlign', 'same');
   const place = placeOf(item);
   const width = num(item, 'width', 100), shares = !!row && width < 100;

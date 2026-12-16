@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-  BLOCK_DESIGN_GROUPS, SECTION_DESIGN_FIELDS, SECTION_STYLE_OPTIONS, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
+  BLOCK_DESIGN_GROUPS, fieldsOf, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { schemeColors, SHOP_SCHEMES } from "@/lib/commerce/shop-templates";
 import { inUse, isDesign, OWN_HEIGHT, styleOf, withoutLook } from "./builder-blocks";
@@ -44,14 +44,71 @@ const FIRST: ReadonlySet<string> = new Set([
 /** Fields that need other words in one kind of block. */
 export const KIND_NAMES: Partial<Record<BlockKind, Record<string, string>>> = { label: { tone: "labelTone" }, line: { textColor: "lineColor" } };
 
-export function BlockLook({ fields, values, idPrefix, onChange }: { fields: ShopField[]; values: FieldValues; idPrefix: string; onChange: (next: FieldValues, key?: string) => void }) {
+/**
+ * The side a block is on. In a group that puts its blocks in the middle or on the right, a block without a side of its own goes there, so
+ * "Left" is a choice like the others (stored as `left`, shop-sections.ts).
+ */
+function AlignField({ values, side, idPrefix, onChange }: { values: FieldValues; side: string; idPrefix: string; onChange: (next: FieldValues, key?: string) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const usual = side === "left" ? "left" : "same";
+  const set = (choice: string) => {
+    const next = { ...values };
+    delete next.left;
+    delete next.align;
+    if (choice === "center" || choice === "right") next.align = choice;
+    else if (choice !== usual) next.left = "yes";
+    onChange(next, `${idPrefix}-align`);
+  };
+  return (
+    <ChoiceField label={t("fields.align")} value={values.left === "yes" ? "left" : (values.align as string | null | undefined) ?? usual} onChange={set}
+      options={[...(usual === "same" ? [{ value: "same", label: t("groupLook.likeGroup") }] : []), ...(["left", "center", "right"] as const).map((value) => ({ value: value as string, label: t(`choices.align.${value}`) }))]} />
+  );
+}
+
+/** What a group does with its blocks, in words that fit the way they stand. The first settings are those most groups need. */
+export function GroupFields({ values, idPrefix, linkOff, onChange }: { values: FieldValues; idPrefix: string; /** Its link is not used, as something in it is a link itself. */ linkOff: boolean; onChange: (next: FieldValues, key?: string) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const fields = fieldsOf(SECTION_SPECS.blocks.items, values);
+  const beside = values.flow === "beside";
+  const field = (key: string, name?: string) => <SpecField key={key} field={fields.find((f) => f.key === key)!} values={values} idPrefix={idPrefix} onChange={onChange} name={name} />;
+  const choice = (key: "along" | "across", label: string, options: [value: string, label: string][]) => {
+    const value = (values[key] as string | null | undefined) ?? "start";
+    return (
+      <ChoiceField label={label} value={options.some(([o]) => o === value) ? value : "start"} options={options.map(([value, label]) => ({ value, label }))}
+        onChange={(v) => onChange({ ...values, [key]: v }, `${idPrefix}-${key}`)} />
+    );
+  };
+  const sides: [string, string][] = [["start", t("choices.align.left")], ["middle", t("choices.align.center")], ["end", t("choices.align.right")]];
+  const heights: [string, string][] = [["start", t("choices.valign.top")], ["middle", t("choices.valign.middle")], ["end", t("choices.valign.bottom")]];
+  const spread: [string, string] = ["spread", t("choices.along.spread")];
+  const rare = fields.filter((f) => ["minTall", "image", "link", ...(beside ? ["wrap"] : ["along"])].includes(f.key));
+  return (
+    <>
+      {field("flow")}
+      {field("between")}
+      {beside ? <>{choice("along", t("groupLook.inRow"), [...sides, spread])}{choice("across", t("groupLook.upDown"), [...heights, ["spread", t("groupLook.sameHeight")]])}{field("flowPhone")}</> : choice("across", t("groupLook.side"), sides)}
+      <MoreOptions inUse={inUse(rare, values)}>
+        {beside && field("wrap")}
+        {field("minTall")}
+        {!beside && choice("along", t("groupLook.upDown"), [...heights, spread])}
+        {field("image", "background")}
+        {!!values.image && field("overlay")}
+        {field("link")}
+        {linkOff && <p className="text-xs text-muted-foreground">{t("groupLook.linkOff")}</p>}
+      </MoreOptions>
+    </>
+  );
+}
+
+/** `side`: where the group around the block puts those without a side of their own. */
+export function BlockLook({ fields, values, side = "left", idPrefix, onChange }: { fields: ShopField[]; values: FieldValues; side?: string; idPrefix: string; onChange: (next: FieldValues, key?: string) => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit } = useBuilder();
   const design = fields.filter(isDesign);
   // Letters without a named size are set by their pixels.
   const sized = design.some((f) => f.key === "size" || f.key === "textSize");
   const first = (f: ShopField) => FIRST.has(f.key) || (!sized && (f.key === "px" || f.key === "phonePx"));
-  const draw = (list: ShopField[]) => list.map((f) => (
+  const draw = (list: ShopField[]) => list.map((f) => (f.key === "align" ? <AlignField key={f.key} values={values} side={side} idPrefix={idPrefix} onChange={onChange} /> :
     <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={KIND_NAMES[values.kind as BlockKind]?.[f.key]}
       hint={f.key === "px" && sized && values.px ? t("pxHint") : undefined} />
   ));
@@ -67,7 +124,7 @@ export function BlockLook({ fields, values, idPrefix, onChange }: { fields: Shop
           </FieldGroup>
         );
       })}
-      {canEdit && inUse(design, values) && (
+      {canEdit && (inUse(design, values) || values.left === "yes") && (
         <div className="px-3 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => onChange(withoutLook(values))}><RotateCcw />{t("resetLook")}</Button></div>
       )}
     </>

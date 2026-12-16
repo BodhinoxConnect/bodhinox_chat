@@ -334,7 +334,7 @@ function AnchorInput({ id, value, onChange }: { id: string; value: string | null
 }
 
 const PERCENT = new Set(["overlay", "x", "y", "width", "focusX", "focusY"]);
-const PIXELS = new Set(["px", "phonePx", "iconPx", "tall", "thick", "above", "pad", "border", "top", "bottom"]);
+const PIXELS = new Set(["between", "minTall", "px", "phonePx", "iconPx", "tall", "thick", "above", "pad", "border", "top", "bottom"]);
 const unitOf = (key: string): string | undefined => (PERCENT.has(key) ? "%" : PIXELS.has(key) ? "px" : key === "angle" ? "°" : undefined);
 
 /** The control for one declared field (shop-sections.ts) of a section, an item in it, or a module. */
@@ -465,6 +465,8 @@ export function matters(field: ShopField, values: FieldValues): boolean {
     case "seconds": return values.play === "on";
     // An outline button has an edge without one set here.
     case "borderColor": return !!values.border || values.tone === "outline";
+    // A group as wide as its place has no side to be on.
+    case "align": case "phoneAlign": return values.kind !== "group" || !!values.align || ((values.width as number | null | undefined) ?? 100) < 100;
     case "tall": return values.look === "space";
     case "thick": return values.look !== "space";
     case "width": case "textColor": return !(values.kind === "line" && values.look === "space");

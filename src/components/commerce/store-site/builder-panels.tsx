@@ -22,7 +22,8 @@ import {
   type DesignedPage, type SectionStyle, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { STEADY_MS } from "./builder-blocks";
-import { AddRow, BlockOutline, Draggable, NameInput, partText, Row, ROW_TOOL, useSectionBlocks } from "./builder-block-list";
+import { AddRow, BlockOutline, Draggable, Row, ROW_TOOL, SectionNameInput, useSectionBlocks } from "./builder-block-list";
+import { partText } from "./builder-block-menu";
 import { useBuilder, useSectionName } from "./builder-context";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
 import { addDesign, addOwnPage, designOf, hasMainSettings, MAIN, mainPageOf, ownPageOf, PAGE_STARTERS, placesOf, withModule, type PageStarter } from "./builder-pages";
@@ -98,7 +99,7 @@ function SectionRow({ section, dates, open, held, onPick, onOpen }: {
   return (
     <Draggable id={section.id} name={name}>{(handle) => (<>
       <Row icon={SECTION_ICON[section.type]} label={name} detail={dates ?? partText(section.settings, ...(section.type === "blocks" ? section.items : section.items.slice(0, 1)))} active={!!here && !inside} muted={section.hidden || !!dates} onClick={pick}
-        naming={naming ? <NameInput section={section} onDone={() => setNaming(false)} /> : undefined} onDoubleClick={canEdit ? () => setNaming(true) : undefined}
+        naming={naming ? <SectionNameInput section={section} onDone={() => setNaming(false)} /> : undefined} onDoubleClick={canEdit ? () => setNaming(true) : undefined}
         lead={blocks ? (
           <button type="button" aria-expanded={expanded} aria-label={`${name}: ${t("blocks")}`} onClick={() => { if (inside) pick(); onOpen(!expanded); }}
             className="grid h-9 w-6 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-11">

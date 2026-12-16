@@ -11,17 +11,20 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { REWRITTEN_SECTIONS } from "@/lib/ai/section-writer-limits";
 import {
-  allSections, fieldsOf, MODULE_SPECS, moduleOf, SECTION_SPECS, SHOP_CONTENT_LIMITS,
+  allSections, childrenOf, fieldsOf, groupsOver, MODULE_SPECS, moduleOf, SECTION_SPECS, SHOP_CONTENT_LIMITS,
   type BlockKind, type FieldValues, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { SHOP_TEXT_LIMITS, SOCIAL_KEYS, type ShopSocial } from "@/lib/commerce/shop-templates";
+import { groupLink } from "@/components/shop-public/shop-section-blocks";
+import { BlockMenuItems, heldBy, partText, putBlocks, useBlockName, type Blocks } from "./builder-block-menu";
 import { defaultOf, isDesign, pasteLook, withoutDefaults } from "./builder-blocks";
 import { useBuilder, useSectionName } from "./builder-context";
-import { BlockOutline, NameInput, partText, useBlockName, useSectionBlocks, type Blocks } from "./builder-block-list";
+import { AddToGroup, BlockNameInput, BlockOutline, SectionNameInput, useSectionBlocks } from "./builder-block-list";
 import { HeaderDesign } from "./builder-design";
 import { Field, FieldGroup, ImageInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
+import { duplicateItem, removeItem, sideOfGroup } from "./builder-groups";
 import { MODULE_ICON } from "./builder-icons";
-import { BlockLook, KIND_NAMES, SectionLook, SettingsTabs } from "./builder-look";
+import { BlockLook, GroupFields, KIND_NAMES, SectionLook, SettingsTabs } from "./builder-look";
 import { MenuLinks } from "./builder-menu";
 import { DesignInspector, ListMainInspector, ProductMainInspector } from "./builder-main";
 import { ListingInspector, OwnPageInspector } from "./builder-own-page";
@@ -58,7 +61,7 @@ export function Inspector({ onBack, outlined = false }: { onBack?: () => void; o
 
 function NothingSelected() {
   const t = useTranslations("Commerce.storeEditor");
-  const keys: [string, string][] = [["Ctrl Z", t("undo")], ["Ctrl Y", t("redo")], ["Ctrl C", t("copySection")], ["Ctrl V", t("pasteSection")], ["Ctrl D", t("duplicate")], ["Del", t("removeItem")], ["Ctrl S", t("saveDraft")], ["Ctrl \\", t("hidePanels")], ["Esc", t("closeSettings")]];
+  const keys: [string, string][] = [["Ctrl Z", t("undo")], ["Ctrl Y", t("redo")], ["Ctrl C", t("blockMenu.copy")], ["Ctrl V", t("blockMenu.paste")], ["Ctrl D", t("duplicate")], ["Del", t("removeItem")], ["Ctrl S", t("saveDraft")], ["Ctrl \\", t("hidePanels")], ["Esc", t("closeSettings")]];
   return (
     <div className="flex flex-1 flex-col items-center justify-center px-6 text-center">
       <MousePointerClick className="size-6 text-muted-foreground" aria-hidden />
@@ -105,9 +108,9 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
   const swap = () => { const places = placesOf(doc, pageOfSection(doc, section.id)); placeSection(section.id, section.above ? places[places.indexOf(MAIN) + 1] ?? null : MAIN); };
   const addTo = blocks?.addTo;
   useEffect(() => { if (addTo !== undefined) setTab("section", "content"); }, [addTo, setTab]);
-  if (blocks && item !== undefined && section.items[item]) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} closes={!onBack} />;
+  if (blocks && item !== undefined && section.items[item]) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} listed={listed} closes={!onBack} />;
   return (
-    <Shell onBack={onBack} title={name} naming={naming ? <NameInput ref={nameField} section={section} onDone={() => setNaming(false)} /> : undefined} hint={t(`sectionHints.${section.type}` as never)}
+    <Shell onBack={onBack} title={name} naming={naming ? <SectionNameInput ref={nameField} section={section} onDone={() => setNaming(false)} /> : undefined} hint={t(`sectionHints.${section.type}` as never)}
       actions={canEdit && (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} />}><Ellipsis /></DropdownMenuTrigger>
@@ -154,10 +157,15 @@ const RemoveButton = ({ label, disabled, onClick }: { label: string; disabled?: 
 );
 
 /** One block of a section or module, with the way back to it. */
-function BlockInspector({ blocks, index, owner, closes }: { blocks: Blocks; index: number; owner: string; closes: boolean }) {
+function BlockInspector({ blocks, index, owner, listed = false, closes }: { blocks: Blocks; index: number; owner: string; /** The outline with it is beside it. */ listed?: boolean; closes: boolean }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { canEdit, tabs, copiedBlock, copyBlockLook } = useBuilder();
-  const { spec, items, id, onPick, onChange } = blocks;
+  const { canEdit, tabs, setTab, copiedBlock, copyBlockLook } = useBuilder();
+  const { spec, items, id, onPick, onChange } = blocks, held = heldBy(blocks);
+  const [naming, setNaming] = useState(false);
+  const nameField = useRef<HTMLInputElement>(null);
+  // An empty group that was picked is there to be filled: the kinds of block are on the Content side.
+  const toFill = !listed && items[index].kind === "group" && !childrenOf(items, items[index].groupId as string).length;
+  useEffect(() => { if (toFill) setTab("block", "content"); }, [toFill, setTab]);
   const title = useBlockName()(blocks, index);
   const item = items[index];
   const idPrefix = `${id}-${index}`;
@@ -166,24 +174,32 @@ function BlockInspector({ blocks, index, owner, closes }: { blocks: Blocks; inde
   const content = spec.kinds ? fields.filter((f) => !isDesign(f)) : fields;
   const designed = content.length < fields.length;
   const set = (next: FieldValues, key?: string) => onChange(items.map((it, i) => (i === index ? withoutDefaults(fields, next, !!spec.kinds) : it)), key);
-  const duplicate = () => { onChange([...items.slice(0, index + 1), { ...item }, ...items.slice(index + 1)]); onPick(index + 1); };
+  const isGroup = item.kind === "group", copy = duplicateItem(held, index), rest = removeItem(held, index);
   return (
-    <Shell title={spec.kinds ? t(`choices.kind.${item.kind as BlockKind}`) : title} hint={owner} onBack={() => onPick(null)} closes={closes}
+    <Shell title={spec.kinds && !item.ownName ? t(`choices.kind.${item.kind as BlockKind}`) : title} hint={item.hide === "yes" ? `${owner}. ${t("choices.hide.yes")}` : owner} closes={closes}
+      // Back to the group it is in, else to the section.
+      onBack={() => onPick(groupsOver(items, index)[0] ?? null)} naming={naming ? <BlockNameInput ref={nameField} blocks={blocks} index={index} onDone={() => setNaming(false)} /> : undefined}
       actions={canEdit && (designed ? (
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button type="button" size="icon-sm" variant="ghost" aria-label={t("more")} title={t("more")} />}><Ellipsis /></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem disabled={items.length >= spec.max} onClick={duplicate}><Copy />{t("duplicate")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => copyBlockLook(item)}><Paintbrush />{t("copyLook")}</DropdownMenuItem>
-            {copiedBlock && <DropdownMenuItem onClick={() => set(pasteLook(spec, item, copiedBlock))}><PaintRoller />{t("pasteLook")}</DropdownMenuItem>}
+          <DropdownMenuContent align="end" className="w-60" finalFocus={() => nameField.current ?? true}>
+            <BlockMenuItems blocks={blocks} index={index} onRename={() => setNaming(true)}>
+              <DropdownMenuItem onClick={() => copyBlockLook(item)}><Paintbrush />{t("copyLook")}</DropdownMenuItem>
+              {copiedBlock && <DropdownMenuItem onClick={() => set(pasteLook(spec, item, copiedBlock))}><PaintRoller />{t("pasteLook")}</DropdownMenuItem>}
+            </BlockMenuItems>
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
-        <Button type="button" size="icon-sm" variant="ghost" disabled={items.length >= spec.max} aria-label={t("duplicate")} title={t("duplicate")} onClick={duplicate}><Copy /></Button>
+        <Button type="button" size="icon-sm" variant="ghost" disabled={!copy} aria-label={t("duplicate")} title={t("duplicate")} onClick={() => putBlocks(blocks, copy)}><Copy /></Button>
       ))}
-      footer={canEdit && <RemoveButton label={t("removeItem")} disabled={items.length <= spec.min} onClick={() => { onChange(items.filter((_, i) => i !== index)); onPick(null); }} />}>
+      footer={canEdit && <RemoveButton label={t("removeItem")} disabled={!rest} onClick={() => putBlocks(blocks, rest)} />}>
       {designed && content.length > 0 && <SettingsTabs of="block" />}
-      {designed && (tabs.block === "design" || !content.length) ? <BlockLook fields={fields} values={item} idPrefix={idPrefix} onChange={set} /> : (
+      {designed && (tabs.block === "design" || !content.length) ? <BlockLook fields={fields} values={item} side={sideOfGroup(items, index)} idPrefix={idPrefix} onChange={set} /> : isGroup ? (
+        <>
+          {!listed && canEdit && <FieldGroup title={t("blocks")}><AddToGroup blocks={blocks} index={index} /></FieldGroup>}
+          <FieldGroup><GroupFields values={item} idPrefix={idPrefix} linkOff={!!item.link && groupLink(items, index) === null} onChange={set} /></FieldGroup>
+        </>
+      ) : (
         <FieldGroup>
           <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={KIND_NAMES[item.kind as BlockKind]} onChange={set} />
           {item.kind === "social" && <p className="text-xs text-muted-foreground">{t("socialHint")}</p>}

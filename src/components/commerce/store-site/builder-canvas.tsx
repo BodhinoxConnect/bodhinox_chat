@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { ArrowDown, ArrowUp, Copy, EyeOff, GripVertical, ImageUp, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, CornerLeftUp, EyeOff, GripVertical, ImageUp, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProductBuy } from "@/components/shop-public/product-buy";
 import { ReviewsBlock, TogetherBlock } from "@/components/shop-public/product-extras";
@@ -21,10 +21,11 @@ import { ShopPageView } from "@/components/shop-public/shop-page";
 import shopCss from "@/components/shop-public/shop.module.css";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import type { PublicProduct } from "@/lib/commerce/shop-products";
-import { contentOf, drawnSection, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
-import { canAddItem, canRemoveItem, moveItem, STEADY_MS, stepItem } from "./builder-blocks";
+import { contentOf, drawnSection, groupsOver, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
+import { STEADY_MS } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
+import { canMove, duplicateItem, moveItem, removeItem, stepItem } from "./builder-groups";
 import { designOf, exampleOf, hasMainSettings, listPageOf, mainPageOf, ownPageOf, placesOf, productPageOf } from "./builder-pages";
 import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
@@ -193,6 +194,8 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
     const item = selection.item !== undefined && section.items[selection.item] ? selection.item : undefined;
     const keys = partFields(section, item).filter((f) => f.kind === "image" && f.key !== "phoneImage").map((f) => f.key);
     if (keys.length !== 1) return null;
+    // A group is a place for blocks first: a picture behind them is added in its settings.
+    if (item !== undefined && section.items[item].kind === "group" && !section.items[item].image) return null;
     return () => pickImage((ref) => {
       const now = latest.current.find((s) => s.id === section.id);
       if (now) setSection(now.id, withTyped(now, { item, key: keys[0] }, ref));
@@ -219,22 +222,24 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
   // The selected block's own tools; without a block they are the section's.
   const section = index >= 0 ? sections[index] : null;
   const item = section && selection?.kind === "section" && selection.item !== undefined && section.items[selection.item] ? selection.item : null;
-  const toItem = (next: { items: typeof sections[number]["items"]; at: number } | null) => {
+  const toItem = (next: { items: typeof sections[number]["items"]; at: number | null } | null) => {
     if (!next || !section) return;
     setSection(section.id, { items: next.items });
-    select({ kind: "section", id: section.id, item: next.at });
+    select({ kind: "section", id: section.id, item: next.at ?? undefined });
   };
+  const around = section && item !== null ? groupsOver(section.items, item)[0] : undefined;
   const places = placesOf(doc, sectionPage);
   const tools = !canEdit || !section ? null : item !== null ? (
     <>
-      <Grip label={t("dragBlock")} onPointerDown={drag({ kind: "item", section: section.id, item })} />
+      <Grip label={t("dragBlock")} onPointerDown={drag({
+        kind: "item", section: section.id, item, can: (place) => canMove(section, item, place), groupOf: (i) => (section.items[i]?.groupId as string | undefined) ?? null,
+      })} />
+      {around !== undefined && <Tool label={t("blockMenu.around")} onClick={() => select({ kind: "section", id: section.id, item: around })}><CornerLeftUp /></Tool>}
       {changePicture && <Tool label={t("swapPicture")} onClick={changePicture}><ImageUp /></Tool>}
       <Tool label={t("moveUp")} disabled={!stepItem(section, item, -1)} onClick={() => toItem(stepItem(section, item, -1))}><ArrowUp /></Tool>
       <Tool label={t("moveDown")} disabled={!stepItem(section, item, 1)} onClick={() => toItem(stepItem(section, item, 1))}><ArrowDown /></Tool>
-      <Tool label={t("duplicate")} disabled={!canAddItem(section)}
-        onClick={() => toItem({ items: [...section.items.slice(0, item + 1), { ...section.items[item] }, ...section.items.slice(item + 1)], at: item + 1 })}><Copy /></Tool>
-      <Tool label={t("removeItem")} disabled={!canRemoveItem(section)}
-        onClick={() => { setSection(section.id, { items: section.items.filter((_, i) => i !== item) }); select({ kind: "section", id: section.id }); }}><Trash2 /></Tool>
+      <Tool label={t("duplicate")} disabled={!duplicateItem(section, item)} onClick={() => toItem(duplicateItem(section, item))}><Copy /></Tool>
+      <Tool label={t("removeItem")} disabled={!removeItem(section, item)} onClick={() => toItem(removeItem(section, item))}><Trash2 /></Tool>
     </>
   ) : (
     <>
