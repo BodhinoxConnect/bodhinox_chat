@@ -2696,7 +2696,9 @@
         "spam_limit": "Pausada por el límite de spam de Meta (131048): demasiados mensajes recientes de este número no tuvieron interacción. Espera a que su calidad se recupere antes de reanudar y envía a menos personas por día.",
         "payment_issue": "Pausada por un problema de pago en tu cuenta de WhatsApp Business (131042). Meta te factura directamente: corrige el método de pago en WhatsApp Manager y luego reanuda.",
         "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
-        "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda."
+        "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda.",
+        "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
+        "template_changed": "No enviada: Meta cambió la categoría o las variables de esta plantilla durante la revisión, así que la campaña ya no coincide con ella. Duplica la campaña para enviarla con la plantilla actual."
       },
       "recipientReason": {
         "131026": "No entregado: este número no puede recibir mensajes de WhatsApp (no usa WhatsApp o tiene una app desactualizada).",
@@ -2738,7 +2740,8 @@
         "newTemplate": "Nueva plantilla",
         "waitingTitle": "Esperando aprobación",
         "checkStatus": "Ver estado",
-        "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla."
+        "waitingHint": "Meta revisa las plantillas nuevas, normalmente en minutos. Cuando se apruebe, aparecerá abajo para elegirla.",
+        "pendingSendsOnApproval": "En revisión. Puedes preparar la campaña ahora; se envía cuando Meta apruebe la plantilla."
       },
       "selectAudience": {
         "title": "Seleccionar audiencia",
@@ -2894,7 +2897,11 @@
         "testNotSent": "No se envió a {phone}: {error}",
         "confirmSendFrom": "Se enviará desde {number}.",
         "reachFailed": "No se pudo contar",
-        "dailyLimitWarning": "Esta campaña llega a {reach} personas, pero este número puede iniciar conversaciones con unas {room} más hoy (límite de {limit} por día). Meta rechaza el resto: divide la audiencia o envíala en varios días."
+        "dailyLimitWarning": "Esta campaña llega a {reach} personas, pero este número puede iniciar conversaciones con unas {room} más hoy (límite de {limit} por día). Meta rechaza el resto: divide la audiencia o envíala en varios días.",
+        "sendWhenApproved": "Enviar al aprobarse",
+        "awaitingNote": "Meta todavía está revisando esta plantilla. La campaña se guarda ahora y empieza sola en cuanto se apruebe. Recibirás un aviso.",
+        "awaitingNoTest": "Podrás enviar una prueba cuando la plantilla esté aprobada.",
+        "confirmAwaiting": "Esta campaña esperará a que Meta apruebe la plantilla y luego se enviará a {count, number} {count, plural, =1 {contacto} other {contactos}} sin volver a preguntar."
       }
     },
     "sending": {
@@ -7685,7 +7692,8 @@
       "incoming_call": "Llamada entrante",
       "missed_call": "Llamada perdida",
       "new_message_any": "Mensaje nuevo",
-      "new_lead": "Nuevo lead"
+      "new_lead": "Nuevo lead",
+      "template_approved": "Plantilla aprobada"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -14617,6 +14625,10 @@
     "new_lead": {
       "label": "Nuevos leads",
       "description": "Alguien escribe a tu empresa por primera vez."
+    },
+    "template_approved": {
+      "label": "Plantillas aprobadas",
+      "description": "Meta aprueba una plantilla de mensaje y empiezan las campañas que la esperaban."
     }
   },
   "TimeZonePicker": {
@@ -21225,7 +21237,8 @@
       "paused": "En pausa",
       "cancelled": "Cancelada",
       "sent": "Enviada {when}",
-      "failed": "Fallida {when}"
+      "failed": "Fallida {when}",
+      "awaitingTemplate": "Esperando la aprobación de la plantilla"
     },
     "channels": {
       "whatsapp": "WhatsApp",
@@ -21346,7 +21359,8 @@
       "category": "Categoría",
       "allCategories": "Todas las categorías",
       "counts": "{variables, plural, one {# variable} other {# variables}} · {buttons, plural, one {# botón} other {# botones}}",
-      "use": "Usar"
+      "use": "Usar",
+      "sendWhenApproved": "Enviar al aprobarse"
     },
     "forms": {
       "summary": "{count, plural, one {# formulario} other {# formularios}} · {published} publicados",

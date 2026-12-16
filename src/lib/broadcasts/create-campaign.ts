@@ -19,6 +19,7 @@ import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { campaignNumberId } from './api-campaign';
+import { templateApprovalAutosendEnabled } from './template-autosend-flag';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
@@ -79,6 +80,8 @@ const inputSchema=z.object({
   clientRequestId:z.string().uuid().optional(),
   /** Quiet hours: send only inside this daily window (workspace time zone); omitted = any time. */
   sendWindow:sendWindowSchema.nullish(),
+  /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
+  whenApproved:z.boolean().optional(),
 }).strict();
 export type CampaignInput=z.infer<typeof inputSchema>;
 const FIELD_COLUMNS={name:Prisma.sql`c.name`,phone:Prisma.sql`c.phone`,email:Prisma.sql`c.email`,company:Prisma.sql`c.company`};
@@ -282,6 +285,8 @@ async function existingCampaign(tx:TenantTransaction,accountId:string,clientRequ
  * The authenticated server owns audience resolution, frozen parameters and the initial durable job.
  * A scheduled campaign freezes its recipients now and its job waits until `scheduledAt`;
  * consent is checked again when each recipient is sent.
+ * With `whenApproved` (TEMPLATE_APPROVAL_AUTOSEND_ENABLED) and a template still in review, the campaign is stored
+ * paused as 'awaiting_template' with no job; the approval queues it (lib/broadcasts/awaiting-template).
  */
 export async function createCampaign(scope:TenantContext,raw:unknown,now=new Date()):Promise<{id:string;duplicate?:true}>{
   if(!scope.userId||!scope.role||!hasMinRole(scope.role,'agent'))throw new ForbiddenError('Campaign creation requires an agent role');
@@ -313,7 +318,9 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const template=assertMessageTemplate(templates[0],'campaign creation');
     // Paused, disabled and rejected templates are refused by Meta on every send: name the reason.
     if(templateUnavailable(template))invalid(`This template is ${String(template.status).toLowerCase()} in Meta and cannot be sent; choose an approved template`);
-    if(template.status!=='APPROVED')invalid('Choose an approved template');
+    const awaiting=template.status==='PENDING'&&input.whenApproved===true&&templateApprovalAutosendEnabled();
+    if(template.status!=='APPROVED'&&!awaiting)invalid('Choose an approved template');
+    if(awaiting&&scheduledAt)invalid('A campaign that waits for template approval cannot also be scheduled');
     // A campaign never carries a per-person one-time code.
     const refusal=templateSendRefusal(template,'campaign');if(refusal)invalid(refusal);
     // The sending number must be this workspace's, and the template must be from its WABA.
@@ -355,9 +362,10 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     const csvConsent=input.audience.type==='csv';
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
-        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at)
-      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${JSON.stringify(Object.keys(extras.value).length?{...input.variables,[CAMPAIGN_SEND_EXTRAS_KEY]:extras.value}:input.variables)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
-        ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz)
+        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url)
+      VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${JSON.stringify(Object.keys(extras.value).length?{...input.variables,[CAMPAIGN_SEND_EXTRAS_KEY]:extras.value}:input.variables)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
+        ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
+        ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${awaiting?headerMediaUrl??null:null})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);
@@ -377,6 +385,11 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
       WHERE r.account_id=${scope.accountId}::uuid AND r.broadcast_id=${id}::uuid AND length(p)>1024) AS found`;
     if(tooLong.found)invalid('A resolved template value exceeds 1024 characters');
     await tx.$executeRaw`UPDATE broadcasts SET total_recipients=${total} WHERE id=${id}::uuid`;
+    if(awaiting){
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,'campaigns.awaiting_template',${id},${JSON.stringify({broadcast_id:id,template_id:template.id})}::jsonb)`;
+      return {id};
+    }
     const payload={broadcastId:id,scope:'pending',...(headerMediaUrl?{headerMediaUrl}:{})};
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
       VALUES('broadcast.dispatch',${scope.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`broadcast:${id}:initial`},${scheduledAt??now})`;

@@ -19,6 +19,8 @@ export interface BroadcastCreationInput {
   clientRequestId?: string;
   /** Quiet hours: minutes after midnight in the workspace time zone; omitted sends any time. */
   sendWindow?: { start: number; end: number } | null;
+  /** The template is still in review: send once Meta approves it. */
+  whenApproved?: boolean;
 }
 
 export async function requestBroadcastCreation(input: BroadcastCreationInput, send: typeof authFetch = authFetch): Promise<string> {

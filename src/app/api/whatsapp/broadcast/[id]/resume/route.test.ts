@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
 vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   templates: [] as Record<string, unknown>[],
   unpaused: [] as unknown[][],
   steps: [] as string[],
+  releases: [] as unknown[][],
+  release: { outcome: { released: [], refused: [], held: [], holdReason: null }, templateStatus: null } as Record<string, unknown>,
 }));
 
 vi.mock('@/lib/auth/account', () => ({
@@ -64,6 +66,10 @@ vi.mock('@/lib/auth/permissions', () => ({
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: async (...args: unknown[]) => { h.enqueued.push(args); h.steps.push('enqueue'); return 'job-1'; } }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
+}));
+
+vi.mock('@/lib/broadcasts/awaiting-template', () => ({
+  releaseAwaitingCampaignNow: async (...args: unknown[]) => { h.releases.push(args); return h.release; },
 }));
 
 import { POST } from './route';
@@ -252,5 +258,60 @@ describe('POST /api/whatsapp/broadcast/[id]/resume for paused and Instagram camp
     }), { params: Promise.resolve({ id: 'b-1' }) });
     expect(res.status).toBe(202);
     expect(h.enqueued[0][1]).toEqual({ broadcastId: 'b-1', scope: 'pending' });
+  });
+});
+
+// Not behind TEMPLATE_APPROVAL_AUTOSEND_ENABLED: it is unset in this file, and the guards still hold.
+describe('POST resume for a campaign set up on a template in review', () => {
+  const one = [{ id: 'b-1', name: 'C', userId: 'u-1' }];
+  const result = (templateStatus: string | null, outcome: Record<string, unknown> = {}) =>
+    ({ templateStatus, outcome: { released: [], refused: [], held: [], holdReason: null, ...outcome } });
+  beforeEach(() => {
+    h.enqueued = []; h.unpaused = []; h.releases = []; h.numbers = [connected]; h.permissionDenied = false; h.templates = [];
+    h.recipients = [{ id: 'r-1', broadcast_id: 'b-1', status: 'pending', outcome_uncertain_at: null }, { id: 'r-2', broadcast_id: 'b-1', status: 'pending', outcome_uncertain_at: null }];
+    h.broadcast = { id: 'b-1', status: 'paused', pause_reason: 'awaiting_template', scheduled_at: null, whatsapp_config_id: A };
+  });
+  afterEach(() => {
+    // Whatever the answer, the generic resume path is never reached.
+    expect(h.unpaused).toEqual([]);
+    expect(h.enqueued).toEqual([]);
+  });
+
+  it.each([
+    ['template_pending', result('PENDING')],
+    ['template_pending', result(null)],
+    ['template_changed', result('APPROVED', { refused: one })],
+    ['campaign_held', result('APPROVED', { held: one, holdReason: 'number' })],
+    ['conflict', result('APPROVED')],
+  ])('answers 409 %s', async (code, release) => {
+    h.release = release;
+    const res = await resume();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code });
+    expect(h.releases).toEqual([[{ accountId: 'acct', userId: 'u-1', role: 'agent' }, 'b-1']]);
+  });
+
+  it('answers 202 with the waiting recipients once the release started it', async () => {
+    h.release = result('APPROVED', { released: one });
+    const res = await resume();
+    expect(res.status).toBe(202);
+    expect(await res.json()).toMatchObject({ success: true, queued: true, resuming: 2, remaining: 0 });
+  });
+
+  it('never starts a campaign whose template Meta changed', async () => {
+    h.broadcast = { ...h.broadcast, pause_reason: 'template_changed' };
+    const res = await resume();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ code: 'template_changed' });
+    expect(h.releases).toEqual([]);
+  });
+
+  it('keeps the permission check and answers an unknown campaign with 404', async () => {
+    h.permissionDenied = true;
+    expect((await resume()).status).toBe(403);
+    h.permissionDenied = false;
+    h.broadcast = null;
+    expect((await resume()).status).toBe(404);
+    expect(h.releases).toEqual([]);
   });
 });

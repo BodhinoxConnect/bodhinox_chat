@@ -46,6 +46,11 @@
  * template_status_events for each template it touched, via
  * template-events (worker connection, the row's own account). An event
  * that changes nothing relative to the latest one is not recorded.
+ *
+ * ─── Approval (v1.3-b) ────────────────────────────────────────────
+ * An APPROVED row starts the campaigns waiting for that template and
+ * alerts the team (notifications/template-approved), only while
+ * TEMPLATE_APPROVAL_AUTOSEND_ENABLED is on. A stub has no campaigns.
  */
 
 import type { DataClient } from '@/lib/data/types'
@@ -53,6 +58,7 @@ import { normalizeStatus } from './template-status-normalize'
 import { normalizeRejectionReason, recordTemplateEvents } from './template-events'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notifications/emit'
+import { handleTemplatesApproved } from '@/lib/notifications/template-approved'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { haltCampaigns, templateUnavailable } from './send-refusals'
@@ -347,6 +353,7 @@ async function handleStatusUpdate(
     // Owners and admins hear about a rejection once per rejection (never throws).
     await notifyTemplateRejected(row)
     await pauseCampaignsOnTemplate(row)
+    if (row.status === 'APPROVED') await handleTemplatesApproved(row.account_id as string, [row.id as string])
     await dispatchWebhookEvent(db, row.account_id as string, 'template.status_updated', {
       template_id: row.id,
       name: row.name,

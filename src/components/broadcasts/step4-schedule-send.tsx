@@ -18,7 +18,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { ArrowLeft, CalendarClock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
@@ -79,7 +79,7 @@ export function Step4ScheduleSend({
   headerMediaUrl,
   sendExtras,
   onSaveDraft,
-  later,
+  later: chosenLater,
   onLaterChange: setLater,
   scheduleAt,
   onScheduleAtChange: setScheduleAt,
@@ -104,6 +104,11 @@ export function Step4ScheduleSend({
   const sendingNumber = fromNumberId ? allNumbers.find((n) => n.id === fromNumberId) : defaultNumber;
   const sendFromLabel = allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
   const [showConfirm, setShowConfirm] = useState(false);
+  // Still in review: the campaign is saved and starts by itself on approval, so it has no time, test or draft.
+  const awaiting = template.status === 'PENDING';
+  const later = chosenLater && !awaiting;
+  const SendIcon = awaiting ? Clock : later ? CalendarClock : Send;
+  const sendLabel = awaiting ? t('scheduleSend.sendWhenApproved') : later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow');
   const canSchedule = planAllows(usePlan(), 'campaign_scheduling');
   // datetime-local value, read in the workspace time zone, fetched fresh here because a send time
   // depends on it (the app-wide one if that read fails).
@@ -197,6 +202,10 @@ export function Step4ScheduleSend({
   return (
     <div data-support-area="campaigns.new-broadcast.schedule" className="space-y-6">
       <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
+
+      {awaiting && (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm text-foreground">{t('scheduleSend.awaitingNote')}</p>
+      )}
 
       {/* Broadcast Name */}
       <div>
@@ -303,11 +312,12 @@ export function Step4ScheduleSend({
             placeholder="+919876543210, +14155550123"
             className="min-w-[240px] flex-1 border-border bg-muted text-foreground placeholder:text-muted-foreground"
           />
-          <Button variant="outline" onClick={sendTest} disabled={testing || !testNumbers.trim() || isProcessing}>
+          <Button variant="outline" onClick={sendTest} disabled={awaiting || testing || !testNumbers.trim() || isProcessing}>
             {testing ? <Loader2 className="h-4 w-4 animate-spin" /> : <FlaskConical className="h-4 w-4" />}
             {t('scheduleSend.sendTest')}
           </Button>
         </div>
+        {awaiting && <p className="text-xs text-muted-foreground">{t('scheduleSend.awaitingNoTest')}</p>}
       </div>
 
       {/* When to send */}
@@ -320,7 +330,7 @@ export function Step4ScheduleSend({
             onValueChange={(when) => setLater(when === 'later')}
             options={[
               { value: 'now', label: t('scheduleSend.whenNow') },
-              { value: 'later', label: t('scheduleSend.whenLater'), disabled: !canSchedule },
+              { value: 'later', label: t('scheduleSend.whenLater'), disabled: !canSchedule || awaiting },
             ]}
           />
           {!canSchedule && <UpgradeBadge />}
@@ -404,7 +414,7 @@ export function Step4ScheduleSend({
         </Button>
 
         <div className="flex items-center gap-2">
-          {onSaveDraft && (
+          {onSaveDraft && !awaiting && (
             <Button
               variant="outline"
               onClick={onSaveDraft}
@@ -425,14 +435,14 @@ export function Step4ScheduleSend({
               />
             }
           >
-            {later ? <CalendarClock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-            {later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow')}
+            <SendIcon className="h-4 w-4" />
+            {sendLabel}
           </DialogTrigger>
           <DialogContent className="border-border bg-popover sm:max-w-md">
             <DialogHeader>
               <DialogTitle className="text-popover-foreground">{t('scheduleSend.confirmTitle')}</DialogTitle>
               <DialogDescription className="text-muted-foreground">
-                {t.rich('scheduleSend.confirmDesc', {
+                {awaiting ? t('scheduleSend.confirmAwaiting', { count: estimatedReach }) : t.rich('scheduleSend.confirmDesc', {
                   count: estimatedReach,
                   template: template.name,
                   b: (chunks) => (
@@ -471,8 +481,8 @@ export function Step4ScheduleSend({
                 }}
                 className="bg-primary text-primary-foreground hover:bg-primary/90"
               >
-                {later ? <CalendarClock className="h-4 w-4" /> : <Send className="h-4 w-4" />}
-                {later ? t('scheduleSend.scheduleBroadcast') : t('scheduleSend.sendNow')}
+                <SendIcon className="h-4 w-4" />
+                {sendLabel}
               </Button>
             </DialogFooter>
           </DialogContent>

@@ -442,6 +442,7 @@ export const NOTIFICATION_TYPES = [
   'missed_call',
   'new_message_any',
   'new_lead',
+  'template_approved',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -752,8 +753,11 @@ export interface Broadcast {
   message_text?: string | null;
   /** When a member paused it; null while not paused. */
   paused_at?: string | null;
-  /** Why the system paused it after a Meta refusal (lib/whatsapp/send-refusals); null for a member's pause. */
-  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | null;
+  /**
+   * Why the system paused it: a Meta refusal (lib/whatsapp/send-refusals), or a template still in review or changed
+   * during it (lib/broadcasts/awaiting-template); null for a member's pause.
+   */
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | null;
   /** When it first started sending (set by the database on the move to 'sending'). */
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */

@@ -25,6 +25,7 @@ import {
   recordTemplateEvents,
   type TemplateStatusEventInput,
 } from '@/lib/whatsapp/template-events'
+import { handleTemplatesApproved } from '@/lib/notifications/template-approved'
 import type { SenderConfigRow } from '@/lib/whatsapp/sender-config'
 import type {
   AuthTemplateOptions,
@@ -456,6 +457,8 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
   // Recorded in bounded chunks; unchanged templates are skipped
   // against their latest recorded event.
   await recordTemplateEvents(args.events.context, events, args.events.worker ? { worker: true } : undefined)
+  // Backstop for a missed approval webhook: starts waiting campaigns and alerts (off with its switch; never throws).
+  await handleTemplatesApproved(accountId, events.filter((e) => e.status === 'APPROVED').map((e) => e.templateId), { recentOnly: true })
 
   return { total: metaTemplates.length, inserted, updated, errors, truncated }
 }

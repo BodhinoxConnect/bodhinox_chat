@@ -2305,7 +2305,23 @@
         "nullable": true,
         "default": null,
         "reference": null,
-        "definition": "pause_reason text CONSTRAINT broadcasts_pause_reason_check CHECK (pause_reason IS NULL OR pause_reason IN ('spam_limit', 'payment_issue', 'template_unavailable', 'token_invalid'))"
+        "definition": "pause_reason text CONSTRAINT broadcasts_pause_reason_check CHECK (pause_reason IS NULL OR pause_reason IN ('spam_limit', 'payment_issue', 'template_unavailable', 'token_invalid', 'awaiting_template', 'template_changed'))"
+      },
+      {
+        "name": "awaiting_template_category",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "awaiting_template_category text"
+      },
+      {
+        "name": "awaiting_header_media_url",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "awaiting_header_media_url text CONSTRAINT broadcasts_awaiting_header_media_url_check CHECK (awaiting_header_media_url IS NULL OR length(awaiting_header_media_url) <= 2048)"
       }
     ],
     "broadcast_recipients": [
