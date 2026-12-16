@@ -21,11 +21,13 @@
  *   - `row:<reply_id>`    for send_list rows
  *   - `true` / `false`    for condition branches
  *   - `skip` / `exhausted` / `timeout` for the optional question and
- *     wait-for-reply ports (see `extraPorts`)
+ *     wait-for-reply ports, `failed` for a message step's Failed path
+ *     (see `extraPorts`)
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
 import { aiReplyHasGoals, aiReplyWaits } from "./ai-reply-node";
+import { hasSendFailurePort } from "./send-failure-port";
 
 const WAITING_TYPES = new Set(["send_buttons", "send_list", "send_template", "collect_input", "ask_media", "ask_location", "ask_address", "send_form", "payment_link", "book_appointment"]);
 
@@ -115,6 +117,10 @@ export function extraPorts(node: BuilderNode): Array<{ handle: string; field: st
   }
   // A Google Sheets step always offers its failure outcome (Stage 5; an unwired one ends the run).
   if (node.node_type === "google_sheets") {
+    ports.push({ handle: "failed", field: "failure_next", label: "Failed" });
+  }
+  // A message step offers its Failed path once the author turns it on (v1.3-f; unwired, a failed send ends the run).
+  if (hasSendFailurePort(node)) {
     ports.push({ handle: "failed", field: "failure_next", label: "Failed" });
   }
   // A template waits only when it has quick-reply buttons.

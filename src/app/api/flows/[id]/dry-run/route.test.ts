@@ -50,7 +50,7 @@ it('runs the dry run for an agent behind CSRF and audits it without content', as
   expect(res.headers.get('Cache-Control')).toBe('private, no-store');
   expect(await res.json()).toEqual(RESULT);
   expect(h.run).toHaveBeenCalledWith(expect.objectContaining({ accountId: 'account-a' }), FLOW,
-    { source: 'published', contactId: undefined, inputs: [{ option_id: 'yes' }], apiPorts: {} });
+    { source: 'published', contactId: undefined, inputs: [{ option_id: 'yes' }], apiPorts: {}, failNodes: [] });
   expect(h.audit).toHaveBeenCalledTimes(1);
   const sql = h.audit.mock.calls[0] as unknown as [{ sql: string; values: unknown[] }];
   expect(sql[0].sql).toContain("'flows.dry_run'");

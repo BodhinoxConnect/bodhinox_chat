@@ -46,7 +46,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import type { SendMediaType } from "@/lib/flows/types";
+import { SEND_FAILURE_NODE_TYPES, hasSendFailurePort } from "@/lib/flows/send-failure-port";
 import { uploadAccountMedia, MEDIA_MAX_BYTES } from "@/lib/storage/upload-media";
 import type { BuilderNode } from "../shared";
 import { INTERACTIVE_LIMITS } from "@/lib/whatsapp/interactive-limits";
@@ -63,7 +65,7 @@ import { AiReplyForm } from "./ai-reply-form";
 import { ConversionEventForm } from "./conversion-event-form";
 import { StorefrontLinkForm } from "./storefront-link-form";
 import { CommerceStepForm } from "./commerce-forms";
-import { commentTriggerOf, useFlowEditor } from "../flow-editor-state";
+import { commentTriggerOf, useFlowEditor, useOptionalFlowEditor } from "../flow-editor-state";
 import { commentStepIssue } from "../nodes/ig-node-config";
 import { IgCommentReplyForm } from "../nodes/ig-comment-reply-form";
 import { IgPrivateReplyForm } from "../nodes/ig-private-reply-form";
@@ -93,7 +95,38 @@ export function NodeConfigForm(props: NodeConfigFormProps) {
       {props.showTiming !== false && props.node.node_type !== "ig_private_reply" && props.node.node_type !== "smart_delay" && props.node.node_type !== "end" && (
         <TimingFields node={props.node} allNodes={props.allNodes} onUpdateConfig={props.onUpdateConfig} t={t} />
       )}
+      <SendFailureFields {...props} />
     </>
+  );
+}
+
+/**
+ * v1.3-f: a message step's Failed path. Offered while the deployment has it switched on; a step that
+ * already has one always shows it, so it can be taken off again.
+ */
+export function SendFailureFields({ node, allNodes, showTiming, onUpdateConfig }: Pick<NodeConfigFormProps, "node" | "allNodes" | "showTiming" | "onUpdateConfig">) {
+  const t = useTranslations("Flows.builder");
+  const offered = (useOptionalFlowEditor()?.sendFailurePath ?? false) && showTiming !== false && SEND_FAILURE_NODE_TYPES.has(node.node_type);
+  const on = hasSendFailurePort(node);
+  if (!offered && !on) return null;
+  const id = `failure-path-${node.node_key}`;
+  return (
+    <div className="space-y-2 rounded-xl bg-muted/50 px-3 py-2.5">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor={id} className="text-xs font-medium text-foreground">{t("form.failurePath")}</label>
+        <Switch id={id} checked={on} onCheckedChange={(checked) => onUpdateConfig({ failure_next: checked ? "" : undefined })} />
+      </div>
+      <p className="text-xs text-muted-foreground">{t("form.failurePathHint")}</p>
+      {on && (
+        <NextNodeRow
+          value={node.config.failure_next as string}
+          allNodes={allNodes}
+          currentKey={node.node_key}
+          onChange={(v) => onUpdateConfig({ failure_next: v })}
+          label={t("ports.failed")}
+        />
+      )}
+    </div>
   );
 }
 

@@ -45,6 +45,7 @@ import { FLOW_CHANNEL_SCOPES, FLOW_TRIGGER_LIMITS, FLOW_TRIGGER_TYPES, STAGE5_CO
 import { buyButtonIssues, stage5NodeIssues, stage5SubjectProblem } from "./stage5-validation";
 import { nodeCapabilityBlock, type WorkspaceCapabilities } from "./node-registry";
 import { cardRouteTargets, igFlowIssues, igNodeIssues, igTriggerIssues, privateReplyWaits } from "./instagram-validation";
+import { SEND_FAILURE_VAR, sendFailureNext } from "./send-failure-port";
 import { offersDateTaps, readDateAnswer, usesDateAnswer } from "./date-answer";
 
 const t = getT("Validation.flows");
@@ -131,6 +132,8 @@ export interface FlowValidationContext {
   dateCalendarReady?: boolean;
   /** v1.1-i: CONSENT_STATUS_V2_ENABLED, given by the server and the builder. Without it a WhatsApp "Record consent" action is an error. */
   consentV2?: boolean;
+  /** v1.3-f: FLOW_SEND_FAILURE_PATH_ENABLED, given by the server and the builder. Without it a connected Failed path gets a warning, never an error. */
+  sendFailurePath?: boolean;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -218,6 +221,7 @@ export function validateFlowForActivation(
     // Stage 5 steps and settings (stage5-validation.ts).
     issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2 }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
+    issues.push(...sendFailureIssues(n, keys, context.sendFailurePath === true));
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
     if (n.node_type === "collect_input") issues.push(...dateAnswerIssues(n, context.dateCalendarReady));
     if (n.node_type === "ai_reply") issues.push(...aiReplyIssues(n, keys, context.aiConfigured));
@@ -344,7 +348,8 @@ function isAutoNode(n: NodeInput): boolean {
   // Instagram: the comment reply always moves on; a private reply or card does unless it waits for a tap.
   const autoIg = n.node_type === "ig_comment_reply" ||
     (["ig_private_reply", "send_card", "send_gallery"].includes(n.node_type) && !waitsForReply(n));
-  return timesOut || autoTemplate || autoAiReply || autoIg ||
+  // A failed send moves on through its Failed path (v1.3-f), on a waiting step too.
+  return timesOut || sendFailureNext(n) !== null || autoTemplate || autoAiReply || autoIg ||
     ["start", "send_message", "send_media", "condition", "set_tag", "set_attribute", "api_request", "assign_agent", "conversion_event", "send_storefront_link",
       // Stage 5 logic steps move on by themselves (a smart delay too: a loop of waits would message forever).
       "actions", "randomizer", "smart_delay", "google_sheets"].includes(n.node_type) ||
@@ -353,9 +358,10 @@ function isAutoNode(n: NodeInput): boolean {
 
 /** The next nodes an auto node can move to without customer input. */
 function autoSuccessors(node: NodeInput): string[] {
-  // Only the timeout port of a waiting node needs no customer input (an expired answer's port for a question).
+  // Only the timeout port (an expired answer's port for a question) and the Failed path of a waiting node need no customer input.
   if (!waitsForReply(node)) return outgoingEdges(node);
-  return node.config.timeout_minutes ? [node.config.after_timeout as string] : [answerExpiry(node.node_type, node.config)?.next ?? ""];
+  return [node.config.timeout_minutes ? (node.config.after_timeout as string) : answerExpiry(node.node_type, node.config)?.next, sendFailureNext(node)]
+    .filter((next): next is string => Boolean(next));
 }
 
 /**
@@ -1600,6 +1606,10 @@ const NOT_TEXT_FIELDS = ["regex", "media_url", "reply_id", "next_node_key", "tru
 
 /** Variables a node stores for the nodes after it. */
 function producedVars(node: NodeInput, forms?: FlowFormLookup): string[] {
+  return sendFailureNext(node) ? [...stepVars(node, forms), SEND_FAILURE_VAR] : stepVars(node, forms);
+}
+
+function stepVars(node: NodeInput, forms?: FlowFormLookup): string[] {
   const cfg = node.config;
   if (node.node_type === "set_attribute") return cfg.target === "var" && typeof cfg.key === "string" ? [cfg.key] : [];
   if (node.node_type === "api_request") {
@@ -1635,6 +1645,16 @@ function portIssues(node: NodeInput, knownKeys: Set<string>, field: string, need
     return [{ severity: "error", scope: "node", node_key: node.node_key, field, message: t(missing, { key: String(key) }) }];
   }
   return [];
+}
+
+/** The Failed path of a message step (v1.3-f). An unconnected port is fine: the run then fails as before. */
+function sendFailureIssues(node: NodeInput, knownKeys: Set<string>, enabled: boolean): ValidationIssue[] {
+  const next = sendFailureNext(node);
+  if (!next) return [];
+  const issue = { scope: "node" as const, node_key: node.node_key, field: "failure_next" };
+  if (!knownKeys.has(next)) return [{ ...issue, severity: "error", message: t("failureMissingNext", { key: next }) }];
+  // A warning, so turning the switch off never blocks saving a live flow.
+  return enabled ? [] : [{ ...issue, severity: "warning", message: t("failurePathOff") }];
 }
 
 /** Delay and reply-timeout settings, which any node may carry. */
@@ -1804,5 +1824,6 @@ function outgoingEdges(node: NodeInput): string[] {
       return [];
   }
   if (waitsForReply(node) && cfg.timeout_minutes) add(cfg.after_timeout);
+  add(sendFailureNext(node));
   return out;
 }

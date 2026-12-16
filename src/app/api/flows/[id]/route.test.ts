@@ -124,7 +124,7 @@ function db() {
       }),
   };
 }
-import { PUT, DELETE } from './route';
+import { GET, PUT, DELETE } from './route';
 const context = { params: Promise.resolve({ id: 'flow-a' }) };
 beforeEach(() => {
   h.accountId = 'account-a';
@@ -161,6 +161,17 @@ it('retains the request client when updating the graph and deleting the flow', a
   );
   expect(h.flows).toEqual([]);
 });
+it('tells the builder the Failed path is on, and adds nothing while it is off (v1.3-f)', async () => {
+  const load = async () => (await GET(new Request('http://localhost/api/flows/flow-a'), { params: Promise.resolve({ id: 'flow-a' }) })).json();
+  expect(await load()).not.toHaveProperty('send_failure_path');
+  vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
+  try {
+    expect(await load()).toMatchObject({ send_failure_path: true });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
 it('rejects a foreign account before any flow or node mutation', async () => {
   h.accountId = 'account-b';
   expect(

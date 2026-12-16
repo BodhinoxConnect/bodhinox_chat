@@ -40,6 +40,7 @@ import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
+import { divertSendFailure, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 
 // ============================================================
@@ -98,7 +99,7 @@ export async function advanceFromNodeKey(
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).
     if (channel && !nodeAvailableOn(node.node_type, channel, node.config).ok) {
       await logEvent(db, run.id, "error", node.node_key, { reason: "unavailable_on_channel", node_type: node.node_type });
-      const failure = channelFailurePort(node.config);
+      const failure: string | null = channelFailurePort(node.config) ?? (await takeSendFailurePath(db, run, node, "channel_not_supported"));
       if (failure) {
         currentKey = failure;
         continue;
@@ -112,9 +113,22 @@ export async function advanceFromNodeKey(
       const open = await withTenant({ accountId: run.account_id, role: "owner" },
         (tx) => instagramAutomatedWindowOpen(tx, run.account_id, run.conversation_id!), getWorkerPrisma());
       if (!open) {
+        const failure = await takeSendFailurePath(db, run, node, "window_closed");
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, { reason: "window_closed", node_type: node.node_type });
         await endRun(db, run.id, "cancelled", "window_closed");
         return { outcome: "completed" };
+      }
+    }
+    // v1.3-f: WhatsApp's window, checked only for a step with a connected Failed port (its sender does not check it).
+    if (channel === "whatsapp") {
+      const failure = await windowClosedFailurePath(db, run, node, channel);
+      if (failure) {
+        currentKey = failure;
+        continue;
       }
     }
 
@@ -221,6 +235,11 @@ export async function advanceFromNodeKey(
           whatsapp_message_id,
         });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_text_failed",
           detail: errorDetail(err),
@@ -253,6 +272,11 @@ export async function advanceFromNodeKey(
           whatsapp_message_id,
         });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_media_failed",
           detail: errorDetail(err),
@@ -276,6 +300,11 @@ export async function advanceFromNodeKey(
         });
         await logEvent(db, run.id, "message_sent", node.node_key, { node_type: node.node_type, whatsapp_message_id: whatsappMessageId });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: `${node.node_type}_failed`,
           detail: err instanceof CommerceSendError ? err.code : err instanceof Error ? err.message : String(err),
@@ -307,6 +336,11 @@ export async function advanceFromNodeKey(
           })
           .eq("id", run.id);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         const reason = `${node.node_type}_prompt_failed`;
         await logEvent(db, run.id, "error", node.node_key, {
           reason,
@@ -379,6 +413,11 @@ export async function advanceFromNodeKey(
           whatsapp_message_id,
         });
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_form_failed",
           detail: errorDetail(err),
@@ -453,6 +492,11 @@ export async function advanceFromNodeKey(
       try {
         await sendTemplateNode(db, run, node);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_template_failed",
           detail: errorDetail(err),
@@ -621,6 +665,11 @@ export async function advanceFromNodeKey(
       try {
         await sendButtonsAndSuspend(db, run, node);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_buttons_failed",
           detail: errorDetail(err),
@@ -648,6 +697,11 @@ export async function advanceFromNodeKey(
       try {
         await sendListAndSuspend(db, run, node);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, {
           reason: "send_list_failed",
           detail: errorDetail(err),
@@ -706,6 +760,11 @@ export async function advanceFromNodeKey(
       try {
         await sendCards(db, run, node);
       } catch (err) {
+        const failure = await divertSendFailure(db, run, node, err);
+        if (failure) {
+          currentKey = failure;
+          continue;
+        }
         await logEvent(db, run.id, "error", node.node_key, { reason: `${node.node_type}_failed`, detail: errorDetail(err) });
         await endRun(db, run.id, "failed", `${node.node_type}_failed`);
         return { outcome: "completed" };

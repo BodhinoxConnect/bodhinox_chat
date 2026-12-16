@@ -147,6 +147,8 @@ export interface FlowEditorContextValue {
   overwriteDraft: () => Promise<void>;
   issues: ValidationIssue[];
   canActivate: boolean;
+  /** v1.3-f: message steps may carry a Failed path on this deployment. */
+  sendFailurePath: boolean;
 
   // Node mutations. addNode returns the generated key so the caller
   // (a NodeCard "Add" button or canvas "+" button) can scroll to /
@@ -521,6 +523,8 @@ interface ProviderProps {
   initialDraftHash?: string | null;
   /** The channel section the editor is open in; defaults to the flow's own channel. */
   section?: Channel;
+  /** v1.3-f: from the page-load GET; off unless the server says so. */
+  sendFailurePath?: boolean;
   children: ReactNode;
 }
 
@@ -579,6 +583,7 @@ export function FlowEditorProvider({
   initialNodes,
   initialDraftHash = null,
   section: sectionProp,
+  sendFailurePath = false,
   children,
 }: ProviderProps) {
   const router = useRouter();
@@ -703,9 +708,9 @@ export function FlowEditorProvider({
           id: initialFlow.id,
         },
         state.nodes,
-        { consentV2 },
+        { consentV2, sendFailurePath },
       ).concat(connectChannelIssues(state.nodes, channelScope, connectTargets, (name) => tGoLive("connectsToWhatsapp", { name }))),
-    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2],
+    [state, channelScope, initialFlow.id, connectTargets, tGoLive, consentV2, sendFailurePath],
   );
   const canActivate = useMemo(
     () => issues.every((i) => i.severity !== "error"),
@@ -1090,6 +1095,7 @@ export function FlowEditorProvider({
       overwriteDraft,
       issues,
       canActivate,
+      sendFailurePath,
       addNode,
       updateNode,
       updateNodeConfig,
@@ -1130,6 +1136,7 @@ export function FlowEditorProvider({
       overwriteDraft,
       issues,
       canActivate,
+      sendFailurePath,
       addNode,
       updateNode,
       updateNodeConfig,

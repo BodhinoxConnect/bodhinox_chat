@@ -27,14 +27,20 @@ export interface StartNodeConfig {
   next_node_key: string;
 }
 
-export interface SendMessageNodeConfig {
+/** v1.3-f: message steps may carry a Failed port (send-failure-port.ts). */
+export interface SendFailurePort {
+  /** Where the run continues when this step's message is definitely refused; '' or absent: the run fails as before. */
+  failure_next?: string;
+}
+
+export interface SendMessageNodeConfig extends SendFailurePort {
   /** Plain text sent to the customer; can interpolate {{vars.X}}. */
   text: string;
   /** Auto-advance target after the message lands at Meta. */
   next_node_key: string;
 }
 
-export interface SendButtonsNodeConfig {
+export interface SendButtonsNodeConfig extends SendFailurePort {
   text: string;
   /** Optional header / footer lines around the buttons. */
   header_text?: string;
@@ -59,7 +65,7 @@ export interface SendButtonsNodeConfig {
   track_clicks?: boolean;
 }
 
-export interface SendListNodeConfig {
+export interface SendListNodeConfig extends SendFailurePort {
   text: string;
   /** Label of the tap-to-expand button on the message bubble. */
   button_label: string;
@@ -94,7 +100,7 @@ export interface SendListNodeConfig {
 export const SEND_MEDIA_TYPES = ["image", "video", "document", "audio"] as const;
 export type SendMediaType = (typeof SEND_MEDIA_TYPES)[number];
 
-export interface SendMediaNodeConfig {
+export interface SendMediaNodeConfig extends SendFailurePort {
   /**
    * `audio` (Stage 3): on Instagram only AAC, M4A, MP4 and WAV files play
    * (nodeAvailableOn checks the file name); WhatsApp takes AAC, M4A, MP3 and
@@ -159,7 +165,7 @@ export type InputFormat = "any" | "email" | "phone" | "regex" | "number" | "date
  * `flow_runs.vars[var_key]`, then advances. The node type keeps its
  * original name so stored flows run unchanged.
  */
-export interface CollectInputNodeConfig extends AskRetry {
+export interface CollectInputNodeConfig extends AskRetry, SendFailurePort {
   /** Prompt text sent to the customer before they reply. */
   prompt_text: string;
   /**
@@ -220,7 +226,7 @@ export interface FlowSaveTo {
 export type MediaReplyType = "image" | "video" | "document" | "audio";
 
 /** Ask Media: waits for a photo, video, document or voice note and stores its link. */
-export interface AskMediaNodeConfig extends AskRetry {
+export interface AskMediaNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   /** Accepted kinds; empty accepts any. */
   media_types?: MediaReplyType[];
@@ -234,7 +240,7 @@ export interface AskMediaNodeConfig extends AskRetry {
  * Ask Location: sends a share-location request. Stores "lat,lng" in
  * `var_key` plus `<var_key>_latitude`, `_longitude`, `_name`, `_address`.
  */
-export interface AskLocationNodeConfig extends AskRetry {
+export interface AskLocationNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   var_key: string;
   next_node_key: string;
@@ -245,7 +251,7 @@ export interface AskLocationNodeConfig extends AskRetry {
  * elsewhere. Stores the full address in `var_key` and each form field
  * as `<var_key>_<field>` (city, state, in_pin_code, …).
  */
-export interface AskAddressNodeConfig extends AskRetry {
+export interface AskAddressNodeConfig extends AskRetry, SendFailurePort {
   prompt_text: string;
   var_key: string;
   next_node_key: string;
@@ -257,7 +263,7 @@ export interface AskAddressNodeConfig extends AskRetry {
  * each one as `<var_key>_<field_id>` so prompts can use `{{vars.x}}`.
  * Like the ask nodes it may carry a reply timeout (`after_timeout` port).
  */
-export interface SendFormNodeConfig {
+export interface SendFormNodeConfig extends SendFailurePort {
   /** whatsapp_forms.id; the form must be published when the flow is activated. */
   form_id: string;
   /** Button that opens the form (≤ 30 chars). */
@@ -347,7 +353,7 @@ export interface BookAppointmentNodeConfig {
  * advances to `next_node_key`. Templates may be sent outside the 24-hour
  * window, so this is the step to re-engage after a long wait.
  */
-export interface SendTemplateNodeConfig {
+export interface SendTemplateNodeConfig extends SendFailurePort {
   template_name: string;
   language?: string;
   /** One value per {{n}} in the body; each may use {{vars.x}} / {{workspace.x}}. */
@@ -518,14 +524,14 @@ export type EndNodeConfig = Record<string, never>;
  * Products are named by their catalogue content id (retailer id), so a
  * flow survives re-syncs; texts may use {{vars.X}}.
  */
-export interface SendProductNodeConfig {
+export interface SendProductNodeConfig extends SendFailurePort {
   product_retailer_id: string;
   body_text?: string;
   footer_text?: string;
   next_node_key: string;
 }
 
-export interface SendProductListNodeConfig {
+export interface SendProductListNodeConfig extends SendFailurePort {
   header_text: string;
   body_text: string;
   footer_text?: string;
@@ -534,7 +540,7 @@ export interface SendProductListNodeConfig {
   next_node_key: string;
 }
 
-export interface SendCatalogNodeConfig {
+export interface SendCatalogNodeConfig extends SendFailurePort {
   body_text: string;
   footer_text?: string;
   thumbnail_product_retailer_id?: string;
@@ -712,7 +718,7 @@ export interface IgPrivateReplyNodeConfig {
 }
 
 /** One card (generic template), then auto-advance. Postback buttons route like send_buttons. */
-export interface SendCardNodeConfig {
+export interface SendCardNodeConfig extends SendFailurePort {
   card: IgCard;
   next_node_key: string;
   /** Stage 5: link buttons go through a tracked /r/<token> link (lib/flows/link-tracking.ts). */
@@ -720,7 +726,7 @@ export interface SendCardNodeConfig {
 }
 
 /** A gallery: 1–10 cards in one horizontally scrolling message, then auto-advance. */
-export interface SendGalleryNodeConfig {
+export interface SendGalleryNodeConfig extends SendFailurePort {
   cards: IgCard[];
   next_node_key: string;
   /** Stage 5: as on send_card. */
