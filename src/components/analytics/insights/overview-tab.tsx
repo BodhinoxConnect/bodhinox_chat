@@ -22,6 +22,7 @@ import { AiSection } from '@/components/analytics/ai-section';
 import { AiInsightsPanel } from '@/components/analytics/ai-insights';
 import { CommerceCard } from '@/components/analytics/commerce-card';
 import type { OverviewReport } from '@/components/analytics/overview-section';
+import { WebchatTile } from '@/components/analytics/webchat/webchat-tile';
 import { useDuration, useReport } from '@/components/analytics/shared';
 import { cn } from '@/lib/utils';
 import { CHART_COLORS, Donut, DonutWithKey, Heatmap, KeyRow, Legend, XYChart } from './charts';
@@ -62,7 +63,7 @@ export function OverviewTab() {
   const { accountRole } = useAuth();
   const { channel, setChannel, query, range, rangeQuery } = useAnalyticsFilters();
   const { overview, trends } = useConversationReports();
-  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean }>('attention', query);
+  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean; webchatReport?: boolean }>('attention', query);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
   const ai = useReport<{ stats: AiStats; cost: AiCostEstimate | null }>('ai', rangeQuery, canSeeAi);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -125,6 +126,7 @@ export function OverviewTab() {
               describe={(h, v) => t('busiestCell', { from: hourLabel(h), to: hourLabel(h + 1), count: v })} />
           </Loadable>
         </InsightCard>
+        {attention.data?.webchatReport === true && <WebchatTile query={rangeQuery} />}
       </Grid>
       {canSeeAi && channel !== 'instagram' && <CommerceCard query={rangeQuery} />}
       {canSeeAi && <AiSection stats={ai.data?.stats ?? null} cost={ai.data?.cost ?? null} loading={ai.loading} error={ai.error} onRetry={ai.retry} />}

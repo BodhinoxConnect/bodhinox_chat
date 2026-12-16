@@ -64,6 +64,15 @@ describe('analytics redesign helpers', () => {
     expect(tabOf('/analytics/team')).toBe('team');
     expect(tabOf('/analytics/unknown')).toBe('overview');
     expect(tabOf('/analytics/calls')).toBe('calls');
+    expect(tabOf('/analytics/webchat')).toBe('webchat');
+  });
+
+  it('hides the channel menu and the number filter on the Website chat tab (v1.2-w8)', () => {
+    nav.path = '/analytics/webchat';
+    const html = render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    expect(html).toContain('Analytics.insights.tabs.webchat.title');
+    expect(html).not.toContain('aria-label="Analytics.channel.label"');
+    expect(html).not.toContain('data-number-filter');
   });
 
   it('hides the channel menu and always shows the number filter on the Calls tab (v2.0-f)', () => {

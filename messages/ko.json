@@ -15573,7 +15573,8 @@
       "all": "모든 채널",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "whatsappOnlyNote": "캠페인과 템플릿 수치는 WhatsApp 전용입니다."
+      "whatsappOnlyNote": "캠페인과 템플릿 수치는 WhatsApp 전용입니다.",
+      "webchat": "웹사이트 채팅"
     },
     "insights": {
       "chart": {
@@ -15633,6 +15634,10 @@
         "calls": {
           "title": "통화",
           "description": "받은 WhatsApp 통화, 부재중 통화, 회신한 통화."
+        },
+        "webchat": {
+          "title": "웹사이트 채팅",
+          "description": "웹사이트 채팅의 방문, 채팅, 잠재 고객입니다."
         }
       },
       "overview": {
@@ -16064,6 +16069,76 @@
       "empty": "이 기간에 통화가 없습니다",
       "emptyHint": "고객이 번호로 전화하면 WhatsApp 통화가 여기에 표시됩니다.",
       "footnote": "응답률은 받은 통화, 부재중 통화, 거절한 수신 통화로 계산하며 아직 울리는 통화는 제외합니다. 팀이 같은 번호에서 60분 안에 같은 고객에게 다시 전화하면 부재중 통화를 회신한 것으로 봅니다. 시간은 워크스페이스 시간대를 따릅니다."
+    },
+    "webchat": {
+      "stats": {
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객",
+        "leadRate": "잠재 고객 비율",
+        "firstReply": "첫 답장 중앙값",
+        "unanswered": "{count, plural, other {미응답 #건}}"
+      },
+      "series": {
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객"
+      },
+      "cards": {
+        "trend": "기간별 방문, 채팅, 잠재 고객",
+        "country": "국가별",
+        "device": "기기별",
+        "browser": "브라우저별",
+        "source": "유입 경로",
+        "pages": "인기 페이지"
+      },
+      "device": {
+        "desktop": "컴퓨터",
+        "mobile": "휴대전화",
+        "tablet": "태블릿",
+        "unknown": "알 수 없음"
+      },
+      "browser": {
+        "chrome": "Chrome",
+        "safari": "Safari",
+        "firefox": "Firefox",
+        "edge": "Edge",
+        "opera": "Opera",
+        "samsung": "Samsung Internet",
+        "other": "기타",
+        "unknown": "알 수 없음"
+      },
+      "source": {
+        "direct": "직접 방문",
+        "campaign": "캠페인",
+        "search": "검색",
+        "social": "소셜",
+        "referral": "다른 사이트 링크"
+      },
+      "unknownCountry": "알 수 없음",
+      "widget": {
+        "label": "위젯",
+        "all": "모든 위젯",
+        "deleted": "{name} (삭제됨)"
+      },
+      "export": "CSV 다운로드",
+      "exportFailed": "CSV를 다운로드하지 못했습니다. 다시 시도하세요.",
+      "retentionNote": "채팅을 하거나 정보를 남기지 않은 사람의 방문은 30일 동안 보관됩니다. 그 이전 날짜에는 나머지 방문만 표시됩니다.",
+      "empty": "이 기간에 방문이 없습니다",
+      "emptyHint": "채팅이 있는 웹사이트 페이지를 누군가 열면 방문이 여기에 표시됩니다.",
+      "tile": {
+        "title": "웹사이트 채팅",
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객",
+        "link": "웹사이트 채팅 보고서 보기"
+      },
+      "columns": {
+        "page": "페이지",
+        "visits": "방문",
+        "chats": "시작된 채팅",
+        "leads": "잠재 고객"
+      }
     }
   },
   "Ads": {

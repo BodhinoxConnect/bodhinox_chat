@@ -10,6 +10,8 @@ export function webchatEnabled(env: Env = process.env): boolean {
   return env.WEBCHAT_ENABLED === 'true';
 }
 
+/** Visits and visitors that never became a contact are deleted this many days after they were last seen. */
+export const WEBCHAT_ORPHAN_DAYS = 30;
 export const WIDGET_NAME_MAX = 80;
 /** Longest website chat message, visitor or team (UTF-16 units). */
 export const WEBCHAT_MAX_TEXT = 4000;

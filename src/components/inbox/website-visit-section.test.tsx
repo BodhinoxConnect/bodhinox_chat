@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { describe, expect, it } from 'vitest';
 
+import es from '../../../messages/es.json';
 import { linkVisitor, safeHttpUrl, WebsiteVisitFacts, type WebsiteVisit } from './website-visit-section';
 import { ChannelBadge, conversationChannel } from './channel-badge';
 import { ChannelGlyph } from './channel-glyph';
@@ -36,6 +37,16 @@ describe('website visit facts (v1.2-w3)', () => {
     for (const key of ['medium', 'browser']) expect(html).not.toContain(`data-visit-fact="${key}"`);
     expect(html).toContain('Shop chat');
     expect(html).toContain('Inbox.visit.title');
+  });
+
+  it('names the device, browser and country in the language of the page, never the stored code', () => {
+    const show = (visit: WebsiteVisit) => renderToStaticMarkup(
+      <NextIntlClientProvider locale="es" timeZone="UTC" messages={es}><WebsiteVisitFacts visit={visit} /></NextIntlClientProvider>);
+    const fact = (html: string, key: string) => html.match(new RegExp(`data-visit-fact="${key}".*?<dd[^>]*>(.*?)</dd>`))?.[1];
+    const html = show({ ...VISIT, browser: 'other', country: 'ES' });
+    expect([fact(html, 'device'), fact(html, 'browser'), fact(html, 'country')]).toEqual(['Teléfono', 'Otro', 'España']);
+    const odd = show({ ...VISIT, device: 'watch', browser: 'lynx', country: 'not a code' });
+    expect([fact(odd, 'device'), fact(odd, 'browser'), fact(odd, 'country')]).toEqual(['watch', 'lynx', 'not a code']);
   });
 
   it('links an http(s) page in a new tab without opener or referrer', () => {

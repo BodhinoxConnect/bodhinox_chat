@@ -53,6 +53,16 @@ describe('[SEC-01] POST /api/public/webchat/[key]/session', () => {
       page: { pageUrl: 'https://shop.example.com/pricing', host: 'shop.example.com' } });
   });
 
+  it('passes the device, browser and country of the visit, never the raw headers (v1.2-w8)', async () => {
+    const headers = { 'user-agent': 'Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0 Mobile Safari/537.36', 'cf-ipcountry': 'in' };
+    await call(body, headers);
+    expect(mocks.openSession.mock.calls[0][0].client).toEqual({ device: 'mobile', browser: 'chrome', country: null });
+    vi.stubEnv('GEO_COUNTRY_HEADER', 'CF-IPCountry');
+    await call(body, headers);
+    expect(mocks.openSession.mock.calls[1][0].client).toEqual({ device: 'mobile', browser: 'chrome', country: 'IN' });
+    expect(JSON.stringify(mocks.openSession.mock.calls)).not.toContain('Mozilla');
+  });
+
   it('resumes a known visitor (200 has_chat) passing only the token hash', async () => {
     mocks.openSession.mockResolvedValue({ hasChat: true, created: false });
     const response = await call(body, { authorization: `Bearer ${TOKEN}` });

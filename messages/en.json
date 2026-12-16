@@ -15573,7 +15573,8 @@
       "all": "All channels",
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
-      "whatsappOnlyNote": "Campaign and template figures are WhatsApp only."
+      "whatsappOnlyNote": "Campaign and template figures are WhatsApp only.",
+      "webchat": "Website chat"
     },
     "insights": {
       "chart": {
@@ -15633,6 +15634,10 @@
         "calls": {
           "title": "Calls",
           "description": "WhatsApp calls answered, missed and returned."
+        },
+        "webchat": {
+          "title": "Website chat",
+          "description": "Visits, chats and leads from the chat on your website."
         }
       },
       "overview": {
@@ -16064,6 +16069,76 @@
       "empty": "No calls in this period",
       "emptyHint": "WhatsApp calls show here once customers call your numbers.",
       "footnote": "Answer rate counts answered, missed and declined incoming calls; calls still ringing are left out. A missed call is returned when your team calls the same customer back from the same number within 60 minutes. Times use the workspace time zone."
+    },
+    "webchat": {
+      "stats": {
+        "visits": "Visits",
+        "chats": "Chats started",
+        "leads": "Leads",
+        "leadRate": "Lead rate",
+        "firstReply": "Median first reply",
+        "unanswered": "{count, plural, one {# unanswered} other {# unanswered}}"
+      },
+      "series": {
+        "visits": "Visits",
+        "chats": "Chats started",
+        "leads": "Leads"
+      },
+      "cards": {
+        "trend": "Visits, chats and leads over time",
+        "country": "By country",
+        "device": "By device",
+        "browser": "By browser",
+        "source": "Traffic source",
+        "pages": "Top pages"
+      },
+      "device": {
+        "desktop": "Computer",
+        "mobile": "Phone",
+        "tablet": "Tablet",
+        "unknown": "Unknown"
+      },
+      "browser": {
+        "chrome": "Chrome",
+        "safari": "Safari",
+        "firefox": "Firefox",
+        "edge": "Edge",
+        "opera": "Opera",
+        "samsung": "Samsung Internet",
+        "other": "Other",
+        "unknown": "Unknown"
+      },
+      "source": {
+        "direct": "Direct",
+        "campaign": "Campaign",
+        "search": "Search",
+        "social": "Social",
+        "referral": "Referral"
+      },
+      "unknownCountry": "Unknown",
+      "widget": {
+        "label": "Widget",
+        "all": "All widgets",
+        "deleted": "{name} (removed)"
+      },
+      "export": "Download CSV",
+      "exportFailed": "The CSV could not be downloaded. Try again.",
+      "retentionNote": "Visits from people who never chatted or left their details are kept for 30 days. Earlier days show only the other visits.",
+      "empty": "No visits in this period",
+      "emptyHint": "Visits show here once people open a page of your website that has the chat.",
+      "tile": {
+        "title": "Website chat",
+        "visits": "Visits",
+        "chats": "Chats started",
+        "leads": "Leads",
+        "link": "See website chat report"
+      },
+      "columns": {
+        "page": "Page",
+        "visits": "Visits",
+        "chats": "Chats started",
+        "leads": "Leads"
+      }
     }
   },
   "Ads": {
