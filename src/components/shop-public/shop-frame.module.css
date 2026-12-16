@@ -138,7 +138,7 @@
 }
 
 /* Named one by one: the fields of sign-in, account and checkout are not among them. */
-.ownFields :is(main form[method='get'] :is(input, select), [id='cart-pincode'], [id='cart-coupon'], [id='pincode-check'])[class~='border'],
+.ownFields :is(main form[method='get'] :is(input, select, summary), [id='cart-pincode'], [id='cart-coupon'], [id='pincode-check'])[class~='border'],
 .ownFields form[role='search'] > div {
   background-color: var(--shop-field-fill, revert-layer);
   color: var(--shop-field-text, revert-layer);
@@ -147,7 +147,7 @@
   border-radius: var(--shop-field-corners, revert-layer);
 }
 /* A see-through color has other words where something else than the page is behind it: the filters' panel, the cart's box, the header. */
-.ownFields main form[method='get'] :is(input, select)[class~='border'] { color: var(--shop-panel-field-text, var(--shop-field-text, revert-layer)); }
+.ownFields main form[method='get'] :is(input, select, summary)[class~='border'] { color: var(--shop-panel-field-text, var(--shop-field-text, revert-layer)); }
 .ownFields main aside form :is([id='cart-pincode'], [id='cart-coupon'])[class~='border'] { color: var(--shop-card-field-text, var(--shop-field-text, revert-layer)); }
 .ownFields header form[role='search'] > div { color: var(--shop-header-field-text, var(--shop-field-text, revert-layer)); }
 /* The list a browser opens for a select would take light words, but not always the dark color behind them. */
