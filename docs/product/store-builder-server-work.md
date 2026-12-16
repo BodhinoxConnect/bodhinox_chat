@@ -15,6 +15,15 @@ Rules for all of it: additive migrations with a timestamp later than main's, eve
 | Ways to pay | The owner types them, in the footer and in the Payment block | Optional: read which ones the shop has switched on, names only, never keys |
 | Product pictures in the links check | A link to a product counts as gone only when the server looked for it | Nothing new, but keep `draftProductIds` in step when a new place for links is added |
 
+### Found while building offers and cash on delivery
+
+The product page now tells offers and cash on delivery as checkout gives them. Four places around it are still behind:
+
+- Saving the delivery options does not call `revalidateShop`, so the shop shows the old answer for up to 90 seconds.
+- Connecting or disconnecting Razorpay does not call it either. Offers for paying online appear or go that much later.
+- The redirects of the buyer sign-in drop the `utm_` words, so a section for visitors of one campaign does not show after signing in from such a link.
+- The policy pages look only at the cash on delivery switch, not at whether any delivery area allows it.
+
 ## Step 5. Drafts, preview, results
 
 1. Several drafts with names, for example Diwali beside daily work. `draft` is one column today, and automatic saving compares `draft_version` and the account: both have to hold for each draft.
