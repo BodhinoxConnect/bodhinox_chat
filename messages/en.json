@@ -15215,7 +15215,9 @@
         "off": "Not used here. CSS does not work in sections with products, prices, search or sign-up, or in the cart and the account.",
         "remove": "Remove"
       },
-      "backVideoDead": "This video does not play here. Check the link, and that it is an MP4 file. Buyers see the picture instead."
+      "backVideoDead": "This video does not play here. Check the link, and that it is an MP4 file. Buyers see the picture instead.",
+      "themeFull": "Not saved. The theme settings take too much room. Use shorter web addresses for pictures and social links, or put the pictures in your shop.",
+      "shopFull": "Not saved. The shop is full. Remove a section, a page or a saved section you do not need."
     },
     "reviews": {
       "title": "Reviews",

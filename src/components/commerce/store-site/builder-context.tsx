@@ -283,6 +283,9 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   /** Why something was not accepted, with the name of the field it is in. */
   const refused = useCallback((code: string, path?: string) => {
+    // Not one value but all of them together.
+    if (path === "theme") return t("themeFull");
+    if (path === "document") return t("shopFull");
     const field = path?.split(".").pop();
     // "x" is also a field of its own, so a social account goes by its name.
     if (path?.startsWith("social.")) return `${te(code as never)} (${SOCIAL_NAMES[field as keyof ShopSocial]})`;

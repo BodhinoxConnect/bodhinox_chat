@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { parseShopDocument, readShopDocument } from './shop-sections';
 import {
-  contrastRatio, normaliseHandle, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, safeHttpsUrl, SHOP_FONTS, SHOP_TEMPLATE_IDS, SHOP_TEMPLATES,
+  contrastRatio, jsonbBytes, normaliseHandle, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, safeHttpsUrl, SHOP_FONTS, SHOP_TEMPLATE_IDS, SHOP_TEMPLATES,
   ShopThemeError, socialName, suggestHandle, themeCssVars,
 } from './shop-templates';
 
@@ -137,6 +138,21 @@ describe('theme preset accessibility', () => {
         ['button text on primary', readableOn(colors.primary), colors.primary], ['button text on accent', readableOn(colors.accent), colors.accent],
       ] as const) expect(contrastRatio(a, b), `${id}: ${name}`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+
+  it('refuses a theme that could be kept as a draft but not published, and still reads a stored one', () => {
+    const long = `https://example.com/${'a'.repeat(480)}`;
+    const links = (keys: string[]) => Object.fromEntries(keys.map((key) => [key, key === 'link' ? long : undefined]));
+    const fits = { logo: long, banner: long, social: links(['link']) };
+    // Letters outside Latin count more than once, as they do in the database.
+    expect(jsonbBytes({ a: 'शा' })).toBe(jsonbBytes({ a: 'aaaaaa' }));
+    expect(() => parseShopDocument({ template: 'fashion', theme: fits })).not.toThrow();
+    const design = { header: { lightLogo: long }, cart: { emptyLink: long }, tab: { picture: long } };
+    const over = { ...fits, design, social: { instagram: `https://instagram.com/${'a'.repeat(470)}`, facebook: `https://facebook.com/${'a'.repeat(470)}`, x: `https://x.com/${'a'.repeat(470)}`,
+      pinterest: `https://pinterest.com/${'a'.repeat(470)}`, linkedin: `https://linkedin.com/${'a'.repeat(470)}`, youtube: `https://youtube.com/${'a'.repeat(470)}`, tiktok: `https://tiktok.com/${'a'.repeat(470)}`,
+      threads: `https://threads.net/${'a'.repeat(470)}`, telegram: `https://t.me/${'a'.repeat(470)}`, link: long }, headline: 'शा'.repeat(40), subheadline: 'शा'.repeat(100), announcement: 'शा'.repeat(60) };
+    expect(() => parseShopDocument({ template: 'fashion', theme: over })).toThrow(expect.objectContaining({ field: 'theme' }));
+    expect(readShopDocument({ template: 'fashion', theme: over }, { template: 'fashion', theme: {}, document: {} }).theme.logo).toBe(long);
   });
 
   it('measures contrast the WCAG way', () => {

@@ -15215,7 +15215,9 @@
         "off": "Não é usado aqui. O CSS não funciona em seções com produtos, preços, busca ou inscrição, nem no carrinho ou na conta.",
         "remove": "Remover"
       },
-      "backVideoDead": "Este vídeo não toca aqui. Confira o link e se é um arquivo MP4. Os compradores veem a imagem no lugar dele."
+      "backVideoDead": "Este vídeo não toca aqui. Confira o link e se é um arquivo MP4. Os compradores veem a imagem no lugar dele.",
+      "themeFull": "Não foi salvo. As configurações do tema ocupam espaço demais. Use endereços mais curtos para imagens e redes sociais, ou envie as imagens para a sua loja.",
+      "shopFull": "Não foi salvo. A loja está cheia. Remova uma seção, uma página ou uma seção salva de que você não precisa."
     },
     "reviews": {
       "title": "Avaliações",

@@ -10,7 +10,7 @@ import { appOrigin } from '@/lib/auth/csrf';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isUniqueViolation } from './returns';
 import {
-  isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
+  checkThemeSize, isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
   type ShopTemplateId, type ShopThemeSettings,
 } from './shop-templates';
 import { isUuid, onlinePaymentReady, StoreError } from './store-settings';
@@ -159,6 +159,7 @@ export function parseShopSiteInput(body: unknown): ShopSiteInput {
   let theme: ShopThemeSettings | undefined;
   try {
     theme = b.theme === undefined ? undefined : parseThemeSettings(b.theme);
+    if (theme) checkThemeSize(theme);
   } catch (error) {
     if (error instanceof ShopThemeError) throw new StoreError('invalid', { field: `theme.${error.field}` });
     throw error;

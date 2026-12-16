@@ -15215,7 +15215,9 @@
         "off": "No se usa aquí. El CSS no funciona en secciones con productos, precios, búsqueda o suscripción, ni en el carrito o la cuenta.",
         "remove": "Quitar"
       },
-      "backVideoDead": "Este video no se reproduce aquí. Revisa el enlace y que sea un archivo MP4. Los compradores ven la imagen en su lugar."
+      "backVideoDead": "Este video no se reproduce aquí. Revisa el enlace y que sea un archivo MP4. Los compradores ven la imagen en su lugar.",
+      "themeFull": "No se guardó. Los ajustes del tema ocupan demasiado. Usa direcciones web más cortas para imágenes y redes sociales, o sube las imágenes a tu tienda.",
+      "shopFull": "No se guardó. La tienda está llena. Quita una sección, una página o una sección guardada que no necesites."
     },
     "reviews": {
       "title": "Reseñas",

@@ -13,7 +13,7 @@
 import { resolveColor, type Palette } from './shop-color-value';
 import { parseOwnCss, tidyCss } from './shop-css';
 import {
-  isShopTemplateId, mediaIdOf, parseColor, parseImageRef, parseThemeSettings, plainText, safeHttpsUrl, SHOP_SCHEMES, ShopThemeError,
+  checkThemeSize, isShopTemplateId, mediaIdOf, parseColor, parseImageRef, parseThemeSettings, plainText, safeHttpsUrl, SHOP_SCHEMES, ShopThemeError,
   type ShopScheme, type ShopTemplateId, type ShopThemeSettings,
 } from './shop-templates';
 import { isSlug } from './catalogue/collection-rules';
@@ -1170,6 +1170,7 @@ export function parseShopDocument(input: unknown, sized = true): ShopDocument {
   if (!isObject(input)) throw new ShopThemeError('document');
   if (!isShopTemplateId(input.template)) throw new ShopThemeError('template');
   const doc: ShopDocument = { template: input.template, theme: parseThemeSettings(input.theme ?? {}), ...parseShopContent(input, sized) };
+  if (sized) checkThemeSize(doc.theme);
   // The draft is stored in one column with the theme, so the two together must fit too.
   if (sized && storedBytes(doc) > SHOP_CONTENT_LIMITS.draftBytes) throw new ShopThemeError('document');
   return doc;

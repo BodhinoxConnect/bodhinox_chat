@@ -377,6 +377,26 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   };
 }
 
+/** The database holds 8,192 bytes of theme (pg_column_size), measured when the shop is published. */
+export const THEME_BYTES = 8_000;
+
+/** At least what a value takes as jsonb: four bytes for each key, each value and each list, and the words in UTF-8. */
+export function jsonbBytes(value: unknown): number {
+  const size = (v: unknown): number => {
+    if (typeof v === 'string') return new TextEncoder().encode(v).length;
+    if (typeof v === 'number') return 15;
+    if (!v || typeof v !== 'object') return 0;
+    const inside = Array.isArray(v) ? v.map((x) => 4 + size(x)) : Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => 8 + size(k) + size(x));
+    return inside.reduce((sum, n) => sum + n, 4 + 3);
+  };
+  return 4 + size(value);
+}
+
+/** Refuses a theme that could be kept as a draft but not published. Only for saving: what is stored is always read. */
+export function checkThemeSize(theme: ShopThemeSettings): void {
+  if (jsonbBytes(theme) > THEME_BYTES) throw new ShopThemeError('theme');
+}
+
 /** Stored settings read back leniently: anything that no longer validates is dropped, never rendered. */
 export function readThemeSettings(stored: unknown): ShopThemeSettings {
   try {
