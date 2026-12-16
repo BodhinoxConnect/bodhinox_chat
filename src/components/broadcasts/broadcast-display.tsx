@@ -4,7 +4,6 @@
 // the "when" line, the sent percentage, and the phone-style message preview
 // used by the wizard and the campaign report.
 
-import type { ReactNode } from 'react';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import { cn } from '@/lib/utils';
 import type { Broadcast, BroadcastStatus } from '@/types';
