@@ -21,6 +21,7 @@ import { ShopPageView } from "@/components/shop-public/shop-page";
 import shopCss from "@/components/shop-public/shop.module.css";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import type { PublicProduct } from "@/lib/commerce/shop-products";
+import { shownFooter } from "@/lib/commerce/shop-menu";
 import { contentOf, drawnSection, groupsOver, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
 import { STEADY_MS } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
@@ -383,7 +384,7 @@ function PreviewPage() {
   const content = useMemo(() => contentOf(doc), [doc]);
   const shop: FrameShop = {
     handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
-    menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: { ...doc.footer, links: shownLinks(doc.footer.links, doc.customPages).filter((l) => l.label) }, pages: pagesOn(content), modules: doc.modules,
+    menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(content), modules: doc.modules,
     lead: page === "home" ? sections.find((s) => !s.hidden) : null,
   };
   const collections = useMemo(() => Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])), [preview.collections]);

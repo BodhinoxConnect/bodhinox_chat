@@ -1,10 +1,11 @@
 'use client';
 
 /** The shop's popup windows: the welcome popup, the age check and the size guide. Their texts and pictures arrive ready to show. */
-import { useEffect, useId, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Copy, Ruler } from 'lucide-react';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
+import { popupOn, popupSeen, scrolledPart, USUAL_POPUP, type PopupRules } from './popup-rules';
 import { RichText } from './rich-text';
 import { ShopDialog } from './shop-dialog';
 import { ShopLink } from './shop-link';
@@ -13,14 +14,15 @@ import css from './shop.module.css';
 const PRIMARY = 'inline-flex min-h-12 items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-6 py-2 font-semibold text-[var(--shop-on-primary)]';
 
 /** A flag in the visitor's own browser. With storage blocked it lasts for the page. */
-const memory = new Set<string>();
-function readFlag(where: 'localStorage' | 'sessionStorage', key: string): boolean {
-  try { if (window[where].getItem(key)) return true; } catch { /* blocked */ }
-  return memory.has(key);
+const memory = new Map<string, string>();
+function readValue(where: 'localStorage' | 'sessionStorage', key: string): string | null {
+  try { const kept = window[where].getItem(key); if (kept) return kept; } catch { /* blocked */ }
+  return memory.get(key) ?? null;
 }
-function writeFlag(where: 'localStorage' | 'sessionStorage', key: string): void {
-  memory.add(key);
-  try { window[where].setItem(key, '1'); } catch { /* blocked: memory only */ }
+const readFlag = (where: 'localStorage' | 'sessionStorage', key: string): boolean => !!readValue(where, key);
+function writeFlag(where: 'localStorage' | 'sessionStorage', key: string, value = '1'): void {
+  memory.set(key, value);
+  try { window[where].setItem(key, value); } catch { /* blocked: memory only */ }
 }
 const never = () => () => undefined;
 
@@ -29,13 +31,24 @@ function Photo({ src, className }: { src: string; className: string }) {
   return <img src={src} srcSet={imageSrcSet(src)} sizes="(min-width: 480px) 416px, 100vw" alt="" className={className} />;
 }
 
+/** The picture over the words, or with `side` beside them on computers. */
+function Halves({ side, photo, children }: { side: 'left' | 'right' | undefined; photo: ReactNode; children: ReactNode }) {
+  return side
+    ? <div className="@3xl:grid @3xl:grid-cols-2"><div className={`relative${side === 'right' ? ' @3xl:order-last' : ''}`}>{photo}</div>{children}</div>
+    : <>{photo}{children}</>;
+}
+
 export interface WelcomeContent {
   image: string | null; heading: string | null; text: string | null; code: string | null;
   buttonLabel: string | null; buttonLink: string | null; delay: number;
+  /** Left out: after `delay` seconds, on every page, once per visitor. */
+  rules?: PopupRules;
+  /** The picture beside the words on computers; left out, it is over them. On phones it always is. */
+  side?: 'left' | 'right';
 }
 
 /**
- * Shown once per visitor, `delay` seconds after they arrive, never on the cart or checkout and never over another window. The
+ * Shown when, where and as often as its rules say, never on the cart, at checkout or in the account, and never over another window. The
  * code can be copied. The builder's preview shows it at once and remembers nothing.
  */
 export function WelcomePopup({ handle, content, preview = false }: { handle: string; content: WelcomeContent; preview?: boolean }) {
@@ -43,28 +56,48 @@ export function WelcomePopup({ handle, content, preview = false }: { handle: str
   const id = useId();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const { delay } = content;
+  const { delay, side } = content, { when, scrollPart, pages, often } = content.rules ?? USUAL_POPUP;
   useEffect(() => {
     if (preview) return;
-    const key = `bodhinox-welcome:${handle}`;
-    let timer = 0;
-    const show = () => {
-      if (readFlag('localStorage', key)) return;
-      if (/\/(cart|checkout)(\/|$)/.test(window.location.pathname) || document.querySelector('dialog[open]')) { timer = window.setTimeout(show, 3000); return; }
-      writeFlag('localStorage', key);
+    const key = `bodhinox-welcome:${handle}`, where = often === 'visit' ? 'sessionStorage' : 'localStorage';
+    const seen = () => popupSeen(often, readValue(where, key), Date.now());
+    /** Shows it unless something is in the way now; false when it is worth another try. */
+    const show = (): boolean => {
+      if (seen()) return true;
+      if (!popupOn(pages, window.location.pathname, `/s/${handle}`) || document.querySelector('dialog[open]')) return false;
+      writeFlag(where, key, String(Date.now()));
       setOpen(true);
+      return true;
     };
-    timer = window.setTimeout(show, delay * 1000);
+    if (when === 'scroll') {
+      const scroll = () => {
+        const { scrollHeight, clientHeight } = document.documentElement;
+        if (scrolledPart(window.scrollY, scrollHeight, clientHeight) >= scrollPart && show()) window.removeEventListener('scroll', scroll);
+      };
+      window.addEventListener('scroll', scroll, { passive: true });
+      return () => window.removeEventListener('scroll', scroll);
+    }
+    // A finger does not leave the page, so there the seconds count.
+    if (when === 'leave' && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+      const root = document.documentElement;
+      const leave = (e: MouseEvent) => { if (e.clientY <= 0 && show()) root.removeEventListener('mouseleave', leave); };
+      root.addEventListener('mouseleave', leave);
+      return () => root.removeEventListener('mouseleave', leave);
+    }
+    let timer = 0;
+    const wait = () => { if (!show()) timer = window.setTimeout(wait, 3000); };
+    timer = window.setTimeout(wait, delay * 1000);
     return () => window.clearTimeout(timer);
-  }, [preview, handle, delay]);
+  }, [preview, handle, delay, when, scrollPart, pages, often]);
+  const beside = !!content.image && !!side;
   const copy = async () => {
     if (preview || !content.code) return;
     try { await navigator.clipboard.writeText(content.code); setCopied(true); } catch { /* no clipboard: the code can be selected */ }
   };
   return (
-    <ShopDialog name="welcome_popup" open={preview || open} onClose={() => setOpen(false)} title={id} closeLabel={t('close')} preview={preview}>
-      {content.image && <Photo src={content.image} className="aspect-[16/10] w-full object-cover" />}
-      <div className={`flex flex-col items-center gap-3 px-6 pb-7 text-center ${content.image ? 'pt-5' : 'pt-12'}`}>
+    <ShopDialog name="welcome_popup" open={preview || open} onClose={() => setOpen(false)} title={id} closeLabel={t('close')} preview={preview} side={beside}>
+      <Halves side={beside ? side : undefined} photo={content.image && <Photo src={content.image} className={beside ? 'aspect-[16/10] w-full object-cover @3xl:absolute @3xl:inset-0 @3xl:aspect-auto @3xl:h-full' : 'aspect-[16/10] w-full object-cover'} />}>
+      <div className={`flex flex-col items-center gap-3 px-6 pb-7 text-center ${content.image ? 'pt-5' : 'pt-12'}${beside ? ' @3xl:min-h-96 @3xl:justify-center @3xl:pt-12' : ''}`}>
         <h2 id={id} className={`text-2xl font-semibold ${css.heading}`}>{content.heading ?? t('popup.heading')}</h2>
         {content.text && <p className="opacity-80">{content.text}</p>}
         {content.code && (
@@ -77,6 +110,7 @@ export function WelcomePopup({ handle, content, preview = false }: { handle: str
         )}
         {content.buttonLabel && <ShopLink link={content.buttonLink ?? '/all'} base={`/s/${handle}`} className={`mt-1 w-full ${PRIMARY}`}>{content.buttonLabel}</ShopLink>}
       </div>
+      </Halves>
     </ShopDialog>
   );
 }

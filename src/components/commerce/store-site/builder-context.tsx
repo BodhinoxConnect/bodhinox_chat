@@ -61,11 +61,11 @@ const NO_STEPS: Steps = { past: [], future: [], key: null, at: 0 };
 /** A menu row still being typed (no label yet) is left out of what is saved. */
 const named = (links: ShopDocument["menu"]): ShopDocument["menu"] =>
   links.filter((l) => l.label.trim()).map((l) => (l.under ? { ...l, under: l.under.filter((u) => u.label.trim()) } : l));
-const ready = (d: ShopDocument): ShopDocument => ({ ...d, menu: named(d.menu), footer: { ...d.footer, links: named(d.footer.links) } });
+const ready = (d: ShopDocument): ShopDocument => ({ ...d, menu: named(d.menu), footer: { ...d.footer, links: named(d.footer.links), ...(d.footer.columns && { columns: d.footer.columns.map((c) => ({ ...c, links: named(c.links) })) }) } });
 /** As it would be saved. A value that was half typed stays as it was: it is checked again before it is saved. */
 const tidy = (d: ShopDocument): ShopDocument => { try { return parseShopDocument(ready(d), false); } catch { return d; } };
-/** A menu link without a name would take the finished links under it along. */
-const namelessParent = (d: ShopDocument): boolean => d.menu.some((l) => !l.label.trim() && !!l.under?.some((u) => u.label.trim()));
+/** A menu link without a name would take the finished links under it, or its picture, along. */
+const namelessParent = (d: ShopDocument): boolean => d.menu.some((l) => !l.label.trim() && (!!l.picture || !!l.under?.some((u) => u.label.trim())));
 const tooManyLists = (d: ShopDocument): boolean =>
   [d.sections, ...Object.values(d.pageSections ?? {}), ...(d.designs ?? []).map((x) => x.sections), ...(d.customPages ?? []).map((p) => p.sections)]
     .some((list) => list.flatMap((s) => (s.type === "blocks" ? s.items : [])).filter((item) => item.kind === "products").length > SHOP_CONTENT_LIMITS.productBlocks);

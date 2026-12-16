@@ -57,6 +57,7 @@ import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
 import { designFor, drawnContent, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
+import { shownFooter } from './shop-menu';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
   categoryOptionValues, countProducts, LIST_PAGE_SIZE, loadProductPage, loadProductsInOrder, loadProductsWith, pageProductIds, toPublicProduct,
@@ -198,7 +199,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     whatsappPhone: row.whatsapp_phone,
     ordering: { otp: !!row.otp_template_id && !!row.whatsapp_config_id, whatsapp: !!row.whatsapp_phone && !!row.whatsapp_config_id },
     checkoutOpen: !!settings?.checkout_enabled,
-    menu: shownLinks(content.menu, content.customPages), footer: { ...content.footer, links: shownLinks(content.footer.links, content.customPages) }, pages: pagesOn(content), modules: content.modules,
+    menu: shownLinks(content.menu, content.customPages), footer: shownFooter(content.footer, content.customPages), pages: pagesOn(content), modules: content.modules,
     timeZone: await workspaceTimezone(tx, accountId),
     ...(theme.style.headerOver === 'first' && { leads: firstOnes(content.sections) }),
     ...(content.pageSections?.missing?.some((s) => !s.hidden) && { missing: true as const }),

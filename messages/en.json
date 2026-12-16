@@ -13675,7 +13675,14 @@
         "wordsAfter": "Words after the name",
         "wordsAbove": "Words above",
         "wordsInField": "Words in the search field",
-        "detail": "What to show"
+        "detail": "What to show",
+        "picturePlace": "Place of the picture",
+        "when": "Show it",
+        "scrollPart": "Part of the page scrolled (%)",
+        "pages": "On these pages",
+        "often": "How often",
+        "badge": "Badge",
+        "pay": "Ways to pay"
       },
       "choices": {
         "style": {
@@ -14033,6 +14040,27 @@
           "normal": "Normal",
           "small": "Small",
           "large": "Large"
+        },
+        "picturePlace": {
+          "top": "On top",
+          "left": "On the left",
+          "right": "On the right"
+        },
+        "when": {
+          "time": "After some seconds",
+          "scroll": "After scrolling",
+          "leave": "When the buyer leaves (computers)"
+        },
+        "pages": {
+          "all": "Every page",
+          "home": "Home only",
+          "shop": "Products and lists"
+        },
+        "often": {
+          "once": "Once for each visitor",
+          "visit": "Once for each visit",
+          "day": "Once a day",
+          "week": "Once a week"
         }
       },
       "items": {
@@ -14138,7 +14166,7 @@
         },
         "promo_bar": {
           "name": "Offer bar",
-          "hint": "Up to four messages that take turns above the header."
+          "hint": "Up to five messages that take turns above the header."
         },
         "welcome_popup": {
           "name": "Welcome popup",
@@ -14818,7 +14846,8 @@
           "photos": "Product photos",
           "buyBar": "Buy bar that stays in view",
           "together": "Suggested products",
-          "stars": "Stars"
+          "stars": "Stars",
+          "footer": "Footer look"
         },
         "reset": "Reset",
         "weak": "This text is hard to read on its background. Pick a darker or a lighter color.",
@@ -14889,7 +14918,12 @@
           "look": "Show options as",
           "swipe": "Swipe photos on phones",
           "coupon": "Discount code box",
-          "wide": "On computers"
+          "wide": "On computers",
+          "phoneMenu": "Menu button on phones",
+          "tools": "Account, search and cart on computers",
+          "cartCount": "Number of items in the cart",
+          "menuSize": "Menu letters",
+          "menuCase": "Menu in capital letters"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -14920,7 +14954,15 @@
           "closed": "Closed until it is pressed",
           "hidden": "Hidden"
         },
-        "couponHint": "For the cart page. Buyers can still enter a code at checkout."
+        "couponHint": "For the cart page. Buyers can still enter a code at checkout.",
+        "toolLooks": {
+          "icons": "Icons",
+          "words": "Words"
+        },
+        "counts": {
+          "number": "Number",
+          "dot": "Dot"
+        }
       },
       "statusSaving": "Saving",
       "statusRetry": "Not saved. Trying again soon.",
@@ -15051,7 +15093,44 @@
       },
       "payHint": "Write each way to pay on its own line. Name only those your buyers can use.",
       "copyrightHint": "The year and your shop's name are added by themselves.",
-      "footerDataHint": "Comes from the contact details in the footer settings."
+      "footerDataHint": "Comes from the contact details in the footer settings.",
+      "menuMore": {
+        "more": "Badge and panel",
+        "badge": "Badge",
+        "badgeHint": "A short word beside the link, such as New or Sale.",
+        "opens": "Opens as",
+        "list": "Small list",
+        "wide": "Wide panel",
+        "wideHint": "The panel opens under the header on computers. On phones it folds open in the menu.",
+        "picture": "Picture in the panel",
+        "title": "Title",
+        "text": "Text",
+        "link": "Picture link"
+      },
+      "shopParts": {
+        "several": "Several texts that take turns",
+        "severalHint": "Use the offer bar instead. It shows up to five texts with links, in place of the announcement.",
+        "popupNever": "Never shown in the cart, at checkout or in the account.",
+        "popupLeave": "Phones cannot tell when a buyer leaves, so there it shows after these seconds.",
+        "columns": "Link columns",
+        "columnsHint": "Up to 4 columns, each with its own title and up to 8 links.",
+        "addColumn": "Add column",
+        "column": "Column {n}",
+        "columnTitle": "Column title",
+        "more": "Order and ways to pay",
+        "payHint": "A small line at the end of the footer. Name only the ways your buyers can use.",
+        "payExample": "UPI, Visa, Mastercard, cash on delivery",
+        "order": "Order of the parts",
+        "orderHint": "Drag to change what comes first.",
+        "parts": {
+          "about": "Shop name and text",
+          "social": "Social accounts",
+          "links": "Footer links",
+          "columns": "Link columns",
+          "policies": "Policies",
+          "contact": "Contact details"
+        }
+      }
     },
     "reviews": {
       "title": "Reviews",
@@ -24521,7 +24600,8 @@
       "label": "Shop news",
       "pause": "Pause",
       "play": "Play",
-      "next": "Next message"
+      "next": "Next message",
+      "previous": "Previous message"
     },
     "popup": {
       "heading": "Welcome",

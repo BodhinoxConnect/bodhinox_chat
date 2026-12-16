@@ -30,6 +30,11 @@ describe("own pages in the draft", () => {
     expect(sections[0].settings).toMatchObject({ buttonLink: "/pages/big-offer", button2Link: `/pages/${page.slug}-2` });
     expect(sections[1].settings.text).toBe("See [the offer](/pages/big-offer)");
     expect(removeOwnPage(moved, ownPageOf(moved, `own:${added.id}`)!).menu.map((m) => m.link)).toEqual(["/all"]);
+    // So do links in a footer column, and the link of a panel's picture, which stays without it.
+    const shop = { ...linked, menu: [{ label: "All", link: "/all", wide: true as const, picture: { image: null, title: "Hi", text: null, link: `/pages/${page.slug}` } }],
+      footer: { ...linked.footer, columns: [{ title: "Help", links: [{ label: "Offer", link: `/pages/${page.slug}` }, { label: "All", link: "/all" }] }] } };
+    const left = removeOwnPage(shop, page);
+    expect([left.menu[0].picture?.link, left.footer.columns?.[0].links]).toEqual([null, [{ label: "All", link: "/all" }]]);
     // So do links to one of its sections, also below a menu link.
     const deep = { ...linked, menu: [{ label: "All", link: "/all", under: [{ label: "Prices", link: `/pages/${page.slug}#prices` }] }],
       sections: [{ ...newSection("text", "txt003"), settings: { text: `See [prices](/pages/${page.slug}#prices)` } }] };

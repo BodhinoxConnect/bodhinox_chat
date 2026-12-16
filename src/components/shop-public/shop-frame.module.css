@@ -15,6 +15,20 @@
   .logo { height: var(--shop-logo, 2.25rem); max-width: max(10rem, min(30cqw, calc(var(--shop-logo, 2rem) * 5))); }
 }
 
+/* The letters of the menu, wide and folded (design.header.menuSize, menuCase); a badge keeps its size. */
+.letters { font-size: var(--shop-menu-size, revert-layer); text-transform: var(--shop-menu-case, revert-layer); }
+
+/* ---- The shop's own footer (design.footer): colors, the space above and below, and the size of its words ---- */
+.ownFooter > [data-part='footer'] {
+  background-color: var(--shop-footer-fill, revert-layer);
+  color: var(--shop-footer-text, revert-layer);
+}
+.ownFooter > [data-part='footer'] :is(a, button):focus-visible { outline-color: currentColor; }
+.ownFooter > [data-part='footer'] > div {
+  padding-block: var(--shop-footer-pad, revert-layer);
+  font-size: var(--shop-footer-size, revert-layer);
+}
+
 /* ---- The shop's own buttons (design.main, design.second) ----
    Every button of the shop has the theme's button corners in its classes, and the main color behind it, or only an edge. What is not set
    goes back to what those classes say (revert-layer), and so does what buttonFit takes back on a section of other colors. A block with a
@@ -346,6 +360,9 @@
 .panel { left: 0; }
 [data-end] > .panel { right: 0; left: auto; }
 .drop { width: max-content; min-width: 12rem; max-width: 18rem; max-height: calc(100svh - 10rem); overflow-y: auto; overflow-wrap: anywhere; }
+
+/* The wide panel under the whole header. */
+.wide { max-height: calc(100svh - 10rem); overflow-y: auto; overflow-wrap: anywhere; }
 
 /* ---- Product cards under the pointer, and the same for the one in use with the keyboard ---- */
 .second { opacity: 0; transition: opacity 0.35s; }

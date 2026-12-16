@@ -92,7 +92,16 @@ export const SHOP_DESIGN = {
     logoPhone: px(20, 80),
     /** Takes the logo's place while the header is see-through and its words are light. */
     lightLogo: image,
+    /** The button of the folded menu: the side of the row it stands on. */
+    phoneMenu: pick('left', 'right'),
+    /** Account, search and cart as words where there is room for them; on narrower screens they stay icons. */
+    tools: pick('words'),
+    /** Instead of the number of items in the cart. */
+    cartCount: pick('dot'),
+    menuSize: px(14, 22), menuCase: pick(...CASES),
   },
+  /** Space above and below what the footer says, and the size of its words. */
+  footer: { fill: color, text: color, pad: px(16, 160), size: px(14, 20) },
   /** The buttons of the product page's options that show words; "chosen" is the one the buyer picked. */
   options: {
     fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40),

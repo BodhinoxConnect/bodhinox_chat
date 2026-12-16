@@ -15,6 +15,7 @@ import { ShopSectionsView, type SectionContext } from "@/components/shop-public/
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { currentTheme, SHOP_THEMES, type ShopThemeIndustry, type ShopThemePreset } from "@/lib/commerce/shop-theme-library";
+import { shownFooter } from "@/lib/commerce/shop-menu";
 import { contentOf, drawnSection, moduleOf, pagesOn, shownLinks, type FieldValues, type ShopDocument, type ShopSection } from "@/lib/commerce/shop-sections";
 import { resolveTheme, themeCssVars } from "@/lib/commerce/shop-templates";
 import { cn } from "@/lib/utils";
@@ -119,7 +120,7 @@ export function useShopPreview(view: ThemeEditorView) {
         const { theme } = ctx;
         const shop: FrameShop = {
           handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
-          menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: { ...doc.footer, links: shownLinks(doc.footer.links, doc.customPages).filter((l) => l.label) }, pages: pagesOn(contentOf(doc)),
+          menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(contentOf(doc)),
           // Popups and bars would cover the picture; the chat button shows only in a large one, if the shop has it on.
           modules: { chat_button: { ...moduleOf(doc.modules, "chat_button"), ...(small && { on: false }) } },
         };

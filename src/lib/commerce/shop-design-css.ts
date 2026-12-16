@@ -90,7 +90,7 @@ function overVars(name: 'window' | 'panel', over: OverDesign | undefined, design
 export function designCssVars(design: ShopDesign | undefined, headingScale: number, colors: ShopColors): CssVars {
   if (!design) return {};
   const page = colors.background;
-  const { text = {}, header = {}, card, options, circles, fields, pill, cart, icons } = design;
+  const { text = {}, header = {}, card, options, circles, fields, pill, cart, icons, footer } = design;
   const vars: CssVars = { ...buttonVars('main', design.main, page), ...buttonVars('second', design.second, page) };
   for (const level of HEADING_LEVELS) {
     const size = text[`${level}Size`], leading = text[`${level}Leading`], spacing = text[`${level}Spacing`];
@@ -124,6 +124,12 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   if (header.height) { vars['--shop-bar'] = `${header.height}px`; vars['--shop-bar-low'] = `${low(header.height, 56)}px`; }
   if (header.logoSize) { vars['--shop-logo'] = `${header.logoSize}px`; vars['--shop-logo-low'] = `${low(header.logoSize, 36)}px`; }
   if (header.logoPhone) vars['--shop-logo-low'] = `${header.logoPhone}px`;
+  if (header.menuSize || header.menuCase) Object.assign(vars, named('menu', { size: header.menuSize, case: header.menuCase && (header.menuCase === 'upper' ? 'uppercase' : 'none') }));
+  if (footer) {
+    Object.assign(vars, named('footer', { fill: footer.fill, text: footer.text ?? (footer.fill && readableOn(solidOn(footer.fill, page))), size: footer.size,
+      // A large space gets smaller on phones by itself.
+      pad: footer.pad && `min(${footer.pad}px, 3rem + 10cqw)` }));
+  }
 
   if (options) {
     const chosen = pair(options.chosenFill, options.chosenText, colors.primary, page);

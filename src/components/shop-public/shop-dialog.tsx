@@ -9,10 +9,12 @@ import { X } from 'lucide-react';
  * `sheet`: wide, and on phones it comes up from the bottom edge.
  * In the builder's preview it is an ordinary block inside the shop's frame, so it never locks the builder itself.
  */
-export function ShopDialog({ open, onClose, title, closeLabel, strict = false, preview = false, sheet = false, name, children }: {
+export function ShopDialog({ open, onClose, title, closeLabel, strict = false, preview = false, sheet = false, side = false, name, children }: {
   open: boolean; onClose: () => void;
   /** The id of the heading inside. */
   title: string; closeLabel: string; strict?: boolean; preview?: boolean; sheet?: boolean;
+  /** Wider on computers: a picture stands beside the words. */
+  side?: boolean;
   /** The module this window belongs to (the builder finds it by data-module). */
   name: string; children: ReactNode;
 }) {
@@ -28,7 +30,7 @@ export function ShopDialog({ open, onClose, title, closeLabel, strict = false, p
   }, [open, preview]);
 
   const look = sheet ? 'w-full max-w-none rounded-t-[min(var(--shop-radius),24px)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-2xl md:w-[min(56rem,calc(100%-2rem))] md:rounded-[min(var(--shop-radius),24px)]'
-    : 'w-[min(26rem,calc(100%-2rem))] rounded-[min(var(--shop-radius),24px)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-2xl';
+    : `w-[min(26rem,calc(100%-2rem))] rounded-[min(var(--shop-radius),24px)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-2xl${side ? ' @3xl:w-[min(48rem,calc(100%-2rem))]' : ''}`;
   const cross = !strict && (
     <button type="button" aria-label={closeLabel} onClick={onClose}
       className="absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full bg-[var(--shop-surface)]/85 hover:bg-[var(--shop-surface)]">

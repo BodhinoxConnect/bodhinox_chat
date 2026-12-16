@@ -17,6 +17,7 @@ import {
 } from './shop-templates';
 import { isSlug } from './catalogue/collection-rules';
 import { SHOP_PATH, SLUG_PART as SLUG, UUID_PART as UUID } from './shop-paths';
+import { menuMediaIds, openPicture, parseFooterExtras, parseMenuExtras, type FooterExtras, type MenuExtras } from './shop-menu';
 
 // ---------------------------------------------------------------------------
 // Fields
@@ -472,9 +473,10 @@ export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
   /** On unless switched off: every shop had this button before modules existed. */
   chat_button: { fields: [line('buttonLabel', 30), line('message', 200), { key: 'side', kind: 'choice', options: ['right', 'left'] }] },
   tab_bar: { fields: [] },
-  promo_bar: { fields: [], items: { fields: [line('text', 90), { key: 'link', kind: 'link' }], min: 1, max: 4 } },
+  promo_bar: { fields: extra(choice('arrows', 'no', 'yes')), items: { fields: [line('text', 90), { key: 'link', kind: 'link' }], min: 1, max: 5 } },
   welcome_popup: {
-    fields: [image, line('heading', 80), line('text', 200), line('code', 30), ...button, { key: 'delay', kind: 'number', min: 1, max: 60, default: 5 }],
+    fields: [image, line('heading', 80), line('text', 200), line('code', 30), ...button, { key: 'delay', kind: 'number', min: 1, max: 60, default: 5 },
+      ...extra(choice('picturePlace', 'top', 'left', 'right'), choice('when', 'time', 'scroll', 'leave'), number('scrollPart', 10, 90, 40), choice('pages', 'all', 'home', 'shop'), choice('often', 'once', 'visit', 'day', 'week'))],
   },
   buy_notes: { fields: [], items: { fields: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 60)], min: 1, max: 4 } },
   size_guide: { fields: [line('buttonLabel', 30), line('heading', 80), rich('text', 2000), image] },
@@ -567,7 +569,7 @@ export function parseLink(value: unknown, field: string): string | null {
 /** Menu or footer links without those to a page the owner is hiding. */
 export function shownLinks<L extends { link: string; under?: { label: string; link: string }[] }>(links: L[], pages: readonly Pick<ShopCustomPage, 'slug' | 'hidden'>[] | undefined): L[] {
   const open = (l: { link: string }) => !pages?.some((p) => p.hidden && l.link.split('#')[0] === `/pages/${p.slug}`);
-  return links.filter(open).map((l) => (l.under ? { ...l, under: l.under.filter(open) } : l));
+  return links.filter(open).map((l) => openPicture(l.under ? { ...l, under: l.under.filter(open) } : l, open));
 }
 
 /** Where a stored link goes on the shop at `base` ("/s/<handle>"). */
@@ -767,21 +769,22 @@ function parseModules(raw: unknown): ShopModules | undefined {
 }
 
 /** `under`: the links that open below one of the top menu's. */
-export interface ShopMenuLink { label: string; link: string; under?: { label: string; link: string }[] }
+export interface ShopMenuLink extends MenuExtras { label: string; link: string; under?: { label: string; link: string; badge?: string }[] }
 
-function parseLinks(raw: unknown, max: number, path: string, nested = 0): ShopMenuLink[] {
+/** `nested`: how many links can be under each. `inMenu`: of the top menu, whose entries can have more than words and a link (shop-menu.ts). */
+export function parseLinks(raw: unknown, max: number, path: string, nested = 0, inMenu = nested > 0): ShopMenuLink[] {
   if (raw === undefined || raw === null) return [];
   if (!Array.isArray(raw) || raw.length > max) throw new ShopThemeError(path);
   return raw.map((item, i) => {
     const label = plainText(isObject(item) ? item.label : null, 40, `${path}.${i}.label`);
     const link = parseLink(isObject(item) ? item.link : null, `${path}.${i}.link`);
     if (!label || !link) throw new ShopThemeError(`${path}.${i}`);
-    const under = nested && isObject(item) ? parseLinks(item.under, nested, `${path}.${i}.under`) : [];
-    return { label, link, ...(under.length && { under }) };
+    const under = nested && isObject(item) ? parseLinks(item.under, nested, `${path}.${i}.under`, 0, true) : [];
+    return { label, link, ...(under.length && { under }), ...(inMenu && isObject(item) && parseMenuExtras(item, `${path}.${i}`, nested > 0)) };
   });
 }
 
-export interface ShopFooter {
+export interface ShopFooter extends FooterExtras {
   text: string | null;
   links: ShopMenuLink[];
   contact: { phone: string | null; email: string | null; address: string | null; hours: string | null };
@@ -919,6 +922,7 @@ function parseFooter(raw: unknown): ShopFooter {
     text: plainText(f.text, 300, 'footer.text'),
     links: parseLinks(f.links, SHOP_CONTENT_LIMITS.footerLinks, 'footer.links'),
     contact: { phone, email: email?.toLowerCase() ?? null, address: paragraphs(c.address, 300, 'footer.contact.address'), hours: plainText(c.hours, 120, 'footer.contact.hours') },
+    ...parseFooterExtras(f),
   };
 }
 
@@ -1264,7 +1268,7 @@ export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent):
     const entry = content.modules?.[id];
     if (entry?.on) collect(MODULE_SPECS[id], entry);
   }
-  return [...new Set(refs.map((r) => mediaIdOf(r ?? null)).filter((id): id is string => !!id))];
+  return [...new Set([...refs.map((r) => mediaIdOf(r ?? null)), ...menuMediaIds(content.menu)].filter((id): id is string => !!id))];
 }
 
 /** Whether the shop has an About, Contact or FAQ page to link to. */

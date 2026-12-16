@@ -9,6 +9,7 @@ import {
   allSections, DESIGNED_PAGES, isCustomPageSlug, newSection, parseSection, SHOP_CONTENT_LIMITS, type DesignedPage, type ShopCustomPage, type ShopDocument, type ShopPageSlug, type ShopSection,
   designFor, moduleOf, PART_MODULES, withoutPlace, type ListPage, type PageDesign, type ProductPart, type ShopModuleId, type ProductPage, type ShopSectionType,
 } from "@/lib/commerce/shop-sections";
+import { openPicture } from "@/lib/commerce/shop-menu";
 import { styleOf } from "./builder-blocks";
 
 /** A page the shop built itself, by its id. */
@@ -229,12 +230,12 @@ export function copyOwnPage(doc: ShopDocument, source: ShopCustomPage, title: st
 export function removeOwnPage(doc: ShopDocument, page: ShopCustomPage): ShopDocument {
   const other = (l: { link: string }) => l.link.split("#")[0] !== `/pages/${page.slug}`;
   const others = (links: ShopDocument["menu"]) => links.filter(other).map((l) => {
-    const { under, ...top } = l;
+    const { under, ...top } = openPicture(l, other);
     const left = under?.filter(other);
     return left?.length ? { ...top, under: left } : top;
   });
   const pages = doc.customPages?.filter((p) => p.id !== page.id);
-  return { ...doc, customPages: pages?.length ? pages : undefined, menu: others(doc.menu), footer: { ...doc.footer, links: others(doc.footer.links) } };
+  return { ...doc, customPages: pages?.length ? pages : undefined, menu: others(doc.menu), footer: { ...doc.footer, links: others(doc.footer.links), ...(doc.footer.columns && { columns: doc.footer.columns.map((c) => ({ ...c, links: others(c.links) })) }) } };
 }
 
 /** With every link to `from`, or to a section on it, leading to `to`: menus, buttons, pictures and links in a text. */

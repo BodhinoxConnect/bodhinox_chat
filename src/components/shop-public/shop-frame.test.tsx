@@ -1,0 +1,76 @@
+import { NextIntlClientProvider } from 'next-intl';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import en from '../../../messages/en.json';
+
+vi.mock('next/navigation', () => ({ usePathname: () => '/s/demo', useRouter: () => ({ push() {}, replace() {} }) }));
+vi.mock('next-intl/server', () => ({ getTranslations: vi.fn() }));
+vi.mock('./shop-fonts', () => ({ SHOP_FONT_CLASSES: '' }));
+
+import { parseShopContent } from '@/lib/commerce/shop-sections';
+import { parseThemeSettings, resolveTheme } from '@/lib/commerce/shop-templates';
+import { ShopFrameView } from './shop-frame';
+
+type Raw = { content?: object; theme?: object; template?: string };
+const draw = ({ content = {}, theme = {}, template = 'wellness' }: Raw = {}) => {
+  const doc = parseShopContent(content);
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: en.ShopPublic }}>
+      <ShopFrameView t={(key) => key} shop={{ handle: 'demo', name: 'Demo', theme: resolveTheme(template, parseThemeSettings(theme)), logoUrl: null, whatsappPhone: null, menu: doc.menu, footer: doc.footer, pages: { about: false, contact: false, faq: false }, modules: doc.modules }}>x</ShopFrameView>
+    </NextIntlClientProvider>);
+};
+const part = (html: string, tag: 'header' | 'footer') => html.match(new RegExp(`<${tag}[\\s\\S]*</${tag}>`))![0];
+const menu = [{ label: 'Shop', link: '/all', badge: 'New', wide: true, picture: { image: 'https://a.example/x.png', title: 'Gifts <b>', link: '/collections/gifts' }, under: [{ label: 'Oils', link: '/all', badge: 'Sale' }] }];
+
+describe('the menu of the shop', () => {
+  it('opens a wide panel from a summary, inside the header, with the picture once in it and once in the folded menu', () => {
+    const header = part(draw({ content: { menu } }), 'header');
+    expect(header).toMatch(/<details><summary[^>]*>[\s\S]*?<\/summary><div class="absolute inset-x-0 top-full z-30">/);
+    expect(header.split('src="https://a.example/x.png"')).toHaveLength(3);
+    expect(header.split('href="/s/demo/collections/gifts"')).toHaveLength(3);
+    expect(header).toContain('Gifts &lt;b&gt;');
+    expect(header).toContain('Shop <span');
+  });
+  it('is the small list it always was without a panel, and then hides the picture', () => {
+    const header = part(draw({ content: { menu: [{ ...menu[0], wide: false }] } }), 'header');
+    expect(header).toContain('<details class="relative"><summary');
+    expect(header).not.toContain('a.example');
+  });
+  it('stands on the side the shop picked on phones, once on every look', () => {
+    for (const template of ['wellness', 'fashion', 'food', 'grocery']) for (const phoneMenu of [undefined, 'left', 'right']) {
+      const header = part(draw({ template, theme: { design: { header: { phoneMenu } } } }), 'header');
+      expect(header.split('lucide-menu ')).toHaveLength(2);
+      if (phoneMenu) expect(header.indexOf('lucide-menu ') < header.indexOf('aria-label="home"'), `${template} ${phoneMenu}`).toBe(phoneMenu === 'left');
+    }
+  });
+});
+
+describe('the rest of the header', () => {
+  it('can say account, search and cart in words, which are then their names too', () => {
+    const usual = part(draw({ theme: { style: { search: 'icon' } } }), 'header'), words = part(draw({ theme: { style: { search: 'icon' }, design: { header: { tools: 'words' } } } }), 'header');
+    expect(usual).not.toContain('@5xl:inline');
+    for (const name of ['search.title', 'account.link', 'cart']) expect(words).toContain(`<span class="hidden @5xl:inline">${name}</span>`);
+    expect(words).toContain('aria-label="search.title"');
+  });
+  it('has arrows at the offer bar only when asked for', () => {
+    const bar = (settings: object) => draw({ content: { modules: { promo_bar: { on: true, settings, items: [{ text: 'A' }, { text: 'B' }] } } } });
+    expect(bar({})).not.toContain('Previous message');
+    expect(bar({ arrows: 'yes' })).toContain('aria-label="Previous message"');
+    expect(bar({ arrows: 'yes' })).toContain('aria-label="Pause"');
+  });
+});
+
+describe('the footer', () => {
+  const footer = { pay: 'UPI, Visa', columns: [{ title: 'Help', links: [{ label: 'Track', link: '/all' }] }], order: ['policies', 'about'] };
+  it('draws the own columns, the order and the ways to pay last, in every look', () => {
+    for (const template of ['wellness', 'fashion', 'food']) {
+      const html = part(draw({ template, content: { footer } }), 'footer');
+      const places = ['pages.terms', 'footerNote', 'Help', 'UPI, Visa'].map((words) => html.indexOf(words));
+      expect(places.every((at, i) => at > (places[i - 1] ?? 0)), template).toBe(true);
+    }
+  });
+  it('leaves nothing outside the parts a page without header and footer takes away', () => {
+    const before = (raw: Raw) => draw(raw).replace(/<header[\s\S]*<\/header>/, '').replace(/<footer[\s\S]*<\/footer>/, '').replace(/ style="[^"]*"/, '').replace(/<style[\s\S]*?<\/style>|<link[^>]*>/g, '').replace(/ shop[-_a-zA-Z0-9]*|_[-_a-zA-Z0-9]*/g, '');
+    expect(before({ content: { menu, footer }, theme: { design: { header: { tools: 'words', cartCount: 'dot', phoneMenu: 'right' } } } })).toBe(before({}));
+  });
+});

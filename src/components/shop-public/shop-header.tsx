@@ -46,12 +46,14 @@ export function HeaderBar({ home, over: first, elsewhere = false, className, chi
 /** The widest a panel gets (w-72), and the room it keeps to the edge of the screen. */
 const PANEL = 288 + 8;
 const CLOSE_MS = 180;
+/** A wide panel hangs under the whole header, so the mouse has a way to go before it gets there. */
+const WIDE_CLOSE_MS = 320;
 
 /**
  * A top menu link with more links under it, on wide screens. A plain <details>, so it opens by click, touch, Enter and Space even without
- * JavaScript; this adds opening under a mouse, and closing with Escape, a press outside it, leaving it or following a link.
+ * JavaScript; this adds opening under a mouse, and closing with Escape, a press outside it, leaving it or following a link. `wide`: what opens hangs under the whole header, as wide as the shop, instead of under the link.
  */
-export function MenuDrop({ label, className, children }: { label: string; className: string; children: ReactNode }) {
+export function MenuDrop({ label, className, wide = false, children }: { label: ReactNode; className: string; wide?: boolean; children: ReactNode }) {
   const box = useRef<HTMLDetailsElement>(null);
   const timer = useRef<number | undefined>(undefined);
   /** Opened by the mouse only being there: the first click then keeps it open instead of closing it. */
@@ -81,7 +83,7 @@ export function MenuDrop({ label, className, children }: { label: string; classN
     el.toggleAttribute('data-end', (edge.right - el.getBoundingClientRect().left) / (edge.width / frame.offsetWidth || 1) < PANEL);
   };
   return (
-    <details ref={box} open={open} className="relative" onToggle={(e) => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) pointed.current = false; }}
+    <details ref={box} open={open} className={wide ? undefined : 'relative'} onToggle={(e) => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) pointed.current = false; }}
       onPointerDownCapture={place} onFocus={place}
       onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false); }}
       onPointerEnter={(e) => {
@@ -89,13 +91,13 @@ export function MenuDrop({ label, className, children }: { label: string; classN
         window.clearTimeout(timer.current);
         if (!open) { place(); pointed.current = true; setOpen(true); }
       }}
-      onPointerLeave={(e) => { if (e.pointerType === 'mouse' && pointed.current) timer.current = window.setTimeout(() => setOpen(false), CLOSE_MS); }}>
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse' && pointed.current) timer.current = window.setTimeout(() => setOpen(false), wide ? WIDE_CLOSE_MS : CLOSE_MS); }}>
       <summary className={`${className} relative flex cursor-pointer list-none items-center gap-1 after:absolute after:inset-x-0 after:-inset-y-1`}
         onClick={(e) => { if (open && pointed.current) { e.preventDefault(); pointed.current = false; } }}>
         {label}<ChevronDown className={`size-4 shrink-0 transition ${open ? 'rotate-180' : ''}`} aria-hidden />
       </summary>
       {/* The space above the panel belongs to it, so the mouse can cross it. */}
-      <div className={`${css.panel} absolute top-full z-30 pt-2`} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setOpen(false); }}>{children}</div>
+      <div className={wide ? 'absolute inset-x-0 top-full z-30' : `${css.panel} absolute top-full z-30 pt-2`} onClick={(e) => { if ((e.target as HTMLElement).closest('a')) setOpen(false); }}>{children}</div>
     </details>
   );
 }

@@ -21,8 +21,9 @@ import { getTranslations } from 'next-intl/server';
 import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
-import { moduleOf, POLICY_SLUGS, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
-import { readableOn, SOCIAL_KEYS, socialName, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
+import { opensMenu, showsPicture } from '@/lib/commerce/shop-menu';
+import { moduleOf, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
+import { readableOn, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
 import { sectionLook } from './design';
@@ -34,7 +35,9 @@ import { str } from './section-kit';
 import { SHOP_FONT_CLASSES } from './shop-fonts';
 import { HEADING_LEVELS, TEXT_LEVELS, type ShopDesign } from '@/lib/commerce/shop-design';
 import type { SectionContext } from './section-kit';
+import { ShopFooterView } from './shop-footer';
 import { HeaderBar, MenuDrop, MenuFold } from './shop-header';
+import { MenuWords, PictureCard, WidePanel } from './shop-menu-parts';
 import { ModuleFloats, ModuleWindows, promoLines } from './shop-modules';
 import { ShopSearch } from './shop-search';
 import { ShopLink, type ShopT } from './shop-link';
@@ -58,7 +61,9 @@ export interface FrameShop {
   lead?: ShopSection | null;
 }
 
-const navLink = 'rounded-[var(--shop-radius)] px-3 py-2 hover:bg-black/5';
+const NAV_LINK = 'rounded-[var(--shop-radius)] px-3 py-2 hover:bg-black/5';
+/** What a round button of the header gets to show its words instead of its icon on wide screens. */
+const WORDED = '@5xl:flex @5xl:w-auto @5xl:items-center @5xl:px-3 @5xl:text-sm';
 
 /** Header colors per style: the band uses the brand color, the rest the surface or page color. */
 const HEADER_TONE: Record<ShopLayout['header'], string> = {
@@ -117,7 +122,7 @@ function designClasses(design: ShopDesign | undefined): string {
     design.options && frame.ownOptions, design.circles && frame.ownCircles, design.fields && frame.ownFields,
     windows && frame.ownWindow, (windows?.fill || windows?.text) && frame.paintWindow, panel && frame.ownPanel, (panel?.fill || panel?.text) && frame.paintPanel,
     pill && frame.ownPill, (pill?.fill || pill?.text) && frame.paintPill,
-    cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons, design.stars?.color && frame.ownStars,
+    cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons, design.stars?.color && frame.ownStars, design.footer && frame.ownFooter,
     ...TEXT_LEVELS.map((level) => (text[`${level}Size`] || text[`${level}Leading`] || text[`${level}Spacing`] || HEADING_LEVELS.some((l) => l === level && (text[`${l}Font`] || text[`${l}Case`]))) && css[`${level}Text`])].filter(Boolean);
   return names.length ? ` ${names.join(' ')}` : '';
 }
@@ -135,17 +140,9 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const base = `/s/${shop.handle}`;
   const { layout } = shop.theme;
   const style = { ...themeCssVars(shop.theme), fontFamily: 'var(--shop-font-body)' } as CSSProperties;
-  const social = SOCIAL_KEYS.flatMap((key) => {
-    const href = shop.theme.social[key];
-    return href ? [{ href, label: socialName(key, href) }] : [];
-  });
   // A link still without its words (in the builder, while it is typed) is not drawn.
   const menu: ShopMenuLink[] = shop.menu.length ? shop.menu.map((m) => ({ ...m, under: m.under?.filter((u) => u.label) })) : [{ label: t('allProducts'), link: '/all' }];
-  const folds = menu.some((m) => m.under?.length);
-  const pageLinks = (['about', 'contact', 'faq'] as const).filter((slug) => shop.pages[slug]).map((slug) => ({ label: t(`pages.${slug}`), link: `/pages/${slug}` }));
-  const policyLinks = POLICY_SLUGS.map((slug) => ({ label: t(`pages.${slug}`), link: `/pages/${slug}` }));
-  const contact = shop.footer.contact;
-  const hasContact = !!(contact.phone || contact.email || contact.address || contact.hours);
+  const folds = menu.some(opensMenu);
   const searchIcon = shop.theme.style.search === 'icon';
   const searchFirst = layout.header === 'minimal';
   const imageOf = image ?? ((ref: string | null) => themeImageUrl(shop.handle, ref));
@@ -153,6 +150,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const promo = promoLines({ modules: shop.modules, t, preview });
 
   const own = shop.theme.design?.header ?? {};
+  const navLink = own.menuSize || own.menuCase ? `${NAV_LINK} ${frame.letters}` : NAV_LINK;
   // Where the logo and the menu stand: the look's way, unless the shop chose for itself.
   const centered = !searchFirst && (own.logo ?? (layout.header === 'centered' ? 'center' : 'left')) === 'center';
   const asked = own.menu ?? (centered ? 'below' : 'right');
@@ -160,10 +158,14 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const menuAt = centered && asked === 'center' ? 'below' : asked;
 
   // The search icon sits beside the menu button in the centred header; elsewhere it joins the icons, and on the narrowest phones the account link moves into the menu to leave room for the shop's name.
-  const accountInMenu = searchIcon && !centered;
+  // So it does beside a menu button on the right of a logo in the middle, where all the icons are on one side.
+  const searchWithIcons = searchIcon && !centered, accountInMenu = searchWithIcons || (centered && own.phoneMenu === 'right');
+  // Words instead of icons, from the width where they fit; what is read out starts with the words that are seen.
+  const worded = own.tools === 'words', toolIcon = worded ? 'size-5 @5xl:hidden' : 'size-5', toolBox = worded ? ` ${WORDED}` : '';
+  const toolWords = (words: string) => worded && <span className="hidden @5xl:inline">{words}</span>;
   const searchLink = searchIcon && (
-    <Link href={`${base}/search`} aria-label={t('search.label')} className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-black/5">
-      <Search className="size-5" aria-hidden />
+    <Link href={`${base}/search`} aria-label={t(worded ? 'search.title' : 'search.label')} className={`grid size-11 shrink-0 place-items-center rounded-full hover:bg-black/5${toolBox}`}>
+      <Search className={toolIcon} aria-hidden />{toolWords(t('search.title'))}
     </Link>
   );
 
@@ -183,44 +185,48 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   );
   // Under a link that opens, the link itself comes first, so its own page stays in reach.
   const linksUnder = (item: ShopMenuLink) => [item, ...(item.under ?? [])].map((u, i) => (
-    <ShopLink key={i} link={u.link} base={base} className={`${navLink} flex min-h-11 shrink-0 items-center ${i ? '' : 'font-semibold'}`}>{u.label}</ShopLink>
+    <ShopLink key={i} link={u.link} base={base} className={`${navLink} flex min-h-11 shrink-0 items-center ${i ? '' : 'font-semibold'}`}><MenuWords link={i ? u : { label: u.label }} /></ShopLink>
   ));
-  // These two have the menu button near the right edge.
-  const menuAtEnd = !centered && !searchFirst;
+  const pictureOf = (item: ShopMenuLink, className: string) => showsPicture(item) && item.picture
+    && <PictureCard picture={item.picture} src={imageOf(item.picture.image)} name={item.label} base={base} className={className} />;
+  // Where the button of the folded menu stands: these two usually have it near the right edge, before the icons; the others at the left one.
+  const menuAtEnd = own.phoneMenu ? own.phoneMenu === 'right' : !centered && !searchFirst;
+  const menuFirst = own.phoneMenu === 'left' && !centered && !searchFirst, menuLast = menuAtEnd && (centered || searchFirst);
   const menuFolded = (alwaysFolded: boolean) => (
     <MenuFold className={`relative ${alwaysFolded ? '' : '@3xl:hidden'}`}>
       <summary className="flex h-11 cursor-pointer list-none items-center gap-1 rounded-[var(--shop-radius)] px-3 hover:bg-black/5">
         <Menu className="size-5" aria-hidden /><span className="sr-only">{t('menu')}</span>
       </summary>
-      <div className={`absolute ${menuAtEnd ? 'right-0' : 'left-0'} top-12 z-30 flex min-w-48 flex-col rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 text-[var(--shop-text)] shadow-lg ring-1 ring-black/10${folds ? ` ${frame.folded} ${menuAtEnd && accountInMenu ? frame.beside : ''}` : ''}`}>
-        {menu.map((item) => (item.under?.length ? (
+      <div className={`absolute ${menuAtEnd ? 'right-0' : 'left-0'} top-12 z-30 flex min-w-48 flex-col rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 text-[var(--shop-text)] shadow-lg ring-1 ring-black/10${folds ? ` ${frame.folded} ${menuAtEnd && accountInMenu && !menuLast ? frame.beside : ''}` : ''}`}>
+        {menu.map((item) => (opensMenu(item) ? (
           <details key={`${item.label}${item.link}`} className="group/fold shrink-0">
             <summary className={`${navLink} flex min-h-11 cursor-pointer list-none items-center justify-between gap-2`}>
-              <span className="min-w-0">{item.label}</span><ChevronDown className="size-4 shrink-0 transition group-open/fold:rotate-180" aria-hidden />
+              <span className="min-w-0"><MenuWords link={item} /></span><ChevronDown className="size-4 shrink-0 transition group-open/fold:rotate-180" aria-hidden />
             </summary>
-            <div className="mb-1 ml-3 flex flex-col border-l border-current/15 pl-1">{linksUnder(item)}</div>
+            <div className="mb-1 ml-3 flex flex-col border-l border-current/15 pl-1">{linksUnder(item)}{pictureOf(item, 'mx-3 my-2')}</div>
           </details>
-        ) : <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={`${navLink} flex min-h-11 items-center`}>{item.label}</ShopLink>))}
+        ) : <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={`${navLink} flex min-h-11 items-center`}><MenuWords link={item} /></ShopLink>))}
         {accountInMenu && <Link href={`${base}/account`} className={`${navLink} flex min-h-11 items-center @sm:hidden`}>{t('account.link')}</Link>}
       </div>
     </MenuFold>
   );
   const menuInline = (className: string) => (
     <div className={className}>
-      {menu.map((item) => (item.under?.length ? (
-        <MenuDrop key={`${item.label}${item.link}`} label={item.label} className={navLink}>
-          <div className={`${frame.drop} flex flex-col rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 text-[var(--shop-text)] shadow-lg ring-1 ring-black/10`}>{linksUnder(item)}</div>
+      {menu.map((item) => (opensMenu(item) ? (
+        <MenuDrop key={`${item.label}${item.link}`} label={<MenuWords link={item} />} wide={item.wide} className={navLink}>
+          {item.wide ? <WidePanel links={linksUnder(item)} picture={pictureOf(item, 'w-64 shrink-0')} /> : <div className={`${frame.drop} flex flex-col rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 text-[var(--shop-text)] shadow-lg ring-1 ring-black/10`}>{linksUnder(item)}</div>}
         </MenuDrop>
-      ) : <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={navLink}>{item.label}</ShopLink>))}
+      ) : <ShopLink key={`${item.label}${item.link}`} link={item.link} base={base} className={navLink}><MenuWords link={item} /></ShopLink>))}
     </div>
   );
   const icons = (
     <div className="flex items-center gap-1">
-      {accountInMenu && searchLink}
-      <Link href={`${base}/account`} aria-label={t('account.link')} className={`size-11 place-items-center rounded-full hover:bg-black/5 ${accountInMenu ? 'hidden @sm:grid' : 'grid'}`}>
-        <User className="size-5" aria-hidden />
+      {searchWithIcons && searchLink}
+      <Link href={`${base}/account`} aria-label={t('account.link')} className={`size-11 place-items-center rounded-full hover:bg-black/5 ${accountInMenu ? 'hidden @sm:grid' : 'grid'}${toolBox}`}>
+        <User className={toolIcon} aria-hidden />{toolWords(t('account.link'))}
       </Link>
-      <CartButton handle={shop.handle} label={t('cart')} />
+      <CartButton handle={shop.handle} label={t('cart')} words={worded ? WORDED : undefined} dot={own.cartCount === 'dot'} />
+      {menuLast && <nav aria-label={t('menu')} className={`text-sm${searchFirst ? '' : ' @3xl:hidden'}`}>{menuFolded(searchFirst)}</nav>}
     </div>
   );
   const search = (
@@ -244,7 +250,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     header = (
       <>
         <div className={`mx-auto grid ${grows ? '' : 'h-14 '}max-w-[var(--shop-width)] grid-cols-[1fr_auto_1fr] items-center gap-3 px-4 ${grows ? rowHeight('min-h-14 @2xl:min-h-20') : '@2xl:h-20'}`}>
-          <div className="flex items-center justify-self-start"><nav aria-label={t('menu')} className="text-sm">{menuFolded(false)}{menuAt === 'left' && menuInline(`hidden flex-wrap items-center gap-1 @3xl:flex ${bold}`.trim())}</nav>{searchLink}</div>
+          <div className="flex items-center justify-self-start">{(!menuLast || menuAt === 'left') && <nav aria-label={t('menu')} className="text-sm">{!menuLast && menuFolded(false)}{menuAt === 'left' && menuInline(`hidden flex-wrap items-center gap-1 @3xl:flex ${bold}`.trim())}</nav>}{searchLink}</div>
           {logo}
           {menuAt === 'right' ? (
             <div className="flex items-center justify-self-end">
@@ -259,7 +265,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     // Search is the header's main control: logo, search and cart in one row on wide screens; search on its own row on phones.
     header = (
       <div className={`mx-auto flex max-w-[var(--shop-width)] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2${own.height ? ` ${frame.tallWide}` : ''}`}>
-        <nav aria-label={t('menu')} className="text-sm">{menuFolded(true)}</nav>
+        {!menuLast && <nav aria-label={t('menu')} className="text-sm">{menuFolded(true)}</nav>}
         {logo}
         {!searchIcon && <div className="order-last w-full @3xl:order-none @3xl:w-auto @3xl:flex-1">{search}</div>}
         <div className="ml-auto">{icons}</div>
@@ -269,76 +275,18 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     // inline and band: logo left, the menu inline on wide screens, folded on phones.
     const row = (
       <div className={`mx-auto flex max-w-[var(--shop-width)] items-center gap-3 px-4 ${layout.header === 'band' ? (grows ? rowHeight('min-h-16 @2xl:min-h-20') : 'h-16 @2xl:h-20') : grows ? rowHeight('min-h-14 @2xl:min-h-16') : 'h-14 @2xl:h-16'}`}>
+        {menuFirst && <nav aria-label={t('menu')} className="-ml-3 -mr-2 text-sm @3xl:hidden">{menuFolded(false)}</nav>}
         {logo}
-        <nav className={`ml-auto flex items-center gap-1 text-sm${menuAt === 'left' ? ' @3xl:ml-3 @3xl:mr-auto' : menuAt === 'center' ? ' @3xl:mx-auto' : ''}`} aria-label={t('menu')}>
+        {/* Without its button on phones this only keeps the icons at the other edge. */}
+        {menuFirst && menuAt === 'below' ? <span aria-hidden className="ml-auto" /> : <nav className={`ml-auto flex items-center gap-1 text-sm${menuAt === 'left' ? ' @3xl:ml-3 @3xl:mr-auto' : menuAt === 'center' ? ' @3xl:mx-auto' : ''}`} aria-label={t('menu')}>
           {menuAt !== 'below' && menuInline(`hidden items-center gap-1 @3xl:flex ${bold}`)}
-          {menuFolded(false)}
-        </nav>
+          {!menuFirst && menuFolded(false)}
+        </nav>}
         {icons}
       </div>
     );
     header = menuBelow ? <>{row}{menuBelow}</> : row;
   }
-
-  const footerLinks = [...shop.footer.links, ...pageLinks];
-  const linkClass = 'inline-flex min-h-11 items-center hover:underline @2xl:min-h-9';
-  const socialLinks = social.length > 0 && (
-    <div className={`mt-3 flex flex-wrap items-center gap-2 ${layout.footer === 'centered' ? 'justify-center' : ''}`}>
-      {social.map(({ href, label }) => (
-        <a key={label} href={href} target="_blank" rel="noopener noreferrer nofollow"
-          className="inline-flex h-11 items-center rounded-full border border-current/20 px-4 hover:bg-black/5">{label}</a>
-      ))}
-    </div>
-  );
-  const contactBlock = hasContact && (
-    <address className="flex flex-col gap-1 not-italic">
-      <p className="font-semibold">{t('contactTitle')}</p>
-      {contact.phone && <a href={`tel:${contact.phone.replace(/[^+0-9]/g, '')}`} className="hover:underline">{contact.phone}</a>}
-      {contact.email && <a href={`mailto:${contact.email}`} className="break-all hover:underline">{contact.email}</a>}
-      {contact.address && <p className="whitespace-pre-line opacity-80">{contact.address}</p>}
-      {contact.hours && <p className="opacity-80">{contact.hours}</p>}
-    </address>
-  );
-
-  const footer = layout.footer === 'centered' ? (
-    <footer data-part="footer" className="border-t border-black/5">
-      <div className="mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-10 text-center text-sm">
-        <p className={`text-lg font-semibold ${css.heading}`}>{shop.name}</p>
-        <p className="whitespace-pre-line opacity-80">{shop.footer.text ?? t('footerNote')}</p>
-        <ul className="flex flex-wrap justify-center gap-x-4">
-          {[...footerLinks, ...policyLinks].map((item) => (
-            <li key={`${item.label}${item.link}`}><ShopLink link={item.link} base={base} className={linkClass}>{item.label}</ShopLink></li>
-          ))}
-        </ul>
-        {contactBlock}
-        {socialLinks}
-      </div>
-    </footer>
-  ) : (
-    // columns, or the dark band (page text color as the background: the template's text/background pair keeps its contrast).
-    <footer data-part="footer" className={layout.footer === 'dark' ? 'bg-[var(--shop-text)] text-[var(--shop-bg)]' : 'border-t border-black/5 bg-[var(--shop-surface)]'}>
-      <div className="mx-auto grid max-w-[var(--shop-width)] gap-6 px-4 py-8 text-sm @2xl:grid-cols-2 @5xl:grid-cols-4">
-        <div>
-          <p className={`font-semibold ${css.heading}`}>{shop.name}</p>
-          <p className="mt-1 whitespace-pre-line opacity-80">{shop.footer.text ?? t('footerNote')}</p>
-          {socialLinks}
-        </div>
-        {footerLinks.length > 0 && (
-          <ul className="flex flex-col">
-            {footerLinks.map((item) => (
-              <li key={`${item.label}${item.link}`}><ShopLink link={item.link} base={base} className={linkClass}>{item.label}</ShopLink></li>
-            ))}
-          </ul>
-        )}
-        <ul className="flex flex-col">
-          {policyLinks.map((item) => (
-            <li key={item.link}><ShopLink link={item.link} base={base} className={linkClass}>{item.label}</ShopLink></li>
-          ))}
-        </ul>
-        {contactBlock}
-      </div>
-    </footer>
-  );
 
   const { headerStick, cardHover } = shop.theme.style, { design, font } = shop.theme;
   const { over: elsewhere } = own;
@@ -354,7 +302,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>
       <a href="#shop-main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[var(--shop-radius)] focus:bg-[var(--shop-surface)] focus:px-4 focus:py-3 focus:text-sm focus:font-medium">{t('skipToContent')}</a>
       {/* One bar above the header: the rotating lines when they are on, else the announcement. */}
-      {promo ? <PromoBar lines={promo} base={base} /> : shop.theme.announcement && (
+      {promo ? <PromoBar lines={promo} base={base} arrows={shop.modules?.promo_bar?.settings.arrows === 'yes'} /> : shop.theme.announcement && (
         <p data-part="announcement" className={`px-4 py-2 text-center text-xs font-medium @2xl:text-sm ${layout.header === 'band'
           ? 'bg-[var(--shop-accent)] text-[var(--shop-on-accent)]' : 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'}`}>
           {shop.theme.announcement}
@@ -367,7 +315,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       <main id="shop-main" tabIndex={-1}
         className={`mx-auto max-w-[var(--shop-width)] px-4 pb-24 pt-4 outline-none [--shop-tail:-6rem] @2xl:pt-6 ${searchFirst || searchIcon
           ? '[--shop-lead:-1rem] @2xl:[--shop-lead:-1.5rem]' : '@2xl:[--shop-lead:-0.75rem]'}`}><SecondPictures on={cardHover === 'second'}>{children}</SecondPictures></main>
-      {footer}
+      <ShopFooterView shop={shop} base={base} t={t} />
       <ModuleFloats modules={shop.modules} handle={shop.handle} whatsappPhone={shop.whatsappPhone} t={t} preview={preview} />
       <ModuleWindows modules={shop.modules} handle={shop.handle} image={imageOf} t={t} preview={preview} openModule={openModule} />
     </div>

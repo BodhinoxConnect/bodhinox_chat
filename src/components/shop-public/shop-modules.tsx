@@ -9,6 +9,7 @@
 import { MessageCircle } from 'lucide-react';
 import { moduleOf, type FieldValues, type ShopModuleId, type ShopModules, type TrustIcon } from '@/lib/commerce/shop-sections';
 import { BackToTop } from './back-to-top';
+import { popupRules } from './popup-rules';
 import { num, str } from './section-kit';
 import { AgeCheck, SizeGuide, WelcomePopup, type SizeGuideContent } from './shop-popups';
 import type { ShopT } from './shop-link';
@@ -86,6 +87,7 @@ export function ModuleWindows({ modules, handle, image, t, preview, openModule }
         <WelcomePopup handle={handle} preview={preview} content={{
           image: image(str(settings, 'image')), heading: str(settings, 'heading'), text: str(settings, 'text') ?? (preview && !written ? t('sample.text') : null),
           code: str(settings, 'code'), buttonLabel: str(settings, 'buttonLabel'), buttonLink: str(settings, 'buttonLink'), delay: num(settings, 'delay', 5),
+          rules: popupRules(settings), side: settings.picturePlace === 'left' || settings.picturePlace === 'right' ? settings.picturePlace : undefined,
         }} />
       )}
       {(preview ? openModule === 'age_check' : age.on) && (

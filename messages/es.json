@@ -13675,7 +13675,14 @@
         "wordsAfter": "Palabras después del nombre",
         "wordsAbove": "Palabras encima",
         "wordsInField": "Palabras en el campo de búsqueda",
-        "detail": "Qué mostrar"
+        "detail": "Qué mostrar",
+        "picturePlace": "Lugar de la imagen",
+        "when": "Mostrar",
+        "scrollPart": "Parte de la página recorrida (%)",
+        "pages": "En estas páginas",
+        "often": "Cada cuánto",
+        "badge": "Etiqueta",
+        "pay": "Formas de pago"
       },
       "choices": {
         "style": {
@@ -14033,6 +14040,27 @@
           "normal": "Normal",
           "small": "Pequeño",
           "large": "Grande"
+        },
+        "picturePlace": {
+          "top": "Arriba",
+          "left": "A la izquierda",
+          "right": "A la derecha"
+        },
+        "when": {
+          "time": "Después de unos segundos",
+          "scroll": "Después de desplazarse",
+          "leave": "Cuando el comprador se va (computadora)"
+        },
+        "pages": {
+          "all": "Todas las páginas",
+          "home": "Solo en Inicio",
+          "shop": "Productos y listas"
+        },
+        "often": {
+          "once": "Una vez por visitante",
+          "visit": "Una vez por visita",
+          "day": "Una vez al día",
+          "week": "Una vez a la semana"
         }
       },
       "items": {
@@ -14138,7 +14166,7 @@
         },
         "promo_bar": {
           "name": "Barra de ofertas",
-          "hint": "Hasta cuatro mensajes que se turnan sobre el encabezado."
+          "hint": "Hasta cinco mensajes que se turnan sobre el encabezado."
         },
         "welcome_popup": {
           "name": "Ventana de bienvenida",
@@ -14818,7 +14846,8 @@
           "photos": "Fotos del producto",
           "buyBar": "Barra de compra siempre visible",
           "together": "Productos sugeridos",
-          "stars": "Estrellas"
+          "stars": "Estrellas",
+          "footer": "Aspecto del pie de página"
         },
         "reset": "Restablecer",
         "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
@@ -14889,7 +14918,12 @@
           "look": "Mostrar las opciones como",
           "swipe": "Deslizar las fotos en teléfonos",
           "coupon": "Campo del código de descuento",
-          "wide": "En ordenadores"
+          "wide": "En ordenadores",
+          "phoneMenu": "Botón del menú en teléfonos",
+          "tools": "Cuenta, búsqueda y carrito en computadoras",
+          "cartCount": "Cantidad de artículos en el carrito",
+          "menuSize": "Letras del menú",
+          "menuCase": "Menú en mayúsculas"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
@@ -14920,7 +14954,15 @@
           "closed": "Cerrado hasta que se pulsa",
           "hidden": "Oculto"
         },
-        "couponHint": "Para la página del carrito. El comprador todavía puede poner un código al pagar."
+        "couponHint": "Para la página del carrito. El comprador todavía puede poner un código al pagar.",
+        "toolLooks": {
+          "icons": "Iconos",
+          "words": "Palabras"
+        },
+        "counts": {
+          "number": "Número",
+          "dot": "Punto"
+        }
       },
       "statusSaving": "Guardando",
       "statusRetry": "Sin guardar. Lo intentaremos de nuevo pronto.",
@@ -15051,7 +15093,44 @@
       },
       "payHint": "Escribe cada forma de pago en su propia línea. Pon solo las que tus compradores pueden usar.",
       "copyrightHint": "El año y el nombre de tu tienda se añaden solos.",
-      "footerDataHint": "Sale de los datos de contacto en los ajustes del pie."
+      "footerDataHint": "Sale de los datos de contacto en los ajustes del pie.",
+      "menuMore": {
+        "more": "Etiqueta y panel",
+        "badge": "Etiqueta",
+        "badgeHint": "Una palabra corta junto al enlace, como Nuevo u Oferta.",
+        "opens": "Se abre como",
+        "list": "Lista pequeña",
+        "wide": "Panel ancho",
+        "wideHint": "En computadoras el panel se abre bajo el encabezado. En teléfonos se despliega en el menú.",
+        "picture": "Imagen en el panel",
+        "title": "Título",
+        "text": "Texto",
+        "link": "Enlace de la imagen"
+      },
+      "shopParts": {
+        "several": "Varios textos que se turnan",
+        "severalHint": "Usa la barra de ofertas. Muestra hasta cinco textos con enlaces en lugar del anuncio.",
+        "popupNever": "Nunca se muestra en el carrito, en el pago ni en la cuenta.",
+        "popupLeave": "Los teléfonos no saben cuándo se va el comprador, así que ahí se muestra después de estos segundos.",
+        "columns": "Columnas de enlaces",
+        "columnsHint": "Hasta 4 columnas, cada una con su título y hasta 8 enlaces.",
+        "addColumn": "Añadir columna",
+        "column": "Columna {n}",
+        "columnTitle": "Título de la columna",
+        "more": "Orden y formas de pago",
+        "payHint": "Una línea pequeña al final del pie de página. Nombra solo las formas que tus compradores pueden usar.",
+        "payExample": "UPI, Visa, Mastercard, pago contra entrega",
+        "order": "Orden de las partes",
+        "orderHint": "Arrastra para cambiar lo que va primero.",
+        "parts": {
+          "about": "Nombre y texto de la tienda",
+          "social": "Redes sociales",
+          "links": "Enlaces del pie",
+          "columns": "Columnas de enlaces",
+          "policies": "Políticas",
+          "contact": "Datos de contacto"
+        }
+      }
     },
     "reviews": {
       "title": "Reseñas",
@@ -24521,7 +24600,8 @@
       "label": "Novedades de la tienda",
       "pause": "Pausar",
       "play": "Reanudar",
-      "next": "Siguiente mensaje"
+      "next": "Siguiente mensaje",
+      "previous": "Mensaje anterior"
     },
     "popup": {
       "heading": "Te damos la bienvenida",

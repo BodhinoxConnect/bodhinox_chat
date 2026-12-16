@@ -17,7 +17,7 @@ describe('the shop\'s own design', () => {
     const theme = resolveTheme('fashion', {});
     expect(theme).not.toHaveProperty('design');
     expect(theme.layout).toEqual(SHOP_TEMPLATES.fashion.layout);
-    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent/.test(name))).toEqual([]);
+    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-/.test(name))).toEqual([]);
   });
 
   it('takes every field of the table, and drops keys that are not in it', () => {
@@ -64,6 +64,13 @@ describe('the shop\'s own design', () => {
     const vars = themeCssVars(resolveTheme('wellness', { design: { main: { fill: '#ffee00' }, header: { fill: '#101010' } } }));
     expect(vars['--shop-main-text']).toBe('#000000');
     expect(vars['--shop-header-text']).toBe('#ffffff');
+  });
+
+  it('gives the footer and the menu their own look', () => {
+    const vars = themeCssVars(resolveTheme('wellness', { design: { footer: { fill: '#101010', pad: 100, size: 16 }, header: { menuSize: 18, menuCase: 'normal' } } }));
+    expect(vars).toMatchObject({ '--shop-footer-fill': '#101010', '--shop-footer-text': '#ffffff', '--shop-footer-size': '16px', '--shop-menu-size': '18px', '--shop-menu-case': 'none' });
+    expect(vars['--shop-footer-pad']).toContain('100px');
+    expect(themeCssVars(resolveTheme('wellness', { design: { footer: { size: 16 } } }))).not.toHaveProperty('--shop-footer-text');
   });
 
   it('draws a heading at its exact size on wide screens, whatever the heading size of the theme', () => {
