@@ -14143,9 +14143,11 @@
       "themeGroups": {
         "colors": "Colores",
         "type": "Fuentes y títulos",
-        "page": "Página y botones",
         "products": "Productos",
-        "banner": "Banner principal"
+        "banner": "Banner principal",
+        "wholePage": "Página",
+        "buttons": "Botones",
+        "badges": "Etiquetas"
       },
       "weakContrast": "El texto se lee mal con estos colores. Elige un texto más oscuro o un fondo más claro.",
       "resetColors": "Usar los colores del tema",
@@ -14692,6 +14694,66 @@
         "add": "Añadir color",
         "hint": "Los nombres de colores habituales ya se conocen. Añade solo los poco comunes, escritos como en tus productos.",
         "optionHint": "Déjalo vacío si la opción se llama Color."
+      },
+      "ownDesign": {
+        "groups": {
+          "card": "Tarjeta de producto",
+          "main": "Botón principal",
+          "second": "Segundo botón",
+          "badge": "Etiquetas",
+          "text": "Tamaños del texto",
+          "header": "Encabezado"
+        },
+        "reset": "Restablecer",
+        "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
+        "textHint": "Los tamaños son para ordenadores. Los grandes se reducen solos en el teléfono. Una sección con títulos pequeños o grandes sale más pequeña o más grande que esto.",
+        "textMore": "Espacio entre líneas y letras",
+        "levels": {
+          "banner": "Título del banner",
+          "title": "Título de la página",
+          "section": "Título de sección",
+          "small": "Título pequeño",
+          "body": "Texto normal"
+        },
+        "secondHint": "Botones que solo tienen borde.",
+        "checkoutHint": "Los botones del pago conservan su aspecto habitual.",
+        "parts": "Lo que muestra la tarjeta",
+        "rating": "Valoración",
+        "colorsHint": "Se ve cuando el producto tiene una opción de color.",
+        "buttonHint": "Vale en todas las listas, aunque Botón para añadir rápido diga otra cosa.",
+        "show": "Mostrar",
+        "hide": "Ocultar",
+        "below": "Debajo del logotipo",
+        "rowBadge": "En las tarjetas con la imagen al lado la etiqueta va escrita debajo del precio, así que solo se pueden cambiar sus letras.",
+        "overHint": "En páginas de producto, listas y otras páginas que empiezan con una sección ancha.",
+        "places": {
+          "top-left": "Arriba, izquierda",
+          "top-right": "Arriba, derecha",
+          "bottom-left": "Abajo, izquierda",
+          "bottom-right": "Abajo, derecha"
+        },
+        "fields": {
+          "button": "Botón en la tarjeta",
+          "gap": "Espacio entre los textos",
+          "photoPad": "Espacio alrededor de la imagen",
+          "photoCorners": "Esquinas de la imagen",
+          "nameSize": "Tamaño del nombre",
+          "nameWeight": "Grosor del nombre",
+          "priceSize": "Tamaño del precio",
+          "priceColor": "Color del precio",
+          "place": "Lugar en la imagen",
+          "saleFill": "Oferta: color de fondo",
+          "saleText": "Oferta: color del texto",
+          "soldFill": "Agotado: color de fondo",
+          "soldText": "Agotado: color del texto",
+          "logo": "Lugar del logotipo",
+          "menu": "Lugar del menú",
+          "height": "Altura del encabezado",
+          "logoSize": "Tamaño del logotipo",
+          "over": "Transparente también en otras páginas"
+        },
+        "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
+        "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras."
       }
     },
     "reviews": {

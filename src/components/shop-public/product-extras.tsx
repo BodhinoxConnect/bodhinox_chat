@@ -4,8 +4,8 @@
  */
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ProductReviews } from '@/lib/commerce/review-data';
-import type { ShopLayout } from '@/lib/commerce/shop-templates';
-import { ProductCard, ProductGrid } from './product-card';
+import type { DrawnLayout } from '@/lib/commerce/shop-templates';
+import { buttonLabels, ProductCard, ProductGrid } from './product-card';
 import { ProductReviewsSection, Stars } from './product-reviews';
 import type { ShopT } from './shop-link';
 import css from './shop.module.css';
@@ -31,14 +31,14 @@ export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false }: 
 
 /** Products bought together with this one, or from the same shelf when nobody has yet (`related`). */
 export function TogetherBlock({ products, related, handle, currency, layout, locale, t }: {
-  products: PublicProduct[]; related: boolean; handle: string; currency: string | null; layout: ShopLayout; locale: string; t: ShopT;
+  products: PublicProduct[]; related: boolean; handle: string; currency: string | null; layout: DrawnLayout; locale: string; t: ShopT;
 }) {
   if (!products.length) return null;
   return (
     <section data-module="bought_together" className="flex flex-col gap-4">
       <h2 className={`text-xl font-semibold ${css.heading}`}>{t(related ? 'related' : 'boughtTogether')}</h2>
       <ProductGrid columns={layout.columns}>
-        {products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from') }} />)}
+        {products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />)}
       </ProductGrid>
     </section>
   );

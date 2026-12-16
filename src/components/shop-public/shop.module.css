@@ -18,6 +18,38 @@
   overflow-wrap: break-word;
 }
 
+/* ---- The shop's own sizes (design.text): the class of a level is on the frame when something of it is set ----
+   A level is told by the size its headings have anyway, so one that is larger than its neighbors stays so. A section's own heading size
+   still counts (--shop-heading-scale), and headings of a blank section keep the size chosen there. */
+.bodyText { font-size: var(--shop-body, revert-layer); line-height: var(--shop-body-leading, revert-layer); letter-spacing: var(--shop-body-spacing, revert-layer); }
+.bodyText .heading { letter-spacing: normal; }
+.bannerText .heading:is(h1, h2):is([class~='@2xl:text-5xl'], [class~='@2xl:text-4xl']) {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-banner-low, 1));
+  line-height: var(--shop-banner-leading, revert-layer);
+  letter-spacing: var(--shop-banner-spacing, normal);
+}
+.titleText h1.heading[class~='text-2xl'] {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-title-low, 1));
+  line-height: var(--shop-title-leading, revert-layer);
+  letter-spacing: var(--shop-title-spacing, normal);
+}
+.sectionText h2.heading:is([class~='text-xl'], [class~='text-2xl']):not([class~='@2xl:text-4xl'], [class*='@3xl:text-']) {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-section-low, 1));
+  line-height: var(--shop-section-leading, revert-layer);
+  letter-spacing: var(--shop-section-spacing, normal);
+}
+.smallText .heading:is(h2, h3)[class~='text-lg']:not([class*='@3xl:text-']) {
+  --k: calc(var(--shop-heading-scale, 1) * var(--shop-small-low, 1));
+  line-height: var(--shop-small-leading, revert-layer);
+  letter-spacing: var(--shop-small-spacing, normal);
+}
+@container (min-width: 42rem) {
+  .bannerText .heading:is(h1, h2):is([class~='@2xl:text-5xl'], [class~='@2xl:text-4xl']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-banner, 1)); }
+  .titleText h1.heading[class~='text-2xl'] { --k: calc(var(--shop-heading-scale, 1) * var(--shop-title, 1)); }
+  .sectionText h2.heading:is([class~='text-xl'], [class~='text-2xl']):not([class~='@2xl:text-4xl'], [class*='@3xl:text-']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-section, 1)); }
+  .smallText .heading:is(h2, h3)[class~='text-lg']:not([class*='@3xl:text-']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-small, 1)); }
+}
+
 /* ---- Marked text: paragraphs, lists and links in the words the owner wrote ---- */
 .rich { display: flex; flex-direction: column; gap: 0.9em; min-width: 0; overflow-wrap: break-word; }
 .rich ul, .rich ol { display: flex; flex-direction: column; gap: 0.3em; margin: 0; padding-left: 1.35em; text-align: start; }
@@ -136,6 +168,9 @@
 .anchor { scroll-margin-top: 5.5rem; }
 @container (max-width: 47.99rem) { [data-header='minimal'] .anchor { scroll-margin-top: 8rem; } }
 @container (min-width: 48rem) { [data-header='centered'] .anchor { scroll-margin-top: 8.5rem; } }
+
+/* With a height of the shop's own; --shop-header is there when the header is measured, else this is the most it can be. */
+.ownBar[data-header] .anchor { scroll-margin-top: calc(var(--shop-header, max(var(--shop-bar, 5rem), var(--shop-logo, 0px) + 0.5rem) + 3rem) + 1.5rem); }
 
 /* Headings larger or smaller than the shop's; a little less of it on phones, and a long word breaks before it leaves the screen. */
 .section[data-headings='small'] { --shop-heading-scale: 0.85; }

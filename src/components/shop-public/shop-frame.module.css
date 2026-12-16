@@ -2,6 +2,51 @@
    pointer. All of it belongs to choices of the shop (headerOver, menu links with links under them, cardHover); without them nothing here
    applies. Widths are container queries on the frame, like everywhere in the shop. */
 
+/* ---- The shop's own header (design.header): colors, line, height and logo, each only when it is set ---- */
+.filled { background-color: var(--shop-header-fill); }
+.worded { color: var(--shop-header-text); }
+/* The search field in it has the color of a card. */
+.worded form { color: var(--shop-text); }
+.lined { border-bottom: var(--shop-header-border, 1px) solid var(--shop-header-line, color-mix(in srgb, currentColor 14%, transparent)); }
+.tall { min-height: var(--shop-bar-low); }
+.logo { height: var(--shop-logo-low); max-width: min(10rem, 45cqw); }
+@container (min-width: 42rem) {
+  .tall, .tallWide { min-height: var(--shop-bar); }
+  .logo { height: var(--shop-logo); max-width: max(10rem, min(30cqw, calc(var(--shop-logo) * 5))); }
+}
+
+/* ---- The shop's own buttons (design.main, design.second) ----
+   Every button of the shop has the theme's button corners in its classes, and the main color behind it, or only an edge. What is not set
+   goes back to what those classes say (revert-layer), and so does what buttonFit takes back on a section of other colors. A block with a
+   design of its own has it on the element, which wins. Heights are not touched, so a button stays easy to press. */
+.ownMain [class~='rounded-[var(--shop-button-radius)]']:is([class~='bg-[var(--shop-primary)]'], [class~='bg-[var(--shop-accent)]'], [class~='bg-[#25d366]']):not([class~='[--pad-y:0.25rem]']) {
+  border-radius: var(--shop-main-corners, revert-layer);
+  font-family: var(--shop-main-font, revert-layer);
+  text-transform: var(--shop-main-case, revert-layer);
+  letter-spacing: var(--shop-main-spacing, revert-layer);
+}
+.ownMain [class~='bg-[var(--shop-primary)]']:is([class~='rounded-[var(--shop-button-radius)]'], [data-product-card] [class~='rounded-full']):not([class~='[--pad-y:0.25rem]']) {
+  background-color: var(--shop-main-fill, revert-layer);
+  color: var(--shop-main-text, revert-layer);
+  border: var(--shop-main-border, 0px) solid var(--shop-main-line, currentColor);
+}
+.ownSecond [class~='rounded-[var(--shop-button-radius)]'][class~='border']:not([class~='[--pad-y:0.25rem]']) {
+  background-color: var(--shop-second-fill, revert-layer);
+  color: var(--shop-second-text, revert-layer);
+  border-width: var(--shop-second-border, revert-layer);
+  border-color: var(--shop-second-line, revert-layer);
+  border-radius: var(--shop-second-corners, revert-layer);
+  font-family: var(--shop-second-font, revert-layer);
+  text-transform: var(--shop-second-case, revert-layer);
+  letter-spacing: var(--shop-second-spacing, revert-layer);
+}
+/* Without a color behind it, a second button on a banner's picture or on a band of the main color keeps the color of the words there. */
+.bareSecond :is(section, div, a):is([class~='bg-[var(--shop-primary)]'], [class~='text-white']) { --shop-second-text: initial; --shop-second-line: initial; }
+/* One that fills with the main color under the pointer has the words that go with it. */
+@media (hover: hover) {
+  .ownSecond [class~='rounded-[var(--shop-button-radius)]'][class~='border'][class~='hover:bg-[var(--shop-primary)]']:hover { background-color: revert-layer; color: revert-layer; }
+}
+
 /* ---- The header over the first section ----
    The page is pulled up under the header by the header's height, and the first section keeps that much room free inside, so its picture or
    color starts at the top of the page and its words do not. Only while that section draws something (a section with nothing to show is
@@ -73,6 +118,74 @@
 .over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > section,
 .over[data-room='inside'] ~ main [data-spacing] > [data-section]:first-child > div > section { grid-template-rows: auto 1fr; }
 
+/* ---- The same on the other pages (design.header.over) ----
+   There the box around the page's first sections says what it starts with (leadAttributes in shop-frame.tsx): where it makes room, and
+   whether words on it are light or dark. These are the rules above, for that box. */
+.pageOver { --page-over: #ffffff; }
+.pageOver:has(~ main [data-lead-words='dark']) { --page-over: #000000; }
+.pageOver { transition: background-color 0.2s, color 0.2s, box-shadow 0.2s; }
+.pageOver:not([data-at='away']):has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) {
+  background-color: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  color: var(--page-over);
+}
+.pageOver:not([data-at='away']):has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) nav { border-color: transparent; }
+.pageOver:not([data-at]):has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) { position: relative; }
+.pageOver form { color: var(--shop-text); }
+.pageOver[data-part] :is(a, button, summary):focus-visible { outline-color: currentColor; }
+.pageOver::before {
+  position: absolute;
+  inset: 0 0 -50% 0;
+  z-index: -1;
+  background: linear-gradient(rgb(0 0 0 / 0.55) 66%, transparent);
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.pageOver:not([data-at='away']):has(~ main [data-lead-picture] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty))::before { opacity: 1; }
+.pageOver ~ main { --usual: calc(3.5rem + 1px); --row: 0px; }
+[data-header='band'] > .pageOver ~ main { --usual: 4rem; }
+[data-header='minimal'] > .pageOver ~ main { --usual: calc(3.75rem + 1px); }
+[data-header='minimal'] > .pageOver:has(form) ~ main { --usual: calc(7.125rem + 1px); }
+@container (min-width: 42rem) {
+  [data-header='inline'] > .pageOver ~ main { --usual: calc(4rem + 1px); }
+  [data-header='band'] > .pageOver ~ main { --usual: 5rem; }
+  [data-header='centered'] > .pageOver ~ main { --usual: calc(5rem + 1px); }
+}
+@container (min-width: 48rem) {
+  [data-header='centered'] > .pageOver ~ main { --usual: 7.875rem; }
+  [data-header='minimal'] > .pageOver:has(form) ~ main { --usual: calc(3.875rem + 1px); }
+}
+.rowed.pageOver ~ main { --row: 58px; }
+.pageOver ~ .row { position: relative; z-index: 10; }
+.pageOver:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main {
+  --under: calc(var(--shop-header, var(--usual)) + var(--row));
+  --shop-lead: -1rem;
+  margin-top: calc(-1 * var(--under));
+}
+@container (min-width: 42rem) {
+  .pageOver:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child:not(:empty)):not(:has(~ main [data-lead] > [data-spacing] > [data-section]:first-child > div:last-child:empty)) ~ main { --shop-lead: -1.5rem; }
+}
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > section::before,
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > div > section::before,
+.pageOver ~ main [data-lead='slides'] > [data-spacing] > [data-section]:first-child [aria-roledescription='slide']::before,
+.pageOver ~ main [data-lead='box'] > [data-spacing] > [data-section]:first-child::before {
+  display: block;
+  flex: none;
+  height: var(--under, 0px);
+  content: '';
+}
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > section,
+.pageOver ~ main [data-lead='inside'] > [data-spacing] > [data-section]:first-child > div > section { grid-template-rows: auto 1fr; }
+
+/* With a height or places of the shop's own: what the header will be, until it is measured. The menu's own row is a nav right inside it. */
+.ownBar > :is(.over, .pageOver) ~ main { --usual: max(var(--shop-bar-low, 3.5rem), var(--shop-logo-low, 0px) + 0.5rem); }
+@container (min-width: 42rem) { .ownBar > :is(.over, .pageOver) ~ main { --usual: max(var(--shop-bar, 4rem), var(--shop-logo, 0px) + 0.5rem); } }
+@container (min-width: 48rem) { .ownBar > :is(.over, .pageOver):has(> nav) ~ main { --usual: calc(max(var(--shop-bar, 4rem), var(--shop-logo, 0px) + 0.5rem) + 2.875rem); } }
+
 /* ---- Panels of the menu: as wide as their words, never wider than what is left of the screen, and scrolling when they are long ---- */
 .folded { width: min(18rem, calc(100cqw - 8rem)); max-height: calc(100svh - 8rem); overflow-y: auto; overflow-wrap: anywhere; }
 /* With the search icon there are three icons after the menu button, from the width where the account joins them. */
@@ -100,6 +213,6 @@
   .zoom [data-product-card]:hover img { scale: 1.1; }
 }
 /* A plain card has no box for a shadow to belong to. */
-.lift[data-card='plain'] [data-product-card] { box-shadow: none !important; }
+.lift[data-card='plain'] [data-product-card]:not([style*='box-shadow']) { box-shadow: none !important; }
 /* A slider cuts off what rises out of it: it gets that much room above and below, taken from the space around it. */
 .lift [role='group']:has(> [data-product-card]) { margin-block: -0.625rem -2rem; padding-block: 0.625rem 2rem; }

@@ -9,7 +9,7 @@
  * discounts or delivery promises. Starter pictures are empty; the shop adds its own.
  */
 import { newSection, type FieldValues, type SectionStyle, type ShopDocument, type ShopSection, type ShopSectionType } from './shop-sections';
-import { resolveTheme, SHOP_COLOR_KEYS, type ResolvedShopTheme, type ShopTemplateId, type ShopThemeSettings } from './shop-templates';
+import { resolveTheme, SHOP_COLOR_KEYS, SHOP_LAYOUT_OPTIONS, type ResolvedShopTheme, type ShopTemplateId, type ShopThemeSettings } from './shop-templates';
 
 export const SHOP_THEME_INDUSTRIES = ['fashion', 'beauty', 'food', 'home', 'jewellery', 'electronics'] as const;
 export type ShopThemeIndustry = (typeof SHOP_THEME_INDUSTRIES)[number];
@@ -280,13 +280,13 @@ export const SHOP_THEMES: readonly ShopThemePreset[] = [
 
 /**
  * The document with a theme's look. The logo, the shop's own texts and pictures, social links, menu, footer,
- * pages, policies and modules stay; `starter` also replaces the home page's sections with the theme's own.
+ * pages, policies and modules stay, the shop's own design of cards, buttons and header makes way for the theme's; `starter` also replaces the home page's sections with the theme's own.
  */
 export function applyTheme(doc: ShopDocument, preset: ShopThemePreset, { starter, t }: { starter: boolean; t: ShopThemeT }): ShopDocument {
   const { colors, font, layout, style } = preset.theme;
   return {
     ...doc, template: preset.template,
-    theme: { ...doc.theme, colors: { ...colors }, font: { ...font }, layout: { ...layout }, style: { ...style } },
+    theme: { ...doc.theme, colors: { ...colors }, font: { ...font }, layout: { ...layout }, style: { ...style }, design: undefined },
     ...(starter && { sections: preset.starter(t) }),
   };
 }
@@ -296,7 +296,7 @@ function likeness(a: ResolvedShopTheme, b: ResolvedShopTheme): number {
   const same = [
     ...SHOP_COLOR_KEYS.map((key) => a.colors[key] === b.colors[key]),
     a.font.heading === b.font.heading, a.font.body === b.font.body,
-    ...(Object.keys(a.layout) as (keyof ResolvedShopTheme['layout'])[]).map((key) => a.layout[key] === b.layout[key]),
+    ...(Object.keys(SHOP_LAYOUT_OPTIONS) as (keyof typeof SHOP_LAYOUT_OPTIONS)[]).map((key) => a.layout[key] === b.layout[key]),
   ];
   return same.filter(Boolean).length / same.length;
 }

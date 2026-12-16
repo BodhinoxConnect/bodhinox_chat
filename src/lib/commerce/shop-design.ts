@@ -1,0 +1,134 @@
+/**
+ * The shop's own design of its product cards, buttons, badges, letters and header (`theme.design`), beyond the ready looks of
+ * shop-templates.ts. A fixed table of fields says what can be set; only what a shop set is stored, and a shop that set nothing is
+ * drawn as it always was. Values are pixels in a range, #rrggbb colors and fixed options, never customer code. Client-safe, and
+ * without imports: shop-templates.ts reads it.
+ */
+
+/** The words a product card can show, under (or over, or beside) its photo. The photo and the button have their own places. */
+export const CARD_PARTS = ['category', 'name', 'rating', 'price', 'colors'] as const;
+export type CardPart = (typeof CARD_PARTS)[number];
+/** What each look of a card shows when the shop did not choose. */
+export const USUAL_PARTS = {
+  plain: ['name', 'rating', 'price'], bordered: ['name', 'rating', 'price'], row: ['name', 'price'], overlay: ['name', 'price'],
+} as const satisfies Record<string, readonly CardPart[]>;
+
+export type DesignField =
+  | { kind: 'color' }
+  | { kind: 'px'; min: number; max: number }
+  | { kind: 'pick'; options: readonly string[] }
+  | { kind: 'on' }
+  /** The words of a card in their order; those left out are not shown. The name is always there: it is what the card's link is called. */
+  | { kind: 'parts' };
+
+const color = { kind: 'color' } as const;
+const on = { kind: 'on' } as const;
+const px = <A extends number, B extends number>(min: A, max: B) => ({ kind: 'px', min, max }) as const;
+const pick = <const T extends readonly string[]>(...options: T) => ({ kind: 'pick', options }) as const;
+
+const LEADING = ['tight', 'normal', 'loose'] as const;
+const SPACING = ['tight', 'normal', 'wide', 'wider'] as const;
+/** A filled button ("main") and one with only an edge ("second"). The size of a button is not a choice: it stays easy to press. */
+const button = {
+  fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40),
+  font: pick('body', 'heading'), letterCase: pick('normal', 'upper'), spacing: pick(...SPACING),
+};
+
+/** Everything that can be set. A field that is not set leaves what the shop's theme does. */
+export const SHOP_DESIGN = {
+  card: {
+    parts: { kind: 'parts' },
+    /** Wins over the card's look and the lists' quick add. */
+    button: pick('show', 'hide'),
+    align: pick('left', 'center', 'right'),
+    /** Between the words, and around them. */
+    gap: px(0, 32), pad: px(0, 32),
+    fill: color, text: color, border: px(0, 8), borderColor: color, corners: px(0, 40), shadow: pick('none', 'soft', 'medium', 'strong'),
+    photoPad: px(0, 24), photoCorners: px(0, 40),
+    nameSize: px(12, 28), nameWeight: pick('normal', 'medium', 'bold'), priceSize: px(12, 28), priceColor: color,
+  },
+  main: button,
+  second: button,
+  badge: {
+    place: pick('top-left', 'top-right', 'bottom-left', 'bottom-right'), corners: px(0, 20), letterCase: pick('normal', 'upper'),
+    saleFill: color, saleText: color, soldFill: color, soldText: color,
+  },
+  /** Sizes are those on a computer; large ones get smaller on phones by themselves. */
+  text: {
+    bannerSize: px(24, 120), bannerLeading: pick(...LEADING), bannerSpacing: pick(...SPACING),
+    titleSize: px(18, 80), titleLeading: pick(...LEADING), titleSpacing: pick(...SPACING),
+    sectionSize: px(16, 64), sectionLeading: pick(...LEADING), sectionSpacing: pick(...SPACING),
+    smallSize: px(14, 40), smallLeading: pick(...LEADING), smallSpacing: pick(...SPACING),
+    bodySize: px(14, 20), bodyLeading: pick(...LEADING), bodySpacing: pick(...SPACING),
+  },
+  header: {
+    /** On a look that puts search first these two do nothing. */
+    logo: pick('left', 'center'), menu: pick('left', 'center', 'right', 'below'),
+    height: px(48, 140), logoSize: px(20, 100),
+    fill: color, text: color, border: px(0, 6), borderColor: color,
+    /** See-through over a wide first section on the other pages too (the home page has `style.headerOver`). */
+    over: on,
+  },
+} as const satisfies Record<string, Record<string, DesignField>>;
+
+export type DesignGroup = keyof typeof SHOP_DESIGN;
+export const DESIGN_GROUPS = Object.keys(SHOP_DESIGN) as DesignGroup[];
+/** The kinds of text whose size can be set, the largest first. */
+export const TEXT_LEVELS = ['banner', 'title', 'section', 'small', 'body'] as const;
+export type TextLevel = (typeof TEXT_LEVELS)[number];
+
+type ValueOf<F> = F extends { kind: 'color' } ? string : F extends { kind: 'px' } ? number : F extends { kind: 'on' } ? true
+  : F extends { kind: 'parts' } ? CardPart[] : F extends { options: readonly (infer O)[] } ? O : never;
+export type DesignOf<G extends DesignGroup> = { -readonly [K in keyof (typeof SHOP_DESIGN)[G]]?: ValueOf<(typeof SHOP_DESIGN)[G][K]> };
+export type ShopDesign = { [G in DesignGroup]?: DesignOf<G> };
+export type CardDesign = DesignOf<'card'>;
+export type BadgeDesign = DesignOf<'badge'>;
+export type ButtonDesign = DesignOf<'main'>;
+export type TextDesign = DesignOf<'text'>;
+export type HeaderDesign = DesignOf<'header'>;
+
+const HEX = /^#[0-9a-f]{6}$/;
+const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** One value as stored, or undefined when it is not one of the field's. */
+function valueOf(field: DesignField, raw: unknown): unknown {
+  switch (field.kind) {
+    case 'color': return typeof raw === 'string' && HEX.test(raw.toLowerCase()) ? raw.toLowerCase() : undefined;
+    case 'px': return typeof raw === 'number' && Number.isInteger(raw) && raw >= field.min && raw <= field.max ? raw : undefined;
+    case 'pick': return typeof raw === 'string' && field.options.includes(raw) ? raw : undefined;
+    case 'on': return raw === true ? true : undefined;
+    case 'parts': return Array.isArray(raw) && raw.length <= CARD_PARTS.length && raw.every((part, i) => (CARD_PARTS as readonly unknown[]).includes(part) && raw.indexOf(part) === i) && raw.includes('name')
+      ? [...raw] : undefined;
+  }
+}
+
+/** What is set, checked; undefined when nothing is. Unknown keys are dropped. `bad` is told the place of a value that is not allowed, which is left out. */
+export function readDesign(raw: unknown, bad?: (path: string) => void): ShopDesign | undefined {
+  if (!isObject(raw)) {
+    if (raw !== undefined && raw !== null) bad?.('design');
+    return undefined;
+  }
+  const out: Record<string, Record<string, unknown>> = {};
+  for (const group of DESIGN_GROUPS) {
+    const given = raw[group];
+    if (!isObject(given)) {
+      if (given !== undefined && given !== null) bad?.(`design.${group}`);
+      continue;
+    }
+    const kept: Record<string, unknown> = {};
+    for (const [key, field] of Object.entries(SHOP_DESIGN[group] as Record<string, DesignField>)) {
+      const value = given[key];
+      if (value === undefined || value === null || value === '' || value === false) continue;
+      const checked = valueOf(field, value);
+      if (checked === undefined) bad?.(`design.${group}.${key}`);
+      else kept[key] = checked;
+    }
+    if (Object.keys(kept).length) out[group] = kept;
+  }
+  return Object.keys(out).length ? out as ShopDesign : undefined;
+}
+
+/** The design with some fields of one group changed; an undefined value goes back to the theme's own. */
+export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined, group: G, patch: DesignOf<G>): ShopDesign | undefined {
+  return readDesign({ ...design, [group]: { ...design?.[group], ...patch } });
+}

@@ -10,6 +10,9 @@
  * server imports), so the admin preview and the public pages share it.
  */
 
+import { readDesign, type BadgeDesign, type CardDesign, type ShopDesign } from './shop-design';
+import { buttonFit, designCssVars } from './shop-design-css';
+
 export const SHOP_TEMPLATE_IDS = ['wellness', 'fashion', 'beauty', 'food', 'grocery', 'electronics'] as const;
 export type ShopTemplateId = (typeof SHOP_TEMPLATE_IDS)[number];
 export const isShopTemplateId = (value: unknown): value is ShopTemplateId =>
@@ -205,15 +208,23 @@ export interface ShopThemeSettings {
   layout?: Partial<ShopLayout>;
   /** Finishing touches that differ from the defaults. Absent when there are none. */
   style?: Partial<ShopStyle>;
+  /** The shop's own design of cards, buttons, badges, letters and header. Absent when there is none. */
+  design?: ShopDesign;
 }
+
+/** How product cards look beyond the layout: the shop's own design, and the color variables of a card with a background of its own. */
+export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string> }
+/** The layout as drawn. Whatever draws product cards is given it, so the cards' own design goes along. */
+export type DrawnLayout = ShopLayout & { look?: CardLook };
 
 /** The theme a page renders: the template's defaults with the workspace's settings on top. */
 export interface ResolvedShopTheme {
   template: ShopTemplateId;
   colors: ShopColors;
   font: { heading: ShopFontId; body: ShopFontId };
-  layout: ShopLayout;
+  layout: DrawnLayout;
   style: ShopStyle;
+  design?: ShopDesign;
   logo: ShopImageRef | null;
   banner: ShopImageRef | null;
   headline: string | null;
@@ -335,8 +346,9 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   }
   const layout = parseOptions<ShopLayout>(raw.layout, SHOP_LAYOUT_OPTIONS, 'layout');
   const style = parseOptions<ShopStyle>(raw.style, SHOP_STYLE_OPTIONS, 'style');
+  const design = readDesign(raw.design, (path) => { throw new ShopThemeError(path); });
   return {
-    ...(layout && { layout }), ...(style && { style }),
+    ...(layout && { layout }), ...(style && { style }), ...(design && { design }),
     colors, font, social,
     logo: parseImageRef(raw.logo, 'logo'),
     banner: parseImageRef(raw.banner, 'banner'),
@@ -349,7 +361,9 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
 /** Stored settings read back leniently: anything that no longer validates is dropped, never rendered. */
 export function readThemeSettings(stored: unknown): ShopThemeSettings {
   try {
-    return parseThemeSettings(stored);
+    // Of the shop's own design only the one value is lost, not the whole theme.
+    const own = stored && typeof stored === 'object' && 'design' in stored ? { ...stored, design: readDesign(stored.design) } : stored;
+    return parseThemeSettings(own);
   } catch {
     return EMPTY_THEME;
   }
@@ -358,12 +372,19 @@ export function readThemeSettings(stored: unknown): ShopThemeSettings {
 export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTheme {
   const base = SHOP_TEMPLATES[isShopTemplateId(template) ? template : 'wellness'];
   const settings = readThemeSettings(stored);
+  const colors = { ...base.colors, ...settings.colors }, { design } = settings;
+  const { fill, text } = design?.card ?? {};
+  const onCard = (fill || text) && paintedColors(colors, [fill ?? colors.surface], text ?? null);
+  const look: CardLook | undefined = design?.card || design?.badge ? {
+    ...(design.card && { card: design.card }), ...(design.badge && { badge: design.badge }),
+    ...(onCard && { paint: { ...colorCssVars({ ...onCard, surface: fill ?? colors.surface }), ...buttonFit({ ...design, card: undefined }, onCard) } }),
+  } : undefined;
   return {
     template: base.id,
-    colors: { ...base.colors, ...settings.colors },
+    colors,
     font: { heading: settings.font.heading ?? base.font.heading, body: settings.font.body ?? base.font.body },
-    layout: { ...base.layout, ...settings.layout },
-    style: { ...DEFAULT_STYLE, ...settings.style },
+    layout: { ...base.layout, ...settings.layout, ...(look && { look }) },
+    style: { ...DEFAULT_STYLE, ...settings.style }, ...(design && { design }),
     logo: settings.logo, banner: settings.banner, headline: settings.headline, subheadline: settings.subheadline,
     announcement: settings.announcement, social: settings.social,
   };
@@ -405,8 +426,21 @@ export function schemeColors(colors: ShopColors, scheme: ShopScheme): ShopColors
 }
 
 /** `a` with `share` (0 to 1) of `b` mixed in. */
-function mixHex(a: string, b: string, share: number): string {
+export function mixHex(a: string, b: string, share: number): string {
   return `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - share) + parseInt(b.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** The colors inside a box painted with `backs` (two when they run into each other), made the way schemeColors does: cards, buttons and words stay readable on all of it. */
+export function paintedColors(colors: ShopColors, backs: string[], words: string | null): ShopColors {
+  const least = (c: string) => Math.min(...backs.map((back) => contrastRatio(c, back)));
+  const text = words ?? (least('#ffffff') >= least('#000000') ? '#ffffff' : '#000000');
+  const background = backs.length > 1 ? mixHex(backs[0], backs[1], 0.5) : backs[0];
+  const own = [colors.primary, colors.accent, colors.background];
+  // The main color is also used for words (prices), the second one only for buttons.
+  return {
+    background, text, surface: mixHex(background, text, 0.08),
+    primary: own.find((c) => least(c) >= 4.5) ?? text, accent: [colors.accent, ...own].find((c) => least(c) >= 3) ?? text,
+  };
 }
 
 /** The color variables of a set of shop colors (validated hex values). */
@@ -424,15 +458,17 @@ export function colorCssVars(colors: ShopColors): Record<string, string> {
 
 /** CSS custom properties for a resolved theme (values are validated hex colors and fixed font stacks). */
 export function themeCssVars(theme: ResolvedShopTheme): Record<string, string> {
+  const headingScale = theme.style.headingSize === 'small' ? '0.85' : theme.style.headingSize === 'large' ? '1.2' : '1';
   return {
     ...colorCssVars(theme.colors),
     '--shop-radius': `${theme.layout.radius}px`,
     '--shop-button-radius': theme.style.buttons === 'square' ? '0px' : theme.style.buttons === 'pill' ? '999px' : `${theme.layout.radius}px`,
     '--shop-width': theme.style.width === 'wide' ? '84rem' : '72rem',
-    '--shop-heading-scale': theme.style.headingSize === 'small' ? '0.85' : theme.style.headingSize === 'large' ? '1.2' : '1',
+    '--shop-heading-scale': headingScale,
     '--shop-heading-case': theme.style.headingCase === 'upper' ? 'uppercase' : 'none',
     '--shop-font-heading': SHOP_FONTS[theme.font.heading],
     '--shop-font-body': SHOP_FONTS[theme.font.body],
+    ...designCssVars(theme.design, Number(headingScale)),
   };
 }
 

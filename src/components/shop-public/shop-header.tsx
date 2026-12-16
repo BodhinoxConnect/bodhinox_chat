@@ -6,25 +6,30 @@ import { ChevronDown } from 'lucide-react';
 import css from './shop-frame.module.css';
 
 /**
- * The header when it may lie see-through over the home page's first section (shop-frame.module.css does the drawing). It only tells the
+ * The header when it may lie see-through over the home page's first section, or with `elsewhere` over that of any other page (shop-frame.module.css does the drawing). It only tells the
  * styles two things they cannot know: its real height, and whether the page has scrolled under it. Before that, and without JavaScript, it
  * scrolls away with the page, so light words never end up on the sections below.
  */
-export function HeaderBar({ home, text, shade, room, className, children }: {
-  /** The home page's address; null in the builder, which only asks for this on the home page. */
-  home: string | null; text: string; /** Light words on a picture. */ shade: boolean; /** Where the section makes room for it. */ room: string; className: string; children: ReactNode;
+export function HeaderBar({ home, over: first, elsewhere = false, className, children }: {
+  /** The home page's address; null in the builder, which only gives `over` on the home page. */
+  home: string | null;
+  /** On the home page. `shade`: light words on a picture. `room`: where the section makes room for it. */
+  over: { text: string; shade: boolean; room: string } | null;
+  /** The other pages say themselves what they start with (leadAttributes in shop-frame.tsx). */
+  elsewhere?: boolean; className: string; children: ReactNode;
 }) {
   const here = usePathname();
-  const over = home === null || here === home;
+  const onHome = home === null ? !!first : here === home;
+  const top = onHome ? first : null, over = !!top || (!onHome && elsewhere);
   const bar = useRef<HTMLElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    const el = bar.current, top = mark.current, frame = el?.parentElement;
-    if (!over || !el || !top || !frame) return;
+    const el = bar.current, start = mark.current, frame = el?.parentElement;
+    if (!over || !el || !start || !frame) return;
     el.dataset.at = 'top';
     // Once the header stands still at the top of what scrolls (the window, or the builder's canvas), its mark is above it.
-    const passed = new IntersectionObserver(() => { el.dataset.at = el.getBoundingClientRect().top > top.getBoundingClientRect().top + 0.25 ? 'away' : 'top'; });
-    passed.observe(top);
+    const passed = new IntersectionObserver(() => { el.dataset.at = el.getBoundingClientRect().top > start.getBoundingClientRect().top + 0.25 ? 'away' : 'top'; });
+    passed.observe(start);
     const size = new ResizeObserver(() => frame.style.setProperty('--shop-header', `${el.offsetHeight}px`));
     size.observe(el);
     return () => { passed.disconnect(); size.disconnect(); delete el.dataset.at; };
@@ -32,8 +37,8 @@ export function HeaderBar({ home, text, shade, room, className, children }: {
   return (
     <>
       <span ref={mark} aria-hidden className="pointer-events-none absolute size-px" />
-      <header ref={bar} data-part="header" data-room={over ? room : undefined} data-picture={(over && shade) || undefined}
-        style={over ? { '--over': text } as CSSProperties : undefined} className={over ? `${className} ${css.over}` : className}>{children}</header>
+      <header ref={bar} data-part="header" data-room={top?.room} data-picture={top?.shade || undefined}
+        style={top ? { '--over': top.text } as CSSProperties : undefined} className={over ? `${className} ${top ? css.over : css.pageOver}` : className}>{children}</header>
     </>
   );
 }

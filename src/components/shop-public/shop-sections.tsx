@@ -511,7 +511,7 @@ function Recent({ s, ctx }: SectionProps) {
     <RecentlyViewed handle={ctx.handle} limit={typeof s.settings.limit === 'number' ? s.settings.limit : 4} layout={ctx.theme.layout}
       currency={ctx.currency} locale={ctx.locale} preview={ctx.preview} sample={ctx.preview ? ctx.products : []}
       title={<Title field="title">{str(s.settings, 'title') ?? ctx.t('recentlyViewed')}</Title>}
-      labels={{ soldOut: labels.soldOut, from: labels.from, add: labels.add, added: labels.added, sale: ctx.t('card.sale', { percent: '{percent}' }) }} />
+      labels={{ soldOut: labels.soldOut, from: labels.from, add: labels.add, added: labels.added, sale: ctx.t('card.sale', { percent: '{percent}' }), ...(ctx.theme.layout.look?.card?.button === 'show' && { choose: labels.choose }) }} />
   );
 }
 
@@ -549,7 +549,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const bleed = full && box;
   const shown = SHOWN_ON[style?.show ?? 'all'][ctx.preview ? 'preview' : 'shop'];
   const picture = style?.back === 'picture' ? ctx.image(style.backImage ?? null) : null;
-  const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type) });
+  const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type), design: ctx.theme.design });
   const height = style?.minHeight ? HEIGHT[style.minHeight] : '';
   const body = <Render s={s} ctx={ctx} first={first} />;
   return (

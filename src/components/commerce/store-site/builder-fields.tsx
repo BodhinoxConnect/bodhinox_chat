@@ -16,6 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Label } from "@/components/ui/label";
 import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_SPLITS, SHOP_PAGE_SLUGS, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { inUse, isExtra } from "./builder-blocks";
@@ -44,6 +45,35 @@ export function FieldGroup({ title, children }: { title?: string; children: Reac
       {title && <h3 className="text-[13px] font-semibold text-foreground">{title}</h3>}
       {children}
     </section>
+  );
+}
+
+/** Something that is shown or left out, with its switch at the end of the line. */
+export function SwitchRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
+  const { canEdit } = useBuilder();
+  return (
+    <label className="flex min-h-9 items-center justify-between gap-3 text-[13px] font-medium pointer-coarse:min-h-11">
+      <span className="min-w-0 break-words">{label}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}</span>
+      <Switch checked={checked} disabled={!canEdit} aria-label={label} onCheckedChange={onChange} />
+    </label>
+  );
+}
+
+/** One part of a list that is put in order: its handle, its name and its switch. `always`: it cannot be left out. */
+export function PartRow({ handle, name, hint, always = false, checked, onChange }: { handle: ReactNode; name: string; hint?: string; always?: boolean; checked: boolean; onChange: (on: boolean) => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { canEdit } = useBuilder();
+  return (
+    <div className="group/row flex min-h-9 items-center gap-1 rounded-lg py-1 pr-2 hover:bg-muted pointer-coarse:min-h-11">
+      {/* This list is here to be put in order, so its handles are always in view. */}
+      {handle ? <span className="shrink-0 [&>button]:w-7 [&>button]:opacity-100 pointer-coarse:[&>button]:w-11">{handle}</span> : <span aria-hidden className="w-1 shrink-0" />}
+      <span className="min-w-0 flex-1 break-words text-[13px]">
+        <span className="block font-medium">{name}</span>
+        {hint && <span className="block text-xs text-muted-foreground">{hint}</span>}
+      </span>
+      {always ? <span className="shrink-0 text-xs text-muted-foreground">{t("main.always")}</span>
+        : <Switch checked={checked} disabled={!canEdit} aria-label={name} onCheckedChange={onChange} />}
+    </div>
   );
 }
 
@@ -184,30 +214,33 @@ export function ProductInput({ id, value, onChange }: { id?: string; value: stri
 /** The first size after "automatic": smaller ones are too small to be meant. */
 const AUTO_FIRST = 10;
 
-/** A number with a slider and an exact box. `auto`: 0 is "automatic", the lowest stop of the slider and an empty box. */
-export function NumberInput({ id, value, min, max, onChange, unit, auto = false }: { id: string; value: number; min: number; max: number; onChange: (v: number) => void; unit?: string; auto?: boolean }) {
+/** A number with a slider and an exact box. `auto`: 0 is "automatic", the lowest stop of the slider and an empty box. With `first`, the smallest size that can be meant (0 too), the number below it is "automatic". */
+export function NumberInput({ id, value, min, max, onChange, unit, auto = false, first }: { id: string; value: number; min: number; max: number; onChange: (v: number) => void; unit?: string; auto?: boolean; first?: number }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit } = useBuilder();
   // What is typed, until it is a number in range: the "5" of "50" is not taken for a 5.
   const [typed, setTyped] = useState<string | null>(null);
-  const lowest = auto ? AUTO_FIRST : min;
-  const empty = auto && !value;
+  const lowest = auto ? first ?? AUTO_FIRST : min;
+  const none = first === undefined ? 0 : first - 1;
+  const empty = auto && (first === undefined ? !value : value < first);
+  // Where 0 is a size, only an empty box is "automatic".
+  const zeroIsNone = auto && first !== 0;
   const type = (raw: string) => {
     setTyped(raw);
     const n = Math.round(Number(raw));
-    if (raw === "" ? auto : auto && n === 0) onChange(0);
+    if (raw === "" ? auto : zeroIsNone && n === 0) onChange(none);
     else if (raw !== "" && n >= lowest && n <= max) onChange(n);
   };
   const leave = () => {
     const n = Math.round(Number(typed));
-    const next = auto && n <= 0 ? 0 : Math.min(max, Math.max(lowest, n));
+    const next = zeroIsNone && n <= 0 ? none : Math.min(max, Math.max(lowest, n));
     if (typed && Number.isFinite(n) && next !== value) onChange(next);
     setTyped(null);
   };
   return (
     <div className="flex items-center gap-2">
       <input type="range" aria-hidden tabIndex={-1} min={auto ? lowest - 1 : min} max={max} value={empty ? lowest - 1 : value} disabled={!canEdit}
-        onChange={(e) => { const n = Number(e.target.value); onChange(auto && n < lowest ? 0 : n); }} className="h-5 min-w-0 flex-1 cursor-pointer accent-primary disabled:cursor-default" />
+        onChange={(e) => { const n = Number(e.target.value); onChange(auto && n < lowest ? none : n); }} className="h-5 min-w-0 flex-1 cursor-pointer accent-primary disabled:cursor-default" />
       <div className={cn("relative shrink-0", auto ? "w-24" : "w-20")}>
         <Input id={id} type="number" min={lowest} max={max} value={typed ?? (empty ? "" : value)} placeholder={auto ? t("automatic") : undefined} disabled={!canEdit}
           onChange={(e) => type(e.target.value)} onBlur={leave} className={cn("placeholder:text-xs", unit && !empty && "pr-7")} />
@@ -242,7 +275,7 @@ export function ColorInput({ label, value, onChange }: { label: string; value: s
 }
 
 /** A swatch, its name and the exact color. `auto`: the color may be left to the shop (null). */
-function ColorRow({ label, value, auto = false, onChange }: { label: string; value: string | null; auto?: boolean; onChange: (v: string | null) => void }) {
+export function ColorRow({ label, value, auto = false, onChange }: { label: string; value: string | null; auto?: boolean; onChange: (v: string | null) => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit, theme } = useBuilder();
   const id = useId();

@@ -4,6 +4,7 @@ import { loadShopPageSections, type ShopHome } from '@/lib/commerce/public-shop'
 import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { showsAt, type DesignedPage } from '@/lib/commerce/shop-sections';
 import type { SectionContext } from './section-kit';
+import { leadAttributes } from './shop-frame';
 import type { ShopT } from './shop-link';
 import { ShopSectionsView } from './shop-sections';
 
@@ -24,6 +25,7 @@ export async function PageSections({ handle, page, design = null, above = false 
   const ctx = loaded && await sectionContext(loaded);
   const sections = loaded?.sections.filter((s) => !s.hidden && !!s.above === above && showsAt(s, ctx!.now!));
   if (!ctx || !sections?.length) return null;
+  const lead = above ? leadAttributes(sections, ctx) : undefined;
   // Over the main part only the page's top can be reached, under it only its end.
-  return <div className={above ? 'mb-8 [--shop-tail:0px] @2xl:mb-12' : 'mt-8 [--shop-lead:0px] @2xl:mt-12'}><ShopSectionsView sections={sections} ctx={ctx} under /></div>;
+  return <div {...lead} className={above ? 'mb-8 [--shop-tail:0px] @2xl:mb-12' : 'mt-8 [--shop-lead:0px] @2xl:mt-12'}><ShopSectionsView sections={sections} ctx={ctx} under /></div>;
 }

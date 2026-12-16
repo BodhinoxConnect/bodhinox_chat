@@ -9,14 +9,14 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
-import { Switch } from "@/components/ui/switch";
 import {
   FIXED_PARTS, LIST_COLUMNS, LIST_PARTS, moduleOf, PART_MODULES, partsInOrder, PRODUCT_PARTS, SHOP_CONTENT_LIMITS,
   type ListPage, type PageDesign, type ProductPage, type ProductPart, type ShopModuleId,
 } from "@/lib/commerce/shop-sections";
 import { Draggable, Row } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
-import { ChoiceField, Field, FieldGroup, ProductInput } from "./builder-fields";
+import { CardDesign } from "./builder-design";
+import { ChoiceField, Field, FieldGroup, PartRow, ProductInput, SwitchRow } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
 import { addDesign, designOf, listPageOf, mainPageOf, partOfModule, productPageOf, removeDesign, setDesign, withListPage, withProductPage } from "./builder-pages";
 import { Shell } from "./builder-panels";
@@ -73,7 +73,7 @@ export function ProductMainInspector({ onBack }: { onBack?: () => void }) {
 /** Every part beside the photos: dragged into order, and left out with its switch. */
 function PartList({ page, set }: { page: string; set: (patch: Partial<ProductPage>) => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, update, canEdit } = useBuilder();
+  const { doc, update } = useBuilder();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const own = productPageOf(doc, page);
   const parts = partsInOrder(own);
@@ -101,16 +101,7 @@ function PartList({ page, set }: { page: string; set: (patch: Partial<ProductPag
             return (
               <Draggable key={part} id={part} name={name}>
                 {(handle) => (
-                  <div className="group/row flex min-h-9 items-center gap-1 rounded-lg py-1 pr-2 hover:bg-muted pointer-coarse:min-h-11">
-                    {/* This list is here to be put in order, so its handles are always in view. */}
-                    {handle ? <span className="shrink-0 [&>button]:w-7 [&>button]:opacity-100 pointer-coarse:[&>button]:w-11">{handle}</span> : <span aria-hidden className="w-1 shrink-0" />}
-                    <span className="min-w-0 flex-1 break-words text-[13px]">
-                      <span className="block font-medium">{name}</span>
-                      {hint && <span className="block text-xs text-muted-foreground">{t(`partHints.${hint}`)}</span>}
-                    </span>
-                    {FIXED_PARTS.has(part) ? <span className="shrink-0 text-xs text-muted-foreground">{t("main.always")}</span>
-                      : <Switch checked={inShop(part) && !off.includes(part)} disabled={!canEdit} aria-label={name} onCheckedChange={(on) => turn(part, on)} />}
-                  </div>
+                  <PartRow handle={handle} name={name} hint={hint && t(`partHints.${hint}`)} always={FIXED_PARTS.has(part)} checked={inShop(part) && !off.includes(part)} onChange={(on) => turn(part, on)} />
                 )}
               </Draggable>
             );
@@ -123,17 +114,6 @@ function PartList({ page, set }: { page: string; set: (patch: Partial<ProductPag
 
 // ---------------------------------------------------------------------------
 // The product lists
-
-/** Something that is shown or left out, with its switch at the end of the line. */
-function SwitchRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
-  const { canEdit } = useBuilder();
-  return (
-    <label className="flex min-h-9 items-center justify-between gap-3 text-[13px] font-medium pointer-coarse:min-h-11">
-      <span className="min-w-0 break-words">{label}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}</span>
-      <Switch checked={checked} disabled={!canEdit} aria-label={label} onCheckedChange={onChange} />
-    </label>
-  );
-}
 
 /** The list on the canvas: a design of one, or the usual one, which the search results follow. */
 export function ListMainInspector({ onBack }: { onBack?: () => void }) {
@@ -161,6 +141,7 @@ export function ListMainInspector({ onBack }: { onBack?: () => void }) {
           <LayoutChoice part="card" />
           <p className="text-xs text-muted-foreground">{t("list.cardHint")}</p>
         </div>
+        <CardDesign />
       </FieldGroup>
       <FieldGroup title={t("list.filters")}>
         <div className="space-y-1.5">

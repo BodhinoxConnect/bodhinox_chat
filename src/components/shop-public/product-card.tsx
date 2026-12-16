@@ -1,9 +1,12 @@
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
 import { productPath } from '@/lib/commerce/shop-paths';
-import type { ShopLayout } from '@/lib/commerce/shop-templates';
+import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
+import { USUAL_PARTS, type CardPart } from '@/lib/commerce/shop-design';
+import { readableOn, type DrawnLayout } from '@/lib/commerce/shop-templates';
 import { formatMoney } from '@/lib/format/money';
 import { SecondPicture } from './card-second';
 import { Stars } from './product-reviews';
@@ -14,12 +17,46 @@ import type { ShopT } from './shop-link';
  * Card texts. `sale`, `add` and `added` are optional so older callers keep
  * working; without `add` a card shows no quick add, without `sale` no sale badge.
  */
-export interface CardLabels { soldOut: string; from: string; sale?: (percent: number) => string; add?: string; added?: string }
+export interface CardLabels { soldOut: string; from: string; sale?: (percent: number) => string; add?: string; added?: string; /** For a product with options, where the shop's design shows the button on every card. */ choose?: string }
 
 /** Every card text from the shop's translations. */
 export const cardLabels = (t: ShopT): Required<CardLabels> => ({
-  soldOut: t('soldOut'), from: t('from'), sale: (percent) => t('card.sale', { percent }), add: t('addOne'), added: t('card.added'),
+  soldOut: t('soldOut'), from: t('from'), sale: (percent) => t('card.sale', { percent }), add: t('addOne'), added: t('card.added'), choose: t('card.choose'),
 });
+/** Those of the button alone, for cards that have none of their own: only when the shop's design shows it on every card. */
+export const buttonLabels = (t: ShopT, layout: DrawnLayout): Pick<CardLabels, 'add' | 'added' | 'choose'> =>
+  (layout.look?.card?.button === 'show' ? { add: t('addOne'), added: t('card.added'), choose: t('card.choose') } : {});
+
+const SHADOWS = { none: '0 0 #0000', soft: '0 2px 12px rgb(0 0 0 / 0.1)', medium: '0 10px 28px rgb(0 0 0 / 0.16)', strong: '0 20px 48px rgb(0 0 0 / 0.28)' };
+const WEIGHTS = { normal: 400, medium: 500, bold: 700 };
+const PLACES = { 'top-left': 'left-2 top-2', 'top-right': 'right-2 top-2', 'bottom-left': 'bottom-2 left-2', 'bottom-right': 'bottom-2 right-2' };
+const ALIGN = { left: ['text-left', 'justify-start'], center: ['text-center', 'justify-center'], right: ['text-right', 'justify-end'] };
+/** Two cards stand side by side on a phone, so letters get smaller there with the screen. */
+const letters = (px: number | undefined): string | undefined => (px === undefined ? undefined : px <= 16 ? `${px}px` : `min(${px}px, max(16px, 4.8cqw))`);
+/** No style at all rather than an empty one: the card is then drawn as it always was. */
+const styled = (style: CSSProperties): CSSProperties | undefined => {
+  const set = Object.entries(style).filter(([, value]) => value !== undefined);
+  return set.length ? Object.fromEntries(set) : undefined;
+};
+
+/** The product's colors as small circles, for those with a name we know the color of. */
+function Colors({ product, className }: { product: PublicProduct; className: string }) {
+  const option = [...new Set(product.variants.flatMap((v) => Object.keys(v.options)))].find((name) => isColorOption(name));
+  const names = option ? [...new Set(product.variants.map((v) => v.options[option]).filter(Boolean))] : [];
+  const faces = names.flatMap((name) => { const face = swatchOf(name, []); return face ? [{ name, face }] : []; });
+  if (!faces.length) return null;
+  const shown = faces.slice(0, 5);
+  return (
+    <p className={`flex flex-wrap items-center gap-1 text-xs ${className}`}>
+      <span className="sr-only">{names.join(', ')}</span>
+      {shown.map(({ name, face }) => (
+        <span key={name} aria-hidden title={name} className="size-4 rounded-full border border-current/30"
+          style={{ background: face.color2 ? `linear-gradient(90deg, ${face.color} 50%, ${face.color2} 50%)` : face.color }} />
+      ))}
+      {names.length > shown.length && <span aria-hidden>+{names.length - shown.length}</span>}
+    </p>
+  );
+}
 
 /** The one place a card builds its product link. */
 const productHref = (handle: string, product: PublicProduct) => productPath(handle, product);
@@ -34,9 +71,11 @@ const productHref = (handle: string, product: PublicProduct) => productPath(hand
  * the frame); shop-frame.module.css finds the cards by data-product-card.
  * With `choose` every kind of card has its button, and a product with
  * options to choose gets one with these words, to its page.
+ * The shop's own design (layout.look, shop-design.ts) changes what is in
+ * the card, its colors, edge, letters and badge, and wins over all of this.
  */
-export function ProductCard({ handle, product, currency, layout, locale, labels, choose, phone }: {
-  handle: string; product: PublicProduct; currency: string | null; layout: ShopLayout; locale: string; labels: CardLabels;
+export function ProductCard({ handle, product, currency, layout, locale, labels, choose: asked, phone }: {
+  handle: string; product: PublicProduct; currency: string | null; layout: DrawnLayout; locale: string; labels: CardLabels;
   choose?: string;
   /** The card fills the row on phones (ProductGrid), so its picture is asked for twice as wide there. */
   phone?: 1;
@@ -50,6 +89,10 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   // Quick add only when there is nothing to choose: one variant, in stock.
   const only = product.variants.length === 1 && product.variants[0].inStock ? product.variants[0] : null;
   const quick = only && labels.add ? { variantId: only.id, available: only.available, label: labels.add, added: labels.added ?? labels.add } : null;
+  const { card: own = {}, badge = {}, paint } = layout.look ?? {};
+  // The design says whether cards have a button; left open, the look and the list do.
+  const choose = own.button === 'hide' ? undefined : own.button === 'show' ? asked || labels.choose : asked;
+  const withButton = own.button === 'hide' ? false : own.button === 'show' || !!choose;
   const pick = choose && !soldOut && product.variants.length > 1 ? choose : null;
   const href = productHref(handle, product);
   const card = layout.card;
@@ -64,11 +107,18 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
       </Link>
     ));
 
+  // Over the photo the words take its lower part, so a badge for the bottom goes to the top there.
+  const corner = badge.place ?? 'top-left';
+  const place = PLACES[card === 'overlay' ? corner.replace('bottom', 'top') as typeof corner : corner];
+  const letterCase = badge.letterCase && (badge.letterCase === 'upper' ? 'uppercase' : 'none');
+  const badgeStyle = (fill: string | undefined, text: string | undefined) => styled({
+    background: fill, color: text ?? (fill && readableOn(fill)), borderRadius: badge.corners === undefined ? undefined : `${badge.corners}px`, textTransform: letterCase,
+  });
   const badges = (
     <>
-      {soldOut && <span className="absolute left-2 top-2 rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium text-white">{labels.soldOut}</span>}
+      {soldOut && <span style={badgeStyle(badge.soldFill, badge.soldText)} className={`absolute ${place} rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium text-white`}>{labels.soldOut}</span>}
       {!soldOut && onSale && percent > 0 && labels.sale && (
-        <span className="absolute left-2 top-2 rounded-full bg-[var(--shop-accent)] px-2 py-0.5 text-xs font-semibold text-[var(--shop-on-accent)]">{labels.sale(percent)}</span>
+        <span style={badgeStyle(badge.saleFill, badge.saleText)} className={`absolute ${place} rounded-full bg-[var(--shop-accent)] px-2 py-0.5 text-xs font-semibold text-[var(--shop-on-accent)]`}>{labels.sale(percent)}</span>
       )}
     </>
   );
@@ -81,75 +131,104 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
         {product.images[1] && <SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} />}
       </>
     ) : <div className="grid size-full place-items-center text-3xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>);
+  // A card that has an edge or a color around it keeps its words away from that edge.
+  const bordered = card === 'bordered', boxed = bordered || !!own.fill || !!own.border || (!!own.shadow && own.shadow !== 'none');
+  // Without a color behind it a card takes the section's: there its own text colors are used where they can be read (buttonFit).
+  const bare = card === 'plain' && !own.fill;
+  const [aligned, lined] = own.align ? ALIGN[own.align] : [];
+  const lineUp = lined ? ` ${lined}` : '';
   const price = (tone: string) => cheapest && (
-    <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-      <span className={`font-semibold ${tone}`}>{varied ? `${labels.from} ` : ''}{money(cheapest.priceMinor)}</span>
+    <p style={styled({ fontSize: letters(own.priceSize) })} className={`flex flex-wrap items-baseline gap-x-2 text-sm${lineUp}`}>
+      <span style={styled({ color: own.priceColor && (!own.fill && card !== 'overlay' ? 'var(--shop-card-price, var(--shop-primary))' : own.priceColor) })} className={`font-semibold ${tone}`}>{varied ? `${labels.from} ` : ''}{money(cheapest.priceMinor)}</span>
       {onSale && <s className="text-xs opacity-70">{money(cheapest.compareAtMinor!)}</s>}
     </p>
   );
   const rating = product.rating && (
-    <p className="flex items-center gap-1 text-xs @2xl:text-sm">
+    <p className={`flex items-center gap-1 text-xs @2xl:text-sm${lineUp}`}>
       <Stars value={product.rating.average} label={`${product.rating.average}/5`} />
       <span className="opacity-70">({product.rating.count})</span>
     </p>
   );
   const aspect = layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
+  const name = (className: string) => (
+    <h3 style={styled({ fontSize: letters(own.nameSize), lineHeight: own.nameSize === undefined ? undefined : 1.35, fontWeight: own.nameWeight && WEIGHTS[own.nameWeight] })} className={className}>{product.name}</h3>
+  );
+  /** The words in the shop's own order, or the look's. */
+  const parts: readonly CardPart[] = own.parts ?? USUAL_PARTS[card];
+  const words = (draw: Partial<Record<CardPart, ReactNode>>) => parts.map((part) => (
+    <Fragment key={part}>{part in draw ? draw[part]
+      : part === 'category' ? product.categoryName && <p className="text-xs opacity-70">{product.categoryName}</p>
+        : part === 'rating' ? rating : <Colors product={product} className={lined ?? ''} />}</Fragment>
+  ));
+  const wordsStyle = styled({ gap: own.gap === undefined ? undefined : `${own.gap}px`, padding: own.pad === undefined ? undefined : `${own.pad}px` });
+  const overlay = card === 'overlay';
+  // The corners of a card without an edge are those of its photo.
+  const photoCorners = card === 'plain' && !boxed ? own.corners : own.photoCorners;
+  const photoStyle = styled({ borderRadius: photoCorners === undefined ? undefined : `${photoCorners}px` });
+  const edge: CSSProperties = {
+    ...(own.border !== undefined && { border: own.border ? `${own.border}px solid ${own.borderColor ?? 'color-mix(in srgb, currentColor 22%, transparent)'}` : 'none' }),
+    ...(own.corners !== undefined && (card !== 'plain' || boxed) && { borderRadius: `${own.corners}px` }), 
+    // The line that a look has anyway is a ring, which is a shadow too: it stays beside a chosen shadow, and one of the shop's own takes its place.
+    ...((own.shadow || own.border !== undefined) && { boxShadow: `${own.border === undefined ? 'var(--tw-ring-shadow, 0 0 #0000)' : '0 0 #0000'}, ${SHADOWS[own.shadow ?? 'none']}` }),
+  };
+  const boxStyle = styled({ ...(bare && own.text ? { color: 'var(--shop-card-text, inherit)' } : !overlay && (own.fill || own.text) && { ...paint, color: 'var(--shop-text)', ...(own.fill && { background: own.fill }) }), ...edge } as CSSProperties);
 
   if (card === 'row') return (
-    <div data-product-card className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 ring-1 ring-black/5">
+    <div data-product-card style={boxStyle} className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-2 ring-1 ring-black/5">
       <Link href={href} className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="relative size-20 shrink-0 overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{picture('size-full object-cover')}</div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 className="line-clamp-2 text-sm font-medium">{product.name}</h3>
-          {price('text-[var(--shop-primary)]')}
-          {soldOut ? <span className="text-xs opacity-70">{labels.soldOut}</span>
-            : onSale && percent > 0 && labels.sale && <span className="text-xs font-semibold text-[var(--shop-primary)]">{labels.sale(percent)}</span>}
+        <div style={photoStyle} className="relative size-20 shrink-0 overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{picture('size-full object-cover')}</div>
+        <div style={wordsStyle} className={`flex min-w-0 ${aligned ? `flex-1 ${aligned} ` : ''}flex-col gap-0.5`}>
+          {words({ name: name('line-clamp-2 text-sm font-medium'), price: price('text-[var(--shop-primary)]') })}
+          {soldOut ? <span style={styled({ textTransform: letterCase })} className="text-xs opacity-70">{labels.soldOut}</span>
+            : onSale && percent > 0 && labels.sale && <span style={styled({ textTransform: letterCase })} className="text-xs font-semibold text-[var(--shop-primary)]">{labels.sale(percent)}</span>}
         </div>
       </Link>
-      {button(true)}
+      {own.button !== 'hide' && button(true)}
     </div>
   );
 
-  if (card === 'overlay') {
+  if (overlay) {
     const inside = (
       <>
         <div className="absolute inset-0 -z-10">{picture('size-full object-cover transition group-hover:scale-[1.03]')}</div>
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
         {badges}
-        <div className="flex flex-col gap-0.5 p-3 text-white">
-          <h3 className="line-clamp-2 text-sm font-semibold @2xl:text-base">{product.name}</h3>
-          {price('text-white')}
+        <div style={wordsStyle} className={`flex flex-col gap-0.5 p-3 text-white${aligned ? ` ${aligned}` : ''}`}>
+          {words({ name: name('line-clamp-2 text-sm font-semibold @2xl:text-base'), price: price('text-white') })}
         </div>
       </>
     );
     // The button lies beside the link, never inside it. It is at the top: the name and the price are at the bottom.
-    if (choose && (quick || pick)) return (
-      <div data-product-card className={`group relative flex ${aspect} rounded-[var(--shop-radius)]`}>
-        <Link href={href} className="relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{inside}</Link>
-        <div className="absolute right-2 top-2">{button(true)}</div>
+    if (withButton && (quick || pick)) return (
+      <div data-product-card style={boxStyle} className={`group relative flex ${aspect} rounded-[var(--shop-radius)]`}>
+        <Link href={href} style={own.corners === undefined ? undefined : { borderRadius: 'inherit' }} className="relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{inside}</Link>
+        <div className={`absolute ${corner.endsWith('right') ? 'left-2' : 'right-2'} top-2`}>{button(true)}</div>
       </div>
     );
     return (
-      <Link href={href} data-product-card className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>{inside}</Link>
+      <Link href={href} data-product-card style={boxStyle} className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>{inside}</Link>
     );
   }
 
-  const bordered = card === 'bordered';
+  const framed = (photo: ReactNode) => (own.photoPad ? <div style={{ padding: `${own.photoPad}px ${own.photoPad}px 0` }}>{photo}</div> : photo);
   return (
-    <div data-product-card className={`group flex flex-col overflow-hidden ${bordered
-      ? 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/10 transition hover:shadow-md' : ''}`}>
+    <div data-product-card style={boxStyle} className={`group flex flex-col overflow-hidden ${bordered
+      ? 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/10 transition hover:shadow-md' : boxed ? 'rounded-[var(--shop-radius)]' : ''}`}>
       <Link href={href} className="flex flex-1 flex-col">
-        <div className={`relative w-full overflow-hidden bg-black/5 ${aspect} ${bordered ? '' : 'rounded-[var(--shop-radius)]'}`}>
-          {picture('size-full object-cover transition group-hover:scale-[1.03]')}
-          {badges}
-        </div>
-        <div className={`flex flex-1 flex-col gap-1 ${bordered ? 'p-3' : 'px-0.5 pt-2'}`}>
-          <h3 className="line-clamp-2 text-sm font-medium @2xl:text-base">{product.name}</h3>
-          {rating}
-          <div className="mt-auto">{price('text-[var(--shop-primary)]')}</div>
+        {framed(
+          <div style={photoStyle} className={`relative w-full overflow-hidden bg-black/5 ${aspect} ${boxed && !own.photoPad ? '' : 'rounded-[var(--shop-radius)]'}`}>
+            {picture('size-full object-cover transition group-hover:scale-[1.03]')}
+            {badges}
+          </div>)}
+        <div style={wordsStyle} className={`flex flex-1 flex-col gap-1 ${boxed ? 'p-3' : 'px-0.5 pt-2'}${aligned ? ` ${aligned}` : ''}`}>
+          {words({
+            name: name('line-clamp-2 text-sm font-medium @2xl:text-base'),
+            // The last line of the cards in a row stands at the same height.
+            price: parts.at(-1) === 'price' ? <div className="mt-auto">{price('text-[var(--shop-primary)]')}</div> : price('text-[var(--shop-primary)]'),
+          })}
         </div>
       </Link>
-      {(bordered || choose) && (quick || pick) && <div className={bordered ? 'px-3 pb-3' : 'px-1 pb-1 pt-2'}>{button(false)}</div>}
+      {(withButton || (bordered && own.button !== 'hide')) && (quick || pick) && <div style={styled({ padding: own.pad === undefined || !boxed ? undefined : `0 ${own.pad}px ${own.pad}px` })} className={boxed ? 'px-3 pb-3' : 'px-1 pb-1 pt-2'}>{button(false)}</div>}
     </div>
   );
 }

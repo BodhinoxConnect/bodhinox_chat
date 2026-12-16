@@ -13,10 +13,11 @@ import { ProductBuy } from "@/components/shop-public/product-buy";
 import { ReviewsBlock, TogetherBlock } from "@/components/shop-public/product-extras";
 import { AccountSignIn } from "@/components/shop-public/account-sign-in";
 import { ProductList } from "@/components/shop-public/product-list";
-import { ShopFrameView, type FrameShop } from "@/components/shop-public/shop-frame";
+import { leadAttributes, ShopFrameView, type FrameShop } from "@/components/shop-public/shop-frame";
 import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopMissingView } from "@/components/shop-public/shop-missing";
 import { ShopPageView } from "@/components/shop-public/shop-page";
+import shopCss from "@/components/shop-public/shop.module.css";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import type { PublicProduct } from "@/lib/commerce/shop-products";
 import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
@@ -384,7 +385,8 @@ function PreviewPage() {
   const kind = mainPageOf(doc, page);
   const { contact } = doc.footer;
   let body: React.ReactNode;
-  if (page === "home" || ownPageOf(doc, page)) body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
+  if (page === "home") body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
+  else if (ownPageOf(doc, page)) body = <div {...leadAttributes(sections, ctx)}><ShopSectionsView key={page} sections={sections} ctx={ctx} /></div>;
   else if (kind) {
     const { product, title, products: listed, ofCollection } = exampleOf(doc, page, preview);
     // The results of a search for the first product's category.
@@ -394,14 +396,14 @@ function PreviewPage() {
       ? <ProductBuy key={product.id} handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} main={productPageOf(doc, page)} preview />
       : kind === "cart" ? (
         <div className="flex flex-col gap-4">
-          <h1 className="text-2xl font-semibold" style={{ fontFamily: "var(--shop-font-heading)" }}>{tShop("cart")}</h1>
+          <h1 className={`text-2xl font-semibold ${shopCss.heading}`}>{tShop("cart")}</h1>
           <p className="opacity-70">{tShop("cartEmpty")}</p>
         </div>
       ) : kind === "missing" ? <ShopMissingView base={ctx.base} t={tShop} />
       : kind === "account" ? <AccountSignIn handle={preview.handle} available={preview.otp} />
       : kind === "catalogue" || kind === "search" ? (
         <div className="flex flex-col gap-5">
-          <h1 className="text-2xl font-semibold @2xl:text-3xl" style={{ fontFamily: "var(--shop-font-heading)" }}>
+          <h1 className={`text-2xl font-semibold @2xl:text-3xl ${shopCss.heading}`}>
             {kind === "search" ? (searched ? tShop("search.resultsFor", { query: searched }) : tShop("search.title")) : title ?? tShop("allProducts")}
           </h1>
           {kind === "search" && !searched ? <p className="opacity-80">{tShop("search.prompt")}</p> : <ProductList key={page} handle={preview.handle} products={products} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} list={listPageOf(doc, page)} empty={tShop("noProducts")}
@@ -416,7 +418,7 @@ function PreviewPage() {
     const above = sections.filter((s) => s.above), under = sections.filter((s) => !s.above);
     body = (
       <div className="flex flex-col gap-10">
-        {above.length > 0 && <div className="[--shop-tail:0px]"><ShopSectionsView sections={above} ctx={ctx} under /></div>}
+        {above.length > 0 && <div {...leadAttributes(above, ctx)} className="[--shop-tail:0px]"><ShopSectionsView sections={above} ctx={ctx} under /></div>}
         <div data-main={kind} data-main-settings={hasMainSettings(kind) ? "" : undefined} className="flex flex-col gap-10">
           {main}
           {on("reviews") && <ReviewsBlock reviews={null} locale={locale} timeZone="UTC" t={tShop} preview />}

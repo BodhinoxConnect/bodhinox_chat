@@ -180,6 +180,9 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const field = path?.split(".").pop();
     // "x" is also a field of its own, so a social account goes by its name.
     if (path?.startsWith("social.")) return `${te(code as never)} (${SOCIAL_NAMES[field as keyof ShopSocial]})`;
+    // A setting of the shop's own design has no name that says enough: its group does.
+    const group = path?.match(/(?:^|\.)design\.(\w+)\./)?.[1];
+    if (group && t.has(`ownDesign.groups.${group}` as never)) return `${te(code as never)} (${t(`ownDesign.groups.${group}` as never)})`;
     return field ? `${te(code as never)} (${t.has(`fields.${field}` as never) ? t(`fields.${field}` as never) : path})` : te(code as never);
   }, [t, te]);
 

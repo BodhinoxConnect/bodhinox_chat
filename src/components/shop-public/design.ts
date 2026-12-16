@@ -4,8 +4,10 @@
  * colors and fixed options come in (shop-sections.ts), and what depends on the width goes through variables that shop.module.css reads.
  */
 import type { CSSProperties } from 'react';
+import type { ShopDesign } from '@/lib/commerce/shop-design';
+import { buttonFit } from '@/lib/commerce/shop-design-css';
 import type { FieldValues, SectionStyle } from '@/lib/commerce/shop-sections';
-import { colorCssVars, contrastRatio, readableOn, schemeColors, type ShopColors } from '@/lib/commerce/shop-templates';
+import { colorCssVars, contrastRatio, mixHex, paintedColors, readableOn, schemeColors, type ShopColors } from '@/lib/commerce/shop-templates';
 import { num, str } from './section-kit';
 import css from './shop.module.css';
 
@@ -16,22 +18,6 @@ export const pick = (values: FieldValues, key: string, fallback: string) => str(
 
 // ---------------------------------------------------------------------------
 // Colors and edges
-
-const mix = (a: string, b: string, share: number): string =>
-  `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - share) + parseInt(b.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
-
-/** The colors inside a box painted with `backs` (two when they run into each other), made the way schemeColors does: cards, buttons and words stay readable on all of it. */
-export function paintedColors(colors: ShopColors, backs: string[], words: string | null): ShopColors {
-  const least = (c: string) => Math.min(...backs.map((back) => contrastRatio(c, back)));
-  const text = words ?? (least('#ffffff') >= least('#000000') ? '#ffffff' : '#000000');
-  const background = backs.length > 1 ? mix(backs[0], backs[1], 0.5) : backs[0];
-  const own = [colors.primary, colors.accent, colors.background];
-  // The main color is also used for words (prices), the second one only for buttons.
-  return {
-    background, text, surface: mix(background, text, 0.08),
-    primary: own.find((c) => least(c) >= 4.5) ?? text, accent: [colors.accent, ...own].find((c) => least(c) >= 3) ?? text,
-  };
-}
 
 const CORNERS: Record<string, string> = { none: '0px', small: '6px', medium: '14px', large: '28px', round: '999px' };
 const SHADOWS: Record<string, string> = { soft: '0 2px 12px rgb(0 0 0 / 0.1)', medium: '0 10px 28px rgb(0 0 0 / 0.16)', strong: '0 20px 48px rgb(0 0 0 / 0.28)' };
@@ -126,21 +112,22 @@ export interface SectionLook {
 }
 
 /** `picture` is the address of the picture behind the section, `box` whether the section draws a box of its own that its edge should follow. */
-export function sectionLook(style: SectionStyle | undefined, colors: ShopColors, { picture, preview, full, box, inside }: {
+export function sectionLook(style: SectionStyle | undefined, colors: ShopColors, { picture, preview, full, box, inside, design }: {
   picture: string | null; preview?: boolean; full: boolean; box: boolean; /** The extra room goes inside that box, which runs to the screen's edges. */ inside: boolean;
+  /** The shop's own buttons: those that could not be seen on the section's colors get its colors. */ design?: ShopDesign;
 }): SectionLook {
   const scheme = style?.scheme && style.scheme !== 'page' ? style.scheme : null;
   const words = style?.textColor ?? null;
   const usual = scheme ? schemeColors(colors, scheme) : colors;
   // A color that is not chosen yet is the color of a card, or the scheme's own.
   const first = style?.backColor ?? (scheme ? usual.background : colors.surface);
-  const backs = style?.back === 'color' ? [first] : style?.back === 'blend' ? [first, style.backColor2 ?? mix(first, readableOn(first), 0.25)] : null;
+  const backs = style?.back === 'color' ? [first] : style?.back === 'blend' ? [first, style.backColor2 ?? mixHex(first, readableOn(first), 0.25)] : null;
   const pictured = style?.back === 'picture' && (!!picture || !!preview);
   const backed = !!backs || (pictured && !!picture);
   const set = backs ? paintedColors(colors, backs, words)
     // Nobody knows the picture's colors, so what is drawn on it counts with a dark one under light words, and the other way round.
     : backed ? paintedColors(colors, [words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c'], words ?? '#ffffff')
-      : words ? { ...usual, text: words, surface: contrastRatio(words, usual.surface) >= 4.5 ? usual.surface : mix(usual.background, words, 0.08) }
+      : words ? { ...usual, text: words, surface: contrastRatio(words, usual.surface) >= 4.5 ? usual.surface : mixHex(usual.background, words, 0.08) }
         : scheme ? usual : null;
   const painted = !!scheme || !!backs || pictured;
   const border = style?.border ?? 0, shadow = style?.shadow && style.shadow !== 'none' ? style.shadow : null;
@@ -149,7 +136,7 @@ export function sectionLook(style: SectionStyle | undefined, colors: ShopColors,
   const edge = edgeStyle(border, border ? style?.borderColor ?? null : null, shadow);
   const room = !!style?.top || !!style?.bottom;
   const all: Vars = {
-    ...(set && colorCssVars(set) as Vars),
+    ...(set && { ...colorCssVars(set), ...buttonFit(design, set) } as Vars),
     ...(words && { color: words }),
     ...(backs && backs.length > 1 && { background: `linear-gradient(${style?.angle ?? 180}deg, ${backs[0]}, ${backs[1]})` }),
     ...edge,

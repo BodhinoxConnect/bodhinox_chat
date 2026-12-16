@@ -18,6 +18,7 @@ import { SHOP_TEXT_LIMITS, SOCIAL_KEYS, type ShopSocial } from "@/lib/commerce/s
 import { defaultOf, isDesign, pasteLook, withoutDefaults } from "./builder-blocks";
 import { useBuilder, useSectionName } from "./builder-context";
 import { BlockOutline, NameInput, partText, useBlockName, useSectionBlocks, type Blocks } from "./builder-block-list";
+import { HeaderDesign } from "./builder-design";
 import { Field, FieldGroup, ImageInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
 import { BlockLook, KIND_NAMES, SectionLook, SettingsTabs } from "./builder-look";
@@ -208,6 +209,7 @@ function HeaderInspector({ onBack }: { onBack?: () => void }) {
         <StyleChoice name="headerStick" />
         <StyleChoice name="headerOver" />
         {doc.theme.style?.headerOver === "first" && <p className="text-xs text-muted-foreground">{t("headerOverHint")}</p>}
+        <HeaderDesign />
       </FieldGroup>
       <FieldGroup title={t("announcementTitle")}>
         <Field id="theme-announcement" label={ts("announcement")} hint={t("announcementHint")}>

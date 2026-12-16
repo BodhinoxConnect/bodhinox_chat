@@ -14143,9 +14143,11 @@
       "themeGroups": {
         "colors": "Cores",
         "type": "Fontes e títulos",
-        "page": "Página e botões",
         "products": "Produtos",
-        "banner": "Banner principal"
+        "banner": "Banner principal",
+        "wholePage": "Página",
+        "buttons": "Botões",
+        "badges": "Selos"
       },
       "weakContrast": "O texto é difícil de ler com estas cores. Escolha um texto mais escuro ou um fundo mais claro.",
       "resetColors": "Usar as cores do tema",
@@ -14692,6 +14694,66 @@
         "add": "Adicionar cor",
         "hint": "Os nomes de cores comuns já são conhecidos. Adicione só os incomuns, escritos como nos seus produtos.",
         "optionHint": "Deixe vazio se a opção se chama Cor."
+      },
+      "ownDesign": {
+        "groups": {
+          "card": "Cartão do produto",
+          "main": "Botão principal",
+          "second": "Segundo botão",
+          "badge": "Selos",
+          "text": "Tamanhos do texto",
+          "header": "Cabeçalho"
+        },
+        "reset": "Redefinir",
+        "weak": "Este texto é difícil de ler sobre o fundo. Escolha uma cor mais escura ou mais clara.",
+        "textHint": "Os tamanhos são para computadores. Os grandes diminuem sozinhos no telefone. Uma seção com títulos pequenos ou grandes fica menor ou maior que isto.",
+        "textMore": "Espaço entre linhas e letras",
+        "levels": {
+          "banner": "Título do banner",
+          "title": "Título da página",
+          "section": "Título de seção",
+          "small": "Título pequeno",
+          "body": "Texto normal"
+        },
+        "secondHint": "Botões que só têm contorno.",
+        "checkoutHint": "Os botões do pagamento mantêm a aparência habitual.",
+        "parts": "O que o cartão mostra",
+        "rating": "Avaliação",
+        "colorsHint": "Aparece quando o produto tem uma opção de cor.",
+        "buttonHint": "Vale em todas as listas, mesmo que Botão para adicionar rápido diga outra coisa.",
+        "show": "Mostrar",
+        "hide": "Ocultar",
+        "below": "Abaixo do logotipo",
+        "rowBadge": "Nos cartões com a imagem ao lado o selo fica escrito abaixo do preço, por isso só as letras podem ser alteradas.",
+        "overHint": "Em páginas de produto, listas e outras páginas que começam com uma seção larga.",
+        "places": {
+          "top-left": "Em cima, esquerda",
+          "top-right": "Em cima, direita",
+          "bottom-left": "Embaixo, esquerda",
+          "bottom-right": "Embaixo, direita"
+        },
+        "fields": {
+          "button": "Botão no cartão",
+          "gap": "Espaço entre os textos",
+          "photoPad": "Espaço ao redor da imagem",
+          "photoCorners": "Cantos da imagem",
+          "nameSize": "Tamanho do nome",
+          "nameWeight": "Espessura do nome",
+          "priceSize": "Tamanho do preço",
+          "priceColor": "Cor do preço",
+          "place": "Lugar na imagem",
+          "saleFill": "Oferta: cor de fundo",
+          "saleText": "Oferta: cor do texto",
+          "soldFill": "Esgotado: cor de fundo",
+          "soldText": "Esgotado: cor do texto",
+          "logo": "Lugar do logotipo",
+          "menu": "Lugar do menu",
+          "height": "Altura do cabeçalho",
+          "logoSize": "Tamanho do logotipo",
+          "over": "Transparente também em outras páginas"
+        },
+        "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
+        "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras."
       }
     },
     "reviews": {

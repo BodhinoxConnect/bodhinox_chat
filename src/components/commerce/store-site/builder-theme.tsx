@@ -15,6 +15,7 @@ import {
 } from "@/lib/commerce/shop-templates";
 import { SHOP_THEMES } from "@/lib/commerce/shop-theme-library";
 import { useBuilder } from "./builder-context";
+import { BadgeDesign, ButtonDesigns, CardDesign, TextDesign } from "./builder-design";
 import { ChoiceField, ColorInput, Field, ImageInput } from "./builder-fields";
 import { PanelHeader } from "./builder-panels";
 import { LayoutSketch, type LayoutSketchId } from "./builder-sketch";
@@ -150,18 +151,23 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
             })}
             <StyleChoice name="headingSize" />
             <StyleChoice name="headingCase" />
+            <TextDesign />
           </Group>
-          <Group id="page">
+          <Group id="buttons">
+            <StyleChoice name="buttons" />
+            <ButtonDesigns />
+          </Group>
+          <Group id="wholePage">
             <StyleChoice name="width" />
             <StyleChoice name="spacing" />
             <ChoiceField label={t("look.radius.label")} value={String(layout.radius)} onChange={(v) => setLayout("radius", Number(v))}
               options={SHOP_LAYOUT_OPTIONS.radius.map((r) => ({ value: String(r), label: t(`look.radius.r${r}` as never) }))} />
-            <StyleChoice name="buttons" />
             <StyleChoice name="motion" />
           </Group>
           <Group id="products">
             <LayoutChoice part="card" />
             <StyleChoice name="cardHover" />
+            <CardDesign />
             <ChoiceField label={t("look.columns.label")} value={String(layout.columns)} onChange={(v) => setLayout("columns", Number(v) as ShopLayout["columns"])}
               options={SHOP_LAYOUT_OPTIONS.columns.map((c) => ({ value: String(c), label: String(c) }))} />
             <ChoiceField label={t("look.image.label")} value={layout.image} onChange={(v) => setLayout("image", v)}
@@ -169,6 +175,7 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
             <LayoutChoice part="product" />
             <LayoutChoice part="categories" />
           </Group>
+          <Group id="badges"><BadgeDesign /></Group>
           <Group id="banner">
             <LayoutChoice part="hero" />
             <Field id="theme-banner" label={ts("banner")}><ImageInput id="theme-banner" value={doc.theme.banner} onChange={(banner) => setTheme({ banner }, "theme-banner")} /></Field>

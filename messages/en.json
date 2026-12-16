@@ -14143,9 +14143,11 @@
       "themeGroups": {
         "colors": "Colors",
         "type": "Fonts and headings",
-        "page": "Page and buttons",
         "products": "Products",
-        "banner": "Main banner"
+        "banner": "Main banner",
+        "wholePage": "Page",
+        "buttons": "Buttons",
+        "badges": "Badges"
       },
       "weakContrast": "Text is hard to read on these colors. Pick a darker text or a lighter background.",
       "resetColors": "Use the theme's colors",
@@ -14692,6 +14694,66 @@
         "add": "Add color",
         "hint": "Common color names are known already. Add only unusual ones, written as in your products.",
         "optionHint": "Leave it empty when the option is called Color."
+      },
+      "ownDesign": {
+        "groups": {
+          "card": "Product card",
+          "main": "Main button",
+          "second": "Second button",
+          "badge": "Badges",
+          "text": "Text sizes",
+          "header": "Header"
+        },
+        "reset": "Reset",
+        "weak": "This text is hard to read on its background. Pick a darker or a lighter color.",
+        "textHint": "Sizes are for computers. Large ones get smaller on phones by themselves. A section set to small or large headings is smaller or larger than this.",
+        "textMore": "Space between lines and letters",
+        "levels": {
+          "banner": "Banner heading",
+          "title": "Page title",
+          "section": "Section heading",
+          "small": "Small heading",
+          "body": "Normal text"
+        },
+        "secondHint": "Buttons with only an outline.",
+        "checkoutHint": "Buttons at checkout keep their usual look.",
+        "parts": "What the card shows",
+        "rating": "Rating",
+        "colorsHint": "Shown when the product has a color option.",
+        "buttonHint": "Used in every list, also where Quick add button says something else.",
+        "show": "Show",
+        "hide": "Hide",
+        "below": "Below the logo",
+        "rowBadge": "On cards with the picture on the side the badge is written under the price, so only its letters can be changed.",
+        "overHint": "On product pages, lists and other pages that start with a wide section.",
+        "places": {
+          "top-left": "Top left",
+          "top-right": "Top right",
+          "bottom-left": "Bottom left",
+          "bottom-right": "Bottom right"
+        },
+        "fields": {
+          "button": "Button on the card",
+          "gap": "Space between the texts",
+          "photoPad": "Space around the picture",
+          "photoCorners": "Picture corners",
+          "nameSize": "Name size",
+          "nameWeight": "Name thickness",
+          "priceSize": "Price size",
+          "priceColor": "Price color",
+          "place": "Place on the picture",
+          "saleFill": "Sale: color behind",
+          "saleText": "Sale: text color",
+          "soldFill": "Sold out: color behind",
+          "soldText": "Sold out: text color",
+          "logo": "Place of the logo",
+          "menu": "Place of the menu",
+          "height": "Header height",
+          "logoSize": "Logo size",
+          "over": "See-through on other pages too"
+        },
+        "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
+        "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here."
       }
     },
     "reviews": {

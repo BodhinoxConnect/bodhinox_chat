@@ -6,8 +6,8 @@
 import { SlidersHorizontal } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ListPage, ListPart } from '@/lib/commerce/shop-sections';
-import type { ShopLayout } from '@/lib/commerce/shop-templates';
-import { cardLabels, ProductCard, ProductGrid } from './product-card';
+import type { DrawnLayout } from '@/lib/commerce/shop-templates';
+import { buttonLabels, cardLabels, ProductCard, ProductGrid } from './product-card';
 import type { ShopT } from './shop-link';
 
 export interface ListFilters {
@@ -25,7 +25,7 @@ export interface ListFilters {
 const FIELD = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-sm text-black';
 
 export function ProductList({ handle, products, currency, layout, locale, t, list = {}, filters, total, empty }: {
-  handle: string; products: PublicProduct[]; currency: string | null; layout: ShopLayout; locale: string; t: ShopT; list?: ListPage; filters?: ListFilters;
+  handle: string; products: PublicProduct[]; currency: string | null; layout: DrawnLayout; locale: string; t: ShopT; list?: ListPage; filters?: ListFilters;
   /** How many match. */
   total?: number;
   /** The words when there are none. */
@@ -39,7 +39,7 @@ export function ProductList({ handle, products, currency, layout, locale, t, lis
   const side = list.filters === 'side' && anything;
 
   const texts = cardLabels(t);
-  const labels = { soldOut: texts.soldOut, from: texts.from, ...(list.sale && { sale: texts.sale }), ...(list.quick && { add: texts.add, added: texts.added }) };
+  const labels = { soldOut: texts.soldOut, from: texts.from, ...(list.sale && { sale: texts.sale }), ...(list.quick ? { add: texts.add, added: texts.added } : buttonLabels(t, layout)) };
 
   const form = (look: string) => filters && anything && (
     // Drawn again when the address changes: a box on the page keeps what was chosen before otherwise.

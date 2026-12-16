@@ -6,8 +6,8 @@
 import type { CSSProperties } from 'react';
 import { ArrowRight, MessageCircle, Play, ShoppingBag, Star, type LucideIcon } from 'lucide-react';
 import { BLOCK_SPLITS, youtubeId, type BlockKind, type BlockSplit, type FieldValues, type TrustIcon } from '@/lib/commerce/shop-sections';
-import { both, boxOf, join, lettersOf, paintedColors, pick, placeOf, widthOf, type Vars } from './design';
-import { colorCssVars, readableOn } from '@/lib/commerce/shop-templates';
+import { both, boxOf, join, lettersOf, pick, placeOf, widthOf, type Vars } from './design';
+import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-templates';
 import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
 import { Button, buttonTone, Empty, Img, itemAttr, MoreLink, num, Picture, rows, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
