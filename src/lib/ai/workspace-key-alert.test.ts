@@ -9,7 +9,7 @@ vi.mock('./log', () => ({ logAiEvent: h.log }))
 
 import { AiError } from './types'
 import {
-  clearWorkspaceKeyFailures, FIXABLE_KEY_CODES, keyFailureNotice, recordWorkspaceKeyFailure, shouldAlertKeyFailure,
+  clearWorkspaceKeyFailures, FIXABLE_KEY_CODES, keyFailureDedupeKey, keyFailureNotice, recordWorkspaceKeyFailure, shouldAlertKeyFailure,
   TRANSIENT_KEY_CODES, workspaceKeyFailureCode,
 } from './workspace-key-alert'
 
@@ -46,6 +46,14 @@ it.each(CODES)('has fixed text for %s', (code) => {
   const { title, body } = keyFailureNotice(code)
   expect(title).toBe('Your AI provider key is failing')
   expect(body).toMatch(/^The provider [^{}$]+\.$/)
+})
+
+it('shares a dedupe key exactly between the codes that share a text', () => {
+  for (const a of CODES) for (const b of CODES) {
+    expect(keyFailureDedupeKey(a, '2027-02-15') === keyFailureDedupeKey(b, '2027-02-15'), `${a} / ${b}`)
+      .toBe(keyFailureNotice(a).body === keyFailureNotice(b).body)
+  }
+  expect(keyFailureDedupeKey('timeout', '2027-02-15')).not.toBe(keyFailureDedupeKey('timeout', '2027-02-16'))
 })
 
 describe('recording', () => {

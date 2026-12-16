@@ -3,7 +3,7 @@
 // generateReply (generate.ts) records each failed call on a workspace key in ai_workspace_key_failures:
 // one row per workspace and reason code, counts only. Never the prompt, the reply, the provider's error
 // text or a key. A code an admin can fix alerts at 3 failures in 30 minutes, any recorded code at 10 in
-// a UTC day; one notification ('ai_key_failing') per workspace, code and day, plus the banner in AI setup.
+// a UTC day; one notification ('ai_key_failing') per workspace, advice text and day, plus the banner in AI setup.
 // Recording never throws: the caller still gets the provider's failure and hands the chat to a person.
 // Failures on Bodhinox AI go to platform-alert.ts instead.
 
@@ -21,6 +21,9 @@ type KeyFailureCode = (typeof FIXABLE_KEY_CODES)[number] | (typeof TRANSIENT_KEY
 export const KEY_FAILURE_WINDOW_MINUTES = 30
 export const KEY_FAILURE_WINDOW_THRESHOLD = 3
 export const KEY_FAILURE_DAY_THRESHOLD = 10
+/** The banner goes when the last failure is older than this: nothing is written when a call works. */
+export const KEY_BANNER_HOURS = 24
+export const KEY_BANNER_TRANSIENT_HOURS = 3
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const RECORDED: readonly string[] = [...FIXABLE_KEY_CODES, ...TRANSIENT_KEY_CODES]
@@ -48,6 +51,17 @@ const NOTICE_BODY: Record<KeyFailureCode, string> = {
   timeout: UNREACHABLE,
   network_error: UNREACHABLE,
   provider_error: UNREACHABLE,
+}
+
+/** Codes that give the same advice count as one problem: one alert a day between them. */
+const NOTICE_GROUP: Partial<Record<KeyFailureCode, string>> = {
+  invalid_base_url: 'bad_address', blocked_url: 'bad_address',
+  timeout: 'unreachable', network_error: 'unreachable', provider_error: 'unreachable',
+}
+
+/** One alert per problem and UTC day, also when the failures were cleared in between (the banner does come back). */
+export function keyFailureDedupeKey(code: KeyFailureCode, day: string): string {
+  return `ai-key-failing:${NOTICE_GROUP[code] ?? code}:${day}`
 }
 
 /** The notification's fixed text. */
@@ -88,7 +102,7 @@ export async function recordWorkspaceKeyFailure(accountId: string | null, error:
         event: 'ai_key_failing',
         ...keyFailureNotice(code),
         link: '/agents?tab=setup',
-        dedupeKey: `ai-key-failing:${code}:${row.day}`,
+        dedupeKey: keyFailureDedupeKey(code, row.day),
       })
     }, getWorkerPrisma())
   } catch (recordError) {
@@ -107,11 +121,13 @@ export async function clearWorkspaceKeyFailures(accountId: string): Promise<void
   }
 }
 
-/** The newest alert of today or yesterday (UTC), for the banner in AI setup. Inside withTenant as the member. */
+/** The newest alert that is still failing, for the banner in AI setup. Inside withTenant as the member. */
 export async function readWorkspaceKeyAlert(tx: TenantTransaction, accountId: string): Promise<{ code: string; since: string } | null> {
   const [row] = await tx.$queryRaw<{ code: string; last_at: Date }[]>`
     SELECT code, last_at FROM ai_workspace_key_failures
     WHERE account_id = ${accountId}::uuid AND alerted_day >= (now() AT TIME ZONE 'UTC')::date - 1
+      AND last_at > now() - make_interval(hours => CASE WHEN code = ANY(${[...TRANSIENT_KEY_CODES]}::text[])
+        THEN ${KEY_BANNER_TRANSIENT_HOURS}::int ELSE ${KEY_BANNER_HOURS}::int END)
     ORDER BY last_at DESC LIMIT 1`
   return row ? { code: row.code, since: row.last_at.toISOString() } : null
 }

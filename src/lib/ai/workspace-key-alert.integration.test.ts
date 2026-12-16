@@ -108,6 +108,43 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('own AI key failures on Post
     expect(await alerts(acc)).toHaveLength(2)
   })
 
+  it('sends one alert a day for codes that share the same advice', async () => {
+    const acc = await workspace()
+    await fail(acc, 'timeout', 10)
+    await fail(acc, 'network_error', 10)
+    expect(await alerts(acc)).toHaveLength(2)
+    expect(await banner(acc)).toMatchObject({ code: 'network_error' })
+    await fail(acc, 'invalid_base_url', 3)
+    await fail(acc, 'blocked_url', 3)
+    expect(await alerts(acc)).toHaveLength(4)
+  })
+
+  it('hides the banner once the failures stop, although the alert was today', async () => {
+    const acc = await workspace()
+    const last = (hours: number) => all("UPDATE ai_workspace_key_failures SET last_at=now()-make_interval(hours => $2::int) WHERE account_id=$1", [acc, hours])
+    await fail(acc, 'timeout', 10)
+    await last(2)
+    expect(await banner(acc)).toMatchObject({ code: 'timeout' })
+    await last(4)
+    expect(await banner(acc)).toBeNull()
+    await clearWorkspaceKeyFailures(acc)
+    await fail(acc, 'invalid_key', 3)
+    await last(23)
+    expect(await banner(acc)).toMatchObject({ code: 'invalid_key' })
+    await last(25)
+    expect(await banner(acc)).toBeNull()
+  })
+
+  it('brings back only the banner when the same problem returns on the day it was cleared', async () => {
+    const acc = await workspace()
+    await fail(acc, 'quota_exceeded', 3)
+    await clearWorkspaceKeyFailures(acc)
+    expect(await banner(acc)).toBeNull()
+    await fail(acc, 'quota_exceeded', 3)
+    expect(await banner(acc)).toMatchObject({ code: 'quota_exceeded' })
+    expect(await alerts(acc)).toHaveLength(2)
+  })
+
   it('alerts again the next day, and the banner goes after two', async () => {
     const acc = await workspace()
     await fail(acc, 'invalid_key', 3)
