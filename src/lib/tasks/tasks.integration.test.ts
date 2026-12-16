@@ -1,7 +1,7 @@
 // v1.3-h on PostgreSQL: tasks on deals, chats and messages stay inside their workspace (code and composite keys) and
 // inside the chats a member may see, on the new and the old routes' functions; links clear with their record; a due
 // reminder is notified once under two workers, to the right member, with fixed text only; a customer's erasure takes
-// their chats' tasks and notes. Runs against the disposable test database only.
+// the tasks about them, their chats and their deals. Runs against the disposable test database only.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
@@ -101,7 +101,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
     // The composite keys refuse it even without the code's check.
     for (const [column, value] of [['deal_id', ids.dealA], ['conversation_id', chatA.id], ['message_id', chatA.messageId]])
       await expect(withTenant(b, (tx) => tx.$executeRawUnsafe(`INSERT INTO tasks(kind,title,${column}) VALUES('manual','x',$1::uuid)`, value)), column)
-        .rejects.toThrow(/foreign key|23503/i);
+        .rejects.toThrow(`tasks_${column.slice(0, -3)}_fkey`);
   });
 
   it('shows a task on a chat only to members who can see that chat', async () => {
@@ -128,6 +128,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
     expect(task).toMatchObject({ message_id: first.messageId, conversation_id: first.id, contact_id: person });
     await expect(create(as(ownerA, 'owner'), { message_id: first.messageId, conversation_id: second.id })).rejects.toMatchObject({ field: 'message_id' });
     await expect(create(as(ownerA, 'owner'), { conversation_id: second.id, contact_id: ids.contactA })).rejects.toMatchObject({ field: 'contact_id' });
+    for (const link of [{ contact_id: person }, { conversation_id: first.id }, { message_id: first.messageId }])
+      await expect(create(as(ownerA, 'owner'), { ...link, deal_id: ids.dealA })).rejects.toMatchObject({ field: 'deal_id' });
+    expect(await create(as(ownerA, 'owner'), { contact_id: ids.contactA.toUpperCase(), deal_id: ids.dealA })).toMatchObject({ contact_id: ids.contactA, deal_id: ids.dealA });
   });
 
   it('deleting the deal, the message or the chat clears only that link', async () => {
@@ -216,6 +219,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
       await patch(as(agentA, 'agent'), task.id, { remind_at: ago(1_000) });
       expect(await runTaskReminders(A)).toBe(1);
       expect(await notices(task.id)).toHaveLength(2);
+      // So does moving it away and back to a time that already fired.
+      const back = (await stored(task.id)).remind_at.toISOString();
+      await patch(as(agentA, 'agent'), task.id, { remind_at: new Date(Date.now() + 3_600_000).toISOString() });
+      await patch(as(agentA, 'agent'), task.id, { remind_at: back });
+      expect(await runTaskReminders(A)).toBe(1);
+      expect(await notices(task.id)).toHaveLength(3);
     });
 
     it('falls back to the creator, and stamps a task nobody can be told about', async () => {
@@ -262,14 +271,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
     expect(await stored(task.id)).toMatchObject({ contact_id: keep, conversation_id: kept.id, message_id: gone.messageId });
   });
 
-  it('erasing a contact deletes their chats\' tasks and clears the note of their other tasks', async () => {
+  it('erasing a contact deletes the tasks about them, their chats and their deals; an appointment\'s task loses its note', async () => {
     const contactId = await contact(A, ownerA);
     const c = await chat(A, ownerA, contactId);
     const onChat = await create(as(ownerA, 'owner'), { conversation_id: c.id }), onContact = await create(as(ownerA, 'owner'), { contact_id: contactId, note: 'their story' });
+    // The deal got its customer only after the task was made, so the task itself does not name the contact.
+    const deal = await one('INSERT INTO deals(account_id,user_id,pipeline_id,stage_id,title) SELECT account_id,user_id,pipeline_id,stage_id,$2 FROM deals WHERE id=$1', [ids.dealA, 'Plot']);
+    const onDeal = await create(as(ownerA, 'owner'), { deal_id: deal });
+    expect(onDeal.contact_id).toBeNull();
+    await owner.query('UPDATE deals SET contact_id=$2 WHERE id=$1', [deal, contactId]);
+    const place = await one("INSERT INTO appointment_locations(account_id,name,timezone) VALUES($1,'L','UTC')", [A]);
+    const service = await one("INSERT INTO appointment_services(account_id,name,mode,duration_minutes) VALUES($1,'Haircut','offline',30)", [A]);
+    const appointment = await one(`INSERT INTO appointments(account_id,contact_id,service_id,location_id,start_at,end_at,timezone,status,source,service_name,payment_status)
+      VALUES($1,$2,$3,$4,now(),now() + interval '30 minutes','UTC','confirmed','staff','Haircut','none')`, [A, contactId, service, place]);
+    const onAppointment = await one("INSERT INTO tasks(account_id,kind,title,note,contact_id,appointment_id) VALUES($1,'rebook','Haircut','their story',$2,$3)", [A, contactId, appointment]);
     const other = await create(as(ownerA, 'owner'), { contact_id: ids.contactA, note: 'kept' });
-    expect(await runContactErasure(A, { contactId })).toMatchObject({ chatTasks: 1, taskNotes: 1 });
-    expect(await stored(onChat.id)).toBeUndefined();
-    expect(await stored(onContact.id)).toMatchObject({ note: null, contact_id: null });
+    expect(await runContactErasure(A, { contactId })).toMatchObject({ tasks: 3, taskNotes: 1 });
+    for (const gone of [onChat, onContact, onDeal]) expect(await stored(gone.id)).toBeUndefined();
+    expect(await stored(onAppointment)).toMatchObject({ title: 'Haircut', note: null, contact_id: null, appointment_id: appointment });
     expect((await stored(other.id)).note).toBe('kept');
   });
 

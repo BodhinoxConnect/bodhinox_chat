@@ -34,13 +34,13 @@ export async function runTaskReminders(accountId: string): Promise<number> {
   if (!tasksOnLeadsEnabled()) return 0;
   const title = getT('Tasks.notification')('title');
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const fired = await tx.$queryRaw<{ id: string; recipient: string | null; remind_at: Date }[]>`
+    const fired = await tx.$queryRaw<{ id: string; recipient: string | null; updated_at: Date }[]>`
       UPDATE tasks SET reminded_at=now()
       WHERE account_id=${accountId}::uuid AND id IN (
         SELECT id FROM tasks
         WHERE account_id=${accountId}::uuid AND status='open' AND reminded_at IS NULL AND remind_at <= now()
         ORDER BY remind_at, id LIMIT ${FIRE_BATCH} FOR UPDATE SKIP LOCKED)
-      RETURNING id::text AS id, COALESCE(assigned_to, created_by)::text AS recipient, remind_at`;
+      RETURNING id::text AS id, COALESCE(assigned_to, created_by)::text AS recipient, updated_at`;
     for (const task of fired)
       if (task.recipient)
         await createNotification(tx, {
@@ -49,7 +49,8 @@ export async function runTaskReminders(accountId: string): Promise<number> {
           event: 'task_due',
           title,
           link: `/tasks?task=${task.id}`,
-          dedupeKey: `task-due:${task.id}:${task.remind_at.getTime()}`,
+          // Not remind_at: a reminder moved away and back to a time that already fired must notify again.
+          dedupeKey: `task-due:${task.id}:${task.updated_at.getTime()}`,
         });
     return fired.length;
   }, getWorkerPrisma());

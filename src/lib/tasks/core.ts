@@ -77,9 +77,13 @@ function optId(b: Body, k: string): string | null {
   if (!isUuid(b[k])) throw new AppointmentFieldError(k);
   return b[k] as string;
 }
+/** A link's record deleted after leadLinks read it is reported as that link; any other key is the given field. */
+const LINK_KEY = /tasks_(deal|conversation|message)_fkey/;
 function dbError(error: unknown, field: string): never {
-  if (/foreign key|23503/i.test(error instanceof Error ? error.message : '')) throw new AppointmentFieldError(field);
-  throw error;
+  const text = error instanceof Error ? error.message : '';
+  if (!/foreign key|23503/i.test(text)) throw error;
+  const link = LINK_KEY.exec(text)?.[1];
+  throw new AppointmentFieldError(link ? `${link}_id` : field);
 }
 
 export interface TaskFilter {
@@ -89,7 +93,8 @@ export interface TaskFilter {
   limit?: number;
 }
 
-const pageSize = (limit: number | undefined) => Math.min(Math.max(1, Math.floor(limit ?? 100) || 1), MAX_TASKS_PAGE);
+/** Anything that is not a number is the default. */
+const pageSize = (limit = 100) => Math.min(Math.max(1, Number.isFinite(limit) ? Math.floor(limit) : 100), MAX_TASKS_PAGE);
 
 export async function listTasks(tx: TenantTransaction, accountId: string, filter: TaskFilter = {}): Promise<TaskRow[]> {
   const status = filter.status && (TASK_STATUSES as readonly string[]).includes(filter.status) ? filter.status : null;
@@ -137,7 +142,7 @@ export async function listLeadTasks(tx: TenantTransaction, accountId: string, fi
 
 /**
  * What a new lead task is about, checked in this workspace. A message brings its chat and a chat its customer; a chat
- * the member cannot see is refused exactly like one that does not exist.
+ * the member cannot see is refused exactly like one that does not exist. A deal of another customer is refused.
  */
 async function leadLinks(tx: TenantTransaction, accountId: string, b: Body) {
   if (optId(b, 'appointment_id')) throw new AppointmentFieldError('appointment_id');
@@ -159,6 +164,7 @@ async function leadLinks(tx: TenantTransaction, accountId: string, b: Body) {
     const [deal] = await tx.$queryRaw<{ contact_id: string | null }[]>`SELECT contact_id::text AS contact_id FROM deals
       WHERE account_id=${accountId}::uuid AND id=${dealId}::uuid`;
     if (!deal) throw new AppointmentFieldError('deal_id');
+    if (contactId && deal.contact_id && deal.contact_id !== contactId.toLowerCase()) throw new AppointmentFieldError('deal_id');
     contactId ??= deal.contact_id;
   }
   if (contactId) {

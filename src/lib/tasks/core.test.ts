@@ -31,6 +31,13 @@ describe('createLeadTask', () => {
   });
 });
 
+it.each([['tasks_deal_fkey', 'deal_id'], ['tasks_conversation_fkey', 'conversation_id'], ['tasks_message_fkey', 'message_id'],
+  ['tasks_assigned_to_fkey', 'assigned_to']])('a link lost before the insert (%s) names %s', async (key, field) => {
+  const { tx, run } = fake();
+  run.mockRejectedValue(new Error(`violates foreign key constraint "${key}"`));
+  await expect(createLeadTask(tx, A, U, { title: 'x' })).rejects.toMatchObject({ field });
+});
+
 it('the appointment route\'s createTask ignores the lead fields', async () => {
   const { tx, run } = fake();
   await createTask(tx, A, U, { title: 'x', note: 5, remind_at: 'soon', conversation_id: 'nope' });
@@ -39,6 +46,11 @@ it('the appointment route\'s createTask ignores the lead fields', async () => {
 });
 
 describe('listLeadTasks', () => {
+  it.each([[undefined, 100], [NaN, 100], [0, 1], [2.9, 2], [9999, 200]])('limit %s reads %i rows', async (limit, rows) => {
+    const { tx, run } = fake([]);
+    await listLeadTasks(tx, A, { limit });
+    expect(run.mock.calls[0][0]).toMatch(new RegExp(`LIMIT ${rows}$`));
+  });
   it('never shows a number as a contact\'s or deal\'s name', async () => {
     const { tx } = fake([{ id: 't', contact_name: '+91 98765 43210', deal_title: 'Villa 12' }]);
     expect((await listLeadTasks(tx, A))[0]).toMatchObject({ contact_name: null, deal_title: 'Villa 12' });
