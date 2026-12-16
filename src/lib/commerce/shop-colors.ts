@@ -2,11 +2,10 @@
  * The colors behind the names of a product's color option ("Maroon", "Azul marino", "Black & white"), for the color circles of the
  * product page. Pure. What comes back is always a plain '#rrggbb', never the name itself, so it is safe in a style.
  */
+import { plainColor } from './shop-color-value';
 import type { FieldValues } from './shop-sections';
 
 export interface Swatch { color: string; /** The other half, for two colors together. */ color2?: string }
-
-const HEX = /^#[0-9a-f]{6}$/;
 
 /** One way to write a name: no capitals, accents of Latin letters or double spaces, and "off-white" as "off white". */
 const fold = (name: string) => name.normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC').toLowerCase().replace(/[\s_-]+/g, ' ').trim();
@@ -125,8 +124,8 @@ const BETWEEN = /[/&+,]|\s(?:and|with|y|con|e|com|및)\s/i;
 /** The color (or two) of an option's value, the shop's own names first; null when it is not known. */
 export function swatchOf(value: string, items: readonly FieldValues[]): Swatch | null {
   const known = (name: string): string | null => {
-    const own = items.find((item) => typeof item.name === 'string' && item.name && typeof item.color === 'string' && HEX.test(item.color.toLowerCase()) && fold(item.name) === name);
-    return own ? (own.color as string).toLowerCase() : HEX.test(name) ? name : NAMES.get(name) ?? null;
+    const own = items.find((item) => typeof item.name === 'string' && item.name && plainColor(item.color) && fold(item.name) === name);
+    return own ? plainColor(own.color) : plainColor(name) ?? NAMES.get(name) ?? null;
   };
   // "Bottle green" is in the list; of a name that is not, the last word is the color: "Tulip red".
   const one = (name: string): string | null => {

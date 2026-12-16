@@ -10,7 +10,7 @@ import { both, boxOf, join, lettersOf, pick, placeOf, widthOf, type Vars } from 
 import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-templates';
 import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
-import { Button, buttonTone, Empty, Img, itemAttr, MoreLink, num, Picture, rows, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
+import { behind, Button, buttonTone, Empty, Img, itemAttr, MoreLink, num, Picture, rows, standingOn, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TONE } from './shop-blocks-more';
 import { ShopLink } from './shop-link';
 import { TRUST_ICON } from './trust-icons';
@@ -82,12 +82,12 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
       const size = pick(item, 'size', 'large');
       const phone = pick(item, 'phoneSize', 'same');
       const Tag = main ? 'h1' : 'h2';
-      const look = both(boxOf(item, colors), lettersOf(item), widthOf(item));
+      const look = both(boxOf(item, colors, behind(ctx)), lettersOf(item), widthOf(item));
       return <Tag data-field="text" style={look?.style} className={join(`max-w-full font-semibold leading-tight ${PHONE_SIZE[phone === 'same' ? size : phone]} ${WIDE_SIZE[size]} ${css.heading}`, look?.className)}>{textOr(str(item, 'text'), ctx, 'heading')}</Tag>;
     }
     case 'text': {
       const words = textOr(str(item, 'text'), ctx, 'text')!, size = TEXT_SIZE[pick(item, 'textSize', 'normal')];
-      const width = widthOf(item), look = both(boxOf(item, colors), lettersOf(item), width);
+      const width = widthOf(item), look = both(boxOf(item, colors, behind(ctx)), lettersOf(item), width);
       if (!look) return <RichText text={words} base={ctx.base} className={`max-w-prose opacity-80 ${size}`} />;
       // A chosen color is drawn as it was chosen, not paler.
       return (
@@ -117,7 +117,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
       const label = textOr(str(item, 'buttonLabel'), ctx, 'buttonLabel')!;
       const tone = pick(item, 'tone', 'filled');
       const link = str(item, 'buttonLink') ?? '/all';
-      const look = boxOf(item), size = pick(item, 'buttonSize', 'normal'), wide = pick(item, 'buttonWide', 'auto') === 'full';
+      const look = boxOf(item, undefined, behind(ctx)), size = pick(item, 'buttonSize', 'normal'), wide = pick(item, 'buttonWide', 'auto') === 'full';
       const Icon = BUTTON_ICON[pick(item, 'buttonIcon', 'none')];
       if (look || size !== 'normal' || wide || Icon) {
         const plain = tone === 'plain' && !str(item, 'fill') && !num(item, 'border', 0);
@@ -136,7 +136,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     }
     case 'product': {
       const product = ctx.products.find((p) => p.id === str(item, 'product')) ?? null;
-      const look = boxOf(item, colors);
+      const look = boxOf(item, colors, behind(ctx));
       return product
         ? <div style={look?.style} className={join(`w-full text-left ${surfaceText(ctx)}`, str(item, 'corners') && css.clipped, look?.className)}><ProductCard handle={ctx.handle} product={product} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} /></div>
         : <Picture src={null} preview style={look?.style} className={join('aspect-square w-full rounded-[var(--shop-radius)]', look?.className)} />;
@@ -145,7 +145,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'icon': {
       const Icon = TRUST_ICON[pick(item, 'icon', 'truck') as TrustIcon];
       const words = str(item, 'text'), px = num(item, 'iconPx', 0);
-      const look = boxOf(item, colors);
+      const look = boxOf(item, colors, behind(ctx));
       return (
         <div style={look?.style} className={join('inline-flex items-center gap-3', (look || px > 0) && 'max-w-full [overflow-wrap:anywhere]', look?.className)}>
           {/* In a column narrower than the icon, the icon gives way. */}
@@ -156,7 +156,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     }
     case 'chat': {
       const message = str(item, 'message');
-      const own = boxOf(item);
+      const own = boxOf(item, undefined, behind(ctx));
       const look = own ? join('inline-flex min-h-12 max-w-full items-center gap-2 rounded-[var(--shop-button-radius)] bg-[#25d366] px-6 font-semibold text-black [--grow:1.05] [--pad-x:1.5rem]', own.className)
         : 'inline-flex h-12 items-center gap-2 rounded-[var(--shop-button-radius)] bg-[#25d366] px-6 font-semibold text-black';
       const inside = <><MessageCircle className="size-5" aria-hidden /><span data-field="buttonLabel">{str(item, 'buttonLabel') ?? ctx.t('chatOnWhatsApp')}</span></>;
@@ -226,9 +226,12 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   const phone = pick(settings, 'phone', 'stack');
   const main = first ? all.find(({ item }) => isMainHeading(item))?.item : undefined;
   // What the newer blocks draw in the shop's colors has to be seen on the section's own picture too.
-  const words = s.style?.textColor ?? null;
-  const onPicture = image && pick(settings, 'box', 'none') === 'none'
-    ? colorCssVars(paintedColors(ctx.theme.colors, [words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c'], words ?? '#ffffff')) as CSSProperties : undefined;
+  const words = s.style?.textColor ?? null, pictured = words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c', box = pick(settings, 'box', 'none');
+  const onPicture = image && box === 'none'
+    ? colorCssVars(paintedColors(ctx.theme.colors, [pictured], words ?? '#ffffff')) as CSSProperties : undefined;
+  // A see-through block lies on its column's card, on the section's own picture, or on the section.
+  const { background, surface } = ctx.on ?? ctx.theme.colors;
+  const inside = standingOn(ctx, { background: box === 'card' ? surface : image ? pictured : background, surface });
   const body = (
     <div className={`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[grid] : COLUMNS[grid]}`}>
       {kept.map(({ column, c }) => (
@@ -241,7 +244,7 @@ export function Blocks({ s, ctx, first }: SectionProps) {
             return (
               <div key={i} {...itemAttr(index)} {...place.attributes} style={onPicture && PAINTED.has(kindOf(item)) ? { ...onPicture, ...place.attributes?.style } : place.attributes?.style} className={join(`flex w-full flex-col ${ALIGN[onPhone === 'same' ? align : onPhone]} ${onPhone === 'same' ? '' : WIDE_ALIGN[align]} ${SHOWN[pick(item, 'show', 'all')][ctx.preview ? 'preview' : 'shop']}`,
                 place.className, kindOf(item) === 'countdown' && !ctx.preview && css.vanish)}>
-                <Block item={item} ctx={ctx} main={item === main} />
+                <Block item={item} ctx={inside} main={item === main} />
               </div>
             );
           })}

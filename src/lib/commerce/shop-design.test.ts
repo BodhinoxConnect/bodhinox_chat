@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CARD_PARTS, DESIGN_GROUPS, readDesign, SHOP_DESIGN, withDesign, type DesignField, type ShopDesign } from './shop-design';
 import { buttonFit } from './shop-design-css';
-import { parseThemeSettings, readThemeSettings, resolveTheme, SHOP_TEMPLATES, ShopThemeError, themeCssVars } from './shop-templates';
+import { contrastRatio, mixHex, paintedColors, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, SHOP_TEMPLATES, ShopThemeError, themeCssVars, themeOn } from './shop-templates';
 
 /** A value each field takes, and one it must not. */
 const good = (field: DesignField): unknown => (field.kind === 'color' ? '#12ab9f' : field.kind === 'px' ? field.max : field.kind === 'pick' ? field.options[0] : field.kind === 'on' ? true : ['price', 'name']);
@@ -82,5 +82,52 @@ describe('the shop\'s own design', () => {
     expect(buttonFit(undefined, dark)).toEqual({});
     // So do the words of cards without a color behind them.
     expect(buttonFit({ card: { text: '#222222', priceColor: '#ffcc66' } }, dark)).toEqual({ '--shop-card-text': 'initial' });
+  });
+});
+
+describe('colors of the palette and see-through ones', () => {
+  const PALETTE = { primary: '#112233', background: '#ffffff', surface: '#f4f4f4' };
+
+  it('are stored as they were chosen and drawn with the palette of now', () => {
+    const design = { main: { fill: '@primary' }, header: { fill: '@PRIMARY80', text: '#FFFFFFCC' }, card: { fill: '@surface', parts: ['name'] } };
+    const stored = parseThemeSettings({ colors: PALETTE, design });
+    expect(stored.design).toEqual({ main: { fill: '@primary' }, header: { fill: '@primary80', text: '#ffffffcc' }, card: { fill: '@surface', parts: ['name'] } });
+    expect(resolveTheme('wellness', stored).design).toEqual({ main: { fill: '#112233' }, header: { fill: '#11223380', text: '#ffffffcc' }, card: { fill: '#f4f4f4', parts: ['name'] } });
+    const changed = resolveTheme('wellness', { ...stored, colors: { ...PALETTE, primary: '#445566' } });
+    expect(themeCssVars(changed)).toMatchObject({ '--shop-main-fill': '#445566', '--shop-header-fill': '#44556680' });
+    expect(JSON.stringify([changed, themeCssVars(changed)])).not.toContain('@');
+  });
+
+  it('are refused when saving and left out one by one when reading, when they are wrong', () => {
+    const design = { main: { fill: '@brand', text: '@text' } };
+    expect(() => parseThemeSettings({ design })).toThrow(new ShopThemeError('design.main.fill'));
+    expect(readThemeSettings({ design }).design).toEqual({ main: { text: '@text' } });
+  });
+
+  it('are not for the palette itself', () => {
+    for (const color of ['@accent', '#11223380']) expect(() => parseThemeSettings({ colors: { primary: color } })).toThrow(new ShopThemeError('colors.primary'));
+  });
+
+  it('count in contrast as they look on what is behind them', () => {
+    expect(contrastRatio('#00000080', '#ffffff')).toBeCloseTo(contrastRatio('#7f7f7f', '#ffffff'), 5);
+    expect(contrastRatio('#00000000', '#ffffff')).toBe(1);
+    expect(mixHex('#ffffff', '#00000080', 1)).toBe('#7f7f7f');
+    expect(readableOn('#ffffff80')).toBe('#000000');
+    const inside = paintedColors({ ...SHOP_TEMPLATES.wellness.colors, ...PALETTE }, ['#00000022'], null);
+    expect(inside).toMatchObject({ background: '#dddddd', text: '#000000' });
+  });
+
+  it('give words that can be read on the page, and other ones on a section of other colors', () => {
+    const theme = resolveTheme('wellness', { colors: PALETTE, design: { main: { fill: '#ffffff33' }, header: { fill: '#00000022' }, card: { fill: '#ffffff22' }, badge: { saleFill: '#00000022' } } });
+    expect(themeCssVars(theme)).toMatchObject({ '--shop-main-text': '#000000', '--shop-header-text': '#000000' });
+    expect(theme.layout.look?.paint?.['--shop-text']).toBe('#000000');
+    expect(theme.layout.look?.badge?.saleText).toBe('#000000');
+    expect(themeOn(theme, '#1c1c1c').layout.look?.paint?.['--shop-text']).toBe('#ffffff');
+    expect(buttonFit(theme.design, { ...theme.colors, background: '#1c1c1c', surface: '#262626' })).toMatchObject({ '--shop-main-text': '#ffffff' });
+    expect(buttonFit({ main: { fill: '#ffffff33', text: '#000000' } }, { ...theme.colors, background: '#1c1c1c', surface: '#262626' })).toMatchObject({ '--shop-main-fill': 'initial' });
+  });
+  it('leave the theme alone where cards are not see-through', () => {
+    const theme = resolveTheme('wellness', { design: { card: { fill: '#ffee00' } } });
+    expect(themeOn(theme, '#1c1c1c')).toBe(theme);
   });
 });

@@ -15,7 +15,7 @@ import { ShopSectionsView, type SectionContext } from "@/components/shop-public/
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { currentTheme, SHOP_THEMES, type ShopThemeIndustry, type ShopThemePreset } from "@/lib/commerce/shop-theme-library";
-import { contentOf, moduleOf, pagesOn, shownLinks, type FieldValues, type ShopDocument, type ShopSection } from "@/lib/commerce/shop-sections";
+import { contentOf, drawnSection, moduleOf, pagesOn, shownLinks, type FieldValues, type ShopDocument, type ShopSection } from "@/lib/commerce/shop-sections";
 import { resolveTheme, themeCssVars } from "@/lib/commerce/shop-templates";
 import { cn } from "@/lib/utils";
 
@@ -108,7 +108,7 @@ export function useShopPreview(view: ThemeEditorView) {
         return (
           <div style={{ ...themeCssVars(ctx.theme), fontFamily: "var(--shop-font-body)" } as CSSProperties} className={`@container bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}`}>
             {/* A section with its own band fills the picture; the others keep a margin. */}
-            <div className="mx-auto max-w-[var(--shop-width)] px-4 py-6 [--shop-lead:-1.5rem] [--shop-tail:-1.5rem]"><ShopSectionsView sections={[{ ...shown, items, hidden: false }]} ctx={ctx} /></div>
+            <div className="mx-auto max-w-[var(--shop-width)] px-4 py-6 [--shop-lead:-1.5rem] [--shop-tail:-1.5rem]"><ShopSectionsView sections={[drawnSection({ ...shown, items, hidden: false }, ctx.theme.colors)]} ctx={ctx} /></div>
           </div>
         );
       },
@@ -123,7 +123,7 @@ export function useShopPreview(view: ThemeEditorView) {
           // Popups and bars would cover the picture; the chat button shows only in a large one, if the shop has it on.
           modules: { chat_button: { ...moduleOf(doc.modules, "chat_button"), ...(small && { on: false }) } },
         };
-        const shown = samples ? sampled(sections, samples, ctx) : sections;
+        const shown = (samples ? sampled(sections, samples, ctx) : sections).map((s) => drawnSection(s, theme.colors));
         return <ShopFrameView shop={{ ...shop, lead: shown.find((s) => !s.hidden) }} t={tShop} preview><ShopSectionsView sections={shown} ctx={ctx} /></ShopFrameView>;
       },
     };

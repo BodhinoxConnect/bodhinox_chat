@@ -10,6 +10,7 @@
  * images are https URLs or media library ids, links are a fixed set of shop
  * paths or https URLs, and unknown keys are dropped. Client-safe.
  */
+import { resolveColor, type Palette } from './shop-color-value';
 import {
   isShopTemplateId, mediaIdOf, parseColor, parseImageRef, parseThemeSettings, plainText, safeHttpsUrl, SHOP_SCHEMES, ShopThemeError,
   type ShopScheme, type ShopTemplateId, type ShopThemeSettings,
@@ -33,8 +34,8 @@ export type ShopField = { extra?: true } & (
   | { key: string; kind: 'choice'; options: readonly string[] }
   /** `auto`: the lowest value, which is the default, means "automatic". */
   | { key: string; kind: 'number'; min: number; max: number; default: number; auto?: true }
-  /** #rrggbb, or null for the automatic color. */
-  | { key: string; kind: 'color' }
+  /** A color (shop-color-value.ts), or null for the automatic one. `plain`: #rrggbb alone, neither see-through nor one of the palette. */
+  | { key: string; kind: 'color'; plain?: true }
   /** The name links can lead to a section by: small letters, digits and dashes. */
   | { key: string; kind: 'anchor' }
   /** A moment in time, stored as an ISO string in UTC (the offer countdown's end). */
@@ -353,7 +354,7 @@ export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
   buy_now: { fields: [line('buttonLabel', 30)] },
   photo_zoom: { fields: [] },
   /** Colors to choose from as circles instead of words. Common names are known (shop-colors.ts); `items` are the shop's own. */
-  color_circles: { fields: [choice('circleLook', 'circle', 'square', 'photo'), line('option', 30)], items: { fields: [line('name', 40), color('color')], min: 0, max: 40 } },
+  color_circles: { fields: [choice('circleLook', 'circle', 'square', 'photo'), line('option', 30)], items: { fields: [line('name', 40), { key: 'color', kind: 'color', plain: true }], min: 0, max: 40 } },
 };
 
 export interface ShopModule { on: boolean; settings: FieldValues; items: FieldValues[] }
@@ -536,7 +537,7 @@ function parseField(field: ShopField, value: unknown, path: string): FieldValue 
       return value as number;
     }
     case 'datetime': return parseMoment(value, at);
-    case 'color': return parseColor(value, at);
+    case 'color': return parseColor(value, at, field.plain);
     case 'anchor': {
       if (value === null || value === undefined || value === '') return null;
       if (typeof value !== 'string' || !ANCHOR.test(value)) throw new ShopThemeError(at);
@@ -1052,6 +1053,37 @@ export const contentOf = (doc: ShopDocument): ShopContent =>
 /** Every section of the shop, whatever page it is on. */
 export const allSections = (content: ShopContent): ShopSection[] =>
   [...content.sections, ...DESIGNED_PAGES.flatMap((page) => content.pageSections?.[page] ?? []), ...(content.designs ?? []).flatMap((design) => design.sections), ...(content.customPages ?? []).flatMap((page) => page.sections)];
+
+// ---------------------------------------------------------------------------
+// Colors that follow the palette
+
+function drawnValues<V extends object>(fields: readonly ShopField[], values: V, palette: Palette): V {
+  const linked = fields.flatMap((f) => {
+    const value = f.kind === 'color' && (values as FieldValues)[f.key];
+    return typeof value === 'string' && value.startsWith('@') ? [[f.key, resolveColor(value, palette)]] : [];
+  });
+  return linked.length ? { ...values, ...Object.fromEntries(linked) } : values;
+}
+
+/** A section as it is drawn: its colors that follow the palette are the palette's now. */
+export function drawnSection(section: ShopSection, palette: Palette): ShopSection {
+  const spec = SECTION_SPECS[section.type];
+  return {
+    ...section, settings: drawnValues(spec.fields, section.settings, palette), items: section.items.map((item) => drawnValues(fieldsOf(spec.items, item), item, palette)),
+    ...(section.style && { style: drawnValues(SECTION_DESIGN_FIELDS, section.style, palette) }),
+  };
+}
+
+/** The published content as it is drawn, every page of it. Nothing outside sections has colors that can follow the palette. */
+export function drawnContent(content: ShopContent, palette: Palette): ShopContent {
+  const drawn = (sections: ShopSection[]) => sections.map((s) => drawnSection(s, palette));
+  return {
+    ...content, sections: drawn(content.sections),
+    ...(content.pageSections && { pageSections: Object.fromEntries(Object.entries(content.pageSections).map(([page, sections]) => [page, drawn(sections)])) }),
+    ...(content.designs && { designs: content.designs.map((design) => ({ ...design, sections: drawn(design.sections) })) }),
+    ...(content.customPages && { customPages: content.customPages.map((page) => ({ ...page, sections: drawn(page.sections) })) }),
+  };
+}
 
 // ---------------------------------------------------------------------------
 // Reading content for pages

@@ -20,7 +20,7 @@ import { ShopPageView } from "@/components/shop-public/shop-page";
 import shopCss from "@/components/shop-public/shop.module.css";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import type { PublicProduct } from "@/lib/commerce/shop-products";
-import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
+import { contentOf, drawnSection, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
 import { canAddItem, canRemoveItem, moveItem, STEADY_MS, stepItem } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
@@ -368,7 +368,9 @@ function optionsOf(products: PublicProduct[]): Record<string, string[]> {
 function PreviewPage() {
   const tShop = useTranslations("ShopPublic") as unknown as ShopT;
   const locale = useLocale();
-  const { view, doc, sections, theme, image, page, selection } = useBuilder();
+  const { view, doc, sections: own, theme, image, page, selection } = useBuilder();
+  // Colors that follow the palette are drawn as it is now; the draft keeps them as they are.
+  const sections = useMemo(() => own.map((s) => drawnSection(s, theme.colors)), [own, theme.colors]);
   const { preview } = view;
   const content = useMemo(() => contentOf(doc), [doc]);
   const shop: FrameShop = {

@@ -1,12 +1,12 @@
 "use client";
 
 /** The builder's form controls: one look for every field of a section, a module, the theme and the store pages. */
-import { useDeferredValue, useEffect, useId, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { HexColorPicker } from "react-colorful";
 import { ChevronDown, ImageIcon, Link2, Loader2, RotateCcw, Search, Trash2 } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
+import { colorParts, resolveColor } from "@/lib/commerce/shop-color-value";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { isoToZonedInput, zonedInputToIso } from "@/lib/time/workspace-time";
 import { cn } from "@/lib/utils";
@@ -20,9 +20,11 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { BLOCK_SPLITS, SHOP_PAGE_SLUGS, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { inUse, isExtra } from "./builder-blocks";
+import { ColorPicker, HexInput, swatchStyle } from "./builder-color-picker";
 import { useBuilder, useSectionName } from "./builder-context";
 import { TRUST_ICON } from "./builder-icons";
 import { freeAnchor } from "./builder-pages";
+import { rememberColor } from "./builder-recent-colors";
 import { RichInput } from "./builder-rich";
 
 /** A setting and its name: above each other, or side by side (`row`) for a small control. */
@@ -270,39 +272,45 @@ function ChoiceInput<T extends string>({ id, label, value, options, onChange }: 
   return <OptionSelect id={id} aria-label={label} value={value} disabled={!canEdit} onValueChange={(v) => onChange(v as T)} options={options} />;
 }
 
+/** A color that is always there and always a plain one: those of the shop's palette. */
 export function ColorInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
-  return <ColorRow label={label} value={value} onChange={(v) => { if (v) onChange(v); }} />;
+  return <ColorRow plain label={label} value={value} onChange={(v) => { if (v) onChange(v); }} />;
 }
 
-/** A swatch, its name and the exact color. `auto`: the color may be left to the shop (null). */
-export function ColorRow({ label, value, auto = false, onChange }: { label: string; value: string | null; auto?: boolean; onChange: (v: string | null) => void }) {
+/**
+ * A swatch, its name, and the exact color or the color of the palette it follows. `auto`: the color may be left to the shop (null).
+ * `plain`: it can neither follow the palette nor be see-through.
+ */
+export function ColorRow({ label, value, auto = false, plain = false, onChange }: { label: string; value: string | null; auto?: boolean; plain?: boolean; onChange: (v: string | null) => void }) {
   const t = useTranslations("Commerce.storeEditor");
+  const names = useTranslations("Commerce.storeSite");
   const { canEdit, theme } = useBuilder();
   const id = useId();
-  const [text, setText] = useState<string | null>(null);
-  const inUse = [...new Set(Object.values(theme.colors))];
+  const { key, opacity } = colorParts(value ?? "");
+  const follows = key && `${t("paletteColor", { name: names(`colors.${key}`) })}${opacity < 100 ? `, ${opacity}%` : ""}`;
+  // A color counts as used when its picker closes or its field is left, not at every step on the way there.
+  const before = useRef(value);
+  const start = () => { before.current = value; };
+  const end = () => { if (value && value !== before.current) rememberColor(value); };
   return (
     <div className={cn("flex items-center", auto ? "gap-2.5" : "gap-3")}>
-      <Popover>
-        <PopoverTrigger disabled={!canEdit} aria-label={t("pickColor", { name: label })} style={value ? { background: value } : undefined}
+      <Popover onOpenChange={(open) => (open ? start() : end())}>
+        <PopoverTrigger id={`${id}-swatch`} disabled={!canEdit} aria-label={`${t("pickColor", { name: label })}${follows ? `. ${follows}` : ""}`} style={value ? swatchStyle(resolveColor(value, theme.colors)) : undefined}
           className={cn("size-9 shrink-0 rounded-full border border-border shadow-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 pointer-coarse:size-11",
             // No color of its own: an empty swatch with a line through it.
             !value && "bg-[linear-gradient(to_top_right,transparent_48%,var(--border)_48%,var(--border)_52%,transparent_52%)]")} />
-        <PopoverContent align="start" className="w-auto space-y-3 p-3">
-          <HexColorPicker color={value ?? theme.colors.primary} onChange={onChange} style={{ width: 216, height: 176 }} />
-          <div className="flex gap-2" role="group" aria-label={t("shopColors")}>
-            {inUse.map((c) => (
-              <button key={c} type="button" aria-label={c} aria-pressed={c === value} onClick={() => onChange(c)} style={{ background: c }}
-                className="size-7 rounded-full border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 pointer-coarse:size-9" />
-            ))}
-          </div>
+        {/* It moves over its swatch rather than out of the window; only a window lower than the picker makes it scroll. */}
+        <PopoverContent aria-label={t("pickColor", { name: label })} align="start" collisionAvoidance={{ side: "shift", align: "shift" }} className="max-h-(--available-height) w-auto overflow-y-auto p-3">
+          <ColorPicker value={value} plain={plain} onChange={onChange} />
         </PopoverContent>
       </Popover>
-      <label htmlFor={id} className={cn("min-w-0 flex-1 text-[13px]", auto ? "leading-snug" : "font-medium")}>{label}</label>
-      <Input id={id} className="w-24 font-mono text-xs uppercase placeholder:font-sans placeholder:normal-case" maxLength={7} disabled={!canEdit} value={text ?? value ?? ""} placeholder={auto ? t("automatic") : undefined} onBlur={() => setText(null)}
-        onChange={(e) => { const next = e.target.value.trim().toLowerCase(); setText(next); if (/^#[0-9a-f]{6}$/.test(next)) onChange(next); else if (auto && !next) onChange(null); }} />
+      <div className="min-w-0 flex-1 text-[13px]">
+        <label htmlFor={follows ? `${id}-swatch` : id} className={cn("block", auto ? "leading-snug" : "font-medium")}>{label}</label>
+        {follows && <span className="block break-words text-xs text-muted-foreground">{follows}</span>}
+      </div>
+      {!follows && <HexInput id={id} value={value ?? ""} plain={plain} auto={auto} className="w-24" onChange={onChange} onStart={start} onEnd={end} />}
       {auto && value && canEdit && (
-        <Button type="button" size="icon-sm" variant="ghost" className="-ml-1 shrink-0" aria-label={t("backToAuto", { name: label })} title={t("backToAuto", { name: label })} onClick={() => { setText(null); onChange(null); }}><RotateCcw /></Button>
+        <Button type="button" size="icon-sm" variant="ghost" className="-ml-1 shrink-0" aria-label={t("backToAuto", { name: label })} title={t("backToAuto", { name: label })} onClick={() => onChange(null)}><RotateCcw /></Button>
       )}
     </div>
   );
@@ -396,7 +404,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
         <NumberInput id={id} value={(value as number) ?? field.default} min={field.min} max={field.max} auto={field.auto} onChange={set} unit={unitOf(field.key)} />
       </Field>
     );
-    case "color": return <ColorRow auto={field.key !== "color"} label={label} value={value as string | null} onChange={set} />;
+    case "color": return <ColorRow auto={!field.plain} plain={field.plain} label={label} value={value as string | null} onChange={set} />;
     case "anchor": return <Field id={id} label={label} hint={t("anchorHint")}><AnchorInput id={id} value={value as string | null} onChange={set} /></Field>;
   }
 }

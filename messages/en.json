@@ -14403,6 +14403,11 @@
       },
       "pickColor": "Pick {name}",
       "shopColors": "Colors in your shop",
+      "paletteColor": "Palette color: {name}",
+      "colorCode": "Color code",
+      "colorOpacity": "Opacity",
+      "colorDropper": "Pick a color from the screen",
+      "recentColors": "Last used",
       "colorSets": "Ready color sets",
       "swapPicture": "Change picture",
       "writer": {

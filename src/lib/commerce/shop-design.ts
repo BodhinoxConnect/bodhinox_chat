@@ -1,9 +1,10 @@
 /**
  * The shop's own design of its product cards, buttons, badges, letters and header (`theme.design`), beyond the ready looks of
  * shop-templates.ts. A fixed table of fields says what can be set; only what a shop set is stored, and a shop that set nothing is
- * drawn as it always was. Values are pixels in a range, #rrggbb colors and fixed options, never customer code. Client-safe, and
- * without imports: shop-templates.ts reads it.
+ * drawn as it always was. Values are pixels in a range, colors (shop-color-value.ts) and fixed options, never customer code. Client-safe;
+ * shop-templates.ts reads it, so it imports nothing of that.
  */
+import { colorValue, resolveColor, type Palette } from './shop-color-value';
 
 /** The words a product card can show, under (or over, or beside) its photo. The photo and the button have their own places. */
 export const CARD_PARTS = ['category', 'name', 'rating', 'price', 'colors'] as const;
@@ -87,13 +88,12 @@ export type ButtonDesign = DesignOf<'main'>;
 export type TextDesign = DesignOf<'text'>;
 export type HeaderDesign = DesignOf<'header'>;
 
-const HEX = /^#[0-9a-f]{6}$/;
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 
 /** One value as stored, or undefined when it is not one of the field's. */
 function valueOf(field: DesignField, raw: unknown): unknown {
   switch (field.kind) {
-    case 'color': return typeof raw === 'string' && HEX.test(raw.toLowerCase()) ? raw.toLowerCase() : undefined;
+    case 'color': return colorValue(raw) ?? undefined;
     case 'px': return typeof raw === 'number' && Number.isInteger(raw) && raw >= field.min && raw <= field.max ? raw : undefined;
     case 'pick': return typeof raw === 'string' && field.options.includes(raw) ? raw : undefined;
     case 'on': return raw === true ? true : undefined;
@@ -126,6 +126,12 @@ export function readDesign(raw: unknown, bad?: (path: string) => void): ShopDesi
     if (Object.keys(kept).length) out[group] = kept;
   }
   return Object.keys(out).length ? out as ShopDesign : undefined;
+}
+
+/** The design with the colors that follow the palette as they are drawn now. */
+export function drawnDesign(design: ShopDesign, palette: Palette): ShopDesign {
+  return Object.fromEntries(Object.entries(design).map(([group, values]) => [group, Object.fromEntries(Object.entries(values).map(([key, value]) =>
+    [key, (SHOP_DESIGN[group as DesignGroup] as Record<string, DesignField>)[key].kind === 'color' ? resolveColor(value as string, palette) : value]))]));
 }
 
 /** The design with some fields of one group changed; an undefined value goes back to the theme's own. */

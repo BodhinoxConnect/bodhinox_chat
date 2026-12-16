@@ -19,7 +19,7 @@ import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
 import { RecentlyViewed } from './recently-viewed';
-import { Button, Empty, Img, itemAttr, num, Picture, rows, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
+import { Button, Empty, Img, itemAttr, num, Picture, rows, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
 import { ShopLink } from './shop-link';
@@ -551,7 +551,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const picture = style?.back === 'picture' ? ctx.image(style.backImage ?? null) : null;
   const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type), design: ctx.theme.design });
   const height = style?.minHeight ? HEIGHT[style.minHeight] : '';
-  const body = <Render s={s} ctx={ctx} first={first} />;
+  const body = <Render s={s} ctx={standingOn(ctx, look.on)} first={first} />;
   return (
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}

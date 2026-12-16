@@ -13,7 +13,7 @@ import { OfferCountdown } from './offer-countdown';
 import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
-import { buttonTone, Empty, num, str, textOr, type SectionContext } from './section-kit';
+import { behind, buttonTone, Empty, num, str, textOr, type SectionContext } from './section-kit';
 import css from './shop.module.css';
 
 type BlockProps = { item: FieldValues; ctx: SectionContext };
@@ -26,7 +26,7 @@ export function ListBlock({ item, ctx }: BlockProps) {
   const mark = pick(item, 'mark', 'check');
   const Mark = MARKS[mark];
   const Tag = mark === 'number' ? 'ol' : 'ul';
-  const look = both(boxOf(item, ctx.theme.colors), lettersOf(item), widthOf(item));
+  const look = both(boxOf(item, ctx.theme.colors, behind(ctx)), lettersOf(item), widthOf(item));
   return (
     <Tag data-field="points" style={look?.style}
       className={join('flex max-w-full flex-col gap-2 whitespace-pre-line text-left', LIST_SIZE[pick(item, 'textSize', 'normal')], mark === 'number' && css.numbers, look?.className)}>
@@ -45,7 +45,7 @@ export function ListBlock({ item, ctx }: BlockProps) {
 }
 
 export function FoldBlock({ item, ctx }: BlockProps) {
-  const look = boxOf(item, ctx.theme.colors);
+  const look = boxOf(item, ctx.theme.colors, behind(ctx));
   return (
     <details open={pick(item, 'folded', 'closed') === 'open'} style={look?.style}
       className={join('group w-full rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 text-left text-[var(--shop-text)] ring-1 ring-black/5 [--pad-x:1rem] [--pad-y:1rem]', look?.className)}>
@@ -59,7 +59,7 @@ export function FoldBlock({ item, ctx }: BlockProps) {
 
 export function QuoteBlock({ item, ctx }: BlockProps) {
   const width = widthOf(item);
-  const look = both(boxOf(item, ctx.theme.colors), width), words = lettersOf(item);
+  const look = both(boxOf(item, ctx.theme.colors, behind(ctx)), width), words = lettersOf(item);
   const stars = num(item, 'stars', 0);
   const name = textOr(str(item, 'name'), ctx, 'name');
   return (
@@ -74,7 +74,7 @@ export function QuoteBlock({ item, ctx }: BlockProps) {
 export const TONE = { filled: 'primary', accent: 'accent', outline: 'outline' } as const;
 
 export function LabelBlock({ item, ctx }: BlockProps) {
-  const look = boxOf(item);
+  const look = boxOf(item, undefined, behind(ctx));
   const tone = pick(item, 'tone', 'filled');
   return (
     <span data-field="text" style={look?.style}
@@ -92,7 +92,7 @@ export function CountdownBlock({ item, ctx }: BlockProps) {
   const { t } = ctx;
   const endsAt = str(item, 'endsAt');
   const over = !!endsAt && isOver(endsAt);
-  const look = boxOf(item, ctx.theme.colors);
+  const look = boxOf(item, ctx.theme.colors, behind(ctx));
   return (
     <div style={look?.style} className={join('max-w-full', look?.className)}>
       <OfferCountdown endsAt={!endsAt || over ? inThreeDays() : endsAt} className={css.clock}
@@ -110,7 +110,7 @@ export function productsOf(item: FieldValues, ctx: SectionContext): PublicProduc
 
 export function ProductsBlock({ item, ctx, textClass }: BlockProps & { textClass: string }) {
   const products = productsOf(item, ctx);
-  const look = boxOf(item, ctx.theme.colors);
+  const look = boxOf(item, ctx.theme.colors, behind(ctx));
   if (!products.length) return <div className="w-full"><Empty ctx={ctx} blocks={2} /></div>;
   const label = ctx.collections?.[str(item, 'collection') ?? '']?.title ?? ctx.t('featured');
   return (
@@ -139,7 +139,7 @@ export function SocialBlock({ item, ctx }: BlockProps) {
   const own = SOCIAL_KEYS.filter((key) => ctx.theme.social[key]);
   const names = pick(item, 'socialLook', 'icons') === 'names';
   // Each profile is a button of its own and has the colors and the edge; the room inside is around all of them.
-  const look = boxOf({ ...item, pad: null }), room = boxOf({ pad: num(item, 'pad', 0) });
+  const look = boxOf({ ...item, pad: null }, undefined, behind(ctx)), room = boxOf({ pad: num(item, 'pad', 0) });
   const className = join(`border border-current/20 hover:bg-black/5 rounded-full [--grow:1.05] ${names ? 'inline-flex min-h-11 items-center px-4 text-sm font-medium' : 'grid size-11 place-items-center'}`, look?.className);
   return (
     <div style={room?.style} className={join('flex max-w-full flex-wrap gap-2', room?.className)}>

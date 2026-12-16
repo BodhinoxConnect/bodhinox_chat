@@ -41,6 +41,11 @@ describe("hardToRead", () => {
     expect(hardToRead("header", themeWith({ header: { text: "#eeeeee" } }))).toBe(true);
     expect(hardToRead("header", themeWith({ header: { text: "#eeeeee" } }, { header: "band" }))).toBe(false);
   });
+  it("counts a see-through color as it looks on what is behind it", () => {
+    expect(hardToRead("main", themeWith({ main: { text: "#ffffff", fill: "#000000" } }))).toBe(false);
+    expect(hardToRead("main", themeWith({ main: { text: "#ffffff", fill: "#00000033" } }))).toBe(true);
+    expect(hardToRead("main", themeWith({ main: { text: "#ffffff33", fill: "#000000" } }))).toBe(true);
+  });
   it("leaves out colors that the look does not use", () => {
     expect(hardToRead("card", themeWith({ card: { text: "#eeeeee" } }))).toBe(true);
     expect(hardToRead("card", themeWith({ card: { text: "#eeeeee" } }, { card: "overlay" }))).toBe(false);

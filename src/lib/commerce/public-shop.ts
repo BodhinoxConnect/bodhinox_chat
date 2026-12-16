@@ -55,7 +55,7 @@ import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { designFor, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
+import { designFor, drawnContent, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
@@ -184,10 +184,11 @@ function firstOnes(sections: ShopSection[]): ShopSection[] {
 export async function loadPublicShopWithContent(tx: TenantTransaction, accountId: string): Promise<{ shop: PublicShop; content: ShopContent } | null> {
   const row = await loadStorefrontRow(tx, accountId);
   if (!row) return null;
-  const content = readShopContent(row.document);
+  const theme = resolveTheme(row.template, row.theme);
+  // Colors that follow the palette are its colors from here on.
+  const content = drawnContent(readShopContent(row.document), theme.colors);
   const settings = await loadPricingSettings(tx, accountId);
   const [account] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`;
-  const theme = resolveTheme(row.template, row.theme);
   const shop: PublicShop = {
     handle: row.handle, name: settings?.storefront_title || account?.name || row.handle, currency: settings?.currency ?? null,
     pricesIncludeTax: settings?.prices_include_tax ?? true, theme,

@@ -10,7 +10,8 @@
  * server imports), so the admin preview and the public pages share it.
  */
 
-import { readDesign, type BadgeDesign, type CardDesign, type ShopDesign } from './shop-design';
+import { drawnDesign, readDesign, type BadgeDesign, type CardDesign, type ShopDesign } from './shop-design';
+import { colorValue, isSeeThrough, mix, PALETTE_KEYS, plainColor, solidOn } from './shop-color-value';
 import { buttonFit, designCssVars } from './shop-design-css';
 
 export const SHOP_TEMPLATE_IDS = ['wellness', 'fashion', 'beauty', 'food', 'grocery', 'electronics'] as const;
@@ -60,7 +61,7 @@ export interface ShopColors {
   surface: string;
   text: string;
 }
-export const SHOP_COLOR_KEYS: (keyof ShopColors)[] = ['primary', 'accent', 'background', 'surface', 'text'];
+export const SHOP_COLOR_KEYS = PALETTE_KEYS;
 
 export interface ShopLayout {
   /** Home banner: image beside the text, image behind it, or text only on a color band. */
@@ -247,7 +248,6 @@ export class ShopThemeError extends Error {
   }
 }
 
-const HEX = /^#[0-9a-f]{6}$/;
 export const MEDIA_REF = /^media:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const SOCIAL_HOSTS: Record<keyof ShopSocial, RegExp> = {
   instagram: /^(www\.)?instagram\.com$/,
@@ -283,11 +283,12 @@ export function parseImageRef(value: unknown, field: string): ShopImageRef | nul
   return url;
 }
 
-/** A color as stored: #rrggbb, or null for the automatic one. */
-export function parseColor(value: unknown, field: string): string | null {
+/** A color as stored (shop-color-value.ts), or null for the automatic one. `plain`: #rrggbb alone. */
+export function parseColor(value: unknown, field: string, plain = false): string | null {
   if (value === null || value === undefined || value === '') return null;
-  if (typeof value !== 'string' || !HEX.test(value.toLowerCase())) throw new ShopThemeError(field);
-  return value.toLowerCase();
+  const color = plain ? plainColor(value) : colorValue(value);
+  if (!color) throw new ShopThemeError(field);
+  return color;
 }
 
 /** The media library id of an image ref, or null for a URL. */
@@ -322,10 +323,8 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   const colors: Partial<ShopColors> = {};
   const rawColors = raw.colors && typeof raw.colors === 'object' ? raw.colors as Record<string, unknown> : {};
   for (const key of SHOP_COLOR_KEYS) {
-    const value = rawColors[key];
-    if (value === null || value === undefined || value === '') continue;
-    if (typeof value !== 'string' || !HEX.test(value.toLowerCase())) throw new ShopThemeError(`colors.${key}`);
-    colors[key] = value.toLowerCase();
+    const color = parseColor(rawColors[key], `colors.${key}`, true);
+    if (color) colors[key] = color;
   }
   const rawFont = raw.font && typeof raw.font === 'object' ? raw.font as Record<string, unknown> : {};
   const font: ShopThemeSettings['font'] = {};
@@ -369,15 +368,37 @@ export function readThemeSettings(stored: unknown): ShopThemeSettings {
   }
 }
 
+/** The colors inside a product card with colors of its own, when the card lies on `behind`. */
+function cardPaint(design: ShopDesign, colors: ShopColors, behind: string): Record<string, string> | undefined {
+  const { fill, text } = design.card ?? {};
+  if (!fill && !text) return undefined;
+  const back = solidOn(fill ?? colors.surface, behind), onCard = paintedColors(colors, [back], text ?? null);
+  return { ...colorCssVars({ ...onCard, surface: back }), ...buttonFit({ ...design, card: undefined }, onCard) };
+}
+
+/** The theme for what is drawn on `behind`: see-through cards take on some of it, so the colors in them are chosen again. */
+export function themeOn(theme: ResolvedShopTheme, behind: string): ResolvedShopTheme {
+  const { design, layout } = theme;
+  if (!design?.card?.fill || !isSeeThrough(design.card.fill) || behind === theme.colors.background) return theme;
+  return { ...theme, layout: { ...layout, look: { ...layout.look, paint: cardPaint(design, theme.colors, behind) } } };
+}
+
+/** A badge with the color of its words: a see-through one lies on a photo nobody knows, so it counts as on the page. */
+const drawnBadge = (badge: BadgeDesign, page: string): BadgeDesign => ({
+  ...badge,
+  ...(badge.saleFill && isSeeThrough(badge.saleFill) && { saleText: badge.saleText ?? readableOn(solidOn(badge.saleFill, page)) }),
+  ...(badge.soldFill && isSeeThrough(badge.soldFill) && { soldText: badge.soldText ?? readableOn(solidOn(badge.soldFill, page)) }),
+});
+
+/** The one place where the design's colors that follow the palette become colors to draw with. */
 export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTheme {
   const base = SHOP_TEMPLATES[isShopTemplateId(template) ? template : 'wellness'];
   const settings = readThemeSettings(stored);
-  const colors = { ...base.colors, ...settings.colors }, { design } = settings;
-  const { fill, text } = design?.card ?? {};
-  const onCard = (fill || text) && paintedColors(colors, [fill ?? colors.surface], text ?? null);
+  const colors = { ...base.colors, ...settings.colors };
+  const design = settings.design && drawnDesign(settings.design, colors);
+  const paint = design && cardPaint(design, colors, colors.background);
   const look: CardLook | undefined = design?.card || design?.badge ? {
-    ...(design.card && { card: design.card }), ...(design.badge && { badge: design.badge }),
-    ...(onCard && { paint: { ...colorCssVars({ ...onCard, surface: fill ?? colors.surface }), ...buttonFit({ ...design, card: undefined }, onCard) } }),
+    ...(design.card && { card: design.card }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
   } : undefined;
   return {
     template: base.id,
@@ -390,7 +411,7 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
   };
 }
 
-/** WCAG relative luminance of a #rrggbb color. */
+/** WCAG relative luminance of a #rrggbb color; of a see-through one without its opacity. */
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const c = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -399,15 +420,16 @@ function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG contrast ratio (1 to 21) of two #rrggbb colors. */
+/** WCAG contrast ratio (1 to 21) of color `a` on color `b`. A see-through `a` is laid over `b`; what `b` lies on has to be mixed in before, or counts as white. */
 export function contrastRatio(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  const under = solidOn(b, '#ffffff');
+  const [hi, lo] = [luminance(solidOn(a, under)), luminance(under)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Black or white, whichever reads better on `hex` (button text on the brand color). */
+/** Black or white, whichever reads better on `hex` (button text on the brand color). A see-through color has to be laid on what is behind it before. */
 export function readableOn(hex: string): '#000000' | '#ffffff' {
-  const l = luminance(HEX.test(hex) ? hex : '#000000');
+  const l = luminance(colorValue(hex)?.startsWith('#') ? hex : '#000000');
   return (1.05) / (l + 0.05) >= (l + 0.05) / 0.05 ? '#ffffff' : '#000000';
 }
 
@@ -425,21 +447,20 @@ export function schemeColors(colors: ShopColors, scheme: ShopScheme): ShopColors
   return { background, text, surface: mixHex(background, text, 0.08), primary: button, accent: button };
 }
 
-/** `a` with `share` (0 to 1) of `b` mixed in. */
-export function mixHex(a: string, b: string, share: number): string {
-  return `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - share) + parseInt(b.slice(i, i + 2), 16) * share).toString(16).padStart(2, '0')).join('')}`;
-}
+/** `a` with `share` (0 to 1) of `b` mixed in; a see-through `b` counts as it looks on `a`. */
+export const mixHex = (a: string, b: string, share: number): string => mix(a, solidOn(b, a), share);
 
-/** The colors inside a box painted with `backs` (two when they run into each other), made the way schemeColors does: cards, buttons and words stay readable on all of it. */
-export function paintedColors(colors: ShopColors, backs: string[], words: string | null): ShopColors {
+/** The colors inside a box painted with `backs` (two when they run into each other), made the way schemeColors does: cards, buttons and words stay readable on all of it. See-through ones lie on the page. */
+export function paintedColors(colors: ShopColors, given: string[], words: string | null): ShopColors {
+  const backs = given.map((back) => solidOn(back, colors.background));
   const least = (c: string) => Math.min(...backs.map((back) => contrastRatio(c, back)));
   const text = words ?? (least('#ffffff') >= least('#000000') ? '#ffffff' : '#000000');
   const background = backs.length > 1 ? mixHex(backs[0], backs[1], 0.5) : backs[0];
-  const own = [colors.primary, colors.accent, colors.background];
+  const own = [colors.primary, colors.accent, colors.background], ink = solidOn(text, background);
   // The main color is also used for words (prices), the second one only for buttons.
   return {
     background, text, surface: mixHex(background, text, 0.08),
-    primary: own.find((c) => least(c) >= 4.5) ?? text, accent: [colors.accent, ...own].find((c) => least(c) >= 3) ?? text,
+    primary: own.find((c) => least(c) >= 4.5) ?? ink, accent: [colors.accent, ...own].find((c) => least(c) >= 3) ?? ink,
   };
 }
 
@@ -468,7 +489,7 @@ export function themeCssVars(theme: ResolvedShopTheme): Record<string, string> {
     '--shop-heading-case': theme.style.headingCase === 'upper' ? 'uppercase' : 'none',
     '--shop-font-heading': SHOP_FONTS[theme.font.heading],
     '--shop-font-body': SHOP_FONTS[theme.font.body],
-    ...designCssVars(theme.design, Number(headingScale)),
+    ...designCssVars(theme.design, Number(headingScale), theme.colors.background),
   };
 }
 

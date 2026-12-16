@@ -14403,6 +14403,11 @@
       },
       "pickColor": "Escolher {name}",
       "shopColors": "Cores da sua loja",
+      "paletteColor": "Cor da paleta: {name}",
+      "colorCode": "Código da cor",
+      "colorOpacity": "Opacidade",
+      "colorDropper": "Escolher uma cor da tela",
+      "recentColors": "Últimas usadas",
       "colorSets": "Conjuntos de cores",
       "swapPicture": "Trocar imagem",
       "writer": {

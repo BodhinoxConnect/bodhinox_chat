@@ -8,7 +8,7 @@ import { ArrowRight, ImageIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
 import type { FieldValues, ShopFooter, ShopSection } from '@/lib/commerce/shop-sections';
-import type { ResolvedShopTheme } from '@/lib/commerce/shop-templates';
+import { themeOn, type ResolvedShopTheme, type ShopColors } from '@/lib/commerce/shop-templates';
 import { formatMoney } from '@/lib/format/money';
 import { ShopLink, type ShopT } from './shop-link';
 import css from './shop.module.css';
@@ -38,7 +38,14 @@ export interface SectionContext {
   preview?: boolean;
   /** The time the page is drawn at: sections outside their dates are left out. Not given in the builder, which shows every one. */
   now?: number;
+  /** The colors of the section, when it has its own: see-through colors are drawn on them. Not given: the page's. */
+  on?: Pick<ShopColors, 'background' | 'surface'>;
 }
+
+/** The context for what is drawn on other colors. */
+export const standingOn = (ctx: SectionContext, on: NonNullable<SectionContext['on']>): SectionContext => ({ ...ctx, on, theme: themeOn(ctx.theme, on.background) });
+/** The color that a block lies on. */
+export const behind = (ctx: SectionContext): string => (ctx.on ?? ctx.theme.colors).background;
 
 /**
  * The builder lets the owner type on the page itself. It finds a field by `data-field` (or `data-rich`, for marked text) on the element that

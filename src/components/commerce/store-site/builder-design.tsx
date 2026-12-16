@@ -7,6 +7,7 @@ import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, us
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { Info, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { solidOn } from "@/lib/commerce/shop-color-value";
 import {
   CARD_PARTS, SHOP_DESIGN, TEXT_LEVELS, USUAL_PARTS, withDesign,
   type CardPart, type DesignField as DesignSpec, type DesignGroup, type DesignOf, type ShopDesign,
@@ -32,7 +33,8 @@ export function withPart(shown: readonly CardPart[], part: CardPart): CardPart[]
 
 /** Whether a text color the shop chose is hard to read on what is behind it. Without one the shop picks a readable color by itself. */
 export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<ResolvedShopTheme, "design" | "colors" | "layout">): boolean {
-  const weak = (text: string | undefined, back: string) => !!text && contrastRatio(text, back) < 4.5;
+  // What is see-through shows the page behind it.
+  const weak = (text: string | undefined, back: string) => !!text && contrastRatio(text, solidOn(back, colors.background)) < 4.5;
   switch (group) {
     // The words of this look are white on the picture.
     case "card": {

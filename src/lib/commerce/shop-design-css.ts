@@ -1,8 +1,9 @@
 /**
  * The shop's own design as CSS variables on its frame; shop-frame.module.css and shop.module.css read them, and fall back to the theme's
- * look for each one that is missing. Nothing is given back for what is not set. Only checked numbers, #rrggbb colors and fixed options
- * (shop-design.ts) come in.
+ * look for each one that is missing. Nothing is given back for what is not set. Only checked numbers, #rrggbb and #rrggbbaa
+ * colors and fixed options (shop-design.ts) come in.
  */
+import { isSeeThrough, solidOn } from './shop-color-value';
 import type { ButtonDesign, ShopDesign, TextLevel } from './shop-design';
 import { contrastRatio, readableOn, type ShopColors } from './shop-templates';
 
@@ -16,9 +17,9 @@ const BODY_LEADING = { tight: '1.35', normal: '1.55', loose: '1.9' };
 /** The size each kind of heading has without a design, on wide screens. */
 const USUAL: Record<Exclude<TextLevel, 'body'>, number> = { banner: 48, title: 30, section: 24, small: 18 };
 
-function buttonVars(name: 'main' | 'second', b: ButtonDesign | undefined): CssVars {
+function buttonVars(name: 'main' | 'second', b: ButtonDesign | undefined, page: string): CssVars {
   if (!b) return {};
-  const text = b.text ?? (b.fill && readableOn(b.fill));
+  const text = b.text ?? (b.fill && readableOn(solidOn(b.fill, page)));
   const line = b.borderColor ?? (name === 'second' ? text : undefined);
   return {
     ...(b.fill && { [`--shop-${name}-fill`]: b.fill }), ...(text && { [`--shop-${name}-text`]: text }),
@@ -39,17 +40,25 @@ export function buttonFit(design: ShopDesign | undefined, on: ShopColors): CssVa
   const { main, second, card } = design ?? {};
   const unread = (color: string | undefined) => !!color && Math.min(contrastRatio(color, on.background), contrastRatio(color, on.surface)) < 3;
   const lost = (b: ButtonDesign | undefined, under: string) => (b?.fill ? contrastRatio(b.fill, on.background) < 1.5 : !!b?.text && contrastRatio(b.text, under) < 3);
-  return { ...(lost(main, on.primary) && none('main')), ...(lost(second, on.background) && none('second')),
+  const fit = (name: 'main' | 'second', b: ButtonDesign | undefined, under: string): CssVars => {
+    if (!b?.fill || !isSeeThrough(b.fill)) return lost(b, under) ? none(name) : {};
+    // What is behind a see-through button shows in it, so its words are chosen again here, or have to be read here.
+    const back = solidOn(b.fill, on.background), text = readableOn(back);
+    if (b.text) return contrastRatio(b.text, back) < 3 ? none(name) : {};
+    return { [`--shop-${name}-text`]: text, ...(name === 'second' && !b.borderColor && { '--shop-second-line': text }) };
+  };
+  return { ...fit('main', main, on.primary), ...fit('second', second, on.background),
     ...(unread(card?.text) && { '--shop-card-text': 'initial' }), ...(unread(card?.priceColor) && { '--shop-card-price': 'initial' }) };
 }
 
 /** A header's or a logo's height on phones: a tall one gets less tall. */
 const low = (px: number, usual: number) => (px <= usual ? px : Math.round(usual + (px - usual) * 0.35));
 
-export function designCssVars(design: ShopDesign | undefined, headingScale: number): CssVars {
+/** `page` is the color of the page, which everything see-through is drawn on. */
+export function designCssVars(design: ShopDesign | undefined, headingScale: number, page: string): CssVars {
   if (!design) return {};
   const { text = {}, header = {}, card } = design;
-  const vars: CssVars = { ...buttonVars('main', design.main), ...buttonVars('second', design.second) };
+  const vars: CssVars = { ...buttonVars('main', design.main, page), ...buttonVars('second', design.second, page) };
   for (const level of ['banner', 'title', 'section', 'small'] as const) {
     const size = text[`${level}Size`], leading = text[`${level}Leading`], spacing = text[`${level}Spacing`];
     if (size) {
@@ -73,7 +82,7 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   if (card?.priceColor) vars['--shop-card-price'] = card.priceColor;
 
   if (header.fill) vars['--shop-header-fill'] = header.fill;
-  if (header.text || header.fill) vars['--shop-header-text'] = header.text ?? readableOn(header.fill!);
+  if (header.text || header.fill) vars['--shop-header-text'] = header.text ?? readableOn(solidOn(header.fill!, page));
   if (header.border !== undefined) vars['--shop-header-border'] = `${header.border}px`;
   if (header.borderColor) vars['--shop-header-line'] = header.borderColor;
   if (header.height) { vars['--shop-bar'] = `${header.height}px`; vars['--shop-bar-low'] = `${low(header.height, 56)}px`; }

@@ -1,9 +1,10 @@
 /**
  * How a section or a block looks beyond the shop's own look: its colors, edge, letters, room and effects. Every helper gives nothing
  * back while its fields are not set, so whatever was saved before they existed is drawn exactly as before. Only validated numbers, hex
- * colors and fixed options come in (shop-sections.ts), and what depends on the width goes through variables that shop.module.css reads.
+ * colors (#rrggbb, or #rrggbbaa when see-through) and fixed options come in (shop-sections.ts), and what depends on the width goes through variables that shop.module.css reads.
  */
 import type { CSSProperties } from 'react';
+import { solidOn } from '@/lib/commerce/shop-color-value';
 import type { ShopDesign } from '@/lib/commerce/shop-design';
 import { buttonFit } from '@/lib/commerce/shop-design-css';
 import type { FieldValues, SectionStyle } from '@/lib/commerce/shop-sections';
@@ -45,16 +46,18 @@ const HOVER: Record<string, string> = { lift: css.lift, grow: css.grow, fade: cs
 
 /**
  * A block's colors, edge, room inside and what it does under the pointer. `colors` (the shop's own) is given for what has no shape of its
- * own: its box then takes the shop's corners, and everything drawn in it follows its color. A button or a picture keeps its own.
+ * own: its box then takes the shop's corners, and everything drawn in it follows its color. A button or a picture keeps its own. `behind` is what
+ * the block lies on, which shows in a see-through one.
  */
-export function boxOf(item: FieldValues, colors?: ShopColors): Look | undefined {
+export function boxOf(item: FieldValues, colors?: ShopColors, behind = colors?.background ?? '#ffffff'): Look | undefined {
   const fill = str(item, 'fill'), words = str(item, 'textColor'), pad = num(item, 'pad', 0), border = num(item, 'border', 0);
   const corners = CORNERS[str(item, 'corners') ?? ''], shadow = str(item, 'shadow');
   const radius = corners ?? (colors && (fill || border || SHADOWS[shadow ?? '']) ? 'var(--shop-radius)' : undefined);
+  const back = fill && solidOn(fill, behind);
   const set = look([pad > 0 && css.pad, HOVER[str(item, 'hover') ?? '']], {
-    ...(fill && colors && colorCssVars(paintedColors(colors, [fill], words)) as Vars),
+    ...(back && colors && colorCssVars(paintedColors(colors, [back], words)) as Vars),
     ...(fill && { background: fill }),
-    ...((words || fill) && { color: words ?? readableOn(fill!) }),
+    ...((words || fill) && { color: words ?? readableOn(back!) }),
     ...(words && { '--mark': words }),
     ...(pad > 0 && { '--pad': `${pad}px` }),
     ...edgeStyle(border, str(item, 'borderColor'), shadow),
@@ -109,6 +112,8 @@ export interface SectionLook {
   /** A color, blend or picture of its own, so a banner inside does not paint its own color over it. */
   backed: boolean;
   classes: string[];
+  /** The color what is in it lies on (a guess for a picture), and that of a card there. */
+  on: Pick<ShopColors, 'background' | 'surface'>;
 }
 
 /** `picture` is the address of the picture behind the section, `box` whether the section draws a box of its own that its edge should follow. */
@@ -120,8 +125,9 @@ export function sectionLook(style: SectionStyle | undefined, colors: ShopColors,
   const words = style?.textColor ?? null;
   const usual = scheme ? schemeColors(colors, scheme) : colors;
   // A color that is not chosen yet is the color of a card, or the scheme's own.
-  const first = style?.backColor ?? (scheme ? usual.background : colors.surface);
-  const backs = style?.back === 'color' ? [first] : style?.back === 'blend' ? [first, style.backColor2 ?? mixHex(first, readableOn(first), 0.25)] : null;
+  // See-through ones are mixed with the page's color, the only thing behind a section.
+  const first = solidOn(style?.backColor ?? (scheme ? usual.background : colors.surface), colors.background);
+  const backs = style?.back === 'color' ? [first] : style?.back === 'blend' ? [first, solidOn(style.backColor2 ?? mixHex(first, readableOn(first), 0.25), colors.background)] : null;
   const pictured = style?.back === 'picture' && (!!picture || !!preview);
   const backed = !!backs || (pictured && !!picture);
   const set = backs ? paintedColors(colors, backs, words)
@@ -147,7 +153,7 @@ export function sectionLook(style: SectionStyle | undefined, colors: ShopColors,
   };
   const edged = Object.keys(edge).length > 0 && !painted && !(full && box);
   return {
-    style: Object.keys(all).length ? all : undefined, painted, pictured, backed,
+    style: Object.keys(all).length ? all : undefined, painted, pictured, backed, on: set ?? colors,
     classes: [
       room && (inside ? css.within : css.spaced), edged && (box ? css.hug : css.boxed), corner && css.cornered, pictured && css.pictured, backed && css.backed,
       words && css.worded, style?.anchor && css.anchor,

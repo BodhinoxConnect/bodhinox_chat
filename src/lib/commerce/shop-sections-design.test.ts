@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { readSectionCode, sectionCode } from './shop-section-code';
 import {
-  BLOCK_DESIGN_GROUPS, BLOCK_KINDS, BLOCK_SPLITS, contentMediaIds, emptyContent, fieldsOf, newSection, parseLink, parseSection, parseShopContent,
+  BLOCK_DESIGN_GROUPS, BLOCK_KINDS, BLOCK_SPLITS, contentMediaIds, drawnContent, emptyContent, fieldsOf, newSection, parseLink, parseSection, parseShopContent,
   SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS, SHOP_SECTION_TYPES, shopHref, shownLinks, type ShopField,
 } from './shop-sections';
 import { EMPTY_THEME, safeHttpsUrl, SHOP_STYLE_OPTIONS, ShopThemeError } from './shop-templates';
@@ -111,5 +111,34 @@ describe('the words of the design options', () => {
   it('every design key belongs to a kind of block', () => {
     const keys = new Set(BLOCK_KINDS.flatMap((kind) => fieldsOf(SECTION_SPECS.blocks.items, { kind }).map((f) => f.key)));
     for (const key of Object.values(BLOCK_DESIGN_GROUPS).flat()) expect(keys).toContain(key);
+  });
+});
+
+describe('colors that follow the palette', () => {
+  const palette = { primary: '#112233', accent: '#ffcc00', background: '#ffffff', surface: '#f4f4f4', text: '#111111' };
+  const section = { ...blocks({ kind: 'heading', text: '@primary', textColor: '@accent', fill: '#00000080' }), style: { back: 'color', backColor: '@primary80' } };
+
+  it('are drawn on every page with the palette of now, and words stay words', () => {
+    const content = parseShopContent({
+      sections: [section], pageSections: { cart: [section] }, customPages: [{ id: 'page01', slug: 'sale', title: 'Sale', sections: [section] }],
+      designs: [{ id: 'des001', name: 'One', page: 'product', categories: [ID], sections: [section] }],
+    });
+    expect(content.sections[0].items[0].textColor).toBe('@accent');
+    const drawn = drawnContent(content, palette);
+    for (const [s] of [drawn.sections, drawn.pageSections!.cart!, drawn.customPages![0].sections, drawn.designs![0].sections]) {
+      expect(s.items[0]).toMatchObject({ text: '@primary', textColor: '#ffcc00', fill: '#00000080' });
+      expect(s.style).toEqual({ back: 'color', backColor: '#11223380' });
+    }
+  });
+  it('change nothing where there are none', () => {
+    const content = parseShopContent({ sections: [styled({ back: 'color', backColor: '#123456' })], customPages: [{ id: 'page01', slug: 'sale', title: 'Sale', sections: [] }] });
+    expect(JSON.stringify(drawnContent(content, palette))).toBe(JSON.stringify(content));
+  });
+  it('go with a section to another shop', () =>
+    expect(readSectionCode(sectionCode('One', parseSection(section, 's')))?.section.style).toEqual({ back: 'color', backColor: '@primary80' }));
+  it('are not for the circles of product colors', () => {
+    const circles = (color: string) => ({ modules: { color_circles: { on: true, settings: {}, items: [{ name: 'Maroon', color }] } } });
+    expect(parseShopContent(circles('#800000')).modules?.color_circles?.items[0].color).toBe('#800000');
+    for (const color of ['@primary', '#80000080']) expect(fieldOf(() => parseShopContent(circles(color)))).toBe('modules.color_circles.items.0.color');
   });
 });
