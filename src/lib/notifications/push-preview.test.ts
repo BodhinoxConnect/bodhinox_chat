@@ -60,6 +60,12 @@ describe('previewBody', () => {
     expect([media('image'), media('audio'), media('document'), media('order')])
       .toEqual(['Sent a photo', 'Sent a voice message', 'Sent a document', 'Sent a message']);
     expect(previewBody('assigned_message', null, t, tEvents, false)).toBe('New message');
+    // v1.1-l: the two "all chats" alerts preview the message as well.
+    for (const event of ['new_message_any', 'new_lead']) {
+      expect(previewBody(event, { content_type: 'text', content_text: 'Hello there' }, t, tEvents, false)).toBe('Hello there');
+      expect(previewBody(event, { content_type: 'image', content_text: null }, t, tEvents, false))
+        .toBe(previewBody('assigned_message', { content_type: 'image', content_text: null }, t, tEvents, false));
+    }
     expect(text(null)).toBe('New message');
   });
 

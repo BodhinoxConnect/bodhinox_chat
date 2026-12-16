@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   calls: [] as string[],
-  flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), away: vi.fn(), webhook: vi.fn(),
+  flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), webhook: vi.fn(),
   routeStaff: vi.fn(), autoLabel: vi.fn(),
   stages: new Map<string, unknown>(),
   contact: { blocked_at: null as string | null, instagram_opted_out_at: null as string | null },
@@ -50,6 +50,7 @@ vi.mock('@/lib/ai/route-to-staff', () => ({ routeSensitiveInbound: h.routeStaff 
 vi.mock('@/lib/ai/auto-label', () => ({ enqueueAutoLabelForInbound: h.autoLabel }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/notifications/emit', () => ({ notifyInboundAlerts: h.alerts }));
 vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async (_account: string, feature: string) => feature !== 'instagram' || h.instagramPlan }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('@/lib/appointments/inbound', () => ({ handleBookingCode: vi.fn() }));
@@ -100,6 +101,19 @@ describe('Instagram inbound pipeline', () => {
     expect(h.away).toHaveBeenCalledWith({ accountId: ID, userId: ID, conversationId: ID, contactId: ID, messageId: ID });
     // A typed message lets a parked menu reserve it for the AI, as on WhatsApp.
     expect(h.resume).toHaveBeenCalledWith(expect.objectContaining({ channel: 'instagram', reserveMenuTextForAi: true }));
+  });
+
+  it('tells the opted-in team once on both routes, never for STOP or a blocked contact (v1.1-l)', async () => {
+    await processInboundActions(message());
+    expect(h.alerts.mock.calls).toEqual([[{ accountId: ID, conversationId: ID, contactId: ID, messageId: ID, isFirstInboundMessage: false }]]);
+    expect(h.lifecycle.mock.invocationCallOrder[0]).toBeLessThan(h.alerts.mock.invocationCallOrder[0]);
+    h.instagramPlan = false;
+    await processInboundActions(message());
+    expect(h.alerts).toHaveBeenCalledTimes(2);
+    await processInboundActions(message({ contentText: 'STOP' }));
+    h.contact = { blocked_at: '2026-11-01T00:00:00Z', instagram_opted_out_at: null };
+    await processInboundActions(message());
+    expect(h.alerts).toHaveBeenCalledTimes(2);
   });
 
   it('lets the AI wait for the rest of a burst: its job then owns the away message, also on a replay', async () => {

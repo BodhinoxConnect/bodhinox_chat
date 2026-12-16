@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CALL_NOTIFICATION_EVENTS, NOTIFICATION_EVENTS } from '@/lib/inbox/notify';
+import { ALL_CHATS_NOTIFICATION_EVENTS, CALL_NOTIFICATION_EVENTS, NOTIFICATION_EVENTS } from '@/lib/inbox/notify';
 import { emailDigestAvailable, mergePreferences, NotificationPreferenceError, parsePreferenceUpdate, visibleNotificationEvents } from './preferences';
 
-// With WHATSAPP_CALLING_ENABLED off (the default) the calling events are not listed: the list is exactly the one before v2.0-a.
-const PRE_CALLING_EVENTS = NOTIFICATION_EVENTS.filter((e) => !(CALL_NOTIFICATION_EVENTS as readonly string[]).includes(e));
+// With WHATSAPP_CALLING_ENABLED and NOTIFY_ALL_CHATS_ENABLED off (the default) their events are not listed: the list is
+// exactly the one before v2.0-a and v1.1-l.
+const without = (...hidden: (readonly string[])[]) => NOTIFICATION_EVENTS.filter((e) => !hidden.some((list) => list.includes(e)));
+const PRE_CALLING_EVENTS = without(CALL_NOTIFICATION_EVENTS, ALL_CHATS_NOTIFICATION_EVENTS);
 
 describe('mergePreferences', () => {
   it('lists every event, stored values over in-app-only defaults', () => {
@@ -90,9 +92,37 @@ describe('calling events (v2.0-a)', () => {
   it('are listed with defaults while it is on', () => {
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
     const merged = mergePreferences([]);
-    expect(merged.map((p) => p.event)).toEqual([...NOTIFICATION_EVENTS]);
+    expect(merged.map((p) => p.event)).toEqual(without(ALL_CHATS_NOTIFICATION_EVENTS));
     expect(merged.find((p) => p.event === 'missed_call')).toEqual({ event: 'missed_call', in_app: true, email: false, push: false });
     expect(parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
       .toEqual([{ event: 'incoming_call', in_app: true, email: false }]);
+  });
+});
+
+describe('all-chats events (v1.1-l)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const update = (event: string) => parsePreferenceUpdate({ preferences: [{ event, in_app: true, email: false, push: true }] });
+
+  it('are hidden and refused while the switch is off', () => {
+    vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', '');
+    const listed = mergePreferences([{ event: 'new_lead', in_app: true, email: true, push: true }]).map((p) => p.event);
+    for (const event of ALL_CHATS_NOTIFICATION_EVENTS) {
+      expect(listed).not.toContain(event);
+      expect(() => update(event)).toThrow('Unknown notification event.');
+    }
+  });
+
+  it('are listed after assigned_message, all off, while it is on', () => {
+    vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', 'true');
+    const merged = mergePreferences([]);
+    expect(merged.slice(0, 3).map((p) => p.event)).toEqual(['assigned_message', 'new_message_any', 'new_lead']);
+    for (const pref of merged.slice(1, 3)) expect(pref).toMatchObject({ in_app: false, email: false, push: false });
+    expect(update('new_lead')).toEqual([{ event: 'new_lead', in_app: true, email: false, push: true }]);
+  });
+
+  it('and the calling events each follow their own switch', () => {
+    for (const calling of ['', 'true']) for (const all of ['', 'true'])
+      expect(visibleNotificationEvents({ WHATSAPP_CALLING_ENABLED: calling, NOTIFY_ALL_CHATS_ENABLED: all }))
+        .toEqual(without(calling ? [] : CALL_NOTIFICATION_EVENTS, all ? [] : ALL_CHATS_NOTIFICATION_EVENTS));
   });
 });

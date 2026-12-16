@@ -12,7 +12,8 @@ import type { TenantTransaction } from '@/lib/db/tenant';
  * team access) does not include its channel. Without a stored
  * preference a member gets in-app notifications and no email, and browser push
  * only for number quality, automation failures and chats the AI handed over with nobody
- * assigned (PUSH_DEFAULT_ON_EVENTS). With a dedupe
+ * assigned (PUSH_DEFAULT_ON_EVENTS). The two "all chats" events are opt-in: nothing at all
+ * without a stored choice (ALL_CHATS_NOTIFICATION_EVENTS). With a dedupe
  * key, a repeated call is a no-op per recipient (unique per account, user and
  * key), for both the in-app row and the email entry.
  *
@@ -21,6 +22,10 @@ import type { TenantTransaction } from '@/lib/db/tenant';
 
 export const NOTIFICATION_EVENTS = [
   'assigned_message',
+  // v1.1-l, opt-in: a customer wrote in a chat that is unassigned or assigned to the member / a contact's
+  // first-ever message. Hidden from preferences and never raised while NOTIFY_ALL_CHATS_ENABLED is off.
+  'new_message_any',
+  'new_lead',
   'mention',
   'sla_breach',
   'campaign_finished',
@@ -52,6 +57,8 @@ export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 /** notifications.type for each event; number quality reuses the health alert type, usage alerts the billing type. */
 export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   assigned_message: 'assigned_message',
+  new_message_any: 'new_message_any',
+  new_lead: 'new_lead',
   mention: 'mention',
   sla_breach: 'sla_breach',
   campaign_finished: 'campaign_finished',
@@ -73,6 +80,9 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
 
 export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
 
+/** Opt-in events: a member with no stored choice gets nothing, on any channel (notifications/all-chats.ts). */
+export const ALL_CHATS_NOTIFICATION_EVENTS = ['new_message_any', 'new_lead'] as const satisfies readonly NotificationEvent[];
+
 export const DEFAULT_NOTIFICATION_PREFERENCE = { in_app: true, email: false, push: false } as const;
 
 /** Events whose browser push is on for a member who has not chosen (a stored choice always wins). */
@@ -80,6 +90,7 @@ export const PUSH_DEFAULT_ON_EVENTS: readonly NotificationEvent[] = ['number_qua
 
 /** The preference a member has for an event they never saved. */
 export function defaultPreference(event: NotificationEvent): { in_app: boolean; email: boolean; push: boolean } {
+  if ((ALL_CHATS_NOTIFICATION_EVENTS as readonly string[]).includes(event)) return { in_app: false, email: false, push: false };
   return { ...DEFAULT_NOTIFICATION_PREFERENCE, push: PUSH_DEFAULT_ON_EVENTS.includes(event) };
 }
 export const MAX_NOTIFICATION_RECIPIENTS = 200;
@@ -146,7 +157,7 @@ export async function createNotification(
 
   const recipients = await tx.$queryRaw<{ user_id: string; in_app: boolean; email: boolean; push?: boolean }[]>`
     SELECT m.user_id::text AS user_id,
-      COALESCE(p.in_app, ${DEFAULT_NOTIFICATION_PREFERENCE.in_app}) AS in_app,
+      COALESCE(p.in_app, ${defaultPreference(input.event).in_app}) AS in_app,
       COALESCE(p.email, ${DEFAULT_NOTIFICATION_PREFERENCE.email}) AS email,
       COALESCE(p.push, ${defaultPreference(input.event).push}) AS push
     FROM account_memberships m

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   create: vi.fn(async () => ({ inApp: ['u'], emailQueued: [] as string[] })),
@@ -6,9 +6,13 @@ const h = vi.hoisted(() => ({
   queries: [] as { sql: string; values: unknown[] }[],
   failTenant: false,
 }));
-vi.mock('@/lib/inbox/notify', () => ({ createNotification: h.create }));
+vi.mock('@/lib/inbox/notify', () => ({ createNotification: h.create, MAX_NOTIFICATION_RECIPIENTS: 200 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 const tx = {
+  $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    h.queries.push({ sql: strings.join('?'), values });
+    return 1;
+  },
   $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
     h.queries.push({ sql: strings.join('?'), values });
     return h.answers.shift() ?? [];
@@ -27,6 +31,8 @@ import {
   handoffBodyName,
   notifyAssignedMessage,
   notifyCampaignFinished,
+  notifyInboundAlerts,
+  notifyInboundAlertsTx,
   notifyTemplateRejected,
 } from './emit';
 
@@ -56,7 +62,7 @@ describe('notifyAssignedMessage', () => {
   });
 
   it('alerts the assignee with a link and no message content', async () => {
-    h.answers = [[{ assignee: AGENT }], [{ recent: false }]];
+    h.answers = [[{ assignee: AGENT }], []];
     await notifyAssignedMessage(tx as never, input);
     expect(h.create).toHaveBeenCalledWith(tx, {
       accountId: ACCOUNT, userIds: [AGENT], event: 'assigned_message',
@@ -69,7 +75,7 @@ describe('notifyAssignedMessage', () => {
   });
 
   it('debounces: an alert in the last few minutes (in-app, email or push) suppresses another', async () => {
-    h.answers = [[{ assignee: AGENT }], [{ recent: true }]];
+    h.answers = [[{ assignee: AGENT }], [{ user_id: AGENT }]];
     await notifyAssignedMessage(tx as never, input);
     expect(h.create).not.toHaveBeenCalled();
     const check = h.queries[1];
@@ -77,7 +83,47 @@ describe('notifyAssignedMessage', () => {
     expect(check.sql).toContain('FROM notification_email_queue');
     expect(check.sql).toContain('FROM notification_push_queue');
     expect(check.values).toContain(ASSIGNED_MESSAGE_DEBOUNCE_MINUTES);
-    expect(check.values).toContain(`assigned-message:${CONV}:`);
+    expect(check.values).toContainEqual(['assigned_message', 'new_message_any', 'new_lead']);
+    expect(check.values).toContain(`/inbox?c=${CONV}`);
+  });
+});
+
+describe('notifyInboundAlerts (v1.1-l)', () => {
+  const alert = { ...input, isFirstInboundMessage: true };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each(['', 'false', '1', 'TRUE'])('runs no query while the switch is %j', async (value) => {
+    vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', value);
+    h.failTenant = true; // would log if a transaction were opened
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await notifyInboundAlertsTx(tx as never, alert)).toEqual({ inApp: [], emailQueued: [] });
+    expect(await notifyInboundAlerts(alert)).toEqual({ inApp: [], emailQueued: [] });
+    expect(h.queries).toHaveLength(0);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it.each(['accountId', 'conversationId', 'contactId', 'messageId'])('runs no query for an invalid %s', async (field) => {
+    vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', 'true');
+    await notifyInboundAlertsTx(tx as never, { ...alert, [field]: 'nope' });
+    expect(h.queries).toHaveLength(0);
+  });
+
+  it('costs one query and takes no lock when nobody opted in', async () => {
+    vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', 'true');
+    h.answers = [[]];
+    await notifyInboundAlertsTx(tx as never, alert);
+    expect(h.queries).toHaveLength(1);
+    expect(h.create).not.toHaveBeenCalled();
+  });
+
+  it('swallows a failure and logs ids only', async () => {
+    vi.stubEnv('NOTIFY_ALL_CHATS_ENABLED', 'true');
+    h.failTenant = true;
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(notifyInboundAlerts(alert)).resolves.toEqual({ inApp: [], emailQueued: [] });
+    expect(errors.mock.calls).toEqual([['[notifications] inbound alert failed', { accountId: ACCOUNT, conversationId: CONV }]]);
+    errors.mockRestore();
   });
 });
 

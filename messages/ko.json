@@ -7614,7 +7614,9 @@
       "flow_failed": "자동화 실패",
       "handoff_unassigned": "담당자 대기 중",
       "incoming_call": "수신 전화",
-      "missed_call": "부재중 전화"
+      "missed_call": "부재중 전화",
+      "new_message_any": "새 메시지",
+      "new_lead": "새 리드"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -14515,6 +14517,14 @@
     "missed_call": {
       "label": "WhatsApp 부재중 전화",
       "description": "아무도 받기 전에 고객의 WhatsApp 통화가 끝났습니다."
+    },
+    "new_message_any": {
+      "label": "모든 새 메시지",
+      "description": "배정되지 않았거나 나에게 배정된 채팅에 고객이 메시지를 보냅니다. 알림은 채팅마다 5분에 최대 한 번입니다."
+    },
+    "new_lead": {
+      "label": "새 리드",
+      "description": "누군가 비즈니스에 처음으로 메시지를 보냅니다."
     }
   },
   "TimeZonePicker": {

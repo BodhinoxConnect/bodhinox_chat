@@ -28,6 +28,7 @@ import {
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
+import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
 import { insertAccountWithSlug } from '@/lib/account/account-slug';
 import { sendWorkspaceWelcome } from '@/lib/account/welcome-email';
 import { appOrigin, randomToken } from './csrf';
@@ -417,6 +418,7 @@ async function createGoogleUser(identity: GoogleIdentity, invite: string | null,
     await tx.$executeRaw`INSERT INTO profiles(id,user_id,full_name,email,account_id,account_role) VALUES(${randomUUID()}::uuid,${userId}::uuid,${fullName},${identity.email},${accountId}::uuid,'owner')`;
     // NEW_WORKSPACE_PLAN, else a one-per-person trial or the lowest plan (never the unrestricted default).
     await assignInitialPlan(tx, accountId, userId);
+    await seedOwnerAlertPreferences(tx, accountId, userId);
     const linked = await tx.$queryRaw<{ id: string }[]>`
       INSERT INTO auth_identities(user_id,provider,subject,email) VALUES(${userId}::uuid,'google',${identity.subject},${identity.email})
       ON CONFLICT DO NOTHING RETURNING id`;

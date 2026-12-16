@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   calls: [] as string[],
-  flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), away: vi.fn(), webhook: vi.fn(),
+  flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), webhook: vi.fn(),
   routeStaff: vi.fn(), autoLabel: vi.fn(), assess: vi.fn(), startFlow: vi.fn(), flowSend: vi.fn(), updates: [] as unknown[],
   contact: { blocked_at: null as string | null },
   conversation: { channel: 'webchat' } as Record<string, unknown> | null,
@@ -32,6 +32,7 @@ vi.mock('@/lib/ai/assess/enqueue', () => ({ enqueueAssessmentForInbound: h.asses
 vi.mock('@/lib/ai/gate', () => ({ aiDeploymentEnabled: () => true }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/notifications/emit', () => ({ notifyInboundAlerts: h.alerts }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
 vi.mock('@/lib/whatsapp/ingest', () => ({ runInboundStage: async (_a: string, _m: string, stage: string, action: () => Promise<unknown>) => {
@@ -72,6 +73,8 @@ describe('[SEC-01] website chat inbound pipeline', () => {
     await processInboundActions(message());
     expect(h.calls).toEqual(['conversation_webhook', 'message_webhook']);
     expect(h.lifecycle).toHaveBeenCalledWith({ accountId: ID, conversationId: ID, contactId: CONTACT, messageId: ID, text: 'STOP' });
+    // v1.1-l: the opted-in team hears once (STOP is just text here).
+    expect(h.alerts.mock.calls).toEqual([[{ accountId: ID, conversationId: ID, contactId: CONTACT, messageId: ID, isFirstInboundMessage: true }]]);
     expect(h.webhook.mock.calls.map((call) => [call[2], call[3], call[4]])).toEqual([
       ['conversation.created', { conversation_id: ID, contact_id: CONTACT, channel: 'webchat' }, { channel: 'webchat' }],
       ['message.received', { conversation_id: ID, contact_id: CONTACT, channel: 'webchat', webchat_message_id: ID,
@@ -87,6 +90,7 @@ describe('[SEC-01] website chat inbound pipeline', () => {
     h.contact = { blocked_at: '2027-01-01T00:00:00Z' };
     await processInboundActions(message({ wasConversationCreated: false }));
     expect(h.lifecycle).not.toHaveBeenCalled();
+    expect(h.alerts).not.toHaveBeenCalled();
     expect(h.calls).toEqual(['message_webhook']);
   });
 });

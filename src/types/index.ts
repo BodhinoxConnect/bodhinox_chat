@@ -435,6 +435,8 @@ export const NOTIFICATION_TYPES = [
   'handoff_unassigned',
   'incoming_call',
   'missed_call',
+  'new_message_any',
+  'new_lead',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
