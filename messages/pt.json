@@ -527,6 +527,9 @@
       "bulkResolve": "Resolver",
       "bulkLabel": "Etiquetar",
       "bulkMarkRead": "Marcar como lida",
+      "bulkMark": "Marcar",
+      "bulkMarkUnread": "Marcar como não lida",
+      "deletedMessage": "Mensagem apagada",
       "bulkDone": "{count, plural, =0 {Nada para mudar} one {# conversa atualizada} other {# conversas atualizadas}}",
       "bulkRefused": "{count, plural, one {# conversa foi ignorada porque você não pode alterá-la} other {# conversas foram ignoradas porque você não pode alterá-las}}",
       "bulkFailed": "Não foi possível atualizar as conversas. Tente novamente.",
@@ -726,6 +729,8 @@
     },
     "bubble": {
       "photo": "Foto",
+      "deletedByCustomer": "O cliente apagou esta mensagem",
+      "deletedInPhoneApp": "Esta mensagem foi apagada no app WhatsApp Business",
       "video": "Vídeo",
       "audio": "Áudio",
       "unavailable": "{label} indisponível",
@@ -786,6 +791,7 @@
     },
     "replyQuote": {
       "photo": "[Foto]",
+      "deleted": "Mensagem apagada",
       "video": "[Vídeo]",
       "document": "[Documento]",
       "audio": "[Áudio]",

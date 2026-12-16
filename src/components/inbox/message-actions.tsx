@@ -10,6 +10,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import type { Message } from "@/types";
+import { isDeletedMessage } from "@/lib/inbox/deleted-message";
 import { useTranslations } from "next-intl";
 
 // WhatsApp's own quick-reaction bar starts with these six. Picking the same
@@ -49,6 +50,14 @@ export function MessageActions({
 
   const isAgent =
     message.sender_type === "agent" || message.sender_type === "bot";
+
+  // A deleted message has nothing to reply to, react to or copy; only the row alignment stays.
+  if (isDeletedMessage(message))
+    return (
+      <div className={cn("flex w-full", isAgent ? "justify-end" : "justify-start")}>
+        <div className="relative min-w-0 max-w-[85%] @xl:max-w-[min(65%,40rem)]">{children}</div>
+      </div>
+    );
 
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();

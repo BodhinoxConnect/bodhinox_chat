@@ -44,6 +44,8 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { conversationFor } from '@/lib/broadcasts/thread-message';
+import { messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { applyPhoneAppRevoke } from './message-revoke';
 import { isNumberDisconnected } from './numbers';
 import { normalizePhone } from './phone-utils';
 import { hasUsableIdentity, isBusinessScopedUserId, type WaIdentity } from './wa-identity';
@@ -182,7 +184,8 @@ const MEDIA_TYPES = new Set(['image', 'video', 'audio', 'document', 'sticker']);
 
 /**
  * What the Inbox stores for one history or echo message, or null for one it does
- * not show (reactions, edits, revokes, system notices). A media_placeholder is an
+ * not show (reactions, edits, revokes, system notices; applyEchoes handles a revoke echo
+ * itself while WHATSAPP_MESSAGE_DELETE_ENABLED is on). A media_placeholder is an
  * attachment whose file may follow in a later history webhook.
  */
 export function coexistenceContent(message: Json): Pick<StoredMessage, 'contentType' | 'contentText' | 'mediaUrl' | 'mediaType'> | null {
@@ -345,6 +348,17 @@ async function applyEchoes(ctx: Ctx, value: Json, businessPhone: string, origin:
     const identity = fromBusiness
       ? identityOf(message.to ?? card.wa_id, message.to_user_id ?? card.user_id, message.to_parent_user_id ?? card.parent_user_id)
       : identityOf(message.from, message.from_user_id, message.from_parent_user_id);
+    // v1.1-r: deleted in the phone app. Not a reply, so it is not counted and pauses no AI.
+    if (origin === 'echo' && str(message.type) === 'revoke' && messageDeleteEnabled()) {
+      await applyPhoneAppRevoke({
+        accountId: ctx.accountId,
+        whatsappConfigId: ctx.number.id,
+        originalMessageId: obj(message.revoke).original_message_id,
+        identity: hasUsableIdentity(identity) ? identity : null,
+        at: timestampOf(message.timestamp),
+      });
+      continue;
+    }
     if (!hasUsableIdentity(identity)) continue;
     const row = stored(message, fromBusiness ? 'agent' : 'customer', fromBusiness ? 'sent' : 'delivered');
     if (!row) continue;

@@ -60,6 +60,7 @@ import {
   type BulkAction,
   type InboxListCounts,
 } from '@/components/inbox/inbox-list-api';
+import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from 'sonner';
@@ -2157,7 +2158,7 @@ function RowContextMenu({
 /**
  * Edit mode's bar under the list (Apple's way): Select All or Deselect All
  * and how many are ticked, "Select all N" when every loaded row is ticked and
- * more match, then Assign, Resolve, Label and Mark read as 44px toolbar items.
+ * more match, then Assign, Resolve, Label and Mark (read or unread) as 44px toolbar items.
  */
 function BulkBar({
   count,
@@ -2241,10 +2242,20 @@ function BulkBar({
             ))}
           </DropdownMenuContent>
         </DropdownMenu>
-        <button type="button" className={item} disabled={off} onClick={() => onAction({ type: 'read' }, t('bulkMarkRead'))} data-bulk-read>
-          <CheckCheck className="size-5" aria-hidden />
-          {t('bulkMarkRead')}
-        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger className={item} disabled={off} data-bulk-mark>
+            <CheckCheck className="size-5" aria-hidden />
+            {t('bulkMark')}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="top" className="border-border bg-popover w-56">
+            <DropdownMenuItem className="min-h-11" onClick={() => onAction({ type: 'read' }, t('bulkMarkRead'))} data-bulk-read>
+              {t('bulkMarkRead')}
+            </DropdownMenuItem>
+            <DropdownMenuItem className="min-h-11" onClick={() => onAction({ type: 'unread' }, t('bulkMarkUnread'))} data-bulk-unread>
+              {t('bulkMarkUnread')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );
@@ -2468,7 +2479,9 @@ function ConversationItem({
                     <Fragment key={i}>{part.text}</Fragment>
                   )
                 )
-              : conversation.last_message_text || t('noMessagesYet')}
+              : conversation.last_message_text === DELETED_PREVIEW
+                ? t('deletedMessage')
+                : conversation.last_message_text || t('noMessagesYet')}
           </p>
         </div>
         {reminderAt && (

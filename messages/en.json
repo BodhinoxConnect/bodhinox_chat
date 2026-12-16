@@ -527,6 +527,9 @@
       "bulkResolve": "Resolve",
       "bulkLabel": "Label",
       "bulkMarkRead": "Mark read",
+      "bulkMark": "Mark",
+      "bulkMarkUnread": "Mark unread",
+      "deletedMessage": "Message deleted",
       "bulkDone": "{count, plural, =0 {Nothing to change} one {# conversation updated} other {# conversations updated}}",
       "bulkRefused": "{count, plural, one {# conversation was skipped because you can't change it} other {# conversations were skipped because you can't change them}}",
       "bulkFailed": "Couldn't update the conversations. Try again.",
@@ -726,6 +729,8 @@
     },
     "bubble": {
       "photo": "Photo",
+      "deletedByCustomer": "The customer deleted this message",
+      "deletedInPhoneApp": "This message was deleted in the WhatsApp Business app",
       "video": "Video",
       "audio": "Audio",
       "unavailable": "{label} unavailable",
@@ -786,6 +791,7 @@
     },
     "replyQuote": {
       "photo": "[Photo]",
+      "deleted": "Deleted message",
       "video": "[Video]",
       "document": "[Document]",
       "audio": "[Audio]",

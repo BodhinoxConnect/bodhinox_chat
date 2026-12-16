@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { Conversation, Message } from '@/types';
 import { serializeConversation, serializeMessage } from './conversations';
 
@@ -60,5 +60,17 @@ describe('serializeMessage', () => {
     expect(out).not.toHaveProperty('sent_at');
     expect(out).not.toHaveProperty('delivered_at');
     expect(out).not.toHaveProperty('read_at');
+  });
+});
+
+describe('serializeMessage deleted fields (v1.1-r)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const base = { id: 'm3', conversation_id: 'conv1', sender_type: 'customer', content_type: 'text', status: 'read', created_at: '2026-01-01T00:00:00Z' } as unknown as Message;
+  it('adds them while the switch is on, and always for a marked message', () => {
+    expect(serializeMessage(base)).not.toHaveProperty('deleted_by_customer_at');
+    expect(serializeMessage({ ...base, deleted_by_customer_at: '2026-01-02T00:00:00Z' }))
+      .toMatchObject({ content_text: null, deleted_by_customer_at: '2026-01-02T00:00:00Z', deleted_in_phone_app_at: null });
+    vi.stubEnv('WHATSAPP_MESSAGE_DELETE_ENABLED', 'true');
+    expect(serializeMessage(base)).toMatchObject({ deleted_by_customer_at: null, deleted_in_phone_app_at: null });
   });
 });

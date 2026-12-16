@@ -220,6 +220,9 @@ model messages {
   pricing_category String?
   pricing_type String?
   pricing_billable Boolean?
+  /// 20270212500000: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared.
+  deleted_by_customer_at DateTime? @db.Timestamptz(6)
+  deleted_in_phone_app_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
