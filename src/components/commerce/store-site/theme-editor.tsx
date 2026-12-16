@@ -302,6 +302,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
           }}
           options={[
             { value: "home", label: tp("home") }, { value: "product", label: t("pageNames.product") }, { value: "catalogue", label: t("pageNames.catalogue") }, { value: "cart", label: tp("cart") },
+            ...(["search", "account", "missing"] as const).map((value) => ({ value, label: t(`pageNames.${value}`) })),
             ...(doc.designs ?? []).map((d) => ({ value: `design:${d.id}`, label: d.name || t(d.page === "product" ? "designs.newProduct" : "designs.newList") })),
             ...(doc.customPages ?? []).map((p) => ({ value: `own:${p.id}`, label: p.title || t("newPageName") })),
             ...SHOP_PAGE_SLUGS.map((slug) => ({ value: slug, label: tp(`pages.${slug}`) })),

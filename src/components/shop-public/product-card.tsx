@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ChevronRight } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
 import { productPath } from '@/lib/commerce/shop-paths';
@@ -31,9 +32,14 @@ const productHref = (handle: string, product: PublicProduct) => productPath(hand
  * compare-at price struck through, a sale badge, sold out, the rating.
  * What a card does under the pointer is the shop's choice (a class on
  * the frame); shop-frame.module.css finds the cards by data-product-card.
+ * With `choose` every kind of card has its button, and a product with
+ * options to choose gets one with these words, to its page.
  */
-export function ProductCard({ handle, product, currency, layout, locale, labels }: {
+export function ProductCard({ handle, product, currency, layout, locale, labels, choose, phone }: {
   handle: string; product: PublicProduct; currency: string | null; layout: ShopLayout; locale: string; labels: CardLabels;
+  choose?: string;
+  /** The card fills the row on phones (ProductGrid), so its picture is asked for twice as wide there. */
+  phone?: 1;
 }) {
   const cheapest = [...product.variants].sort((a, b) => a.priceMinor - b.priceMinor)[0];
   const varied = new Set(product.variants.map((v) => v.priceMinor)).size > 1;
@@ -44,8 +50,19 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
   // Quick add only when there is nothing to choose: one variant, in stock.
   const only = product.variants.length === 1 && product.variants[0].inStock ? product.variants[0] : null;
   const quick = only && labels.add ? { variantId: only.id, available: only.available, label: labels.add, added: labels.added ?? labels.add } : null;
+  const pick = choose && !soldOut && product.variants.length > 1 ? choose : null;
   const href = productHref(handle, product);
   const card = layout.card;
+  // The link looks like QuickAdd, which is client code and so cannot lend its classes.
+  const button = (round: boolean) => (quick
+    ? <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={round ? `${quick.label}: ${product.name}` : quick.label} addedLabel={quick.added} round={round} />
+    : pick && (
+      <Link href={href} aria-label={`${pick}: ${product.name}`} className={round
+        ? 'grid size-11 shrink-0 place-items-center rounded-full bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
+        : 'flex h-11 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 text-center text-sm font-semibold leading-tight text-[var(--shop-on-primary)]'}>
+        {round ? <ChevronRight className="size-4" aria-hidden /> : pick}
+      </Link>
+    ));
 
   const badges = (
     <>
@@ -55,7 +72,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
       )}
     </>
   );
-  const sizes = card === 'row' ? '80px' : CARD_IMAGE_SIZES;
+  const sizes = card === 'row' ? '80px' : phone ? CARD_IMAGE_SIZES.replace(/50vw$/, '100vw') : CARD_IMAGE_SIZES;
   const picture = (className: string) => (product.images[0]
     ? (
       <>
@@ -89,21 +106,33 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
             : onSale && percent > 0 && labels.sale && <span className="text-xs font-semibold text-[var(--shop-primary)]">{labels.sale(percent)}</span>}
         </div>
       </Link>
-      {quick && <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={`${quick.label}: ${product.name}`} addedLabel={quick.added} round />}
+      {button(true)}
     </div>
   );
 
-  if (card === 'overlay') return (
-    <Link href={href} data-product-card className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>
-      <div className="absolute inset-0 -z-10">{picture('size-full object-cover transition group-hover:scale-[1.03]')}</div>
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-      {badges}
-      <div className="flex flex-col gap-0.5 p-3 text-white">
-        <h3 className="line-clamp-2 text-sm font-semibold @2xl:text-base">{product.name}</h3>
-        {price('text-white')}
+  if (card === 'overlay') {
+    const inside = (
+      <>
+        <div className="absolute inset-0 -z-10">{picture('size-full object-cover transition group-hover:scale-[1.03]')}</div>
+        <div className="absolute inset-0 -z-10 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
+        {badges}
+        <div className="flex flex-col gap-0.5 p-3 text-white">
+          <h3 className="line-clamp-2 text-sm font-semibold @2xl:text-base">{product.name}</h3>
+          {price('text-white')}
+        </div>
+      </>
+    );
+    // The button lies beside the link, never inside it. It is at the top: the name and the price are at the bottom.
+    if (choose && (quick || pick)) return (
+      <div data-product-card className={`group relative flex ${aspect} rounded-[var(--shop-radius)]`}>
+        <Link href={href} className="relative isolate flex w-full min-w-0 flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5">{inside}</Link>
+        <div className="absolute right-2 top-2">{button(true)}</div>
       </div>
-    </Link>
-  );
+    );
+    return (
+      <Link href={href} data-product-card className={`group relative isolate flex ${aspect} flex-col justify-end overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>{inside}</Link>
+    );
+  }
 
   const bordered = card === 'bordered';
   return (
@@ -120,7 +149,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
           <div className="mt-auto">{price('text-[var(--shop-primary)]')}</div>
         </div>
       </Link>
-      {bordered && quick && <div className="px-3 pb-3"><QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={quick.label} addedLabel={quick.added} /></div>}
+      {(bordered || choose) && (quick || pick) && <div className={bordered ? 'px-3 pb-3' : 'px-1 pb-1 pt-2'}>{button(false)}</div>}
     </div>
   );
 }
@@ -128,12 +157,18 @@ export function ProductCard({ handle, product, currency, layout, locale, labels 
 /**
  * The product grid. Phones show two cards a row; a `row` card template (data-card on the shop frame) shows
  * one row a line on phones, two on tablets and three on wide screens.
+ * `phone`: one card a row on phones. `beside`: a column of filters stands next to the grid, so each step comes later.
  */
-export function ProductGrid({ children, columns }: { children: React.ReactNode; columns: 2 | 3 | 4 | 5 }) {
-  const wide = { 2: '', 3: '@3xl:grid-cols-3', 4: '@3xl:grid-cols-3 @5xl:grid-cols-4', 5: '@3xl:grid-cols-4 @5xl:grid-cols-5' }[columns];
+export function ProductGrid({ children, columns, phone, beside = false }: { children: React.ReactNode; columns: 2 | 3 | 4 | 5; phone?: 1; beside?: boolean }) {
+  const wide = beside
+    ? { 2: '', 3: '@4xl:grid-cols-3', 4: '@4xl:grid-cols-3 @5xl:grid-cols-4', 5: '@4xl:grid-cols-3 @5xl:grid-cols-4 @6xl:grid-cols-5' }[columns]
+    : { 2: '', 3: '@3xl:grid-cols-3', 4: '@3xl:grid-cols-3 @5xl:grid-cols-4', 5: '@3xl:grid-cols-4 @5xl:grid-cols-5' }[columns];
+  const rows = beside
+    ? '@2xl:[[data-card=row]_&]:grid-cols-2 @3xl:[[data-card=row]_&]:grid-cols-1 @4xl:[[data-card=row]_&]:grid-cols-2 @6xl:[[data-card=row]_&]:grid-cols-3'
+    : '@2xl:[[data-card=row]_&]:grid-cols-2 @3xl:[[data-card=row]_&]:grid-cols-2 @5xl:[[data-card=row]_&]:grid-cols-3';
   return (
-    <div className={`grid grid-cols-2 gap-3 @2xl:gap-4 ${wide}
-      [[data-card=row]_&]:grid-cols-1 @2xl:[[data-card=row]_&]:grid-cols-2 @3xl:[[data-card=row]_&]:grid-cols-2 @5xl:[[data-card=row]_&]:grid-cols-3`}>
+    <div className={`grid ${phone ? 'grid-cols-1 @lg:grid-cols-2' : 'grid-cols-2'} gap-3 @2xl:gap-4 ${wide}
+      [[data-card=row]_&]:grid-cols-1 ${rows}`}>
       {children}
     </div>
   );

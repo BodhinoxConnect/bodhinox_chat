@@ -71,7 +71,12 @@ export async function proxy(request: NextRequest) {
   if (pathname.startsWith('/s/')) {
     if (!checkLocalRateLimit(`store:page:${proxyClientIp(request)}`, STORE_PAGE_BURST).success)
       return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } });
-    return response;
+    // The shop's not-found page gets no params from Next, so the handle goes along as a header; one sent by the client is overwritten.
+    const headers = new Headers(request.headers);
+    headers.set('x-shop-handle', pathname.split('/')[2].slice(0, 64));
+    const page = NextResponse.next({ request: { headers } });
+    page.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    return page;
   }
   const protectedPage = protectedPaths.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)

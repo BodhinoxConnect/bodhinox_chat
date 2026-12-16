@@ -11,16 +11,19 @@ import { ArrowDown, ArrowUp, Copy, EyeOff, GripVertical, ImageUp, Plus, SlidersH
 import { cn } from "@/lib/utils";
 import { ProductBuy } from "@/components/shop-public/product-buy";
 import { ReviewsBlock, TogetherBlock } from "@/components/shop-public/product-extras";
-import { cardLabels, ProductCard, ProductGrid } from "@/components/shop-public/product-card";
+import { AccountSignIn } from "@/components/shop-public/account-sign-in";
+import { ProductList } from "@/components/shop-public/product-list";
 import { ShopFrameView, type FrameShop } from "@/components/shop-public/shop-frame";
 import type { ShopT } from "@/components/shop-public/shop-link";
+import { ShopMissingView } from "@/components/shop-public/shop-missing";
 import { ShopPageView } from "@/components/shop-public/shop-page";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
+import type { PublicProduct } from "@/lib/commerce/shop-products";
 import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shownLinks, type ShopModuleId } from "@/lib/commerce/shop-sections";
 import { canAddItem, canRemoveItem, moveItem, STEADY_MS, stepItem } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
-import { exampleOf, mainPageOf, ownPageOf, placesOf, productPageOf } from "./builder-pages";
+import { designOf, exampleOf, hasMainSettings, listPageOf, mainPageOf, ownPageOf, placesOf, productPageOf } from "./builder-pages";
 import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
 
@@ -44,8 +47,8 @@ function partAt(target: EventTarget | null): Selection {
     return { kind: "section", id: section.dataset.section, item: item === undefined ? undefined : Number(item),
       ...(col && !col.querySelector("[data-item]") && { col: Number(col.dataset.col) }) };
   }
-  // The product itself has settings of its own; a list and a cart follow the theme.
-  if (target.closest("[data-main='product']")) return { kind: "main" };
+  // Only the main part of some pages has settings of its own.
+  if (target.closest("[data-main-settings]")) return { kind: "main" };
   const part = target.closest<HTMLElement>("[data-part]")?.dataset.part;
   return part === "footer" ? { kind: "footer" } : part ? { kind: "header" } : null;
 }
@@ -54,7 +57,7 @@ function partAt(target: EventTarget | null): Selection {
 const itemSelector = (part: Selection): string | null => (part?.kind === "section" && part.item !== undefined ? `[data-section="${part.id}"] [data-item="${part.item}"]` : null);
 const selectorOf = (part: Selection): string | null =>
   part?.kind === "section" ? `[data-section="${part.id}"]` : part?.kind === "module" ? `[data-module="${part.id}"]`
-    : part?.kind === "main" ? "[data-main='product']" : part?.kind === "header" || part?.kind === "footer" ? `[data-part="${part.kind}"]` : null;
+    : part?.kind === "main" ? "[data-main-settings]" : part?.kind === "header" || part?.kind === "footer" ? `[data-part="${part.kind}"]` : null;
 
 /** What the shop's own header covers at the top of the canvas, with room for the name of the selected part. */
 const coveredTop = (root: HTMLElement): number => (root.querySelector<HTMLElement>('[data-part="header"]')?.offsetHeight ?? 0) + 36;
@@ -155,7 +158,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
   const label = (part: Selection): string => {
     if (part?.kind === "section") { const s = sections.find((x) => x.id === part.id); return s ? s.name ?? t(`sections.${s.type}`) : ""; }
     if (part?.kind === "module") return t(`modules.${part.id}.name` as never);
-    if (part?.kind === "main") return t("mainPart.product");
+    if (part?.kind === "main") return t(`mainPart.${mainPageOf(doc, page) ?? "product"}`);
     return part?.kind === "footer" ? t("footer") : t("header");
   };
 
@@ -350,6 +353,16 @@ function Tool({ label, disabled, onClick, children }: { label: string; disabled?
   );
 }
 
+/** The orders buyers can choose on the list pages (CATEGORY_SORTS, COLLECTION_SORTS and SEARCH_SORTS, which only the server can load). */
+const LIST_SORTS = ["featured", "price_asc", "price_desc", "name", "newest"];
+const SEARCH_SORTS = ["relevance", "name", "price_asc", "price_desc"];
+/** What buyers can choose by on a list of these products: each option with its values. */
+function optionsOf(products: PublicProduct[]): Record<string, string[]> {
+  const found = new Map<string, Set<string>>();
+  for (const { variants } of products) for (const v of variants) for (const [name, value] of Object.entries(v.options)) found.set(name, (found.get(name) ?? new Set()).add(value));
+  return Object.fromEntries([...found].map(([name, values]) => [name, [...values]]));
+}
+
 /** The shop page shown on the canvas, drawn from the draft. */
 function PreviewPage() {
   const tShop = useTranslations("ShopPublic") as unknown as ShopT;
@@ -373,7 +386,10 @@ function PreviewPage() {
   let body: React.ReactNode;
   if (page === "home" || ownPageOf(doc, page)) body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
   else if (kind) {
-    const { product, title, products } = exampleOf(doc, page, preview);
+    const { product, title, products: listed, ofCollection } = exampleOf(doc, page, preview);
+    // The results of a search for the first product's category.
+    const searched = preview.products[0]?.categoryName ?? preview.products[0]?.name ?? "";
+    const products = kind === "search" ? listed.filter((p) => (p.categoryName ?? p.name) === searched) : listed;
     const main = kind === "product" && product
       ? <ProductBuy key={product.id} handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} main={productPageOf(doc, page)} preview />
       : kind === "cart" ? (
@@ -381,21 +397,27 @@ function PreviewPage() {
           <h1 className="text-2xl font-semibold" style={{ fontFamily: "var(--shop-font-heading)" }}>{tShop("cart")}</h1>
           <p className="opacity-70">{tShop("cartEmpty")}</p>
         </div>
-      ) : (
-        <div className="flex flex-col gap-6">
-          <h1 className="text-2xl font-semibold" style={{ fontFamily: "var(--shop-font-heading)" }}>{title ?? tShop("allProducts")}</h1>
-          <ProductGrid columns={theme.layout.columns}>
-            {products.map((p) => <ProductCard key={p.id} handle={preview.handle} product={p} currency={preview.currency} layout={theme.layout} locale={locale} labels={cardLabels(tShop)} />)}
-          </ProductGrid>
-          {products.length === 0 && <p>{tShop("noProducts")}</p>}
+      ) : kind === "missing" ? <ShopMissingView base={ctx.base} t={tShop} />
+      : kind === "account" ? <AccountSignIn handle={preview.handle} available={preview.otp} />
+      : kind === "catalogue" || kind === "search" ? (
+        <div className="flex flex-col gap-5">
+          <h1 className="text-2xl font-semibold @2xl:text-3xl" style={{ fontFamily: "var(--shop-font-heading)" }}>
+            {kind === "search" ? (searched ? tShop("search.resultsFor", { query: searched }) : tShop("search.title")) : title ?? tShop("allProducts")}
+          </h1>
+          {kind === "search" && !searched ? <p className="opacity-80">{tShop("search.prompt")}</p> : <ProductList key={page} handle={preview.handle} products={products} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} list={listPageOf(doc, page)} empty={tShop("noProducts")}
+            {...((title || kind === "search" || designOf(doc, page) || doc.listPage?.all) && { total: products.length, filters: {
+              action: "", sort: kind === "search" ? "relevance" : "featured", sorts: kind === "search" ? SEARCH_SORTS : LIST_SORTS,
+              // A collection has its own order, and no price or options to choose by.
+              ...(kind === "catalogue" && !ofCollection && { price: { min: "", max: "" }, options: optionsOf(products) }),
+            } })} />}
         </div>
-      );
+      ) : <p>{tShop("noProducts")}</p>;
     const on = (id: ShopModuleId) => kind === "product" && !!product && moduleOf(doc.modules, id).on;
     const above = sections.filter((s) => s.above), under = sections.filter((s) => !s.above);
     body = (
       <div className="flex flex-col gap-10">
         {above.length > 0 && <div className="[--shop-tail:0px]"><ShopSectionsView sections={above} ctx={ctx} under /></div>}
-        <div data-main={kind} className="flex flex-col gap-10">
+        <div data-main={kind} data-main-settings={hasMainSettings(kind) ? "" : undefined} className="flex flex-col gap-10">
           {main}
           {on("reviews") && <ReviewsBlock reviews={null} locale={locale} timeZone="UTC" t={tShop} preview />}
           {on("bought_together") && <TogetherBlock products={preview.products.filter((p) => p !== product).slice(0, 4)} related={false} handle={preview.handle} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} />}

@@ -8,6 +8,7 @@ import { getLocale, getTranslations } from 'next-intl/server';
 import { AccountHome } from '@/components/shop-public/account-orders';
 import { AccountSignIn } from '@/components/shop-public/account-sign-in';
 import { getShop } from '@/components/shop-public/load';
+import { PageSections } from '@/components/shop-public/page-sections';
 import { listOrdersTx, readAsCustomer } from '@/lib/commerce/shop-customer';
 import { accountPage, CUSTOMER_COOKIE } from '@/lib/commerce/shop-customer-cookie';
 
@@ -26,6 +27,13 @@ export default async function ShopAccountPage({ params, searchParams }: Props) {
   const page = accountPage((await searchParams).page);
   const result = await readAsCustomer(handle, (await cookies()).get(CUSTOMER_COOKIE)?.value, (tx, customer) => listOrdersTx(tx, customer, page));
   if (!result) notFound();
-  if (!result.customer) return <AccountSignIn handle={shop.handle} available={shop.ordering.otp} />;
-  return <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} timeZone={shop.timeZone} />;
+  return (
+    <>
+      <PageSections handle={handle} page="account" above />
+      {result.customer
+        ? <AccountHome handle={shop.handle} phoneMasked={result.customer.phoneMasked} data={result.value} locale={await getLocale()} timeZone={shop.timeZone} />
+        : <AccountSignIn handle={shop.handle} available={shop.ordering.otp} />}
+      <PageSections handle={handle} page="account" />
+    </>
+  );
 }

@@ -22,7 +22,7 @@ import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { POLICY_SLUGS, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
-import { readableOn, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
+import { readableOn, SOCIAL_KEYS, SOCIAL_NAMES, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
 import { sectionLook } from './design';
@@ -105,11 +105,10 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const base = `/s/${shop.handle}`;
   const { layout } = shop.theme;
   const style = { ...themeCssVars(shop.theme), fontFamily: 'var(--shop-font-body)' } as CSSProperties;
-  const social = [
-    { href: shop.theme.social.instagram, label: 'Instagram' },
-    { href: shop.theme.social.facebook, label: 'Facebook' },
-    { href: shop.theme.social.youtube, label: 'YouTube' },
-  ].filter((s): s is { href: string; label: string } => !!s.href);
+  const social = SOCIAL_KEYS.flatMap((key) => {
+    const href = shop.theme.social[key];
+    return href ? [{ href, label: SOCIAL_NAMES[key] }] : [];
+  });
   // A link still without its words (in the builder, while it is typed) is not drawn.
   const menu: ShopMenuLink[] = shop.menu.length ? shop.menu.map((m) => ({ ...m, under: m.under?.filter((u) => u.label) })) : [{ label: t('allProducts'), link: '/all' }];
   const folds = menu.some((m) => m.under?.length);

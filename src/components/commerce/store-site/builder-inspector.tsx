@@ -14,17 +14,17 @@ import {
   allSections, fieldsOf, MODULE_SPECS, moduleOf, SECTION_SPECS, SHOP_CONTENT_LIMITS,
   type BlockKind, type FieldValues, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
-import { SHOP_TEXT_LIMITS } from "@/lib/commerce/shop-templates";
-import { isDesign, pasteLook, withoutDefaults } from "./builder-blocks";
+import { SHOP_TEXT_LIMITS, SOCIAL_KEYS, type ShopSocial } from "@/lib/commerce/shop-templates";
+import { defaultOf, isDesign, pasteLook, withoutDefaults } from "./builder-blocks";
 import { useBuilder, useSectionName } from "./builder-context";
 import { BlockOutline, NameInput, partText, useBlockName, useSectionBlocks, type Blocks } from "./builder-block-list";
-import { Field, FieldGroup, ImageInput, SpecField, SpecFields } from "./builder-fields";
+import { Field, FieldGroup, ImageInput, MoreOptions, SpecField, SpecFields } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
 import { BlockLook, KIND_NAMES, SectionLook, SettingsTabs } from "./builder-look";
 import { MenuLinks } from "./builder-menu";
-import { DesignInspector, ProductMainInspector } from "./builder-main";
+import { DesignInspector, ListMainInspector, ProductMainInspector } from "./builder-main";
 import { ListingInspector, OwnPageInspector } from "./builder-own-page";
-import { MAIN, mainPageOf, pageOfSection, placesOf, withModule } from "./builder-pages";
+import { hasMainSettings, MAIN, mainPageOf, pageOfSection, placesOf, withModule } from "./builder-pages";
 import { Shell } from "./builder-panels";
 import { RichInput } from "./builder-rich";
 import { LayoutChoice, StyleChoice } from "./builder-theme";
@@ -46,7 +46,10 @@ export function Inspector({ onBack, outlined = false }: { onBack?: () => void; o
     case "module": return <ModuleInspector key={selection.id} id={selection.id} onBack={onBack} />;
     case "own": return <OwnPageInspector key={selection.id} id={selection.id} onBack={onBack} />;
     case "design": return <DesignInspector key={selection.id} id={selection.id} onBack={onBack} />;
-    case "main": return mainPageOf(doc, page) === "product" ? <ProductMainInspector key={page} onBack={onBack} /> : <NothingSelected />;
+    case "main": {
+      const main = mainPageOf(doc, page);
+      return main === "product" ? <ProductMainInspector key={page} onBack={onBack} /> : hasMainSettings(main) ? <ListMainInspector key={page} onBack={onBack} /> : <NothingSelected />;
+    }
     case "listing": return <ListingInspector onBack={onBack} />;
     case "page": return <PageInspector key={selection.slug} slug={selection.slug} onBack={onBack} />;
   }
@@ -220,6 +223,9 @@ function HeaderInspector({ onBack }: { onBack?: () => void }) {
   );
 }
 
+/** The accounts most shops have; the others are behind "More options" until they are filled in. */
+const FIRST_SOCIAL = 3;
+
 function FooterInspector({ onBack }: { onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const ts = useTranslations("Commerce.storeSite");
@@ -227,6 +233,15 @@ function FooterInspector({ onBack }: { onBack?: () => void }) {
   const { doc, update, setTheme, canEdit } = useBuilder();
   const { footer } = doc;
   const contact = (key: keyof typeof footer.contact, value: string) => update({ footer: { ...footer, contact: { ...footer.contact, [key]: value || null } } }, `contact-${key}`);
+  // Picked once: a field that moved out of "More options" at its first letter would lose the cursor.
+  const [socialFirst] = useState(() => SOCIAL_KEYS.filter((key, i) => i < FIRST_SOCIAL || doc.theme.social[key]));
+  const socialRest = SOCIAL_KEYS.filter((key) => !socialFirst.includes(key));
+  const socialField = (key: keyof ShopSocial) => (
+    <Field key={key} id={`social-${key}`} label={ts(`social.${key}`)}>
+      <Input id={`social-${key}`} inputMode="url" disabled={!canEdit} placeholder="https://" value={doc.theme.social[key] ?? ""}
+        onChange={(e) => setTheme({ social: { ...doc.theme.social, [key]: e.target.value || null } }, `social-${key}`)} />
+    </Field>
+  );
   return (
     <Shell title={t("footer")} hint={t("footerHint")} onBack={onBack} actions={<PanelBottom className="size-4 shrink-0 text-muted-foreground" aria-hidden />}>
       <FieldGroup>
@@ -251,12 +266,8 @@ function FooterInspector({ onBack }: { onBack?: () => void }) {
         </Field>
       </FieldGroup>
       <FieldGroup title={t("socialTitle")}>
-        {(["instagram", "facebook", "youtube"] as const).map((key) => (
-          <Field key={key} id={`social-${key}`} label={ts(`social.${key}`)}>
-            <Input id={`social-${key}`} inputMode="url" disabled={!canEdit} placeholder="https://" value={doc.theme.social[key] ?? ""}
-              onChange={(e) => setTheme({ social: { ...doc.theme.social, [key]: e.target.value || null } }, `social-${key}`)} />
-          </Field>
-        ))}
+        {socialFirst.map(socialField)}
+        {socialRest.length > 0 && <MoreOptions>{socialRest.map(socialField)}</MoreOptions>}
       </FieldGroup>
     </Shell>
   );
@@ -275,8 +286,9 @@ function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void
   const { selection, select } = useBuilder();
   const name = t(`modules.${id}.name` as never);
   const item = selection?.kind === "module" && selection.item !== undefined && entry.items[selection.item] ? selection.item : null;
+  const ofColors = id === "color_circles";
   const blocks: Blocks | null = spec.items ? {
-    spec: spec.items, items: entry.items, id, active: item, empty: () => moduleOf(undefined, id).items[0], name: (n) => (t as unknown as CountedT)(`items.${id}`, { n }),
+    spec: spec.items, items: entry.items, id, active: item, add: ofColors ? t("ownColors.add") : undefined, empty: () => Object.fromEntries(spec.items!.fields.map((f) => [f.key, defaultOf(f)])), name: (n) => (t as unknown as CountedT)(`items.${id}`, { n }),
     onPick: (i) => select({ kind: "module", id, item: i ?? undefined }), onChange: (items, key) => set({ items }, key),
   } : null;
   if (blocks && item !== null) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} closes={!onBack} />;
@@ -289,10 +301,15 @@ function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void
         </label>
         {id === "chat_button" && !view.preview.whatsappPhone && <p className="text-xs text-muted-foreground">{t("chatNeedsNumber")}</p>}
         {spec.fields.map((f) => (
-          <SpecField key={f.key} field={f} values={entry.settings} idPrefix={id} onChange={(settings, key) => set({ settings }, key)} />
+          <SpecField key={f.key} field={f} values={entry.settings} idPrefix={id} hint={f.key === "option" ? t("ownColors.optionHint") : undefined} onChange={(settings, key) => set({ settings }, key)} />
         ))}
       </FieldGroup>
-      {blocks && <FieldGroup title={t("blocks")}><div className="-mx-2"><BlockOutline blocks={blocks} /></div></FieldGroup>}
+      {blocks && (
+        <FieldGroup title={t(ofColors ? "ownColors.title" : "blocks")}>
+          {ofColors && <p className="text-xs text-muted-foreground">{t("ownColors.hint")}</p>}
+          <div className="-mx-2"><BlockOutline blocks={blocks} /></div>
+        </FieldGroup>
+      )}
     </Shell>
   );
 }

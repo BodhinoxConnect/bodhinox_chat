@@ -13,7 +13,8 @@
  * the bottom once the main button has scrolled away (IntersectionObserver).
  *
  * The details are drawn part by part (PRODUCT_PARTS) in the order the owner
- * chose; "Buy now" and the full-screen photo are modules, off by default.
+ * chose; "Buy now", the full-screen photo and the color circles are modules,
+ * off by default.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -21,11 +22,13 @@ import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2, ZoomIn } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
+import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
 import { moduleOf, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
 import { formatMoney } from '@/lib/format/money';
 import { formatShipDate } from '@/lib/commerce/selling-rules';
 import { addToCart } from './cart-store';
+import { ColorCircle, type ColorFace } from './color-circle';
 import { PincodeCheck } from './pincode-check';
 import { PhotoZoom } from './photo-zoom';
 import { productArrangement } from './product-layout';
@@ -53,6 +56,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const on = (id: ShopModuleId) => moduleOf(modules, id).on;
   const buyNow = moduleOf(modules, 'buy_now');
   const zoom = on('photo_zoom');
+  const circles = moduleOf(modules, 'color_circles');
+  const circleLook = str(circles.settings, 'circleLook');
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
   const router = useRouter();
@@ -127,6 +132,13 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   };
   const arrangement = productArrangement(layout.product, main?.side);
   const valuesOf = (name: string) => [...new Set(product.variants.map((v) => v.options[name]).filter(Boolean))];
+  /** What a value is drawn as instead of its word: the photo of a variant that has it, or its color. Null keeps the word. */
+  const faceOf = (name: string, value: string): ColorFace | null => {
+    if (!circles.on || !isColorOption(name, str(circles.settings, 'option'))) return null;
+    const photo = circleLook === 'photo'
+      && product.variants.filter((v) => v.options[name] === value && v.imageIndex !== null).map((v) => product.images[v.imageIndex!]).find(Boolean);
+    return photo ? { photo } : swatchOf(value, circles.items);
+  };
 
   const price = (space = '') => variant && (
     <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
@@ -157,34 +169,42 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       <h1 className={`mt-1 text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product.name}</h1>
     </>,
     price: price(),
-    options: optionNames.map((name) => (
-      <fieldset key={name} className="flex flex-col gap-2">
-        <legend className="mb-2 text-sm font-medium">{name}</legend>
-        <div className="flex flex-wrap gap-2">
-          {valuesOf(name).map((value) => {
-            const on = picked[name] === value;
-            // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a combination that does not exist cannot be picked.
-            const state = valueState(product.variants, optionNames, picked, name, value);
-            return (
-              <button key={value} type="button" aria-pressed={on} disabled={state === 'none' && !on}
-                aria-disabled={state !== 'in_stock' || undefined} aria-label={state === 'sold_out' ? t('buy.soldOutOption', { value }) : undefined}
-                onClick={() => {
-                  const next = pickValue(product.variants, optionNames, picked, name, value);
-                  setPicked(next);
-                  setAdded(false);
-                  const shows = variantFor(product.variants, optionNames, next)?.imageIndex;
-                  if (shows !== null && shows !== undefined) setImage(shows);
-                }}
-                className={`min-h-11 rounded-[var(--shop-radius)] border px-4 text-sm disabled:cursor-not-allowed disabled:opacity-30 ${on
-                  ? 'border-[var(--shop-primary)] bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
-                  : 'border-black/15 bg-[var(--shop-surface)] hover:border-black/40'} ${state === 'in_stock' ? '' : 'line-through opacity-50'}`}>
-                {value}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
-    )),
+    options: optionNames.map((name) => {
+      const values = valuesOf(name).map((value) => ({ value, face: faceOf(name, value) }));
+      return (
+        <fieldset key={name} className="flex flex-col gap-2">
+          {/* Circles do not show their names, so the one that is chosen is written here. */}
+          <legend className="mb-2 text-sm font-medium">{picked[name] && values.some((v) => v.face) ? <>{name}<span className="font-normal">: {picked[name]}</span></> : name}</legend>
+          <div className="flex flex-wrap gap-2">
+            {values.map(({ value, face }) => {
+              const on = picked[name] === value;
+              // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a combination that does not exist cannot be picked.
+              const state = valueState(product.variants, optionNames, picked, name, value);
+              return (
+                <button key={value} type="button" aria-pressed={on} disabled={state === 'none' && !on}
+                  aria-disabled={state !== 'in_stock' || undefined} aria-label={state === 'sold_out' ? t('buy.soldOutOption', { value }) : face ? value : undefined}
+                  title={face ? value : undefined}
+                  onClick={() => {
+                    const next = pickValue(product.variants, optionNames, picked, name, value);
+                    setPicked(next);
+                    setAdded(false);
+                    const shows = variantFor(product.variants, optionNames, next)?.imageIndex;
+                    if (shows !== null && shows !== undefined) setImage(shows);
+                  }}
+                  className={face
+                    // A photo fills 44px by itself, so its button is larger by the ring around the chosen one.
+                    ? `grid place-items-center disabled:cursor-not-allowed disabled:opacity-30 ${'photo' in face ? 'size-13 rounded-lg' : circleLook === 'square' ? 'size-11 rounded-lg' : 'size-11 rounded-full'}`
+                    : `min-h-11 rounded-[var(--shop-radius)] border px-4 text-sm disabled:cursor-not-allowed disabled:opacity-30 ${on
+                      ? 'border-[var(--shop-primary)] bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
+                      : 'border-black/15 bg-[var(--shop-surface)] hover:border-black/40'} ${state === 'in_stock' ? '' : 'line-through opacity-50'}`}>
+                  {face ? <ColorCircle face={face} square={circleLook === 'square'} chosen={on} crossed={state !== 'in_stock'} /> : value}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      );
+    }),
     size_guide: <ProductSizeGuide modules={modules} handle={handle} image={(ref) => themeImageUrl(handle, ref)} preview={preview} />,
     // Left out, the line still says why the button is off.
     stock: isOff('stock') ? stockLine : <>

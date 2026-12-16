@@ -8,8 +8,9 @@
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { likeContains, likePrefix, searchTerms, SEARCH_RESULTS, SEARCH_SUGGESTIONS } from './shop-insights-rules';
-import { withPublicShop, withPublicShopData, type PublicProduct } from './public-shop';
+import { loadListPage, withPublicShop, withPublicShopData, type PublicProduct } from './public-shop';
 import { shopImageUrl } from './shop-images';
+import type { ListPage } from './shop-sections';
 import { countProducts, loadProductPage, toPublicProduct, type ListSort } from './shop-products';
 
 /** `slug` (store Batch 6) builds the link with productPath(). */
@@ -46,13 +47,17 @@ export interface SearchPage {
   query: string; products: PublicProduct[]; sort: SearchSort;
   /** Matching products in all, and the cursor of the next page (?after=), null on the last. */
   total: number; next: string | null;
+  /** How the list is put together: as the usual lists. */
+  list?: ListPage;
 }
 
-async function searchTx(tx: TenantTransaction, accountId: string, handle: string, terms: string[], sort: SearchSort, after: string | null): Promise<SearchPage> {
-  if (!terms.length) return { query: '', products: [], sort, total: 0, next: null };
+async function searchTx(tx: TenantTransaction, accountId: string, handle: string, terms: string[], wantedSort: SearchSort, after: string | null): Promise<SearchPage> {
+  if (!terms.length) return { query: '', products: [], sort: wantedSort, total: 0, next: null };
+  const list = await loadListPage(tx, accountId);
+  const sort = list?.off?.includes('sort') ? 'relevance' : wantedSort;
   const filter = { sort, terms };
   const page = await loadProductPage(tx, accountId, filter, after, (image) => shopImageUrl(handle, image.id), SEARCH_RESULTS);
-  return { query: terms.join(' '), products: page.products.map(toPublicProduct), sort, total: await countProducts(tx, accountId, filter), next: page.next };
+  return { query: terms.join(' '), products: page.products.map(toPublicProduct), sort, total: await countProducts(tx, accountId, filter), next: page.next, ...(list && { list }) };
 }
 
 /** The results page: 24 full product cards a page (keyset, ?after=), sorted; null when there is no open shop. Cached like any shop page. */

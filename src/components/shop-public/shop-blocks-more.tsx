@@ -7,7 +7,7 @@ import { Fragment, type ReactNode } from 'react';
 import { ArrowRight, Check, Star, type LucideIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryTree, pickCollectionProducts, pickProducts, type FieldValues } from '@/lib/commerce/shop-sections';
-import type { ShopSocial } from '@/lib/commerce/shop-templates';
+import { SOCIAL_KEYS, SOCIAL_NAMES, type ShopSocial } from '@/lib/commerce/shop-templates';
 import { both, boxOf, join, lettersOf, pick, widthOf } from './design';
 import { OfferCountdown } from './offer-countdown';
 import { ProductCards } from './product-cards';
@@ -121,27 +121,30 @@ export function ProductsBlock({ item, ctx, textClass }: BlockProps & { textClass
   );
 }
 
-const PROFILES: { key: keyof ShopSocial; name: string }[] = [{ key: 'instagram', name: 'Instagram' }, { key: 'facebook', name: 'Facebook' }, { key: 'youtube', name: 'YouTube' }];
 /** The icon set has no marks of other companies, so these are drawn here. */
 const GLYPHS: Record<keyof ShopSocial, ReactNode> = {
   instagram: <g fill="none" stroke="currentColor" strokeWidth={2}><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.2" cy="6.8" r="1.1" fill="currentColor" stroke="none" /></g>,
   facebook: <path fill="currentColor" d="M13.6 21v-8h2.7l.5-3.2h-3.2V7.9c0-1 .4-1.7 1.8-1.7H17V3.4c-.4-.1-1.2-.2-2.1-.2-2.6 0-4.3 1.6-4.3 4.3v2.3H7.7V13h2.9v8z" />,
   youtube: <path fill="currentColor" fillRule="evenodd" d="M5.5 5h13A3.5 3.5 0 0 1 22 8.5v7a3.5 3.5 0 0 1-3.5 3.5h-13A3.5 3.5 0 0 1 2 15.5v-7A3.5 3.5 0 0 1 5.5 5zM10 8.7v6.6l5.6-3.3z" />,
+  x: <g fill="none" stroke="currentColor" strokeLinejoin="round"><path strokeWidth={1.7} d="M4 4h4.3L20 20h-4.3z" /><path strokeWidth={2} strokeLinecap="round" d="M19 4.2l-5.6 6.2M10.4 13.8 4.8 20" /></g>,
+  pinterest: <g fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M10 17.2V7.6h2.8a3 3 0 0 1 0 6H10" /></g>,
+  linkedin: <g fill="currentColor"><circle cx="5.5" cy="5.4" r="2" /><path d="M3.8 9.4h3.4v11.1H3.8zM10 9.4h3.4v1.5c.7-1.1 1.8-1.8 3.4-1.8 2.9 0 4.2 1.8 4.2 5v6.4h-3.4v-5.9c0-1.6-.6-2.5-1.9-2.5s-2.3.9-2.3 2.6v5.8H10z" /></g>,
+  telegram: <path fill="currentColor" d="M21.5 3.5 2.5 11l5.3 1.9L18 6.4 10.6 14l7.2 5.8zM8.9 14.4l.7 5.2 2.6-2.7z" />,
 };
 
 /** Whether the shop has a social profile to show. */
-export const hasSocial = (ctx: SectionContext) => PROFILES.some(({ key }) => ctx.theme.social[key]);
+export const hasSocial = (ctx: SectionContext) => SOCIAL_KEYS.some((key) => ctx.theme.social[key]);
 
 export function SocialBlock({ item, ctx }: BlockProps) {
-  const own = PROFILES.filter(({ key }) => ctx.theme.social[key]);
+  const own = SOCIAL_KEYS.filter((key) => ctx.theme.social[key]);
   const names = pick(item, 'socialLook', 'icons') === 'names';
   // Each profile is a button of its own and has the colors and the edge; the room inside is around all of them.
   const look = boxOf({ ...item, pad: null }), room = boxOf({ pad: num(item, 'pad', 0) });
   const className = join(`border border-current/20 hover:bg-black/5 rounded-full [--grow:1.05] ${names ? 'inline-flex min-h-11 items-center px-4 text-sm font-medium' : 'grid size-11 place-items-center'}`, look?.className);
   return (
     <div style={room?.style} className={join('flex max-w-full flex-wrap gap-2', room?.className)}>
-      {(own.length ? own : PROFILES).map(({ key, name }) => {
-        const href = ctx.theme.social[key];
+      {(own.length ? own : SOCIAL_KEYS.slice(0, 3)).map((key) => {
+        const href = ctx.theme.social[key], name = SOCIAL_NAMES[key];
         const inside = names ? name : <svg viewBox="0 0 24 24" className="size-5" aria-hidden>{GLYPHS[key]}</svg>;
         return href
           ? <a key={key} href={href} target="_blank" rel="noopener noreferrer nofollow" aria-label={names ? undefined : name} style={look?.style} className={className}>{inside}</a>

@@ -6,7 +6,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { PageSections } from '@/components/shop-public/page-sections';
-import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
+import { ProductList } from '@/components/shop-public/product-list';
+import type { ShopT } from '@/components/shop-public/shop-link';
 import { COLLECTION_SORTS } from '@/lib/commerce/catalogue/collection-rules';
 import { loadShopCollection } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
@@ -40,12 +41,11 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
   const base = `/s/${handle}/collections/${slug}`;
   const link = (n: number, sort: string) => {
     const qs = new URLSearchParams();
-    if (query.sort && sort) qs.set('sort', sort);
+    if (query.sort && sort && !page.list?.off?.includes('sort')) qs.set('sort', sort);
     if (n > 1) qs.set('page', String(n));
     const s = qs.toString();
     return s ? `${base}?${s}` : base;
   };
-  const field = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-sm text-black';
   return (
     <div className="flex flex-col gap-5">
       <PageSections handle={handle} page="catalogue" design={page.design} above />
@@ -57,25 +57,8 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
         {page.collection.description && <p className="max-w-2xl whitespace-pre-line opacity-80">{page.collection.description}</p>}
       </div>
 
-      <form method="get" action={base} className="flex flex-wrap items-end gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-3 ring-1 ring-black/5">
-        <label className="flex flex-col gap-1 text-xs">
-          {t('sortLabel')}
-          <select name="sort" defaultValue={page.sort} className={field}>
-            {COLLECTION_SORTS.map((s) => <option key={s} value={s}>{t(`sort.${s}`)}</option>)}
-          </select>
-        </label>
-        <button type="submit" className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
-          {t('apply')}
-        </button>
-      </form>
-
-      <p className="text-sm opacity-70" role="status">{t('resultCount', { count: page.total })}</p>
-      {page.products.length === 0 ? <p className="opacity-70">{t('noMatching')}</p> : (
-        <ProductGrid columns={page.shop.theme.layout.columns}>
-          {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={page.shop.currency}
-            layout={page.shop.theme.layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from') }} />)}
-        </ProductGrid>
-      )}
+      <ProductList handle={handle} products={page.products} currency={page.shop.currency} layout={page.shop.theme.layout} locale={locale} t={t as unknown as ShopT} list={page.list}
+        filters={{ action: base, sorts: COLLECTION_SORTS, sort: page.sort }} total={page.total} empty={t('noMatching')} />
       {page.pages > 1 && (
         <nav aria-label={t('pagination')} className="flex items-center justify-center gap-3 text-sm">
           {page.page > 1 && <Link href={link(page.page - 1, page.sort)} rel="prev" className="rounded-[var(--shop-button-radius)] border border-black/15 px-4 py-2">{t('prevPage')}</Link>}

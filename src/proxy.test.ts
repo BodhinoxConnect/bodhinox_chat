@@ -108,6 +108,16 @@ describe('proxy cookie protections', () => {
     expect(location.searchParams.get('next')).toBe(`/reports/shared/${id}`);
   });
 });
+describe('public shop pages', () => {
+  it("passes the handle of the address on, over one sent by the client, and keeps the response header", async () => {
+    const response = await proxy(new NextRequest('https://crm.test/s/my-shop/no/such/page', { headers: { 'x-shop-handle': 'another-shop', 'accept-language': 'es' } }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-middleware-request-x-shop-handle')).toBe('my-shop');
+    expect(response.headers.get('x-middleware-request-accept-language')).toBe('es');
+    expect(response.headers.get('x-shop-handle')).toBeNull();
+    expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+  });
+});
 describe('public booking exemption', () => {
   const post = (cookie?: string) =>
     proxy(

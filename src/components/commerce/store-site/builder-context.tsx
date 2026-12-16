@@ -14,11 +14,11 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
-import { allSections, moduleOf, parseSection, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
-import { resolveTheme, ShopThemeError, type ResolvedShopTheme, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
+import { allSections, DESIGNED_PAGES, moduleOf, parseSection, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
+import { resolveTheme, ShopThemeError, SOCIAL_NAMES, type ResolvedShopTheme, type ShopSocial, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
 import { pasteStyle } from "./builder-blocks";
 import {
-  designOf, mainPageOf, newId, ownPageOf, pageOfSection, placePart, putSection, sectionLimit, sectionPageOf, sectionsOf, stepPart, withOwnAnchor, withSections, type PreviewPage, type SectionPage,
+  designOf, hasMainSettings, mainPageOf, newId, ownPageOf, pageOfSection, placePart, putSection, sectionLimit, sectionPageOf, sectionsOf, stepPart, withOwnAnchor, withSections, type PreviewPage, type SectionPage,
 } from "./builder-pages";
 
 export type Workspace = "sections" | "theme" | "modules" | "pages" | "history";
@@ -31,7 +31,7 @@ export type Selection =
   | { kind: "module"; id: ShopModuleId; item?: number }
   | { kind: "page"; slug: ShopPageSlug }
   | { kind: "own"; id: string }
-  /** A page design, and the main part of the product page. */
+  /** A page design, and the main part of the product page or a list. */
   | { kind: "design"; id: string }
   | { kind: "main" }
   | { kind: "listing" }
@@ -42,6 +42,8 @@ export type Busy = null | "save" | "publish" | "discard" | "restore";
 
 /** Steps kept for undo. */
 const HISTORY = 60;
+/** The section a refused value is in, by its path. */
+const SECTION_PATH = new RegExp(`^(?:pageSections\\.(${DESIGNED_PAGES.join("|")})\\.|(?:customPages|designs)\\.\\d+\\.sections\\.|sections\\.)(\\d+)\\.`);
 /** Typing in one field within this time is one undo step. */
 const SAME_STEP_MS = 900;
 
@@ -176,6 +178,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   /** Why something was not accepted, with the name of the field it is in. */
   const refused = useCallback((code: string, path?: string) => {
     const field = path?.split(".").pop();
+    // "x" is also a field of its own, so a social account goes by its name.
+    if (path?.startsWith("social.")) return `${te(code as never)} (${SOCIAL_NAMES[field as keyof ShopSocial]})`;
     return field ? `${te(code as never)} (${t.has(`fields.${field}` as never) ? t(`fields.${field}` as never) : path})` : te(code as never);
   }, [t, te]);
 
@@ -300,7 +304,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     if (!res?.ok) {
       const code = typeof data?.code === "string" ? data.code : "invalid";
       // The refused value's path names the section it is in: open it, so the mistake is in view.
-      const where = data?.field?.match(/^(?:pageSections\.(product|catalogue|cart)\.|(?:customPages|designs)\.\d+\.sections\.|sections\.)(\d+)\./);
+      const where = data?.field?.match(SECTION_PATH);
       const own = latest.current.customPages?.[Number(data?.field?.match(/^customPages\.(\d+)\./)?.[1] ?? -1)];
       const design = latest.current.designs?.[Number(data?.field?.match(/^designs\.(\d+)\./)?.[1] ?? -1)];
       const on = (own ? `own:${own.id}` : design ? `design:${design.id}` : where?.[1] ?? "home") as SectionPage;
@@ -352,8 +356,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   // A page that was removed (or undone) leaves the canvas on Home.
   const shown: PreviewPage = (page.startsWith("own:") && !ownPageOf(doc, page)) || (page.startsWith("design:") && !designOf(doc, page)) ? "home" : page;
 
-  // The product's settings are only there while a product page is on the canvas.
-  const picked: Selection = selection?.kind === "main" && mainPageOf(doc, shown) !== "product" ? null : selection;
+  // The settings of a product or a list are only there while one is on the canvas.
+  const picked: Selection = selection?.kind === "main" && !hasMainSettings(mainPageOf(doc, shown)) ? null : selection;
 
   const image = useCallback((ref: string | null) => {
     if (!ref) return null;

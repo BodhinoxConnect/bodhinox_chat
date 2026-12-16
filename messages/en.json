@@ -13280,7 +13280,11 @@
       "social": {
         "instagram": "Instagram link",
         "facebook": "Facebook link",
-        "youtube": "YouTube link"
+        "youtube": "YouTube link",
+        "x": "X link",
+        "pinterest": "Pinterest link",
+        "linkedin": "LinkedIn link",
+        "telegram": "Telegram link"
       },
       "orderingTitle": "How buyers order",
       "orderingHint": "Buyers browse freely. To place an order they confirm their WhatsApp number with a code, or send their cart to you on WhatsApp. Both open the usual checkout.",
@@ -13640,7 +13644,10 @@
         "pictureGap": "Space between pictures",
         "note": "Note at the top",
         "from": "Show from",
-        "until": "Show until"
+        "until": "Show until",
+        "circleLook": "Show as",
+        "option": "Option name",
+        "color": "Color"
       },
       "choices": {
         "style": {
@@ -13931,6 +13938,11 @@
         "socialLook": {
           "icons": "Icons",
           "names": "Names"
+        },
+        "circleLook": {
+          "circle": "Circle",
+          "square": "Square",
+          "photo": "Small photo"
         }
       },
       "items": {
@@ -13949,7 +13961,8 @@
         "steps": "Step {n}",
         "promo_bar": "Message {n}",
         "buy_notes": "Note {n}",
-        "categories": "Category {n}"
+        "categories": "Category {n}",
+        "color_circles": "Color {n}"
       },
       "collectionPrefix": "Collection",
       "collectionHint": "A collection replaces the category when both are set.",
@@ -14096,6 +14109,10 @@
         "photo_zoom": {
           "name": "Large photos",
           "hint": "Buyers press a product photo to see it large."
+        },
+        "color_circles": {
+          "name": "Color circles",
+          "hint": "Colors show as circles or small photos, not words."
         }
       },
       "pagesPanelHint": "Write your store pages and set your menus.",
@@ -14364,12 +14381,18 @@
         "home": "Home page",
         "product": "Product page",
         "catalogue": "Product lists",
-        "cart": "Cart"
+        "cart": "Cart",
+        "search": "Search results",
+        "account": "Customer account",
+        "missing": "Page not found"
       },
       "mainPart": {
         "product": "Product details",
         "catalogue": "Products",
-        "cart": "Cart and checkout"
+        "cart": "Cart and checkout",
+        "search": "Search results",
+        "account": "Sign in and orders",
+        "missing": "Not found message"
       },
       "noPageSections": "Add sections here, then drag them above or below this part.",
       "moduleGroups": {
@@ -14636,6 +14659,39 @@
         "waiting": "From {date}",
         "ended": "Ended",
         "wrong": "The end is before the start."
+      },
+      "list": {
+        "hint": "How products are shown in a list, and what buyers can sort and filter by.",
+        "shared": "All products, categories, collections and search share these settings.",
+        "designsOwn": "Pages with a design of their own have their own settings.",
+        "ofTheme": "Theme ({n})",
+        "phone": "In a row on phones",
+        "rowCard": "Cards with the picture on the side have a fixed number in a row.",
+        "sale": "Sale badge",
+        "quick": "Quick add button",
+        "quickHint": "Products with sizes or colors get a Choose options button.",
+        "cardHint": "The card look is for the whole shop.",
+        "filters": "Sorting and filters",
+        "place": "Place",
+        "places": {
+          "top": "On top",
+          "side": "At the side"
+        },
+        "placeHint": "At the side is for computers. On phones the filters are then folded.",
+        "parts": {
+          "sort": "Sorting",
+          "price": "Price",
+          "option": "Options",
+          "count": "Number of products"
+        },
+        "partHint": "Only on categories and All products.",
+        "all": "Sorting and filters on All products"
+      },
+      "ownColors": {
+        "title": "Own colors",
+        "add": "Add color",
+        "hint": "Common color names are known already. Add only unusual ones, written as in your products.",
+        "optionHint": "Leave it empty when the option is called Color."
       }
     },
     "reviews": {
@@ -24037,7 +24093,8 @@
     },
     "card": {
       "sale": "{percent}% off",
-      "added": "Added"
+      "added": "Added",
+      "choose": "Choose options"
     },
     "offer": {
       "endsIn": "Ends in",
@@ -24131,6 +24188,11 @@
       "note": "Only this item. Your cart stays as it is.",
       "toCart": "Go to your cart",
       "gone": "This item is no longer on sale."
+    },
+    "filterAndSort": "Filter and sort",
+    "missing": {
+      "title": "Page not found",
+      "text": "This page is not here anymore, or the address is not right."
     }
   },
   "ShopMarketing": {

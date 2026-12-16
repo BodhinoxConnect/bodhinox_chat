@@ -57,16 +57,19 @@ export interface ThemeEditorView {
     /** Those products' ids, the latest added first. */
     newest: string[];
     facts: ShopPolicyFacts;
+    /** Buyers can sign in: the WhatsApp number and the code message are set. */
+    otp: boolean;
   };
 }
 
 interface Row {
   handle: string; template: string; theme: unknown; document: unknown; draft: unknown; draft_version: number;
-  published_at: Date | null; whatsapp_phone: string | null;
+  published_at: Date | null; whatsapp_phone: string | null; otp: boolean;
 }
 
 async function loadRow(tx: TenantTransaction, accountId: string, lock = false): Promise<Row | null> {
-  const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, template, theme, document, draft, draft_version, published_at, whatsapp_phone
+  const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, template, theme, document, draft, draft_version, published_at, whatsapp_phone,
+      otp_template_id IS NOT NULL AND whatsapp_config_id IS NOT NULL AS otp
     FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`, accountId);
   return rows[0] ?? null;
 }
@@ -157,7 +160,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       mediaUrls: Object.fromEntries(media.map((m) => [m.id, mediaObjectUrl(m.bucket, m.object_key)])),
       preview: {
         handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null,
-        whatsappPhone: row?.whatsapp_phone ?? null, products, categories,
+        whatsappPhone: row?.whatsapp_phone ?? null, otp: !!row?.otp, products, categories,
         tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts,
         newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),
       },

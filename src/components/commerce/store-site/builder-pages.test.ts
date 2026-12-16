@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { fieldsOf, newSection, readShopDocument, SECTION_SPECS, type ShopSection } from "@/lib/commerce/shop-sections";
 import { columnOf, moveItem, pasteLook, pasteStyle, stepItem, styleOf, withChanges, withoutDefaults, withoutLook } from "./builder-blocks";
 import {
-  addDesign, addOwnPage, copyOwnPage, exampleOf, freeAnchor, freeSlug, MAIN, moveOwnPage, ownPageOf, pageOfSection, placePart, placesOf, productPageOf, putSection, removeDesign, removeOwnPage, sectionsOf,
-  setAnchor, setDesign, stepPart, withModule, withOwnAnchor, withProductPage, withSections,
+  addDesign, addOwnPage, copyOwnPage, exampleOf, freeAnchor, freeSlug, hasMainSettings, listPageOf, MAIN, mainPageOf, moveOwnPage, ownPageOf, pageOfSection, placePart, placesOf, productPageOf, putSection, removeDesign, removeOwnPage, sectionsOf,
+  setAnchor, setDesign, stepPart, withListPage, withModule, withOwnAnchor, withProductPage, withSections,
 } from "./builder-pages";
 
 const start = () => readShopDocument(null, { template: "food", theme: {}, document: {} });
@@ -165,6 +165,44 @@ describe("page designs in the draft", () => {
     const shop = { products: [{ id: A, categoryId: null }, { id: B, categoryId: B }], tree: [{ id: A, name: "Wear", parentId: null }, { id: B, name: "Silk", parentId: A }], collections: [] };
     expect(exampleOf(setDesign(doc, id, { categories: [A] }), `design:${id}`, shop).product?.id).toBe(B);
     expect(exampleOf(setDesign(doc, id, { products: [A] }), "product", shop).product?.id).toBe(B);
+  });
+});
+
+describe("the settings of the product lists", () => {
+  it("keep only what differs from the usual, and are shared with the search results", () => {
+    const doc = withListPage(start(), "catalogue", { off: ["price"], columns: 3, filters: "side", all: true, sale: undefined, quick: undefined });
+    expect(doc.listPage).toEqual({ off: ["price"], columns: 3, filters: "side", all: true });
+    expect(listPageOf(doc, "search")).toEqual(doc.listPage);
+    expect(withListPage(doc, "catalogue", { off: [], columns: undefined }).listPage).toBeUndefined();
+  });
+
+  it("are copied into a design without the one for All products, and changed there alone", () => {
+    const usual = withListPage(start(), "catalogue", { columns: 3, all: true });
+    const { doc, id } = addDesign(usual, "catalogue", "Sarees");
+    expect(listPageOf(doc, `design:${id}`)).toEqual({ columns: 3 });
+    const changed = withListPage(doc, `design:${id}`, { columns: 5, quick: true, all: true });
+    expect(listPageOf(changed, `design:${id}`)).toEqual({ columns: 5, quick: true });
+    expect(changed.listPage).toEqual({ columns: 3, all: true });
+    const copy = addDesign(changed, `design:${id}`, "Silk");
+    expect(listPageOf(copy.doc, `design:${copy.id}`)).toEqual({ columns: 5, quick: true });
+    // Only "All products" had a setting: the design has nothing of its own.
+    expect(addDesign(withListPage(start(), "catalogue", { all: true }), "catalogue", "Sarees").doc.designs![0]).not.toHaveProperty("list");
+  });
+});
+
+describe("the search, account and not-found pages", () => {
+  it.each(["search", "account", "missing"] as const)("%s has a main part and sections of its own", (page) => {
+    expect(mainPageOf(start(), page)).toBe(page);
+    expect(placesOf(start(), page)).toEqual([MAIN]);
+    const doc = withSections(start(), page, [newSection("text", "txt104")]);
+    expect(placesOf(doc, page)).toEqual([MAIN, "txt104"]);
+    expect(pageOfSection(doc, "txt104")).toBe(page);
+    expect(doc.sections).toEqual(start().sections);
+    expect(Object.keys(doc.pageSections!)).toEqual([page]);
+  });
+
+  it("have settings only where there is something to set", () => {
+    expect((["product", "catalogue", "search", "cart", "account", "missing", null] as const).filter(hasMainSettings)).toEqual(["product", "catalogue", "search"]);
   });
 });
 

@@ -7,7 +7,7 @@ import { firstFreeSlug, slugCandidate } from "@/lib/commerce/shop-paths";
 import { slugify } from "@/lib/commerce/catalogue/collection-rules";
 import {
   allSections, DESIGNED_PAGES, isCustomPageSlug, newSection, parseSection, SHOP_CONTENT_LIMITS, type DesignedPage, type ShopCustomPage, type ShopDocument, type ShopPageSlug, type ShopSection,
-  designFor, moduleOf, PART_MODULES, withoutPlace, type PageDesign, type ProductPart, type ShopModuleId, type ProductPage, type ShopSectionType,
+  designFor, moduleOf, PART_MODULES, withoutPlace, type ListPage, type PageDesign, type ProductPart, type ShopModuleId, type ProductPage, type ShopSectionType,
 } from "@/lib/commerce/shop-sections";
 import { styleOf } from "./builder-blocks";
 
@@ -25,6 +25,8 @@ export const designOf = (doc: ShopDocument, page: string): PageDesign | undefine
 /** Which of the shop's pages this is: a design is one of the product page or the lists. Null for home and the shop's own pages. */
 export const mainPageOf = (doc: ShopDocument, page: string): DesignedPage | null =>
   designOf(doc, page)?.page ?? ((DESIGNED_PAGES as readonly string[]).includes(page) ? page as DesignedPage : null);
+/** Whether the main part of a page has settings of its own in the builder. The search results share those of the usual list. */
+export const hasMainSettings = (kind: DesignedPage | null): kind is "product" | "catalogue" | "search" => kind === "product" || kind === "catalogue" || kind === "search";
 const withOwn = (doc: ShopDocument, id: string, patch: Partial<ShopCustomPage>): ShopDocument =>
   ({ ...doc, customPages: doc.customPages?.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
 
@@ -110,8 +112,10 @@ export function addDesign(doc: ShopDocument, from: "product" | "catalogue" | Des
   const source = designOf(doc, from);
   const page = source?.page ?? from as "product" | "catalogue";
   const product = source ? source.product : page === "product" ? doc.productPage : undefined;
+  // A category has the sorting and filters anyway; asking for them is a setting of "All products" only.
+  const list = source ? source.list : page === "catalogue" ? tidyList({ ...doc.listPage, all: undefined }) : undefined;
   const design: PageDesign = {
-    id, name, page, categories: [], products: [], collections: [], ...(product && { product: structuredClone(product) }),
+    id, name, page, categories: [], products: [], collections: [], ...(product && { product: structuredClone(product) }), ...(list && { list: structuredClone(list) }),
     sections: sectionsOf(doc, from).map((s) => ({ ...structuredClone(s), id: newId() })),
   };
   return { doc: { ...doc, designs: [...(doc.designs ?? []), design] }, id };
@@ -125,16 +129,29 @@ export function removeDesign(doc: ShopDocument, id: string): ShopDocument {
 /** What the canvas shows a page with: for a design something it is for, else something no design is for. */
 export function exampleOf<P extends { id: string; categoryId: string | null }>(doc: ShopDocument, page: string, shop: {
   products: P[]; tree: { id: string; name: string; parentId: string | null }[]; collections: { id: string; title: string; productIds: string[] }[];
-}): { product: P | undefined; /** Of a list. */ title: string | null; products: P[] } {
+}): { product: P | undefined; /** Of a list; null for all products. */ title: string | null; products: P[]; ofCollection?: boolean } {
   const design = designOf(doc, page), parentOf = new Map(shop.tree.map((c) => [c.id, c.parentId]));
   const isFor = (id: string) => (product: P) => designFor(doc.designs, "product", { product: product.id, category: product.categoryId, parent: parentOf.get(product.categoryId ?? "") })?.id === id;
-  if (!design) return { product: shop.products.find((p) => !doc.designs?.some((d) => isFor(d.id)(p))) ?? shop.products[0], title: null, products: shop.products };
+  const within = (category: string) => shop.products.filter((p) => p.categoryId === category || parentOf.get(p.categoryId ?? "") === category);
+  if (!design) {
+    // The usual list is shown as a category, where buyers have the sorting and filters, or as all products once they have them too.
+    const category = page === "catalogue" && !doc.listPage?.all
+      ? shop.tree.find((c) => !designFor(doc.designs, "catalogue", { category: c.id, parent: c.parentId }) && within(c.id).length) : undefined;
+    // Without such a category, a collection: it has the same settings.
+    const other = page === "catalogue" && !doc.listPage?.all && !category
+      ? shop.collections.find((c) => !designFor(doc.designs, "catalogue", { collection: c.id }) && c.productIds.some((id) => shop.products.some((p) => p.id === id))) : undefined;
+    return {
+      product: shop.products.find((p) => !doc.designs?.some((d) => isFor(d.id)(p))) ?? shop.products[0],
+      title: category?.name ?? other?.title ?? null, ofCollection: !!other,
+      products: category ? within(category.id) : other ? other.productIds.flatMap((id) => shop.products.find((p) => p.id === id) ?? []) : shop.products,
+    };
+  }
   if (design.page === "product") return { product: shop.products.find(isFor(design.id)) ?? shop.products[0], title: null, products: [] };
   const category = shop.tree.find((c) => c.id === design.categories[0]), collection = category ? undefined : shop.collections.find((c) => c.id === design.collections[0]);
-  const products = category ? shop.products.filter((p) => p.categoryId === category.id || parentOf.get(p.categoryId ?? "") === category.id)
+  const products = category ? within(category.id)
     : collection ? collection.productIds.flatMap((id) => shop.products.find((p) => p.id === id) ?? []) : shop.products;
   // Not every product is known here: one picked a moment ago is shown with others until the next save.
-  return { product: undefined, title: category?.name ?? collection?.title ?? null, products: products.length ? products : shop.products };
+  return { product: undefined, title: category?.name ?? collection?.title ?? null, products: products.length ? products : shop.products, ofCollection: !!collection };
 }
 
 /** How the product page on the canvas is put together, and the draft with another way to do it. */
@@ -145,6 +162,17 @@ export function withProductPage(doc: ShopDocument, page: string, next: ProductPa
   const product = Object.keys(kept).length ? kept : undefined;
   const design = designOf(doc, page);
   return design ? setDesign(doc, design.id, { product }) : { ...doc, productPage: product };
+}
+
+/** How the list on the canvas is put together, and the draft with another way to do it. The search results follow the usual list. */
+export const listPageOf = (doc: ShopDocument, page: string): ListPage | undefined => (designOf(doc, page) ? designOf(doc, page)?.list : doc.listPage);
+function tidyList({ off, columns, phone, filters, all, sale, quick }: ListPage): ListPage | undefined {
+  const kept: ListPage = { ...(off?.length && { off }), ...(columns && { columns }), ...(phone && { phone }), ...(filters && { filters }), ...(all && { all }), ...(sale && { sale }), ...(quick && { quick }) };
+  return Object.keys(kept).length ? kept : undefined;
+}
+export function withListPage(doc: ShopDocument, page: string, next: ListPage): ShopDocument {
+  const design = designOf(doc, page);
+  return design ? setDesign(doc, design.id, { list: tidyList({ ...next, all: undefined }) }) : { ...doc, listPage: tidyList(next) };
 }
 
 /** The part of the product page a module shows as. */

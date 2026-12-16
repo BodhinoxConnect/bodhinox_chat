@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Menu, Package, PanelBottom, PanelTop, Phone, Plus, ShieldCheck, ShoppingBag, Sparkles, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Sparkles, User, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
@@ -25,7 +25,7 @@ import { STEADY_MS } from "./builder-blocks";
 import { AddRow, BlockOutline, Draggable, NameInput, partText, Row, ROW_TOOL, useSectionBlocks } from "./builder-block-list";
 import { useBuilder, useSectionName } from "./builder-context";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
-import { addDesign, addOwnPage, designOf, MAIN, mainPageOf, ownPageOf, PAGE_STARTERS, placesOf, withModule, type PageStarter } from "./builder-pages";
+import { addDesign, addOwnPage, designOf, hasMainSettings, MAIN, mainPageOf, ownPageOf, PAGE_STARTERS, placesOf, withModule, type PageStarter } from "./builder-pages";
 import { SectionSketch } from "./builder-sketch";
 
 /** `naming`: the field the title is being typed in, in its place. */
@@ -124,17 +124,19 @@ const Gap = () => <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-11"
 /** Which sections of the outline were opened or closed by hand; the others are open while they are selected. */
 export type OpenSections = Record<string, boolean>;
 
-/** The product, the list or the cart among the sections of its page: they can be put over it or under it. */
+const MAIN_ICON: Record<DesignedPage, LucideIcon> = { product: Package, catalogue: LayoutGrid, cart: ShoppingBag, search: Search, account: User, missing: SearchX };
+
+/** The main part of a page (the product, the list, the cart...) among its sections: they can be put over it or under it. */
 function MainRow({ page }: { page: DesignedPage }) {
   const t = useTranslations("Commerce.storeEditor");
   const { selection, select, sectionPage, setPage, setWorkspace } = useBuilder();
   const name = t(`mainPart.${page}`);
   const open = () => {
     setPage(sectionPage);
-    select(page === "product" ? { kind: "main" } : null);
-    if (page !== "product") setWorkspace("theme");
+    select(hasMainSettings(page) ? { kind: "main" } : null);
+    if (page === "cart") setWorkspace("theme");
   };
-  return <Draggable id={MAIN} name={name}>{(handle) => <Row icon={page === "cart" ? ShoppingBag : page === "product" ? Package : LayoutGrid} label={name} lead={<Gap />} active={selection?.kind === "main"} onClick={open}>{handle}<Chevron /></Row>}</Draggable>;
+  return <Draggable id={MAIN} name={name}>{(handle) => <Row icon={MAIN_ICON[page]} label={name} lead={<Gap />} active={selection?.kind === "main"} onClick={open}>{handle}{(hasMainSettings(page) || page === "cart") && <Chevron />}</Row>}</Draggable>;
 }
 
 export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: number) => void; onWrite: () => void; open: OpenSections; onOpen: (open: OpenSections) => void }) {

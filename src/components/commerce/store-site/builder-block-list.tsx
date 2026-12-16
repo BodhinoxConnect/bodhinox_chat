@@ -36,6 +36,8 @@ export interface Blocks {
   id: string;
   /** What a block without words is called. */
   name: (n: number) => string;
+  /** What "Add block" is called here, when not that. */
+  add?: string;
   empty: () => FieldValues;
   /** The block whose settings are open. */
   active: number | null;
@@ -204,7 +206,7 @@ function KindPicker({ onPick }: { onPick: (kind: BlockKind) => void }) {
 }
 
 export function BlockOutline({ blocks }: { blocks: Blocks }) {
-  const { spec, items, id, empty, active, onPick, onChange, section, addTo } = blocks;
+  const { spec, items, id, add: addName, empty, active, onPick, onChange, section, addTo } = blocks;
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit, image } = useBuilder();
   const nameOf = useBlockName();
@@ -244,7 +246,7 @@ export function BlockOutline({ blocks }: { blocks: Blocks }) {
       </ul>
       {canEdit && !full && (spec.kinds && addingTo === c
         ? <KindPicker onPick={(kind) => add({ kind, ...(c > 1 && { col: c }) })} />
-        : <AddRow onClick={() => (spec.kinds ? setAdding(c) : add(empty()))}>{t("addBlock")}</AddRow>)}
+        : <AddRow onClick={() => (spec.kinds ? setAdding(c) : add(empty()))}>{addName ?? t("addBlock")}</AddRow>)}
     </>
   );
   return (

@@ -1,6 +1,6 @@
 "use client";
 
-/** The settings of the product page's main part (what stands beside the photos, and in which order), and of a design of the product page or the lists for some products or categories. */
+/** The settings of the product page's main part (what stands beside the photos, and in which order), of the product lists, and of a design of the product page or the lists for some products or categories. */
 import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -11,14 +11,14 @@ import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import {
-  FIXED_PARTS, moduleOf, PART_MODULES, partsInOrder, PRODUCT_PARTS, SHOP_CONTENT_LIMITS,
-  type PageDesign, type ProductPage, type ProductPart, type ShopModuleId,
+  FIXED_PARTS, LIST_COLUMNS, LIST_PARTS, moduleOf, PART_MODULES, partsInOrder, PRODUCT_PARTS, SHOP_CONTENT_LIMITS,
+  type ListPage, type PageDesign, type ProductPage, type ProductPart, type ShopModuleId,
 } from "@/lib/commerce/shop-sections";
 import { Draggable, Row } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
 import { ChoiceField, Field, FieldGroup, ProductInput } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
-import { addDesign, designOf, mainPageOf, partOfModule, productPageOf, removeDesign, setDesign, withProductPage } from "./builder-pages";
+import { addDesign, designOf, listPageOf, mainPageOf, partOfModule, productPageOf, removeDesign, setDesign, withListPage, withProductPage } from "./builder-pages";
 import { Shell } from "./builder-panels";
 import { LayoutChoice } from "./builder-theme";
 
@@ -30,7 +30,7 @@ const PART_HINT: Partial<Record<ProductPart, "options" | "below" | "soldOut" | "
   options: "options", size_guide: "below", notes: "below", alert: "soldOut", description: "fromProduct", details: "fromProduct", disclosure: "fromProduct",
 };
 /** Modules of the product page that have settings, or stand outside the list of parts. */
-const MORE_MODULES = ["buy_now", "photo_zoom", "buy_notes", "size_guide", "reviews", "bought_together"] as const satisfies readonly ShopModuleId[];
+const MORE_MODULES = ["buy_now", "photo_zoom", "color_circles", "buy_notes", "size_guide", "reviews", "bought_together"] as const satisfies readonly ShopModuleId[];
 
 export function ProductMainInspector({ onBack }: { onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
@@ -122,6 +122,63 @@ function PartList({ page, set }: { page: string; set: (patch: Partial<ProductPag
 }
 
 // ---------------------------------------------------------------------------
+// The product lists
+
+/** Something that is shown or left out, with its switch at the end of the line. */
+function SwitchRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (on: boolean) => void }) {
+  const { canEdit } = useBuilder();
+  return (
+    <label className="flex min-h-9 items-center justify-between gap-3 text-[13px] font-medium pointer-coarse:min-h-11">
+      <span className="min-w-0 break-words">{label}{hint && <span className="block text-xs font-normal text-muted-foreground">{hint}</span>}</span>
+      <Switch checked={checked} disabled={!canEdit} aria-label={label} onCheckedChange={onChange} />
+    </label>
+  );
+}
+
+/** The list on the canvas: a design of one, or the usual one, which the search results follow. */
+export function ListMainInspector({ onBack }: { onBack?: () => void }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, theme, page: shown, update } = useBuilder();
+  const design = designOf(doc, shown);
+  const page = design ? shown : "catalogue";
+  const own = listPageOf(doc, page);
+  const off = own?.off ?? [];
+  const set = (patch: Partial<ListPage>) => update(withListPage(doc, page, { ...own, ...patch }));
+  return (
+    <Shell title={t("mainPart.catalogue")} hint={t("list.hint")} onBack={onBack}>
+      <FieldGroup title={t("designs.products")}>
+        {!design && <p className="text-xs text-muted-foreground">{t("list.shared")}{doc.designs?.some((d) => d.page === "catalogue") && ` ${t("list.designsOwn")}`}</p>}
+        {theme.layout.card === "row" ? <p className="text-xs text-muted-foreground">{t("list.rowCard")}</p> : (
+          <>
+            <ChoiceField label={t("fields.perRow")} value={String(own?.columns ?? "")} onChange={(v) => set({ columns: LIST_COLUMNS.find((n) => String(n) === v) })}
+              options={[{ value: "", label: t("list.ofTheme", { n: theme.layout.columns }) }, ...LIST_COLUMNS.map((n) => ({ value: String(n), label: String(n) }))]} />
+            <ChoiceField label={t("list.phone")} value={own?.phone ? "1" : "2"} onChange={(v) => set({ phone: v === "1" ? 1 : undefined })} options={["2", "1"].map((n) => ({ value: n, label: n }))} />
+          </>
+        )}
+        <SwitchRow label={t("list.sale")} checked={!!own?.sale} onChange={(on) => set({ sale: on || undefined })} />
+        <SwitchRow label={t("list.quick")} hint={t("list.quickHint")} checked={!!own?.quick} onChange={(on) => set({ quick: on || undefined })} />
+        <div className="space-y-1.5">
+          <LayoutChoice part="card" />
+          <p className="text-xs text-muted-foreground">{t("list.cardHint")}</p>
+        </div>
+      </FieldGroup>
+      <FieldGroup title={t("list.filters")}>
+        <div className="space-y-1.5">
+          <ChoiceField label={t("list.place")} value={own?.filters ?? "top"} onChange={(v) => set({ filters: v === "side" ? v : undefined })}
+            options={(["top", "side"] as const).map((v) => ({ value: v, label: t(`list.places.${v}`) }))} />
+          <p className="text-xs text-muted-foreground">{t("list.placeHint")}</p>
+        </div>
+        {LIST_PARTS.map((part) => (
+          <SwitchRow key={part} label={t(`list.parts.${part}`)} hint={part === "price" || part === "option" ? t("list.partHint") : undefined} checked={!off.includes(part)}
+            onChange={(on) => set({ off: on ? off.filter((p) => p !== part) : [...off, part] })} />
+        ))}
+        {!design && <SwitchRow label={t("list.all")} checked={!!own?.all} onChange={(on) => set({ all: on || undefined })} />}
+      </FieldGroup>
+    </Shell>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // A design for some products or categories
 
 type UsedFor = "categories" | "products" | "collections";
@@ -153,7 +210,7 @@ export function DesignInspector({ id, onBack }: { id: string; onBack?: () => voi
       <FieldGroup>
         <div className="space-y-2">
           <Button type="button" variant="outline" className="w-full" onClick={() => open(false)}><Layers />{t("editSections")}</Button>
-          {ofProduct && <Button type="button" variant="outline" className="w-full" onClick={() => open(true)}><Package />{t("mainPart.product")}</Button>}
+          <Button type="button" variant="outline" className="w-full" onClick={() => open(true)}>{ofProduct ? <Package /> : <LayoutGrid />}{t(`mainPart.${design.page}`)}</Button>
         </div>
         <Field id="design-name" label={t("fields.name")}>
           <Input id="design-name" maxLength={60} required disabled={!canEdit} value={design.name} aria-invalid={!design.name.trim()} onChange={(e) => update(setDesign(doc, id, { name: e.target.value }), `design-name-${id}`)} />

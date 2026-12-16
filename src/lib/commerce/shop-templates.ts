@@ -179,7 +179,17 @@ export interface ShopSocial {
   instagram: string | null;
   facebook: string | null;
   youtube: string | null;
+  /** Stored only where the shop has one. */
+  x?: string;
+  pinterest?: string;
+  linkedin?: string;
+  telegram?: string;
 }
+/** Every profile a shop can link to, in the order they are shown, by the name buyers know. */
+export const SOCIAL_NAMES = {
+  instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', x: 'X', pinterest: 'Pinterest', linkedin: 'LinkedIn', telegram: 'Telegram',
+} as const satisfies Record<keyof ShopSocial, string>;
+export const SOCIAL_KEYS = Object.keys(SOCIAL_NAMES) as (keyof ShopSocial)[];
 
 /** What the workspace stores (shop_storefronts.theme). Every field is optional; null means the template default. */
 export interface ShopThemeSettings {
@@ -232,6 +242,10 @@ const SOCIAL_HOSTS: Record<keyof ShopSocial, RegExp> = {
   instagram: /^(www\.)?instagram\.com$/,
   facebook: /^(www\.|m\.)?facebook\.com$/,
   youtube: /^(www\.|m\.)?youtube\.com$|^youtu\.be$/,
+  x: /^(www\.|mobile\.)?(x|twitter)\.com$/,
+  pinterest: /^([a-z]{2}\.|www\.)?pinterest\.com$|^pin\.it$/,
+  linkedin: /^([a-z]{2}\.|www\.)?linkedin\.com$/,
+  telegram: /^t\.me$|^telegram\.me$/,
 };
 
 /** A plain https URL without credentials, at most 500 characters, or null. */
@@ -312,7 +326,7 @@ export function parseThemeSettings(input: unknown): ShopThemeSettings {
   }
   const rawSocial = raw.social && typeof raw.social === 'object' ? raw.social as Record<string, unknown> : {};
   const social = { instagram: null, facebook: null, youtube: null } as ShopSocial;
-  for (const key of Object.keys(SOCIAL_HOSTS) as (keyof ShopSocial)[]) {
+  for (const key of SOCIAL_KEYS) {
     const value = rawSocial[key];
     if (value === null || value === undefined || value === '') continue;
     const url = safeHttpsUrl(value, SOCIAL_HOSTS[key]);

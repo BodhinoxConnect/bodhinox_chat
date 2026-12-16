@@ -7,7 +7,8 @@ import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { PageSections } from '@/components/shop-public/page-sections';
-import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
+import { ProductList } from '@/components/shop-public/product-list';
+import type { ShopT } from '@/components/shop-public/shop-link';
 import { CATEGORY_SORTS, loadShopCategory } from '@/lib/commerce/public-shop';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { categoryPath, isUuidShaped } from '@/lib/commerce/shop-paths';
@@ -46,15 +47,15 @@ export default async function ShopCategoryPage({ params, searchParams }: Props) 
   const t = await getTranslations('ShopPublic');
   const locale = await getLocale();
   // Keyset paging (store Batch 6): the next page is ?after=<cursor> with the same filters; "first page" drops the cursor.
+  const off = page.list?.off ?? [];
   const pageLink = (after: string | null) => {
     const qs = new URLSearchParams();
-    for (const key of ['sort', 'min', 'max', 'option'] as const) if (typeof query[key] === 'string' && query[key]) qs.set(key, query[key]!);
+    for (const key of ['sort', 'min', 'max', 'option'] as const) if (!off.includes(key === 'min' || key === 'max' ? 'price' : key) && typeof query[key] === 'string' && query[key]) qs.set(key, query[key]!);
     if (after) qs.set('after', after);
     const s = qs.toString();
     return s ? `${base}?${s}` : base;
   };
   const later = typeof query.after === 'string' && query.after.length > 0;
-  const field = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-sm text-black';
   return (
     <div className="flex flex-col gap-5">
       <PageSections handle={handle} page="catalogue" design={page.design} above />
@@ -72,46 +73,9 @@ export default async function ShopCategoryPage({ params, searchParams }: Props) 
         </div>
       )}
 
-      <form method="get" action={base} className="flex flex-wrap items-end gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-3 ring-1 ring-black/5">
-        <label className="flex flex-col gap-1 text-xs">
-          {t('sortLabel')}
-          <select name="sort" defaultValue={page.sort} className={field}>
-            {CATEGORY_SORTS.map((s) => <option key={s} value={s}>{t(`sort.${s}`)}</option>)}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-xs">
-          {t('minPrice')}
-          <input name="min" inputMode="numeric" pattern="[0-9]*" defaultValue={query.min ?? ''} className={`${field} w-24`} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs">
-          {t('maxPrice')}
-          <input name="max" inputMode="numeric" pattern="[0-9]*" defaultValue={query.max ?? ''} className={`${field} w-24`} />
-        </label>
-        {Object.keys(page.options).length > 0 && (
-          <label className="flex flex-col gap-1 text-xs">
-            {t('optionLabel')}
-            <select name="option" defaultValue={query.option ?? ''} className={field}>
-              <option value="">{t('anyOption')}</option>
-              {Object.entries(page.options).map(([name, values]) => (
-                <optgroup key={name} label={name}>
-                  {values.map((v) => <option key={`${name}:${v}`} value={`${name}:${v}`}>{v}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-        )}
-        <button type="submit" className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
-          {t('apply')}
-        </button>
-      </form>
-
-      <p className="text-sm opacity-70" role="status">{t('resultCount', { count: page.total })}</p>
-      {page.products.length === 0 ? <p className="opacity-70">{t('noMatching')}</p> : (
-        <ProductGrid columns={page.shop.theme.layout.columns}>
-          {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={page.shop.currency}
-            layout={page.shop.theme.layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from') }} />)}
-        </ProductGrid>
-      )}
+      <ProductList handle={handle} products={page.products} currency={page.shop.currency} layout={page.shop.theme.layout} locale={locale} t={t as unknown as ShopT} list={page.list}
+        filters={{ action: base, sorts: CATEGORY_SORTS, sort: page.sort, price: { min: query.min ?? '', max: query.max ?? '' }, options: page.options, option: query.option ?? '' }}
+        total={page.total} empty={t('noMatching')} />
       {(later || page.next) && (
         <nav aria-label={t('pagination')} className="flex items-center justify-center gap-3 text-sm">
           {later && <Link href={pageLink(null)} className="inline-flex h-11 items-center rounded-[var(--shop-button-radius)] border border-black/15 px-4">{t('firstPage')}</Link>}

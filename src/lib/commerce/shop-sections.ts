@@ -322,7 +322,7 @@ export interface SectionStyle {
 export const SHOP_MODULE_IDS = [
   'chat_button', 'tab_bar', 'promo_bar', 'welcome_popup', 'buy_notes', 'size_guide', 'share_buttons', 'back_to_top', 'age_check',
   'pincode_check', 'save_button', 'ask_button', 'stock_alert', 'reviews', 'bought_together',
-  'side_cart', 'buy_now', 'photo_zoom',
+  'side_cart', 'buy_now', 'photo_zoom', 'color_circles',
 ] as const;
 export type ShopModuleId = (typeof SHOP_MODULE_IDS)[number];
 export const isModuleId = (value: unknown): value is ShopModuleId => typeof value === 'string' && (SHOP_MODULE_IDS as readonly string[]).includes(value);
@@ -352,6 +352,8 @@ export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
   /** Straight to checkout with this one product. */
   buy_now: { fields: [line('buttonLabel', 30)] },
   photo_zoom: { fields: [] },
+  /** Colors to choose from as circles instead of words. Common names are known (shop-colors.ts); `items` are the shop's own. */
+  color_circles: { fields: [choice('circleLook', 'circle', 'square', 'photo'), line('option', 30)], items: { fields: [line('name', 40), color('color')], min: 0, max: 40 } },
 };
 
 export interface ShopModule { on: boolean; settings: FieldValues; items: FieldValues[] }
@@ -363,13 +365,13 @@ const MODULES_ON_BY_DEFAULT: ReadonlySet<ShopModuleId> = new Set(['chat_button',
 /** The modules in the builder's two lists: the whole shop, and the product page. */
 export const MODULE_GROUPS = {
   shop: ['chat_button', 'side_cart', 'tab_bar', 'promo_bar', 'welcome_popup', 'back_to_top', 'age_check'],
-  product: ['buy_now', 'photo_zoom', 'buy_notes', 'size_guide', 'pincode_check', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
+  product: ['buy_now', 'photo_zoom', 'color_circles', 'buy_notes', 'size_guide', 'pincode_check', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
 } as const satisfies Record<string, readonly ShopModuleId[]>;
 
 /** A module as it applies to the shop: what was saved, or its default. */
 export function moduleOf(modules: ShopModules | undefined, id: ShopModuleId): ShopModule {
   const spec = MODULE_SPECS[id];
-  return modules?.[id] ?? { on: MODULES_ON_BY_DEFAULT.has(id), settings: parseValues(spec.fields, {}, id), items: spec.items ? [parseValues(spec.items.fields, {}, id)] : [] };
+  return modules?.[id] ?? { on: MODULES_ON_BY_DEFAULT.has(id), settings: parseValues(spec.fields, {}, id), items: spec.items?.min ? [parseValues(spec.items.fields, {}, id)] : [] };
 }
 
 export interface ShopSection {
@@ -643,8 +645,8 @@ export interface ShopPages {
   faq: { title: string | null; items: Array<{ question: string; answer: string }> };
 }
 
-/** Pages with their own main content (a product, the product list, the cart) that can have sections under it. */
-export const DESIGNED_PAGES = ['product', 'catalogue', 'cart'] as const;
+/** Pages with their own main content that can have sections over and under it. `missing`: what an address with nothing behind it shows. */
+export const DESIGNED_PAGES = ['product', 'catalogue', 'cart', 'search', 'account', 'missing'] as const;
 export type DesignedPage = (typeof DESIGNED_PAGES)[number];
 
 /** What the product page says beside the photos, in its usual order. */
@@ -668,6 +670,27 @@ export function partsInOrder(page: ProductPage | undefined): ProductPart[] {
   return order;
 }
 
+/** What a product list offers over its products. A collection and the search results have no price and option filter. */
+export const LIST_PARTS = ['sort', 'price', 'option', 'count'] as const;
+export type ListPart = (typeof LIST_PARTS)[number];
+export const LIST_COLUMNS = [2, 3, 4, 5] as const;
+/** How the pages with a list of products are put together (all products, a category, a collection, search); only what differs from the usual is kept. */
+export interface ListPage {
+  off?: ListPart[];
+  /** Cards in a row on wide screens, when not the theme's number. */
+  columns?: (typeof LIST_COLUMNS)[number];
+  /** One card in a row on phones. */
+  phone?: 1;
+  /** The filters beside the products on wide screens, and folded on phones. */
+  filters?: 'side';
+  /** Sorting and filters on "All products" too, which has none unless they are asked for. Of the usual list only. */
+  all?: true;
+  /** The sale badge on the cards. */
+  sale?: true;
+  /** A button on the cards: adds the product, or opens it when there is something to choose. */
+  quick?: true;
+}
+
 /** Another design of the product page or of the lists, for some products, categories or collections. */
 export interface PageDesign {
   id: string;
@@ -680,6 +703,7 @@ export interface PageDesign {
   /** Of a list. */
   collections: string[];
   product?: ProductPage;
+  list?: ListPage;
   sections: ShopSection[];
 }
 
@@ -709,12 +733,14 @@ export interface ShopContent {
   policies: Record<PolicySlug, string | null>;
   /** Switched parts of the shop (chat button, popup, tab bar...). Absent until one is changed. */
   modules?: ShopModules;
-  /** Sections under the main content of product, list and cart pages. Absent until one is added. */
+  /** Sections over and under the main content of the pages that have one. Absent until one is added. */
   pageSections?: Partial<Record<DesignedPage, ShopSection[]>>;
   /** The shop's own pages. Absent until one is added. */
   customPages?: ShopCustomPage[];
   /** How the product page is put together. Absent until it is changed. */
   productPage?: ProductPage;
+  /** How the product lists are put together. Absent until it is changed. */
+  listPage?: ListPage;
   /** Designs for some products, categories or collections. Absent until one is added. */
   designs?: PageDesign[];
   /** The home page in search results and shared links. */
@@ -813,6 +839,24 @@ function parseProductPage(raw: unknown, path: string): ProductPage | undefined {
   return Object.keys(page).length ? page : undefined;
 }
 
+function parseListPage(raw: unknown, path: string, usual: boolean): ListPage | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObject(raw)) throw new ShopThemeError(path);
+  const off = raw.off ?? [];
+  if (!Array.isArray(off) || off.some((part) => !(LIST_PARTS as readonly unknown[]).includes(part)) || new Set(off).size !== off.length) throw new ShopThemeError(`${path}.off`);
+  const oneOf = (key: 'columns' | 'phone' | 'filters' | 'all' | 'sale' | 'quick', allowed: readonly unknown[]) => {
+    const value = raw[key];
+    if (value === undefined || value === null || value === false) return {};
+    if (!allowed.includes(value)) throw new ShopThemeError(`${path}.${key}`);
+    return { [key]: value };
+  };
+  const page = {
+    ...(off.length && { off: off as ListPart[] }), ...oneOf('columns', LIST_COLUMNS), ...oneOf('phone', [1]), ...oneOf('filters', ['side']),
+    ...(usual && oneOf('all', [true])), ...oneOf('sale', [true]), ...oneOf('quick', [true]),
+  } as ListPage;
+  return Object.keys(page).length ? page : undefined;
+}
+
 function parseDesign(raw: unknown, path: string): PageDesign {
   if (!isObject(raw)) throw new ShopThemeError(path);
   if (typeof raw.id !== 'string' || !SECTION_ID.test(raw.id)) throw new ShopThemeError(`${path}.id`);
@@ -829,9 +873,10 @@ function parseDesign(raw: unknown, path: string): PageDesign {
   };
   const ofProduct = raw.page === 'product';
   const product = ofProduct ? parseProductPage(raw.product, `${path}.product`) : undefined;
+  const list = ofProduct ? undefined : parseListPage(raw.list, `${path}.list`, false);
   return {
     id: raw.id, name, page: raw.page, categories: ids('categories'), products: ofProduct ? ids('products') : [], collections: ofProduct ? [] : ids('collections'),
-    ...(product && { product }), sections: parseSections(raw.sections ?? [], SHOP_CONTENT_LIMITS.pageSections, `${path}.sections`, true),
+    ...(product && { product }), ...(list && { list }), sections: parseSections(raw.sections ?? [], SHOP_CONTENT_LIMITS.pageSections, `${path}.sections`, true),
   };
 }
 
@@ -903,6 +948,8 @@ export function parseShopContent(input: unknown, sized = true): ShopContent {
   if (customPages) content.customPages = customPages;
   const productPage = parseProductPage(input.productPage, 'productPage');
   if (productPage) content.productPage = productPage;
+  const listPage = parseListPage(input.listPage, 'listPage', true);
+  if (listPage) content.listPage = listPage;
   const designs = parseDesigns(input.designs);
   if (designs) content.designs = designs;
   const seo = parseSeo(input.seo, 'seo');
@@ -976,6 +1023,7 @@ function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
   // One page that no longer validates does not take the others with it.
   if (Array.isArray(stored.customPages)) attempt('customPages', () => parseCustomPages((stored.customPages as unknown[]).filter((page) => { try { return !!parseCustomPage(page, 'p'); } catch { return false; } })));
   if (stored.productPage !== undefined) attempt('productPage', () => parseProductPage(stored.productPage, 'productPage'));
+  if (stored.listPage !== undefined) attempt('listPage', () => parseListPage(stored.listPage, 'listPage', true));
   if (Array.isArray(stored.designs)) attempt('designs', () => parseDesigns((stored.designs as unknown[]).filter((design) => { try { return !!parseDesign(design, 'd'); } catch { return false; } })));
   if (stored.seo !== undefined) attempt('seo', () => parseSeo(stored.seo, 'seo'));
   if (stored.saved !== undefined) attempt('saved', () => parseSaved(stored.saved));
@@ -998,7 +1046,7 @@ export function readShopDocument(stored: unknown, fallback: { template: unknown;
 export const contentOf = (doc: ShopDocument): ShopContent =>
   ({ sections: doc.sections, menu: doc.menu, footer: doc.footer, pages: doc.pages, policies: doc.policies,
     ...(doc.modules && { modules: doc.modules }), ...(doc.pageSections && { pageSections: doc.pageSections }),
-    ...(doc.customPages && { customPages: doc.customPages }), ...(doc.productPage && { productPage: doc.productPage }), ...(doc.designs && { designs: doc.designs }),
+    ...(doc.customPages && { customPages: doc.customPages }), ...(doc.productPage && { productPage: doc.productPage }), ...(doc.listPage && { listPage: doc.listPage }), ...(doc.designs && { designs: doc.designs }),
     ...(doc.seo && { seo: doc.seo }), ...(doc.saved && { saved: doc.saved }) });
 
 /** Every section of the shop, whatever page it is on. */

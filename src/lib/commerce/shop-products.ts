@@ -268,19 +268,20 @@ export async function loadProductPage(tx: TenantTransaction, accountId: string, 
   return { products: await loadProductsInOrder(tx, accountId, page.ids, imageUrl), next: page.next };
 }
 
-/** The most option values a category page offers as filters. */
+/** The most values of one option a list offers as filters, and the most in all: many colors never push the sizes out. */
 export const OPTION_FILTER_LIMIT = 200;
+const OPTION_FILTERS_LIMIT = 1000;
 
-/** Option filters on offer for a category (and its sub-categories): name -> values, from its live products' live variants, one query. */
-export async function categoryOptionValues(tx: TenantTransaction, accountId: string, categoryId: string): Promise<Record<string, string[]>> {
+/** Option filters on offer for a category (and its sub-categories), or without one for the whole shop: name -> values, from the live products' live variants, one query. */
+export async function categoryOptionValues(tx: TenantTransaction, accountId: string, categoryId: string | null = null): Promise<Record<string, string[]>> {
   const rows = await tx.$queryRaw<{ name: string; value: string }[]>`
-    SELECT DISTINCT e.key AS name, e.value AS value FROM shop_products p
-    JOIN shop_categories c ON c.account_id=p.account_id AND c.id=p.category_id AND c.archived_at IS NULL
+    SELECT name, value FROM (SELECT e.key AS name, e.value AS value, row_number() OVER (PARTITION BY e.key ORDER BY e.value) AS n FROM shop_products p
+    LEFT JOIN shop_categories c ON c.account_id=p.account_id AND c.id=p.category_id AND c.archived_at IS NULL
     JOIN shop_variants v ON v.account_id=p.account_id AND v.product_id=p.id AND v.archived_at IS NULL AND v.price_minor IS NOT NULL
     CROSS JOIN LATERAL jsonb_each_text(CASE WHEN jsonb_typeof(v.option_values)='object' THEN v.option_values ELSE '{}'::jsonb END) e
     WHERE p.account_id=${accountId}::uuid AND shop_product_live(p.status, p.publish_at, p.hide_at)
-      AND (c.id=${categoryId}::uuid OR c.parent_id=${categoryId}::uuid)
-    ORDER BY 1, 2 LIMIT ${OPTION_FILTER_LIMIT}`;
+      AND (${categoryId}::uuid IS NULL OR c.id=${categoryId}::uuid OR c.parent_id=${categoryId}::uuid)
+    GROUP BY e.key, e.value) o WHERE n <= ${OPTION_FILTER_LIMIT} ORDER BY 1, 2 LIMIT ${OPTION_FILTERS_LIMIT}`;
   const out: Record<string, string[]> = {};
   for (const r of rows) (out[r.name] ??= []).push(r.value);
   return out;

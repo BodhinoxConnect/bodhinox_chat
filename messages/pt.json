@@ -13280,7 +13280,11 @@
       "social": {
         "instagram": "Link do Instagram",
         "facebook": "Link do Facebook",
-        "youtube": "Link do YouTube"
+        "youtube": "Link do YouTube",
+        "x": "Link do X",
+        "pinterest": "Link do Pinterest",
+        "linkedin": "Link do LinkedIn",
+        "telegram": "Link do Telegram"
       },
       "orderingTitle": "Como os compradores pedem",
       "orderingHint": "Os compradores navegam à vontade. Para pedir, confirmam o número do WhatsApp com um código ou enviam o carrinho para você no WhatsApp. Os dois abrem o checkout de sempre.",
@@ -13640,7 +13644,10 @@
         "pictureGap": "Espaço entre imagens",
         "note": "Nota no topo",
         "from": "Mostrar a partir de",
-        "until": "Mostrar até"
+        "until": "Mostrar até",
+        "circleLook": "Mostrar como",
+        "option": "Nome da opção",
+        "color": "Cor"
       },
       "choices": {
         "style": {
@@ -13931,6 +13938,11 @@
         "socialLook": {
           "icons": "Ícones",
           "names": "Nomes"
+        },
+        "circleLook": {
+          "circle": "Círculo",
+          "square": "Quadrado",
+          "photo": "Foto pequena"
         }
       },
       "items": {
@@ -13949,7 +13961,8 @@
         "steps": "Etapa {n}",
         "promo_bar": "Mensagem {n}",
         "buy_notes": "Nota {n}",
-        "categories": "Categoria {n}"
+        "categories": "Categoria {n}",
+        "color_circles": "Cor {n}"
       },
       "collectionPrefix": "Coleção",
       "collectionHint": "Se ambas forem definidas, a coleção substitui a categoria.",
@@ -14096,6 +14109,10 @@
         "photo_zoom": {
           "name": "Fotos ampliadas",
           "hint": "O comprador toca em uma foto do produto para vê-la ampliada."
+        },
+        "color_circles": {
+          "name": "Círculos de cor",
+          "hint": "As cores aparecem como círculos ou fotos pequenas, não como palavras."
         }
       },
       "pagesPanelHint": "Escreva as páginas da loja e configure os menus.",
@@ -14364,12 +14381,18 @@
         "home": "Página inicial",
         "product": "Página do produto",
         "catalogue": "Listas de produtos",
-        "cart": "Carrinho"
+        "cart": "Carrinho",
+        "search": "Resultados da pesquisa",
+        "account": "Conta do cliente",
+        "missing": "Página não encontrada"
       },
       "mainPart": {
         "product": "Detalhes do produto",
         "catalogue": "Produtos",
-        "cart": "Carrinho e pagamento"
+        "cart": "Carrinho e pagamento",
+        "search": "Resultados da pesquisa",
+        "account": "Login e pedidos",
+        "missing": "Mensagem de página não encontrada"
       },
       "noPageSections": "Adicione seções aqui e arraste-as para cima ou para baixo desta parte.",
       "moduleGroups": {
@@ -14636,6 +14659,39 @@
         "waiting": "A partir de {date}",
         "ended": "Encerrado",
         "wrong": "O fim é antes do início."
+      },
+      "list": {
+        "hint": "Como os produtos aparecem em uma lista, e por quais critérios o comprador pode ordenar e filtrar.",
+        "shared": "Todos os produtos, as categorias, as coleções e a pesquisa usam estas mesmas configurações.",
+        "designsOwn": "As páginas com um design próprio têm suas próprias configurações.",
+        "ofTheme": "Tema ({n})",
+        "phone": "Por linha no telefone",
+        "rowCard": "Os cartões com a imagem ao lado têm um número fixo por linha.",
+        "sale": "Selo de oferta",
+        "quick": "Botão para adicionar rápido",
+        "quickHint": "Produtos com tamanhos ou cores têm um botão Escolher opções.",
+        "cardHint": "A aparência do cartão vale para toda a loja.",
+        "filters": "Ordenação e filtros",
+        "place": "Lugar",
+        "places": {
+          "top": "Em cima",
+          "side": "Ao lado"
+        },
+        "placeHint": "Ao lado é para computadores. No celular, os filtros ficam então recolhidos.",
+        "parts": {
+          "sort": "Ordenação",
+          "price": "Preço",
+          "option": "Opções",
+          "count": "Número de produtos"
+        },
+        "partHint": "Só nas categorias e em Todos os produtos.",
+        "all": "Ordenação e filtros em Todos os produtos"
+      },
+      "ownColors": {
+        "title": "Cores próprias",
+        "add": "Adicionar cor",
+        "hint": "Os nomes de cores comuns já são conhecidos. Adicione só os incomuns, escritos como nos seus produtos.",
+        "optionHint": "Deixe vazio se a opção se chama Cor."
       }
     },
     "reviews": {
@@ -24037,7 +24093,8 @@
     },
     "card": {
       "sale": "{percent}% off",
-      "added": "Added"
+      "added": "Added",
+      "choose": "Escolher opções"
     },
     "offer": {
       "endsIn": "Ends in",
@@ -24131,6 +24188,11 @@
       "note": "Somente este item. Seu carrinho continua como está.",
       "toCart": "Ir para o carrinho",
       "gone": "Este item não está mais à venda."
+    },
+    "filterAndSort": "Filtrar e ordenar",
+    "missing": {
+      "title": "Página não encontrada",
+      "text": "Esta página não está mais aqui ou o endereço não está certo."
     }
   },
   "ShopMarketing": {

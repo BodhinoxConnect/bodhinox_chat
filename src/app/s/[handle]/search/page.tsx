@@ -2,7 +2,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
-import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
+import { PageSections } from '@/components/shop-public/page-sections';
+import { ProductList } from '@/components/shop-public/product-list';
+import type { ShopT } from '@/components/shop-public/shop-link';
 import { getShop } from '@/components/shop-public/load';
 import { SEARCH_SORTS, searchShop } from '@/lib/commerce/shop-search';
 import css from '@/components/shop-public/shop.module.css';
@@ -32,33 +34,16 @@ export default async function ShopSearchPage({ params, searchParams }: Props) {
     return `${base}?${qs.toString()}`;
   };
   const later = typeof after === 'string' && after.length > 0;
-  const field = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-sm text-black';
   return (
     <div className="flex flex-col gap-5">
+      <PageSections handle={handle} page="search" above />
       <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>
         {result.query ? t('search.resultsFor', { query: result.query }) : t('search.title')}
       </h1>
       {!result.query ? <p className="opacity-80">{t('search.prompt')}</p>
         : result.products.length === 0 ? <p role="status" className="opacity-80">{t('search.noResults')}</p> : (
-          <>
-            <form method="get" action={base} className="flex flex-wrap items-end gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-3 ring-1 ring-black/5">
-              <input type="hidden" name="q" value={result.query} />
-              <label className="flex flex-col gap-1 text-xs">
-                {t('sortLabel')}
-                <select name="sort" defaultValue={result.sort} className={field}>
-                  {SEARCH_SORTS.map((s) => <option key={s} value={s}>{t(`sort.${s}`)}</option>)}
-                </select>
-              </label>
-              <button type="submit" className="h-11 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 text-sm font-semibold text-[var(--shop-on-primary)]">
-                {t('apply')}
-              </button>
-            </form>
-            <p className="text-sm opacity-70" role="status">{t('resultCount', { count: result.total })}</p>
-            <ProductGrid columns={shop.theme.layout.columns}>
-              {result.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={shop.currency}
-                layout={shop.theme.layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from') }} />)}
-            </ProductGrid>
-          </>
+          <ProductList handle={handle} products={result.products} currency={shop.currency} layout={shop.theme.layout} locale={locale} t={t as unknown as ShopT} list={result.list}
+            filters={{ action: base, hidden: { q: result.query }, sorts: SEARCH_SORTS, sort: result.sort }} total={result.total} empty={t('search.noResults')} />
         )}
       {result.query && (later || result.next) && (
         <nav aria-label={t('pagination')} className="flex items-center justify-center gap-3 text-sm">
@@ -66,6 +51,7 @@ export default async function ShopSearchPage({ params, searchParams }: Props) {
           {result.next && <Link href={link(result.next)} rel="next" className="inline-flex h-11 items-center rounded-[var(--shop-button-radius)] border border-black/15 px-4">{t('nextPage')}</Link>}
         </nav>
       )}
+      <PageSections handle={handle} page="search" />
     </div>
   );
 }

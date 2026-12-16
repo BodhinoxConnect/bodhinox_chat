@@ -13280,7 +13280,11 @@
       "social": {
         "instagram": "Instagram 링크",
         "facebook": "Facebook 링크",
-        "youtube": "YouTube 링크"
+        "youtube": "YouTube 링크",
+        "x": "X 링크",
+        "pinterest": "Pinterest 링크",
+        "linkedin": "LinkedIn 링크",
+        "telegram": "Telegram 링크"
       },
       "orderingTitle": "구매자 주문 방식",
       "orderingHint": "구매자는 자유롭게 둘러봅니다. 주문하려면 WhatsApp 번호를 코드로 인증하거나 WhatsApp으로 장바구니를 보냅니다. 두 방법 모두 기존 결제 화면으로 이어집니다.",
@@ -13640,7 +13644,10 @@
         "pictureGap": "사진 사이 간격",
         "note": "맨 위 안내 문구",
         "from": "표시 시작",
-        "until": "표시 종료"
+        "until": "표시 종료",
+        "circleLook": "표시 방식",
+        "option": "옵션 이름",
+        "color": "색"
       },
       "choices": {
         "style": {
@@ -13931,6 +13938,11 @@
         "socialLook": {
           "icons": "아이콘",
           "names": "이름"
+        },
+        "circleLook": {
+          "circle": "원",
+          "square": "정사각형",
+          "photo": "작은 사진"
         }
       },
       "items": {
@@ -13949,7 +13961,8 @@
         "steps": "단계 {n}",
         "promo_bar": "메시지 {n}",
         "buy_notes": "안내 {n}",
-        "categories": "카테고리 {n}"
+        "categories": "카테고리 {n}",
+        "color_circles": "색상 {n}"
       },
       "collectionPrefix": "컬렉션",
       "collectionHint": "카테고리와 컬렉션을 둘 다 지정하면 컬렉션이 우선합니다.",
@@ -14096,6 +14109,10 @@
         "photo_zoom": {
           "name": "사진 크게 보기",
           "hint": "상품 사진을 누르면 크게 보입니다."
+        },
+        "color_circles": {
+          "name": "색상 원",
+          "hint": "색상이 글자 대신 원이나 작은 사진으로 보입니다."
         }
       },
       "pagesPanelHint": "상점 페이지를 쓰고 메뉴를 정하세요.",
@@ -14364,12 +14381,18 @@
         "home": "홈 페이지",
         "product": "상품 페이지",
         "catalogue": "상품 목록",
-        "cart": "장바구니"
+        "cart": "장바구니",
+        "search": "검색 결과",
+        "account": "고객 계정",
+        "missing": "페이지를 찾을 수 없음"
       },
       "mainPart": {
         "product": "상품 정보",
         "catalogue": "상품",
-        "cart": "장바구니와 결제"
+        "cart": "장바구니와 결제",
+        "search": "검색 결과",
+        "account": "로그인과 주문",
+        "missing": "페이지 없음 안내"
       },
       "noPageSections": "여기에 섹션을 추가한 다음 이 부분의 위나 아래로 끌어다 놓으세요.",
       "moduleGroups": {
@@ -14636,6 +14659,39 @@
         "waiting": "{date}부터",
         "ended": "종료됨",
         "wrong": "종료 시간이 시작 시간보다 빠릅니다."
+      },
+      "list": {
+        "hint": "목록에서 상품이 보이는 방식과 구매자가 쓸 수 있는 정렬과 필터입니다.",
+        "shared": "전체 상품, 카테고리, 컬렉션, 검색 결과에 이 설정이 함께 적용됩니다.",
+        "designsOwn": "따로 만든 디자인이 있는 페이지에는 그 디자인의 설정이 적용됩니다.",
+        "ofTheme": "테마 ({n})",
+        "phone": "휴대폰에서 한 줄 개수",
+        "rowCard": "사진이 옆에 있는 카드는 한 줄 개수가 정해져 있습니다.",
+        "sale": "할인 배지",
+        "quick": "바로 담기 버튼",
+        "quickHint": "사이즈나 색상이 있는 상품에는 옵션 선택 버튼이 보입니다.",
+        "cardHint": "카드 모양은 상점 전체에 적용됩니다.",
+        "filters": "정렬과 필터",
+        "place": "위치",
+        "places": {
+          "top": "위",
+          "side": "옆"
+        },
+        "placeHint": "옆은 컴퓨터용입니다. 휴대폰에서는 필터가 접혀 있습니다.",
+        "parts": {
+          "sort": "정렬",
+          "price": "가격",
+          "option": "옵션",
+          "count": "상품 수"
+        },
+        "partHint": "카테고리와 전체 상품에만 보입니다.",
+        "all": "전체 상품에도 정렬과 필터 표시"
+      },
+      "ownColors": {
+        "title": "직접 추가한 색상",
+        "add": "색상 추가",
+        "hint": "흔한 색상 이름은 이미 알고 있습니다. 흔하지 않은 색상만 상품에 쓴 이름 그대로 추가하세요.",
+        "optionHint": "옵션 이름이 색상이면 비워 두세요."
       }
     },
     "reviews": {
@@ -24037,7 +24093,8 @@
     },
     "card": {
       "sale": "{percent}% off",
-      "added": "Added"
+      "added": "Added",
+      "choose": "옵션 선택"
     },
     "offer": {
       "endsIn": "Ends in",
@@ -24131,6 +24188,11 @@
       "note": "이 상품만 주문합니다. 장바구니는 그대로 유지됩니다.",
       "toCart": "장바구니로 이동",
       "gone": "더 이상 판매하지 않는 상품입니다."
+    },
+    "filterAndSort": "필터 및 정렬",
+    "missing": {
+      "title": "페이지를 찾을 수 없습니다",
+      "text": "이 페이지가 더 이상 없거나 주소가 올바르지 않습니다."
     }
   },
   "ShopMarketing": {

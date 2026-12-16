@@ -309,7 +309,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
   const label = t(`fields.${name ?? field.key}` as never);
   switch (field.kind) {
     case "line": return (
-      <Field id={id} label={label}><Input id={id} disabled={!canEdit} maxLength={field.max} value={(value as string) ?? ""} onChange={(e) => set(e.target.value || null)} /></Field>
+      <Field id={id} label={label} hint={hint}><Input id={id} disabled={!canEdit} maxLength={field.max} value={(value as string) ?? ""} onChange={(e) => set(e.target.value || null)} /></Field>
     );
     case "text": return field.rich ? (
       <Field id={id} label={label} hint={hint}><RichInput id={id} label={label} max={field.max} value={value as string | null} onChange={set} /></Field>
@@ -363,7 +363,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
         <NumberInput id={id} value={(value as number) ?? field.default} min={field.min} max={field.max} auto={field.auto} onChange={set} unit={unitOf(field.key)} />
       </Field>
     );
-    case "color": return <ColorRow auto label={label} value={value as string | null} onChange={set} />;
+    case "color": return <ColorRow auto={field.key !== "color"} label={label} value={value as string | null} onChange={set} />;
     case "anchor": return <Field id={id} label={label} hint={t("anchorHint")}><AnchorInput id={id} value={value as string | null} onChange={set} /></Field>;
   }
 }

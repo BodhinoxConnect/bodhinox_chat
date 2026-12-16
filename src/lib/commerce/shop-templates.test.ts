@@ -45,6 +45,25 @@ describe('shop templates', () => {
     expect(() => parseThemeSettings(input)).toThrow(new ShopThemeError(field));
   });
 
+  it('keeps a link to each newer network, and nothing about them in a shop without one', () => {
+    const social = { x: 'https://x.com/shop', pinterest: 'https://in.pinterest.com/shop', linkedin: 'https://www.linkedin.com/company/shop', telegram: 'https://t.me/shop' };
+    expect(parseThemeSettings({ social }).social).toEqual({ instagram: null, facebook: null, youtube: null, ...social });
+    expect(resolveTheme('fashion', parseThemeSettings({ social })).social).toMatchObject(social);
+    for (const [key, url] of [['x', 'https://twitter.com/shop'], ['pinterest', 'https://pin.it/shop'], ['telegram', 'https://telegram.me/shop']]) {
+      expect(parseThemeSettings({ social: { [key]: url } }).social).toMatchObject({ [key]: url });
+    }
+    for (const empty of [{}, { x: '', pinterest: null }]) {
+      expect(Object.keys(parseThemeSettings({ social: empty }).social)).toEqual(['instagram', 'facebook', 'youtube']);
+    }
+  });
+
+  it.each([['x', 'x.com'], ['pinterest', 'pinterest.com'], ['linkedin', 'linkedin.com'], ['telegram', 't.me']])('refuses an address that only looks like one of %s', (key, host) => {
+    for (const url of [
+      `https://${host}.evil.example/shop`, `https://evil.example/${host}`, `https://not${host}/shop`, `https://${host}@evil.example/shop`, `https://user@${host}/shop`,
+      `https://user:pass@${host}/shop`, `http://${host}/shop`, `javascript:alert('https://${host}/shop')`, `//${host}/shop`, `${host}/shop`,
+    ]) expect(() => parseThemeSettings({ social: { [key]: url } }), url).toThrow(new ShopThemeError(`social.${key}`));
+  });
+
   it('reads stored settings leniently and falls back to the template', () => {
     expect(readThemeSettings({ colors: { primary: 'nope' } }).colors).toEqual({});
     const theme = resolveTheme('fashion', { colors: { accent: '#123456' } });
