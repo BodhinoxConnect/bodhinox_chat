@@ -22,6 +22,11 @@ it('the packages\' checks run on pull requests, never on a push to main', () => 
   expect(workflow).not.toMatch(/^\s*push:/m);
 });
 
+// Its dependencies have advisories without a compatible fix; Dependabot's failed update on main skips the deploy too.
+it('the Zapier CLI is not a dependency: only "validate" fetches it', () => {
+  expect(Object.keys(json('integrations/zapier/package-lock.json').packages)).not.toContain('node_modules/zapier-platform-cli');
+});
+
 it('offers only events that exist, with a channel choice for exactly the conversation events', () => {
   for (const { event, channels } of operations.triggers) {
     expect(WEBHOOK_EVENTS).toContain(event);
