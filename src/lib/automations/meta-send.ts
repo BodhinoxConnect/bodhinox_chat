@@ -1,4 +1,6 @@
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
+import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error'
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { assertOutboundAllowed } from '@/lib/billing/suspension'
 import { sendTextMessage, sendTemplateMessage } from '@/lib/whatsapp/meta-api'
 import type { InteractiveMessagePayload } from '@/lib/whatsapp/interactive'
@@ -143,11 +145,14 @@ type SendInput =
 
 /**
  * Bot sends stop while an agent has taken over; service messages skip only
- * that pause. Both still refuse a suspended workspace.
+ * that pause. Both still refuse a suspended workspace. A template, service or
+ * not, is also refused when the workspace's opt-out covers utility messages (v1.1-i).
  */
 async function assertMaySend(input: SendInput): Promise<void> {
   if (input.serviceMessage) await assertOutboundAllowed(input.accountId)
   else await assertBotRepliesEnabled(input.accountId, input.conversationId)
+  if (input.kind === 'template' && await automatedConsentRefusal(input.accountId, { contactId: input.contactId }, 'utility'))
+    throw new ConsentSuppressedError()
 }
 
 async function sendViaMeta(input: SendInput): Promise<{ whatsapp_message_id: string }> {

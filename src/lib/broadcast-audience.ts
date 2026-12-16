@@ -3,7 +3,7 @@ import type { DataClient } from '@/lib/data/types';
 import { fetchAllInChunks, fetchAllPages } from '@/lib/data/paged-query';
 import type { PageResult } from '@/lib/data/paged-query';
 import type { Contact } from '@/types';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
 
@@ -192,7 +192,7 @@ export async function resolveAudienceContacts(
   const excluded = await fetchExcludedIds(db, audience, options.maxRows);
   // Opted-out and blocked contacts are never an audience (lib/contacts/consent).
   const keep = (contact: Contact) =>
-    !excluded.has(contact.id) && !marketingSuppression(contact);
+    !excluded.has(contact.id) && !sendSuppression(contact);
 
   if (audience.type === 'all') {
     return (await fetchAllContacts(db, options.maxRows)).filter(keep);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consentKeyword, marketingSuppression, normalizeConsentKeyword, quickReplyOptOut } from './consent';
+import { consentKeyword, normalizeConsentKeyword, OPT_OUT_BLOCKS, quickReplyOptOut, sendSuppression, type ConsentState, type SendKind } from './consent';
 
 describe('consentKeyword', () => {
   it.each(['STOP', 'stop', ' Stop. ', 'Stop!', 'unsubscribe', 'opt out', 'STOP  ALL', 'Stop promotions', 'STOP_PROMOTIONS', 'opt-out'])('reads %j as an opt-out', (text) => {
@@ -51,13 +51,29 @@ describe('quickReplyOptOut', () => {
   });
 });
 
-describe('marketingSuppression', () => {
-  it('allows a contact with no consent flags', () => {
-    expect(marketingSuppression({ opted_out_at: null, blocked_at: null })).toBeNull();
-    expect(marketingSuppression(null)).toBeNull();
+describe('sendSuppression', () => {
+  const at = '2026-11-01T00:00:00Z';
+  const states: (ConsentState | null)[] = [null, { opted_out_at: null, blocked_at: null }, { opted_out_at: at }, { blocked_at: at }, { opted_out_at: at, blocked_at: at }];
+  const kinds: SendKind[] = ['marketing', 'utility', 'automated', 'authentication'];
+
+  it('by default is the old marketing rule, blocked first', () => {
+    const old = (c: ConsentState | null) => (c?.blocked_at ? 'Contact is blocked' : c?.opted_out_at ? 'Contact opted out' : null);
+    for (const state of states) {
+      expect(sendSuppression(state)).toBe(old(state));
+      for (const blocks of OPT_OUT_BLOCKS) expect(sendSuppression(state, 'marketing', blocks)).toBe(old(state));
+    }
   });
-  it('names the reason, blocked first', () => {
-    expect(marketingSuppression({ opted_out_at: '2026-11-01T00:00:00Z' })).toBe('Contact opted out');
-    expect(marketingSuppression({ opted_out_at: '2026-11-01T00:00:00Z', blocked_at: '2026-11-01T00:00:00Z' })).toBe('Contact is blocked');
+  it.each([
+    ['marketing', [null, null]], ['marketing_and_utility', ['Contact opted out', null]], ['all_automated', ['Contact opted out', 'Contact opted out']],
+  ] as const)('%s stops utility templates and automated messages as chosen', (blocks, [utility, automated]) => {
+    expect(sendSuppression({ opted_out_at: at }, 'utility', blocks)).toBe(utility);
+    expect(sendSuppression({ opted_out_at: at }, 'automated', blocks)).toBe(automated);
+  });
+  it('never lets a stronger choice allow a send a weaker one refuses, and never refuses a one-time code', () => {
+    for (const state of states) for (const kind of kinds) {
+      const refused = OPT_OUT_BLOCKS.map((blocks) => sendSuppression(state, kind, blocks) !== null);
+      expect(refused).toEqual([...refused].sort());
+      if (kind === 'authentication') expect(refused).toEqual([false, false, false]);
+    }
   });
 });

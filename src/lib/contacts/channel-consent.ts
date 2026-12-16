@@ -18,6 +18,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { validInstagramText } from '@/lib/instagram/graph-limits';
 import { STAGE5_LIMITS } from '@/types';
 import { normalizeConsentKeyword, type CustomConsentKeywords } from './consent';
+import { setConsentSource, withConsentSource, type ConsentSource } from './consent-events';
 
 export type ConsentChannel = 'instagram';
 export type ConsentState = 'opted_in' | 'opted_out';
@@ -35,16 +36,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * Records the contact's state on the channel inside the caller's tenant
  * transaction. Opting out keeps the first opt-out time; opting in clears the
  * opt-out and stamps the opt-in time. Returns whether the state changed (a
- * repeated STOP or START changes nothing).
+ * repeated STOP or START changes nothing). `source` is how it changed, for the consent history.
  */
 export async function setChannelConsent(tx: TenantTransaction, accountId: string, contactId: string,
-  channel: ConsentChannel, state: ConsentState): Promise<boolean> {
+  channel: ConsentChannel, state: ConsentState, source: ConsentSource = 'system'): Promise<boolean> {
   if (channel !== 'instagram' || !UUID.test(contactId)) throw new Error('Invalid channel consent change');
-  const changed = state === 'opted_out'
-    ? await tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=now(), updated_at=now()
+  const changed = await withConsentSource(tx, source, () => state === 'opted_out'
+    ? tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=now(), updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND instagram_opted_out_at IS NULL`
-    : await tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=NULL, instagram_opted_in_at=now(), updated_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND instagram_opted_out_at IS NOT NULL`;
+    : tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=NULL, instagram_opted_in_at=now(), updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND instagram_opted_out_at IS NOT NULL`);
   return changed > 0;
 }
 
@@ -57,7 +58,7 @@ export async function setChannelConsent(tx: TenantTransaction, accountId: string
  */
 export async function applyInstagramConsent(accountId: string, contactId: string, state: ConsentState): Promise<boolean> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const changed = await setChannelConsent(tx, accountId, contactId, 'instagram', state);
+    const changed = await setChannelConsent(tx, accountId, contactId, 'instagram', state, 'keyword');
     // Only the STOP that unsubscribes ends runs. A repeated STOP, or the same
     // STOP replayed by a retried job (the change and the cleanup commit
     // together), leaves alone the opt-out flow the first one started.
@@ -92,6 +93,7 @@ export async function applyConsentAllChannels(accountId: string, contactId: stri
   origin: 'whatsapp' | 'instagram'): Promise<boolean> {
   if (!UUID.test(contactId)) throw new Error('Invalid channel consent change');
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    await setConsentSource(tx, 'keyword');
     if (state === 'opted_in') {
       const whatsapp = origin === 'whatsapp';
       return await tx.$executeRaw`UPDATE contacts SET

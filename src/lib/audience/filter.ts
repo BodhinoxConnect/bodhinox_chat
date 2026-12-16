@@ -20,6 +20,14 @@ const IG_FACT_COLUMNS = {
   is_verified: Prisma.sql`i.is_verified`,
 };
 
+/** The consents a segment can test; each maps to a fixed condition. */
+const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
+const CONSENT_GIVEN = {
+  whatsapp_opt_in: Prisma.sql`(c.opted_out_at IS NULL AND c.opted_in_at IS NOT NULL)`,
+  sms: Prisma.sql`(c.sms_opted_in_at IS NOT NULL AND c.sms_opted_out_at IS NULL)`,
+  privacy: Prisma.sql`(c.privacy_consent_at IS NOT NULL)`,
+};
+
 const uuid = z.string().uuid();
 const text = z.string().trim().max(1024);
 /** A Meta object id (ad, lead form): digits only. */
@@ -43,6 +51,8 @@ const condition = z.discriminatedUnion('field', [
   }).strict(),
   z.object({ field: z.literal('created_at'), op: z.enum(['before', 'after']), value: z.string().date() }).strict(),
   z.object({ field: z.enum(['opted_out', 'blocked']), op: z.literal('is'), value: z.boolean() }).strict(),
+  // v1.1-i: consent on record. whatsapp_opt_in: opted in and not opted out since; sms: the same for SMS; privacy: the website chat form.
+  z.object({ field: z.literal('consent'), kind: z.enum(CONSENT_KINDS), op: z.enum(['given', 'not_given']) }).strict(),
   // Click-to-WhatsApp ads: contacts who started a conversation from these ads (empty = any ad).
   z.object({ field: z.literal('ad'), op: z.enum(['clicked_any', 'clicked_none']), adIds: z.array(metaId).max(50) }).strict(),
   // Meta lead ads: contacts matched to a lead from these forms (empty = any form).
@@ -138,6 +148,8 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
       return c.value ? Prisma.sql`c.opted_out_at IS NOT NULL` : Prisma.sql`c.opted_out_at IS NULL`;
     case 'blocked':
       return c.value ? Prisma.sql`c.blocked_at IS NOT NULL` : Prisma.sql`c.blocked_at IS NULL`;
+    case 'consent':
+      return c.op === 'given' ? CONSENT_GIVEN[c.kind] : Prisma.sql`NOT ${CONSENT_GIVEN[c.kind]}`;
     case 'ad': {
       // A stored click-to-WhatsApp referral from an ad; an empty list means any ad.
       const only = c.adIds.length ? Prisma.sql` AND r.source_id IN (${textIds(c.adIds)})` : Prisma.empty;

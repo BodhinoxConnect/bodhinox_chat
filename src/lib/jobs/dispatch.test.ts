@@ -15,6 +15,7 @@ vi.mock('@/lib/db/tenant', () => ({
 }));
 
 import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from './dispatch';
+import { ConsentSuppressedError } from '@/lib/whatsapp/bot-pause-error';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { InstagramGraphInputError } from '@/lib/instagram/graph';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
@@ -42,6 +43,12 @@ describe('dispatchOnce outcome', () => {
     await expect(dispatchOnce(ACCOUNT, 'k4', async () => { throw refusal; })).rejects.toBe(refusal);
     expect(settled()?.[0]).toBe('failed');
     expect(settled()?.[1]).toBe('Refused before sending');
+  });
+
+  it('marks an opted-out contact as failed (refused before sending), never unknown', async () => {
+    const refusal = new ConsentSuppressedError();
+    await expect(dispatchOnce(ACCOUNT, 'k6', async () => { throw refusal; })).rejects.toBe(refusal);
+    expect(settled()?.slice(0, 2)).toEqual(['failed', 'Refused before sending']);
   });
 
   it('marks a send that reports it never left as failed and rethrows it', async () => {

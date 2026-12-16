@@ -1312,7 +1312,39 @@
       "banner": "Se dio de baja el {when} ({how}). Plantillas y difusiones bloqueadas; aún puedes responder dentro de la ventana de 24 horas.",
       "filter": "Consentimiento",
       "any": "Cualquier consentimiento",
-      "updated": "Consentimiento actualizado: {status}"
+      "updated": "Consentimiento actualizado: {status}",
+      "events": {
+        "title": "Historial",
+        "empty": "Aún no hay cambios registrados",
+        "channel": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram",
+          "web_chat": "Chat web",
+          "sms": "SMS",
+          "all": "Todos los canales"
+        },
+        "kind": {
+          "marketing": "Marketing",
+          "privacy": "Privacidad"
+        },
+        "state": {
+          "opted_in": "Aceptó",
+          "opted_out": "Dado de baja",
+          "unknown": "Borrado"
+        },
+        "source": {
+          "keyword": "Mensaje del propio cliente",
+          "agent": "Compañero",
+          "api": "API",
+          "import": "Importación",
+          "form": "Formulario web",
+          "flow": "Flujo",
+          "bulk": "Cambio masivo",
+          "system": "Sistema"
+        },
+        "policyVersion": "Texto de privacidad {version}",
+        "loadFailed": "No se pudo cargar el historial de consentimiento. Inténtalo de nuevo."
+      }
     },
     "igTemplates": {
       "title": "Plantillas de Instagram",
@@ -1932,7 +1964,15 @@
       "instagramSubscriptionField": "Suscripción de Instagram",
       "hasNoWhatsApp": "Sin número de WhatsApp",
       "matchLabel": "Cómo se combinan las condiciones",
-      "anyMustMatch": "Un contacto coincide cuando al menos una condición se cumple."
+      "anyMustMatch": "Un contacto coincide cuando al menos una condición se cumple.",
+      "consentField": "Consentimiento registrado",
+      "consentKind": {
+        "whatsapp_opt_in": "Suscripción de WhatsApp",
+        "sms": "SMS",
+        "privacy": "Privacidad"
+      },
+      "consentGiven": "Dado",
+      "consentNotGiven": "No dado"
     },
     "bulk": {
       "removeTag": "Quitar etiqueta",
@@ -2277,7 +2317,8 @@
           "city": "Ciudad",
           "tags": "Etiquetas",
           "optedOut": "Fecha de baja",
-          "blocked": "Fecha de bloqueo"
+          "blocked": "Fecha de bloqueo",
+          "smsConsent": "Consentimiento de SMS (sí / no)"
         },
         "problems": {
           "no_phone": "Relaciona una columna con Teléfono.",
@@ -4966,7 +5007,9 @@
         "dealLost": "Perdido",
         "moveDealHelp": "Mueve el lead abierto más reciente del contacto en este embudo. Un flujo iniciado por el propio movimiento de ese lead nunca lo vuelve a mover.",
         "dealNeedsStage": "Elige un embudo y una etapa",
-        "dealNeedsTitle": "Ponle un título al lead (máximo 200 caracteres)"
+        "dealNeedsTitle": "Ponle un título al lead (máximo 200 caracteres)",
+        "recordConsent": "Registrar consentimiento",
+        "recordConsentHelp": "En WhatsApp, el consentimiento solo se registra justo después de que el cliente toque un botón. Coloca este paso directamente después de ese botón."
       },
       "randomizer": {
         "title": "Repartir el tráfico",
@@ -7928,6 +7971,16 @@
       "confirmed": "¡Gracias! Si antes te diste de baja, responde START para volver a recibir novedades. Puedes responder STOP cuando quieras.",
       "declined": "Sin problema. Para dejar de recibir mensajes de marketing, responde STOP. Puedes escribirnos aquí siempre que necesites ayuda."
     },
+    "ask_for_consent": {
+      "name": "Pedir consentimiento",
+      "description": "Pregunta a los clientes si quieren recibir mensajes de marketing por WhatsApp y guarda su respuesta en el contacto.",
+      "keywords": "quiero ofertas,recibir promociones,unirme a novedades",
+      "text": "¿Quieres recibir novedades y ofertas nuestras por WhatsApp? Puedes darte de baja cuando quieras respondiendo STOP.",
+      "yesButton": "Sí, acepto",
+      "noButton": "No, gracias",
+      "confirmed": "Gracias, hemos guardado tu elección. Puedes responder STOP cuando quieras.",
+      "declined": "Sin problema, no te enviaremos mensajes de marketing. Puedes escribirnos aquí siempre que necesites ayuda."
+    },
     "order_status": {
       "name": "Ayuda con pedidos",
       "description": "Permite que los compradores sigan un pedido, cambien la dirección de entrega o pidan cancelarlo, y pasa el número de pedido a tu equipo.",
@@ -9060,7 +9113,8 @@
       "triggerScheduleAudienceInvalid": "Elige a quién escribe este flujo programado.",
       "eventFlowScheduleNeedsTemplate": "Un flujo programado escribe fuera de la ventana de 24 horas, así que necesita un paso de plantilla.",
       "paymentInvalidMethod": "«Cómo paga el cliente» debe ser un enlace de pago o pago en el chat.",
-      "paymentPayInChatInrOnly": "El pago en el chat solo funciona en INR. Este paso enviará un enlace de pago."
+      "paymentPayInChatInrOnly": "El pago en el chat solo funciona en INR. Este paso enviará un enlace de pago.",
+      "consentStepUnavailable": "Registrar consentimiento solo funciona en un flujo de WhatsApp y aún no está disponible en este espacio de trabajo."
     },
     "automations": {
       "needsStep": "las automatizaciones activas necesitan al menos un paso",
@@ -22444,7 +22498,20 @@
       "adminOnly": "Solo los administradores pueden cambiar estos ajustes.",
       "invalidKeywords": "Revisa tus palabras: hasta 20 en cada lista, hasta 50 caracteres, ninguna en ambas listas y ninguna palabra incluida en la lista contraria (STOP no puede dar de alta ni START de baja).",
       "invalidReply": "Una respuesta puede tener hasta 1000 caracteres.",
-      "invalidButton": "El botón necesita una respuesta de baja y su texto puede tener hasta 20 caracteres."
+      "invalidButton": "El botón necesita una respuesta de baja y su texto puede tener hasta 20 caracteres.",
+      "policyTitle": "Alcance de la baja y texto de privacidad",
+      "optOutBlocks": "Cuando alguien se da de baja, detener",
+      "optOutBlocksHelp": "Las respuestas que escribe tu equipo, la confirmación de baja y los códigos de un solo uso siempre se envían.",
+      "blocksMarketing": "Solo marketing",
+      "blocksMarketingHelp": "Se detienen las campañas, las secuencias y las plantillas que envían los flujos. Los avisos de pedido y las respuestas automáticas se siguen enviando.",
+      "blocksMarketingUtility": "Marketing y plantillas de utilidad",
+      "blocksMarketingUtilityHelp": "También se detienen los avisos de pedido y los recordatorios enviados como plantillas. Las respuestas automáticas a un cliente que escribe se siguen enviando.",
+      "blocksAllAutomated": "Todos los mensajes automáticos",
+      "blocksAllAutomatedHelp": "También se detienen los flujos, las reglas, las respuestas de IA y el mensaje de ausencia. Las respuestas de servicio sencillas, como los datos de una cita, se siguen enviando.",
+      "policyVersion": "Versión del texto de privacidad",
+      "policyVersionHelp": "Una etiqueta corta de tu texto actual, por ejemplo 2027-01. Se guarda con cada nuevo consentimiento.",
+      "policySaved": "Alcance de la baja guardado",
+      "invalidPolicy": "Elige una opción y usa como máximo 40 caracteres en la versión."
     }
   },
   "ShopPublic": {

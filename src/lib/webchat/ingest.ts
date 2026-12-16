@@ -100,7 +100,23 @@ export async function ensureVisitorContact(tx: TenantTransaction, ref: WidgetRef
     WHERE account_id=${ref.accountId}::uuid AND id=${visitor.id}::uuid`;
   await tx.$executeRaw`UPDATE web_chat_sessions SET contact_id=${contact.id}::uuid
     WHERE account_id=${ref.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid AND contact_id IS NULL`;
+  await applyWebchatConsentToContact(tx, ref.accountId, contact.id, visitor.id);
   return { contactId: contact.id, created: true };
+}
+
+/**
+ * v1.1-i: the privacy consent the visitor gave in the form (kept on its visit), copied to its contact, so the
+ * contact's consent history has it: once per wording version. Nothing happens when the visit has no consent.
+ */
+export async function applyWebchatConsentToContact(tx: TenantTransaction, accountId: string, contactId: string, visitorId: string): Promise<void> {
+  await tx.$queryRaw`SELECT set_config('app.consent_source', 'form', true), set_config('app.consent_channel', 'web_chat', true)`;
+  await tx.$executeRaw`UPDATE contacts c SET privacy_consent_at=s.consent_at, privacy_policy_version=s.version, updated_at=now()
+    FROM (SELECT consent_at, NULLIF(left(consent_version, 40), '') AS version FROM web_chat_sessions
+      WHERE account_id=${accountId}::uuid AND web_visitor_id=${visitorId}::uuid AND consent_at IS NOT NULL
+      ORDER BY consent_at DESC LIMIT 1) s
+    WHERE c.account_id=${accountId}::uuid AND c.id=${contactId}::uuid
+      AND (c.privacy_consent_at IS NULL OR c.privacy_policy_version IS DISTINCT FROM s.version)`;
+  await tx.$queryRaw`SELECT set_config('app.consent_source', '', true), set_config('app.consent_channel', '', true)`;
 }
 
 /**

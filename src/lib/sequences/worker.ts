@@ -34,7 +34,7 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { instagramAutomatedWindowOpen } from '@/lib/channels/sender';
 import { pickConversation, rejectedByProvider, windowOpen } from '@/lib/commerce/cart-followup-jobs';
 import { instagramAutomationAllowed } from '@/lib/contacts/channel-consent';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
@@ -338,7 +338,7 @@ async function claimNext(accountId: string, now: Date, instagramOn: boolean): Pr
     // Consent ends the subscription at once. WhatsApp: the same rule as campaigns (blocked or opted out).
     // Instagram: WhatsApp STOP covers every channel, plus Instagram's own opt-out.
     if (whatsapp) {
-      const refusal = marketingSuppression({
+      const refusal = sendSuppression({
         blocked_at: due.blocked_at?.toISOString() ?? null, opted_out_at: due.opted_out_at?.toISOString() ?? null,
       });
       if (refusal) {

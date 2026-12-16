@@ -20,6 +20,7 @@ import { engineSendInteractive, engineSendTemplate, engineSendText } from '@/lib
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { getT } from '@/lib/i18n/translate';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
@@ -57,7 +58,8 @@ export async function pickConversation(tx: TenantTransaction, accountId: string,
 export const windowOpen = (c: ConversationRow, now: Date) =>
   c.last_customer_at !== null && now.getTime() - new Date(c.last_customer_at).getTime() < OPEN_WINDOW_MS;
 
-export const rejectedByProvider = (error: unknown) => error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500;
+export const rejectedByProvider = (error: unknown) => isConsentSuppressed(error) // refused before the provider (v1.1-i): as final, never an unclear send
+  || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500);
 
 // ---------------------------------------------------------------------------
 // Abandoned cart
@@ -326,7 +328,7 @@ export async function handleCodConfirmJob(
       return { status: 'outcome_unknown', reason: 'uncertain' };
     }
     if (rejectedByProvider(error)) {
-      const outcome: Outcome = { status: 'failed', reason: 'provider_rejected' };
+      const outcome: Outcome = isConsentSuppressed(error) ? { status: 'skipped', reason: 'opted_out' } : { status: 'failed', reason: 'provider_rejected' };
       await settleCod(accountId, orderId, outcome);
       return outcome;
     }

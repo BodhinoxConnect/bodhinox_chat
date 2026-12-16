@@ -7,7 +7,7 @@ import type { Channel } from '@/types';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { dispatchWithTransientRetry } from '@/lib/jobs/dispatch-retry';
 import { databaseAdmin } from '@/lib/flows/admin-client';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 import { automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { engineSendTemplate } from '@/lib/automations/meta-send';
 import type { FlowSend, FlowSendResult } from '@/lib/flows/channel-send';
@@ -21,7 +21,7 @@ export async function templateConsentRefusal(db: DataClient, accountId: string, 
   const { data, error } = await db.from('contacts').select('opted_out_at,blocked_at')
     .eq('id', contactId).eq('account_id', accountId).maybeSingle();
   if (error) throw new Error('Contact consent lookup failed');
-  return marketingSuppression(data as { opted_out_at?: string | null; blocked_at?: string | null } | null);
+  return sendSuppression(data as { opted_out_at?: string | null; blocked_at?: string | null } | null);
 }
 
 /**

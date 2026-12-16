@@ -26,7 +26,7 @@ import type { DataClient } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 
 import { MetaApiError, sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -396,7 +396,7 @@ export async function resolveApiRecipients(
   if (consentError) throw new BroadcastError('internal', 'Failed to check contact consent', 500);
   const suppressed = new Set(
     ((consentRows ?? []) as { id: string; opted_out_at: string | null; blocked_at: string | null }[])
-      .filter((row) => marketingSuppression(row))
+      .filter((row) => sendSuppression(row))
       .map((row) => row.id)
   );
   rejected += suppressed.size;

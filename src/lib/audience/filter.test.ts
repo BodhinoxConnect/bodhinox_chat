@@ -37,6 +37,19 @@ describe('parseAudienceFilter', () => {
     expect(sql.values).toContain(JSON.stringify([tag]));
   });
 
+  it('compiles consent on record to a fixed condition and its opposite (v1.1-i)', () => {
+    const one = (kind: string, op: string) => compileAudienceFilter(account, parseAudienceFilter({ conditions: [{ field: 'consent', kind, op }] })).sql;
+    const given = { whatsapp_opt_in: '(c.opted_out_at IS NULL AND c.opted_in_at IS NOT NULL)', sms: '(c.sms_opted_in_at IS NOT NULL AND c.sms_opted_out_at IS NULL)',
+      privacy: '(c.privacy_consent_at IS NOT NULL)' };
+    for (const [kind, sql] of Object.entries(given)) {
+      expect(one(kind, 'given')).toContain(sql);
+      expect(one(kind, 'given')).not.toContain(`NOT ${sql}`);
+      expect(one(kind, 'not_given')).toContain(`NOT ${sql}`);
+    }
+    expect(() => one('email', 'given')).toThrow(AudienceFilterError);
+    expect(() => one('sms', 'is')).toThrow(AudienceFilterError);
+  });
+
   it.each<[unknown, string]>([
     [{}, 'no conditions'],
     [{ conditions: [] }, 'empty list'],

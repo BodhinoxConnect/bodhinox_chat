@@ -10,7 +10,7 @@
 // contacts.opted_in_at is never touched (the number is not verified).
 import type { RateLimitResult } from '@/lib/rate-limit';
 import {
-  ensureVisitorContact, findVisitor, recheckWidget, WebchatPublicError, WebchatRateLimited, writeInWorkspace, type WidgetRef,
+  applyWebchatConsentToContact, ensureVisitorContact, findVisitor, recheckWidget, WebchatPublicError, WebchatRateLimited, writeInWorkspace, type WidgetRef,
 } from './ingest';
 import { parseDetails, parsePrechatForm } from './prechat';
 
@@ -37,10 +37,11 @@ export async function submitDetails(input: SubmitDetailsInput): Promise<void> {
     const { name, email, phone, answers, consentVersion, whatsappOptIn } = parsed.details;
     const lead = Boolean(name || email || phone || answers.length);
 
+    let contactId = visitor.contact_id;
     // Consent alone needs no contact: the first message creates it, and a visit that never gets one
     // is removed with its visitor by the retention sweep (sweepWebchatOrphans).
     if (lead) {
-      const { contactId } = await ensureVisitorContact(tx, input, visitor, ownerUserId);
+      ({ contactId } = await ensureVisitorContact(tx, input, visitor, ownerUserId));
       if (name || email)
         await tx.$executeRaw`UPDATE contacts SET name=COALESCE(NULLIF(name,''),${name}::text), email=COALESCE(NULLIF(email,''),${email}::text),
             updated_at=now()
@@ -65,5 +66,6 @@ export async function submitDetails(input: SubmitDetailsInput): Promise<void> {
       WHERE account_id=${input.accountId}::uuid AND id=(
         SELECT id FROM web_chat_sessions WHERE account_id=${input.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid
           ORDER BY started_at DESC LIMIT 1)`;
+    if (contactId && consentVersion) await applyWebchatConsentToContact(tx, input.accountId, contactId, visitor.id);
   });
 }

@@ -60,8 +60,14 @@ export function validSaveTarget(target: unknown, key: unknown): boolean {
   return false;
 }
 
+/** Whether a flow may use the WhatsApp "Record consent" action: a WhatsApp-only flow, with CONSENT_STATUS_V2_ENABLED on (v1.1-i). */
+export interface ConsentStepContext {
+  channelScope?: FlowChannelScope | null;
+  consentV2?: boolean;
+}
+
 /** The rule an action breaks, as a message, or null when it is well formed. `flowId`: this flow (never started or stopped by itself). */
-export function actionProblem(raw: unknown, flowId?: string): string | null {
+export function actionProblem(raw: unknown, flowId?: string, consent: ConsentStepContext = {}): string | null {
   if (!raw || typeof raw !== "object") return tActions("invalid");
   const a = raw as Record<string, unknown>;
   if (!(FLOW_ACTION_TYPES as readonly unknown[]).includes(a.type)) return tActions("invalid");
@@ -80,6 +86,8 @@ export function actionProblem(raw: unknown, flowId?: string): string | null {
       return a.mode === "increment" && /^-?\d{1,12}(\.\d{1,6})?$/.test(a.value.trim()) ? null : tActions("invalid");
     }
     case "set_channel_consent":
+      if (a.channel === "whatsapp" && (a.state === "opted_in" || a.state === "opted_out"))
+        return consent.consentV2 === true && (consent.channelScope ?? "whatsapp") === "whatsapp" ? null : tFlows("consentStepUnavailable");
       return a.channel === "instagram" && (a.state === "opted_in" || a.state === "opted_out") ? null : tActions("invalid");
     case "subscribe_sequence":
     case "unsubscribe_sequence":
@@ -112,7 +120,7 @@ export function actionProblem(raw: unknown, flowId?: string): string | null {
 }
 
 /** A list of actions (the Actions step, or a question's actions on a valid answer). */
-export function actionListIssues(nodeKey: string, field: string, raw: unknown, required: boolean, flowId?: string): Stage5Issue[] {
+export function actionListIssues(nodeKey: string, field: string, raw: unknown, required: boolean, flowId?: string, consent: ConsentStepContext = {}): Stage5Issue[] {
   const issues: Stage5Issue[] = [];
   const at = (f: string, message: string) => issues.push({ severity: "error", scope: "node", node_key: nodeKey, field: f, message });
   if (raw === undefined || raw === null) {
@@ -129,7 +137,7 @@ export function actionListIssues(nodeKey: string, field: string, raw: unknown, r
   }
   if (raw.length > FLOW_STEP_LIMITS.actionsMax) at(field, tActions("limit", { max: FLOW_STEP_LIMITS.actionsMax }));
   raw.slice(0, FLOW_STEP_LIMITS.actionsMax).forEach((action, i) => {
-    const problem = actionProblem(action, flowId);
+    const problem = actionProblem(action, flowId, consent);
     if (problem) at(`${field}.${i}`, problem);
   });
   return issues;
@@ -146,6 +154,7 @@ function nextIssue(node: NodeInput, knownKeys: ReadonlySet<string>, field: strin
 export interface Stage5NodeContext {
   flowId?: string;
   channelScope?: FlowChannelScope | null;
+  consentV2?: boolean;
 }
 
 /** Checks for one Stage 5 step, or for the Stage 5 settings on an older step. */
@@ -156,7 +165,7 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
     issues.push({ severity, scope: "node", node_key: node.node_key, field, message });
   switch (node.node_type) {
     case "actions":
-      issues.push(...actionListIssues(node.node_key, "actions", cfg.actions, true, ctx.flowId));
+      issues.push(...actionListIssues(node.node_key, "actions", cfg.actions, true, ctx.flowId, ctx));
       // The last step of a flow may be an Actions step: the run ends after it.
       issues.push(...nextIssue(node, knownKeys, "next_node_key", false));
       break;
@@ -207,7 +216,7 @@ export function stage5NodeIssues(node: NodeInput, knownKeys: ReadonlySet<string>
         const s = saveTo as Record<string, unknown>;
         if (typeof saveTo !== "object" || !validSaveTarget(s.target, s.key)) at("save_to", tSaveTo("label"));
       }
-      issues.push(...actionListIssues(node.node_key, "on_success_actions", cfg.on_success_actions, false, ctx.flowId));
+      issues.push(...actionListIssues(node.node_key, "on_success_actions", cfg.on_success_actions, false, ctx.flowId, ctx));
       break;
     }
 

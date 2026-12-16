@@ -26,6 +26,7 @@ import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { loadPhoneMask, maskContactIdentifier, maskContactRow } from '@/lib/inbox/masking-apply';
+import { setConsentSource } from './consent-events';
 import { normalizeFieldValue } from './custom-field-types';
 import { isWorkspaceMember } from './profile';
 import { contactSearchTerm } from './search-term';
@@ -326,6 +327,7 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
       case 'unsubscribe_instagram':
         // Instagram only, like an Instagram STOP (channel-consent.ts): the contact-wide
         // opted_out_at (WhatsApp) is untouched. Already unsubscribed contacts keep their time.
+        await setConsentSource(tx, 'bulk');
         changed = await tx.$executeRaw(Prisma.sql`
           UPDATE contacts SET instagram_opted_out_at=now(), updated_at=now()
           WHERE account_id=${ctx.accountId}::uuid AND instagram_opted_out_at IS NULL AND id IN (${matching})`);

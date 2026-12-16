@@ -1312,7 +1312,39 @@
       "banner": "{when}에 수신 거부({how}). 템플릿과 브로드캐스트가 차단되었으며 24시간 창 안에서는 답장할 수 있습니다.",
       "filter": "수신 동의",
       "any": "모든 동의 상태",
-      "updated": "수신 동의 변경됨: {status}"
+      "updated": "수신 동의 변경됨: {status}",
+      "events": {
+        "title": "기록",
+        "empty": "아직 기록된 변경이 없습니다",
+        "channel": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram",
+          "web_chat": "웹사이트 채팅",
+          "sms": "SMS",
+          "all": "모든 채널"
+        },
+        "kind": {
+          "marketing": "마케팅",
+          "privacy": "개인정보"
+        },
+        "state": {
+          "opted_in": "동의",
+          "opted_out": "수신 거부",
+          "unknown": "삭제됨"
+        },
+        "source": {
+          "keyword": "고객이 보낸 메시지",
+          "agent": "팀원",
+          "api": "API",
+          "import": "가져오기",
+          "form": "웹사이트 양식",
+          "flow": "플로우",
+          "bulk": "일괄 변경",
+          "system": "시스템"
+        },
+        "policyVersion": "개인정보 문구 {version}",
+        "loadFailed": "수신 동의 기록을 불러오지 못했습니다. 다시 시도하세요."
+      }
     },
     "igTemplates": {
       "title": "Instagram 템플릿",
@@ -1932,7 +1964,15 @@
       "instagramSubscriptionField": "Instagram 구독",
       "hasNoWhatsApp": "WhatsApp 번호 없음",
       "matchLabel": "조건 결합 방식",
-      "anyMustMatch": "조건 중 하나라도 맞으면 해당 연락처가 포함됩니다."
+      "anyMustMatch": "조건 중 하나라도 맞으면 해당 연락처가 포함됩니다.",
+      "consentField": "기록된 동의",
+      "consentKind": {
+        "whatsapp_opt_in": "WhatsApp 수신 동의",
+        "sms": "SMS",
+        "privacy": "개인정보"
+      },
+      "consentGiven": "동의함",
+      "consentNotGiven": "동의하지 않음"
     },
     "bulk": {
       "removeTag": "태그 제거",
@@ -2277,7 +2317,8 @@
           "city": "도시",
           "tags": "태그",
           "optedOut": "수신 거부 날짜",
-          "blocked": "차단 날짜"
+          "blocked": "차단 날짜",
+          "smsConsent": "SMS 수신 동의 (예 / 아니요)"
         },
         "problems": {
           "no_phone": "열 하나를 전화번호에 연결하세요.",
@@ -4966,7 +5007,9 @@
         "dealLost": "실패",
         "moveDealHelp": "이 파이프라인에서 연락처의 가장 최근 열린 리드를 이동합니다. 해당 리드의 이동으로 시작된 플로우는 그 리드를 다시 이동하지 않습니다.",
         "dealNeedsStage": "파이프라인과 단계를 선택하세요",
-        "dealNeedsTitle": "리드 제목을 입력하세요 (최대 200자)"
+        "dealNeedsTitle": "리드 제목을 입력하세요 (최대 200자)",
+        "recordConsent": "수신 동의 기록",
+        "recordConsentHelp": "WhatsApp에서는 고객이 버튼을 누른 직후에만 수신 동의가 기록됩니다. 이 단계를 해당 버튼 바로 뒤에 두세요."
       },
       "randomizer": {
         "title": "트래픽 나누기",
@@ -7928,6 +7971,16 @@
       "confirmed": "감사합니다! 이전에 수신을 거부하셨다면 START라고 답장하시면 다시 소식을 받으실 수 있습니다. 언제든 STOP으로 답장하실 수 있습니다.",
       "declined": "알겠습니다. 마케팅 메시지를 받지 않으시려면 STOP이라고 답장해 주세요. 도움이 필요하시면 언제든 여기로 메시지 주세요."
     },
+    "ask_for_consent": {
+      "name": "수신 동의 요청",
+      "description": "고객에게 WhatsApp 마케팅 메시지 수신 여부를 묻고 답변을 연락처에 저장합니다.",
+      "keywords": "혜택 받기,마케팅 소식 신청,이벤트 소식",
+      "text": "WhatsApp으로 소식과 혜택을 받아 보시겠어요? 언제든 STOP이라고 답장하시면 수신이 중단됩니다.",
+      "yesButton": "네, 동의합니다",
+      "noButton": "괜찮아요",
+      "confirmed": "감사합니다. 선택하신 내용을 저장했습니다. 언제든 STOP으로 답장하실 수 있습니다.",
+      "declined": "알겠습니다. 마케팅 메시지를 보내지 않겠습니다. 도움이 필요하시면 언제든 여기로 메시지 주세요."
+    },
     "order_status": {
       "name": "주문 도움",
       "description": "고객이 주문을 조회하거나 배송지를 바꾸거나 취소를 요청하면, 주문 번호를 팀에 전달합니다.",
@@ -9060,7 +9113,8 @@
       "triggerScheduleAudienceInvalid": "이 예약 플로우가 메시지를 보낼 대상을 선택하세요.",
       "eventFlowScheduleNeedsTemplate": "예약 플로우는 24시간 창 밖에서 메시지를 보내므로 템플릿 단계가 필요합니다.",
       "paymentInvalidMethod": "‘고객 결제 방식’은 결제 링크 또는 채팅 내 결제여야 합니다.",
-      "paymentPayInChatInrOnly": "채팅 내 결제는 INR만 지원합니다. 이 단계는 대신 결제 링크를 보냅니다."
+      "paymentPayInChatInrOnly": "채팅 내 결제는 INR만 지원합니다. 이 단계는 대신 결제 링크를 보냅니다.",
+      "consentStepUnavailable": "수신 동의 기록은 WhatsApp 플로우에서만 작동하며 이 워크스페이스에서는 아직 사용할 수 없습니다."
     },
     "automations": {
       "needsStep": "활성 자동화에는 단계가 하나 이상 필요합니다",
@@ -22444,7 +22498,20 @@
       "adminOnly": "관리자만 이 설정을 변경할 수 있습니다.",
       "invalidKeywords": "단어를 확인하세요: 목록마다 최대 20개, 최대 50자, 두 목록에 같은 단어 불가, 기본 단어는 반대 목록에 쓸 수 없습니다(STOP은 재수신 단어로, START는 수신 거부 단어로 사용 불가).",
       "invalidReply": "답장은 최대 1,000자입니다.",
-      "invalidButton": "버튼에는 수신 거부 답장이 필요하며 문구는 최대 20자입니다."
+      "invalidButton": "버튼에는 수신 거부 답장이 필요하며 문구는 최대 20자입니다.",
+      "policyTitle": "수신 거부 범위 및 개인정보 문구",
+      "optOutBlocks": "수신 거부 시 중단할 메시지",
+      "optOutBlocksHelp": "팀원이 직접 쓴 답장, 수신 거부 확인 메시지, 일회용 코드는 항상 발송됩니다.",
+      "blocksMarketing": "마케팅만",
+      "blocksMarketingHelp": "캠페인, 시퀀스, 플로우가 보내는 템플릿이 중단됩니다. 주문 알림과 자동 답장은 계속 발송됩니다.",
+      "blocksMarketingUtility": "마케팅 및 유틸리티 템플릿",
+      "blocksMarketingUtilityHelp": "템플릿으로 보내는 주문 알림과 리마인더도 중단됩니다. 먼저 메시지를 보낸 고객에 대한 자동 답장은 계속 발송됩니다.",
+      "blocksAllAutomated": "모든 자동 메시지",
+      "blocksAllAutomatedHelp": "플로우, 규칙, AI 답장, 부재중 메시지도 중단됩니다. 예약 정보 같은 간단한 서비스 답장은 계속 발송됩니다.",
+      "policyVersion": "개인정보 문구 버전",
+      "policyVersionHelp": "현재 문구를 나타내는 짧은 이름입니다(예: 2027-01). 새로운 수신 동의마다 함께 저장됩니다.",
+      "policySaved": "수신 거부 범위가 저장되었습니다",
+      "invalidPolicy": "옵션을 선택하고 버전 이름은 40자 이내로 입력하세요."
     }
   },
   "ShopPublic": {
