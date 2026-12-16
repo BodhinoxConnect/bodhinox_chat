@@ -9,7 +9,7 @@ Rules for all of it: additive migrations with a timestamp later than main's, eve
 | What | Today | Needed |
 |---|---|---|
 | Room for a design | `shop_storefronts.document`, `.draft` and `shop_theme_versions.document` stop at 131,072 bytes. The app stops a little earlier: `SHOP_CONTENT_LIMITS.bytes` 120,000 and `draftBytes` 128,000 | A larger CHECK on the three columns, then the two numbers. Look first at how long a shop page takes to read with a full design |
-| Room for a theme | `shop_storefronts.theme` and `shop_theme_versions.theme` stop at `pg_column_size` 8,192. Every design setting filled in measures 4,068. About ten links of 500 letters more (logo, pictures, social links) go over it | 16,384 in both tables, then `THEME_BYTES` in `shop-templates.ts`. The builder already refuses such a draft with a message |
+| Room for a theme | `shop_storefronts.theme` and `shop_theme_versions.theme` stop at `pg_column_size` 8,192. Every design setting filled in measures 6,124 of the 8,000 the app allows. About ten links of 500 letters more (logo, pictures, social links) go over it | 16,384 in both tables, then `THEME_BYTES` in `shop-templates.ts`. The builder already refuses such a draft with a message |
 | Photos of cart lines | `CartPreviewLine` has no picture | The photo of the variant, else of the product, from the same query |
 | More suggested products | `SUGGESTION_LIMIT` is 4 | Up to 8. The design then allows more than 4 in a row of suggestions |
 | Ways to pay | The owner types them, in the footer and in the Payment block | Optional: read which ones the shop has switched on, names only, never keys |
