@@ -194,7 +194,7 @@ export function weakCss(given: ShopSection, { colors, design, banner, layout }: 
             : look.backed ? page : type === "announcement" ? filled(on.accent) : type === "offer" ? filled(on.primary) : page;
     if ((section.color || section.backs) && ground.ink === ink && low(ink, ground.backs)) return true;
     return (["h1", "h2", "h3", "text", "link", "button"] as const).some((name) => {
-      const button = name === "button", around = name !== "h1" && name !== "h2" && !button && ON_PICTURES.has(type) ? hidden : ground;
+      const button = name === "button", around = name !== "h1" && name !== "h2" && !button && (ON_PICTURES.has(type) || (type === "collection_list" && settings.nameAt === "on")) ? hidden : ground;
       return [paints[name], paints[`${name}:hover`] && { ...paints[name], ...paints[`${name}:hover`] }].some((part) => {
         if (!part) return false;
         // The categories are links on tiles of their own.

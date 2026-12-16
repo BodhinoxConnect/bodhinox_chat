@@ -13730,7 +13730,19 @@
         "slideWay": "The line moves",
         "barColor": "Color of the line",
         "dotColor": "Color of the points",
-        "dotInk": "Color of their numbers"
+        "dotInk": "Color of their numbers",
+        "arrowsAt": "Arrows on computers",
+        "cardGap": "Space between cards",
+        "rowGap": "Space between rows",
+        "moreTop": "More space inside, above",
+        "moreRight": "More space inside, right",
+        "moreBottom": "More space inside, below",
+        "moreLeft": "More space inside, left",
+        "roomLeft": "More space on the left",
+        "roomRight": "More space on the right",
+        "buttonPhone": "Button width on phones",
+        "phoneTall": "Height on phones",
+        "nameAt": "Place of the names"
       },
       "choices": {
         "style": {
@@ -13774,7 +13786,8 @@
         },
         "view": {
           "grid": "Grid",
-          "slider": "Slider"
+          "slider": "Slider",
+          "phoneSlider": "Slider on phones only"
         },
         "columns": {
           "2": "2",
@@ -13820,7 +13833,8 @@
         "valign": {
           "top": "Top",
           "middle": "Middle",
-          "bottom": "Bottom"
+          "bottom": "Bottom",
+          "baseline": "First lines of text level"
         },
         "box": {
           "none": "None",
@@ -14010,7 +14024,8 @@
         },
         "buttonWide": {
           "auto": "As wide as its words",
-          "full": "Whole column"
+          "full": "Whole column",
+          "half": "Half of the column"
         },
         "buttonIcon": {
           "none": "None",
@@ -14210,6 +14225,31 @@
         "slideWay": {
           "sideways": "From side to side",
           "updown": "Up and down"
+        },
+        "arrowsAt": {
+          "sides": "At the sides",
+          "above": "Above the cards"
+        },
+        "cardGap": {
+          "usual": "Normal",
+          "none": "None",
+          "small": "Small",
+          "large": "Large"
+        },
+        "rowGap": {
+          "usual": "Normal",
+          "none": "None",
+          "small": "Small",
+          "large": "Large"
+        },
+        "buttonPhone": {
+          "same": "Like on computers",
+          "auto": "As wide as its words",
+          "full": "Whole column"
+        },
+        "nameAt": {
+          "below": "Below the picture",
+          "on": "On the picture"
         }
       },
       "items": {

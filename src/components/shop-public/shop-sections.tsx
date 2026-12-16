@@ -6,7 +6,7 @@
  * React (escaped); images are our media route or the shop's https URL; links
  * are fixed shop paths or https URLs (ShopLink).
  */
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
 import { MessageCircle, Play } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
@@ -22,7 +22,8 @@ import { RecentlyViewed } from './recently-viewed';
 import { Button, Empty, Film, filmRoom, FoldIcon, FoldSign, Img, itemAttr, NoCover, num, Picture, playerOf, rows, standingOn, str, textOr, Title, videoFit, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { drawOwnCss, ownCssClass } from '@/lib/commerce/shop-css';
-import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
+import { FinerRows } from './finer-rows';
+import { focusClass, shapeClass, TwoPictures } from './section-options';
 import { hasSearch, RAISED } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
 import { ShopReviewsSection } from './shop-reviews';
@@ -31,6 +32,7 @@ import { SlideShow } from './slide-show';
 import { Blocks, HEIGHT, isMainHeading } from './shop-section-blocks';
 import { ShopSlider } from './shop-slider';
 import { TRUST_ICON } from './trust-icons';
+import finer from './finer.module.css';
 import css from './shop.module.css';
 
 export type { SectionContext } from './section-kit';
@@ -207,7 +209,7 @@ function OwnCategories({ s, ctx, look }: SectionProps & { look: string }) {
     <section aria-labelledby={id} className="flex flex-col gap-3">
       <Title id={id} field="title">{title}</Title>
       {chips ? <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">{cards}</div>
-        : <CardRows values={s.settings} ctx={ctx} label={title} gap="gap-3 @3xl:gap-4" usual={`grid gap-3 @3xl:gap-4 ${round ? 'grid-cols-3 @3xl:grid-cols-5' : 'grid-cols-2 @3xl:grid-cols-4'}`} usualColumns={4}>{cards}</CardRows>}
+        : <FinerRows values={s.settings} ctx={ctx} label={title} gap="gap-3 @3xl:gap-4" usual={`grid gap-3 @3xl:gap-4 ${round ? 'grid-cols-3 @3xl:grid-cols-5' : 'grid-cols-2 @3xl:grid-cols-4'}`} usualColumns={4}>{cards}</FinerRows>}
     </section>
   );
 }
@@ -319,7 +321,7 @@ function Testimonials({ s, ctx }: SectionProps) {
   return (
     <section className="flex flex-col gap-3">
       <Title field="title">{str(s.settings, 'title') ?? ctx.t('testimonials')}</Title>
-      <CardRows values={s.settings} ctx={ctx} label={str(s.settings, 'title') ?? ctx.t('testimonials')} words gap="gap-3" usual="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3" usualColumns={3}>
+      <FinerRows values={s.settings} ctx={ctx} label={str(s.settings, 'title') ?? ctx.t('testimonials')} words gap="gap-3" usual="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3" usualColumns={3}>
         {items.map(({ item, index }, i) => {
           const stars = num(item, 'stars', 0);
           const name = textOr(str(item, 'name'), ctx, 'name');
@@ -334,7 +336,7 @@ function Testimonials({ s, ctx }: SectionProps) {
             </figure>
           );
         })}
-      </CardRows>
+      </FinerRows>
     </section>
   );
 }
@@ -519,7 +521,7 @@ function Gallery({ s, ctx }: SectionProps) {
   return (
     <section className="flex flex-col gap-3">
       {title && <Title>{title}</Title>}
-      <CardRows values={s.settings} ctx={ctx} label={title ?? ctx.t('slider.pictures')} gap={gap} usual={`grid grid-cols-2 ${gap} @2xl:grid-cols-3 @5xl:grid-cols-4`} usualColumns={4}>
+      <FinerRows values={s.settings} ctx={ctx} label={title ?? ctx.t('slider.pictures')} titled={!!title} gap={gap} usual={`grid grid-cols-2 ${gap} @2xl:grid-cols-3 @5xl:grid-cols-4`} usualColumns={4}>
         {pictures.map(({ item, index }, i) => (
           <div key={i} {...itemAttr(index)}>
             <ShopLink link={str(item, 'link')} base={ctx.base} className="block">
@@ -527,7 +529,7 @@ function Gallery({ s, ctx }: SectionProps) {
             </ShopLink>
           </div>
         ))}
-      </CardRows>
+      </FinerRows>
     </section>
   );
 }
@@ -622,6 +624,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type) && !wordsBelow(s), design: ctx.theme.design });
   const height = style?.minHeight ? HEIGHT[style.minHeight] : '', layer = look.pictured ? layerOf((style ?? {}) as FieldValues, 'even') : null;
   const body = <Render s={s} ctx={standingOn(ctx, look.on)} first={first} />;
+  const sides = style?.roomLeft || style?.roomRight ? { '--room-left': `${style.roomLeft ?? 0}px`, '--room-right': `${style.roomRight ?? 0}px` } as CSSProperties : undefined;
   const search = opens(s), own = cssOf(s, ctx), corner = look.classes.includes(css.cornered);
   const cut = look.classes.includes(css.hug) || (bleed && corner);
   return (
@@ -637,8 +640,8 @@ function SectionBox({ s, ctx, first }: SectionProps) {
           {picture && (layer ? <div className="absolute inset-0" style={layer} /> : <div className="absolute inset-0 bg-black" style={{ opacity: (style?.overlay ?? 40) / 100 }} />)}
         </div>
       )}
-      {height || look.pictured || (style?.inner && !full)
-        ? <div className={join(css.inner, height && `grid grid-cols-1 ${height}`, height && (box && GROWS.has(s.type) ? css.grows : 'items-center'))}>{body}</div>
+      {height || look.pictured || (style?.inner && !full) || sides
+        ? <div style={sides} className={join(css.inner, sides && finer.room, height && `grid grid-cols-1 ${height}`, height && (box && GROWS.has(s.type) ? css.grows : 'items-center'))}>{body}</div>
         : body}
     </div>
   );

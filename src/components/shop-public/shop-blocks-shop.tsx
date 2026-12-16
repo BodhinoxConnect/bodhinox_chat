@@ -5,8 +5,8 @@
 import { Fragment, type ReactNode } from 'react';
 import { Clock, Mail, MapPin, Phone, type LucideIcon } from 'lucide-react';
 import type { FieldValues } from '@/lib/commerce/shop-sections';
-import { both, boxOf, join, lettersOf, pick, widthOf } from './design';
-import { behind, num, str, textOr, type SectionContext } from './section-kit';
+import { both, boxOf, join, lettersOf, pick, roomOnly, widthOf, withoutRoom } from './design';
+import { behind, str, textOr, type SectionContext } from './section-kit';
 import { ShopSearch } from './shop-search';
 
 type BlockProps = { item: FieldValues; ctx: SectionContext };
@@ -22,7 +22,7 @@ const wordsLook = (item: FieldValues, ctx: SectionContext, ...names: string[]) =
 export function PayBlock({ item, ctx }: BlockProps) {
   const ways = textOr(str(item, 'points'), ctx, 'pay')!.split('\n').filter((line) => line.trim());
   // Each sign has the colors and the edge; the room inside is around all of them.
-  const look = boxOf({ ...item, pad: null, phonePad: null }, undefined, behind(ctx)), room = boxOf({ pad: num(item, 'pad', 0), phonePad: item.phonePad });
+  const look = boxOf(withoutRoom(item), undefined, behind(ctx)), room = boxOf(roomOnly(item));
   return (
     <ul data-field="points" aria-label={ctx.t('payLabel')} style={room?.style} className={join('flex max-w-full flex-wrap gap-2 whitespace-pre-line', room?.className)}>
       {ways.map((way, i) => (

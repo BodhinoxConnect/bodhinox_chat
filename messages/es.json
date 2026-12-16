@@ -13730,7 +13730,19 @@
         "slideWay": "La línea se mueve",
         "barColor": "Color de la línea",
         "dotColor": "Color de los puntos",
-        "dotInk": "Color de sus números"
+        "dotInk": "Color de sus números",
+        "arrowsAt": "Flechas en computadoras",
+        "cardGap": "Espacio entre tarjetas",
+        "rowGap": "Espacio entre filas",
+        "moreTop": "Más espacio interior, arriba",
+        "moreRight": "Más espacio interior, derecha",
+        "moreBottom": "Más espacio interior, abajo",
+        "moreLeft": "Más espacio interior, izquierda",
+        "roomLeft": "Más espacio a la izquierda",
+        "roomRight": "Más espacio a la derecha",
+        "buttonPhone": "Ancho del botón en teléfonos",
+        "phoneTall": "Altura en teléfonos",
+        "nameAt": "Lugar de los nombres"
       },
       "choices": {
         "style": {
@@ -13774,7 +13786,8 @@
         },
         "view": {
           "grid": "Cuadrícula",
-          "slider": "Carrusel"
+          "slider": "Carrusel",
+          "phoneSlider": "Carrusel solo en teléfonos"
         },
         "columns": {
           "2": "2",
@@ -13820,7 +13833,8 @@
         "valign": {
           "top": "Arriba",
           "middle": "Centro",
-          "bottom": "Abajo"
+          "bottom": "Abajo",
+          "baseline": "Primeras líneas a la misma altura"
         },
         "box": {
           "none": "Ninguno",
@@ -14010,7 +14024,8 @@
         },
         "buttonWide": {
           "auto": "Según el texto",
-          "full": "Toda la columna"
+          "full": "Toda la columna",
+          "half": "Mitad de la columna"
         },
         "buttonIcon": {
           "none": "Ninguno",
@@ -14210,6 +14225,31 @@
         "slideWay": {
           "sideways": "De lado a lado",
           "updown": "Arriba y abajo"
+        },
+        "arrowsAt": {
+          "sides": "A los lados",
+          "above": "Encima de las tarjetas"
+        },
+        "cardGap": {
+          "usual": "Normal",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "rowGap": {
+          "usual": "Normal",
+          "none": "Ninguno",
+          "small": "Pequeño",
+          "large": "Grande"
+        },
+        "buttonPhone": {
+          "same": "Como en computadoras",
+          "auto": "Tan ancho como su texto",
+          "full": "Toda la columna"
+        },
+        "nameAt": {
+          "below": "Debajo de la imagen",
+          "on": "Sobre la imagen"
         }
       },
       "items": {

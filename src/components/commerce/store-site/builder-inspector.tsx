@@ -97,9 +97,17 @@ const SECTION_NAMES: Partial<Record<ShopSection["type"], Record<string, string>>
   slideshow: { gap: "slideGap" }, gallery: { shape: "pictureShape", gap: "pictureGap" }, image_text: { shape: "pictureShape" }, columns: { shape: "pictureShape" }, collection_list: { shape: "pictureShape" },
 };
 
-/** The settings that do something in a section as it is now: tiles need pictures for a layer over them, and a panel keeps its picture inside. */
-const usedFields = ({ type, settings, items, style }: ShopSection) => SECTION_SPECS[type].fields.filter(({ key }) => (type === "categories" && ["overlay", "shadeColor", "shadeLook"].includes(key)
-  ? items.some((item) => item.image) && settings.categoryLook !== "chips" && settings.categoryLook !== "round" : key !== "toEdge" || reachesEdge(style)));
+/** The settings that do something in a section as it is now: a layer lies over tiles with words on a picture, and a panel keeps its picture inside. */
+const usedFields = ({ type, settings, items, style }: ShopSection) => SECTION_SPECS[type].fields.filter(({ key }) => {
+  const look = settings.categoryLook;
+  switch (key) {
+    case "overlay": case "shadeColor": case "shadeLook":
+      return type === "categories" ? items.some((item) => item.image) && look !== "chips" && look !== "round" : type !== "collection_list" || settings.nameAt === "on";
+    case "cardGap": case "rowGap": return type !== "categories" || (items.length > 0 && look !== "chips");
+    case "toEdge": return reachesEdge(style);
+    default: return true;
+  }
+});
 
 /** The lines of the section menu that put a section on other pages too, and make this copy a section of its own again. */
 function LinkMenuItems({ section }: { section: ShopSection }) {

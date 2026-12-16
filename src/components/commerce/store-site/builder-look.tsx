@@ -248,8 +248,8 @@ export function SectionLook({ section }: { section: ShopSection }) {
       <FieldGroup title={t("lookGroups.space")}>
         {choice("space")}
         {choice("width")}
-        <MoreOptions inUse={changed("phoneSpace", "top", "bottom", "inner", "breaks") || (!ownHeight && changed("minHeight"))}>
-          {choice("phoneSpace")}{field("top")}{field("bottom")}{choice("inner")}{!ownHeight && choice("minHeight")}{choice("breaks")}
+        <MoreOptions inUse={changed("phoneSpace", "top", "bottom", "roomLeft", "roomRight", "inner", "breaks") || (!ownHeight && changed("minHeight"))}>
+          {choice("phoneSpace")}{field("top")}{field("bottom")}{field("roomLeft")}{field("roomRight")}{choice("inner")}{!ownHeight && choice("minHeight")}{choice("breaks")}
         </MoreOptions>
       </FieldGroup>
 

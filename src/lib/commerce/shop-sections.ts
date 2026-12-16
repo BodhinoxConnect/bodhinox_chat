@@ -83,7 +83,9 @@ const player: ShopField[] = extra({ key: 'cover', kind: 'image' }, line('videoWo
 const film: ShopField[] = extra({ key: 'backVideo', kind: 'video', file: true }, choice('videoPhone', 'no', 'yes'));
 /** Cards side by side: how many on a computer, and in a row to swipe instead. */
 const perRow = choice('perRow', 'auto', '1', '2', '3', '4', '5', '6');
-const cards: ShopField[] = extra(choice('view', 'grid', 'slider'), perRow);
+const cards: ShopField[] = extra(choice('view', 'grid', 'slider', 'phoneSlider'), perRow, choice('arrowsAt', 'sides', 'above'));
+/** The room between cards: beside each other, and between their rows. */
+const cardGaps: ShopField[] = extra(choice('cardGap', 'usual', 'none', 'small', 'large'), choice('rowGap', 'usual', 'none', 'small', 'large'));
 
 export const SHOP_SECTION_TYPES = [
   'announcement', 'banner', 'slideshow', 'categories', 'featured_collection', 'product_grid', 'image_text', 'testimonials',
@@ -162,12 +164,14 @@ const letters: ShopField[] = [
   auto('px', 160), auto('phonePx', 120), choice('font', 'auto', 'heading', 'body'), choice('weight', 'auto', 'light', 'normal', 'medium', 'bold', 'black'),
   choice('spacing', 'normal', 'tight', 'wide', 'wider'), choice('leading', 'auto', 'tight', 'normal', 'loose'), choice('letterCase', 'auto', 'upper', 'normal'),
 ];
+/** Room inside a block at one of its sides, on top of `pad`, which is all around. */
+export const MORE_ROOM = ['moreTop', 'moreRight', 'moreBottom', 'moreLeft'] as const;
 /**
  * The design every kind of block can have, on the thing itself (a button's own fill, a picture's own border). Pixels, unless the key is
  * `width` (percent of the column).
  */
 const design: ShopField[] = [
-  number('above', 0, 200, 0), number('pad', 0, 80, 0), color('textColor'), color('fill'), ...edge,
+  number('above', 0, 200, 0), number('pad', 0, 80, 0), ...MORE_ROOM.map((key) => number(key, 0, 120, 0)), color('textColor'), color('fill'), ...edge,
   choice('hover', 'none', 'lift', 'grow', 'fade'), choice('enter', 'none', 'fade', 'up', 'zoom', 'left', 'right'),
   number('phoneAbove', -1, 200, -1), number('phonePad', -1, 80, -1), choice('phoneCorners', 'same', 'theme', 'none', 'small', 'medium', 'large', 'round'),
 ];
@@ -178,7 +182,7 @@ const wide: ShopField[] = [number('width', 10, 100, 100), auto('phoneWidth', 100
 const textSize: ShopField[] = [choice('textSize', 'normal', 'small', 'large'), choice('phoneTextSize', 'same', 'normal', 'small', 'large')];
 /** How a block looks, as the builder groups it. Every other field is what the block says or shows. */
 export const BLOCK_DESIGN_GROUPS = {
-  place: ['align', 'phoneAlign', 'width', 'phoneWidth', 'above', 'phoneAbove', 'pad', 'phonePad', 'show'],
+  place: ['align', 'phoneAlign', 'width', 'phoneWidth', 'above', 'phoneAbove', 'pad', 'phonePad', ...MORE_ROOM, 'show'],
   letters: ['size', 'phoneSize', 'textSize', 'phoneTextSize', 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase', 'breaks'],
   paint: ['textColor', 'fill', 'border', 'borderColor', 'corners', 'phoneCorners', 'shadow'],
   effects: ['hover', 'enter'],
@@ -188,12 +192,12 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
   heading: [line('text', 120), choice('size', 'large', 'small', 'medium', 'huge'), choice('phoneSize', 'same', 'small', 'medium', 'large', 'huge'), ...placed, ...letters, choice('breaks', 'auto', 'balance'), ...wide, ...design],
   text: [rich('text', 1500), ...textSize, ...placed, ...letters, ...wide, ...design],
   image: [...picture, { key: 'link', kind: 'link' }, choice('shape', 'auto', 'square', 'portrait', 'wide', 'round'), ...wide, ...placed, line('caption', 200), number('focusX', 0, 100, 50), number('focusY', 0, 100, 50), ...fit, ...design],
-  button: [...button, choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed, choice('buttonSize', 'normal', 'small', 'large'), choice('buttonWide', 'auto', 'full'), choice('buttonIcon', 'none', 'arrow', 'bag', 'star'), ...design],
+  button: [...button, choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed, choice('buttonSize', 'normal', 'small', 'large'), choice('buttonWide', 'auto', 'half', 'full'), ...extra(choice('buttonPhone', 'same', 'auto', 'full')), choice('buttonIcon', 'none', 'arrow', 'bag', 'star'), ...design],
   product: [product(), ...shown, ...design],
   video: [{ key: 'video', kind: 'video' }, line('caption', 200), ...player, ...shown, ...wide, ...design],
   icon: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 80), ...extra(...picture), ...placed, auto('iconPx', 120), ...design],
   chat: [line('buttonLabel', 30), line('message', 200), ...placed, ...design],
-  line: [choice('look', 'line', 'space'), ...shown, auto('tall', 240), number('thick', 1, 12, 1), ...extra(choice('ends', 'square', 'round')), ...wide, color('textColor')],
+  line: [choice('look', 'line', 'space'), ...shown, auto('tall', 400), ...extra(auto('phoneTall', 400)), number('thick', 1, 12, 1), ...extra(choice('ends', 'square', 'round')), ...wide, color('textColor')],
   /** One point on each line of `points`. */
   list: [text('points', 800), choice('mark', 'check', 'dot', 'arrow', 'star', 'number'), ...textSize, ...placed, ...letters, ...wide, ...design],
   /** A question that opens its answer. */
@@ -251,7 +255,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   },
   /** Without pictures of its own it shows the shop's categories the way the theme says. */
   categories: {
-    fields: [line('title', 60), ...extra(choice('categoryLook', 'theme', 'chips', 'tiles', 'round'), perRow), ...strength, ...layer],
+    fields: [line('title', 60), ...extra(choice('categoryLook', 'theme', 'chips', 'tiles', 'round'), perRow), ...cardGaps, ...strength, ...layer],
     items: { fields: [{ key: 'category', kind: 'category' }, image], min: 0, max: 12 },
   },
   featured_collection: {
@@ -266,7 +270,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   image_text: {
     fields: [...picture, line('heading', 80), rich('text', 1000), ...button, { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }, ...extra(choice('imageShare', 'half', 'small', 'large'), choice('shape', 'usual', 'auto', 'square', 'portrait', 'wide', 'round'), choice('pictureTall', 'auto', 'small', 'medium', 'large', 'screen'), choice('toEdge', 'no', 'yes')), ...cut.slice(1)],
   },
-  testimonials: { fields: [line('title', 60), ...cards], items: { fields: [text('quote', 400), line('name', 60), { key: 'stars', kind: 'number', min: 0, max: 5, default: 0 }, ...extra(image)], min: 1, max: 8 } },
+  testimonials: { fields: [line('title', 60), ...cards, ...cardGaps], items: { fields: [text('quote', 400), line('name', 60), { key: 'stars', kind: 'number', min: 0, max: 5, default: 0 }, ...extra(image)], min: 1, max: 8 } },
   faq: { fields: [line('title', 60), ...extra(foldSign, choice('firstOpen', 'no', 'yes'))], items: { fields: [line('question', 160), rich('answer', 1000), ...extra(foldIcon)], min: 1, max: 20 } },
   video: { fields: [line('title', 60), { key: 'video', kind: 'video' }, line('caption', 200), ...player] },
   text: { fields: [line('heading', 80), rich('text', 2000), { key: 'align', kind: 'choice', options: ['left', 'center'] }] },
@@ -284,13 +288,16 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   recently_viewed: { fields: [line('title', 60), { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }] },
   /** Two to four cards side by side: a picture, a heading, a text and a link. */
   columns: {
-    fields: [line('title', 60), { key: 'align', kind: 'choice', options: ['left', 'center'] }, ...cards, ...extra(choice('shape', 'usual', 'auto', 'square', 'portrait', 'wide', 'round'))],
+    fields: [line('title', 60), { key: 'align', kind: 'choice', options: ['left', 'center'] }, ...cards, ...cardGaps, ...extra(choice('shape', 'usual', 'auto', 'square', 'portrait', 'wide', 'round'))],
     items: { fields: [...picture, line('heading', 80), rich('text', 300), ...button], min: 1, max: 8 },
   },
   /** One large picture beside two small ones, each with its own link. */
   collage: { fields: [line('title', 60), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }, ...strength, ...layer], items: { fields: [image, line('heading', 80), { key: 'link', kind: 'link' }], min: 1, max: 3 } },
   /** Collections as picture tiles; a tile without a picture shows its first product. */
-  collection_list: { fields: [line('title', 60), ...cards, ...extra(choice('shape', 'usual', 'auto', 'square', 'portrait', 'wide', 'round'))], items: { fields: [{ key: 'collection', kind: 'collection' }, image, line('heading', 80)], min: 1, max: 8 } },
+  collection_list: {
+    fields: [line('title', 60), ...cards, ...cardGaps, ...extra(choice('shape', 'usual', 'auto', 'square', 'portrait', 'wide', 'round'), choice('nameAt', 'below', 'on')), ...strength, ...layer],
+    items: { fields: [{ key: 'collection', kind: 'collection' }, image, line('heading', 80)], min: 1, max: 16 },
+  },
   featured_product: { fields: [product(), line('heading', 80), rich('text', 600), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }] },
   /** The shop's own numbers ("12 years", "400 weavers"), typed by the shop. */
   stats: { fields: [line('title', 60)], items: { fields: [line('value', 16), line('text', 60)], min: 1, max: 4 } },
@@ -312,7 +319,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   shop_reviews: { fields: [line('title', 60), ...reviews] },
   /** An empty section: one to four columns the owner fills with blocks, over its colors or a picture. */
   blocks: {
-    fields: [choice('split', ...Object.keys(BLOCK_SPLITS)), choice('gap', 'normal', 'none', 'small', 'large'), choice('valign', 'top', 'middle', 'bottom'),
+    fields: [choice('split', ...Object.keys(BLOCK_SPLITS)), choice('gap', 'normal', 'none', 'small', 'large'), choice('valign', 'top', 'middle', 'bottom', 'baseline'),
       choice('box', 'none', 'card', 'outline'), choice('phone', 'stack', 'reverse', 'side'), choice('height', 'auto', 'small', 'medium', 'large', 'screen'), image,
       { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }, ...evenLayer, ...fit, ...cut.slice(1), ...film],
     items: { fields: [choice('kind', ...BLOCK_KINDS), number('col', 1, 6, 1)], kinds: BLOCK_FIELDS, min: 0, max: 60 },
@@ -474,7 +481,7 @@ export const SECTION_STYLE_OPTIONS = {
 } as const;
 /** The rest of a section's look, stored with its style: only what differs from the default. Pixels, degrees and percent. */
 export const SECTION_DESIGN_FIELDS: readonly ShopField[] = [
-  number('top', 0, 240, 0), number('bottom', 0, 240, 0), color('backColor'), color('backColor2'), number('angle', 0, 360, 180), { key: 'backImage', kind: 'image' },
+  number('top', 0, 240, 0), number('bottom', 0, 240, 0), number('roomLeft', 0, 240, 0), number('roomRight', 0, 240, 0), color('backColor'), color('backColor2'), number('angle', 0, 360, 180), { key: 'backImage', kind: 'image' },
   number('overlay', 0, 90, 40), color('shadeColor'), color('textColor'), number('border', 0, 12, 0), color('borderColor'), { key: 'anchor', kind: 'anchor' },
   // From when and until when buyers see the section.
   { key: 'from', kind: 'datetime' }, { key: 'until', kind: 'datetime' },
@@ -499,6 +506,8 @@ export interface SectionStyle {
   breaks?: (typeof SECTION_STYLE_OPTIONS)['breaks'][number];
   top?: number;
   bottom?: number;
+  roomLeft?: number;
+  roomRight?: number;
   backColor?: string;
   backColor2?: string;
   angle?: number;
@@ -516,8 +525,8 @@ export interface SectionStyle {
 }
 
 /** Whether a picture in a section can run to the screen's edge: not out of a panel, or from content that was made narrower. */
-export const reachesEdge = (style: SectionStyle | undefined): boolean => style?.width === 'full'
-  || !style || (!style.scheme && !style.back && !style.inner && !style.border && !style.shadow);
+export const reachesEdge = (style: SectionStyle | undefined): boolean => !style
+  || (!style.roomLeft && !style.roomRight && (style.width === 'full' || (!style.scheme && !style.back && !style.inner && !style.border && !style.shadow)));
 
 // ---------------------------------------------------------------------------
 // Modules: parts of the shop that are not a section of the home page (a chat

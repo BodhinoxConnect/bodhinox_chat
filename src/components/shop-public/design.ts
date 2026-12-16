@@ -7,9 +7,10 @@ import type { CSSProperties } from 'react';
 import { solidOn } from '@/lib/commerce/shop-color-value';
 import type { ShopDesign } from '@/lib/commerce/shop-design';
 import { buttonFit } from '@/lib/commerce/shop-design-css';
-import type { FieldValues, SectionStyle } from '@/lib/commerce/shop-sections';
+import { MORE_ROOM, type FieldValues, type SectionStyle } from '@/lib/commerce/shop-sections';
 import { colorCssVars, contrastRatio, mixHex, paintedColors, readableOn, schemeColors, type ShopColors } from '@/lib/commerce/shop-templates';
 import { num, str } from './section-kit';
+import finer from './finer.module.css';
 import css from './shop.module.css';
 
 export type Vars = CSSProperties & { [name: `--${string}`]: string | number | undefined };
@@ -88,6 +89,17 @@ function phoneBoxOf(item: FieldValues): Look | undefined {
   });
 }
 
+/** More room at single sides of a block. All four are said, so those of a group around it do not count. */
+function sidesOf(item: FieldValues): Look | undefined {
+  const [top, right, bottom, left] = MORE_ROOM.map((key) => num(item, key, 0));
+  if (!top && !right && !bottom && !left) return undefined;
+  return { className: finer.sides, style: { '--in-top': `${top}px`, '--in-right': `${right}px`, '--in-bottom': `${bottom}px`, '--in-left': `${left}px`, ...(!num(item, 'pad', 0) && { '--room': '0px' }) } };
+}
+const ROOM = ['pad', 'phonePad', ...MORE_ROOM];
+/** A block that has its room around several things, which each have its colors and edge: the one, and the other. */
+export const roomOnly = (item: FieldValues): FieldValues => Object.fromEntries(ROOM.map((key) => [key, item[key] ?? null]));
+export const withoutRoom = (item: FieldValues): FieldValues => ({ ...item, ...Object.fromEntries(ROOM.map((key) => [key, null])) });
+
 /**
  * A block's colors, edge, room inside and what it does under the pointer. `colors` (the shop's own) is given for what has no shape of its
  * own: its box then takes the shop's corners, and everything drawn in it follows its color. A button or a picture keeps its own. `behind` is what
@@ -107,7 +119,7 @@ export function boxOf(item: FieldValues, colors?: ShopColors, behind = colors?.b
     ...edgeStyle(border, str(item, 'borderColor'), shadow),
     ...(radius && { borderRadius: radius }),
   });
-  return both(set && { ...set, className: join(css.box, set.className) }, phoneBoxOf(item));
+  return both(set && { ...set, className: join(css.box, set.className) }, phoneBoxOf(item), sidesOf(item));
 }
 
 const FONTS: Record<string, string> = { heading: 'var(--shop-font-heading)', body: 'var(--shop-font-body)' };

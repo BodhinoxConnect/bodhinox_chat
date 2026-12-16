@@ -35,7 +35,7 @@ const SIDE: Record<BlockSplit, string> = {
   five: 'grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-5', six: 'grid-cols-2 @3xl:grid-cols-3 @5xl:grid-cols-6',
 };
 const GAP: Record<string, string> = { none: 'gap-0', small: 'gap-3', normal: 'gap-5 @3xl:gap-8', large: 'gap-8 @3xl:gap-14' };
-const VALIGN: Record<string, string> = { top: 'justify-start', middle: 'justify-center', bottom: 'justify-end' };
+const VALIGN: Record<string, string> = { top: 'justify-start', middle: 'justify-center', bottom: 'justify-end', baseline: 'justify-start' };
 const BOX: Record<string, string> = { none: '', card: 'rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 text-[var(--shop-text)] ring-1 ring-black/5', outline: 'rounded-[var(--shop-radius)] border border-current/20 p-5' };
 export const HEIGHT: Record<string, string> = {
   auto: '', small: 'min-h-[220px] @3xl:min-h-[300px]', medium: 'min-h-[340px] @3xl:min-h-[460px]', large: 'min-h-[460px] @3xl:min-h-[620px]', screen: 'min-h-[min(calc(100svh-8rem),860px)]',
@@ -54,6 +54,9 @@ const SHOWN: Record<string, { shop: string; preview: string }> = {
 const SURFACE_CARDS: ReadonlySet<string> = new Set(['bordered', 'row']);
 /** A button of a chosen size. "--pad-x" is the room at its sides, which the block's own room inside comes on top of. */
 const BUTTON_SIZE: Record<string, string> = { normal: 'min-h-12 px-6 [--pad-x:1.5rem]', small: 'min-h-11 px-4 text-sm [--pad-x:1rem]', large: 'min-h-14 px-9 text-lg [--pad-x:2.25rem]' };
+/** How wide the link around a button is, and the button in it; on phones their own. */
+const BUTTON_WIDE: Record<string, [link: string, button: string]> = { auto: ['inline-flex', '[--grow:1.05]'], half: ['block w-1/2 min-w-fit', 'w-full'], full: ['block w-full', 'w-full'] };
+const BUTTON_PHONE: Record<string, [link: string, button: string] | undefined> = { auto: ['@max-3xl:inline-flex @max-3xl:w-auto', '@max-3xl:w-auto'], full: ['@max-3xl:block @max-3xl:w-full', '@max-3xl:w-full'] };
 const BUTTON_ICON: Record<string, LucideIcon | undefined> = { arrow: ArrowRight, bag: ShoppingBag, star: Star };
 
 const kindOf = (item: FieldValues) => pick(item, 'kind', 'heading') as BlockKind;
@@ -133,13 +136,13 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
       const label = textOr(str(item, 'buttonLabel'), ctx, 'buttonLabel')!;
       const tone = pick(item, 'tone', 'filled');
       const link = str(item, 'buttonLink') ?? '/all';
-      const look = boxOf(item, undefined, behind(ctx)), size = pick(item, 'buttonSize', 'normal'), wide = pick(item, 'buttonWide', 'auto') === 'full';
+      const look = boxOf(item, undefined, behind(ctx)), size = pick(item, 'buttonSize', 'normal'), wide = pick(item, 'buttonWide', 'auto'), onPhone = BUTTON_PHONE[pick(item, 'buttonPhone', 'same')];
       const Icon = BUTTON_ICON[pick(item, 'buttonIcon', 'none')];
-      if (look || size !== 'normal' || wide || Icon) {
+      if (look || size !== 'normal' || wide !== 'auto' || onPhone || Icon) {
         const plain = tone === 'plain' && !str(item, 'fill') && !num(item, 'border', 0);
         return (
-          <ShopLink link={link} base={ctx.base} className={`max-w-full rounded-[var(--shop-button-radius)] ${wide ? 'block w-full' : 'inline-flex'}`}>
-            <span style={look?.style} className={join('inline-flex max-w-full items-center justify-center gap-2 text-center font-semibold', BUTTON_SIZE[size], wide ? 'w-full' : '[--grow:1.05]',
+          <ShopLink link={link} base={ctx.base} className={join(`max-w-full rounded-[var(--shop-button-radius)] ${BUTTON_WIDE[wide][0]}`, onPhone?.[0])}>
+            <span style={look?.style} className={join('inline-flex max-w-full items-center justify-center gap-2 text-center font-semibold', BUTTON_SIZE[size], BUTTON_WIDE[wide][1], onPhone?.[1],
               plain ? '!px-0 underline decoration-1 underline-offset-4' : 'rounded-[var(--shop-button-radius)]', tone !== 'plain' && buttonTone(TONE[tone as keyof typeof TONE]), look?.className)}>
               {Icon && Icon !== ArrowRight && <Icon className="size-[1.2em] shrink-0" aria-hidden />}
               <span data-field="buttonLabel" className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
@@ -183,6 +186,8 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     }
     case 'line': {
       const tall = num(item, 'tall', 0), thick = num(item, 'thick', 1), borderColor = str(item, 'textColor'), width = widthOf(item);
+      const low = num(item, 'phoneTall', 0);
+      if (low > 0 && pick(item, 'look', 'line') === 'space') return <div aria-hidden className={join('w-full @max-3xl:h-[var(--phone-tall)]!', tall > 0 ? css.tall : 'h-10')} style={{ '--phone-tall': `${low}px`, ...(tall > 0 && { '--tall': `${tall}px` }) } as Vars} />;
       if (pick(item, 'look', 'line') === 'space') return tall > 0 ? <div aria-hidden className={`w-full ${css.tall}`} style={{ '--tall': `${tall}px` } as Vars} /> : <div aria-hidden className="h-6 w-full @3xl:h-10" />;
       if (str(item, 'ends') === 'round' && thick > 2) return <hr className={join('w-full rounded-full border-0', !borderColor && 'bg-current/15', width?.className)} style={{ height: thick, ...(borderColor && { background: borderColor }), ...width?.style, marginInline: 'auto' }} />;
       // A line has no place of its own to choose, so a shorter one is in the middle.
@@ -276,7 +281,7 @@ function inRow(item: FieldValues): keyof typeof IN_ROW {
   if (num(item, 'width', 100) < 100) return 'share';
   switch (kindOf(item)) {
     case 'heading': case 'text': case 'list': case 'quote': case 'pay': case 'copyright': case 'details': case 'hours': return 'words';
-    case 'button': return pick(item, 'buttonWide', 'auto') === 'full' ? 'rest' : 'small';
+    case 'button': return pick(item, 'buttonWide', 'auto') !== 'auto' ? 'rest' : 'small';
     case 'label': case 'icon': case 'chat': case 'popup': case 'social': case 'countdown': return 'small';
     default: return 'rest';
   }
@@ -406,7 +411,7 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   const { background, surface } = ctx.on ?? ctx.theme.colors;
   const inside = standingOn(ctx, { background: box === 'card' ? surface : pictured ? under : background, surface });
   const body = (
-    <div className={`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[grid] : COLUMNS[grid]}`}>
+    <div className={join(`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[grid] : COLUMNS[grid]}`, settings.valign === 'baseline' && (phone === 'side' ? 'items-baseline' : '@3xl:items-baseline'))}>
       {kept.map(({ column, c }) => (
         <div key={c} data-col={c + 1} style={phone === 'reverse' ? { order: count - c } : undefined}
           className={`flex min-w-0 flex-col gap-4 ${VALIGN[pick(settings, 'valign', 'top')]} ${phone === 'reverse' ? '@3xl:!order-none' : ''} ${column.length || ctx.preview ? BOX[pick(settings, 'box', 'none')] : '@max-3xl:hidden'}`}>

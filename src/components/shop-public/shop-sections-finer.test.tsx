@@ -85,7 +85,7 @@ describe('before and after, a lookbook and moving text', () => {
 });
 
 describe('questions, icons and lines', () => {
-  const ask = [{ question: 'One', answer: 'A', foldIcon: 'truck' }, { question: 'Two', answer: 'B' }];
+  const ask: FieldValues[] = [{ question: 'One', answer: 'A', foldIcon: 'truck' }, { question: 'Two', answer: 'B' }];
   it('opens the first question and has another sign and an icon', () => {
     const html = draw('faq', { firstOpen: 'yes', foldSign: 'arrow' }, ask);
     expect(html.match(/<details[^>]* open/g)).toHaveLength(1);
@@ -120,4 +120,35 @@ describe('a popup', () => {
     expect(shared).not.toMatch(/1111|a\.example/);
   });
   it('refuses what it does not know', () => expect(() => section('blocks', {}, [{ ...popup, opens: 'tab' }])).toThrow());
+});
+
+describe('room, sizes and cards', () => {
+  const cat = { category: ID, image: PICTURE }, col = { collection: ID, image: PICTURE };
+  it('has room at single sides of a section and of a block', () => {
+    expect(draw('text', { text: 'Hi' }, [], { roomLeft: 40 })).toContain('--room-left:40px;--room-right:0px');
+    const html = draw('blocks', {}, [{ kind: 'text', text: 'Hi', pad: 10, moreLeft: 30 }]);
+    expect(html).toContain('--in-top:0px;--in-right:0px;--in-bottom:0px;--in-left:30px');
+    expect(html).not.toContain('--room:0px');
+    expect(draw('blocks', {}, [{ kind: 'pay', points: 'UPI\nCards', moreTop: 20 }]).match(/--in-top:20px/g)).toHaveLength(1);
+    expect(section('text', {}, [], { roomLeft: 0 })).not.toHaveProperty('style');
+  });
+  it('sets the cards apart, and makes them a slider on phones alone', () => {
+    expect(draw('categories', { categoryLook: 'tiles', cardGap: 'large', rowGap: 'none' }, [cat])).toContain('--card-across:2.5rem;--card-down:0px');
+    expect(draw('testimonials', { view: 'phoneSlider' }, [{ quote: 'Good' }])).toMatch(/class="[^"]*phoneSlider[^"]*words/);
+    expect(draw('gallery', { view: 'slider', arrowsAt: 'above' }, [{ image: PICTURE }])).toContain('untitled');
+    expect(draw('gallery', { view: 'slider' }, [{ image: PICTURE }])).not.toContain('arrowsAbove');
+  });
+  it('shows up to sixteen collections, with the name on the picture', () => {
+    expect(section('collection_list', {}, Array.from({ length: 16 }, () => col)).items).toHaveLength(16);
+    expect(() => section('collection_list', {}, Array.from({ length: 17 }, () => col))).toThrow();
+    expect(draw('collection_list', { nameAt: 'on' }, [col])).toMatch(/text-white.*from-black\/70.*Col/);
+    expect(draw('collection_list', { nameAt: 'on', shadeColor: '#ffffff' }, [col])).toContain('color:#000000');
+  });
+  it('has button widths, space on phones and text on one level', () => {
+    const button = (look: FieldValues) => draw('blocks', {}, [{ kind: 'button', buttonLabel: 'Go', ...look }]);
+    expect(button({ buttonWide: 'half', buttonPhone: 'full' })).toMatch(/w-1\/2.*@max-3xl:block @max-3xl:w-full/);
+    expect(button({})).not.toContain('@max-3xl:w');
+    expect(draw('blocks', {}, [{ kind: 'line', look: 'space', tall: 400, phoneTall: 20 }])).toContain('--phone-tall:20px;--tall:400px');
+    expect(draw('blocks', { split: 'two', valign: 'baseline' }, [{ kind: 'text', text: 'Hi' }, { kind: 'text', text: 'Hi', col: 2 }])).toContain('@3xl:items-baseline');
+  });
 });

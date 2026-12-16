@@ -18,7 +18,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { allSections, BLOCK_SPLITS, SHOP_PAGE_SLUGS, videoFile, youtubeId, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
+import { allSections, BLOCK_SPLITS, MORE_ROOM, SHOP_PAGE_SLUGS, videoFile, youtubeId, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { inUse, isExtra } from "./builder-blocks";
 import { ColorPicker, HexInput, swatchStyle } from "./builder-color-picker";
 import { keepUnfinished, unfinishedKey, unfinishedOf, useUnfinished } from "./builder-unfinished";
@@ -380,7 +380,7 @@ function FileInput({ id, label, value, onChange }: { id: string; label: string; 
 }
 
 const PERCENT = new Set(["overlay", "x", "y", "width", "focusX", "focusY"]);
-const PIXELS = new Set(["between", "minTall", "px", "phonePx", "iconPx", "tall", "thick", "above", "pad", "border", "top", "bottom"]);
+const PIXELS = new Set(["between", "minTall", "px", "phonePx", "iconPx", "tall", "thick", "above", "pad", "border", "top", "bottom", "roomLeft", "roomRight", "phoneTall", ...MORE_ROOM]);
 const unitOf = (key: string): string | undefined => (PERCENT.has(key) ? "%" : PIXELS.has(key) ? "px" : key === "angle" ? "°" : undefined);
 
 /** The control for one declared field (shop-sections.ts) of a section, an item in it, or a module. */
@@ -525,7 +525,7 @@ export function MoreOptions({ label, inUse = false, children }: { label?: string
 }
 
 /** The finer settings of a blank section and its blocks. */
-const TUCKED = new Set(["gap", "valign", "box", "phone", "height", "focusX", "focusY", "buttonSize", "buttonWide", "buttonIcon"]);
+const TUCKED = new Set(["gap", "valign", "box", "phone", "height", "focusX", "focusY", "buttonSize", "buttonWide", "buttonIcon", "buttonPhone"]);
 /** Fields that say how a picture is cut or drawn. */
 const OF_PICTURE = new Set(["alt", "phoneImage", "focus", "focusX", "focusY", "fit"]);
 /** The layer over the picture behind the blocks of a blank section or a group. */
@@ -543,6 +543,10 @@ export function matters(field: ShopField, values: FieldValues): boolean {
     case "icon": return !values.image;
     case "beforeWords": case "afterWords": return values.labelsAt !== "none";
     case "dotInk": return !!values.dotColor;
+    case "arrowsAt": return values.view === "slider";
+    // Cards in a slider are one row.
+    case "rowGap": return values.view !== "slider";
+    case "phoneTall": return values.look === "space";
     // Thin ends look the same.
     case "ends": return values.look !== "space" && ((values.thick as number | null | undefined) ?? 1) > 2;
     case "cover": case "videoWords": return !!values.video;

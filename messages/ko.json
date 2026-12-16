@@ -13730,7 +13730,19 @@
         "slideWay": "선이 움직이는 방향",
         "barColor": "선 색상",
         "dotColor": "점 색상",
-        "dotInk": "숫자 색상"
+        "dotInk": "숫자 색상",
+        "arrowsAt": "컴퓨터에서 화살표",
+        "cardGap": "카드 사이 간격",
+        "rowGap": "줄 사이 간격",
+        "moreTop": "안쪽 위 여백 추가",
+        "moreRight": "안쪽 오른쪽 여백 추가",
+        "moreBottom": "안쪽 아래 여백 추가",
+        "moreLeft": "안쪽 왼쪽 여백 추가",
+        "roomLeft": "왼쪽 여백 추가",
+        "roomRight": "오른쪽 여백 추가",
+        "buttonPhone": "휴대폰에서 버튼 너비",
+        "phoneTall": "휴대폰에서 높이",
+        "nameAt": "이름 위치"
       },
       "choices": {
         "style": {
@@ -13774,7 +13786,8 @@
         },
         "view": {
           "grid": "격자",
-          "slider": "슬라이더"
+          "slider": "슬라이더",
+          "phoneSlider": "휴대폰에서만 슬라이더"
         },
         "columns": {
           "2": "2",
@@ -13820,7 +13833,8 @@
         "valign": {
           "top": "위",
           "middle": "가운데",
-          "bottom": "아래"
+          "bottom": "아래",
+          "baseline": "첫 줄 높이 맞춤"
         },
         "box": {
           "none": "없음",
@@ -14010,7 +14024,8 @@
         },
         "buttonWide": {
           "auto": "글자에 맞춤",
-          "full": "열 전체"
+          "full": "열 전체",
+          "half": "칸의 절반"
         },
         "buttonIcon": {
           "none": "없음",
@@ -14210,6 +14225,31 @@
         "slideWay": {
           "sideways": "좌우로",
           "updown": "위아래로"
+        },
+        "arrowsAt": {
+          "sides": "양옆",
+          "above": "카드 위"
+        },
+        "cardGap": {
+          "usual": "보통",
+          "none": "없음",
+          "small": "좁게",
+          "large": "넓게"
+        },
+        "rowGap": {
+          "usual": "보통",
+          "none": "없음",
+          "small": "좁게",
+          "large": "넓게"
+        },
+        "buttonPhone": {
+          "same": "컴퓨터와 같게",
+          "auto": "글 너비만큼",
+          "full": "칸 전체"
+        },
+        "nameAt": {
+          "below": "사진 아래",
+          "on": "사진 위"
         }
       },
       "items": {

@@ -14,12 +14,12 @@ import { productPath } from '@/lib/commerce/shop-paths';
 import type { FieldValues } from '@/lib/commerce/shop-sections';
 import { contrastRatio, readableOn } from '@/lib/commerce/shop-templates';
 import { BeforeAfter } from './before-after';
-import type { FieldValues } from '@/lib/commerce/shop-sections';
 import { inkOver, layerOf } from './design';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
 import { RichText } from './rich-text';
-import { CardRows, shapeClass } from './section-options';
+import { FinerRows } from './finer-rows';
+import { shapeClass } from './section-options';
 import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, str, textOr, Title, type SectionProps } from './section-kit';
 import { ShopLink } from './shop-link';
 import css from './shop.module.css';
@@ -38,7 +38,7 @@ export function Columns({ s, ctx }: SectionProps) {
   return (
     <section className={`flex flex-col gap-5 ${center ? 'text-center' : ''}`}>
       {title && <Title>{title}</Title>}
-      <CardRows values={s.settings} ctx={ctx} label={title ?? ctx.t('slider.cards')} words gap="gap-x-5 gap-y-8" usual={`grid gap-x-5 gap-y-8 ${GRID[Math.min(items.length, 4)]}`} usualColumns={Math.min(items.length, 4)}>
+      <FinerRows values={s.settings} ctx={ctx} label={title ?? ctx.t('slider.cards')} titled={!!title} words gap="gap-x-5 gap-y-8" usual={`grid gap-x-5 gap-y-8 ${GRID[Math.min(items.length, 4)]}`} usualColumns={Math.min(items.length, 4)}>
         {items.map(({ item, index }, i) => {
           const head = textOr(str(item, 'heading'), ctx, 'heading');
           const body = textOr(str(item, 'text'), ctx, 'text');
@@ -52,7 +52,7 @@ export function Columns({ s, ctx }: SectionProps) {
             </div>
           );
         })}
-      </CardRows>
+      </FinerRows>
     </section>
   );
 }
@@ -99,15 +99,29 @@ export function CollectionList({ s, ctx }: SectionProps) {
   if (!items.length) return null;
   const title = str(s.settings, 'title') ?? ctx.t('collections');
   const usual = ctx.theme.layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square';
+  const layer = layerOf(s.settings, 'below', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true }), ink = s.style?.textColor ? null : inkOver(s.settings);
   return (
     <section className="flex flex-col gap-4">
       <Title field="title">{title}</Title>
-      <CardRows values={s.settings} ctx={ctx} label={title} gap="gap-x-3 gap-y-5 @2xl:gap-x-4" usual={`grid grid-cols-2 gap-x-3 gap-y-5 @2xl:gap-x-4 ${items.length % 3 === 0 ? '@2xl:grid-cols-3' : '@3xl:grid-cols-4'}`} usualColumns={4}>
+      <FinerRows values={s.settings} ctx={ctx} label={title} gap="gap-x-3 gap-y-5 @2xl:gap-x-4" usual={`grid grid-cols-2 gap-x-3 gap-y-5 @2xl:gap-x-4 ${items.length % 3 === 0 ? '@2xl:grid-cols-3' : '@3xl:grid-cols-4'}`} usualColumns={4}>
         {items.map(({ item, index }, i) => {
           const collection = ctx.collections?.[str(item, 'collection') ?? ''];
           const first = collection && ctx.products.find((p) => collection.productIds.includes(p.id) && p.images[0]);
           const name = str(item, 'heading') ?? collection?.title ?? ctx.t('sample.collection');
           const src = ctx.image(str(item, 'image')) ?? first?.images[0] ?? null;
+          if (str(s.settings, 'nameAt') === 'on') return (
+            <div key={i} {...itemAttr(index)}>
+              <ShopLink link={collection ? `/collections/${collection.slug}` : null} base={ctx.base} className="group block">
+                <div style={ink ? { color: ink } : undefined} className={`relative isolate w-full overflow-hidden text-white ${shapeClass(s.settings, usual, !src)} ${ROUND}`}>
+                  <Picture src={src} preview sizes="(min-width: 768px) 25vw, 50vw" className="-z-10 size-full transition duration-500 group-hover:scale-[1.03]" />
+                  {layer ? <span aria-hidden className="absolute inset-0 -z-10" style={layer} /> : <span aria-hidden className={`${FADE} -z-10`} />}
+                  <div className={`absolute ${str(s.settings, 'shape') === 'round' ? 'inset-0 grid place-content-center p-4 text-center' : 'inset-x-0 bottom-0 p-3 @2xl:p-4'}`}>
+                    <BlockHeading under={title} className="text-base font-semibold group-hover:underline">{name}</BlockHeading>
+                  </div>
+                </div>
+              </ShopLink>
+            </div>
+          );
           return (
             <div key={i} {...itemAttr(index)}>
               <ShopLink link={collection ? `/collections/${collection.slug}` : null} base={ctx.base} className="group flex flex-col gap-2">
@@ -119,7 +133,7 @@ export function CollectionList({ s, ctx }: SectionProps) {
             </div>
           );
         })}
-      </CardRows>
+      </FinerRows>
     </section>
   );
 }

@@ -8,7 +8,7 @@ import { ArrowRight, Check, Star, type LucideIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryTree, pickCollectionProducts, pickProducts, TAB_COUNT, type FieldValues } from '@/lib/commerce/shop-sections';
 import { SOCIAL_KEYS, socialName, type ShopSocial } from '@/lib/commerce/shop-templates';
-import { both, boxOf, join, lettersOf, pick, widthOf } from './design';
+import { both, boxOf, join, lettersOf, pick, roomOnly, widthOf, withoutRoom } from './design';
 import { OfferCountdown } from './offer-countdown';
 import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
@@ -157,7 +157,7 @@ export function SocialBlock({ item, ctx }: BlockProps) {
   const own = SOCIAL_KEYS.filter((key) => ctx.theme.social[key]);
   const names = pick(item, 'socialLook', 'icons') === 'names';
   // Each profile is a button of its own and has the colors and the edge; the room inside is around all of them.
-  const look = boxOf({ ...item, pad: null, phonePad: null }, undefined, behind(ctx)), room = boxOf({ pad: num(item, 'pad', 0), phonePad: item.phonePad });
+  const look = boxOf(withoutRoom(item), undefined, behind(ctx)), room = boxOf(roomOnly(item));
   const className = join(`border border-current/20 hover:bg-black/5 rounded-full [--grow:1.05] ${names ? 'inline-flex min-h-11 items-center px-4 text-sm font-medium' : 'grid size-11 place-items-center'}`, look?.className);
   return (
     <div style={room?.style} className={join('flex max-w-full flex-wrap gap-2', room?.className)}>
