@@ -15,7 +15,7 @@ import {
 } from "@/lib/commerce/shop-sections";
 import { Draggable, Row } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
-import { CardDesign, DesignField, PhotoDesign, PriceDesign } from "./builder-design";
+import { BuyBarDesign, CardDesign, DesignField, PhotoDesign, PriceDesign, TogetherDesign } from "./builder-design";
 import { ChoiceField, Field, FieldGroup, PartRow, ProductInput, SwitchRow } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
 import { addDesign, designOf, listPageOf, mainPageOf, partOfModule, productPageOf, removeDesign, setDesign, withListPage, withProductPage } from "./builder-pages";
@@ -57,6 +57,8 @@ export function ProductMainInspector({ onBack }: { onBack?: () => void }) {
         <PhotoDesign />
       </FieldGroup>
       <FieldGroup title={t("atPrice.title")}><PriceDesign /></FieldGroup>
+      <FieldGroup title={t("ownDesign.groups.buyBar")}><BuyBarDesign /></FieldGroup>
+      {shownHere("bought_together") && <FieldGroup title={t("ownDesign.groups.together")}><TogetherDesign /></FieldGroup>}
       <FieldGroup title={t("main.order")}>
         <PartList page={page} set={set} />
         {own?.order && canEdit && <Button type="button" variant="outline" size="sm" onClick={() => set({ order: undefined })}><RotateCcw />{t("main.reset")}</Button>}

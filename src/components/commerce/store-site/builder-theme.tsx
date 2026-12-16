@@ -11,12 +11,12 @@ import { Input } from "@/components/ui/input";
 import { OptionSelect } from "@/components/ui/option-select";
 import {
   contrastRatio, SHOP_COLOR_KEYS, SHOP_FONT_IDS, SHOP_FONTS, SHOP_LAYOUT_OPTIONS, SHOP_STYLE_OPTIONS, SHOP_TEMPLATES, SHOP_TEXT_LIMITS,
-  type ShopLayout, type ShopStyle,
+  type ShopLayout, type ShopStyle, type ShopThemeSettings,
 } from "@/lib/commerce/shop-templates";
 import { SHOP_THEMES } from "@/lib/commerce/shop-theme-library";
 import { useBuilder } from "./builder-context";
-import { BadgeDesign, ButtonDesigns, CardDesign, CartDesign, FieldDesigns, OptionDesigns, SmallDesigns, TextDesign, WindowDesigns } from "./builder-design";
-import { ChoiceField, ColorInput, Field, ImageInput } from "./builder-fields";
+import { BadgeDesign, ButtonDesigns, CardDesign, CartDesign, FieldDesigns, OptionDesigns, SmallDesigns, StarDesign, TextDesign, WindowDesigns } from "./builder-design";
+import { ChoiceField, ColorInput, Field, ImageInput, MoreOptions } from "./builder-fields";
 import { PanelHeader } from "./builder-panels";
 import { LayoutSketch, type LayoutSketchId } from "./builder-sketch";
 
@@ -82,6 +82,21 @@ function Group({ id, children }: { id: string; children: ReactNode }) {
   );
 }
 
+/** One of the shop's fonts. `auto`: the words for none chosen. */
+function FontChoice({ name, auto, hint }: { name: keyof ShopThemeSettings["font"]; auto: string; hint?: string }) {
+  const ts = useTranslations("Commerce.storeSite");
+  const { doc, setTheme, canEdit } = useBuilder();
+  const saved = doc.theme.font[name];
+  // A font saved before the self-hosted fonts stays selectable until it is changed.
+  const fonts = [...SHOP_FONT_IDS, ...(saved && !SHOP_FONT_IDS.includes(saved) ? [saved] : [])];
+  return (
+    <Field id={`font-${name}`} label={ts(`font.${name}`)} hint={hint}>
+      <OptionSelect id={`font-${name}`} disabled={!canEdit} value={saved ?? ""} onValueChange={(v) => setTheme({ font: { ...doc.theme.font, [name]: (v || undefined) as never } })}
+        options={[{ value: "", label: auto }, ...fonts.map((f) => ({ value: f, label: <span style={{ fontFamily: SHOP_FONTS[f] }}>{ts(`fonts.${f}`)}</span> }))]} />
+    </Field>
+  );
+}
+
 /** Colors that go together, one tap each: the sets our themes use. */
 function ColorSets() {
   const t = useTranslations("Commerce.storeEditor");
@@ -137,18 +152,10 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
             )}
           </Group>
           <Group id="type">
-            {(["heading", "body"] as const).map((key) => {
-              const saved = doc.theme.font[key];
-              // A font saved before the self-hosted fonts stays selectable until it is changed.
-              const fonts = [...SHOP_FONT_IDS, ...(saved && !SHOP_FONT_IDS.includes(saved) ? [saved] : [])];
-              return (
-                <Field key={key} id={`font-${key}`} label={ts(`font.${key}`)}>
-                  <OptionSelect id={`font-${key}`} disabled={!canEdit} value={saved ?? ""} onValueChange={(v) => setTheme({ font: { ...doc.theme.font, [key]: (v || undefined) as never } })}
-                    options={[{ value: "", label: ts("templateFont", { font: ts(`fonts.${base.font[key]}`) }) },
-                      ...fonts.map((f) => ({ value: f, label: <span style={{ fontFamily: SHOP_FONTS[f] }}>{ts(`fonts.${f}`)}</span> }))]} />
-                </Field>
-              );
-            })}
+            {(["heading", "body"] as const).map((key) => <FontChoice key={key} name={key} auto={ts("templateFont", { font: ts(`fonts.${base.font[key]}`) })} />)}
+            <MoreOptions label={t("extraFonts.more")} inUse={!!doc.theme.font.sub || !!doc.theme.font.accent}>
+              {(["sub", "accent"] as const).map((key) => <FontChoice key={key} name={key} auto={t("automatic")} hint={t(`extraFonts.${key}`)} />)}
+            </MoreOptions>
             <StyleChoice name="headingSize" />
             <StyleChoice name="headingCase" />
             <TextDesign />
@@ -176,6 +183,7 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
             <LayoutChoice part="categories" />
           </Group>
           <Group id="badges"><BadgeDesign /></Group>
+          <Group id="stars"><StarDesign /></Group>
           <Group id="options"><OptionDesigns /></Group>
           <Group id="cart"><CartDesign /></Group>
           <Group id="fields"><FieldDesigns /></Group>

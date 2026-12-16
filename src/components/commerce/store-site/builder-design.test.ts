@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 // Only the logic is tested here, not what it is drawn with.
@@ -5,7 +6,7 @@ vi.mock("./builder-context", () => ({ useBuilder: vi.fn() }));
 vi.mock("./builder-block-list", () => ({ Draggable: vi.fn() }));
 vi.mock("./builder-fields", () => ({ ChoiceField: vi.fn(), ColorRow: vi.fn(), Field: vi.fn(), ImageInput: vi.fn(), LinkInput: vi.fn(), MoreOptions: vi.fn(), NumberInput: vi.fn(), PartRow: vi.fn(), SwitchRow: vi.fn() }));
 
-import type { ShopDesign } from "@/lib/commerce/shop-design";
+import { DESIGN_GROUPS, SHOP_DESIGN, type ShopDesign } from "@/lib/commerce/shop-design";
 import { SHOP_TEMPLATES, type ShopLayout } from "@/lib/commerce/shop-templates";
 import { hardToRead, partsToKeep, shownParts, withPart } from "./builder-design";
 
@@ -50,15 +51,36 @@ describe("hardToRead", () => {
     expect(hardToRead("options", themeWith({ options: { text: "#eeeeee" } }))).toBe(true);
     expect(hardToRead("options", themeWith({ options: { chosenText: "#222222" } }))).toBe(true);
     expect(hardToRead("options", themeWith({ options: { chosenText: "#222222", chosenFill: "#ffee00" } }))).toBe(false);
+    // A dropdown list has no button of its own for what is chosen.
+    expect(hardToRead("options", themeWith({ options: { look: "list", chosenText: "#222222" } }))).toBe(false);
     for (const group of ["fields", "window", "panel", "pill"] as const) {
       expect(hardToRead(group, themeWith({ [group]: { text: "#eeeeee" } })), group).toBe(true);
       expect(hardToRead(group, themeWith({ [group]: { text: "#eeeeee", fill: "#101010" } })), group).toBe(false);
     }
     expect(hardToRead("cart", themeWith({ cart: { nameCaps: true } }))).toBe(false);
   });
+  it("asks less of stars, which are not words", () => {
+    expect(hardToRead("stars", themeWith({ stars: { color: "#ffdd00" } }))).toBe(true);
+    expect(hardToRead("stars", themeWith({ stars: { color: "#c27c00" } }))).toBe(false);
+    expect(hardToRead("stars", themeWith({ stars: { count: "hide" } }))).toBe(false);
+  });
   it("leaves out colors that the look does not use", () => {
     expect(hardToRead("card", themeWith({ card: { text: "#eeeeee" } }))).toBe(true);
     expect(hardToRead("card", themeWith({ card: { text: "#eeeeee" } }, { card: "overlay" }))).toBe(false);
     expect(hardToRead("badge", themeWith({ badge: { saleText: "#ffffff" } }, { card: "row" }))).toBe(false);
+  });
+});
+
+describe("the words of the settings", () => {
+  it.each(["en", "es", "pt", "ko"])("are there in %s for every group and for the choices that are new", (locale) => {
+    const { storeEditor } = (JSON.parse(readFileSync(`messages/${locale}.json`, "utf8")) as { Commerce: { storeEditor: Record<string, unknown> } }).Commerce;
+    const word = (path: string) => path.split(".").reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], storeEditor);
+    const { together, options, cart, card } = SHOP_DESIGN;
+    for (const path of [
+      ...DESIGN_GROUPS.map((group) => `ownDesign.groups.${group}`), ...["like", "with", "more", "auto"].map((v) => `together.titles.${v}`),
+      ...["buttons", ...options.look.options].map((v) => `ownDesign.looks.${v}`), ...["open", ...cart.coupon.options].map((v) => `ownDesign.coupons.${v}`),
+      ...["look", "swipe", "coupon", "wide"].map((v) => `ownDesign.fields.${v}`), ...SHOP_DESIGN.main.font.options.map((v) => `choices.font.${v}`),
+    ]) expect(typeof word(path), path).toBe("string");
+    expect([together.title.options.length, card.swipe.kind]).toEqual([3, "on"]);
   });
 });

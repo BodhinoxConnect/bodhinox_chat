@@ -50,11 +50,13 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
     case "badge": return layout.card !== "row" && (weak(design?.badge?.saleText, design?.badge?.saleFill ?? colors.accent) || weak(design?.badge?.soldText, design?.badge?.soldFill ?? "#000000"));
     case "header": return weak(design?.header?.text, design?.header?.fill ?? (layout.header === "band" ? colors.primary : layout.header === "minimal" ? colors.background : colors.surface));
     case "options": {
-      const { fill, text, chosenFill, chosenText } = design?.options ?? {};
-      return weak(text, fill ?? colors.surface) || weak(chosenText, chosenFill ?? colors.primary);
+      const { fill, text, chosenFill, chosenText, look } = design?.options ?? {};
+      return weak(text, fill ?? colors.surface) || (look !== "list" && weak(chosenText, chosenFill ?? colors.primary));
     }
     case "fields": return weak(design?.fields?.text, design?.fields?.fill ?? "#ffffff");
     case "window": case "panel": case "pill": return weak(design?.[group]?.text, design?.[group]?.fill ?? colors.surface);
+    // Stars are a picture, not words, so less is enough.
+    case "stars": return !!design?.stars?.color && contrastRatio(design.stars.color, colors.background) < 3;
     default: return false;
   }
 }
@@ -70,7 +72,7 @@ const KNOWN_NAMES: Record<string, string> = {
 /** Where the words of a choice are, by its field. */
 const OPTION_WORDS: Record<string, string> = {
   align: "choices.align", logo: "choices.align", menu: "choices.align", shadow: "choices.shadow", font: "choices.font", letterCase: "choices.letterCase", spacing: "choices.spacing",
-  nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights",
+  nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights", look: "ownDesign.looks", coupon: "ownDesign.coupons",
 };
 /** "titleSpacing" has the words of "spacing". */
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
@@ -80,8 +82,10 @@ export function DesignField<G extends DesignGroup>({ group, name, label: given, 
   const t = useTranslations("Commerce.storeEditor");
   const { doc, theme, setTheme } = useBuilder();
   const id = useId();
+  // The two extra fonts are there to choose once the shop has them.
+  const noFont: Record<string, string> = { ...(!theme.font.sub && { sub: "" }), ...(!theme.font.accent && { accent: "" }) };
   // Where the words lie on the picture they take its lower part, so a badge stands at the top.
-  const merged = same ?? (name === "place" && theme.layout.card === "overlay" ? { "bottom-left": "top-left", "bottom-right": "top-right" } as Record<string, string> : undefined);
+  const merged = same ?? (name === "font" || name.endsWith("Font") ? noFont : name === "place" && theme.layout.card === "overlay" ? { "bottom-left": "top-left", "bottom-right": "top-right" } as Record<string, string> : undefined);
   const spec = (SHOP_DESIGN[group] as Record<string, DesignSpec>)[name];
   const value = (doc.theme.design?.[group] as Record<string, unknown> | undefined)?.[name];
   const set = (next: unknown, key?: string) => setTheme({ design: withDesign(doc.theme.design, group, { [name]: next } as DesignOf<G>) }, key);
@@ -101,7 +105,7 @@ export function DesignField<G extends DesignGroup>({ group, name, label: given, 
       const now = (value as string | undefined) ?? "";
       return (
         <ChoiceField id={id} label={label} value={merged?.[now] ?? now} onChange={(v) => set(v || undefined)}
-          options={[{ value: "", label: auto ?? t("automatic") }, ...spec.options.filter((o) => !merged?.[o]).map((o) => ({ value: o, label: t((o === "below" ? "ownDesign.below" : `${words}.${o}`) as never) }))]} />
+          options={[{ value: "", label: auto ?? t("automatic") }, ...spec.options.filter((o) => merged?.[o] === undefined).map((o) => ({ value: o, label: t((o === "below" ? "ownDesign.below" : `${words}.${o}`) as never) }))]} />
       );
     }
     case "on": return <SwitchRow label={label} hint={hint} checked={value === true} onChange={(on) => set(on || undefined)} />;
@@ -135,7 +139,7 @@ function WeakNote({ group }: { group: DesignGroup }) {
   const t = useTranslations("Commerce.storeEditor");
   const { theme } = useBuilder();
   if (!hardToRead(group, theme)) return null;
-  return <p role="status" className="flex gap-2 text-xs text-muted-foreground"><Info className="mt-px size-3.5 shrink-0" aria-hidden />{t("ownDesign.weak")}</p>;
+  return <p role="status" className="flex gap-2 text-xs text-muted-foreground"><Info className="mt-px size-3.5 shrink-0" aria-hidden />{t(group === "stars" ? "stars.weak" : "ownDesign.weak")}</p>;
 }
 
 function DesignReset({ group, named = false }: { group: DesignGroup; /** Says which group, where several stand together. */ named?: boolean }) {
@@ -241,6 +245,8 @@ export function OptionDesigns() {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, theme } = useBuilder();
   const { options, circles } = theme.design ?? {};
+  // A list has no button of its own for what is chosen.
+  const buttons = options?.look !== "list";
   const shown = moduleOf(doc.modules, "color_circles").on;
   return (
     <>
@@ -249,7 +255,12 @@ export function OptionDesigns() {
           <h4 className="text-[13px] font-semibold">{t("ownDesign.groups.options")}</h4>
           <p className="text-xs text-muted-foreground">{t("ownDesign.optionsHint")}</p>
         </div>
-        <DesignFields group="options" first={["fill", "text", "chosenFill", "chosenText", "corners", "stretch"]} more={[...edgeOf(options?.border, true), ...(options?.border === 0 ? [] : ["chosenBorder"] as const)]} />
+        <div className="space-y-1.5">
+          <DesignField group="options" name="look" auto={t("ownDesign.looks.buttons")} />
+          <p className="text-xs text-muted-foreground">{t("ownDesign.lookHint")}</p>
+        </div>
+        <DesignFields group="options" first={["fill", "text", ...(buttons ? ["chosenFill", "chosenText"] as const : []), "corners", ...(buttons ? ["stretch"] as const : [])]}
+          more={[...edgeOf(options?.border, true), ...(buttons && options?.border !== 0 ? ["chosenBorder"] as const : [])]} />
       </section>
       <Part title={t("ownDesign.groups.circles")} hint={shown ? undefined : t("ownDesign.circlesOff", { name: t("modules.color_circles.name") })}>
         {shown && <DesignFields group="circles" first={["size", "corners"]} more={[...edgeOf(circles?.border, true)]} />}
@@ -296,6 +307,10 @@ export function CartDesign() {
   const own = useBuilder().theme.design?.cart;
   return (
     <>
+      <div className="space-y-1.5">
+        <DesignField group="cart" name="coupon" auto={t("ownDesign.coupons.open")} />
+        <p className="text-xs text-muted-foreground">{t("ownDesign.couponHint")}</p>
+      </div>
       <DesignField group="cart" name="emptyLink" hint={t("ownDesign.emptyLinkHint")} />
       <DesignFields group="cart" first={["nameCaps"]} more={["pictureCorners", "pictureBorder", ...(own?.pictureBorder ? ["pictureLine"] as const : [])]} />
     </>
@@ -329,6 +344,62 @@ export function PhotoDesign() {
       </div>
       <ChoiceField label={t("photoLook.fit")} value={own?.fit ?? "fill"} onChange={(v) => set({ fit: v === "whole" ? v : undefined })}
         options={(["fill", "whole"] as const).map((v) => ({ value: v, label: t(`photoLook.fits.${v}`) }))} />
+    </>
+  );
+}
+
+/** The bar that stays in view on the product page, in the settings of its main part. On phones it is there unless it is switched off. */
+export function BuyBarDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, setTheme } = useBuilder();
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">{t("buyBar.hint")}</p>
+      <SwitchRow label={t("buyBar.phone")} checked={doc.theme.design?.buyBar?.phone !== "hide"}
+        onChange={(on) => setTheme({ design: withDesign(doc.theme.design, "buyBar", { phone: on ? undefined : "hide" }) })} />
+      <DesignField group="buyBar" name="wide" />
+      <DesignReset group="buyBar" />
+    </>
+  );
+}
+
+/** The products under the product, in the settings of the product page's main part. The shop loads up to 4 of them. */
+export function TogetherDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, theme, setTheme } = useBuilder();
+  const own = doc.theme.design?.together;
+  const set = (patch: DesignOf<"together">) => setTheme({ design: withDesign(doc.theme.design, "together", patch) });
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">{t("together.hint")}</p>
+      <ChoiceField label={t("together.title")} value={own?.title ?? "auto"} onChange={(v) => set({ title: v === "auto" ? undefined : v })}
+        options={(["auto", ...SHOP_DESIGN.together.title.options] as const).map((v) => ({ value: v, label: t(`together.titles.${v}`) }))} />
+      <ChoiceField label={t("together.count")} value={own?.count ?? "4"} onChange={(v) => set({ count: v === "4" ? undefined : v })}
+        options={([...SHOP_DESIGN.together.count.options, "4"] as const).map((v) => ({ value: v, label: v }))} />
+      {/* Cards with the picture on the side have their own number in a row. */}
+      {theme.layout.card !== "row" && (
+        <ChoiceField label={t("together.columns")} value={own?.columns ?? "auto"} onChange={(v) => set({ columns: v === "auto" ? undefined : v })}
+          options={(["auto", ...SHOP_DESIGN.together.columns.options] as const).map((v) => ({ value: v, label: v === "auto" ? t("list.ofTheme", { n: theme.layout.columns }) : v }))} />
+      )}
+      <DesignReset group="together" />
+    </>
+  );
+}
+
+/** The stars of reviews, everywhere in the shop. */
+export function StarDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, setTheme } = useBuilder();
+  return (
+    <>
+      <div className="space-y-1.5">
+        <DesignField group="stars" name="color" label={t("stars.color")} />
+        <p className="text-xs text-muted-foreground">{t("stars.colorHint")}</p>
+      </div>
+      <SwitchRow label={t("stars.count")} hint={t("stars.countHint")} checked={doc.theme.design?.stars?.count !== "hide"}
+        onChange={(on) => setTheme({ design: withDesign(doc.theme.design, "stars", { count: on ? undefined : "hide" }) })} />
+      <WeakNote group="stars" />
+      <DesignReset group="stars" />
     </>
   );
 }
@@ -412,6 +483,8 @@ export function CardDesign() {
         <DesignField group="card" name="button" />
         {own?.button && <p className="text-xs text-muted-foreground">{t("ownDesign.buttonHint")}</p>}
       </div>
+      {/* On a picture behind the words, or a small one beside them, there is no room to swipe. */}
+      {(look === "plain" || look === "bordered") && <DesignField group="card" name="swipe" hint={t("ownDesign.swipeHint")} />}
       {/* The edge a look has by itself has no color to choose: only one of the shop's own does. */}
       <DesignFields group="card" first={["align", ...(onPicture ? [] : ["fill", "text"] as const), "corners"]}
         more={["gap", "pad", "border", ...(own?.border ? ["borderColor"] as const : []), "shadow", ...(onPicture || look === "row" ? [] : ["photoPad"] as const), ...(onPicture || bare ? [] : ["photoCorners"] as const),
