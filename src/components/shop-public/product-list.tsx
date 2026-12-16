@@ -4,10 +4,12 @@
  * canvas. `list` is what the shop changed (ListPage); without it the page looks as it always did.
  */
 import Link from 'next/link';
-import { SlidersHorizontal, X } from 'lucide-react';
+import { ChevronDown, SlidersHorizontal, X } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
-import type { ListPage, ListPart } from '@/lib/commerce/shop-sections';
+import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
+import type { ListPage, ListPart, ShopModule } from '@/lib/commerce/shop-sections';
 import type { DrawnLayout } from '@/lib/commerce/shop-templates';
+import { ColorCircle } from './color-circle';
 import { buttonLabels, cardLabels, ProductCard, ProductGrid } from './product-card';
 import type { ShopT } from './shop-link';
 
@@ -23,10 +25,53 @@ export interface ListFilters {
   option?: string;
 }
 
+/**
+ * The option to filter by where colors are shown as circles: a list that opens, as a <select> cannot hold them. Every value keeps its name, and
+ * the dot of its own button says which one is chosen.
+ */
+function ColorFilter({ options, chosen, circles, open, t }: { options: [string, string[]][]; chosen: string; circles: ShopModule; open: boolean; t: ShopT }) {
+  const row = 'flex min-h-11 cursor-pointer items-center gap-2.5 text-sm has-checked:font-semibold', radio = 'size-4 shrink-0 accent-[var(--shop-primary)]';
+  const rows = 'grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-x-3', square = circles.settings.circleLook === 'square';
+  return (
+    <details open={open} className="group min-w-0 open:w-full">
+      <summary className={`${FIELD} flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden`}>
+        {/* The value in use, until another one is picked. */}
+        <span className="min-w-0 truncate">{t('optionLabel')}{chosen && <span className="hidden group-has-[[data-now]:checked]:inline">: {chosen.slice(chosen.indexOf(':') + 1)}</span>}</span>
+        <ChevronDown className="size-4 shrink-0 transition group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div role="group" aria-label={t('optionLabel')} className="mt-2 flex max-h-96 flex-col gap-2 overflow-y-auto p-1">
+        <label className={row}><input type="radio" name="option" value="" defaultChecked={!chosen} className={radio} />{t('anyOption')}</label>
+        {options.map(([name, values]) => {
+          const colors = isColorOption(name, circles.settings.option as string | null | undefined);
+          return (
+            <fieldset key={name} className="min-w-0">
+              <legend className="text-xs opacity-80">{name}</legend>
+              <div className={rows}>
+                {values.map((v) => {
+                  const value = `${name}:${v}`, face = colors ? swatchOf(v, circles.items) : null;
+                  return (
+                    <label key={v} className={row}>
+                      <input type="radio" name="option" value={value} defaultChecked={value === chosen} data-now={value === chosen || undefined} className={radio} />
+                      {face && <span aria-hidden className="shrink-0"><ColorCircle face={face} square={square} chosen={false} crossed={false} /></span>}
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{v}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 const FIELD = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-sm text-black';
 
-export function ProductList({ handle, products, currency, layout, locale, t, list = {}, filters, total, empty }: {
+export function ProductList({ handle, products, currency, layout, locale, t, list = {}, filters, circles, total, empty }: {
   handle: string; products: PublicProduct[]; currency: string | null; layout: DrawnLayout; locale: string; t: ShopT; list?: ListPage; filters?: ListFilters;
+  /** The shop's color circles: where they are on, the colors to filter by have them too. */
+  circles?: ShopModule;
   /** How many match. */
   total?: number;
   /** The words when there are none. */
@@ -36,6 +81,7 @@ export function ProductList({ handle, products, currency, layout, locale, t, lis
   const sort = !!filters && on('sort');
   const price = on('price') ? filters?.price : undefined;
   const options = on('option') && filters?.options ? Object.entries(filters.options) : [];
+  const colored = !!circles?.on && options.some(([name, values]) => isColorOption(name, circles.settings.option as string | null | undefined) && values.some((v) => swatchOf(v, circles.items)));
   const anything = sort || !!price || options.length > 0;
   const side = list.filters === 'side' && anything;
 
@@ -66,7 +112,8 @@ export function ProductList({ handle, products, currency, layout, locale, t, lis
           </label>
         </>
       )}
-      {options.length > 0 && (
+      {colored && <ColorFilter options={options} chosen={filters.option ?? ''} circles={circles} open={side} t={t} />}
+      {options.length > 0 && !colored && (
         <label className="flex flex-col gap-1 text-xs">
           {t('optionLabel')}
           <select name="option" defaultValue={filters.option ?? ''} className={FIELD}>

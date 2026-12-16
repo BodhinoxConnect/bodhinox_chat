@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { moduleOf } from '@/lib/commerce/shop-sections';
 import { PageSections } from '@/components/shop-public/page-sections';
 import { ProductList } from '@/components/shop-public/product-list';
 import type { ShopT } from '@/components/shop-public/shop-link';
@@ -36,7 +37,7 @@ export default async function ShopAllPage({ params, searchParams }: Props) {
     <div className="flex flex-col gap-5">
       <PageSections handle={handle} page="catalogue" above />
       <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{t('allProducts')}</h1>
-      <ProductList handle={handle} products={data.products} currency={data.shop.currency} layout={data.shop.theme.layout} locale={locale} t={t as unknown as ShopT} list={list}
+      <ProductList handle={handle} products={data.products} currency={data.shop.currency} layout={data.shop.theme.layout} locale={locale} t={t as unknown as ShopT} list={list} circles={moduleOf(data.shop.modules, 'color_circles')}
         filters={data.sort && { action: base, sorts: CATEGORY_SORTS, sort: data.sort, price: { min, max }, options: data.options, option }}
         total={data.total} empty={t(min || max || option ? 'noMatching' : 'noProducts')} />
       {data.next && (

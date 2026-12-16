@@ -283,3 +283,30 @@ describe('the finer design of cards and lists', () => {
     expect(stars('single')).toMatch(/aria-label="4.5\/5"[^]*>★<[^]*>4.5</);
   });
 });
+
+describe('colors in the filter', () => {
+  const circles = (on: boolean, settings = {}) => ({ on, settings, items: [{ name: 'House red', color: '#aa1122' }] });
+  const filters: ListFilters = { ...category, options: { Color: ['Maroon', 'House red', 'Zzyx'], Size: ['S'] }, option: 'Color:Maroon' };
+  const page = (more: object, with_: ListFilters = filters) => renderToStaticMarkup(<ProductList {...common} products={[]} layout={base} filters={with_} {...more} />);
+  it('are circles beside the names, with one button to choose for each value', () => {
+    const html = page({ circles: circles(true) });
+    expect(html).not.toContain('<select name="option"');
+    expect(count(html, 'type="radio"')).toBe(5);
+    expect(count(html, 'size-8')).toBe(2);
+    expect(html).toContain('background:#aa1122');
+    for (const name of ['Maroon', 'House red', 'Zzyx', 'S']) expect(html).toContain(`>${name}</span></label>`);
+    const chosen = html.match(/<input[^>]*checked=""[^>]*>/)![0];
+    for (const part of ['data-now="true"', 'name="option"', 'value="Color:Maroon"']) expect(chosen).toContain(part);
+    expect(count(html, 'checked=""')).toBe(1);
+    expect(count(html, 'min-h-11 cursor-pointer')).toBe(5);
+  });
+  it('know the shop\'s own word for the option', () => {
+    const own = { ...filters, options: { Dye: ['Maroon'] }, option: '' };
+    expect(page({ circles: circles(true) }, own)).toContain('<select name="option"');
+    expect(page({ circles: circles(true, { option: 'Dye' }) }, own)).toContain('size-8');
+  });
+  it('change nothing where circles are off, or no color is known', () => {
+    expect(page({ circles: circles(false) })).toBe(page({}));
+    expect(page({ circles: circles(true) }, category)).toBe(page({}, category));
+  });
+});

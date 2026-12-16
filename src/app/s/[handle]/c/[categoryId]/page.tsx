@@ -6,6 +6,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { moduleOf } from '@/lib/commerce/shop-sections';
 import { PageSections } from '@/components/shop-public/page-sections';
 import { ProductList } from '@/components/shop-public/product-list';
 import type { ShopT } from '@/components/shop-public/shop-link';
@@ -73,7 +74,7 @@ export default async function ShopCategoryPage({ params, searchParams }: Props) 
         </div>
       )}
 
-      <ProductList handle={handle} products={page.products} currency={page.shop.currency} layout={page.shop.theme.layout} locale={locale} t={t as unknown as ShopT} list={page.list}
+      <ProductList handle={handle} products={page.products} currency={page.shop.currency} layout={page.shop.theme.layout} locale={locale} t={t as unknown as ShopT} list={page.list} circles={moduleOf(page.shop.modules, 'color_circles')}
         filters={{ action: base, sorts: CATEGORY_SORTS, sort: page.sort, price: { min: query.min ?? '', max: query.max ?? '' }, options: page.options, option: query.option ?? '' }}
         total={page.total} empty={t('noMatching')} />
       {(later || page.next) && (

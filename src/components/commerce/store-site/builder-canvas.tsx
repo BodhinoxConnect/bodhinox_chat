@@ -422,7 +422,7 @@ function PreviewPage() {
           <h1 className={`text-2xl font-semibold @2xl:text-3xl ${shopCss.heading}`}>
             {kind === "search" ? (searched ? tShop("search.resultsFor", { query: searched }) : tShop("search.title")) : title ?? tShop("allProducts")}
           </h1>
-          {kind === "search" && !searched ? <p className="opacity-80">{tShop("search.prompt")}</p> : <ProductList key={page} handle={preview.handle} products={products} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} list={listPageOf(doc, page)} empty={tShop("noProducts")}
+          {kind === "search" && !searched ? <p className="opacity-80">{tShop("search.prompt")}</p> : <ProductList key={page} handle={preview.handle} products={products} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} list={listPageOf(doc, page)} circles={moduleOf(doc.modules, "color_circles")} empty={tShop("noProducts")}
             {...((title || kind === "search" || designOf(doc, page) || doc.listPage?.all) && { total: products.length, filters: {
               action: "", sort: kind === "search" ? "relevance" : "featured", sorts: kind === "search" ? SEARCH_SORTS : LIST_SORTS,
               // A collection has its own order, and no price or options to choose by.

@@ -230,6 +230,13 @@ describe('few products and titles', () => {
     expect(draw('product_grid', { onPhones: 'one' }, [], undefined, [SAREE])).toContain('grid-cols-1 @lg:grid-cols-2');
     expect(draw('product_grid', {}, [], undefined, [SAREE])).not.toContain('@lg:grid-cols-2');
   });
+  it('is a row to swipe on phones alone, with each product once', () => {
+    const html = draw('product_grid', { view: 'phoneSlider', onPhones: 'one' }, [], undefined, [SAREE]);
+    expect(html).toContain('@max-3xl/shop:[&amp;&gt;div]:flex');
+    expect(html).not.toContain('@lg:grid-cols-2');
+    expect(html.match(/data-product-card/g)).toHaveLength(1);
+    expect(draw('product_grid', {}, [], undefined, [SAREE])).not.toContain('/shop:[');
+  });
   it('has one photo of a featured product, or all of them', () => {
     const one = draw('featured_product', { product: ID }, [], undefined, [SAREE]), all = draw('featured_product', { product: ID, photos: 'all' }, [], undefined, [SAREE]);
     expect(one).not.toContain('data-preview-control');

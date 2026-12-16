@@ -63,7 +63,7 @@ const picture: ShopField[] = [image, line('alt', 120)];
 const product = (key = 'product'): ShopField => ({ key, kind: 'product' });
 /** How a product section lays its cards out. "auto" is the theme's own number of columns. */
 const productLayout: ShopField[] = [
-  { key: 'view', kind: 'choice', options: ['grid', 'slider'] }, { key: 'columns', kind: 'choice', options: ['auto', '2', '3', '4', '5'] },
+  { key: 'view', kind: 'choice', options: ['grid', 'slider', 'phoneSlider'] }, { key: 'columns', kind: 'choice', options: ['auto', '2', '3', '4', '5'] },
   { ...choice('onPhones', 'two', 'one'), extra: true },
 ];
 const button: ShopField[] = [line('buttonLabel', 30), { key: 'buttonLink', kind: 'link' }];
