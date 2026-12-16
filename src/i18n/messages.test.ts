@@ -287,11 +287,11 @@ describe('message catalogue parity', () => {
     expect(bad).toEqual([]);
   });
 
-  // A floor, not 100%: batches that add English keys to these screens need not add Hindi until v1.1-o.
-  // `npm run i18n:coverage -- hi --check` is the exact check.
-  it('hi.json covers at least 95% of the daily screens', () => {
-    expect(PARTIAL_LOCALES).toContain('hi');
-    const parts = coverage(loadCatalogue(SOURCE_LOCALE), loadCatalogue('hi'), PART1_HI);
+  // A floor, not 100%: batches that add English keys to these screens need not add the extra languages until v1.1-o.
+  // `npm run i18n:coverage -- <locale> --check` is the exact check.
+  it.each(['hi', 'de', 'fr', 'zh'])('%s.json covers at least 95%% of the daily screens', (locale) => {
+    expect(PARTIAL_LOCALES).toContain(locale);
+    const parts = coverage(loadCatalogue(SOURCE_LOCALE), loadCatalogue(locale), PART1_HI);
     const sum = (key: 'done' | 'total') => parts.reduce((n, part) => n + part[key], 0);
     expect(sum('done') / sum('total')).toBeGreaterThanOrEqual(0.95);
   });

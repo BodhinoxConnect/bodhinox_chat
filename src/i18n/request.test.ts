@@ -46,8 +46,8 @@ describe('request messages', () => {
     expect(await load()).toEqual({ locale: 'es', messages: es });
   });
 
-  it.each(['../../package', 'xx', 'de', ''])('never imports for the cookie %j', async (cookie) => {
-    vi.stubEnv('APP_EXTRA_LOCALES', 'hi,de');
+  it.each(['../../package', 'xx', 'ar', ''])('never imports for the cookie %j', async (cookie) => {
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi,ar');
     h.cookie = cookie;
     expect(await load()).toEqual({ locale: 'en', messages: en });
   });

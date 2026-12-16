@@ -8,11 +8,14 @@
  * interface uses (effectiveLocale).
  */
 import { createTranslator } from 'next-intl';
+import de from '../../../messages/de.json';
 import en from '../../../messages/en.json';
 import es from '../../../messages/es.json';
+import fr from '../../../messages/fr.json';
 import hi from '../../../messages/hi.json';
 import ko from '../../../messages/ko.json';
 import pt from '../../../messages/pt.json';
+import zh from '../../../messages/zh.json';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { mergeMessages } from './fallback';
 import { effectiveLocale, type AppLocale } from './locales';
@@ -20,7 +23,7 @@ import type { Translate, TranslateValues } from './translate';
 
 const CATALOGUES: Partial<Record<AppLocale, Record<string, unknown>>> = { en, es, ko, pt };
 // Languages still being translated: English for what they lack. Merged on first use, so a deployment without them pays nothing.
-const PARTIAL: Partial<Record<AppLocale, Record<string, unknown>>> = { hi };
+const PARTIAL: Partial<Record<AppLocale, Record<string, unknown>>> = { hi, de, fr, zh };
 
 function catalogue(locale: AppLocale): Record<string, unknown> {
   const partial = PARTIAL[locale];

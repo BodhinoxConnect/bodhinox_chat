@@ -1,18 +1,21 @@
 /**
  * A member's own settings for this workspace (member_preferences): their
- * interface language, their notification quiet hours, whether their push alerts show names and messages,
+ * interface language and region format, their notification quiet hours, whether their push alerts show names and messages,
  * their Contacts table columns and their inbox quick-chat strip mode. Reads and writes run
  * as the signed-in member through the app role; RLS limits writes to their own
  * row. A member with no row uses the defaults.
  */
 import { storedContactColumns, type ContactColumn } from '@/lib/contacts/column-ids';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { effectiveRegion, type RegionFormat } from '@/lib/format/region';
 import { isAppLocale, type AppLocale } from '@/lib/i18n/locales';
 import { storedStripMode, type StripMode } from '@/lib/inbox/window-strip';
 import { DEFAULT_QUIET_HOURS, type QuietHours } from '@/lib/notifications/quiet-hours';
 
 export interface MemberPreferences {
   language: AppLocale | null;
+  /** The member's own region format (v1.1-q); null follows the workspace's. Always null while REGION_FORMAT_ENABLED is off. */
+  region_format: RegionFormat | null;
   quiet_hours: QuietHours;
   /** Show the contact's name and message in push alerts (v1.1-k); only used while PUSH_PREVIEW_ENABLED is on. */
   push_preview: boolean;
@@ -20,6 +23,7 @@ export interface MemberPreferences {
 
 type Row = {
   language: string | null;
+  region_format: string | null;
   quiet_enabled: boolean;
   quiet_start: number;
   quiet_end: number;
@@ -29,9 +33,10 @@ type Row = {
 };
 
 export function rowToPreferences(row: Row | undefined): MemberPreferences {
-  if (!row) return { language: null, quiet_hours: { ...DEFAULT_QUIET_HOURS }, push_preview: false };
+  if (!row) return { language: null, region_format: null, quiet_hours: { ...DEFAULT_QUIET_HOURS }, push_preview: false };
   return {
     language: isAppLocale(row.language) ? row.language : null,
+    region_format: effectiveRegion(row.region_format, null),
     quiet_hours: {
       enabled: row.quiet_enabled,
       start: Number(row.quiet_start),
@@ -50,7 +55,7 @@ function own(context: TenantContext): TenantContext & { userId: string } {
 
 async function read(tx: TenantTransaction, accountId: string, userId: string): Promise<MemberPreferences> {
   const rows = await tx.$queryRaw<Row[]>`
-    SELECT language, quiet_enabled, quiet_start, quiet_end, quiet_time_zone, quiet_allow_mentions, push_preview
+    SELECT language, region_format, quiet_enabled, quiet_start, quiet_end, quiet_time_zone, quiet_allow_mentions, push_preview
     FROM member_preferences WHERE account_id=${accountId}::uuid AND user_id=${userId}::uuid`;
   return rowToPreferences(rows[0]);
 }
@@ -68,6 +73,18 @@ export async function saveMemberLanguage(context: TenantContext, language: AppLo
       INSERT INTO member_preferences(account_id,user_id,language)
       VALUES(${member.accountId}::uuid,${member.userId}::uuid,${language})
       ON CONFLICT (account_id,user_id) DO UPDATE SET language=EXCLUDED.language`;
+    return read(tx, member.accountId, member.userId);
+  });
+}
+
+/** Store the member's region format (null clears it, so the workspace's applies). */
+export async function saveMemberRegion(context: TenantContext, region: RegionFormat | null): Promise<MemberPreferences> {
+  const member = own(context);
+  return withTenant(member, async (tx) => {
+    await tx.$executeRaw`
+      INSERT INTO member_preferences(account_id,user_id,region_format)
+      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${region})
+      ON CONFLICT (account_id,user_id) DO UPDATE SET region_format=EXCLUDED.region_format`;
     return read(tx, member.accountId, member.userId);
   });
 }

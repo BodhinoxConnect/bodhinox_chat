@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BellRing, CalendarClock, CalendarDays, Clock, Loader2, X } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";

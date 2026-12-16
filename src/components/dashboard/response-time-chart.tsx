@@ -19,7 +19,8 @@ interface ResponseTimeChartProps {
   thresholdMinutes?: number
 }
 
-import { useFormatter, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormatter } from '@/lib/format/use-formatter'
 
 // Single category, single colour — the data is "average minutes
 // per weekday". Tremor expects categories as the second tuple in

@@ -13,7 +13,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { TYPE_ICON, TYPE_TONE, dayOf, matchesFilter, notificationHref, type Filter } from "@/components/notifications/notification-meta";
 import { NotificationFilters } from "@/components/notifications/notifications-panel";
 

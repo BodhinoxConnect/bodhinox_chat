@@ -1,6 +1,6 @@
 // How much of messages/en.json another language translates.
 //   npm run i18n:coverage -- <locale> [--check]
-// Prints the count per top-level namespace and for the Hindi part 1 list (src/lib/i18n/coverage.ts).
+// Prints the count per top-level namespace and for the part 1 list, the daily screens (src/lib/i18n/coverage.ts).
 // --check exits 1 when a part 1 string is missing or the file has a key English does not.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -22304,7 +22304,11 @@
       "languageHint": "The language Bodhinox shows for you.",
       "languageWorkspace": "Workspace default ({language})",
       "languageDefault": "Workspace default",
-      "languageFailed": "Could not save your language."
+      "languageFailed": "Could not save your language.",
+      "regionFormat": "Number and date format",
+      "regionFormatWorkspace": "Workspace format ({region})",
+      "regionFormatDefault": "Workspace format",
+      "regionFormatFailed": "Could not save your number and date format."
     },
     "workspace": {
       "title": "Workspace",
@@ -22318,6 +22322,9 @@
       "language": "Default language",
       "languageHint": "For members who have not chosen their own",
       "languageUnset": "Not set (app default)",
+      "regionFormat": "Number and date format",
+      "regionFormatHint": "How dates, times, numbers and prices are written on screen, for members who have not chosen their own. Invoices and emails do not change.",
+      "regionFormatUnset": "Not set (follows the language)",
       "copyMonday": "Copy Monday to weekdays",
       "copied": "Monday copied to Tuesday through Friday",
       "hoursHint": "Outside these hours, customers get your after-hours reply.",

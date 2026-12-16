@@ -14,6 +14,7 @@ import { NextIntlClientProvider, useLocale, useMessages } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { formatDate, type DateStyle } from '@/lib/format/date';
+import { activeRegion } from '@/lib/format/region';
 import { DEFAULT_TIME_ZONE, resolveTimeZone, timeZoneShortLabel } from '@/lib/time/workspace-time';
 
 interface WorkspaceTimeZoneValue {
@@ -75,7 +76,7 @@ export function useWorkspaceTime() {
       const date = value instanceof Date ? value : new Date(value);
       if (Number.isNaN(date.getTime())) return '';
       try {
-        return new Intl.DateTimeFormat(locale, { ...options, timeZone }).format(date);
+        return new Intl.DateTimeFormat(activeRegion() ?? locale, { ...options, timeZone }).format(date);
       } catch {
         return new Intl.DateTimeFormat('en-IN', { ...options, timeZone }).format(date);
       }

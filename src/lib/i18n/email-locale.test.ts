@@ -39,7 +39,9 @@ describe('an extra language', () => {
   it('shows English, never a key path, for what it does not translate', () => {
     expect(getLocaleT('hi', 'Pwa')('shortcutInbox')).toBe('इनबॉक्स');
     expect(getLocaleT('hi', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
-    expect(getLocaleT('de', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
+    expect([getLocaleT('de', 'Pwa')('shortcutInbox'), getLocaleT('fr', 'Pwa')('shortcutInbox'), getLocaleT('zh', 'Pwa')('shortcutInbox')])
+      .toEqual(['Posteingang', 'Boîte de réception', '收件箱']);
+    for (const code of ['de', 'fr', 'zh', 'ar'] as const) expect(getLocaleT(code, 'AuthEmails')('resetSubject'), code).toBe('Reset your Bodhinox password');
   });
 
   it('is used for emails only while the switch lists it', () => {

@@ -24,8 +24,8 @@ vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ user: { id: 'u' }, profil
 vi.mock('@/hooks/use-workspace-time', () => ({ useWorkspaceTime: () => ({ formatWith: () => '', timeZone: 'UTC', format: () => '' }) }));
 vi.mock('@/lib/data/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: () => ({ then: () => undefined }) }));
-vi.mock('@/lib/i18n/locale-client', () => ({ syncLocale: () => h.now, saveLocale: vi.fn() }));
-vi.mock('./settings-draft', () => ({ useSettingsDraft: vi.fn() }));
+vi.mock('@/lib/i18n/locale-client', () => ({ syncLocale: () => h.now, saveLocale: vi.fn(), saveRegion: vi.fn() }));
+vi.mock('./settings-draft', () => ({ useSettingsDraft: vi.fn(), useReloadWhenSaved: () => vi.fn() }));
 vi.mock('@/components/ui/select', () => ({
   Select: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
   SelectTrigger: ({ id }: { id?: string }) => <i id={id} />,

@@ -15,7 +15,7 @@ export const ALL_LOCALES = [...APP_LOCALES, 'hi', 'ar', 'de', 'fr', 'zh'] as con
 export type AppLocale = (typeof ALL_LOCALES)[number];
 
 /** Extra languages with a catalogue file in messages/ (and an import in email-locale.ts). */
-const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi'] satisfies AppLocale[];
+const SHIPPED_EXTRA_LOCALES: readonly string[] = ['hi', 'de', 'fr', 'zh'] satisfies AppLocale[];
 
 /** Writing direction (read from v1.1-p on) and the font group the root layout loads. */
 export const LOCALE_META: Record<AppLocale, { dir: 'ltr' | 'rtl'; font: 'latin' | 'devanagari' | 'arabic' | 'cjk' }> = {
