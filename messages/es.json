@@ -13504,8 +13504,8 @@
       "restore": "Recuperar",
       "saveBeforeRestore": "Guarda o descarta tus cambios antes de recuperar una versión.",
       "device": "Tamaño de vista previa",
-      "phone": "Móvil",
-      "desktop": "Ordenador",
+      "phone": "Teléfono",
+      "desktop": "Computadora",
       "previewOf": "Página a ver",
       "sections": {
         "announcement": "Anuncio",
@@ -13608,7 +13608,7 @@
         "seconds": "Segundos por imagen",
         "arrows": "Flechas",
         "categoryLook": "Mostrar como",
-        "perRow": "Por fila en el ordenador",
+        "perRow": "Por fila en la computadora",
         "imageShare": "Espacio para la imagen",
         "px": "Tamaño en píxeles",
         "phonePx": "Píxeles en el teléfono",
@@ -13667,11 +13667,11 @@
         "ownName": "Tu nombre para este bloque",
         "slideMark": "Lugar entre las diapositivas",
         "linked": "Enlace con otras páginas",
-        "phoneWidth": "Ancho en el móvil",
-        "phoneAbove": "Espacio arriba en el móvil",
-        "phonePad": "Espacio interior en el móvil",
-        "phoneCorners": "Esquinas en el móvil",
-        "phoneTextSize": "Tamaño del texto en el móvil",
+        "phoneWidth": "Ancho en el teléfono",
+        "phoneAbove": "Espacio arriba en el teléfono",
+        "phonePad": "Espacio interior en el teléfono",
+        "phoneCorners": "Esquinas en el teléfono",
+        "phoneTextSize": "Tamaño del texto en el teléfono",
         "payWays": "Formas de pago",
         "wordsAfter": "Palabras después del nombre",
         "wordsAbove": "Palabras encima",
@@ -13853,7 +13853,7 @@
           "huge": "Muy grande"
         },
         "phoneSize": {
-          "same": "Como en el ordenador",
+          "same": "Como en la computadora",
           "small": "Pequeño",
           "medium": "Mediano",
           "large": "Grande",
@@ -13865,7 +13865,7 @@
           "large": "Grande"
         },
         "phoneAlign": {
-          "same": "Como en el ordenador",
+          "same": "Como en la computadora",
           "left": "Izquierda",
           "center": "Centro",
           "right": "Derecha"
@@ -13873,7 +13873,7 @@
         "show": {
           "all": "Todas las pantallas",
           "phone": "Solo teléfonos",
-          "desktop": "Solo ordenadores"
+          "desktop": "Solo computadoras"
         },
         "shape": {
           "auto": "Como es",
@@ -14093,7 +14093,7 @@
           "address": "Dirección"
         },
         "phoneCorners": {
-          "same": "Como en el ordenador",
+          "same": "Como en la computadora",
           "theme": "Como el tema",
           "none": "Rectas",
           "small": "Algo redondas",
@@ -14102,7 +14102,7 @@
           "round": "Del todo redondas"
         },
         "phoneTextSize": {
-          "same": "Como en el ordenador",
+          "same": "Como en la computadora",
           "normal": "Normal",
           "small": "Pequeño",
           "large": "Grande"
@@ -14352,8 +14352,8 @@
           "hint": "Un botón en cada página que abre un chat."
         },
         "tab_bar": {
-          "name": "Barra de pestañas móvil",
-          "hint": "Inicio, tienda, búsqueda, carrito y cuenta abajo en el móvil."
+          "name": "Barra de pestañas en el teléfono",
+          "hint": "Inicio, tienda, búsqueda, carrito y cuenta abajo en el teléfono."
         },
         "promo_bar": {
           "name": "Barra de ofertas",
@@ -14616,12 +14616,12 @@
         "show": {
           "label": "Mostrar en",
           "all": "Todas las pantallas",
-          "phone": "Solo móviles",
-          "desktop": "Solo ordenadores"
+          "phone": "Solo teléfonos",
+          "desktop": "Solo computadoras"
         },
         "phoneSpace": {
           "label": "Espacio en el teléfono",
-          "same": "Como en el ordenador",
+          "same": "Como en la computadora",
           "none": "Ninguno",
           "small": "Pequeño",
           "normal": "Normal",
@@ -14940,7 +14940,7 @@
         "hint": "Lo que va junto a las fotos de un producto.",
         "arrangement": "Disposición",
         "wholeShop": "La disposición vale para toda la tienda, no solo para este diseño.",
-        "sideHint": "Para ordenadores. En el móvil las fotos van primero.",
+        "sideHint": "Para computadoras. En el teléfono las fotos van primero.",
         "order": "Orden",
         "always": "Siempre visible",
         "reset": "Volver al orden habitual",
@@ -15036,7 +15036,7 @@
           "top": "Arriba",
           "side": "Al lado"
         },
-        "placeHint": "Al lado es para ordenadores. En el móvil, los filtros quedan entonces plegados.",
+        "placeHint": "Al lado es para computadoras. En el teléfono, los filtros quedan entonces plegados.",
         "parts": {
           "sort": "Orden",
           "price": "Precio",
@@ -15082,7 +15082,7 @@
         },
         "reset": "Restablecer",
         "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
-        "textHint": "Los tamaños son para ordenadores. Los grandes se reducen solos en el teléfono. Una sección con títulos pequeños o grandes sale más pequeña o más grande que esto.",
+        "textHint": "Los tamaños son para computadoras. Los grandes se reducen solos en el teléfono. Una sección con títulos pequeños o grandes sale más pequeña o más grande que esto.",
         "textMore": "Fuente, mayúsculas y espacio",
         "levels": {
           "banner": "Título del banner",
@@ -15151,7 +15151,7 @@
           "look": "Mostrar las opciones como",
           "swipe": "Deslizar las fotos en teléfonos",
           "coupon": "Campo del código de descuento",
-          "wide": "En ordenadores",
+          "wide": "En computadoras",
           "phoneMenu": "Botón del menú en teléfonos",
           "tools": "Cuenta, búsqueda y carrito en computadoras",
           "cartCount": "Cantidad de artículos en el carrito",
@@ -15180,7 +15180,7 @@
           "priceFont": "Fuente de los precios",
           "added": "Al añadir un producto",
           "inner": "Color de las líneas de dentro",
-          "phone": "Debajo de la foto en móviles",
+          "phone": "Debajo de la foto en teléfonos",
           "small": "Tamaño de las fotos pequeñas",
           "low": "Fotos no más altas que la pantalla",
           "own": "Solo fotos del color elegido",
@@ -15189,10 +15189,10 @@
           "arrow": "Flechas",
           "arrowBox": "Detrás de las flechas",
           "label": "Texto del enlace",
-          "swipeWide": "Fotos también en ordenadores",
+          "swipeWide": "Fotos también en computadoras",
           "buttonFill": "Color detrás del botón",
           "buttonText": "Color del texto del botón",
-          "buttonPhone": "Botón en móviles",
+          "buttonPhone": "Botón en teléfonos",
           "dots": "Colores en la tarjeta",
           "across": "Espacio entre productos, a lo ancho",
           "down": "Espacio entre filas",
@@ -15274,7 +15274,7 @@
           "same": "Como en la página del producto",
           "photo": "Fotos de los colores"
         },
-        "buttonMore": "Color y móviles",
+        "buttonMore": "Color y teléfonos",
         "viewAllHint": "Para todas las secciones que muestran productos. Sin texto propio dice Ver todo.",
         "chipsHint": "El precio mínimo, el máximo y la opción aparecen encima de los productos. El comprador pulsa uno para quitarlo.",
         "fewHint": "Dice Quedan pocos. El carrito sigue diciendo cuántos quedan cuando alguien quiere más.",
@@ -15310,7 +15310,7 @@
           "right": "Fotos pequeñas a la derecha",
           "dots": "Una foto con puntos"
         },
-        "hint": "Para ordenadores. En el móvil, el comprador desliza de una foto a otra.",
+        "hint": "Para computadoras. En el teléfono, el comprador desliza de una foto a otra.",
         "fit": "Foto en su marco",
         "fits": {
           "fill": "Llenar",
@@ -15409,7 +15409,7 @@
       "together": {
         "hint": "Los productos debajo de los detalles del producto. La tienda sugiere hasta 4.",
         "count": "Cuántos productos",
-        "columns": "Por fila en ordenadores",
+        "columns": "Por fila en computadoras",
         "title": "Título",
         "titles": {
           "auto": "Automático",
@@ -15430,9 +15430,9 @@
         "tooManyLists": "No se cambió. Una página con esta sección tendría más de {max} listas de productos o reseñas."
       },
       "phoneLook": {
-        "note": "Los ajustes con esta señal solo cambian el móvil. Los demás cambian todas las pantallas.",
-        "sign": "Solo en el móvil",
-        "back": "{name}: volver al valor del ordenador"
+        "note": "Los ajustes con esta señal solo cambian el teléfono. Los demás cambian todas las pantallas.",
+        "sign": "Solo en el teléfono",
+        "back": "{name}: volver al valor de la computadora"
       },
       "payHint": "Escribe cada forma de pago en su propia línea. Pon solo las que tus compradores pueden usar.",
       "copyrightHint": "El año y el nombre de tu tienda se añaden solos.",
