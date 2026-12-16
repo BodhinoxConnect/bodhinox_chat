@@ -424,9 +424,12 @@ function cardPaint(design: ShopDesign, colors: ShopColors, behind: string): Reco
 
 /** The theme for what is drawn on `behind`: see-through cards take on some of it, so the colors in them are chosen again. */
 export function themeOn(theme: ResolvedShopTheme, behind: string): ResolvedShopTheme {
-  const { design, layout } = theme;
-  if (!design?.card?.fill || !isSeeThrough(design.card.fill) || behind === theme.colors.background) return theme;
-  return { ...theme, layout: { ...layout, look: { ...layout.look, paint: cardPaint(design, theme.colors, behind) } } };
+  const { design, layout, colors } = theme, card = design?.card;
+  if (!card || behind === colors.background) return theme;
+  const painted = !!card.fill && isSeeThrough(card.fill), own = cardButton(design, colors, layout.card, behind);
+  const button = own && own.buttonFill && isSeeThrough(own.buttonFill) ? own : undefined;
+  if (!painted && !button) return theme;
+  return { ...theme, layout: { ...layout, look: { ...layout.look, ...(painted && { paint: cardPaint(design, colors, behind) }), ...(button && { card: { ...card, ...button } }) } } };
 }
 
 /** A badge with the color of its words: a see-through one lies on a photo nobody knows, so it counts as on the page. */
@@ -436,9 +439,21 @@ const drawnBadge = (badge: BadgeDesign, page: string): BadgeDesign => ({
   ...(badge.soldFill && isSeeThrough(badge.soldFill) && { soldText: badge.soldText ?? readableOn(solidOn(badge.soldFill, page)) }),
 });
 
-/** A card with the color of the words on its button, where that is see-through: it lies on the card. */
-const drawnCard = (card: CardDesign, colors: ShopColors): CardDesign => (card.buttonFill && isSeeThrough(card.buttonFill)
-  ? { ...card, buttonText: card.buttonText ?? readableOn(solidOn(card.buttonFill, solidOn(card.fill ?? colors.surface, colors.background))) } : card);
+/**
+ * The colors of the button on a card that lies on `behind`, when the shop chose one of them. Words without a color behind them keep the one
+ * they were chosen on, whatever section they come to. On a see-through color, words that could not be read there are chosen again; on a
+ * photo nobody knows it is made solid.
+ */
+export function cardButton(design: ShopDesign, colors: ShopColors, look: ShopLayout['card'], behind: string): Pick<CardDesign, 'buttonFill' | 'buttonText'> | undefined {
+  const { fill: cardFill, buttonFill, buttonText } = design.card ?? {};
+  if (!buttonFill && !buttonText) return undefined;
+  const fill = buttonFill ?? design.main?.fill ?? colors.primary;
+  if (!isSeeThrough(fill)) return { buttonFill: fill, buttonText: buttonText ?? readableOn(fill) };
+  if (look === 'overlay') { const solid = solidOn(fill, colors.surface); return { buttonFill: solid, buttonText: buttonText ?? readableOn(solid) }; }
+  const surface = behind === colors.background ? colors.surface : paintedColors(colors, [behind], null).surface;
+  const back = solidOn(fill, cardFill ? solidOn(cardFill, behind) : look === 'plain' ? behind : surface);
+  return { buttonFill: fill, buttonText: buttonText && (behind === colors.background || contrastRatio(buttonText, back) >= 3) ? buttonText : readableOn(back) };
+}
 
 /** The one place where the design's colors that follow the palette become colors to draw with. */
 export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTheme {
@@ -448,7 +463,7 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
   const design = settings.design && drawnDesign(settings.design, colors);
   const paint = design && cardPaint(design, colors, colors.background);
   const look: CardLook | undefined = design?.card || design?.badge || design?.prices?.code || design?.prices?.oldFirst || design?.stars?.count || design?.stars?.look || design?.fields?.chips || design?.together ? {
-    ...(design.card && { card: drawnCard(design.card, colors) }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
+    ...(design.card && { card: { ...design.card, ...cardButton(design, colors, settings.layout?.card ?? base.layout.card, colors.background) } }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
     ...(design.prices?.code && { code: true }), ...(design.prices?.oldFirst && { oldFirst: true }), ...(design.stars?.count && { noCount: true }), ...(design.stars?.look && { stars: design.stars.look }), ...(design.fields?.chips && { chips: true }), ...(design.together && { together: design.together }),
   } : undefined;
   return {

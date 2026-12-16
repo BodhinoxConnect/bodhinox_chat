@@ -189,7 +189,7 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
   );
 
   return (
-    <div className="grid gap-6 @5xl:grid-cols-[1fr_380px]">
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 @5xl:grid-cols-[minmax(0,1fr)_380px]">
       <section aria-labelledby="cart-heading" className="flex flex-col gap-3">
         <h1 id="cart-heading" className={`text-2xl font-semibold ${css.heading}`}>
           {one ? t('buy.buyNow') : own?.title ?? t('cart')}{!one && own?.itemCount === 'show' && <> <span className="text-sm font-normal opacity-70">{t('account.items', { count: cartCount(lines) })}</span></>}

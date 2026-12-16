@@ -99,7 +99,7 @@ export function CartLines({ handle, lines, money, onQty, preview = false }: {
     <ul className="flex flex-col gap-3">
       {lines.map((line) => (
         <li key={line.variantId} className="flex gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-3 ring-1 ring-black/5">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
             <Link href={`/s/${handle}/p/${line.productId}`} prefetch={preview ? false : undefined} className="font-medium hover:underline">{line.name}</Link>
             {Object.keys(line.options).length > 0 && <p className="text-xs opacity-70">{Object.values(line.options).join(' · ')}</p>}
             <p className="text-sm">{money(line.unitPriceMinor)}</p>

@@ -67,6 +67,8 @@ describe('the photos of the chosen color', () => {
   });
   it('are all of them where a color would have none', () => {
     expect(photosOfColor([v('Red', null), v('Blue', 0)], { Color: 'Red' }, 1, isColor)).toEqual([0]);
+    // Not the size chart alone.
+    expect(photosOfColor([v('Red', null), v('Blue', 0)], { Color: 'Red' }, 2, isColor)).toEqual([0, 1]);
   });
 });
 

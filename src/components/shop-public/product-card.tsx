@@ -14,6 +14,7 @@ import { Stars } from './product-reviews';
 import { QuickAdd } from './quick-add';
 import { QuickView } from './quick-view';
 import { percentOff, priceText } from './price-text';
+import { PriceWord } from './price-word';
 import type { ShopT } from './shop-link';
 
 /**
@@ -120,12 +121,13 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
       </Link>
     )));
   // The button's own colors take the place of the main color and of the shop's main button, for it alone.
-  const buttonText = own.buttonText ?? (own.buttonFill && readableOn(own.buttonFill));
-  const buttonStyle = styled({ ...(own.buttonFill && { '--shop-primary': own.buttonFill, '--shop-main-fill': own.buttonFill }), ...(buttonText && { '--shop-on-primary': buttonText, '--shop-main-text': buttonText }) } as CSSProperties);
-  const onPhones = own.buttonPhone === 'hide' ? ' @max-2xl:hidden' : '';
+  const { buttonFill, buttonText = buttonFill && readableOn(buttonFill) } = own;
+  const buttonStyle = styled({ ...(buttonFill && { '--shop-primary': buttonFill, '--shop-main-fill': buttonFill }), ...(buttonText && { '--shop-on-primary': buttonText, '--shop-main-text': buttonText }) } as CSSProperties);
+  // Measured on the whole shop (globals.css): a narrow column on a computer is no phone.
+  const onPhones = own.buttonPhone === 'hide' ? ' @max-2xl/shop:hidden' : '';
   const button = (round: boolean, note?: 'left' | 'right' | 'before') => {
     const it = press(round, note);
-    return it && (buttonStyle || onPhones) ? <div style={buttonStyle} className={`@2xl:contents${onPhones || ' contents'}`}>{it}</div> : it;
+    return it && (buttonStyle || onPhones) ? <div style={buttonStyle} className={`contents${onPhones}`}>{it}</div> : it;
   };
 
   // Over the photo the words take its lower part, so a badge for the bottom goes to the top there.
@@ -170,11 +172,12 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const bare = card === 'plain' && !own.fill;
   const [aligned, lined] = own.align ? ALIGN[own.align] : [];
   const lineUp = lined ? ` ${lined}` : '';
-  const before = onSale && <s className="text-xs opacity-70">{money(cheapest.compareAtMinor!)}</s>, oldFirst = layout.look?.oldFirst;
+  const oldFirst = onSale && layout.look?.oldFirst;
+  const before = onSale && <s className="text-xs opacity-70">{oldFirst && <PriceWord kind="old" />}{money(cheapest.compareAtMinor!)}</s>;
   const price = (tone: string) => cheapest && (
     <p style={styled({ fontSize: letters(own.priceSize) })} className={`flex flex-wrap items-baseline gap-x-2 text-sm${lineUp}`}>
       {oldFirst && before}
-      <span style={styled({ color: own.priceColor && (!own.fill && card !== 'overlay' ? 'var(--shop-card-price, var(--shop-primary))' : own.priceColor) })} className={`font-semibold ${tone}`}>{varied ? `${labels.from} ` : ''}{money(cheapest.priceMinor)}</span>
+      <span style={styled({ color: own.priceColor && (!own.fill && card !== 'overlay' ? 'var(--shop-card-price, var(--shop-primary))' : own.priceColor) })} className={`font-semibold ${tone}`}>{oldFirst && <PriceWord kind="now" />}{varied ? `${labels.from} ` : ''}{money(cheapest.priceMinor)}</span>
       {!oldFirst && before}
     </p>
   );

@@ -355,6 +355,8 @@ html[data-theme="rose"] {
 }
 
 /* Public shop (store plan Phase 8, batch 7): a visible keyboard focus ring in the shop's own text color (it always contrasts with the page). */
+/* The whole shop by name, for what counts with its width and not with that of a column in it (product-card.tsx). */
+.shop-a11y { container-name: shop; }
 .shop-a11y :is(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--shop-text);
   outline-offset: 2px;

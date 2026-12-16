@@ -12,6 +12,7 @@ import type { ShopModule } from '@/lib/commerce/shop-sections';
 import { ColorCircle, type ColorFace } from './color-circle';
 import { useDesignExtras } from './design-context';
 import { percentOff } from './price-text';
+import { PriceWord } from './price-word';
 import { LINE_MAX, movedPicks, pickValue, valueState, type ValueState } from './product-options';
 import { str } from './section-kit';
 
@@ -107,12 +108,13 @@ export function PriceLine({ variant, money, space = '' }: { variant: Variant; mo
   const t = useTranslations('ShopPublic');
   const { compareAtMinor: before, priceMinor: now } = variant;
   const prices = useDesignExtras().prices, percent = prices?.percent ? percentOff(now, before) : 0;
-  const old = before !== null && before > now && <s className="opacity-60">{money(before)}</s>;
+  const cheaper = before !== null && before > now, oldFirst = cheaper && prices?.oldFirst;
+  const old = cheaper && <s className="opacity-60">{oldFirst && <PriceWord kind="old" />}{money(before)}</s>;
   return (
     <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
-      {prices?.oldFirst && old}
-      <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(now)}</span>
-      {!prices?.oldFirst && old}
+      {oldFirst && old}
+      <span className="text-xl font-semibold text-[var(--shop-primary)]">{oldFirst && <PriceWord kind="now" />}{money(now)}</span>
+      {!oldFirst && old}
       {percent > 0 && <span className="self-center rounded-full bg-[var(--shop-accent)] px-2 py-0.5 text-sm font-semibold text-[var(--shop-on-accent)]">{t('buy.percentOff', { percent })}</span>}
     </p>
   );

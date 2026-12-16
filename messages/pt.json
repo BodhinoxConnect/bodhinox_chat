@@ -15107,8 +15107,9 @@
         "buttonMore": "Cor e celular",
         "viewAllHint": "Para todas as seções que mostram produtos. Sem texto próprio diz Ver tudo.",
         "chipsHint": "O preço mínimo, o máximo e a opção ficam acima dos produtos. O comprador toca em um para removê-lo.",
-        "fewHint": "Diz Restam poucos.",
-        "oldFirstHint": "Nos cartões e na página do produto."
+        "fewHint": "Diz Restam poucos. O carrinho ainda diz quantos restam quando alguém quer mais.",
+        "oldFirstHint": "Nos cartões e na página do produto.",
+        "aroundHint": "Para as páginas que listam produtos."
       },
       "statusSaving": "Salvando",
       "statusRetry": "Não salvo. Vamos tentar de novo em breve.",
@@ -24942,6 +24943,10 @@
     "fewLeft": "Restam poucos",
     "filters": {
       "remove": "Remover {name}"
+    },
+    "priceWords": {
+      "old": "Preço antigo",
+      "now": "Preço atual"
     }
   },
   "ShopMarketing": {

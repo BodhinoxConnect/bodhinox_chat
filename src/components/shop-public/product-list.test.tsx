@@ -231,16 +231,16 @@ describe('the not-found page of a shop', () => {
 describe('the finer design of cards and lists', () => {
   type Look = NonNullable<Parameters<typeof ProductList>[0]['layout']['look']>;
   const withLook = (look: Look, card: ShopLayout['card'] = 'plain', list: ListPage = {}, filters?: ListFilters) => renderToStaticMarkup(
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: { buy: { allInCart: 'x' } } }}><ProductList {...common} layout={{ ...base, card, look }} list={list} filters={filters} /></NextIntlClientProvider>);
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: { buy: { allInCart: 'x' }, priceWords: { old: 'Old price', now: 'Price now' } } }}><ProductList {...common} layout={{ ...base, card, look }} list={list} filters={filters} /></NextIntlClientProvider>);
   it.each(CARDS)('gives the button of %s cards its own colors, and takes it from phones', (card) => {
     const html = withLook({ card: { button: 'show', buttonFill: '#ffee00', buttonPhone: 'hide' } }, card, { quick: true });
     expect(count(html, '--shop-main-fill:#ffee00')).toBe(2);
     expect(count(html, '--shop-on-primary:#000000')).toBe(2);
-    expect(html).toContain('@2xl:contents @max-2xl:hidden');
+    expect(html).toContain('contents @max-2xl/shop:hidden');
   });
   it('puts the old price first when asked to', () => {
     expect(withLook({})).toMatch(/100[^<]*<\/span><s/);
-    expect(withLook({ oldFirst: true })).toMatch(/200[^<]*<\/s><span/);
+    expect(withLook({ oldFirst: true })).toMatch(/Old price <\/span>[^<]*200[^<]*<\/s><span[^>]*><span class="sr-only">Price now /);
   });
   it('sets the room between the cards and around them', () => {
     const html = withLook({ card: { across: 24, down: 0, around: 40 } });

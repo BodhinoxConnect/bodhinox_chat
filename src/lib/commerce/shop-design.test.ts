@@ -294,7 +294,18 @@ describe('cards, prices and lists', () => {
   });
   it('have words that can be read on a see-through button', () => {
     expect(look({ card: { buttonFill: '#00000010' } })?.card?.buttonText).toBe('#000000');
-    expect(look({ card: { buttonFill: '#000000' } })?.card).toEqual({ buttonFill: '#000000' });
+    expect(look({ card: { buttonFill: '#000000' } })?.card).toEqual({ buttonFill: '#000000', buttonText: '#ffffff' });
+  });
+  it('keep the words of their button readable in a section of another color, and on a photo', () => {
+    const { primary } = resolveTheme('wellness', {}).colors;
+    const on = (card: ShopDesign['card'], layout: 'plain' | 'overlay' = 'plain', behind = '#101010') => {
+      const theme = resolveTheme('wellness', { layout: { card: layout }, design: { card } });
+      return [theme.layout.look?.card, themeOn(theme, behind).layout.look?.card] as const;
+    };
+    // Words alone are drawn on the color they were chosen on, everywhere.
+    for (const card of on({ buttonText: '#ffffff' })) expect(card).toEqual({ buttonFill: primary, buttonText: '#ffffff' });
+    for (const card of [{ buttonFill: '#00000010' }, { buttonFill: '#00000010', buttonText: '#000000' }]) expect(on(card).map((c) => c?.buttonText)).toEqual(['#000000', '#ffffff']);
+    for (const card of on({ buttonFill: '#00000010' }, 'overlay')) expect(card?.buttonFill).toMatch(/^#[0-9a-f]{6}$/);
   });
   it('keep their words and what buyers can do through another theme', () => {
     expect(keptDesign({ card: { swipe: true, swipeWide: true, buttonPhone: 'hide', across: 4 }, viewAll: { label: 'See more', look: 'main' }, fields: { chips: true, corners: 2 } }))

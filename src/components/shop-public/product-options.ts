@@ -53,16 +53,16 @@ export function movedPicks(names: readonly string[], before: Record<string, stri
 
 /**
  * The places of the photos that go with the chosen color: those a variant of another color has for its own are left out. A photo that no
- * variant has goes with every color. All of them without a color option, and where nothing would be left.
+ * variant has goes with every color. All of them without a color option, and where the chosen color has no photo of its own.
  */
 export function photosOfColor(variants: readonly (OptionVariant & { imageIndex: number | null })[], picked: Record<string, string>, total: number, isColor: (name: string) => boolean): number[] {
   const all = Array.from({ length: total }, (_, i) => i);
   const name = Object.keys(picked).find(isColor);
   if (!name) return all;
-  const mine = new Set(variants.filter((v) => v.options[name] === picked[name]).map((v) => v.imageIndex));
+  const mine = new Set<number | null>(variants.filter((v) => v.options[name] === picked[name]).map((v) => v.imageIndex).filter((i) => i !== null));
+  if (!mine.size) return all;
   const others = new Set(variants.map((v) => v.imageIndex).filter((i) => !mine.has(i)));
-  const left = all.filter((i) => !others.has(i));
-  return left.length ? left : all;
+  return all.filter((i) => !others.has(i));
 }
 
 /** The most of this variant one cart line can hold: the stock left (null = no limit), at most LINE_MAX, never below 0. */

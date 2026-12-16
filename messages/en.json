@@ -15107,8 +15107,9 @@
         "buttonMore": "Color and phones",
         "viewAllHint": "For every section that shows products. Without words of your own it says View all.",
         "chipsHint": "Minimum price, maximum price and option stand above the products. Buyers press one to remove it.",
-        "fewHint": "Says Only a few left.",
-        "oldFirstHint": "On product cards and the product page."
+        "fewHint": "Says Only a few left. The cart still says how many are left when a buyer wants more than that.",
+        "oldFirstHint": "On product cards and the product page.",
+        "aroundHint": "For pages that list products."
       },
       "statusSaving": "Saving",
       "statusRetry": "Not saved. Trying again soon.",
@@ -24942,6 +24943,10 @@
     "fewLeft": "Only a few left",
     "filters": {
       "remove": "Remove {name}"
+    },
+    "priceWords": {
+      "old": "Old price",
+      "now": "Price now"
     }
   },
   "ShopMarketing": {

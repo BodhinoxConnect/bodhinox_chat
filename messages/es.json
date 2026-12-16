@@ -15107,8 +15107,9 @@
         "buttonMore": "Color y móviles",
         "viewAllHint": "Para todas las secciones que muestran productos. Sin texto propio dice Ver todo.",
         "chipsHint": "El precio mínimo, el máximo y la opción aparecen encima de los productos. El comprador pulsa uno para quitarlo.",
-        "fewHint": "Dice Quedan pocos.",
-        "oldFirstHint": "En las tarjetas y en la página del producto."
+        "fewHint": "Dice Quedan pocos. El carrito sigue diciendo cuántos quedan cuando alguien quiere más.",
+        "oldFirstHint": "En las tarjetas y en la página del producto.",
+        "aroundHint": "Para las páginas que muestran listas de productos."
       },
       "statusSaving": "Guardando",
       "statusRetry": "Sin guardar. Lo intentaremos de nuevo pronto.",
@@ -24942,6 +24943,10 @@
     "fewLeft": "Quedan pocos",
     "filters": {
       "remove": "Quitar {name}"
+    },
+    "priceWords": {
+      "old": "Precio anterior",
+      "now": "Precio actual"
     }
   },
   "ShopMarketing": {

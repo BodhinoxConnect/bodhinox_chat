@@ -15,7 +15,7 @@ import {
 } from "@/lib/commerce/shop-design";
 import { opensMenu, showsPicture } from "@/lib/commerce/shop-menu";
 import { moduleOf } from "@/lib/commerce/shop-sections";
-import { contrastRatio, type ResolvedShopTheme, type ShopLayout } from "@/lib/commerce/shop-templates";
+import { cardButton, contrastRatio, type ResolvedShopTheme, type ShopLayout } from "@/lib/commerce/shop-templates";
 import { Draggable } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
 import { ChoiceField, ColorRow, Field, ImageInput, LinkInput, MoreOptions, NumberInput, PartRow, SwitchRow } from "./builder-fields";
@@ -47,8 +47,9 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
   switch (group) {
     // The words of this look are white on the picture.
     case "card": {
-      const { fill, text, priceColor, button, buttonFill, buttonText } = design?.card ?? {};
-      if (button !== "hide" && weak(buttonText, buttonFill ?? design?.main?.fill ?? colors.primary)) return true;
+      const { fill, text, priceColor, button } = design?.card ?? {}, onButton = design && cardButton(design, colors, layout.card, colors.background);
+      // A see-through button lies on its card.
+      if (button !== "hide" && onButton?.buttonText && contrastRatio(onButton.buttonText, solidOn(onButton.buttonFill!, solidOn(fill ?? (layout.card === "plain" ? colors.background : colors.surface), colors.background))) < 4.5) return true;
       if (layout.card === "overlay") return weak(priceColor, "#1c1c1c");
       // A plain card has no color of its own: it stands on the page.
       const back = fill ?? (layout.card === "plain" ? colors.background : colors.surface);
@@ -100,7 +101,7 @@ const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons"
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
 
 /** One setting of the table. `label`: other words than its usual ones. `merged`: choices that come to the same as another one now. */
-export function DesignField<G extends DesignGroup>({ group, name, label: given, hint, auto, merged: same }: { group: G; name: FieldName<G>; label?: string; /** For a switch, a picture, a link and words. */ hint?: string; /** Other words than "Automatic". */ auto?: string; merged?: Record<string, string> }) {
+export function DesignField<G extends DesignGroup>({ group, name, label: given, hint, auto, merged: same }: { group: G; name: FieldName<G>; label?: string; /** Not for a color and a choice. */ hint?: string; /** Other words than "Automatic". */ auto?: string; merged?: Record<string, string> }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, theme, setTheme, canEdit } = useBuilder();
   const id = useId();
@@ -117,7 +118,7 @@ export function DesignField<G extends DesignGroup>({ group, name, label: given, 
   switch (spec.kind) {
     case "color": return <ColorRow auto label={label} value={(value as string | undefined) ?? null} onChange={(v) => slide(v ?? undefined)} />;
     case "px": return (
-      <Field id={id} row label={label}>
+      <Field id={id} row label={label} hint={hint}>
         <NumberInput id={id} auto first={spec.min} value={(value as number | undefined) ?? spec.min - 1} min={spec.min} max={spec.max} unit="px" onChange={(n) => slide(n < spec.min ? undefined : n)} />
       </Field>
     );
@@ -146,10 +147,10 @@ export function DesignField<G extends DesignGroup>({ group, name, label: given, 
 }
 
 /** The first settings of a group, the finer ones behind "More options", and the way back to the theme's own look. */
-function DesignFields<G extends DesignGroup>({ group, first, more, folded }: { group: G; first: readonly FieldName<G>[]; more: readonly FieldName<G>[]; /** Settings behind a line of their own, above "More options". */ folded?: { label: string; names: readonly FieldName<G>[]; hint?: string } }) {
+function DesignFields<G extends DesignGroup>({ group, first, more, folded, hints }: { group: G; hints?: Partial<Record<FieldName<G>, string>>; first: readonly FieldName<G>[]; more: readonly FieldName<G>[]; /** Settings behind a line of their own, above "More options". */ folded?: { label: string; names: readonly FieldName<G>[]; hint?: string } }) {
   const { theme } = useBuilder();
   const own = theme.design?.[group] as Record<string, unknown> | undefined;
-  const draw = (names: readonly FieldName<G>[]) => names.map((name) => <DesignField key={name} group={group} name={name} />);
+  const draw = (names: readonly FieldName<G>[]) => names.map((name) => <DesignField key={name} group={group} name={name} hint={hints?.[name]} />);
   return (
     <>
       {draw(first)}
@@ -555,7 +556,7 @@ export function CardDesign() {
       <DesignFields group="card" first={["align", ...(onPicture ? [] : ["fill", "text"] as const), "corners"]}
         more={["gap", "pad", "border", ...(own?.border ? ["borderColor"] as const : []), "shadow", ...(onPicture || look === "row" ? [] : ["photoPad"] as const), ...(onPicture || bare ? [] : ["photoCorners"] as const),
           "nameSize", "nameWeight", "priceSize", "priceColor", ...(shownParts(look, own?.parts).includes("colors") ? ["dots"] as const : []),
-          ...(own?.swipe && (look === "plain" || look === "bordered") ? ["swipeWide"] as const : []), "across", "down", "around"]}
+          ...(own?.swipe && (look === "plain" || look === "bordered") ? ["swipeWide"] as const : []), "across", "down", "around"]} hints={{ around: t("ownDesign.aroundHint") }}
         folded={own?.button === "hide" ? undefined : { label: t("ownDesign.buttonMore"), names: ["buttonFill", "buttonText", "buttonPhone"] }} />
     </>
   );
