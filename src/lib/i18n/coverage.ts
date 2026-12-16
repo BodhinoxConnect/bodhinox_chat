@@ -68,6 +68,23 @@ export const HI_KEEP_ENGLISH = [
   // Saved into the agent: its suggested name (the AI introduces itself with it) and instructions, and the business type the health safety check reads in English
   // (isHealthBusinessType in src/lib/ai/safety/claims.ts)
   'AiStudio.editor.sentence.name', 'AiStudio.editor.sentence.instructions', 'AgentSetup.business.types',
+  // Store: printed order documents (legally required fields), customer emails and messages, payment link text
+  'Commerce.documents.print', 'ShopMarketing', 'Storefront.payment', 'Commerce.orderEdit',
+  'ShopPublic.stockAlert.intro', 'ShopPublic.stockAlert.ack', 'ShopPublic.stockAlert.back', 'ShopPublic.whatsapp', 'ShopPublic.priceDrop',
+  // Sent with a WhatsApp Pay request when nobody wrote a text
+  'Validation.payments.wp_default_item', 'Validation.payments.wp_flow_default_body',
+  // The expiry and order status texts of a WhatsApp Pay request (src/lib/payments/whatsapp-pay)
+  'Validation.payments.wp_expiry_description', 'Validation.payments.wp_status_processing', 'Validation.payments.wp_status_shipped',
+  'Validation.payments.wp_status_completed', 'Validation.payments.wp_status_canceled',
+  // Sent by the Instagram quick automations (src/lib/instagram/wizards.ts)
+  'Instagram.quickAutomations.defaults',
+  // Filled in for the team member and then saved into a form, message, product or collection that customers see
+  // (a new form field takes the name of its type as its label)
+  'Validation.forms.defaults', 'Forms.fieldTypes', 'Forms.builder.optionN', 'Forms.builder.newScreenTitle', 'Forms.builder.newScreenButton',
+  'Commerce.storefrontLink.defaultMessage', 'Calls.recording.settings.noticeDefault', 'Calls.permission.defaultBody',
+  'Webchat.settings.form.consentDefault', 'Webchat.settings.form.whatsappOptInDefault', 'Commerce.catalogue.newArrivals.defaultName',
+  'Sales.orders.updateText', 'Sales.products.copyName', 'Api.formsEndpoint',
+  'Commerce.catalogue.form.options.defaultFirst', 'Commerce.catalogue.form.options.defaultSecond',
 ] as const;
 
 export interface Coverage { prefix: string; done: number; total: number; missing: string[] }
