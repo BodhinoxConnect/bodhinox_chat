@@ -87,7 +87,7 @@ export function useShopPreview(view: ThemeEditorView) {
     const contextOf = (doc: ShopDocument, samples?: ShopThemePreset): SectionContext => {
       const sampled = !!samples && (!ownProducts || !preview.categories.length);
       return {
-        base: `/s/${preview.handle}`, handle: preview.handle, theme: resolveTheme(doc.template, doc.theme), currency: preview.currency, locale,
+        base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, theme: resolveTheme(doc.template, doc.theme), currency: preview.currency, locale,
         products: samples && !ownProducts ? sampleProducts(samples.industry) : preview.products, categories: sampled ? categoryNames : preview.categories,
         tree: sampled ? categoryNames.map((c) => ({ ...c, parentId: null })) : preview.tree,
         collections: Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])),

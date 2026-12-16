@@ -166,6 +166,7 @@ const KIND_GROUPS = {
   media: ["image", "video", "icon"],
   products: ["product", "products"],
   buttons: ["button", "chat"],
+  shop: ["search", "details", "hours", "pay", "copyright"],
   extra: ["group", "line", "countdown", "social"],
 } as const satisfies Record<string, readonly BlockKind[]>;
 

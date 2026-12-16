@@ -250,6 +250,8 @@ function BlockInspector({ blocks, index, owner, listed = false, closes, note }: 
         <FieldGroup>
           <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={KIND_NAMES[item.kind as BlockKind]} onChange={set} />
           {item.kind === "social" && <p className="text-xs text-muted-foreground">{t("socialHint")}</p>}
+          {item.kind === "copyright" && <p className="text-xs text-muted-foreground">{t("copyrightHint")}</p>}
+          {(item.kind === "details" || item.kind === "hours") && <p className="text-xs text-muted-foreground">{t("footerDataHint")}</p>}
         </FieldGroup>
       )}
     </Shell>

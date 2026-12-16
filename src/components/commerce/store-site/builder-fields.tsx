@@ -355,7 +355,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
     case "text": return field.rich ? (
       <Field id={id} label={label} hint={hint}><RichInput id={id} label={label} max={field.max} value={value as string | null} onChange={set} /></Field>
     ) : (
-      <Field id={id} label={label} hint={field.key === "points" ? t("pointsHint") : hint}><Textarea id={id} disabled={!canEdit} maxLength={field.max} rows={4} value={(value as string) ?? ""} onChange={(e) => set(e.target.value || null)} /></Field>
+      <Field id={id} label={label} hint={field.key === "points" ? t(values.kind === "pay" ? "payHint" : "pointsHint") : hint}><Textarea id={id} disabled={!canEdit} maxLength={field.max} rows={4} value={(value as string) ?? ""} onChange={(e) => set(e.target.value || null)} /></Field>
     );
     case "image": return <Field id={id} label={label}><ImageInput id={id} value={value as string | null} onChange={set} /></Field>;
     case "link": return <Field id={id} label={label}><LinkInput id={id} value={value as string | null} onChange={set} /></Field>;

@@ -388,7 +388,7 @@ function PreviewPage() {
   };
   const collections = useMemo(() => Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])), [preview.collections]);
   const ctx: SectionContext = {
-    base: `/s/${preview.handle}`, handle: preview.handle, theme, currency: preview.currency, locale,
+    base: `/s/${preview.handle}`, handle: preview.handle, shopName: preview.name, theme, currency: preview.currency, locale,
     products: preview.products, categories: preview.categories, tree: preview.tree, collections,
     whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest,
   };

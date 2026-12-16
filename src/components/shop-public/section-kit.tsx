@@ -16,6 +16,8 @@ import css from './shop.module.css';
 export interface SectionContext {
   base: string;
   handle: string;
+  /** The shop's name, for the copyright line. */
+  shopName?: string;
   theme: ResolvedShopTheme;
   currency: string | null;
   locale: string;

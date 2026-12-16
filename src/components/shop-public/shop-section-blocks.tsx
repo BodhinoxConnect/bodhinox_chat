@@ -1,6 +1,6 @@
 /**
  * The blank section: one to six columns of blocks (heading, text, picture, button, product, video, icon, WhatsApp button, line, and
- * those of shop-blocks-more.tsx), each with its own place, its own place on phones and its own design (design.ts). Same rules as
+ * those of shop-blocks-more.tsx and shop-blocks-shop.tsx), each with its own place, its own place on phones and its own design (design.ts). Same rules as
  * shop-sections.tsx. A group is a block that holds others (shop-sections.ts, "Groups of blocks"). "Phone" is below the width where the shop's header folds its menu (@3xl), like everywhere in the builder.
  */
 import type { CSSProperties } from 'react';
@@ -15,6 +15,7 @@ import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
 import { behind, Button, buttonTone, Empty, Img, itemAttr, MoreLink, num, Picture, rows, standingOn, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TONE } from './shop-blocks-more';
+import { CopyrightBlock, DetailsBlock, detailsOf, HoursBlock, PayBlock, SearchBlock } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
 import { TRUST_ICON } from './trust-icons';
 import css from './shop.module.css';
@@ -66,13 +67,16 @@ function filled(item: FieldValues, ctx: SectionContext, items: FieldValues[]): b
     case 'product': return ctx.products.some((p) => p.id === str(item, 'product'));
     case 'video': return !!str(item, 'video');
     case 'chat': return !!ctx.whatsappPhone;
-    case 'list': return !!str(item, 'points');
+    case 'list': case 'pay': return !!str(item, 'points');
     case 'fold': return !!str(item, 'question') && !!str(item, 'answer');
     case 'quote': return !!str(item, 'quote');
     case 'label': return !!str(item, 'text');
     case 'countdown': { const endsAt = str(item, 'endsAt'); return !!endsAt && !isOver(endsAt); }
     case 'products': return productsOf(item, ctx).length > 0;
     case 'social': return hasSocial(ctx);
+    case 'copyright': return !!ctx.shopName;
+    case 'details': return Object.values(detailsOf(item, ctx)).some(Boolean);
+    case 'hours': return !!ctx.contact?.hours;
     case 'group': return blocksUnder(items, items.indexOf(item)).some((i) => kindOf(items[i]) !== 'group' && !isHidden(items, i) && filled(items[i], ctx, items));
     default: return true;
   }
@@ -182,6 +186,11 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'countdown': return <CountdownBlock item={item} ctx={ctx} />;
     case 'products': return <ProductsBlock item={item} ctx={ctx} textClass={surfaceText(ctx)} />;
     case 'social': return <SocialBlock item={item} ctx={ctx} />;
+    case 'pay': return <PayBlock item={item} ctx={ctx} />;
+    case 'copyright': return <CopyrightBlock item={item} ctx={ctx} />;
+    case 'details': return <DetailsBlock item={item} ctx={ctx} />;
+    case 'hours': return <HoursBlock item={item} ctx={ctx} />;
+    case 'search': return <SearchBlock item={item} ctx={ctx} />;
     // Drawn by Group, which knows the blocks around it.
     case 'group': return null;
   }
@@ -217,7 +226,7 @@ function VideoBlock({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
 }
 
 /** Blocks with marks, stars or prices in the shop's colors. */
-const PAINTED: ReadonlySet<BlockKind> = new Set(['list', 'quote', 'products']);
+const PAINTED: ReadonlySet<BlockKind> = new Set(['list', 'quote', 'products', 'details', 'hours']);
 /** The color something counts with on a picture nobody knows the colors of: dark under light words, and the other way round. */
 const underWords = (words: string | null): string => (words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c');
 
@@ -243,7 +252,7 @@ const IN_ROW: Record<'share' | 'words' | 'small' | 'rest', { all: string; wide: 
 function inRow(item: FieldValues): keyof typeof IN_ROW {
   if (num(item, 'width', 100) < 100) return 'share';
   switch (kindOf(item)) {
-    case 'heading': case 'text': case 'list': case 'quote': return 'words';
+    case 'heading': case 'text': case 'list': case 'quote': case 'pay': case 'copyright': case 'details': case 'hours': return 'words';
     case 'button': return pick(item, 'buttonWide', 'auto') === 'full' ? 'rest' : 'small';
     case 'label': case 'icon': case 'chat': case 'social': case 'countdown': return 'small';
     default: return 'rest';
@@ -253,7 +262,7 @@ function inRow(item: FieldValues): keyof typeof IN_ROW {
 /** Whether nothing in a block can be pressed, so a link can go around it. */
 function still(item: FieldValues): boolean {
   switch (kindOf(item)) {
-    case 'heading': case 'icon': case 'line': case 'list': case 'quote': case 'label': case 'countdown': return true;
+    case 'heading': case 'icon': case 'line': case 'list': case 'quote': case 'label': case 'countdown': case 'pay': case 'copyright': case 'hours': return true;
     case 'text': return !parseRichText(str(item, 'text') ?? '').some((part) => part.lines.some((words) => words.some((piece) => piece.link)));
     case 'image': case 'group': return !str(item, 'link');
     default: return false;

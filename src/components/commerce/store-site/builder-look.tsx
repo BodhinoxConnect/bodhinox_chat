@@ -42,7 +42,8 @@ const FIRST: ReadonlySet<string> = new Set([
 ]);
 
 /** Fields that need other words in one kind of block. */
-export const KIND_NAMES: Partial<Record<BlockKind, Record<string, string>>> = { label: { tone: "labelTone" }, line: { textColor: "lineColor" } };
+export const KIND_NAMES: Partial<Record<BlockKind, Record<string, string>>> = { label: { tone: "labelTone" }, line: { textColor: "lineColor" },
+  pay: { points: "payWays" }, copyright: { text: "wordsAfter" }, hours: { text: "wordsAbove" }, search: { text: "wordsInField" } };
 
 /**
  * The side a block is on. In a group that puts its blocks in the middle or on the right, a block without a side of its own goes there, so

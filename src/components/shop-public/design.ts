@@ -55,7 +55,7 @@ export const both = (...looks: (Look | undefined)[]): Look | undefined => look(l
 const HOVER: Record<string, string> = { lift: css.lift, grow: css.grow, fade: css.dim };
 
 /** The shop's own corners of a block that has others than a card. */
-const USUAL_CORNERS: Record<string, string> = { button: 'var(--shop-button-radius)', chat: 'var(--shop-button-radius)', label: 'var(--shop-button-radius)', social: '999px' };
+const USUAL_CORNERS: Record<string, string> = { button: 'var(--shop-button-radius)', chat: 'var(--shop-button-radius)', label: 'var(--shop-button-radius)', social: '999px', pay: '0.375rem' };
 /** A block's room inside and corners on phones, when they are not the computer's. */
 function phoneBoxOf(item: FieldValues): Look | undefined {
   const pad = num(item, 'phonePad', -1), corners = str(item, 'phoneCorners');

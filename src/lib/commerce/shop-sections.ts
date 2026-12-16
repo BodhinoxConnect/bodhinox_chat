@@ -98,6 +98,8 @@ export const BLOCK_KINDS = [
   'heading', 'text', 'image', 'button', 'product', 'video', 'icon', 'chat', 'line', 'list', 'fold', 'quote', 'label', 'countdown', 'products', 'social',
   // Holds other blocks (see "Groups of blocks").
   'group',
+  // About the shop itself (shop-blocks-shop.tsx).
+  'pay', 'copyright', 'details', 'hours', 'search',
 ] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 /** The columns of a blank section, as shares of its width. */
@@ -172,6 +174,16 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
     choice('flow', 'down', 'beside'), choice('flowPhone', 'down', 'beside'), number('between', 0, 120, 16), choice('along', 'start', 'middle', 'end', 'spread'), choice('across', 'start', 'middle', 'end', 'spread'),
     choice('wrap', 'yes', 'no'), auto('minTall', 900), image, number('overlay', 0, 80, 40), { key: 'link', kind: 'link' }, ...placed, ...wide, ...design,
   ],
+  /** One way to pay on each line of `points`, in the owner's words. */
+  pay: [text('points', 300), ...placed, ...design],
+  /** The year and the shop's name, and what the owner adds after them. */
+  copyright: [line('text', 120), ...textSize, ...placed, ...letters, ...wide, ...design],
+  /** The contact details of the footer: all of them, or one. */
+  details: [choice('detail', 'all', 'phone', 'email', 'address'), ...textSize, ...placed, ...letters, ...wide, ...design],
+  /** The opening hours of the footer, under words of the owner's. */
+  hours: [line('text', 60), ...textSize, ...placed, ...letters, ...wide, ...design],
+  /** The shop's search. `text`: what stands in the empty field. */
+  search: [line('text', 60), ...shown, ...wide, ...design],
 };
 /**
  * What any block of a blank section can have besides the fields of its kind (so fieldsOf() does not name them): hidden for everyone, and
