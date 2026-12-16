@@ -154,7 +154,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
   );
 
   return (
-    <section className="space-y-4">
+    <section className="space-y-4" data-support-area="settings.audit-log">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-[19px] font-bold tracking-tight text-foreground">{t("title")}</h2>
@@ -261,7 +261,7 @@ export function categoryFor(action: string): (typeof AUDIT_CHIPS)[number] {
   const rules: [Exclude<(typeof AUDIT_CHIPS)[number], "">, string[]][] = [
     ["billing", ["billing.", "plan.", "settings.billing", "subscription."]],
     ["team", ["team.", "member.", "membership.", "invitation.", "invite.", "role.", "permission"]],
-    ["channels", ["channels.", "whatsapp", "instagram.", "templates.", "template."]],
+    ["channels", ["channels.", "whatsapp", "instagram.", "webchat.", "templates.", "template."]],
     ["security", ["auth.", "support.", "mfa.", "session", "api_key", "security."]],
     ["integrations", ["integrations.", "webhook", "shopify", "woocommerce", "razorpay", "payments.", "zoom", "meta_ads", "ads.", "google"]],
     ["settings", ["settings.", "workspace.", "account.", "inbox.", "quick_repl", "tags.", "custom_fields.", "audit_log."]],

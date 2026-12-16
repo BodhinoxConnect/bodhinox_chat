@@ -33,7 +33,6 @@ import { InlineError } from '@/components/ui/inline-error';
 import { SettingsPanelHead } from './settings-panel-head';
 import { CampaignHeader } from '@/components/broadcasts/campaign-ui';
 import { TemplatePreview } from '@/components/templates/template-preview';
-import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import {
   Dialog,
   DialogContent,
@@ -46,6 +45,8 @@ import type { MessageTemplate, TemplateKind } from '@/types';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
 import { cn } from '@/lib/utils';
+import { NumberSelect, pickableNumbers } from '@/components/settings/numbers/number-select';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { TemplateEditorDialog } from '@/components/templates/template-editor-dialog';
 import { TemplateTimeline } from '@/components/templates/template-timeline';
 import { TemplateAnalyticsAction } from '@/components/analytics/templates/template-analytics-dialog';
@@ -60,6 +61,7 @@ import {
   formFromTemplate,
   isLocalDraft,
   templateHealth,
+  templateOnNumber,
   templateTabOf,
   type TemplateFormData,
   type TemplateHealth,
@@ -114,6 +116,8 @@ type CategoryFilter = (typeof CATEGORIES)[number];
 export function TemplateManager({ variant = 'settings' }: { variant?: 'settings' | 'campaigns' } = {}) {
   const t = useTranslations('Settings.templates');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
   const canSend = useCan('send-messages');
   // Meta's category ids (stored as-is) → display label in the UI language.
   const categoryLabel = (category: string) =>
@@ -146,11 +150,25 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
   const [aiOpen, setAiOpen] = useState(false);
   const [aiKey, setAiKey] = useState(0);
 
+  // With two or more connected numbers a number picker shows that number's
+  // templates (its WABA) and sends sync and new templates to it; it starts on
+  // the default number, and "All numbers" lists and syncs every WABA. Delete
+  // and edit always use the template's own WABA (the server decides).
+  const tn = useTranslations('whatsappNumbers');
+  const { numbers } = useWhatsAppNumbers();
+  const pickable = pickableNumbers(numbers);
+  const [pickedNumber, setPickedNumber] = useState<string | null | undefined>(undefined);
+  const numberId = pickable.length > 1
+    ? (pickedNumber === undefined ? (pickable.find((n) => n.is_default)?.id ?? null) : pickedNumber)
+    : null;
+  const numberWaba = numberId ? (pickable.find((n) => n.id === numberId)?.waba_id ?? null) : undefined;
+  const onNumber = useMemo(() => templates.filter((tpl) => templateOnNumber(tpl, numberWaba)), [templates, numberWaba]);
+
   const defaultLanguage = templateLanguageForAppLocale();
-  const counts = useMemo(() => countTemplateTabs(templates), [templates]);
+  const counts = useMemo(() => countTemplateTabs(onNumber), [onNumber]);
   const visible = useMemo(
-    () => filterTemplates(templates, tab, query).filter((tpl) => category === 'all' || tpl.category === category),
-    [templates, tab, query, category],
+    () => filterTemplates(onNumber, tab, query).filter((tpl) => category === 'all' || tpl.category === category),
+    [onNumber, tab, query, category],
   );
 
   useEffect(() => {
@@ -237,7 +255,11 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     if (!user) return;
     setSyncing(true);
     try {
-      const res = await authFetch('/api/whatsapp/templates/sync', { method: 'POST' });
+      const res = await authFetch('/api/whatsapp/templates/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(numberId ? { whatsapp_config_id: numberId } : {}),
+      });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || t('syncFailedHttp', { status: res.status }));
@@ -331,10 +353,10 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
     'text-muted-foreground hover:text-primary hover:bg-primary/10 h-8 px-2';
 
   return (
-    <section className="animate-in fade-in-50 space-y-4 duration-200">
+    <section data-support-area="campaigns.templates" className="animate-in fade-in-50 space-y-4 duration-200">
       <HeaderFor
         variant={variant}
-        title={variant === 'campaigns' ? tc('title') : t('title')}
+        title={variant === 'campaigns' ? tSection('templates') : t('title')}
         description={variant === 'campaigns' ? tc('blurbs.templates') : t('description')}
         action={
           canEdit ? (
@@ -371,18 +393,32 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
         }
       />
 
+      {pickable.length > 1 && (
+        <div className="flex flex-col gap-1.5 text-xs font-medium sm:max-w-xs">
+          <label htmlFor="template-number">{tn('picker.inboxFilter')}</label>
+          <NumberSelect id="template-number" numbers={pickable} value={numberId} onChange={setPickedNumber}
+            emptyLabel={tn('picker.allNumbers')} />
+        </div>
+      )}
+
       {loadFailed ? (
         <InlineError
           message={t('toastLoadFailed')}
           onRetry={() => { setLoading(true); void fetchTemplates(); }}
         />
-      ) : templates.length === 0 ? (
+      ) : onNumber.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <p className="text-muted-foreground text-sm">{t('noTemplates')}</p>
             <p className="text-muted-foreground text-xs mt-1">
               {t('createFirst')}
             </p>
+            {canEdit && (
+              <Button className="mt-4" onClick={() => setLibraryOpen(true)} data-testid="templates-empty-library">
+                <BookOpen className="size-4" />
+                {t('browseLibrary')}
+              </Button>
+            )}
           </CardContent>
         </Card>
       ) : (
@@ -594,10 +630,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
                           </div>
                         )}
                       </div>
-                      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-                        <small className="text-xs text-muted-foreground">
-                          {tc('templates.counts', { variables: extractVariableIndices(template.body_text ?? '').length, buttons: (template.buttons ?? []).length })}
-                        </small>
+                      <div className="mt-auto flex flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
                         <div className="flex flex-wrap items-center justify-end gap-1">
                         {rowActions}
                         {statusKey === 'APPROVED' && canSend ? (
@@ -630,6 +663,7 @@ export function TemplateManager({ variant = 'settings' }: { variant?: 'settings'
           initial={editor.initial}
           editingId={editor.editingId}
           draftId={editor.draftId}
+          whatsappConfigId={numberId}
           onRefresh={fetchTemplates}
         />
       )}

@@ -21,8 +21,9 @@ import { chunk } from '@/lib/data/paged-query';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
-import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
-import { marketingSuppression, type ConsentState } from '@/lib/contacts/consent';
+import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { sendSuppression, type ConsentState } from '@/lib/contacts/consent';
+import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
 
 /** Which recipients a resume pass picks up. */
 export type ResumeScope = 'pending' | 'failed' | 'all';
@@ -118,7 +119,7 @@ export interface ResumePlan {
   remaining: number;
   /**
    * In-scope rows that can never send because their contact has no
-   * usable phone. Stamped 'failed' by {@link planBroadcastResume} so
+   * usable phone or BSUID. Stamped 'failed' by {@link planBroadcastResume} so
    * they stop blocking the broadcast's terminal status.
    */
   unsendable: number;
@@ -133,14 +134,15 @@ interface RecipientRow {
   click_token?: string | null;
   contact: RecipientContact | RecipientContact[] | null;
 }
-type RecipientContact = { phone?: string | null } & ConsentState;
+type RecipientContact = { phone?: string | null; wa_user_id?: string | null } & ConsentState;
 
 /** The data client renders an embedded to-one join as an object or a 1-array. */
 function recipientContact(row: RecipientRow): RecipientContact | null {
   return (Array.isArray(row.contact) ? row.contact[0] : row.contact) ?? null;
 }
-function contactPhone(row: RecipientRow): string | null {
-  return recipientContact(row)?.phone ?? null;
+/** The phone number, else the BSUID of a contact who withholds it (lib/whatsapp/wa-identity). */
+function contactTarget(row: RecipientRow): string | null {
+  return resolveContactSendTarget(recipientContact(row))?.target ?? null;
 }
 
 /**
@@ -162,7 +164,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, template_name, template_language, template_variables, whatsapp_config_id')
+    .select('id, name, template_name, template_language, template_variables, whatsapp_config_id')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -179,11 +181,13 @@ export async function planBroadcastResume(
     error: recError,
   } = await db
     .from('broadcast_recipients')
-    .select('id, contact_id, template_params, click_token, retry_generation, whatsapp_message_id, contact:contacts(phone,opted_out_at,blocked_at)', { count: 'exact' })
+    .select('id, contact_id, template_params, click_token, retry_generation, whatsapp_message_id, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
     .eq('broadcast_id', broadcastId)
     .in('status', statuses)
     // An uncertain send waits for staff to reconcile it; never resent blindly.
     .is('outcome_uncertain_at', null)
+    // Meta's final refusals for a person (131049 marketing limit, 131026 cannot receive) are not retried.
+    .or(RETRYABLE_RECIPIENT_FILTER)
     // Oldest first, so repeated capped passes chew through the backlog
     // in a stable order instead of re-picking the same slice.
     .order('created_at', { ascending: true })
@@ -205,9 +209,8 @@ export async function planBroadcastResume(
   const sendable: RecipientRow[] = [];
   const unsendable = new Map<string, string[]>();
   for (const row of rows) {
-    const sanitized = sanitizePhoneForMeta(contactPhone(row) ?? '');
-    const reason = marketingSuppression(recipientContact(row)) ??
-      (isValidE164(sanitized) ? null : 'No valid phone number on contact');
+    const reason = sendSuppression(recipientContact(row)) ??
+      (contactTarget(row) ? null : 'No valid phone number or WhatsApp user ID on contact');
     if (!reason) sendable.push(row);
     else unsendable.set(reason, [...(unsendable.get(reason) ?? []), row.id]);
   }
@@ -276,13 +279,15 @@ export async function planBroadcastResume(
     phoneNumberId: config.phone_number_id,
     accessToken: decrypt(config.access_token),
     templateRow: resolvedTemplate.row,
+    whatsappConfigId: config.id || null,
+    broadcastName: (broadcast as { name?: string | null }).name ?? null,
     // Location, offer end and coupon chosen when the campaign was created.
     sendExtras: storedCampaignSendExtras(
       (broadcast.template_variables as Record<string, unknown> | null)?.[CAMPAIGN_SEND_EXTRAS_KEY]
     ),
     planned: slice.map((row) => ({
       recipientRowId: row.id,
-      phone: sanitizePhoneForMeta(contactPhone(row) ?? ''),
+      phone: contactTarget(row) ?? '',
       params: Array.isArray(row.template_params)
         ? row.template_params.filter((p): p is string => typeof p === 'string')
         : [],

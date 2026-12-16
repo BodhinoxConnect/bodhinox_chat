@@ -1,10 +1,14 @@
 // PUT /api/platform/tenants/:id/subscription (platform admins only; MFA-recent, CSRF-checked,
 //   rate-limited) - { plan, status, trialEndsAt, currentPeriodEnd, reason (3..500), payment: null |
-//   { amountMinor, currency, paidAt, reference } }. Sets the workspace's plan (pinned to its current
-//   version when it changes), status, trial end and paid-until; a payment records an offline payment
-//   and needs status 'active' and a future paid-until. Validated and audited (platform trail and the
-//   workspace's audit log) in one database call; provider ids are never changed. 200 { changed,
-//   after, archived, archiveFailed }; 400 invalid; 404 unknown workspace or plan.
+//   { amountMinor, currency, paidAt, reference }, acknowledgeProviderSubscription?: boolean }. Sets the
+//   workspace's plan (pinned to its current version when it changes), status, trial end and paid-until;
+//   a payment records an offline payment (once: the same payment again writes nothing) and needs status
+//   'active' and a future paid-until. Validated and audited (platform trail and the workspace's audit
+//   log) in one database call, which also queues the downgrade clean-up when the plan whose limits apply
+//   switches; provider ids are never changed. 200 { changed, after, archived: null, archiveFailed: false,
+//   archiveQueued }; 400 invalid / paid_until_required (an 'active' paid plan without a provider
+//   subscription needs a paid-until); 404 unknown workspace or plan; 409 provider_subscription_live (a
+//   plan or status change of a workspace billed by the provider, unless acknowledgeProviderSubscription).
 
 import { NextResponse } from 'next/server';
 import { platformErrorResponse, requirePlatformAdmin } from '@/lib/platform/auth';

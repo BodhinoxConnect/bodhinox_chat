@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
+import { OptionSelect } from "@/components/ui/option-select";
 import { InlineError } from "@/components/ui/inline-error";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -31,12 +32,28 @@ import { NumberSelect } from "../numbers/number-select";
 import { useWhatsAppNumbers } from "../numbers/use-whatsapp-numbers";
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu } from "../settings-row";
 import { PageLoading } from "@/components/ui/page-loading";
+import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 
 interface Member { user_id: string; full_name: string; email: string | null; role: string }
 interface Tag { id: string; name: string }
 interface Team { id: string; name: string }
 type HoursChoice = "any" | "within" | "outside";
-type ChannelChoice = "any" | "whatsapp" | "instagram";
+type ChannelChoice = "any" | "whatsapp" | "instagram" | "webchat";
+
+/** Website chat (v1.2-w2) is offered while the workspace state carries it (WEBCHAT_ENABLED), or kept on a rule that has it. */
+export function showWebchatChannel(state: { webchat?: unknown } | null | undefined, ruleChannel: string | undefined): boolean {
+  return Boolean(state?.webchat) || ruleChannel === "webchat";
+}
+
+/** The widget choices of a web chat rule (v1.2-w7): any, the workspace's widgets, and a stored one that is gone. */
+export function widgetOptions(widgets: readonly { id: string; name: string }[], stored: string | null,
+  labels: { any: string; deleted: string }): { value: string; label: string }[] {
+  return [
+    { value: "", label: labels.any },
+    ...widgets.map((widget) => ({ value: widget.id, label: widget.name })),
+    ...(stored && !widgets.some((widget) => widget.id === stored) ? [{ value: stored, label: labels.deleted }] : []),
+  ];
+}
 
 const ENDPOINT = "/api/inbox/routing-rules";
 const json = { "content-type": "application/json" };
@@ -210,6 +227,20 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
   const [keywords, setKeywords] = useState((rule?.conditions.keywords_any ?? []).join(", "));
   const [numberId, setNumberId] = useState<string | null>(rule?.conditions.whatsapp_config_id ?? null);
   const [channel, setChannel] = useState<ChannelChoice>(rule?.conditions.channel ?? "any");
+  const { data: workspaceChannels } = useWorkspaceChannels();
+  const showWebchat = showWebchatChannel(workspaceChannels, rule?.conditions.channel);
+  const [widgetId, setWidgetId] = useState(rule?.conditions.web_widget_id ?? "");
+  // null until loaded; a failed load keeps the stored widget without offering others.
+  const [widgets, setWidgets] = useState<{ id: string; name: string }[] | null>(null);
+  useEffect(() => {
+    if (!showWebchat) return;
+    let cancelled = false;
+    authFetch("/api/webchat/widgets", { cache: "no-store" })
+      .then(async (res) => (res.ok ? ((await res.json()) as { widgets?: { id: string; name: string }[] }).widgets : null))
+      .then((list) => { if (!cancelled && list) setWidgets(list); })
+      .catch(() => { /* the widget choice is simply not offered */ });
+    return () => { cancelled = true; };
+  }, [showWebchat]);
   const [hours, setHours] = useState<HoursChoice>(
     rule?.conditions.within_working_hours === undefined ? "any" : rule.conditions.within_working_hours ? "within" : "outside");
   const [mode, setMode] = useState<AssignTo["mode"]>(rule?.assign_to.mode ?? "member");
@@ -231,8 +262,9 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
         conditions: {
           ...(tagIds.length ? { tags_any: tagIds } : {}),
           ...(words.length ? { keywords_any: words } : {}),
-          ...(numberId ? { whatsapp_config_id: numberId } : {}),
+          ...(numberId && channel !== "webchat" ? { whatsapp_config_id: numberId } : {}),
           ...(channel === "any" ? {} : { channel }),
+          ...(channel === "webchat" && widgetId ? { web_widget_id: widgetId } : {}),
           ...(hours === "any" ? {} : { within_working_hours: hours === "within" }),
         },
         assign_to: mode === "member" ? { mode, user_id: assignees[0] ?? "" }
@@ -284,7 +316,7 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
                 </div>
               </div>
             )}
-            {numbers.length > 1 && (
+            {numbers.length > 1 && channel !== "webchat" && (
               <div className="space-y-1.5">
                 <Label htmlFor="routing-rule-number">{t("number")}</Label>
                 <NumberSelect id="routing-rule-number" numbers={numbers} value={numberId} onChange={setNumberId} emptyLabel={t("anyNumber")} />
@@ -292,13 +324,22 @@ function RuleDialog({ rule, members, teams, tags, numbers, onClose, onSaved }: {
             )}
             <div className="space-y-1.5">
               <p className="text-sm font-medium text-foreground">{t("channel")}</p>
-              <SegmentedControl<ChannelChoice> aria-label={t("channel")} value={channel} onValueChange={setChannel}
+              <SegmentedControl<ChannelChoice> aria-label={t("channel")} value={channel}
+                onValueChange={(next) => { setChannel(next); if (next !== "webchat") setWidgetId(""); }}
                 options={[
                   { value: "any", label: t("channelAny") },
                   { value: "whatsapp", label: t("channelWhatsapp") },
                   { value: "instagram", label: t("channelInstagram") },
+                  ...(showWebchat ? [{ value: "webchat" as const, label: t("channelWebchat") }] : []),
                 ]} />
             </div>
+            {channel === "webchat" && widgets && (widgets.length > 1 || widgetId) && (
+              <div className="space-y-1.5">
+                <Label htmlFor="routing-rule-widget">{t("widget")}</Label>
+                <OptionSelect id="routing-rule-widget" value={widgetId} onValueChange={setWidgetId}
+                  options={widgetOptions(widgets, widgetId || null, { any: t("anyWidget"), deleted: t("deletedWidget") })} />
+              </div>
+            )}
             <div className="space-y-1.5">
               <p className="text-sm font-medium text-foreground">{t("hours")}</p>
               <SegmentedControl<HoursChoice> aria-label={t("hours")} value={hours} onValueChange={setHours}

@@ -253,7 +253,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
   // One source event per comment: a retried run never meters or bills it twice.
   let reservation;
   try {
-    reservation = await reserveAi(accountId, `igai:${c.event_id}`, { message: true, tokens: chatTokenEstimate(systemPrompt, messages, 400) }, getWorkerPrisma());
+    reservation = await reserveAi(accountId, `igai:${c.event_id}`, { site: 'instagram_comment_reply', tokens: chatTokenEstimate(systemPrompt, messages, 400), keySource: config.keySource }, getWorkerPrisma());
   } catch (error) {
     if (error instanceof PlanLimitError) {
       logAiEvent({ feature: 'instagram_comment', reason: 'quota', accountId });
@@ -306,7 +306,7 @@ async function findCandidates(accountId: string, limit: number): Promise<Candida
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
     LEFT JOIN instagram_ai_comment_queue q ON q.account_id=e.account_id AND q.comment_event_id=e.id
     LEFT JOIN contact_channel_identities i ON i.account_id=e.account_id AND i.instagram_account_id=e.instagram_account_id
-      AND i.external_id=e.from_igsid
+      AND i.external_id=COALESCE(e.dm_igsid, e.from_igsid)
     LEFT JOIN contacts ct ON ct.account_id=i.account_id AND ct.id=i.contact_id
     WHERE e.account_id=${accountId}::uuid AND q.id IS NULL
       AND a.status='active' AND a.access_token_enc IS NOT NULL

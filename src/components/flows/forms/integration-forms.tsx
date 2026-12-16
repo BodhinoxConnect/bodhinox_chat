@@ -111,7 +111,7 @@ export function SendTemplateForm({ node, allNodes, onUpdateConfig, t }: FormProp
         </div>
       ))}
       {cfg.location && (
-        <div className="space-y-2 rounded-md border border-border p-2">
+        <div className="space-y-2 rounded-xl border border-border/70 p-2">
           <p className="text-xs font-medium">{t("templateLocation")}</p>
           <div className="grid grid-cols-2 gap-2">
             {(["latitude", "longitude"] as const).map((k) => (

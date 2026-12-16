@@ -8,6 +8,7 @@ import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { GroupedList } from '@/components/ui/grouped-list';
+import { InfoHint, isLongText } from '@/components/ui/info-hint';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -95,9 +96,14 @@ export function SettingsGroup({
   className?: string;
 }) {
   const hasMore = !!more && more.some((m) => !m.hidden);
+  // A sentence-long note folds behind an info button beside the title; a short one stays under the group.
+  const note = title && isLongText(footer, 60) ? footer : null;
   const header = title || action || hasMore ? (
     <div className="flex min-h-9 flex-wrap items-end justify-between gap-x-3 gap-y-1">
-      <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-footnote font-semibold tracking-wide text-muted-foreground uppercase [&_svg]:size-3.5">{title}</span>
+      <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5 pb-0.5 text-footnote font-semibold tracking-wide text-muted-foreground uppercase [&_svg]:size-3.5">{note ? (
+        // The title keeps its own element so it still reads (and is found) as itself beside the info button.
+        <><span className="inline-flex min-w-0 items-center gap-1.5">{title}</span><InfoHint text={note} className="-my-1.5" /></>
+      ) : title}</span>
       {action || hasMore ? (
         <span className="-mr-2 ml-auto flex shrink-0 items-center gap-1 normal-case">
           {hasMore ? <SettingsMoreMenu actions={more!} label={moreLabel} /> : null}
@@ -108,7 +114,7 @@ export function SettingsGroup({
   ) : undefined;
   return (
     <div id={id} data-testid={testId} className={cn(id && 'scroll-mt-4', className)}>
-      <GroupedList header={header} footer={footer}>
+      <GroupedList header={header} footer={note ? undefined : footer}>
         {children}
       </GroupedList>
     </div>
@@ -129,7 +135,7 @@ export function SettingsPanel({ children, className }: { children: ReactNode; cl
   );
 }
 
-/** A label/control row: label and hint on the left, the control on the right; stacked below 640px. */
+/** A label/control row: label and hint on the left (a sentence-long hint folds behind an info button), the control on the right; stacked below 640px. */
 export function SettingsRow({
   label,
   hint,
@@ -148,12 +154,16 @@ export function SettingsRow({
   className?: string;
 }) {
   const Label = htmlFor ? 'label' : 'span';
+  const folded = isLongText(hint, 48) ? hint : null;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, 'grid min-h-11 gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,20rem)] sm:items-center sm:gap-6', className)}>
-      <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
-        <span className="block text-sm font-medium text-foreground">{label}</span>
-        {hint ? <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span> : null}
-      </Label>
+      <div className="flex min-w-0 items-center gap-1">
+        <Label {...(htmlFor ? { htmlFor } : {})} className="min-w-0">
+          <span className="block text-sm font-medium text-foreground">{label}</span>
+          {hint && !folded ? <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span> : null}
+        </Label>
+        {folded ? <InfoHint text={folded} className="-my-1.5" /> : null}
+      </div>
       <div className="flex min-w-0 flex-col sm:items-end [&>*]:w-full">
         {children}
         {error ? <p id={errorId} role="alert" className="mt-1.5 text-xs text-destructive sm:text-right">{error}</p> : null}
@@ -162,18 +172,25 @@ export function SettingsRow({
   );
 }
 
-/** A switch (or other compact control) row: title and description on the left, the control on the right. */
+/**
+ * A switch (or other compact control) row: title and description on the left, the control on the right.
+ * A sentence-long description folds behind an info button beside the title, like SettingsRow's hint.
+ */
 export function SettingsSwitchRow({ title, description, control, className }: {
   title: ReactNode;
   description?: ReactNode;
   control: ReactNode;
   className?: string;
 }) {
+  const folded = isLongText(description, 48) ? description : null;
   return (
     <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center gap-4 px-4 py-3', className)}>
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium text-foreground">{title}</div>
-        {description ? <div className="mt-0.5 text-xs text-muted-foreground">{description}</div> : null}
+        <div className="flex min-w-0 items-center gap-1">
+          <div className="min-w-0 text-sm font-medium text-foreground">{title}</div>
+          {folded ? <InfoHint text={folded} className="-my-1.5" /> : null}
+        </div>
+        {description && !folded ? <div className="mt-0.5 text-xs text-muted-foreground">{description}</div> : null}
       </div>
       <div className="shrink-0">{control}</div>
     </div>

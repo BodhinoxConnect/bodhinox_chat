@@ -65,3 +65,25 @@ removed, or a new migration is not listed. After adding a migration run
 allowlist with a reason and pinned app-role access for every other table, no superuser or
 `BYPASSRLS` on the constrained roles, a reviewed snapshot of secret-like columns the app role can
 read, and pinned `search_path` without `PUBLIC` execute on every `SECURITY DEFINER` function.
+
+## Demo data (local only)
+
+`scripts/dev/seed-demo.ts` fills one workspace in the local Docker test database with demo data
+(modules `core`, `automation`, `campaigns`, `ads`, `commerce`, `sales`, `ai`, `instagram`,
+`workspace`) so every screen has something on it. It is for looking at the UI locally; no test,
+CI job, Dockerfile or deploy step runs it.
+
+1. Start the local database: `node scripts/test-db-local.cjs setup` (port 55432, the default).
+2. Create or choose a local owner in that database, for example the way `e2e/global-setup.ts` does
+   (`auth_users`, `accounts`, `account_memberships`, `profiles` under `SET LOCAL ROLE bodhinox_auth`,
+   argon2id password hash, an `@example.invalid` email).
+3. Run `npx tsx scripts/dev/seed-demo.ts <owner-email> [module ...]` (or `npm run seed:demo -- <owner-email>`).
+   Without modules it runs all of them, `core` first; each prints `+ <module>` when it committed.
+   Every row has a deterministic id and is inserted with `ON CONFLICT`, so it can be run again.
+
+It reads only `MIGRATION_DATABASE_URL` from `.env.test.docker` and refuses unless the host is
+`127.0.0.1` or `localhost`, the port is 55432 and the database name contains `test`. It reads only
+the test `ENCRYPTION_KEY` from `.env.test` (to encrypt the dummy tokens it stores). It sets the demo
+workspace's currency to INR and stores a fake "connected" WhatsApp number, Instagram accounts, Meta
+ads login and payment provider with dummy tokens that the real services would refuse; all names,
+numbers and messages are made up.

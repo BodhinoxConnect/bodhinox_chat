@@ -141,6 +141,13 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('messages', { status: 'delivered' }, tenant, false, 'update')).not.toThrow();
     expect(() => validateQuery('messages', { operation: 'insert', values: forged, filters: [] }, tenant, false)).not.toThrow();
   });
+  it('lets every member read the delivery times of messages, never write them from a browser', () => {
+    const filters: Filter[] = [{ field: 'conversation_id', op: 'eq', value: '33333333-3333-4333-8333-333333333333' }];
+    for (const role of ['viewer', 'agent', 'admin', 'owner'] as const)
+      expect(() => validateQuery('messages', { projection: 'id,status,sent_at,delivered_at,read_at', filters }, { ...tenant, role }, true)).not.toThrow();
+    expect(() => validateWrite('messages', { read_at: new Date().toISOString() }, { ...tenant, role: 'owner' }, true, 'update'))
+      .toThrow(expect.objectContaining({ code: 'FORBIDDEN' }));
+  });
   it('rejects forged HTTP timestamps and direct unread counter writes', () => {
     for (const field of ['created_at', 'updated_at'])
       expect(() =>
@@ -251,7 +258,7 @@ describe('fixed CRM resource authorization', () => {
     for (const operation of ['insert', 'update'] as const) {
       for (const [field, value] of [['bot_paused_until', '2026-11-20T10:00:00.000Z'], ['bot_paused_by', tenant.userId]] as const)
         expect(() => validateWrite('conversations', { [field]: value }, tenant, true, operation)).toThrow(/server-managed/);
-      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at'])
+      for (const field of ['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at', 'privacy_policy_version'])
         expect(() => validateWrite('contacts', { [field]: '2026-11-20T10:00:00.000Z' }, tenant, true, operation)).toThrow(/server-managed/);
     }
     // The server (routes and the flow engine) may still write them inside withTenant.
@@ -259,7 +266,30 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('contacts', { instagram_opted_out_at: null }, tenant, false, 'update')).not.toThrow();
     // Browsers still read them (the inbox shows who paused and until when).
     expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['bot_paused_until', 'bot_paused_by']));
-    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at']));
+    expect(getResource('contacts', true).read).toEqual(expect.arrayContaining(['instagram_opted_out_at', 'instagram_opted_in_at', 'sms_opted_out_at', 'privacy_consent_at']));
+  });
+  it('v1.1-c: shows the phone-app reply stamps and message origin but lets no caller write them', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    expect(getResource('conversations', true).read).toEqual(expect.arrayContaining(['phone_app_reply_at', 'phone_app_paused_until']));
+    expect(getResource('messages', true).read).toContain('coexistence_origin');
+    for (const [table, field] of [['conversations', 'phone_app_reply_at'], ['conversations', 'phone_app_paused_until'], ['messages', 'coexistence_origin']] as const) {
+      for (const browser of [true, false]) {
+        expect(() => validateWrite(table, { [field]: null }, admin, browser, 'update')).toThrow();
+        expect(() => validateWrite(table, { [field]: null }, admin, browser, 'update', true)).toThrow();
+      }
+    }
+    expect(getResource('ai_configs', true).read).toContain('phone_app_pause_minutes');
+    expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, true, 'update')).toThrow();
+    expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, false, 'update')).not.toThrow();
+  });
+  it('v1.1-r: shows the deleted marks of a message but lets no caller set or clear them', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    for (const field of ['deleted_by_customer_at', 'deleted_in_phone_app_at']) {
+      expect(getResource('messages', true).read).toContain(field);
+      for (const browser of [true, false])
+        for (const operation of ['insert', 'update'] as const)
+          expect(() => validateWrite('messages', { [field]: null }, admin, browser, operation, true)).toThrow();
+    }
   });
   it('lets no browser claim or move who resolved a conversation, but shows it', () => {
     for (const operation of ['insert', 'update'] as const)
@@ -305,16 +335,16 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('notifications', { user_id: tenant.userId, type: 'mention', title: 'x', [field]: value }, tenant, true)).toThrow(/server-managed/);
     }
   });
-  it('keeps a knowledge document\'s source, hash, fetch time and url server-managed for browsers', () => {
-    expect(() => validateWrite('ai_knowledge_documents', { title: 'FAQ', content: 'Hours 9-5' }, tenant, true, 'update')).not.toThrow();
+  it('keeps knowledge documents read-only for browsers: writes go through the routes that gate the knowledge base size', () => {
+    expect(() => validateWrite('ai_knowledge_documents', { title: 'FAQ', content: 'Hours 9-5' }, tenant, true, 'update')).toThrow();
+    expect(() => validateWrite('ai_knowledge_documents', { title: 'x', content: 'y' }, tenant, true)).toThrow();
     for (const [field, value] of [
       ['source_id', '00000000-0000-4000-8000-000000000001'],
       ['content_hash', 'abc'],
       ['fetched_at', '2026-11-02T10:00:00.000Z'],
       ['source_url', 'https://evil.example/'],
     ] as const) {
-      expect(() => validateWrite('ai_knowledge_documents', { [field]: value }, tenant, true, 'update')).toThrow(/server-managed/);
-      expect(() => validateWrite('ai_knowledge_documents', { title: 'x', content: 'y', [field]: value }, tenant, true)).toThrow(/server-managed/);
+      expect(() => validateWrite('ai_knowledge_documents', { [field]: value }, tenant, true, 'update')).toThrow();
       // Server routes (crawler, uploads) still set them.
       expect(() => validateWrite('ai_knowledge_documents', { [field]: value }, tenant, false, 'update')).not.toThrow();
     }
@@ -346,6 +376,33 @@ describe('fixed CRM resource authorization', () => {
     expect(() => getResource('instagram_ai_comment_queue', true)).toThrow();
     expect(() => getResource('instagram_ai_comment_queue')).toThrow();
     expect(() => resourceBySlug('instagram-ai-comment-queue')).toThrow();
+  });
+  it('keeps the V1.2 website chat tables off the generic API and the conversation widget server-managed', () => {
+    for (const table of ['web_widgets', 'web_visitors', 'web_chat_sessions']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+    expect(getResource('conversations', true).read).toContain('web_widget_id');
+    const owner = { ...tenant, role: 'owner' as const };
+    for (const operation of ['insert', 'update'] as const)
+      expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
+        .toThrow(/server-managed|permission/);
+  });
+  it('keeps call recordings and their settings off the generic API (v2.0-e)', () => {
+    for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+  });
+  it('keeps calls and the teammates on them off the generic API (v2.0-h)', () => {
+    for (const table of ['whatsapp_calls', 'whatsapp_call_bridges']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+    expect(JSON.stringify(getResource('conversations', true))).not.toMatch(/ring_user_ids|sdp_/);
   });
   it('keeps the Stage 4 reminders, scheduled replies and Page connection off the generic API', () => {
     // Reminders and scheduled replies are written through /api/inbox routes (role, CSRF, queue before acknowledgement,

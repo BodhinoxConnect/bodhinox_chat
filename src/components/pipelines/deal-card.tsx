@@ -26,11 +26,13 @@ interface DealCardProps {
 /** Keeps a press on the card menu from starting a drag (pointer or keyboard sensor) or opening the deal. */
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
+// expected_close_date is a calendar date (YYYY-MM-DD), not an instant: shown as that day in any zone.
 function formatDate(dateStr: string) {
   return new Date(dateStr).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "UTC",
   });
 }
 

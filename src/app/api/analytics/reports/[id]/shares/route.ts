@@ -16,12 +16,14 @@ import { assertMutation, requireSession } from '@/lib/auth/session';
 import { createShare, listShares } from '@/lib/analytics/report-shares';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { shareErrorResponse } from './errors';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function GET(request: Request, { params }: Context) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     const { id } = await params;
     try {
@@ -37,6 +39,7 @@ export async function GET(request: Request, { params }: Context) {
 export async function POST(request: Request, { params }: Context) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     await assertMutation(request, session);
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     const limit = await checkRateLimit(`analyticsReportShares:${session.userId}`, { limit: 20, windowMs: 60_000 });

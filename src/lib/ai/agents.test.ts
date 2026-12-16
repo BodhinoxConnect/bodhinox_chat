@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AgentError, AGENT_NAME_MAX, agentProfileFor, chooseAgent, copyName, isAgentId, legacyAgent, LEGACY_AGENT_ID, localMinutes, parseAgentInput, withinHours,
+  AgentError, AGENT_NAME_MAX, parseQuickReplies, toAgent, agentProfileFor, chooseAgent, copyName, isAgentId, legacyAgent, LEGACY_AGENT_ID, localMinutes, parseAgentInput, withinHours,
   type AgentChoice,
 } from './agents'
 import type { AgentProfile } from './agent-profile'
@@ -80,6 +80,24 @@ describe('chooseAgent', () => {
     expect(chooseAgent([agent('a', { enabled: false })], 'whatsapp', 600, null)).toBeNull()
     expect(chooseAgent([], 'whatsapp', 600, null)).toBeNull()
   })
+  it('honours per-account bindings: an off row excludes, an explicit choice beats the default', () => {
+    const list = [agent('def'), agent('sales'), agent('night', { hours: { mode: 'during', from: '18:00', to: '23:00' } })]
+    // No rows for the account: exactly the old rule.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map())?.id).toBe('def')
+    // Switched off for this account: the next agent answers.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['def', false]]))?.id).toBe('sales')
+    // Chosen for this account: wins over the default agent that is earlier in the list.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['sales', true]]))?.id).toBe('sales')
+    // ...and over the agent that already answered, which covers the account only by default.
+    expect(chooseAgent(list, 'whatsapp', 600, 'def', new Map([['sales', true]]))?.id).toBe('sales')
+    // Hours still apply to a chosen agent: outside them the default covers.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['night', true]]))?.id).toBe('def')
+    expect(chooseAgent(list, 'whatsapp', 19 * 60, null, new Map([['night', true]]))?.id).toBe('night')
+    // Every agent switched off for the account: nobody answers.
+    expect(chooseAgent(list, 'whatsapp', 600, null, new Map([['def', false], ['sales', false], ['night', false]]))).toBeNull()
+    // A chosen agent that is off on the Agents tab never answers.
+    expect(chooseAgent([agent('a'), agent('b', { enabled: false })], 'whatsapp', 600, null, new Map([['b', true]]))?.id).toBe('a')
+  })
 })
 
 describe('agentProfileFor', () => {
@@ -119,5 +137,42 @@ describe('copyName', () => {
   it('stays within the name limit', () => {
     const long = 'x'.repeat(AGENT_NAME_MAX)
     expect(copyName(long, []).length).toBeLessThanOrEqual(AGENT_NAME_MAX)
+  })
+})
+
+describe('Instagram quick replies (agent input)', () => {
+  const parse = (list: unknown) => parseAgentInput({ instagram_quick_replies: list }, false).instagram_quick_replies
+
+  it('trims each title and keeps up to 3', () => {
+    expect(parse(['  See   prices ', 'Book a visit', 'Talk to us'])).toEqual(['See prices', 'Book a visit', 'Talk to us'])
+    expect(parse([])).toEqual([])
+    // 20 characters is Meta's limit; an emoji counts once.
+    expect(parse(['x'.repeat(20), '😀'.repeat(20)])).toEqual(['x'.repeat(20), '😀'.repeat(20)])
+  })
+
+  it.each([
+    ['more than 3', ['a', 'b', 'c', 'd']],
+    ['an empty title', ['a', '   ']],
+    ['a title over 20 characters', ['x'.repeat(21)]],
+    ['two titles that are the same', ['Prices', ' prices ']],
+    ['a non-string title', [1]],
+    ['a payload object (the operator writes titles only)', [{ title: 'a', payload: 'x' }]],
+    ['not a list', 'Prices'],
+  ])('refuses %s', (_label, list) => {
+    expect(() => parse(list)).toThrow(AgentError)
+  })
+
+  it('reads a stored list defensively', () => {
+    expect(parseQuickReplies(['A', 'B'])).toEqual(['A', 'B'])
+    expect(parseQuickReplies(null)).toEqual([])
+    expect(parseQuickReplies(['a', 'b', 'c', 'd'])).toEqual([])
+    expect(legacyAgent(null).instagram_quick_replies).toEqual([])
+    const row = {
+      id: 'a', name: 'Maya', role: 'sales', instructions: 'x', tone: null, channels: ['instagram'], hours_mode: 'always',
+      hours_from: null, hours_to: null, handoff_rules: {}, enabled: true, is_default: false, position: 0,
+      created_at: new Date(0), updated_at: new Date(0),
+    }
+    expect(toAgent(row, null).instagram_quick_replies).toEqual([])
+    expect(toAgent({ ...row, instagram_quick_replies: ['Prices'] }, null).instagram_quick_replies).toEqual(['Prices'])
   })
 })

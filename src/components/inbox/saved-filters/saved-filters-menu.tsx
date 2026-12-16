@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Bookmark, BookmarkCheck, ChevronDown, Loader2, Trash2, X } from 'lucide-react';
+import { Bookmark, BookmarkCheck, BookmarkPlus, Check, ChevronDown, Loader2, Settings2, Trash2, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
@@ -53,6 +53,12 @@ interface SavedFiltersMenuProps {
   iconOnly?: boolean;
 }
 
+/** The current filters narrow the list and are not a saved view yet (a channel inbox's own channel is not a filter the member chose). */
+export function canSaveInboxView(allViews: SavedFilter[], current: InboxFilters, scope: InboxScope): boolean {
+  if (isDefaultInboxFilters(scope === 'all' ? current : { ...current, channel: null })) return false;
+  return !viewsForScope(allViews, scope).some((view) => sameInboxFilters(filtersInScope(view.filters, scope), current));
+}
+
 async function errorMessage(res: Response, fallback: string): Promise<string> {
   const data = (await res.json().catch(() => null)) as { error?: unknown } | null;
   return typeof data?.error === 'string' ? data.error : fallback;
@@ -72,8 +78,7 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
   const [name, setName] = useState('');
 
   const active = views.find((view) => sameInboxFilters(filtersInScope(view.filters, scope), current)) ?? null;
-  // A channel inbox's own channel is not a filter the member chose.
-  const canSave = !isDefaultInboxFilters(scope === 'all' ? current : { ...current, channel: null }) && !active;
+  const canSave = canSaveInboxView(allViews, current, scope);
   const trimmed = name.trim();
 
   const openDialog = () => {
@@ -91,7 +96,6 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={active ? `${t('views')}: ${active.name}` : t('views')}
-          title={iconOnly ? (active ? `${t('views')}: ${active.name}` : t('views')) : undefined}
           className={cn(
             iconOnly
               ? 'inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg transition-colors duration-150'
@@ -105,30 +109,45 @@ export function SavedFiltersMenu({ current, onApply, scope = 'all', store, iconO
           {!iconOnly && <span className="truncate">{active ? active.name : t('views')}</span>}
           {!iconOnly && <ChevronDown className="size-3.5 shrink-0 opacity-60" />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="border-border bg-popover min-w-52">
+        {/* The panel's menu style: a small heading, each view with a round bookmark tile (accent and a
+            check on the one in use), then Save and Manage with their icons. */}
+        <DropdownMenuContent align="start" className="w-60 p-1.5">
+          <p className="text-muted-foreground flex items-center gap-1.5 px-2 pt-1 pb-1.5 text-[11px] font-semibold tracking-wide uppercase">
+            <Bookmark className="size-3" aria-hidden />
+            {t('views')}
+          </p>
           {!loaded ? (
             <div className="flex justify-center py-2">
-              <Loader2 className="text-muted-foreground h-4 w-4 animate-spin" />
+              <Loader2 className="text-muted-foreground size-4 animate-spin" />
             </div>
           ) : views.length === 0 ? (
-            <p className="text-muted-foreground px-2 py-1.5 text-xs">{t('empty')}</p>
+            <p className="text-muted-foreground px-2 pb-1.5 text-[12px] leading-4">{t('empty')}</p>
           ) : (
-            views.map((view) => (
-              <DropdownMenuItem
-                key={view.id}
-                onClick={() => onApply(filtersInScope(view.filters, scope))}
-                className={cn('text-sm', active?.id === view.id ? 'text-primary' : 'text-popover-foreground')}
-              >
-                <span className="truncate">{view.name}</span>
-              </DropdownMenuItem>
-            ))
+            views.map((view) => {
+              const on = active?.id === view.id;
+              return (
+                <DropdownMenuItem
+                  key={view.id}
+                  onClick={() => onApply(filtersInScope(view.filters, scope))}
+                  className={cn('gap-2.5 text-[13px]', on && 'text-primary')}
+                >
+                  <span className={cn('grid size-6 shrink-0 place-items-center rounded-full', on ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+                    {on ? <BookmarkCheck className="size-3.5" aria-hidden /> : <Bookmark className="size-3.5" aria-hidden />}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate">{view.name}</span>
+                  {on && <Check className="text-primary size-4" aria-hidden />}
+                </DropdownMenuItem>
+              );
+            })
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={!canSave} onClick={openDialog} className="text-sm">
+          <DropdownMenuSeparator className="my-1.5" />
+          <DropdownMenuItem disabled={!canSave} onClick={openDialog} className="gap-2.5 text-[13px]">
+            <BookmarkPlus className="size-4" aria-hidden />
             {t('saveCurrent')}
           </DropdownMenuItem>
           {views.length > 0 && (
-            <DropdownMenuItem onClick={openDialog} className="text-sm">
+            <DropdownMenuItem onClick={openDialog} className="gap-2.5 text-[13px]">
+              <Settings2 className="size-4" aria-hidden />
               {t('manage')}
             </DropdownMenuItem>
           )}
@@ -294,11 +313,14 @@ export function SavedFilterChips({
   current,
   onApply,
   scope = 'all',
+  embedded = false,
 }: {
   store: SavedFiltersStore;
   current: InboxFilters;
   onApply: (filters: InboxFilters) => void;
   scope?: InboxScope;
+  /** Inside the caller's own chip row (no row of its own). */
+  embedded?: boolean;
 }) {
   const t = useTranslations('Inbox.savedFilters');
   const [confirming, setConfirming] = useState<SavedFilter | null>(null);
@@ -307,7 +329,7 @@ export function SavedFilterChips({
   return (
     <>
       <div data-saved-filter-chips aria-label={t('views')} role="group"
-        className="-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]">
+        className={embedded ? 'contents' : '-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-0.5 [scrollbar-width:none]'}>
         {views.map((view) => {
           const on = sameInboxFilters(filtersInScope(view.filters, scope), current);
           return (

@@ -2,7 +2,7 @@
 
 /**
  * The sidebar: Home, Inbox and Contacts on top, then quiet groups (Grow: Automation, Campaigns,
- * AI; Sell: Sales, Products, Store; Insights: Analytics), Settings at the bottom. Each section's
+ * AI; Sell: Sales, Products, Store; Insights: Analytics), Support and Settings at the bottom. Each section's
  * pages appear as tabs above the page (SectionTabs), so the sidebar stays short. See-through,
  * Apple-style; collapses to an icon rail on desktop and is a drawer on phones.
  */
@@ -12,19 +12,21 @@ import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
-import { useAuth } from '@/hooks/use-auth';
+import { RailTip } from '@/components/ui/rail-tip';
 import { useCan } from '@/hooks/use-can';
+import { useAppBadge } from '@/components/pwa/use-app-badge';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import { addChannelPrompt } from '@/components/layout/page-search-navigation';
-import { buildSections, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
+import { buildSections, featureForPath, sectionFor, sidebarGroups, type Section, type SectionId } from '@/components/layout/sections';
+import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { SupportLauncher } from '@/components/support/support-button';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import {
   BarChart3,
-  Crown,
   House,
-  LogOut,
   MessageSquare,
   Megaphone,
   Package,
@@ -32,33 +34,13 @@ import {
   PanelLeftOpen,
   Plus,
   Settings,
-  Shield,
   ShoppingBag,
   Store,
-  User,
-  UserCog,
   Users,
   Workflow,
   X,
 } from 'lucide-react';
-import type { AccountRole } from '@/lib/auth/roles';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { useTranslations } from 'next-intl';
-
-// Per-role chip in the account menu. One place, so the colours never drift.
-const ROLE_CHIP: Record<AccountRole, { icon: typeof Crown; labelKey: string; className: string }> = {
-  owner: { icon: Crown, labelKey: 'roleOwner', className: 'bg-amber-500/12 text-amber-700 dark:text-amber-300' },
-  admin: { icon: Shield, labelKey: 'roleAdmin', className: 'bg-primary/10 text-primary' },
-  agent: { icon: UserCog, labelKey: 'roleAgent', className: 'bg-muted text-foreground' },
-  viewer: { icon: User, labelKey: 'roleViewer', className: 'bg-muted text-muted-foreground' },
-};
 
 const brandSrcSet = (name: string) =>
   `/brand/${name}@1x.webp 1x, /brand/${name}@2x.webp 2x, /brand/${name}@3x.webp 3x`;
@@ -90,13 +72,13 @@ interface SidebarProps {
 export function Sidebar({ open = false, onClose, compact = false, onToggleCompact }: SidebarProps) {
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
-  const { profile, account, accountRole, signOut } = useAuth();
   const unread = useTotalUnread();
+  useAppBadge(unread.all);
   const bookingAlerts = useUnreadBookingNotifications();
   const { data: channels } = useWorkspaceChannels();
   const isAdmin = useCan('edit-settings');
   // Until the channel state loads (or if it cannot), the sections assume WhatsApp, the no-row default.
-  const sections = buildSections(channels?.enabled);
+  const sections = buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true });
   const current = sectionFor(pathname, sections);
   const addChannel = addChannelPrompt(channels, isAdmin);
   const groups = sidebarGroups(sections);
@@ -120,8 +102,6 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
       window.removeEventListener('keydown', onKey);
     };
   }, [open, onClose]);
-
-  const chip = accountRole ? ROLE_CHIP[accountRole] : null;
 
   return (
     <>
@@ -147,6 +127,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
           'lg:visible lg:static lg:z-0 lg:w-[232px] lg:translate-x-0 lg:shadow-none lg:transition-none'
         )}
         aria-label={t('primaryNav')}
+        data-support-area="shell.sidebar"
       >
         <div className="flex h-16 shrink-0 items-center justify-between gap-2 px-5">
           {/* Full logo (dark text in light mode, light text in dark mode); the collapsed rail shows only the mark.
@@ -180,15 +161,16 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
             ),
             <ul key={group.labelKey ?? 'top'} className="flex flex-col gap-0.5">
               {group.sections.map((section) => (
-                <SectionLink key={section.id} section={section} active={current?.id === section.id}
+                <SectionLink key={section.id} section={section} active={current?.id === section.id} compact={compact}
                   unread={section.unread ? unread[section.unread] : 0} attention={section.id === 'sales' && bookingAlerts > 0} />
               ))}
             </ul>,
           ])}
           {addChannel && (
+            <RailTip label={t('addInstagram')} enabled={compact}>
             <Link
               href={CHANNELS_SETTINGS_PATH}
-              title={t('addInstagram')}
+              title={compact ? undefined : t('addInstagram')}
               data-nav-add-channel={addChannel.channel}
               className="studio-sidebar-link text-muted-foreground hover:bg-sidebar-accent hover:text-foreground mt-4 flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150"
             >
@@ -200,73 +182,34 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
                 </span>
               )}
             </Link>
+            </RailTip>
           )}
         </nav>
 
         <div className="shrink-0 px-3 pb-3">
           <ul className="flex flex-col gap-0.5">
             {/* A channel that needs attention (a lost connection) shows as a dot on Settings, where it is fixed. */}
-            <SectionLink section={settings} active={current?.id === 'settings'} unread={0}
+            <SectionLink section={settings} active={current?.id === 'settings'} unread={0} compact={compact}
               attention={(['whatsapp', 'instagram'] as const).some((c) => channels?.channels[c]?.enabled && channels.channels[c].state === 'attention')} />
+            {/* Khaga Support, below Settings on every page: opens the help panel beside the sidebar. */}
+            <li><SupportLauncher compact={compact} onOpen={onClose} /></li>
           </ul>
           {onToggleCompact && (
+            <RailTip label={t('expandSidebar')} enabled={compact}>
             <button
               type="button"
               data-testid="sidebar-collapse"
               aria-expanded={!compact}
               onClick={onToggleCompact}
-              title={compact ? t('expandSidebar') : t('collapseSidebar')}
+              title={compact ? undefined : t('collapseSidebar')}
               className="studio-sidebar-link text-muted-foreground hover:bg-sidebar-accent hover:text-foreground mt-0.5 hidden min-h-10 w-full items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors duration-150 lg:flex"
             >
               {compact ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               <span className="flex-1 text-left">{compact ? t('expandSidebar') : t('collapseSidebar')}</span>
             </button>
+            </RailTip>
           )}
 
-          <DropdownMenu>
-            <DropdownMenuTrigger className="hover:bg-sidebar-accent focus-visible:bg-sidebar-accent data-popup-open:bg-sidebar-accent mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 focus:outline-none">
-              <Avatar className="size-8 shrink-0">
-                {profile?.avatar_url ? <AvatarImage src={profile.avatar_url} alt={profile.full_name ?? t('defaultAvatar')} /> : null}
-                <AvatarFallback className="bg-primary/12 text-primary text-sm font-semibold">
-                  {profile?.full_name?.charAt(0)?.toUpperCase() ?? profile?.email?.charAt(0)?.toUpperCase() ?? 'U'}
-                </AvatarFallback>
-              </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold">{profile?.full_name ?? t('defaultUser')}</p>
-                <p className="text-muted-foreground truncate text-[11px]" title={account?.name ?? undefined}>
-                  {account?.name ?? profile?.email ?? ''}
-                </p>
-              </div>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" sideOffset={6} className="bg-popover text-popover-foreground ring-border min-w-60">
-              <div className="flex items-center gap-2 px-2 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{account?.name ?? profile?.full_name}</p>
-                  <p className="text-muted-foreground truncate text-xs">{profile?.email}</p>
-                </div>
-                {chip && (
-                  <span className={cn('inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold', chip.className)}>
-                    <chip.icon className="size-3" />
-                    {t(chip.labelKey)}
-                  </span>
-                )}
-              </div>
-              <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem render={<Link href="/settings?tab=profile" onClick={onClose} />}>
-                <User className="size-4" />
-                {t('menuProfile')}
-              </DropdownMenuItem>
-              <DropdownMenuItem render={<Link href="/settings" onClick={onClose} />}>
-                <Settings className="size-4" />
-                {t('menuSettings')}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator className="bg-border" />
-              <DropdownMenuItem onClick={signOut}>
-                <LogOut className="size-4" />
-                {t('menuSignOut')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
       </aside>
     </>
@@ -274,15 +217,19 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
 }
 
 /** One section row: icon, label and the unread dot (Inbox). */
-function SectionLink({ section, active, unread, attention = false }: { section: Section; active: boolean; unread: number; attention?: boolean }) {
+function SectionLink({ section, active, unread, attention = false, compact = false }: { section: Section; active: boolean; unread: number; attention?: boolean; compact?: boolean }) {
   const t = useTranslations('Sidebar');
   const Icon = SECTION_ICONS[section.id];
   const label = t(section.labelKey);
+  const plan = usePlan();
+  const feature = featureForPath(section.href);
+  const locked = feature !== null && !planAllows(plan, feature);
   return (
     <li>
+      <RailTip label={unread > 0 && !active ? `${label} · ${unread > 99 ? '99+' : unread}` : label} enabled={compact}>
       <Link
         href={section.href}
-        title={label}
+        title={compact ? undefined : label}
         data-nav-section={section.id}
         aria-current={active ? 'page' : undefined}
         className={cn(
@@ -296,6 +243,7 @@ function SectionLink({ section, active, unread, attention = false }: { section: 
           ? <KhagaIcon className={cn('-mx-1 h-6 w-6', active && 'text-primary')} />
           : <Icon className={cn('h-[18px] w-[18px]', active && 'text-primary')} />}
         <span className="flex-1">{label}</span>
+        {locked && <UpgradePill />}
         {attention && (
           <span data-nav-attention="" role="img" aria-label={t('groups.needsAttention')} title={t('groups.needsAttention')}
             className="h-2 w-2 rounded-full bg-amber-500" />
@@ -311,6 +259,7 @@ function SectionLink({ section, active, unread, attention = false }: { section: 
           </span>
         )}
       </Link>
+      </RailTip>
     </li>
   );
 }

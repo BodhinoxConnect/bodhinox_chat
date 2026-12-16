@@ -19,7 +19,8 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { ArrowLeft, CalendarClock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { timeZoneShortLabel } from '@/lib/time/workspace-time';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -27,11 +28,13 @@ import type { VariableMapping } from '@/lib/broadcast-create';
 
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
+import { InfoHint } from '@/components/ui/info-hint';
 import { NumberSelect } from '@/components/settings/numbers/number-select';
 import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
-import { browserTimeZone, scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
 
@@ -102,15 +105,18 @@ export function Step4ScheduleSend({
   const sendFromLabel = allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
   const [showConfirm, setShowConfirm] = useState(false);
   const canSchedule = planAllows(usePlan(), 'campaign_scheduling');
-  // datetime-local value, read in the workspace time zone (the browser's only if that cannot load).
+  // datetime-local value, read in the workspace time zone, fetched fresh here because a send time
+  // depends on it (the app-wide one if that read fails).
+  const { timeZone: appZone } = useWorkspaceTime();
+  const locale = useLocale();
   const [timeZone, setTimeZone] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     fetchWorkspaceTimeZone()
       .then((zone) => { if (live) setTimeZone(zone); })
-      .catch(() => { if (live) setTimeZone(browserTimeZone()); });
+      .catch(() => { if (live) setTimeZone(appZone); });
     return () => { live = false; };
-  }, []);
+  }, [appZone]);
   const scheduledDate = later && scheduleAt && timeZone ? scheduleLocalToUtc(scheduleAt, timeZone) : null;
   const scheduleValid = !later || (scheduledDate !== null && scheduledDate.getTime() > Date.now() + 60_000);
   // Test numbers are remembered per browser; storage can be unavailable (private mode).
@@ -156,18 +162,24 @@ export function Step4ScheduleSend({
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [reachState, setReachState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [reachAttempt, setReachAttempt] = useState(0);
+  // The sending number's daily limit and what it used in the last 24 hours (null: unknown or unlimited).
+  const [dailyLimit, setDailyLimit] = useState<{ perDay: number; sentLast24h: number } | null>(null);
 
   useEffect(() => {
     let live = true;
-    campaignReach(audience)
+    campaignReach(audience, fromNumberId)
       .then((reach) => {
         if (!live) return;
         setEstimatedReach(reach.count);
+        setDailyLimit(reach.dailyLimit ?? null);
         setReachState('ready');
       })
       .catch(() => { if (live) setReachState('failed'); });
     return () => { live = false; };
-  }, [audience, reachAttempt]);
+  }, [audience, fromNumberId, reachAttempt]);
+  // Warned before sending, not discovered halfway: Meta refuses business-initiated messages past the limit.
+  const roomToday = dailyLimit ? Math.max(0, dailyLimit.perDay - dailyLimit.sentLast24h) : null;
+  const overDailyLimit = reachState === 'ready' && roomToday !== null && estimatedReach > roomToday;
 
   const audienceLabel =
     audience.type === 'all'
@@ -183,13 +195,8 @@ export function Step4ScheduleSend({
               : t('scheduleSend.audienceField');
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('scheduleSend.subtitle')}
-        </p>
-      </div>
+    <div data-support-area="campaigns.new-broadcast.schedule" className="space-y-6">
+      <h2 className="text-base font-semibold text-foreground">{t('scheduleSend.title')}</h2>
 
       {/* Broadcast Name */}
       <div>
@@ -205,9 +212,12 @@ export function Step4ScheduleSend({
       {/* Send from: only when the workspace has more than one number. */}
       {allNumbers.length > 1 && (
         <div>
-          <label htmlFor="broadcast-send-from" className="mb-1.5 block text-sm font-medium text-foreground">
-            {tn('picker.sendFrom')}
-          </label>
+          <div className="mb-1.5 flex items-center gap-1">
+            <label htmlFor="broadcast-send-from" className="text-sm font-medium text-foreground">
+              {tn('picker.sendFrom')}
+            </label>
+            <InfoHint text={tn('picker.sendFromHelp')} />
+          </div>
           <NumberSelect
             id="broadcast-send-from"
             numbers={numbers}
@@ -220,7 +230,6 @@ export function Step4ScheduleSend({
             }
             className="border-border bg-muted text-foreground h-9 w-full rounded-md border px-2 text-sm"
           />
-          <p className="mt-1 text-xs text-muted-foreground">{tn('picker.sendFromHelp')}</p>
         </div>
       )}
 
@@ -269,12 +278,23 @@ export function Step4ScheduleSend({
           )}
         </div>
         <CampaignCostEstimate templateId={template.id} audience={audience} />
+        {overDailyLimit && dailyLimit && (
+          <p role="alert" className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-xs text-amber-700 dark:text-amber-400">
+            {t('scheduleSend.dailyLimitWarning', {
+              reach: estimatedReach.toLocaleString(),
+              room: (roomToday ?? 0).toLocaleString(),
+              limit: dailyLimit.perDay.toLocaleString(),
+            })}
+          </p>
+        )}
       </div>
 
       {/* Test send */}
       <div className="rounded-xl border border-border bg-card p-4 space-y-2">
-        <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
-        <p className="text-xs text-muted-foreground">{t('scheduleSend.testHint')}</p>
+        <div className="flex items-center gap-1">
+          <p className="text-sm font-medium text-foreground">{t('scheduleSend.testTitle')}</p>
+          <InfoHint text={t('scheduleSend.testHint')} />
+        </div>
         <div className="flex flex-wrap gap-2">
           <Input
             aria-label={t('scheduleSend.testNumbers')}
@@ -317,7 +337,7 @@ export function Step4ScheduleSend({
                 className="w-60 border-border bg-muted text-foreground"
               />
               <span id="broadcast-schedule-zone" className="text-sm text-muted-foreground">
-                {timeZone ?? <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
+                {timeZone ? `${timeZone.replace(/_/g, ' ')} (${timeZoneShortLabel(timeZone, locale)})` : <Loader2 className="size-3.5 animate-spin" aria-label={tUi('loading')} />}
               </span>
             </div>
             <p className="text-xs text-muted-foreground">
@@ -332,9 +352,9 @@ export function Step4ScheduleSend({
       {/* Quiet hours: sends outside the window wait until it opens. */}
       <div className="rounded-xl border border-border bg-card p-4 space-y-3">
         <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
-          <span>
+          <span className="flex items-center gap-1">
             {tc('quietHours')}
-            <span className="block text-xs text-muted-foreground">{tc('quietHoursHint')}</span>
+            <InfoHint text={tc('quietHoursHint')} />
           </span>
           <Switch
             checked={sendWindow !== null}

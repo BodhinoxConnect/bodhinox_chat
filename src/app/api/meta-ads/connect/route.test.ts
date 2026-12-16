@@ -1,5 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}));
 const h = vi.hoisted(() => ({ enabled: true, role: 'admin', mutationOk: true, sessions: 0, codes: [] as string[], fail: null as unknown, demo: false }));
 
 vi.mock('@/lib/auth/session', () => ({

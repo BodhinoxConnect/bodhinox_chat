@@ -1,17 +1,23 @@
-import { createHash } from 'node:crypto'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { verifyWebhookTokenHash } from '@/lib/repositories/routing'
 import { persistWebhook } from '@/lib/jobs/queue'
 
 export const runtime = 'nodejs'
 const MAX_BYTES = 2 * 1024 * 1024
+const sha256 = (value: string) => createHash('sha256').update(value).digest()
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams
   const token = params.get('hub.verify_token')
   const challenge = params.get('hub.challenge')
   if (params.get('hub.mode') !== 'subscribe' || !token || token.length > 512 || !challenge || challenge.length > 512) return new Response('Forbidden', { status: 403 })
+  // Platform-level token for the app webhook (Embedded Signup rows carry no
+  // per-row token). Equal-length digests keep the comparison constant-time.
+  const platformToken = process.env.META_WEBHOOK_VERIFY_TOKEN?.trim()
+  if (platformToken && timingSafeEqual(sha256(token), sha256(platformToken)))
+    return new Response(challenge, { headers: { 'Content-Type': 'text/plain' } })
   try {
-    const valid = await verifyWebhookTokenHash(createHash('sha256').update(token).digest('hex'))
+    const valid = await verifyWebhookTokenHash(sha256(token).toString('hex'))
     return valid ? new Response(challenge, { headers: { 'Content-Type': 'text/plain' } }) : new Response('Forbidden', { status: 403 })
   } catch { return new Response('Verification unavailable', { status: 503 }) }
 }

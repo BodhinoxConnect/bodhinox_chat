@@ -27,18 +27,57 @@ body { -webkit-font-smoothing: antialiased; }
 ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); color: inherit; }
 button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
 button:not(:disabled), a { touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* In the base layer, so a control that draws its own focus ring (outline-none plus a ring) shows only that ring, not a second box. */
+@layer base { :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; } }
 .studio-shell { height: 100dvh; background: var(--background); }
-.studio-main { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
-.studio-main:has(> .studio-inbox) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
-.studio-main > .studio-inbox { flex: 1; height: auto; min-height: 0; margin: 0; }
-.studio-main > :not(.studio-inbox) { margin-inline: auto; max-width: 1440px; }
+/* Every scroll area: a slim rounded thumb that darkens on hover, no arrow buttons, no track. In the base layer, so a
+   component that hides or restyles its scrollbar keeps its own rules. Firefox (no ::-webkit-scrollbar) gets thin bars. */
+@layer base {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background-color: var(--input); background-clip: padding-box; border: 3px solid transparent; border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--muted-foreground) 55%, transparent); }
+  @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--input) transparent; } }
+}
+.studio-main:has(> .studio-inbox), .studio-main:has(> .studio-fill) { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+/* studio-fill: a page laid out like the Inbox (its own bar and scrolling list, edge to edge). */
+.studio-main > .studio-inbox, .studio-main > .studio-fill { flex: 1; height: auto; min-height: 0; margin: 0; }
+/* Pages are capped at 1440px and centred; full-screen overlays (fixed, e.g. the automation editor) are left edge to edge. */
+.studio-main > :not(.studio-inbox):not(.studio-fill):not(.fixed) { margin-inline: auto; max-width: 1440px; }
+/* In the flex column above, auto margins shrink the phone tab strip to its content and it pushes the page sideways;
+   keep it the page's width so it scrolls inside itself. */
+/* Step and trigger editors (soft-fields): soft grey fields, as the Inbox's; a field marked invalid keeps its red edge. */
+.soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]) { border-radius: .75rem; background-color: var(--muted); box-shadow: none; }
+/* Inside a grey-tinted group (Timing, an action or goal item) a grey field would vanish: those fields are white (card). */
+.soft-fields [class*="bg-muted/"] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]) { background-color: var(--card); }
+/* The edge stays hidden until focus, so the focused field keeps its blue edge (the app's one focus ring). */
+.soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]):not([aria-invalid=true]):not(:focus-visible) { border-color: transparent; }
+.studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs { align-self: stretch; margin-inline: 0; max-width: 100%; flex-shrink: 0; }
 .studio-main h1 { letter-spacing: -.025em; }
 .studio-header { min-height: 60px; border-color: var(--separator); }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */
 .studio-sidebar { --material-tint: var(--sidebar); }
 .studio-sidebar, .studio-header { background-color: var(--material-tint, var(--background)); }
-.studio-sidebar nav { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+/* The sidebar's scrollbar stays out of sight until the pointer is over it (or a link has focus). */
+/* Chromium draws a slim 4px line with no arrows (it skips these rules when scrollbar-color is set, so that stays Firefox-only). */
+.studio-sidebar nav::-webkit-scrollbar { width: 4px; }
+.studio-sidebar nav::-webkit-scrollbar-button { display: none; }
+.studio-sidebar nav::-webkit-scrollbar-track { background: transparent; }
+.studio-sidebar nav::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+.studio-sidebar nav:hover::-webkit-scrollbar-thumb, .studio-sidebar nav:focus-within::-webkit-scrollbar-thumb { background: var(--input); }
+/* Any short scrolling list (menus): the same slim 4px line, no arrows, always faintly visible so it reads as scrollable. */
+.slim-scroll::-webkit-scrollbar { width: 4px; }
+.slim-scroll::-webkit-scrollbar-button { display: none; }
+.slim-scroll::-webkit-scrollbar-track { background: transparent; }
+.slim-scroll::-webkit-scrollbar-thumb { background: var(--input); border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) {
+  .slim-scroll { scrollbar-width: thin; scrollbar-color: var(--input) transparent; }
+}
+@supports not selector(::-webkit-scrollbar) {
+  .studio-sidebar nav { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+  .studio-sidebar nav:hover, .studio-sidebar nav:focus-within { scrollbar-color: var(--input) transparent; }
+}
 .studio-sidebar-link { transition: background var(--studio-duration), color var(--studio-duration); }
 /* The content sits on one raised sheet beside the sidebar, as in macOS apps. */
 @media (min-width: 1024px) {
@@ -52,17 +91,40 @@ button:not(:disabled), a { touch-action: manipulation; }
 [data-slot="button"]:not(:disabled):active { transform: translateY(1px); }
 [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] { background-color: var(--card); box-shadow: 0 1px 2px #0000000a; }
 [data-slot="input"]::placeholder, [data-slot="textarea"]::placeholder { opacity: .85; }
+/* Toasts (sonner): a frosted card with rounded corners and a soft layered shadow, the icon a coloured round
+   tile, a semibold title over a muted description, pill buttons. Beats sonner's own [data-styled] rules. */
+[data-sonner-toaster] { --width: 340px; }
+.apple-toast[data-sonner-toast][data-styled="true"] {
+  gap: 10px; padding: 10px 14px 10px 10px; border-radius: 16px; align-items: center;
+  background: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); color: var(--popover-foreground);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .06), 0 12px 32px -10px rgb(0 0 0 / .22);
+  font-size: 13px; line-height: 18px;
+}
+.apple-toast[data-sonner-toast][data-styled="true"] [data-icon] { width: 24px; height: 24px; margin: 0; flex-shrink: 0; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-icon] > * { flex-shrink: 0; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-title] { font-weight: 600; letter-spacing: -.005em; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-description] { color: var(--muted-foreground); font-size: 12px; line-height: 16px; }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-button] { height: 26px; border-radius: 999px; padding: 0 12px; font-size: 12px; font-weight: 600; background: var(--primary); color: var(--primary-foreground); }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-cancel] { background: var(--muted); color: var(--foreground); }
+.apple-toast[data-sonner-toast][data-styled="true"] [data-close-button] { background: var(--popover); border-color: var(--border); color: var(--muted-foreground); }
 [data-slot="dialog-overlay"], [data-slot="sheet-overlay"] { background: rgb(0 0 0 / .32); backdrop-filter: blur(3px); }
-[data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sheet); box-shadow: 0 24px 80px rgb(0 0 0 / .22); }
+[data-slot="dialog-content"]::-webkit-scrollbar { width: 12px; }
+[data-slot="dialog-content"]::-webkit-scrollbar-button { display: none; height: 0; }
+[data-slot="dialog-content"]::-webkit-scrollbar-track { background: transparent; margin-block: var(--radius-sheet); }
+[data-slot="dialog-content"]::-webkit-scrollbar-thumb { background: var(--input); background-clip: padding-box; border: 4px solid transparent; border-radius: 999px; }
+@supports not selector(::-webkit-scrollbar) { [data-slot="dialog-content"] { scrollbar-width: thin; scrollbar-color: var(--input) transparent; } }
+[data-slot="dialog-content"] { max-height: calc(100dvh - 2rem); overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--border); border-radius: var(--radius-sheet); box-shadow: 0 24px 80px rgb(0 0 0 / .22); }
 /* One menu style: dropdown menus, select lists and popovers share the popover material and shape. */
-[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 2px #0000000a, 0 12px 40px rgb(0 0 0 / .14); }
+[data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { border: 1px solid color-mix(in srgb, var(--border) 70%, transparent); border-radius: 14px; box-shadow: 0 0 0 .5px rgb(0 0 0 / .04), 0 2px 6px rgb(0 0 0 / .05), 0 18px 48px -6px rgb(0 0 0 / .18); }
 [data-slot="table-header"] { background: var(--card-2); }
 [data-slot="table-head"] { color: var(--muted-foreground); font-size: .68rem; letter-spacing: .06em; font-weight: 600; }
 [data-slot="table-cell"] { padding-block: 1rem; }
 [data-slot="tabs-list"] { border: 1px solid var(--border); background: var(--card-2); }
 [data-slot="badge"] { font-weight: 550; }
 .studio-main .react-flow { background: var(--card-2); }
-.studio-main .react-flow__node { box-shadow: 0 1px 2px #0000000d, 0 8px 24px -12px #0000002e; }
+/* Step cards draw their own rounded shadow; a shadow on the square node box showed as square corners behind them. */
+.studio-main .react-flow__node-note > * { box-shadow: 0 1px 2px #0000000d, 0 8px 24px -12px #0000002e; }
 .studio-main .react-flow__controls { border: 1px solid var(--border); border-radius: .7rem; overflow: hidden; box-shadow: var(--studio-shadow); }
 .studio-main .react-flow__controls-button { background: var(--card); border-color: var(--border); fill: var(--foreground); }
 .studio-main .react-flow__edge-path { stroke: var(--muted-foreground); }
@@ -77,8 +139,13 @@ button:not(:disabled), a { touch-action: manipulation; }
 .flow-studio-grid[data-library="closed"][data-inspector="open"] { grid-template-columns: minmax(0, 1fr) 304px; }
 .studio-flow-shell .studio-header { height: 44px; min-height: 44px; }
 .flow-studio-inspector .grid { grid-template-columns: minmax(0, 1fr); }
-.flow-studio-card { box-shadow: 0 8px 28px -16px color-mix(in srgb, var(--primary) 35%, transparent); }
-.flow-studio .react-flow__edge-path { stroke: color-mix(in srgb, var(--primary) 68%, var(--border)); stroke-width: 1.8; }
+/* A calm card: a hairline border and a soft two-layer shadow (deeper in dark mode). */
+.flow-studio-card { box-shadow: 0 1px 2px rgb(15 23 42 / 0.05), 0 10px 28px -14px rgb(15 23 42 / 0.2); }
+:is(.dark, [data-mode="dark"]) .flow-studio-card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 14px 32px -14px rgb(0 0 0 / 0.7); }
+.flow-studio .react-flow__edge-path { stroke: var(--flow-edge); stroke-width: 2; }
+/* Ports grow a little under the pointer, so they read as something to grab. */
+.flow-studio .react-flow__handle { transition: transform 150ms ease, border-color 150ms ease; }
+.flow-studio .react-flow__handle:hover { transform: scale(1.35); }
 .flow-studio .react-flow__node:focus-visible { outline: 2px solid var(--primary); outline-offset: 4px; }
 @container (max-width: 850px) {
   .flow-studio-grid { grid-template-columns: 192px minmax(0, 1fr); }
@@ -109,6 +176,10 @@ button:not(:disabled), a { touch-action: manipulation; }
   .studio-sidebar, .studio-header { background-color: color-mix(in srgb, var(--material-tint, var(--background)) 76%, transparent); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
   [data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"] { background-color: var(--material-popover); -webkit-backdrop-filter: var(--material-blur); backdrop-filter: var(--material-blur); }
 }
+/* Below lg an open inbox chat is full screen: its own header (back arrow) replaces the app bar, like a phone chat app. */
+@media (max-width: 1023px) {
+  .studio-shell:has([data-mobile-thread]) .studio-header { display: none; }
+}
 @media (max-width: 639px) {
   .studio-header { min-height: 64px; }
   [data-slot="dialog-content"] { max-width: calc(100vw - 1.5rem); }
@@ -129,3 +200,170 @@ button:not(:disabled), a { touch-action: manipulation; }
 
 /* Template detail: the phone sits on a drawing-board grid (ManyChat-style). */
 .template-phone-stage { background-color: var(--muted); background-image: linear-gradient(color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--foreground) 7%, transparent) 1px, transparent 1px); background-size: 64px 64px; }
+
+/* Khaga's answers write themselves in: a soft sweep from the top-left (the text stays whole for copy and screen readers). */
+.khaga-reveal {
+  -webkit-mask-image: linear-gradient(160deg, #000 40%, transparent 60%);
+  mask-image: linear-gradient(160deg, #000 40%, transparent 60%);
+  -webkit-mask-size: 300% 300%;
+  mask-size: 300% 300%;
+  animation: khaga-reveal 1.1s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes khaga-reveal {
+  from { -webkit-mask-position: 100% 100%; mask-position: 100% 100%; }
+  to { -webkit-mask-position: 0% 0%; mask-position: 0% 0%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .khaga-reveal { animation: none; -webkit-mask-image: none; mask-image: none; }
+}
+
+/* Flow canvas (premium pass): the line colour and the canvas surface, light then dark. */
+.flow-studio { --flow-edge: #b9c0cc; --flow-surface: #f6f7f9; --flow-dot: #d5dae2; }
+:is(.dark, [data-mode="dark"]) .flow-studio { --flow-edge: #565e6c; --flow-surface: #0c0d10; --flow-dot: #262a31; }
+/* While dragging, a card tilts a touch and lifts with a deeper shadow. */
+.flow-studio .react-flow__node.dragging .flow-studio-card { transform: translateY(-3px) rotate(-0.8deg); box-shadow: 0 26px 50px -18px rgb(15 23 42 / 0.45); }
+/* Dragging a connection: the line is the accent, dashed; a port it can join lights up. */
+.flow-studio .react-flow__connection-path { stroke: var(--primary); stroke-width: 2; stroke-dasharray: 6 6; }
+.flow-studio .react-flow__handle.connectingto.valid, .flow-studio .react-flow__handle.valid { border-color: var(--primary) !important; background: var(--primary-soft) !important; transform: scale(1.5); }
+.flow-studio .react-flow__handle.connectingto:not(.valid) { border-color: rgb(239 68 68) !important; }
+@media (prefers-reduced-motion: reduce) {
+  .flow-studio .react-flow__node.dragging .flow-studio-card { transform: none; }
+  .flow-studio .react-flow__handle:hover { transform: none; }
+}
+/* Preview open with a step panel: the phone moves left of the panel and the "+ Add step" button (never off the left edge on a narrow screen). */
+@media (min-width: 640px) {
+  .flow-studio:has([data-testid="step-panel"], [data-testid="trigger-panel"]) aside[data-preview-channel] { right: min(476px, calc(100% - 386px)); }
+}
+
+/* Keyboard focus on a step card: the same accent edge as a selected card, plus a soft ring (Tab moves card to card). */
+.flow-studio .react-flow__node:focus-visible { outline: none; }
+.flow-studio .react-flow__node:focus-visible .flow-studio-card { border-color: var(--primary); box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 25%, transparent), 0 10px 28px -14px rgb(15 23 42 / 0.2); }
+
+/* Khaga beside the Support panel: the Khaga sun in 3D (khaga-sun-3d.tsx) with a warm glow that breathes
+   behind it. The petals turn slowly; the eyes blink, and look around on hover;
+   it rises in once. Motion stops for reduced-motion users. */
+.khaga-orb { animation: khaga-orb-in 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.khaga-orb-glow {
+  position: absolute;
+  inset: 4px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgb(255 170 60 / 0.9), rgb(242 138 36 / 0.45) 55%, transparent 72%);
+  filter: blur(10px);
+  opacity: 0.35;
+  pointer-events: none;
+  animation: khaga-breathe 4s ease-in-out infinite;
+  transition: opacity 300ms ease-out, inset 300ms ease-out;
+}
+.khaga-orb:hover .khaga-orb-glow, .khaga-orb:focus-visible .khaga-orb-glow { inset: -4px; opacity: 0.75; animation-play-state: paused; }
+/* Support Khaga floats and tilts in perspective over a ground shadow that shrinks as it rises. */
+/* One slow 6s cycle shared by the float, ground shadow and petal breath, so they move together.
+   Hover never changes a duration (that makes the motion jump); it grows the glow and the eyes look. */
+.khaga-sun { transform-origin: 50% 50%; animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.khaga-orb-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  width: 36px;
+  height: 7px;
+  margin-left: -18px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(110 50 5 / 0.45), transparent);
+  filter: blur(1.5px);
+  pointer-events: none;
+  animation: khaga-shadow 6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+.khaga-sun-pulse { transform-origin: 24px 24px; animation: khaga-pulse 6s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.khaga-sun-sweep { animation: khaga-sweep 9s cubic-bezier(0.65, 0, 0.35, 1) infinite; }
+.khaga-sun-led { animation: khaga-led 2.8s ease-in-out infinite; }
+@keyframes khaga-float {
+  0%, 100% { transform: perspective(260px) translateY(0) rotateX(5deg) rotateY(-7deg); }
+  50% { transform: perspective(260px) translateY(-3px) rotateX(-4deg) rotateY(7deg); }
+}
+@keyframes khaga-shadow { 0%, 100% { transform: scaleX(1); opacity: 0.75; } 50% { transform: scaleX(0.78); opacity: 0.45; } }
+@keyframes khaga-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@keyframes khaga-sweep { 0%, 70% { transform: translateX(-22px); } 90%, 100% { transform: translateX(22px); } }
+@keyframes khaga-led { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+.khaga-orb[aria-expanded="true"] .khaga-orb-glow { opacity: 0.25; }
+.khaga-sun-petals { transform-origin: 24px 24px; animation: khaga-sun-turn 24s linear infinite; }
+.khaga-sun-eyes { transform-origin: 24px 24px; animation: khaga-blink 5s ease-in-out infinite; transition: opacity 200ms ease-out; }
+.khaga-orb:hover .khaga-sun-eyes { animation: khaga-look 1.6s ease-in-out infinite; }
+.khaga-sun-chevron { transition: opacity 200ms ease-out, transform 250ms ease-out; }
+.khaga-sun-hide { opacity: 0; }
+path.khaga-sun-hide { transform: translateY(-1.5px); }
+@keyframes khaga-sun-turn { to { transform: rotate(360deg); } }
+@keyframes khaga-breathe { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.6; } }
+@keyframes khaga-blink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
+@keyframes khaga-look { 0%, 100% { transform: translateX(-1.2px); } 50% { transform: translateX(1.2px); } }
+@keyframes khaga-orb-in { from { opacity: 0; transform: translateY(10px) scale(0.85); } }
+@media (prefers-reduced-motion: reduce) {
+  .khaga-orb, .khaga-orb-glow, .khaga-sun-petals, .khaga-sun-eyes, .khaga-orb:hover .khaga-sun-eyes,
+  .khaga-sun, .khaga-orb-shadow, .khaga-sun-pulse, .khaga-sun-sweep, .khaga-sun-led { animation: none; }
+}
+/* A full-screen overlay (the automation editor) makes the page behind it inert: the orb steps aside with it. */
+.khaga-orb-dock:is([inert], [inert] *) { display: none; }
+
+/* Khaga's flight itself is drawn in khaga-flight.ts. As he lands (~450 ms in) the panel springs out of him
+   (a real spring curve, so it overshoots and settles), its rows rising in one after another. On close the
+   panel goes at once, as before, while he flies home. Reduced motion: no spring, no stagger. */
+.khaga-orb-fly .khaga-orb { animation: none; }
+.khaga-orb-fly { will-change: transform, opacity; }
+/* On his way home he is out of reach, so he never takes a click meant for the page under him. */
+.khaga-orb-fly[data-state="out"] { pointer-events: none; }
+/* In the corner: no light sweeping across his face and no warm glow behind him, just Khaga and his eyes
+   (the lean, tilt, look, eyes and spin come from khaga-reactions.ts). */
+.khaga-orb-fly .khaga-orb { will-change: transform; transform-style: preserve-3d; }
+.khaga-orb-fly .khaga-sun-sweep, .khaga-orb-fly .khaga-orb-glow { display: none; }
+@media (min-width: 1024px) {
+  .khaga-panel-pop {
+    transform-origin: calc(100% - 32px) calc(100% + 44px);
+    animation: khaga-panel-pop 620ms linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938, 1.077 20.4%, 1.121, 1.149 24.3%, 1.159, 1.163 27%, 1.154, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1) 430ms both;
+  }
+  .khaga-panel-intro > * { animation: khaga-panel-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+  .khaga-panel-intro > :nth-child(1) { animation-delay: 500ms; }
+  .khaga-panel-intro > :nth-child(2) { animation-delay: 570ms; }
+  .khaga-panel-intro > :nth-child(3) { animation-delay: 640ms; }
+  .khaga-panel-intro > :nth-child(n + 4) { animation-delay: 700ms; }
+}
+@keyframes khaga-panel-pop { from { opacity: 0; transform: scale(0.3); } 30% { opacity: 1; } }
+@keyframes khaga-panel-rise { from { opacity: 0; transform: translateY(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  .khaga-panel-pop, .khaga-panel-intro > * { animation: none; }
+}
+
+/* Khaga's moods (khaga-sun-3d.tsx): each keeps his float and adds its own touch, on separate translate /
+   rotate / scale properties so they add to the float instead of replacing it. */
+.khaga-sun.khaga-mood-angry {
+  filter: hue-rotate(-16deg) saturate(1.45);
+  animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite, khaga-mood-shake 2.6s ease-in-out infinite;
+}
+.khaga-sun.khaga-mood-funny {
+  animation: khaga-float 6s cubic-bezier(0.45, 0, 0.55, 1) infinite, khaga-mood-giggle 1.6s ease-in-out infinite;
+}
+.khaga-mood-tear { transform-box: fill-box; transform-origin: center top; animation: khaga-mood-tear 1.4s ease-in infinite both; }
+.khaga-sun.khaga-mood-shining { filter: brightness(1.1) saturate(1.25); }
+.khaga-mood-float, .khaga-mood-twinkle { transform-box: fill-box; transform-origin: center; }
+.khaga-mood-float { animation: khaga-mood-float 2.4s ease-out infinite both; }
+.khaga-mood-twinkle { animation: khaga-mood-twinkle 1.8s ease-in-out infinite both; }
+.khaga-sun-look { transition: opacity 200ms ease-out; }
+@keyframes khaga-mood-shake {
+  0%, 70%, 100% { translate: 0 0; }
+  74% { translate: -1.4px 0; } 78% { translate: 1.4px 0; } 82% { translate: -1px 0; } 86% { translate: 1px 0; } 90% { translate: 0 0; }
+}
+/* Funny: a giggle - quick little hops with a tilt, then a breath. */
+@keyframes khaga-mood-giggle {
+  0%, 60%, 100% { translate: 0 0; rotate: 0deg; }
+  8% { translate: 0 -1.6px; rotate: -4deg; } 16% { translate: 0 0; rotate: 2deg; }
+  24% { translate: 0 -1.4px; rotate: -3deg; } 32% { translate: 0 0; rotate: 2deg; }
+  40% { translate: 0 -1px; rotate: -2deg; } 48% { translate: 0 0; rotate: 0deg; }
+}
+@keyframes khaga-mood-tear { 0% { opacity: 0; translate: 0 -1px; scale: 0.6; } 25% { opacity: 1; scale: 1; } 100% { opacity: 0; translate: 0 3.5px; } }
+@keyframes khaga-mood-float {
+  0% { opacity: 0; translate: 0 4px; scale: 0.6; }
+  25% { opacity: 1; }
+  100% { opacity: 0; translate: 0 -9px; scale: 1.1; }
+}
+@keyframes khaga-mood-twinkle { 0%, 100% { opacity: 0.15; scale: 0.5; } 50% { opacity: 1; scale: 1.1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .khaga-sun.khaga-mood-angry, .khaga-sun.khaga-mood-funny, .khaga-mood-float, .khaga-mood-twinkle, .khaga-mood-tear { animation: none; }
+}

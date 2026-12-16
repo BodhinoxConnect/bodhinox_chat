@@ -137,7 +137,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('appointments migrations on 
       'http_fetch', 'end', 'set_attribute', 'ask_media', 'ask_location', 'ask_address', 'send_template', 'api_request', 'connect_flow',
       'assign_agent', 'send_form', 'send_product', 'send_product_list', 'send_catalog', 'payment_link', 'ai_reply', 'conversion_event', 'book_appointment'])
       expect(byName.flow_nodes_node_type_check, v).toContain(`'${v}'`);
-    const plans = (await owner.query(`SELECT id, features->'appointments' AS f, limits ? 'appointment_staff' AS l FROM plans WHERE id IN ('free','basic','pro','enterprise')`)).rows;
+    // Every plan names the feature and the limit (free has appointments off since the feature locks, 20261229000000).
+    const plans = (await owner.query(`SELECT id, features ? 'appointments' AS f, limits ? 'appointment_staff' AS l FROM plans WHERE id IN ('free','basic','pro','enterprise')`)).rows;
     for (const plan of plans) expect(plan, plan.id).toMatchObject({ f: true, l: true });
+    expect(Object.fromEntries((await owner.query(`SELECT id, features->'appointments' AS f FROM plans WHERE id IN ('free','basic')`)).rows.map((r) => [r.id, r.f])))
+      .toEqual({ free: false, basic: true });
   });
 });

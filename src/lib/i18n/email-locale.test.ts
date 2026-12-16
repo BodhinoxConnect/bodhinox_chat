@@ -35,6 +35,21 @@ describe('staff email language', () => {
   });
 });
 
+describe('an extra language', () => {
+  it('shows English, never a key path, for what it does not translate', () => {
+    expect(getLocaleT('hi', 'Pwa')('shortcutInbox')).toBe('इनबॉक्स');
+    expect(getLocaleT('hi', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
+    expect(getLocaleT('de', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
+  });
+
+  it('is used for emails only while the switch lists it', () => {
+    vi.stubEnv('APP_EXTRA_LOCALES', '');
+    expect(staffEmailLocale('hi', 'pt')).toBe('pt');
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    expect(staffEmailLocale('hi', 'pt')).toBe('hi');
+  });
+});
+
 describe('emails to staff', () => {
   it('writes account emails in the given language, and the build language without one', () => {
     expect(verificationEmail('verify', 'https://x.test/l', 'pt').subject).toBe('Verifique seu e-mail do Bodhinox');
@@ -59,6 +74,13 @@ describe('emails to staff', () => {
   it('writes billing emails in the workspace language', () => {
     expect(noticeText('activated', { plan: 'Pro' }, 'es').title).toBe('Suscripción activa: Pro');
     expect(noticeText('activated', { plan: 'Pro' }).title).toBe(getLocaleT('en', 'Billing.notices')('activated.title', { plan: 'Pro' }));
+  });
+
+  it('offers the payment-method extension in trial notices only when it applies', () => {
+    expect(noticeText('trial_ended', { plan: 'Growth', days: 14 }, 'en').body).toMatch(/extend your free trial to 14 days/);
+    expect(noticeText('trial_ending', { plan: 'Growth', days: 14 }, 'es').body).toMatch(/14 días/);
+    expect(noticeText('trial_ended', { plan: 'Growth' }, 'en').body).not.toMatch(/extend/);
+    expect(noticeText('activated', { plan: 'Growth', days: 14 }, 'en').body).not.toMatch(/extend/);
   });
 
   it('sends billing emails to admins in each one’s language, workspace language first, one address once', () => {

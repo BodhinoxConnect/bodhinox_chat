@@ -4,6 +4,7 @@
 //                   write (requireRoomFor: unlimited returns at once; else lock, count, check).
 //                   requireSeatRoom, requireActiveAutomationRoom, requireContactRoom,
 //                   requireWhatsAppNumberRoom and requireIntegrationRoom are the named gates;
+//                   requireItemRoom for the per-item keys (sequences, pipelines, products, ...);
 //                   gateWithinLimit for a count the caller already took (active_flows).
 //   Campaign sends: requireCampaignSendRoom(tx, accountId, recipients) where a campaign or a
 //                   scheduled automation commits its recipients (messages_monthly and
@@ -11,30 +12,42 @@
 //   AI generation:  reserveAi / settleAi / releaseAi (src/lib/ai/budget.ts, usage_events ledger).
 //   Media upload:   reserveStorage(tx, ...) before the object-store put (checks and records the bytes),
 //                   releaseStorage(tx, accountId, reservation) when the put fails
+//   Knowledge base: requireKnowledgeRoom(tx, accountId, addedBytes) where a source or document is
+//                   added or its text replaced (knowledge_base_bytes); requireKnowledgeSourceRoom where
+//                   a source is added (knowledge_sources); knowledgeFileLimit before an upload is read
+//                   (knowledge_file_bytes); aiContextTokens for what one AI reply may read
+//                   (ai_context_tokens, never refuses)
 //
 // Refusals are PlanLimitError (HTTP 402) whose message names the limit and
-// says to upgrade; a refusal also records the 100% usage notice. A workspace
+// says to upgrade; a refusal also records the 100% usage notice, and an allowed
+// count addition that reaches 80% of a finite limit records the 80% notice. A workspace
 // without a subscription is unlimited. Inbound (customers writing in) is never gated.
 
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { PlanLimitError, requireRoomFor, requireWithinLimit } from './entitlements';
-import type { LimitKey } from './entitlements-catalogue';
+import { assertFeature, getEntitlements, limitMessage, PlanLimitError, requireRoomFor, requireWithinLimit, type Entitlements } from './entitlements';
+import { withinCeiling, type LimitKey } from './entitlements-catalogue';
 import { countIntegrations } from './integration-count';
-import { BILLING_TIME_ZONE, incrementUsage, monthlyActiveContacts, usagePeriod } from './usage';
-import { notifyLimitRefused } from './usage-notices';
+import { aiCreditLimitQuarters, aiCreditState, BILLING_TIME_ZONE, knowledgeBaseBytes, monthlyActiveContacts, usagePeriod } from './usage';
+
+export { aiCreditLimitQuarters, aiCreditState };
+import { notifyLimitRefused, notifyLimitWarning } from './usage-notices';
 
 /**
- * requireRoomFor plus the 100% usage notice when it refuses. The check and the
- * caller's write must be in one transaction (`tx`).
+ * requireRoomFor plus the usage notices: 100% when it refuses, 80% when an allowed addition
+ * reaches it (from the count the gate already took). The check and the caller's write must be
+ * in one transaction (`tx`).
  */
-export async function gateLimit(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1): Promise<void> {
+export async function gateLimit(tx: TenantTransaction, accountId: string, key: LimitKey, count: () => Promise<number>, adding = 1,
+  known?: Entitlements): Promise<void> {
+  let use;
   try {
-    await requireRoomFor(tx, accountId, key, count, adding);
+    use = await requireRoomFor(tx, accountId, key, count, adding, known);
   } catch (error) {
     if (error instanceof PlanLimitError) await notifyLimitRefused(accountId, key);
     throw error;
   }
+  if (use) await notifyLimitWarning(accountId, key, use);
 }
 
 /**
@@ -43,12 +56,14 @@ export async function gateLimit(tx: TenantTransaction, accountId: string, key: L
  * Not for campaign_recipients, which is a per-campaign size, not a usage level.
  */
 export async function gateWithinLimit(tx: TenantTransaction, accountId: string, key: LimitKey, wanted: number): Promise<void> {
+  let use;
   try {
-    await requireWithinLimit(tx, accountId, key, wanted);
+    use = await requireWithinLimit(tx, accountId, key, wanted);
   } catch (error) {
     if (error instanceof PlanLimitError) await notifyLimitRefused(accountId, key);
     throw error;
   }
+  if (use) await notifyLimitWarning(accountId, key, use);
 }
 
 /**
@@ -93,6 +108,38 @@ export async function requireActiveAutomationRoom(tx: TenantTransaction, account
 }
 
 /**
+ * What each per-item limit counts: the items a workspace keeps (archived ones never count).
+ * products are storefront catalogue products (shop_products). Keep in step with currentUsage
+ * (usage.ts) and crm_platform_usage_value.
+ */
+const ITEM_COUNTS = {
+  sequences: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM sequences WHERE account_id=${a}::uuid AND status<>'archived'`,
+  pipelines: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM pipelines WHERE account_id=${a}::uuid`,
+  appointment_locations: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM appointment_locations WHERE account_id=${a}::uuid AND archived_at IS NULL`,
+  custom_fields: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM custom_fields WHERE account_id=${a}::uuid`,
+  whatsapp_forms: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM whatsapp_forms WHERE account_id=${a}::uuid`,
+  products: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM shop_products WHERE account_id=${a}::uuid AND status<>'archived'`,
+  ai_agents: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM ai_agents WHERE account_id=${a}::uuid`,
+  // Live website chat widgets (soft-deleted ones free their slot).
+  web_widgets: (a: string) => Prisma.sql`SELECT count(*)::int AS n FROM web_widgets WHERE account_id=${a}::uuid AND deleted_at IS NULL`,
+} satisfies Partial<Record<LimitKey, (accountId: string) => Prisma.Sql>>;
+export type ItemLimit = keyof typeof ITEM_COUNTS;
+
+export async function countItems(tx: TenantTransaction, accountId: string, key: ItemLimit): Promise<number> {
+  const [row] = await tx.$queryRaw<{ n: number }[]>(ITEM_COUNTS[key](accountId));
+  return row?.n ?? 0;
+}
+
+/**
+ * Before a member (or an import a member started) adds `adding` items of a per-item limit, in the
+ * transaction that inserts them: restoring an archived item adds one too. Existing items over the
+ * limit are kept; only new additions are refused (402 'plan_limit'). Inbound never calls this.
+ */
+export async function requireItemRoom(tx: TenantTransaction, accountId: string, key: ItemLimit, adding = 1): Promise<void> {
+  await gateLimit(tx, accountId, key, () => countItems(tx, accountId, key), adding);
+}
+
+/**
  * Before a member, an import or the public API creates `adding` contacts, in
  * the transaction that inserts them. Inbound-created contacts (WhatsApp,
  * Instagram, storefront, booking, webhooks) never call this: customers who
@@ -133,17 +180,11 @@ export async function outboundMessagesCommitted(tx: TenantTransaction, accountId
  * Refusals are PlanLimitError (402 'plan_limit') naming the limit, and record
  * the 100% usage notice. Unlimited limits return at once with no lock or count.
  */
-export async function requireCampaignSendRoom(tx: TenantTransaction, accountId: string, recipients: number): Promise<void> {
+export async function requireCampaignSendRoom(tx: TenantTransaction, accountId: string, recipients: number, known?: Entitlements): Promise<void> {
   if (!(recipients > 0)) return;
-  await gateLimit(tx, accountId, 'messages_monthly', () => outboundMessagesCommitted(tx, accountId), recipients);
-  await gateLimit(tx, accountId, 'monthly_active_contacts', () => monthlyActiveContacts(tx, accountId), 1);
-}
-
-/** AI messages counted this period (IST month). */
-export async function aiMessagesUsed(tx: TenantTransaction, accountId: string, at: Date = new Date()): Promise<number> {
-  const [row] = await tx.$queryRaw<{ value: bigint }[]>`SELECT COALESCE(max(value), 0)::bigint AS value FROM usage_counters
-    WHERE account_id=${accountId}::uuid AND metric='ai_messages' AND period=${usagePeriod(at)}`;
-  return Number(row?.value ?? 0);
+  const e = known ?? await getEntitlements(tx, accountId);
+  await gateLimit(tx, accountId, 'messages_monthly', () => outboundMessagesCommitted(tx, accountId), recipients, e);
+  await gateLimit(tx, accountId, 'monthly_active_contacts', () => monthlyActiveContacts(tx, accountId), 1, e);
 }
 
 /** AI tokens counted this period (IST month), across every AI feature (metric 'ai_tokens'). */
@@ -163,24 +204,63 @@ export async function requireIntegrationRoom(tx: TenantTransaction, accountId: s
 }
 
 // AI generations are metered through reserveAi/settleAi (src/lib/ai/budget.ts), once per source
-// event. These two remain for the read-only pre-check (requireAiBudget) and the downgrade test.
-/** Throws PlanLimitError when one more AI generation would exceed the plan's monthly AI messages. */
-export async function requireAiMessageRoom(accountId: string, db?: PrismaClient): Promise<void> {
+// event. This read-only pre-check is for work that spends before the metered call (requireAiBudget).
+/** Throws PlanLimitError when `quarters` more quarter credits would pass the plan's AI credits plus unspent packs. */
+export async function requireAiCreditRoom(accountId: string, quarters: number, db?: PrismaClient): Promise<void> {
   await withTenant({ accountId }, async (tx) => {
-    await requireWithinLimit(tx, accountId, 'ai_messages', (await aiMessagesUsed(tx, accountId)) + 1);
+    const e = await getEntitlements(tx, accountId);
+    const plan = e.limits.ai_messages;
+    if (plan === null) return;
+    const state = await aiCreditState(tx, accountId);
+    if (state.usedQuarters + quarters > aiCreditLimitQuarters(plan, state)) throw new PlanLimitError(limitMessage(e.planName, 'ai_messages', plan));
   }, db);
 }
 
 /**
- * Counts one AI generation. Never throws: the generation already happened and
- * the reply must not fail on accounting. Only the error class is logged.
+ * Before a knowledge source or document is added, or its text replaced, in the transaction that
+ * writes it: `addedBytes` is the new size, or the growth for a replacement (zero or less always
+ * passes, so shrinking is never refused). Existing sources are always kept.
  */
-export async function recordAiMessage(accountId: string, db?: PrismaClient): Promise<void> {
-  try {
-    await withTenant({ accountId }, (tx) => incrementUsage(tx, 'ai_messages'), db);
-  } catch (error) {
-    console.error('[billing] AI message count failed', error instanceof Error ? error.name : 'unknown');
-  }
+export async function requireKnowledgeRoom(tx: TenantTransaction, accountId: string, addedBytes: number): Promise<void> {
+  if (!(addedBytes > 0)) return;
+  await gateLimit(tx, accountId, 'knowledge_base_bytes', () => knowledgeBaseBytes(tx, accountId), Math.ceil(addedBytes));
+}
+
+/**
+ * Knowledge sources a workspace added: its one learned-answers source never counts. Keep in step with
+ * currentUsage (usage.ts) and crm_platform_usage_value.
+ */
+export async function countKnowledgeSources(tx: TenantTransaction, accountId: string): Promise<number> {
+  const [row] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM ai_knowledge_sources
+    WHERE account_id=${accountId}::uuid AND kind<>'learning'`;
+  return row?.n ?? 0;
+}
+
+/**
+ * Before a knowledge source is added, in the transaction that inserts it (the plan's knowledge_sources).
+ * Serialised per workspace by the gate's lock, so parallel adds cannot both take the last place.
+ * Sources already over a lowered limit are kept; only new ones are refused.
+ */
+export async function requireKnowledgeSourceRoom(tx: TenantTransaction, accountId: string, known?: Entitlements): Promise<void> {
+  await gateLimit(tx, accountId, 'knowledge_sources', () => countKnowledgeSources(tx, accountId), 1, known);
+}
+
+/**
+ * The largest knowledge file this workspace may upload: the plan's knowledge_file_bytes, never more than
+ * LIMIT_CEILINGS (which also holds on an unlimited plan). `refusal` is the plan's upgrade message when the
+ * plan sets the size, null when only the ceiling does. Checks the AI feature first.
+ */
+export async function knowledgeFileLimit(tx: TenantTransaction, accountId: string): Promise<{ maxBytes: number; refusal: PlanLimitError | null }> {
+  const e = await getEntitlements(tx, accountId);
+  assertFeature(e, 'ai_assistant');
+  const plan = e.limits.knowledge_file_bytes;
+  const maxBytes = withinCeiling('knowledge_file_bytes', plan);
+  return { maxBytes, refusal: plan !== null && plan === maxBytes ? new PlanLimitError(limitMessage(e.planName, 'knowledge_file_bytes', plan)) : null };
+}
+
+/** Tokens of knowledge plus conversation one AI reply may read: the plan's ai_context_tokens within LIMIT_CEILINGS. */
+export async function aiContextTokens(tx: TenantTransaction, accountId: string): Promise<number> {
+  return withinCeiling('ai_context_tokens', (await getEntitlements(tx, accountId)).limits.ai_context_tokens);
 }
 
 /**

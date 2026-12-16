@@ -79,7 +79,7 @@ describe('runAiTask gates: zero provider calls', () => {
     expect(await runAiTask(base())).toMatchObject({ ok: false, reason: 'quota' })
     expect(fakeCalls()).toHaveLength(0)
     expect(h.reserveAi).toHaveBeenCalledWith(ACCOUNT, expect.stringMatching(/^task:[0-9a-f-]{36}$/),
-      { message: false, tokens: expect.any(Number), workspaceCap: true }, expect.anything())
+      { site: 'assistant_task', tokens: expect.any(Number), workspaceCap: true }, expect.anything())
     await runAiTask(base({ sourceKey: 'task:job-7' }))
     expect(h.reserveAi.mock.calls[1][1]).toBe('task:job-7')
   })
@@ -112,14 +112,14 @@ describe('runAiTask prompt handling', () => {
     expect(call.systemPrompt).toContain('Never diagnose')
   })
 
-  it('settles usage with an estimate after the call; only a suggestion reserves an AI message', async () => {
+  it('settles usage with an estimate after the call; every task, a suggestion included, is a helper action (a quarter credit)', async () => {
     await runAiTask(base({ feature: 'suggest', audience: 'customer' }))
-    expect(h.reserveAi.mock.calls[0][2].message).toBe(true)
+    expect(h.reserveAi.mock.calls[0][2].site).toBe('assistant_task')
     expect(h.settleAi).toHaveBeenCalledWith(RESERVATION, expect.objectContaining({
       tokens: expect.any(Number), log: expect.objectContaining({ mode: 'suggest', totalTokens: expect.any(Number) }),
     }))
     await runAiTask(base({ feature: 'summary' }))
-    expect(h.reserveAi.mock.calls[1][2].message).toBe(false)
+    expect(h.reserveAi.mock.calls[1][2].site).toBe('assistant_task')
   })
 
   it('keeps the latest transcript text when truncating', () => {

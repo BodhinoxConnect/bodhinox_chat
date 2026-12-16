@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeTab, breadcrumbFor, buildSections, MAX_TABS, sectionFor, sidebarGroups } from './sections';
+import { activeTab, breadcrumbFor, buildSections, featureForPath, MAX_TABS, pageLockForPath, sectionFor, sidebarGroups } from './sections';
 
 const both = buildSections(['whatsapp', 'instagram']);
 const section = (path: string) => sectionFor(path, both)?.id ?? null;
@@ -27,12 +27,15 @@ describe('sections', () => {
     expect(tabs('analytics').map(([, key]) => key)).toEqual(['analyticsOverview', 'analyticsConversations', 'analyticsTeam', 'campaignResults', 'reports']);
   });
 
-  it('leaves Campaigns out without WhatsApp, and Instagram tools out without Instagram', () => {
+  it('leaves Campaigns out without WhatsApp, and gives Automation the same five tabs on any channels', () => {
     expect(buildSections(['instagram']).map((s) => s.id)).not.toContain('campaigns');
     const waOnly = buildSections(['whatsapp']);
-    // Rules list with flows and sequences under one Automation tab.
-    expect(waOnly.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation']);
-    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(['automation', 'instagramTools']);
+    // ManyChat's tabs, both channels in each: My Automations, Basic, Keywords, Sequences, Rules.
+    const five = ['myAutomations', 'basic', 'keywords', 'sequences', 'rules'];
+    expect(waOnly.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(five);
+    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.labelKey)).toEqual(five);
+    expect(both.find((s) => s.id === 'automation')!.tabs.map((t) => t.href))
+      .toEqual(['/automation', '/automation/basic', '/automation/keywords', '/automation/sequences', '/automation/rules']);
     expect(waOnly.find((s) => s.id === 'inbox')!.href).toBe('/whatsapp/inbox');
   });
 
@@ -70,23 +73,33 @@ describe('sections', () => {
     expect(section('/reports/shared/x')).toBe('analytics');
     expect(section('/settings')).toBe('settings');
     expect(section('/notifications')).toBeNull();
+    expect(section('/support')).toBeNull();
   });
 
   it('picks the most specific tab', () => {
-    // A rule, a sequence and the Instagram automation rail open from the Automation list.
-    expect(tab('/whatsapp/automations/new')).toBe('/automation');
-    expect(tab('/instagram/automations')).toBe('/automation');
-    expect(tab('/instagram/sequences/9')).toBe('/automation');
-    expect(tab('/instagram/basics')).toBe('/automation');
-    expect(tab('/instagram/ref-links')).toBe('/instagram/home');
+    // A rule's pages sit under Rules, a sequence's under Sequences, on either channel.
+    expect(tab('/whatsapp/automations/new')).toBe('/automation/rules');
+    expect(tab('/whatsapp/automations/x')).toBe('/automation/rules');
+    expect(tab('/instagram/automations')).toBe('/automation/rules');
+    expect(tab('/instagram/sequences/9')).toBe('/automation/sequences');
+    expect(tab('/whatsapp/sequences/x')).toBe('/automation/sequences');
+    // Instagram's always-on replies are Basic; its other tools and home are My Automations.
+    expect(tab('/instagram/basics')).toBe('/automation/basic');
+    expect(tab('/instagram/default-reply')).toBe('/automation/basic');
+    expect(tab('/instagram/home')).toBe('/automation');
+    expect(tab('/instagram/ref-links')).toBe('/automation');
+    expect(tab('/instagram/inbox')).not.toBe('/automation');
     expect(tab('/whatsapp/flows/abc')).toBe('/automation');
+    expect(tab('/automation/keywords')).toBe('/automation/keywords');
     expect(tab('/commerce/products/9')).toBe('/commerce/products');
-    // Contacts: People, Segments, Custom fields in the shared tab bar.
-    expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'customFields']);
+    // Contacts: People, Segments, Lists, Tags, Custom fields in the shared tab bar.
+    expect(both.find((s) => s.id === 'contacts')!.tabs.map((t) => t.labelKey)).toEqual(['people', 'segments', 'lists', 'tags', 'customFields']);
     expect(tab('/contacts')).toBe('/contacts');
     expect(tab('/contacts/123')).toBe('/contacts');
     expect(tab('/contacts/segments')).toBe('/contacts/segments');
     expect(tab('/contacts/fields')).toBe('/contacts/fields');
+    expect(tab('/contacts/lists')).toBe('/contacts/lists');
+    expect(tab('/contacts/tags')).toBe('/contacts/tags');
     expect(tab('/analytics')).toBe('/analytics');
     expect(tab('/analytics/campaigns')).toBe('/analytics/campaigns');
     expect(tab('/commerce/orders/counter')).toBe('/commerce/orders');
@@ -114,26 +127,73 @@ describe('breadcrumb', () => {
 
   it('names pages outside every section on their own, and nothing for unknown pages', () => {
     expect(crumbs('/notifications')).toEqual([{ labelKey: 'notifications' }]);
+    expect(crumbs('/support')).toEqual([{ labelKey: 'support' }]);
     expect(crumbs('/somewhere-else')).toEqual([]);
   });
 
-  it('does not repeat a tab named like its section, and keeps Instagram tools in the trail', () => {
-    expect(crumbs('/automation')).toEqual([{ labelKey: 'automation' }]);
-    expect(crumbs('/whatsapp/flows/abc')).toEqual([{ labelKey: 'automation', href: '/automation' }]);
-    expect(crumbs('/instagram/home')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'instagramTools' }]);
+  it('names the Automation tab in the trail, and keeps Instagram tools under My Automations', () => {
+    expect(crumbs('/automation')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations' }]);
+    expect(crumbs('/automation/basic')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'basic' }]);
+    expect(crumbs('/whatsapp/flows/abc')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations', href: '/automation' }]);
+    expect(crumbs('/instagram/home')).toEqual([{ labelKey: 'automation', href: '/automation' }, { labelKey: 'myAutomations', href: '/automation' }]);
     expect(crumbs('/instagram/comments')).toEqual([
       { labelKey: 'automation', href: '/automation' },
-      { labelKey: 'instagramTools', href: '/instagram/home' },
+      { labelKey: 'myAutomations', href: '/automation' },
       { labelKey: 'comments' },
     ]);
     expect(crumbs('/instagram/sequences/9')).toEqual([
       { labelKey: 'automation', href: '/automation' },
-      { labelKey: 'sequences', href: '/instagram/sequences' },
+      { labelKey: 'sequences', href: '/automation/sequences' },
     ]);
   });
 
   it('never returns a link on the current page', () => {
     for (const path of ['/pipelines', '/commerce/catalogue', '/analytics/team', '/settings', '/instagram/insights'])
       expect(crumbs(path).at(-1)!.href, path).toBeUndefined();
+  });
+});
+
+describe('featureForPath', () => {
+  it('names the plan feature a locked page needs', () => {
+    expect(featureForPath('/broadcasts')).toBe('broadcasts');
+    expect(featureForPath('/broadcasts/new')).toBe('broadcasts');
+    expect(featureForPath('/ads?tab=leads')).toBe('meta_ads');
+    expect(featureForPath('/agents')).toBe('ai_assistant');
+    expect(featureForPath('/analytics/team')).toBe('advanced_reports');
+    expect(featureForPath('/analytics/campaigns')).toBe('advanced_reports');
+    expect(featureForPath('/reports')).toBe('advanced_reports');
+    expect(featureForPath('/commerce/store')).toBe('storefront');
+    expect(featureForPath('/commerce/store/editor')).toBe('storefront');
+    expect(featureForPath('/appointments?tab=team')).toBe('appointments');
+  });
+
+  it('keeps the appointments page under a notice (existing bookings stay) and replaces the others', () => {
+    expect(pageLockForPath('/appointments')).toEqual({ feature: 'appointments', mode: 'notice' });
+    expect(pageLockForPath('/commerce/store')).toEqual({ feature: 'storefront', mode: 'replace' });
+    expect(pageLockForPath('/ads')).toEqual({ feature: 'meta_ads', mode: 'replace' });
+    // Store pages the server does not refuse stay open.
+    for (const path of ['/commerce/reviews', '/commerce/settings', '/commerce/insights', '/commerce/storefront'])
+      expect(pageLockForPath(path), path).toBeNull();
+  });
+
+  it('leaves a sent campaign and every unlocked page open', () => {
+    // A campaign's own page keeps its results and Cancel reachable after a downgrade.
+    expect(featureForPath('/broadcasts/123e4567-e89b-12d3-a456-426614174000')).toBeNull();
+    for (const path of ['/analytics', '/analytics/conversations', '/dashboard', '/templates', '/adsx', '/settings'])
+      expect(featureForPath(path), path).toBeNull();
+  });
+});
+
+describe('inbox link with website chat (v1.2-w3)', () => {
+  it('points Inbox at the All view when the workspace uses website chat, even with one channel', () => {
+    const inbox = (enabled: ('whatsapp' | 'instagram')[], webchat?: boolean) =>
+      buildSections(enabled, { webchat }).find((s) => s.id === 'inbox');
+    expect(inbox(['whatsapp'])?.href).not.toBe('/inbox');
+    expect(inbox(['whatsapp'], false)).toEqual(buildSections(['whatsapp']).find((s) => s.id === 'inbox'));
+    expect(inbox(['whatsapp'], true)).toMatchObject({ href: '/inbox', unread: 'all' });
+    expect(inbox(['instagram'], true)).toMatchObject({ href: '/inbox', unread: 'all' });
+    // Every other section is the same with or without it.
+    const strip = (list: ReturnType<typeof buildSections>) => list.filter((s) => s.id !== 'inbox');
+    expect(strip(buildSections(['whatsapp'], { webchat: true }))).toEqual(strip(buildSections(['whatsapp'])));
   });
 });

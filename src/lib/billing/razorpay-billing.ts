@@ -8,6 +8,7 @@
 
 import { leaseFetch } from '@/lib/jobs/lease';
 import { verifyWebhookSignature } from '@/lib/payments/razorpay';
+import { appEnv } from '@/lib/runtime/app-env';
 import {
   toSubscriptionStatus,
   type BillingAddon,
@@ -48,6 +49,8 @@ export function billingConfig(env: Env = process.env): RazorpayBillingConfig | n
   const keyId = env.BILLING_RAZORPAY_KEY_ID?.trim();
   const keySecret = env.BILLING_RAZORPAY_KEY_SECRET?.trim();
   const webhookSecret = env.BILLING_RAZORPAY_WEBHOOK_SECRET?.trim();
+  // Staging (APP_ENV) bills only with Razorpay test keys; a live key leaves billing off.
+  if (appEnv(env) === 'staging' && !keyId?.startsWith('rzp_test_')) return null;
   return keyId && keySecret && webhookSecret ? { keyId, keySecret, webhookSecret } : null;
 }
 
@@ -179,8 +182,11 @@ export class RazorpayBilling implements BillingProvider {
   createSubscription(args: CreateSubscriptionArgs): Promise<ProviderResult<BillingSubscription>> {
     const totalCount = args.totalCount ?? 120;
     const trialDays = args.trialDays ?? 0;
+    const startAt = args.startAt ? Math.floor(args.startAt.getTime() / 1000) : null;
+    const nowSec = Date.now() / 1000;
     if (!PLAN_ID.test(args.planId) || !CUSTOMER_ID.test(args.customerId) || !validNotes(args.notes) || !Object.keys(args.notes).length
-      || !Number.isInteger(totalCount) || totalCount < 1 || totalCount > 1200 || !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365)
+      || !Number.isInteger(totalCount) || totalCount < 1 || totalCount > 1200 || !Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365
+      || (startAt !== null && (!Number.isFinite(startAt) || startAt <= nowSec || startAt > nowSec + 365 * 86_400)))
       return Promise.resolve(this.invalid());
     return this.run(async () => toSubscription(await this.call('/subscriptions', {
       method: 'POST',
@@ -191,7 +197,7 @@ export class RazorpayBilling implements BillingProvider {
         quantity: 1,
         // We send our own emails; Razorpay's stay off.
         customer_notify: 0,
-        ...(trialDays > 0 ? { start_at: Math.floor(Date.now() / 1000) + trialDays * 86_400 } : {}),
+        ...(startAt !== null ? { start_at: startAt } : trialDays > 0 ? { start_at: Math.floor(Date.now() / 1000) + trialDays * 86_400 } : {}),
         notes: args.notes,
       },
     })));

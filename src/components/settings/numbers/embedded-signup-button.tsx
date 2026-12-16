@@ -6,16 +6,25 @@
  * set. The popup returns a one-time code (FB.login) and, through a
  * WA_EMBEDDED_SIGNUP window message from facebook.com (Embedded Signup v5),
  * the WABA and phone number the admin picked; both go to /api/whatsapp/embedded-signup, which
- * exchanges the code server side. Mount it next to "Add number manually".
+ * exchanges the code server side. It has no button of its own: the WhatsApp
+ * connect chooser starts it through `openRef` from its first choice, and
+ * mounts it outside the chooser's dialog so the popup's answer and the PIN
+ * shown once are never lost when the dialog closes.
  *
  * Before the popup the admin may enter the number's existing two-step PIN
  * (optional); without it the server sets a fresh one and shows it once. When
  * Meta rejects the PIN, a retry dialog asks for it and finishes registration
  * of the saved row ({ config_id, pin }), so no second signup is needed.
  * The PIN is never logged and is cleared from state after each request.
+ *
+ * WhatsApp Business app numbers (coexistence), only when the build sets
+ * NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED=true: the popup also offers the app
+ * path, and its finish posts { onboarding: "biz_app", code, waba_id,
+ * phone_number_id? } (no PIN: the number stays registered on the app). Off, such a
+ * finish shows the "not supported yet" message, as before.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
@@ -32,10 +41,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { authFetch } from "@/lib/auth/client";
-import { EMBEDDED_SIGNUP_EXTRAS, embeddedSignupPublicConfig, parseEmbeddedSignupMessage } from "@/lib/whatsapp/embedded-signup";
+import { coexistencePublicEnabled, embeddedSignupExtras, embeddedSignupPublicConfig, parseEmbeddedSignupMessage } from "@/lib/whatsapp/embedded-signup";
+import { WHATSAPP_GRAPH_VERSION } from "@/lib/whatsapp/graph-version";
 
 const SDK_SRC = "https://connect.facebook.net/en_US/sdk.js";
-const GRAPH_VERSION = "v21.0";
 
 type FbLoginResponse = { authResponse?: { code?: string; accessToken?: string } | null; status?: string };
 type FbSdk = {
@@ -54,13 +63,13 @@ function loadSdk(appId: string): Promise<FbSdk> {
   if (sdkPromise) return sdkPromise;
   sdkPromise = new Promise<FbSdk>((resolve, reject) => {
     if (window.FB) {
-      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: GRAPH_VERSION });
+      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: WHATSAPP_GRAPH_VERSION });
       resolve(window.FB);
       return;
     }
     window.fbAsyncInit = () => {
       if (!window.FB) return reject(new Error("sdk"));
-      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: GRAPH_VERSION });
+      window.FB.init({ appId, autoLogAppEvents: true, xfbml: false, version: WHATSAPP_GRAPH_VERSION });
       resolve(window.FB);
     };
     const script = document.createElement("script");
@@ -103,6 +112,14 @@ export type SignupOutcome =
   | { kind: "retryPin"; configId: string; error: string; generatedPin: null }
   | { kind: "failed"; error: string; generatedPin: string | null };
 
+/** The POST body for a finished popup, or null while something is still missing. */
+export function signupRequestBody(s: { code: string | null; wabaId: string | null; phoneNumberId: string | null; pin: string | null; bizApp: boolean }): Record<string, string> | null {
+  if (!s.code || !s.wabaId) return null;
+  if (s.bizApp) return { onboarding: "biz_app", code: s.code, waba_id: s.wabaId, ...(s.phoneNumberId ? { phone_number_id: s.phoneNumberId } : {}) };
+  if (!s.phoneNumberId) return null;
+  return { code: s.code, waba_id: s.wabaId, phone_number_id: s.phoneNumberId, ...(s.pin ? { pin: s.pin } : {}) };
+}
+
 export function signupOutcome(ok: boolean, json: SignupResponse, fallback: string): SignupOutcome {
   const generatedPin = typeof json.pin === "string" ? json.pin : null;
   const error = typeof json.error === "string" ? json.error : fallback;
@@ -116,24 +133,33 @@ export function signupOutcome(ok: boolean, json: SignupResponse, fallback: strin
 export function EmbeddedSignupButton({
   canEdit,
   onConnected,
+  openRef,
+  openBizAppRef,
 }: {
   canEdit: boolean;
   onConnected?: (number: EmbeddedSignupConnected) => void;
+  /** Holds the start action (null while busy, unconfigured or read-only). */
+  openRef: MutableRefObject<(() => void) | null>;
+  /** Holds the WhatsApp Business app start action (null unless coexistence is on, or as openRef). */
+  openBizAppRef?: MutableRefObject<(() => void) | null>;
 }) {
   const t = useTranslations("Settings.embeddedSignup");
   const config = embeddedSignupPublicConfig();
+  const coexistence = coexistencePublicEnabled();
   const [busy, setBusy] = useState(false);
   // A PIN the server generated, shown once.
   const [pin, setPin] = useState<string | null>(null);
   // Optional existing PIN, asked before the popup opens.
   const [askPin, setAskPin] = useState(false);
   const [existingPin, setExistingPin] = useState("");
+  // WhatsApp Business app numbers: what happens next, asked before the popup opens.
+  const [askBizApp, setAskBizApp] = useState(false);
   // Meta rejected the PIN: retry registration of the saved row with the right one.
   const [retry, setRetry] = useState<{ configId: string; error: string } | null>(null);
   const [retryPin, setRetryPin] = useState("");
   const [retrying, setRetrying] = useState(false);
   // The popup's message arrives separately from FB.login's callback; whichever comes second submits.
-  const session = useRef<{ code: string | null; wabaId: string | null; phoneNumberId: string | null; pin: string | null; sent: boolean } | null>(null);
+  const session = useRef<{ code: string | null; wabaId: string | null; phoneNumberId: string | null; pin: string | null; bizApp: boolean; sent: boolean } | null>(null);
 
   const post = useCallback(
     async (body: Record<string, string>) => {
@@ -151,7 +177,8 @@ export function EmbeddedSignupButton({
         return;
       }
       setRetry(null);
-      toast.success(t("connected", { name: outcome.number?.display_name || outcome.number?.phone_number_id || "" }));
+      const name = outcome.number?.display_name || outcome.number?.phone_number_id || "";
+      toast.success(body.onboarding === "biz_app" ? t("bizAppConnected", { name }) : t("connected", { name }));
       if (outcome.number) onConnected?.(outcome.number);
     },
     [onConnected, t]
@@ -159,15 +186,11 @@ export function EmbeddedSignupButton({
 
   const submit = useCallback(async () => {
     const s = session.current;
-    if (!s || s.sent || !s.code || !s.wabaId || !s.phoneNumberId) return;
+    const body = s && !s.sent ? signupRequestBody(s) : null;
+    if (!s || !body) return;
     s.sent = true;
     try {
-      await post({
-        code: s.code,
-        waba_id: s.wabaId,
-        phone_number_id: s.phoneNumberId,
-        ...(s.pin ? { pin: s.pin } : {}),
-      });
+      await post(body);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : t("failed"));
     } finally {
@@ -198,10 +221,15 @@ export function EmbeddedSignupButton({
         s.wabaId = parsed.wabaId;
         s.phoneNumberId = parsed.phoneNumberId;
         void submit();
+      } else if (parsed.kind === "bizApp" && coexistence && parsed.wabaId) {
+        s.bizApp = true;
+        s.wabaId = parsed.wabaId;
+        s.phoneNumberId = parsed.phoneNumberId;
+        void submit();
       } else if (parsed.kind === "bizApp") {
         session.current = null;
         setBusy(false);
-        toast.error(t("bizAppUnsupported"));
+        toast.error(t(coexistence ? "failed" : "bizAppUnsupported"));
       } else if (parsed.kind === "cancel") {
         session.current = null;
         setBusy(false);
@@ -214,23 +242,43 @@ export function EmbeddedSignupButton({
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [submit, t]);
+  }, [submit, t, coexistence]);
 
-  if (!config) return null;
-
-  const openPinPrompt = () => {
+  const appId = config?.appId ?? null;
+  const openPinPrompt = useCallback(() => {
+    if (!appId) return;
     setExistingPin("");
     setAskPin(true);
     // Warm the SDK so the popup opens straight from the Continue click.
-    void loadSdk(config.appId).catch(() => undefined);
-  };
+    void loadSdk(appId).catch(() => undefined);
+  }, [appId]);
+
+  const openBizAppPrompt = useCallback(() => {
+    if (!appId) return;
+    setAskBizApp(true);
+    void loadSdk(appId).catch(() => undefined);
+  }, [appId]);
+
+  useEffect(() => {
+    openRef.current = appId && canEdit && !busy ? openPinPrompt : null;
+    return () => { openRef.current = null; };
+  }, [openRef, appId, canEdit, busy, openPinPrompt]);
+
+  useEffect(() => {
+    if (!openBizAppRef) return;
+    openBizAppRef.current = appId && canEdit && !busy && coexistence ? openBizAppPrompt : null;
+    return () => { openBizAppRef.current = null; };
+  }, [openBizAppRef, appId, canEdit, busy, coexistence, openBizAppPrompt]);
+
+  if (!config) return null;
 
   const start = async () => {
     const givenPin = PIN_RE.test(existingPin) ? existingPin : null;
     setAskPin(false);
+    setAskBizApp(false);
     setExistingPin("");
     setBusy(true);
-    session.current = { code: null, wabaId: null, phoneNumberId: null, pin: givenPin, sent: false };
+    session.current = { code: null, wabaId: null, phoneNumberId: null, pin: givenPin, bizApp: false, sent: false };
     let fb: FbSdk;
     try {
       fb = await loadSdk(config.appId);
@@ -265,7 +313,7 @@ export function EmbeddedSignupButton({
         config_id: config.configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: EMBEDDED_SIGNUP_EXTRAS,
+        extras: embeddedSignupExtras(coexistence),
       }
     );
   };
@@ -274,10 +322,18 @@ export function EmbeddedSignupButton({
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={openPinPrompt} disabled={!canEdit || busy}>
-        {busy ? <Loader2 className="mr-2 size-4 animate-spin" /> : null}
-        {t("button")}
-      </Button>
+      <Dialog open={askBizApp} onOpenChange={(open) => { if (!open) setAskBizApp(false); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("bizAppTitle")}</DialogTitle>
+            <DialogDescription>{t("bizAppDescription")}</DialogDescription>
+          </DialogHeader>
+          <p className="text-muted-foreground text-sm">{t("bizAppKeepOpen")}</p>
+          <DialogFooter>
+            <Button type="button" onClick={() => void start()}>{t("continue")}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={askPin} onOpenChange={(open) => { if (!open) { setAskPin(false); setExistingPin(""); } }}>
         <DialogContent>
           <DialogHeader>

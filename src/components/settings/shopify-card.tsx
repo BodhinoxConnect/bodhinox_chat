@@ -13,6 +13,7 @@ import { useSearchParams } from "next/navigation";
 import { Loader2, ShoppingBag, Unplug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -83,6 +84,7 @@ const emptyRule = (event: EventName): RuleDto => ({
 export function ShopifyCard() {
   const t = useTranslations("Settings.shopify");
   const confirm = useConfirm();
+  const { formatWith } = useWorkspaceTime();
   const { canEditSettings: canEdit } = useAuth();
   const searchParams = useSearchParams();
   const [state, setState] = useState<State | null>(null);
@@ -189,7 +191,7 @@ export function ShopifyCard() {
             {installed ? (
               <GroupedListRow
                 title={store.shop_domain}
-                subtitle={t("connectedOn", { date: new Date(store.installed_at).toLocaleDateString() })}
+                subtitle={t("connectedOn", { date: formatWith(store.installed_at, { dateStyle: "medium" }) })}
                 trailing={<Badge variant="secondary">{t("statusConnected")}</Badge>}
               />
             ) : (

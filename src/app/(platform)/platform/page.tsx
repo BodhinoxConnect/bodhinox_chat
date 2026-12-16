@@ -11,15 +11,19 @@ import { Camera, MessageCircle } from 'lucide-react';
 import { useFormatter, useTranslations } from 'next-intl';
 import type { PlatformOverview } from '@/types/platform';
 import { platformApi } from '../_components/platform-api';
+import { NearLimitsSection } from '../_components/near-limits-section';
 import {
-  CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, planLabel, StatCard, StatsSkeleton,
+  CardSkeleton, ConsoleError, ConsolePageHeader, ConsoleSection, StatCard, StatsSkeleton, usePlanLabel,
 } from '../_components/console-ui';
+import { DemoNotCounted, RevenueSection } from './overview-revenue';
+import { SupportTicketsCard } from '../_components/support-tickets-summary';
 
 const list = (query: string) => `/platform/tenants?${query}`;
 
 export default function PlatformHome() {
   const t = useTranslations('Platform');
   const format = useFormatter();
+  const planLabel = usePlanLabel();
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -33,7 +37,7 @@ export default function PlatformHome() {
   const share = (n: number) => (planTotal ? n / planTotal : 0);
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8" data-support-area="platform.overview">
       <ConsolePageHeader title={t('overview.title')} description={t('overview.description')} />
       {failed && <ConsoleError message={t('overview.loadFailed')} onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} />}
       {!overview && !failed && (
@@ -55,22 +59,29 @@ export default function PlatformHome() {
                   sublabel={t('overview.ofAll', { share: format.number(overview.total ? (overview.states[state] ?? 0) / overview.total : 0, { style: 'percent', maximumFractionDigits: 0 }) })} />
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <StatCard size="sm" label={t('states.free')} value={overview.states.free ?? 0} href={list('state=free')} />
+              <StatCard size="sm" label={t('states.legacy')} value={overview.states.legacy ?? 0} href={list('state=legacy')} />
               <StatCard size="sm" label={t('states.billing_suspended')} value={overview.states.billing_suspended ?? 0} href={list('state=billing_suspended')} />
               <StatCard size="sm" label={t('states.cancelled')} value={overview.states.cancelled ?? 0} href={list('state=cancelled')} />
               <StatCard size="sm" label={t('states.admin_suspended')} value={overview.admin_suspended} href={list('state=admin_suspended')} />
               <StatCard size="sm" label={t('states.closing')} value={overview.closing} href={list('state=closing')} />
             </div>
+            <DemoNotCounted />
           </section>
+
+          <RevenueSection />
+
+          <SupportTicketsCard />
 
           <div className="grid gap-4 lg:grid-cols-2">
             <ConsoleSection title={t('overview.activity')} bodyClassName="flex-1">
               <div className="grid grid-cols-2 gap-3">
                 <StatCard tile size="sm" label={t('overview.signups7')} value={overview.signups_7d} />
                 <StatCard tile size="sm" label={t('overview.signups30')} value={overview.signups_30d} />
-                <StatCard tile size="sm" label={t('overview.trialsEnding')} value={overview.trials_ending_7d} href={list('state=trial')} />
-                <StatCard tile size="sm" label={t('overview.paidEnding')} value={overview.paid_ending_7d} href={list('state=paid')} />
+                {/* No link: the workspace list cannot filter by end date, and all trials or all paid would mislead. */}
+                <StatCard tile size="sm" label={t('overview.trialsEnding')} value={overview.trials_ending_7d} />
+                <StatCard tile size="sm" label={t('overview.paidEnding')} value={overview.paid_ending_7d} />
               </div>
             </ConsoleSection>
             {/* Two tiles stacked to the height of the sign-up card beside it. */}
@@ -108,6 +119,7 @@ export default function PlatformHome() {
           </ConsoleSection>
         </>
       )}
+      <NearLimitsSection />
     </div>
   );
 }

@@ -134,17 +134,22 @@ export interface AgentFilter {
 
 export type ListConsent = 'any' | 'opted_in' | 'opted_out' | 'none';
 export type ListSession = 'all' | 'active' | 'expired';
-export type ListChannel = 'whatsapp' | 'instagram';
+/** A channel with an inbox page of its own. */
+export type ListScopeChannel = 'whatsapp' | 'instagram';
+/** A channel the All view can narrow to (website chat: v1.2-w3, only while WEBCHAT_ENABLED is on). */
+export type ListChannel = ListScopeChannel | 'webchat';
 
 export interface InboxListQuery {
   /** The inbox page: one channel, or 'all' (the All view). */
-  scope: 'all' | ListChannel;
+  scope: 'all' | ListScopeChannel;
   /** The view or folder (the `?filter=` URL value). */
   filter: InboxFilter;
   /** The All view's channel tab; null for every channel. */
   channel: ListChannel | null;
   /** A WhatsApp number id, 'none' for conversations without one, or null. */
   numberId: string | null;
+  /** An Instagram account id, 'none' for Instagram conversations without one, or null. */
+  instagramAccountId: string | null;
   agent: AgentFilter | null;
   /** Contact tags, OR-matched. */
   tagIds: string[];
@@ -160,6 +165,7 @@ export const MAX_LIST_TAGS = 50;
 export const MAX_LIST_TEXT = 200;
 const LIST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNELS: readonly string[] = ['whatsapp', 'instagram'];
+const CHANNELS_WITH_WEBCHAT: readonly string[] = [...CHANNELS, 'webchat'];
 const CONSENTS: readonly string[] = ['any', 'opted_in', 'opted_out', 'none'];
 const SESSIONS: readonly string[] = ['all', 'active', 'expired'];
 
@@ -170,6 +176,7 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
   if (query.filter !== 'all') params.set('filter', query.filter);
   if (query.channel) params.set('channel', query.channel);
   if (query.numberId) params.set('number', query.numberId);
+  if (query.instagramAccountId) params.set('ig_account', query.instagramAccountId);
   if (query.agent) {
     params.set('agent', query.agent.memberId);
     params.set('agentMode', query.agent.mode);
@@ -184,19 +191,23 @@ export function listQueryParams(query: InboxListQuery): URLSearchParams {
 
 /**
  * The query from URL parameters. Lenient like parseInboxFilter: an unknown or
- * malformed value is left at its default, never passed on.
+ * malformed value is left at its default, never passed on. `channel=webchat` is kept only when the
+ * caller passes `webchat: webchatEnabled()` (v1.2-w3); `scope` is never 'webchat'.
  */
-export function parseListQuery(params: URLSearchParams): InboxListQuery {
+export function parseListQuery(params: URLSearchParams, opts?: { webchat?: boolean }): InboxListQuery {
+  const channels = opts?.webchat ? CHANNELS_WITH_WEBCHAT : CHANNELS;
   const pick = <T extends string>(value: string | null, allowed: readonly string[], fallback: T): T =>
     value !== null && allowed.includes(value) ? (value as T) : fallback;
   const number = params.get('number');
+  const igAccount = params.get('ig_account');
   const agent = params.get('agent');
   const company = params.get('company');
   return {
     scope: pick(params.get('scope'), CHANNELS, 'all'),
     filter: parseInboxFilter(params.get('filter')),
-    channel: CHANNELS.includes(params.get('channel') ?? '') ? (params.get('channel') as ListChannel) : null,
+    channel: channels.includes(params.get('channel') ?? '') ? (params.get('channel') as ListChannel) : null,
     numberId: number === 'none' ? 'none' : number && LIST_UUID.test(number) ? number.toLowerCase() : null,
+    instagramAccountId: igAccount === 'none' ? 'none' : igAccount && LIST_UUID.test(igAccount) ? igAccount.toLowerCase() : null,
     agent: agent && LIST_UUID.test(agent)
       ? { memberId: agent.toLowerCase(), mode: params.get('agentMode') === 'handled' ? 'handled' : 'assigned' }
       : null,

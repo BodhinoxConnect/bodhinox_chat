@@ -7,6 +7,11 @@ import { __resetRateLimitForTests, RATE_LIMITS } from "@/lib/rate-limit";
 
 // Mock the service-role client factory — requireApiKey only stashes
 // the returned client in the context; tests never call through it.
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}));
 vi.mock("@/lib/flows/admin-client", () => ({
   databaseAdmin: () => ({ __isMockAdminClient: true }),
 }));
@@ -14,9 +19,12 @@ vi.mock("@/lib/flows/admin-client", () => ({
 // Mock the store so we control which row a hash resolves to.
 const findActiveKeyByHash = vi.fn<(hash: string) => Promise<ApiKeyRow | null>>();
 const touchLastUsed = vi.fn();
+// The workspace checks after the key lookup (creator limits and the plan) come from one call, one transaction.
+const keyAccountState = vi.fn<(accountId: string, createdBy: string | null) => Promise<{ creatorLimited: boolean; apiAccess: boolean }>>();
 vi.mock("@/lib/api-keys/store", () => ({
   findActiveKeyByHash: (hash: string) => findActiveKeyByHash(hash),
   touchLastUsed: (id: string) => touchLastUsed(id),
+  keyAccountState: (accountId: string, createdBy: string | null) => keyAccountState(accountId, createdBy),
 }));
 
 // Import AFTER the mocks are registered.
@@ -47,6 +55,8 @@ beforeEach(() => {
   __resetRateLimitForTests();
   findActiveKeyByHash.mockReset();
   touchLastUsed.mockReset();
+  keyAccountState.mockReset();
+  keyAccountState.mockResolvedValue({ creatorLimited: false, apiAccess: true });
 });
 
 afterEach(() => {
@@ -94,6 +104,22 @@ describe("requireApiKey", () => {
     expect(ctx.keyId).toBe("key-1");
     expect(ctx.scopes).toEqual(["messages:send"]);
     expect(touchLastUsed).toHaveBeenCalledWith("key-1");
+  });
+
+  it("401s, like an unknown key, when the key's creator is now limited to some channels", async () => {
+    findActiveKeyByHash.mockResolvedValue(row());
+    keyAccountState.mockResolvedValue({ creatorLimited: true, apiAccess: true });
+    await expectApiError(requireApiKey(reqWith(`Bearer ${KEY}`)), "unauthorized", 401);
+    expect(keyAccountState).toHaveBeenCalledWith("acct-1", "user-1");
+    expect(touchLastUsed).not.toHaveBeenCalled();
+  });
+
+  it("402s plan_limit when the plan lacks API access, from the same single workspace read", async () => {
+    findActiveKeyByHash.mockResolvedValue(row());
+    keyAccountState.mockResolvedValue({ creatorLimited: false, apiAccess: false });
+    await expectApiError(requireApiKey(reqWith(`Bearer ${KEY}`)), "plan_limit", 402);
+    expect(keyAccountState).toHaveBeenCalledTimes(1);
+    expect(touchLastUsed).not.toHaveBeenCalled();
   });
 
   it("accepts a bare key without the 'Bearer ' prefix", async () => {

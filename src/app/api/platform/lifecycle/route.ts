@@ -1,5 +1,5 @@
 // POST /api/platform/lifecycle (platform admins only; MFA-recent, CSRF-checked) -
-//   { accountId, status: 'active' | 'admin_suspended', blockManual?: boolean, reason (10..1000) }.
+//   { accountId, status: 'active' | 'admin_suspended', blockManual?: boolean (not sent: unchanged), reason (10..1000) }.
 //   Suspends or reactivates a workspace and blocks or allows manual replies. Writes both audit
 //   trails and notifies the workspace's owners and admins. Inbound messages, opt-outs and payment
 //   webhooks keep working. 200 { ok: true }; 400 invalid; 404 unknown workspace; 409 the

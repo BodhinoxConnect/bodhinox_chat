@@ -6,6 +6,8 @@ describe('source view helpers', () => {
     expect(sourceReason(null)).toBeNull()
     expect(sourceReason('embeddings_key_missing')).toBe('embeddings_key_missing')
     expect(sourceReason('some raw provider message')).toBe('unknown')
+    expect(sourceReason('storage_limit')).toBe('storage_limit')
+    expect(sourceReason('crawl_partial')).toBe('crawl_partial')
   })
 
   it('polls only while a source is queued or crawling', () => {

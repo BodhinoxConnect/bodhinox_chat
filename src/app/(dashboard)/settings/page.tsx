@@ -18,10 +18,11 @@ import { AppearancePanel } from '@/components/settings/appearance-panel';
 import { QuickRepliesManager } from '@/components/settings/quick-replies-manager';
 import { FieldsAndTagsPanel } from '@/components/settings/fields-and-tags-panel';
 import { DealsSettings } from '@/components/settings/deals-settings';
-import { InboxSettings } from '@/components/settings/inbox-settings';
+import { InboxPanelHead, InboxSettings } from '@/components/settings/inbox-settings';
 import { WorkingHoursCard } from '@/components/settings/inbox/working-hours-card';
 import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card';
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
+import { HandoffReminderCard } from '@/components/settings/inbox/handoff-reminder-card';
 import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
 import { VisibilityCard } from '@/components/settings/inbox/visibility-card';
 import { ConversionEventsSettings } from '@/components/settings/conversion-events-settings';
@@ -38,6 +39,8 @@ import { WebhooksSettings } from '@/components/settings/webhooks-settings';
 import { PlanPanel } from '@/components/settings/plan-panel';
 import { BillingSection } from '@/components/settings/billing/billing-section';
 import { MetaAdsCard } from '@/components/settings/meta-ads-card';
+import { FeatureLocked } from '@/components/billing/feature-locked';
+import { planAllows, usePlan } from '@/lib/billing/client';
 import { RateCardEditor } from '@/components/settings/rate-card-editor';
 import { AiAssistantSettings } from '@/components/settings/ai-assistant-settings';
 import { AiQuality } from '@/components/settings/ai-quality';
@@ -53,6 +56,7 @@ import {
   resolveSection,
   SECTION_META,
   visibleSection,
+  webchatHidden,
   type SettingsSection,
 } from '@/components/settings/settings-sections';
 
@@ -84,6 +88,7 @@ function SettingsPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { accountId, defaultCurrency, canEditSettings, canManageMembers } = useAuth();
+  const plan = usePlan();
   const unsaved = useUnsavedSections();
   const tLeave = useTranslations('SettingsRedesign.saveBar');
   const confirm = useConfirm();
@@ -117,11 +122,15 @@ function SettingsPageInner() {
   // where it is turned on. Until the channel state loads nothing is hidden.
   const { data: channels, refresh: refreshChannels } = useWorkspaceChannels();
   // The audit log is for admins and owners only (the API refuses everyone else).
+  const webchatState = channels?.webchat;
   const hidden = useMemo(() => {
     const set = new Set(hiddenSections(channels?.enabled ?? null));
     if (!canManageMembers) set.add('audit-log');
+    // Website chat (WEBCHAT_ENABLED): shown only when the channel state carries it, so it stays
+    // hidden while the switch is off and while the state is unknown (fail closed).
+    if (webchatHidden({ webchat: webchatState })) set.add('webchat');
     return set as ReadonlySet<SettingsSection>;
-  }, [channels?.enabled, canManageMembers]);
+  }, [channels?.enabled, webchatState, canManageMembers]);
   const section = visibleSection(resolveSection(rawTab), hidden);
   // Connecting or removing a number or account here changes a channel's
   // state; reload it when leaving a section so the nav and banners agree.
@@ -204,19 +213,23 @@ function SettingsPageInner() {
     channels: <ChannelsSection active="channels" hidden={hidden} onSelect={select} />,
     whatsapp: <ChannelsSection active="whatsapp" hidden={hidden} onSelect={select} />,
     instagram: <ChannelsSection active="instagram" hidden={hidden} onSelect={select} />,
+    webchat: <ChannelsSection active="webchat" hidden={hidden} onSelect={select} />,
     // Campaigns > Templates is the one templates screen (next.config.ts redirects ?tab=templates).
     templates: null,
     'quick-replies': <QuickRepliesManager />,
     fields: <FieldsAndTagsPanel />,
     deals: <DealsSettings />,
     inbox: (
-      <div key={accountId} className="space-y-10">
-        <InboxSettings />
-        {/* Ids are the settings search's anchors (settings-index.ts). */}
-        <div id="working-hours" className="scroll-mt-4"><WorkingHoursCard canEdit={canEditSettings} /></div>
-        <div id="routing" className="scroll-mt-4"><RoutingRulesCard canEdit={canEditSettings} /></div>
+      <div key={accountId} className="space-y-10" data-support-area="settings.inbox">
+        {/* Hours and the away reply, then the reply-time target, then who gets each chat. */}
+        <InboxPanelHead />
+        {/* Ids are the settings search's anchors (settings-index.ts) and the head's jump links. */}
+        <div id="working-hours" className="scroll-mt-4" data-support-area="settings.inbox.working-hours"><WorkingHoursCard canEdit={canEditSettings} /></div>
+        <div id="reply-target" className="scroll-mt-4"><InboxSettings /></div>
+        <div id="routing" className="scroll-mt-4" data-support-area="settings.inbox.routing"><RoutingRulesCard canEdit={canEditSettings} /></div>
         {/* Stage 5: automation pause (5D), assignment mode and agent visibility (5E). */}
         <div id="automation-pause" className="scroll-mt-4"><AutomationPauseCard canEdit={canEditSettings} /></div>
+        <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
         <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
         <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       </div>
@@ -224,20 +237,28 @@ function SettingsPageInner() {
     'conversion-events': <ConversionEventsSettings key={accountId} canEdit={canEditSettings} />,
     media: <MediaLibraryCard key={accountId} />,
     members: <TeamSection key={accountId} />,
+    // Locked API and ads tabs keep their content below the notice: existing keys can still be
+    // revoked and the ad account disconnected (the server refuses only new work).
     api: (
-      <div className="space-y-10">
+      <div className="space-y-10" data-support-area="settings.api">
+        {!planAllows(plan, 'api_access') && <FeatureLocked feature="api_access" />}
         <ApiKeysSettings />
-        <div id="webhooks" className="scroll-mt-4"><WebhooksSettings /></div>
+        <div id="webhooks" className="scroll-mt-4" data-support-area="settings.api.webhooks"><WebhooksSettings /></div>
       </div>
     ),
     // One Integrations card grid; old Payments and Meetings & shipping links land on their card.
-    integrations: <IntegrationsSection onOpenApi={openWebhooks} />,
-    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} />,
-    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} />,
-    'audit-log': <AuditLogTable key={accountId} canView={canManageMembers} />,
-    ads: <MetaAdsCard key={accountId} />,
+    integrations: <IntegrationsSection onOpenApi={openWebhooks} onOpenSection={select} />,
+    payments: <IntegrationsSection focus="payments" onOpenApi={openWebhooks} onOpenSection={select} />,
+    connections: <IntegrationsSection focus="connections" onOpenApi={openWebhooks} onOpenSection={select} />,
+    'audit-log': planAllows(plan, 'audit_log') ? <AuditLogTable key={accountId} canView={canManageMembers} /> : <FeatureLocked feature="audit_log" />,
+    ads: (
+      <div className="space-y-10" data-support-area="settings.ads">
+        {!planAllows(plan, 'meta_ads') && <FeatureLocked feature="meta_ads" />}
+        <MetaAdsCard key={accountId} />
+      </div>
+    ),
     plan: (
-      <div className="space-y-10">
+      <div className="space-y-10" data-support-area="settings.plan">
         <PlanPanel />
         <BillingSection key={accountId} />
         <RateCardEditor />
@@ -261,7 +282,7 @@ function SettingsPageInner() {
         <div className="mx-auto w-full min-w-0 max-w-[880px] pb-16">
           <RelatedSettings section={extra ?? section} canOpen={canOpen} onOpen={openEntry} />
           {showAi ? (
-            <div key={accountId} className="space-y-10">
+            <div key={accountId} className="space-y-10" data-support-area="settings.ai">
               <AiAssistantSettings />
               <AiQuality />
             </div>

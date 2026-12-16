@@ -27,7 +27,7 @@ import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
-import { requireWithinLimit } from '@/lib/billing/entitlements';
+import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import {
@@ -42,6 +42,7 @@ import { instagramConfig } from '@/lib/instagram/config';
 import { STANDARD_WINDOW_MS } from '@/lib/instagram/window';
 import { validInstagramText } from '@/lib/instagram/graph';
 import { broadcastIntentKey, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/broadcast-core';
+import { broadcastMessagePayload } from './message-origin';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { audienceSchema, audienceSource, CAMPAIGN_LIMITS } from './create-campaign';
 
@@ -142,6 +143,7 @@ export async function createInstagramBroadcast(scope: TenantContext, raw: unknow
   return withTenant(scope, async (tx) => {
     await assertMember(tx, scope);
     await requireSendingAllowed(tx, scope.accountId);
+    await requireFeature(tx, scope.accountId, 'broadcasts');
     const { from, where, order } = await audienceSource(tx, scope, { audience: input.audience }, 'instagram');
     const { csvContacts: _csv, ...audienceFilter } = input.audience;
     void _csv;
@@ -214,10 +216,10 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
   deadline?: number;
 }): Promise<InstagramPassResult> {
   const statuses = scope === 'pending' ? ['pending'] : scope === 'failed' ? ['failed'] : ['pending', 'failed'];
-  const { text, rows, inScope } = await tenant(accountId, async (tx) => {
-    const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string }[]>`
-      SELECT message_text, channel FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
-    if (!b || b.channel !== 'instagram') return { text: null, rows: [] as PendingRow[], inScope: 0 };
+  const { text, name, rows, inScope } = await tenant(accountId, async (tx) => {
+    const [b] = await tx.$queryRaw<{ message_text: string | null; channel: string; name: string | null }[]>`
+      SELECT message_text, channel, name FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+    if (!b || b.channel !== 'instagram') return { text: null, name: null, rows: [] as PendingRow[], inScope: 0 };
     const [{ n }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM broadcast_recipients
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid AND status = ANY(${statuses}::text[]) AND outcome_uncertain_at IS NULL`;
     const rows = await tx.$queryRaw<PendingRow[]>`SELECT r.id::text AS id, r.conversation_id::text AS conversation_id, r.template_params, r.retry_generation,
@@ -225,7 +227,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       FROM broadcast_recipients r LEFT JOIN contacts c ON c.account_id=r.account_id AND c.id=r.contact_id
       WHERE r.account_id=${accountId}::uuid AND r.broadcast_id=${broadcastId}::uuid AND r.status = ANY(${statuses}::text[]) AND r.outcome_uncertain_at IS NULL
       ORDER BY r.created_at ASC, r.id ASC LIMIT ${INSTAGRAM_PASS_MAX}`;
-    return { text: b.message_text, rows, inScope: n };
+    return { text: b.message_text, name: b.name, rows, inScope: n };
   });
   const result: InstagramPassResult = { sent: 0, failed: 0, remaining: Math.max(0, inScope - rows.length), stopped: false };
   if (!text) return result;
@@ -282,8 +284,9 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       mid = sent?.messageId ?? null;
     } catch (error) {
       if (error instanceof UncertainDispatchError) { await fail(UNCERTAIN_SEND_MESSAGE, true); continue; }
-      // Meta refused it (4xx) or a local check refused it before Meta: nothing went out.
-      if (error instanceof MetaApiError || error instanceof InstagramError || (error instanceof Error && error.name === 'InstagramGraphInputError')) {
+      // Meta refused it (4xx), a local check refused it before Meta, or staging refused an unlisted
+      // recipient (APP_ENV=staging only): nothing went out, so fail this row and carry on.
+      if (error instanceof MetaApiError || error instanceof InstagramError || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError'))) {
         await fail(IG_FAILURE.rejected);
         continue;
       }
@@ -294,7 +297,7 @@ export async function deliverInstagramBroadcast(accountId: string, broadcastId: 
       const sentMid = mid;
       await tenant(accountId, async (tx) => {
         await storeInstagramSentMessage(tx, { accountId, conversationId, senderType: 'bot', senderId: null, contentType: 'text',
-          contentText: message, interactivePayload: { broadcast_id: broadcastId }, messageId: sentMid });
+          contentText: message, interactivePayload: broadcastMessagePayload(broadcastId, name), messageId: sentMid });
         await tx.$executeRaw`UPDATE conversations SET last_message_text=${message}, last_message_at=now(), updated_at=now()
           WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
       });

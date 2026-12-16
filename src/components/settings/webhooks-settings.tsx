@@ -29,42 +29,47 @@ import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import {
+  CALL_WEBHOOK_EVENTS,
+  WEBCHAT_WEBHOOK_CHANNEL,
   WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
   WEBHOOK_EVENT_DESCRIPTIONS,
+  isCrmWebhookEvent,
   type WebhookChannel,
   type WebhookEvent,
 } from '@/lib/webhooks/events';
+import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import type { ApiWebhookEndpoint } from '@/lib/webhooks/endpoints';
 import type { WebhookDelivery } from '@/lib/webhooks/manage';
 
 /** Hours of failure before delivery switches an endpoint off (DISABLE_AFTER_FAILING_MINUTES / 60). */
 const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
-
-function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 export function WebhooksSettings() {
   const { canEditSettings } = useAuth();
   const t = useTranslations('Settings.webhooks');
+  const { formatWith } = useWorkspaceTime();
+  const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
 
   const [webhooks, setWebhooks] = useState<ApiWebhookEndpoint[]>([]);
+  // WEBHOOK_CRM_EVENTS_ENABLED (v1.2-c), read from the list response.
+  const [crmEvents, setCrmEvents] = useState(false);
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [logFor, setLogFor] = useState<ApiWebhookEndpoint | null>(null);
   // Channel choices appear once the workspace uses Instagram (or an endpoint already opted in).
   const { data: workspaceChannels } = useWorkspaceChannels();
+  // Website chat (v1.2-w2): only while the workspace state carries it (WEBCHAT_ENABLED), or an endpoint already lists it.
+  const workspaceWebchat = Boolean(workspaceChannels?.webchat);
   const showChannels = Boolean(workspaceChannels?.channels.instagram.enabled)
-    || webhooks.some((w) => w.channels.includes('instagram'));
+    || webhooks.some((w) => w.channels.includes('instagram'))
+    || workspaceWebchat || webhooks.some((w) => w.channels.includes(WEBCHAT_WEBHOOK_CHANNEL));
 
   const load = useCallback(async () => {
     try {
@@ -75,6 +80,7 @@ export function WebhooksSettings() {
         return;
       }
       setWebhooks((payload as { webhooks: ApiWebhookEndpoint[] }).webhooks);
+      setCrmEvents((payload as { crm_events_enabled?: boolean }).crm_events_enabled === true);
     } catch {
       toast.error(t('networkError'));
     } finally {
@@ -199,6 +205,7 @@ export function WebhooksSettings() {
                       <ChannelChecks
                         idPrefix={`webhook-${w.id}`}
                         value={w.channels}
+                        webchat={workspaceWebchat}
                         disabled={!canEditSettings || busy === w.id}
                         onChange={(channels) => setChannels(w, channels)}
                       />
@@ -243,7 +250,8 @@ export function WebhooksSettings() {
         </SettingsGroup>
       )}
 
-      <CreateWebhookDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} showChannels={showChannels} />
+      <CreateWebhookDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} showChannels={showChannels}
+        webchat={workspaceWebchat} crmEvents={crmEvents} />
       {logFor && <DeliveryLogDialog key={logFor.id} hook={logFor} onClose={() => setLogFor(null)} />}
     </section>
   );
@@ -256,6 +264,7 @@ export function WebhooksSettings() {
 // Mounted per endpoint (keyed), so each opening starts from a fresh loading state.
 function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClose: () => void }) {
   const t = useTranslations('Settings.webhooks');
+  const { formatWith } = useWorkspaceTime();
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
   const [failed, setFailed] = useState(false);
   const id = hook.id;
@@ -312,7 +321,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
                   {row.http_status ? ` · HTTP ${row.http_status}` : ''}
                   {row.error && row.error !== 'http_status' ? ` · ${row.error}` : ''}
                 </span>
-                <span className="text-muted-foreground ml-auto shrink-0">{new Date(row.created_at).toLocaleString()}</span>
+                <span className="text-muted-foreground ml-auto shrink-0">{formatWith(row.created_at, { dateStyle: 'medium', timeStyle: 'medium' })}</span>
               </li>
             ))}
           </ul>
@@ -326,6 +335,11 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
 // Create dialog — form → one-time secret reveal.
 // ------------------------------------------------------------
 
+/** The channel boxes: website chat (v1.2-w2) only while the workspace state carries it, or the endpoint already lists it. */
+export function webhookChannelOptions(webchat: boolean, value: readonly WebhookChannel[]): WebhookChannel[] {
+  return webchat || value.includes(WEBCHAT_WEBHOOK_CHANNEL) ? [...WEBHOOK_CHANNELS, WEBCHAT_WEBHOOK_CHANNEL] : [...WEBHOOK_CHANNELS];
+}
+
 /**
  * The channels an endpoint receives events from. The last checked channel
  * cannot be unchecked: an endpoint always receives at least one.
@@ -333,20 +347,24 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
 function ChannelChecks({
   idPrefix,
   value,
+  webchat = false,
   disabled,
   onChange,
 }: {
   idPrefix: string;
   value: WebhookChannel[];
+  /** Offer website chat (the workspace state carries it); an endpoint that lists it always shows it. */
+  webchat?: boolean;
   disabled: boolean;
   onChange: (channels: WebhookChannel[]) => void;
 }) {
   const t = useTranslations('Settings.webhooks.channels');
+  const options = webhookChannelOptions(webchat, value);
   return (
     <fieldset className="mt-1.5 space-y-1">
       <legend className="text-muted-foreground text-xs">{t('label')}</legend>
       <div className="flex flex-wrap gap-3">
-        {WEBHOOK_CHANNELS.map((channel) => {
+        {options.map((channel) => {
           const checked = value.includes(channel);
           const id = `${idPrefix}-${channel}`;
           return (
@@ -356,7 +374,7 @@ function ChannelChecks({
                 checked={checked}
                 disabled={disabled || (checked && value.length === 1)}
                 onCheckedChange={(next) =>
-                  onChange(WEBHOOK_CHANNELS.filter((c) => (c === channel ? next === true : value.includes(c))))
+                  onChange(options.filter((c) => (c === channel ? next === true : value.includes(c))))
                 }
               />
               {t(channel)}
@@ -367,8 +385,16 @@ function ChannelChecks({
       <p className="text-muted-foreground text-xs">
         {value.includes('instagram') ? t('instagramNote') : t('help')}
       </p>
+      {value.includes(WEBCHAT_WEBHOOK_CHANNEL) && <p className="text-muted-foreground text-xs">{t('webchatNote')}</p>}
     </fieldset>
   );
+}
+
+/** The events an endpoint can subscribe to here: those of a feature that is off are left out. */
+export function webhookEventOptions(crmEvents = false): WebhookEvent[] {
+  return WEBHOOK_EVENTS.filter((event) => (event !== 'whatsapp_pay.paid' || whatsappPayUiEnabled())
+    && (callingPublicEnabled() || !CALL_WEBHOOK_EVENTS.includes(event))
+    && (crmEvents || !isCrmWebhookEvent(event)));
 }
 
 function CreateWebhookDialog({
@@ -376,11 +402,15 @@ function CreateWebhookDialog({
   onOpenChange,
   onCreated,
   showChannels,
+  webchat,
+  crmEvents,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onCreated: () => void;
   showChannels: boolean;
+  webchat: boolean;
+  crmEvents: boolean;
 }) {
   const t = useTranslations('Settings.webhooks');
   const [url, setUrl] = useState('');
@@ -473,7 +503,7 @@ function CreateWebhookDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('eventsLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {WEBHOOK_EVENTS.map((event) => (
+                  {webhookEventOptions(crmEvents).map((event) => (
                     <label key={event} className="flex cursor-pointer items-start gap-2.5">
                       <Checkbox
                         checked={events.includes(event)}
@@ -495,7 +525,7 @@ function CreateWebhookDialog({
                 </div>
               </div>
               {showChannels && (
-                <ChannelChecks idPrefix="webhook-new" value={channels} disabled={submitting} onChange={setChannels} />
+                <ChannelChecks idPrefix="webhook-new" value={channels} webchat={webchat} disabled={submitting} onChange={setChannels} />
               )}
             </div>
             <SheetFooter className="flex-row flex-wrap justify-end p-0">

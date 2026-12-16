@@ -8,13 +8,14 @@ import { Check, Circle, X } from 'lucide-react';
 import { formatMoney } from '@/lib/format/money';
 import type { OrderTrackingView } from '@/lib/commerce/order-tracking';
 
-export async function OrderTracking({ view, locale }: { view: OrderTrackingView; locale: string }) {
+export async function OrderTracking({ view, locale, timeZone }: { view: OrderTrackingView; locale: string; timeZone: string }) {
   const t = await getTranslations('ShopPublic');
   const money = (minor: number | null) => {
     if (minor === null) return '';
     return formatMoney(minor, view.currency, { locale });
   };
-  const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+  // In the shop's own (workspace) time zone, not the server's.
+  const when = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(iso));
   const row = (label: string, value: string, strong = false) => (
     <div className={`flex justify-between gap-4 ${strong ? 'font-semibold' : 'opacity-80'}`}><dt>{label}</dt><dd className="tabular-nums">{value}</dd></div>
   );

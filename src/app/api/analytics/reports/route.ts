@@ -3,7 +3,8 @@
 //   POST  { kind, format?, preset?, from?, to?, email? } requests one; the row
 //         and its worker job commit before the 202 { report }. kind is one of
 //         campaign_daily, campaign_summary, member_campaigns, agent_performance,
-//         product_summary, service_summary, commerce_daily, ads_summary; format is csv
+//         product_summary, service_summary, commerce_daily, ads_summary, and
+//         call_summary while WHATSAPP_CALLING_ENABLED is on; format is csv
 //         (default) or pdf; the range follows the analytics presets (today,
 //         7d, 30d, 90d, this/last week or month, or custom from/to local days,
 //         at most 366 days). email asks for a
@@ -19,6 +20,7 @@ import { AnalyticsRangeError } from '@/lib/analytics/range';
 import { listReports, ReportError, requestReport } from '@/lib/analytics/reports';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 const t = getT('Validation.analytics');
 
@@ -27,6 +29,7 @@ const text = (value: unknown) => (typeof value === 'string' && value.length <= 3
 export async function GET(request: Request) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     return NextResponse.json({ reports: await listReports(session) }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
@@ -37,6 +40,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const session = await requireSession(request);
+    await requirePlanFeature(session, 'advanced_reports');
     await assertMutation(request, session);
     if (!hasMinRole(session.role, 'admin')) throw new ForbiddenError();
     const limit = await checkRateLimit(`analyticsReports:${session.userId}`, { limit: 10, windowMs: 60_000 });

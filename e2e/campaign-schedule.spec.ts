@@ -47,8 +47,9 @@ test('an agent creates an API campaign and sees how to add recipients', async ({
   const name = `API ${fixtures().runId}`;
   await login(page, fixtures().users.agent);
   await page.goto('/broadcasts');
-  await page.getByRole('button', { name: 'More', exact: true }).first().click();
-  await page.getByRole('menuitem', { name: 'New API campaign' }).click();
+  // The API campaign is one of the New broadcast launch menu's choices.
+  await page.getByRole('button', { name: /^New broadcast/i }).click();
+  await page.getByRole('menuitem', { name: 'API campaign' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name', { exact: true }).fill(name);
   await dialog.getByLabel('Template').click();

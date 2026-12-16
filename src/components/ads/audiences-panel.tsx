@@ -11,6 +11,7 @@ import { ExternalLink, Loader2, Plus, RefreshCw, Trash2, Users } from 'lucide-re
 import { LoadingRows } from '@/components/ads/ads-ui';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Input } from '@/components/ui/input';
@@ -22,6 +23,7 @@ import { fetchSegments, type SegmentSummary } from '@/lib/audience/client';
 import { cn } from '@/lib/utils';
 import type { LinkedAdAccount } from '@/lib/meta-ads/accounts';
 import type { AudienceDto } from '@/lib/meta-ads/audiences';
+import { ChoiceList, ChoiceRow } from '@/components/ui/choice-list';
 import { formatNumber } from './ads-shared';
 
 const POLL_MS = 5_000;
@@ -41,6 +43,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
   canManage: boolean; accounts: LinkedAdAccount[]; refreshKey?: number;
 }) {
   const t = useTranslations('Ads.audiences');
+  const { formatWith } = useWorkspaceTime();
   const [audiences, setAudiences] = useState<AudienceDto[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [creating, setCreating] = useState<{ kind: 'customer_list' } | { kind: 'lookalike'; origin: AudienceDto } | null>(null);
@@ -85,7 +88,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
   const accountName = (id: string) => accounts.find((a) => a.adAccountId === id)?.name ?? id;
 
   return (
-    <section aria-labelledby="audiences-title" className="space-y-3" data-testid="ads-audiences">
+    <section data-support-area="ads.audiences" aria-labelledby="audiences-title" className="space-y-3" data-testid="ads-audiences">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="audiences-title" className="text-sm font-semibold text-foreground">{t('title')}</h2>
@@ -123,7 +126,7 @@ export function AudiencesPanel({ canManage, accounts, refreshKey = 0 }: {
               <div className="text-right text-xs text-muted-foreground">
                 <p><span className="font-medium text-foreground">{size(a)}</span> {t('matched')}</p>
                 {a.kind === 'customer_list' && a.uploadedCount !== null && <p>{t('uploaded', { count: formatNumber(a.uploadedCount) })}</p>}
-                {a.lastSyncedAt && <p>{t('synced', { at: new Date(a.lastSyncedAt).toLocaleString() })}</p>}
+                {a.lastSyncedAt && <p>{t('synced', { at: formatWith(a.lastSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
               </div>
               <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium',
                 a.status === 'ready' ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
@@ -258,15 +261,13 @@ function NewAudienceDialog({ creating, accounts, onClose, onCreated }: {
         </SheetHeader>
         <div className="space-y-4 px-4">
           {!lookalike && (
-            <div role="radiogroup" aria-label={t('source')} className="grid gap-2 sm:grid-cols-2" data-testid="audience-source">
-              {(['contacts', 'page', 'instagram', 'pixel'] as const).map((k) => (
-                <button key={k} type="button" role="radio" aria-checked={source === k} onClick={() => setSource(k)}
-                  className={cn('rounded-xl border p-3 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                    source === k ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/60')}>
-                  <span className="block font-medium text-foreground">{t(`sources.${k}.title`)}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{t(`sources.${k}.body`)}</span>
-                </button>
-              ))}
+            <div data-testid="audience-source">
+              <ChoiceList label={t('source')}>
+                {(['contacts', 'page', 'instagram', 'pixel'] as const).map((k) => (
+                  <ChoiceRow key={k} name="audience-source" value={k} checked={source === k} onChoose={() => setSource(k)}
+                    label={t(`sources.${k}.title`)} help={t(`sources.${k}.body`)} />
+                ))}
+              </ChoiceList>
             </div>
           )}
           {!lookalike && source !== 'contacts' && (

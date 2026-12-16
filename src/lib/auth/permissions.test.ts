@@ -9,7 +9,7 @@ vi.mock('@/lib/db/tenant', () => ({
 import { ACCOUNT_ROLES, hasMinRole, type AccountRole } from './roles';
 import {
   canRestrictRole, effectivePermission, FEATURE_PERMISSIONS, isFeaturePermission, isRestrictableRole, permissionMatrix,
-  PERMISSIONS, requirePermission, RESTRICTABLE_ROLES, roleAllows,
+  PERMISSIONS, requirePermission, RESTRICTABLE_ROLES, roleAllows, visiblePermissions,
 } from './permissions';
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
@@ -135,5 +135,24 @@ describe('phase 13 AI assistant permissions', () => {
     expect(matrix.owner['ai.insights']).toBe(true);
     expect(isFeaturePermission('ai.assist')).toBe(true);
     expect(isFeaturePermission('ai.everything')).toBe(false);
+  });
+});
+
+describe('calling permissions (v2.0-a)', () => {
+  it('have agent and admin ceilings', () => {
+    expect(FEATURE_PERMISSIONS['calls.use']).toBe('agent');
+    expect(FEATURE_PERMISSIONS['calls.settings']).toBe('admin');
+    expect(roleAllows('agent', 'calls.use')).toBe(true);
+    expect(roleAllows('viewer', 'calls.use')).toBe(false);
+    expect(roleAllows('agent', 'calls.settings')).toBe(false);
+    expect(roleAllows('admin', 'calls.settings')).toBe(true);
+  });
+
+  it('are listed only while the calling switch is on', () => {
+    expect(visiblePermissions({})).not.toContain('calls.use');
+    expect(visiblePermissions({})).not.toContain('calls.settings');
+    expect(visiblePermissions({}).length).toBe(PERMISSIONS.length - 2);
+    expect(visiblePermissions({ WHATSAPP_CALLING_ENABLED: 'true' })).toEqual(PERMISSIONS);
+    expect(Object.keys(permissionMatrix(new Set(), visiblePermissions({})).agent)).not.toContain('calls.use');
   });
 });

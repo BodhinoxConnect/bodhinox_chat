@@ -21,6 +21,7 @@ vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: vi.fn(async () =
 vi.mock('@/lib/whatsapp/ingest', () => ({ ingestInboundMessage: h.ingest }));
 vi.mock('@/lib/contacts/dedupe', () => ({ findExistingContact: h.findExistingContact, pickBestPhoneMatch: h.pickBestPhoneMatch }));
 
+import { getEntitlements } from '@/lib/billing/entitlements';
 import {
   isEmojiOnly,
   matchCommentRule,
@@ -78,6 +79,10 @@ describe('parseMessagingEvent', () => {
     expect(story).toMatchObject({ kind: 'message', items: [{ contentType: 'story_reply', text: 'nice', ig: { story: true, url: 'https://cdn.example/story' } }] });
     const quick = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm4', text: 'Yes', quick_reply: { payload: 'YES' } }), NOW);
     expect(quick).toMatchObject({ items: [{ contentType: 'interactive', interactiveReplyId: 'YES', text: 'Yes' }] });
+    // A tap on an AI agent's quick reply is plain typed text: no interactive id for a flow or automation to match.
+    const aiTap = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm4b', text: 'See prices', quick_reply: { payload: 'ai-qr:1' } }), NOW);
+    expect(aiTap).toMatchObject({ items: [{ contentType: 'text', interactiveReplyId: null, text: 'See prices',
+      ig: { quick_reply: true, ai_quick_reply: true } }] });
     const unsupported = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm5', is_unsupported: true }), NOW);
     expect(unsupported).toMatchObject({ items: [{ contentType: 'unsupported' }] });
     const reply = parseMessagingEvent(ACCOUNT_IG, msg({ mid: 'm6', text: 'x', reply_to: { mid: 'm1' } }), NOW);
@@ -334,6 +339,8 @@ describe('processInstagramWebhookJob', () => {
       if (sql.includes('INSERT INTO instagram_comment_events')) return [{ id: 'ev-1' }];
       if (sql.includes('FROM instagram_comment_rules')) return [{ id: 'rule-1', media_id: null, keywords: ['price'] }];
       if (sql.includes('blocked_at IS NOT NULL')) return [{ blocked }];
+      // No DM IGSID learned for this commenter yet (Unified Login).
+      if (sql.includes('SELECT dm_igsid')) return [];
       // No live comment flows (Stage 2): the legacy rule path runs as before.
       if (sql.includes('FROM flows f JOIN flow_versions')) return [];
       throw new Error(`unexpected query: ${sql}`);
@@ -354,6 +361,66 @@ describe('processInstagramWebhookJob', () => {
     expect(status()).toContain('queued');
   });
 
+  it('on a plan without Instagram, still stores messages and comments but queues no private reply', async () => {
+    vi.mocked(getEntitlements).mockResolvedValueOnce({ features: { instagram: false }, limits: {} } as never);
+    const accountId = '22222222-2222-4222-8222-222222222222';
+    h.queryRaw.mockImplementation(async (strings: TemplateStringsArray) => {
+      const sql = strings.join('?');
+      if (sql.includes('FROM webhook_receipts'))
+        return [{ status: 'received', payload: { object: 'instagram', entry: [{ id: ACCOUNT_IG,
+          messaging: [msg({ mid: 'm1', text: 'hi' })],
+          changes: [{ field: 'comments', value: { id: '555', text: 'price?', media: { id: '777' }, from: { id: '9001' } } }] }] } }];
+      if (sql.includes('crm_resolve_instagram_account')) return [{ account_id: accountId, instagram_account_id: 'ig' }];
+      if (sql.includes('FROM instagram_accounts a JOIN accounts'))
+        return [{ scopes: ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_manage_comments'],
+          connected_by_user_id: 'u', owner_user_id: 'u' }];
+      if (sql.includes('FROM contact_channel_identities')) return [{ id: 'ident-1', contact_id: 'c1' }];
+      if (sql.includes('FROM conversations')) return [{ id: 'conv-1' }];
+      if (sql.includes('INSERT INTO instagram_comment_events')) return [{ id: 'ev-1' }];
+      if (sql.includes('SELECT dm_igsid')) return [];
+      // Neither rules nor flows are read: nothing automatic may answer.
+      throw new Error(`unexpected query: ${sql}`);
+    });
+    h.executeRaw.mockResolvedValue(1);
+    await processInstagramWebhookJob({ receiptId: RECEIPT });
+    // The DM is stored through the shared ingest (which queues inbound.actions: routing runs, automation is skipped there).
+    expect(h.ingest).toHaveBeenCalledTimes(1);
+    expect(h.ingest.mock.calls[0][0]).toMatchObject({ metaMessageId: 'm1', contentText: 'hi' });
+    // The comment is recorded with no reply wanted and no job.
+    const status = h.executeRaw.mock.calls.find((c) => (c[0] as TemplateStringsArray).join('?').includes('private_reply_status'))!.slice(1);
+    expect(status).toContain('no_rule');
+    expect(h.executeRaw.mock.calls.some((c) => (c[0] as TemplateStringsArray).join('?').includes('INSERT INTO jobs'))).toBe(false);
+    const receipt = h.executeRaw.mock.calls.find((c) => (c[0] as TemplateStringsArray).join('?').includes('UPDATE webhook_receipts'))!;
+    expect(receipt.slice(1)).toContain('processed');
+  });
+
+  it('uses the DM IGSID a private reply taught us for a known commenter (Unified Login)', async () => {
+    const accountId = '22222222-2222-4222-8222-222222222222';
+    const seen: unknown[][] = [];
+    h.executeRaw.mockResolvedValue(1);
+    h.queryRaw.mockImplementation(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = strings.join('?');
+      if (sql.includes('FROM webhook_receipts'))
+        return [{ status: 'received', payload: { object: 'instagram', entry: [{ id: ACCOUNT_IG,
+          changes: [{ field: 'comments', value: { id: '556', text: 'price?', media: { id: '777' }, from: { id: '9001' } } }] }] } }];
+      if (sql.includes('crm_resolve_instagram_account')) return [{ account_id: accountId, instagram_account_id: 'ig' }];
+      if (sql.includes('FROM instagram_accounts a JOIN accounts'))
+        return [{ scopes: ['instagram_business_basic', 'instagram_business_manage_comments'], connected_by_user_id: 'u', owner_user_id: 'u' }];
+      if (sql.includes('INSERT INTO instagram_comment_events')) return [{ id: 'ev-2' }];
+      if (sql.includes('SELECT dm_igsid')) return [{ dm_igsid: '7777' }];
+      if (sql.includes('FROM instagram_comment_rules')) return [{ id: 'rule-1', media_id: null, keywords: ['price'] }];
+      if (sql.includes('FROM flows f JOIN flow_versions')) { seen.push(['flows', ...values]); return []; }
+      if (sql.includes('blocked_at IS NOT NULL')) { seen.push(['blocked', ...values]); return [{ blocked: false }]; }
+      throw new Error(`unexpected query: ${sql}`);
+    });
+    await processInstagramWebhookJob({ receiptId: RECEIPT });
+    // The event remembers the IGSID, and the blocked check and draft testers look the person up by it.
+    const remember = h.executeRaw.mock.calls.find((c) => (c[0] as TemplateStringsArray).join('?').includes('SET dm_igsid'))!;
+    expect(remember.slice(1)).toContain('7777');
+    expect(seen.find((c) => c[0] === 'blocked')).toContain('7777');
+    expect(seen.find((c) => c[0] === 'flows')).toContain('7777');
+  });
+
   it('offers a first comment to the live comment flows, skipping the rule and keeping it as the fallback (Stage 2)', async () => {
     const accountId = '22222222-2222-4222-8222-222222222222';
     const flowId = '33333333-3333-4333-8333-333333333333';
@@ -368,6 +435,7 @@ describe('processInstagramWebhookJob', () => {
       if (sql.includes('INSERT INTO instagram_comment_events')) return [{ id: 'ev-1' }];
       if (sql.includes('FROM instagram_comment_rules')) return [{ id: 'rule-1', media_id: null, keywords: ['price'] }];
       if (sql.includes('FROM flows f JOIN flow_versions')) return [{ id: flowId, created_at: new Date('2026-11-01T00:00:00Z'), status: 'active', trigger_type: 'ig_comment', trigger_config: config, extra_triggers: [] }];
+      if (sql.includes('SELECT dm_igsid')) return [];
       if (sql.includes('id<>')) return [{ found: earlier, flow_taken: earlier && flowTaken }];
       if (sql.includes('blocked_at IS NOT NULL')) return [{ blocked: false }];
       throw new Error(`unexpected query: ${sql}`);

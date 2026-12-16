@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   resolveShopifyStores: vi.fn(),
@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   emitOrderCreated: vi.fn(async () => true),
   emitOrderPaid: vi.fn(async () => true),
   committed: false,
+  upsertExternalOrder: vi.fn(async () => ({ orderId: 'o1', created: true })),
 }));
 const tx = vi.hoisted(() => ({ $queryRaw: vi.fn(async () => [{ marketing_opt_in_only: false }]) }));
 
@@ -27,6 +28,7 @@ vi.mock('@/lib/commerce/webhook-receipts', () => ({
 }));
 vi.mock('@/lib/commerce/event-rules', () => ({ recordCommerceEvent: h.recordCommerceEvent }));
 vi.mock('@/lib/webhooks/commerce-events', () => ({ emitOrderCreated: h.emitOrderCreated, emitOrderPaid: h.emitOrderPaid }));
+vi.mock('../external-orders', async (actual) => ({ ...(await actual<object>()), upsertExternalOrder: h.upsertExternalOrder }));
 
 import { processShopifyWebhook } from './webhooks';
 
@@ -83,5 +85,51 @@ describe('Shopify order events → outbound order webhooks', () => {
   it('still answers recorded when the webhook enqueue fails', async () => {
     h.emitOrderPaid.mockRejectedValueOnce(new Error('queue down'));
     expect(await deliver('orders/paid')).toBe('recorded');
+  });
+});
+
+describe('saving the order itself (EXTERNAL_ORDERS_ENABLED)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('switch off: never saves the order, and emits as before', async () => {
+    for (const value of ['', 'false', '1']) {
+      vi.stubEnv('EXTERNAL_ORDERS_ENABLED', value);
+      await deliver('orders/create');
+    }
+    expect(h.upsertExternalOrder).not.toHaveBeenCalled();
+    expect(h.emitOrderCreated).toHaveBeenCalledTimes(3);
+  });
+
+  it('switch on: saves into the resolved workspace with the event contact before the receipt is processed, and does not emit directly', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    h.upsertExternalOrder.mockImplementationOnce(async () => {
+      expect(h.committed).toBe(false);
+      expect(h.markWebhookReceiptProcessed).not.toHaveBeenCalled();
+      return { orderId: 'o1', created: true };
+    });
+    expect(await deliver('orders/create', { ...order, account_id: 'someone-else' })).toBe('recorded');
+    expect(h.upsertExternalOrder).toHaveBeenCalledExactlyOnceWith(tx, ACCOUNT, expect.objectContaining({ externalId: '450789469', storeId: shop }), 'c1');
+    await deliver('orders/paid');
+    expect(h.emitOrderCreated).not.toHaveBeenCalled();
+    expect(h.emitOrderPaid).not.toHaveBeenCalled();
+  });
+
+  it('switch on, order not readable: the event is still recorded and the direct webhook still goes out', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    expect(await deliver('orders/create', { ...order, currency: 'rupees' })).toBe('recorded');
+    expect(h.recordCommerceEvent).toHaveBeenCalledTimes(1);
+    expect(h.upsertExternalOrder).not.toHaveBeenCalled();
+    expect(h.emitOrderCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('switch on: an abandoned checkout and a redelivery save nothing; a failed save fails the delivery', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    await deliver('checkouts/create', { ...order, token: 'ck-1' });
+    h.claimWebhookReceipt.mockResolvedValueOnce({ id: 'r1', duplicate: true });
+    expect(await deliver('orders/create')).toBe('duplicate');
+    expect(h.upsertExternalOrder).not.toHaveBeenCalled();
+    h.upsertExternalOrder.mockRejectedValueOnce(new Error('database down'));
+    await expect(deliver('orders/create')).rejects.toThrow('database down');
+    expect(h.emitOrderCreated).not.toHaveBeenCalled();
   });
 });

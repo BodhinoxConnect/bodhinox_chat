@@ -166,12 +166,13 @@ describe('analytics SQL shape', () => {
   });
 
   it('runs inside the tenant transaction with a statement timeout and the workspace timezone', async () => {
-    h.result = [{ timezone: 'Asia/Kolkata' }];
+    h.result = [{ timezone: 'America/New_York' }];
     const seen = await runAnalytics({ accountId: ACCOUNT }, async (_tx, timezone) => timezone);
-    expect(seen).toBe('Asia/Kolkata');
+    expect(seen).toBe('America/New_York');
     expect(h.statements[0].text).toContain('statement_timeout');
     expect(squash(h.statements[1].text)).toContain('FROM workspace_inbox_settings WHERE account_id=');
+    // An unusable stored zone falls back to the default, India time.
     h.result = [{ timezone: 'Not/AZone' }];
-    expect(await runAnalytics({ accountId: ACCOUNT }, async (_tx, timezone) => timezone)).toBe('UTC');
+    expect(await runAnalytics({ accountId: ACCOUNT }, async (_tx, timezone) => timezone)).toBe('Asia/Kolkata');
   });
 });

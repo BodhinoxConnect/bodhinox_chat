@@ -6,6 +6,7 @@
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { loadSettings } from '@/lib/appointments/availability';
+import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { paidBookingReady } from '@/lib/appointments/booking';
 import { sourceRefs } from '@/lib/appointments/keys';
 import { deriveManageToken, MANAGE_PATH, manageTokenHash } from '@/lib/appointments/tokens';
@@ -164,6 +165,8 @@ export interface ManageView {
   meetingLinkLater: boolean;
   /** Confirmed and before the customer cutoff. */
   canChange: boolean;
+  /** canChange and the workspace's plan allows moving it (cancel stays open on a locked plan). */
+  canReschedule: boolean;
 }
 
 export interface ManageRow {
@@ -205,6 +208,12 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
   // Online by the service's mode (a Zoom link may not exist yet: the page then says it will appear), or a supplied link.
   const online = row.service_mode === 'online' || row.meeting_url !== null;
   const linkWindow = confirmed && online && start - now.getTime() <= DAY && now.getTime() < row.end_at.getTime();
+  const canChange = confirmed && now.getTime() <= start - settings.customer_cancel_cutoff_minutes * MINUTE;
+  // The same plan check rescheduleAppointment makes; only the yes/no reaches the page.
+  const canReschedule = canChange && await requireFeature(tx, accountId, 'appointments').then(() => true, (error: unknown) => {
+    if (error instanceof PlanLimitError) return false;
+    throw error;
+  });
   return {
     businessName: row.business_name,
     status: row.status,
@@ -220,7 +229,8 @@ export async function loadManageView(tx: TenantTransaction, accountId: string, i
     currency: row.currency,
     meetingUrl: linkWindow && row.meeting_url ? row.meeting_url : null,
     meetingLinkLater: confirmed && online && !linkWindow && now.getTime() < start,
-    canChange: confirmed && now.getTime() <= start - settings.customer_cancel_cutoff_minutes * MINUTE,
+    canChange,
+    canReschedule,
   };
 }
 

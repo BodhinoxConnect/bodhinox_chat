@@ -44,6 +44,21 @@ export function demoNotSentResponse(): NextResponse {
   return NextResponse.json({ error: getT('Validation.demo')('notSent'), code: DEMO_WORKSPACE_CODE }, { status: 403 });
 }
 
+/**
+ * The console's demo create / reset body { reason }: the trimmed reason (10..500 characters; the database repeats the
+ * check), or the 400 to answer: 'invalid' for any other shape, 'reason_required' for a missing or short reason.
+ */
+export function demoReason(body: unknown): string | NextResponse {
+  const headers = { 'Cache-Control': 'no-store' };
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((k) => k !== 'reason'))
+    return NextResponse.json({ error: 'invalid', code: 'invalid' }, { status: 400, headers });
+  const raw = (body as { reason?: unknown }).reason;
+  const reason = typeof raw === 'string' ? raw.trim() : '';
+  if (reason.length < 10 || reason.length > 500)
+    return NextResponse.json({ error: 'reason_required', code: 'reason_required' }, { status: 400, headers });
+  return reason;
+}
+
 /** messages.interactive_payload of a simulated demo reply (text bubbles do not render the payload). */
 export const DEMO_SIMULATED_MARK = { demo_simulated: true } as const;
 

@@ -8,7 +8,8 @@
 //   Either kind may also set access: min_role ('agent' | 'admin', default 'agent') and
 //   customer_facing (default true; false for an admin-only source). Setting either needs the
 //   'ai.knowledge' permission (403 otherwise); an admin-only source used in customer replies is 400.
-//   201 { source } (with min_role, customer_facing); 400 bad input or a URL that is not a public http(s) address; 409 source limit reached.
+//   201 { source } (with min_role, customer_facing); 400 bad input or a URL that is not a public http(s) address;
+//   402 plan_limit (the plan's knowledge base size is reached); 409 source limit reached.
 // The crawl runs in the worker; the source's status, pages_indexed and error code show its progress.
 
 import { NextResponse } from 'next/server'

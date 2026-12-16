@@ -19,6 +19,7 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { getT } from '@/lib/i18n/translate';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { FormSendError, sendForm } from '@/lib/whatsapp/forms/send';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getAppointment } from './booking';
 import { formatAppointmentTime, OPEN_WINDOW_MS, settleMessage } from './customer-send';
@@ -149,6 +150,7 @@ export async function handleIntakeFormJob(accountId: string, payload: IntakeForm
     }
     if (error instanceof FormSendError) outcome = intakeRefusalOutcome(error.code);
     else if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) outcome = { status: 'failed', reason: 'provider_rejected' };
+    else if (isConsentSuppressed(error)) outcome = { status: 'skipped', reason: 'opted_out' };
     else throw error;
     console.warn('[appointments] intake form not sent', { accountId, appointmentId: payload.appointmentId, reason: outcome.reason });
     await settle(outcome);

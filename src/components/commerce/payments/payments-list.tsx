@@ -44,6 +44,8 @@ import {
   type LinkStatsRow, type PaymentLinkItem, type PaymentLinkStatus,
 } from "./payment-api";
 import { PaymentStatusBadge } from "./payment-status-badge";
+import { PayRequestsTable } from "./pay-requests-table";
+import { whatsappPayUiEnabled } from "@/lib/payments/whatsapp-pay/enabled";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -54,17 +56,20 @@ export function PaymentsList() {
   const tTabs = useTranslations("Payments.tabs");
   const isAdmin = useCan("edit-settings");
   const [tab, setTab] = useState("links");
+  const payInChat = whatsappPayUiEnabled();
   return (
-    <div>
+    <div data-support-area="commerce.payments">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="mt-5">
         <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] *:flex-none">
           <TabsTrigger value="links">{tTabs("links")}</TabsTrigger>
+          {payInChat && <TabsTrigger value="in-chat">{tTabs("payInChat")}</TabsTrigger>}
           <TabsTrigger value="payments">{tTabs("payments")}</TabsTrigger>
           {isAdmin && <TabsTrigger value="exceptions">{tTabs("exceptions")}</TabsTrigger>}
           {isAdmin && <TabsTrigger value="reconciliation">{tTabs("reconciliation")}</TabsTrigger>}
         </TabsList>
         <TabsContent value="links" className="mt-4"><PaymentLinksList /></TabsContent>
+        {payInChat && <TabsContent value="in-chat" className="mt-4">{tab === "in-chat" && <PayRequestsTable />}</TabsContent>}
         <TabsContent value="payments" className="mt-4">{tab === "payments" && <CustomerPaymentsTable />}</TabsContent>
         {isAdmin && <TabsContent value="exceptions" className="mt-4">{tab === "exceptions" && <ExceptionsQueue />}</TabsContent>}
         {isAdmin && <TabsContent value="reconciliation" className="mt-4">{tab === "reconciliation" && <ReconciliationReport />}</TabsContent>}
@@ -304,7 +309,7 @@ export function PaymentLinksList() {
                 <TableHead className="text-right">{t("colActions")}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {links.map((link) => {
                 const live = LIVE_LINK.has(link.status);
                 const closedUnpaid = link.status === "expired" || link.status === "cancelled" || link.status === "failed";

@@ -182,7 +182,7 @@ html[data-mode='dark'] .studio-inbox {
 .studio-inbox .studio-panel-body > details {
   border-top: 1px solid var(--border);
   margin: 0;
-  padding: 14px 16px;
+  padding: 8px 14px;
 }
 
 .studio-inbox .studio-panel-body > section > h3,
@@ -197,3 +197,63 @@ html[data-mode='dark'] .studio-inbox {
   height: 28px;
 }
 
+/* Contact panel groups (status, tags, details, notes, orders, activity): a grouped-list gap between them. */
+.studio-inbox .studio-panel-body > .studio-panel-gap {
+  height: 6px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+
+/* A group that rendered nothing leaves one gap, not two; a gap right after a gap or at the end is dropped. */
+.studio-inbox .studio-panel-body > .studio-panel-gap + .studio-panel-gap,
+.studio-inbox .studio-panel-body > .studio-panel-gap:last-child {
+  display: none;
+}
+
+/* An opened section: its content uses the section's full width (from the icon tile's
+   left edge to the chevron's right edge), eases in, and ends with a little room
+   before the next hairline. */
+.studio-inbox .studio-panel-body > details[open] {
+  padding-bottom: 12px;
+}
+
+/* The same small step from the title to the first thing under it, in every section. */
+.studio-inbox .studio-panel-body > details > summary + * {
+  margin-top: 6px;
+}
+
+.studio-inbox .studio-panel-body > details[open] > :not(summary) {
+  animation: studio-panel-open 180ms var(--studio-ease, ease-out);
+}
+
+@keyframes studio-panel-open {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-inbox .studio-panel-body > details[open] > :not(summary) {
+    animation: none;
+  }
+}
+
+/* No browser triangles inside the panel: nested disclosures draw their own chevron. */
+.studio-inbox .studio-panel-body details > summary {
+  list-style: none;
+}
+
+.studio-inbox .studio-panel-body details > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The section right after a gap needs no second hairline. */
+.studio-inbox .studio-panel-body > .studio-panel-gap + section,
+.studio-inbox .studio-panel-body > .studio-panel-gap + details {
+  border-top-color: transparent;
+}

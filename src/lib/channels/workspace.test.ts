@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ instagramFeature: true }));
+const h = vi.hoisted(() => ({ instagramFeature: true, webchatFeature: false }));
 vi.mock('@/lib/billing/entitlements', () => ({
-  getEntitlements: async () => ({ planId: 'p', planName: 'Plan', features: { instagram: h.instagramFeature }, limits: {} }),
+  getEntitlements: async () => ({ planId: 'p', planName: 'Plan', features: { instagram: h.instagramFeature, web_chat: h.webchatFeature }, limits: {} }),
 }));
 
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -41,7 +41,7 @@ const code = (fn: () => unknown) => {
 
 /** A transaction double that answers the three fact queries and records every statement. */
 function fakeTx(state: { rows?: { channel: string; enabled: boolean }[]; wa?: { usable: number; attention: number };
-  ig?: { live: number; attention: number } } = {}) {
+  ig?: { live: number; attention: number }; widgets?: boolean } = {}) {
   const calls: { sql: string; values: unknown[] }[] = [];
   const text = (q: { strings?: readonly string[]; sql?: string }) => q.sql ?? (q.strings ?? []).join('?');
   const tx = {
@@ -51,6 +51,7 @@ function fakeTx(state: { rows?: { channel: string; enabled: boolean }[]; wa?: { 
       if (sql.includes('FROM workspace_channels')) return state.rows ?? [];
       if (sql.includes('FROM whatsapp_config')) return [state.wa ?? { usable: 0, attention: 0 }];
       if (sql.includes('FROM instagram_accounts')) return [state.ig ?? { live: 0, attention: 0 }];
+      if (sql.includes('FROM web_widgets')) return [{ in_use: state.widgets === true }];
       throw new Error(`unexpected query ${sql}`);
     }),
     $executeRaw: vi.fn(async (q: { sql: string; values: unknown[] }) => {
@@ -126,7 +127,8 @@ describe('reading the facts', () => {
     const { tx, calls } = fakeTx({ rows: [{ channel: 'instagram', enabled: true }, { channel: 'bogus', enabled: true }],
       wa: { usable: 2, attention: 1 }, ig: { live: 1, attention: 0 } });
     const read = await readChannelFacts(tx, ACCOUNT, { INSTAGRAM_ENABLED: 'true' });
-    expect(read).toEqual({ rows: { instagram: true }, connections: { whatsapp: 'attention', instagram: 'live' }, instagramPlatform: true, instagramPlan: true });
+    expect(read).toEqual({ rows: { instagram: true }, connections: { whatsapp: 'attention', instagram: 'live' }, instagramPlatform: true, instagramPlan: true,
+      webchatPlan: false });
     // Every fact query is scoped to the workspace and never selects a token.
     for (const call of calls) {
       expect(call.sql).toContain('account_id=');
@@ -211,5 +213,39 @@ describe('writing channel rows', () => {
     expect(insert.values).toEqual([ACCOUNT, 'instagram', null]);
     expect(insert.sql).toContain('WHERE NOT workspace_channels.enabled');
     expect((await getWorkspaceChannels(tx, ACCOUNT)).channels.instagram.enabled).toBe(true);
+  });
+});
+
+describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
+  beforeEach(() => { h.instagramFeature = true; h.webchatFeature = false; });
+
+  it('adds no webchat key while the switch is off: the body is exactly the pre-V1.2 shape', async () => {
+    for (const env of [{}, { WEBCHAT_ENABLED: '1' }, { WEBCHAT_ENABLED: 'TRUE' }]) {
+      h.webchatFeature = true;
+      const state = await getWorkspaceChannels(fakeTx({ wa: { usable: 1, attention: 0 } }).tx, ACCOUNT, env);
+      expect(Object.keys(state).sort()).toEqual(['channels', 'chosen', 'enabled']);
+      expect(state).toEqual(effectiveChannels(await readChannelFacts(fakeTx({ wa: { usable: 1, attention: 0 } }).tx, ACCOUNT, env)));
+    }
+  });
+
+  it('reports availability by plan while the switch is on', async () => {
+    const env = { WEBCHAT_ENABLED: 'true' };
+    h.webchatFeature = true;
+    expect((await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env)).webchat).toEqual({ available: true, unavailableReason: null, inUse: false });
+    h.webchatFeature = false;
+    const state = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, env);
+    expect(state.webchat).toEqual({ available: false, unavailableReason: 'plan', inUse: false });
+    // The channel list itself never gains a webchat entry.
+    expect(Object.keys(state.channels)).toEqual(['whatsapp', 'instagram']);
+  });
+
+  it('v1.2-w3: inUse reflects whether the workspace has (or had) a widget, queried only while on', async () => {
+    const env = { WEBCHAT_ENABLED: 'true' };
+    h.webchatFeature = true;
+    expect((await getWorkspaceChannels(fakeTx({ widgets: true }).tx, ACCOUNT, env)).webchat?.inUse).toBe(true);
+    expect((await getWorkspaceChannels(fakeTx({ widgets: false }).tx, ACCOUNT, env)).webchat?.inUse).toBe(false);
+    const off = fakeTx({ widgets: true });
+    expect((await getWorkspaceChannels(off.tx, ACCOUNT, {})).webchat).toBeUndefined();
+    expect(off.calls.some((call) => call.sql.includes('web_widgets'))).toBe(false);
   });
 });

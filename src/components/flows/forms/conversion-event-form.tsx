@@ -52,7 +52,7 @@ export function ConversionEventForm({ node, allNodes, onUpdateConfig, t }: { nod
   return (
     <>
       {enabled === false && (
-        <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-[11px] text-amber-300">
+        <p className="rounded-xl bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
           {t("conversionNotEnabled")}
         </p>
       )}

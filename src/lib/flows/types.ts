@@ -181,6 +181,8 @@ export interface CollectInputNodeConfig extends AskRetry {
   /** Adds a Skip button to the prompt; tapping it goes to `skip_next` without capturing. */
   skip_label?: string;
   skip_next?: string;
+  /** Stop waiting after this many hours (1–168) and follow `exhausted_next` (answer-expiry.ts). */
+  expire_after_hours?: number;
   /** Node to advance to after capture. */
   next_node_key: string;
   /**
@@ -191,6 +193,22 @@ export interface CollectInputNodeConfig extends AskRetry {
   save_to?: FlowSaveTo;
   /** Stage 5: actions run once after a valid answer (same rules as the Actions step). */
   on_success_actions?: FlowAction[];
+  /**
+   * The Date answer (V1 P3 row 11, src/lib/flows/date-answer.ts); read only when `validation ===
+   * 'date'`. A step with none of these behaves as before: typed, the two numeric formats, any day.
+   * With them the answer is still stored as YYYY-MM-DD in `vars[var_key]`, plus the friendly form
+   * ("Thu, 24 Dec") in `vars[var_key + "_text"]`.
+   */
+  /** Quick reply buttons to offer; missing = none. */
+  date_quick?: Array<"today" | "tomorrow">;
+  /** Offer the number's calendar form on WhatsApp ("Pick a date"); "Other date" (typed) on Instagram. */
+  date_calendar?: boolean;
+  /** "future" = today onwards; missing = any day. */
+  date_window?: "future" | "any";
+  /** How many days can be picked, counting today (1-365); missing = no limit. */
+  date_max_days?: number;
+  /** Refuse days the business is closed (InboxSettings working_hours). */
+  date_skip_closed?: boolean;
 }
 
 /** Where an Ask Question answer is also stored (Stage 5). */
@@ -259,7 +277,8 @@ export interface SendFormNodeConfig {
  * fetch resumes the run on `paid_next`; an expired or cancelled link on
  * `expired_next`; a link that could not be created or sent on `failed_next`.
  * An unwired expired/failed port ends the run. Stores `payment_link_url`,
- * `payment_status` and `payment_link_id` in vars. May carry a reply timeout
+ * `payment_status` and `payment_link_id` in vars (pay in chat stores
+ * `payment_request_id` and `payment_method` instead of the link's). May carry a reply timeout
  * (`after_timeout` port) like the other waiting steps.
  */
 export interface PaymentLinkNodeConfig {
@@ -281,6 +300,13 @@ export interface PaymentLinkNodeConfig {
    * enabled, so a Meta catalogue price is never charged.
    */
   link_order?: boolean;
+  /**
+   * How the customer pays. Unset is 'link'. 'pay_in_chat' sends a WhatsApp
+   * "Review and pay" message (v2.1-c) and falls back to the link whenever that
+   * is not possible: another channel or currency, a closed window, WhatsApp
+   * Pay not set up or switched off.
+   */
+  method?: "link" | "pay_in_chat";
   paid_next: string;
   expired_next?: string;
   failed_next?: string;
@@ -759,7 +785,8 @@ export type FlowAction =
   | { type: "set_field"; target: "contact_field" | "custom_field"; key: string; value: string }
   /** A non-secret workspace attribute; `increment` adds a number in one atomic UPDATE. */
   | { type: "set_workspace_field"; key: string; mode: "set" | "increment"; value: string }
-  | { type: "set_channel_consent"; channel: "instagram"; state: "opted_in" | "opted_out" }
+  /** `whatsapp` (v1.1-i, "Record consent"): an opt-in counts only right after the customer's own button tap. */
+  | { type: "set_channel_consent"; channel: "instagram" | "whatsapp"; state: "opted_in" | "opted_out" }
   | { type: "subscribe_sequence"; sequence_id: string }
   | { type: "unsubscribe_sequence"; sequence_id: string }
   /** Queues another active flow for the contact; this run carries on. Never this flow. */
@@ -1026,7 +1053,13 @@ export interface IgCommentTriggerConfig {
   public_replies?: string[];
   /** Stage 5: hold the first step this long (0 – FLOW_TRIGGER_LIMITS.replyDelaySecondsMax), via flow.timer. */
   reply_delay_seconds?: number;
+  /** Which comments start the flow: a person's first on each post (absent, the default) or every matching one. */
+  comment_frequency?: IgCommentFrequency;
 }
+
+/** ig_comment `comment_frequency` values; `first_per_post` is the default. */
+export const IG_COMMENT_FREQUENCIES = ["first_per_post", "every_comment"] as const;
+export type IgCommentFrequency = (typeof IG_COMMENT_FREQUENCIES)[number];
 
 /**
  * A reply to one of the account's stories. `story_ids` empty or absent means
@@ -1053,10 +1086,13 @@ export interface IgStoryMentionTriggerConfig {
 /**
  * Runs when an inbound message started no other flow and no run is waiting
  * (the channel's default reply). One per channel section; `frequency` limits
- * it per contact.
+ * it per contact. On Instagram, `instagram_account_id` makes it that account's
+ * own default reply; one without it is the workspace-wide reply, used for an
+ * account that has no own (triggers.ts defaultReplyForAccount).
  */
 export interface DefaultReplyTriggerConfig {
   frequency: TriggerFrequency;
+  instagram_account_id?: string;
 }
 
 // ------------------------------------------------------------ Automation-list triggers
@@ -1159,6 +1195,60 @@ export interface DealStageChangedTriggerConfig { pipeline_id?: string; to_stage_
 export interface AppointmentEventTriggerConfig { service_ids?: string[] }
 export type NoFilterEventTriggerConfig = Record<string, never>;
 
+// ------------------------------------------------------------ Rules-into-Flows triggers (P3 row 10a)
+
+/**
+ * The rule-only contact events that flows can start on (behind
+ * AUTOMATION_RULES_INTO_FLOWS_ENABLED, src/lib/flows/contact-event-start.ts).
+ * They start an *event run* (flow_runs.run_kind 'event'): it runs alongside a
+ * chat run on the conversation, may only send and end (the publish validator
+ * refuses waiting steps), starts at most once per 30 s per contact and flow,
+ * and never from a bulk action. Not an inbound message: a queued job starts it.
+ */
+/** A tag was removed from the contact (as the rule trigger tag_removed). */
+export interface TagRemovedTriggerConfig { tag_id: string }
+/** A contact field changed: `name` | `email` | `company` | `custom:<custom field id>` (as the rule trigger field_changed). */
+export interface FieldChangedFlowTriggerConfig { field: string }
+/** A member assigned the conversation; `agent_id` limits it to assignments to that member. */
+export interface ConversationAssignedTriggerConfig { agent_id?: string }
+/**
+ * The date in a contact's date custom field (`field_id`) is today in the
+ * workspace time zone; `yearly` matches the day and month every year
+ * (birthdays), else the exact date once. `hour` (0-23, default 9) is the local
+ * hour from which the day's runs start. WhatsApp only.
+ */
+export interface ContactDateTriggerConfig { field_id: string; yearly?: boolean; hour?: number }
+
+/**
+ * Every inbound message (as the rule trigger new_message_received): an event run
+ * next to whatever chat run the message goes to, at most once per 30 s per
+ * contact and flow. No config.
+ */
+export type MessageReceivedTriggerConfig = Record<string, never>;
+/**
+ * A tapped button or list row whose id is one of `reply_ids` (exact), when no
+ * run is waiting for the tap (as the rule trigger interactive_reply). A chat run.
+ */
+export interface ButtonReplyTriggerConfig { reply_ids: string[] }
+/**
+ * A cron schedule (as the rule trigger time_based): at each occurrence in
+ * `timezone` (default the AUTOMATION_TIMEZONE env, then UTC), one event run per
+ * contact of `audience` (the rules' scheduled audience: all, tags, custom field
+ * or segment). `once_per_contact` skips contacts this flow already ran for.
+ */
+export interface ScheduleTriggerConfig { schedule: string; timezone?: string; audience: Record<string, unknown>; once_per_contact?: boolean }
+
+/** The Rules-into-Flows triggers that start an event run. */
+export const EVENT_RUN_TRIGGERS = ["tag_removed", "field_changed", "conversation_assigned", "contact_date", "message_received", "schedule"] as const;
+/** Every Rules-into-Flows trigger (behind AUTOMATION_RULES_INTO_FLOWS_ENABLED): the event-run ones and button_reply (a chat run). */
+export const RULES_INTO_FLOWS_TRIGGERS = [...EVENT_RUN_TRIGGERS, "button_reply"] as const;
+export type EventRunTriggerType = (typeof EVENT_RUN_TRIGGERS)[number];
+
+/** Whether a trigger starts an event run (run_kind 'event'), so its flow may only send and end. */
+export function isEventRunTrigger(trigger: unknown): trigger is EventRunTriggerType {
+  return typeof trigger === "string" && (EVENT_RUN_TRIGGERS as readonly string[]).includes(trigger);
+}
+
 export type FlowTriggerConfig =
   | { trigger_type: "order_created"; config: OrderEventTriggerConfig }
   | { trigger_type: "order_paid"; config: OrderEventTriggerConfig }
@@ -1189,7 +1279,14 @@ export type FlowTriggerConfig =
   | { trigger_type: "ig_share_to_story"; config: IgShareToStoryTriggerConfig }
   | { trigger_type: "contact_created"; config: ContactCreatedTriggerConfig }
   | { trigger_type: "tag_added"; config: TagAddedTriggerConfig }
-  | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig };
+  | { trigger_type: "outside_hours"; config: OutsideHoursTriggerConfig }
+  | { trigger_type: "tag_removed"; config: TagRemovedTriggerConfig }
+  | { trigger_type: "field_changed"; config: FieldChangedFlowTriggerConfig }
+  | { trigger_type: "conversation_assigned"; config: ConversationAssignedTriggerConfig }
+  | { trigger_type: "contact_date"; config: ContactDateTriggerConfig }
+  | { trigger_type: "message_received"; config: MessageReceivedTriggerConfig }
+  | { trigger_type: "button_reply"; config: ButtonReplyTriggerConfig }
+  | { trigger_type: "schedule"; config: ScheduleTriggerConfig };
 
 export type FlowTriggerType = FlowTriggerConfig["trigger_type"];
 
@@ -1225,6 +1322,13 @@ export const FLOW_TRIGGER_TYPES = Object.keys({
   appointment_rescheduled: true,
   appointment_completed: true,
   appointment_no_show: true,
+  tag_removed: true,
+  field_changed: true,
+  conversation_assigned: true,
+  contact_date: true,
+  message_received: true,
+  button_reply: true,
+  schedule: true,
 } satisfies Record<FlowTriggerType, true>) as FlowTriggerType[];
 
 /**
@@ -1407,6 +1511,10 @@ export interface FlowRunRow {
    * 12 still type-check; the engine treats absent as null.
    */
   flow_version_id?: string | null;
+  /** P3 row 10a: 'event' for a run started by a contact event (send and end, alongside a chat run); absent means 'chat'. */
+  run_kind?: "chat" | "event";
+  /** P3 row 10a: an event run's unique start key (flow_runs_event_start_key_idx). */
+  start_key?: string | null;
 }
 
 // ============================================================

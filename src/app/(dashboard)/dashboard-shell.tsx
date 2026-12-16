@@ -4,15 +4,25 @@ import { useCallback, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { AuthProvider, useAuth } from '@/hooks/use-auth';
+import { WorkspaceTimeZoneProvider } from '@/hooks/use-workspace-time';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Header } from '@/components/layout/header';
 import { SectionTabs } from '@/components/layout/section-tabs';
 import { AccountAccessAlert } from '@/components/layout/account-access-alert';
 import { TermsBanner } from '@/components/settings/privacy/terms-banner';
 import { DemoBanner } from '@/components/layout/demo-banner';
+import { AnnouncementBanner } from '@/components/layout/announcement-banner';
+import { TrialBanner } from '@/components/settings/billing/trial-notice';
 import { PresenceHeartbeat } from '@/components/presence/presence-heartbeat';
 import { BrowserNotificationsListener } from '@/components/notifications/browser-notifications-listener';
+import { KhagaSupport } from '@/components/support/khaga-support';
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
+import { CallProvider } from '@/components/calls/call-provider';
+import { TitleTooltips } from '@/components/ui/title-tooltips';
+import { FeatureLocked } from '@/components/billing/feature-locked';
+import { pageLockForPath } from '@/components/layout/sections';
+import { PageLoading } from '@/components/ui/page-loading';
+import { planAllows, usePlanState } from '@/lib/billing/client';
 
 const SIDEBAR_COLLAPSED_KEY = 'bodhinox:sidebar-collapsed';
 
@@ -27,6 +37,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   // The flow editor fills the screen in its legacy and per-channel locations.
   const flowEditor = /^(?:\/(?:whatsapp|instagram))?\/flows\/[^/]+$/.test(pathname);
   const t = useTranslations('DashboardShell');
+  const { plan } = usePlanState();
+  const pageLock = pageLockForPath(pathname);
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
@@ -70,6 +82,8 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     <div className={`studio-shell bg-background flex h-dvh overflow-hidden${flowEditor ? ' studio-flow-shell' : ''}`}>
       {/* Reports this tab's online/away presence once we know a user is
           signed in. Headless — renders nothing. */}
+      {/* Every title= hint shows as the app's own tooltip. Headless until hovered. */}
+      <TitleTooltips />
       <PresenceHeartbeat />
       {/* Desktop alerts for new customer messages (opt-in via Settings →
           Your profile). Headless — renders nothing. */}
@@ -89,11 +103,21 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           <TermsBanner />
           {/* Nothing unless this is the demo workspace, which never sends. */}
           <DemoBanner />
-          {/* The section's pages as tabs (none in the full-screen flow editor). */}
-          {!flowEditor && <SectionTabs />}
-          {children}
+          <AnnouncementBanner />
+          {/* Owners/admins on a no-card trial: days left, then that it ended. */}
+          <TrialBanner />
+          {/* The section's pages as tabs, below lg only: on desktop they sit in the toolbar (Header). */}
+          {!flowEditor && <SectionTabs placement="page" />}
+          {/* A gated page waits for the plan (no flash of a page that is about to lock); an unreadable
+              plan shows the page (the server still refuses). Appointments keep the page under a notice. */}
+          {!pageLock || (plan !== undefined && planAllows(plan, pageLock.feature)) ? children
+            : plan === undefined ? <PageLoading />
+            : pageLock.mode === 'notice' ? <div className="space-y-4"><FeatureLocked feature={pageLock.feature} notice />{children}</div>
+            : <FeatureLocked feature={pageLock.feature} />}
         </main>
       </div>
+      {/* Khaga Support: the help and support panel, opened from the sidebar's Support row. */}
+      <KhagaSupport />
     </div>
   );
 }
@@ -101,9 +125,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthProvider>
-      <ConfirmProvider>
-        <DashboardShellInner>{children}</DashboardShellInner>
-      </ConfirmProvider>
+      {/* Dates and times render in the workspace time zone, not the browser's. */}
+      <WorkspaceTimeZoneProvider>
+        <ConfirmProvider>
+          <CallProvider>
+            <DashboardShellInner>{children}</DashboardShellInner>
+          </CallProvider>
+        </ConfirmProvider>
+      </WorkspaceTimeZoneProvider>
     </AuthProvider>
   );
 }

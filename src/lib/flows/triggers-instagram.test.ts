@@ -1,6 +1,6 @@
 // Stage 2C: the story and default-reply trigger rules (pure).
 import { describe, expect, it } from "vitest";
-import { byPrecedence, defaultReplyApplies, instagramFactsFrom, shareToStoryMatches, storyReplyMatches } from "./triggers";
+import { byPrecedence, defaultReplyApplies, defaultReplyForAccount, instagramFactsFrom, shareToStoryMatches, storyReplyMatches } from "./triggers";
 
 const text = (t: string) => ({ kind: "text" as const, text: t, meta_message_id: "m" });
 
@@ -67,5 +67,21 @@ describe("share to story", () => {
     expect(shareToStoryMatches({ shareToStory: true }, { frequency: every, instagram_account_id: "acct-1" }, "acct-1")).toBe(true);
     expect(shareToStoryMatches({ storyMention: true }, { frequency: every }, "acct-1")).toBe(false);
     expect(defaultReplyApplies(text("hi"), { shareToStory: true }, false)).toBe(false);
+  });
+});
+
+describe("defaultReplyForAccount (per-account default reply)", () => {
+  const SHOP = "11111111-1111-4111-8111-111111111111";
+  const STUDIO = "22222222-2222-4222-8222-222222222222";
+  it("answers with the account's own reply, never another account's", () => {
+    expect(defaultReplyForAccount({ instagram_account_id: SHOP }, SHOP, true)).toBe(true);
+    expect(defaultReplyForAccount({ instagram_account_id: STUDIO }, SHOP, true)).toBe(false);
+    expect(defaultReplyForAccount({ instagram_account_id: SHOP }, null, false)).toBe(false);
+  });
+
+  it("keeps the workspace-wide reply as the fallback for an account with no own reply", () => {
+    expect(defaultReplyForAccount({ frequency: "every_time" }, SHOP, false)).toBe(true);
+    expect(defaultReplyForAccount({}, SHOP, true)).toBe(false);
+    expect(defaultReplyForAccount(null, null, false)).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
-// POST /api/notifications/push-test — sends one payload-free test push to the signed-in member's own
+// POST /api/notifications/push-test — sends one test push to the signed-in member's own
 //   registered browsers. Any member. 200 { devices, sent }; 503 push not configured; 429 rate limited.
-//   Only the member's own devices are reachable (RLS); no content leaves with the push.
+//   Only the member's own devices are reachable (RLS). The push is payload-free, or a fixed sample
+//   preview when PUSH_PREVIEW_ENABLED is on and the member's previews are on; never customer content.
 
 import { NextResponse } from 'next/server';
 

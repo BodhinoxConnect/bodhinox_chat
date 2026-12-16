@@ -15,7 +15,7 @@ import { AD_BRIEF_MAX, AD_IMAGE_PROMPT_MAX, canGenerateImages, generateAdImage, 
 import { AiError } from '@/lib/ai/types';
 import { metaAdsConfig, metaAdsManageEnabled } from '@/lib/meta-ads/config';
 import { isAdImage, uploadImageForAd } from '@/lib/meta-ads/create';
-import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE } from '@/lib/meta-ads/http';
+import { actorOf, metaAdsErrorResponse, metaAdsRouteError, notEnabledResponse, NO_STORE, requireMetaAdsPlan } from '@/lib/meta-ads/http';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     if (!metaAdsManageEnabled()) return metaAdsErrorResponse('manage_not_enabled');
     const session = await requireSession(request);
     await assertMutation(request, session);
+    await requireMetaAdsPlan(session);
     const { db, accountId, userId } = await requireRole('admin');
     const userLimit = await checkRateLimit(`ai-ads:${userId}`, RATE_LIMITS.aiDraft);
     if (!userLimit.success) return rateLimitResponse(userLimit);
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
       const brief = typeof body?.brief === 'string' ? body.brief.trim() : '';
       const language = typeof body?.language === 'string' && /^[A-Za-z ()-]{2,40}$/.test(body.language) ? body.language : null;
       if (!KINDS.includes(kind) || !brief || brief.length > AD_BRIEF_MAX) return metaAdsErrorResponse('invalid_request');
-      const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model });
+      const meter = requestMeter(accountId, ROUTE_GENERATION_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
       const variants = await suggestAdCopy({ config, kind, brief, language, hooks: meter.hooks }).catch(async (error: unknown) => {
         await meter.finish(error);
         throw error;
@@ -59,7 +60,7 @@ export async function POST(request: Request) {
     const prompt = typeof body?.prompt === 'string' ? body.prompt.trim() : '';
     if (!/^\d{1,32}$/.test(adAccountId) || !prompt || prompt.length > AD_IMAGE_PROMPT_MAX) return metaAdsErrorResponse('invalid_request');
     if (!canGenerateImages(config)) return NextResponse.json({ error: 'image_not_supported' }, { status: 400, headers: NO_STORE });
-    const meter = requestMeter(accountId, IMAGE_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model });
+    const meter = requestMeter(accountId, IMAGE_TOKENS, { conversationId: null, mode: 'draft', provider: config.provider, model: config.model, keySource: config.keySource });
     let bytes: Uint8Array;
     try {
       await meter.hooks.beforeAttempt();

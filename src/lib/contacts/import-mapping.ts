@@ -5,8 +5,10 @@
 // by the import modal and its tests.
 import { HEADER_ALIASES, parseCsv, parseTagCell, type ParsedContactRow } from './parse-contact-csv';
 
-export const IMPORT_TARGETS = ['phone', 'name', 'firstName', 'lastName', 'email', 'company', 'city', 'tags', 'optedOut', 'blocked'] as const;
+export const IMPORT_TARGETS = ['phone', 'name', 'firstName', 'lastName', 'email', 'company', 'city', 'tags', 'optedOut', 'blocked', 'smsConsent'] as const;
 export type ImportFieldTarget = (typeof IMPORT_TARGETS)[number];
+/** The fields offered: SMS consent only while CONSENT_STATUS_V2_ENABLED is on (v1.1-i). */
+export const importTargets = (smsConsent = false): ImportFieldTarget[] => IMPORT_TARGETS.filter((target) => smsConsent || target !== 'smsConsent');
 /** '' skips the column; `cf:<id>` saves it to that custom field. */
 export type ImportTarget = '' | ImportFieldTarget | `cf:${string}`;
 
@@ -27,12 +29,13 @@ export function readCsvTable(text: string): CsvTable | null {
 }
 
 /** The first guess for each column: a contact field by its usual names, else a custom field of the same name, else nothing. Each target once. */
-export function guessImportTargets(headers: string[], customFields: { id: string; field_name: string }[]): ImportTarget[] {
+export function guessImportTargets(headers: string[], customFields: { id: string; field_name: string }[], smsConsent = false): ImportTarget[] {
+  const fields = importTargets(smsConsent);
   const used = new Set<string>();
   return headers.map((header) => {
     const key = headerKey(header);
     if (!key) return '';
-    const field = IMPORT_TARGETS.find((target) => !used.has(target) && (HEADER_ALIASES[target] as readonly string[]).includes(key));
+    const field = fields.find((target) => !used.has(target) && (HEADER_ALIASES[target] as readonly string[]).includes(key));
     const custom = field ? null : customFields.find((f) => !used.has(`cf:${f.id}`) && headerKey(f.field_name) === key);
     const target: ImportTarget = field ?? (custom ? `cf:${custom.id}` : '');
     if (target) used.add(target);
@@ -72,6 +75,7 @@ export function rowsFromMapping(table: CsvTable, targets: ImportTarget[]): Parse
       tagNames: parseTagCell(at(values, index('tags'))),
       optedOut: at(values, index('optedOut')),
       blocked: at(values, index('blocked')),
+      smsConsent: at(values, index('smsConsent')),
       customValues,
       cells: Object.fromEntries(table.headers.flatMap((header, i) => (header ? [[header.toLowerCase(), values[i]?.trim() ?? '']] : []))),
     };

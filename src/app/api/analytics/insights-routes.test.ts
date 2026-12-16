@@ -1,14 +1,27 @@
 // The analytics redesign's read routes: trends, attention, team and automations.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ role: 'viewer', calls: [] as { fn: string; args: unknown[] }[], member: true as boolean }));
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+  getEntitlements: async () => ({ features: { web_chat: h.webchatFeature } }),
+}));
+const h = vi.hoisted(() => ({ role: 'viewer', calls: [] as { fn: string; args: unknown[] }[], member: true as boolean,
+  webchatFeature: true, widget: true, widgetQueries: 0 }));
 
 vi.mock('@/lib/auth/session', () => ({
   requireSession: async () => ({ userId: '22222222-2222-4222-8222-222222222222', accountId: '11111111-1111-4111-8111-111111111111', role: h.role, sessionId: 's' }),
 }));
 vi.mock('@/lib/analytics/queries', async (original) => ({
   ...(await original<typeof import('@/lib/analytics/queries')>()),
-  runAnalytics: async (_ctx: unknown, op: (tx: unknown, tz: string) => unknown) => op({}, 'UTC'),
+  runAnalytics: async (_ctx: unknown, op: (tx: unknown, tz: string) => unknown) => op({
+    $queryRaw: async (q: { sql: string }) => {
+      if (!q.sql.includes('FROM web_widgets')) throw new Error('unexpected query');
+      h.widgetQueries += 1;
+      return [{ found: h.widget }];
+    },
+  }, 'UTC'),
 }));
 vi.mock('@/lib/analytics/insights', async (original) => {
   const actual = await original<typeof import('@/lib/analytics/insights')>();
@@ -38,8 +51,70 @@ const M = '33333333-3333-4333-8333-333333333333';
 const get = (route: (r: Request) => Promise<Response>, query: string) => route(new Request(`http://x/api/analytics/x?${query}`));
 
 beforeEach(() => {
-  Object.assign(h, { role: 'viewer', calls: [], member: true });
+  Object.assign(h, { role: 'viewer', calls: [], member: true, webchatFeature: true, widget: true, widgetQueries: 0 });
   __resetRateLimitForTests();
+});
+
+afterEach(() => vi.unstubAllEnvs());
+
+describe('attention route and the failure report switch', () => {
+  it('adds nothing while FAILURE_REPORT_ENABLED is off', async () => {
+    for (const value of ['', 'TRUE', '1']) {
+      vi.stubEnv('FAILURE_REPORT_ENABLED', value);
+      __resetRateLimitForTests();
+      const body = await (await get(ATTENTION, '')).json();
+      expect(Object.keys(body).sort()).toEqual(['attention', 'range']);
+      expect(body.attention).toEqual({ unowned: 1 });
+    }
+  });
+
+  it('says the report exists when the switch is on', async () => {
+    vi.stubEnv('FAILURE_REPORT_ENABLED', 'true');
+    const body = await (await get(ATTENTION, '')).json();
+    expect(body.failureReport).toBe(true);
+    expect(body.attention).toEqual({ unowned: 1 });
+  });
+});
+
+describe('attention route and the calling switch (v2.0-f)', () => {
+  it('has no callReport key while WHATSAPP_CALLING_ENABLED is off, the same body as before', async () => {
+    for (const value of ['', 'TRUE', '1']) {
+      vi.stubEnv('WHATSAPP_CALLING_ENABLED', value);
+      vi.stubEnv('FAILURE_REPORT_ENABLED', '');
+      __resetRateLimitForTests();
+      const body = await (await get(ATTENTION, '')).json();
+      expect(body).toEqual({ range: body.range, attention: { unowned: 1 } });
+      expect('callReport' in body).toBe(false);
+    }
+  });
+
+  it('says the Calls page exists when the switch is on, beside the failure report flag', async () => {
+    vi.stubEnv('WHATSAPP_CALLING_ENABLED', 'true');
+    vi.stubEnv('FAILURE_REPORT_ENABLED', 'true');
+    const body = await (await get(ATTENTION, '')).json();
+    expect(body).toMatchObject({ callReport: true, failureReport: true, attention: { unowned: 1 } });
+  });
+});
+
+describe('attention route and the website chat card (v1.2-w8)', () => {
+  it('has no webchatReport key and runs no availability query while WEBCHAT_ENABLED is off', async () => {
+    for (const value of ['', 'TRUE', '1']) {
+      vi.stubEnv('WEBCHAT_ENABLED', value);
+      const body = await (await get(ATTENTION, '')).json();
+      expect(body).toEqual({ range: body.range, attention: { unowned: 1 } });
+    }
+    expect(h.widgetQueries).toBe(0);
+  });
+
+  it('needs the plan feature and a widget when the switch is on', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    h.webchatFeature = false;
+    expect(await (await get(ATTENTION, '')).json()).not.toHaveProperty('webchatReport');
+    Object.assign(h, { webchatFeature: true, widget: false });
+    expect(await (await get(ATTENTION, '')).json()).not.toHaveProperty('webchatReport');
+    h.widget = true;
+    expect(await (await get(ATTENTION, '')).json()).toMatchObject({ webchatReport: true, attention: { unowned: 1 } });
+  });
 });
 
 describe('analytics insight routes', () => {

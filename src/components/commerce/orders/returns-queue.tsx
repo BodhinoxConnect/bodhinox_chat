@@ -104,7 +104,7 @@ export function ReturnsQueue({ onOpenOrder, reloadKey }: { onOpenOrder: (orderId
                 <TableHead>{t("returns.colOpened")}</TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {data.returns.map((r) => (
                 <TableRow key={r.id} tabIndex={0} className="min-h-11 cursor-pointer focus-visible:bg-muted focus-visible:outline-none"
                   aria-label={t("returns.openOrder", { ref: r.order_ref })}

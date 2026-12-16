@@ -14,6 +14,7 @@ import { Loader2, Paperclip, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useApprovedTemplates, useUserTags } from '@/components/flows/forms/use-pickers';
 import { FLOW_MEDIA_BUCKET, MEDIA_ACCEPT } from '@/components/flows/forms/node-config-form';
 import { Button } from '@/components/ui/button';
@@ -48,7 +49,7 @@ export function ChannelControl({ t, value, locked, disabled, onChange }: {
       <SegmentedControl aria-label={t('channel.label')} value={value}
         onValueChange={(next) => { if (next !== value) onChange(next); }}
         options={(['instagram', 'whatsapp'] as const).map((c) => ({
-          value: c, label: t(`channel.${c}`), disabled: disabled || (locked && value !== c),
+          value: c, label: <span className="inline-flex items-center gap-1.5"><ChannelGlyph channel={c} />{t(`channel.${c}`)}</span>, disabled: disabled || (locked && value !== c),
         }))} />
       {locked && <p className="text-muted-foreground text-xs">{t('channel.locked')}</p>}
     </div>
@@ -69,7 +70,7 @@ export function ExitWhenSection({ t, settings, canEdit, busy, onChange }: {
         <h2 id="sequence-exit-title" className="text-foreground text-base font-semibold">{t('exit.title')}</h2>
         <p className="text-muted-foreground text-sm">{t('exit.description')}</p>
       </div>
-      <div className="border-border bg-card divide-border divide-y rounded-xl border">
+      <div className="border-border bg-card divide-border divide-y rounded-2xl border shadow-sm">
         <div className={row}>
           <Label htmlFor="exit-replied" className="text-sm font-normal">{t('exit.replied')}</Label>
           <Switch id="exit-replied" checked={settings.exit_on_reply} disabled={!canEdit || busy}
@@ -88,7 +89,7 @@ export function ExitWhenSection({ t, settings, canEdit, busy, onChange }: {
             tags.length === 0 ? <p className="text-muted-foreground text-xs">{t('exit.noTags')}</p> : (
               <Select value={settings.exit_on_tag_id ?? ''} disabled={!canEdit || busy}
                 onValueChange={(v) => { if (typeof v === 'string' && v) onChange({ exit_on_tag_id: v }); }}>
-                <SelectTrigger aria-label={t('exit.chooseTag')} className="min-h-11 w-full sm:min-h-8 sm:w-64">
+                <SelectTrigger aria-label={t('exit.chooseTag')} className="min-h-11 w-full sm:min-h-8 sm:w-64 rounded-xl border-transparent bg-muted! shadow-none">
                   <SelectValue>{tagName ?? t('exit.chooseTag')}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -180,10 +181,10 @@ export function WhatsAppStepSheet({ t, open, initial, initialDelay, first, busy,
             <div className="space-y-1.5">
               <Label>{first ? t('scheduleFirst') : t('schedulePrevious')}</Label>
               <div className="flex flex-wrap items-center gap-2">
-                <Input aria-label={t('delayAmount')} inputMode="numeric" className="w-24" value={amount}
+                <Input aria-label={t('delayAmount')} inputMode="numeric" className="w-24 rounded-xl border-transparent bg-muted! shadow-none" value={amount}
                   onChange={(e) => setAmount(e.target.value)} aria-invalid={!delay} />
                 <Select value={unit} onValueChange={(v) => { if (v) setUnit(v as SequenceDelayUnit); }}>
-                  <SelectTrigger aria-label={t('delayUnit')} className="w-32">
+                  <SelectTrigger aria-label={t('delayUnit')} className="w-32 rounded-xl border-transparent bg-muted! shadow-none">
                     <SelectValue>{t(`unit.${unit}`, { count: delay?.amount ?? 2 })}</SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -197,7 +198,7 @@ export function WhatsAppStepSheet({ t, open, initial, initialDelay, first, busy,
 
             <div className="space-y-1.5">
               <Label htmlFor="wa-step-text">{t('whatsapp.text')}</Label>
-              <Textarea id="wa-step-text" rows={5} value={text} maxLength={captionLimit} placeholder={String(t.raw('whatsapp.textPlaceholder'))}
+              <Textarea className="rounded-xl border-transparent bg-muted! shadow-none" id="wa-step-text" rows={5} value={text} maxLength={captionLimit} placeholder={String(t.raw('whatsapp.textPlaceholder'))}
                 onChange={(e) => setText(e.target.value)} />
               <p className="text-muted-foreground text-xs">{String(t.raw('whatsapp.textHint'))}</p>
             </div>
@@ -234,7 +235,7 @@ export function WhatsAppStepSheet({ t, open, initial, initialDelay, first, busy,
                   const tpl = templates.find((x) => `${x.name}::${x.language ?? ''}` === v);
                   if (tpl) setTemplate({ name: tpl.name, language: tpl.language, params: [] });
                 }}>
-                <SelectTrigger aria-label={t('whatsapp.templateLabel')} className="w-full">
+                <SelectTrigger aria-label={t('whatsapp.templateLabel')} className="w-full rounded-xl border-transparent bg-muted! shadow-none">
                   <SelectValue>{template ? `${template.name}${template.language ? ` · ${template.language}` : ''}` : t('whatsapp.noTemplate')}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -277,7 +278,7 @@ function TemplateValueRow({ t, index, value, onChange }: { t: T; index: number; 
           const next = v as TemplateFieldChoice;
           onChange(next === 'text' ? '' : contactPlaceholder(next, fallback || '-'));
         }}>
-          <SelectTrigger aria-label={t('whatsapp.variable', { number: index })} className="w-36">
+          <SelectTrigger aria-label={t('whatsapp.variable', { number: index })} className="w-36 rounded-xl border-transparent bg-muted! shadow-none">
             <SelectValue>{t(`whatsapp.field.${source}`)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -287,7 +288,7 @@ function TemplateValueRow({ t, index, value, onChange }: { t: T; index: number; 
       </div>
       <div className="min-w-40 flex-1 space-y-1">
         <Label className="text-xs">{source === 'text' ? t('whatsapp.value') : t('whatsapp.fallback')}</Label>
-        <Input value={source === 'text' ? value : fallback} maxLength={source === 'text' ? 1000 : 100}
+        <Input className="rounded-xl border-transparent bg-muted! shadow-none" value={source === 'text' ? value : fallback} maxLength={source === 'text' ? 1000 : 100}
           aria-label={source === 'text' ? t('whatsapp.value') : t('whatsapp.fallback')}
           onChange={(e) => onChange(source === 'text' ? e.target.value : contactPlaceholder(source, e.target.value || '-'))} />
       </div>

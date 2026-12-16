@@ -43,6 +43,8 @@ import { broadcastHalted } from '@/lib/broadcasts/pause';
 import { requeueForSendWindow } from '@/lib/broadcasts/send-window';
 import { broadcastChannel, deliverInstagramBroadcast } from '@/lib/broadcasts/instagram';
 import { NUMBER_DISCONNECTED_REASON } from '@/lib/whatsapp/number-admin';
+import { paceBulkSend } from '@/lib/whatsapp/send-pacing';
+import { haltCampaigns } from '@/lib/whatsapp/send-refusals';
 import { withJobScope } from './scope';
 import { enqueueJob, enqueueTenantJobs, type Job } from './queue';
 import { deliverQueuedWebhook } from '@/lib/webhooks/deliver';
@@ -97,8 +99,20 @@ export async function scheduleWork() {
       ON CONFLICT(name) DO UPDATE SET last_minute=GREATEST(worker_schedule_state.last_minute,EXCLUDED.last_minute),updated_at=NOW()`;
   // Number health every six hours; its failure must not stop automation scheduling.
   await scheduleHealthSync().catch(() => console.error('[worker] health sync scheduling failed'));
+  // Template sync from Meta once a day per workspace with a connected number; likewise independent.
+  await import('@/lib/whatsapp/template-sync-job').then((m) => m.scheduleTemplateSync())
+    .catch(() => console.error('[worker] template sync scheduling failed'));
+  // Message costs from Meta's pricing analytics once a day per workspace; likewise independent.
+  await import('@/lib/whatsapp/message-cost-sync').then((m) => m.scheduleMessageCostSync())
+    .catch(() => console.error('[worker] message cost sync scheduling failed'));
   // Inbox SLA and auto-resolve sweeps; likewise independent.
   await scheduleInboxSweeps().catch(() => console.error('[worker] inbox sweep scheduling failed'));
+  // v2.0-a: WhatsApp calls left ringing (returns 0 without a query while the calling switch is off).
+  await import('@/lib/whatsapp/calling/sweep').then((m) => m.scheduleCallSweeps())
+    .catch(() => console.error('[worker] call sweep scheduling failed'));
+  // v1.1-e: numbers whose phone app has been silent for days (returns 0 without a query while its switch is off).
+  await import('@/lib/whatsapp/phone-app-inactivity').then((m) => m.schedulePhoneAppInactivity())
+    .catch(() => console.error('[worker] phone app inactivity scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
   await import('@/lib/inbox/follow-up-jobs').then((m) => m.scheduleFollowUpSweeps())
     .catch(() => console.error('[worker] inbox follow-up scheduling failed'));
@@ -148,6 +162,9 @@ export async function scheduleWork() {
   // Usage ledger housekeeping (settled/released rows older than 13 months); independent of billing keys.
   await import('@/lib/jobs/usage-housekeeping').then((m) => m.scheduleUsageHousekeeping())
     .catch(() => console.error('[worker] usage housekeeping scheduling failed'));
+  // Usage alerts at 80% and 100% of a finite limit: every 3 hours per workspace with one; independent of billing keys.
+  await import('@/lib/billing/usage-alerts').then((m) => m.scheduleUsageAlerts())
+    .catch(() => console.error('[worker] usage alert scheduling failed'));
   // Daily analytics summary: one bulk-lane job per workspace per local day (yesterday and two days before re-rolled).
   await import('@/lib/analytics/rollup-job').then((m) => m.scheduleAnalyticsRollups())
     .catch(() => console.error('[worker] analytics rollup scheduling failed'));
@@ -157,6 +174,12 @@ export async function scheduleWork() {
   // Hourly retention: done/failed jobs, processed webhook receipts and old realtime events.
   await import('@/lib/jobs/data-retention').then((m) => m.scheduleDataRetention())
     .catch(() => console.error('[worker] data retention scheduling failed'));
+  // Khaga Support link: pending events whose job ran while the link was off; nothing while it is off.
+  await import('@/lib/support/link/deliver').then((m) => m.sweepSupportLink())
+    .catch(() => console.error('[worker] support link sweep failed'));
+  // P3 row 10a: hourly contact_date flow sweeps per workspace; nothing while AUTOMATION_RULES_INTO_FLOWS_ENABLED is off.
+  await import('@/lib/flows/contact-event-start').then((m) => m.scheduleFlowDateSweeps())
+    .catch(() => console.error('[worker] flow date sweep scheduling failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
@@ -186,6 +209,11 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     return (await import('@/lib/instagram/jobs')).handleInstagramWebhookJob(job.payload, assertLease);
   if (job.type === 'data.retention_sweep') {
     await (await import('@/lib/jobs/data-retention')).runDataRetentionSweep();
+    return;
+  }
+  if (job.type === 'support.link_deliver') {
+    // One support-link event to the SOP app; the event row names its workspace (no job tenant, so a purge keeps it).
+    await (await import('@/lib/support/link/deliver')).deliverOutboxJob(job);
     return;
   }
   if (job.type === 'workspace.purge_storage')
@@ -274,7 +302,19 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           retryRejected: true,
           shouldStop,
           deadline,
+          // One shared rate per sending number, whichever campaign, automation or worker sends.
+          pace: () => paceBulkSend(accountId, plan.phoneNumberId),
         });
+        // Meta's spam limit, a payment problem or an unavailable template: the campaign (and, for the
+        // first two, the others on that number or WABA) pause with their reason; the rest stays pending.
+        if (result.halted) {
+          const reason = result.halted;
+          await withTenant({ accountId, role: 'owner' }, (tx) => haltCampaigns(tx, accountId, {
+            broadcastId, reason, templateName: plan.templateName, templateLanguage: plan.templateLanguage,
+          }), getWorkerPrisma());
+          console.warn('[worker] broadcast paused by a Meta refusal', { broadcastId, reason });
+          return;
+        }
         // Paused by a member: the rest stays pending until Resume queues the next pass.
         if (result.stopped) {
           // A closed send window queues the rest for when it reopens; this request's retry is already applied.
@@ -426,6 +466,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
           { pendingId: row.id },
           { tenantId: accountId, dedupeKey: `automation:${row.id}` }
         );
+      // P3 row 10 (Rules into Flows): schedule flows for the same minutes (nothing while the flag is off).
+      try {
+        await (await import('@/lib/flows/schedule-start')).queueFlowScheduleSlots(accountId, from, to, assertLease);
+      } catch (error) {
+        console.error('[flows] scheduled flow occurrence failed', { accountId });
+        retryable ??= error;
+      }
       await sweepFlows(db, accountId);
       if (retryable) throw retryable;
     } else if (job.type === 'flow.sweep') await sweepFlows(db, accountId);
@@ -443,16 +490,65 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         throw new Error('Invalid flow replay contract');
       await handleFlowReplay({ accountId, runId: uuid(job.payload.runId), seq: seq as number | undefined, nodeKey: nodeKey as string | undefined });
     }
+    else if (job.type === 'flow.contact_event')
+      // P3 row 10a: a tag removal, field change or assignment for the workspace's event flows (nothing while the flag is off).
+      await (await import('@/lib/flows/contact-event-start')).handleFlowContactEvent(accountId, job.payload);
+    else if (job.type === 'flow.date_sweep')
+      // P3 row 10a: today's contact_date matches, recorded and queued in one transaction.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateSweep(accountId);
+    else if (job.type === 'flow.schedule_start')
+      // P3 row 10: one scheduled flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/schedule-start')).handleFlowScheduleStart(accountId, job.payload);
+    else if (job.type === 'flow.date_start')
+      // P3 row 10a: one date flow start; the occurrence is the start key, so a retry finds its run.
+      await (await import('@/lib/flows/contact-event-start')).handleFlowDateStart(accountId, job.payload);
     else if (job.type === 'webhook.delivery')
       await deliverQueuedWebhook(db, accountId, job.payload, job.attempts);
     else if (job.type === HEALTH_SYNC_JOB)
       // Meta failures are recorded on the number and retried next cycle, not thrown.
       await syncNumberHealth({ accountId, configId: uuid(job.payload.configId) });
+    else if (job.type === 'whatsapp.template_sync')
+      // Meta failures are logged as a category and retried tomorrow, not thrown.
+      await (await import('@/lib/whatsapp/template-sync-job')).runScheduledTemplateSync(accountId);
+    else if (job.type === 'whatsapp.coexistence_sync')
+      // Batch 7: each one-time Meta request is an outbound intent on the number; an unclear outcome is never resent.
+      await (await import('@/lib/whatsapp/coexistence-sync')).runCoexistenceSync(accountId, job.payload, assertLease);
+    else if (job.type === 'whatsapp.message_cost_sync')
+      // A Meta error skips that WABA until tomorrow (logged as a category); a database error retries the job.
+      await (await import('@/lib/whatsapp/message-cost-sync')).runMessageCostSync(accountId);
+    else if (job.type === 'whatsapp.calls_sweep')
+      // v2.0-a: ringing calls older than 90 s become missed (idempotent).
+      await (await import('@/lib/whatsapp/calling/sweep')).runCallsSweep(accountId);
+    else if (job.type === 'whatsapp.call_permission_request')
+      // v2.0-c: asks once per missed call; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/calling/permission-job')).runAutoPermissionRequest(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.call_orphan_terminate')
+      // v2.0-c: asks Meta once; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/calling/orphan-call')).runOrphanTerminate(accountId, uuid(job.payload.callId));
+    else if (job.type === 'whatsapp.call_recording_finalize')
+      // v2.0-e: safe to run again; runs whatever the switch says, so stored chunks always settle.
+      await (await import('@/lib/calls/recordings')).finalizeRecording(accountId, uuid(job.payload.recordingId));
+    else if (job.type === 'whatsapp.call_recording_notice')
+      // v2.0-e: sent once through an outbound intent; an unclear result is never sent again on its own.
+      await (await import('@/lib/calls/recordings')).sendRecordingNotice(accountId, uuid(job.payload.recordingId));
+    else if (job.type === 'whatsapp.revoked_media_delete')
+      // v1.1-r: the stored file of a message the customer deleted.
+      await (await import('@/lib/whatsapp/message-revoke')).handleRevokedMediaJob(accountId, job.payload);
+    else if (job.type === 'whatsapp.message_revoke_retry')
+      // v1.1-r: a delete notice that came before its message.
+      await (await import('@/lib/whatsapp/message-revoke')).handleRevokeRetryJob(accountId, job.payload, job.attempts >= job.max_attempts);
+    else if (job.type === 'whatsapp.phone_app_inactivity')
+      // v1.1-e: day 10, 12 and 13 alerts, once per silent period (dedupe keys).
+      await (await import('@/lib/whatsapp/phone-app-inactivity')).runPhoneAppInactivity(accountId);
+    else if (job.type === 'whatsapp.phone_app_email')
+      // v1.1-e: sent once through an outbound intent; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/phone-app-inactivity')).sendPhoneAppInactivityEmail(accountId, job.payload);
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
       await handleCommerceEventJob(accountId, job.payload);
     else if (isInboxJob(job.type))
-      // SLA breach alerts, auto-resolve and unanswered-conversation reassignment.
+      // SLA breach alerts, auto-resolve, unanswered-conversation reassignment and the one
+      // reminder about an AI handoff nobody took (inbox.handoff_reminder, v1.1-d).
       await handleInboxJob(accountId, job.type, job.payload);
     else if (job.type === 'commerce.catalog_sync') await (await import('@/lib/commerce/catalog-sync')).handleCatalogSyncJob(accountId, job.payload);
     else if (job.type === 'commerce.product_import')
@@ -481,11 +577,17 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/payments/links')).handleCancelLinkJob(accountId, job.payload);
     else if (job.type === 'billing.lifecycle_sweep')
       await (await import('@/lib/billing/subscriptions')).runLifecycleSweep(accountId);
+    else if (job.type === 'billing.enforce_plan_limits')
+      // A workspace moved to new plan terms: archive what no longer fits, never delete (idempotent).
+      await (await import('@/lib/billing/downgrade')).enforcePlanLimits(accountId);
     else if (job.type === 'billing.email')
       await (await import('@/lib/billing/billing-notify')).sendBillingEmail(accountId, job.payload);
     else if (job.type === 'ai.crawl_source')
       // One time-boxed slice of a knowledge-source crawl or re-index; queues its own continuation.
       await (await import('@/lib/ai/knowledge-sources')).handleCrawlSourceJob(accountId, job.payload);
+    else if (job.type === 'ai.embedding_reindex')
+      // A few documents re-embedded with the platform's new embedding model; queues its next slice (idempotent per document and model).
+      await (await import('@/lib/ai/embedding-reindex')).handleEmbeddingReindexJob(accountId, job.payload);
     else if (job.type === 'analytics.report' || job.type === 'analytics.report_sweep')
       // Builds one CSV or PDF report into private storage, or expires old report files.
       await (await import('@/lib/analytics/reports')).handleReportJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });
@@ -498,7 +600,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.create_checkout_link')
       // The placed order's payment link (skipped unless still awaiting payment without a live link).
       await (await import('@/lib/commerce/checkout')).createCheckoutLinkJob(accountId,
-        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt) });
+        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt), ...(job.payload.replacesPayInChat === true ? { replacesPayInChat: true } : {}) });
     else if (job.type === 'commerce.reservation_expiry')
       // Release the stock and coupon of an unpaid order whose hold ended, then cancel its link.
       await (await import('@/lib/commerce/checkout')).expireReservation(accountId,
@@ -576,6 +678,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { refundId: uuid(job.payload.refundId), attempt: counter(job.payload.attempt) });
     else if (job.type === 'payments.reconcile_sweep')
       await (await import('@/lib/payments/reconcile-sweep')).runReconcileSweep(accountId);
+    else if (job.type === 'payments.whatsapp_pay_event')
+      // A WhatsApp Pay payment status: proven with Meta's lookup and the tenant's Razorpay keys before anything settles.
+      await (await import('@/lib/payments/whatsapp-pay/events')).handleWaPayEventJob(accountId, job.payload);
+    else if (job.type === 'payments.whatsapp_pay_order_status')
+      await (await import('@/lib/payments/whatsapp-pay/order-status')).handlePayOrderStatusJob(accountId, job.payload);
+    else if (job.type === 'payments.whatsapp_pay_cancel')
+      await (await import('@/lib/payments/whatsapp-pay/system')).handlePayCancelJob(accountId, job.payload);
     else if (job.type === 'appointments.payment_link')
       // A paid public hold's payment link (created and sent once); confirmation waits for settlement.
       await (await import('@/lib/appointments/paid')).handleAppointmentPaymentLinkJob(accountId,
@@ -612,6 +721,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/billing/reconciliation')).runBillingReconcile(accountId);
     else if (job.type === 'usage.housekeeping')
       await (await import('@/lib/jobs/usage-housekeeping')).runUsageHousekeeping(accountId);
+    else if (job.type === 'billing.usage_alerts')
+      // 80% / 100% of a finite limit: one alert per limit, threshold and period (usage_alerts dedupes).
+      await (await import('@/lib/billing/usage-alerts')).runUsageAlerts(accountId);
     else if (job.type === 'analytics.rollup')
       // Idempotent upsert of the workspace's last three days into analytics_daily.
       await (await import('@/lib/analytics/rollup-job')).runAnalyticsRollup(accountId);
@@ -636,6 +748,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'events.dispatch')
       // One domain event fanned out once to rules, flows and webhooks (src/lib/events/dispatch.ts).
       await (await import('@/lib/events/dispatch')).handleEventDispatchJob(accountId, job.payload);
+    else if (job.type === 'webhooks.record_event')
+      // One contact, tag, chat or deal change sent once to the subscribed webhooks (v1.2-c); returns early while off.
+      await (await import('@/lib/webhooks/record-event')).handleWebhookRecordEventJob(accountId, job.payload);
     else if (job.type.startsWith('instagram.'))
       // Token sweep, profile fetch and comment private replies; each returns early while Instagram is off.
       await (await import('@/lib/instagram/jobs')).handleInstagramJob(accountId, job.type, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

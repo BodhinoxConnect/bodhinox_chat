@@ -4,6 +4,7 @@ import type { Channel } from '@/types';
 import {
   channelOfConversation,
   channelStatusBanners,
+  conversationChannelOf,
   conversationInboxPath,
   inboxPath,
   inboxRedirectTarget,
@@ -145,5 +146,38 @@ describe('channelStatusBanners', () => {
 describe('toSearchParams', () => {
   it('keeps repeated keys and drops missing values', () => {
     expect(toSearchParams({ c: ID, tag: ['a', 'b'], none: undefined }).toString()).toBe(`c=${ID}&tag=a&tag=b`);
+  });
+});
+
+describe('website chat in the inbox scope (v1.2-w3)', () => {
+  it('reads webchat off the row; inScope keeps web chats in the All view only', () => {
+    expect(conversationChannelOf({ channel: 'webchat' })).toBe('webchat');
+    expect(conversationChannelOf({ channel: 'instagram' })).toBe('instagram');
+    expect(conversationChannelOf({ channel: null })).toBe('whatsapp');
+    expect(inScope('all', { channel: 'webchat' })).toBe(true);
+    expect(inScope('whatsapp', { channel: 'webchat' })).toBe(false);
+    expect(inScope('instagram', { channel: 'webchat' })).toBe(false);
+  });
+
+  it('opens a web chat in the All view, whichever channels are enabled', () => {
+    expect(conversationInboxPath('webchat', ['whatsapp'], ID)).toBe(`/inbox?c=${ID}`);
+    expect(conversationInboxPath('webchat', ['whatsapp', 'instagram'], ID)).toBe(`/inbox?c=${ID}`);
+  });
+
+  it('never sends the All view away while the workspace uses website chat', () => {
+    const search = new URLSearchParams({ c: ID });
+    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search, webchatInUse: true })).toBeNull();
+    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: 'webchat', search })).toBeNull();
+    // Unchanged without website chat: one channel still redirects to its inbox.
+    expect(inboxRedirectTarget({ scope: 'all', enabled: ['whatsapp'], conversationChannel: null, search: new URLSearchParams() }))
+      .not.toBeNull();
+  });
+
+  it('sends a web chat opened in a channel inbox to the All view', () => {
+    const search = new URLSearchParams({ c: ID });
+    expect(inboxRedirectTarget({ scope: 'whatsapp', enabled: ['whatsapp', 'instagram'], conversationChannel: 'webchat', search }))
+      .toBe(`/inbox?c=${ID}`);
+    expect(inboxRedirectTarget({ scope: 'instagram', enabled: ['instagram'], conversationChannel: 'webchat', search }))
+      .toBe(`/inbox?c=${ID}`);
   });
 });

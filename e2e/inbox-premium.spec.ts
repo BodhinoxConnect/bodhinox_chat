@@ -138,7 +138,7 @@ test.describe('inbox premium', () => {
   test('message search finds a message and opens its conversation', async ({ page }) => {
     await login(page, fixtures().users.agent);
     await page.goto('/whatsapp/inbox');
-    await page.getByRole('button', { name: label('Search messages', 'InboxSearch.placeholder') }).click();
+    await page.getByRole('button', { name: label('Search in messages', 'Inbox.conversationList.searchInMessages') }).click();
 
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('searchbox').fill(needle);

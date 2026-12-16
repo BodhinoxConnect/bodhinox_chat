@@ -20,7 +20,7 @@
  */
 
 import { useId, useRef } from "react";
-import { Smile } from "lucide-react";
+import { CornerDownRight, Plus, Smile } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,7 +33,9 @@ import {
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { useTranslations } from "next-intl";
-import { NODE_META, type BuilderNode } from "../shared";
+import { NODE_META, summarizeNode, type BuilderNode } from "../shared";
+import { useOptionalFlowEditor } from "../flow-editor-state";
+import { useTagNames } from "./use-pickers";
 import { routableTargets } from "../nodes/ig-node-config";
 import { insertAtCursor, VariablePicker } from "./variable-picker";
 import { utf8Bytes } from "@/lib/instagram/graph-limits";
@@ -98,16 +100,16 @@ export function TextRow({
             aria-describedby={`${id}-count`}
             // studio.css paints every textarea as a card; the composer's box (or bubble) shows through instead.
             style={{ backgroundColor: "transparent", boxShadow: "none" }}
-            className="min-h-[5.5rem] resize-none border-0 bg-transparent px-3.5 pb-9 pt-3 text-sm shadow-none focus-visible:ring-0"
+            className="min-h-[4.5rem] resize-none border-0 bg-transparent px-3.5 pb-8 pt-2.5 text-sm shadow-none focus-visible:ring-0"
           />
           {/* Dims while the box is idle; never hidden, so a popover keeps its anchor. */}
-          <div className="absolute bottom-1.5 right-1.5 flex h-7 items-center divide-x divide-white/15 overflow-hidden rounded-md bg-[#292929] text-white opacity-70 shadow-sm transition-opacity group-focus-within:opacity-100 group-hover:opacity-100" data-testid="composer-toolbar">
+          <div className="absolute bottom-1.5 right-1.5 flex h-6 items-center divide-x divide-white/15 overflow-hidden rounded-md bg-[#292929] text-white opacity-70 shadow-sm transition-opacity group-focus-within:opacity-100 group-hover:opacity-100" data-testid="composer-toolbar">
             <EmojiPicker label={tc("emoji")} onInsert={insert} />
             {variables && (
               <VariablePicker id={`${id}-vars`} nodes={variables.nodes} currentKey={variables.currentKey} onInsert={insert}
-                triggerClassName="inline-flex h-7 items-center px-2 text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-primary" />
+                triggerClassName="inline-flex h-6 items-center px-1.5 text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-primary" />
             )}
-            <span id={`${id}-count`} title={counted} className={cn("px-2 text-xs tabular-nums", left !== null && left < 0 && "text-red-300")}>
+            <span id={`${id}-count`} title={counted} className={cn("px-1.5 text-[11px] tabular-nums", left !== null && left < 0 && "text-red-300")}>
               <span aria-hidden>{left ?? used}</span>
               <span className="sr-only">{counted}</span>
             </span>
@@ -149,11 +151,11 @@ function EmojiPicker({ label, onInsert }: { label: string; onInsert: (emoji: str
         title={label}
         // Keep the text field's selection so the emoji lands at the cursor.
         onMouseDown={(e) => e.preventDefault()}
-        className="inline-flex h-7 items-center px-2 text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-primary"
+        className="inline-flex h-6 items-center px-1.5 text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-primary"
       >
         <Smile className="size-4" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 p-2">
+      <PopoverContent align="end" className="soft-fields w-64 rounded-2xl p-2">
         <div className="grid grid-cols-8 gap-0.5" role="group" aria-label={label}>
           {COMPOSER_EMOJI.map((emoji) => (
             <button key={emoji} type="button" onClick={() => onInsert(emoji)} aria-label={emoji}
@@ -167,32 +169,64 @@ function EmojiPicker({ label, onInsert }: { label: string; onInsert: (emoji: str
   );
 }
 
+/**
+ * "Then -> [step]": where a step (or one of its buttons) goes next, as one
+ * line under it. Empty means the flow ends here (or, for a button, that it
+ * still needs a next step: `emptyLabel`).
+ */
 export function NextNodeRow({
   value,
   allNodes,
   currentKey,
   onChange,
   label,
+  emptyLabel,
 }: {
   value: string;
   allNodes: BuilderNode[];
   currentKey: string;
   onChange: (v: string) => void;
   label: string;
+  emptyLabel?: string;
 }) {
+  const t = useTranslations("Flows.builder.form");
+  const id = useId();
   return (
-    <div>
-      <label className="mb-1 block text-xs text-muted-foreground">{label}</label>
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1" data-then-row="">
+      <label htmlFor={id} className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <CornerDownRight aria-hidden className="size-3.5" />{label}
+      </label>
       <NodeKeySelect
+        id={id}
         value={value || null}
         nodes={allNodes}
         excludeKey={currentKey}
         onChange={(v) => onChange(v ?? "")}
-        placeholder={useTranslations("Flows.builder.form")("pickNextNode")}
+        emptyLabel={emptyLabel ?? t("endHere")}
+        // Beside a long label the select drops to its own line rather than cutting its text.
+        className="min-w-[11rem] flex-1"
       />
     </div>
   );
 }
+
+/** A step as people read it: its kind and what it says ("Send message · Thanks for asking!"). */
+export function useStepName(): (node: BuilderNode) => string {
+  const tNodes = useTranslations("Flows.builder.nodes");
+  const tSummary = useTranslations("Flows.summary");
+  const tagNames = useTagNames();
+  return (node) => {
+    const label = tNodes(`${node.node_type}.label`);
+    const summary = summarizeNode(node, tSummary, tagNames);
+    return summary ? `${label} · ${summary.length > 40 ? summary.slice(0, 39) + "…" : summary}` : label;
+  };
+}
+
+/** Steps the "Then" picker can create on the spot and link. */
+const QUICK_NEW = [
+  { value: "__new__send_message", type: "send_message", key: "newMessage" },
+  { value: "__new__collect_input", type: "collect_input", key: "newQuestion" },
+] as const;
 
 export function NodeKeySelect({
   value,
@@ -203,6 +237,7 @@ export function NodeKeySelect({
   className,
   entry = false,
   id,
+  emptyLabel,
 }: {
   value: string | null;
   nodes: BuilderNode[];
@@ -213,30 +248,45 @@ export function NodeKeySelect({
   /** Picks the flow's first step rather than a step to route to (any step may be first). */
   entry?: boolean;
   id?: string;
+  /** What "nothing picked" reads as ("End here", "Choose what happens next"). */
+  emptyLabel?: string;
 }) {
   const t = useTranslations("Flows.builder.form");
+  const name = useStepName();
+  const editor = useOptionalFlowEditor();
   // A "next step" leads into a private reply only from a step allowed before it (routableTargets).
   const options = (entry ? nodes : routableTargets(nodes, value, excludeKey)).filter((n) => n.node_key !== excludeKey);
+  // "New message" / "Ask a question": make the step and link it in one pick (inside the editor only).
+  const quick = !entry && editor ? QUICK_NEW.filter((q) => editor.nodeTypes.includes(q.type)) : [];
+  const empty = emptyLabel ?? placeholder ?? t("none");
+  const current = value ? nodes.find((n) => n.node_key === value) : undefined;
   return (
     <Select
       value={value ?? "__none__"}
-      onValueChange={(v) => onChange(v === "__none__" ? null : v)}
+      onValueChange={(v) => {
+        const make = quick.find((q) => q.value === v);
+        if (make && editor) onChange(editor.addNode(make.type));
+        else onChange(v === "__none__" ? null : v);
+      }}
     >
-      <SelectTrigger id={id} className={cn("bg-muted", className)}>
-        {/* Named, not the raw "__none__" sentinel, when nothing is picked. */}
-        <SelectValue placeholder={placeholder ?? "—"}>{value ?? (placeholder || t("none"))}</SelectValue>
+      <SelectTrigger id={id} data-empty={value ? undefined : ""} className={cn("bg-muted", !value && emptyLabel && "text-muted-foreground", className)}>
+        {/* Named, not the raw "__none__" sentinel or a step key. */}
+        <SelectValue placeholder={empty}>{current ? name(current) : value ?? empty}</SelectValue>
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="__none__">{t("none")}</SelectItem>
+        {quick.map((q) => (
+          <SelectItem key={q.value} value={q.value}>
+            <span className="inline-flex items-center gap-1.5 font-medium text-primary"><Plus className="h-3 w-3" />{t(q.key)}</span>
+          </SelectItem>
+        ))}
+        <SelectItem value="__none__">{empty}</SelectItem>
         {options.map((n) => {
           const Icon = NODE_META[n.node_type].icon;
           return (
             <SelectItem key={n.node_key} value={n.node_key}>
-              <span className="inline-flex items-center gap-1.5">
-                <Icon
-                  className={cn("h-3 w-3", NODE_META[n.node_type].color)}
-                />
-                {n.node_key}
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <Icon className={cn("h-3 w-3 shrink-0", NODE_META[n.node_type].color)} />
+                <span className="truncate">{name(n)}</span>
               </span>
             </SelectItem>
           );

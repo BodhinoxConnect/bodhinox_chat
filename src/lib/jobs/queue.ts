@@ -26,7 +26,27 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // Store plan Phase 4: a queued product CSV import.
   'commerce.product_import', 'commerce.platform_import',
   // Store plan Phase 4: an admin's "Sync now" of the full Meta catalogue sync (changes queue it from database triggers).
-  'commerce.meta_catalogue_sync']);
+  'commerce.meta_catalogue_sync',
+  // Khaga Support: one support-link event to the SOP app (queued by the outbox trigger; requeued after the event before it).
+  'support.link_deliver',
+  // Batch 5: the daily per-workspace template sync from Meta (lib/whatsapp/template-sync-job).
+  'whatsapp.template_sync',
+  // Batch 7: a WhatsApp Business app number's one-time contacts and history requests (queued by the coexistence connect).
+  'whatsapp.coexistence_sync',
+  // Batch 8: the daily per-workspace message cost sync from Meta (lib/whatsapp/message-cost-sync).
+  'whatsapp.message_cost_sync',
+  // v2.0-a: the one-minute sweep that closes WhatsApp calls left ringing (lib/whatsapp/calling/sweep).
+  'whatsapp.calls_sweep',
+  // v2.0-c: the automatic request for permission to call after a missed call (lib/whatsapp/calling/permission-job).
+  'whatsapp.call_permission_request',
+  // v2.0-c: ends a call we placed that nobody is on (lib/whatsapp/calling/orphan-call).
+  'whatsapp.call_orphan_terminate',
+  // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
+  'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
+  // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
+  'whatsapp.revoked_media_delete',
+  // v1.1-r: a delete notice handled before its message was stored, tried again.
+  'whatsapp.message_revoke_retry']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

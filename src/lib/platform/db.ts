@@ -7,6 +7,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { getPlatformPrisma } from '@/lib/db/prisma';
 import {
   PLATFORM_DB_ERRORS,
+  type JobDismissOutcome,
   type JobRequeueOutcome,
   type LifecycleStatus,
   type PlatformFailedJobRow,
@@ -17,6 +18,10 @@ import {
   type PlatformDeletionPreview,
   type PlatformIntegrationHealthRow,
   type PlatformJobBacklogRow,
+  type PlatformUnroutableWebhookRow,
+  type PlatformSlowQueryRow,
+  type PlatformEmbeddedSignupRow,
+  type PlatformWhatsAppNumberRow,
   type PlatformOverview,
   type SubscriptionState,
   type SubscriptionStatusValue,
@@ -25,6 +30,8 @@ import {
   type PlatformPlanRow,
   type PlatformPlanVersion,
   type PlatformReconciliationItem,
+  type PlatformRevenue,
+  type PlatformWorkspaceNote,
   type PlatformStaffRow,
   type PlatformSupportGrant,
   type PlatformTenantDetail,
@@ -34,6 +41,8 @@ import {
   type SupportGrantStatus,
 } from '@/types/platform';
 import type { PlatformRole } from './permissions';
+import type { PlatformOwnerDetail, PlatformOwnerRow, PlatformOwnerWorkspace, PlatformTenantActivity, PlatformTenantChannels,
+  PlatformTenantMember } from '@/types/platform';
 
 const STATUS: Record<PlatformDbErrorCode, number> = {
   unknown_plan: 404, unknown_account: 404, invalid_plan_terms: 400, plan_locked: 403, preview_mismatch: 409,
@@ -43,6 +52,9 @@ const STATUS: Record<PlatformDbErrorCode, number> = {
   invalid_staff_email: 400, invalid_staff_role: 400, staff_exists: 409, unknown_staff: 404, staff_self: 409,
   demo_exists: 409, demo_owner_invalid: 409, no_demo: 404,
   demo_workspace: 409, own_workspace: 409, live_subscription: 409, name_mismatch: 400, locked_workspace: 409,
+  invalid_entitlement_override: 400, invalid_override_expiry: 400,
+  provider_subscription_live: 409, paid_until_required: 400, staff_last_super_admin: 409, platform_forbidden: 403,
+  trial_not_extendable: 409,
 };
 
 /** A refusal raised inside a crm_platform_* function, with its fixed code. */
@@ -76,12 +88,17 @@ const numbers = (v: unknown): Record<string, number> =>
   Object.fromEntries(Object.entries((v ?? {}) as Record<string, unknown>).map(([k, x]) => [k, num(x)]));
 
 // ---------------------------------------------------------------- tenants
-export async function platformTenants(input: { search?: string | null; cursor?: Date | null; limit?: number;
-  state?: TenantStateFilter | null; plan?: string | null }): Promise<PlatformTenantRow[]> {
+/** Keyset position: created_at at microsecond precision and the row id (null: every row at that instant). */
+export interface KeysetCursor { at: string; id: string | null }
+
+/** Newest first; `cursorAt` (microsecond precision) and `accountId` of the last row fetch the next page. */
+export async function platformTenants(input: { search?: string | null; cursor?: KeysetCursor | null; limit?: number;
+  state?: TenantStateFilter | null; plan?: string | null }): Promise<(PlatformTenantRow & { cursorAt: string })[]> {
   const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
-    SELECT * FROM crm_platform_tenants(${input.search?.trim().slice(0, 200) || null}, ${input.cursor ?? null}::timestamptz, ${input.limit ?? 50}::int,
-      ${input.state ?? null}::text, ${input.plan ?? null}::text)`);
+    SELECT * FROM crm_platform_tenants(${input.search?.trim().slice(0, 200) || null}, ${input.cursor?.at ?? null}::timestamptz,
+      ${input.cursor?.id ?? null}::uuid, ${input.limit ?? 50}::int, ${input.state ?? null}::text, ${input.plan ?? null}::text)`);
   return rows.map((r) => ({
+    cursorAt: String(r.cursor_at),
     accountId: String(r.account_id), name: String(r.name), slug: (r.slug as string | null) ?? null, createdAt: iso(r.created_at),
     ownerName: (r.owner_name as string | null) ?? null, ownerEmail: (r.owner_email as string | null) ?? null, planId: String(r.plan_id),
     planVersion: r.plan_version == null ? null : num(r.plan_version), subscriptionStatus: (r.subscription_status as string | null) ?? null,
@@ -91,6 +108,17 @@ export async function platformTenants(input: { search?: string | null; cursor?: 
     lifecycleStatus: r.lifecycle_status as LifecycleStatus, blockManual: r.block_manual === true, purgeAfter: isoOrNull(r.purge_after),
     memberCount: num(r.member_count), usage: numbers(r.usage),
   }));
+}
+
+/** Bodhinox's own subscription revenue and the last 30 days' subscription moves (crm_platform_revenue). */
+export async function platformRevenue(): Promise<PlatformRevenue> {
+  const rows = await call((db) => db.$queryRaw<{ revenue: Record<string, unknown> }[]>`SELECT crm_platform_revenue() AS revenue`);
+  const r = rows[0].revenue;
+  return {
+    pricesSet: r.prices_set === true, mrrMinor: numbers(r.mrr_minor), paidSubscriptions: num(r.paid_subscriptions), unpriced: num(r.unpriced),
+    newPaid30d: num(r.new_paid_30d), upgrades30d: num(r.upgrades_30d), downgrades30d: num(r.downgrades_30d),
+    cancellations30d: num(r.cancellations_30d),
+  };
 }
 
 /** Dashboard counts (crm_platform_overview). */
@@ -112,18 +140,38 @@ export interface SubscriptionSnapshot {
   plan_version: number | null;
 }
 
-/** Sets a workspace's subscription (validated and audited in SQL); before is null when it had none. */
+/**
+ * Sets a workspace's subscription (validated and audited in SQL); before is null when it had none. archiveQueued: the
+ * downgrade clean-up job was queued in the same transaction. duplicate: the same offline payment was recorded before
+ * (nothing written; the first result is returned).
+ */
 export async function platformSetSubscription(input: { accountId: string; adminEmail: string; reason: string; plan: string;
   status: SubscriptionStatusValue; trialEndsAt: Date | null; currentPeriodEnd: Date | null;
-  payment: { amountMinor: number; currency: string; paidAt: Date; reference: string | null } | null }):
-  Promise<{ changed: boolean; before: SubscriptionSnapshot | null; after: SubscriptionSnapshot | null }> {
+  payment: { amountMinor: number; currency: string; paidAt: Date; reference: string | null } | null; acknowledgeProviderSubscription?: boolean }):
+  Promise<{ changed: boolean; before: SubscriptionSnapshot | null; after: SubscriptionSnapshot | null; archiveQueued: boolean; duplicate: boolean }> {
   const p = input.payment;
-  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; before?: SubscriptionSnapshot | null; after?: SubscriptionSnapshot } }[]>`
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; before?: SubscriptionSnapshot | null; after?: SubscriptionSnapshot;
+    archive_queued?: boolean; duplicate?: boolean } }[]>`
     SELECT crm_platform_set_subscription(${input.accountId}::uuid, ${input.adminEmail}, ${input.reason}, ${input.plan}, ${input.status},
       ${input.trialEndsAt}::timestamptz, ${input.currentPeriodEnd}::timestamptz, ${p ? BigInt(p.amountMinor) : null}::bigint,
-      ${p?.currency ?? null}::text, ${p?.paidAt ?? null}::timestamptz, ${p?.reference ?? null}::text) AS result`);
+      ${p?.currency ?? null}::text, ${p?.paidAt ?? null}::timestamptz, ${p?.reference ?? null}::text,
+      ${input.acknowledgeProviderSubscription === true}::boolean) AS result`);
   const r = rows[0].result;
-  return { changed: r.changed === true, before: r.before ?? null, after: r.after ?? null };
+  return { changed: r.changed === true, before: r.before ?? null, after: r.after ?? null, archiveQueued: r.archive_queued === true,
+    duplicate: r.duplicate === true };
+}
+
+/**
+ * Adds 7 or 14 days to a provider-less trial through crm_platform_set_subscription (validated and audited there).
+ * expectedTrialEndsAt: the trial end the admin saw ('stale_version' when it moved since, so a repeat never extends twice).
+ */
+export async function platformExtendTrial(input: { accountId: string; adminEmail: string; days: 7 | 14; reason: string;
+  expectedTrialEndsAt: Date }): Promise<{ changed: boolean; after: SubscriptionSnapshot | null }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; after?: SubscriptionSnapshot } }[]>`
+    SELECT crm_platform_extend_trial(${input.accountId}::uuid, ${input.adminEmail}, ${input.days}::int, ${input.reason},
+      ${input.expectedTrialEndsAt}::timestamptz) AS result`);
+  const r = rows[0].result;
+  return { changed: r.changed === true, after: r.after ?? null };
 }
 
 export async function platformTenant(accountId: string): Promise<PlatformTenantDetail | null> {
@@ -188,14 +236,80 @@ export async function platformJobBacklog(): Promise<PlatformJobBacklogRow[]> {
   }));
 }
 
-/** Failed jobs of the last 7 days, newest first: ids, types and counts only. */
-export async function platformFailedJobs(limit = 50): Promise<PlatformFailedJobRow[]> {
-  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_failed_jobs(${limit}::int)`);
+/** WhatsApp webhook entries no workspace or number took, most recently seen first (at most 100). */
+export async function platformUnroutableWebhooks(): Promise<PlatformUnroutableWebhookRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_unroutable_webhooks()`);
+  return rows.map((r) => ({
+    field: String(r.field), entryId: String(r.entry_id), phoneNumberId: String(r.phone_number_id), event: String(r.event),
+    reason: r.reason as PlatformUnroutableWebhookRow['reason'], hits: num(r.hits), firstSeenAt: iso(r.first_seen_at), lastSeenAt: iso(r.last_seen_at),
+  }));
+}
+
+/** The slowest statement shapes seen in the last 7 days, most total time first (at most 50). */
+export async function platformSlowQueries(): Promise<PlatformSlowQueryRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_slow_queries()`);
+  return rows.map((r) => ({
+    fingerprint: String(r.fingerprint), dbRole: r.db_role as PlatformSlowQueryRow['dbRole'], shape: String(r.shape), hits: num(r.hits),
+    totalMs: num(r.total_ms), maxMs: num(r.max_ms), firstSeenAt: iso(r.first_seen_at), lastSeenAt: iso(r.last_seen_at),
+  }));
+}
+
+/**
+ * Every WhatsApp number across workspaces, problems first (crm_platform_whatsapp_numbers): status 'all' | 'connected' |
+ * 'disconnected', problem=true for numbers with a problem only, at most `limit` rows (1..1001).
+ */
+export async function platformWhatsAppNumbers(status: 'all' | 'connected' | 'disconnected', problem: boolean, limit: number): Promise<PlatformWhatsAppNumberRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
+    SELECT * FROM crm_platform_whatsapp_numbers(${status}::text, ${problem}::boolean, ${limit}::int)`);
+  const s = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
+  return rows.map((r) => ({
+    id: String(r.id), accountId: String(r.account_id), accountName: String(r.account_name), displayName: s(r.display_name),
+    displayPhoneNumber: s(r.display_phone_number), phoneNumberId: String(r.phone_number_id), wabaId: s(r.waba_id), status: String(r.status),
+    connected: r.connected === true, connectedVia: r.connected_via === 'embedded_signup' ? 'embedded_signup' : 'token',
+    qualityRating: s(r.quality_rating), messagingLimitTier: s(r.messaging_limit_tier), nameStatus: s(r.name_status),
+    healthError: s(r.health_error), healthCheckedAt: isoOrNull(r.health_checked_at), accountIssue: s(r.account_issue),
+    accountIssueAt: isoOrNull(r.account_issue_at), connectedAt: isoOrNull(r.connected_at), paymentMethodStatus: s(r.payment_method_status),
+    businessVerificationStatus: s(r.business_verification_status), accountReviewStatus: s(r.account_review_status), hasProblem: r.has_problem === true,
+  }));
+}
+
+/** Recent Embedded Signup attempts across workspaces, newest first (crm_platform_embedded_signups; at most 200). */
+export async function platformEmbeddedSignups(failuresOnly: boolean, limit: number): Promise<PlatformEmbeddedSignupRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
+    SELECT * FROM crm_platform_embedded_signups(${failuresOnly}::boolean, ${limit}::int)`);
+  const s = (v: unknown): string | null => (v == null ? null : String(v));
+  return rows.map((r) => ({
+    id: String(r.id), at: iso(r.created_at), accountId: s(r.account_id), accountName: s(r.account_name),
+    outcome: r.outcome === 'connected' ? 'connected' : 'failed', attempt: r.attempt === 'connect' || r.attempt === 'retry' ? r.attempt : null,
+    code: s(r.code), step: s(r.step), httpStatus: r.http_status == null ? null : num(r.http_status), metaCode: s(r.meta_code),
+    metaSubcode: s(r.meta_subcode), fbtraceId: s(r.fbtrace_id), created: r.created === true,
+  }));
+}
+
+/** Distinct WABAs first onboarded through Embedded Signup in the last rolling 7 days. */
+export async function platformEmbeddedSignupWeek(): Promise<number> {
+  const rows = await call((db) => db.$queryRaw<{ count: unknown }[]>`SELECT crm_platform_embedded_signup_week() AS count`);
+  return num(rows[0]?.count);
+}
+
+/** Failed jobs of the last 7 days, newest first: ids, types and counts only; dismissed failures only when asked. */
+export async function platformFailedJobs(limit = 50, includeDismissed = false): Promise<PlatformFailedJobRow[]> {
+  const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
+    SELECT * FROM crm_platform_failed_jobs(${limit}::int, ${includeDismissed}::boolean)`);
   return rows.map((r) => ({
     id: String(r.id), type: String(r.type), accountId: (r.account_id as string | null) ?? null,
     accountName: (r.account_name as string | null) ?? null, attempts: num(r.attempts), maxAttempts: num(r.max_attempts),
     needsReconciliation: r.needs_reconciliation === true, failedAt: iso(r.failed_at),
+    dismissal: r.dismissed_at == null ? null
+      : { at: iso(r.dismissed_at), byEmail: String(r.dismissed_by_email), reason: String(r.dismiss_reason) },
   }));
+}
+
+/** Acknowledges one failure of a failed job (audited in SQL); the job is never changed. */
+export async function platformDismissJob(id: string, adminEmail: string, reason: string): Promise<JobDismissOutcome> {
+  const rows = await call((db) => db.$queryRaw<{ outcome: string }[]>`
+    SELECT crm_platform_dismiss_job(${id}::uuid, ${adminEmail}, ${reason}) AS outcome`);
+  return rows[0]?.outcome as JobDismissOutcome;
 }
 
 /** Requeues one failed job (audited in SQL); the outcome says why nothing changed otherwise. */
@@ -228,8 +342,8 @@ export async function platformReconciliationResolve(id: string, adminEmail: stri
   return rows[0]?.ok === true;
 }
 
-/** Queues billing.lifecycle_sweep for the workspace; false when it has no provider subscription. */
-export async function platformBillingRefetch(accountId: string, adminEmail: string, reason: string | null): Promise<boolean> {
+/** Queues billing.lifecycle_sweep for the workspace; false when it has no provider subscription. reason: 10..500 characters. */
+export async function platformBillingRefetch(accountId: string, adminEmail: string, reason: string): Promise<boolean> {
   const rows = await call((db) => db.$queryRaw<{ ok: boolean }[]>`
     SELECT crm_platform_billing_refetch(${accountId}::uuid, ${adminEmail}, ${reason}) AS ok`);
   return rows[0]?.ok === true;
@@ -291,11 +405,12 @@ export async function platformMovePlanSubscribers(planId: string, version: numbe
 }
 
 // ---------------------------------------------------------------- lifecycle and support
-export async function platformSetLifecycle(input: { accountId: string; status: Exclude<LifecycleStatus, 'closing'>; blockManual: boolean;
+/** blockManual null keeps the current value. */
+export async function platformSetLifecycle(input: { accountId: string; status: Exclude<LifecycleStatus, 'closing'>; blockManual: boolean | null;
   reason: string; adminEmail: string }): Promise<void> {
   // Returns void, which $queryRaw cannot deserialize.
   await call((db) => db.$executeRaw`
-    SELECT crm_platform_set_lifecycle(${input.accountId}::uuid, ${input.status}, ${input.blockManual}, ${input.reason}, ${input.adminEmail})`);
+    SELECT crm_platform_set_lifecycle(${input.accountId}::uuid, ${input.status}, ${input.blockManual}::boolean, ${input.reason}, ${input.adminEmail})`);
 }
 
 /** Returns the new grant id. */
@@ -346,16 +461,24 @@ export async function platformStaffAdd(input: { adminEmail: string; email: strin
   return String(rows[0].id);
 }
 
+/**
+ * Who is acting, from the server only: actorIsOwner = the admin's email is in PLATFORM_ADMIN_EMAILS, envOwner = that list
+ * is not empty. The database re-checks that a non-owner actor is still an active super_admin, under the staff lock.
+ */
+export interface StaffActor { adminEmail: string; actorIsOwner: boolean; envOwner: boolean }
+
 /** False when the role was already the requested one. */
-export async function platformStaffSetRole(input: { adminEmail: string; id: string; role: PlatformRole; reason: string }): Promise<boolean> {
+export async function platformStaffSetRole(input: StaffActor & { id: string; role: PlatformRole; reason: string }): Promise<boolean> {
   const rows = await call((db) => db.$queryRaw<{ changed: boolean }[]>`
-    SELECT crm_platform_staff_set_role(${input.adminEmail}, ${input.id}::uuid, ${input.role}, ${input.reason}) AS changed`);
+    SELECT crm_platform_staff_set_role(${input.adminEmail}, ${input.id}::uuid, ${input.role}, ${input.reason},
+      ${input.actorIsOwner}::boolean, ${input.envOwner}::boolean) AS changed`);
   return rows[0]?.changed === true;
 }
 
-export async function platformStaffRemove(input: { adminEmail: string; id: string; reason: string }): Promise<void> {
+export async function platformStaffRemove(input: StaffActor & { id: string; reason: string }): Promise<void> {
   // Returns void, which $queryRaw cannot deserialize.
-  await call((db) => db.$executeRaw`SELECT crm_platform_staff_remove(${input.adminEmail}, ${input.id}::uuid, ${input.reason})`);
+  await call((db) => db.$executeRaw`SELECT crm_platform_staff_remove(${input.adminEmail}, ${input.id}::uuid, ${input.reason},
+    ${input.actorIsOwner}::boolean, ${input.envOwner}::boolean)`);
 }
 
 // ---------------------------------------------------------------- demo workspace
@@ -365,25 +488,176 @@ export async function platformDemo(): Promise<PlatformDemo | null> {
   return demo && { ...demo, counts: numbers(demo.counts) };
 }
 
-/** Creates the demo workspace owned by `ownerUserId` and queues its seed job; returns its id. */
-export async function platformDemoCreate(adminEmail: string, ownerUserId: string): Promise<string> {
-  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`SELECT crm_platform_demo_create(${adminEmail}, ${ownerUserId}::uuid) AS id`);
+/** Creates the demo workspace owned by `ownerUserId` and queues its seed job; returns its id. reason: 10..500 characters. */
+export async function platformDemoCreate(adminEmail: string, ownerUserId: string, reason: string): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`
+    SELECT crm_platform_demo_create(${adminEmail}, ${ownerUserId}::uuid, ${reason}::text) AS id`);
   return String(rows[0].id);
 }
 
-/** Queues a reset of the demo workspace's sample data; returns its id. */
-export async function platformDemoReset(adminEmail: string): Promise<string> {
-  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`SELECT crm_platform_demo_reset(${adminEmail}) AS id`);
+/** Queues a reset of the demo workspace's sample data; returns its id. reason: 10..500 characters. */
+export async function platformDemoReset(adminEmail: string, reason: string): Promise<string> {
+  const rows = await call((db) => db.$queryRaw<{ id: string }[]>`SELECT crm_platform_demo_reset(${adminEmail}, ${reason}::text) AS id`);
   return String(rows[0].id);
 }
 
 // ---------------------------------------------------------------- audit
-export async function platformAuditList(input: { accountId?: string | null; cursor?: Date | null; limit?: number }): Promise<PlatformAuditRow[]> {
+/** Newest first, with the workspace name; `cursorAt` (microsecond precision) and `id` of the last row fetch the next page. */
+export async function platformAuditList(input: { accountId?: string | null; cursor?: KeysetCursor | null; limit?: number }):
+  Promise<(PlatformAuditRow & { cursorAt: string })[]> {
   const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`
-    SELECT * FROM crm_platform_audit_list(${input.accountId ?? null}::uuid, ${input.cursor ?? null}::timestamptz, ${input.limit ?? 50}::int)`);
+    SELECT * FROM crm_platform_audit_entries(${input.accountId ?? null}::uuid, ${input.cursor?.at ?? null}::timestamptz,
+      ${input.cursor?.id ?? null}::uuid, ${input.limit ?? 50}::int)`);
   return rows.map((r) => ({
+    cursorAt: String(r.cursor_at),
     id: String(r.id), adminEmail: String(r.admin_email), action: String(r.action), targetAccountId: (r.target_account_id as string | null) ?? null,
+    accountName: (r.account_name as string | null) ?? null,
     targetRef: (r.target_ref as string | null) ?? null, reason: (r.reason as string | null) ?? null,
     detail: (r.detail ?? {}) as Record<string, unknown>, createdAt: iso(r.created_at),
   }));
+}
+
+// ---------------------------------------------------------------- console data (owners, channels, activity, team)
+// Each mapper copies named fields only, so a column added to a function later does not reach the console unreviewed.
+type Row = Record<string, unknown>;
+const str = (v: unknown): string | null => (v == null ? null : String(v));
+// jsonb timestamps arrive as text with an offset; the console gets ISO (UTC, ms).
+const at = (v: unknown): string => (v instanceof Date ? v : new Date(String(v))).toISOString();
+const atOrNull = (v: unknown): string | null => (v == null ? null : at(v));
+const list = (v: unknown): Row[] => (Array.isArray(v) ? (v as Row[]) : []);
+
+const ownerWorkspace = (w: Row): PlatformOwnerWorkspace => ({
+  accountId: String(w.account_id), name: String(w.name), slug: str(w.slug), createdAt: at(w.created_at),
+  isMain: w.is_main === true, isDemo: w.is_demo === true, planId: String(w.plan_id),
+  planVersion: w.plan_version == null ? null : num(w.plan_version),
+  subscriptionStatus: (w.subscription_status as SubscriptionStatusValue | null) ?? null,
+  subscriptionState: w.subscription_state as SubscriptionState, lifecycleStatus: w.lifecycle_status as LifecycleStatus,
+  whatsappNumbers: num(w.whatsapp_numbers), instagramAccounts: num(w.instagram_accounts), memberCount: num(w.member_count),
+});
+
+const ownerRow = (r: Row): PlatformOwnerRow => ({
+  userId: String(r.user_id), name: str(r.name), email: str(r.email), signedUpAt: at(r.signed_up_at),
+  lastSignInAt: atOrNull(r.last_sign_in_at), workspaceCount: num(r.workspace_count), workspaces: list(r.workspaces).map(ownerWorkspace),
+});
+
+/** Owners newest first; `cursorAt` (microsecond precision) and `userId` of the last row fetch the next page. */
+export async function platformOwners(input: { search?: string | null; cursor?: { at: string; userId: string } | null; limit?: number }):
+  Promise<(PlatformOwnerRow & { cursorAt: string })[]> {
+  const rows = await call((db) => db.$queryRaw<Row[]>`
+    SELECT * FROM crm_platform_owners(${input.search?.trim().slice(0, 200) || null}, ${input.cursor?.at ?? null}::timestamptz,
+      ${input.cursor?.userId ?? null}::uuid, ${input.limit ?? 50}::int)`);
+  return rows.map((r) => ({ ...ownerRow(r), cursorAt: String(r.cursor_at) }));
+}
+
+/** Null when the user owns no workspace. */
+export async function platformOwner(userId: string): Promise<PlatformOwnerDetail | null> {
+  const rows = await call((db) => db.$queryRaw<{ owner: Row | null }[]>`SELECT crm_platform_owner(${userId}::uuid) AS owner`);
+  const o = rows[0]?.owner;
+  if (!o) return null;
+  const t = o.trial as Row | null;
+  return {
+    ...ownerRow(o), mfaEnrolled: o.mfa_enrolled === true,
+    trial: t ? { startedAt: at(t.started_at), endsAt: at(t.ends_at), accountId: String(t.account_id), accountName: str(t.account_name) } : null,
+  };
+}
+
+/** Null when the workspace does not exist. */
+export async function platformTenantChannels(accountId: string): Promise<PlatformTenantChannels | null> {
+  const rows = await call((db) => db.$queryRaw<{ channels: Row | null }[]>`SELECT crm_platform_tenant_channels(${accountId}::uuid) AS channels`);
+  const c = rows[0]?.channels;
+  if (!c) return null;
+  return {
+    whatsappNumbers: list(c.whatsapp_numbers).map((n) => ({
+      id: String(n.id), displayName: str(n.display_name), phoneNumberId: String(n.phone_number_id), wabaId: str(n.waba_id),
+      status: String(n.status), isDefault: n.is_default === true, qualityRating: str(n.quality_rating),
+      messagingLimitTier: str(n.messaging_limit_tier), nameStatus: str(n.name_status), connectedAt: atOrNull(n.connected_at),
+      healthCheckedAt: atOrNull(n.health_checked_at), healthError: str(n.health_error), metaAccountEvent: str(n.meta_account_event),
+      metaAccountEventAt: atOrNull(n.meta_account_event_at),
+    })),
+    instagramAccounts: list(c.instagram_accounts).map((x) => ({
+      id: String(x.id), username: str(x.username), name: str(x.name), status: String(x.status), connectionKind: String(x.connection_kind),
+      connectedAt: at(x.connected_at), disconnectedAt: atOrNull(x.disconnected_at), tokenExpiresAt: atOrNull(x.token_expires_at),
+      lastWebhookAt: atOrNull(x.last_webhook_at), lastErrorCode: str(x.last_error_code), webhookSubscribedAt: atOrNull(x.webhook_subscribed_at),
+    })),
+    channels: list(c.channels).map((w) => ({
+      channel: w.channel as 'whatsapp' | 'instagram', enabled: w.enabled === true, enabledAt: atOrNull(w.enabled_at),
+    })),
+  };
+}
+
+/** days is clamped to 7..90 in SQL; null when the workspace does not exist. */
+export async function platformTenantActivity(accountId: string, days: number): Promise<PlatformTenantActivity | null> {
+  const rows = await call((db) => db.$queryRaw<{ activity: Row | null }[]>`
+    SELECT crm_platform_tenant_activity(${accountId}::uuid, ${days}::int) AS activity`);
+  const a = rows[0]?.activity;
+  if (!a) return null;
+  const byChannel = (a.messages_by_channel ?? {}) as Record<string, Row>;
+  return {
+    days: num(a.days), from: String(a.from), to: String(a.to), messagesIn: num(a.messages_in), messagesOut: num(a.messages_out),
+    messagesByChannel: Object.fromEntries(Object.entries(byChannel).map(([k, v]) => [k, { in: num(v.in), out: num(v.out) }])),
+    conversationsOpened: num(a.conversations_opened), conversationsResolved: num(a.conversations_resolved),
+    aiReplies: num(a.ai_replies), aiHandoffs: num(a.ai_handoffs), paidOrders: num(a.paid_orders), bookings: num(a.bookings),
+    series: list(a.series).map((d) => ({ day: String(d.day), messagesIn: num(d.messages_in), messagesOut: num(d.messages_out) })),
+  };
+}
+
+/** Null when the workspace does not exist. */
+export async function platformTenantMembers(accountId: string): Promise<PlatformTenantMember[] | null> {
+  const rows = await call((db) => db.$queryRaw<{ members: Row[] | null }[]>`SELECT crm_platform_tenant_members(${accountId}::uuid) AS members`);
+  const m = rows[0]?.members;
+  if (!m) return null;
+  return m.map((r) => ({
+    userId: String(r.user_id), name: str(r.name), email: str(r.email), role: r.role as PlatformTenantMember['role'],
+    joinedAt: at(r.joined_at), lastSignInAt: atOrNull(r.last_sign_in_at), channelLimited: r.channel_limited === true,
+  }));
+}
+
+// ---------------------------------------------------------------- entitlement overrides
+/** A workspace's raw entitlement inputs (crm_platform_entitlements); the effective values are computed in src/lib/platform/entitlements.ts. */
+export interface EntitlementsSnapshot {
+  plan: { id: string; name: string; version: number | null; features: Record<string, unknown>; limits: Record<string, unknown> };
+  addons: Record<string, unknown>;
+  usage: Record<string, number | null>;
+  override: { features: Record<string, unknown>; limits: Record<string, unknown>; reason: string; set_by_email: string;
+    updated_at: string; expires_at: string | null } | null;
+}
+
+/** null for an unknown workspace. */
+export async function platformEntitlements(accountId: string): Promise<EntitlementsSnapshot | null> {
+  const rows = await call((db) => db.$queryRaw<{ snapshot: EntitlementsSnapshot | null }[]>`
+    SELECT crm_platform_entitlements(${accountId}::uuid) AS snapshot`);
+  return rows[0]?.snapshot ?? null;
+}
+
+/**
+ * Replaces a workspace's whole override set (validated and audited in SQL); two empty objects remove it. archiveQueued:
+ * the live limits changed and the clean-up job was queued in the same transaction (another is queued for the end date).
+ */
+export async function platformSetEntitlementOverrides(input: { accountId: string; features: Record<string, boolean>;
+  limits: Record<string, number | null>; expiresAt: Date | null; adminEmail: string; reason: string }): Promise<{ changed: boolean; archiveQueued: boolean }> {
+  const rows = await call((db) => db.$queryRaw<{ result: { changed: boolean; archive_queued?: boolean } }[]>`
+    SELECT crm_platform_set_entitlement_overrides(${input.accountId}::uuid, ${JSON.stringify(input.features)}::jsonb,
+      ${JSON.stringify(input.limits)}::jsonb, ${input.expiresAt}::timestamptz, ${input.adminEmail}, ${input.reason}) AS result`);
+  return { changed: rows[0].result.changed === true, archiveQueued: rows[0].result.archive_queued === true };
+}
+
+// ---------------------------------------------------------------- private workspace notes
+const note = (r: Row): PlatformWorkspaceNote => ({ id: String(r.id), authorEmail: String(r.author_email), body: String(r.body), createdAt: at(r.created_at) });
+
+/** A workspace's staff notes, newest first (at most 200). */
+export async function platformNotes(accountId: string): Promise<PlatformWorkspaceNote[]> {
+  const rows = await call((db) => db.$queryRaw<Row[]>`SELECT * FROM crm_platform_notes(${accountId}::uuid)`);
+  return rows.map(note);
+}
+
+/** Adds a note by the session admin (audited in SQL without its text). */
+export async function platformNoteAdd(accountId: string, adminEmail: string, body: string): Promise<PlatformWorkspaceNote> {
+  const rows = await call((db) => db.$queryRaw<Row[]>`SELECT * FROM crm_platform_note_add(${accountId}::uuid, ${adminEmail}, ${body})`);
+  return note(rows[0]);
+}
+
+/** Deletes the admin's own note; false when it does not exist or another admin wrote it. */
+export async function platformNoteDelete(noteId: string, adminEmail: string): Promise<boolean> {
+  const rows = await call((db) => db.$queryRaw<{ ok: boolean }[]>`SELECT crm_platform_note_delete(${noteId}::uuid, ${adminEmail}) AS ok`);
+  return rows[0]?.ok === true;
 }

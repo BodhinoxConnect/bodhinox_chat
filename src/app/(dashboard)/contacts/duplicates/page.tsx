@@ -8,7 +8,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { AtSign, ChevronLeft, MessageCircle, UsersRound } from 'lucide-react';
-import { useLocale, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -24,12 +25,12 @@ type Load = 'loading' | 'ready' | 'error';
 
 function ContactSubtitle({ contact }: { contact: DuplicateContact }) {
   const t = useTranslations('Contacts.duplicates');
-  const locale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const parts = [
     contact.phone,
     contact.email,
     t('conversations', { count: contact.conversations }),
-    contact.created_at ? t('added', { date: new Date(contact.created_at).toLocaleDateString(locale, { dateStyle: 'medium' }) }) : null,
+    contact.created_at ? t('added', { date: formatWith(contact.created_at, { dateStyle: 'medium' }) }) : null,
   ].filter(Boolean);
   return <span className="tabular-nums">{parts.join(' · ')}</span>;
 }
@@ -124,7 +125,7 @@ export default function ContactDuplicatesPage() {
   };
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-support-area="contacts.duplicates">
       <Link href="/contacts" className="-ml-1 mb-1 inline-flex min-h-11 items-center gap-1 text-sm text-primary">
         <ChevronLeft className="size-4" />
         {t('back')}
@@ -142,7 +143,7 @@ export default function ContactDuplicatesPage() {
           action={<Link href="/contacts" className={buttonVariants({ variant: 'outline', className: 'min-h-11' })}>{t('back')}</Link>}
         />
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-6" data-support-area="contacts.duplicates.groups">
           {load === 'loading'
             ? [0, 1, 2].map((i) => <PlaceholderGroup key={i} />)
             : pairs.map((pair) => (

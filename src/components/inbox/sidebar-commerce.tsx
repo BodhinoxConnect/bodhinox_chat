@@ -5,9 +5,11 @@
 // Data comes from GET /api/contacts/[id]/summary in one round trip; orders and
 // payments are null for a viewer, and their blocks are then left out.
 import { orderRef } from '@/lib/commerce/order-state';
-import Link from 'next/link';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
-import { ChevronRight } from 'lucide-react';
+import { CreditCard, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
+import { PanelIcon } from '@/components/inbox/panel-icon';
+import type { PanelTone } from '@/components/inbox/panel-icon';
+import { PanelCard, PanelRow, PanelSeeAll, StatusPill, tidyMoney, type PillTone } from '@/components/inbox/panel-records';
 
 import { formatMoney } from '@/lib/format/money';
 import type { ContactCommerceSummary } from '@/lib/contacts/commerce-summary';
@@ -19,38 +21,47 @@ export async function loadContactSummary(contactId: string): Promise<ContactComm
   return (await res.json()) as ContactCommerceSummary;
 }
 
-const ROW = 'hover:bg-muted flex min-h-11 items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
 const SUMMARY = 'studio-sec-summary flex h-9 cursor-pointer list-none items-center gap-2 text-[13px] font-semibold';
 const COUNT = 'bg-muted text-muted-foreground rounded-full px-1.5 text-[11px] font-semibold tabular-nums';
 
-function Section({ title, count, empty, seeAll, children }: {
-  title: string; count: number; empty: string; seeAll: string; children: React.ReactNode;
+function Section({ title, count, empty, seeAll, icon, tone, lead, children }: {
+  title: string; count: number; empty: string; seeAll: string; icon: LucideIcon; tone: PanelTone;
+  /** Above the list (Deals: the lead stage picker). */
+  lead?: React.ReactNode;
+  children: React.ReactNode;
 }) {
   const t = useTranslations('Inbox.sidebar');
   return (
-    <details open={count > 0}>
+    <details>
       <summary className={SUMMARY}>
+        <PanelIcon icon={icon} tone={tone} />
         <h3>{title}</h3>
-        <span className={COUNT}>{count}</span>
+        {count > 0 && <span className={COUNT}>{count}</span>}
       </summary>
+      {lead}
       {count > 0 ? (
-        <ul className="mt-1 space-y-0.5">
+        <PanelCard>
           {children}
           {/* The panel shows the newest few; the profile lists them all. */}
-          <li>
-            <Link href={seeAll} className="text-primary inline-flex min-h-11 items-center gap-1 px-2 text-[12px] font-semibold hover:underline">
-              {t('seeAll', { count })}
-            </Link>
-          </li>
-        </ul>
+          <PanelSeeAll href={seeAll}>{t('seeAll', { count })}</PanelSeeAll>
+        </PanelCard>
       ) : (
-        <p className="text-muted-foreground mt-1 text-xs">{empty}</p>
+        <p className="text-muted-foreground text-xs">{empty}</p>
       )}
     </details>
   );
 }
 
-export function SidebarCommerce({ contactId, summary }: { contactId: string; summary: ContactCommerceSummary }) {
+const ORDER_TONE: Record<string, PillTone> = {
+  paid: 'green', fulfilled: 'green', delivered: 'green', completed: 'green',
+  dispatched: 'blue', shipped: 'blue', partially_shipped: 'blue',
+  awaiting_payment: 'amber', payment_review: 'amber', new: 'amber', confirmed: 'amber', pending: 'amber',
+  cancelled: 'grey', expired: 'grey', refunded: 'grey',
+  failed: 'red',
+};
+const PAY_TONE: Record<string, PillTone> = { captured: 'green', paid: 'green', authorized: 'amber', pending: 'amber', created: 'amber', failed: 'red', refunded: 'grey' };
+
+export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId: string; summary: ContactCommerceSummary; /** The open deal's stage picker, shown at the top of Deals. */ stagePicker?: React.ReactNode }) {
   const t = useTranslations('Inbox.sidebar');
   const tOrder = useTranslations('Commerce.orders.statuses');
   const tPay = useTranslations('Payments.customer.statuses');
@@ -72,54 +83,46 @@ export function SidebarCommerce({ contactId, summary }: { contactId: string; sum
   return (
     <>
       {summary.orders && (
-        <Section title={t('orders')} count={summary.orders.count} empty={t('noOrders')} seeAll={`${profile}#ct-orders`}>
+        <Section icon={ShoppingBag} tone="orange" title={t('orders')} count={summary.orders.count} empty={t('emptyOrders')} seeAll={`${profile}#ct-orders`}>
           {summary.orders.items.map((o) => (
-            <li key={o.id}>
-              <Link href={`/commerce/orders/${encodeURIComponent(o.id)}`} className={ROW}>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{t('orderRef', { ref: orderRef(o) })}</span>
-                  <span className="text-muted-foreground block truncate text-[11px]">
-                    {[tOrder.has(o.status) ? tOrder(o.status) : o.status, date(o.created_at)].join(' · ')}
-                  </span>
-                </span>
-                <b className="shrink-0 font-semibold tabular-nums">{money(o.total_minor, o.currency)}</b>
-                <ChevronRight className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-              </Link>
-            </li>
+            <PanelRow
+              key={o.id}
+              href={`/commerce/orders/${encodeURIComponent(o.id)}`}
+              title={t('orderRef', { ref: orderRef(o) })}
+              amount={tidyMoney(money(o.total_minor, o.currency))}
+              pill={<StatusPill tone={ORDER_TONE[o.status] ?? 'grey'}>{tOrder.has(o.status) ? tOrder(o.status) : o.status}</StatusPill>}
+              meta={date(o.created_at)}
+            />
           ))}
         </Section>
       )}
       {summary.payments && (
-        <Section title={t('payments')} count={summary.payments.count} empty={t('noPayments')} seeAll={`${profile}#ct-payments`}>
+        <Section icon={CreditCard} tone="green" title={t('payments')} count={summary.payments.count} empty={t('emptyPayments')} seeAll={`${profile}#ct-payments`}>
           {summary.payments.items.map((p) => (
-            <li key={p.id}>
-              {/* A payment has no page of its own: it opens its order, else the payments list. */}
-              <Link href={p.order_id ? `/commerce/orders/${encodeURIComponent(p.order_id)}` : '/commerce/payments'} className={ROW}>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{tPay.has(p.status) ? tPay(p.status) : p.status}</span>
-                  <span className="text-muted-foreground block truncate text-[11px]">{date(p.created_at)}</span>
-                </span>
-                <b className="shrink-0 font-semibold tabular-nums">{money(p.amount_minor, p.currency)}</b>
-                <ChevronRight className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-              </Link>
-            </li>
+            <PanelRow
+              key={p.id}
+              // A payment has no page of its own: it opens its order, else the payments list.
+              href={p.order_id ? `/commerce/orders/${encodeURIComponent(p.order_id)}` : '/commerce/payments'}
+              title={tidyMoney(money(p.amount_minor, p.currency))}
+              pill={<StatusPill tone={PAY_TONE[p.status] ?? 'grey'}>{tPay.has(p.status) ? tPay(p.status) : p.status}</StatusPill>}
+              meta={date(p.created_at)}
+            />
           ))}
         </Section>
       )}
-      <Section title={t('deals')} count={summary.deals.count} empty={t('noDeals')} seeAll={`${profile}#ct-deals`}>
+      <Section icon={Handshake} tone="violet" lead={stagePicker} title={t('deals')} count={summary.deals.count} empty={t('emptyDeals')} seeAll={`${profile}#ct-deals`}>
         {summary.deals.items.map((d) => (
-          <li key={d.id}>
-            <Link href={`/pipelines?deal=${encodeURIComponent(d.id)}`} className={ROW}>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-medium">{d.title}</span>
-                <span className="text-muted-foreground block truncate text-[11px]">
-                  {d.status === 'won' || d.status === 'lost' ? tDeal(d.status) : d.stage_name}
-                </span>
-              </span>
-              <b className="shrink-0 font-semibold tabular-nums">{dealValue(d.value, d.currency)}</b>
-              <ChevronRight className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
-            </Link>
-          </li>
+          <PanelRow
+            key={d.id}
+            href={`/pipelines?deal=${encodeURIComponent(d.id)}`}
+            title={d.title}
+            amount={tidyMoney(dealValue(d.value, d.currency))}
+            pill={
+              <StatusPill tone={d.status === 'won' ? 'green' : d.status === 'lost' ? 'red' : 'violet'}>
+                {d.status === 'won' || d.status === 'lost' ? tDeal(d.status) : d.stage_name}
+              </StatusPill>
+            }
+          />
         ))}
       </Section>
     </>

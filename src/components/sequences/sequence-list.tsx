@@ -83,7 +83,7 @@ export function SequenceList() {
   ) : undefined;
 
   return (
-    <div>
+    <div data-support-area="automation.sequences">
       <PageHeader
         title={t('title')}
         subtitle={(

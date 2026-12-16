@@ -3,13 +3,13 @@
 export const runtime = 'nodejs';
 
 import { intakeFormOptions } from '@/lib/appointments/connections';
-import { appointmentErrorResponse, inTenant, json, staffCaller } from '../_lib/http';
+import { appointmentErrorResponse, inTenantOpen, json, staffCaller } from '../_lib/http';
 
 export async function GET(request: Request) {
   try {
     const caller = await staffCaller(request, { min: 'admin', permission: 'appointments.settings' });
     const params = new URL(request.url).searchParams;
-    return json(await inTenant(caller, (tx) => intakeFormOptions(tx, caller.accountId, { q: params.get('q'), after: params.get('after') })));
+    return json(await inTenantOpen(caller, (tx) => intakeFormOptions(tx, caller.accountId, { q: params.get('q'), after: params.get('after') })));
   } catch (error) {
     return appointmentErrorResponse(error);
   }

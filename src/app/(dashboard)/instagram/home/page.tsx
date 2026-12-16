@@ -9,6 +9,7 @@
 //   Next moves       the suggestions after the first setup, ticked from real state
 // Numbers come from GET /api/instagram/home (any member). The Instagram
 // section layout explains a channel that is off or not available.
+// With two or more Instagram accounts an account filter narrows the last 7 days.
 // Apple's way (b7): one large title, grouped lists, placeholders while the
 // numbers load and a failed load with Retry.
 
@@ -17,6 +18,8 @@ import Link from 'next/link';
 import { useFormatter, useTranslations } from 'next-intl';
 import { ArrowRight, Clock, MessageCircle, Sparkles, UserPlus } from 'lucide-react';
 import { NextMovesList } from '@/components/dashboard/onboarding-checklist';
+import { effectiveAccountFilter, InstagramAccountFilter } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 
 import { Badge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -26,7 +29,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
-import { channelPath } from '@/lib/channels/routes';
+import { channelPath, guidedSetupPath } from '@/lib/channels/routes';
 import type { HomeDefaultKey, InstagramHomeSummary } from '@/lib/instagram/home-summary';
 import { cn } from '@/lib/utils';
 
@@ -55,13 +58,17 @@ export default function InstagramHomePage() {
   const [summary, setSummary] = useState<InstagramHomeSummary | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const accounts = useInstagramAccounts();
+  const [chosenAccount, setChosenAccount] = useState<string | null>(null);
+  const filter = effectiveAccountFilter(accounts, chosenAccount);
 
   useEffect(() => {
     if (!accountId) return;
     let live = true;
     void (async () => {
       try {
-        const res = await authFetch('/api/instagram/home', { cache: 'no-store' });
+        const query = filter ? `?account=${encodeURIComponent(filter)}` : '';
+        const res = await authFetch(`/api/instagram/home${query}`, { cache: 'no-store' });
         if (!res.ok) throw new Error(String(res.status));
         const json = (await res.json()) as { summary: InstagramHomeSummary };
         if (live) setSummary(json.summary);
@@ -72,23 +79,25 @@ export default function InstagramHomePage() {
     return () => {
       live = false;
     };
-  }, [accountId, attempt]);
+  }, [accountId, attempt, filter]);
 
   const days = summary?.lastDays;
   const empty = !!days && days.topFlows.length === 0 && days.topPosts.length === 0 && days.automatedMessages === 0 && days.leads === 0;
   const movesDone = summary?.nextMoves.filter((move) => move.done).length ?? 0;
 
   return (
-    <div className="space-y-8" data-testid="instagram-home">
-      <PageHeader className="mb-0" title={t('title')} subtitle={t('description')} />
+    <div data-support-area="instagram.home" className="space-y-8" data-testid="instagram-home">
+      <PageHeader className="mb-0" title={t('title')} subtitle={t('description')}>
+        {accounts.length >= 2 && <InstagramAccountFilter accounts={accounts} value={filter} onChange={setChosenAccount} />}
+      </PageHeader>
 
-      <section className="space-y-3" aria-labelledby="ig-home-start">
+      <section data-support-area="instagram.home.start-here" className="space-y-3" aria-labelledby="ig-home-start">
         <h2 id="ig-home-start" className="text-sm font-semibold text-foreground">{t('startHere')}</h2>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {START_HERE.map(({ wizard, key, icon: Icon }) => (
             <Link
               key={wizard}
-              href={`${channelPath('instagram', 'quickAutomations')}?wizard=${wizard}`}
+              href={guidedSetupPath(wizard)}
               className="group flex flex-col gap-2 rounded-xl border border-border bg-card p-4 transition-colors duration-150 hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Icon className="h-5 w-5 text-primary" aria-hidden />
@@ -107,7 +116,7 @@ export default function InstagramHomePage() {
       {!summary && !failed && <PageLoading rows={4} />}
 
       {days && (
-        <section className="space-y-3" aria-labelledby="ig-home-week">
+        <section data-support-area="instagram.home.last-7-days" className="space-y-3" aria-labelledby="ig-home-week">
           <h2 id="ig-home-week" className="text-sm font-semibold text-foreground">{t('last7Days')}</h2>
           {empty ? (
             <EmptyState icon={Clock} title={t('empty')} />
@@ -150,7 +159,7 @@ export default function InstagramHomePage() {
 
       {summary && (
         <div className="grid gap-6 lg:grid-cols-2">
-          <section className="space-y-3" aria-labelledby="ig-home-defaults">
+          <section data-support-area="instagram.home.defaults" className="space-y-3" aria-labelledby="ig-home-defaults">
             <h2 id="ig-home-defaults" className="text-sm font-semibold text-foreground">{t('defaults')}</h2>
             <GroupedList>
               {summary.defaults.map((item) => (
@@ -171,7 +180,7 @@ export default function InstagramHomePage() {
             </GroupedList>
           </section>
 
-          <section className="space-y-3" aria-labelledby="ig-home-moves">
+          <section data-support-area="instagram.home.next-moves" className="space-y-3" aria-labelledby="ig-home-moves">
             <div className="flex items-baseline justify-between">
               <h2 id="ig-home-moves" className="text-sm font-semibold text-foreground">{tMoves('title')}</h2>
               <span className="text-xs text-muted-foreground">{tMoves('progress', { done: movesDone, total: summary.nextMoves.length })}</span>

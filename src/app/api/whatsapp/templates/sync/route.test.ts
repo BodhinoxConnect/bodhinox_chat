@@ -16,12 +16,20 @@ function makeDb() {
   return {
     from(table: string) {
       const b: Record<string, unknown> = {}
-      for (const m of ['select', 'eq']) b[m] = () => b
+      const filters: Record<string, unknown> = {}
+      b.select = () => b
+      b.eq = (column: string, value: unknown) => {
+        filters[column] = value
+        return b
+      }
       b.single = async () =>
         table === 'whatsapp_config'
           ? { data: { waba_id: 'WABA-1', access_token: 'enc' }, error: null }
           : { data: { id: 'new-row' }, error: null }
-      b.maybeSingle = async () => ({ data: state.existing, error: null })
+      // A number looked up by id must also match the workspace (account_id).
+      b.maybeSingle = async () => table === 'whatsapp_config'
+        ? { data: state.numbers.find((n) => n.id === filters.id && n.account_id === filters.account_id) ?? null, error: null }
+        : { data: state.existing, error: null }
       if (table === 'whatsapp_config') {
         b.then = (resolve: (v: unknown) => unknown) => resolve({ data: state.numbers, error: null })
       }
@@ -58,6 +66,13 @@ vi.mock('@/lib/whatsapp/template-events', async (importOriginal) => ({
 
 import { POST } from './route'
 
+const syncRequest = (body?: unknown) => new Request('https://app.example.test/api/whatsapp/templates/sync', {
+  method: 'POST',
+  ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
+})
+const NUMBER_1 = '11111111-1111-4111-8111-111111111111'
+const NUMBER_2 = '22222222-2222-4222-8222-222222222222'
+
 const card = (format: 'IMAGE' | 'VIDEO', handle: string, text: string) => ({
   components: [
     { type: 'HEADER', format, example: { header_handle: [handle] } },
@@ -73,7 +88,7 @@ beforeEach(() => {
   state.existing = null
   state.updates.length = 0
   state.inserts.length = 0
-  state.numbers = [{ id: 'n-1', waba_id: 'WABA-1', access_token: 'enc', is_default: true, created_at: '2026-01-01T00:00:00Z' }]
+  state.numbers = [{ id: NUMBER_1, account_id: 'acct-1', waba_id: 'WABA-1', access_token: 'enc', status: 'connected', is_default: true, created_at: '2026-01-01T00:00:00Z' }]
   history.record.mockClear()
 })
 
@@ -93,7 +108,7 @@ describe('POST /api/whatsapp/templates/sync — carousel media', () => {
       ],
     }
     metaReturns([carousel([card('IMAGE', 'h-a', 'A'), card('VIDEO', 'h-b', 'B')])])
-    const res = await POST()
+    const res = await POST(syncRequest())
     expect(res.status).toBe(200)
     const cards = state.updates[0].cards as Record<string, unknown>[]
     expect(cards.map((c) => [c.header_media_url, c.header_handle, c.body_text])).toEqual([
@@ -112,13 +127,13 @@ describe('POST /api/whatsapp/templates/sync — carousel media', () => {
       ],
     }
     metaReturns([carousel([card('IMAGE', 'h-a', 'A'), card('VIDEO', 'h-b', 'B')])])
-    await POST()
+    await POST(syncRequest())
     let cards = state.updates[0].cards as Record<string, unknown>[]
     expect(cards.map((c) => c.header_media_url)).toEqual(['media/a.jpg', undefined])
 
     state.updates.length = 0
     metaReturns([carousel([card('IMAGE', 'h-a', 'A')])])
-    await POST()
+    await POST(syncRequest())
     cards = state.updates[0].cards as Record<string, unknown>[]
     expect(cards[0].header_media_url).toBeUndefined()
   })
@@ -131,7 +146,7 @@ describe('POST /api/whatsapp/templates/sync — rejection reason', () => {
       id: 'meta-2', name: 'n', language: 'en_US', status: 'REJECTED', category: 'UTILITY',
       components: [{ type: 'BODY', text: 'Hi' }], rejected_reason: reason,
     }])
-    await POST()
+    await POST(syncRequest())
     expect(state.updates[0].rejection_reason).toBeNull()
     const [, events] = history.record.mock.calls[0] as [unknown, { reason: unknown }[]]
     expect(events[0].reason).toBeNull()
@@ -143,7 +158,7 @@ describe('POST /api/whatsapp/templates/sync — rejection reason', () => {
       id: 'meta-2', name: 'n', language: 'en_US', status: 'REJECTED', category: 'UTILITY',
       components: [{ type: 'BODY', text: 'Hi' }], rejected_reason: 'INVALID_FORMAT',
     }])
-    await POST()
+    await POST(syncRequest())
     expect(state.updates[0].rejection_reason).toBe('INVALID_FORMAT')
   })
 })
@@ -163,7 +178,7 @@ describe('POST /api/whatsapp/templates/sync — numbers in two WABAs', () => {
       data: [url.includes('/WABA-2/') ? tpl('m-2', 'two') : tpl('m-1', 'one')],
     }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    const res = await POST()
+    const res = await POST(syncRequest())
     expect(res.status).toBe(200)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(state.inserts.map((row) => [row.name, row.waba_id])).toEqual([['one', 'WABA-1'], ['two', 'WABA-2']])
@@ -176,7 +191,7 @@ describe('POST /api/whatsapp/templates/sync — numbers in two WABAs', () => {
     ]
     state.existing = { id: 'row-1', template_kind: 'standard', cards: null, waba_id: 'WABA-1' }
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: [tpl('m-x', 'same')] }), { status: 200 })))
-    const res = await POST()
+    const res = await POST(syncRequest())
     const body = await res.json()
     expect(state.updates).toHaveLength(1)
     expect(state.updates[0].waba_id).toBe('WABA-1')
@@ -185,7 +200,7 @@ describe('POST /api/whatsapp/templates/sync — numbers in two WABAs', () => {
 
   it('reports a workspace with no number as not configured', async () => {
     state.numbers = []
-    expect((await POST()).status).toBe(400)
+    expect((await POST(syncRequest())).status).toBe(400)
   })
 })
 
@@ -194,16 +209,46 @@ describe('POST /api/whatsapp/templates/sync — Meta timeout (audit finding 16)'
   it('bounds every Meta page request with a timeout signal', async () => {
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async () => new Response(JSON.stringify({ data: [] }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
-    expect((await POST()).status).toBe(200)
+    expect((await POST(syncRequest())).status).toBe(200)
     expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
   })
 
   it('answers 504 with a clear message and writes nothing when Meta does not answer in time', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError') }))
-    const res = await POST()
+    const res = await POST(syncRequest())
     expect(res.status).toBe(504)
     expect((await res.json()).error).toMatch(/did not answer in time/)
     expect(state.inserts).toEqual([])
     expect(state.updates).toEqual([])
+  })
+})
+
+describe('POST /api/whatsapp/templates/sync — one number', () => {
+  const metaUrls = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]))
+
+  beforeEach(() => {
+    state.numbers.push({ id: NUMBER_2, account_id: 'acct-1', waba_id: 'WABA-2', access_token: 'enc', status: 'connected', is_default: false, created_at: '2026-02-01T00:00:00Z' })
+    metaReturns([])
+  })
+
+  it('syncs every WABA without a number', async () => {
+    expect((await POST(syncRequest({}))).status).toBe(200)
+    expect(metaUrls().some((u) => u.includes('/WABA-1/'))).toBe(true)
+    expect(metaUrls().some((u) => u.includes('/WABA-2/'))).toBe(true)
+  })
+
+  it("syncs only the chosen number's WABA", async () => {
+    expect((await POST(syncRequest({ whatsapp_config_id: NUMBER_2 }))).status).toBe(200)
+    expect(metaUrls().every((u) => u.includes('/WABA-2/'))).toBe(true)
+    expect(metaUrls()).not.toHaveLength(0)
+  })
+
+  it('refuses a number outside the workspace, or a malformed one, before Meta', async () => {
+    state.numbers.push({ id: '33333333-3333-4333-8333-333333333333', account_id: 'acct-other', waba_id: 'WABA-9', access_token: 'enc', status: 'connected', is_default: true, created_at: '2026-01-01T00:00:00Z' })
+    expect((await POST(syncRequest({ whatsapp_config_id: '33333333-3333-4333-8333-333333333333' }))).status).toBe(400)
+    expect((await POST(syncRequest({ whatsapp_config_id: 'nope' }))).status).toBe(400)
+    expect((await POST(syncRequest({ whatsapp_config_id: 7 }))).status).toBe(400)
+    expect(metaUrls()).toHaveLength(0)
+    expect(state.inserts).toHaveLength(0)
   })
 })

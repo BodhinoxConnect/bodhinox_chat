@@ -1,6 +1,7 @@
 // The navigation: the sidebar's sections, each section's pages as tabs above the page, and the
 // header breadcrumb. Pure: no React. Every existing page keeps its URL; this only groups them.
 import { ALL_INBOXES_PATH, channelPath, type InstagramTool } from '@/lib/channels/routes';
+import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import type { Channel } from '@/types';
 
 export type SectionId =
@@ -25,6 +26,13 @@ export interface Section {
   unread?: Channel | 'all';
 }
 
+/** Automation › Basic: each channel's always-on replies. */
+export const AUTOMATION_BASIC_PATH = '/automation/basic';
+/** Automation's other tabs, as ManyChat lays them out: every keyword, sequences, rules. */
+export const AUTOMATION_KEYWORDS_PATH = '/automation/keywords';
+export const AUTOMATION_SEQUENCES_PATH = '/automation/sequences';
+export const AUTOMATION_RULES_PATH = '/automation/rules';
+
 /** No section has more tabs than this: more would not fit one row of tabs. */
 export const MAX_TABS = 5;
 
@@ -39,10 +47,14 @@ export function navChannels(enabled: readonly Channel[] | null | undefined): Cha
 const under = (pathname: string, href: string) =>
   !href.includes('?') && (pathname === href || pathname.startsWith(`${href}/`));
 
-/** The sections for a workspace's enabled channels, in sidebar order (Settings last). */
-export function buildSections(enabled: readonly Channel[] | null | undefined): Section[] {
+/**
+ * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
+ * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
+ * Inbox links there even with one channel enabled.
+ */
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean }): Section[] {
   const channels = navChannels(enabled);
-  const both = channels.length > 1;
+  const both = channels.length > 1 || opts?.webchat === true;
   const sections: Section[] = [
     { id: 'home', href: '/dashboard', labelKey: 'home', tabs: [] },
     both
@@ -53,16 +65,22 @@ export function buildSections(enabled: readonly Channel[] | null | undefined): S
       tabs: [
         { href: '/contacts', labelKey: 'people' },
         { href: '/contacts/segments', labelKey: 'segments' },
+        { href: '/contacts/lists', labelKey: 'lists' },
+        { href: '/contacts/tags', labelKey: 'tags' },
         { href: '/contacts/fields', labelKey: 'customFields' },
       ],
     },
     {
       id: 'automation', href: '/automation', labelKey: 'automation',
-      // Flows, rules and sequences share one list at /automation (All / Flows / Rules / Sequences);
-      // the per-channel rule pages keep their URLs and open from that list.
+      // ManyChat's five tabs, both channels in each: My Automations (flows), Basic (always-on
+      // replies), Keywords, Sequences and Rules. The per-channel pages keep their URLs and open
+      // under the tab they belong to; Instagram's tools open from Basic and New automation.
       tabs: [
-        { href: '/automation', labelKey: 'automation' },
-        ...(channels.includes('instagram') ? [{ href: channelPath('instagram', 'home'), labelKey: 'instagramTools' }] : []),
+        { href: '/automation', labelKey: 'myAutomations' },
+        { href: AUTOMATION_BASIC_PATH, labelKey: 'basic' },
+        { href: AUTOMATION_KEYWORDS_PATH, labelKey: 'keywords' },
+        { href: AUTOMATION_SEQUENCES_PATH, labelKey: 'sequences' },
+        { href: AUTOMATION_RULES_PATH, labelKey: 'rules' },
       ],
     },
   ];
@@ -150,26 +168,57 @@ export function sectionFor(pathname: string, sections: readonly Section[]): Sect
 export function activeTab(pathname: string, section: Section): SectionTab | null {
   const matching = section.tabs.filter((tab) => under(pathname, tab.href));
   if (matching.length) return matching.sort((a, b) => b.href.length - a.href.length)[0];
-  // Rules (the old channel-less URLs too), sequences and the Instagram automation rail open from the one Automation list.
-  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname) || /^\/(instagram\/(sequences|basics)|whatsapp\/sequences)(\/|$)/.test(pathname)) {
-    return section.tabs.find((tab) => tab.href === '/automation') ?? null;
-  }
-  // Instagram tools other than its home page sit under the Instagram tools tab.
-  if (/^\/instagram(\/|$)/.test(pathname) && !/^\/instagram\/(automations|inbox)(\/|$)/.test(pathname)) {
-    return section.tabs.find((tab) => tab.labelKey === 'instagramTools') ?? null;
-  }
+  const tabAt = (href: string) => section.tabs.find((tab) => tab.href === href) ?? null;
+  // Rules (the old channel-less URLs too) sit under Rules, sequences under Sequences.
+  if (/^\/((whatsapp|instagram)\/)?automations(\/|$)/.test(pathname)) return tabAt(AUTOMATION_RULES_PATH);
+  if (/^\/(instagram|whatsapp)\/sequences(\/|$)/.test(pathname)) return tabAt(AUTOMATION_SEQUENCES_PATH);
+  // Instagram's always-on replies are Basic; its other tools (home, comments, quick setups) My Automations.
+  if (/^\/instagram\/(basics|default-reply|conversation-starters|menu|subscription)(\/|$)/.test(pathname)) return tabAt(AUTOMATION_BASIC_PATH);
+  if (/^\/instagram(\/|$)/.test(pathname) && !/^\/instagram\/inbox(\/|$)/.test(pathname)) return tabAt('/automation');
   if (/^\/(flows|whatsapp\/flows|instagram\/flows)(\/|$)/.test(pathname)) return section.tabs.find((tab) => tab.href === '/automation') ?? null;
   return null;
+}
+
+/** 'replace': the locked state in place of the page. 'notice': the page stays (read-only work) under the notice. */
+export type PageLockMode = 'replace' | 'notice';
+
+// Pages a plan feature unlocks. The page stays in the navigation with an Upgrade pill and shows
+// the locked state in place of its content; the server refuses the actions either way. A sent or
+// scheduled campaign's own page stays open, so its results and Cancel stay reachable. Appointments
+// keep their page under the notice: existing bookings stay viewable and cancellable.
+const PAGE_FEATURES: readonly (readonly [RegExp, Feature, PageLockMode?])[] = [
+  [/^\/broadcasts(?:\/new)?\/?$/, 'broadcasts'],
+  [/^\/ads(?:\/|$)/, 'meta_ads'],
+  [/^\/agents(?:\/|$)/, 'ai_assistant'],
+  [/^\/analytics\/(?:team|campaigns)(?:\/|$)/, 'advanced_reports'],
+  [/^\/reports(?:\/|$)/, 'advanced_reports'],
+  // The online store and its editor (the server refuses both); reviews, store settings and reports stay open.
+  [/^\/commerce\/store(?:\/|$)/, 'storefront'],
+  [/^\/appointments(?:\/|$)/, 'appointments', 'notice'],
+];
+
+/** The plan feature a page needs and how its lock is shown, or null when every plan has it. */
+export function pageLockForPath(href: string): { feature: Feature; mode: PageLockMode } | null {
+  const path = href.split(/[?#]/)[0];
+  const hit = PAGE_FEATURES.find(([page]) => page.test(path));
+  return hit ? { feature: hit[1], mode: hit[2] ?? 'replace' } : null;
+}
+
+/** The plan feature a page (or nav link) needs, or null when every plan has it. */
+export function featureForPath(href: string): Feature | null {
+  return pageLockForPath(href)?.feature ?? null;
 }
 
 /** Pages outside every section, named on their own in the header. */
 export const OUTSIDE_PAGES: readonly { href: string; labelKey: string }[] = [
   { href: '/notifications', labelKey: 'notifications' },
+  { href: '/workspaces', labelKey: 'workspaces' },
+  { href: '/support', labelKey: 'support' },
 ];
 
 // Instagram's own pages under Automation: the tool name is also its Sidebar label key.
 const INSTAGRAM_PAGES: readonly InstagramTool[] = [
-  'comments', 'conversationStarters', 'defaultReply', 'quickAutomations', 'refLinks', 'menu', 'insights',
+  'comments', 'conversationStarters', 'defaultReply', 'refLinks', 'menu', 'insights',
   'basics', 'sequences', 'subscription',
 ];
 
@@ -196,7 +245,8 @@ export function breadcrumbFor(pathname: string, sections: readonly Section[]): C
   if (tab && tab.labelKey !== section.labelKey) crumbs.push({ labelKey: tab.labelKey, href: tab.href });
   const tool = INSTAGRAM_PAGES.map((name) => ({ labelKey: name, href: channelPath('instagram', name) }))
     .find((page) => under(pathname, page.href));
-  if (section.id === 'automation' && tool && tool.href !== tab?.href) crumbs.push(tool);
+  // An Instagram tool named like its tab (Sequences under Sequences) is not repeated.
+  if (section.id === 'automation' && tool && tool.href !== tab?.href && tool.labelKey !== tab?.labelKey) crumbs.push(tool);
   const last = crumbs[crumbs.length - 1];
   // The last crumb is the current page unless the page sits deeper (a record): then it stays a link.
   if (last.href === pathname) delete last.href;

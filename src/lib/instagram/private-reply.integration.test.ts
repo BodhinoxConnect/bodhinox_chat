@@ -30,7 +30,8 @@ let igA = '', igB = '', ruleA = '';
 let commentSeq = 0;
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const sent = () => json(200, { recipient_id: '9001', message_id: `mid.${randomUUID()}` });
+// No recipient_id: the commenter's IGSID is the comment's sender id here (Instagram Login); comment-flow tests cover a different one.
+const sent = () => json(200, { message_id: `mid.${randomUUID()}` });
 
 async function addEvent(input: { accountId?: string; instagramAccountId?: string; ruleId?: string | null; ageMs?: number; status?: string } = {}) {
   const commentId = `18${seed}${String(++commentSeq).padStart(4, '0')}`;

@@ -1,9 +1,12 @@
 // GET /api/ai/settings (admins and owners, 'ai.settings') — the workspace's AI
-//   assistant switches: 200 { settings, deployment_enabled, configured }.
+//   assistant switches: 200 { settings, deployment_enabled, configured,
+//   holding_message_default } (the standard holding message in the workspace
+//   language, shown when settings.holding_message is null).
 //   A workspace that never saved has every feature off.
 // PUT /api/ai/settings (admins and owners, 'ai.settings') — any of
 //   { summaries_enabled, suggestions_enabled, assessment_enabled,
-//     insights_enabled: boolean, monthly_token_cap: positive integer | null }.
+//     insights_enabled: boolean, monthly_token_cap: positive integer | null,
+//     holding_message: string (1-300 characters, no placeholders) | null }.
 //   Audited as 'ai.settings_updated'. Turning a feature on calls no provider:
 //   it still needs the deployment switch and a configured key. 200 (same shape
 //   as GET); 400 invalid. Session and CSRF are enforced by the proxy.
@@ -16,6 +19,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { aiDeploymentEnabled } from '@/lib/ai/gate';
 import { aiConfigured, parseSettingsPatch, readAiSettings, writeAiSettings } from '@/lib/ai/settings';
+import { holdingMessageDefaultFor } from '@/lib/ai/holding-message';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api');
@@ -29,6 +33,7 @@ export async function GET() {
       settings: await readAiSettings(tx, ctx.accountId),
       deployment_enabled: aiDeploymentEnabled(),
       configured: await aiConfigured(tx, ctx.accountId),
+      holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),
     }));
     return NextResponse.json(view, { headers: noStore });
   } catch (error) {
@@ -48,6 +53,7 @@ export async function PUT(request: Request) {
       settings: await writeAiSettings(tx, { accountId: ctx.accountId, userId: ctx.userId }, patch),
       deployment_enabled: aiDeploymentEnabled(),
       configured: await aiConfigured(tx, ctx.accountId),
+      holding_message_default: await holdingMessageDefaultFor(tx, ctx.accountId),
     }));
     return NextResponse.json(view, { headers: noStore });
   } catch (error) {

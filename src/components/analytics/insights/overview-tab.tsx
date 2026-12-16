@@ -22,6 +22,7 @@ import { AiSection } from '@/components/analytics/ai-section';
 import { AiInsightsPanel } from '@/components/analytics/ai-insights';
 import { CommerceCard } from '@/components/analytics/commerce-card';
 import type { OverviewReport } from '@/components/analytics/overview-section';
+import { WebchatTile } from '@/components/analytics/webchat/webchat-tile';
 import { useDuration, useReport } from '@/components/analytics/shared';
 import { cn } from '@/lib/utils';
 import { CHART_COLORS, Donut, DonutWithKey, Heatmap, KeyRow, Legend, XYChart } from './charts';
@@ -62,7 +63,7 @@ export function OverviewTab() {
   const { accountRole } = useAuth();
   const { channel, setChannel, query, range, rangeQuery } = useAnalyticsFilters();
   const { overview, trends } = useConversationReports();
-  const attention = useReport<{ attention: AttentionCounts }>('attention', query);
+  const attention = useReport<{ attention: AttentionCounts; failureReport?: boolean; callReport?: boolean; webchatReport?: boolean }>('attention', query);
   const canSeeAi = accountRole ? hasMinRole(accountRole, 'agent') : false;
   const ai = useReport<{ stats: AiStats; cost: AiCostEstimate | null }>('ai', rangeQuery, canSeeAi);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
@@ -89,7 +90,7 @@ export function OverviewTab() {
   const pick = (key: string) => setChannel(channel === key ? '' : (key as 'whatsapp' | 'instagram'));
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="analytics.overview">
       <StatRow stats={stats} loading={overview.loading} />
       <Grid>
         <InsightCard span={8} title={t('trendTitle')} sub={t('trendSub', { bucket: labels.word(bucket).toLowerCase() })}
@@ -102,7 +103,8 @@ export function OverviewTab() {
             )}
           </Loadable>
         </InsightCard>
-        <InsightCard span={4} title={t('attentionTitle')} sub={t('attentionSub')}>
+        <InsightCard span={4} title={t('attentionTitle')} sub={t('attentionSub')}
+          tools={<ReportLinks failures={attention.data?.failureReport === true} calls={attention.data?.callReport === true} />}>
           <Loadable loading={attention.loading} error={attention.error} onRetry={attention.retry} height="h-40">
             {attention.data && <AttentionList counts={attention.data.attention} />}
           </Loadable>
@@ -124,6 +126,7 @@ export function OverviewTab() {
               describe={(h, v) => t('busiestCell', { from: hourLabel(h), to: hourLabel(h + 1), count: v })} />
           </Loadable>
         </InsightCard>
+        {attention.data?.webchatReport === true && <WebchatTile query={rangeQuery} />}
       </Grid>
       {canSeeAi && channel !== 'instagram' && <CommerceCard query={rangeQuery} />}
       {canSeeAi && <AiSection stats={ai.data?.stats ?? null} cost={ai.data?.cost ?? null} loading={ai.loading} error={ai.error} onRetry={ai.retry} />}
@@ -170,4 +173,32 @@ function AttentionList({ counts }: { counts: AttentionCounts }) {
       })}
     </ul>
   );
+}
+
+/** The "Failed messages" report link, shown only when the attention report says the report is on. */
+function FailureReportLink() {
+  const t = useTranslations('Analytics.insights.attention');
+  return (
+    <Link href="/analytics/failures" className="rounded-md text-xs font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+      {t('failureReportLink')}
+    </Link>
+  );
+}
+
+/** The "Calls" page link (v2.0-f), shown only when the attention report says WhatsApp calling is on. */
+function CallReportLink() {
+  const t = useTranslations('Analytics.insights.attention');
+  return (
+    <Link href="/analytics/calls" className="rounded-md text-xs font-semibold text-primary outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring/50">
+      {t('callReportLink')}
+    </Link>
+  );
+}
+
+/** The attention card's report links: none, one, or both side by side. */
+function ReportLinks({ failures, calls }: { failures: boolean; calls: boolean }) {
+  if (failures && calls) return <div className="flex gap-3"><FailureReportLink /><CallReportLink /></div>;
+  if (failures) return <FailureReportLink />;
+  if (calls) return <CallReportLink />;
+  return null;
 }

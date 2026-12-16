@@ -2,7 +2,8 @@
 // instagram.webhook loads its receipt and, per entry:
 //   1. resolves entry.id to the workspace holding that professional account
 //      (crm_resolve_instagram_account; unknown -> dropped, counted, no ids logged)
-//      and checks the plan still includes Instagram;
+//      and reads whether the plan includes Instagram (without it inbound is still
+//      stored and routed; comment replies, automation and AI are skipped);
 //   2. stores customer messages and postbacks through the shared inbound ingest
 //      (ingestInboundMessage, with no WhatsApp-only inputs), and echoes of sends
 //      made in the Instagram app as agent messages (never opening the window);
@@ -49,7 +50,10 @@ import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, typ
 import { liveCommentMatches } from '@/lib/flows/triggers';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { normalizeInboundRef } from './ref-links';
+import { isEmojiOnly } from './ai-readable';
+import { queueEchoPauseCheck } from './echo-pause';
 import type { FlowRow, IgCommentTriggerConfig, IgLiveCommentTriggerConfig } from '@/lib/flows/types';
+import { isAiQuickReplyPayload } from './postback-payloads';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
@@ -104,14 +108,7 @@ const httpsUrl = (value: unknown): string | null =>
 const mid = (value: unknown): string | null =>
   typeof value === 'string' && value.length >= 1 && value.length <= 240 && /^[\x21-\x7e]+$/.test(value) ? value : null;
 
-/** Text made only of emoji (a story reaction): at least one pictograph, no letters or digits, short. */
-export function isEmojiOnly(text: string | null): boolean {
-  if (!text) return false;
-  const trimmed = text.trim();
-  return trimmed.length > 0 && trimmed.length <= 32 && /\p{Extended_Pictographic}/u.test(trimmed) &&
-    !/[\p{L}\p{N}]/u.test(trimmed.replace(/\p{Extended_Pictographic}/gu, '')) &&
-    /^[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\s]+$/u.test(trimmed);
-}
+export { isEmojiOnly } from './ai-readable';
 
 function eventDate(value: unknown, now: Date): Date {
   const ms = typeof value === 'number' ? value : typeof value === 'string' && /^\d{1,15}$/.test(value) ? Number(value) : NaN;
@@ -165,6 +162,11 @@ function messageItems(message: Record<string, unknown>, baseMid: string): IgItem
   }
   const quick = obj(message.quick_reply);
   const quickPayload = str(quick?.payload, MAX_REPLY_ID);
+  // A tap on an AI agent's quick reply is the customer's answer in words: stored and routed as
+  // the button's typed text (flows, automations and the AI see text, never an interactive id).
+  if (quickPayload && text && isAiQuickReplyPayload(quickPayload))
+    return [{ messageId: baseMid, contentType: 'text', text, mediaUrl: null, interactiveReplyId: null,
+      ig: withExtra({ quick_reply: true, ai_quick_reply: true }) }];
   if (quickPayload)
     return [{ messageId: baseMid, contentType: 'interactive', text, mediaUrl: null, interactiveReplyId: quickPayload,
       ig: withExtra({ quick_reply: true }) }];
@@ -283,7 +285,8 @@ export function matchCommentRule(rules: readonly CommentRule[], comment: { media
 // ---------------------------------------------------------------- job
 
 interface Owner { accountId: string; instagramAccountId: string }
-interface AccountState { scopes: string[]; auditUserId: string | null }
+/** `automate`: the plan includes Instagram. Without it inbound is still stored and routed, but no comment reply is queued. */
+interface AccountState { scopes: string[]; auditUserId: string | null; automate: boolean }
 
 async function markReceipt(receiptId: string, status: string): Promise<void> {
   await getWorkerPrisma().$executeRaw`UPDATE webhook_receipts SET status=${status}
@@ -305,7 +308,6 @@ export async function processInstagramWebhookJob(payload: Record<string, unknown
   const body = obj(rows[0].payload);
   const entries = body?.object === 'instagram' && Array.isArray(body.entry) ? body.entry.slice(0, MAX_ITEMS) : [];
   let unknownAccounts = 0;
-  let planDropped = 0;
   const unsupported = new Map<string, { owner: Owner; count: number }>();
   for (const rawEntry of entries) {
     assertLease();
@@ -319,8 +321,7 @@ export async function processInstagramWebhookJob(payload: Record<string, unknown
     }
     const outcome = await withJobScope({ accountId: owner.accountId, role: 'owner' },
       () => processEntry(owner, accountIgId, entry, assertLease));
-    if (outcome === 'plan') planDropped++;
-    else if (outcome.unsupported) {
+    if (outcome.unsupported) {
       const seen = unsupported.get(owner.instagramAccountId);
       if (seen) seen.count += outcome.unsupported;
       else unsupported.set(owner.instagramAccountId, { owner, count: outcome.unsupported });
@@ -328,7 +329,6 @@ export async function processInstagramWebhookJob(payload: Record<string, unknown
   }
   // Counts only: no Instagram ids or content are logged.
   if (unknownAccounts) console.warn('[instagram] webhook entries for unconnected accounts dropped', { count: unknownAccounts });
-  if (planDropped) console.warn('[instagram] webhook entries dropped: plan does not include Instagram', { count: planDropped });
   assertLease();
   if (!unsupported.size) {
     await markReceipt(receiptId, 'processed');
@@ -361,19 +361,19 @@ const tenant = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T
   withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 
 async function processEntry(owner: Owner, accountIgId: string, entry: Record<string, unknown>,
-  assertLease: () => void): Promise<{ unsupported: number } | 'plan'> {
-  const state = await tenant(owner.accountId, async (tx): Promise<AccountState | null> => {
-    const entitlements = await getEntitlements(tx, owner.accountId);
-    if (!entitlements.features.instagram) return null;
+  assertLease: () => void): Promise<{ unsupported: number }> {
+  const state = await tenant(owner.accountId, async (tx): Promise<AccountState> => {
+    // A plan without Instagram never drops inbound: messages and comments are stored and routed;
+    // inbound.actions and recordComment skip automation, AI and outbound replies.
+    const automate = (await getEntitlements(tx, owner.accountId)).features.instagram === true;
     const [row] = await tx.$queryRaw<{ scopes: string[] | null; connected_by_user_id: string | null; owner_user_id: string | null }[]>`
       SELECT a.scopes, a.connected_by_user_id::text AS connected_by_user_id, acc.owner_user_id::text AS owner_user_id
       FROM instagram_accounts a JOIN accounts acc ON acc.id=a.account_id
       WHERE a.account_id=${owner.accountId}::uuid AND a.id=${owner.instagramAccountId}::uuid`;
     await tx.$executeRaw`UPDATE instagram_accounts SET last_webhook_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${owner.instagramAccountId}::uuid`;
-    return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null };
+    return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate };
   });
-  if (!state) return 'plan';
   if (!state.auditUserId) throw new Error('Instagram audit user could not be resolved');
   let unsupported = 0;
   const now = new Date();
@@ -400,7 +400,7 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     }
     // The account's own comments (replies made in the Instagram app) never trigger a private reply.
     if (comment.fromIgsid === accountIgId) continue;
-    await recordComment(owner, comment);
+    await recordComment(owner, comment, state.automate);
   }
   return { unsupported };
 }
@@ -418,9 +418,16 @@ async function resolveThread(owner: Owner, auditUserId: string, igsid: string): 
   return tenant(owner.accountId, async (tx) => {
     await lockInstagramSender(tx, owner.instagramAccountId, igsid);
     let contactCreated = false;
-    let [identity] = await tx.$queryRaw<{ id: string; contact_id: string }[]>`
-      SELECT id::text AS id, contact_id::text AS contact_id FROM contact_channel_identities
+    let [identity] = await tx.$queryRaw<{ id: string; contact_id: string; nameless?: boolean }[]>`
+      SELECT id::text AS id, contact_id::text AS contact_id, (username IS NULL AND display_name IS NULL) AS nameless
+      FROM contact_channel_identities
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid AND external_id=${igsid}`;
+    if (identity?.nameless) {
+      // Meta refused the first profile read (or it failed): ask again on a later message, at most once a day.
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+        VALUES(${INSTAGRAM_PROFILE_FETCH_JOB},${owner.accountId}::uuid,${JSON.stringify({ accountId: owner.accountId, identityId: identity.id })}::jsonb,
+          ${`igprofile:${identity.id}:${new Date().toISOString().slice(0, 10)}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
     if (!identity) {
       // A new IGSID always gets its own phone-less contact (CRM-02: never matched to an existing one).
       const [contact] = await tx.$queryRaw<{ id: string }[]>`
@@ -505,7 +512,8 @@ async function storeCustomerMessage(owner: Owner, auditUserId: string,
 /**
  * A message the business sent from the Instagram app: stored as an agent
  * message (deduped by mid, so our own sends are a no-op). Never creates a
- * contact or conversation, and never counts as a customer message.
+ * contact or conversation, and never counts as a customer message. A newly
+ * stored echo queues the app-reply pause check (echo-pause.ts).
  */
 async function storeEcho(owner: Owner, event: Extract<ParsedEvent, { kind: 'echo' }>): Promise<void> {
   await tenant(owner.accountId, async (tx) => {
@@ -518,6 +526,7 @@ async function storeEcho(owner: Owner, event: Extract<ParsedEvent, { kind: 'echo
     if (!conversation) return;
     let inserted = 0;
     let preview: string | null = null;
+    let firstNew: string | null = null;
     for (const item of event.items) {
       const rows = await tx.$executeRaw(Prisma.sql`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,
         content_text,media_url,message_id,status,created_at,interactive_reply_id,interactive_payload)
@@ -527,10 +536,14 @@ async function storeEcho(owner: Owner, event: Extract<ParsedEvent, { kind: 'echo
       if (rows) {
         inserted += rows;
         preview ??= item.text || `[${item.contentType}]`;
+        firstNew ??= item.messageId;
       }
     }
     if (inserted) await tx.$executeRaw`UPDATE conversations SET last_message_text=${preview},last_message_at=now(),updated_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${conversation.id}::uuid`;
+    // A new echo row may be a person replying from the Instagram app: checked shortly, once our own
+    // senders have claimed their rows (echo-pause.ts). A replayed webhook inserts nothing and queues nothing.
+    if (firstNew) await queueEchoPauseCheck(tx, owner.accountId, conversation.id, firstNew);
   });
 }
 
@@ -604,12 +617,17 @@ export interface CommentFlowOffer { choices: CommentFlowChoice[]; ruleSkipped: b
 
 /**
  * Reads the published version of each active Instagram (or legacy both-channel)
- * flow of this workspace only. No choices unless this is the person's first
- * comment on the post: this account's comment events are the record of that.
+ * flow of this workspace only. A person's repeat comment on a post (this
+ * account's comment events are the record) starts only flows whose trigger is
+ * set to every matching comment (comment_frequency 'every_comment').
  */
-async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string): Promise<CommentFlowOffer> {
-  const flows = await commentFlowRows(tx, owner, 'ig_comment', ['instagram', 'any'], comment.fromIgsid!);
+async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string,
+  person: string): Promise<CommentFlowOffer> {
+  const flows = await commentFlowRows(tx, owner, 'ig_comment', ['instagram', 'any'], person);
   if (!flows.length) return { choices: [], ruleSkipped: false };
+  // A person's repeat comment on a post starts only the flows set to every matching comment.
+  let repeat = false;
+  let repeatTaken = false;
   if (comment.mediaId) {
     const [earlier] = await tx.$queryRaw<{ found: boolean; flow_taken: boolean }[]>`SELECT
       EXISTS(SELECT 1 FROM instagram_comment_events
@@ -619,7 +637,8 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
         WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
           AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
           AND flow_run_id IS NOT NULL) AS flow_taken`;
-    if (earlier?.found) return { choices: [], ruleSkipped: earlier.flow_taken === true };
+    repeat = earlier?.found === true;
+    repeatTaken = earlier?.flow_taken === true;
   }
   const facts = { instagramAccountId: owner.instagramAccountId, mediaId: comment.mediaId, text: comment.text };
   const candidates: Array<CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }> = [];
@@ -627,6 +646,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     // Stage 5: each of the flow's ig_comment triggers (primary or extra); the best match speaks for the flow.
     let best: (CommentFlowCandidate & { match: PostMatch; trigger: number; draft: boolean }) | null = null;
     for (const { index, config } of triggersOfType<IgCommentTriggerConfig>(flow, 'ig_comment')) {
+      if (repeat && config.comment_frequency !== 'every_comment') continue;
       let resolvedNext: string | null = null;
       if (config.post_scope === 'next' && !config.resolved_media_id && typeof config.next_after === 'string'
         && Number.isFinite(Date.parse(config.next_after))) {
@@ -643,6 +663,7 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
     }
     if (best) candidates.push(best);
   }
+  if (repeat && !candidates.length) return { choices: [], ruleSkipped: repeatTaken };
   // A draft being tested comes first for its tester (as with messages, triggers.ts byPrecedence).
   const ranked = rankCommentFlows(candidates);
   const ordered = [...ranked.filter((c) => c.draft), ...ranked.filter((c) => !c.draft)];
@@ -657,8 +678,9 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
  * comments nobody took do not use the person's one start up. Reads the
  * published version of this workspace's flows only. No legacy rule applies.
  */
-async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string): Promise<CommentFlowOffer> {
-  const flows = await commentFlowRows(tx, owner, 'ig_live_comment', ['instagram'], comment.fromIgsid!);
+async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string,
+  person: string): Promise<CommentFlowOffer> {
+  const flows = await commentFlowRows(tx, owner, 'ig_live_comment', ['instagram'], person);
   if (!flows.length) return { choices: [], ruleSkipped: false };
   // Stage 5: the first of the flow's ig_live_comment triggers (primary or extra) that the comment fits.
   const matching = flows.flatMap((flow) => {
@@ -686,7 +708,7 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * post gets no rule DM for a later comment there. The sender lock serialises
  * two comments by the same person, so only one of them is their first on a post.
  */
-async function recordComment(owner: Owner, comment: ParsedComment): Promise<void> {
+async function recordComment(owner: Owner, comment: ParsedComment, automate = true): Promise<void> {
   await tenant(owner.accountId, async (tx) => {
     if (comment.fromIgsid) await lockInstagramSender(tx, owner.instagramAccountId, comment.fromIgsid);
     const [event] = await tx.$queryRaw<{ id: string }[]>`
@@ -694,20 +716,29 @@ async function recordComment(owner: Owner, comment: ParsedComment): Promise<void
       VALUES(${owner.accountId}::uuid,${owner.instagramAccountId}::uuid,${comment.commentId},${comment.mediaId},${comment.fromIgsid})
       ON CONFLICT DO NOTHING RETURNING id::text AS id`;
     if (!event) return;
-    // Legacy comment rules are for posts: a Live comment never matches one.
-    const rules = comment.live ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
+    // Unified Login names a commenter by an id that differs from their DM IGSID; a
+    // private reply taught us the IGSID once (adoptCommenterIgsid), so this
+    // comment carries it and every identity lookup below uses it.
+    const known = comment.fromIgsid ? await knownDmIgsid(tx, owner, comment.fromIgsid) : null;
+    if (known) await tx.$executeRaw`UPDATE instagram_comment_events SET dm_igsid=${known}
+      WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
+    const person = known ?? comment.fromIgsid;
+    // Legacy comment rules are for posts: a Live comment never matches one. A plan without
+    // Instagram stores the comment and queues no private reply (no rule, no flow).
+    const rules = comment.live || !automate ? [] : await tx.$queryRaw<CommentRule[]>`SELECT id::text AS id, media_id, keywords FROM instagram_comment_rules
       WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid AND active
       ORDER BY created_at, id LIMIT 200`;
     // A comment without a sender id cannot get a private reply.
     const noFlows: CommentFlowOffer = { choices: [], ruleSkipped: false };
-    const offer = !comment.fromIgsid ? noFlows
-      : comment.live ? await liveCommentFlowChoices(tx, owner, comment, event.id) : await commentFlowChoices(tx, owner, comment, event.id);
+    const offer = !comment.fromIgsid || !automate ? noFlows
+      : comment.live ? await liveCommentFlowChoices(tx, owner, comment, event.id, person!)
+        : await commentFlowChoices(tx, owner, comment, event.id, person!);
     // A flow already answered this person on this post: the rule never adds a second DM.
     const rule = comment.fromIgsid && !offer.ruleSkipped ? matchCommentRule(rules, comment) : null;
     const flows = offer.choices;
     const wanted = Boolean(rule) || flows.length > 0;
     // A contact the business blocked gets no automated DM (the private reply job checks again at send time).
-    const blocked = wanted ? await senderBlocked(tx, owner, comment.fromIgsid!) : false;
+    const blocked = wanted ? await senderBlocked(tx, owner, person!) : false;
     await tx.$executeRaw`UPDATE instagram_comment_events SET rule_id=${flows.length ? null : rule?.id ?? null}::uuid,
       private_reply_status=${wanted ? (blocked ? 'rejected' : 'queued') : 'no_rule'}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
@@ -731,6 +762,13 @@ async function recordComment(owner: Owner, comment: ParsedComment): Promise<void
 export async function resolveCommentThread(accountId: string, instagramAccountId: string, igsid: string):
   Promise<{ contactId: string; conversationId: string; auditUserId: string }> {
   if (!IG_ID.test(igsid)) throw new Error('Invalid Instagram sender');
+  const auditUserId = await auditUserOf(accountId, instagramAccountId);
+  const thread = await resolveThread({ accountId, instagramAccountId }, auditUserId, igsid);
+  return { contactId: thread.contactId, conversationId: thread.conversationId, auditUserId };
+}
+
+/** The user recorded as the author of rows the webhook creates for this Instagram account. */
+async function auditUserOf(accountId: string, instagramAccountId: string): Promise<string> {
   const auditUserId = await tenant(accountId, async (tx) => {
     const [row] = await tx.$queryRaw<{ audit_user_id: string | null }[]>`
       SELECT COALESCE(a.connected_by_user_id, acc.owner_user_id)::text AS audit_user_id
@@ -739,6 +777,91 @@ export async function resolveCommentThread(accountId: string, instagramAccountId
     return row?.audit_user_id ?? null;
   });
   if (!auditUserId) throw new Error('Instagram audit user could not be resolved');
-  const thread = await resolveThread({ accountId, instagramAccountId }, auditUserId, igsid);
-  return { contactId: thread.contactId, conversationId: thread.conversationId, auditUserId };
+  return auditUserId;
+}
+
+/** The DM IGSID a private reply taught us for this commenter on this account, if any (newest first). */
+async function knownDmIgsid(tx: TenantTransaction, owner: Owner, commenterId: string): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ dm_igsid: string }[]>`SELECT dm_igsid FROM instagram_comment_events
+    WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
+      AND from_igsid=${commenterId} AND dm_igsid IS NOT NULL
+    ORDER BY received_at DESC LIMIT 1`;
+  return row?.dm_igsid ?? null;
+}
+
+/**
+ * Unified Login: Meta names a commenter in the comments webhook by an id that
+ * differs from the IGSID their DMs, button taps and replies use. The private
+ * reply's response names that IGSID (recipient_id). This joins the two:
+ *   - every comment event of the commenter on this account remembers it
+ *     (dm_igsid), so later comments open the DM conversation directly;
+ *   - the commenter's identity, when the comment flow created it moments ago
+ *     under the comment id, takes the IGSID when no contact has it yet, so the
+ *     same contact and conversation receive the person's replies (its profile
+ *     is fetched again under the IGSID);
+ *   - when a contact already has the IGSID (the person had DMed before), the
+ *     comment's run moves to that contact's conversation, so a tap on the
+ *     opening button continues it, and the empty contact the comment created is
+ *     removed (only when it has nothing else: no messages, runs, orders or other
+ *     identity, created within the hour). A run on a conversation that is busy
+ *     with another active run stays where it is.
+ * Both sender locks are taken first (lower id first), the lock ingest and
+ * staff link/unlink take; this is the one place an identity's IGSID changes,
+ * and only from the comment id to the IGSID Meta returned for it.
+ * Never matches by username or anything else (CRM-02). Ids only, nothing logged.
+ */
+export async function adoptCommenterIgsid(args: { accountId: string; instagramAccountId: string; commenterId: string;
+  igsid: string; runId: string | null }): Promise<'none' | 'rekeyed' | 'moved' | 'kept'> {
+  const { accountId, instagramAccountId, commenterId, igsid, runId } = args;
+  if (!IG_ID.test(commenterId) || !IG_ID.test(igsid) || commenterId === igsid) return 'none';
+  const owner: Owner = { accountId, instagramAccountId };
+  const placeholder = await tenant(accountId, async (tx) => {
+    for (const id of [commenterId, igsid].sort()) await lockInstagramSender(tx, instagramAccountId, id);
+    await tx.$executeRaw`UPDATE instagram_comment_events SET dm_igsid=${igsid}
+      WHERE account_id=${accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid
+        AND from_igsid=${commenterId} AND dm_igsid IS DISTINCT FROM ${igsid}`;
+    const rows = await tx.$queryRaw<{ id: string; contact_id: string; external_id: string }[]>`
+      SELECT id::text AS id, contact_id::text AS contact_id, external_id FROM contact_channel_identities
+      WHERE account_id=${accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid
+        AND external_id IN (${commenterId}, ${igsid})`;
+    const fromComment = rows.find((r) => r.external_id === commenterId);
+    if (!fromComment) return null;
+    if (!rows.some((r) => r.external_id === igsid)) {
+      await tx.$executeRaw`UPDATE contact_channel_identities SET external_id=${igsid}, username=NULL, display_name=NULL
+        WHERE account_id=${accountId}::uuid AND id=${fromComment.id}::uuid`;
+      await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+        VALUES(${INSTAGRAM_PROFILE_FETCH_JOB},${accountId}::uuid,${JSON.stringify({ accountId, identityId: fromComment.id })}::jsonb,
+          ${`igprofile:${fromComment.id}:${igsid}`}) ON CONFLICT(dedupe_key) DO NOTHING`;
+      return 'rekeyed' as const;
+    }
+    return { contactId: fromComment.contact_id };
+  });
+  if (placeholder === null) return 'none';
+  if (placeholder === 'rekeyed') return 'rekeyed';
+  if (!runId) return 'kept';
+  const target = await resolveThread(owner, await auditUserOf(accountId, instagramAccountId), igsid);
+  let moved = 0;
+  try {
+    moved = await tenant(accountId, (tx) => tx.$executeRaw`UPDATE flow_runs
+      SET contact_id=${target.contactId}::uuid, conversation_id=${target.conversationId}::uuid
+      WHERE account_id=${accountId}::uuid AND id=${runId}::uuid AND contact_id=${placeholder.contactId}::uuid AND status='active'
+        AND NOT EXISTS (SELECT 1 FROM flow_runs r WHERE r.account_id=${accountId}::uuid
+          AND r.conversation_id=${target.conversationId}::uuid AND r.status='active')`);
+  } catch (error) {
+    // Another run became active on the conversation meanwhile (one active run per conversation): keep this one where it is.
+    if (!String((error as Error)?.message ?? '').includes('23505') && !String((error as Error)?.message ?? '').includes('unique')) throw error;
+  }
+  if (!moved) return 'kept';
+  await tenant(accountId, (tx) => tx.$executeRaw`DELETE FROM contacts c
+    WHERE c.account_id=${accountId}::uuid AND c.id=${placeholder.contactId}::uuid
+      AND c.created_at > now() - interval '1 hour'
+      AND NOT EXISTS (SELECT 1 FROM contact_channel_identities i WHERE i.account_id=c.account_id AND i.contact_id=c.id
+        AND NOT (i.instagram_account_id=${instagramAccountId}::uuid AND i.external_id=${commenterId}))
+      AND NOT EXISTS (SELECT 1 FROM conversations v JOIN messages m ON m.account_id=v.account_id AND m.conversation_id=v.id
+        WHERE v.account_id=c.account_id AND v.contact_id=c.id)
+      AND NOT EXISTS (SELECT 1 FROM flow_runs r WHERE r.account_id=c.account_id AND r.contact_id=c.id)
+      AND NOT EXISTS (SELECT 1 FROM orders o WHERE o.account_id=c.account_id AND o.contact_id=c.id)`)
+    // The empty contact stays when anything else holds on to it; the run has moved either way.
+    .catch(() => undefined);
+  return 'moved';
 }

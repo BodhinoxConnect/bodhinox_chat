@@ -15,7 +15,9 @@ export const REPLY_EVENT_REASONS = {
   skipped: [
     'automation_active', 'number_disconnected', 'reply_cap', 'no_messages', 'rate_limited',
     'plan_ai_limit', 'slot_lost', 'claim_failed', 'stale', 'rate_limited_retry', 'media_only', 'no_agent',
-    'workspace_ai_cap',
+    'workspace_ai_cap', 'plan_feature', 'ai_off', 'channel_off', 'not_configured', 'phone_app_number',
+    // v1.1-c: the owner answered this chat from the WhatsApp Business phone app (AI_ON_PHONE_APP_NUMBERS_ENABLED).
+    'phone_app_reply',
   ],
   error: ['dispatch_failed'],
 } as const satisfies Record<ReplyEventOutcome, readonly string[]>
@@ -23,6 +25,10 @@ export const REPLY_EVENT_REASONS = {
 export type ReplyEventReason = (typeof REPLY_EVENT_REASONS)[ReplyEventOutcome][number]
 
 export const ALL_REPLY_EVENT_REASONS: readonly ReplyEventReason[] = REPLY_EVENT_OUTCOMES.flatMap((o) => REPLY_EVENT_REASONS[o])
+
+/** Why the AI stayed quiet because it is switched off or not set up: at most one row per conversation per day. */
+export const DAILY_SKIP_REASONS = ['ai_off', 'channel_off', 'not_configured', 'phone_app_number'] as const
+export type DailySkipReason = (typeof DAILY_SKIP_REASONS)[number]
 
 export const REASON_CODE = /^[a-z0-9_]{1,64}$/
 

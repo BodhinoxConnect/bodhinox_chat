@@ -69,8 +69,11 @@ export interface PlatformStaffRow {
   hasMfa: boolean;
 }
 
-/** crm_platform_subscription_state: the console's grouping of a workspace's subscription. */
-export const SUBSCRIPTION_STATES = ['paid', 'trial', 'past_due', 'billing_suspended', 'cancelled', 'free'] as const;
+/**
+ * crm_platform_subscription_state: the console's grouping of a workspace's subscription. 'legacy': no
+ * subscription row at all (unlimited terms, resolving to the enterprise row); 'free': the Free plan.
+ */
+export const SUBSCRIPTION_STATES = ['paid', 'trial', 'past_due', 'billing_suspended', 'cancelled', 'free', 'legacy'] as const;
 export type SubscriptionState = (typeof SUBSCRIPTION_STATES)[number];
 /** Subscribers-list state filter: a subscription state or a lifecycle hold. */
 export const TENANT_STATE_FILTERS = [...SUBSCRIPTION_STATES, 'admin_suspended', 'closing'] as const;
@@ -130,6 +133,18 @@ export interface PlatformTenantDetail {
   slug: string | null;
   created_at: string;
   owner_email: string | null;
+  owner_user_id: string;
+  owner_name: string | null;
+  /** The owner's oldest workspace (created_at, then id). */
+  is_main: boolean;
+  is_demo: boolean;
+  /**
+   * A provider subscription whose mandate the provider reported authorised (status trialing, active,
+   * past_due or grace with a provider subscription id). Last known state, not a live provider check.
+   */
+  payment_method_on_file: boolean;
+  /** The workspace's no-card trial record (billing_trials), if it had one. */
+  trial: { started_at: string; ends_at: string } | null;
   plan_id: string;
   plan_version: number | null;
   subscription: {
@@ -185,6 +200,109 @@ export interface PlatformJobBacklogRow {
   oldest: string | null;
 }
 
+/**
+ * A WhatsApp webhook entry no workspace or number took (deduplicated, counted). Meta ids and enum
+ * names only: never message content.
+ */
+export interface PlatformUnroutableWebhookRow {
+  field: string;
+  /** entry.id: usually the WABA id; '' when Meta sent none. */
+  entryId: string;
+  phoneNumberId: string;
+  event: string;
+  reason: 'no_workspace' | 'no_number' | 'unhandled' | 'overflow';
+  hits: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+/**
+ * One slow database statement shape (crm_platform_slow_queries, v1.1-b): literals replaced by ?,
+ * never parameters or values. Times in milliseconds.
+ */
+export interface PlatformSlowQueryRow {
+  fingerprint: string;
+  dbRole: 'app' | 'auth' | 'worker' | 'platform';
+  shape: string;
+  hits: number;
+  totalMs: number;
+  maxMs: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+}
+
+/**
+ * A WhatsApp number in the console's WhatsApp accounts list (crm_platform_whatsapp_numbers). Ids, Meta's
+ * stored status values and categories only: never a token, verify token, forms key, account detail or message.
+ */
+export interface PlatformWhatsAppNumberRow {
+  id: string;
+  accountId: string;
+  accountName: string;
+  displayName: string | null;
+  /** Digits only, as Meta reports it; null until the health sync or a connect fills it. */
+  displayPhoneNumber: string | null;
+  phoneNumberId: string;
+  wabaId: string | null;
+  status: string;
+  /** Not 'disconnected' and a token is stored. */
+  connected: boolean;
+  /** 'embedded_signup' when an Embedded Signup connected it, else 'token' (manual connect with a token). */
+  connectedVia: 'embedded_signup' | 'token';
+  qualityRating: string | null;
+  messagingLimitTier: string | null;
+  nameStatus: string | null;
+  /** The current health check failure category ('token', 'unavailable', ...), null when the last check passed. */
+  healthError: string | null;
+  healthCheckedAt: string | null;
+  /** Meta's current account problem event name (account_update and friends), null when none. */
+  accountIssue: string | null;
+  accountIssueAt: string | null;
+  connectedAt: string | null;
+  /** The WABA's payment method ('added' | 'missing'), business verification and account review status; null until the health sync reads them. */
+  paymentMethodStatus: string | null;
+  businessVerificationStatus: string | null;
+  accountReviewStatus: string | null;
+  /** Disconnected, failing its health check, quality RED or a current Meta account problem. */
+  hasProblem: boolean;
+}
+
+/** One Embedded Signup attempt (audit_logs whatsapp_number.embedded_signup_*), fixed fields only. */
+export interface PlatformEmbeddedSignupRow {
+  id: string;
+  at: string;
+  accountId: string | null;
+  accountName: string | null;
+  outcome: 'connected' | 'failed';
+  attempt: 'connect' | 'retry' | null;
+  /** The failure code ('codeExchangeFailed', 'pinMismatch', ...); null on success. */
+  code: string | null;
+  step: string | null;
+  httpStatus: number | null;
+  metaCode: string | null;
+  metaSubcode: string | null;
+  fbtraceId: string | null;
+  /** A success that created a new number (counts toward the weekly onboarding limit). */
+  created: boolean;
+}
+
+/** WABAs newly onboarded through Embedded Signup in the last rolling 7 days, against Meta's limit. */
+export interface PlatformOnboardingWeek {
+  count: number;
+  limit: number;
+  /** 'warning' from 80% of the limit, 'limit' at 100%. */
+  level: 'ok' | 'warning' | 'limit';
+}
+
+/** GET /api/platform/whatsapp response. */
+export interface PlatformWhatsAppAccounts {
+  numbers: PlatformWhatsAppNumberRow[];
+  /** More numbers match than the list shows (the first 1000). */
+  truncated: boolean;
+  signups: PlatformEmbeddedSignupRow[];
+  onboarding: PlatformOnboardingWeek;
+}
+
 /** A failed job (last 7 days) in the Health console. No payload or error text. */
 export interface PlatformFailedJobRow {
   id: string;
@@ -196,8 +314,41 @@ export interface PlatformFailedJobRow {
   /** Its provider outcome is uncertain: reconcile it, never requeue it. */
   needsReconciliation: boolean;
   failedAt: string;
+  /** This failure was acknowledged (dismissed) by an admin; null otherwise. The job itself is unchanged. */
+  dismissal: { at: string; byEmail: string; reason: string } | null;
 }
 export type JobRequeueOutcome = 'requeued' | 'not_found' | 'not_failed' | 'needs_reconciliation';
+export type JobDismissOutcome = 'dismissed' | 'already_dismissed' | 'not_found' | 'not_failed' | 'needs_reconciliation';
+
+/**
+ * crm_platform_revenue: Bodhinox's own subscription revenue (never a workspace's customer revenue). mrrMinor: monthly
+ * recurring revenue in minor units per currency, from active paid subscriptions and their plan's active price
+ * (normalised to a month). The 30-day counts are workspaces.
+ */
+export interface PlatformRevenue {
+  pricesSet: boolean;
+  mrrMinor: Record<string, number>;
+  paidSubscriptions: number;
+  /** Active paid subscriptions whose plan and interval have no active price (left out of mrrMinor). */
+  unpriced: number;
+  newPaid30d: number;
+  upgrades30d: number;
+  downgrades30d: number;
+  cancellations30d: number;
+}
+
+/** A private staff note about a workspace (crm_platform_notes): staff text, never customer content. */
+export interface PlatformWorkspaceNote {
+  id: string;
+  authorEmail: string;
+  body: string;
+  createdAt: string;
+}
+
+/** A note as the console gets it: mine = written by the signed-in admin (only they may delete it). */
+export interface PlatformWorkspaceNoteView extends PlatformWorkspaceNote {
+  mine: boolean;
+}
 
 export interface PlatformReconciliationItem {
   id: string;
@@ -237,7 +388,7 @@ export interface PlatformPlanVersion {
 
 export interface PlatformPlanPrice {
   plan: string;
-  interval: 'month' | 'year';
+  interval: 'month' | 'quarter' | 'year';
   currency: string;
   amountMinor: number;
   providerPlanId: string;
@@ -301,10 +452,171 @@ export interface PlatformAuditRow {
   adminEmail: string;
   action: string;
   targetAccountId: string | null;
+  /** The target workspace's name; null for none or once it was deleted. */
+  accountName: string | null;
   targetRef: string | null;
   reason: string | null;
   detail: Record<string, unknown>;
   createdAt: string;
+}
+
+// ---------------------------------------------------------------- console data (owners, channels, activity, team)
+/** One workspace of an owner (crm_platform_owners / crm_platform_owner). */
+export interface PlatformOwnerWorkspace {
+  accountId: string;
+  name: string;
+  slug: string | null;
+  createdAt: string;
+  /** The owner's oldest workspace (created_at, then id). */
+  isMain: boolean;
+  isDemo: boolean;
+  /** The plan the workspace resolves to ('enterprise' without a subscription, 'free' when suspended/cancelled/incomplete). */
+  planId: string;
+  /** The pinned plan version; null for enterprise, an unpinned row or the free fallback. */
+  planVersion: number | null;
+  subscriptionStatus: SubscriptionStatusValue | null;
+  subscriptionState: SubscriptionState;
+  lifecycleStatus: LifecycleStatus;
+  /** Connected numbers / Instagram accounts that are not disconnected. */
+  whatsappNumbers: number;
+  instagramAccounts: number;
+  memberCount: number;
+}
+
+/** GET /api/platform/owners row: one per accounts.owner_user_id. */
+export interface PlatformOwnerRow {
+  userId: string;
+  /** null when the owner's sign-in record no longer exists. */
+  name: string | null;
+  email: string | null;
+  /** auth_users.created_at, else the oldest workspace's created_at. */
+  signedUpAt: string;
+  /** Newest session start in any workspace. */
+  lastSignInAt: string | null;
+  workspaceCount: number;
+  /** Oldest first. */
+  workspaces: PlatformOwnerWorkspace[];
+}
+
+/** GET /api/platform/owners/:userId. */
+export interface PlatformOwnerDetail extends PlatformOwnerRow {
+  /** A verified authenticator factor exists. */
+  mfaEnrolled: boolean;
+  /** The person's no-card trial (billing_trials), if one was given. */
+  trial: { startedAt: string; endsAt: string; accountId: string; accountName: string | null } | null;
+}
+
+export interface PlatformWhatsappNumber {
+  id: string;
+  displayName: string | null;
+  phoneNumberId: string;
+  wabaId: string | null;
+  status: string;
+  isDefault: boolean;
+  qualityRating: string | null;
+  messagingLimitTier: string | null;
+  nameStatus: string | null;
+  connectedAt: string | null;
+  healthCheckedAt: string | null;
+  /** A category code ('token', ...), never Meta's message. */
+  healthError: string | null;
+  metaAccountEvent: string | null;
+  metaAccountEventAt: string | null;
+}
+
+export interface PlatformInstagramAccount {
+  id: string;
+  username: string | null;
+  name: string | null;
+  status: string;
+  connectionKind: string;
+  connectedAt: string;
+  disconnectedAt: string | null;
+  tokenExpiresAt: string | null;
+  lastWebhookAt: string | null;
+  lastErrorCode: string | null;
+  webhookSubscribedAt: string | null;
+}
+
+/** GET /api/platform/tenants/:id/channels. */
+export interface PlatformTenantChannels {
+  whatsappNumbers: PlatformWhatsappNumber[];
+  instagramAccounts: PlatformInstagramAccount[];
+  /** workspace_channels rows; a missing row means the app's default for that channel. */
+  channels: { channel: 'whatsapp' | 'instagram'; enabled: boolean; enabledAt: string | null }[];
+}
+
+/** GET /api/platform/tenants/:id/activity: analytics_daily sums over `days` days ending `to` (India date). */
+export interface PlatformTenantActivity {
+  days: number;
+  /** YYYY-MM-DD, inclusive. */
+  from: string;
+  to: string;
+  messagesIn: number;
+  messagesOut: number;
+  messagesByChannel: Record<string, { in: number; out: number }>;
+  conversationsOpened: number;
+  conversationsResolved: number;
+  aiReplies: number;
+  aiHandoffs: number;
+  paidOrders: number;
+  bookings: number;
+  /** One entry per day, oldest first, zeros for days without a rollup. */
+  series: { day: string; messagesIn: number; messagesOut: number }[];
+}
+
+/** GET /api/platform/tenants/:id/members row. */
+export interface PlatformTenantMember {
+  userId: string;
+  name: string | null;
+  email: string | null;
+  role: 'owner' | 'admin' | 'agent' | 'viewer';
+  joinedAt: string;
+  /** Newest session start in this workspace. */
+  lastSignInAt: string | null;
+  /** An agent or viewer limited to some channels (owners and admins never are). */
+  channelLimited: boolean;
+}
+
+// ---------------------------------------------------------------- entitlement overrides
+/** GET /api/platform/tenants/:id/entitlements: one feature, from the plan and a platform admin's override. */
+export interface PlatformEntitlementFeature {
+  key: string;
+  plan: boolean;
+  /** The stored override (even when expired; then effective ignores it), or null for none. */
+  override: boolean | null;
+  effective: boolean;
+}
+
+/** One limit; null = unlimited. */
+export interface PlatformEntitlementLimit {
+  key: string;
+  /** The plan's own limit, without add-ons. */
+  plan: number | null;
+  /** Active add-ons on top of a finite limit (AI packs are spent down instead, so never here). */
+  addon: number;
+  /** Absent = no override; null = unlimited; a number replaces the plan's limit (add-ons still add). Stored value, even when expired. */
+  override?: number | null;
+  effective: number | null;
+  /** Current usage, counted as the gates count; null where it is not a stored count (per campaign or monthly). */
+  used: number | null;
+}
+
+export interface PlatformEntitlements {
+  plan: { id: string; name: string; version: number | null };
+  features: PlatformEntitlementFeature[];
+  limits: PlatformEntitlementLimit[];
+  override: { reason: string; setByEmail: string; updatedAt: string; expiresAt: string | null } | null;
+}
+
+/** PUT /api/platform/tenants/:id/entitlements response. */
+export interface PlatformEntitlementsChange extends PlatformEntitlements {
+  /** Null: the clean-up runs in the background (archiveQueued). Kept for older clients. */
+  archived: number | null;
+  /** False (kept for older clients). */
+  archiveFailed: boolean;
+  /** The live limits changed: items beyond them are archived (never deleted) by a background job queued with the change. */
+  archiveQueued: boolean;
 }
 
 /** Error codes the crm_platform_* functions raise (as the exception message). */
@@ -312,5 +624,7 @@ export const PLATFORM_DB_ERRORS = ['unknown_plan', 'invalid_plan_terms', 'plan_l
   'note_required', 'unknown_account', 'invalid_lifecycle_status', 'lifecycle_closing', 'invalid_duration',
   'support_request_open', 'grant_not_active', 'stale_version', 'invalid_subscription_status', 'invalid_subscription_dates',
   'invalid_payment', 'invalid_staff_email', 'invalid_staff_role', 'staff_exists', 'unknown_staff', 'staff_self',
-  'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace'] as const;
+  'demo_exists', 'demo_owner_invalid', 'no_demo', 'demo_workspace', 'own_workspace', 'live_subscription', 'name_mismatch', 'locked_workspace',
+  'invalid_entitlement_override', 'invalid_override_expiry', 'provider_subscription_live', 'paid_until_required',
+  'staff_last_super_admin', 'platform_forbidden', 'trial_not_extendable'] as const;
 export type PlatformDbErrorCode = (typeof PLATFORM_DB_ERRORS)[number];

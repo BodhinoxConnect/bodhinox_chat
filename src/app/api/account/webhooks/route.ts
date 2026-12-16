@@ -13,12 +13,18 @@ import { NextResponse } from 'next/server';
 
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
+import { webhookCrmEventsEnabled } from '@/lib/webhooks/events';
 import { createWebhook, listWebhooks, WebhookInputError } from '@/lib/webhooks/manage';
+import { requirePlanFeature } from '@/lib/billing/feature-gate';
 
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
-    return NextResponse.json({ webhooks: await listWebhooks(ctx.db, ctx.accountId) });
+    return NextResponse.json({
+      webhooks: await listWebhooks(ctx.db, ctx.accountId),
+      // Settings offers the CRM events (v1.2-c) only while the server accepts them.
+      crm_events_enabled: webhookCrmEventsEnabled(),
+    });
   } catch (err) {
     return toErrorResponse(err);
   }
@@ -29,6 +35,7 @@ export async function POST(request: Request) {
     const ctx = await requireRole('admin');
     const limit = await checkRateLimit(`admin:webhookCreate:${ctx.userId}`, RATE_LIMITS.adminAction);
     if (!limit.success) return rateLimitResponse(limit);
+    await requirePlanFeature({ accountId: ctx.accountId, userId: ctx.userId, role: ctx.role }, 'api_access');
     const created = await createWebhook(ctx.db, ctx.accountId, ctx.userId, await request.json().catch(() => null));
     return NextResponse.json({ webhook: created }, { status: 201 });
   } catch (err) {

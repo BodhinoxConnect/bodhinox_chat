@@ -13,6 +13,8 @@ import { ForbiddenError, toErrorResponse } from '@/lib/auth/account';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
 import { requireSession } from '@/lib/auth/session';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { requireFeature } from '@/lib/billing/entitlements';
+import type { Feature } from '@/lib/billing/entitlements-catalogue';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit';
 import { AnalyticsInputError, runAnalytics } from './queries';
@@ -86,6 +88,8 @@ export async function analyticsReport<T extends object>(
   request: Request,
   minimum: AccountRole,
   report: (context: ReportContext) => Promise<T>,
+  /** A plan feature the report needs (402 plan_limit without it). */
+  feature?: Feature,
 ): Promise<NextResponse> {
   try {
     const session = await requireSession(request);
@@ -96,6 +100,7 @@ export async function analyticsReport<T extends object>(
     const body = await runAnalytics(
       { accountId: session.accountId, userId: session.userId, role: session.role },
       async (tx, timezone) => {
+        if (feature) await requireFeature(tx, session.accountId, feature);
         const range = parseRange(rangeInputFromSearchParams(params), timezone);
         return { range: rangeSummary(range), ...(await report({ tx, accountId: session.accountId, range, params, role: session.role })) };
       },

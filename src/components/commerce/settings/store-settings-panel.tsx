@@ -89,7 +89,7 @@ export function StoreSettingsScreen({ settings, loadError, canEdit, savedVersion
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div className="mx-auto w-full max-w-5xl" data-support-area="commerce.settings">
       <PageHeader className={cn("mb-0", selected && "hidden md:flex")} title={t("title")} subtitle={t("subtitle")} />
 
       <div className="mt-5 md:grid md:grid-cols-[13rem_minmax(0,1fr)] md:items-start md:gap-8">

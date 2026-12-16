@@ -35,6 +35,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { orderEventTx } from '@/lib/payments/ledger';
 import { applyRefundStateTx, RefundError, requestRefund, restockSoldUnitsTx } from '@/lib/payments/refunds';
+import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { listOrderShipments, orderShipmentCoverage } from '@/lib/fulfilment/shipments';
 import { ShipmentError, type OrderShipmentView } from '@/lib/fulfilment/types';
 import { reverseEarnTx, reverseOrderTenderTx } from './customer-ledger';
@@ -116,7 +117,7 @@ async function setStatus(tx: TenantTransaction, accountId: string, order: Locked
  * Close what an order still holds before it is cancelled: its reserved stock
  * and coupon (a priced order awaiting payment, or an unpaid cash-on-delivery
  * order, also when its parcel comes back from dispatched) and any open payment
- * link (the cancel job re-reads the link first and never cancels one already
+ * link or WhatsApp Pay request (the cancel job re-reads the link first and never cancels one already
  * paid; a payment that still arrives is recorded as payment_on_closed_order).
  */
 async function closeOrderTx(tx: TenantTransaction, accountId: string, order: LockedOrder): Promise<void> {
@@ -135,6 +136,7 @@ async function closeOrderTx(tx: TenantTransaction, accountId: string, order: Loc
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
     FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.order_id=${order.id}::uuid AND l.status='created'
     ON CONFLICT (dedupe_key) DO NOTHING`;
+  await queueCancelLivePayRequestsTx(tx, accountId, { orderId: order.id });
 }
 
 function expectStatus(order: LockedOrder, from: OrderStatus | undefined) {

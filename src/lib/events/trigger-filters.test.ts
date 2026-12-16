@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { eventFilterProblems, eventFiltersMatch, EVENT_TRIGGER_FILTERS } from './trigger-filters';
+import { dormantOrderSource, eventFilterProblems, eventFiltersMatch, EVENT_TRIGGER_FILTERS, SELECTABLE_ORDER_SOURCES } from './trigger-filters';
 import { EVENT_TRIGGER_TYPES } from './types';
 import { triggerMatches } from '@/lib/automations/engine';
 import { validateTriggerForActivation } from '@/lib/automations/validate';
@@ -48,6 +48,21 @@ describe('event trigger filters', () => {
     expect(eventFilterProblems('payment_received', { anything: 'x' })).toEqual([]);
   });
 
+  it('offers only the order sources an order event carries; Shopify and WooCommerce are dormant', () => {
+    expect([...SELECTABLE_ORDER_SOURCES]).toEqual(['whatsapp', 'manual', 'storefront']);
+    expect(dormantOrderSource('order_paid', { source: 'shopify' })).toBe('shopify');
+    expect(dormantOrderSource('order_created', { source: 'woocommerce' })).toBe('woocommerce');
+    expect(dormantOrderSource('order_paid', { source: 'storefront' })).toBeNull();
+    expect(dormantOrderSource('order_paid', { source: '' })).toBeNull();
+    expect(dormantOrderSource('order_paid', {})).toBeNull();
+    expect(dormantOrderSource('order_paid', null)).toBeNull();
+    // No source filter on these triggers.
+    expect(dormantOrderSource('order_returned', { source: 'shopify' })).toBeNull();
+    expect(dormantOrderSource('appointment_booked', { source: 'shopify' })).toBeNull();
+    // A saved dormant source is still a valid filter, so existing rules and flows keep saving.
+    expect(eventFilterProblems('order_paid', { source: 'shopify' })).toEqual([]);
+  });
+
   it('has a filter list for every event trigger', () => {
     expect(Object.keys(EVENT_TRIGGER_FILTERS).sort()).toEqual([...EVENT_TRIGGER_TYPES].sort());
   });
@@ -93,5 +108,19 @@ describe('event triggers in rules and flows', () => {
       nodes).filter((i) => i.scope === 'trigger' && i.severity === 'error');
     expect(errors({})).toEqual([]);
     expect(errors({ source: 'ebay' }).map((i) => i.field)).toEqual(['trigger_config.source']);
+  });
+
+  it('the flow validator warns, never refuses, a Shopify or WooCommerce order source', () => {
+    const nodes = [
+      { node_key: 'start', node_type: 'start', config: { next_node_key: 'hi' } },
+      { node_key: 'hi', node_type: 'send_message', config: { text: 'Paid, thanks', next_node_key: '' } },
+    ];
+    const trigger = (config: Record<string, unknown>) => validateFlowForActivation(
+      { name: 'Paid', trigger_type: 'order_paid', trigger_config: config, entry_node_id: 'start', channel_scope: 'whatsapp' } as Parameters<typeof validateFlowForActivation>[0],
+      nodes).filter((i) => i.scope === 'trigger');
+    const shopify = trigger({ source: 'shopify' });
+    expect(shopify).toHaveLength(1);
+    expect(shopify[0]).toMatchObject({ severity: 'warning', scope: 'trigger', field: 'trigger_config.source' });
+    expect(trigger({ source: 'storefront' })).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-const h = vi.hoisted(() => ({ lifecycle: vi.fn(), away: vi.fn(), explicit: vi.fn(), flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), webhook: vi.fn(), stages: new Map<string, unknown>(),
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const h = vi.hoisted(() => ({ waSettings: vi.fn(), resolveConsent: vi.fn(), recordConsent: vi.fn(), replyConsent: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), explicit: vi.fn(), flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), webhook: vi.fn(), stages: new Map<string, unknown>(),
   contact: { blocked_at: null as string | null }, consentUpdates: [] as Record<string, unknown>[], runUpdates: [] as Record<string, unknown>[], message: null as Record<string, unknown> | null, conversation: null as Record<string, unknown> | null, recipients: [] as unknown[], messageError: false }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
   const b = { select: () => b, eq: () => b, in: () => b, is: () => b, gte: () => b, order: () => b, limit: async () => ({ data: table === 'broadcast_recipients' ? h.recipients : [], error: null }),
@@ -12,6 +12,9 @@ vi.mock('@/lib/contacts/channel-consent', async (original) => {
   const actual = await original<typeof import('@/lib/contacts/channel-consent')>();
   return { ...actual, applyInstagramConsent: vi.fn(), workerConsentSettings: async () => ({ ...actual.DEFAULT_CONSENT_SETTINGS }) };
 });
+vi.mock('@/lib/contacts/consent-settings', async (original) => ({
+  ...(await original<typeof import('@/lib/contacts/consent-settings')>()), workerWhatsAppConsentSettings: h.waSettings }));
+vi.mock('@/lib/contacts/whatsapp-consent-inbound', () => ({ resolveWhatsAppInboundConsent: h.resolveConsent, recordWhatsAppConsent: h.recordConsent, replyToWhatsAppConsent: h.replyConsent }));
 vi.mock('@/lib/commerce/review-jobs', () => ({ handleReviewRating: async () => ({ handled: false }), handleReviewText: async () => ({ handled: false }) }));
 vi.mock('@/lib/jobs/scope', () => ({ withJobScope: (_scope: unknown, action: () => unknown) => action() }));
 vi.mock('./quick-reply-actions', () => ({ dispatchQuickReplyAction: h.explicit }));
@@ -20,6 +23,8 @@ vi.mock('@/lib/flows/engine', () => ({ dispatchInboundToFlows: h.flow }));
 vi.mock('@/lib/ai/auto-reply', () => ({ dispatchInboundToAiReply: h.ai, recordUnreadableInbound: h.mediaSkip }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: h.webhook }));
 vi.mock('@/lib/inbox/lifecycle', () => ({ applyInboundLifecycle: h.lifecycle }));
+vi.mock('@/lib/notifications/emit', () => ({ notifyInboundAlerts: h.alerts }));
+vi.mock('@/lib/billing/feature-gate', () => ({ planIncludes: async () => true }));
 vi.mock('@/lib/inbox/away-message', () => ({ sendAwayMessage: h.away }));
 vi.mock('./ingest', () => ({ runInboundStage: async (_account: string, _message: string, stage: string, action: () => Promise<unknown>) => {
   if (h.stages.has(stage)) return h.stages.get(stage);
@@ -65,6 +70,18 @@ it('gives a blocked contact no automated response but still emits message.receiv
   await processInboundActions(text('Hello'));
   expect(h.explicit).not.toHaveBeenCalled(); expect(h.flow).not.toHaveBeenCalled(); expect(h.automations).not.toHaveBeenCalled(); expect(h.ai).not.toHaveBeenCalled();
   expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
+});
+it('tells the opted-in team once, after routing, and never for STOP/START, a blocked contact or a status (v1.1-l)', async () => {
+  await processInboundActions(input);
+  expect(h.alerts.mock.calls).toEqual([[{ accountId: id, conversationId: id, contactId: id, messageId: id, isFirstInboundMessage: true }]]);
+  expect(h.lifecycle.mock.invocationCallOrder[0]).toBeLessThan(h.alerts.mock.invocationCallOrder[0]);
+  h.alerts.mockClear();
+  await processInboundActions(text('STOP'));
+  await processInboundActions(text('START'));
+  await processInboundActions({ kind: 'status', accountId: id, conversationId: id, messageId: id, metaMessageId: 'wamid.x', status: 'read' });
+  h.contact = { blocked_at: '2026-11-01T00:00:00Z' };
+  await processInboundActions(text('Hello'));
+  expect(h.alerts).not.toHaveBeenCalled();
 });
 it.each(['started', 'unavailable', 'conflict'])('consumes an explicit CTA with outcome %s and preserves external message events', async outcome => {
   h.explicit.mockResolvedValue({ handled: true, outcome });
@@ -264,4 +281,46 @@ it('runs no Instagram automation when a flow took the message', async () => {
   await processInboundActions(text('Hi'));
   expect(h.resume).not.toHaveBeenCalled();
   expect(h.automations).not.toHaveBeenCalled();
+});
+
+describe('WhatsApp consent settings (v1.1-h)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it.each([undefined, '', 'TRUE'])('switch %j: never reads the settings, records STOP as today and sends nothing', async (value) => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', value);
+    await processInboundActions(text('STOP'));
+    expect(h.consentUpdates).toEqual([{ opted_out_at: expect.any(String), opt_out_source: 'keyword' }]);
+    await processInboundActions({ ...input, interactiveReplyId: `bnx_resub:${id}` });
+    expect(h.explicit).toHaveBeenCalledOnce();
+    for (const fn of [h.waSettings, h.resolveConsent, h.recordConsent, h.replyConsent]) expect(fn).not.toHaveBeenCalled();
+  });
+  it('switch on: hands a STOP to the consent step, still ends the flows, and nothing automatic answers', async () => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    const resolved = { keyword: 'opt_out', via: 'keyword', settings: {} };
+    h.resolveConsent.mockResolvedValue(resolved);
+    await processInboundActions(text('basta'));
+    expect(h.recordConsent).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ messageId: id }), resolved, expect.any(Function));
+    expect(h.replyConsent).toHaveBeenCalledWith(expect.objectContaining({ messageId: id }), resolved, expect.any(Function));
+    expect(h.consentUpdates).toEqual([]);
+    expect(h.runUpdates).toEqual([expect.objectContaining({ status: 'cancelled', end_reason: 'contact_opted_out' })]);
+    for (const fn of [h.explicit, h.flow, h.automations, h.ai, h.away]) expect(fn).not.toHaveBeenCalled();
+    expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
+  });
+  it('switch on: an unclear confirmation holds back neither the ended flows nor the webhook', async () => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    h.resolveConsent.mockResolvedValue({ keyword: 'opt_out', via: 'keyword', settings: {} });
+    h.replyConsent.mockRejectedValueOnce(new Error('unclear'));
+    await expect(processInboundActions(text('STOP'))).rejects.toThrow('unclear');
+    expect(h.recordConsent).toHaveBeenCalledOnce();
+    expect(h.runUpdates).toEqual([expect.objectContaining({ status: 'cancelled', end_reason: 'contact_opted_out' })]);
+    expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
+  });
+  it('switch on: an ordinary message takes the normal path', async () => {
+    vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+    h.resolveConsent.mockResolvedValue({ keyword: null, via: null, settings: {} });
+    h.explicit.mockResolvedValue({ handled: false });
+    await processInboundActions(text('Hello'));
+    expect(h.recordConsent).not.toHaveBeenCalled();
+    expect(h.replyConsent).not.toHaveBeenCalled();
+    expect(h.flow).toHaveBeenCalledOnce();
+  });
 });

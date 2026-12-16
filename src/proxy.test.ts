@@ -1,16 +1,18 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { readdirSync } from 'node:fs';
 const mocks = vi.hoisted(() => ({
   resolve: vi.fn(),
   enrollment: vi.fn(),
   mutation: vi.fn(),
+  gate: vi.fn(),
 }));
 vi.mock('@/lib/auth/session', () => ({
   resolveSession: mocks.resolve,
   resolveEnrollmentSession: mocks.enrollment,
   assertMutation: mocks.mutation,
 }));
+vi.mock('@/lib/webchat/public-config', async (orig) => ({ ...(await orig<object>()), widgetGate: (...a: unknown[]) => mocks.gate(...a) }));
 import { proxy } from './proxy';
 import { ForbiddenError } from '@/lib/auth/errors';
 beforeEach(() => {
@@ -18,6 +20,7 @@ beforeEach(() => {
   mocks.resolve.mockResolvedValue(null);
   mocks.enrollment.mockResolvedValue(null);
   mocks.mutation.mockResolvedValue(undefined);
+  mocks.gate.mockResolvedValue(null);
 });
 describe('proxy cookie protections', () => {
   it('redirects unauthenticated dashboard routes', async () => {
@@ -52,6 +55,19 @@ describe('proxy cookie protections', () => {
     expect(response.status).toBe(403);
     expect(mocks.mutation).toHaveBeenCalled();
   });
+  it('checks CSRF and Origin on Copy to a flow before the route runs (V1 P3 row 10b)', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    const response = await proxy(
+      new NextRequest('https://crm.test/api/automations/0f0f0f0f-0000-4000-8000-000000000001/copy-to-flow', {
+        method: 'POST',
+        headers: { cookie: 'bnx_access=jwt', origin: 'https://evil.test' },
+        body: JSON.stringify({ request_id: '0e0e0e0e-0000-4000-8000-000000000001' }),
+      })
+    );
+    expect(response.status).toBe(403);
+    expect(mocks.mutation).toHaveBeenCalled();
+  });
   it('returns 401 for expired access so the browser can safely refresh', async () => {
     const response = await proxy(
       new NextRequest('https://crm.test/api/contacts', {
@@ -61,6 +77,13 @@ describe('proxy cookie protections', () => {
     );
     expect(response.status).toBe(401);
     expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+  it('protects the Khaga Support page and its selected conversation', async () => {
+    for (const path of ['/support', '/support?c=3f1c2a8e-1111-4a2b-8c3d-000000000001']) {
+      const response = await proxy(new NextRequest(`https://crm.test${path}`));
+      expect(response.status, path).toBe(307);
+      expect(new URL(response.headers.get('location')!).pathname, path).toBe('/login');
+    }
   });
   it('protects the staff appointments page', async () => {
     const response = await proxy(new NextRequest('https://crm.test/appointments?tab=services'));
@@ -124,5 +147,137 @@ describe('public booking exemption', () => {
       })
     );
     expect(response.status).toBe(401);
+  });
+});
+describe('website chat visitor API exemption (v1.2-w2)', () => {
+  const path = '/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/messages';
+  const post = (url: string, cookie = 'bnx_access=jwt') =>
+    proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie } }));
+  afterEach(() => vi.unstubAllEnvs());
+  it('passes a POST with a staff session cookie and no CSRF header to the route while the switch is on', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    const response = await post(path);
+    expect(response.status).toBe(200);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+  it('handles the same request exactly as before while the switch is off', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    expect((await post(path)).status).toBe(403);
+    mocks.resolve.mockResolvedValue(null);
+    expect((await post(path, 'bnx_refresh=opaque')).status).toBe(401);
+  });
+  it('does not exempt a look-alike prefix', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    expect((await post('/api/public/webchatx', 'bnx_refresh=opaque')).status).toBe(401);
+  });
+  it('passes the v1.2-w3 uploads and media paths only while the switch is on', async () => {
+    const uploads = '/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/uploads?client_message_id=00000000-0000-4000-8000-000000000000';
+    const media = '/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/media/00000000-0000-4000-8000-000000000000?e=1&s=x';
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    expect((await post(uploads)).status).toBe(200);
+    expect((await proxy(new NextRequest(`https://crm.test${media}`))).status).toBe(200);
+    expect(mocks.mutation).not.toHaveBeenCalled();
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    expect((await post(uploads)).status).toBe(403);
+    mocks.resolve.mockResolvedValue(null);
+    expect((await post(uploads, 'bnx_refresh=opaque')).status).toBe(401);
+    // A GET is not a mutation: off, it reaches the route as before, which answers 404 first thing.
+  });
+});
+
+describe('staging noindex header (v1.1-a)', () => {
+  it('sets X-Robots-Tag only when APP_ENV is staging', async () => {
+    vi.stubEnv('APP_ENV', '');
+    expect((await proxy(new NextRequest('https://crm.test/s/shop'))).headers.get('X-Robots-Tag')).toBeNull();
+    vi.stubEnv('APP_ENV', 'staging');
+    try {
+      expect((await proxy(new NextRequest('https://crm.test/s/shop'))).headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('answers robots.txt with Disallow: / only in staging; production falls through to the static file', async () => {
+    vi.stubEnv('APP_ENV', '');
+    const prod = await proxy(new NextRequest('https://crm.test/robots.txt'));
+    expect(prod.headers.get('x-middleware-next')).toBe('1');
+    vi.stubEnv('APP_ENV', 'staging');
+    try {
+      const staging = await proxy(new NextRequest('https://crm.test/robots.txt'));
+      expect(staging.status).toBe(200);
+      expect(await staging.text()).toBe('User-Agent: *\nDisallow: /\n');
+    } finally { vi.unstubAllEnvs(); }
+  });
+});
+
+describe('website chat widget and frame (v1.2-w4)', () => {
+  const KEY = 'wk_abcdefghijklmnopqrstuvwx';
+  const frame = (headers: Record<string, string> = {}, path = `/widget/frame/${KEY}`) =>
+    proxy(new NextRequest(`https://crm.test${path}`, { headers: { 'x-forwarded-for': '203.0.113.9', ...headers } }));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('answers 404 for the loader while the switch is off and passes it through while on', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    const off = await proxy(new NextRequest('https://crm.test/widget/v1.js'));
+    expect(off.status).toBe(404);
+    expect(off.headers.get('cache-control')).toBe('no-store');
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    const on = await proxy(new NextRequest('https://crm.test/widget/v1.js'));
+    expect(on.status).toBe(200);
+    expect(on.headers.get('x-middleware-next')).toBe('1');
+  });
+
+  it('keeps DENY and an enforced frame-ancestors none while the switch is off, without a gate call', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    const response = await frame();
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(mocks.gate).not.toHaveBeenCalled();
+  });
+
+  it('keeps DENY for an unknown widget and never forwards a client-sent frame marker', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    const response = await frame({ 'x-webchat-frame': '1' });
+    expect(response.headers.get('x-frame-options')).toBe('DENY');
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'none'");
+    expect(response.headers.get('x-middleware-request-x-webchat-frame')).toBeNull();
+    expect(mocks.gate).toHaveBeenCalledWith(KEY);
+  });
+
+  it('lets the allowed domains frame a live widget and marks the request for the layout', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    mocks.gate.mockResolvedValue({ accountId: 'a', widgetId: 'w', allowedDomains: ['shop.example.com'], away: false });
+    const response = await frame({ cookie: 'bnx_access=jwt' });
+    expect(response.headers.get('content-security-policy')).toBe("frame-ancestors 'self' https://shop.example.com http://shop.example.com");
+    expect(response.headers.get('x-frame-options')).toBeNull();
+    expect(response.headers.get('x-middleware-request-x-webchat-frame')).toBe('1');
+    expect(response.headers.get('referrer-policy')).toBe('strict-origin-when-cross-origin');
+    // A staff cookie on the frame never triggers a session lookup.
+    expect(mocks.resolve).not.toHaveBeenCalled();
+  });
+
+  it.each([['off', ''], ['on', 'true']])('keeps DENY on other spellings of the frame path with the switch %s', async (_label, value) => {
+    vi.stubEnv('WEBCHAT_ENABLED', value);
+    mocks.gate.mockResolvedValue({ accountId: 'a', widgetId: 'w', allowedDomains: ['shop.example.com'], away: false });
+    for (const path of [`/WIDGET/FRAME/${KEY}`, `/Widget/frame/${KEY}`, '/widget/frame/', `/widget/frame/${KEY}/x`]) {
+      const response = await frame({ 'x-webchat-frame': '1' }, path);
+      expect(response.headers.get('x-frame-options'), path).toBe('DENY');
+      expect(response.headers.get('content-security-policy'), path).toBe("frame-ancestors 'none'");
+      expect(response.headers.get('x-middleware-request-x-webchat-frame'), path).toBeNull();
+    }
+    expect(mocks.gate).not.toHaveBeenCalled();
+  });
+
+  it('does not treat a look-alike path as the frame', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    const response = await proxy(new NextRequest(`https://crm.test/widget/framex/${KEY}`));
+    expect(response.headers.get('x-frame-options')).toBeNull();
+    expect(response.headers.get('content-security-policy')).toBeNull();
+    expect(mocks.gate).not.toHaveBeenCalled();
   });
 });

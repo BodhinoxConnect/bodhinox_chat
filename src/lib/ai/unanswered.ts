@@ -256,11 +256,14 @@ export async function promoteToKnowledge(ctx: TenantContext, id: string, db: Dat
         UPDATE ai_unanswered_questions SET promoted_document_id=${documentId}::uuid
         WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`
     }
-    // A queued or running re-index recounts its own pages; only an idle source is refreshed here.
-    // 'no_pages' is the one error a new page clears.
+    // A queued or running re-index recounts its own pages and size; only an idle source is refreshed here.
+    // 'no_pages' is the one error a new page clears. Learned answers count toward the knowledge base
+    // size (byte_size) but are not refused by it: each is one reviewed answer.
     await tx.$executeRaw`
       UPDATE ai_knowledge_sources SET pages_indexed=(SELECT count(*)::int FROM ai_knowledge_documents
           WHERE account_id=${ctx.accountId}::uuid AND source_id=${source.id}::uuid), last_crawled_at=now(),
+        byte_size=(SELECT COALESCE(sum(octet_length(content)), 0) FROM ai_knowledge_documents
+          WHERE account_id=${ctx.accountId}::uuid AND source_id=${source.id}::uuid),
         status=CASE WHEN status='failed' AND error='no_pages' THEN 'ready' ELSE status END,
         error=CASE WHEN error='no_pages' THEN NULL ELSE error END
       WHERE account_id=${ctx.accountId}::uuid AND id=${source.id}::uuid AND status NOT IN ('queued','crawling')`

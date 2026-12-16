@@ -42,7 +42,7 @@ import {
 } from '@/components/ui/select';
 import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
 import { TemplateLanguageSelect } from './template-language-select';
-import { TemplatePreview } from './template-preview';
+import { TemplatePhonePreview } from './template-phone-preview';
 import { usePublishedForms } from '@/components/flows/forms/use-pickers';
 import { metaScreenId } from '@/lib/whatsapp/forms/definition';
 import {
@@ -86,6 +86,8 @@ export interface TemplateEditorDialogProps {
   draftId: string | null;
   /** Refetch the list; resolves to the fresh rows. */
   onRefresh: () => Promise<MessageTemplate[]>;
+  /** The number (and so the WABA) a new template is submitted to; absent or null is the default number. */
+  whatsappConfigId?: string | null;
 }
 
 /**
@@ -102,6 +104,7 @@ export function TemplateEditorDialog({
   editingId,
   draftId: initialDraftId,
   onRefresh,
+  whatsappConfigId = null,
 }: TemplateEditorDialogProps) {
   const t = useTranslations('Settings.templates');
   const categoryLabel = (category: string) =>
@@ -253,7 +256,11 @@ export function TemplateEditorDialog({
       const res = await authFetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...payload, ...(!isEdit && draftId ? { id: draftId } : {}) }),
+        body: JSON.stringify({
+          ...payload,
+          ...(!isEdit && draftId ? { id: draftId } : {}),
+          ...(!isEdit && whatsappConfigId ? { whatsapp_config_id: whatsappConfigId } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -325,18 +332,18 @@ export function TemplateEditorDialog({
   return (
     <>
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : requestClose())}>
-      <DialogContent className="bg-popover border-border sm:max-w-5xl max-h-[90vh] overflow-y-auto">
+      <DialogContent data-support-area="campaigns.templates.editor" className="bg-popover border-border sm:max-w-6xl max-h-[94vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-popover-foreground">
             {isEdit ? t('dialogEditTitle') : draftId ? t('dialogDraftTitle') : t('dialogNewTitle')}
           </DialogTitle>
-          <DialogDescription className="text-muted-foreground">
+          <DialogDescription className="sr-only">
             {isEdit ? t('dialogEditDesc') : t('dialogNewDesc')}
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="space-y-4 py-2 min-w-0">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_288px]">
+          <div data-support-area="campaigns.templates.editor.form" className="space-y-4 py-2 min-w-0">
             <div className="space-y-2">
               <Label className="text-muted-foreground">{t('templateKind')}</Label>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={t('templateKind')}>
@@ -657,13 +664,13 @@ export function TemplateEditorDialog({
             )}
           </div>
 
-          <div className="space-y-2 lg:sticky lg:top-0 lg:self-start">
-            <Label className="text-muted-foreground">{t('preview')}</Label>
-            <TemplatePreview template={preview} />
-          </div>
+          {/* The shared phone preview, in view while the form scrolls. */}
+          <aside data-support-area="campaigns.templates.editor.preview" aria-label={t('preview')} className="lg:sticky lg:top-0 lg:self-start">
+            <TemplatePhonePreview template={preview} />
+          </aside>
         </div>
 
-        <DialogFooter className="bg-popover border-border">
+        <DialogFooter className="sticky -bottom-4 z-10 bg-popover border-border">
           <Button
             variant="outline"
             onClick={requestClose}

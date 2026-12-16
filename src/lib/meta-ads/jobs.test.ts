@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const db = vi.hoisted(() => ({ queryRaw: vi.fn(), executeRaw: vi.fn() }));
 const handlers = vi.hoisted(() => ({
   page: vi.fn(), fetch: vi.fn(), sync: vi.fn(), insights: vi.fn(), capi: vi.fn(), objects: vi.fn(), change: vi.fn(),
+  create: vi.fn(), rules: vi.fn(), deals: vi.fn(), audiences: vi.fn(),
+}));
+const plan = vi.hoisted(() => ({ metaAds: true, checked: [] as string[] }));
+vi.mock('@/lib/billing/feature-gate', () => ({
+  planIncludes: async (accountId: string, feature: string) => { plan.checked.push(`${accountId}:${feature}`); return plan.metaAds; },
 }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
@@ -19,12 +24,20 @@ vi.mock('./leads', () => ({
 vi.mock('./insights', () => ({ handleInsightsSyncJob: handlers.insights }));
 vi.mock('./capi', () => ({ handleCapiEventJob: handlers.capi }));
 vi.mock('./manage', () => ({ handleAdObjectsSyncJob: handlers.objects, handleAdChangeJob: handlers.change }));
+vi.mock('./create', () => ({ handleAdCreateJob: handlers.create }));
+vi.mock('./rules', () => ({ handleAdRulesJob: handlers.rules }));
+vi.mock('./deal-events', () => ({ handleDealEventsJob: handlers.deals }));
+vi.mock('./audiences', () => ({ handleAudienceSyncJob: handlers.audiences }));
 import { handleMetaAdsJob, handleMetaPageWebhookJob, isMetaAdsJob } from './jobs';
 
 const ACCOUNT = '6f1c2d3e-0000-4000-8000-0000000000aa';
 const RECEIPT = '6f1c2d3e-0000-4000-8000-0000000000dd';
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  plan.metaAds = true;
+  plan.checked = [];
+});
 
 describe('meta ads job router', () => {
   it('routes each tenant job type to its handler', async () => {
@@ -49,6 +62,38 @@ describe('meta ads job router', () => {
     expect(handlers.insights).not.toHaveBeenCalled();
     expect(isMetaAdsJob('meta.capi_event')).toBe(true);
     expect(isMetaAdsJob('metadata.x')).toBe(false);
+  });
+});
+
+describe('meta ads jobs on a plan without meta_ads', () => {
+  it('finishes the jobs that act on Meta for the workspace without doing anything', async () => {
+    plan.metaAds = false;
+    for (const type of ['meta.ad_rules', 'meta.audience_sync', 'meta.deal_events', 'meta.insights_sync']) {
+      await expect(handleMetaAdsJob(ACCOUNT, type, {})).resolves.toBeUndefined();
+    }
+    for (const fn of [handlers.rules, handlers.audiences, handlers.deals, handlers.insights]) expect(fn).not.toHaveBeenCalled();
+    expect(plan.checked).toEqual(Array(4).fill(`${ACCOUNT}:meta_ads`));
+  });
+
+  it('keeps leads, the object mirror, queued changes and creations, and conversion settling running', async () => {
+    plan.metaAds = false;
+    await handleMetaAdsJob(ACCOUNT, 'meta.leadgen_fetch', { leadId: 'x' });
+    await handleMetaAdsJob(ACCOUNT, 'meta.leads_sync', {});
+    await handleMetaAdsJob(ACCOUNT, 'meta.ad_objects_sync', {});
+    await handleMetaAdsJob(ACCOUNT, 'meta.ad_change', { changeId: 'c' });
+    await handleMetaAdsJob(ACCOUNT, 'meta.ad_create', { draftId: 'd' });
+    await handleMetaAdsJob(ACCOUNT, 'meta.capi_event', { capiEventId: 'e' });
+    for (const fn of [handlers.fetch, handlers.sync, handlers.objects, handlers.change, handlers.create, handlers.capi]) {
+      expect(fn).toHaveBeenCalledTimes(1);
+    }
+    expect(plan.checked).toEqual([]);
+  });
+
+  it('runs the gated jobs when the plan includes meta_ads', async () => {
+    await handleMetaAdsJob(ACCOUNT, 'meta.ad_rules', {});
+    await handleMetaAdsJob(ACCOUNT, 'meta.deal_events', {});
+    expect(handlers.rules).toHaveBeenCalledWith(ACCOUNT);
+    expect(handlers.deals).toHaveBeenCalledWith(ACCOUNT);
   });
 });
 

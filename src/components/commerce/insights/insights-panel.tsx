@@ -35,7 +35,7 @@ export function InsightsPanel() {
   const ready = !custom || (from !== "" && to !== "" && from <= to);
   const query = reportQuery({ preset, from: custom ? from : null, to: custom ? to : null });
   return (
-    <div className="mx-auto w-full max-w-[1200px] min-w-0 space-y-4">
+    <div className="mx-auto w-full max-w-[1200px] min-w-0 space-y-4" data-support-area="commerce.insights">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
       <LivePanel />
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4">

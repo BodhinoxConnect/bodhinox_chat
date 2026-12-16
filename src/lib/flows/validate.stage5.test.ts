@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 import { findCrossFlowLoop, validateFlowForActivation } from './validate';
 import { previewAcceptsText, startPreview, choose } from './preview';
 import type { BuilderNode } from '@/components/flows/shared';
+import { getT } from '@/lib/i18n/translate';
+
+const tDelay = getT('Flows.nodes.smartDelay');
 
 const FLOW_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -19,6 +22,23 @@ const end = n('end', 'end', {});
 const via = (step: ReturnType<typeof n>) => [n('start', 'start', { next_node_key: step.node_key }), step, end];
 const errors = (issues: ReturnType<typeof validateFlowForActivation>) => issues.filter((i) => i.severity === 'error');
 const fields = (issues: ReturnType<typeof validateFlowForActivation>) => errors(issues).map((i) => i.field);
+
+describe('Record consent on WhatsApp (v1.1-i)', () => {
+  const t = getT('Validation.flows');
+  const step = (channel: string, state = 'opted_in') => via(n('act', 'actions', { actions: [{ type: 'set_channel_consent', channel, state }], next_node_key: 'end' }));
+  const messages = (flow: Parameters<typeof validateFlowForActivation>[0], channel: string, consentV2?: boolean, state?: string) =>
+    errors(validateFlowForActivation(flow, step(channel, state), { consentV2 })).map((i) => i.message);
+
+  it('is valid only in a WhatsApp flow with the switch on', () => {
+    expect(messages(wa, 'whatsapp', true)).toEqual([]);
+    expect(messages(wa, 'whatsapp', true, 'opted_out')).toEqual([]);
+    for (const off of [false, undefined]) expect(messages(wa, 'whatsapp', off).join()).toContain(t('consentStepUnavailable'));
+    expect(messages(ig, 'whatsapp', true).join()).toContain(t('consentStepUnavailable'));
+    expect(messages({ ...ig, channel_scope: 'any' as const }, 'whatsapp', true)).not.toEqual([]);
+    expect(messages(wa, 'whatsapp', true, 'maybe')).not.toEqual([]);
+    expect(messages(ig, 'instagram')).toEqual([]);
+  });
+});
 
 describe('multiple triggers', () => {
   const nodes = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
@@ -73,6 +93,16 @@ describe('trigger settings', () => {
     }
   });
 
+  it('accepts a comment trigger set to the first comment per post or every matching comment, nothing else', () => {
+    for (const ok of [undefined, 'first_per_post', 'every_comment']) {
+      expect(fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', comment_frequency: ok } }, nodes))).toEqual([]);
+    }
+    for (const bad of ['always', 1, true]) {
+      expect(fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', comment_frequency: bad } }, nodes)))
+        .toContain('trigger_config.comment_frequency');
+    }
+  });
+
   it('needs an intent sentence of at most 300 characters, and warns without AI', () => {
     const msg = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
     const intent = (text: unknown, aiConfigured?: boolean) => validateFlowForActivation({ ...ig, trigger_config: { keywords: [], match_type: 'intent', intent: text } }, msg, { aiConfigured });
@@ -107,13 +137,20 @@ describe('new steps', () => {
     expect(fields(split([{ id: 'A', weight: 50, next_node_key: 'end' }, { id: 'B', weight: 50, next_node_key: '' }]))).toEqual(['paths.1.next_node_key']);
   });
 
-  it('Smart delay: a valid wait and next step; on Instagram a long wait is a warning, not a block', () => {
+  it('Smart delay: a valid wait and next step; on Instagram and WhatsApp a long wait is a warning, not a block', () => {
     const delay = (config: Record<string, unknown>, flow: typeof ig | typeof wa = ig) => validateFlowForActivation(flow, via(n('d', 'smart_delay', { next_node_key: 'end', ...config })));
     expect(delay({ mode: 'duration', amount: 2, unit: 'hours' })).toEqual([]);
     const long = delay({ mode: 'duration', amount: 2, unit: 'days' });
     expect(errors(long)).toEqual([]);
     expect(long).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'd' })]);
-    expect(delay({ mode: 'duration', amount: 2, unit: 'days' }, wa)).toEqual([]);
+    expect(long[0].message).toBe(tDelay('instagramWarning'));
+    // WhatsApp (row 6): a wait past 24 hours warns that only a template gets through; it still publishes.
+    const waLong = delay({ mode: 'duration', amount: 2, unit: 'days' }, wa);
+    expect(waLong).toEqual([expect.objectContaining({ severity: 'warning', node_key: 'd', field: 'mode', message: tDelay('whatsappWarning') })]);
+    expect(delay({ mode: 'until_date', date: '2030-01-01T10:00:00Z' }, wa)).toEqual([expect.objectContaining({ severity: 'warning', message: tDelay('whatsappWarning') })]);
+    expect(delay({ mode: 'duration', amount: 2, unit: 'hours' }, wa)).toEqual([]);
+    expect(delay({ mode: 'duration', amount: 23, unit: 'hours' }, wa)).toEqual([]);
+    expect(delay({ mode: 'duration', amount: 25, unit: 'hours' }, wa)).toEqual([expect.objectContaining({ severity: 'warning' })]);
     expect(fields(delay({ mode: 'duration', amount: 400, unit: 'days' }, wa))).toEqual(['amount']);
     expect(fields(delay({ mode: 'until_date', date: 'soon' }, wa))).toEqual(['date']);
     expect(fields(delay({ mode: 'duration', amount: 1, unit: 'hours', send_window: { from: '25:00', to: '10:00', weekdays: [] } }, wa))).toEqual(['send_window']);
@@ -177,6 +214,26 @@ describe('conditions, save to, goals and buy buttons', () => {
     expect(ai({ goals: Array.from({ length: 4 }, () => ({ type: 'grow_followers' })), finish_next: 'end' })).toContain('goals');
     expect(ai({ goals: [{ type: 'capture_lead', fields: ['password'], on_refusal: 'maybe' }], finish_next: 'end' }))
       .toEqual(expect.arrayContaining(['goals.0.fields', 'goals.0.on_refusal']));
+  });
+
+  it('row 8: tasks that save to fields need the finish step, like a lead goal', () => {
+    const ai = (config: Record<string, unknown>) => fields(validateFlowForActivation(wa, [n('start', 'start', { next_node_key: 'ai' }),
+      n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', ...config }), end]));
+    const tasks = [{ text: 'Ask for their email', save_to: { target: 'contact_field', key: 'email' } }];
+    expect(ai({ tasks })).toContain('finish_next');
+    expect(ai({ tasks, finish_next: 'end' })).not.toContain('finish_next');
+    // Tasks that save nothing keep the plain AI step (no finish port).
+    expect(ai({ tasks: [{ text: 'Be kind' }] })).not.toContain('finish_next');
+  });
+
+  it('row 8: grow followers is refused on WhatsApp, a warning on both channels, fine on Instagram', () => {
+    const steps = [n('start', 'start', { next_node_key: 'ai' }),
+      n('ai', 'ai_reply', { next_node_key: 'end', handoff_next: 'end', finish_next: 'end', goals: [{ type: 'grow_followers' }] }), end];
+    const goalIssues = (scope: 'whatsapp' | 'instagram' | 'any') =>
+      validateFlowForActivation({ ...ig, channel_scope: scope }, steps).filter((i) => i.node_key === 'ai' && i.field === 'goals');
+    expect(goalIssues('whatsapp').map((i) => i.severity)).toEqual(['error']);
+    expect(goalIssues('any').map((i) => i.severity)).toEqual(['warning']);
+    expect(goalIssues('instagram')).toEqual([]);
   });
 
   it('a buy button needs a valid amount and currency, and payments on publish', () => {

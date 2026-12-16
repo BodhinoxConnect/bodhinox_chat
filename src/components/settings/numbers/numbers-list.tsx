@@ -7,18 +7,36 @@
 // conversations, campaigns and flows keep it) until the same Phone Number ID
 // is connected again.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
-import { Check, Loader2, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
+import { Check, Loader2, Pencil, Plus, Star, Trash2, Unplug, X } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
+import { useLimitUsage } from '@/lib/billing/client';
 import { cn } from '@/lib/utils';
 import { ACCOUNT_ISSUE_EVENTS } from '@/lib/whatsapp/account-issue';
+import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
+import { COEXISTENCE_OFFBOARD_EVENTS } from '@/lib/whatsapp/phone-app-activity';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from '../settings-row';
+import { EmbeddedSignupButton } from './embedded-signup-button';
+import { NumberCallingRow } from './number-calling-row';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
+import { WHATSAPP_MANAGER_URL } from './finish-setup-checklist';
+
+/** A Meta verification or review enum as one of the shown words. */
+export function accountStatusKey(status: string): 'verified' | 'approved' | 'pending' | 'notVerified' | 'rejected' | 'unknown' {
+  const s = status.toUpperCase();
+  if (s === 'VERIFIED') return 'verified';
+  if (s === 'APPROVED') return 'approved';
+  if (s.startsWith('PENDING')) return 'pending';
+  if (s === 'NOT_VERIFIED') return 'notVerified';
+  if (['REJECTED', 'FAILED', 'REVOKED', 'EXPIRED', 'INELIGIBLE', 'DECLINED'].includes(s)) return 'rejected';
+  return 'unknown';
+}
 
 const QUALITY_CLASSES: Record<string, string> = {
   GREEN: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20 dark:text-emerald-400',
@@ -27,23 +45,69 @@ const QUALITY_CLASSES: Record<string, string> = {
   UNKNOWN: 'bg-muted text-muted-foreground border-border',
 };
 
+const PHONE_APP_LEVEL_CLASSES = {
+  ok: undefined,
+  warn: 'text-amber-600 dark:text-amber-400',
+  danger: 'text-red-600 dark:text-red-400',
+} as const;
+
+/** What Settings says about a coexistence number's contacts and history import. */
+export function coexistenceHistoryKey(c: NonNullable<WhatsAppNumberDto['coexistence']>): string {
+  const history = c.history ?? 'pending';
+  if (history === 'importing' || history === 'requested' || history === 'pending' || history === 'dispatching') return 'coexistence.historyImporting';
+  if (history === 'complete') return 'coexistence.historyComplete';
+  if (history === 'declined') return 'coexistence.historyDeclined';
+  return 'coexistence.historyProblem';
+}
+
+export function CoexistenceStatus({ coexistence }: { coexistence: NonNullable<WhatsAppNumberDto['coexistence']> }) {
+  const t = useTranslations('whatsappNumbers');
+  const key = coexistenceHistoryKey(coexistence);
+  const activity = coexistence.phone_app;
+  const contactsProblem = coexistence.contacts === 'failed' || coexistence.contacts === 'uncertain';
+  return (
+    <div data-testid="whatsapp-number-coexistence" className="text-muted-foreground space-y-0.5 text-xs">
+      <p>
+        <span className="border-border text-foreground mr-1.5 rounded-full border px-2 py-0.5 text-[10px]">{t('coexistence.badge')}</span>
+        {t(key, { progress: coexistence.history_progress ?? 0 })}
+      </p>
+      {contactsProblem && <p className="text-amber-600 dark:text-amber-400">{t('coexistence.contactsProblem')}</p>}
+      <p>{t('coexistence.keepOpen')}</p>
+      {activity && (
+        <>
+          <p data-testid="whatsapp-number-phone-app-activity" data-level={activity.level} role={activity.level === 'ok' ? undefined : 'status'} className={PHONE_APP_LEVEL_CLASSES[activity.level]}>
+            {t(activity.seen ? 'coexistence.lastActivity' : 'coexistence.noActivity', { days: activity.days })}
+          </p>
+          <p>{t('coexistence.activityNote')}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 interface NumbersListProps {
   numbers: WhatsAppNumberDto[];
   selectedId: string | null;
   adding: boolean;
   canEdit: boolean;
   onSelect: (id: string) => void;
-  onAdd: () => void;
+  /** "Add number manually"; left out once Embedded Signup is the way to connect. */
+  onAdd?: () => void;
   /** After a change: reload the list (and the form when the selected number went away). */
   onChanged: (change: { removedId?: string }) => Promise<void> | void;
 }
 
 export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, onAdd, onChanged }: NumbersListProps) {
   const t = useTranslations('whatsappNumbers');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
+  // "2 of 3 numbers used" against the plan, with two or more numbers (one number looks as before);
+  // no line when the plan is unlimited.
+  const planUsage = useLimitUsage('whatsapp_numbers', numbers.length);
+  const usage = numbers.length > 1 ? planUsage : null;
 
   const tierLabel = (tier: string | null) => {
     if (!tier) return t('settings.unknown');
@@ -51,6 +115,11 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
     return limit === 'UNLIMITED' ? t('settings.tierUnlimited') : t('settings.tierPerDay', { limit });
   };
   const qualityKey = (q: string | null) => (q && q in QUALITY_CLASSES ? q : 'UNKNOWN');
+  // "Reconnect with Facebook" reuses Embedded Signup: the same Phone Number ID updates its row
+  // in place with a fresh token, which clears the reconnect state.
+  const reconnectRef = useRef<(() => void) | null>(null);
+  const canReconnect = embeddedSignupPublicConfig() !== null;
+  const anyNeedsReconnect = numbers.some((n) => n.needs_reconnect && !n.removed);
 
   async function change(n: WhatsAppNumberDto, init: RequestInit): Promise<Record<string, unknown> | null> {
     setBusyId(n.id);
@@ -88,9 +157,19 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
     }
   }
 
-  async function disconnect(n: WhatsAppNumberDto) {
-    if (!(await confirm({ title: t('settings.disconnectConfirmHold', { name: numberLabel(n, t), isDefault: String(n.is_default) }), confirmLabel: t('settings.disconnect'), destructive: true }))) return;
-    const body = await change(n, { method: 'DELETE' });
+  async function disconnect(n: WhatsAppNumberDto, release = false) {
+    const confirmed = release
+      ? await confirm({
+          title: t('settings.releaseConfirmTitle', { name: numberLabel(n, t) }),
+          body: t('settings.releaseConfirmBody'),
+          confirmLabel: t('settings.releaseConfirm'),
+          destructive: true,
+        })
+      : await confirm({ title: t('settings.disconnectConfirmHold', { name: numberLabel(n, t), isDefault: String(n.is_default) }), confirmLabel: t('settings.disconnect'), destructive: true });
+    if (!confirmed) return;
+    const body = await change(n, release
+      ? { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ release_number: true }) }
+      : { method: 'DELETE' });
     if (!body) return;
     // The server says what happened: new default, flows drafted, campaigns held.
     if (typeof body.message === 'string' && body.message) {
@@ -105,14 +184,17 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
   return (
     <SettingsGroup
       title={t('settings.title')}
-      footer={t('settings.description')}
-      action={canEdit ? (
+      footer={usage ? <>{t('settings.description')}<span className="block">{t('numbersUsed', { used: usage.used, limit: usage.limit })}</span></> : t('settings.description')}
+      action={canEdit && onAdd ? (
         <Button variant={adding ? 'secondary' : 'ghost'} size="sm" onClick={onAdd} disabled={adding}>
           <Plus className="size-4" />
           {t('settings.addManually')}
         </Button>
       ) : undefined}
     >
+        {canEdit && canReconnect && anyNeedsReconnect && (
+          <EmbeddedSignupButton canEdit onConnected={() => void onChanged({})} openRef={reconnectRef} />
+        )}
         {numbers.length === 0 && <div className={cn(SETTINGS_ROW_HAIRLINE, 'flex min-h-11 items-center px-4 py-3 text-sm text-muted-foreground')}>{t('settings.empty')}</div>}
         {numbers.map((n) => {
           const selected = !adding && n.id === selectedId;
@@ -171,13 +253,27 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                   </div>
                 )}
                 {n.removed && <p className="text-muted-foreground text-xs">{t('settings.removedHint')}</p>}
+                {n.needs_reconnect && !n.removed && (
+                  <div role="status" data-testid="whatsapp-number-reconnect" className="flex flex-wrap items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                    <span className="font-medium">{t('settings.reconnectNeeded')}</span>
+                    <span>{t('settings.reconnectHint')}</span>
+                    {canEdit && canReconnect && (
+                      <Button size="sm" variant="secondary" className="h-7" disabled={busy} onClick={() => reconnectRef.current?.()}>
+                        {t('settings.reconnectWithFacebook')}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {n.coexistence && !n.removed && <CoexistenceStatus coexistence={n.coexistence} />}
+                {!n.removed && <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />}
                 {n.account_issue && ACCOUNT_ISSUE_EVENTS.has(n.account_issue.event) && (
                   <p role="status" data-testid="whatsapp-number-meta-issue" className="text-xs text-red-600 dark:text-red-400">
                     {t(`settings.metaIssue.${n.account_issue.event}`)}
                     {n.account_issue.detail ? ` ${t('settings.metaIssue.detail', { detail: n.account_issue.detail })}` : ''}
                     {n.account_issue.until
-                      ? ` ${t('settings.metaIssue.until', { date: new Date(n.account_issue.until).toLocaleString() })}`
+                      ? ` ${t('settings.metaIssue.until', { date: formatWith(n.account_issue.until, { dateStyle: 'medium', timeStyle: 'short' }) })}`
                       : ''}
+                    {n.coexistence && COEXISTENCE_OFFBOARD_EVENTS.has(n.account_issue.event) ? ` ${t('coexistence.disconnectHint')}` : ''}
                   </p>
                 )}
                 <p className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">
@@ -192,7 +288,28 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                   <span>
                     {t('settings.tier')} {tierLabel(n.messaging_limit_tier)}
                   </span>
+                  {/* WhatsApp account status from the health sync; shown once known. */}
+                  {n.payment_method_status && (
+                    <span data-testid="whatsapp-number-payment">
+                      {t('settings.payment')} {t(`settings.paymentStatus.${n.payment_method_status === 'added' ? 'added' : 'missing'}`)}
+                    </span>
+                  )}
+                  {n.business_verification_status && (
+                    <span>{t('settings.businessVerification')} {t(`settings.accountStatus.${accountStatusKey(n.business_verification_status)}`)}</span>
+                  )}
+                  {n.account_review_status && (
+                    <span>{t('settings.accountReview')} {t(`settings.accountStatus.${accountStatusKey(n.account_review_status)}`)}</span>
+                  )}
                 </p>
+                {n.payment_method_status === 'missing' && !n.removed && (
+                  <p role="status" data-testid="whatsapp-number-payment-missing" className="text-xs text-red-600 dark:text-red-400">
+                    {t('settings.paymentMissing')}{' '}
+                    <a href={WHATSAPP_MANAGER_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline-offset-2 hover:underline">
+                      {t('settings.openWhatsAppManager')}
+                      <span className="sr-only"> {t('setup.opensInNewTab')}</span>
+                    </a>
+                  </p>
+                )}
               </div>
               {/* Select is the row's one action; default, rename and disconnect sit in its more menu. */}
               <div className="flex items-center gap-1">
@@ -212,6 +329,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                       { label: t('settings.rename'), icon: Pencil, disabled: busy, hidden: renamingId === n.id,
                         onSelect: () => { setRenamingId(n.id); setDraftName(n.display_name ?? ''); } },
                       { label: t('settings.disconnect'), icon: Trash2, destructive: true, disabled: busy, hidden: n.removed, onSelect: () => void disconnect(n) },
+                      { label: t('settings.releaseNumber'), icon: Unplug, destructive: true, disabled: busy, hidden: n.removed, onSelect: () => void disconnect(n, true) },
                     ]}
                   />
                 )}

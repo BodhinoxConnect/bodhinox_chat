@@ -6,7 +6,7 @@ import { createClient } from '@/lib/data/client';
 import { Broadcast, BroadcastStatus } from '@/types';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight, Code, Plus, Radio, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Radio, Search } from 'lucide-react';
 import {
   CampaignEmpty,
   IconTile,
@@ -16,10 +16,12 @@ import {
 } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { ChannelDot, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from '@/components/broadcasts/broadcast-display';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { NumberHealthBar } from '@/components/broadcasts/number-health-bar';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { ApiCampaignDialog } from '@/components/broadcasts/api-campaign-dialog';
+import { NewBroadcastMenu } from '@/components/broadcasts/new-broadcast-menu';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { UpgradeBadge } from '@/components/ui/upgrade-badge';
 import { useCan } from '@/hooks/use-can';
@@ -60,6 +62,9 @@ export default function BroadcastsPage() {
   const router = useRouter();
   const t = useTranslations('Broadcasts.page');
   const tc = useTranslations('Campaigns');
+  // The page is named after its own tab (Broadcasts), not the section (Campaigns).
+  const tSection = useTranslations('Sidebar');
+  const { timeZone } = useWorkspaceTime();
   const tStatus = useTranslations('Broadcasts.status');
   const tGate = useTranslations('GatedButton');
   const tn = useTranslations('whatsappNumbers');
@@ -197,24 +202,26 @@ export default function BroadcastsPage() {
 
   // Each row shows its own real sent progress; there is no page-wide bar.
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.broadcasts" className="space-y-6">
       <PageHeader
         className="mb-0"
-        title={tc('title')}
+        title={tSection('broadcasts')}
         subtitle={tc('blurbs.broadcasts')}
-        moreActions={canCreate ? [{ label: t('newApiCampaign'), icon: Code, disabled: !canApi, onSelect: () => setApiOpen(true) }] : undefined}
         primaryAction={
-          <>
-            {canCreate && !canApi && <UpgradeBadge />}
+          canCreate ? (
+            <>
+              {!canApi && <UpgradeBadge />}
+              <NewBroadcastMenu canApi={canApi} onApi={() => setApiOpen(true)} />
+            </>
+          ) : (
             <GatedButton
-              canAct={canCreate}
+              canAct={false}
               gateReason={tGate('reasons.createBroadcasts')}
-              onClick={() => router.push('/broadcasts/new')}
             >
               <Plus className="h-4 w-4" />
               {t('newBroadcast')}
             </GatedButton>
-          </>
+          )
         }
       />
 
@@ -223,7 +230,7 @@ export default function BroadcastsPage() {
       <ApiCampaignDialog open={apiOpen} onOpenChange={setApiOpen} onCreated={(id) => router.push(`/broadcasts/${id}`)} />
 
       {/* Status filter (segmented, plus a menu for the end states) + name search */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div data-support-area="campaigns.broadcasts.filters" className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2">
           <SegmentedControl
             // Six tabs can be wider than a tablet row: shrink and scroll instead of pushing the search off-screen.
@@ -290,7 +297,7 @@ export default function BroadcastsPage() {
         />
       ) : (
         <GroupedList>
-        <ul className="@container" aria-label={t('title')}>
+        <ul data-support-area="campaigns.broadcasts.list" className="@container" aria-label={t('title')}>
           {broadcasts.map((broadcast) => {
             const status = getBroadcastStatus(broadcast.status);
             const started = broadcastStarted(broadcast.status);
@@ -317,7 +324,7 @@ export default function BroadcastsPage() {
                       <span className="truncate">
                         {instagram ? tc('textMessage') : broadcast.template_name}
                         {' · '}
-                        {broadcastWhen(broadcast, tc)}
+                        {broadcastWhen(broadcast, tc, timeZone)}
                         {showSendFrom && !instagram ? ` · ${tn('picker.sendFrom')}: ${sendFromOf(broadcast)}` : ''}
                       </span>
                     </span>

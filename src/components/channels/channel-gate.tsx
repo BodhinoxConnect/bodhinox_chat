@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -105,8 +106,12 @@ export function ChannelOffState({ state, onRetry }: { state: WorkspaceChannel; o
   );
 }
 
-/** The slim banner for an enabled channel that is not connected yet or needs attention; nothing otherwise. */
-export function ChannelStatusBanner({ state }: { state: WorkspaceChannel }) {
+/**
+ * The slim banner for an enabled channel that is not connected yet or needs attention; nothing otherwise.
+ * `compact`: a small amber pill for a toolbar, the full sentence as its tooltip.
+ * `inline`: one line of small text for a status line (the flow editor's, under the name): what is wrong, then Fix it.
+ */
+export function ChannelStatusBanner({ state, compact = false, inline = false }: { state: WorkspaceChannel; compact?: boolean; inline?: boolean }) {
   const t = useTranslations('ChannelGate');
   const canEdit = useCan('edit-settings');
   if (state.state !== 'setup' && state.state !== 'attention') return null;
@@ -116,6 +121,47 @@ export function ChannelStatusBanner({ state }: { state: WorkspaceChannel }) {
     ? t(instagram ? 'setupInstagram' : 'setupWhatsapp')
     : t(instagram ? 'attentionInstagram' : 'attentionWhatsapp');
   const Icon = setup ? PlugZap : AlertTriangle;
+  if (inline) {
+    const short = setup ? t(instagram ? 'setupShortInstagram' : 'setupShortWhatsapp') : t(instagram ? 'attentionShortInstagram' : 'attentionShortWhatsapp');
+    return (
+      <span data-channel-banner={state.state} title={message} className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-700 dark:text-amber-400">
+        <Icon className="size-3 shrink-0" aria-hidden />
+        <span className="sr-only">{message}</span>
+        {/* The channel's name where room is short (the full sentence is the tooltip), the short sentence where there is room. */}
+        <span aria-hidden className="@[100rem]:hidden">{instagram ? 'Instagram' : 'WhatsApp'}</span>
+        <span aria-hidden className="hidden @[100rem]:inline">{short}</span>
+        {canEdit ? (
+          <Link href={channelSettingsPath(state.channel)}
+            className="ml-1 shrink-0 rounded font-semibold text-amber-800 underline decoration-amber-500/50 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-300">
+            {setup ? t('connect') : t('fix')}
+          </Link>
+        ) : (
+          <span className="ml-1 shrink-0">{t('askAdmin')}</span>
+        )}
+      </span>
+    );
+  }
+  if (compact) {
+    const short = setup ? t(instagram ? 'setupShortInstagram' : 'setupShortWhatsapp') : t(instagram ? 'attentionShortInstagram' : 'attentionShortWhatsapp');
+    return (
+      <span data-channel-banner={state.state} title={message}
+        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-amber-500/12 pr-1 pl-2.5 text-xs font-medium text-amber-700 dark:bg-amber-400/12 dark:text-amber-300">
+        {/* Which channel it is, always: the channel's own glyph with the warning sign. */}
+        <ChannelGlyph channel={state.channel} />
+        <Icon className="size-3.5 shrink-0" aria-hidden />
+        <span className="sr-only">{message}</span>
+        <span aria-hidden className="hidden truncate @7xl:inline">{short}</span>
+        {canEdit ? (
+          <Link href={channelSettingsPath(state.channel)}
+            className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 transition-colors hover:bg-amber-500/25 focus-visible:outline-2 focus-visible:outline-amber-500 dark:text-amber-200">
+            {setup ? t('connect') : t('fix')}
+          </Link>
+        ) : (
+          <span className="shrink-0 px-1.5">{t('askAdmin')}</span>
+        )}
+      </span>
+    );
+  }
   return (
     <div
       data-channel-banner={state.state}

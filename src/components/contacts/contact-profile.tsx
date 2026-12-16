@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
   ArrowLeft, Ban, Check, Copy, Download, Loader2, MessageSquare, MoreHorizontal, Pencil, Plus, Send, ShoppingBag, Tag as TagIcon,
   Trash2, UserRound, X, Inbox, FileText, ShieldCheck, Upload, CircleDot, CalendarDays,
@@ -28,16 +29,22 @@ import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { TemplatePicker, type TemplateSendValues } from '@/components/inbox/template-picker';
+import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
+import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { authFetch } from '@/lib/auth/client';
+import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import { formatCurrency } from '@/lib/currency';
 import { formatMoney } from '@/lib/format/money';
-import { conversationInboxPath } from '@/lib/inbox/inbox-scope';
+import { conversationChannelOf, conversationInboxPath } from '@/lib/inbox/inbox-scope';
 import { MASK_CHAR } from '@/lib/inbox/masking';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { avatarTone, initials } from '@/lib/ui/avatar-tone';
 import { contactHandle } from '@/lib/whatsapp/wa-identity';
+import { ConsentHistory } from '@/components/inbox/consent';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { useCan } from '@/hooks/use-can';
@@ -69,8 +76,10 @@ const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
 export function ContactProfile({ contactId }: { contactId: string }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
+  const tl = useTranslations('Inbox.conversationList');
   const td = useTranslations('Contacts.detailView');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   const router = useRouter();
   const searchParams = useSearchParams();
   const db = createClient();
@@ -83,6 +92,9 @@ export function ContactProfile({ contactId }: { contactId: string }) {
   const { fields: customFields } = useCustomFields();
   const { data: channels } = useWorkspaceChannels();
   const enabledChannels: Channel[] = useMemo(() => (channels?.enabled ?? ['whatsapp']) as Channel[], [channels]);
+  // Which number / Instagram account each conversation is on (badges with 2+ of a kind only).
+  const { numbers: whatsappNumbers } = useWhatsAppNumbers();
+  const igAccounts = useInstagramAccounts();
 
   const [contact, setContact] = useState<Contact | null>(null);
   const [missing, setMissing] = useState(false);
@@ -328,7 +340,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
     const conversations = data?.conversations ?? [];
     const convo = [...conversations].sort((a, b) => (a.status !== 'closed' ? 0 : 1) - (b.status !== 'closed' ? 0 : 1))[0];
     if (convo) {
-      router.push(conversationInboxPath(convo.channel as Channel, enabledChannels, convo.id));
+      router.push(conversationInboxPath(conversationChannelOf(convo), enabledChannels, convo.id));
       return;
     }
     const name = contact.name?.split(' ')[0] || contactHandle(contact);
@@ -336,7 +348,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       toast.error(t('profile.message.blocked', { name }));
       return;
     }
-    if (!contact.phone) {
+    if (!contact.phone && !contact.wa_user_id) {
       setIgOnlyOpen(true);
       return;
     }
@@ -379,7 +391,10 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       toast.success(td('toastTemplateSent', { name: template.name }));
       // Jump to the chat the send opened (the reload also shows the send on the timeline).
       const fresh = await loadOverview();
-      const convo = fresh?.conversations.find((c) => c.channel === 'whatsapp');
+      // The most recent WhatsApp chat: the one the send just wrote to.
+      const convo = fresh?.conversations
+        .filter((c) => c.channel === 'whatsapp')
+        .reduce<(typeof fresh.conversations)[number] | null>((best, c) => (!best || (c.last_message_at ?? '') > (best.last_message_at ?? '') ? c : best), null);
       if (convo) router.push(conversationInboxPath('whatsapp', enabledChannels, convo.id));
     } catch (err) {
       toast.error(td('toastTemplateFailed', { reason: err instanceof Error ? err.message : td('networkError') }));
@@ -453,18 +468,19 @@ export function ContactProfile({ contactId }: { contactId: string }) {
   const contactTags = allTags.filter((tag) => tagIds.includes(tag.id));
   const timeline = overview?.timeline ?? [];
   const shownEvents = showAll ? timeline : timeline.slice(0, TIMELINE_PREVIEW);
-  const hasWhatsApp = !!contact.phone;
+  const hasWhatsApp = !!(contact.phone || contact.wa_user_id);
   const hasInstagram = overview?.has_instagram ?? false;
 
   return (
-    <div className="min-w-0 space-y-5">
+    // data-support-redact: the contact's details stay out of Khaga Support notes and screenshots.
+    <div className="min-w-0 space-y-5" data-support-redact="" data-support-area="contacts.profile">
       <Link href="/contacts" className="inline-flex items-center gap-1.5 rounded-md text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
         <ArrowLeft className="size-4" aria-hidden />
         {t('profile.backToPeople')}
       </Link>
 
       {/* Header */}
-      <header className="flex flex-wrap items-center gap-4">
+      <header className="flex flex-wrap items-center gap-4" data-support-area="contacts.profile.header">
         <div className="flex min-w-0 flex-[1_1_260px] items-center gap-4">
           <span aria-hidden className={cn('flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold', avatarTone(displayName))}>
             {initials(contact.name)}
@@ -472,8 +488,8 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           <div className="min-w-0 flex-1">
             <h1 className="text-[22px] font-bold tracking-tight break-words text-foreground [overflow-wrap:anywhere]">{displayName}</h1>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
-              {[contact.city, t('profile.added', { date: formatDay(contact.created_at, locale) }),
-                lastSeen ? t('profile.lastSeen', { when: formatLastSeen(lastSeen, locale, t) }) : null].filter(Boolean).join(' · ')}
+              {[contact.city, t('profile.added', { date: formatDay(contact.created_at, locale, timeZone) }),
+                lastSeen ? t('profile.lastSeen', { when: formatLastSeen(lastSeen, locale, timeZone, t) }) : null].filter(Boolean).join(' · ')}
             </p>
             {(contact.opted_out_at || contact.blocked_at) && (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -531,7 +547,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       <div className="grid grid-cols-1 items-start gap-4 min-[1100px]:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4">
           {/* Details */}
-          <section className={CARD} aria-labelledby="ct-details">
+          <section className={CARD} aria-labelledby="ct-details" data-support-area="contacts.profile.details">
             <h2 id="ct-details" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.details')}</h2>
             <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
               {DETAIL_KEYS.map((key) => (
@@ -577,7 +593,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           </section>
 
           {/* Custom fields */}
-          <section className={CARD} aria-labelledby="ct-custom">
+          <section className={CARD} aria-labelledby="ct-custom" data-support-area="contacts.profile.custom-fields">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 id="ct-custom" className={CARD_TITLE}>{t('profile.customFields')}</h2>
               <Link href="/contacts/fields" className="rounded-md text-[13px] font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
@@ -609,7 +625,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           </section>
 
           {/* Notes */}
-          <section className={CARD} aria-labelledby="ct-notes">
+          <section className={CARD} aria-labelledby="ct-notes" data-support-area="contacts.profile.notes">
             <h2 id="ct-notes" className={CARD_TITLE}>{t('profile.notes')}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">{t('profile.notesHint')}</p>
             {canEdit && (
@@ -634,7 +650,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                   <p className="text-sm whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{note.note_text}</p>
                   <div className="mt-1.5 flex items-center justify-between gap-2">
                     <small className="text-xs text-muted-foreground">
-                      {[memberName(members, note.user_id), formatWhen(note.created_at, locale, t)].filter(Boolean).join(' · ')}
+                      {[memberName(members, note.user_id), formatWhen(note.created_at, locale, timeZone, t)].filter(Boolean).join(' · ')}
                     </small>
                     {canEdit && (
                       <Button variant="ghost" size="icon-sm" className="text-muted-foreground hover:text-destructive" aria-label={td('deleteNote')} onClick={() => setNoteToDelete(note.id)}>
@@ -648,7 +664,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           </section>
 
           {/* Timeline */}
-          <section className={CARD} aria-labelledby="ct-timeline">
+          <section className={CARD} aria-labelledby="ct-timeline" data-support-area="contacts.profile.timeline">
             <h2 id="ct-timeline" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.timeline')}</h2>
             {timeline.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">{overview ? t('profile.noEvents') : t('loading')}</p>
@@ -661,7 +677,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                     </span>
                     <div className="min-w-0">
                       <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">{describeEvent(event)}</p>
-                      <small className="text-xs text-muted-foreground">{formatWhen(event.at, locale, t)}</small>
+                      <small className="text-xs text-muted-foreground">{formatWhen(event.at, locale, timeZone, t)}</small>
                     </div>
                   </li>
                 ))}
@@ -676,9 +692,9 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           <ContactTimeline contactId={contactId} className={CARD} titleClassName={CARD_TITLE} />
         </div>
 
-        <aside className="flex min-w-0 flex-col gap-4">
+        <aside className="flex min-w-0 flex-col gap-4" data-support-area="contacts.profile.sidebar">
           {/* Labels */}
-          <section className={CARD} aria-labelledby="ct-labels">
+          <section className={CARD} aria-labelledby="ct-labels" data-support-area="contacts.profile.labels">
             <h2 id="ct-labels" className={cn(CARD_TITLE, 'mb-3')}>{t('profile.labels')}</h2>
             <div className="flex flex-wrap items-center gap-1.5">
               {contactTags.map((tag) => (
@@ -715,7 +731,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           </section>
 
           {/* Messaging consent, one switch per channel */}
-          <section className={CARD} aria-labelledby="ct-messaging">
+          <section className={CARD} aria-labelledby="ct-messaging" data-support-area="contacts.profile.messaging">
             <h2 id="ct-messaging" className={cn(CARD_TITLE, 'mb-1')}>{t('profile.messaging')}</h2>
             <div className="divide-y divide-border">
               <div className="flex items-center gap-3 py-2.5">
@@ -725,7 +741,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                   <small className="block text-xs text-muted-foreground">
                     {!hasWhatsApp ? t('profile.consent.notConnected')
                       : contact.opted_out_at ? t('profile.consent.optedOut')
-                        : contact.opted_in_at ? t('profile.consent.optedInOn', { date: formatDay(contact.opted_in_at, locale) })
+                        : contact.opted_in_at ? t('profile.consent.optedInOn', { date: formatDay(contact.opted_in_at, locale, timeZone) })
                           : t('profile.consent.noRecord')}
                   </small>
                 </div>
@@ -753,6 +769,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                 />
               </div>
             </div>
+            <ConsentHistory key={[contact.id, contact.opted_out_at, contact.opted_in_at, contact.instagram_opted_out_at].join(':')} contactId={contact.id} />
             <div className="mt-2 space-y-3">
               <ContactIdentities contactId={contact.id} onChanged={refreshAfterChange} />
               <InstagramFacts contactId={contact.id} className="border-t border-border pt-3" />
@@ -760,19 +777,24 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           </section>
 
           {/* Conversations */}
-          <section className={CARD} aria-labelledby="ct-convos">
+          <section className={CARD} aria-labelledby="ct-convos" data-support-area="contacts.profile.conversations">
             <h2 id="ct-convos" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.conversations')}</h2>
             {overview && overview.conversations.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">
                 {overview.conversations.map((c) => (
                   <li key={c.id}>
-                    <Link href={conversationInboxPath(c.channel as Channel, enabledChannels, c.id)}
+                    <Link href={conversationInboxPath(conversationChannelOf(c), enabledChannels, c.id)}
                       className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
-                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : 'bg-emerald-500')} />
+                      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', c.channel === 'instagram' ? 'bg-pink-500' : c.channel === 'webchat' ? 'bg-sky-500' : 'bg-emerald-500')} />
                       <span className="min-w-0 flex-1">
-                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
-                        <small className="block text-xs text-muted-foreground">
-                          {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, t) : null].filter(Boolean).join(' · ')}
+                        <strong className="block truncate text-[13px] font-semibold text-foreground">{c.last_message_text === DELETED_PREVIEW ? tl('deletedMessage') : c.last_message_text || (c.channel === 'instagram' ? 'Instagram' : 'WhatsApp')}</strong>
+                        <small className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                          <span className="shrink-0">
+                            {[c.channel === 'instagram' ? 'Instagram' : 'WhatsApp', c.last_message_at ? formatLastSeen(c.last_message_at, locale, timeZone, t) : null].filter(Boolean).join(' · ')}
+                          </span>
+                          {c.channel === 'instagram'
+                            ? <ConversationAccountBadge conversation={c} accounts={igAccounts} className="min-w-0" />
+                            : <ConversationNumberBadge conversation={c} numbers={whatsappNumbers} className="min-w-0" />}
                         </small>
                       </span>
                       <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
@@ -797,7 +819,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           </section>
 
           {/* Orders */}
-          <section className={CARD} aria-labelledby="ct-orders">
+          <section className={CARD} aria-labelledby="ct-orders" data-support-area="contacts.profile.orders">
             <h2 id="ct-orders" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.orders')}</h2>
             {overview && overview.orders.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">
@@ -806,7 +828,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
                     <Link href={`/commerce/orders/${o.id}`} className="flex items-center gap-2.5 rounded-lg p-2 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
                       <span className="min-w-0 flex-1">
                         <strong className="block truncate text-[13px] font-semibold text-foreground">{t('profile.orderName', { ref: orderRef(o) })}</strong>
-                        <small className="block text-xs text-muted-foreground">{formatDay(o.created_at, locale)} · {o.status}</small>
+                        <small className="block text-xs text-muted-foreground">{formatDay(o.created_at, locale, timeZone)} · {o.status}</small>
                       </span>
                       <b className="shrink-0 text-[13px] font-semibold tabular-nums text-foreground">{formatMoney(o.total_minor, o.currency, { locale })}</b>
                     </Link>
@@ -824,7 +846,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           <ContactAppointmentsCard contactId={contact.id} contactName={contact.name} />
 
           {/* Deals */}
-          <section className={CARD} aria-labelledby="ct-deals">
+          <section className={CARD} aria-labelledby="ct-deals" data-support-area="contacts.profile.deals">
             <h2 id="ct-deals" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.deals')}</h2>
             {deals.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">

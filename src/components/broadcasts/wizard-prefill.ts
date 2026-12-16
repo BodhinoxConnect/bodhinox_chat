@@ -79,7 +79,7 @@ export function prefillFromBroadcast(row: SourceRow, copyName?: (name: string) =
  * name (or the channel, for an Instagram text) and today's date, e.g. "diwali_offer · 19 Nov 2026".
  * The member can change it on the last step.
  */
-export function defaultCampaignName(base: string, date: Date, locale?: string): string {
-  const day = date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+export function defaultCampaignName(base: string, date: Date, locale?: string, timeZone?: string): string {
+  const day = date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone });
   return `${base.trim()} · ${day}`.slice(0, 200);
 }

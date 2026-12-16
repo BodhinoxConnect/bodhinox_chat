@@ -23,11 +23,6 @@ import {
   ArrowLeft,
   Loader2,
   Users,
-  Send,
-  CheckCheck,
-  Eye,
-  AlertCircle,
-  MessageCircle,
   Download,
   Radio,
   PlayCircle,
@@ -43,81 +38,17 @@ import {
 } from '@/lib/broadcast-status';
 import { useTranslations } from 'next-intl';
 import { useCan } from '@/hooks/use-can';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
-import { ChannelDot, broadcastStarted } from '@/components/broadcasts/broadcast-display';
+import { ChannelDot, broadcastStarted, campaignFunnel } from '@/components/broadcasts/broadcast-display';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
-
-interface StatCardProps {
-  label: string;
-  value: number;
-  total: number;
-  icon: React.ReactNode;
-  color: string;
-}
-
-function StatCard({ label, value, total, icon, color }: StatCardProps) {
-  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
-  return (
-    <div className="flex flex-col gap-1 rounded-xl border border-border bg-card p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <span className={`shrink-0 ${color}`}>{icon}</span>
-          <span className="truncate">{label}</span>
-        </span>
-        <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
-      </div>
-      <p className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{value.toLocaleString()}</p>
-    </div>
-  );
-}
-
-interface FunnelStep {
-  label: string;
-  value: number;
-  color: string;
-}
-
-/**
- * Pure-CSS funnel chart: decreasing-width rounded bars.
- * Width is relative to the largest step (typically Sent) so we
- * always render a full bar at the top and proportional tails.
- */
-function FunnelChart({ steps }: { steps: FunnelStep[] }) {
-  const t = useTranslations('Broadcasts.detail');
-  const max = Math.max(...steps.map((s) => s.value), 1);
-  return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <h3 className="mb-4 text-base font-semibold text-foreground">{t('funnel')}</h3>
-      <div className="space-y-3">
-        {steps.map((step) => {
-          const pctOfMax = Math.max(1, Math.round((step.value / max) * 100));
-          const pctOfSent =
-            steps[0].value > 0
-              ? Math.round((step.value / steps[0].value) * 100)
-              : 0;
-          return (
-            <div key={step.label} className="grid grid-cols-[4.5rem_minmax(0,1fr)_4rem_2.5rem] items-center gap-3 text-[13px]">
-              <span className="truncate text-muted-foreground">{step.label}</span>
-              <div className="h-[22px] overflow-hidden rounded-md bg-muted">
-                <div
-                  className={`h-full rounded-md ${step.color} transition-[width] duration-500`}
-                  style={{ width: `${pctOfMax}%` }}
-                />
-              </div>
-              <b className="text-right font-semibold tabular-nums text-foreground">{step.value.toLocaleString()}</b>
-              <small className="text-right text-xs tabular-nums text-muted-foreground">{pctOfSent}%</small>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+import { planAllows, usePlan } from '@/lib/billing/client';
+import { EXPLAINED_RECIPIENT_CODES, FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
 
 // Chip order follows the prototype: furthest along first.
 const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
@@ -167,7 +98,12 @@ export default function BroadcastDetailPage() {
   const tc = useTranslations('Campaigns');
   const tStatus = useTranslations('Broadcasts.status');
   const tn = useTranslations('whatsappNumbers');
+  const { formatDate } = useWorkspaceTime();
+  // Meta refusals with a known meaning are explained in the member's language; any other keeps Meta's text.
+  const recipientReason = (r: BroadcastRecipient): string | null =>
+    r.error_code && EXPLAINED_RECIPIENT_CODES.has(r.error_code) ? t(`recipientReason.${r.error_code}`) : r.error_message ?? null;
   const canSend = useCan('send-messages');
+  const plan = usePlan();
   // Reconciling uncertain sends is an admin action (the route checks it too).
   const canReconcile = useCan('edit-settings');
   // "Send from" only matters when the workspace has more than one number.
@@ -196,6 +132,8 @@ export default function BroadcastDetailPage() {
   // Sends Meta never confirmed: left out of "Retry failed" until staff mark them.
   const [uncertainTotal, setUncertainTotal] = useState(0);
   const [uncertain, setUncertain] = useState<UncertainRecipient[]>([]);
+  // Recipients Meta rate-limited at least once, and how many were sent on a later automatic pass.
+  const [autoRetry, setAutoRetry] = useState<{ retried: number; recovered: number }>({ retried: 0, recovered: 0 });
   const [selectedUncertain, setSelectedUncertain] = useState<Set<string>>(new Set());
   const confirm = useConfirm();
   const [reconciling, setReconciling] = useState(false);
@@ -245,12 +183,24 @@ export default function BroadcastDetailPage() {
         setUncertain([]);
       }
       setUncertainTotal(uncertainCount);
+      // An extra: a failed read leaves the line out rather than failing the page.
+      const retries = await authFetch(`/api/broadcasts/${broadcastId}/retries`).catch(() => null);
+      const retryBody = retries?.ok ? ((await retries.json().catch(() => null)) as { retried?: number; recovered?: number } | null) : null;
+      setAutoRetry({ retried: retryBody?.retried ?? 0, recovered: retryBody?.recovered ?? 0 });
       setSelectedUncertain(new Set());
       // Exact per-status counts for the recipient chips (the table loads at most 1,000 rows).
       const tallies = Object.fromEntries(await Promise.all(RECIPIENT_STATUSES.map(async (s) => [s, await countStatus(s)] as const))) as Record<RecipientStatus, number>;
       setStatusCounts(tallies);
       setPendingCount(tallies.pending);
-      setRetryableCount(Math.max(0, tallies.failed - uncertainCount));
+      // Meta's final refusals for a person (marketing limit, cannot receive) are never retried either.
+      const finalFailed = await db
+        .from('broadcast_recipients')
+        .select('id', { count: 'exact', head: true })
+        .eq('broadcast_id', broadcastId)
+        .eq('status', 'failed')
+        .in('error_code', [...FINAL_RECIPIENT_CODES]);
+      if (finalFailed.error) throw finalFailed.error;
+      setRetryableCount(Math.max(0, tallies.failed - uncertainCount - (finalFailed.count ?? 0)));
     } catch (err) {
       setError(err instanceof Error ? err.message : t('notFound'));
     } finally {
@@ -290,7 +240,7 @@ export default function BroadcastDetailPage() {
       r.sent_at ?? '',
       r.delivered_at ?? '',
       r.read_at ?? '',
-      r.error_message ?? '',
+      recipientReason(r) ?? '',
     ]);
     const csv = toCsv([header, ...rows]);
     const safeName = broadcast.name.replace(/[^a-z0-9-_]+/gi, '-').toLowerCase();
@@ -430,18 +380,14 @@ export default function BroadcastDetailPage() {
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
   const isPaused = broadcast.status === 'paused';
-
-  const funnelSteps: FunnelStep[] = [
-    { label: t('stats.sent'), value: broadcast.sent_count, color: 'bg-primary' },
-    { label: t('stats.delivered'), value: broadcast.delivered_count, color: 'bg-primary/85' },
-    { label: t('stats.read'), value: broadcast.read_count, color: 'bg-primary/70' },
-    { label: t('stats.replied'), value: broadcast.replied_count, color: 'bg-primary/55' },
-  ];
+  // The worker holds a campaign the plan no longer covers (broadcastDispatchable): say so instead of "stalled".
+  const heldForPlan = !planAllows(plan, 'broadcasts')
+    && ((broadcast.status === 'sending' && pendingCount > 0) || broadcast.status === 'scheduled');
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.broadcast-detail" className="space-y-6">
       {/* Header */}
-      <div>
+      <div data-support-area="campaigns.broadcast-detail.header">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -487,7 +433,7 @@ export default function BroadcastDetailPage() {
                   );
                 })()}
                 <span>
-                  {t('createdAt', { date: new Date(broadcast.created_at).toLocaleDateString() })}
+                  {t('createdAt', { date: formatDate(broadcast.created_at, 'day') })}
                 </span>
               </div>
             </div>
@@ -510,11 +456,18 @@ export default function BroadcastDetailPage() {
       </div>
       {actions.dialogs}
 
+      {heldForPlan && (
+        <div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
+          <p className="font-medium text-foreground">{t('heldPlanTitle')}</p>
+          <p className="mt-0.5 text-muted-foreground">{t('heldPlanHint')}</p>
+        </div>
+      )}
+
       {/* Scheduled: when it will start, with reschedule and cancel. */}
       {broadcast.status === 'scheduled' && broadcast.scheduled_at && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 p-4">
           <p className="text-sm font-medium text-foreground">
-            {t('scheduledFor', { when: new Date(broadcast.scheduled_at).toLocaleString() })}
+            {t('scheduledFor', { when: formatDate(broadcast.scheduled_at) })}
           </p>
           {canSend && <div className="flex flex-wrap items-center gap-2">
             <input
@@ -535,15 +488,27 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
+      {autoRetry.retried > 0 && (
+        <p data-auto-retry-summary className="text-sm text-muted-foreground">
+          {t('autoRetrySummary', { recovered: autoRetry.recovered, retried: autoRetry.retried })}
+        </p>
+      )}
+
       {/* Resume / retry (issue #472). Only rendered when there is
           actually something outstanding. */}
       {isPaused && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
-          <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+          <div>
+            {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
+            {broadcast.pause_reason && (
+              <p className="font-medium text-foreground">{t(`pauseReason.${broadcast.pause_reason}`)}</p>
+            )}
+            <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+          </div>
         </div>
       )}
 
-      {!notStarted && !isPaused && (pendingCount > 0 || retryableCount > 0) && (
+      {!notStarted && !isPaused && !heldForPlan && (pendingCount > 0 || retryableCount > 0) && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
           <div className="text-sm">
             <p className="font-medium text-foreground">
@@ -652,54 +617,33 @@ export default function BroadcastDetailPage() {
         </div>
       )}
 
-      {/* Stats — 6 cards: Total / Sent / Delivered / Read / Replied / Failed */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatCard
-          label={t('stats.totalRecipients')}
-          value={broadcast.total_recipients}
-          total={broadcast.total_recipients}
-          icon={<Users className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.sent')}
-          value={broadcast.sent_count}
-          total={broadcast.total_recipients}
-          icon={<Send className="h-4 w-4" />}
-          color="text-primary"
-        />
-        <StatCard
-          label={t('stats.delivered')}
-          value={broadcast.delivered_count}
-          total={broadcast.total_recipients}
-          icon={<CheckCheck className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.read')}
-          value={broadcast.read_count}
-          total={broadcast.total_recipients}
-          icon={<Eye className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.replied')}
-          value={broadcast.replied_count}
-          total={broadcast.total_recipients}
-          icon={<MessageCircle className="h-4 w-4" />}
-          color="text-muted-foreground"
-        />
-        <StatCard
-          label={t('stats.failed')}
-          value={broadcast.failed_count}
-          total={broadcast.total_recipients}
-          icon={<AlertCircle className="h-4 w-4" />}
-          color="text-red-600 dark:text-red-400"
-        />
-      </div>
+      {/* Funnel: everyone it went to, then Sent > Delivered > Read > Replied and Failed, each with its share. */}
+      <section data-support-area="campaigns.broadcast-detail.funnel" aria-label={t('funnel')} className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
+        <div className="flex flex-col gap-1 bg-card p-4">
+          <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+            <Users className="size-3.5" aria-hidden />
+            {t('stats.totalRecipients')}
+          </span>
+          <b className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{broadcast.total_recipients.toLocaleString()}</b>
+        </div>
+        {campaignFunnel(broadcast).map((step) => (
+          <div key={step.key} className="flex flex-col gap-1 bg-card p-4">
+            <span className="flex items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
+              <span className="truncate">{t(`stats.${step.key}`)}</span>
+              <span className="tabular-nums">{step.percent}%</span>
+            </span>
+            <b className={cn('text-2xl font-bold tracking-tight tabular-nums', step.key === 'failed' && step.value > 0 ? 'text-red-600 dark:text-red-400' : 'text-foreground')}>
+              {step.value.toLocaleString()}
+            </b>
+            <span className="h-1 overflow-hidden rounded-full bg-muted" aria-hidden>
+              <span className={cn('block h-full rounded-full transition-[width] duration-500', step.key === 'failed' ? 'bg-red-500' : 'bg-primary')} style={{ width: `${step.percent}%` }} />
+            </span>
+          </div>
+        ))}
+      </section>
 
       {broadcastStarted(broadcast.status) && sales && (
-        <div className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
+        <div data-support-area="campaigns.broadcast-detail.sales" className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2 font-medium text-foreground">
               <ShoppingBag className="h-4 w-4 text-primary" />
@@ -717,7 +661,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {broadcast.tracked_url && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm">
+        <div data-support-area="campaigns.broadcast-detail.clicks" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4 text-sm">
           <div className="flex items-center gap-2">
             <MousePointerClick className="h-4 w-4 text-primary" />
             <span className="font-medium text-foreground">
@@ -731,7 +675,7 @@ export default function BroadcastDetailPage() {
       )}
 
       {broadcast.kind === 'api' && (
-        <div className="space-y-2 rounded-xl border border-border bg-card p-4">
+        <div data-support-area="campaigns.broadcast-detail.api" className="space-y-2 rounded-xl border border-border bg-card p-4">
           <p className="text-sm font-medium text-foreground">{t('apiTitle')}</p>
           <p className="text-xs text-muted-foreground">{t('apiHint')}</p>
           <pre className="overflow-x-auto rounded-md bg-muted p-3 text-xs text-foreground">{`curl -X POST ${origin}/api/v1/broadcasts/${broadcast.id}/recipients \\
@@ -742,14 +686,12 @@ export default function BroadcastDetailPage() {
       )}
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <FunnelChart steps={funnelSteps} />
+        <CampaignCostCard broadcastId={broadcast.id} />
         <BroadcastMessageCard broadcast={broadcast} />
       </div>
 
-      <CampaignCostCard broadcastId={broadcast.id} />
-
       {/* Recipients Table */}
-      <div className="rounded-xl border border-border bg-card">
+      <div data-support-area="campaigns.broadcast-detail.recipients" className="rounded-xl border border-border bg-card">
         <div className="space-y-3 border-b border-border px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-medium text-foreground">
@@ -822,7 +764,7 @@ export default function BroadcastDetailPage() {
                   <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t('table.error')}</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody data-support-redact="">
                 {pagedRecipients.map((recipient) => {
                   const rStatus = getRecipientStatus(recipient.status);
                   return (
@@ -841,22 +783,16 @@ export default function BroadcastDetailPage() {
                         </span>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {recipient.sent_at
-                          ? new Date(recipient.sent_at).toLocaleString()
-                          : '-'}
+                        {recipient.sent_at ? formatDate(recipient.sent_at) : '-'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {recipient.delivered_at
-                          ? new Date(recipient.delivered_at).toLocaleString()
-                          : '-'}
+                        {recipient.delivered_at ? formatDate(recipient.delivered_at) : '-'}
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {recipient.read_at
-                          ? new Date(recipient.read_at).toLocaleString()
-                          : '-'}
+                        {recipient.read_at ? formatDate(recipient.read_at) : '-'}
                       </TableCell>
                       <TableCell className="max-w-xs truncate text-xs text-red-600 dark:text-red-400">
-                        {recipient.error_message ?? '-'}
+                        {recipientReason(recipient) ?? '-'}
                       </TableCell>
                     </TableRow>
                   );

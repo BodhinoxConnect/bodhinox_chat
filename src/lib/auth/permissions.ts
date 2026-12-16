@@ -15,6 +15,7 @@
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { ForbiddenError } from './errors';
 import { ACCOUNT_ROLES, hasMinRole, type AccountRole } from './roles';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 
 export const FEATURE_PERMISSIONS = {
   'campaigns.send': 'agent',
@@ -45,10 +46,21 @@ export const FEATURE_PERMISSIONS = {
   'ai.insights': 'agent',
   'ai.knowledge': 'admin',
   'ai.settings': 'admin',
+  // v2.0-a WhatsApp calling (listed only while WHATSAPP_CALLING_ENABLED is on): answering and placing
+  // calls, and turning calling on or off per number.
+  'calls.use': 'agent',
+  'calls.settings': 'admin',
 } as const satisfies Record<string, AccountRole>;
 
 export type FeaturePermission = keyof typeof FEATURE_PERMISSIONS;
 export const PERMISSIONS = Object.keys(FEATURE_PERMISSIONS) as FeaturePermission[];
+export const CALL_PERMISSIONS = ['calls.use', 'calls.settings'] as const satisfies readonly FeaturePermission[];
+
+/** The permissions the settings grid lists: the calling ones only while the calling switch is on. */
+export function visiblePermissions(env: Record<string, string | undefined> = process.env): FeaturePermission[] {
+  if (callingEnabled(env)) return PERMISSIONS;
+  return PERMISSIONS.filter((p) => !(CALL_PERMISSIONS as readonly string[]).includes(p));
+}
 /** Roles a workspace may restrict (never the owner). */
 export const RESTRICTABLE_ROLES = ['admin', 'agent', 'viewer'] as const satisfies readonly AccountRole[];
 export type RestrictableRole = (typeof RESTRICTABLE_ROLES)[number];
@@ -88,9 +100,9 @@ export function effectivePermission(
 export type PermissionMatrix = Record<AccountRole, Record<FeaturePermission, boolean>>;
 
 /** The full role x feature grid for a workspace's restriction set. */
-export function permissionMatrix(restricted: ReadonlySet<string>): PermissionMatrix {
+export function permissionMatrix(restricted: ReadonlySet<string>, permissions: readonly FeaturePermission[] = PERMISSIONS): PermissionMatrix {
   return Object.fromEntries(
-    ACCOUNT_ROLES.map((role) => [role, Object.fromEntries(PERMISSIONS.map((p) => [p, effectivePermission(role, p, restricted)]))]),
+    ACCOUNT_ROLES.map((role) => [role, Object.fromEntries(permissions.map((p) => [p, effectivePermission(role, p, restricted)]))]),
   ) as PermissionMatrix;
 }
 

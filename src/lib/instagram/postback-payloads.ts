@@ -5,6 +5,8 @@
 //   menu:<flow id>                a persistent menu item tap starts that flow (Stage 3)
 //   optin:<run id>:<node key>     the "Opening DM" tap on a comment private reply resumes the run
 //   follow-check:<run id>:<node key>  "I followed" re-checks the follow gate
+//   ai-qr:<1-3>                   an AI agent's quick reply under its answer: the tap reaches the
+//                                 AI as the button's title, as typed text (aiQuickReplyPayload)
 //
 // A decoded code is only a claim: the engine must still load the flow or run
 // under withTenant for the conversation's own workspace and contact before it
@@ -62,4 +64,15 @@ export function decodePostback(payload: unknown): InstagramPostback | null {
   const kind = prefix === PREFIX.opt_in ? 'opt_in' : prefix === PREFIX.follow_check ? 'follow_check' : null;
   if (!kind || first === undefined || second === undefined || !UUID.test(first) || !NODE_KEY.test(second)) return null;
   return { kind, runId: first, nodeKey: second };
+}
+
+/** The quick-reply payload of an AI agent's button at `position` (1-3). Made on the server, never by the model. */
+export function aiQuickReplyPayload(position: number): string {
+  if (!Number.isInteger(position) || position < 1 || position > 3) throw new PostbackPayloadError();
+  return `ai-qr:${position}`;
+}
+
+/** True for a payload aiQuickReplyPayload made; no flow, menu or run owns these. */
+export function isAiQuickReplyPayload(payload: unknown): boolean {
+  return typeof payload === 'string' && /^ai-qr:[1-3]$/.test(payload);
 }

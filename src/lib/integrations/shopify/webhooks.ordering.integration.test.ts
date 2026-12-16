@@ -90,6 +90,24 @@ describe.skipIf(!db)('[CAP-01] [COM-04] Shopify webhooks: duplicates and reorder
     }
   });
 
+  it('with EXTERNAL_ORDERS_ENABLED, ends with one shipped and paid order for every delivery order', async () => {
+    process.env.EXTERNAL_ORDERS_ENABLED = 'true';
+    try {
+      let orderId = 43000;
+      for (const order of permutations(['create', 'paid', 'fulfilled'] as const)) {
+        orderId++;
+        for (const name of order) expect(await deliver(name, orderId)).toEqual({ status: 200, outcome: 'recorded' });
+        const rows = (await owner.query(`SELECT o.status, o.amount_paid_minor, (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS items,
+            (SELECT array_agg(d.type ORDER BY d.type) FROM domain_events d WHERE d.subject_id=o.id AND d.type IN ('order.created','order.paid')) AS events
+          FROM orders o WHERE o.account_id=$1 AND o.external_id=$2`, [accountA, String(orderId)])).rows;
+        expect(rows, `delivery order ${order.join(' -> ')}`).toEqual([
+          { status: 'dispatched', amount_paid_minor: '49900', items: 1, events: ['order.created', 'order.paid'] }]);
+      }
+    } finally {
+      delete process.env.EXTERNAL_ORDERS_ENABLED;
+    }
+  });
+
   it('records one event for five concurrent copies of one delivery and five concurrent redeliveries', async () => {
     const orderId = 42001;
     const same = await Promise.all(Array.from({ length: 5 }, () => deliver('paid', orderId, `ord-${seed}-same`)));

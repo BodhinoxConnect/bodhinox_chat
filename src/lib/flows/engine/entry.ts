@@ -1,5 +1,5 @@
 // Flow engine, entry group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
-import { adClickMatch, byPrecedence, defaultReplyApplies, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
+import { adClickMatch, byPrecedence, defaultReplyApplies, defaultReplyForAccount, igAdClickMatch, isTestContact, isTestUsername, keywordTriggerMatches, orderReceivedMatch, outsideHoursApplies, refTriggerMatch, shareToStoryMatches, storyReplyMatches, templateReplyMatch, type InstagramInboundFacts } from "../triggers";
 import { instagramConfig } from "@/lib/instagram/config";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { getWorkerPrisma } from "@/lib/db/prisma";
@@ -11,9 +11,11 @@ import { effectiveTriggers } from "../flow-triggers";
 import { intentMatches, type IntentCandidate } from "@/lib/ai/intent-match";
 import { instagramAutomationAllowed } from "@/lib/contacts/channel-consent";
 import { triggerAvailableOn, type Channel } from "@/lib/channels/capabilities";
-import { type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig } from "../types";
+import { type ButtonReplyTriggerConfig, type FlowRow, type ParsedInbound, type KeywordTriggerConfig, type TemplateReplyTriggerConfig, type AdClickTriggerConfig, type DefaultReplyTriggerConfig, type OutsideHoursTriggerConfig, type IgShareToStoryTriggerConfig, type IgStoryMentionTriggerConfig, type IgRefTriggerConfig, type IgStoryReplyTriggerConfig } from "../types";
 import { entryTriggerTexts, messageText } from "./helpers";
+import { rulesIntoFlowsEnabled } from "../contact-event-start";
 import { type AdminClient, flowListensOnConversation, frequencyAllows, storedInstagramFacts } from "./run";
+import { isWebchat } from "@/lib/webchat/channel-guard";
 
 export async function findEntryFlow(
   db: AdminClient,
@@ -44,6 +46,8 @@ export async function findEntryFlow(
     .eq("account_id", accountId).eq("id", conversationId).maybeSingle();
   if (error) return null;
   const row = data as { channel?: string | null; whatsapp_config_id?: string | null; instagram_account_id?: string | null } | null;
+  // Website chat starts no flows (v1.2-w2).
+  if (isWebchat(row?.channel)) return null;
   const conversation = {
     channel: (row?.channel === "instagram" ? "instagram" : "whatsapp") as Channel,
     whatsappConfigId: row?.whatsapp_config_id ?? null,
@@ -127,6 +131,9 @@ export async function findEntryFlow(
   // Flag off: a share to story is treated as any other unrecognised attachment (the default reply still applies), exactly as before Stage 4.
   const igFacts: InstagramInboundFacts = storedFacts.shareToStory && !instagramConfig()?.shareToStoryEnabled
     ? { ...storedFacts, shareToStory: undefined } : storedFacts;
+  // An Instagram account with a live default reply of its own skips the workspace-wide one.
+  const accountHasOwnDefaultReply = instagramAccountId !== null && typed.some((p) => p.trigger_type === "default_reply"
+    && (p.trigger.config as DefaultReplyTriggerConfig | null)?.instagram_account_id === instagramAccountId);
   // The workspace's working hours, read at most once and only for an outside_hours trigger.
   // A failed read counts as open: an away flow then stays quiet rather than firing by mistake.
   let hours: Promise<Pick<InboxSettings, "timezone" | "working_hours">> | undefined;
@@ -171,6 +178,7 @@ export async function findEntryFlow(
       const meant = await askIntents();
       if (meant) return meant;
       const cfg = config as DefaultReplyTriggerConfig;
+      if (!defaultReplyForAccount(cfg, instagramAccountId, accountHasOwnDefaultReply)) continue;
       if (defaultReplyApplies(message, igFacts, ourPostback) && await frequencyAllows(db, accountId, flow.id, contactId, cfg?.frequency)) {
         return found(flow, {});
       }
@@ -198,6 +206,12 @@ export async function findEntryFlow(
       const cfg = config as AdClickTriggerConfig;
       const vars = instagram ? igAdClickMatch(igFacts, cfg) : adClickMatch(message, cfg);
       if (vars) return found(flow, vars);
+    } else if (trigger.trigger_type === "button_reply") {
+      // P3 row 10 (Rules into Flows): a tap no run was waiting for, by its exact id (the rule trigger
+      // interactive_reply). Never one of our own Instagram postback codes. Dark while the flag is off.
+      const ids = (config as ButtonReplyTriggerConfig | null)?.reply_ids;
+      if (rulesIntoFlowsEnabled() && message.kind === "interactive_reply" && !ourPostback && Array.isArray(ids)
+        && ids.includes(message.reply_id)) return found(flow, {});
     } else if (trigger.trigger_type === "template_reply") {
       const vars = templateReplyMatch(message, config as TemplateReplyTriggerConfig);
       if (vars) return found(flow, vars);

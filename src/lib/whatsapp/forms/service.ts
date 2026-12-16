@@ -20,6 +20,7 @@ import { Prisma } from '@prisma/client';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { appOrigin } from '@/lib/auth/csrf';
+import { requireItemRoom } from '@/lib/billing/limits';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
@@ -47,6 +48,8 @@ import {
 } from '@/lib/whatsapp/meta-api';
 import { emptyFormDefinition, validateFormDefinition } from './definition';
 import { compileFlowJson, formInputFields } from './flow-json';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { toZonedIso } from '@/lib/time/workspace-time';
 import {
   FORM_CATEGORIES,
   type FormCategory,
@@ -196,7 +199,8 @@ export interface FormSummary {
 export async function listForms(ctx: TenantContext): Promise<FormSummary[]> {
   return withTenant(ctx, async (tx) => {
     const rows = await tx.whatsapp_forms.findMany({
-      where: { account_id: ctx.accountId },
+      // System forms (the date calendar) are made and kept by the app, not listed for editing.
+      where: { account_id: ctx.accountId, system_kind: null },
       select: {
         id: true, name: true, category: true, status: true, meta_flow_id: true,
         uses_endpoint: true, published_at: true, updated_at: true,
@@ -235,6 +239,7 @@ export async function createForm(ctx: TenantContext, input: FormInput): Promise<
       // The chosen number, else the default. A workspace with no number yet
       // can still draft a form; publishing binds it to the default then.
       const number = await formNumber(tx, ctx, input.whatsapp_config_id ?? null, true);
+      await requireItemRoom(tx, ctx.accountId, 'whatsapp_forms');
       return serialiseForm(await tx.whatsapp_forms.create({
         data: {
           account_id: ctx.accountId,
@@ -259,6 +264,8 @@ export async function updateForm(ctx: TenantContext, id: string, input: FormInpu
   try {
     return await withTenant(ctx, async (tx) => {
       const existing = await findForm(tx, ctx, id);
+      // The date calendar's definition is the app's: an edit would break the date it returns.
+      if (existing.system_kind) throw new FormServiceError(409, t('forms.systemFormLocked'));
       const changesFlow = input.definition !== undefined
         || (input.uses_endpoint !== undefined && input.uses_endpoint !== existing.uses_endpoint);
       if (changesFlow && LOCKED_STATUSES.has(existing.status)) throw new FormServiceError(409, t('forms.publishedLocked'));
@@ -312,6 +319,7 @@ export async function duplicateForm(ctx: TenantContext, id: string): Promise<Wha
       });
       const name = duplicateFormName(source.name, new Set(siblings.map((s) => s.name)));
       if (!name) throw new FormServiceError(409, t('forms.nameTaken'));
+      await requireItemRoom(tx, ctx.accountId, 'whatsapp_forms');
       return serialiseForm(await tx.whatsapp_forms.create({
         data: {
           account_id: ctx.accountId,
@@ -536,6 +544,15 @@ export async function deleteForm(ctx: TenantContext, id: string): Promise<void> 
  */
 export async function publishForm(ctx: TenantContext, id: string): Promise<WhatsAppForm> {
   assertAdmin(ctx);
+  return publishFormRow(ctx, id);
+}
+
+/**
+ * publishForm without the admin check, for a system form the app makes (the date calendar,
+ * date-calendar.ts): an agent sets it up, and RLS (system_write) lets an agent write only system-kind
+ * rows. The caller checks the role and that the form is a system form.
+ */
+export async function publishFormRow(ctx: TenantContext, id: string): Promise<WhatsAppForm> {
   const { form, access } = await withTenant(ctx, async (tx) => {
     const row = await findForm(tx, ctx, id);
     return { form: row, access: LOCKED_STATUSES.has(row.status) ? null : await metaAccess(tx, ctx, row) };
@@ -791,11 +808,12 @@ export async function exportResponsesCsv(ctx: TenantContext, id: string): Promis
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId ?? null}::uuid,'whatsapp_forms.responses_export',${form.id},${JSON.stringify({ rows: rows.length })}::jsonb)`;
 
+    const tz = await workspaceTimezone(tx, ctx.accountId);
     const header = [t('forms.csvSubmittedAt'), t('forms.csvContactName'), t('forms.csvPhone'), ...ids.map((f) => labels[f])];
     const lines = rows.map((r) => {
       const contact = r.contact_id ? byId.get(r.contact_id) : undefined;
       const answers = answersOf(r.response, ids);
-      return [r.created_at, contact?.name ?? '', contact?.phone ?? '', ...ids.map((f) => answerCell(answers[f], options.get(f)))]
+      return [toZonedIso(r.created_at, tz), contact?.name ?? '', contact?.phone ?? '', ...ids.map((f) => answerCell(answers[f], options.get(f)))]
         .map(csvCell)
         .join(',');
     });

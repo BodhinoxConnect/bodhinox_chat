@@ -1,9 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import type { AiConfig } from './types'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { AiError, type AiConfig } from './types'
 
 // Shared, hoisted mock state so the module mocks can close over it.
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/inbox/handoff-reminder', () => ({ alertHandoffUnassigned: vi.fn(async () => 'skipped') }));
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
 const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
+  aiUnavailableReason: vi.fn(async (): Promise<string | null> => null),
+  recordDailySkip: vi.fn<(input: { reason: string }) => Promise<boolean>>(async () => true),
   buildConversationContext: vi.fn(),
   retrieveKnowledge: vi.fn(),
   loadCustomerContext: vi.fn(),
@@ -11,6 +16,8 @@ const h = vi.hoisted(() => ({
   engineSendText: vi.fn(),
   loadAccountMetaCredentials: vi.fn(),
   conversationNumberDisconnected: vi.fn(),
+  conversationNumberOnPhoneApp: vi.fn(),
+  phoneAppReplyPaused: vi.fn(async () => false),
   sendTypingIndicator: vi.fn(),
   reserveAi: vi.fn(),
   settleAi: vi.fn(),
@@ -37,7 +44,7 @@ const h = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
+vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig, aiUnavailableReason: h.aiUnavailableReason }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 // The tests keep handing back excerpts; the scored search wraps them.
 vi.mock('./knowledge', () => ({
@@ -53,7 +60,9 @@ vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 vi.mock('./customer-context', () => ({ loadCustomerContext: h.loadCustomerContext }))
 // No ai_agents rows: the legacy single agent answers (auto-reply-agent.test.ts covers agent selection).
 vi.mock('./agents', async (importOriginal) => ({ ...(await importOriginal<typeof import('./agents')>()), pickAgent: async () => ({ kind: 'legacy' as const }) }))
-vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent }))
+vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
+// v1.1-c: the switch is read for real (vi.stubEnv); only the per-chat pause read is a mock.
+vi.mock('./phone-app', async (importOriginal) => ({ ...(await importOriginal<typeof import('./phone-app')>()), phoneAppReplyPaused: h.phoneAppReplyPaused }))
 vi.mock('./budget', async () => {
   const { PlanLimitError } = await import('@/lib/billing/entitlements')
   class AiWorkspaceCapError extends PlanLimitError { constructor() { super('cap reached') } }
@@ -78,6 +87,7 @@ vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: h.loadAccountMetaCredentials,
   conversationNumberDisconnected: h.conversationNumberDisconnected,
+  conversationNumberOnPhoneApp: h.conversationNumberOnPhoneApp,
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTypingIndicator: h.sendTypingIndicator,
@@ -136,7 +146,12 @@ vi.mock('./admin-client', () => ({
   }),
 }))
 
-import { AI_AUTO_REPLY_BURST_JOB, AI_BURST_WAIT_MS, AI_HOLDING_MESSAGE, dispatchInboundToAiReply, handleAutoReplyBurstJob, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
+// The workspace's own holding message (resolveHoldingMessage) is what goes to the customer.
+const holding = vi.hoisted(() => ({ text: 'Thanks for waiting! Our team will reply here soon.' }))
+vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => holding.text) }))
+const AI_HOLDING_MESSAGE = holding.text
+
+import { AI_AUTO_REPLY_BURST_JOB, AI_BURST_WAIT_MS, dispatchInboundToAiReply, handleAutoReplyBurstJob, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
 
 const RESERVATION = { reservation: true }
 const ROW_ID = '44444444-4444-4444-8444-444444444444'
@@ -170,6 +185,8 @@ beforeEach(() => {
   h.settleAi.mockReset().mockResolvedValue(undefined)
   h.failAi.mockReset().mockResolvedValue(undefined)
   h.recordReplyEvent.mockReset().mockResolvedValue(undefined)
+  h.recordDailySkip.mockReset().mockResolvedValue(true)
+  h.aiUnavailableReason.mockReset().mockResolvedValue(null)
   h.state.conv = {
     id: 'conv-1',
     account_id: 'acct-1',
@@ -200,11 +217,20 @@ beforeEach(() => {
   h.generateReply.mockResolvedValue({ text: 'Hello!', handoff: false })
   h.engineSendText.mockResolvedValue({ whatsapp_message_id: 'm1' })
   h.conversationNumberDisconnected.mockResolvedValue(false)
+  h.conversationNumberOnPhoneApp.mockReset().mockResolvedValue(false)
+  h.phoneAppReplyPaused.mockReset().mockResolvedValue(false)
   h.loadAccountMetaCredentials.mockResolvedValue({
     phoneNumberId: 'pn-1',
     accessToken: 'tok',
   })
   h.sendTypingIndicator.mockResolvedValue(undefined)
+})
+
+// v1.1-c: with AI_ON_PHONE_APP_NUMBERS_ENABLED unset (every test but the switch-on ones) the per-chat
+// phone-app pause is never read, so the AI path is exactly as before.
+afterEach(() => {
+  if (process.env.AI_ON_PHONE_APP_NUMBERS_ENABLED !== 'true') expect(h.phoneAppReplyPaused).not.toHaveBeenCalled()
+  vi.unstubAllEnvs()
 })
 
 describe('dispatchInboundToAiReply — eligibility gates', () => {
@@ -221,9 +247,9 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     )
   })
 
-  it('meters one AI message per inbound message (its id is the source key) and settles once', async () => {
+  it('meters one AI reply (a whole credit) per inbound message (its id is the source key) and settles once', async () => {
     await dispatchInboundToAiReply(ARGS)
-    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', `inbound:${ARGS.inboundMessageId}`, { message: true, tokens: 100, workspaceCap: true }, { worker: true })
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', `inbound:${ARGS.inboundMessageId}`, { site: 'auto_reply', tokens: 100, workspaceCap: true }, { worker: true })
     expect(h.settleAi).toHaveBeenCalledTimes(1)
     expect(h.settleAi).toHaveBeenCalledWith(RESERVATION, expect.objectContaining({ log: expect.objectContaining({ mode: 'auto_reply', conversationId: 'conv-1' }) }))
   })
@@ -238,6 +264,30 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
   })
 
+  it('Bodhinox AI: a failing platform key hands the chat to a person once; no second model, own key or retry', async () => {
+    // Every dispatch counts toward the per-account reply rate limit later tests rely on.
+    ;(await import('@/lib/rate-limit')).__resetRateLimitForTests()
+    h.loadAiConfig.mockResolvedValue(aiConfig({ keyMode: 'managed', keySource: 'platform' }))
+    h.generateReply.mockRejectedValueOnce(new AiError('Anthropic: out of credit', { code: 'provider_error' }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', expect.any(String), expect.objectContaining({ keySource: 'platform' }), { worker: true })
+    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: AI_HOLDING_MESSAGE }))
+    expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
+  })
+
+  it("own key: the reservation says so (no AI credits) and a failing key hands off without the platform key", async () => {
+    // Every dispatch counts toward the per-account reply rate limit later tests rely on.
+    ;(await import('@/lib/rate-limit')).__resetRateLimitForTests()
+    h.loadAiConfig.mockResolvedValue(aiConfig({ keyMode: 'own', keySource: 'workspace' }))
+    h.generateReply.mockRejectedValueOnce(new AiError('invalid key', { code: 'invalid_key', status: 401 }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.reserveAi).toHaveBeenCalledWith('acct-1', expect.any(String), expect.objectContaining({ keySource: 'workspace' }), { worker: true })
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    expect(h.generateReply.mock.calls[0][0].config.keySource).toBe('workspace')
+    expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
+  })
+
   it('sends no holding message when the holding send loses the conversation to a person', async () => {
     h.generateReply.mockRejectedValueOnce(new Error('provider down'))
     h.engineSendText.mockImplementationOnce(async () => { throw new Error('bot replies paused') })
@@ -245,14 +295,14 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(h.engineSendText).toHaveBeenCalledTimes(1)
   })
 
-  it('stands down without calling the model when the plan has no AI messages left', async () => {
+  it('hands the chat to the team without calling the model when the AI credits are used up, even without the handoff fallback', async () => {
     const { PlanLimitError } = await import('@/lib/billing/entitlements')
     h.reserveAi.mockRejectedValueOnce(new PlanLimitError('used up'))
-    await dispatchInboundToAiReply({ ...ARGS, requireHandoffOnUnavailable: true })
+    await dispatchInboundToAiReply({ ...ARGS, requireHandoffOnUnavailable: false })
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.settleAi).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
-    expect(h.state.updatePayload).toMatchObject({ bot_paused: true })
+    expect(h.state.updatePayload).toMatchObject({ bot_paused: true, ai_handoff_summary: expect.stringContaining("plan's AI credits are used up") })
   })
 
   it("over the workspace's monthly token cap: no model call, handed to staff with the reason", async () => {
@@ -356,6 +406,18 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     }
     await dispatchInboundToAiReply(ARGS)
     expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('stays quiet on a number also used in the WhatsApp Business phone app', async () => {
+    h.conversationNumberOnPhoneApp.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    // No model call, no reply, no typing sign: the owner may be answering from the phone.
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.sendTypingIndicator).not.toHaveBeenCalled()
+    expect(h.conversationNumberOnPhoneApp).toHaveBeenCalledWith(ARGS.accountId, ARGS.conversationId)
+    expect(h.recordDailySkip).toHaveBeenCalledWith(expect.objectContaining({ conversationId: ARGS.conversationId, reason: 'phone_app_number' }))
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
   })
 
   it("stands down quietly when the thread's number was disconnected", async () => {
@@ -694,7 +756,7 @@ describe('dispatchInboundToAiReply — Phase 13 safety guards', () => {
 
   it('retrieves customer-facing knowledge only', async () => {
     await dispatchInboundToAiReply(ARGS)
-    expect(h.retrieveKnowledge).toHaveBeenCalledWith(expect.anything(), 'acct-1', expect.anything(), 'hi', 5, 'customer')
+    expect(h.retrieveKnowledge).toHaveBeenCalledWith(expect.anything(), 'acct-1', expect.anything(), 'hi', 12, 'customer')
   })
 
   it('never logs the account id or customer text on the rate-limit path', async () => {
@@ -718,6 +780,68 @@ describe('dispatchInboundToAiReply — AI activity log', () => {
     expect(h.recordReplyEvent).toHaveBeenCalledTimes(1)
     return h.recordReplyEvent.mock.calls[0][0] as Record<string, unknown>
   }
+
+  it('records a skipped row with the plan reason when the plan lacks AI replies, with no model call', async () => {
+    const { planIncludes } = await import('@/lib/billing/feature-gate')
+    vi.mocked(planIncludes).mockResolvedValueOnce(false)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(recorded()).toMatchObject({ outcome: 'skipped', reason: 'plan_feature' })
+  })
+
+  it('records nothing for a plan without AI replies on a thread a human owns', async () => {
+    const { planIncludes } = await import('@/lib/billing/feature-gate')
+    vi.mocked(planIncludes).mockResolvedValueOnce(false)
+    h.state.conv!.assigned_agent_id = 'agent-9'
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
+  it('records a daily skip row ai_off when the master switch is off, ids and reason only, and sends nothing', async () => {
+    h.loadAiConfig.mockResolvedValue(null)
+    h.aiUnavailableReason.mockResolvedValue('ai_off')
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+    expect(h.recordDailySkip).toHaveBeenCalledTimes(1)
+    expect(h.recordDailySkip.mock.calls[0]).toEqual([{ accountId: 'acct-1', conversationId: 'conv-1', contactId: 'contact-1', reason: 'ai_off' }])
+  })
+
+  it('records not_configured when AI is on without a usable key', async () => {
+    h.loadAiConfig.mockResolvedValue(null)
+    h.aiUnavailableReason.mockResolvedValue('not_configured')
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip).toHaveBeenCalledWith(expect.objectContaining({ reason: 'not_configured' }))
+  })
+
+  it('records nothing for a workspace that never set AI up', async () => {
+    h.loadAiConfig.mockResolvedValue(null)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip).not.toHaveBeenCalled()
+  })
+
+  it("records channel_off when both channel switches are off, or only this thread's channel", async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false, instagramAutoReplyEnabled: false }))
+    await dispatchInboundToAiReply(ARGS)
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false, instagramAutoReplyEnabled: true }))
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip.mock.calls.map((call) => call[0].reason)).toEqual(['channel_off', 'channel_off'])
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('records no skip row on a switched-off thread a person owns', async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false }))
+    h.state.conv!.assigned_agent_id = 'agent-9'
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.recordDailySkip).not.toHaveBeenCalled()
+  })
+
+  it('records no skip row when the AI replies normally', async () => {
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.engineSendText).toHaveBeenCalled()
+    expect(h.recordDailySkip).not.toHaveBeenCalled()
+  })
 
   it('records one replied row with the question, reply, model and timing', async () => {
     await dispatchInboundToAiReply(ARGS)
@@ -1027,5 +1151,78 @@ describe('burst wait', () => {
   it('rejects a malformed payload', async () => {
     await expect(handleAutoReplyBurstJob('acct-1', { ...job, messageId: 'row-1' })).rejects.toThrow('Invalid AI auto-reply burst payload')
     expect(h.generateReply).not.toHaveBeenCalled()
+  })
+})
+
+describe('dispatchInboundToAiReply — AI on phone-app numbers (v1.1-c, switch on)', () => {
+  beforeEach(async () => {
+    (await import('@/lib/rate-limit')).__resetRateLimitForTests()
+    vi.stubEnv('AI_ON_PHONE_APP_NUMBERS_ENABLED', 'true')
+  })
+  const recorded = () => {
+    expect(h.recordReplyEvent).toHaveBeenCalledTimes(1)
+    return h.recordReplyEvent.mock.calls[0][0] as Record<string, unknown>
+  }
+
+  it('answers on a phone-app number: the blanket rule no longer blocks', async () => {
+    h.conversationNumberOnPhoneApp.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalled()
+    expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'conv-1', text: 'Hello!' }))
+    expect(h.conversationNumberOnPhoneApp).not.toHaveBeenCalled()
+    expect(h.recordDailySkip).not.toHaveBeenCalledWith(expect.objectContaining({ reason: 'phone_app_number' }))
+  })
+
+  it('stands down at the gate in a chat the owner answered from the phone app', async () => {
+    h.state.conv!.bot_paused = true
+    h.phoneAppReplyPaused.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(recorded()).toMatchObject({ outcome: 'skipped', reason: 'phone_app_reply' })
+  })
+
+  it('records nothing at the gate when WhatsApp AI replies are off (only Instagram on)', async () => {
+    h.loadAiConfig.mockResolvedValue(aiConfig({ autoReplyEnabled: false, instagramAutoReplyEnabled: true }))
+    h.state.conv!.bot_paused = true
+    h.phoneAppReplyPaused.mockResolvedValue(true)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.phoneAppReplyPaused).not.toHaveBeenCalled()
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
+  it('asks for the phone-app pause only in a chat where the AI is on', async () => {
+    h.state.conv!.bot_paused = true
+    h.phoneAppReplyPaused.mockResolvedValue(false)
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.phoneAppReplyPaused).toHaveBeenCalledWith('acct-1', 'conv-1', { aiOnInChat: true })
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
+  it('records nothing at the gate for a pause that is not the phone-app one', async () => {
+    h.state.conv!.bot_paused = true
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [true, 'phone_app_reply'],
+    [false, 'stale'],
+  ])('an echo landing between generation and send stops the send (phone-app pause %s -> %s)', async (paused, reason) => {
+    h.phoneAppReplyPaused.mockResolvedValue(paused)
+    h.engineSendText.mockImplementationOnce(async (args: { beforeSend: () => Promise<void> }) => {
+      // The echo pauses the chat after the post-generation check; the sender's last check sees it.
+      h.state.conv!.bot_paused = true
+      await args.beforeSend()
+      return { whatsapp_message_id: 'never' }
+    })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    // Only the reply attempt reached the sender: no holding message, no hand-over.
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+    expect(h.state.updatePayload).toBeNull()
+    expect(recorded()).toMatchObject({ outcome: 'skipped', reason })
   })
 })

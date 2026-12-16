@@ -3,11 +3,11 @@
 // Browser view of the workspace plan, for upgrade badges. The server
 // enforces every feature and limit; this only explains a disabled control.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { authFetch } from '@/lib/auth/client';
 import { useAuth } from '@/hooks/use-auth';
 import type { Entitlements } from './entitlements';
-import type { Feature } from './entitlements-catalogue';
+import type { Feature, LimitKey, PlanTermsView } from './entitlements-catalogue';
 
 export type PlanView = Entitlements & { usage: Record<string, number> };
 
@@ -69,4 +69,58 @@ export function usePlan(): PlanView | null {
 /** False only when the plan is known and lacks the feature. */
 export function planAllows(plan: PlanView | null, feature: Feature): boolean {
   return plan === null || plan.features[feature];
+}
+
+/** What a capped limit uses against its cap; null while loading, when unreadable and when unlimited. */
+export function limitUsage(plan: PlanView | null | undefined, key: LimitKey): { used: number; limit: number } | null {
+  const limit = plan?.limits[key];
+  if (!plan || limit === null || limit === undefined) return null;
+  return { used: plan.usage[key] ?? 0, limit };
+}
+
+/**
+ * limitUsage for a settings list; when the number of items it shows changes
+ * (one connected or removed), the plan is read again so the line follows.
+ */
+export function useLimitUsage(key: LimitKey, listed: number): { used: number; limit: number } | null {
+  const { plan } = usePlanState();
+  const seen = useRef<number | null>(null);
+  useEffect(() => {
+    if (seen.current !== null && seen.current !== listed) invalidatePlan();
+    seen.current = listed;
+  }, [listed]);
+  return limitUsage(plan, key);
+}
+
+// The live plan rows (priced plans, catalogue order), as the plan picker reads them. One request per page load.
+let catalogue: Promise<PlanTermsView[] | null> | null = null;
+
+function loadCatalogue(): Promise<PlanTermsView[] | null> {
+  if (!catalogue) {
+    catalogue = authFetch('/api/billing/prices', { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<{ plans?: PlanTermsView[] }>) : null))
+      .then((body) => (Array.isArray(body?.plans) ? body.plans : null))
+      .catch(() => null)
+      .then((plans) => {
+        if (!plans) catalogue = null;
+        return plans;
+      });
+  }
+  return catalogue;
+}
+
+/** The lowest plan, in catalogue order, whose features include `feature`; null when none (or unknown). */
+export function lowestPlanWith(plans: readonly PlanTermsView[] | null | undefined, feature: Feature): string | null {
+  return plans?.find((plan) => plan.features[feature] === true)?.id ?? null;
+}
+
+/** The plan id that first includes `feature`, from the live plan rows; null while loading or unknown. */
+export function useLowestPlanWith(feature: Feature): string | null {
+  const [plans, setPlans] = useState<PlanTermsView[] | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadCatalogue().then((rows) => { if (live) setPlans(rows); });
+    return () => { live = false; };
+  }, []);
+  return lowestPlanWith(plans, feature);
 }

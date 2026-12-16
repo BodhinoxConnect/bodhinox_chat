@@ -6,9 +6,9 @@ import { assertLiveEffects } from '@/lib/runtime/dry-run-guard';
 import { currentJobId } from './lease';
 export class UncertainDispatchError extends Error { constructor() { super('Provider outcome needs reconciliation before another send'); this.name = 'UncertainDispatchError'; } }
 /**
- * Thrown by a checkpointed stage that failed before it could have sent or queued anything (a pure
- * read failed). The stage's checkpoint is released and the job retries normally, instead of the
- * failure being treated as an uncertain dispatch. Never throw it after a send may have happened.
+ * Thrown by a checkpointed stage or a dispatchOnce send that failed before it could have sent or queued
+ * anything (a pure read failed). A stage's checkpoint is released and the job retries normally; an intent is
+ * 'failed', which retryRejected may claim again. Never throw it after a send may have happened.
  */
 export class NotDispatchedError extends Error { constructor(message: string) { super(message); this.name = 'NotDispatchedError'; } }
 
@@ -16,13 +16,15 @@ export class NotDispatchedError extends Error { constructor(message: string) { s
  * Errors that are always raised before any provider call: a number or
  * conversation the send cannot use (NoNumberError, including an Instagram
  * conversation on a WhatsApp path) and an Instagram request refused by its
- * local input checks. Nothing reached the provider, so the intent is 'failed'
+ * local input checks, and a staging send to a recipient not on STAGING_ALLOWED_RECIPIENTS
+ * (StagingSendRefusedError, APP_ENV=staging only), an opted-out contact (ConsentSuppressedError, v1.1-i), and a send that says so itself (NotDispatchedError). Nothing reached the provider, so the intent is 'failed'
  * (never retried automatically; a later attempt without retryRejected still
  * reports it as uncertain) rather than 'unknown'.
  */
 function refusedBeforeProvider(error: unknown): boolean {
   // By name: importing lib/instagram/graph here would pull the Graph clients into every sender's module graph.
-  return error instanceof NoNumberError || (error instanceof Error && error.name === 'InstagramGraphInputError');
+  return error instanceof NoNumberError || error instanceof NotDispatchedError
+    || (error instanceof Error && (error.name === 'InstagramGraphInputError' || error.name === 'StagingSendRefusedError' || error.name === 'ConsentSuppressedError'));
 }
 
 /** A persisted send intent prevents automatic retry after a crash or ambiguous provider timeout. */

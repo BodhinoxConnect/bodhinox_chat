@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ListTree, Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { instagramCall, jsonInit } from '@/components/instagram/comment-rules-editor';
 import type { InstagramFlowSummary } from '@/components/instagram/use-instagram-flows';
@@ -65,6 +66,7 @@ export function PersistentMenuEditor({ accountId, flows, canEdit }: {
   const t = useTranslations('Instagram.menu');
   const ts = useTranslations('Instagram.starters');
   const tc = useTranslations('Settings.instagram');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const [view, setView] = useState<PersistentMenuView | null>(null);
   const [rows, setRows] = useState<MenuRow[]>([]);
@@ -160,7 +162,7 @@ export function PersistentMenuEditor({ accountId, flows, canEdit }: {
           )} />
       )}
       {!view.managed && <p className="text-muted-foreground text-xs">{ts('replacesExisting')}</p>}
-      {view.syncedAt && <p className="text-muted-foreground text-xs">{t('lastSynced', { time: new Date(view.syncedAt).toLocaleString() })}</p>}
+      {view.syncedAt && <p className="text-muted-foreground text-xs">{t('lastSynced', { time: formatWith(view.syncedAt, { dateStyle: 'medium', timeStyle: 'short' }) })}</p>}
       {rows.length > 0 && <GroupedList>{rows.map((row, index) => (
         <div key={index} className="not-first:border-separator grid grid-cols-1 gap-2 px-4 py-3 not-first:border-t sm:grid-cols-[1fr_auto_1.5fr_auto] sm:items-end">
           <div className="space-y-1">

@@ -5,13 +5,16 @@ import { dispatchInboundToFlows, startFlowById } from "@/lib/flows/engine";
 import { flowSend } from "@/lib/flows/channel-send";
 import type { ParsedInbound } from "@/lib/flows/types";
 import { InstagramError } from "@/lib/instagram/errors";
-import { applyInstagramConsent, customKeywords, workerConsentSettings, type InstagramConsentSettings } from "@/lib/contacts/channel-consent";
+import { instagramAiReadable, instagramAiUnreadable } from "@/lib/instagram/ai-readable";
+import { applyConsentAllChannels, applyInstagramConsent, customKeywords, workerConsentSettings, type ConsentState, type InstagramConsentSettings } from "@/lib/contacts/channel-consent";
 import { clearExpiredPause, pauseActive } from "@/lib/inbox/automation-pause";
 import { dispatchInboundToAiReply, recordUnreadableInbound } from "@/lib/ai/auto-reply";
 import { dispatchWebhookEvent } from "@/lib/webhooks/deliver";
 import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
+import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from "@/lib/contacts/consent-settings";
+import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from "@/lib/contacts/whatsapp-consent-inbound";
 import { withTenant } from "@/lib/db/tenant";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { applyFormSaveTo, loadFormDefinition } from "./forms/responses";
@@ -20,6 +23,7 @@ import { asOrderMessagePayload, orderFlowVars, type OrderMessagePayload } from "
 import { sendOrderConfirmation } from "@/lib/commerce/order-confirmation";
 import { applyInboundLifecycle } from "@/lib/inbox/lifecycle";
 import { sendAwayMessage } from "@/lib/inbox/away-message";
+import { notifyInboundAlerts } from "@/lib/notifications/emit";
 import { parseHoldCodeMessage } from "@/lib/appointments/types";
 import { handleBookingCode } from "@/lib/appointments/inbound";
 import { handleReminderAction, parseReminderActionId } from "@/lib/appointments/reminder-actions";
@@ -34,6 +38,7 @@ import { aiDeploymentEnabled } from "@/lib/ai/gate";
 import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
+import { planIncludes } from "@/lib/billing/feature-gate";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -82,6 +87,13 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     }
     // The channel comes from the stored conversation, never from the job payload.
     const stored=await storedConversation(db,input);
+    // A website chat message (wc_ id, v1.2-w2) whose conversation is gone runs nothing: it must never
+    // fall back to the WhatsApp path (webhooks, automations) for a phone-less web contact. Ids-only log.
+    if(stored.missing&&input.metaMessageId.startsWith("wc_")) {
+      console.info("[inbound-actions] webchat_conversation_missing",{accountId:input.accountId,
+        conversationId:input.conversationId,messageId:input.messageId});
+      return;
+    }
     // Stage 5: a timed pause that has run out is cleared before anything reads
     // bot_paused, so this message reaches flows and automations again. Idempotent;
     // a conversation that is not paused, or paused until resumed, writes nothing.
@@ -94,6 +106,11 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       if(contactId!==input.contactId) console.info("[inbound-actions] contact_rebound",{accountId:input.accountId,
         conversationId:input.conversationId,messageId:input.messageId});
       await processInstagramActions(db,{...input,contactId},stage);
+      return;
+    }
+    if(stored.channel==="webchat") {
+      // Website chat: routing, alerts and webhooks only (v1.2-w2). Acts for the conversation's current contact.
+      await processWebchatActions(db,{...input,contactId:stored.contactId??input.contactId},stage);
       return;
     }
     if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
@@ -111,8 +128,11 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     }
     // A STOP/START message only records consent, and a blocked contact gets
     // no automated response; both still reach the message.received webhook.
-    const keyword=inboundConsentKeyword(input,text);
-    if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
+    // v1.1-h (switch on): also the workspace's own words, a Resubscribe tap and one confirmation reply.
+    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,text) : null;
+    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,text);
+    if(consent?.keyword) await recordWhatsAppConsent(db,input,consent,stage);
+    else if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
     // STOP also ends the contact's running flows, so no timer or payment resume sends more.
     if(keyword==="opt_out") await endRunsOnOptOut(db,input);
     const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at")
@@ -173,6 +193,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       // transactional, so a retried job repeats it safely without a checkpoint.
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
         contactId:input.contactId,messageId:input.messageId,text});
+      await alertTeam(input);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
@@ -181,6 +202,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
     }));
+    // The only send for a STOP/START, so it comes last: an unclear result stops the job here, after the consent, the
+    // ended flows and the webhook.
+    if(consent?.keyword) await replyToWhatsAppConsent(input,consent,stage);
     // Advisory AI assessment (Phase 13): only queues a debounced job for typed
     // customer text, never sends, and never throws. The env check keeps the
     // stage off the hot path when the deployment kill switch is off.
@@ -189,6 +213,13 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     if(!keyword&&!contact?.blocked_at&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await aiAssistantStages(input,text,stage);
   });
+}
+
+/** v1.1-l: members who chose "every new message" or "new leads", once routing has settled who has the chat. Never
+ * throws, sends nothing itself, and a retried job adds nothing (dedupe keys), so it needs no stage checkpoint. */
+function alertTeam(input:MessageInput) {
+  return notifyInboundAlerts({accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
+    messageId:input.messageId,isFirstInboundMessage:input.isFirstInboundMessage===true});
 }
 
 /**
@@ -221,16 +252,42 @@ type Db=ReturnType<typeof createAdminClient>;
 
 /**
  * The stored conversation's channel and current contact. Only a stored
- * Instagram conversation (Phase 11) takes the Instagram path; every other row
- * keeps the WhatsApp path.
+ * Instagram conversation (Phase 11) takes the Instagram path and only a stored
+ * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path.
  */
-async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"whatsapp";contactId:string|null;pauseExpired:boolean}> {
+async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean;missing:boolean}> {
   const {data,error}=await db.from("conversations").select("channel,contact_id,bot_paused,bot_paused_until")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(error) throw new Error("Conversation channel lookup failed");
   const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null}|null;
-  return {channel:row?.channel==="instagram" ? "instagram" : "whatsapp",contactId:row?.contact_id??null,
-    pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row)};
+  const channel=row?.channel==="instagram" ? "instagram" : row?.channel==="webchat" ? "webchat" : "whatsapp";
+  return {channel,contactId:row?.contact_id??null,
+    pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row),missing:!row};
+}
+
+/**
+ * Website chat inbound (v1.2-w2): the conversation.created webhook, lifecycle and routing (assignment,
+ * SLA, alerts) unless the contact is blocked, and the message.received webhook, each webhook behind its
+ * own stage checkpoint and sent only to endpoints that opted into 'webchat'. Nothing else runs on a web
+ * chat: no consent keywords, flows, automations, AI (reply, assessment, labels, routing to staff), away
+ * message, campaign reply credit, forms, orders or booking codes.
+ */
+async function processWebchatActions(db:Db,input:MessageInput,stage:Stage): Promise<void> {
+  if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
+    conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",
+  },{channel:"webchat"}));
+  const {data:contact,error}=await db.from("contacts").select("blocked_at")
+    .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
+  if(error) throw new Error("Contact lookup failed");
+  if(!(contact as {blocked_at?:string|null}|null)?.blocked_at) {
+    await applyInboundLifecycle({accountId:input.accountId,
+      conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId,text:input.contentText??""});
+    await alertTeam(input);
+  }
+  await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
+    conversation_id:input.conversationId,contact_id:input.contactId,channel:"webchat",webchat_message_id:input.messageId,
+    content_type:input.contentType,content_text:input.contentText,
+  },{channel:"webchat"}));
 }
 
 /**
@@ -241,7 +298,9 @@ async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"i
  * stage checkpoint, in the WhatsApp order. The AI reply and the away message
  * read their own Instagram switches (both off by default) and check the
  * 24-hour window themselves, skipping with a reason when it is closed.
- * Webhooks go only to endpoints that opted into Instagram and carry the
+ * A typed reply to a story reaches the AI like text; an emoji-only story
+ * reaction, a share or a story mention is recorded as unreadable for a person
+ * (src/lib/instagram/ai-readable.ts). Webhooks go only to endpoints that opted into Instagram and carry the
  * Instagram ids, never a phone number. Still skipped because they are
  * WhatsApp-only: campaign reply credit, WhatsApp forms, cart orders and their
  * confirmation, and BOOK codes.
@@ -253,10 +312,15 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   const text=input.contentText??"";
   // Stage 5: Instagram consent is per channel. STOP (built-in or the workspace's
   // own words) sets instagram_opted_out_at only and ends the contact's Instagram
-  // runs; START clears it. The contact-wide WhatsApp opt-out is not touched.
+  // runs; START clears it. The contact-wide WhatsApp opt-out is touched only with the
+  // workspace's all-channels switch (recordInstagramConsent).
   const consent=await workerConsentSettings(input.accountId);
   const keyword=inboundConsentKeyword(input,text,customKeywords(consent));
-  if(keyword) await respondToInstagramConsent(input,keyword,consent,stage);
+  // A plan without Instagram: the message was stored and is routed below, but nothing automatic
+  // answers (no consent reply, flow, automation, AI or away message). STOP/START is still recorded.
+  const planned=await planIncludes(input.accountId,"instagram");
+  if(keyword&&planned) await respondToInstagramConsent(input,keyword,consent,stage);
+  else if(keyword) await recordInstagramConsent(input,keyword==="opt_out" ? "opted_out" : "opted_in");
   const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at,instagram_opted_out_at")
     .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
   if(contactError) throw new Error("Contact consent lookup failed");
@@ -266,10 +330,11 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
   // after the keyword check, so START always works. All still reach the
   // message.received webhook.
   const unsubscribed=Boolean((contact as {instagram_opted_out_at?:string|null}|null)?.instagram_opted_out_at);
-  if(!keyword&&!contact?.blocked_at&&unsubscribed) {
+  if(!keyword&&!contact?.blocked_at&&(unsubscribed||!planned)) {
     // Lifecycle and routing still run, so a person sees and answers the message.
     await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
+    await alertTeam(input);
   } else if(!keyword&&!contact?.blocked_at) {
     // Read before the stage claims its checkpoint: a failed read sends nothing, so the job retries.
     const message=await flowMessage(db,input,text);
@@ -282,27 +347,39 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     const automations=flow?.consumed ? {replied:false as const,matched:false} : await respondWithInstagramAutomations(input,text,stage);
     const aiFallback=flow?.outcome==="ai_fallback"||automations.replied==="ai_fallback";
     const unanswered=!flow?.consumed&&!automations.replied&&!automations.matched;
-    if((aiFallback||unanswered)&&!input.interactiveReplyId&&input.contentType==="text"&&text.trim()) await stage("ai_reply",()=>dispatchInboundToAiReply({
+    // As on WhatsApp, the AI waits a few seconds for the rest of a burst ("deferred"): its job then
+    // answers once and takes over the away message for this inbound.
+    let aiDeferred=false;
+    if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiReadable(input.contentType,text)) aiDeferred=(await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
-      routingChecked:true,requireHandoffOnUnavailable:aiFallback,
-    }));
-    else if((aiFallback||unanswered)&&!input.interactiveReplyId&&UNREADABLE_FOR_AI.has(input.contentType)) await stage("ai_media_skip",()=>recordUnreadableInbound({
+      routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,
+    })))==="deferred";
+    else if((aiFallback||unanswered)&&!input.interactiveReplyId&&instagramAiUnreadable(input.contentType,text)) await stage("ai_media_skip",()=>recordUnreadableInbound({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,
     }));
     const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
+    // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
+    await alertTeam(input);
     // Out of hours and nobody automatic answered: the away message, once per window.
-    if(!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
+    if(!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
       userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
   }
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",instagram_message_id:input.metaMessageId,
     content_type:input.contentType,content_text:input.contentText,
   },{channel:"instagram"}));
-  if(!keyword&&!contact?.blocked_at&&!unsubscribed&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
+  if(planned&&!keyword&&!contact?.blocked_at&&!unsubscribed&&instagramAiReadable(input.contentType,text)&&!input.interactiveReplyId&&aiDeploymentEnabled())
     await aiAssistantStages(input,text,stage);
+}
+
+/** Records an Instagram STOP or START: on Instagram only, or on every channel when the workspace chose that (v1.1-h, switch on). */
+async function recordInstagramConsent(input:MessageInput,state:ConsentState): Promise<void> {
+  if(whatsappConsentSettingsEnabled()&&(await workerWhatsAppConsentSettings(input.accountId)).all_channels)
+    await applyConsentAllChannels(input.accountId,input.contactId,state,"instagram");
+  else await applyInstagramConsent(input.accountId,input.contactId,state);
 }
 
 /**
@@ -317,7 +394,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
  */
 async function respondToInstagramConsent(input:MessageInput,keyword:ConsentKeyword,consent:InstagramConsentSettings,stage:Stage): Promise<void> {
   const state=keyword==="opt_out" ? "opted_out" as const : "opted_in" as const;
-  await applyInstagramConsent(input.accountId,input.contactId,state);
+  await recordInstagramConsent(input,state);
   const reply=keyword==="opt_out" ? consent.opt_out_reply : consent.opt_in_reply;
   if(reply) await stage(`consent_reply:${keyword}`,async()=>{
     try {

@@ -7,6 +7,11 @@ const mocks = vi.hoisted(() => ({
   validateAiCredentials: vi.fn(),
   existing: null as Record<string, unknown> | null,
   stored: null as Record<string, unknown> | null,
+  updated: null as Record<string, unknown> | null,
+  platformEmbeddings: vi.fn(),
+  phoneAppRows: [] as unknown[],
+  withTenant: vi.fn(),
+  managed: { available: true, provider: 'anthropic', planCredits: 300, includesAi: true } as Record<string, unknown>,
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -20,6 +25,9 @@ vi.mock('@/lib/rate-limit', () => ({
   RATE_LIMITS: { adminAction: {} },
 }))
 vi.mock('@/lib/ai/validate', () => ({ validateAiCredentials: mocks.validateAiCredentials }))
+vi.mock('@/lib/ai/embedding-runtime', () => ({ platformEmbeddingRuntime: mocks.platformEmbeddings }))
+vi.mock('@/lib/ai/runtime', () => ({ managedAiSummary: async () => mocks.managed }))
+vi.mock('@/lib/db/tenant', () => ({ withTenant: mocks.withTenant }))
 
 import { GET, POST } from './route'
 import { encrypt } from '@/lib/whatsapp/encryption'
@@ -32,6 +40,10 @@ beforeEach(() => {
         mocks.stored = row
         return { error: null }
       },
+      update: (row: Record<string, unknown>) => {
+        mocks.updated = row
+        return { eq: async () => ({ error: null }) }
+      },
     }),
   }
   mocks.requireRole.mockResolvedValue({ db, accountId: 'account-1', userId: 'admin-1' })
@@ -40,6 +52,10 @@ beforeEach(() => {
   mocks.validateAiCredentials.mockResolvedValue(undefined)
   mocks.existing = null
   mocks.stored = null
+  mocks.updated = null
+  mocks.platformEmbeddings.mockResolvedValue(null)
+  mocks.phoneAppRows = []
+  mocks.withTenant.mockImplementation(async (_ctx: unknown, op: (tx: unknown) => unknown) => op({ $queryRaw: async () => mocks.phoneAppRows }))
   vi.stubEnv('GEMINI_API_KEY', 'server-only-test-key')
 })
 
@@ -181,7 +197,8 @@ describe('saved provider keys stay on the server', () => {
     const response = await GET()
     const text = await response.text()
     const body = JSON.parse(text)
-    expect(body).toMatchObject({ configured: true, provider: 'anthropic', model: 'claude-haiku-5-5', has_key: true, has_embeddings_key: true })
+    expect(body).toMatchObject({ configured: true, provider: 'anthropic', model: 'claude-haiku-5-5', has_key: true, semantic_search: true })
+    expect(body.has_embeddings_key).toBeUndefined()
     expect(body.api_key).toBeUndefined()
     expect(body.embeddings_api_key).toBeUndefined()
     for (const secret of ['sk-ant-saved-secret', 'sk-embeddings-secret', cipher]) expect(text).not.toContain(secret)
@@ -196,5 +213,153 @@ describe('saved provider keys stay on the server', () => {
     expect(await response.text()).not.toContain('sk-typed-secret')
     expect(JSON.stringify(mocks.stored)).not.toContain('sk-typed-secret')
     expect(mocks.stored?.api_key).toEqual(expect.any(String))
+  })
+})
+
+describe('workspace embeddings key (managed AI PR 4: the platform key is used instead)', () => {
+  it('ignores a new embeddings key: nothing is stored and no provider is called', async () => {
+    const response = await POST(new Request('https://crm.test/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'openai', model: 'gpt-5.4-mini', api_key: 'sk-typed-secret', embeddings_api_key: 'sk-embed-new' }),
+    }))
+    expect(response.status).toBe(200)
+    expect(mocks.stored).not.toHaveProperty('embeddings_api_key')
+    expect(JSON.stringify(mocks.stored)).not.toContain('sk-embed-new')
+    expect(mocks.validateAiCredentials).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a key stored before (no clearing in this release): an explicit null is ignored', async () => {
+    mocks.existing = { id: 'c1', provider: 'openai', model: 'gpt-x', base_url: null, api_key: encrypt('sk-chat'), embeddings_api_key: encrypt('sk-old') }
+    const response = await POST(new Request('https://crm.test/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify({ provider: 'openai', model: 'gpt-x', embeddings_api_key: null, is_active: true }),
+    }))
+    expect(response.status).toBe(200)
+    expect(mocks.updated).not.toBeNull()
+    expect(mocks.updated).not.toHaveProperty('embeddings_api_key')
+  })
+
+  it('reports semantic search from the platform key, without any workspace key', async () => {
+    mocks.platformEmbeddings.mockResolvedValue({ provider: 'openai', apiKey: 'sk-platform-secret', model: 'm', baseUrl: null, previousApiKey: null, keySource: 'platform' })
+    const response = await GET()
+    const text = await response.text()
+    expect(JSON.parse(text)).toMatchObject({ configured: false, semantic_search: true })
+    expect(text).not.toContain('sk-platform-secret')
+  })
+})
+
+describe('Bodhinox AI (key_mode, managed AI PR 5)', () => {
+  const post = (body: Record<string, unknown>) => POST(new Request('https://crm.test/api/ai/config', { method: 'POST', body: JSON.stringify(body) }))
+
+  it('a first save without a key turns on Bodhinox AI: no provider call, no key stored', async () => {
+    const response = await post({ is_active: true, auto_reply_enabled: true })
+    expect(response.status).toBe(200)
+    expect(mocks.validateAiCredentials).not.toHaveBeenCalled()
+    expect(mocks.stored).toMatchObject({ account_id: 'account-1', key_mode: 'managed', api_key: null, is_active: true, auto_reply_enabled: true })
+  })
+
+  it('a first save with a key (an older client) stays on the own key', async () => {
+    expect((await post({ provider: 'openai', model: 'gpt-x', api_key: 'sk-own' })).status).toBe(200)
+    expect(mocks.stored).toMatchObject({ key_mode: 'own', provider: 'openai' })
+  })
+
+  it("switching an own-key workspace to Bodhinox AI keeps its stored key and provider for switching back", async () => {
+    mocks.existing = { id: 'c1', provider: 'openai', model: 'gpt-x', base_url: null, api_key: encrypt('sk-stored'), key_mode: 'own' }
+    expect((await post({ key_mode: 'managed', is_active: true })).status).toBe(200)
+    expect(mocks.updated).toMatchObject({ key_mode: 'managed', is_active: true })
+    expect(mocks.updated).not.toHaveProperty('api_key')
+    expect(mocks.updated).not.toHaveProperty('provider')
+  })
+
+  it('a save without key_mode keeps the saved mode (the setup wizard resends the stored settings)', async () => {
+    mocks.existing = { id: 'c1', provider: 'anthropic', model: 'claude-haiku-5-5', base_url: null, api_key: null, key_mode: 'managed' }
+    expect((await post({ provider: 'anthropic', model: 'claude-haiku-5-5', is_active: true, auto_reply_enabled: true })).status).toBe(200)
+    expect(mocks.updated).toMatchObject({ key_mode: 'managed', auto_reply_enabled: true })
+    expect(mocks.validateAiCredentials).not.toHaveBeenCalled()
+  })
+
+  it('switching back to own needs a key (none stored) and verifies it', async () => {
+    mocks.existing = { id: 'c1', provider: 'anthropic', model: 'claude-haiku-5-5', base_url: null, api_key: null, key_mode: 'managed' }
+    expect((await post({ key_mode: 'own', provider: 'openai', model: 'gpt-x' })).status).toBe(400)
+    expect((await post({ key_mode: 'own', provider: 'openai', model: 'gpt-x', api_key: 'sk-new' })).status).toBe(200)
+    expect(mocks.validateAiCredentials).toHaveBeenCalledTimes(1)
+    expect(mocks.updated).toMatchObject({ key_mode: 'own', provider: 'openai' })
+  })
+
+  it('refuses an unknown key_mode', async () => {
+    expect((await post({ key_mode: 'platform', is_active: true })).status).toBe(400)
+    expect(mocks.stored).toBeNull()
+  })
+
+  it('GET reports the mode, availability, provider name and plan credits, never a key', async () => {
+    mocks.existing = { provider: 'anthropic', model: 'claude-haiku-5-5', api_key: null, embeddings_api_key: null, is_active: true, key_mode: 'managed' }
+    const body = await (await GET()).json()
+    expect(body).toMatchObject({ configured: true, key_mode: 'managed', managed: { available: true, provider: 'anthropic', plan_credits: 300 } })
+    mocks.existing = null
+    expect(await (await GET()).json()).toMatchObject({ configured: false, key_mode: null, managed: { available: true } })
+  })
+})
+
+describe('pause after a reply from the phone app (v1.1-c)', () => {
+  const existingDb = () => {
+    mocks.existing = { id: 'config-1', provider: 'openai', model: 'gpt-x', base_url: null, api_key: encrypt('stored-key'), key_mode: 'own' }
+    const update = vi.fn<(row: Record<string, unknown>) => { eq: () => Promise<{ error: null }> }>(() => ({ eq: async () => ({ error: null }) }))
+    const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: mocks.existing, error: null }) }) }), update }) }
+    mocks.requireRole.mockResolvedValue({ db, accountId: 'account-1', userId: 'admin-1' })
+    return update
+  }
+  const post = (body: Record<string, unknown>) => POST(new Request('https://crm.test/api/ai/config', {
+    method: 'POST', body: JSON.stringify({ provider: 'openai', model: 'gpt-x', ...body }),
+  }))
+
+  it('returns the pause length and whether the workspace has a phone-app number, read as the member', async () => {
+    mocks.getCurrentAccount.mockResolvedValue({ db: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: mocks.existing, error: null }) }) }) }) },
+      accountId: 'account-1', userId: 'agent-1', role: 'agent' })
+    mocks.existing = { provider: 'openai', model: 'gpt-x', api_key: 'enc', embeddings_api_key: null, phone_app_pause_minutes: 90 }
+    mocks.phoneAppRows = [{ '?column?': 1 }]
+    const body = await (await GET()).json()
+    expect(body).toMatchObject({ phone_app_pause_minutes: 90, phone_app_numbers: true })
+    expect(mocks.withTenant).toHaveBeenCalledWith({ accountId: 'account-1', userId: 'agent-1', role: 'agent' }, expect.any(Function))
+
+    mocks.existing = null
+    mocks.phoneAppRows = []
+    expect(await (await GET()).json()).toMatchObject({ configured: false, phone_app_numbers: false })
+  })
+
+  it('answers phone_app_numbers false when the lookup fails', async () => {
+    mocks.withTenant.mockRejectedValueOnce(new Error('db down'))
+    expect((await (await GET()).json()).phone_app_numbers).toBe(false)
+  })
+
+  it('leaves it unchanged when an older client does not send it', async () => {
+    const update = existingDb()
+    expect((await post({ auto_reply_enabled: true })).status).toBe(200)
+    expect(update.mock.calls[0][0]).not.toHaveProperty('phone_app_pause_minutes')
+  })
+
+  it.each([[5, 15], [5000, 1440], [90.7, 90], [240, 240]])('stores %s as %s minutes', async (sent, stored) => {
+    const update = existingDb()
+    expect((await post({ phone_app_pause_minutes: sent })).status).toBe(200)
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ phone_app_pause_minutes: stored }))
+  })
+
+  it('saves it on the Bodhinox AI path too', async () => {
+    const update = existingDb()
+    expect((await post({ key_mode: 'managed', phone_app_pause_minutes: 30 })).status).toBe(200)
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ key_mode: 'managed', phone_app_pause_minutes: 30 }))
+  })
+
+  it.each([['60'], [null], [true], [{}]])('refuses %j, writing nothing', async (value) => {
+    const update = existingDb()
+    expect((await post({ phone_app_pause_minutes: value })).status).toBe(400)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('stays admin-only: a refused role writes nothing', async () => {
+    const update = existingDb()
+    mocks.requireRole.mockRejectedValueOnce(new Error('Forbidden'))
+    expect((await post({ phone_app_pause_minutes: 60 })).status).toBe(500)
+    expect(mocks.requireRole).toHaveBeenCalledWith('admin')
+    expect(update).not.toHaveBeenCalled()
   })
 })

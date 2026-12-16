@@ -262,6 +262,18 @@ describe('website crawl', () => {
     expect(pages).toHaveLength(1)
   })
 
+  it('ends the slice as done once the caller asks it to stop, leaving the rest unfetched', async () => {
+    const s = site()
+    const state = start('website', 'https://www.shop.com/')
+    const { done } = await runCrawlSlice(state, {
+      pageLimit: 50, budgetMs: 60_000, fetcher: s.fetcher, delayMs: 0, sleep: async () => {},
+      onPage: async () => 'skipped', stop: () => state.attempted > 0,
+    })
+    expect(done).toBe(true)
+    expect(state.kept).toBe(0)
+    expect(s.calls).not.toContain('https://www.shop.com/about')
+  })
+
   it('counts unchanged pages towards the limit without storing them again', async () => {
     const onPage = vi.fn(async (): Promise<PageOutcome> => 'unchanged')
     const state = start('website', 'https://www.shop.com/')

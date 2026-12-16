@@ -2,6 +2,8 @@ import { leaseFetch as fetch } from '@/lib/jobs/lease'
 import { INTERACTIVE_LIMITS } from './interactive-limits'
 import type { InteractiveButtonAction, InteractiveMedia } from './interactive'
 export { INTERACTIVE_LIMITS } from './interactive-limits'
+import { WHATSAPP_GRAPH_BASE as META_API_BASE } from './graph-version'
+export { WHATSAPP_GRAPH_VERSION as META_API_VERSION } from './graph-version'
 /**
  * Meta WhatsApp Cloud API helpers.
  *
@@ -14,12 +16,11 @@ export { INTERACTIVE_LIMITS } from './interactive-limits'
  */
 
 import { isBusinessScopedUserId } from './wa-identity'
+import { assertStagingRecipient } from '@/lib/runtime/staging-guard'
 import { getT } from '@/lib/i18n/translate'
 
 const ti = getT('Validation.interactive')
 
-export const META_API_VERSION = 'v21.0'
-const META_API_BASE = `https://graph.facebook.com/${META_API_VERSION}`
 
 export interface MetaSendResult {
   messageId: string
@@ -391,6 +392,92 @@ export async function getSubscribedApps(
   return data.data ?? []
 }
 
+/**
+ * Stop this app receiving webhooks for a WABA:
+ * DELETE /{waba_id}/subscribed_apps (Subscribed Apps API,
+ * https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-account/subscribed-apps-api).
+ * Used when an admin disconnects the workspace's last number on that WABA.
+ * Throws MetaApiError on failure.
+ */
+export async function unsubscribeWabaFromApp(args: { wabaId: string; accessToken: string }): Promise<void> {
+  const { wabaId, accessToken } = args
+  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(wabaId)}/subscribed_apps`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
+/**
+ * Release a number from the Cloud API: POST /{phone_number_id}/deregister
+ * (https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/registration).
+ * The number stops working on the API until it is registered again; Meta allows
+ * 10 deregister requests per number in a 72-hour window (error 133016).
+ * Only on an admin's explicit request. Throws MetaApiError on failure.
+ */
+export async function deregisterPhoneNumber(args: { phoneNumberId: string; accessToken: string }): Promise<void> {
+  const { phoneNumberId, accessToken } = args
+  const response = await fetch(`${META_API_BASE}/${encodeURIComponent(phoneNumberId)}/deregister`, {
+    signal: AbortSignal.timeout(10_000),
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+}
+
+// ============================================================
+// WhatsApp Business app coexistence
+// ============================================================
+
+/**
+ * Whether a number is on the WhatsApp Business app and Cloud API together
+ * (Meta: is_on_biz_app true and platform_type CLOUD_API after onboarding).
+ */
+export async function getPhoneNumberCoexistence(
+  args: { phoneNumberId: string; accessToken: string }
+): Promise<{ isOnBizApp: boolean; platformType: string | null }> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}?fields=is_on_biz_app,platform_type`
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json()) as { is_on_biz_app?: unknown; platform_type?: unknown }
+  return {
+    isOnBizApp: data.is_on_biz_app === true,
+    platformType: typeof data.platform_type === 'string' ? data.platform_type : null,
+  }
+}
+
+export type SmbAppDataSyncType = 'smb_app_state_sync' | 'history'
+
+/**
+ * Ask Meta to send a coexistence number's WhatsApp Business app contacts
+ * (smb_app_state_sync) or chat history (history) as webhooks. Meta accepts each
+ * once per onboarding, within 24 hours of it. Returns Meta's request id (kept for
+ * support), or null when Meta sent none.
+ */
+export async function requestSmbAppDataSync(
+  args: { phoneNumberId: string; accessToken: string; syncType: SmbAppDataSyncType }
+): Promise<{ requestId: string | null }> {
+  const url = `${META_API_BASE}/${args.phoneNumberId}/smb_app_data`
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${args.accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', sync_type: args.syncType }),
+  })
+  if (!response.ok) {
+    await throwMetaError(response, `Meta API error: ${response.status}`)
+  }
+  const data = (await response.json().catch(() => ({}))) as { request_id?: unknown }
+  const requestId = typeof data.request_id === 'string' ? data.request_id.slice(0, 200) : null
+  return { requestId }
+}
+
 // ============================================================
 // Sending
 // ============================================================
@@ -408,6 +495,7 @@ export async function getSubscribedApps(
  * and a BSUID always carries a two-letter prefix and a dot.
  */
 function recipientFields(to: string): Record<string, unknown> {
+  assertStagingRecipient('whatsapp', to)
   return isBusinessScopedUserId(to)
     ? { recipient: to.trim() }
     : { recipient_type: 'individual', to }
@@ -2188,4 +2276,188 @@ export async function sendCatalogMessage(args: CommerceSendBase & {
       ...(thumbnail ? { parameters: { thumbnail_product_retailer_id: thumbnail } } : {}),
     },
   })
+}
+
+// ---------------------------------------------------------------------------
+// WhatsApp Pay (India, Razorpay gateway): the native order_details bubble.
+
+/**
+ * Sends an `order_details` interactive message (the "Review and pay" bubble).
+ * `interactive` is built by src/lib/payments/whatsapp-pay/payload.ts; only
+ * inside the 24-hour customer service window.
+ */
+export async function sendOrderDetailsMessage(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  interactive: Record<string, unknown>
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, interactive } = args
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', ...recipientFields(to), type: 'interactive', interactive }),
+  })
+  if (!response.ok) {
+    await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
+}
+
+export type PaymentConfigurationStatus = 'active' | 'needs_connecting' | 'needs_testing'
+
+const PAYMENT_CONFIGURATION_STATUS: Record<string, PaymentConfigurationStatus> = {
+  active: 'active',
+  needs_connecting: 'needs_connecting',
+  needs_testing: 'needs_testing',
+}
+
+/** The first object anywhere in `value` whose configuration_name equals `name` (depth-limited). */
+function findPaymentConfiguration(value: unknown, name: string, depth = 0): Record<string, unknown> | null {
+  if (depth > 6 || !value || typeof value !== 'object') return null
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findPaymentConfiguration(item, name, depth + 1)
+      if (found) return found
+    }
+    return null
+  }
+  const record = value as Record<string, unknown>
+  if (record.configuration_name === name) return record
+  for (const child of Object.values(record)) {
+    const found = findPaymentConfiguration(child, name, depth + 1)
+    if (found) return found
+  }
+  return null
+}
+
+/**
+ * Looks up one WhatsApp payment configuration on a WABA. The envelope is
+ * parsed defensively (flat object or data[].payment_configurations[]): null
+ * when no configuration with this name is in the body; status null when it is
+ * found but its status is not one we know. A non-OK response throws MetaApiError.
+ */
+export async function getPaymentConfiguration(args: {
+  wabaId: string
+  accessToken: string
+  name: string
+}): Promise<{ status: PaymentConfigurationStatus | null; provider: string | null } | null> {
+  const response = await fetch(`${META_API_BASE}/${args.wabaId}/payment_configuration/${encodeURIComponent(args.name)}`, {
+    signal: AbortSignal.timeout(15_000),
+    headers: { Authorization: `Bearer ${args.accessToken}` },
+  })
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const body: unknown = await response.json()
+  const found = findPaymentConfiguration(body, args.name)
+  if (!found) return null
+  const status = typeof found.status === 'string' ? PAYMENT_CONFIGURATION_STATUS[found.status.trim().toLowerCase()] : undefined
+  return { status: status ?? null, provider: typeof found.provider_name === 'string' ? found.provider_name : null }
+}
+
+/** One WhatsApp Pay request as Meta's payment lookup reports it. Ids, amounts and statuses only: Meta's error objects are dropped. */
+export interface MetaPaymentLookup {
+  referenceId: string
+  status: 'pending' | 'captured' | 'unknown'
+  /** Amount in paise, only when Meta's offset is 100. */
+  amountMinor: number | null
+  currency: string | null
+  transactions: Array<{
+    /** The gateway order id (transaction.id). */
+    orderId: string | null
+    /** The gateway payment id (transaction.pg_transaction_id). */
+    paymentId: string | null
+    status: 'success' | 'pending' | 'failed' | 'unknown'
+    method: string | null
+  }>
+}
+
+const LOOKUP_ID = /^[A-Za-z0-9_]{1,64}$/
+
+const lookupId = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return LOOKUP_ID.test(trimmed) ? trimmed : null
+}
+
+/**
+ * Looks up one WhatsApp Pay request (GET /{phone}/payments/{configuration}/{reference}).
+ * The body is parsed defensively: null when no entry carries this reference id.
+ * A non-OK response throws MetaApiError.
+ */
+export async function getPaymentStatus(args: {
+  phoneNumberId: string
+  accessToken: string
+  configurationName: string
+  referenceId: string
+}): Promise<MetaPaymentLookup | null> {
+  const response = await fetch(
+    `${META_API_BASE}/${args.phoneNumberId}/payments/${encodeURIComponent(args.configurationName)}/${encodeURIComponent(args.referenceId)}`,
+    { signal: AbortSignal.timeout(15_000), headers: { Authorization: `Bearer ${args.accessToken}` } },
+  )
+  if (!response.ok) await throwMetaError(response, `Meta API error: ${response.status}`)
+  const body: unknown = await response.json().catch(() => null)
+  const payments = body && typeof body === 'object' && Array.isArray((body as Record<string, unknown>).payments)
+    ? ((body as Record<string, unknown>).payments as unknown[]) : []
+  const entry = payments.find((p): p is Record<string, unknown> =>
+    Boolean(p) && typeof p === 'object' && (p as Record<string, unknown>).reference_id === args.referenceId)
+  if (!entry) return null
+  const status = entry.status === 'pending' || entry.status === 'captured' ? entry.status : 'unknown'
+  const amount = entry.amount && typeof entry.amount === 'object' ? (entry.amount as Record<string, unknown>) : null
+  const amountMinor = amount && amount.offset === 100 && typeof amount.value === 'number' && Number.isSafeInteger(amount.value) && amount.value > 0
+    ? amount.value : null
+  const currency = typeof entry.currency === 'string' && /^[A-Z]{3}$/.test(entry.currency) ? entry.currency : null
+  const transactions = (Array.isArray(entry.transactions) ? entry.transactions : [])
+    .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === 'object')
+    .slice(0, 50)
+    .map((t) => {
+      const method = t.method && typeof t.method === 'object' ? (t.method as Record<string, unknown>).type : null
+      return {
+        orderId: lookupId(t.id),
+        paymentId: lookupId(t.pg_transaction_id),
+        status: (t.status === 'success' || t.status === 'pending' || t.status === 'failed' ? t.status : 'unknown') as MetaPaymentLookup['transactions'][number]['status'],
+        method: typeof method === 'string' && /^[a-z_]{1,32}$/.test(method) ? method : null,
+      }
+    })
+  return { referenceId: args.referenceId, status, amountMinor, currency, transactions }
+}
+
+/**
+ * Sends an `order_status` interactive message for a WhatsApp Pay request
+ * (processing, shipped, completed, canceled). Meta reports a bad transition
+ * asynchronously (2046 / 2047) on the returned message id.
+ */
+export async function sendOrderStatusMessage(args: {
+  phoneNumberId: string
+  accessToken: string
+  to: string
+  referenceId: string
+  status: 'processing' | 'partially_shipped' | 'shipped' | 'completed' | 'canceled'
+  bodyText: string
+  description?: string | null
+}): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken, to, referenceId, status, bodyText, description } = args
+  const interactive = {
+    type: 'order_status',
+    body: { text: bodyText },
+    action: {
+      name: 'review_order',
+      parameters: {
+        reference_id: referenceId,
+        order: { status, ...(description ? { description: description.slice(0, 120) } : {}) },
+      },
+    },
+  }
+  const response = await fetch(`${META_API_BASE}/${phoneNumberId}/messages`, {
+    signal: AbortSignal.timeout(15_000),
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', ...recipientFields(to), type: 'interactive', interactive }),
+  })
+  if (!response.ok) {
+    await throwSendError(phoneNumberId, response, `Meta API error: ${response.status}`)
+  }
+  const data = await response.json()
+  return { messageId: data.messages[0].id }
 }

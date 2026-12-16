@@ -11,6 +11,8 @@ import { listFilter } from './lists';
 import { requireFeature } from '@/lib/billing/entitlements';
 import { loadSegmentFilter } from './segments';
 import { csvCell } from './csv-cell';
+import { workspaceTimezone } from '@/lib/analytics/range';
+import { toZonedIso } from '@/lib/time/workspace-time';
 
 export { csvCell };
 
@@ -56,9 +58,10 @@ export async function exportContactsCsv(ctx: TenantContext, source: ExportSource
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'contacts.export',${resourceId},${JSON.stringify({ rows: rows.length })}::jsonb)`;
 
+    const tz = await workspaceTimezone(tx, ctx.accountId);
     const header = ['Name', 'Phone', 'Email', 'Company', 'Tags', 'Opted out at', 'Blocked at', 'Created at', 'City', ...fields.map((f) => f.field_name)];
     const lines = rows.map((r) =>
-      [r.name, r.phone, r.email, r.company, r.tags, r.opted_out_at, r.blocked_at, r.created_at, r.city, ...fields.map((f) => r.custom[f.id])]
+      [r.name, r.phone, r.email, r.company, r.tags, toZonedIso(r.opted_out_at, tz), toZonedIso(r.blocked_at, tz), toZonedIso(r.created_at, tz), r.city, ...fields.map((f) => r.custom[f.id])]
         .map(csvCell)
         .join(','),
     );

@@ -77,6 +77,11 @@ export interface AccountMember {
   joined_at: string;
   /** Present for admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
+  /**
+   * Present for admins only: the member's channel list (per-channel team access),
+   * or null for every channel. Empty lists mean no channels.
+   */
+  channels?: { whatsapp: string[]; instagram: string[] } | null;
 }
 
 export interface Contact {
@@ -115,6 +120,11 @@ export interface Contact {
   owner_id?: string | null;
   /** Instagram-only subscription (Stage 5); opted_out_at stays the WhatsApp STOP. */
   instagram_opted_out_at?: string | null;
+  /** v1.1-i: SMS consent (import only; nothing sends SMS) and privacy consent (website chat form). */
+  sms_opted_in_at?: string | null;
+  sms_opted_out_at?: string | null;
+  privacy_consent_at?: string | null;
+  privacy_policy_version?: string | null;
   avatar_url?: string;
   created_at: string;
   updated_at: string;
@@ -174,8 +184,11 @@ export type ConversationStatus = 'open' | 'pending' | 'closed';
  */
 export type Channel = 'whatsapp' | 'instagram';
 
-/** The channel a conversation is on (Phase 11). Read-only for the browser. */
-export type ConversationChannel = Channel;
+/**
+ * The channel a conversation is on (Phase 11). Read-only for the browser. 'webchat' (V1.2 website chat)
+ * is a conversation channel only, not an app section: no webchat row exists before v1.2-w2.
+ */
+export type ConversationChannel = Channel | 'webchat';
 
 /** AI comment replies (Stage 3): the comment's classified tone and what it asks for. */
 export const INSTAGRAM_AI_COMMENT_SENTIMENTS = ['positive', 'neutral', 'negative'] as const;
@@ -274,17 +287,24 @@ export interface InboxBehaviourSettings {
   agent_reply_pause_minutes: number | null;
   auto_assign_mode: AutoAssignMode;
   agent_visibility: AgentVisibility;
+  /** v1.1-d: minutes before one reminder about an AI handoff nobody took; 0 = off. */
+  handoff_reminder_minutes: number;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   agent_reply_pause_minutes: null,
   auto_assign_mode: 'rules',
   agent_visibility: 'all',
+  handoff_reminder_minutes: 15,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
-export const INBOX_BEHAVIOUR_KEYS = ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility'] as const satisfies
-  readonly (keyof InboxBehaviourSettings)[];
+export const INBOX_BEHAVIOUR_KEYS = [
+  'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes',
+] as const satisfies readonly (keyof InboxBehaviourSettings)[];
+
+/** v1.1-d: the handoff reminder delay the database check allows (0 = off). */
+export const HANDOFF_REMINDER_LIMITS = { minMinutes: 0, maxMinutes: 1440 } as const;
 
 /** Sizes the Stage 5 tables check. */
 export const STAGE5_LIMITS = {
@@ -341,10 +361,18 @@ export interface ScheduledReply {
 
 export interface Conversation {
   bot_paused?: boolean;
+  /** Stage 5: NULL with bot_paused pauses until resumed; a time ends the pause then. */
+  bot_paused_until?: string | null;
+  /** v1.1-c: newest reply sent from the WhatsApp Business phone app (server-managed). */
+  phone_app_reply_at?: string | null;
+  /** v1.1-c: the end time the phone-app pause wrote; equals bot_paused_until while that pause runs. */
+  phone_app_paused_until?: string | null;
   /** Fixed by the inbound pipeline; send routes derive the channel from the row, never from a client. */
   channel?: ConversationChannel;
   /** The Instagram account an Instagram conversation is on; null for WhatsApp. */
   instagram_account_id?: string | null;
+  /** The website chat widget a 'webchat' conversation is on (V1.2); null otherwise. */
+  web_widget_id?: string | null;
   id: string;
   user_id: string;
   contact_id: string;
@@ -407,6 +435,13 @@ export const NOTIFICATION_TYPES = [
   'appointment_no_show',
   'automation_notice',
   'webhook_disabled',
+  'support_update',
+  'flow_failed',
+  'handoff_unassigned',
+  'incoming_call',
+  'missed_call',
+  'new_message_any',
+  'new_lead',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -473,6 +508,10 @@ export interface Message {
   message_id?: string;
   status: MessageStatus;
   created_at: string;
+  /** When WhatsApp reported each delivery step (outbound; null before migration 20270120 or when not reported). */
+  sent_at?: string | null;
+  delivered_at?: string | null;
+  read_at?: string | null;
   reply_to_message_id?: string;
   /**
    * Only set when `content_type === 'interactive'` — the stable id of
@@ -503,6 +542,11 @@ export interface Message {
   error_code?: number | null;
   error_title?: string | null;
   error_details?: string | null;
+  /** WhatsApp Business app coexistence: 'history' (imported) or 'echo' (sent from the phone app). */
+  coexistence_origin?: 'history' | 'echo' | null;
+  /** v1.1-r: deleted by the customer, or by the business in the WhatsApp Business app; the content is cleared. */
+  deleted_by_customer_at?: string | null;
+  deleted_in_phone_app_at?: string | null;
 }
 
 export type ReactionActor = 'customer' | 'agent';
@@ -626,6 +670,8 @@ export interface MessageTemplate {
   lto?: LimitedTimeOffer;
   status?: MessageTemplateStatus;
   meta_template_id?: string;
+  /** The WABA the template was submitted to or synced from; null for a local draft or a template from before multi-number. */
+  waba_id?: string | null;
   rejection_reason?: string;
   quality_score?: 'GREEN' | 'YELLOW' | 'RED';
   submission_error?: string;
@@ -706,6 +752,8 @@ export interface Broadcast {
   message_text?: string | null;
   /** When a member paused it; null while not paused. */
   paused_at?: string | null;
+  /** Why the system paused it after a Meta refusal (lib/whatsapp/send-refusals); null for a member's pause. */
+  pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | null;
   /** When it first started sending (set by the database on the move to 'sending'). */
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */
@@ -741,6 +789,8 @@ export interface BroadcastRecipient {
   read_at?: string;
   replied_at?: string;
   error_message?: string;
+  /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). */
+  error_code?: number | null;
   /**
    * Meta's message id, persisted when the broadcast send succeeds so
    * the webhook can mirror status updates back onto the recipient row.

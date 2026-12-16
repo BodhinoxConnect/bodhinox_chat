@@ -18,5 +18,5 @@ export function POST(request: Request, context: TokenParams) {
     const { created } = await requestBuyerReturnTx(tx, ref.accountId, ref.sessionId, body);
     const session = await loadSession(tx, ref.accountId, ref.sessionId);
     return { created, order: session?.order_id ? await loadOrderView(tx, ref.accountId, session.order_id) : null };
-  });
+  }, { plan: false }); // an order already placed: open on a locked plan
 }

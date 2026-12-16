@@ -2,7 +2,8 @@
 // this billing month (IST, the usage_counters 'ai_tokens' metric every AI
 // call settles into), the workspace's own cap, the plan limit, whether the
 // cap pauses the AI, when the month resets, and where the tokens went by
-// feature (ai_usage_log, admins only by RLS). Read-only; inside withTenant.
+// feature (ai_usage_log, admins only by RLS; knowledge embeddings are left out: they never count
+// toward the workspace's AI tokens). Read-only; inside withTenant.
 
 import type { TenantTransaction } from '@/lib/db/tenant'
 import { getEntitlements } from '@/lib/billing/entitlements'
@@ -46,7 +47,7 @@ export async function readBudgetView(tx: TenantTransaction, accountId: string): 
     SELECT ((date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) + interval '1 month') AT TIME ZONE ${BILLING_TIME_ZONE}) AS resets_at`
   const rows = await tx.$queryRaw<{ mode: string; tokens: number }[]>`
     SELECT mode, COALESCE(sum(total_tokens), 0)::float8 AS tokens FROM ai_usage_log
-    WHERE account_id=${accountId}::uuid
+    WHERE account_id=${accountId}::uuid AND mode <> 'embedding'
       AND created_at >= date_trunc('month', now() AT TIME ZONE ${BILLING_TIME_ZONE}) AT TIME ZONE ${BILLING_TIME_ZONE}
     GROUP BY mode`
   const byMode: BudgetView['by_mode'] = rows

@@ -4,8 +4,20 @@ const h = vi.hoisted(() => ({
   enqueue: vi.fn(async () => 'job-id'),
   numbers: [] as { account_id: string; whatsapp_config_id: string }[],
   workerQueries: 0,
+  /** Graph reads by URL fragment: a JSON body, or a status code for a refused read. */
+  graph: {} as Record<string, Record<string, unknown> | number>,
+  urls: [] as string[],
 }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: h.enqueue }));
+vi.mock('@/lib/jobs/lease', async () => ({
+  ...(await vi.importActual<object>('@/lib/jobs/lease')),
+  leaseFetch: async (url: string) => {
+    h.urls.push(url);
+    const key = Object.keys(h.graph).find((fragment) => url.includes(fragment));
+    const answer = key ? h.graph[key] : 500;
+    return typeof answer === 'number' ? new Response('{"error":{}}', { status: answer }) : Response.json(answer);
+  },
+}));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({ $queryRaw: async () => { h.workerQueries += 1; return h.numbers; } }),
 }));
@@ -21,6 +33,7 @@ import {
   applyHealthSnapshot,
   categorizeHealthError,
   detectHealthChanges,
+  fetchWabaStatus,
   healthSyncDedupeKey,
   HEALTH_SYNC_INTERVAL_MS,
   mergeSnapshot,
@@ -37,17 +50,23 @@ const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 const CONFIG = '22222222-2222-4222-8222-222222222222';
 const ADMIN = '33333333-3333-4333-8333-333333333333';
 const OWNER = '44444444-4444-4444-8444-444444444444';
-const blank: HealthSnapshot = { quality_rating: null, messaging_limit_tier: null, name_status: null, code_verification_status: null };
+const blank: HealthSnapshot = {
+  quality_rating: null, messaging_limit_tier: null, name_status: null, code_verification_status: null,
+  payment_method_status: null, business_verification_status: null, account_review_status: null,
+};
 const snap = (s: Partial<HealthSnapshot>): HealthSnapshot => ({ ...blank, ...s });
 
 /** An in-memory whatsapp_config row and notifications table with the real unique dedupe index. */
 class FakeTx {
   row: Record<string, unknown> | null = {
-    id: CONFIG, phone_number_id: '1555', access_token: 'enc', status: 'connected', display_name: 'Sales',
+    id: CONFIG, phone_number_id: '1555', waba_id: '9001', access_token: 'enc', status: 'connected', display_name: 'Sales',
     ...blank, health_checked_at: null, health_error: null,
   };
   notifications = new Map<string, Record<string, unknown>>();
   admins = [ADMIN, OWNER];
+  /** Ids of campaigns sending from this number (paused by a token error). */
+  sending: string[] = [];
+  audits: { action: string; metadata: Record<string, unknown> }[] = [];
   $queryRaw = async (strings: TemplateStringsArray) => {
     const sql = strings.join('?');
     // createNotification's recipient lookup: members with their (default) preferences.
@@ -55,13 +74,19 @@ class FakeTx {
       return [...this.admins].sort().map((user_id) => ({ user_id, in_app: true, email: false }));
     if (sql.includes('FROM account_memberships')) return this.admins.map((user_id) => ({ user_id }));
     if (sql.includes('FROM whatsapp_config')) return this.row ? [{ ...this.row }] : [];
+    // markNumberTokenInvalid pauses this number's sending campaigns.
+    if (sql.includes('UPDATE broadcasts')) return this.sending.splice(0).map((id) => ({ id }));
     throw new Error(`unexpected query ${sql}`);
   };
   $executeRaw = async (strings: TemplateStringsArray, ...values: unknown[]) => {
     const sql = strings.join('?');
     if (sql.includes('UPDATE whatsapp_config SET quality_rating')) {
-      const [quality_rating, messaging_limit_tier, name_status, code_verification_status, health_checked_at] = values;
-      Object.assign(this.row!, { quality_rating, messaging_limit_tier, name_status, code_verification_status, health_checked_at, health_error: null });
+      const [quality_rating, messaging_limit_tier, name_status, code_verification_status,
+        payment_method_status, business_verification_status, account_review_status, health_checked_at] = values;
+      Object.assign(this.row!, {
+        quality_rating, messaging_limit_tier, name_status, code_verification_status,
+        payment_method_status, business_verification_status, account_review_status, health_checked_at, health_error: null,
+      });
       return 1;
     }
     if (sql.includes("UPDATE whatsapp_config SET health_error='token'")) {
@@ -81,6 +106,10 @@ class FakeTx {
       this.notifications.set(key, { user_id, title, body, dedupe_key });
       return 1;
     }
+    if (sql.includes('INSERT INTO audit_logs')) {
+      this.audits.push({ action: sql.includes("'campaigns.paused'") ? 'campaigns.paused' : 'other', metadata: JSON.parse(String(values.at(-1))) });
+      return 1;
+    }
     throw new Error(`unexpected statement ${sql}`);
   };
 }
@@ -92,6 +121,8 @@ beforeEach(() => {
   tx = new FakeTx();
   h.numbers = [];
   h.workerQueries = 0;
+  h.graph = {};
+  h.urls = [];
   resetHealthScheduleForTests();
 });
 
@@ -116,6 +147,18 @@ describe('change detection', () => {
     expect(detectHealthChanges(blank, snap({ name_status: 'DECLINED' }))).toHaveLength(1);
     expect(detectHealthChanges(snap({ name_status: 'DECLINED' }), snap({ name_status: 'DECLINED' }))).toEqual([]);
     expect(detectHealthChanges(snap({ name_status: 'PENDING_REVIEW' }), snap({ name_status: 'APPROVED' }))).toEqual([]);
+  });
+
+  it('alerts when the account newly has no payment method, including on the first observation', () => {
+    expect(detectHealthChanges(blank, snap({ payment_method_status: 'missing' }))).toEqual([{ kind: 'payment_missing', from: null, to: 'missing' }]);
+    expect(detectHealthChanges(snap({ payment_method_status: 'added' }), snap({ payment_method_status: 'missing' }))).toHaveLength(1);
+    expect(detectHealthChanges(snap({ payment_method_status: 'missing' }), snap({ payment_method_status: 'missing' }))).toEqual([]);
+    expect(detectHealthChanges(snap({ payment_method_status: 'missing' }), snap({ payment_method_status: 'added' }))).toEqual([]);
+  });
+
+  it('keeps stored account status when a read was not permitted', () => {
+    const stored = snap({ payment_method_status: 'added', business_verification_status: 'VERIFIED', account_review_status: 'APPROVED' });
+    expect(mergeSnapshot(stored, { ...blank, display_phone_number: null, payment_method_status: undefined })).toEqual(stored);
   });
 
   it('keeps stored values Meta did not return, and only accepts enum-shaped values', () => {
@@ -196,6 +239,57 @@ describe('applyHealthSnapshot', () => {
     tx.row = null;
     expect(await apply({ quality_rating: 'GREEN' })).toBeNull();
   });
+
+  it('stores account status and tells owners and admins once that a payment method is missing', async () => {
+    const first = await apply({ payment_method_status: 'missing', business_verification_status: 'NOT_VERIFIED', account_review_status: 'PENDING' });
+    expect(first).toMatchObject({ changes: [{ kind: 'payment_missing' }], notified: 2 });
+    expect(tx.row).toMatchObject({ payment_method_status: 'missing', business_verification_status: 'NOT_VERIFIED', account_review_status: 'PENDING' });
+    const sent = [...tx.notifications.values()];
+    expect(sent.map((n) => n.title)).toEqual(['Add a payment method in WhatsApp Manager', 'Add a payment method in WhatsApp Manager']);
+    expect(String(sent[0].body)).toContain('Sales: this WhatsApp account has no payment method');
+    // Still missing on the next cycles: no new alert. A read that was refused keeps 'missing'.
+    await apply({ payment_method_status: 'missing' }, new Date(now.getTime() + HEALTH_SYNC_INTERVAL_MS));
+    await apply({}, new Date(now.getTime() + 2 * HEALTH_SYNC_INTERVAL_MS));
+    expect(tx.row).toMatchObject({ payment_method_status: 'missing', account_review_status: 'PENDING' });
+    expect(tx.notifications.size).toBe(2);
+    // Added, then removed again: alerts again.
+    await apply({ payment_method_status: 'added', account_review_status: 'APPROVED' }, new Date(now.getTime() + 3 * HEALTH_SYNC_INTERVAL_MS));
+    await apply({ payment_method_status: 'missing' }, new Date(now.getTime() + 4 * HEALTH_SYNC_INTERVAL_MS));
+    expect(tx.notifications.size).toBe(4);
+  });
+});
+
+describe('fetchWabaStatus', () => {
+  it('reads review, verification and payment method from the WABA', async () => {
+    h.graph = {
+      'fields=account_review_status': { account_review_status: 'APPROVED', business_verification_status: 'verified' },
+      'fields=primary_funding_id': { id: '9001', primary_funding_id: '123456789' },
+    };
+    expect(await fetchWabaStatus('9001', 'plain-token')).toEqual({
+      payment_method_status: 'added', business_verification_status: 'VERIFIED', account_review_status: 'APPROVED',
+    });
+    expect(h.urls.every((u) => u.includes('/9001?fields='))).toBe(true);
+    expect(h.urls.join(' ')).not.toContain('plain-token');
+  });
+
+  it("reports 'missing' when Meta answers without a funding id", async () => {
+    h.graph = { 'fields=account_review_status': { account_review_status: 'PENDING' }, 'fields=primary_funding_id': { id: '9001' } };
+    expect(await fetchWabaStatus('9001', 'plain-token')).toMatchObject({ payment_method_status: 'missing', account_review_status: 'PENDING' });
+  });
+
+  it('leaves a refused field unknown without failing the rest', async () => {
+    h.graph = { 'fields=account_review_status': { business_verification_status: 'PENDING' }, 'fields=primary_funding_id': 403 };
+    expect(await fetchWabaStatus('9001', 'plain-token')).toEqual({
+      payment_method_status: null, business_verification_status: 'PENDING', account_review_status: null,
+    });
+    h.graph = {};
+    expect(await fetchWabaStatus('9001', 'plain-token')).toEqual({ payment_method_status: null, business_verification_status: null, account_review_status: null });
+  });
+
+  it('never calls Meta with a malformed WABA id', async () => {
+    expect(await fetchWabaStatus('../me', 'plain-token')).toMatchObject({ payment_method_status: null });
+    expect(h.urls).toEqual([]);
+  });
 });
 
 describe('syncNumberHealth', () => {
@@ -205,7 +299,7 @@ describe('syncNumberHealth', () => {
     const fetchHealth = vi.fn(async () => { throw new MetaApiError('Error validating access token: secret details', { code: 190, httpStatus: 401 }); });
     const result = await syncNumberHealth({ accountId: ACCOUNT, configId: CONFIG, fetchHealth, db: {} as never });
     expect(result).toEqual({ status: 'error', error: 'token' });
-    expect(fetchHealth).toHaveBeenCalledWith({ phoneNumberId: '1555', accessToken: 'plain-token' });
+    expect(fetchHealth).toHaveBeenCalledWith({ phoneNumberId: '1555', accessToken: 'plain-token', wabaId: '9001' });
     expect(tx.row).toMatchObject({ health_error: 'token', quality_rating: 'GREEN', health_checked_at: new Date(1) });
     // The first token error alerts the owner and admin once; a repeat (already 'token') adds nothing.
     expect([...tx.notifications.values()].map((n) => n.title)).toEqual(['WhatsApp number needs reconnecting', 'WhatsApp number needs reconnecting']);
@@ -214,6 +308,22 @@ describe('syncNumberHealth', () => {
     // Logs carry neither the token nor Meta's message.
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/plain-token|secret details/);
     warn.mockRestore();
+  });
+
+  it('pauses campaigns sending from a number whose token Meta refused, with the reason audited, even when already marked', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const fetchHealth = vi.fn(async () => { throw new MetaApiError('Invalid OAuth access token', { code: 190, httpStatus: 401 }); });
+    tx.sending = ['b-1'];
+    await syncNumberHealth({ accountId: ACCOUNT, configId: CONFIG, fetchHealth, db: {} as never });
+    // A campaign that started sending after the first alert is paused by the next token error too.
+    tx.sending = ['b-2'];
+    await syncNumberHealth({ accountId: ACCOUNT, configId: CONFIG, fetchHealth, db: {} as never });
+    expect(tx.audits).toEqual([
+      { action: 'campaigns.paused', metadata: { broadcast_id: 'b-1', reason: 'whatsapp_token_invalid', whatsapp_config_id: CONFIG } },
+      { action: 'campaigns.paused', metadata: { broadcast_id: 'b-2', reason: 'whatsapp_token_invalid', whatsapp_config_id: CONFIG } },
+    ]);
+    // Still connected: a dead token never disconnects the number by itself.
+    expect(tx.row).toMatchObject({ status: 'connected', health_error: 'token' });
   });
 
   it('skips disconnected and unknown numbers without calling Meta', async () => {

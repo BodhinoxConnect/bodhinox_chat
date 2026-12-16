@@ -586,7 +586,7 @@ export async function sendMessageToConversation(
     const variants = hasValidPhone ? phoneVariants(sanitizedPhone) : [sendTarget];
     let lastError: unknown = null;
 
-    for (const variant of variants) {
+    for (const [variantIndex, variant] of variants.entries()) {
       try {
         waMessageId = await attempt(variant);
         workingPhone = variant;
@@ -599,7 +599,7 @@ export async function sendMessageToConversation(
         }
         lastError = err;
         console.warn(
-          `[send-message] variant "${variant}" rejected by Meta, trying next…`
+          `[send-message] phone variant ${variantIndex + 1}/${variants.length} rejected by Meta, trying next…`
         );
       }
     }
@@ -614,7 +614,7 @@ export async function sendMessageToConversation(
 
   if (hasValidPhone && workingPhone !== sanitizedPhone) {
     console.log(
-      `[send-message] Auto-corrected contact phone: ${sanitizedPhone} → ${workingPhone}`
+      '[send-message] Auto-corrected contact phone to the variant Meta accepted'
     );
     await db
       .from('contacts')
@@ -671,7 +671,8 @@ export async function sendMessageToConversation(
     .single();
 
   if (msgError) {
-    console.error('[send-message] error inserting sent message:', msgError);
+    // Code only: a Postgres error's detail can carry the failing row (message content).
+    console.error('[send-message] error inserting sent message:', msgError.code ?? 'unknown');
     throw new SendMessageError(
       'db_error',
       `Message sent to Meta but failed to save to DB: ${msgError.message}`,

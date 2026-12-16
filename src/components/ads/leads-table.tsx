@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
 import { Download, Inbox, Loader2, Megaphone, Trash2 } from 'lucide-react';
 
@@ -28,6 +29,8 @@ import type { LeadDto } from '@/lib/meta-ads/leads';
 export interface LeadsTableProps {
   /** Admins may export and delete leads. */
   canManage: boolean;
+  /** Start filtered to one lead form (Forms tab > View leads). */
+  initialFormId?: string;
 }
 
 type Filters = { formId: string; adId: string; from: string; to: string };
@@ -51,22 +54,24 @@ function query(filters: Filters, cursor?: string | null): string {
 }
 
 /** A phone row's subtitle: when, which form and ad, then the answers (or why there are none). */
-export function leadSummary(lead: LeadDto, t: (key: string) => string): string {
+export function leadSummary(lead: LeadDto, t: (key: string) => string, when: (iso: string) => string): string {
   const answers = lead.status !== 'fetched'
     ? [t(`leads.status.${lead.status}`)]
     : lead.answers.map((a) => a.values.join(', ')).filter(Boolean);
-  return [new Date(lead.receivedAt).toLocaleString(), lead.formName || lead.formId, lead.adName || lead.adId, ...answers]
+  return [when(lead.receivedAt), lead.formName || lead.formId, lead.adName || lead.adId, ...answers]
     .filter(Boolean)
     .join(' · ');
 }
 
-export function LeadsTable({ canManage }: LeadsTableProps) {
+export function LeadsTable({ canManage, initialFormId }: LeadsTableProps) {
   const t = useTranslations('Ads');
+  const { formatWith } = useWorkspaceTime();
+  const receivedWhen = (iso: string) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'short' });
   const router = useRouter();
   const confirm = useConfirm();
   const { accountRole } = useAuth();
   const canSegment = !!accountRole && hasMinRole(accountRole, 'agent');
-  const [filters, setFilters] = useState<Filters>(EMPTY);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, formId: initialFormId ?? '' }));
   const [forms, setForms] = useState<{ id: string; name: string | null }[]>([]);
   const [leads, setLeads] = useState<LeadDto[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -186,7 +191,7 @@ export function LeadsTable({ canManage }: LeadsTableProps) {
   const set = (key: keyof Filters) => (value: string) => setFilters((prev) => ({ ...prev, [key]: value }));
 
   return (
-    <div className="space-y-3">
+    <div data-support-area="ads.leads" className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
           <span aria-hidden>{t('leads.form')}</span>
@@ -239,7 +244,7 @@ export function LeadsTable({ canManage }: LeadsTableProps) {
                 <GroupedListRow
                   key={lead.id}
                   title={lead.contactName || t('leads.noContact')}
-                  subtitle={leadSummary(lead, (key) => t(key))}
+                  subtitle={leadSummary(lead, (key) => t(key), receivedWhen)}
                   trailing={canManage ? (
                     busy === lead.id ? <Loader2 className="size-4 animate-spin" aria-hidden /> : (
                       <RowMoreMenu actions={[{
@@ -268,7 +273,7 @@ export function LeadsTable({ canManage }: LeadsTableProps) {
             <tbody>
               {leads.map((lead) => (
                 <tr key={lead.id} className="border-t border-border/70 align-top transition-colors duration-150 hover:bg-muted/60" data-testid="lead-row">
-                  <td className="whitespace-nowrap px-3.5 py-3 text-muted-foreground">{new Date(lead.receivedAt).toLocaleString()}</td>
+                  <td className="whitespace-nowrap px-3.5 py-3 text-muted-foreground">{receivedWhen(lead.receivedAt)}</td>
                   <td className="px-3.5 py-3">{lead.formName || lead.formId || '-'}</td>
                   <td className="px-3.5 py-3">{lead.adName || lead.adId || '-'}</td>
                   <td className="px-3.5 py-3">{lead.contactName || <span className="text-muted-foreground">{t('leads.noContact')}</span>}</td>

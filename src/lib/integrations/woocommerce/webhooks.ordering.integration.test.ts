@@ -87,6 +87,24 @@ describe.skipIf(!db)('[CAP-01] [COM-04] WooCommerce webhooks: duplicates and reo
     }
   });
 
+  it('with EXTERNAL_ORDERS_ENABLED, ends with one delivered order for every delivery order', async () => {
+    process.env.EXTERNAL_ORDERS_ENABLED = 'true';
+    try {
+      let orderId = 73000;
+      for (const order of permutations(['created', 'paid', 'completed'] as const)) {
+        orderId++;
+        for (const name of order) expect(await deliver(name, orderId)).toMatchObject({ status: 200 });
+        const rows = (await owner.query(`SELECT o.status, o.paid_at IS NOT NULL AS paid, (SELECT count(*)::int FROM order_items i WHERE i.order_id=o.id) AS items,
+            (SELECT array_agg(d.type ORDER BY d.type) FROM domain_events d WHERE d.subject_id=o.id AND d.type IN ('order.created','order.paid')) AS events
+          FROM orders o WHERE o.account_id=$1 AND o.external_id=$2`, [accountA, `${storeId}:${orderId}`])).rows;
+        expect(rows, `delivery order ${order.join(' -> ')}`).toEqual([
+          { status: 'fulfilled', paid: true, items: 1, events: ['order.created', 'order.paid'] }]);
+      }
+    } finally {
+      delete process.env.EXTERNAL_ORDERS_ENABLED;
+    }
+  });
+
   it('records one delivery once under five concurrent copies, and one event per order under concurrent redeliveries', async () => {
     const orderId = 72001;
     const same = await Promise.all(Array.from({ length: 5 }, () => deliver('paid', orderId, `${seed}999`)));

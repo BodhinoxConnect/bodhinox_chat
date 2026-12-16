@@ -72,7 +72,9 @@ describe('[OPS-01] GET /api/health', () => {
     const body = await response.json();
     expect(body).toEqual({ status: 'ok', checks: { appDb: true, ops: 'ok', worker: { ageS: 4, ok: true },
       queue: { pendingDue: 0, oldestDueS: null, expiredLeases: 0, failed1h: 0 }, intents: { unknown: 0, stuckDispatching10m: 0 },
-      webhooks: { unprocessed15m: 0 }, migrations: { latest: '20261113090100_ops_health_fn' } } });
+      webhooks: { unprocessed15m: 0 }, migrations: { latest: '20261113090100_ops_health_fn' },
+      // The web process's own memory; the worker's is unknown here (the mock has no crm_ops_worker_memory_pct).
+      memory: { web: { pct: expect.any(Number), ok: true }, worker: null } } });
     const text = JSON.stringify(body);
     expect(text).not.toContain(TOKEN);
     expect(text).not.toMatch(/postgres|password|secret|token|@|https?:|[0-9a-f]{8}-[0-9a-f]{4}-/i);

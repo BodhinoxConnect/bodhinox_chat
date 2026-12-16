@@ -9,6 +9,7 @@ import { LoadingRows } from '@/components/ads/ads-ui';
 import { AdsBreakdowns } from '@/components/ads/ads-breakdowns';
 import { AdsQuality } from '@/components/ads/ads-quality';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ const neutral = (change: { pct: number } | null) => (change ? { pct: change.pct,
 
 export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccountId: string | null }) {
   const t = useTranslations('Ads.overview');
+  const { formatWith } = useWorkspaceTime();
   const tAds = useTranslations('Ads');
   const tPlatform = useTranslations('Ads.platforms');
   const [data, setData] = useState<Overview | null>(null);
@@ -101,7 +103,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
   const platforms = PLATFORM_ORDER.map((key) => data.platforms.find((p) => p.platform === key)).filter((p): p is Overview['platforms'][number] => !!p);
 
   return (
-    <div className="space-y-6" data-testid="ads-overview">
+    <div data-support-area="ads.overview" className="space-y-6" data-testid="ads-overview">
       {empty && <p className="rounded-xl border border-dashed border-border bg-card px-4 py-6 text-center text-sm text-muted-foreground">{t('empty')}</p>}
 
       <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -219,7 +221,7 @@ export function AdsOverview({ range, adAccountId }: { range: AdsRange; adAccount
       <AdsBreakdowns range={range} adAccountId={adAccountId} />
 
       <p className="text-xs text-muted-foreground">
-        {data.insightsSyncedAt ? t('syncedAt', { time: new Date(data.insightsSyncedAt).toLocaleString() }) : t('neverSynced')}
+        {data.insightsSyncedAt ? t('syncedAt', { time: formatWith(data.insightsSyncedAt, { dateStyle: 'medium', timeStyle: 'short' }) }) : t('neverSynced')}
       </p>
     </div>
   );

@@ -1,13 +1,16 @@
 /**
  * Settlement (design E7, E8, E9): the ONLY writer of the financial effects of
- * a customer payment. verifyAndSettle fetches the link and its payments from
+ * a customer payment. A verified payment has exactly one source: a payment
+ * link, or a WhatsApp Pay request (v2.1-b; proven by
+ * whatsapp-pay/verify.ts, settled by settleWaPayPaymentTx below).
+ * verifyAndSettle fetches the link and its payments from
  * Razorpay with the tenant's keys (outside any transaction), then
  * settlePaymentTx records the payment once per provider payment id and, under
  * the subject's row lock, credits the order or confirms the appointment, or
  * opens a payment exception. A webhook or a success page never settles.
  *
- * Lock order: customer_payments row -> order (or appointment) row -> inventory
- * rows (stock.ts). The amount due is computed here, at settle time, from the
+ * Lock order: customer_payments row -> (WhatsApp Pay request row) -> order (or
+ * appointment) row -> inventory rows (stock.ts). The amount due is computed here, at settle time, from the
  * order's own total and what was already credited, never from a value stored
  * when the link was made (the app role can insert links with any amount).
  */
@@ -22,17 +25,20 @@ import { queueDigitalDeliveryTx } from '@/lib/commerce/digital-delivery';
 import { earnForOrderTx } from '@/lib/commerce/customer-ledger';
 import { onOrderPaidTx } from '@/lib/commerce/referrals';
 import { confirmPaidHoldTx } from '@/lib/appointments/paid';
+import { queuePayRequestResumeTx, setPayBubbleStatusTx } from './whatsapp-pay/requests';
 import { applyProviderState, notifyPaid, queuePaidWebhooksTx, queuePurchase, queueWebhookTx, selectLink, type LinkRow, type PaidOrderRow } from './links';
 import { loadRazorpaySecrets, PaymentProviderError } from './providers';
 import { fetchPayment, fetchPaymentLink, isCaptured, PAYMENT_ID } from './razorpay';
 import { enqueueJobTx, openExceptionTx, orderEventTx, type ExceptionKind } from './ledger';
 
-/** A payment proven captured by authoritative fetches, for one of our links. */
+/** A payment proven captured by authoritative fetches, for one of our links or WhatsApp Pay requests (exactly one is set). */
 export interface VerifiedPayment {
   accountId: string;
-  paymentLinkId: string;
+  paymentLinkId: string | null;
+  /** The WhatsApp Pay request it pays (v2.1-b). */
+  whatsappPayRequestId?: string | null;
   providerPaymentId: string;
-  /** Razorpay key id the link was created with (payment_links.provider_key_id). */
+  /** Razorpay key id the link (or request) was created with (payment_links / whatsapp_pay_requests.provider_key_id). */
   providerKeyId: string | null;
   /** The webhook payload's merchant account id, audit only. */
   providerAccountId: string | null;
@@ -41,6 +47,8 @@ export interface VerifiedPayment {
   status: 'authorized' | 'captured' | 'failed';
   method: string | null;
   capturedAt: Date | null;
+  /** WhatsApp Pay only: the gateway order id Meta reported (stored on the request). */
+  providerOrderId?: string | null;
 }
 
 export type SettleOutcome =
@@ -195,10 +203,11 @@ export function orderSettlementPlan(
  * and the agent alert, all in this transaction. `late` first takes the stock
  * back (rereserve); returns false, writing nothing, when it is gone.
  *
- * `paymentId` null (Phase 8): the order was paid in full with store credit and
- * loyalty points at checkout, so there is no payment row; the receipt is issued
- * for the order instead, and the rest (stock, coupon, digital delivery, the
- * paid events) is the same. Loyalty points are earned here, once per order.
+ * `paymentId` null (Phase 8): nothing was left to pay at checkout (store credit
+ * and loyalty points paid it in full, or its total is zero: event 'free_order'
+ * instead of 'paid_with_credit'), so there is no payment row; the receipt is
+ * issued for the order instead, and the rest (stock, coupon, digital delivery,
+ * the paid events) is the same. Loyalty points are earned here, once per order.
  */
 export async function creditOrderTx(tx: TenantTransaction, input: {
   accountId: string;
@@ -228,7 +237,9 @@ export async function creditOrderTx(tx: TenantTransaction, input: {
       (SELECT count(*)::int FROM order_items i WHERE i.account_id=o.account_id AND i.order_id=o.id) AS item_count`;
   if (input.paymentId) await tx.$executeRaw`UPDATE customer_payments SET settlement='settled', order_id=${order.id}::uuid
     WHERE account_id=${accountId}::uuid AND id=${input.paymentId}::uuid`;
-  await orderEventTx(tx, accountId, order.id, input.link ? 'payment_captured' : input.paymentId ? 'payment_recorded' : 'paid_with_credit',
+  // No payment row: store credit and points paid it, or a zero total left nothing to pay (a free order).
+  const unpaidKind = (minorFromDb(order.total_minor ?? order.subtotal_minor) ?? 0) === 0 ? 'free_order' : 'paid_with_credit';
+  await orderEventTx(tx, accountId, order.id, input.link ? 'payment_captured' : input.paymentId ? 'payment_recorded' : unpaidKind,
     { actorUserId: input.actorUserId });
   // Loyalty points for a paid order, once (a replay finds the entry). After the stock work: the ledger lock comes last.
   await earnForOrderTx(tx, accountId, order.id);
@@ -317,6 +328,9 @@ export async function settlePaymentTx(tx: TenantTransaction, verified: VerifiedP
   if (!PAYMENT_ID.test(verified.providerPaymentId) || !Number.isSafeInteger(verified.amountMinor) || verified.amountMinor <= 0)
     return { kind: 'skipped', reason: 'invalid_payment' };
   if (verified.status === 'failed') return { kind: 'not_captured', paymentId: null };
+  if (Boolean(verified.paymentLinkId) === Boolean(verified.whatsappPayRequestId)) return { kind: 'skipped', reason: 'invalid_payment' };
+  if (verified.whatsappPayRequestId) return settleWaPayPaymentTx(tx, verified, verified.whatsappPayRequestId);
+  if (!verified.paymentLinkId) return { kind: 'skipped', reason: 'invalid_payment' };
   const link = await selectLink(tx, accountId, { id: verified.paymentLinkId });
   if (!link) return { kind: 'skipped', reason: 'link_not_found' };
 
@@ -393,6 +407,138 @@ export async function settlePaymentTx(tx: TenantTransaction, verified: VerifiedP
   }
 
   // A plain link: counted in collections, credits nothing (its alerts went out with the link's paid status).
+  await tx.$executeRaw`UPDATE customer_payments SET settlement='unattached' WHERE account_id=${accountId}::uuid AND id=${payment.id}::uuid`;
+  return { kind: 'unattached', paymentId: payment.id };
+}
+
+export const WA_PAY_ORDER_STATUS_JOB = 'payments.whatsapp_pay_order_status';
+
+interface WaPaySettleRow {
+  id: string;
+  account_id: string;
+  status: string;
+  amount_minor: bigint | number;
+  currency: string;
+  provider_key_id: string | null;
+  provider_payment_id: string | null;
+  order_id: string | null;
+  appointment_id: string | null;
+  conversation_id: string | null;
+  contact_id: string | null;
+  created_by: string | null;
+  reference_id: string;
+}
+
+/**
+ * A verified payment for a WhatsApp Pay request (v2.1-b). Recorded once per
+ * provider payment id; the request is checked under its row lock (amount,
+ * currency 'INR', the connected merchant), then marked paid with its chip, the
+ * paid alert and the 'processing' order status queued once, and finally the
+ * order or appointment it carries is credited as a link's would be. The
+ * whatsapp_pay.paid deliveries (ids and amounts only) are queued in this
+ * transaction, once per request and endpoint; no payment_link.paid here.
+ */
+async function settleWaPayPaymentTx(tx: TenantTransaction, verified: VerifiedPayment, requestId: string): Promise<SettleOutcome> {
+  const accountId = verified.accountId;
+  const found = await tx.$queryRaw<{ order_id: string | null; appointment_id: string | null }[]>`
+    SELECT order_id::text AS order_id, appointment_id::text AS appointment_id FROM whatsapp_pay_requests
+    WHERE account_id=${accountId}::uuid AND id=${requestId}::uuid`;
+  if (!found[0]) return { kind: 'skipped', reason: 'request_not_found' };
+
+  // 1. One row per gateway payment, then its lock.
+  await tx.$executeRaw`INSERT INTO customer_payments(account_id,source,provider_payment_id,provider_account_id,payment_link_id,whatsapp_pay_request_id,
+      order_id,appointment_id,amount_minor,currency,status,method,captured_at)
+    VALUES(${accountId}::uuid,'razorpay',${verified.providerPaymentId},${verified.providerAccountId},NULL,${requestId}::uuid,
+      ${found[0].order_id}::uuid,${found[0].appointment_id}::uuid,${BigInt(verified.amountMinor)},${verified.currency},${verified.status},${verified.method},
+      ${verified.status === 'captured' ? verified.capturedAt ?? new Date() : null})
+    ON CONFLICT (account_id,provider_payment_id) DO NOTHING`;
+  const rows = await tx.$queryRaw<PaymentRow[]>`SELECT id::text AS id,status,settlement,amount_minor,currency FROM customer_payments
+    WHERE account_id=${accountId}::uuid AND provider_payment_id=${verified.providerPaymentId} FOR UPDATE`;
+  const payment = rows[0];
+  if (!payment) return { kind: 'skipped', reason: 'not_recorded' };
+  if (payment.settlement !== 'pending') return { kind: 'duplicate', paymentId: payment.id };
+  if (verified.status !== 'captured') return { kind: 'not_captured', paymentId: payment.id };
+  if (payment.status !== 'captured') {
+    await tx.$executeRaw`UPDATE customer_payments SET status='captured', method=COALESCE(${verified.method}, method),
+      captured_at=COALESCE(captured_at, ${verified.capturedAt ?? new Date()}) WHERE account_id=${accountId}::uuid AND id=${payment.id}::uuid`;
+  }
+
+  // 2. The request, under its row lock.
+  const requests = await tx.$queryRaw<WaPaySettleRow[]>`SELECT id::text AS id,account_id::text AS account_id,status,amount_minor,currency,
+      provider_key_id,provider_payment_id,order_id::text AS order_id,appointment_id::text AS appointment_id,
+      conversation_id::text AS conversation_id,contact_id::text AS contact_id,created_by::text AS created_by,reference_id
+    FROM whatsapp_pay_requests WHERE account_id=${accountId}::uuid AND id=${requestId}::uuid FOR UPDATE`;
+  const request = requests[0];
+  if (!request) return { kind: 'skipped', reason: 'request_not_found' };
+  const subject = { orderId: request.order_id, appointmentId: request.appointment_id, linkId: null };
+  if (request.status === 'paid' && request.provider_payment_id && request.provider_payment_id !== verified.providerPaymentId) {
+    return markException(tx, accountId, payment.id, 'duplicate_payment', subject, 'request_already_paid');
+  }
+  const review = async (kind: ExceptionKind, detail: string) => {
+    await tx.$executeRaw`UPDATE whatsapp_pay_requests SET failure_code='payment_review', last_event_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${request.id}::uuid AND status<>'paid'`;
+    return markException(tx, accountId, payment.id, kind, subject, detail);
+  };
+  if (verified.currency !== 'INR' || verified.currency !== request.currency) return review('currency_mismatch', 'request_currency');
+  if (verified.amountMinor !== minorFromDb(request.amount_minor)) return review('amount_mismatch', 'request_amount');
+  if (request.provider_key_id) {
+    const keys = await tx.$queryRaw<{ key_id: string }[]>`SELECT key_id FROM payment_providers WHERE account_id=${accountId}::uuid AND provider='razorpay'`;
+    if (keys[0]?.key_id !== request.provider_key_id) return review('merchant_changed', 'key_changed');
+  }
+
+  // 3. Paid: the money was received, whatever the subject below makes of it.
+  const [paid] = await tx.$queryRaw<{ paid_at: Date }[]>`UPDATE whatsapp_pay_requests SET status='paid', paid_at=COALESCE(paid_at, now()),
+      provider_payment_id=${verified.providerPaymentId}, provider_order_id=${verified.providerOrderId ?? null}, failure_code=NULL, last_event_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${request.id}::uuid RETURNING paid_at`;
+  await setPayBubbleStatusTx(tx, accountId, request.id, 'paid');
+  await queuePayRequestResumeTx(tx, accountId, request.id);
+  await notifyPaid(tx, request, { dedupeKey: `wapay:${request.id}:paid`, bodyKey: 'paidInChatBody' });
+  await queueWebhookTx(tx, accountId, 'whatsapp_pay.paid', request.id, {
+    whatsapp_pay_request_id: request.id, reference_id: request.reference_id, amount_minor: verified.amountMinor, currency: verified.currency,
+    order_id: request.order_id, appointment_id: request.appointment_id, contact_id: request.contact_id, conversation_id: request.conversation_id,
+    paid_at: new Date(paid.paid_at).toISOString(),
+  });
+  await enqueueJobTx(tx, accountId, WA_PAY_ORDER_STATUS_JOB, { requestId: request.id, status: 'processing' }, `wapay-status:${request.id}:processing`);
+
+  // 4. The subject, under its row lock.
+  if (request.order_id) {
+    const order = await lockOrderTx(tx, accountId, request.order_id);
+    if (!order) return markException(tx, accountId, payment.id, 'payment_on_closed_order', { ...subject, orderId: null }, 'order_missing');
+    const plan = orderSettlementPlan(order, verified);
+    if (plan !== 'credit' && plan !== 'late') return markException(tx, accountId, payment.id, plan, subject);
+    const credited = await creditOrderTx(tx, { accountId, order, paymentId: payment.id, amountMinor: verified.amountMinor, link: null, late: plan === 'late', actorUserId: null });
+    if (!credited) {
+      await tx.$executeRaw`UPDATE orders SET status='payment_review' WHERE account_id=${accountId}::uuid AND id=${order.id}::uuid`;
+      return markException(tx, accountId, payment.id, 'late_payment_no_stock', subject);
+    }
+    return { kind: 'settled', paymentId: payment.id };
+  }
+
+  if (request.appointment_id) {
+    const appts = await tx.$queryRaw<{ status: string; payment_status: string; price_minor: bigint | number | null; currency: string | null }[]>`
+      SELECT status,payment_status,price_minor,currency FROM appointments
+      WHERE account_id=${accountId}::uuid AND id=${request.appointment_id}::uuid FOR UPDATE`;
+    const appt = appts[0];
+    if (!appt) return markException(tx, accountId, payment.id, 'payment_on_closed_order', { ...subject, appointmentId: null }, 'appointment_missing');
+    if (appt.payment_status === 'paid' || appt.payment_status === 'refunded') return markException(tx, accountId, payment.id, 'duplicate_payment', subject);
+    if (appt.currency !== verified.currency) return markException(tx, accountId, payment.id, 'currency_mismatch', subject, 'appointment_currency');
+    if (minorFromDb(appt.price_minor) !== verified.amountMinor) return markException(tx, accountId, payment.id, 'amount_mismatch', subject, 'appointment_price');
+    const outcome = await confirmPaidHoldTx(tx, {
+      accountId, appointmentId: request.appointment_id, paymentId: payment.id, amountMinor: verified.amountMinor, currency: verified.currency,
+    });
+    if (outcome.kind === 'slot_lost') return markException(tx, accountId, payment.id, 'late_payment_slot_lost', subject);
+    if (outcome.kind === 'not_payable') {
+      const kind: ExceptionKind = outcome.reason === 'duplicate_payment' || outcome.reason === 'amount_mismatch' || outcome.reason === 'currency_mismatch'
+        ? outcome.reason : 'payment_on_closed_order';
+      return markException(tx, accountId, payment.id, kind, subject, outcome.reason);
+    }
+    if (outcome.kind === 'already_confirmed') return { kind: 'duplicate', paymentId: payment.id };
+    await tx.$executeRaw`UPDATE customer_payments SET settlement='settled' WHERE account_id=${accountId}::uuid AND id=${payment.id}::uuid`;
+    await enqueueJobTx(tx, accountId, ISSUE_RECEIPT_JOB, { paymentId: payment.id }, `receipt:${payment.id}`);
+    return { kind: 'settled', paymentId: payment.id };
+  }
+
+  // A plain request: counted in collections, credits nothing.
   await tx.$executeRaw`UPDATE customer_payments SET settlement='unattached' WHERE account_id=${accountId}::uuid AND id=${payment.id}::uuid`;
   return { kind: 'unattached', paymentId: payment.id };
 }

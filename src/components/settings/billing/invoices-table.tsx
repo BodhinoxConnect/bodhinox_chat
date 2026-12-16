@@ -6,6 +6,7 @@
 
 import { ExternalLink } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { toast } from 'sonner';
 
 import { createAuthClient } from '@/lib/auth/client';
@@ -37,6 +38,7 @@ export async function viewInvoice(id: string): Promise<'opened' | 'same_tab' | '
 export function InvoicesTable({ invoices }: { invoices: InvoiceRow[] }) {
   const t = useTranslations('Billing.invoices');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   return (
     <SettingsGroup title={t('title')}>
       <SettingsBlock>
@@ -57,9 +59,9 @@ export function InvoicesTable({ invoices }: { invoices: InvoiceRow[] }) {
               {invoices.map((inv) => (
                 <TableRow key={inv.id}>
                   <TableCell className="font-mono text-xs">{inv.number}</TableCell>
-                  <TableCell>{formatDay(inv.issuedAt, locale)}</TableCell>
+                  <TableCell>{formatDay(inv.issuedAt, locale, timeZone)}</TableCell>
                   <TableCell className="text-muted-foreground">
-                    {inv.periodStart ? `${formatDay(inv.periodStart, locale)} – ${formatDay(inv.periodEnd, locale)}` : ''}
+                    {inv.periodStart ? `${formatDay(inv.periodStart, locale, timeZone)} – ${formatDay(inv.periodEnd, locale, timeZone)}` : ''}
                   </TableCell>
                   <TableCell className="text-right">{formatMajor(inv.totalMinor / 100, inv.currency, { locale })}</TableCell>
                   <TableCell className="text-right">

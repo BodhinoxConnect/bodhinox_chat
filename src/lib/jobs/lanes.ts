@@ -14,10 +14,11 @@
  *
  * WORKER_CONCURRENCY=1 keeps the old single 'all' lane taking every type.
  */
+import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag';
 export const BULK_JOB_TYPES = [
-  // A campaign pass (time-boxed to about 30 s, then requeued), a crawl slice, a report or export build,
+  // A campaign pass (time-boxed to about 30 s, then requeued), a crawl or embedding re-index slice, a report or export build,
   // an insight run, a catalogue sync or import.
-  'broadcast.dispatch', 'ai.crawl_source', 'ai.insight_run', 'analytics.report', 'workspace.export',
+  'broadcast.dispatch', 'ai.crawl_source', 'ai.embedding_reindex', 'ai.insight_run', 'analytics.report', 'workspace.export',
   'commerce.catalog_sync', 'commerce.product_import', 'commerce.platform_import',
   // Meta Graph batches: catalogue pushes, ads sync, audience sync, Instagram profiles and tokens.
   'commerce.meta_catalogue_sync', 'commerce.catalog_push', 'meta.insights_sync', 'meta.leads_sync',
@@ -27,6 +28,14 @@ export const BULK_JOB_TYPES = [
   'commerce.back_in_stock', 'commerce.price_drop', 'shop.email_send',
   // The nightly per-workspace analytics_daily rollup.
   'analytics.rollup',
+  // The downgrade archive for one workspace whose plan terms changed (queued by 20261229000000_plan_feature_locks).
+  'billing.enforce_plan_limits',
+  // Batch 5: the daily template sync per workspace (Meta Graph pages for each WABA).
+  'whatsapp.template_sync',
+  // Batch 8: the daily message cost sync per workspace (Meta pricing_analytics for each WABA).
+  'whatsapp.message_cost_sync',
+  // v2.0-e: joins one call recording's chunks (up to 32 MiB read and written).
+  'whatsapp.call_recording_finalize',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;
@@ -34,8 +43,12 @@ export const BULK_JOB_TYPES = [
 export const TIMER_JOB_TYPES = [
   // Automations and flows on a clock.
   'automation.schedule', 'automation.resume', 'automation.trigger', 'flow.timer', 'flow.sweep', 'sequences.due',
+  // P3 row 10a: contact_date flow sweeps and their starts.
+  'flow.date_sweep', 'flow.date_start',
+  // P3 row 10: scheduled flow starts (queued by automation.schedule).
+  'flow.schedule_start',
   // Inbox and notification sweeps.
-  'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
+  'inbox.sla_check', 'inbox.auto_resolve', 'inbox.reassign', 'inbox.handoff_reminder', 'inbox.reminders_due', 'inbox.scheduled_replies_due',
   'inbox.notification_digest', 'inbox.notification_push', 'instagram.ai_comments',
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
@@ -43,9 +56,13 @@ export const TIMER_JOB_TYPES = [
   'shop.referral_reward',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',
-  'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'meta.ad_rules',
+  'fulfilment.sweep', 'billing.lifecycle_sweep', 'billing.reconcile', 'usage.housekeeping', 'billing.usage_alerts', 'meta.ad_rules',
   'meta.deal_events', 'workspace.export_sweep', 'workspace.purge', 'workspace.purge_storage',
   'ai.retention_sweep', 'data.retention_sweep',
+  // v2.0-a: closes WhatsApp calls left ringing (only queued while WHATSAPP_CALLING_ENABLED is on).
+  'whatsapp.calls_sweep',
+  // v1.1-e: the hourly phone-app inactivity check (only queued while PHONE_APP_INACTIVITY_ALERTS_ENABLED is on).
+  'whatsapp.phone_app_inactivity',
 ] as const;
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */
@@ -132,6 +149,7 @@ export function conversationLaneKey(conversationId: string): string {
  */
 export function webhookLaneKey(payload: Record<string, unknown>): string | null {
   const keys = new Set<string>();
+  const calls = callingEnabled();
   const entries = Array.isArray(payload.entry) ? payload.entry : [];
   for (const entry of entries) {
     const changes = Array.isArray((entry as { changes?: unknown })?.changes) ? (entry as { changes: unknown[] }).changes : [];
@@ -139,6 +157,18 @@ export function webhookLaneKey(payload: Record<string, unknown>): string | null 
       const value = (change as { value?: Record<string, unknown> })?.value;
       if (!value || typeof value !== 'object') continue;
       const phoneNumberId = (value.metadata as { phone_number_id?: unknown } | undefined)?.phone_number_id;
+      if (calls && (change as { field?: unknown }).field === CALLS_WEBHOOK_FIELD) {
+        // v2.0-a: one call's events (calls[] and statuses[] carry the call id) are ingested in arrival order.
+        const ids = [
+          ...(Array.isArray(value.calls) ? value.calls.map((c: { id?: unknown }) => c?.id) : []),
+          ...(Array.isArray(value.statuses) ? value.statuses.map((s: { id?: unknown }) => s?.id) : []),
+        ];
+        for (const id of ids) {
+          if (typeof phoneNumberId !== 'string' || typeof id !== 'string') return null;
+          keys.add(`wacall:${phoneNumberId}:${id}`);
+        }
+        continue;
+      }
       const parties = [
         ...(Array.isArray(value.messages) ? value.messages.map((m: { from?: unknown }) => m?.from) : []),
         ...(Array.isArray(value.statuses) ? value.statuses.map((s: { recipient_id?: unknown }) => s?.recipient_id) : []),

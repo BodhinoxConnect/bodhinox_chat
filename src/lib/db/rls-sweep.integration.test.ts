@@ -22,20 +22,30 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   auth_users: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
   auth_verifications: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
   billing_events: { reason: "provider billing webhook ledger, worker only (forced RLS, worker policy)", appAccess: "none" },
+  billing_trials: { reason: "one row per person given a new-workspace trial (ids and dates), owner policy only, written by billing_assign_initial_plan", appAccess: "none" },
   billing_reconciliation_items: { reason: "platform/worker reconciliation queue (forced RLS, no app grant)", appAccess: "none" },
   invoice_sequences: { reason: "global invoice numbering, used inside definer functions", appAccess: "none" },
   meta_data_deletion_requests: { reason: "Meta data deletion callback ledger (hashed Facebook user id), worker only", appAccess: "none" },
+  ops_slow_queries: { reason: "slow statement shapes and counts (no parameters, no tenant data), owner policy only, crm_ops_record_slow_queries and crm_platform_slow_queries definers", appAccess: "none" },
   plan_prices: { reason: "public plan catalogue, read-only", appAccess: "select" },
   plan_versions: { reason: "public plan catalogue, read-only", appAccess: "select" },
   plans: { reason: "public plan catalogue, read-only", appAccess: "select" },
+  platform_ai_chat_failures: { reason: "failed Bodhinox AI chat calls per workspace, day and reason code (no content), owner policy only, platform_ai_chat_failure_record (worker) and crm_platform_ai_chat_failures (console) definers", appAccess: "none" },
+  platform_ai_cost_alert: { reason: "platform daily AI cost alert threshold (one row or none), owner policy only, crm_platform_ai_cost_alert* definers", appAccess: "none" },
+  platform_ai_model_prices: { reason: "AI model list prices (money, platform-only): owner policy, read-only worker policy for settleAi", appAccess: "none" },
+  platform_ai_settings: { reason: "platform AI provider, model and encrypted key per kind (chat, embedding), owner policy only, crm_platform_ai_settings* and platform_ai_runtime definers", appAccess: "none" },
   platform_audit_log: { reason: "platform console audit, owner policy only, append-only", appAccess: "none" },
   platform_workspace_deletions: { reason: "platform admins' workspace deletion orders (who, why, when), owner policy only, written by crm_platform_delete_workspace, append-only", appAccess: "none" },
   platform_staff: { reason: "platform console team (staff emails and roles), owner policy only, crm_platform_staff_* definers", appAccess: "none" },
   rate_cards: { reason: "public price catalogue, read-only", appAccess: "select" },
+  support_link_receipts: { reason: "Khaga Support link: inbound SOP event ids (dedupe, kept 30 days) before a workspace is resolved, worker only", appAccess: "none" },
   webhook_receipts: { reason: "provider webhook dedupe before a tenant is resolved, worker only", appAccess: "none" },
+  whatsapp_unroutable_webhooks: { reason: "WhatsApp webhook entries no workspace took (Meta ids, enum names, counts; no content), owner policy only, crm_record_unroutable_webhook (worker) and crm_platform_unroutable_webhooks (console) definers", appAccess: "none" },
   workspace_purges: { reason: "purge audit record of a deleted workspace (ids, dates, counts), outlives it; worker reads it and sets storage_cleared_at only", appAccess: "none" },
   worker_heartbeats: { reason: "worker liveness (Phase 15), no tenant data, worker policy only", appAccess: "none" },
   worker_schedule_state: { reason: "last cron minute the scheduler queued, no tenant data, worker policy only", appAccess: "none" },
+  ops_alert_state: { reason: "shared alert state, no tenant data, worker policy only", appAccess: "none" },
+  ops_environment: { reason: "environment marker, no tenant data, definer function only", appAccess: "none" },
 };
 
 /**
@@ -222,6 +232,48 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(tokens.rows[0]).toEqual({ app: false, worker: true });
     const link = await pool.query<{ app: boolean }>(`SELECT has_column_privilege('bodhinox_app', 'flow_tracked_links', 'token', 'SELECT') AS app`);
     expect(link.rows[0].app).toBe(false);
+  });
+
+  it("[TEN-01] covers the WhatsApp opt-out settings (v1.1-h): forced RLS, a tenant policy, read only for the worker", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes
+      FROM pg_class c WHERE c.oid = 'public.consent_settings'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
+  });
+
+  it("[TEN-01] covers the consent history (v1.1-i): forced RLS, tenant policies, append-only for app and worker", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'UPDATE,DELETE,TRUNCATE') AS app_rewrites,
+        has_table_privilege('bodhinox_worker', c.oid, 'UPDATE,DELETE,TRUNCATE') AS worker_rewrites
+      FROM pg_class c WHERE c.oid = 'public.contact_consent_events'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, app_rewrites: false, worker_rewrites: false }]);
+  });
+
+  it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {
+    const webchat = ["web_chat_sessions", "web_visitors", "web_widgets"];
+    const { rows } = await pool.query<{ table: string; rls: boolean; forced: boolean; policies: number }>(`
+      SELECT c.relname AS table, c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT count(*)::int FROM pg_policy p WHERE p.polrelid = c.oid
+          AND coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') AS policies
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relname = ANY($1) ORDER BY 1`, [webchat]);
+    expect(rows.map((row) => row.table)).toEqual(webchat);
+    for (const row of rows) expect(row, row.table).toMatchObject({ rls: true, forced: true });
+    for (const row of rows) expect(row.policies, row.table).toBeGreaterThan(0);
+    expect(Object.keys(ALLOWLIST).filter((table) => webchat.includes(table))).toEqual([]);
+    const hash = await pool.query<{ app: boolean; worker: boolean }>(`
+      SELECT has_column_privilege('bodhinox_app', 'web_visitors', 'token_hash', 'SELECT') AS app,
+        has_column_privilege('bodhinox_worker', 'web_visitors', 'token_hash', 'SELECT') AS worker`);
+    expect(hash.rows[0]).toEqual({ app: false, worker: true });
+    // v1.2-w2: web_widgets has exactly the tenant read, admin write and migration-owner (resolve_web_widget) policies.
+    const widgetPolicies = await pool.query<{ name: string }>(`SELECT polname AS name FROM pg_policy
+      WHERE polrelid = 'public.web_widgets'::regclass ORDER BY 1`);
+    expect(widgetPolicies.rows.map((row) => row.name)).toEqual(["admin_write", "tenant_read", "webchat_migration_owner"]);
   });
 
   it("[OPS-01] worker_heartbeats is writable by the worker role only", async () => {

@@ -24,6 +24,7 @@ import {
   type InteractiveMessagePayload,
 } from "@/lib/whatsapp/interactive";
 import type { QuickReply, QuickReplyKind } from "@/types";
+import { QUICK_REPLY_VARIABLES, appendQuickReplyToken } from "@/lib/inbox/quick-reply-variables";
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from "./settings-row";
 
 interface DraftState {
@@ -41,6 +42,35 @@ function emptyDraft(): DraftState {
     content_text: "",
     interactive_payload: blankButtonsPayload(),
   };
+}
+
+/** The customer-detail chips under a text reply's editor. */
+export function QuickReplyVariableChips({ onAdd }: { onAdd: (token: string) => void }) {
+  const t = useTranslations("Settings.quickReplies");
+  return (
+    <div className="space-y-1.5" data-testid="quick-reply-variables">
+      <p className="text-xs font-medium text-muted-foreground">{t("variablesTitle")}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {QUICK_REPLY_VARIABLES.map((v) => {
+          const token = `{{${v}}}`;
+          return (
+            <button
+              key={v}
+              type="button"
+              onClick={() => onAdd(token)}
+              className="rounded-full border px-2 py-0.5 font-mono text-xs text-foreground transition-colors hover:bg-muted pointer-coarse:min-h-11"
+            >
+              {token}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {t("variablesHint", { example: "{{first_name|there}}" })}{" "}
+        {t("variablesCustomHint", { example: "{{custom.Field name}}" })}
+      </p>
+    </div>
+  );
 }
 
 export function QuickRepliesManager() {
@@ -140,7 +170,7 @@ export function QuickRepliesManager() {
     : items;
 
   return (
-    <div>
+    <div data-support-area="settings.quick-replies">
       <SettingsPanelHead
         title={t("title")}
         description={t("description")}
@@ -230,12 +260,19 @@ export function QuickRepliesManager() {
                 />
               </div>
               {draft.kind === "text" ? (
-                <Textarea
-                  value={draft.content_text}
-                  onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
-                  placeholder={t("textPlaceholder")}
-                  className="min-h-28 bg-muted text-foreground"
-                />
+                <>
+                  <Textarea
+                    value={draft.content_text}
+                    onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
+                    placeholder={t("textPlaceholder")}
+                    className="min-h-28 bg-muted text-foreground"
+                  />
+                  <QuickReplyVariableChips
+                    onAdd={(token) =>
+                      setDraft({ ...draft, content_text: appendQuickReplyToken(draft.content_text, token) })
+                    }
+                  />
+                </>
               ) : (
                 <InteractiveBuilder
                   value={draft.interactive_payload}

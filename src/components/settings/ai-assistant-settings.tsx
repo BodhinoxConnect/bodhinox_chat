@@ -11,6 +11,8 @@
  * Stage 5 (5G): when the workspace uses Instagram, the "Goals for Instagram
  * replies" editor sets up to 3 ordered goals for the Instagram AI auto-reply
  * (share a link, grow followers, capture a lead). Saved with the same PUT.
+ *
+ * V1 batch A: the holding message editor (HoldingMessageEditor), saved with the same PUT.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -18,6 +20,7 @@ import Link from 'next/link';
 import { ArrowDown, ArrowUp, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,15 +35,19 @@ import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { AUTO_REPLY_LEAD_FIELDS, autoReplyGoalsProblem } from '@/lib/ai/goal-rules';
 import { AI_GOAL_LIMITS, AI_GOAL_TYPES, type AiGoal, type AiGoalType } from '@/lib/flows/types';
 import { GroupedListRow } from '@/components/ui/grouped-list';
+import { HoldingMessageEditor } from '@/components/ai/holding-message-editor';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
 export type AiToggle = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled';
 
 export interface AiSettingsView {
-  settings: Record<AiToggle, boolean> & { monthly_token_cap: number | null; updated_at: string | null; instagram_goals?: AiGoal[] };
+  settings: Record<AiToggle, boolean> & { monthly_token_cap: number | null; updated_at: string | null; instagram_goals?: AiGoal[];
+    holding_message?: string | null };
   deployment_enabled: boolean;
   configured: boolean;
+  /** The standard holding message in the workspace language. */
+  holding_message_default: string;
 }
 
 /** Each switch with its AiSettings.features label key. */
@@ -121,7 +128,7 @@ export function InstagramGoalsEditor({ initial, busy, onSave }: {
   return (
     <SettingsGroup
       title={<span id="ai-instagram-goals-title">{tg('title')}</span>}
-      footer={<>{tg('description')} {tg('onlyInstagram')}</>}
+      footer={`${tg('description')} ${tg('onlyInstagram')}`}
       action={
         <Button type="button" size="sm" className="min-h-11 sm:min-h-8" disabled={busy || !dirty} onClick={() => void save()}>
           {busy && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
@@ -215,6 +222,7 @@ export function InstagramGoalsEditor({ initial, busy, onSave }: {
 export function AiAssistantSettings() {
   const t = useTranslations('AiAssistantSettings');
   const ts = useTranslations('AiSettings');
+  const { formatWith } = useWorkspaceTime();
   const [view, setView] = useState<AiSettingsView | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -240,8 +248,8 @@ export function AiAssistantSettings() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const save = async (patch: Partial<Record<AiToggle, boolean>> & { monthly_token_cap?: number | null; instagram_goals?: AiGoal[] },
-    quiet = false): Promise<boolean> => {
+  const save = async (patch: Partial<Record<AiToggle, boolean>> & { monthly_token_cap?: number | null; instagram_goals?: AiGoal[];
+    holding_message?: string | null }, quiet = false): Promise<boolean> => {
     setBusy(true);
     try {
       const res = await authFetch('/api/ai/settings', {
@@ -292,7 +300,7 @@ export function AiAssistantSettings() {
             </span>
           )}
           {view?.settings.updated_at && (
-            <span className="mt-2 block">{t('updatedAt', { date: new Date(view.settings.updated_at).toLocaleString() })}</span>
+            <span className="mt-2 block">{t('updatedAt', { date: formatWith(view.settings.updated_at, { dateStyle: 'medium', timeStyle: 'short' }) })}</span>
           )}
         </>}
       >
@@ -357,6 +365,11 @@ export function AiAssistantSettings() {
             />
           </SettingsRow>
         </SettingsGroup>
+      )}
+
+      {view && (
+        <HoldingMessageEditor value={view.settings.holding_message ?? null} defaultText={view.holding_message_default} busy={busy}
+          onSave={(holding_message) => save({ holding_message })} />
       )}
 
       {view && instagram && (

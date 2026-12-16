@@ -15,6 +15,7 @@
 // never sends, so a worker that dies mid-send always leaves an attempt that
 // turns the claimed intent into 'unknown'. Only Meta's code[:subcode] is stored
 // or logged.
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
@@ -305,6 +306,8 @@ export async function handleCapiEventJob(accountId: string, payload: Record<stri
     // Earlier attempts failed before claiming a send (database or network errors).
     if (lastAttempt) return { kind: 'settle', status: 'failed' };
     if (!enabled) return { kind: 'settle', status: 'skipped', skipReason: 'disabled' };
+    // The plan no longer includes Meta ads: settle as skipped (never sent), same transaction.
+    if (!(await getEntitlements(tx, accountId)).features.meta_ads) return { kind: 'settle', status: 'skipped', skipReason: 'disabled' };
     const conn = await loadActiveConnectionTx(tx, accountId);
     if (!conn || !conn.userToken) return { kind: 'settle', status: 'skipped', skipReason: 'no_connection' };
     if (!conn.capiEnabled) return { kind: 'settle', status: 'skipped', skipReason: 'disabled' };

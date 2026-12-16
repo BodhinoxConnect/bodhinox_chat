@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { useAuth } from '@/hooks/use-auth';
 import type { Broadcast, MessageTemplate } from '@/types';
 import { createClient } from '@/lib/data/client';
 import { TemplatePreview } from '@/components/templates/template-preview';
@@ -38,6 +39,7 @@ export function bodySamples(variables: Record<string, unknown> | undefined, labe
 
 export function BroadcastMessageCard({ broadcast }: { broadcast: Broadcast }) {
   const t = useTranslations('Campaigns.message');
+  const { account } = useAuth();
   const instagram = broadcast.channel === 'instagram';
   const [template, setTemplate] = useState<MessageTemplate | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>(instagram ? 'ready' : 'loading');
@@ -63,13 +65,13 @@ export function BroadcastMessageCard({ broadcast }: { broadcast: Broadcast }) {
   const samples = bodySamples(broadcast.template_variables, { customField: t('customField') });
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4" aria-labelledby="campaign-message-title">
+    <section data-support-area="campaigns.broadcast-detail.message" className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4" aria-labelledby="campaign-message-title">
       <div className="flex items-baseline justify-between gap-2">
         <h3 id="campaign-message-title" className="text-base font-semibold text-foreground">{t('title')}</h3>
         <small className="truncate text-xs text-muted-foreground">{instagram ? t('textMessage') : broadcast.template_name}</small>
       </div>
       {instagram ? (
-        <PhoneFrame who={t('yourBusiness')}>
+        <PhoneFrame who={account?.name || t('yourBusiness')}>
           <TextBubble text={broadcast.message_text ?? ''} emptyLabel={t('empty')} />
         </PhoneFrame>
       ) : state === 'loading' ? (

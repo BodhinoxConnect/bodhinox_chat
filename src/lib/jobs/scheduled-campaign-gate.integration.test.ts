@@ -36,7 +36,8 @@ function scheduleJob(): { job: Job; slot: string } {
 }
 async function setPlan(features: Record<string, boolean>, recipients: number) {
   await q('UPDATE plans SET features=$2, limits=$3 WHERE id=$1',
-    [plan, JSON.stringify(features), JSON.stringify({ campaign_recipients: recipients })]);
+    // Campaigns themselves are included; this suite is about scheduling and the recipient limit.
+    [plan, JSON.stringify({ broadcasts: true, ...features }), JSON.stringify({ campaign_recipients: recipients })]);
   await q('UPDATE automations SET is_active=true WHERE id=$1', [automation]);
 }
 async function queued(slot: string) {

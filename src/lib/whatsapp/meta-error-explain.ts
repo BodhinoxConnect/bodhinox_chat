@@ -21,6 +21,7 @@ export type MetaConnectStep =
   | 'register'
   | 'subscribe_waba'
   | 'subscribed_apps'
+  | 'calling_settings'
 
 /** The settings-form field (or external place) the user should look at. */
 export type MetaErrorField =
@@ -73,6 +74,7 @@ const STEP_LABEL: Record<MetaConnectStep, string> = {
   register: 'registering the phone number',
   subscribe_waba: 'subscribing the WhatsApp Business Account to the app',
   subscribed_apps: 'reading the WhatsApp Business Account subscriptions',
+  calling_settings: 'changing the number\'s WhatsApp calling settings',
 }
 
 const TOKEN_HINT =
@@ -97,7 +99,7 @@ function objectForStep(
   step: MetaConnectStep,
   ctx: MetaErrorContext,
 ): { field: MetaErrorField; noun: string; id: string | null } {
-  if (step === 'verify_number' || step === 'register') {
+  if (step === 'verify_number' || step === 'register' || step === 'calling_settings') {
     return { field: 'phone_number_id', noun: 'Phone Number ID', id: ctx.phoneNumberId ?? null }
   }
   return { field: 'waba_id', noun: 'WhatsApp Business Account ID', id: ctx.wabaId ?? null }
@@ -308,6 +310,25 @@ export function explainMetaError(
       null,
       'meta',
     )
+  }
+  // --- WhatsApp calling settings (v2.0-a) ------------------------------------
+  if (step === 'calling_settings') {
+    const calling: Record<number, string> = {
+      138000: 'Meta says calling is not available for this number yet (code 138000). Check the number in ' +
+        'WhatsApp Manager, then press Check.',
+      138014: 'Meta did not accept this calling change for the number right now (code 138014). Press Check ' +
+        'to see the current state before trying again.',
+      138015: 'Meta allows WhatsApp calls only on numbers with a messaging limit of at least 2,000 ' +
+        'business-initiated conversations a day (code 138015). Raise the limit, then turn calls on again.',
+      138018: 'Meta refused the calling settings for this number (code 138018). Check the calling settings ' +
+        'in WhatsApp Manager, then press Check.',
+      131055: 'Calls on this number are routed through SIP (code 131055), which Bodhinox does not use. Turn SIP ' +
+        'off in WhatsApp Manager, then turn calls on again.',
+      131044: 'The WhatsApp Business Account has no valid payment method (code 131044), which Meta requires ' +
+        'for calls. Add one in Meta Business Settings, then turn calls on again.',
+    }
+    const text = code !== null ? calling[code] : undefined
+    if (text) return build(text, 'meta_account', 'user')
   }
   if (TEMPORARY_CODES.has(code ?? -1)) {
     return build(

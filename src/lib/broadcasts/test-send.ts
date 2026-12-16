@@ -10,6 +10,7 @@
 import { z } from 'zod';
 import { AuthError } from '@/lib/auth/errors';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { requireFeature } from '@/lib/billing/entitlements';
 import { databaseAdmin } from '@/lib/flows/admin-client';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { loadSenderConfig } from '@/lib/whatsapp/sender-config';
@@ -22,7 +23,7 @@ import {
   CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, splitFrozenParams, templateSendRefusal,
 } from '@/lib/whatsapp/template-send-params';
 import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 import { assertMedia, variableMapping } from './create-campaign';
 import { campaignNumberId } from './api-campaign';
 import { TEST_CLICK_TOKEN, trackedButtonIndex } from './tracking';
@@ -69,6 +70,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
   const accountId = scope.accountId;
 
   const prepared = await withTenant(scope, async (tx) => {
+    await requireFeature(tx, accountId, 'broadcasts');
     const rows = await tx.$queryRaw<unknown[]>`SELECT * FROM message_templates WHERE account_id=${accountId}::uuid AND id=${input.templateId}::uuid`;
     if (!rows[0]) throw new AuthError('Template unavailable', 404, 'not_found');
     const template = assertMessageTemplate(rows[0], 'campaign test');
@@ -89,7 +91,7 @@ export async function sendCampaignTest(scope: TenantContext, raw: unknown): Prom
       if (!digits) { targets.push({ phone: raw, error: 'Use international format with + and country code' }); continue; }
       const [contact] = await tx.$queryRaw<ContactRow[]>`SELECT id::text, name, phone, email, company, opted_out_at, blocked_at
         FROM contacts WHERE account_id=${accountId}::uuid AND phone_normalized=${digits} LIMIT 1`;
-      if (contact && marketingSuppression(contact)) { targets.push({ phone: raw, error: 'This number has opted out or is blocked' }); continue; }
+      if (contact && sendSuppression(contact)) { targets.push({ phone: raw, error: 'This number has opted out or is blocked' }); continue; }
       const values = contact && fieldIds.length
         ? await tx.$queryRaw<{ custom_field_id: string; value: string | null }[]>`SELECT custom_field_id::text, value FROM contact_custom_values
             WHERE account_id=${accountId}::uuid AND contact_id=${contact.id}::uuid AND custom_field_id = ANY(${fieldIds}::uuid[])`

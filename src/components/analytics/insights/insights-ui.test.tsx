@@ -1,11 +1,21 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const nav = vi.hoisted(() => ({ path: '/analytics' }));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()), usePathname: () => nav.path,
+}));
+vi.mock('@/components/analytics/range-picker', async (original) => ({
+  ...(await original<typeof import('@/components/analytics/range-picker')>()),
+  NumberFilter: () => <span data-number-filter="" />,
+}));
 
 import { automationHref } from './campaigns-tab';
 import { BarList, Legend, niceMax } from './charts';
-import { tabOf } from './analytics-header';
+import { AnalyticsHeader, tabOf } from './analytics-header';
+import { AnalyticsFiltersProvider } from './context';
 import { csvCell, slug, toCsvText } from './csv';
 import { deltaOf } from './format';
 import { SortableTable, StatRow } from './parts';
@@ -49,9 +59,34 @@ describe('analytics redesign helpers', () => {
     expect(automationHref({ id: 'r', kind: 'rule', channel: 'instagram' })).toBe('/instagram/automations/r/edit');
     expect(automationHref({ id: 'r', kind: 'rule', channel: 'whatsapp' })).toBe('/whatsapp/automations/r/edit');
     expect(automationHref({ id: 's', kind: 'sequence', channel: 'instagram' })).toBe('/instagram/sequences/s');
+    expect(automationHref({ id: 's', kind: 'sequence', channel: 'whatsapp' })).toBe('/automation/sequences');
     expect(tabOf('/analytics')).toBe('overview');
     expect(tabOf('/analytics/team')).toBe('team');
     expect(tabOf('/analytics/unknown')).toBe('overview');
+    expect(tabOf('/analytics/calls')).toBe('calls');
+    expect(tabOf('/analytics/webchat')).toBe('webchat');
+  });
+
+  it('hides the channel menu and the number filter on the Website chat tab (v1.2-w8)', () => {
+    nav.path = '/analytics/webchat';
+    const html = render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    expect(html).toContain('Analytics.insights.tabs.webchat.title');
+    expect(html).not.toContain('aria-label="Analytics.channel.label"');
+    expect(html).not.toContain('data-number-filter');
+  });
+
+  it('hides the channel menu and always shows the number filter on the Calls tab (v2.0-f)', () => {
+    const header = (path: string) => {
+      nav.path = path;
+      return render(<AnalyticsFiltersProvider><AnalyticsHeader /></AnalyticsFiltersProvider>);
+    };
+    const calls = header('/analytics/calls');
+    expect(calls).toContain('Analytics.insights.tabs.calls.title');
+    expect(calls).not.toContain('aria-label="Analytics.channel.label"');
+    expect(calls).toContain('data-number-filter');
+    const overview = header('/analytics');
+    expect(overview).toContain('aria-label="Analytics.channel.label"');
+    expect(overview).toContain('data-number-filter');
   });
 });
 

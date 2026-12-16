@@ -28,6 +28,7 @@ import {
   Eye,
   EyeOff,
   Mail,
+  Radio,
   MailX,
   Plus,
   Trash2,
@@ -57,6 +58,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import { usePresence } from '@/hooks/use-presence';
@@ -70,6 +72,9 @@ import { InviteMemberDialog } from './invite-member-dialog';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 import { ROLE_META } from './role-meta';
+import { channelCount, MemberChannelsDialog, type MemberChannelList } from './member-channels-dialog';
+import { useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
+import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 
 interface Member {
   user_id: string;
@@ -80,6 +85,8 @@ interface Member {
   joined_at: string;
   /** Admins only: customers' numbers are masked for this member. */
   mask_phone_numbers?: boolean;
+  /** Admins only: the member's channel list, null for every channel. */
+  channels?: MemberChannelList;
 }
 
 interface Invitation {
@@ -102,16 +109,6 @@ const EDITABLE_ROLES: { value: AccountRole }[] = [
 // drift. The colour scale runs amber (owner — scarce, immutable) →
 // primary (admin) → muted (agent / viewer).
 
-function fmtDate(iso: string): string {
-  // Match the rest of the dashboard's locale-light formatting.
-  const d = new Date(iso);
-  return d.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
-
 function fmtExpiresIn(iso: string, t: (key: string, values?: Record<string, string | number>) => string): string {
   const ms = new Date(iso).getTime() - Date.now();
   if (ms <= 0) return t('expired');
@@ -125,6 +122,8 @@ export function MembersTab() {
   const t = useTranslations('Settings.members');
   const tRoles = useTranslations('Settings.roles');
   const { user, canManageMembers } = useAuth();
+  const { formatWith } = useWorkspaceTime();
+  const fmtDate = (iso: string) => formatWith(iso, { year: 'numeric', month: 'short', day: 'numeric' });
   const { getPresence, getRow, now } = usePresence();
 
   const [members, setMembers] = useState<Member[]>([]);
@@ -136,6 +135,12 @@ export function MembersTab() {
   const [pendingMemberAction, setPendingMemberAction] = useState<string | null>(
     null,
   );
+  // Per-channel team access: offered once the workspace has two or more channels.
+  const tChannels = useTranslations('Settings.members.channels');
+  const { numbers } = useWhatsAppNumbers();
+  const instagramAccounts = useInstagramAccounts();
+  const hasChannelChoice = numbers.length + instagramAccounts.length >= 2;
+  const [channelsMember, setChannelsMember] = useState<Member | null>(null);
 
   const loadEverything = useCallback(async () => {
     try {
@@ -316,7 +321,7 @@ export function MembersTab() {
   }
 
   return (
-    <section className="animate-in fade-in-50 space-y-6 duration-200">
+    <section className="animate-in fade-in-50 space-y-6 duration-200" data-support-area="settings.team.members">
       <SettingsPanelHead
         title={t('title')}
         description={t('description')}
@@ -420,6 +425,17 @@ export function MembersTab() {
                             {t('you')}
                           </Badge>
                         )}
+                        {(() => {
+                          // Limited to some channels (agents and viewers only); "No channels" stands out.
+                          if (member.role !== 'agent' && member.role !== 'viewer') return null;
+                          const count = channelCount(member.channels ?? null, numbers, instagramAccounts);
+                          if (count === null) return null;
+                          return (
+                            <Badge className={`border-transparent text-[11px] font-medium ${count === 0 ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}>
+                              {count === 0 ? tChannels('badgeNone') : tChannels('badge', { count })}
+                            </Badge>
+                          );
+                        })()}
                       </div>
                       {member.email && (
                         <p className="truncate text-xs text-muted-foreground">
@@ -491,6 +507,13 @@ export function MembersTab() {
                             disabled: isBusy,
                             hidden: member.role !== 'agent' && member.role !== 'viewer',
                             onSelect: () => handleMaskChange(member, member.mask_phone_numbers !== true),
+                          },
+                          {
+                            label: tChannels('menu'),
+                            icon: Radio,
+                            disabled: isBusy,
+                            hidden: !hasChannelChoice || (member.role !== 'agent' && member.role !== 'viewer'),
+                            onSelect: () => setChannelsMember(member),
                           },
                           {
                             label: t('removeBtn'),
@@ -567,6 +590,23 @@ export function MembersTab() {
           </SettingsGroup>
         )}
       </RequireRole>
+
+      {channelsMember && (
+        <MemberChannelsDialog
+          open
+          onOpenChange={(open) => { if (!open) setChannelsMember(null); }}
+          member={{
+            user_id: channelsMember.user_id,
+            name: channelsMember.full_name || t('unnamed'),
+            channels: channelsMember.channels ?? null,
+          }}
+          numbers={numbers}
+          accounts={instagramAccounts}
+          onSaved={(channels) =>
+            setMembers((prev) => prev.map((m) => (m.user_id === channelsMember.user_id ? { ...m, channels } : m)))
+          }
+        />
+      )}
 
       <InviteMemberDialog
         open={inviteOpen}

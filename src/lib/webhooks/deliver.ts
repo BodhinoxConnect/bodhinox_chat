@@ -1,4 +1,5 @@
 import { enqueueJob } from '@/lib/jobs/queue';
+import { planIncludes } from '@/lib/billing/feature-gate';
 // ============================================================
 // Outbound webhook delivery.
 //
@@ -77,9 +78,10 @@ async function eventChannel(db: DataClient, accountId: string, event: WebhookEve
   if (typeof conversationId !== 'string' || !UUID.test(conversationId)) return 'whatsapp';
   const { data: row, error } = await db.from('conversations').select('channel')
     .eq('account_id', accountId).eq('id', conversationId).maybeSingle();
-  // Fail closed: never guess a channel and send an Instagram event to a WhatsApp-only endpoint.
+  // Fail closed: never guess a channel and send an Instagram or website chat event to a WhatsApp-only endpoint.
   if (error) throw new Error('Webhook channel lookup failed');
-  return (row as { channel?: string | null } | null)?.channel === 'instagram' ? 'instagram' : 'whatsapp';
+  const stored = (row as { channel?: string | null } | null)?.channel;
+  return stored === 'instagram' ? 'instagram' : stored === 'webchat' ? 'webchat' : 'whatsapp';
 }
 
 /**
@@ -104,6 +106,8 @@ export async function dispatchWebhookEvent(
     .contains('events', [event]);
 
   if (error || !subscribed || subscribed.length === 0) return;
+  // A plan without API access queues no deliveries (the endpoints are kept).
+  if (!(await planIncludes(accountId, 'api_access'))) return;
 
   const channel = await eventChannel(db, accountId, event, data, options.channel);
   const rows = (subscribed as (EndpointRow & { channels?: unknown })[])

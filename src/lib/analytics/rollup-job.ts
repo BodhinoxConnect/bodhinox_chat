@@ -6,7 +6,7 @@
 // re-roll). It runs on the bulk lane (BULK_JOB_TYPES in src/lib/jobs/queue.ts).
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { isValidTimezone, localDay } from './range';
+import { localDay, workspaceZoneOf } from './range';
 import { rollupDays, rollupWindow } from './daily';
 
 export const ANALYTICS_ROLLUP_JOB = 'analytics.rollup';
@@ -17,7 +17,7 @@ let lastSchedule = Number.NEGATIVE_INFINITY;
 export const analyticsRollupDedupeKey = (accountId: string, localToday: string): string =>
   `analytics-rollup:${accountId}:${localToday}`;
 
-const zoneOf = (timezone: string | null) => (timezone && isValidTimezone(timezone) ? timezone : 'UTC');
+const zoneOf = workspaceZoneOf;
 
 /** Queues at most one analytics.rollup job per workspace per local day. Returns how many were queued. */
 export async function scheduleAnalyticsRollups(now: number = Date.now(), force = false): Promise<number> {

@@ -36,6 +36,17 @@ describe('parseInboxFilters', () => {
     expect(parseInboxFilters({ channel: 'instagram', numberId: TAG2 })).toMatchObject({ channel: 'instagram', numberId: null });
   });
 
+  it('keeps a website chat view (v1.2-w3), without a number, and offers it only in the All view', () => {
+    const view = parseInboxFilters({ filter: 'open', channel: 'webchat', numberId: TAG2, instagramAccountId: TAG });
+    expect(view).toEqual({ ...DEFAULT_INBOX_FILTERS, filter: 'open', channel: 'webchat' });
+    expect(parseInboxFilters(view)).toEqual(view);
+    expect(savedViewChannel('all', 'webchat', null)).toBe('webchat');
+    const saved = [{ id: TAG, name: 'Site', filters: view }];
+    expect(viewsForScope(saved, 'all')).toHaveLength(1);
+    expect(viewsForScope(saved, 'whatsapp')).toEqual([]);
+    expect(viewsForScope(saved, 'instagram')).toEqual([]);
+  });
+
   it('falls back to defaults for junk input', () => {
     expect(parseInboxFilters(null)).toEqual(DEFAULT_INBOX_FILTERS);
     expect(parseInboxFilters([1, 2])).toEqual(DEFAULT_INBOX_FILTERS);
@@ -116,5 +127,25 @@ describe('savedViewChannel', () => {
     expect(current.channel).toBe('whatsapp');
     expect(sameInboxFilters(parseInboxFilters(JSON.parse(JSON.stringify(current))), current)).toBe(true);
     expect(sameInboxFilters(parseInboxFilters({ ...current, channel: null }), current)).toBe(true);
+  });
+});
+
+describe('the Instagram account in a saved view', () => {
+  it('round-trips with the field, and a view saved without it reads as all accounts', () => {
+    const view = { ...DEFAULT_INBOX_FILTERS, instagramAccountId: TAG, channel: 'instagram' as const };
+    expect(parseInboxFilters(JSON.parse(JSON.stringify(view)))).toEqual(view);
+    expect(parseInboxFilters({ ...view, instagramAccountId: 'none' }).instagramAccountId).toBe('none');
+    const old = parseInboxFilters({ filter: 'open', channel: 'instagram' });
+    expect(old.instagramAccountId ?? null).toBeNull();
+    expect('instagramAccountId' in old).toBe(false);
+    expect(sameInboxFilters(old, { ...old, instagramAccountId: null })).toBe(true);
+    expect(sameInboxFilters(view, { ...view, instagramAccountId: TAG2 })).toBe(false);
+  });
+  it('drops junk and an account on a WhatsApp view; an account alone makes an Instagram view', () => {
+    expect(parseInboxFilters({ instagramAccountId: 'abc' })).toEqual(DEFAULT_INBOX_FILTERS);
+    expect('instagramAccountId' in parseInboxFilters({ channel: 'whatsapp', instagramAccountId: TAG })).toBe(false);
+    expect(parseInboxFilters({ instagramAccountId: TAG })).toMatchObject({ instagramAccountId: TAG, channel: 'instagram' });
+    expect(savedViewChannel('all', null, null, TAG)).toBe('instagram');
+    expect(savedViewChannel('all', null, TAG2, TAG)).toBe('whatsapp');
   });
 });

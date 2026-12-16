@@ -3,7 +3,7 @@
 // Workspace lists the flow forms pick from. Each loads once per form
 // mount and falls back to an empty list, leaving manual entry possible.
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/data/client";
 import { authFetch } from "@/lib/auth/client";
 import { loadFlowTags, type FlowTag } from "../load-tags";
@@ -34,6 +34,19 @@ async function loadCustomFields(): Promise<FlowCustomField[]> {
   } catch {
     return [];
   }
+}
+
+// Every step on a canvas names its tag; they share one load (refreshed after 30 seconds).
+let sharedTags: { at: number; promise: Promise<FlowTag[]> } | null = null;
+function loadSharedTags(): Promise<FlowTag[]> {
+  if (!sharedTags || Date.now() - sharedTags.at > 30_000) sharedTags = { at: Date.now(), promise: loadFlowTags() };
+  return sharedTags.promise;
+}
+
+/** Tag id → name, for step summaries ("Add tag VIP", never a raw id). */
+export function useTagNames(): ReadonlyMap<string, string> {
+  const tags = useLoaded(loadSharedTags);
+  return useMemo(() => new Map(tags.map((tag) => [tag.id, tag.name])), [tags]);
 }
 
 /** Shared by `condition` (subject=tag) and `set_tag`; manual UUID entry remains a fallback. */
@@ -79,6 +92,8 @@ export interface FlowSummary {
   id: string;
   name: string;
   status: string;
+  /** Which channels the flow runs on (go-live.ts warns about an Instagram flow handing over to a WhatsApp one). */
+  channel_scope?: "whatsapp" | "instagram" | "any" | null;
 }
 
 export interface FlowMember {
@@ -99,7 +114,7 @@ async function loadApprovedTemplates(): Promise<FlowTemplate[]> {
 
 async function loadFlows(): Promise<FlowSummary[]> {
   try {
-    const { data, error } = await createClient().from<FlowSummary>("flows").select("id,name,status").order("name");
+    const { data, error } = await createClient().from<FlowSummary>("flows").select("id,name,status,channel_scope").order("name");
     return error ? [] : data ?? [];
   } catch {
     return [];

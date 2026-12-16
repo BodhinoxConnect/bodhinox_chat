@@ -27,6 +27,7 @@ import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
@@ -477,6 +478,13 @@ async function assertNoLiveLink(tx: TenantTransaction, accountId: string, target
         OR (${target.appointmentId}::uuid IS NOT NULL AND appointment_id=${target.appointmentId}::uuid))
     LIMIT 1`;
   if (live[0]) throw new PaymentLinkError('link_exists');
+  // A WhatsApp Pay request still open for it counts too (v2.1-c; whatsapp-pay/requests.ts claimSubject checks the other way round).
+  const inChat = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM whatsapp_pay_requests WHERE account_id=${accountId}::uuid AND status IN ('claimed','sent','unknown')
+      AND (expires_at IS NULL OR expires_at>now())
+      AND (order_id=${target.orderId}::uuid OR appointment_id=${target.appointmentId}::uuid)
+    LIMIT 1`;
+  if (inChat[0]) throw new PaymentLinkError('link_exists');
 }
 
 /**
@@ -562,7 +570,8 @@ export async function queueWebhookTx(tx: TenantTransaction, accountId: string, e
   const endpoints = await tx.$queryRaw<{ id: string }[]>`
     SELECT id::text AS id FROM webhook_endpoints
     WHERE account_id=${accountId}::uuid AND is_active AND events @> ARRAY[${event}]::text[]`;
-  if (!endpoints.length) return;
+  // A plan without API access queues no deliveries (the endpoints are kept).
+  if (!endpoints.length || !(await getEntitlements(tx, accountId)).features.api_access) return;
   const payload = JSON.stringify({ id: randomUUID(), event, occurred_at: new Date().toISOString(), account_id: accountId, data });
   for (const endpoint of endpoints) {
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
@@ -641,22 +650,30 @@ export async function queuePurchase(tx: TenantTransaction, accountId: string, ro
 
 /**
  * In-app alert for a paid link: the agent who created it and the agent the
- * conversation is assigned to; with neither, the owners and admins. One per
+ * conversation is assigned to, each only while they may see that conversation's
+ * channel (per-channel team access); with neither, the owners and admins. One per
  * recipient per link (dedupe key). The amount only, never customer content.
  */
-export async function notifyPaid(tx: TenantTransaction, row: LinkRow): Promise<void> {
+export async function notifyPaid(
+  tx: TenantTransaction,
+  row: Pick<LinkRow, 'account_id' | 'id' | 'created_by' | 'conversation_id' | 'contact_id' | 'amount_minor' | 'currency'>,
+  opts: { dedupeKey?: string; bodyKey?: 'paidBody' | 'paidInChatBody' } = {},
+): Promise<void> {
   const t = getT('Payments.notifications');
   const recipients = await tx.$queryRaw<{ user_id: string }[]>`
     SELECT DISTINCT m.user_id FROM account_memberships m
     WHERE m.account_id=${row.account_id}::uuid AND m.role IN ('owner','admin','agent') AND (
       m.user_id=${row.created_by}::uuid
       OR m.user_id=(SELECT assigned_agent_id FROM conversations WHERE account_id=${row.account_id}::uuid AND id=${row.conversation_id}::uuid)
-    )`;
+    )
+    -- Per-channel team access: never a member limited away from the link's conversation.
+    AND NOT EXISTS (SELECT 1 FROM conversations c WHERE c.account_id=m.account_id AND c.id=${row.conversation_id}::uuid
+      AND NOT member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id))`;
   const targets = recipients.length ? recipients : await tx.$queryRaw<{ user_id: string }[]>`
     SELECT user_id FROM account_memberships WHERE account_id=${row.account_id}::uuid AND role IN ('owner','admin')`;
   const title = t('paidTitle');
-  const body = t('paidBody', { amount: formatMoney(minorFromDb(row.amount_minor) ?? 0, row.currency, { locale: 'en' }) });
-  const dedupeKey = `payment:${row.id}:paid`;
+  const body = t(opts.bodyKey ?? 'paidBody', { amount: formatMoney(minorFromDb(row.amount_minor) ?? 0, row.currency, { locale: 'en' }) });
+  const dedupeKey = opts.dedupeKey ?? `payment:${row.id}:paid`;
   for (const { user_id } of targets) {
     await tx.$executeRaw`INSERT INTO notifications(account_id,user_id,type,conversation_id,contact_id,title,body,dedupe_key)
       VALUES(${row.account_id}::uuid,${user_id}::uuid,'payment_received',${row.conversation_id}::uuid,${row.contact_id}::uuid,${title},${body},${dedupeKey})

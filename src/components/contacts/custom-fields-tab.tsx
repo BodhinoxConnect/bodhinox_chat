@@ -67,7 +67,7 @@ export function CustomFieldsTab({ createOpen, onCreateOpenChange, onCount }: {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="contacts.fields.table">
       {!controlled && canEdit && (
         <div className="flex justify-end">
           <Button onClick={() => setDialog({ field: null })}>
@@ -244,7 +244,7 @@ export function FieldDialog({ field, onClose, onSaved }: { field: CustomFieldSum
 
   return (
     <Sheet open onOpenChange={(open) => !open && onClose()}>
-      <SheetContent size="md" className="overflow-y-auto">
+      <SheetContent size="md" className="overflow-y-auto" data-support-area="contacts.fields.editor">
         <SheetHeader>
           <SheetTitle>{field ? t('fieldsTab.editTitle') : t('fieldsTab.newTitle')}</SheetTitle>
           <SheetDescription>{t('fieldsTab.dialogDesc')}</SheetDescription>

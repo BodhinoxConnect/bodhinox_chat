@@ -18,6 +18,8 @@
 // validate first so it never reaches dispatchOnce.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { leaseFetch } from '@/lib/jobs/lease';
+import { isStaging } from '@/lib/runtime/app-env';
+import { assertStagingRecipient } from '@/lib/runtime/staging-guard';
 import { MetaApiError, readMetaError } from '@/lib/whatsapp/meta-api';
 import type { InstagramConnectionKind } from '@/types';
 import {
@@ -85,8 +87,26 @@ function withQuery(base: string, params: Params = {}): string {
   return `${base}${qs ? `?${qs}` : ''}`;
 }
 
+/**
+ * Staging only (APP_ENV): a message to a person must go to an allow-listed Instagram id, and a comment
+ * reply (private reply by comment_id, or POST /{comment-id}/replies) needs `ig:comments`. Other POSTs
+ * (subscriptions, tokens, profile settings) pass. Throws before the request is made.
+ */
+function stagingCheck(url: string, json: unknown): void {
+  const recipient = json && typeof json === 'object' ? (json as { recipient?: unknown }).recipient : undefined;
+  if (recipient && typeof recipient === 'object') {
+    const id = (recipient as { id?: unknown }).id;
+    if (id != null) assertStagingRecipient('instagram', String(id));
+    else assertStagingRecipient('instagram_comment', 'comments');
+    return;
+  }
+  let path = url;
+  try { path = new URL(url).pathname; } catch { /* not absolute */ }
+  if (/\/replies\/?$/.test(path)) assertStagingRecipient('instagram_comment', 'comments');
+}
+
 async function call<T>(method: 'GET' | 'POST' | 'DELETE', url: string, token: string | null,
-  options: { json?: unknown; form?: Record<string, string> } = {}): Promise<T> {
+  options: { json?: unknown; form?: Record<string, string>; timeoutMs?: number } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   let body: string | undefined;
@@ -97,7 +117,8 @@ async function call<T>(method: 'GET' | 'POST' | 'DELETE', url: string, token: st
     headers['Content-Type'] = 'application/x-www-form-urlencoded';
     body = new URLSearchParams(options.form).toString();
   }
-  const response = await leaseFetch(url, { method, headers, body, signal: AbortSignal.timeout(TIMEOUT_MS) });
+  if (method === 'POST' && isStaging()) stagingCheck(url, options.json);
+  const response = await leaseFetch(url, { method, headers, body, signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS) });
   if (!response.ok) await failure(response);
   return parseIds(await response.text()) as T;
 }
@@ -442,6 +463,17 @@ export async function sendReaction(igUserId: string, token: string, igsid: strin
       sender_action: react ? 'react' : 'unreact',
       payload: react ? { message_id: assertMid(mid), reaction: 'love' } : { message_id: assertMid(mid) },
     },
+  });
+}
+
+/** Short: the typing indicator is a courtesy and must never hold up the reply. */
+export const TYPING_TIMEOUT_MS = 3_000;
+
+/** Show "typing..." to the customer (sender_action typing_on). No message is created. */
+export async function sendTypingOn(igUserId: string, token: string, igsid: string): Promise<void> {
+  await call<unknown>('POST', graph(`${assertId(igUserId)}/messages`), token, {
+    json: { recipient: { id: assertId(igsid) }, sender_action: 'typing_on' },
+    timeoutMs: TYPING_TIMEOUT_MS,
   });
 }
 

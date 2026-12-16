@@ -2,10 +2,19 @@
 // settled once per source event after it (usage_events ledger,
 // src/lib/billing/usage-ledger.ts).
 //
-//   const r = await reserveAi(accountId, sourceKey, { message, tokens })   // PlanLimitError (402) when over
+//   const r = await reserveAi(accountId, sourceKey, { site, tokens })      // PlanLimitError (402) when over
 //   ... provider call ...
 //   await settleAi(r, { tokens: usage.totalTokens, log })                  // counts once, writes ai_usage_log
 //   or on a failed call: await failAi(r, error, promptChars)               // timeout/5xx: prompt estimate; else released
+//
+// AI credits (plan key ai_messages): every call on a Bodhinox key costs credits by its call site
+// (AI_CALL_CREDIT in ./credits): a reply 1 credit, a helper action a quarter. A call on the
+// workspace's own key (keySource 'workspace', managed AI PR 5) costs no credits; its tokens still
+// count toward the token limits below and are logged. Credits are
+// metered in quarter credits. The plan's monthly credits are used first; past
+// them, credits come from the workspace's AI packs, oldest-expiring first
+// (billing_reserve_ai_credits / billing_settle_ai_credits). When both are used
+// up, the call is refused before the provider is called.
 //
 // One source event meters once: an inbound message (`inbound:<message id>`), a
 // flow AI turn, an assistant task (`task:<id>`) or a route request (`req:<uuid>`,
@@ -25,21 +34,29 @@
 // A plan-limit refusal records the 100% usage notice (notifyLimitRefused).
 // Everything runs on the worker client inside the workspace's tenant scope.
 // settleAi, releaseAi and failAi never throw: the reply must not fail on accounting.
+//
+// Cost (./pricing): each ai_usage_log row stores what the call cost at the price in effect
+// (cost_micro_usd, NULL when the model has no price) and whose key paid (key_source). A replayed
+// source event writes its rows once (source_key, log_seq).
 
 import type { PrismaClient } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
-import { getEntitlements, limitMessage, PlanLimitError, requireWithinLimit } from '@/lib/billing/entitlements';
-import { aiTokensUsed, requireAiMessageRoom } from '@/lib/billing/limits';
-import { ledgerKey, newRequestKey, recordUsage, releaseUsage, reserveUsage, settleUsage, type LedgerMetric } from '@/lib/billing/usage-ledger';
+import { featureMessage, getEntitlements, limitMessage, PlanLimitError, requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
+import { aiCreditLimitQuarters, aiCreditState, aiTokensUsed, requireAiCreditRoom } from '@/lib/billing/limits';
+import {
+  ledgerKey, newRequestKey, recordUsage, releaseUsage, reserveAiCredits, reserveUsage, settleAiCredits, settleUsage,
+} from '@/lib/billing/usage-ledger';
 import { notifyLimitRefused, recordUsageNotices } from '@/lib/billing/usage-notices';
 import type { LimitKey } from '@/lib/billing/entitlements-catalogue';
 import { usagePeriod } from '@/lib/billing/usage';
+import { AI_CREDIT_QUARTERS, callQuarters, creditsToQuarters, type AiCallSite } from './credits';
 import { MAX_OUTPUT_TOKENS } from './defaults';
 import { promptTokenBound } from './feature-budgets';
 import { logAiEvent } from './log';
 import { AiError, type AiAssistFeature, type AiProvider, type AiUsage, type AiUsageMode } from './types';
 import { usageLog } from './usage';
+import { currentPrice, insertUsageRow, type AiKeySource } from './pricing';
 
 /** The workspace's own cap was reached (402, like a plan limit). */
 export class AiWorkspaceCapError extends PlanLimitError {
@@ -51,11 +68,13 @@ export class AiWorkspaceCapError extends PlanLimitError {
 export interface AiReservation {
   accountId: string;
   sourceKey: string;
-  /** This call counts one AI message (customer-facing text). */
-  message: boolean;
+  /** Quarter credits this call costs (AI_CALL_CREDIT); 0 on the workspace's own key. */
+  quarters: number;
+  /** Whose key the call runs on (resolveAiRuntime); the usage row's key_source. */
+  keySource?: AiKeySource;
   /** Which metrics hold a reservation (limit finite); the others are recorded on settle. */
-  held: Record<LedgerMetric, boolean>;
-  /** Finite plan limits for the usage notices (the workspace cap sends none). */
+  held: { credits: boolean; tokens: boolean };
+  /** Finite plan limits for the usage notices (the workspace cap sends none); ai_messages in credits. */
   planLimits: { ai_messages: number | null; ai_tokens_monthly: number | null };
   planName: string;
   db: PrismaClient;
@@ -66,6 +85,13 @@ async function workspaceTokenCap(tx: TenantTransaction, accountId: string): Prom
   const [row] = await tx.$queryRaw<{ cap: bigint | null }[]>`SELECT CASE WHEN pause_at_cap THEN monthly_token_cap END AS cap
     FROM ai_workspace_settings WHERE account_id=${accountId}::uuid`;
   return row?.cap === null || row?.cap === undefined ? null : Number(row.cap);
+}
+
+/** True when the workspace's chat runs on its own key (key_mode 'own', not Gemini's server key): no credits. */
+async function workspaceOwnKey(tx: TenantTransaction, accountId: string): Promise<boolean> {
+  const [row] = await tx.$queryRaw<{ own: boolean }[]>`SELECT (key_mode = 'own' AND provider <> 'gemini') AS own
+    FROM ai_configs WHERE account_id=${accountId}::uuid`;
+  return row?.own === true;
 }
 
 /** A worst-case token estimate for a chat call: the prompt bound plus the output cap. */
@@ -79,43 +105,47 @@ class AiPlanLimitError extends PlanLimitError {
 }
 
 /**
- * Holds room for one provider call. Throws PlanLimitError when the plan's
- * monthly AI messages (when `message`) or AI tokens would be exceeded (and
- * records the 100% usage notice), or, with `workspaceCap` (assistant features,
- * auto-replies and flow AI replies), AiWorkspaceCapError when the workspace's own token cap would be. Live
- * reservations of other calls count, so concurrent calls cannot overshoot.
+ * Holds room for one provider call. Throws PlanLimitError when the call's AI
+ * credits (`site`) would pass the plan's monthly credits plus unspent packs, or
+ * the plan's AI tokens would be exceeded (and records the 100% usage notice),
+ * or, with `workspaceCap` (assistant features, auto-replies and flow AI
+ * replies), AiWorkspaceCapError when the workspace's own token cap would be.
+ * Live reservations of other calls count, so concurrent calls cannot overshoot.
  */
-export async function reserveAi(accountId: string, sourceKey: string, input: { message: boolean; tokens: number; workspaceCap?: boolean },
+export async function reserveAi(accountId: string, sourceKey: string,
+  input: { site: AiCallSite; tokens: number; workspaceCap?: boolean; keySource?: AiKeySource },
   db: PrismaClient = getWorkerPrisma()): Promise<AiReservation> {
   const tokens = Math.max(1, Math.ceil(Number.isFinite(input.tokens) ? input.tokens : 1));
+  const keySource = input.keySource;
+  // The workspace's own key costs no credits; any other (or unknown) key is charged.
+  const quarters = keySource === 'workspace' ? 0 : callQuarters(input.site);
   sourceKey = ledgerKey(sourceKey);
   try {
     return await withTenant({ accountId, role: 'owner' }, async (tx) => {
       const e = await getEntitlements(tx, accountId);
+      // A plan without AI: refused before anything is held (no usage notice; callers on inbound skip quietly).
+      if (!e.features.ai_assistant) throw new PlanLimitError(featureMessage(e.planName, 'ai_assistant'));
       const cap = input.workspaceCap ? await workspaceTokenCap(tx, accountId) : null;
       const planTokens = e.limits.ai_tokens_monthly;
-      const messages = input.message ? e.limits.ai_messages : null;
+      const credits = e.limits.ai_messages;
       const tokenLimit = planTokens === null ? cap : cap === null ? planTokens : Math.min(planTokens, cap);
-      const held: Record<LedgerMetric, boolean> = { ai_messages: false, ai_tokens: false };
-      if (messages !== null) {
-        if (await reserveUsage(tx, 'ai_messages', sourceKey, 1, messages) === 'over_limit') {
-          throw new AiPlanLimitError(limitMessage(e.planName, 'ai_messages', messages), 'ai_messages');
+      const held = { credits: false, tokens: false };
+      if (credits !== null && quarters > 0) {
+        if (await reserveAiCredits(tx, sourceKey, quarters, creditsToQuarters(credits)) === 'over_limit') {
+          throw new AiPlanLimitError(limitMessage(e.planName, 'ai_messages', credits), 'ai_messages');
         }
-        held.ai_messages = true;
+        held.credits = true;
       }
       if (tokenLimit !== null) {
         if (await reserveUsage(tx, 'ai_tokens', sourceKey, tokens, tokenLimit) === 'over_limit') {
-          // Throwing rolls back the message reservation above too.
+          // Throwing rolls back the credit reservation above too.
           throw cap !== null && (planTokens === null || cap <= planTokens)
             ? new AiWorkspaceCapError()
             : new AiPlanLimitError(limitMessage(e.planName, 'ai_tokens_monthly', planTokens as number), 'ai_tokens_monthly');
         }
-        held.ai_tokens = true;
+        held.tokens = true;
       }
-      return {
-        accountId, sourceKey, message: input.message, held, planName: e.planName, db,
-        planLimits: { ai_messages: input.message ? e.limits.ai_messages : null, ai_tokens_monthly: planTokens },
-      };
+      return { accountId, sourceKey, quarters, keySource, held, planName: e.planName, db, planLimits: { ai_messages: credits, ai_tokens_monthly: planTokens } };
     }, db);
   } catch (error) {
     // Outside the rolled-back reserve transaction; the workspace's own cap sends no notice.
@@ -132,55 +162,69 @@ export interface AiUsageLog {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+  /** Whose key paid; default: the reservation's keySource, else by provider (chatKeySource). */
+  keySource?: AiKeySource;
+}
+
+/** Fallback when a caller did not say whose key ran: Gemini on the server key, any other provider on the workspace's. */
+export function chatKeySource(provider: AiProvider): AiKeySource {
+  return provider === 'gemini' ? 'platform' : 'workspace';
 }
 
 const nonNegative = (n: number) => (Number.isFinite(n) ? Math.max(0, Math.round(n)) : 0);
 
 /**
- * Settles a call: one AI message when `message` (default: what was reserved;
- * false releases it), `tokens` actual tokens, then the ai_usage_log row in its
- * own short transaction. A settled source event is a no-op. Never throws.
+ * Settles a call: its AI credits unless `credits` is false (released), `tokens`
+ * actual tokens, then the ai_usage_log row in its own short transaction. A
+ * settled source event is a no-op. Never throws.
  */
-export async function settleAi(r: AiReservation, input: { tokens: number; message?: boolean; log?: AiUsageLog | AiUsageLog[] }): Promise<void> {
-  const message = r.message && (input.message ?? true);
+export async function settleAi(r: AiReservation, input: { tokens: number; credits?: boolean; log?: AiUsageLog | AiUsageLog[] }): Promise<void> {
   const tokens = nonNegative(input.tokens);
   try {
     await withTenant({ accountId: r.accountId, role: 'owner' }, async (tx) => {
-      const settle = async (metric: LedgerMetric, quantity: number) => {
-        if (r.held[metric]) await settleUsage(tx, metric, r.sourceKey, quantity);
-        else if (quantity > 0) await recordUsage(tx, metric, r.sourceKey, quantity);
-      };
-      if (message) await settle('ai_messages', 1);
-      else if (r.held.ai_messages) await releaseUsage(tx, 'ai_messages', r.sourceKey);
-      await settle('ai_tokens', tokens);
+      if (input.credits === false) {
+        if (r.held.credits) await releaseUsage(tx, 'ai_credit_quarters', r.sourceKey);
+      } else if (r.held.credits) {
+        await settleAiCredits(tx, r.sourceKey, r.quarters, creditsToQuarters(r.planLimits.ai_messages as number));
+      } else if (r.quarters > 0) {
+        await recordUsage(tx, 'ai_credit_quarters', r.sourceKey, r.quarters);
+      }
+      if (r.held.tokens) await settleUsage(tx, 'ai_tokens', r.sourceKey, tokens);
+      else if (tokens > 0) await recordUsage(tx, 'ai_tokens', r.sourceKey, tokens);
       await usageNotices(tx, r);
     }, r.db);
   } catch (error) {
     logAiEvent({ feature: 'usage', reason: 'usage_settle_failed', accountId: r.accountId, error });
   }
-  for (const log of input.log === undefined ? [] : Array.isArray(input.log) ? input.log : [input.log]) await writeUsageLog(r, log);
+  const logs = input.log === undefined ? [] : Array.isArray(input.log) ? input.log : [input.log];
+  for (const [seq, log] of logs.entries()) await writeUsageLog(r, log, seq);
 }
 
-/** The 80% / 100% notices for the finite plan limits this call counted against. */
+/**
+ * The 80% / 100% notices for the finite plan limits this call counted against. AI credits are
+ * measured against the plan's credits plus unspent pack credits (in whole credits).
+ */
 async function usageNotices(tx: TenantTransaction, r: AiReservation): Promise<void> {
-  const { ai_messages: messages, ai_tokens_monthly: tokens } = r.planLimits;
-  if (messages === null && tokens === null) return;
-  const period = usagePeriod();
-  const rows = await tx.$queryRaw<{ metric: string; value: bigint }[]>`SELECT metric, value FROM usage_counters
-    WHERE account_id=${r.accountId}::uuid AND period=${period} AND metric IN ('ai_messages','ai_tokens')`;
-  const used = (metric: string) => Number(rows.find((row) => row.metric === metric)?.value ?? 0);
-  if (messages !== null) await recordUsageNotices(tx, r.accountId, { key: 'ai_messages', used: used('ai_messages'), limit: messages, planName: r.planName });
-  if (tokens !== null) await recordUsageNotices(tx, r.accountId, { key: 'ai_tokens_monthly', used: used('ai_tokens'), limit: tokens, planName: r.planName });
+  const { ai_messages: credits, ai_tokens_monthly: tokens } = r.planLimits;
+  if (credits !== null) {
+    const state = await aiCreditState(tx, r.accountId);
+    await recordUsageNotices(tx, r.accountId, { key: 'ai_messages', used: state.usedQuarters / AI_CREDIT_QUARTERS.reply,
+      limit: Math.floor(aiCreditLimitQuarters(credits, state) / AI_CREDIT_QUARTERS.reply), planName: r.planName });
+  }
+  if (tokens !== null) {
+    const [row] = await tx.$queryRaw<{ value: bigint }[]>`SELECT value FROM usage_counters
+      WHERE account_id=${r.accountId}::uuid AND period=${usagePeriod()} AND metric='ai_tokens'`;
+    await recordUsageNotices(tx, r.accountId, { key: 'ai_tokens_monthly', used: Number(row?.value ?? 0), limit: tokens, planName: r.planName });
+  }
 }
 
-async function writeUsageLog(r: AiReservation, log: AiUsageLog): Promise<void> {
+/** One usage row with its cost; written once per source event and position. Never throws. */
+async function writeUsageLog(r: AiReservation, log: AiUsageLog, seq: number): Promise<void> {
   try {
-    await withTenant({ accountId: r.accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-      INSERT INTO ai_usage_log(account_id, conversation_id, mode, provider, model, prompt_tokens, completion_tokens, total_tokens)
-      VALUES (${r.accountId}::uuid,
-        (SELECT c.id FROM conversations c WHERE c.account_id=${r.accountId}::uuid AND c.id=${log.conversationId}::uuid),
-        ${log.mode}, ${log.provider}, ${log.model.slice(0, 200)},
-        ${nonNegative(log.promptTokens)}, ${nonNegative(log.completionTokens)}, ${nonNegative(log.totalTokens)})`, r.db);
+    const price = await currentPrice(r.accountId, log.provider, log.model, 'chat', r.db);
+    await withTenant({ accountId: r.accountId, role: 'owner' }, (tx) => insertUsageRow(tx, r.accountId, {
+      ...log, keySource: log.keySource ?? r.keySource ?? chatKeySource(log.provider), price, sourceKey: r.sourceKey, seq,
+    }), r.db);
   } catch (error) {
     logAiEvent({ feature: 'usage', reason: 'log_insert_failed', accountId: r.accountId, error });
   }
@@ -188,11 +232,11 @@ async function writeUsageLog(r: AiReservation, log: AiUsageLog): Promise<void> {
 
 /** Gives back what was held: the provider definitely did not bill. Never throws. */
 export async function releaseAi(r: AiReservation): Promise<void> {
-  if (!r.held.ai_messages && !r.held.ai_tokens) return;
+  if (!r.held.credits && !r.held.tokens) return;
   try {
     await withTenant({ accountId: r.accountId, role: 'owner' }, async (tx) => {
-      if (r.held.ai_messages) await releaseUsage(tx, 'ai_messages', r.sourceKey);
-      if (r.held.ai_tokens) await releaseUsage(tx, 'ai_tokens', r.sourceKey);
+      if (r.held.credits) await releaseUsage(tx, 'ai_credit_quarters', r.sourceKey);
+      if (r.held.tokens) await releaseUsage(tx, 'ai_tokens', r.sourceKey);
     }, r.db);
   } catch (error) {
     logAiEvent({ feature: 'usage', reason: 'usage_release_failed', accountId: r.accountId, error });
@@ -207,10 +251,10 @@ export function billedOnFailure(error: unknown): boolean {
 
 /**
  * After a failed provider call: a timeout or server error settles the prompt
- * estimate (characters / 4) and no AI message; anything else releases. Never throws.
+ * estimate (characters / 4) and no AI credits; anything else releases. Never throws.
  */
 export async function failAi(r: AiReservation, error: unknown, promptChars: number): Promise<void> {
-  if (billedOnFailure(error)) await settleAi(r, { tokens: Math.ceil(Math.max(0, promptChars) / 4), message: false });
+  if (billedOnFailure(error)) await settleAi(r, { tokens: Math.ceil(Math.max(0, promptChars) / 4), credits: false });
   else await releaseAi(r);
 }
 
@@ -222,20 +266,21 @@ export async function failAi(r: AiReservation, error: unknown, promptChars: numb
 export const ROUTE_GENERATION_TOKENS = 2 * (8_192 + 4_000);
 
 /**
- * One route request whose generator may call the provider more than once
+ * One writer request whose generator may call the provider more than once
  * (a corrective retry): the first attempt reserves under one `req:<uuid>` key,
- * every attempt's usage is collected, and `finish` settles them once (one AI
- * message, the sum of the tokens, one log row per call). Call `finish` after
- * the generator returns, and with the error when it throws.
+ * every attempt's usage is collected, and `finish` settles them once (a quarter
+ * credit, the writer's helper price; the sum of the tokens; one log row per
+ * call). Call `finish` after the generator returns, and with the error when it throws.
  */
 export function requestMeter(accountId: string, estimateTokens: number,
-  log: { conversationId: string | null; mode: AiUsageMode; provider: AiProvider; model: string }) {
+  log: { conversationId: string | null; mode: AiUsageMode; provider: AiProvider; model: string; keySource?: AiKeySource }) {
   const sourceKey = newRequestKey();
   let reservation: AiReservation | null = null;
   const logs: AiUsageLog[] = [];
   return {
     hooks: {
-      beforeAttempt: async () => { reservation ??= await reserveAi(accountId, sourceKey, { message: true, tokens: estimateTokens }); },
+      beforeAttempt: async () => { reservation ??= await reserveAi(accountId, sourceKey,
+        { site: 'writer', tokens: estimateTokens, ...(log.keySource ? { keySource: log.keySource } : {}) }); },
       afterAttempt: (usage: AiUsage | null, estimate: { promptChars: number; outputChars: number }) => {
         logs.push(usageLog({ ...log, usage, estimate }));
       },
@@ -249,32 +294,33 @@ export function requestMeter(accountId: string, estimateTokens: number,
 }
 
 /**
- * A read-only pre-check (no reservation) for work that spends tokens before
- * the metered call, such as knowledge retrieval: throws when `maxTokens` more
- * would exceed the plan's or the workspace's monthly tokens, and for 'suggest'
- * when the monthly AI messages are used up. reserveAi repeats it with a hold.
+ * A read-only pre-check (no reservation) for assistant work that spends tokens
+ * before the metered call, such as knowledge retrieval: throws when `maxTokens`
+ * more would exceed the plan's or the workspace's monthly tokens, or when the AI
+ * credits cannot cover one helper action. reserveAi repeats it with a hold.
  */
 export async function requireAiBudget(
   accountId: string,
-  feature: AiAssistFeature,
+  _feature: AiAssistFeature,
   maxTokens: number,
   db: PrismaClient = getWorkerPrisma(),
 ): Promise<void> {
   const wanted = Math.max(1, Math.ceil(maxTokens));
   try {
-    await withTenant({ accountId }, async (tx) => {
+    const ownKey = await withTenant({ accountId }, async (tx) => {
+      await requireFeature(tx, accountId, 'ai_assistant');
       const used = await aiTokensUsed(tx, accountId);
       await requireWithinLimit(tx, accountId, 'ai_tokens_monthly', used + wanted).catch((error) => {
         throw error instanceof PlanLimitError ? new AiPlanLimitError(error.message, 'ai_tokens_monthly') : error;
       });
       const cap = await workspaceTokenCap(tx, accountId);
       if (cap !== null && used + wanted > cap) throw new AiWorkspaceCapError();
+      return workspaceOwnKey(tx, accountId);
     }, db);
-    if (feature === 'suggest') {
-      await requireAiMessageRoom(accountId, db).catch((error) => {
-        throw error instanceof PlanLimitError ? new AiPlanLimitError(error.message, 'ai_messages') : error;
-      });
-    }
+    // The workspace's own key costs no credits (reserveAi with keySource 'workspace').
+    if (!ownKey) await requireAiCreditRoom(accountId, callQuarters('assistant_task'), db).catch((error) => {
+      throw error instanceof PlanLimitError ? new AiPlanLimitError(error.message, 'ai_messages') : error;
+    });
   } catch (error) {
     if (error instanceof AiPlanLimitError) await notifyLimitRefused(accountId, error.limitKey);
     throw error;

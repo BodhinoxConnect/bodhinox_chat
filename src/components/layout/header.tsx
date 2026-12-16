@@ -2,27 +2,14 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useAuth } from '@/hooks/use-auth';
 import { useUnreadNotifications } from '@/hooks/use-unread-notifications';
-import {
-  Bell,
-  ChevronRight,
-  LogOut,
-  Menu,
-  Settings as SettingsIcon,
-  User,
-} from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import { HeaderSlot, hasHeaderSlot } from '@/components/layout/header-slot';
+import { ChevronRight, Menu } from 'lucide-react';
+import { NotificationsBell } from '@/components/notifications/notifications-panel';
+import { AccountMenu } from '@/components/layout/account-menu';
+import { EditorSlot, HeaderActions, HeaderSlot, hasHeaderActions, hasHeaderSlot } from '@/components/layout/header-slot';
 import { ModeToggle } from '@/components/layout/mode-toggle';
 import { PageSearch } from '@/components/layout/page-search';
+import { SectionTabs } from '@/components/layout/section-tabs';
 import { breadcrumbFor, buildSections } from '@/components/layout/sections';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { cn } from '@/lib/utils';
@@ -41,20 +28,21 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
   const t = useTranslations('Header');
   const nav = useTranslations('Sidebar');
   const pathname = usePathname();
-  const { profile, signOut } = useAuth();
   const unreadNotifications = useUnreadNotifications();
   const { data: channels } = useWorkspaceChannels();
   // Where the page sits (Sales › Orders); the page itself shows the one large title.
-  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled));
-
-  const initial =
-    profile?.full_name?.charAt(0)?.toUpperCase() ??
-    profile?.email?.charAt(0)?.toUpperCase() ??
-    'U';
+  const crumbs = breadcrumbFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true }));
+  // On desktop the toolbar's tabs already name the open tab, so the breadcrumb stops at the section.
+  const tabInToolbar = !showMenuToggle && crumbs.length === 2 && !crumbs[1].href;
+  // Automation lists: one bar — tabs beside the title, the list's search and New at the right.
+  const withActions = !showMenuToggle && hasHeaderActions(pathname);
+  // Every Automation tab keeps the tabs in the same place, so they don't jump between tabs.
+  // (the lists, and a rule's or sequence's own pages, which sit in the Automation section too).
+  const tabsLeft = !showMenuToggle && (/^\/automation(\/|$)/.test(pathname) || crumbs[0]?.labelKey === 'automation');
 
   return (
-    <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6">
-      <div className="flex min-w-0 items-center gap-2">
+    <header className="studio-header material-chrome border-border flex h-[60px] shrink-0 items-center justify-between gap-3 border-b px-4 lg:px-6" data-support-area="shell.header">
+      <div className={cn('group/left flex min-w-0 items-center gap-2', showMenuToggle && 'flex-1')}>
         {/* Menu: phones only (and the full-screen flow editor). 44×44 hit target per Apple HIG. */}
         <button
           type="button"
@@ -66,16 +54,18 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
           <Menu className="h-5 w-5" />
         </button>
         {crumbs.length > 0 && (
-          <nav aria-label={nav('breadcrumb')} className="min-w-0">
+          // Once the flow editor's bar fills the slot beside this (lg+), it names the flow and links back;
+          // until then (loading, a load error) the breadcrumb stays.
+          <nav aria-label={nav('breadcrumb')} className={cn('min-w-0', tabsLeft && 'lg:max-xl:hidden', showMenuToggle && 'lg:group-has-[[data-header-editor]>*]/left:hidden')}>
             <ol className="flex min-w-0 items-center gap-1.5 text-[13px]">
               {crumbs.map((crumb, i) => {
                 const last = i === crumbs.length - 1;
                 return (
                   // Phones show only the last crumb.
-                  <li key={crumb.labelKey} className={cn('min-w-0 items-center gap-1.5', last ? 'flex' : 'hidden sm:flex')}>
+                  <li key={crumb.labelKey} className={cn('min-w-0 items-center gap-1.5', last ? 'flex' : 'hidden sm:flex', tabInToolbar && last && 'lg:hidden')}>
                     {i > 0 && <ChevronRight aria-hidden className="text-muted-foreground/60 hidden size-3.5 shrink-0 sm:block" />}
                     {crumb.href ? (
-                      <Link href={crumb.href} className="text-muted-foreground hover:text-foreground truncate rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary">
+                      <Link href={crumb.href} className={cn('text-muted-foreground hover:text-foreground truncate rounded transition-colors focus-visible:outline-2 focus-visible:outline-primary', tabInToolbar && 'lg:text-foreground lg:font-semibold')}>
                         {nav(crumb.labelKey)}
                       </Link>
                     ) : (
@@ -87,95 +77,25 @@ export function Header({ onOpenSidebar, showMenuToggle = false, menuExpanded }: 
             </ol>
           </nav>
         )}
+        {tabsLeft && <div className="min-w-0 xl:ml-3"><SectionTabs placement="toolbar" /></div>}
+        {showMenuToggle && <EditorSlot />}
       </div>
 
       {/* Desktop inbox: the open-windows strip sits in the middle (see header-slot.tsx). */}
-      {hasHeaderSlot(pathname) && <HeaderSlot />}
+      {hasHeaderSlot(pathname) ? <HeaderSlot /> : !showMenuToggle && !tabsLeft && <SectionTabs placement="toolbar" />}
 
       <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-        <PageSearch />
-        <Link
-          href="/notifications"
-          aria-label={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
+        {/* Inbox pages have their own search in the list toolbar; Cmd/Ctrl+K still opens this one. */}
+        {withActions && <HeaderActions />}
+        <PageSearch hideTrigger={hasHeaderSlot(pathname) || withActions ? true : showMenuToggle ? 'desktop' : false} />
+        <NotificationsBell
+          ariaLabel={unreadNotifications ? t('notificationsUnread', { count: unreadNotifications }) : t('notifications')}
           title={t('notifications')}
-          className="text-muted-foreground hover:bg-muted hover:text-foreground relative flex h-9 w-9 pointer-coarse:size-11 items-center justify-center rounded-lg transition-colors"
-        >
-          <Bell className="h-[18px] w-[18px]" />
-          {unreadNotifications > 0 && (
-            <span className="bg-primary text-primary-foreground ring-card absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold tabular-nums ring-2">
-              {unreadNotifications > 9 ? '9+' : unreadNotifications}
-            </span>
-          )}
-        </Link>
+        />
+        {/* Light / dark and the account menu sit in the top bar at every size. */}
         <ModeToggle />
 
-        {/* The account menu lives in the sidebar on desktop; phones keep it here. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            className="hover:bg-muted/70 focus:bg-muted/70 data-popup-open:bg-muted/70 flex items-center gap-2 rounded-lg px-1 py-1 transition-colors focus:outline-none lg:hidden"
-            aria-label={t('openAccountMenu')}
-          >
-            <Avatar className="size-8">
-              {profile?.avatar_url ? (
-                <AvatarImage
-                  src={profile.avatar_url}
-                  alt={profile.full_name ?? t('defaultAvatar')}
-                />
-              ) : null}
-              <AvatarFallback className="bg-primary/10 text-primary text-sm font-medium">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-            <span className="text-foreground hidden max-w-32 truncate text-xs font-medium xl:inline">
-              {profile?.full_name ?? t('defaultUser')}
-            </span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            sideOffset={6}
-            className="bg-popover text-popover-foreground ring-border min-w-56"
-          >
-            <div className="px-2 py-1.5">
-              <p className="text-foreground truncate text-sm font-medium">
-                {profile?.full_name ?? t('defaultUser')}
-              </p>
-              <p className="text-muted-foreground truncate text-xs">
-                {profile?.email ?? ''}
-              </p>
-            </div>
-            <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuItem
-              render={
-                <Link
-                  href="/settings?tab=profile"
-                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                />
-              }
-            >
-              <User className="size-4" />
-              {t('menuProfile')}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              render={
-                <Link
-                  href="/settings"
-                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                />
-              }
-            >
-              <SettingsIcon className="size-4" />
-              {t('menuSettings')}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-border" />
-            <DropdownMenuItem
-              onClick={signOut}
-              className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-            >
-              <LogOut className="size-4" />
-              {t('menuSignOut')}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AccountMenu />
       </div>
     </header>
   );

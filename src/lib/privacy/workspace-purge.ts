@@ -23,6 +23,7 @@
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { queueLinkEvent } from '@/lib/support/link/outbox';
 import { istDay } from '@/lib/ai/retention';
 import { deleteWorkspaceObjects, storageConfigured } from '@/lib/storage/server';
 
@@ -120,6 +121,11 @@ export async function runWorkspacePurge(accountId: string, env: Record<string, s
     // together with the delete, so a retried purge never finds its own rows already copied.
     const invoicesRetained = await tx.$executeRaw`INSERT INTO purged_invoices(invoice_id,account_id,number,issued_at,invoice)
       SELECT i.id, i.account_id, i.number, i.issued_at, to_jsonb(i) FROM invoices i WHERE i.account_id=${accountId}::uuid`;
+    // The support app redacts this workspace's tickets: the event outlives the delete (no foreign key) and
+    // commits with it. Only when a thread ever reached the support team.
+    const [support] = await tx.$queryRaw<{ any: boolean }[]>`SELECT EXISTS (SELECT 1 FROM support_conversations
+      WHERE account_id=${accountId}::uuid AND handed_off_at IS NOT NULL) AS any`;
+    if (support?.any) await queueLinkEvent(tx, accountId, null, 'workspace.deleted', {});
     // Re-checks under the same locks, writes the audit row and deletes the workspace (cascade).
     const [finish] = await tx.$queryRaw<{ reason: string | null }[]>`
       SELECT crm_workspace_purge_finish(${accountId}::uuid, ${JSON.stringify(counts)}::jsonb, ${invoicesRetained}::int) AS reason`;

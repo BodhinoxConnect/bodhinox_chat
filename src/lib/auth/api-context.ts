@@ -30,10 +30,10 @@
 import type { DataClient } from '@/lib/data/types';
 
 import { databaseAdmin } from '@/lib/flows/admin-client';
-import { findActiveKeyByHash, touchLastUsed } from '@/lib/api-keys/store';
+import { findActiveKeyByHash, keyAccountState, touchLastUsed } from '@/lib/api-keys/store';
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys/keys';
 import { hasScope, type ApiScope } from '@/lib/api-keys/scopes';
-import { forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
+import { ApiError, forbidden, rateLimited, unauthorized } from '@/lib/api/v1/respond';
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 
 export interface ApiKeyContext {
@@ -73,6 +73,7 @@ function extractKey(request: Request): string | null {
  *   401 unauthorized — no key, malformed, unknown, revoked, expired
  *   403 forbidden    — valid key without the required scope
  *   429 rate_limited — per-key budget exhausted
+ *   402 plan_limit   — the workspace's plan does not include API access
  *
  * On success, bumps `last_used_at` (fire-and-forget) and returns the
  * account context.
@@ -93,6 +94,13 @@ export async function requireApiKey(
     // key ever existed.
     throw unauthorized();
   }
+  // One transaction for the workspace checks (creator limits and the plan), read once per request.
+  const state = await keyAccountState(row.account_id, row.created_by);
+  // A key whose creator is now limited to some channels would act past that
+  // limit (keys are workspace-wide): refused like an unknown key.
+  if (state.creatorLimited) {
+    throw unauthorized();
+  }
 
   // Rate-limit per key, before the scope check, so an unauthorized-
   // scope caller still can't hammer the endpoint for free.
@@ -103,6 +111,11 @@ export async function requireApiKey(
 
   if (scope && !hasScope(row.scopes, scope)) {
     throw forbidden(`This API key is missing the '${scope}' scope`);
+  }
+
+  // A plan without API access refuses every request (the key is kept for when the plan allows it again).
+  if (!state.apiAccess) {
+    throw new ApiError('plan_limit', "The API is not included in this workspace's plan. Upgrade to use it.", 402);
   }
 
   touchLastUsed(row.id, row.account_id);

@@ -5,18 +5,22 @@
 
 import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { formatMajor } from '@/lib/format/money';
 import { ExpiryNote } from './expiry-note';
-import { formatDay, type BillingOverview } from './types';
+import { trialState, useTrialText } from './trial-notice';
+import { formatDay, type BillingOverview, type PlanPrice } from './types';
 import { SettingsBlock, SettingsGroup } from '../settings-row';
 
 const WARN = 'border-amber-500/40 bg-amber-500/10 text-amber-900 dark:text-amber-200';
 const DANGER = 'border-red-500/40 bg-red-500/10 text-red-900 dark:text-red-200';
 
-export function SubscriptionCard({ overview, busy, onCancel, onPay }: {
+export function SubscriptionCard({ overview, prices = [], busy, onCancel, onPay }: {
   overview: BillingOverview;
+  prices?: PlanPrice[];
   busy: 'cancel' | 'pay' | null;
   onCancel: () => void;
   onPay: () => void;
@@ -26,8 +30,17 @@ export function SubscriptionCard({ overview, busy, onCancel, onPay }: {
   const planLabel = (plan: string) => (plans.has(`names.${plan}`) ? plans(`names.${plan}`) : plan);
   const locale = useLocale();
   const s = overview.subscription;
-  const day = (iso: string | null) => formatDay(iso, locale);
+  const { timeZone } = useWorkspaceTime();
+  const day = (iso: string | null) => formatDay(iso, locale, timeZone);
   const pending = overview.pending.filter((p) => p.status !== 'created');
+  // A no-card trial (no provider subscription) has no first payment to announce.
+  const appTrial = trialState(s);
+  const trialText = useTrialText();
+  // An authorised trial: the plan and price charged when it ends (the generic line when the price is not listed).
+  const price = s?.interval ? prices.find((p) => p.plan === s.plan && p.interval === s.interval) : undefined;
+  const paidTrialText = (date: string) => s?.interval && price
+    ? t('trialPaidBanner', { date, plan: s.planName, price: `${formatMajor(price.amountMinor / 100, price.currency, { locale })} ${t(`interval.${s.interval}`)}` })
+    : t('trialBanner', { date });
 
   const banner = (tone: string, text: string, action?: React.ReactNode) => (
     <div className={`flex flex-wrap items-center gap-3 rounded-md border px-3 py-2 text-sm ${tone}`} role="status">
@@ -56,7 +69,8 @@ export function SubscriptionCard({ overview, busy, onCancel, onPay }: {
             {s.cancelAtPeriodEnd ? t('endsOn', { date: day(s.currentPeriodEnd) }) : t('renewsOn', { interval: t(`interval.${s.interval}`), date: day(s.currentPeriodEnd) })}
           </p>
         )}
-        {s?.status === 'trialing' && s.trialEndsAt && banner(WARN, t('trialBanner', { date: day(s.trialEndsAt) }))}
+        {appTrial && (appTrial.kind === 'left' || appTrial.kind === 'ended') && s && banner(WARN, trialText(appTrial, s.planName, overview.trialExtension))}
+        {!appTrial && s?.status === 'trialing' && s.trialEndsAt && banner(WARN, paidTrialText(day(s.trialEndsAt)))}
         {s?.status === 'past_due' && banner(WARN, t('pastDueBanner'), payButton)}
         {s?.status === 'grace' && banner(DANGER, t('graceBanner', { date: day(s.graceEndsAt) }), payButton)}
         {s?.status === 'suspended' && banner(DANGER, t('suspendedBanner'), payButton)}

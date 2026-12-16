@@ -4,12 +4,15 @@
 // up through the member's visibility (Stage 5), inside the caller's tenant
 // transaction, so another workspace's id, or one the member cannot see, is
 // not found. Nothing from a message is logged.
+import { isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { csvCell } from '@/lib/audience/csv-cell';
 import { loadPhoneMask, type PhoneMaskContext } from '@/lib/inbox/masking-apply';
 import { maskPhonesInText } from '@/lib/inbox/masking';
 import { conversationVisible } from '@/lib/inbox/visibility-sql';
 import { eligibleMembers } from '@/lib/inbox/routing';
+import { toZonedIso } from '@/lib/time/workspace-time';
+import { workspaceTimezone } from '@/lib/analytics/range';
 
 export class ConversationActionError extends Error {
   constructor(readonly code: 'not_found' | 'invalid_request', readonly status: number) {
@@ -77,7 +80,8 @@ export async function markConversationsUnread(
  * assignee must still be able to own conversations (owner, admin or agent):
  * the rule the shared assign action applies (src/lib/actions/assign.ts
  * resolveAssignee, routing.ts eligibleMembers), so a viewer or a removed member
- * is refused.
+ * is refused. A conversation on a channel the assignee is not allowed
+ * (per-channel team access, channel-access.ts) is left unchanged.
  */
 export async function assignConversations(
   tx: TenantTransaction,
@@ -96,6 +100,9 @@ export async function assignConversations(
     UPDATE conversations SET assigned_agent_id = ${agentId}::uuid
     WHERE id = ANY(${wanted}::uuid[]) AND account_id=${accountId}::uuid
       AND assigned_agent_id IS DISTINCT FROM ${agentId}::uuid AND ${conversationVisible('conversations')}
+      AND (${agentId}::uuid IS NULL OR member_channel_allows(conversations.account_id, ${agentId}::uuid,
+        (SELECT m.role FROM account_memberships m WHERE m.account_id=conversations.account_id AND m.user_id=${agentId}::uuid),
+        conversations.channel, conversations.whatsapp_config_id, conversations.instagram_account_id))
     RETURNING id::text AS id`;
   return rows.map((row) => row.id);
 }
@@ -143,23 +150,30 @@ export interface ExportMessageRow {
   content_text: string | null;
   media_url: string | null;
   status: string | null;
+  deleted_by_customer_at?: Date | string | null;
+  deleted_in_phone_app_at?: Date | string | null;
 }
 
 const SENDER_LABEL: Record<string, string> = { customer: 'Customer', agent: 'Team', bot: 'Automation' };
 
-/** The CSV text for an export: a header row, then one row per message, oldest first. */
-export function conversationCsv(rows: readonly ExportMessageRow[], options: { mask: boolean; truncated: boolean }): string {
+/**
+ * The CSV text for an export: a header row, then one row per message, oldest first. The last column, Deleted, is
+ * there while WHATSAPP_MESSAGE_DELETE_ENABLED is on or when a message in the export is marked deleted (v1.1-r).
+ */
+export function conversationCsv(rows: readonly ExportMessageRow[], options: { mask: boolean; truncated: boolean; timeZone: string }): string {
   const text = (value: string | null) => (options.mask ? maskPhonesInText(value) : value);
-  const lines = [['Time', 'From', 'Sender', 'Type', 'Text', 'Attachment', 'Status'].map(csvCell).join(',')];
+  const showDeleted = messageDeleteEnabled() || rows.some(isDeletedMessage);
+  const lines = [['Time', 'From', 'Sender', 'Type', 'Text', 'Attachment', 'Status', ...(showDeleted ? ['Deleted'] : [])].map(csvCell).join(',')];
   for (const row of rows) {
     lines.push([
-      row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+      toZonedIso(row.created_at, options.timeZone),
       SENDER_LABEL[row.sender_type] ?? row.sender_type,
       row.sender_type === 'customer' ? '' : (row.sender_name ?? ''),
       row.content_type,
       text(row.content_text) ?? '',
       row.media_url ? 'yes' : '',
       row.status ?? '',
+      ...(showDeleted ? [row.deleted_by_customer_at ? 'by customer' : row.deleted_in_phone_app_at ? 'in WhatsApp Business app' : ''] : []),
     ].map(csvCell).join(','));
   }
   if (options.truncated) lines.push(csvCell(`Only the latest ${EXPORT_MESSAGE_LIMIT} messages are included`));
@@ -189,7 +203,8 @@ export async function exportConversation(
   const mask = await loadPhoneMask(tx, context);
   const rows = await tx.$queryRaw<ExportMessageRow[]>`
     SELECT * FROM (
-      SELECT m.created_at, m.sender_type, p.full_name AS sender_name, m.content_type, m.content_text, m.media_url, m.status
+      SELECT m.created_at, m.sender_type, p.full_name AS sender_name, m.content_type, m.content_text, m.media_url, m.status,
+        m.deleted_by_customer_at, m.deleted_in_phone_app_at
       FROM messages m
       LEFT JOIN profiles p ON p.user_id=m.sender_id AND p.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.conversation_id=${conversationId}::uuid
@@ -199,5 +214,6 @@ export async function exportConversation(
   const truncated = rows.length > EXPORT_MESSAGE_LIMIT;
   const kept = truncated ? rows.slice(1) : rows;
   const name = mask ? maskPhonesInText(found[0].name) : found[0].name;
-  return { csv: conversationCsv(kept, { mask, truncated }), fileName: exportFileName(name) };
+  const timeZone = await workspaceTimezone(tx, accountId);
+  return { csv: conversationCsv(kept, { mask, truncated, timeZone }), fileName: exportFileName(name) };
 }

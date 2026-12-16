@@ -61,7 +61,7 @@ export function TeamSection() {
   else panel = <MembersTab />;
 
   return (
-    <div key={accountId} className="space-y-6">
+    <div key={accountId} className="space-y-6" data-support-area="settings.team">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SegmentedControl
           aria-label={t('tabs')}

@@ -11,6 +11,12 @@ const DIR = resolve("prisma/migrations");
 const MANIFEST = resolve("prisma/migration-checksums.json");
 /** The last Phase 14 migration; every migration after it is linted. */
 const LINT_AFTER = "20261112100600_platform_validate";
+/**
+ * Prisma runs each statement on its own, outside a transaction, so a bare SET LOCAL does nothing and a
+ * migration that fails half way keeps its first half. Every migration after this one (the last deployed
+ * before the rule) opens its own transaction.
+ */
+const TRANSACTION_AFTER = "20270208200100_webchat_prechat_validate";
 
 const names = readdirSync(DIR).filter((name) => existsSync(resolve(DIR, name, "migration.sql"))).sort();
 const read = (name: string) => readFileSync(resolve(DIR, name, "migration.sql"), "utf8").replace(/\r\n/g, "\n");
@@ -116,13 +122,18 @@ export function lintMigration(name: string, rawSql: string): string[] {
       problems.push(`destructive statement without "-- additive-exception: <reason>": ${code.trim().slice(0, 80)}`);
     }
   }
-  const stmts = statements(sql);
-  const raw = split(sql, true);
+  let stmts = statements(sql);
+  let raw = split(sql, true);
   const concurrent = stmts.some((s) => /\bCONCURRENTLY\b/i.test(s));
   if (concurrent) {
     if (stmts.length !== 1) problems.push("a CONCURRENTLY migration must hold exactly one statement");
     if (stmts.some((s) => /\bIF\s+NOT\s+EXISTS\b/i.test(s))) problems.push("CONCURRENTLY with IF NOT EXISTS would keep an INVALID index");
-  } else if (!/^SET LOCAL lock_timeout = '5s'$/.test(stmts[0] ?? "")) {
+  } else if (name > TRANSACTION_AFTER) {
+    if (stmts[0] !== "BEGIN" || stmts.length < 3 || stmts.at(-1) !== "COMMIT") problems.push("a non-index migration must start with BEGIN; and end with COMMIT;");
+    else { stmts = stmts.slice(1, -1); raw = raw.slice(1, -1); }
+    if (stmts.some((s) => /^(BEGIN|START TRANSACTION|COMMIT|END|ROLLBACK|ABORT)\b/i.test(s))) problems.push("only one transaction per migration");
+  }
+  if (!concurrent && !/^SET LOCAL lock_timeout = '5s'$/.test(stmts[0] ?? "")) {
     problems.push("a non-index migration must start with SET LOCAL lock_timeout = '5s';");
   }
   const created = new Set<string>();
@@ -211,6 +222,19 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     }
     const pinned = `${head}CREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER SET search_path=public,pg_temp AS $$ SELECT 1; $$;\nREVOKE ALL ON FUNCTION f() FROM PUBLIC;`;
     expect(lintMigration("20261113000000_x", pinned)).toEqual([]);
+  });
+
+  it("requires one real transaction in new migrations", () => {
+    const lint = (sql: string) => lintMigration("20270301000000_x", sql);
+    const set = "SET LOCAL lock_timeout = '5s';\n";
+    expect(lint(`BEGIN;\n${set}CREATE FUNCTION f() RETURNS int LANGUAGE plpgsql AS $$\nBEGIN\n  RETURN 1;\nEND $$;\nCOMMIT;`)).toEqual([]);
+    expect(lint(`-- why\nBEGIN;\n${set}DROP INDEX i; -- additive-exception: unused\nCREATE POLICY p ON jobs USING (true); -- additive-exception: owner read\nCOMMIT;`)).toEqual([]);
+    expect(lint("CREATE INDEX CONCURRENTLY i ON t (c);")).toEqual([]);
+    expect(lint(`${set}CREATE TABLE t (id int);`)).toContainEqual(expect.stringMatching(/start with BEGIN/));
+    expect(lint(`BEGIN;\n${set}CREATE TABLE t (id int);`)).toContainEqual(expect.stringMatching(/end with COMMIT/));
+    expect(lint(`BEGIN;\nCREATE TABLE t (id int);\nCOMMIT;`)).toContainEqual(expect.stringMatching(/lock_timeout/));
+    expect(lint(`BEGIN;\n${set}CREATE TABLE t (id int);\nCOMMIT;\nBEGIN;\nSELECT 1;\nCOMMIT;`)).toContainEqual(expect.stringMatching(/only one transaction/));
+    expect(lint(`BEGIN;\n${set}CREATE INDEX i ON messages (c);\nCOMMIT;`)).toContainEqual(expect.stringMatching(/CREATE INDEX without CONCURRENTLY/));
   });
 
   it("splits statements without breaking $$ bodies or strings", () => {

@@ -16,6 +16,43 @@ import { cn } from '@/lib/utils';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
 
+/** The Inbox page's jump links, in page order (ids are the settings search's anchors). */
+export const INBOX_JUMPS = [
+  { id: 'working-hours', key: 'hours' },
+  { id: 'away-message', key: 'away' },
+  { id: 'reply-target', key: 'replyTime' },
+  { id: 'routing', key: 'routing' },
+  { id: 'assignment', key: 'assignment' },
+] as const;
+
+/**
+ * Settings › Inbox heading: the title, then one row of links to the page's
+ * parts (hours, away reply, reply time, routing, assignment).
+ */
+export function InboxPanelHead() {
+  const t = useTranslations('inboxSettings');
+  return (
+    <div>
+      <SettingsPanelHead title={t('title')} description={t('pageDescription')} className="mb-3" />
+      <nav aria-label={t('jump.label')} className="flex flex-wrap gap-1.5">
+        {INBOX_JUMPS.map(({ id, key }) => (
+          <a key={id} href={`#${id}`}
+            className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:min-h-8"
+            onClick={(e) => {
+              const target = document.getElementById(id);
+              if (!target) return;
+              e.preventDefault();
+              target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}>
+            {t(`jump.${key}`)}
+          </a>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** The workspace reply-time target (GET/PATCH /api/account/inbox). */
 export function InboxSettings() {
   const t = useTranslations('inboxSettings');
   const { accountId, canEditSettings, profileLoading } = useAuth();
@@ -84,9 +121,9 @@ export function InboxSettings() {
 
   return (
     <section className="max-w-2xl">
-      <SettingsPanelHead title={t('title')} description={t('description')} />
       <SettingsGroup
-        footer={ready && !canEditSettings ? t('readOnly') : undefined}
+        title={t('targetTitle')}
+        footer={ready && !canEditSettings ? t('readOnly') : t('description')}
         action={ready && canEditSettings ? (
           <Button
             size="sm"

@@ -40,7 +40,7 @@ import type {
 } from "./types";
 
 const TIER: Record<string, number> = {
-  order_received: -1, ad_click: -0.5, ig_ref: -0.4, template_reply: 0, ig_story_mention: 0.5, ig_share_to_story: 0.55, ig_story_reply: 0.6, keyword: 1,
+  order_received: -1, ad_click: -0.5, ig_ref: -0.4, template_reply: 0, button_reply: 0, ig_story_mention: 0.5, ig_share_to_story: 0.55, ig_story_reply: 0.6, keyword: 1,
   contact_created: 1.9, first_inbound_message: 2, outside_hours: 2.5, default_reply: 3,
 };
 
@@ -256,6 +256,20 @@ export function storyReplyMatches(facts: InstagramInboundFacts, text: string, cf
 export function defaultReplyApplies(message: ParsedInbound, facts: InstagramInboundFacts, isOurPostback: boolean): boolean {
   if (message.kind === "form" || message.kind === "order") return false;
   return !facts.storyMention && !facts.shareToStory && !isOurPostback;
+}
+
+/**
+ * Whether a default_reply trigger answers a conversation on this Instagram
+ * account (null: not an Instagram conversation): one tied to the account
+ * answers it; the workspace-wide one (no account) answers only when no
+ * default reply of the account's own is live (`accountHasOwn`); one tied to
+ * another account never does.
+ */
+export function defaultReplyForAccount(cfg: { instagram_account_id?: unknown; frequency?: unknown } | null | undefined,
+  instagramAccountId: string | null, accountHasOwn: boolean): boolean {
+  const own = typeof cfg?.instagram_account_id === "string" && cfg.instagram_account_id ? cfg.instagram_account_id : null;
+  if (own) return own === instagramAccountId;
+  return !accountHasOwn;
 }
 
 /**

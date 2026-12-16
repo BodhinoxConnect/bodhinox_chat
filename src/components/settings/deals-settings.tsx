@@ -69,14 +69,14 @@ export function DealsSettings() {
   }
 
   return (
-    <section className="max-w-2xl animate-in fade-in-50 duration-200">
+    <section className="max-w-2xl animate-in fade-in-50 duration-200" data-support-area="settings.deals">
       <SettingsPanelHead
         title={t("title")}
         description={t("description")}
       />
       <SettingsGroup
         title={<><Coins className="size-4 text-primary" />{t("defaultCurrency")}</>}
-        footer={<>{t("defaultCurrencyDesc")}{!canEditSettings && <> {t("adminOnlyHint")}</>}</>}
+        footer={canEditSettings ? t("defaultCurrencyDesc") : `${t("defaultCurrencyDesc")} ${t("adminOnlyHint")}`}
         action={canEditSettings ? (
           <Button size="sm" className="min-h-11 sm:min-h-8" onClick={handleSave} disabled={saving || !dirty}>
             {saving ? (

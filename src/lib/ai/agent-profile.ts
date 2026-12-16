@@ -13,11 +13,14 @@
 // data. It can never change the agent's role or rules.
 // ============================================================
 
+import type { PrismaClient } from '@prisma/client'
 import { z } from 'zod'
 import { hasMinRole } from '@/lib/auth/roles'
+import { aiContextTokens } from '@/lib/billing/limits'
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant'
 import { HANDOFF_SENTINEL, buildSystemPrompt } from './defaults'
-import { NO_ANSWER_SENTINEL } from './confidence'
+import { NO_ANSWER_SENTINEL, retrievalOf, type RetrievalScores } from './confidence'
+import { promptTokenBound } from './feature-budgets'
 
 export const AGENT_TONES = ['friendly', 'professional', 'concise', 'enthusiastic', 'formal'] as const
 export type AgentTone = (typeof AGENT_TONES)[number]
@@ -265,7 +268,83 @@ function stripUndefined<T extends object>(value: T): Partial<T> {
 
 /** Longest single knowledge excerpt quoted into the prompt. */
 const MAX_EXCERPT_CHARS = 2000
-const MAX_EXCERPTS = 8
+/** Excerpts quoted when the caller passes no context budget (the earlier fixed count). */
+const DEFAULT_EXCERPTS = 8
+/** Hard upper bound on excerpts, whatever the budget. */
+export const MAX_EXCERPTS = 24
+
+/** What one reply may read: the plan's ai_context_tokens, and the conversation sent with the prompt. */
+export interface ReplyContext {
+  /** Tokens of knowledge plus conversation (aiContextTokens). */
+  tokens: number
+  /** The conversation messages sent with this prompt: they are read first, knowledge fills the rest. */
+  history?: readonly { content: string }[]
+}
+
+/**
+ * The knowledge excerpts one reply quotes, best first, each cut to MAX_EXCERPT_CHARS. With a budget,
+ * excerpts are added in rank order while they fit in what the conversation leaves (an excerpt that
+ * does not fit is skipped), never more than MAX_EXCERPTS; without one, the first DEFAULT_EXCERPTS.
+ * Tokens are counted with promptTokenBound (conservative for non-Latin scripts).
+ */
+export function fitKnowledge(knowledge: readonly string[] | undefined, context?: ReplyContext | null): string[] {
+  return fitKnowledgeIndexes(knowledge ?? [], context).map((i) => excerptOf(knowledge![i]))
+}
+
+const excerptOf = (text: string) => text.trim().slice(0, MAX_EXCERPT_CHARS)
+
+/** Positions (in `knowledge`) of the excerpts fitKnowledge keeps, in order. */
+function fitKnowledgeIndexes(knowledge: readonly string[], context?: ReplyContext | null): number[] {
+  const candidates = knowledge.map((k, i) => ({ i, excerpt: excerptOf(k) })).filter((c) => c.excerpt)
+  if (!context) return candidates.slice(0, DEFAULT_EXCERPTS).map((c) => c.i)
+  let room = context.tokens - (context.history ?? []).reduce((n, m) => n + promptTokenBound(m.content), 0)
+  const fitted: number[] = []
+  for (const c of candidates) {
+    if (fitted.length >= MAX_EXCERPTS) break
+    const cost = promptTokenBound(c.excerpt)
+    if (cost > room) continue
+    fitted.push(c.i)
+    room -= cost
+  }
+  return fitted
+}
+
+/**
+ * The retrieved knowledge one reply quotes: the chunks fitKnowledge keeps (same rule, same order), with
+ * the citations and the match evidence narrowed to them, so the sources shown and the confidence check
+ * describe only what the prompt holds. Unchanged when every chunk fits.
+ */
+export function quotedKnowledge<C extends { id: string; content: string; distance?: number; rank?: number }, Cit extends { chunk_id: string }>(
+  scored: { chunks: readonly C[]; retrieval: RetrievalScores | null; citations?: readonly Cit[] },
+  context?: ReplyContext | null,
+): { chunks: C[]; knowledge: string[]; retrieval: RetrievalScores | null; citations: Cit[] } {
+  const chunks = fitKnowledgeIndexes(scored.chunks.map((c) => c.content), context).map((i) => scored.chunks[i])
+  const citations = scored.citations ?? []
+  if (chunks.length === scored.chunks.length) {
+    return { chunks, knowledge: chunks.map((c) => c.content), retrieval: scored.retrieval, citations: [...citations] }
+  }
+  const kept = new Set(chunks.map((c) => c.id))
+  return {
+    chunks,
+    knowledge: chunks.map((c) => c.content),
+    retrieval: chunks.length ? retrievalOf(chunks) : null,
+    citations: citations.filter((c) => kept.has(c.chunk_id)),
+  }
+}
+
+/**
+ * The plan's context budget for one reply (aiContextTokens), read in its own tenant transaction.
+ * Null when it cannot be read: the prompt then keeps the default excerpt count, so a failed read
+ * never costs the reply.
+ */
+export async function loadReplyContextTokens(ctx: TenantContext, db?: PrismaClient): Promise<number | null> {
+  try {
+    return await withTenant(ctx, (tx) => aiContextTokens(tx, ctx.accountId), db)
+  } catch (error) {
+    console.warn('[ai] context budget unavailable (using the default)', { error: error instanceof Error ? error.name : 'unknown' })
+    return null
+  }
+}
 
 /**
  * Neutralise text that is quoted into the prompt but is not
@@ -308,6 +387,15 @@ const TONE_GUIDE: Record<AgentTone, string> = {
  * profile, operator instructions, reference material, conversation) and
  * excludes greetings and small talk, so it stays conservative.
  */
+/**
+ * Instagram DMs show no formatting, and a reply over 1000 bytes is withheld
+ * and handed to a person, so the model is asked for short plain text.
+ */
+export const INSTAGRAM_REPLY_RULE =
+  'This conversation is an Instagram direct message. Instagram shows no formatting: write plain text only, ' +
+  'with no markdown, no asterisks for bold, no # headings and no [label](link) links (write a link as the address itself). ' +
+  'Keep the whole reply under 900 characters.'
+
 export function buildAgentSystemPrompt(
   profile: AgentProfile | null,
   opts: {
@@ -320,13 +408,20 @@ export function buildAgentSystemPrompt(
     agent?: { name: string; role: string } | null
     /** The shop's and this customer's own records (customer-context.ts), quoted as data. */
     customerData?: string | null
+    /** The plan's per-reply budget (fitKnowledge); without one, up to DEFAULT_EXCERPTS excerpts. */
+    context?: ReplyContext | null
+    /** The conversation's channel: Instagram adds its plain-text, length rule. Default WhatsApp (no rule). */
+    channel?: 'whatsapp' | 'instagram'
   } = {},
 ): string {
   const mode = opts.mode ?? 'auto_reply'
   const customerData = customerDataSection(opts.customerData)
+  const channelRule = opts.channel === 'instagram' ? INSTAGRAM_REPLY_RULE : null
   if (!profile) {
-    const legacy = buildSystemPrompt({ userPrompt: opts.legacyPrompt ?? null, mode, knowledge: opts.knowledge })
-    return customerData ? `${legacy}\n\n${customerData}` : legacy
+    // Without a budget the legacy prompt keeps its knowledge exactly as before.
+    const legacyKnowledge = opts.context ? fitKnowledge(opts.knowledge, opts.context) : opts.knowledge
+    const legacy = buildSystemPrompt({ userPrompt: opts.legacyPrompt ?? null, mode, knowledge: legacyKnowledge })
+    return [legacy, channelRule, customerData].filter(Boolean).join('\n\n')
   }
   const p = profile
   const business: string[] = []
@@ -346,6 +441,8 @@ export function buildAgentSystemPrompt(
   // Knowledge is appended below, in our own stricter framing.
   const parts = [buildSystemPrompt({ userPrompt: operator.join('\n\n') || null, mode })]
 
+  if (channelRule) parts.push(channelRule)
+
   const noAnswerRule = opts.noAnswerRule ?? p.handoff_rules.on_low_confidence
   if (mode === 'auto_reply' && noAnswerRule) {
     parts.push(
@@ -356,10 +453,10 @@ export function buildAgentSystemPrompt(
     )
   }
 
-  const excerpts = (opts.knowledge ?? []).map((k) => k.trim()).filter(Boolean).slice(0, MAX_EXCERPTS)
+  const excerpts = fitKnowledge(opts.knowledge, opts.context)
   if (excerpts.length) {
     const quoted = excerpts
-      .map((k, i) => `<reference id="${i + 1}">\n${defuseUntrustedText(k.slice(0, MAX_EXCERPT_CHARS))}\n</reference>`)
+      .map((k, i) => `<reference id="${i + 1}">\n${defuseUntrustedText(k)}\n</reference>`)
       .join('\n')
     parts.push(
       'Reference material retrieved from the business\'s knowledge base for this question follows. ' +

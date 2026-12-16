@@ -29,6 +29,7 @@ if (platformUrl) process.env.PLATFORM_DATABASE_URL = platformUrl;
 
 const tag = randomUUID().slice(0, 8);
 const ops = `ops-${tag}@bodhinox.test`;
+const WHY = 'Prepare a sales demonstration';
 const admin = randomUUID(), unverified = randomUUID(), otherOwner = randomUUID(), other = randomUUID();
 const denied = expect.objectContaining({ code: '42501' });
 const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: { platformCode?: string; code?: string; message?: string }) => e.platformCode ?? e.code ?? e.message);
@@ -81,16 +82,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
       await expect(client.query('SELECT crm_platform_demo()')).rejects.toEqual(denied);
       await expect(client.query('SELECT crm_platform_demo_create($1,$2)', [ops, admin])).rejects.toEqual(denied);
       await expect(client.query('SELECT crm_platform_demo_reset($1)', [ops])).rejects.toEqual(denied);
+      await expect(client.query('SELECT crm_platform_demo_create($1,$2,$3)', [ops, admin, WHY])).rejects.toEqual(denied);
+      await expect(client.query('SELECT crm_platform_demo_reset($1,$2)', [ops, WHY])).rejects.toEqual(denied);
     }
     expect((await platform.query('SELECT crm_platform_demo() AS d')).rows[0].d).toBeNull();
-    expect(await code(platformDemoReset(ops))).toBe('no_demo');
+    expect(await code(platformDemoReset(ops, WHY))).toBe('no_demo');
+    // A reason is required (the previous release's calls carry none and are refused).
+    expect(await code(platformDemoReset(ops, 'too short'))).toBe('reason_required');
+    await expect(platform.query('SELECT crm_platform_demo_reset($1)', [ops])).rejects.toThrow(/reason_required/);
   });
 
   it('creates one demo workspace, owned by the admin, seed queued in the same call, not counted in the overview', async () => {
     const before = await platformOverview();
-    expect(await code(platformDemoCreate(ops, unverified))).toBe('demo_owner_invalid');
-    demo = await platformDemoCreate(ops, admin);
-    expect(await code(platformDemoCreate(ops, admin))).toBe('demo_exists');
+    expect(await code(platformDemoCreate(ops, admin, ' short '))).toBe('reason_required');
+    await expect(platform.query('SELECT crm_platform_demo_create($1,$2)', [ops, admin])).rejects.toThrow(/reason_required/);
+    expect(await code(platformDemoCreate(ops, unverified, WHY))).toBe('demo_owner_invalid');
+    demo = await platformDemoCreate(ops, admin, WHY);
+    expect(await code(platformDemoCreate(ops, admin, WHY))).toBe('demo_exists');
     const account = (await db.query('SELECT name, slug, owner_user_id, is_demo FROM accounts WHERE id=$1', [demo])).rows[0];
     expect(account).toMatchObject({ name: 'Bodhinox Connect Demo', owner_user_id: admin, is_demo: true });
     expect(account.slug).toMatch(/^demo(-\d+)?$/);
@@ -100,7 +108,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
       .toEqual({ plan_id: plan, status: 'active', pinned: true });
     expect((await db.query("SELECT type, status, payload FROM jobs WHERE tenant_id=$1", [demo])).rows)
       .toEqual([{ type: 'platform.demo_seed', status: 'pending', payload: { mode: 'seed', by: ops } }]);
-    expect((await db.query("SELECT admin_email FROM platform_audit_log WHERE target_account_id=$1 AND action='demo.created'", [demo])).rows).toEqual([{ admin_email: ops }]);
+    expect((await db.query("SELECT admin_email, reason FROM platform_audit_log WHERE target_account_id=$1 AND action='demo.created'", [demo])).rows)
+      .toEqual([{ admin_email: ops, reason: WHY }]);
     const after = await platformOverview();
     expect(after.total).toBe(before.total);
     expect(after.by_plan).toEqual(before.by_plan);
@@ -128,7 +137,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     await db.query("UPDATE contacts SET name='Edited during a demo' WHERE id=$1", [first]);
     await db.query('DELETE FROM deals WHERE id=$1', [demoId(demo, 'deal:0')]);
     const otherBefore = { contacts: await count('contacts', other), conversations: await count('conversations', other) };
-    await platformDemoReset(ops);
+    await platformDemoReset(ops, 'Sales demo tomorrow morning');
+    expect((await db.query("SELECT reason FROM platform_audit_log WHERE target_account_id=$1 AND action='demo.reset'", [demo])).rows)
+      .toEqual([{ reason: 'Sales demo tomorrow morning' }]);
     expect((await db.query("SELECT payload FROM jobs WHERE tenant_id=$1 AND payload->>'mode'='reset'", [demo])).rows).toEqual([{ payload: { mode: 'reset', by: ops } }]);
     expect(await runDemoSeed(demo, { mode: 'reset', by: ops })).toBe('reset');
     expect(await sampleCounts(demo)).toEqual(SAMPLE);

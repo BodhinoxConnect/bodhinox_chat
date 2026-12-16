@@ -17,7 +17,7 @@ vi.mock('@/lib/db/tenant', () => ({
 
 import {
   ActivityQueryError, MAX_CUSTOMER_TEXT_CHARS, MAX_REPLY_TEXT_CHARS, capText, decodeActivityCursor, encodeActivityCursor,
-  getReplyEvent, listReplyEvents, parseActivityQuery, recordReplyEvent, replyEventRow, trimSources,
+  getReplyEvent, listReplyEvents, parseActivityQuery, recordDailySkip, recordReplyEvent, replyEventRow, trimSources,
 } from './reply-events'
 
 const A = '11111111-1111-4111-8111-111111111111'
@@ -171,5 +171,41 @@ describe('listReplyEvents / getReplyEvent', () => {
     expect(await getReplyEvent(tenant, EVENT)).toBeNull()
     expect(await getReplyEvent(tenant, 'not-a-uuid')).toBeNull()
     expect(h.queryRaw).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('recordDailySkip', () => {
+  it('locks the conversation, inserts at most one skipped row per UTC day, with ids and the reason code only', async () => {
+    expect(await recordDailySkip({ accountId: A, conversationId: CONV, contactId: EVENT, reason: 'channel_off' })).toBe(true)
+    expect(h.executeRaw).toHaveBeenCalledTimes(2)
+    expect(sqlOf(h.executeRaw.mock.calls[0])).toContain('pg_advisory_xact_lock')
+    const insert = h.executeRaw.mock.calls[1]
+    const sql = sqlOf(insert)
+    expect(sql).toContain('WHERE NOT EXISTS')
+    expect(sql).toContain("date_trunc('day'")
+    expect(sql).not.toMatch(/customer_text|reply_text|model/)
+    expect(insert.slice(1)).toContain('channel_off')
+    expect(JSON.stringify(insert.slice(1))).not.toContain(SECRET)
+    expect(h.contexts[0]).toEqual({ accountId: A, role: 'owner' })
+    expect(h.dbs[0]).toEqual({ worker: true })
+  })
+
+  it('reports false when the day already has a row, and then skips the database for that conversation today', async () => {
+    const other = '44444444-4444-4444-8444-444444444444'
+    h.executeRaw.mockResolvedValueOnce(1).mockResolvedValueOnce(0)
+    expect(await recordDailySkip({ accountId: A, conversationId: other, reason: 'ai_off' })).toBe(false)
+    expect(h.executeRaw).toHaveBeenCalledTimes(2)
+    expect(await recordDailySkip({ accountId: A, conversationId: other, reason: 'ai_off' })).toBe(false)
+    expect(h.executeRaw).toHaveBeenCalledTimes(2)
+  })
+
+  it('writes nothing for an unknown reason or a missing conversation, and never throws', async () => {
+    expect(await recordDailySkip({ accountId: A, conversationId: CONV, reason: 'answered' as never })).toBe(false)
+    expect(await recordDailySkip({ accountId: A, conversationId: 'not-a-uuid', reason: 'ai_off' })).toBe(false)
+    expect(h.executeRaw).not.toHaveBeenCalled()
+    h.executeRaw.mockRejectedValueOnce(new Error(SECRET))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await recordDailySkip({ accountId: A, conversationId: '55555555-5555-4555-8555-555555555555', reason: 'not_configured' })).toBe(false)
   })
 })

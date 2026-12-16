@@ -2,7 +2,8 @@
 
 // Settings -> Privacy & access: leave this workspace (non-owners), create another
 // workspace, and delete my account. Leaving and creating move the session to the
-// other workspace and reload the app there; deleting the account signs out.
+// other workspace and reload the app there (creating opens its Channels settings);
+// deleting the account signs out.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -13,6 +14,7 @@ import { useConfirm } from '@/components/ui/confirm-dialog';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+import { CreateWorkspaceFields, CreateWorkspaceSubmit, useCreateWorkspace } from '@/components/workspaces/create-workspace';
 import { GroupError, StepUpFields, sendJson, useActionError, useMfaState } from './step-up';
 import { SettingsGroup, SettingsRow } from '../settings-row';
 
@@ -60,43 +62,11 @@ export function LeaveWorkspaceCard({ workspaceName }: { workspaceName: string })
 
 export function CreateWorkspaceCard() {
   const t = useTranslations('Settings.privacy.create');
-  const errorText = useActionError();
-  const [name, setName] = useState('');
-  // Optional link name (/w/<slug>); the server generates one from the name when it is empty.
-  const [slug, setSlug] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const create = async () => {
-    setBusy(true);
-    setError(null);
-    const result = await sendJson('/api/account/workspaces', 'POST', { name, ...(slug.trim() ? { slug: slug.trim().toLowerCase() } : {}) });
-    if (!result.ok) {
-      setBusy(false);
-      setError(errorText(result));
-      return;
-    }
-    reloadInto('/dashboard');
-  };
-
+  // The same form as the account menu's and /workspaces' dialog (components/workspaces/create-workspace.tsx).
+  const form = useCreateWorkspace();
   return (
-    <SettingsGroup
-      title={t('title')}
-      footer={t('description')}
-      action={
-        <Button size="sm" className="min-h-11 sm:min-h-8" onClick={create} disabled={busy || !name.trim()}>
-          {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-          {t('submit')}
-        </Button>
-      }
-    >
-      <SettingsRow label={t('name')} htmlFor="create-workspace-name" error={error}>
-        <Input id="create-workspace-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-      </SettingsRow>
-      <SettingsRow label={t('slug')} hint={t('slugHint')} htmlFor="create-workspace-slug">
-        <Input id="create-workspace-slug" value={slug} maxLength={32} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-          onChange={(e) => setSlug(e.target.value)} />
-      </SettingsRow>
+    <SettingsGroup title={t('title')} footer={t('description')} action={<CreateWorkspaceSubmit form={form} className="min-h-11 sm:min-h-8" />}>
+      <CreateWorkspaceFields form={form} idPrefix="create-workspace" />
     </SettingsGroup>
   );
 }

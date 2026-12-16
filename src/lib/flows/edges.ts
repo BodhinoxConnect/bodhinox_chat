@@ -25,7 +25,7 @@
  */
 
 import type { BuilderNode } from "@/components/flows/shared";
-import { aiReplyWaits } from "./ai-reply-node";
+import { aiReplyHasGoals, aiReplyWaits } from "./ai-reply-node";
 
 const WAITING_TYPES = new Set(["send_buttons", "send_list", "send_template", "collect_input", "ask_media", "ask_location", "ask_address", "send_form", "payment_link", "book_appointment"]);
 
@@ -76,7 +76,8 @@ function patchCards(node: BuilderNode, edit: (button: Record<string, unknown>) =
 
 /**
  * Optional ports a node shows once its setting is on: Skip (a skip
- * button), "Attempts used up" (max_attempts) and Timeout (timeout_minutes).
+ * button), "Attempts used up" (max_attempts, or "Answer expired" for expire_after_hours alone)
+ * and Timeout (timeout_minutes).
  */
 export function extraPorts(node: BuilderNode): Array<{ handle: string; field: string; label: string }> {
   const cfg = node.config;
@@ -84,9 +85,13 @@ export function extraPorts(node: BuilderNode): Array<{ handle: string; field: st
   if ((node.node_type === "collect_input" || node.node_type === "ask_media") && cfg.skip_label) {
     ports.push({ handle: "skip", field: "skip_next", label: "Skip" });
   }
+  const expires = node.node_type === "collect_input" && cfg.expire_after_hours !== undefined && cfg.expire_after_hours !== null;
   if (["collect_input", "ask_media", "ask_location", "ask_address"].includes(node.node_type) &&
       cfg.max_attempts !== undefined && cfg.max_attempts !== null) {
     ports.push({ handle: "exhausted", field: "exhausted_next", label: "Attempts used up" });
+  } else if (expires) {
+    // An answer expiry leaves through the same port (answer-expiry.ts).
+    ports.push({ handle: "exhausted", field: "exhausted_next", label: "Answer expired" });
   }
   // A payment link always offers its expired and failed outcomes (an unwired one ends the run).
   if (node.node_type === "payment_link") {
@@ -104,8 +109,8 @@ export function extraPorts(node: BuilderNode): Array<{ handle: string; field: st
   if (node.node_type === "ai_reply") {
     ports.push({ handle: "handoff", field: "handoff_next", label: "Handoff" });
   }
-  // An AI reply with goals (Stage 5) leaves through "Goals finished" once they are done.
-  if (node.node_type === "ai_reply" && Array.isArray(cfg.goals) && cfg.goals.length > 0) {
+  // An AI reply with goals, or tasks that save to fields (Stage 5), leaves through "Goals finished" once they are done.
+  if (node.node_type === "ai_reply" && aiReplyHasGoals(cfg)) {
     ports.push({ handle: "finish", field: "finish_next", label: "Goals finished" });
   }
   // A Google Sheets step always offers its failure outcome (Stage 5; an unwired one ends the run).

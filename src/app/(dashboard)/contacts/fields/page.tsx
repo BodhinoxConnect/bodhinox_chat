@@ -14,7 +14,7 @@ export default function ContactFieldsPage() {
   const canEditSettings = useCan('edit-settings');
   const [creating, setCreating] = useState(false);
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-5" data-support-area="contacts.fields">
       <ContactsHeader
         primaryAction={canEditSettings && (
           <Button onClick={() => setCreating(true)}>

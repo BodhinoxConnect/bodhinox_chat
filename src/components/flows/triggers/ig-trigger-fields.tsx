@@ -7,7 +7,8 @@
  *   public replies;
  * - a reply to a story (`ig_story_reply`): stories, keywords, reactions;
  * - a story mention (`ig_story_mention`) and the default reply
- *   (`default_reply`): how often per person;
+ *   (`default_reply`): how often per person; on Instagram the default reply
+ *   can be one account's own (2+ accounts);
  * - (Stage 3) a comment on a Live broadcast (`ig_live_comment`): account and
  *   keywords; a ref link (`ig_ref`): account, ref keys and the links to share.
  * Every list is capped as the author types (ig-trigger-config.ts).
@@ -19,7 +20,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IG_TRIGGER_LIMITS, type IgKeywordMode, type IgPostScope, type TriggerFrequency } from "@/lib/flows/types";
+import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
 import { IgPostPicker, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
@@ -69,7 +70,10 @@ export function FrequencyField({ id, config, onChange }: Props & { id: string })
     <div>
       <label htmlFor={id} className={label}>{t("label")}</label>
       <Select value={value} onValueChange={(frequency) => onChange({ ...config, frequency })}>
-        <SelectTrigger id={id} className="bg-muted"><SelectValue /></SelectTrigger>
+        <SelectTrigger id={id} className="bg-muted">
+          {/* The words, not the stored value (once_per_24h). */}
+          <SelectValue>{(v: string) => (v === "once_per_24h" ? t("oncePer24h") : t("everyTime"))}</SelectValue>
+        </SelectTrigger>
         <SelectContent>
           <SelectItem value="every_time">{t("everyTime")}</SelectItem>
           <SelectItem value="once_per_24h">{t("oncePer24h")}</SelectItem>
@@ -81,13 +85,23 @@ export function FrequencyField({ id, config, onChange }: Props & { id: string })
 
 const MessageAccessNote = () => <p className={help}>{useTranslations("Flows.triggers")("needsMessageAccess")}</p>;
 
-export function DefaultReplyTriggerFields({ config, onChange }: Props) {
+export function DefaultReplyTriggerFields({ config, onChange, instagram }: Props & { instagram: boolean }) {
   const t = useTranslations("Flows.triggers.defaultReply");
+  const accounts = useInstagramAccounts();
+  const showAccount = instagram && (accounts.length > 1 || typeof config.instagram_account_id === "string");
   return (
     <div className="space-y-3 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
-      <div className="max-w-xs"><FrequencyField id="trigger-frequency" config={config} onChange={onChange} /></div>
+      {showAccount ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <AccountSelect id="trigger-ig-account" config={config} onChange={onChange} accounts={accounts} />
+          <FrequencyField id="trigger-frequency" config={config} onChange={onChange} />
+        </div>
+      ) : (
+        <div className="max-w-xs"><FrequencyField id="trigger-frequency" config={config} onChange={onChange} /></div>
+      )}
       <p className={help}>{t("oneOnly")}</p>
+      {showAccount && <p className={help}>{t("accountHelp")}</p>}
     </div>
   );
 }
@@ -265,8 +279,35 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
           labels={{ add: t("addPublicReply"), remove: (n) => t("removeReply", { n }), variant: (n) => t("replyN", { n }) }} />
         <p className={help}>{t("publicRepliesHelp", { max: IG_TRIGGER_LIMITS.publicReplies })}</p>
       </div>
+      <CommentFrequencyField id="trigger-comment-frequency" config={config} onChange={onChange} />
       <ReplyDelayField id="trigger-reply-delay" config={config} onChange={onChange} />
       <MessageAccessNote />
+    </div>
+  );
+}
+
+/**
+ * Which comments start the flow: each person's first on a post (the default,
+ * stored as no key) or every matching comment (comment_frequency 'every_comment').
+ */
+export function CommentFrequencyField({ id, config, onChange }: Props & { id: string }) {
+  const t = useTranslations("Flows.triggers.igComment");
+  const value: IgCommentFrequency = config.comment_frequency === "every_comment" ? "every_comment" : "first_per_post";
+  return (
+    <div>
+      <label htmlFor={id} className={label}>{t("commentFrequency")}</label>
+      <Select value={value} onValueChange={(next) => {
+        const rest = { ...config };
+        delete rest.comment_frequency;
+        onChange(next === "every_comment" ? { ...rest, comment_frequency: "every_comment" } : rest);
+      }}>
+        <SelectTrigger id={id} className="bg-muted"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="first_per_post">{t("frequencyFirst")}</SelectItem>
+          <SelectItem value="every_comment">{t("frequencyEvery")}</SelectItem>
+        </SelectContent>
+      </Select>
+      <p className={help}>{t(value === "every_comment" ? "frequencyEveryHelp" : "frequencyFirstHelp")}</p>
     </div>
   );
 }

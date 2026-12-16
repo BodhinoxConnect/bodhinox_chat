@@ -149,6 +149,7 @@ export function SegmentsTab() {
   /** One condition in plain words, from the same labels the segment builder uses. */
   function describe(c: AudienceCondition): string {
     const tagNames = (ids: string[]) => ids.map((id) => tags.find((x) => x.id === id)?.name ?? t('segmentsTab.deletedItem')).join(', ');
+    if (c.field === 'consent') return `${tf(`consentKind.${c.kind}`)}: ${tf(c.op === 'given' ? 'consentGiven' : 'consentNotGiven')}`;
     const fieldLabel = c.field === 'whatsapp' || c.field === 'instagram_subscription'
       ? tf(c.field === 'whatsapp' ? 'whatsappField' : 'instagramSubscriptionField')
       : ts(`fields.${c.field}`);
@@ -164,7 +165,7 @@ export function SegmentsTab() {
         return [name, ts(`ops.${c.op}`), c.value ?? ''].join(' ').trim();
       }
       case 'created_at':
-        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00`, locale)}`;
+        return `${fieldLabel} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00Z`, locale, 'UTC')}`;
       case 'opted_out':
       case 'blocked':
         return `${fieldLabel}: ${c.value ? ts('yes') : ts('no')}`;
@@ -186,7 +187,7 @@ export function SegmentsTab() {
       case 'shop_spend':
         return `${fieldLabel} ${ts(`ops.${c.op}`)} ${c.value.toLocaleString(locale)}`;
       case 'shop_order_date':
-        return `${ts(c.which === 'first' ? 'shopFirstOrder' : 'shopLastOrder')} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00`, locale)}`;
+        return `${ts(c.which === 'first' ? 'shopFirstOrder' : 'shopLastOrder')} ${ts(`ops.${c.op}`)} ${formatDay(`${c.value}T12:00:00Z`, locale, 'UTC')}`;
       case 'shop_bought':
         return `${ts(`ops.${c.op}`)} ${c.productId ? ts('shopProductOne') : ts('shopCategoryOne')}`;
       case 'instagram_subscription':
@@ -197,7 +198,7 @@ export function SegmentsTab() {
   }
 
   return (
-    <div className="min-w-0 space-y-5">
+    <div className="min-w-0 space-y-5" data-support-area="contacts.segments">
       <ContactsHeader
         primaryAction={canEdit && (
           <Button onClick={() => { setEditing(null); setBuilderOpen(true); }}>

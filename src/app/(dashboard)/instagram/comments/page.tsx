@@ -90,7 +90,7 @@ export default function InstagramCommentsPage() {
   );
 
   return (
-    <div>
+    <div data-support-area="instagram.comments">
       <PageHeader
         title={t('title')}
         subtitle={t('description')}
@@ -102,7 +102,7 @@ export default function InstagramCommentsPage() {
 
       {view === 'flows' ? (
         <div className="space-y-8">
-          <section className="space-y-2" aria-labelledby="ig-comment-flows">
+          <section data-support-area="instagram.comments.flows" className="space-y-2" aria-labelledby="ig-comment-flows">
             <h2 id="ig-comment-flows" className="text-foreground px-1 text-base font-semibold">{t('flowsTitle')}</h2>
             {flowsFailed && <InlineError message={tSettings('loadFailed')} onRetry={() => void reloadFlows()} />}
             {!commentFlows && !flowsFailed && <PageLoading rows={3} />}
@@ -123,7 +123,7 @@ export default function InstagramCommentsPage() {
             )}
           </section>
 
-          <section className="space-y-4" aria-labelledby="ig-comment-rules">
+          <section data-support-area="instagram.comments.rules" className="space-y-4" aria-labelledby="ig-comment-rules">
             <div className="px-1">
               <h2 id="ig-comment-rules" className="text-foreground text-base font-semibold">{tRules('title')}</h2>
               <p className="text-muted-foreground mt-1 text-sm">{tRules('help')}</p>

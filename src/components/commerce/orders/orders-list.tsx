@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 
 import { useCan } from "@/hooks/use-can";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { useMatchMedia } from "@/hooks/use-match-media";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -90,7 +91,7 @@ export function OrdersList() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-support-area="commerce.orders">
       <PageHeader
         className="mb-0"
         title={t("title")}
@@ -175,7 +176,9 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   const [selection, setSelection] = useState<{ key: string; ids: ReadonlySet<string> } | null>(null);
   const [bulk, setBulk] = useState<{ action: "create" | "labels"; orders: BulkOrder[] } | null>(null);
 
-  const range = useMemo(() => dateRangeFor(datePreset, { from: customFrom, to: customTo }), [datePreset, customFrom, customTo]);
+  // Presets and custom days are whole days in the workspace time zone.
+  const { timeZone } = useWorkspaceTime();
+  const range = useMemo(() => dateRangeFor(datePreset, { from: customFrom, to: customTo }, timeZone), [datePreset, customFrom, customTo, timeZone]);
   const query = useMemo<OrderQuery>(() => ({
     status, source, q, tag, codConfirmation,
     payment: payment === CASH_DUE ? "" : payment, cashDue: payment === CASH_DUE, from: range.from, to: range.to,
@@ -238,7 +241,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
     setBulk({ action, orders: orders.filter((o) => selected.has(o.id)).map((o) => ({ id: o.id, ref: orderRef(o) })) });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-support-area="commerce.orders.list">
       <form
         className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center"
         onSubmit={(e) => {
@@ -407,7 +410,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 <TableHead><span className="sr-only">{ts("actions")}</span></TableHead>
               </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody data-support-redact="">
               {orders.map((order) => {
                 const ref = orderRef(order);
                 const pay = paymentState(order);

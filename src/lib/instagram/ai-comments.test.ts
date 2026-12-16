@@ -220,7 +220,7 @@ describe('drafting (owner decision 2: approval by default)', () => {
 
   it('meters one source event per comment and masks personal data before the provider sees it', async () => {
     await runAiCommentJob(ACCOUNT);
-    expect(h.reserve).toHaveBeenCalledWith(ACCOUNT, `igai:${EVENT}`, expect.objectContaining({ message: true }), expect.anything());
+    expect(h.reserve).toHaveBeenCalledWith(ACCOUNT, `igai:${EVENT}`, expect.objectContaining({ site: 'instagram_comment_reply' }), expect.anything());
     const sent = JSON.stringify(h.generate.mock.calls[0][0].messages);
     expect(sent).not.toContain('9876543210');
     expect(h.generate.mock.calls[0][0].systemPrompt).toContain('untrusted');

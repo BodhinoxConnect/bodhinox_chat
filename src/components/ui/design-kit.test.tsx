@@ -35,6 +35,16 @@ describe('PageHeader', () => {
     expect(html).not.toContain('aria-label="More"');
   });
 
+  it('folds a sentence-long description into an info button and keeps a short status visible', () => {
+    const long = 'Messages WhatsApp has approved, so you can write to people first.';
+    const html = render(<PageHeader title="Templates" subtitle={long} />);
+    expect(count(html, /data-slot="page-header-info"/g)).toBe(1);
+    expect(html).toContain(`<span class="sr-only">${long}</span>`);
+    expect(html).not.toContain('text-subhead');
+    expect(render(<PageHeader title="Orders" subtitle="12 open" />)).not.toContain('page-header-info');
+    expect(render(<PageHeader title="Orders" subtitle={<b>{long}</b>} />)).not.toContain('page-header-info');
+  });
+
   it('shows the More button only when there are more actions', () => {
     const html = render(<PageHeader title="Orders" moreActions={[{ label: 'Export', href: '/orders/export' }]} />);
     expect(count(html, /aria-label="More"/g)).toBe(1);

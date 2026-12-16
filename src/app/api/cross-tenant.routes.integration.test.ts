@@ -15,6 +15,22 @@ import {
 import { callRoute } from '@/test/tenancy/request-scope';
 
 vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
+// The date calendar's setup publishes a form on Meta: the positive control publishes against these, never the network.
+const { wpCalls } = vi.hoisted(() => ({ wpCalls: [] as unknown[][] }));
+vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
+  ...(await original<typeof import('@/lib/whatsapp/meta-api')>()),
+  createFlow: async () => ({ id: `p15-flow-${randomUUID()}` }),
+  updateFlowMetadata: async () => undefined,
+  uploadFlowJson: async () => ({ validation_errors: [] }),
+  publishFlow: async () => undefined,
+  getFlow: async () => ({ status: 'PUBLISHED' }),
+  // An admin's number disconnect tells Meta (best effort): never the network here.
+  unsubscribeWabaFromApp: async () => undefined,
+  deregisterPhoneNumber: async () => undefined,
+  // WhatsApp Pay re-check and cancel (v2.1-b): counted, never the network.
+  getPaymentStatus: async (...args: unknown[]) => { wpCalls.push(['lookup', args]); return null; },
+  sendOrderStatusMessage: async (...args: unknown[]) => { wpCalls.push(['status', args]); return { messageId: `wamid.p15.${randomUUID()}` }; },
+}));
 
 const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
@@ -23,7 +39,8 @@ type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'not
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
-  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent', string>;
+  | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -46,6 +63,27 @@ const INSTAGRAM_ON = {
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'tenancy-test-verify',
 };
 
+// Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
+const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
+// WhatsApp Pay routes answer 404 whatsapp_pay_disabled while the switch is off, before any lookup.
+const WHATSAPP_PAY_ON = { WHATSAPP_PAY_ENABLED: 'true' };
+// Rules into Flows (V1 P3 row 10b): Copy to a flow answers 404 while the switch is off, before any lookup.
+const RULES_INTO_FLOWS_ON = { AUTOMATION_RULES_INTO_FLOWS_ENABLED: 'true' };
+// Website chat (V1.2): every /api/webchat route answers 404 while the switch is off, before any lookup.
+const WEBCHAT_ON = { WEBCHAT_ENABLED: 'true' };
+// Answering calls (v2.0-b): every /api/calls route answers 404 while the switch is off, before any lookup.
+const CALLING_ON = { WHATSAPP_CALLING_ENABLED: 'true' };
+// Calling the customer (v2.0-c): its routes answer 404 unless both switches are on, before any lookup.
+const CALLING_OUTBOUND_ON = { ...CALLING_ON, WHATSAPP_CALLING_OUTBOUND_ENABLED: 'true' };
+// Call recording (v2.0-e): every recording route answers 404 while either switch is off, before any lookup.
+const RECORDING_ON = { ...CALLING_ON, WHATSAPP_CALL_RECORDING_ENABLED: 'true' };
+// Joining a live call (v2.0-h): its routes answer 404 unless both switches are on and a relay is configured, before any lookup.
+const BRIDGE_ON = {
+  ...CALLING_ON, WHATSAPP_CALL_BRIDGE_ENABLED: 'true',
+  WHATSAPP_CALL_TURN_URLS: 'turn:turn.example.invalid:3478', WHATSAPP_CALL_TURN_SECRET: 'tenancy-test-turn-secret',
+};
+const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
+
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
 const extra = (key: keyof Extra) => (b: Ids) => ({ id: b.extra[key] });
 const rid = (resource: string) => (b: Ids) => ({ id: b.ids[resource] });
@@ -61,6 +99,8 @@ export const CASES: Case[] = [
   { route: 'contacts/[id]/consent', method: 'POST', params: id('contactId'), body: () => ({ state: 'opted_out' }) },
   { route: 'contacts/[id]/consent', method: 'POST', params: id('contactId'), body: () => ({ state: 'opted_in' }), as: 'agent' },
   { route: 'contacts/[id]/consent', method: 'POST', params: id('contactId'), body: () => ({ state: 'opted_out', channel: 'instagram' }), as: 'agent' },
+  // The consent history answers 404 to everyone while its switch is off, so the case runs with it on.
+  { route: 'contacts/[id]/consent/events', method: 'GET', params: id('contactId'), env: { CONSENT_STATUS_V2_ENABLED: 'true' } },
   // Contact profile: another workspace's contact is not found, its fields, owner and values stay as they are.
   { route: 'contacts/[id]', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]', method: 'PATCH', params: id('contactId'), body: () => ({ field: 'city', value: 'p15 taken over' }), as: 'agent' },
@@ -82,6 +122,9 @@ export const CASES: Case[] = [
   // Inbox More menu: another workspace's conversation cannot be marked unread or exported.
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: true }) },
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: false }), as: 'agent' },
+  // Pinned chats (decision D1): another workspace's conversation cannot be pinned or unpinned, even by a viewer.
+  { route: 'conversations/[id]/pin', method: 'PUT', params: id('conversationId') },
+  { route: 'conversations/[id]/pin', method: 'DELETE', params: id('conversationId'), as: 'viewer' },
   { route: 'conversations/[id]/export', method: 'GET', params: id('conversationId') },
   // Deal team notes (Sales pipeline): another workspace's deal is not found; its notes cannot be read, added to or deleted.
   { route: 'deals/[id]', method: 'GET', params: rid('deals') },
@@ -118,6 +161,20 @@ export const CASES: Case[] = [
   { route: 'commerce/orders/[id]/shipment/pickup', method: 'POST', params: id('orderId') },
   { route: 'payments/links/[id]', method: 'GET', params: extra('paymentLink') },
   { route: 'payments/links/[id]', method: 'POST', params: extra('paymentLink'), body: () => ({ action: 'cancel' }) },
+  // WhatsApp Pay (v2.1-a): another workspace's conversation or number is not found and nothing is written or sent.
+  { route: 'payments/whatsapp-pay/requests', method: 'POST', params: () => ({}), env: WHATSAPP_PAY_ON, as: 'agent',
+    body: (_a, b) => ({ amount: '499', currency: 'INR', message: 'p15 pay', conversation_id: b.conversationId, client_request_id: randomUUID() }) },
+  { route: 'payments/whatsapp-pay/configs', method: 'PUT', params: () => ({}), env: WHATSAPP_PAY_ON,
+    body: (_a, b) => ({ whatsapp_config_id: b.whatsappConfigId, enabled: false, configuration_name: 'p15-pay', goods_type: 'digital-goods',
+      importer_name: 'p15', importer_address: { address_line1: '1 Road', city: 'Pune', zone_code: 'MH', postal_code: '411001', country_code: 'IN' } }) },
+  { route: 'payments/whatsapp-pay/eligibility', method: 'GET', params: () => ({}), env: WHATSAPP_PAY_ON, as: 'agent',
+    query: (b) => `conversation_id=${b.conversationId}` },
+  // WhatsApp Pay (v2.1-b): another workspace's request id is not found; nothing is written and Meta and Razorpay are not called.
+  { route: 'payments/whatsapp-pay/requests/[id]', method: 'GET', params: extra('whatsappPayRequest'), env: WHATSAPP_PAY_ON, as: 'agent' },
+  { route: 'payments/whatsapp-pay/requests/[id]', method: 'POST', params: extra('whatsappPayRequest'), env: WHATSAPP_PAY_ON, as: 'agent',
+    body: () => ({ action: 'cancel' }) },
+  { route: 'payments/whatsapp-pay/requests/[id]', method: 'POST', params: extra('whatsappPayRequest'), env: WHATSAPP_PAY_ON, as: 'agent',
+    body: () => ({ action: 'recheck' }) },
   // Catalogue: another workspace's product cannot be duplicated.
   { route: 'commerce/shop/products/[id]/duplicate', method: 'POST', params: extra('shopProduct'), body: () => ({}) },
   // Automatic discounts: another workspace's rule cannot be changed or removed.
@@ -177,6 +234,8 @@ export const CASES: Case[] = [
   // Batch 7: another workspace's campaign cannot be cancelled or segmented, and its draft cannot be read, replaced or removed.
   { route: 'broadcasts/[id]/cancel-remaining', method: 'POST', params: id('broadcastId'), body: () => ({}) },
   { route: 'broadcasts/[id]/segment', method: 'POST', params: id('broadcastId'), body: () => ({ result: 'failed' }) },
+  // Automatic-retry summary (Batch D): another workspace's campaign is not found.
+  { route: 'broadcasts/[id]/retries', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },
@@ -188,13 +247,20 @@ export const CASES: Case[] = [
   { route: 'flows/[id]', method: 'PUT', params: rid('flows'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'flows/[id]', method: 'DELETE', params: rid('flows') },
   { route: 'flows/[id]/duplicate', method: 'POST', params: rid('flows'), body: () => ({}) },
+  // P3 row 3: a copy to the other channel reads the source the same way.
+  { route: 'flows/[id]/duplicate', method: 'POST', params: rid('flows'), body: () => ({ channel_scope: 'instagram' }) },
   { route: 'flows/[id]/activate', method: 'POST', params: rid('flows'), body: () => ({ status: 'active' }) },
   { route: 'flows/[id]/runs', method: 'GET', params: rid('flows') },
+  // V1 P3 row 9: the step drill-down (counts and run ids) of another workspace's flow.
+  { route: 'flows/[id]/node-stats/[nodeKey]', method: 'GET', params: (b) => ({ id: b.ids.flows, nodeKey: 'start' }) },
   { route: 'flows/[id]/versions', method: 'GET', params: rid('flows') },
   { route: 'automations/[id]', method: 'GET', params: rid('automations') },
   { route: 'automations/[id]', method: 'PATCH', params: rid('automations'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'automations/[id]', method: 'DELETE', params: rid('automations') },
   { route: 'automations/[id]/duplicate', method: 'POST', params: rid('automations'), body: () => ({}) },
+  // V1 P3 row 10b: Copy to a flow reads only the caller's rule (the switch on, so the route really looks).
+  { route: 'automations/[id]/copy-to-flow', method: 'POST', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON },
+  { route: 'automations/[id]/copy-to-flow', method: 'POST', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON, as: 'agent' },
   // Lists and segments
   { route: 'lists/[id]', method: 'DELETE', params: extra('list') },
   { route: 'lists/[id]/members', method: 'POST', params: extra('list'), body: (a) => ({ add: [a.contactId] }) },
@@ -211,6 +277,8 @@ export const CASES: Case[] = [
   { route: 'account/api-keys/[id]', method: 'DELETE', params: id('apiKeyId') },
   { route: 'account/members/[id]', method: 'PATCH', params: (b) => ({ id: b.users.agent.userId }), body: () => ({ role: 'viewer' }) },
   { route: 'account/members/[id]', method: 'DELETE', params: (b) => ({ id: b.users.agent.userId }) },
+  { route: 'account/members/[id]/channels', method: 'PUT', params: (b) => ({ id: b.users.agent.userId }),
+    body: () => ({ mode: 'selected', whatsapp: [], instagram: [] }) },
   { route: 'workspace-attributes/[key]', method: 'DELETE', params: (b) => ({ key: b.extra.attribute }) },
   { route: 'teams/[id]', method: 'PUT', params: extra('team'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'teams/[id]', method: 'DELETE', params: extra('team') },
@@ -227,6 +295,9 @@ export const CASES: Case[] = [
   { route: 'ai/agents/[id]', method: 'PATCH', params: extra('aiAgent'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'ai/agents/[id]', method: 'DELETE', params: extra('aiAgent') },
   { route: 'ai/agents/[id]/duplicate', method: 'POST', params: extra('aiAgent'), body: () => ({}) },
+  // Where an agent answers: another workspace's agent is not found, even with the caller's own number.
+  { route: 'ai/agents/[id]/accounts', method: 'GET', params: extra('aiAgent') },
+  { route: 'ai/agents/[id]/accounts', method: 'PUT', params: extra('aiAgent'), body: (a) => ({ channel: 'whatsapp', account_id: a.whatsappConfigId, on: false }) },
   { route: 'ai/knowledge/sources/[id]', method: 'GET', params: extra('aiSource') },
   { route: 'ai/knowledge/sources/[id]', method: 'POST', params: extra('aiSource'), body: () => ({}) },
   { route: 'ai/knowledge/sources/[id]', method: 'PATCH', params: extra('aiSource'), body: () => ({ min_role: 'admin' }) },
@@ -237,6 +308,9 @@ export const CASES: Case[] = [
   { route: 'whatsapp/forms/[id]/responses', method: 'GET', params: extra('form') },
   { route: 'whatsapp/numbers/[id]', method: 'PATCH', params: id('whatsappConfigId'), body: () => ({ display_name: 'p15 tamper' }) },
   { route: 'whatsapp/numbers/[id]', method: 'DELETE', params: id('whatsappConfigId') },
+  // P3 row 11: another workspace's number has no date calendar to read or set up (nothing is made for either).
+  { route: 'whatsapp/numbers/[id]/date-calendar', method: 'GET', params: id('whatsappConfigId') },
+  { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', params: id('whatsappConfigId'), as: 'agent' },
   // Inbox and reports
   { route: 'inbox/saved-filters/[id]', method: 'PATCH', params: extra('savedFilter'), body: () => ({ name: 'p15 tamper' }) },
   { route: 'inbox/saved-filters/[id]', method: 'DELETE', params: extra('savedFilter') },
@@ -252,6 +326,48 @@ export const CASES: Case[] = [
   { route: 'analytics/saved-reports/[id]/schedule', method: 'PUT', params: extra('savedReport'),
     body: (a) => ({ cadence: 'weekly', hour_local: 9, minute_local: 30, recipients: [a.users.owner.userId] }) },
   { route: 'analytics/saved-reports/[id]/schedule', method: 'DELETE', params: extra('savedReport') },
+  // Khaga Support: a thread, its messages and rating, page-note drafts and draft files are the
+  // workspace's (and drafts the author's) alone. Reading a file (attachments/[id] GET) needs object
+  // storage, so it is covered with storage mocked in src/lib/support/support-files.integration.test.ts.
+  { route: 'support/conversations/[id]', method: 'GET', params: extra('supportConversation'), env: SUPPORT_ON },
+  { route: 'support/conversations/[id]', method: 'PATCH', params: extra('supportConversation'), body: () => ({ action: 'seen' }), env: SUPPORT_ON },
+  { route: 'support/conversations/[id]/messages', method: 'POST', params: extra('supportConversation'), body: () => ({ message: 'p15 tamper' }), env: SUPPORT_ON },
+  { route: 'support/conversations/[id]/csat', method: 'POST', params: extra('supportConversation'), body: () => ({ rating: 'bad' }), env: SUPPORT_ON },
+  { route: 'support/drafts/[id]', method: 'PATCH', params: extra('supportDraft'), body: () => ({ note: 'p15 tamper' }), env: SUPPORT_ON },
+  { route: 'support/drafts/[id]', method: 'DELETE', params: extra('supportDraft'), env: SUPPORT_ON },
+  { route: 'support/attachments/[id]', method: 'DELETE', params: extra('supportAttachment'), env: SUPPORT_ON },
+  // Website chat widgets (V1.2 w1): admin-only, another workspace's widget is not found.
+  { route: 'webchat/widgets/[id]', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
+  { route: 'webchat/widgets/[id]', method: 'PATCH', params: extra('webWidget'), body: () => ({ enabled: false }), env: WEBCHAT_ON },
+  { route: 'webchat/widgets/[id]', method: 'DELETE', params: extra('webWidget'), env: WEBCHAT_ON },
+  // V1.2 wave 3: the install check of a widget (w4) and the Website visit facts of a web chat (w3).
+  { route: 'webchat/widgets/[id]/duplicate', method: 'POST', params: extra('webWidget'), env: WEBCHAT_ON },
+  { route: 'webchat/widgets/[id]/install-check', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
+  { route: 'webchat/conversations/[id]/visit', method: 'GET', params: extra('webConversation'), env: WEBCHAT_ON, as: 'viewer' },
+  // v2.0-b: claim (the only route that returns a call's SDP offer) and its release; no Meta call.
+  { route: 'calls/[id]/claim', method: 'POST', params: extra('call'), env: CALLING_ON, as: 'agent' },
+  { route: 'calls/[id]/claim', method: 'DELETE', params: extra('call'), env: CALLING_ON, as: 'agent' },
+  // v2.0-c: the only route that returns Meta's SDP answer (to the member who placed the call), and a number's permission
+  // settings (database only).
+  { route: 'calls/[id]/session', method: 'GET', params: extra('outboundCall'), env: CALLING_OUTBOUND_ON },
+  { route: 'whatsapp/numbers/[id]/calling/permissions', method: 'PUT', params: id('whatsappConfigId'), env: CALLING_OUTBOUND_ON,
+    body: () => ({ auto_request: true, template_name: null, template_language: null }) },
+  // v2.0-e: the recording of a call. GET streams from object storage (not configured here): another workspace's call id is
+  // not_found in src/lib/calls/recordings.integration.test.ts. The settings route has no id in its path.
+  { route: 'calls/[id]/recording', method: 'POST', params: extra('call'), body: () => ({ mime_type: 'audio/webm' }), env: RECORDING_ON, as: 'agent' },
+  { route: 'calls/[id]/recording', method: 'DELETE', params: extra('call'), env: RECORDING_ON },
+  { route: 'calls/[id]/recording/complete', method: 'POST', params: extra('call'), body: () => ({}), env: RECORDING_ON, as: 'agent' },
+  // v2.0-h: send a ringing call to a teammate (calling switch); a teammate joins a live call (bridge switch). No Meta call.
+  { route: 'calls/[id]/redirect', method: 'POST', params: extra('call'), body: () => ({ take: true }), env: CALLING_ON },
+  { route: 'calls/[id]/targets', method: 'GET', params: extra('call'), env: CALLING_ON, as: 'agent' },
+  { route: 'calls/[id]/bridge', method: 'POST', params: extra('bridgedCall'), body: (a) => ({ user_id: a.users.agent.userId }), env: BRIDGE_ON },
+  { route: 'calls/[id]/bridge/handover', method: 'POST', params: extra('bridgedCall'), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/session', method: 'GET', params: (b) => ({ bridgeId: b.extra.bridge }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/ice', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/join', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridgeInvite }), body: () => ({ sdp_offer: BRIDGE_SDP }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/answer', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), body: () => ({ sdp_answer: BRIDGE_SDP }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/live', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridgeInvite }), env: BRIDGE_ON },
+  { route: 'calls/bridges/[bridgeId]/leave', method: 'POST', params: (b) => ({ bridgeId: b.extra.bridge }), env: BRIDGE_ON },
 ];
 
 /**
@@ -259,6 +375,15 @@ export const CASES: Case[] = [
  * lookup); the positive control expects exactly this status. Any other own-row 403/404 fails it.
  */
 export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }> = {
+  // The fixture call is ringing and has no recording. The owner paths, and another workspace refused on an accepted call
+  // and on a finished recording, are in src/lib/calls/recordings.integration.test.ts.
+  'POST calls/[id]/recording': { status: 404, reason: 'a ringing call cannot be recorded' },
+  'DELETE calls/[id]/recording': { status: 404, reason: 'the fixture call has no recording' },
+  'POST calls/[id]/recording/complete': { status: 404, reason: 'the fixture call has no recording' },
+  'POST support/conversations/[id]/csat': {
+    status: 409,
+    reason: 'the fixture thread is still with the team (not solved), so a rating is csat_not_open; rating a solved thread once is in support.integration.test.ts',
+  },
   'POST commerce/orders/[id]/edit/[editId]/balance-link': {
     status: 404,
     reason: 'the fixture order has no edit, so an unknown edit id is not found for its own workspace too; the owner path (and another workspace refused) is in order-edits.integration.test.ts',
@@ -272,6 +397,7 @@ export const OWN_ROW_REFUSALS: Record<string, { status: number; reason: string }
 /** Dynamic routes outside tenant-session id semantics, with the reason. */
 export const EXEMPT: Record<string, string> = {
   'auth/[action]': 'pre-session auth endpoints',
+  'announcements/[id]/dismiss': 'platform announcement id, not a tenant resource; the dismissal row belongs to the caller (RLS: account and user)',
   'invitations/[token]/peek': 'invitation token, not a tenant id',
   'invitations/[token]/redeem': 'invitation token, not a tenant id',
   'crm/[resource]': 'data gateway: covered resource by resource in cross-tenant.contracts.integration.test.ts',
@@ -376,6 +502,19 @@ export const KNOWN_UNMAPPED = [
   'whatsapp/forms/[id]/responses/export',
   'whatsapp/media/[mediaId]',
   'whatsapp/numbers/[id]/profile',
+  // v2.0-a: answers 404 while WHATSAPP_CALLING_ENABLED is off (no positive control here); getNumberConfig answers
+  // not_found for another workspace's number before Meta is called: calling/settings.integration.test.ts.
+  'whatsapp/numbers/[id]/calling',
+  // v2.0-b: call Meta (no positive control here); another workspace's call id is not_found before Meta:
+  // src/lib/calls/calls.integration.test.ts.
+  'calls/[id]/answer',
+  'calls/[id]/reject',
+  'calls/[id]/hangup',
+  // v2.0-e: takes raw bytes, not JSON; another workspace's call id is not_found: src/lib/calls/recordings.integration.test.ts.
+  'calls/[id]/recording/chunks/[index]',
+  // v2.0-h: calls Meta (no positive control here); another workspace's bridge is not_found before Meta:
+  // src/lib/calls/bridge.integration.test.ts.
+  'calls/bridges/[bridgeId]/hangup',
   // Stage 5 (ManyChat parity). Each has a dedicated cross-workspace test:
   // node stats: stage5-engine.integration.test.ts (another workspace's flow reads as null).
   'flows/[id]/node-stats',
@@ -434,7 +573,8 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
-  'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts'];
+  'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
+  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -460,6 +600,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const mediaKey = `account-${a}/library/${randomUUID()}.png`;
   const groupId = await one('INSERT INTO shop_customer_groups(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 group ${tag}`, u]);
   const poId = await one("INSERT INTO purchase_orders(account_id,supplier_name,currency,created_by) VALUES($1,$2,'INR',$3)", [a, `p15 supplier ${tag}`, u]);
+  const webWidget = await one('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',
+    [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]);
   return {
     list: await one('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3)', [a, u, `p15 list ${tag}`]),
     segment: await one('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb)', [a, u, `p15 segment ${tag}`,
@@ -512,7 +654,55 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     stockLocation: await one('INSERT INTO stock_locations(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 location ${tag}`, u]),
     // An uncertain send outside any job: "send again" only retires it, nothing is queued or sent.
     reviewIntent: await one("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')", [a, `${a}:p15-review:${randomUUID()}`]),
+    // The owner's Khaga Support thread, already with the team (so a message is not answered by Khaga),
+    // a page-note draft and a draft file of the owner's (object storage is not configured here).
+    supportConversation: await supportThread(a, u, tag),
+    supportDraft: await one("INSERT INTO support_drafts(account_id,user_id,path,selector,element,note) VALUES($1,$2,'/inbox','main','{\"tag\":\"main\"}',$3)",
+      [a, u, `p15 note ${tag}`]),
+    webWidget,
+    webConversation: await one("INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4)",
+      [a, u, t.contactId, webWidget]),
+    whatsappPayRequest: await one(`INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,
+        amount_minor,subtotal_minor,items,body_text,status,contact_id,conversation_id,sent_at)
+      VALUES($1,$2,$3,'p15-pay','digital-goods','INR',100,100,'[{"name":"x","amount_minor":100,"quantity":1}]','p15 pay','sent',$4,$5,now())`,
+    [a, `wp_${randomUUID().replace(/-/g, '')}`, t.whatsappConfigId, t.contactId, t.conversationId]),
+    // A ringing inbound call on the fixture number, with calling on for that number.
+    call: await (async () => {
+      await pool.query(`INSERT INTO whatsapp_call_settings(account_id,whatsapp_config_id,calling_enabled,sync_state)
+        VALUES($1,$2,true,'applied') ON CONFLICT (account_id,whatsapp_config_id) DO UPDATE SET calling_enabled=true`, [a, t.whatsappConfigId]);
+      return one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,started_at,last_event_at,sdp_offer)
+        VALUES($1,$2,$3,'inbound','ringing',now(),now(),'v=0')`, [a, t.whatsappConfigId, `wacid.p15.${tag}.${randomUUID()}`]);
+    })(),
+    // A call the owner placed that Meta has not answered yet.
+    outboundCall: await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,last_event_at)
+      VALUES($1,$2,$3,'outbound','dialing',$4,now(),now())`, [a, t.whatsappConfigId, `wacid.p15.out.${tag}.${randomUUID()}`, u]),
+    // Live calls with a teammate: one the owner holds with the admin on it, one the owner is invited to.
+    ...(await (async () => {
+      const live = (host: string) => one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,accepted_at,last_event_at)
+        VALUES($1,$2,$3,'inbound','accepted',$4,now(),now(),now())`, [a, t.whatsappConfigId, `wacid.p15.live.${tag}.${randomUUID()}`, host]);
+      const join = (call: string, host: string, guest: string, status: string) => one(`INSERT INTO whatsapp_call_bridges(account_id,call_id,host_user_id,guest_user_id,owner_user_id,status,expires_at)
+        VALUES($1,$2,$3,$4,$3,$5,now() + interval '1 hour')`, [a, call, host, guest, status]);
+      const bridgedCall = await live(u);
+      return { bridgedCall, bridge: await join(bridgedCall, u, t.users.admin.userId, 'live'),
+        bridgeInvite: await join(await live(t.users.agent.userId), t.users.agent.userId, u, 'invited') };
+    })()),
+    supportAttachment: await (async () => {
+      const fileId = randomUUID();
+      return one("INSERT INTO support_attachments(id,account_id,user_id,kind,name,mime,size,sha256,object_key) VALUES($1,$2,$3,'file','p15.txt','text/plain',3,$4,$5)",
+        [fileId, a, u, 'a'.repeat(64), `account-${a}/support/drafts/${u}/${fileId}`]);
+    })(),
   };
+}
+
+/** A Khaga Support thread of the member's that was handed to the team, with its first message. */
+async function supportThread(accountId: string, userId: string, tag: string): Promise<string> {
+  const pool = fixtureOwnerPool();
+  const thread = String((await pool.query<{ id: string }>(
+    "INSERT INTO support_conversations(account_id,user_id,subject,status,handed_off_at,topic) VALUES($1,$2,$3,'open',now(),'question') RETURNING id",
+    [accountId, userId, `p15 support ${tag}`])).rows[0].id);
+  await pool.query("INSERT INTO support_messages(account_id,conversation_id,author,user_id,body) VALUES($1,$2,'member',$3,$4)",
+    [accountId, thread, userId, `p15 question ${tag}`]);
+  return thread;
 }
 
 /** A variant of the workspace's product whose Meta catalogue item is 'uncertain', so reconcile has a row to act on. Returns the variant id. */
@@ -585,6 +775,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     }
     expect(wrong).toEqual([]);
     expect(await snapshot(b.accountId, tables)).toEqual(before);
+    // No WhatsApp Pay provider call was made for another workspace's request.
+    expect(wpCalls).toEqual([]);
   }, 300000);
 
   it('positive control: the GET cases answer 200 for the caller\'s own ids, so the refusals are not a harness fault', async () => {
@@ -626,13 +818,18 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       ['workspace-attributes', 'GET'], ['notifications/preferences', 'GET'], ['inbox/saved-filters', 'GET'], ['whatsapp/forms', 'GET'],
       ['media/library', 'GET'], ['account/api-keys', 'GET'], ['account/members', 'GET'], ['commerce/orders', 'GET'],
       ['appointments', 'GET', `from=${new Date(Date.now() - 86400000).toISOString()}&to=${new Date(Date.now() + 30 * 86400000).toISOString()}`],
-      ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET']];
+      ['payments/links', 'GET'], ['analytics/reports/schedules', 'GET'], ['flows', 'GET'], ['automations', 'GET'],
+      ['inbox/pins', 'GET'], ['presence/away', 'GET'], ['support/conversations', 'GET'], ['support/drafts', 'GET'],
+      ['support/attachments', 'GET'], ['account/preferences/inbox-strip', 'GET']];
     const bIds = [...Object.values(b.ids), ...Object.values(b.extra),
       ...Object.values(b.users).map((u) => u.userId)];
     const leaks: string[] = [];
     const checked: string[] = [];
     const wrong: string[] = [];
     const bodies: string[] = [];
+    const savedSupport = process.env.KHAGA_SUPPORT_ENABLED;
+    process.env.KHAGA_SUPPORT_ENABLED = 'true';
+    try {
     for (const [route, method, query] of lists) {
       const loader = routeModules[`/src/app/api/${route}/route.ts`];
       if (!loader) continue;
@@ -646,15 +843,54 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
       else bodies.push(text);
       for (const value of bIds) if (text.includes(value)) leaks.push(`${route} leaked ${value === b.accountId ? 'B account' : 'a B id'}`);
     }
+    } finally {
+      if (savedSupport === undefined) delete process.env.KHAGA_SUPPORT_ENABLED;
+      else process.env.KHAGA_SUPPORT_ENABLED = savedSupport;
+    }
     expect(checked).toHaveLength(lists.length);
     expect(wrong).toEqual([]);
     expect(leaks).toEqual([]);
     // Positive control: the lists really read A's rows.
     const all = bodies.join('\n');
     const ownIds = { list: a.extra.list, segment: a.extra.segment, team: a.extra.team, schedule: a.extra.schedule,
-      savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId };
+      savedFilter: a.extra.savedFilter, form: a.extra.form, flow: a.ids.flows, automation: a.ids.automations, appointment: a.appointmentId,
+      supportConversation: a.extra.supportConversation, supportDraft: a.extra.supportDraft, supportAttachment: a.extra.supportAttachment };
     expect(Object.entries(ownIds).filter(([, value]) => !all.includes(value)).map(([key]) => key)).toEqual([]);
   }, 120000);
+
+  it('call history (v2.0-d): no B call reaches A, the export needs an admin, and every route is 404 while the switch is off', async () => {
+    const call = async (accountId: string, t: Ids) => String((await fixtureOwnerPool().query<{ id: string }>(
+      `INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,started_at,ended_at,last_event_at)
+       VALUES($1,$2,$3,'inbound','missed',$4,$5,now(),now(),now()) RETURNING id`,
+      [accountId, t.whatsappConfigId, `wacid.p15d.${randomUUID()}`, t.contactId, t.conversationId])).rows[0].id);
+    const own = await call(a.accountId, a), theirs = await call(b.accountId, b);
+    const read = async (route: string, query = '', as: 'owner' | 'agent' = 'owner') => {
+      const mod = (await routeModules[`/src/app/api/${route}/route.ts`]()) as { GET: (r: Request) => Promise<Response> };
+      const response = await callRoute(mod.GET, await signedRequest(a.users[as], 'GET', `/api/${route}${query}`));
+      return { status: response.status, text: await response.text() };
+    };
+    const saved = process.env.WHATSAPP_CALLING_ENABLED;
+    try {
+      delete process.env.WHATSAPP_CALLING_ENABLED;
+      for (const route of ['calls', 'calls/missed', 'calls/export']) expect((await read(route)).status, route).toBe(404);
+      process.env.WHATSAPP_CALLING_ENABLED = 'true';
+      for (const query of [`?conversation_id=${b.conversationId}`, `?contact_id=${b.contactId}`]) {
+        const response = await read('calls', query);
+        expect([response.status, JSON.parse(response.text)]).toEqual([200, { calls: [], next_cursor: null }]);
+      }
+      for (const [route, mine] of [['calls', own], ['calls/missed', a.conversationId], ['calls/export', own]]) {
+        const response = await read(route);
+        expect(response.status, route).toBe(200);
+        expect(response.text, route).toContain(mine);
+        for (const value of [theirs, b.conversationId, b.contactId, b.extra.call]) expect(response.text, route).not.toContain(value);
+      }
+      expect((await read('calls/export', '', 'agent')).status).toBe(403);
+    } finally {
+      if (saved === undefined) delete process.env.WHATSAPP_CALLING_ENABLED;
+      else process.env.WHATSAPP_CALLING_ENABLED = saved;
+      await fixtureOwnerPool().query('DELETE FROM whatsapp_calls WHERE id=ANY($1::uuid[])', [[own, theirs]]);
+    }
+  }, 60000);
 
   // Role matrix on A's own rows: a role below the route's requirement gets 403 and nothing changes.
   const ROLE_CASES: (Case & { permission?: keyof typeof FEATURE_PERMISSIONS; target: (a: Ids) => Record<string, string> })[] = [
@@ -665,6 +901,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },
     { route: 'flows/[id]', method: 'DELETE', as: 'viewer', params: rid('flows'), target: rid('flows') },
+    { route: 'flows/[id]/duplicate', method: 'POST', as: 'viewer', params: rid('flows'), body: () => ({ channel_scope: 'instagram' }), target: rid('flows') },
+    { route: 'automations/[id]/copy-to-flow', method: 'POST', as: 'viewer', params: rid('automations'), body: () => ({ request_id: randomUUID() }), env: RULES_INTO_FLOWS_ON, target: rid('automations') },
     { route: 'flows/[id]/activate', method: 'POST', as: 'viewer', permission: 'flows.publish', params: rid('flows'), body: () => ({ status: 'active' }), target: rid('flows') },
     { route: 'whatsapp/templates/[id]', method: 'DELETE', as: 'agent', permission: 'templates.submit', params: rid('message_templates'), target: rid('message_templates') },
     { route: 'ai/knowledge/[id]', method: 'DELETE', as: 'agent', permission: 'ai.knowledge', params: rid('ai_knowledge_documents'), target: rid('ai_knowledge_documents') },
@@ -676,6 +914,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'appointments/services/[id]', method: 'PATCH', as: 'agent', permission: 'appointments.settings', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }), target: rid('appointment_services') },
     { route: 'whatsapp/forms/[id]', method: 'DELETE', as: 'agent', params: extra('form'), target: extra('form') },
     { route: 'whatsapp/numbers/[id]', method: 'DELETE', as: 'agent', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
+    { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', as: 'viewer', params: id('whatsappConfigId'), target: id('whatsappConfigId') },
     { route: 'payments/refunds/[id]', method: 'POST', as: 'agent', permission: 'commerce.refunds', params: () => ({ id: randomUUID() }), body: () => ({}), target: () => ({}) },
   ];
 

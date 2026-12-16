@@ -41,7 +41,6 @@ function channelPages(channel: Channel): NavPage[] {
     { href: channelPath('instagram', 'comments'), labelKey: 'comments', group: channel },
     { href: channelPath('instagram', 'conversationStarters'), labelKey: 'conversationStarters', group: channel },
     { href: channelPath('instagram', 'defaultReply'), labelKey: 'defaultReply', group: channel },
-    { href: channelPath('instagram', 'quickAutomations'), labelKey: 'quickAutomations', group: channel },
     { href: channelPath('instagram', 'refLinks'), labelKey: 'refLinks', group: channel },
     { href: channelPath('instagram', 'menu'), labelKey: 'menu', group: channel },
     { href: channelPath('instagram', 'insights'), labelKey: 'insights', group: channel },
@@ -53,12 +52,12 @@ function channelPages(channel: Channel): NavPage[] {
  * then each channel's pages not already listed, each channel's inbox when both are on (the sidebar
  * has one Inbox), then the pages outside every section.
  */
-export function navigationPages(enabled: readonly Channel[] | null | undefined): NavPage[] {
+export function navigationPages(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean }): NavPage[] {
   const channels = navChannels(enabled);
   const own = channels.flatMap(channelPages);
   // A tab that is a channel's page (Broadcasts, Instagram tools) keeps the channel's name in search.
   const groupOf = (href: string): NavGroupId => own.find((page) => page.href === href)?.group ?? 'workspace';
-  const pages: NavPage[] = buildSections(enabled).flatMap((section): NavPage[] =>
+  const pages: NavPage[] = buildSections(enabled, opts).flatMap((section): NavPage[] =>
     section.tabs.length
       ? section.tabs.map((tab) => ({ href: tab.href, labelKey: tab.labelKey, group: groupOf(tab.href), sectionKey: section.labelKey }))
       : [{ href: section.href, labelKey: section.labelKey, group: 'workspace', ...(section.unread ? { unread: section.unread } : {}) }]
@@ -84,9 +83,10 @@ export function filterPages(
   label: (key: string) => string,
   enabled: readonly Channel[] | null | undefined,
   groupLabel: (group: NavGroupId) => string = () => '',
+  opts?: { webchat?: boolean },
 ): NavPage[] {
   const search = query.trim().toLocaleLowerCase();
-  return navigationPages(enabled).filter((page) =>
+  return navigationPages(enabled, opts).filter((page) =>
     [groupLabel(page.group), page.sectionKey && label(page.sectionKey), label(page.labelKey), page.href]
       .filter(Boolean).join(' ').toLocaleLowerCase().includes(search)
   );

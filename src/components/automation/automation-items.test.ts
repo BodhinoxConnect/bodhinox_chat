@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  automationItems, canSwitch, displayStatus, itemMatches, kindCounts, listProblems, problemCount, ruleItem, sequenceItem, statusAfterSwitch,
+  automationItems, canSwitch, displayStatus, flowOwner, itemMatches, kindCounts, listProblems, parseTriggerFilter, problemCount, ruleItem,
+  SEQUENCE_TRIGGER, sequenceItem, statusAfterSwitch, triggerKeys, triggerOptions,
   type FlowRow, type ItemFilters, type RuleRow, type SequenceRow,
 } from './automation-items';
 
@@ -55,8 +56,33 @@ describe('itemMatches', () => {
     expect(keys({ query: 'nurture' })).toEqual(['sequence:s1']);
   });
 
-  it('keeps only flows with that trigger while a trigger is chosen', () => {
+  it('keeps only the rows that start that way while a trigger is chosen: flows, rules and sequences', () => {
     expect(keys({ trigger: 'keyword' }).sort()).toEqual(['flow:f1', 'flow:f2']);
+    expect(keys({ trigger: 'keyword_match' })).toEqual(['rule:r1']);
+    expect(keys({ trigger: SEQUENCE_TRIGGER })).toEqual(['sequence:s1']);
+  });
+});
+
+describe('the trigger filter', () => {
+  it('names a row\'s triggers once each', () => {
+    const extra = flow({ extra_triggers: [{ trigger_type: 'keyword', config: { keywords: ['yo'] } }] });
+    expect(triggerKeys(automationItems([extra], [], [])[0])).toEqual(['keyword']);
+    expect(triggerKeys(ruleItem(rule()))).toEqual(['keyword_match']);
+    expect(triggerKeys(sequenceItem(sequence()))).toEqual([SEQUENCE_TRIGGER]);
+  });
+
+  it('groups the options by channel; a legacy flow on both channels counts on each', () => {
+    const items = automationItems([flow(), flow({ id: 'f2', channel_scope: 'any', trigger_type: 'default_reply', trigger_config: {} })], [rule()], [sequence()]);
+    expect(triggerOptions(items)).toEqual({
+      whatsapp: ['default_reply', 'keyword'],
+      instagram: ['default_reply', 'keyword_match', SEQUENCE_TRIGGER],
+    });
+  });
+
+  it('reads a channel and a trigger from a filter value', () => {
+    expect(parseTriggerFilter('instagram:ig_comment')).toEqual({ channel: 'instagram', key: 'ig_comment' });
+    expect(parseTriggerFilter('all')).toBeNull();
+    expect(parseTriggerFilter('email:keyword')).toBeNull();
   });
 });
 
@@ -78,5 +104,14 @@ describe('the Live switch rules', () => {
     expect(problemCount({ issues: [{ severity: 'error' }, { severity: 'warning' }, {}] })).toBe(2);
     expect(problemCount({ error: 'nope' })).toBe(0);
     expect(problemCount(null)).toBe(0);
+  });
+});
+
+describe('flowOwner', () => {
+  it('names the number, else the primary trigger\'s Instagram account, else nothing', () => {
+    expect(flowOwner({ whatsapp_config_id: 'n1', trigger_config: {} })).toEqual({ kind: 'number', id: 'n1' });
+    expect(flowOwner({ whatsapp_config_id: null, trigger_config: { instagram_account_id: 'ig1' } })).toEqual({ kind: 'account', id: 'ig1' });
+    expect(flowOwner({ trigger_config: { keywords: ['hi'] } })).toBeNull();
+    expect(flowOwner({ whatsapp_config_id: null, trigger_config: { instagram_account_id: 7 } })).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   reserveAi: vi.fn(),
   settleAi: vi.fn(),
   health: false,
+  channel: null as string | null,
 }))
 
 vi.mock('@/lib/auth/account', () => ({
@@ -43,7 +44,7 @@ import { ForbiddenError } from '@/lib/auth/errors'
 
 const db = {
   from: () => {
-    const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { id: 'conv-1' }, error: null }) }
+    const chain = { select: () => chain, eq: () => chain, maybeSingle: async () => ({ data: { id: 'conv-1', channel: mocks.channel }, error: null }) }
     return chain
   },
 }
@@ -57,6 +58,7 @@ const citation = { chunk_id: 'ch-1', document_id: 'doc-1', source_id: null, titl
 beforeEach(() => {
   delete process.env.AI_ENABLED
   mocks.health = false
+  mocks.channel = null
   mocks.requireRole.mockResolvedValue({ db, accountId: 'account-1', userId: 'agent-1', role: 'agent' })
   mocks.requirePermission.mockResolvedValue(undefined)
   mocks.reserveAi.mockReset().mockResolvedValue({ reservation: true })
@@ -78,6 +80,16 @@ beforeEach(() => {
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); vi.restoreAllMocks() })
 
 describe('POST /api/ai/draft', () => {
+  it('refuses a website chat with 409 channel_not_supported before any provider call (v1.2-w2)', async () => {
+    mocks.channel = 'webchat'
+    const response = await draft()
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({ error: 'channel_not_supported' })
+    expect(mocks.loadAiConfig).not.toHaveBeenCalled()
+    expect(mocks.reserveAi).not.toHaveBeenCalled()
+    expect(mocks.generateReply).not.toHaveBeenCalled()
+  })
+
   it('drafts with the agent profile: business name and instructions, never the no-answer phrase', async () => {
     mocks.loadAgentProfile.mockResolvedValue({
       ...emptyAgentProfile(), business_name: 'Bean There', instructions: 'Only discuss our Bangalore store; prices in INR.',
@@ -102,10 +114,10 @@ describe('POST /api/ai/draft', () => {
     expect(prompt()).toBe(legacy)
   })
 
-  it('holds one AI message per request before the call and settles it once with the usage log', async () => {
+  it('holds a quarter AI credit per request before the call and settles it once with the usage log', async () => {
     const response = await draft()
     expect(response.status).toBe(200)
-    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:[0-9a-f-]{36}$/), { message: true, tokens: 10 })
+    expect(mocks.reserveAi).toHaveBeenCalledWith('account-1', expect.stringMatching(/^req:[0-9a-f-]{36}$/), { site: 'draft', tokens: 10 })
     expect(mocks.settleAi).toHaveBeenCalledWith({ reservation: true }, expect.objectContaining({ log: expect.objectContaining({ mode: 'draft', conversationId: 'conv-1' }) }))
   })
 
@@ -118,7 +130,7 @@ describe('POST /api/ai/draft', () => {
 
   it('retrieves customer-facing knowledge only', async () => {
     await draft()
-    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledWith(db, 'account-1', expect.anything(), 'Do you deliver?', 5, 'customer')
+    expect(mocks.retrieveKnowledgeScored).toHaveBeenCalledWith(db, 'account-1', expect.anything(), 'Do you deliver?', 12, 'customer')
   })
 
   it('needs the ai.assist permission (a restricted role loses drafts)', async () => {

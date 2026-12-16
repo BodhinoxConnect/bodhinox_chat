@@ -27,6 +27,7 @@ Add webhook**:
 | `order.created` | A store order is received (Shopify, WooCommerce or a WhatsApp cart) |
 | `order.paid` | A store order is paid |
 | `payment_link.paid` | A payment link sent from Bodhinox is paid in full |
+| `whatsapp_pay.paid` | A payment request sent inside a WhatsApp chat is paid (offered only where WhatsApp Pay is on) |
 
 Every delivery has the same envelope. `id` is unique per delivery: use it to
 ignore a delivery you have already handled.
@@ -67,6 +68,14 @@ cents). `total` is the same amount formatted for people. Fields Bodhinox does
 not know are `null`; `order_id` is null when the order is not stored in Bodhinox
 (for example a WooCommerce order).
 
+When Bodhinox saves Shopify and WooCommerce orders as orders (a switch that is
+off today), the body keeps this shape with `order_id` filled in, and
+`order.shipped` and `order.delivered` can also arrive for store orders. `status` is
+the store's own word on `order.created` and `order.paid`, and Bodhinox's
+(`partially_shipped`, `dispatched`, `fulfilled`) on the other two. An order
+that was already open when the switch is turned on sends `order.created` once
+more (and `order.paid`, `order.shipped` or `order.delivered`, if it had got that far): ignore an `external_id` you have handled.
+
 ### `payment_link.paid`
 
 ```json
@@ -85,6 +94,25 @@ not know are `null`; `order_id` is null when the order is not stored in Bodhinox
   "paid_at": "2026-11-02T10:05:00.000Z"
 }
 ```
+
+### `whatsapp_pay.paid`
+
+```json
+{
+  "whatsapp_pay_request_id": "7d3c…",
+  "reference_id": "wp_…",
+  "amount_minor": 49900,
+  "currency": "INR",
+  "order_id": null,
+  "appointment_id": null,
+  "contact_id": "4f2a…",
+  "conversation_id": "9a0b…",
+  "paid_at": "2026-12-16T10:05:00.000Z"
+}
+```
+
+Sent once per request, when the payment is verified. An order paid this way also
+sends `order.paid`.
 
 Deliveries are best effort and can, rarely, arrive twice or out of order. Always
 skip an `id` you have already seen, and check the source system when an exact

@@ -72,11 +72,16 @@ interface EventRow {
   contact_blocked: boolean;
   /** Stage 5: the commenter unsubscribed on Instagram (5D consent); null before Stage 5 rows load the column. */
   contact_opted_out?: boolean | null;
+  /** The comment webhook's sender id, and the DM IGSID a private reply taught us (Unified Login), if any. */
+  from_igsid?: string | null;
+  dm_igsid?: string | null;
 }
 
 interface SendPlan {
   commentId: string; igUserId: string; instagramAccountId: string; tokenEnc: string; connectionKind: string | null; text: string;
   quickReplies?: QuickReply[];
+  /** For adoptCommenterIgsid after the send: who commented, the IGSID already known, and the run that took the comment. */
+  commenterId?: string | null; knownIgsid?: string | null; runId?: string | null;
 }
 
 type Plan = { kind: 'done'; outcome: PrivateReplyOutcome } | ({ kind: 'send' } & SendPlan);
@@ -106,14 +111,14 @@ async function settle(accountId: string, eventId: string, status: 'sent' | 'unkn
 async function lockEvent(tx: TenantTransaction, accountId: string, eventId: string): Promise<EventRow | null> {
   const [row] = await tx.$queryRaw<EventRow[]>(Prisma.sql`
     SELECT e.comment_id, e.received_at, e.private_reply_status AS status, e.instagram_account_id::text AS instagram_account_id,
-      e.flow_run_id::text AS flow_run_id, r.reply_text, r.active AS rule_active, a.ig_user_id, a.status AS account_status,
+      e.flow_run_id::text AS flow_run_id, e.from_igsid, e.dm_igsid, r.reply_text, r.active AS rule_active, a.ig_user_id, a.status AS account_status,
       a.scopes, a.access_token_enc, a.connection_kind, (ct.blocked_at IS NOT NULL) AS contact_blocked,
       (ct.instagram_opted_out_at IS NOT NULL) AS contact_opted_out
     FROM instagram_comment_events e
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
     LEFT JOIN instagram_comment_rules r ON r.account_id=e.account_id AND r.id=e.rule_id
     LEFT JOIN contact_channel_identities i ON i.account_id=e.account_id AND i.instagram_account_id=e.instagram_account_id
-      AND i.external_id=e.from_igsid
+      AND i.external_id=COALESCE(e.dm_igsid, e.from_igsid)
     LEFT JOIN contacts ct ON ct.account_id=i.account_id AND ct.id=i.contact_id
     WHERE e.account_id=${accountId}::uuid AND e.id=${eventId}::uuid
     FOR UPDATE OF e`);
@@ -149,6 +154,7 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
   return {
     kind: 'send', commentId: row.comment_id, igUserId: row.ig_user_id, instagramAccountId: row.instagram_account_id,
     tokenEnc: row.access_token_enc, connectionKind: row.connection_kind, text: content.text, ...(content.quickReplies ? { quickReplies: content.quickReplies } : {}),
+    commenterId: row.from_igsid ?? null, knownIgsid: row.dm_igsid ?? null, runId: row.flow_run_id,
   };
 }
 
@@ -156,12 +162,13 @@ async function planReply(tx: TenantTransaction, accountId: string, eventId: stri
 async function deliver(accountId: string, eventId: string, plan: SendPlan, now: Date): Promise<PrivateReplyOutcome> {
   // Decrypt before the intent exists: a failure here is not a provider outcome.
   const token = decrypt(plan.tokenEnc);
+  let sent: Awaited<ReturnType<typeof sendPrivateReply>> | null = null;
   try {
     // A queued event with a 'failed' intent was rejected by Meta (only a throttle
     // leaves the event queued) or the worker crashed before recording the
     // rejection: nothing was delivered, so claiming it again is safe. An
     // 'unknown' or 'accepted' intent is never re-sent.
-    await dispatchOnce(accountId, `ig_private_reply:${plan.commentId}`,
+    sent = await dispatchOnce(accountId, `ig_private_reply:${plan.commentId}`,
       () => onConnection(plan.connectionKind, () => sendPrivateReply(plan.igUserId, token, plan.commentId, plan.text, plan.quickReplies)),
       { retryRejected: true });
   } catch (error) {
@@ -185,7 +192,25 @@ async function deliver(accountId: string, eventId: string, plan: SendPlan, now: 
     throw error;
   }
   await settle(accountId, eventId, 'sent', now);
+  await adoptRecipient(accountId, plan, sent?.recipientId ?? null);
   return 'sent';
+}
+
+/**
+ * The private reply reached the person under the IGSID Meta returned. With
+ * Unified Login that differs from the comment webhook's sender id: join the
+ * two (process-webhook.ts adoptCommenterIgsid). The reply is already sent, so
+ * a failure here is logged without ids and never fails the send.
+ */
+async function adoptRecipient(accountId: string, plan: SendPlan, recipientId: string | null): Promise<void> {
+  if (!recipientId || !plan.commenterId || recipientId === (plan.knownIgsid ?? plan.commenterId)) return;
+  try {
+    const { adoptCommenterIgsid } = await import('./process-webhook');
+    await adoptCommenterIgsid({ accountId, instagramAccountId: plan.instagramAccountId, commenterId: plan.commenterId,
+      igsid: recipientId, runId: plan.runId ?? null });
+  } catch {
+    console.error('[instagram] commenter identity not joined');
+  }
 }
 
 /** The instagram.private_reply job: { eventId } (a rule) or { eventId, flows, fallbackRuleId } (comment flows). */

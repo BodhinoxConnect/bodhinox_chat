@@ -3,8 +3,16 @@ import type { AiConfig } from './types'
 import { DEFAULT_HANDOFF_RULES, emptyAgentProfile, type AgentProfile } from './agent-profile'
 
 // Phase 7 wiring: agent profile prompt, handoff rules and the Learnings hook.
+// Every plan feature is on here; the plan gates themselves are covered by plan-feature-locks.integration.test.ts.
+vi.mock('@/lib/inbox/handoff-reminder', () => ({ alertHandoffUnassigned: vi.fn(async () => 'skipped') }));
+vi.mock('@/lib/billing/feature-gate', () => ({ requirePlanFeature: vi.fn(async () => {}), planIncludes: vi.fn(async () => true) }));
+vi.mock('@/lib/billing/entitlements', async (original) => ({
+  ...(await original<typeof import('@/lib/billing/entitlements')>()), requireFeature: vi.fn(async () => {}),
+}));
 const h = vi.hoisted(() => ({
   loadAiConfig: vi.fn(),
+  aiUnavailableReason: vi.fn(async (): Promise<string | null> => null),
+  recordDailySkip: vi.fn<(input: { reason: string }) => Promise<boolean>>(async () => true),
   buildConversationContext: vi.fn(),
   retrieveKnowledgeScored: vi.fn(),
   generateReply: vi.fn(),
@@ -20,14 +28,14 @@ const h = vi.hoisted(() => ({
   },
 }))
 
-vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
+vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig, aiUnavailableReason: h.aiUnavailableReason }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 vi.mock('./knowledge', () => ({ retrieveKnowledgeScored: h.retrieveKnowledgeScored }))
 vi.mock('./generate', () => ({ generateReply: h.generateReply }))
 vi.mock('./usage', () => ({ promptCharsOf: () => 0, usageLog: () => ({ totalTokens: 0 }) }))
 vi.mock('./budget', () => ({ reserveAi: async () => ({}), settleAi: async () => {}, failAi: async () => {}, releaseAi: async () => {}, chatTokenEstimate: () => 1 }))
 vi.mock('./unanswered', () => ({ recordUnanswered: h.recordUnanswered }))
-vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent }))
+vi.mock('./reply-events', () => ({ recordReplyEvent: h.recordReplyEvent, recordDailySkip: h.recordDailySkip }))
 vi.mock('./agent-profile', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./agent-profile')>()),
   loadAgentProfileTx: h.loadAgentProfileTx,
@@ -42,6 +50,7 @@ vi.mock('@/lib/flows/meta-send', () => ({
   engineSendText: h.engineSendText,
   loadAccountMetaCredentials: vi.fn().mockRejectedValue(new Error('none')),
   conversationNumberDisconnected: vi.fn().mockResolvedValue(false),
+  conversationNumberOnPhoneApp: vi.fn().mockResolvedValue(false),
 }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({ sendTypingIndicator: vi.fn() }))
 vi.mock('./admin-client', () => ({
@@ -356,6 +365,20 @@ describe('auto-reply with several agents', () => {
     expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
     expect(h.recordReplyEvent).toHaveBeenCalledWith(expect.objectContaining({ outcome: 'skipped', reason: 'no_agent' }))
+  })
+
+  it('records a once-a-day channel_off row, calls no model and sends nothing when the AI is off for this number', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+    h.pickAgent.mockResolvedValue({ kind: 'none', accountOff: true })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.generateReply).not.toHaveBeenCalled()
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(h.buildConversationContext).not.toHaveBeenCalled()
+    expect(h.recordDailySkip).toHaveBeenCalledWith({ accountId: 'acct-1', conversationId: 'conv-1', contactId: expect.anything(), reason: 'channel_off' })
+    expect(h.recordReplyEvent).not.toHaveBeenCalled()
+    // Reason codes only in the logs: no customer text.
+    expect(JSON.stringify(log.mock.calls)).not.toContain('ship')
+    log.mockRestore()
   })
 
   it("replies with the chosen agent's own instructions and name, and records the agent", async () => {

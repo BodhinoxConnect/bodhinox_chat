@@ -14,7 +14,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { authFetch } from '@/lib/auth/client';
 
-const GOAL_MAX = 2000;
+export const GOAL_MAX = 2000;
 
 export interface AiGenerateDialogProps {
   open: boolean;
@@ -23,7 +23,8 @@ export interface AiGenerateDialogProps {
   onCreated: (flowId: string) => void;
 }
 
-export function AiGenerateDialog({ open, onOpenChange, onCreated }: AiGenerateDialogProps) {
+/** The goal, the busy flag and the request, shared by the dialog and the New automation dialog's AI view. */
+export function useAiGenerate(onCreated: (flowId: string) => void, onDone?: () => void) {
   const t = useTranslations('AiFlowGenerator');
   const [goal, setGoal] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,7 +47,7 @@ export function AiGenerateDialog({ open, onOpenChange, onCreated }: AiGenerateDi
       if (payload.issues?.length) toast.warning(t('createdWithIssues', { count: payload.issues.length }));
       else toast.success(t('created'));
       setGoal('');
-      onOpenChange(false);
+      onDone?.();
       onCreated(payload.flow.id);
     } catch {
       toast.error(t('failed'));
@@ -54,6 +55,45 @@ export function AiGenerateDialog({ open, onOpenChange, onCreated }: AiGenerateDi
       setBusy(false);
     }
   }
+  return { goal, setGoal, busy, generate };
+}
+
+/** The goal box: what the flow should do. */
+export function AiGoalField({ goal, setGoal, busy, autoFocus }: { goal: string; setGoal: (goal: string) => void; busy: boolean; autoFocus?: boolean }) {
+  const t = useTranslations('AiFlowGenerator');
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor="ai-flow-goal" className="text-muted-foreground">{t('goalLabel')}</Label>
+      <Textarea
+        id="ai-flow-goal"
+        value={goal}
+        maxLength={GOAL_MAX}
+        rows={5}
+        autoFocus={autoFocus}
+        placeholder={t('goalPlaceholder')}
+        onChange={(e) => setGoal(e.target.value)}
+        disabled={busy}
+        className="bg-muted"
+      />
+      <p className="text-xs text-muted-foreground">{t('draftNote')}</p>
+    </div>
+  );
+}
+
+/** Generate: spinner while the draft is built. */
+export function AiGenerateButton({ busy, disabled, onClick, className }: { busy: boolean; disabled?: boolean; onClick: () => void; className?: string }) {
+  const t = useTranslations('AiFlowGenerator');
+  return (
+    <Button onClick={onClick} disabled={busy || disabled} className={className}>
+      {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+      {busy ? t('generating') : t('generate')}
+    </Button>
+  );
+}
+
+export function AiGenerateDialog({ open, onOpenChange, onCreated }: AiGenerateDialogProps) {
+  const t = useTranslations('AiFlowGenerator');
+  const { goal, setGoal, busy, generate } = useAiGenerate(onCreated, () => onOpenChange(false));
 
   return (
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
@@ -62,26 +102,10 @@ export function AiGenerateDialog({ open, onOpenChange, onCreated }: AiGenerateDi
           <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription className="text-muted-foreground">{t('description')}</DialogDescription>
         </DialogHeader>
-        <div className="space-y-1.5">
-          <Label htmlFor="ai-flow-goal" className="text-muted-foreground">{t('goalLabel')}</Label>
-          <Textarea
-            id="ai-flow-goal"
-            value={goal}
-            maxLength={GOAL_MAX}
-            rows={5}
-            placeholder={t('goalPlaceholder')}
-            onChange={(e) => setGoal(e.target.value)}
-            disabled={busy}
-            className="bg-muted"
-          />
-          <p className="text-xs text-muted-foreground">{t('draftNote')}</p>
-        </div>
+        <AiGoalField goal={goal} setGoal={setGoal} busy={busy} />
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>{t('cancel')}</Button>
-          <Button onClick={generate} disabled={busy || !goal.trim()}>
-            {busy ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-            {busy ? t('generating') : t('generate')}
-          </Button>
+          <AiGenerateButton busy={busy} disabled={!goal.trim()} onClick={() => void generate()} />
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -8,6 +8,7 @@
  * has no ranges is closed. A schedule with no ranges at all means working hours
  * are not configured, which counts as always open (no away message is sent).
  */
+import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -26,7 +27,7 @@ export interface InboxSettings {
 
 /** Values used when a workspace has no settings row yet. */
 export const DEFAULT_INBOX_SETTINGS: InboxSettings = {
-  timezone: 'UTC',
+  timezone: DEFAULT_TIME_ZONE,
   working_hours: {},
   away_message_enabled: false,
   away_message: null,
@@ -107,12 +108,12 @@ function hasSchedule(hours: WorkingHours): boolean {
 }
 
 function zoneOf(settings: Pick<InboxSettings, 'timezone'>): string {
-  return isValidTimeZone(settings.timezone) ? settings.timezone : 'UTC';
+  return isValidTimeZone(settings.timezone) ? settings.timezone : DEFAULT_TIME_ZONE;
 }
 
 /**
  * Whether `date` falls inside the workspace's working hours. An unconfigured
- * schedule is always open; an invalid time zone falls back to UTC.
+ * schedule is always open; an invalid time zone falls back to India time.
  */
 export function isWithinWorkingHours(
   settings: Pick<InboxSettings, 'timezone' | 'working_hours'>,

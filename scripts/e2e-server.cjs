@@ -24,6 +24,83 @@ process.env.SMTP_URL = `smtp://127.0.0.1:${process.env.E2E_SMTP_PORT || '3125'}`
 process.env.AUTH_EMAIL_FROM = 'e2e@example.invalid';
 process.env.META_APP_SECRET = 'e2e-only-meta-app-secret';
 delete process.env.META_APP_SECRET_PRIMARY;
+// Bodhinox AI (managed chat) runs on a local OpenAI-compatible stub on 127.0.0.1, never a real
+// provider: the platform chat settings come from these variables (the test database has no
+// console row). The key is a test-only placeholder the stub ignores.
+const aiPort = Number(process.env.E2E_AI_PORT || 3126);
+process.env.PLATFORM_AI_CHAT_PROVIDER = 'openai_compatible';
+process.env.PLATFORM_AI_CHAT_BASE_URL = `http://127.0.0.1:${aiPort}/v1`;
+process.env.PLATFORM_AI_CHAT_MODEL = 'e2e-managed-model';
+process.env.PLATFORM_AI_CHAT_KEY = 'e2e-only-platform-chat-key';
+process.env.AI_PROVIDER_ALLOWED_PRIVATE_HOSTS = '127.0.0.1';
+// Khaga Support is off by default; e2e/khaga-support.spec.ts needs it on (no file storage here, so
+// uploads answer storage_unavailable and page notes are saved without their screenshot).
+process.env.KHAGA_SUPPORT_ENABLED = 'true';
+delete process.env.KHAGA_SUPPORT_ACCOUNTS;
+// v1.1-f teammate collision is off by default; e2e/inbox-collision.spec.ts needs it on.
+process.env.INBOX_COLLISION_ENABLED = 'true';
+// v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
+process.env.PWA_INSTALL_ENABLED = 'true';
+// v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts needs Hindi offered.
+process.env.APP_EXTRA_LOCALES = 'hi';
+// V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
+// loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
+// its inbox as before.
+process.env.WEBCHAT_ENABLED = 'true';
+// v2.0-b WhatsApp calling is off by default; e2e/calls.spec.ts needs it on. Meta is never called: the spec
+// intercepts the browser's answer and hang-up requests and never declines.
+process.env.WHATSAPP_CALLING_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED = 'true';
+// v2.0-c call permissions and calling the customer: the spec intercepts every request that would reach Meta.
+process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
+// v2.0-e call recording settings. No file storage here, so starting a recording would answer storage_unavailable.
+process.env.WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+// v2.0-h a teammate joins a live call. No TURN server runs: the two browser contexts connect over loopback. Test-only secret.
+process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
+process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
+process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
+// Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
+// allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
+// The link secret is a test-only placeholder; nothing here reaches the real support app.
+process.env.SUPPORT_TEST_CASE_ACCOUNTS = 'e2e0c0de-7e57-4ca5-8000-000000000001';
+const supportPort = Number(process.env.E2E_SUPPORT_PORT || 3127);
+process.env.SUPPORT_LINK_URL = `http://127.0.0.1:${supportPort}`;
+process.env.SUPPORT_LINK_SECRET_OUT = 'e2e-only-support-link-secret-0000000000000000';
+delete process.env.SUPPORT_LINK_ENABLED;
+const TEST_CASES = {
+  'CON-PPL-01': { module: { id: 'contacts', title: 'Contacts' }, area: { id: 'people', title: 'People' }, title: 'Table loads with columns, count and pager' },
+  'INB-LIST-02': { module: { id: 'inbox', title: 'Inbox' }, area: { id: 'list', title: 'List' }, title: 'Conversation list loads' },
+};
+require('node:http').createServer((req, res) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; });
+  req.on('end', () => {
+    if (req.method !== 'POST' || req.url !== '/link/v1/test-cases' || !req.headers['x-khaga-link-signature']) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end('{"error":"not_found"}');
+      return;
+    }
+    let id = null;
+    try { id = JSON.parse(raw).id; } catch { /* answered below */ }
+    const found = typeof id === 'string' && Object.hasOwn(TEST_CASES, id) ? TEST_CASES[id] : null;
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(found ? { found: true, test_case: { id, ...found } } : { found: false }));
+  });
+}).listen(supportPort, '127.0.0.1');
+require('node:http').createServer((req, res) => {
+  req.resume();
+  req.on('end', () => {
+    const ok = req.method === 'POST' && req.url === '/v1/chat/completions';
+    res.writeHead(ok ? 200 : 404, { 'Content-Type': 'application/json' });
+    res.end(ok ? JSON.stringify({
+      choices: [{ message: { role: 'assistant', content: 'Hello from Bodhinox AI (e2e stub).' } }],
+      usage: { prompt_tokens: 40, completion_tokens: 8, total_tokens: 48 },
+    }) : '{}');
+  });
+}).listen(aiPort, '127.0.0.1');
 for (const key of ['DATABASE_URL', 'AUTH_DATABASE_URL', 'WORKER_DATABASE_URL']) {
   const name = (() => { try { return new URL(process.env[key]).pathname; } catch { return ''; } })();
   if (!/test/i.test(name)) {

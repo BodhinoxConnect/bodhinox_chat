@@ -1,4 +1,7 @@
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { TRANSIENT_REFUSAL_CODES, UNCERTAIN_SEND_MESSAGE } from '@/lib/whatsapp/send-refusal-codes';
+import { recordSendRetry } from '@/lib/whatsapp/send-retry-log';
+import { retryReasonCode } from '@/lib/whatsapp/send-retry-policy';
 import { providerMediaUrl } from '@/lib/storage/server';
 // ============================================================
 // Public-API broadcast core.
@@ -23,7 +26,7 @@ import type { DataClient } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
-import { marketingSuppression } from '@/lib/contacts/consent';
+import { sendSuppression } from '@/lib/contacts/consent';
 
 import { MetaApiError, sendTemplateMessage } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -41,7 +44,7 @@ import {
   phoneVariants,
   isRecipientNotAllowedError,
 } from '@/lib/whatsapp/phone-utils';
-import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
+import { resolveTemplateRow, templateContentText } from '@/lib/whatsapp/template-body';
 import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
@@ -50,13 +53,21 @@ import {
   type CampaignSendExtras,
 } from '@/lib/whatsapp/template-send-params';
 import { resolveTemplateMediaParams } from '@/lib/whatsapp/template-media';
+import { isBusinessScopedUserId } from '@/lib/whatsapp/wa-identity';
 import type { MessageTemplate } from '@/types';
 import { findOrCreateContact } from '@/lib/api/v1/contacts';
 import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
-import { PlanLimitError, requireWithinLimit } from '@/lib/billing/entitlements';
+import { assertFeature, assertWithinLimit, getEntitlements, PlanLimitError } from '@/lib/billing/entitlements';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { templateFlowTokens } from '@/lib/whatsapp/forms/send';
+import { recordBroadcastThreadMessage } from '@/lib/broadcasts/thread-message';
 import { notifyCampaignFinished, type FinishedCampaign } from '@/lib/notifications/emit';
+import {
+  finalRecipientMessage,
+  haltReasonFor,
+  templateUnavailable,
+  type CampaignHaltReason,
+} from '@/lib/whatsapp/send-refusals';
 
 /** Map a sending-number failure to a BroadcastError (the old message when none is connected). */
 export function broadcastNumberError(error: unknown): unknown {
@@ -111,6 +122,7 @@ export interface CreateBroadcastParams {
 
 interface PlannedRecipient {
   recipientRowId: string;
+  /** Digits-only phone, or the BSUID of a contact who withholds their number. */
   phone: string;
   params: string[];
   /** Fills a trackable template's link button (lib/broadcasts/tracking). */
@@ -133,7 +145,7 @@ export function broadcastIntentKey(broadcastId: string, recipientRowId: string, 
 }
 
 /** Stored on a recipient whose send outcome is unknown; staff resolve it on the campaign page. */
-export const UNCERTAIN_SEND_MESSAGE = 'Send outcome uncertain; reconcile with Meta before retrying';
+export { UNCERTAIN_SEND_MESSAGE };
 
 export interface BroadcastPlan {
   broadcastId: string;
@@ -145,6 +157,10 @@ export interface BroadcastPlan {
   planned: PlannedRecipient[];
   /** Values fixed for every recipient (location, offer end, coupon); dashboard campaigns only. */
   sendExtras?: CampaignSendExtras;
+  /** The number sent from (whatsapp_config.id); each sent message is recorded in the contact's thread on it. */
+  whatsappConfigId?: string | null;
+  /** The campaign's name, for the thread's "Broadcast · <name>" label. */
+  broadcastName?: string | null;
   /** Phones rejected up front (invalid E.164) — counted as failed. */
   rejected: number;
 }
@@ -155,7 +171,7 @@ const MAX_RECIPIENTS = 1000;
  * How often (in recipients) a dispatch pass re-reads whether the campaign was
  * paused, cancelled or left its send window. Every recipient, so "Cancel
  * remaining" lets no further send start once it commits (one primary-key read
- * beside a ~150 ms pacing pause and a Meta call).
+ * beside the number's pacing wait and a Meta call).
  */
 export const STOP_CHECK_EVERY = 1;
 
@@ -232,6 +248,11 @@ export async function createBroadcast(
   // their old behaviour (no pre-check).
   const refusal = templateSendRefusal(templateRow, 'campaign');
   if (refusal) throw new BroadcastError('template_kind_not_allowed', refusal, 422);
+  // Meta refuses every send of a paused, disabled or rejected template: refuse before anyone is queued.
+  if (templateUnavailable(templateRow)) {
+    throw new BroadcastError('template_unavailable',
+      `Template "${templateName}" is ${String(templateRow?.status).toLowerCase()} in Meta and cannot be sent; use an approved template`, 422);
+  }
   if (templateRow && (templateKindOf(templateRow) !== 'standard' || templateRow.header_type === 'location')) {
     try {
       buildSendComponents(templateRow, { body: Array.from({ length: 99 }, () => 'x') });
@@ -257,8 +278,14 @@ export async function createBroadcast(
   let createdRows: { broadcast_id: string; recipient_id: string; contact_id: string }[];
   try {
     createdRows = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      await requireWithinLimit(tx, accountId, 'campaign_recipients', deduped.length);
-      await requireCampaignSendRoom(tx, accountId, deduped.length);
+      // POST /api/v1/broadcasts is an API campaign: it needs api_campaigns as well as broadcasts,
+      // and click_tracking for a template with a tracked link button (as the campaign builder does).
+      const plan = await getEntitlements(tx, accountId);
+      assertFeature(plan, 'broadcasts');
+      assertFeature(plan, 'api_campaigns');
+      if (trackedButtonIndex(templateRow) >= 0) assertFeature(plan, 'click_tracking');
+      assertWithinLimit(plan, 'campaign_recipients', deduped.length);
+      await requireCampaignSendRoom(tx, accountId, deduped.length, plan);
       const rows = await tx.$queryRaw<{ broadcast_id: string; recipient_id: string; contact_id: string }[]>`
         SELECT broadcast_id::text, recipient_id::text, contact_id::text FROM create_broadcast_with_recipients(
           ${accountId}::uuid, ${auditUserId}::uuid, ${name || `API broadcast (${templateName})`},
@@ -303,6 +330,8 @@ export async function createBroadcast(
     templateRow,
     planned,
     rejected,
+    whatsappConfigId: config.id || null,
+    broadcastName: name || `API broadcast (${templateName})`,
   };
 }
 
@@ -367,7 +396,7 @@ export async function resolveApiRecipients(
   if (consentError) throw new BroadcastError('internal', 'Failed to check contact consent', 500);
   const suppressed = new Set(
     ((consentRows ?? []) as { id: string; opted_out_at: string | null; blocked_at: string | null }[])
-      .filter((row) => marketingSuppression(row))
+      .filter((row) => sendSuppression(row))
       .map((row) => row.id)
   );
   rejected += suppressed.size;
@@ -411,8 +440,15 @@ export async function deliverBroadcast(
      * rest of the plan left pending (status not settled) for the next pass the caller queues.
      */
     deadline?: number;
+    /**
+     * Waits for this number's next bulk send slot (lib/whatsapp/send-pacing), shared by every campaign
+     * and automation sending from it. Called before each recipient; omitted (tests), no pacing.
+     */
+    pace?: () => Promise<void>;
   }
-): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean }> {
+): Promise<{ throttled: boolean; sent: number; stopped?: boolean; timedOut?: boolean; halted?: CampaignHaltReason }> {
+  // Meta refuses every send of a paused, disabled or rejected template: halt before the first one.
+  if (options && templateUnavailable(plan.templateRow)) return { throttled: false, sent: 0, halted: 'template_unavailable' };
   let sent = 0;
   let index = 0;
   const tracked = trackedButtonIndex(plan.templateRow);
@@ -420,20 +456,29 @@ export async function deliverBroadcast(
   const extras = plan.sendExtras ?? {};
   const carousel = !!plan.templateRow && templateKindOf(plan.templateRow) === 'carousel';
   const flowButtons = (plan.templateRow?.buttons ?? []).some((b) => b.type === 'FLOW');
+  // Thread records that failed this pass (a count only: never ids or content in logs).
+  let unrecorded = 0;
+  const done = <T,>(result: T): T => {
+    if (unrecorded) console.error('[broadcast-core] sent messages not recorded in the inbox', { count: unrecorded });
+    return result;
+  };
   for (const recipient of plan.planned) {
     // Out of time: this recipient and the rest stay pending, untouched, for the next pass. Never
     // before the first recipient, so every pass makes progress.
-    if (index > 0 && options?.deadline !== undefined && Date.now() >= options.deadline) return { throttled: false, sent, timedOut: true };
-    // shortcut: fixed ~6 sends/s; pace by the number's messaging tier once the health job (Phase 2c) reports it.
-    if (options) await new Promise(resolve => setTimeout(resolve, 150));
-    // Pause, cancel and the send window are read after the pacing pause, right before the send starts.
-    if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return { throttled: false, sent, stopped: true };
+    if (index > 0 && options?.deadline !== undefined && Date.now() >= options.deadline) return done({ throttled: false, sent, timedOut: true });
+    // One shared rate per sending number across every bulk sender and worker (lib/whatsapp/send-pacing).
+    if (options?.pace) await options.pace();
+    // Pause, cancel and the send window are read after the pacing wait, right before the send starts.
+    if (options?.shouldStop && index % STOP_CHECK_EVERY === 0 && await options.shouldStop()) return done({ throttled: false, sent, stopped: true });
     index++;
-    const variants = phoneVariants(recipient.phone);
+    // A BSUID is opaque and has one correct form: no trunk-prefix variants.
+    const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
     let lastError: string | null = null;
     let uncertain = false;
     let throttled = false;
+    let halted: CampaignHaltReason | null = null;
+    let errorCode: number | null = null;
     // A FLOW button gets this recipient's own form session. Its key is the
     // recipient's (not the variant's), so every variant, retry and resumed
     // pass reuses the same sessions; they are made before the send intent.
@@ -491,18 +536,31 @@ export async function deliverBroadcast(
         const message = error instanceof Error ? error.message : 'Unknown error';
         uncertain = error instanceof UncertainDispatchError;
         lastError = uncertain ? UNCERTAIN_SEND_MESSAGE : message;
+        errorCode = error instanceof MetaApiError ? error.code : null;
         // Meta refused for rate reasons: nothing was sent, so pause and retry the same recipient later.
         if (options && isThrottled(error)) {
           throttled = true;
           break;
         }
+        // Spam limit, payment problem or an unavailable template: nothing was sent and the rest would be
+        // refused too, so the campaign pauses with this recipient still pending (lib/whatsapp/send-refusals).
+        halted = options ? haltReasonFor(error) : null;
+        if (halted) break;
         // Only a "recipient not allowed" error is worth another variant.
         if (!isRecipientNotAllowedError(message)) break;
       }
     }
 
     // The recipient stays pending; the dispatcher schedules the next pass with backoff.
-    if (throttled) return { throttled: true, sent };
+    if (throttled) {
+      // One best-effort log row per throttled recipient pass (the campaign page's automatic-retry line).
+      if (options && errorCode !== null) await recordSendRetry({ accountId: options.accountId, source: 'campaign',
+        broadcastId: plan.broadcastId, recipientId: recipient.recipientRowId, attempt: 'next', outcome: 'retrying',
+        reasonCode: retryReasonCode(errorCode) });
+      return done({ throttled: true, sent });
+    }
+    // Likewise pending: the caller pauses the campaign and Resume sends to it.
+    if (halted) return done({ throttled: false, sent, halted });
 
     // The intent replayed the message already on the row (Meta accepted it and a
     // status webhook later failed it): nothing new was sent, so the row keeps
@@ -511,6 +569,27 @@ export async function deliverBroadcast(
 
     if (sentMessageId) {
       sent++;
+      // The send is known to have gone out: show it in the contact's Inbox thread. Before the
+      // recipient row, so a crash in between replays the intent and records it on the next pass.
+      // Best-effort: a failure here never fails the recipient or causes a re-send.
+      if (options && plan.whatsappConfigId && recipient.contactId) {
+        try {
+          await recordBroadcastThreadMessage({
+            accountId: options.accountId,
+            broadcastId: plan.broadcastId,
+            broadcastName: plan.broadcastName ?? null,
+            contactId: recipient.contactId,
+            whatsappConfigId: plan.whatsappConfigId,
+            messageId: sentMessageId,
+            templateName: plan.templateName,
+            contentText: templateContentText(plan.templateRow,
+              (carousel ? splitFrozenParams(plan.templateRow!, recipient.params).body : undefined) ?? recipient.params),
+            mediaUrl: carousel ? null : (options.headerMediaUrl || plan.templateRow?.header_media_url || null),
+          });
+        } catch {
+          unrecorded++;
+        }
+      }
       const persisted = await db
         .from('broadcast_recipients')
         .update({
@@ -518,6 +597,7 @@ export async function deliverBroadcast(
           sent_at: new Date().toISOString(),
           whatsapp_message_id: sentMessageId,
           error_message: null,
+          error_code: null,
           outcome_uncertain_at: null,
         })
         .eq('id', recipient.recipientRowId);
@@ -529,7 +609,9 @@ export async function deliverBroadcast(
         .from('broadcast_recipients')
         .update({
           status: 'failed',
-          error_message: lastError || 'Unknown error',
+          // 131049 and 131026 are final for this recipient: a clear reason, and "Retry failed" skips them.
+          error_message: (uncertain ? null : finalRecipientMessage(errorCode)) ?? (lastError || 'Unknown error'),
+          error_code: uncertain ? null : errorCode,
           // Uncertain rows leave "Retry failed" until staff reconcile them on the campaign page.
           outcome_uncertain_at: uncertain ? new Date().toISOString() : null,
         })
@@ -540,7 +622,7 @@ export async function deliverBroadcast(
   }
 
   await finalizeBroadcastStatus(db, plan.broadcastId);
-  return { throttled: false, sent };
+  return done({ throttled: false, sent });
 }
 
 /**
@@ -548,7 +630,7 @@ export async function deliverBroadcast(
  * and per-recipient pair rate). Only these are retried automatically;
  * any other rejection is final and an uncertain outcome is never resent.
  */
-export const THROTTLE_CODES: ReadonlySet<number> = new Set([4, 80007, 130429, 131056]);
+export const THROTTLE_CODES: ReadonlySet<number> = TRANSIENT_REFUSAL_CODES;
 export const MAX_THROTTLE_RETRIES = 6;
 
 export function isThrottled(error: unknown): boolean {

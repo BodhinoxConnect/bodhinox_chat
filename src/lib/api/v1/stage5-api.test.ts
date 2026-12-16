@@ -198,4 +198,11 @@ describe('conversation send', () => {
   it('an unknown conversation is 404', async () => {
     expect(await send(fakeDb({ conversations: null }), 'Hi')).toMatchObject({ ok: false, code: 'not_found', status: 404 });
   });
+
+  it('v1.2-w3: a website chat cannot be messaged through the API (409), nothing is sent', async () => {
+    const webchat = fakeDb({ conversations: { id: CONV, channel: 'webchat', contact_id: CONTACT } });
+    expect(await send(webchat, 'Hi', null)).toMatchObject({ ok: false, code: 'channel_not_supported', status: 409 });
+    expect(mocks.sendMessageToConversation).not.toHaveBeenCalled();
+    expect(mocks.loadInstagramTarget).not.toHaveBeenCalled();
+  });
 });

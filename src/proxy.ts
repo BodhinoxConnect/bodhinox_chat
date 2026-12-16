@@ -8,6 +8,9 @@ import { cookieNames } from '@/lib/auth/cookies';
 import { AuthError } from '@/lib/auth/errors';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
+import { webchatEnabled } from '@/lib/webchat/config';
+import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
+import { isStaging } from '@/lib/runtime/app-env';
 
 /** Public shop page views per client IP per minute (in memory, best effort). */
 const STORE_PAGE_BURST = { limit: 240, windowMs: 60_000 };
@@ -34,8 +37,11 @@ const protectedPaths = [
   '/agents',
   '/appointments',
   '/notifications',
+  '/workspaces',
   '/reports',
   '/settings',
+  // Khaga Support's full page (the API under /api/support checks the session itself).
+  '/support',
   // Channel sections (Stage 1): /whatsapp/... and /instagram/...
   '/whatsapp',
   '/instagram',
@@ -50,13 +56,52 @@ export async function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   const response = NextResponse.next();
   response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+  // Staging (APP_ENV) is never indexed, including shop pages that set `index: true` themselves.
+  if (isStaging()) {
+    // robots.txt stays a static file built for production; staging answers it here instead.
+    if (pathname === '/robots.txt')
+      return new NextResponse('User-Agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' } });
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  // Website chat (v1.2-w4). The loader does not exist while WEBCHAT_ENABLED is off. The chat frame may be
+  // framed only by its widget's allowed domains (enforced frame-ancestors); anything else under
+  // /widget/frame keeps DENY and the page answers its normal 404. No session lookup here. The check
+  // ignores case because next.config.ts header rules do: /WIDGET/FRAME/<key> has no X-Frame-Options
+  // from there, and frameGuard denies every path that is not exactly /widget/frame/<key>.
+  if (pathname === '/widget/v1.js' && !webchatEnabled())
+    return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  if (pathname.toLowerCase().startsWith('/widget/frame/')) {
+    const guard = await frameGuard(request, pathname);
+    if (guard.kind === 'limited') {
+      const retryAfter = Math.max(1, Math.ceil((guard.result.reset - Date.now()) / 1000));
+      return new NextResponse('Too many requests', { status: 429, headers: { 'Retry-After': String(retryAfter), 'Cache-Control': 'no-store', ...DENY } });
+    }
+    // The frame marker reaches the page only from here (a client-sent one is dropped), so the root
+    // layout trims the message catalogue only for a real, allowed frame.
+    const forwarded = new Headers(request.headers);
+    forwarded.delete('x-webchat-frame');
+    if (guard.kind === 'allow') forwarded.set('x-webchat-frame', '1');
+    const framed = NextResponse.next({ request: { headers: forwarded } });
+    for (const name of ['Referrer-Policy', 'X-Robots-Tag']) {
+      const value = response.headers.get(name);
+      if (value) framed.headers.set(name, value);
+    }
+    if (guard.kind === 'deny') for (const [name, value] of Object.entries(DENY)) framed.headers.set(name, value);
+    else framed.headers.set('Content-Security-Policy', guard.csp);
+    return framed;
+  }
   // Authentication endpoints enforce their own pre-auth/session CSRF protections.
   // Public booking and storefront endpoints are anonymous (the storefront is
   // gated by its own contact-bound token): each mutation checks its own Origin,
   // and a staff session cookie must neither 401 nor demand the staff CSRF header there.
   if (pathname.startsWith('/api/auth/') || pathname === '/auth/callback' || pathname === '/api/health' ||
     pathname.startsWith('/api/public/booking/') || pathname.startsWith('/api/public/shop/') ||
-    pathname.startsWith('/api/public/store/'))
+    pathname.startsWith('/api/public/store/') ||
+    // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
+    // bearer visitor token in a header, and each POST checks its own Origin.
+    (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||
+    // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
+    pathname.startsWith('/api/support-link/'))
     return response;
   // The public shop pages (/s/<handle>): anonymous and indexable, so a burst
   // budget per client IP keeps one visitor from hammering the catalogue (per process:

@@ -1,7 +1,10 @@
 "use client";
 
+import type React from "react";
+
 import { useSyncExternalStore } from "react";
 import { Toaster } from "sonner";
+import { AlertTriangle, Check, Info, Loader2, X } from "lucide-react";
 
 import { useTheme } from "@/hooks/use-theme";
 import { DEFAULT_MODE } from "@/lib/themes";
@@ -32,20 +35,30 @@ function useIsClient() {
  * user hydrates with a different sonner `theme` attribute than the
  * server emitted and React logs a hydration mismatch.
  */
+/** A toast's icon: a small round tile in the kind's colour (the Apple look). */
+function ToastIcon({ tone, children }: { tone: string; children: React.ReactNode }) {
+  return <span className={`grid size-6 place-items-center rounded-full ${tone}`}>{children}</span>;
+}
+
+const ICONS = {
+  success: <ToastIcon tone="bg-emerald-500 text-white"><Check className="size-3.5" strokeWidth={3} /></ToastIcon>,
+  error: <ToastIcon tone="bg-red-500 text-white"><X className="size-3.5" strokeWidth={3} /></ToastIcon>,
+  warning: <ToastIcon tone="bg-amber-500 text-white"><AlertTriangle className="size-3.5" strokeWidth={2.5} /></ToastIcon>,
+  info: <ToastIcon tone="bg-sky-500 text-white"><Info className="size-3.5" strokeWidth={2.5} /></ToastIcon>,
+  loading: <ToastIcon tone="bg-muted text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /></ToastIcon>,
+};
+
 export function ThemedToaster() {
   const { mode } = useTheme();
   const isClient = useIsClient();
   return (
     <Toaster
       theme={isClient ? mode : DEFAULT_MODE}
-      position="top-right"
-      toastOptions={{
-        style: {
-          background: "var(--popover)",
-          border: "1px solid var(--border)",
-          color: "var(--popover-foreground)",
-        },
-      }}
+      // Apple-style: centred at the top, a frosted card with a coloured icon tile (studio.css .apple-toast).
+      position="top-center"
+      gap={8}
+      icons={ICONS}
+      toastOptions={{ className: "apple-toast" }}
     />
   );
 }

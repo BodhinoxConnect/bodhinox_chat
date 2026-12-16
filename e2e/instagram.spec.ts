@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
 import { fixtures, login } from './fixtures';
+import { drainInstagramDm, removeWorkspaces, seedWorkspace, withDb, type Workspace } from './journeys';
 
 // Phase 11 (Instagram). Local and CI runs leave INSTAGRAM_ENABLED unset, so
 // every Instagram part must show its "not enabled" state, connect must answer
@@ -102,5 +104,70 @@ test.describe('instagram with INSTAGRAM_ENABLED unset', () => {
     const connect = await request.post('/api/instagram/connect', { data: {} });
     expect(connect.status()).toBe(503);
     expect((await connect.json()).error).toBe('instagram_not_enabled');
+  });
+});
+
+// Instagram AI Phase 1: an Instagram DM in a workspace with the Instagram
+// auto-reply switch on gets one AI reply (stored as a bot message marked
+// ai_generated, which the inbox badges "AI"), sent through the Instagram
+// sender after the burst wait; with the switch off, none. The dev server keeps
+// Instagram off, so the DM is delivered and its jobs run by a child process with
+// test-only Instagram settings (drainInstagramDm); Meta is never called and the
+// model is the dev server's local OpenAI-compatible stub.
+test.describe('[IG-AI-01] Instagram AI auto-reply', () => {
+  let workspace: Workspace;
+  const seed = String(Date.now()).slice(-9);
+  const accountIgId = `85${seed}`;
+  const aiPort = Number(process.env.E2E_AI_PORT || 3126);
+
+  test.beforeAll(async () => {
+    workspace = await seedWorkspace('instagram-ai');
+    // Imported only now: the module reads ENCRYPTION_KEY when it loads.
+    const { encrypt } = await import('../src/lib/whatsapp/encryption');
+    await withDb(async (db) => {
+      await db.query(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,scopes,connected_by_user_id)
+        VALUES($1,$2,'e2e_shop',$3,ARRAY['instagram_business_basic','instagram_business_manage_messages'],$4)`,
+      [workspace.accountId, accountIgId, encrypt('e2e-only-ig-token'), workspace.owner.id]);
+      await db.query(`INSERT INTO ai_configs(account_id,provider,model,base_url,api_key,is_active,auto_reply_enabled,instagram_auto_reply_enabled,created_by)
+        VALUES($1,'openai_compatible','e2e-model',$2,$3,true,false,true,$4)`,
+      [workspace.accountId, `http://127.0.0.1:${aiPort}/v1`, encrypt('e2e-only-ai-key'), workspace.owner.id]);
+    });
+  });
+  test.afterAll(async () => {
+    await withDb((db) => db.query("DELETE FROM webhook_receipts WHERE provider='meta_instagram' AND payload::text LIKE $1", [`%${accountIgId}%`]));
+    await removeWorkspaces([workspace.accountId], [workspace.owner.id]);
+  });
+
+  const repliesTo = (customerIgsid: string) => withDb(async (db) => (await db.query(
+    `SELECT m.sender_type, m.ai_generated, m.content_text FROM messages m
+     JOIN conversations v ON v.id=m.conversation_id
+     JOIN contact_channel_identities i ON i.account_id=v.account_id AND i.contact_id=v.contact_id AND i.instagram_account_id=v.instagram_account_id
+     WHERE m.account_id=$1 AND i.external_id=$2 AND v.channel='instagram' AND m.sender_type<>'customer' ORDER BY m.created_at`,
+    [workspace.accountId, customerIgsid])).rows as { sender_type: string; ai_generated: boolean; content_text: string }[]);
+
+  test('with the switch on, an inbound DM gets exactly one bot reply badged AI', async () => {
+    const customer = `96${seed}`;
+    drainInstagramDm({ accountId: workspace.accountId, accountIgId, customerIgsid: customer, text: `Are you open today? ${randomUUID()}` });
+    // On failure the message names the AI activity reasons and job states (no customer text).
+    const why = await withDb(async (db) => JSON.stringify({
+      events: (await db.query('SELECT outcome, reason FROM ai_reply_events WHERE account_id=$1', [workspace.accountId])).rows,
+      jobs: (await db.query('SELECT type, status, last_error FROM jobs WHERE tenant_id=$1', [workspace.accountId])).rows,
+    }));
+    expect(await repliesTo(customer), why).toEqual([
+      { sender_type: 'bot', ai_generated: true, content_text: 'Hello from Bodhinox AI (e2e stub).' },
+    ]);
+  });
+
+  test('with the switch off, an inbound DM gets no AI reply', async () => {
+    await withDb((db) => db.query('UPDATE ai_configs SET instagram_auto_reply_enabled=false WHERE account_id=$1', [workspace.accountId]));
+    const customer = `97${seed}`;
+    drainInstagramDm({ accountId: workspace.accountId, accountIgId, customerIgsid: customer, text: `Are you open today? ${randomUUID()}` });
+    // The DM itself was stored (the pipeline ran), and the AI stayed quiet.
+    const stored = await withDb(async (db) => (await db.query(
+      `SELECT count(*)::int AS n FROM messages m JOIN conversations v ON v.id=m.conversation_id
+       JOIN contact_channel_identities i ON i.account_id=v.account_id AND i.contact_id=v.contact_id AND i.instagram_account_id=v.instagram_account_id
+       WHERE m.account_id=$1 AND i.external_id=$2 AND m.sender_type='customer'`, [workspace.accountId, customer])).rows[0].n as number);
+    expect(stored).toBe(1);
+    expect((await repliesTo(customer)).filter((m) => m.ai_generated)).toEqual([]);
   });
 });

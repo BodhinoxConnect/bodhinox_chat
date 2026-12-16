@@ -40,6 +40,8 @@ const eslintConfig = defineConfig([
     ".reference/**",
     ".superpowers/**",
     ".firecrawl/**",
+    // The built website chat loader (v1.2-w4; source in src/widget-loader).
+    "public/widget/**",
     // Agent worktrees and local tool state.
     ".claude/**",
     ".certs/**",

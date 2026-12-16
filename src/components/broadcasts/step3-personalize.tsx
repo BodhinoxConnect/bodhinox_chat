@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/data/client';
-import { Contact, CustomField, MessageTemplate } from '@/types';
+import { CustomField, MessageTemplate } from '@/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -12,8 +12,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { ArrowLeft, ArrowRight, Eye, ImageIcon, Loader2, MapPin, TicketPercent } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ImageIcon, MapPin, TicketPercent } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+import { fromZonedInput, toZonedInput } from '@/lib/time/workspace-time';
 import { trackedButtonIndex, validTrackedUrl } from '@/lib/broadcasts/tracking';
 import { BookingPageLinkPicker } from '@/components/appointments/booking-page-link-picker';
 import {
@@ -40,8 +42,6 @@ interface Step3Props {
   onHeaderMediaUrlChange: (url: string) => void;
   /** Columns of an uploaded CSV audience; each row fills its own value. Empty otherwise. */
   csvColumns?: string[];
-  /** First CSV row's values, for the preview. */
-  csvSample?: Record<string, string>;
   /** Destination for a click-tracked link button (only asked for trackable templates). */
   trackedUrl?: string;
   onTrackedUrlChange?: (url: string) => void;
@@ -74,18 +74,6 @@ const contactFields = [
   { value: 'email', labelKey: 'email' },
 ];
 
-const SAMPLE_CONTACT: Contact = {
-  id: 'sample',
-  user_id: '',
-  account_id: '',
-  name: 'John Doe',
-  phone: '+1234567890',
-  email: 'john@example.com',
-  company: 'Acme Corp',
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-};
-
 export function Step3Personalize({
   template,
   variables,
@@ -93,7 +81,6 @@ export function Step3Personalize({
   headerMediaUrl,
   onHeaderMediaUrlChange,
   csvColumns = [],
-  csvSample,
   trackedUrl = '',
   onTrackedUrlChange,
   sendExtras = {},
@@ -109,57 +96,16 @@ export function Step3Personalize({
   const t = useTranslations('Broadcasts.wizard');
   const [customFields, setCustomFields] = useState<CustomField[]>([]);
   const [loadingFields, setLoadingFields] = useState(true);
-  const [firstContact, setFirstContact] = useState<Contact | null>(null);
-  const [firstContactCustomValues, setFirstContactCustomValues] = useState<
-    Map<string, string>
-  >(new Map());
-  const [loadingPreview, setLoadingPreview] = useState(true);
-
-  // Load user's custom fields + a representative contact for the
-  // live preview. Fall back to sample data if no contacts exist yet.
+  // The workspace's custom fields, for mapping. The preview is the wizard's sticky phone.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const db = createClient();
-      const [fieldsRes, contactRes] = await Promise.all([
-        db.from('custom_fields').select('*').order('field_name'),
-        db
-          .from('contacts')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
-      if (cancelled) return;
-
-      setCustomFields(fieldsRes.data ?? []);
-      setLoadingFields(false);
-
-      const contact = contactRes.data ?? null;
-      setFirstContact(contact);
-
-      if (contact) {
-        const { data: customVals } = await db
-          .from('contact_custom_values')
-          .select('custom_field_id, value')
-          .eq('contact_id', contact.id);
-        if (!cancelled) {
-          const map = new Map<string, string>();
-          for (const row of customVals ?? []) {
-            map.set(row.custom_field_id, row.value ?? '');
-          }
-          setFirstContactCustomValues(map);
-        }
-      }
-      setLoadingPreview(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
+    createClient().from('custom_fields').select('*').order('field_name')
+      .then(({ data }: { data: CustomField[] | null }) => { if (!cancelled) { setCustomFields(data ?? []); setLoadingFields(false); } },
+        () => { if (!cancelled) setLoadingFields(false); });
+    return () => { cancelled = true; };
   }, []);
 
   const needs = useMemo(() => templateSendNeeds(template), [template]);
-  const placeholders = useMemo(() => needs.bodyVars.map((n) => `{{${n}}}`), [needs]);
   // Every mapped slot: body placeholders, then each carousel card's
   // (keys "c<card>_<n>", frozen per recipient after the body values).
   const slots = useMemo(
@@ -182,12 +128,11 @@ export function Step3Personalize({
     name: sendExtras.location?.name ?? '',
     address: sendExtras.location?.address ?? '',
   }));
+  // The offer end is typed and shown in the workspace time zone.
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const [offerEnds, setOfferEnds] = useState(() => {
     const ms = sendExtras.offerExpirationTimeMs;
-    if (!ms) return '';
-    const d = new Date(ms);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return ms ? toZonedInput(new Date(ms), timeZone) : '';
   });
 
   function updateExtras(patch: Partial<CampaignSendExtras>) {
@@ -208,7 +153,7 @@ export function Step3Personalize({
 
   function changeOfferEnds(value: string) {
     setOfferEnds(value);
-    const ms = value ? new Date(value).getTime() : NaN;
+    const ms = value ? fromZonedInput(value, timeZone)?.getTime() ?? NaN : NaN;
     updateExtras({ offerExpirationTimeMs: Number.isFinite(ms) ? ms : undefined });
   }
 
@@ -270,67 +215,10 @@ export function Step3Personalize({
     });
   }
 
-  /**
-   * Substitute placeholders using the first real contact where
-   * possible. Placeholders keyed by "{{N}}" map to variable key "N".
-   */
-  const previewText = useMemo(() => {
-    const contact = firstContact ?? {
-      ...SAMPLE_CONTACT,
-      name: t('personalize.sampleName'),
-      company: t('personalize.sampleCompany'),
-    };
-    const customValues = firstContact
-      ? firstContactCustomValues
-      : new Map<string, string>();
-
-    let text = template.body_text;
-    for (const placeholder of placeholders) {
-      const key = placeholder.replace(/^\{\{|\}\}$/g, '');
-      const mapping = variables[key];
-      let replacement = placeholder;
-
-      if (mapping) {
-        if (mapping.type === 'static' && mapping.value) {
-          replacement = mapping.value;
-        } else if (mapping.type === 'field' && mapping.value) {
-          const fieldMap: Record<string, string | undefined> = {
-            name: contact.name,
-            phone: contact.phone,
-            email: contact.email,
-            company: contact.company,
-          };
-          replacement = fieldMap[mapping.value] ?? placeholder;
-        } else if (mapping.type === 'custom_field' && mapping.value) {
-          replacement = customValues.get(mapping.value) || placeholder;
-        } else if (mapping.type === 'csv_column' && mapping.value) {
-          replacement = csvSample?.[mapping.value] || placeholder;
-        }
-      }
-      text = text.replaceAll(placeholder, replacement);
-    }
-    return text;
-  }, [
-    template.body_text,
-    variables,
-    placeholders,
-    firstContact,
-    firstContactCustomValues,
-    csvSample,
-    t,
-  ]);
-
-  const previewLabel = firstContact
-    ? firstContact.name || firstContact.phone
-    : t('personalize.previewSample');
-
   return (
-    <div className="space-y-6">
+    <div data-support-area="campaigns.new-broadcast.personalize" className="space-y-6">
       <div>
         <h2 className="text-base font-semibold text-foreground">{t('personalize.title')}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {t('personalize.subtitle')}
-        </p>
       </div>
 
       {mediaHeaderType && (
@@ -414,7 +302,7 @@ export function Step3Personalize({
           </div>
           {needs.offerExpiration && (
             <div>
-              <label htmlFor="campaign-offer-ends" className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.offerEnds')}</label>
+              <label htmlFor="campaign-offer-ends" className="mb-1.5 block text-xs font-medium text-muted-foreground">{t('personalize.offerEnds')} ({zoneShort})</label>
               <Input id="campaign-offer-ends" type="datetime-local" value={offerEnds} onChange={(e) => changeOfferEnds(e.target.value)} className="border-border bg-muted text-foreground" />
               <p className="mt-1.5 text-xs text-muted-foreground">{t('personalize.offerEndsDesc')}</p>
               {offerError && (
@@ -572,26 +460,6 @@ export function Step3Personalize({
           })}
         </div>
       )}
-
-      {/* Live Preview — rendered as a WhatsApp-style bubble so the user
-          sees approximately what the recipient will see. */}
-      <div className="rounded-xl border border-border bg-card p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <Eye className="h-4 w-4 text-primary" />
-          <p className="text-sm font-medium text-foreground">{t('personalize.preview')}</p>
-          <span className="text-xs text-muted-foreground">({previewLabel})</span>
-          {loadingPreview && (
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-          )}
-        </div>
-        <div className="rounded-xl bg-muted p-3">
-          <div className="w-fit max-w-[90%] rounded-[4px_14px_14px_14px] bg-card px-3 py-2 shadow-sm">
-            <p className="whitespace-pre-wrap break-words text-sm text-foreground">
-              {previewText}
-            </p>
-          </div>
-        </div>
-      </div>
 
       {tracked && (
         <div className="space-y-1.5 rounded-xl border border-border bg-card p-4">

@@ -14,5 +14,5 @@ export async function GET(request: Request) {
     const ids = raw.split(',').map((id) => id.trim()).filter(Boolean);
     const funnel = await campaignFunnel(tx, accountId, { ids });
     return { campaigns: funnel.broadcasts };
-  });
+  }, 'advanced_reports');
 }

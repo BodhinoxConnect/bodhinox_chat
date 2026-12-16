@@ -26,6 +26,7 @@ import { markExplicitPause } from '@/lib/inbox/automation-pause';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { loadPhoneMask, maskContactIdentifier, maskContactRow } from '@/lib/inbox/masking-apply';
+import { setConsentSource } from './consent-events';
 import { normalizeFieldValue } from './custom-field-types';
 import { isWorkspaceMember } from './profile';
 import { contactSearchTerm } from './search-term';
@@ -232,6 +233,8 @@ export async function scopeContacts(ctx: TenantContext, rawScope: unknown,
         const contact: Record<string, unknown> = { ...row };
         delete contact.total_count;
         if (maskPhones && typeof contact.instagram_username === 'string') contact.instagram_username = maskContactIdentifier(contact.instagram_username);
+        // The table shows a phone-less contact's WhatsApp username in place of the number: masked like one.
+        if (maskPhones && typeof contact.wa_username === 'string') contact.wa_username = maskContactIdentifier(contact.wa_username);
         return maskContactRow(contact, maskPhones);
       }),
       total,
@@ -268,6 +271,8 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
   const { scope, action, expected } = parsed.data;
 
   return withTenant(ctx, async (tx) => {
+    // v1.2-c: a bulk action sends no contact webhooks.
+    await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     const where = await scopeWhere(tx, ctx, scope, await loadPhoneMask(tx, ctx));
 
     // Lock the matching rows so the count and the action see the same set.
@@ -324,6 +329,7 @@ export async function bulkContactAction(ctx: TenantContext, input: unknown): Pro
       case 'unsubscribe_instagram':
         // Instagram only, like an Instagram STOP (channel-consent.ts): the contact-wide
         // opted_out_at (WhatsApp) is untouched. Already unsubscribed contacts keep their time.
+        await setConsentSource(tx, 'bulk');
         changed = await tx.$executeRaw(Prisma.sql`
           UPDATE contacts SET instagram_opted_out_at=now(), updated_at=now()
           WHERE account_id=${ctx.accountId}::uuid AND instagram_opted_out_at IS NULL AND id IN (${matching})`);

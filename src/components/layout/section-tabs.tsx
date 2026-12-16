@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * The current section's pages as tabs above the page (Campaigns: Broadcasts · Templates · Forms ·
- * Ads). Nothing for a section with fewer than two tabs or for a page outside every section. Links,
- * not buttons: every tab is its own URL.
+ * The current section's pages as tabs (Campaigns: Broadcasts · Templates · Forms · Ads). On desktop
+ * they sit in the middle of the toolbar, like a Mac segmented control, so the page starts with its
+ * title; below lg the toolbar has no room and they sit above the page. Nothing for a section with
+ * fewer than two tabs or for a page outside every section. Links, not buttons: every tab is its own URL.
  */
 
 import Link from 'next/link';
@@ -11,22 +12,32 @@ import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
-import { activeTab, buildSections, sectionFor } from './sections';
+import { UpgradePill } from '@/components/ui/upgrade-badge';
+import { planAllows, usePlan } from '@/lib/billing/client';
+import { rulesTabHidden, useRulesIntoFlows } from '@/hooks/use-rules-into-flows';
+import { AUTOMATION_RULES_PATH, activeTab, buildSections, featureForPath, sectionFor } from './sections';
 
-export function SectionTabs() {
+export function SectionTabs({ placement }: { placement: 'toolbar' | 'page' }) {
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
   const { data: channels } = useWorkspaceChannels();
-  const section = sectionFor(pathname, buildSections(channels?.enabled));
+  const plan = usePlan();
+  const rulesIntoFlows = useRulesIntoFlows();
+  const found = sectionFor(pathname, buildSections(channels?.enabled, { webchat: channels?.webchat?.inUse === true }));
+  // V1 P3 row 10b: with Rules moving into Flows, a workspace with no rules has no Rules tab.
+  const section = found && rulesTabHidden(rulesIntoFlows)
+    ? { ...found, tabs: found.tabs.filter((tab) => tab.href !== AUTOMATION_RULES_PATH) }
+    : found;
   if (!section || section.tabs.length < 2) return null;
   const current = activeTab(pathname, section);
   const label = (tab: (typeof section.tabs)[number]) =>
     tab.channel ? `${t(tab.labelKey)} · ${t(`groups.${tab.channel}`)}` : t(tab.labelKey);
   return (
-    <nav aria-label={t(section.labelKey)} data-testid="section-tabs" className="studio-section-tabs -mx-1 mb-5 overflow-x-auto px-1 [scrollbar-width:none]">
+    <nav aria-label={t(section.labelKey)} data-testid="section-tabs" className={cn('studio-section-tabs overflow-x-auto [scrollbar-width:none]', placement === 'toolbar' ? 'hidden min-w-0 lg:block' : '-mx-1 mb-5 px-1 lg:hidden')}>
       <ul className="bg-muted inline-flex min-w-max gap-0.5 rounded-xl p-[3px]">
         {section.tabs.map((tab) => {
           const active = current?.href === tab.href;
+          const feature = featureForPath(tab.href);
           return (
             <li key={tab.href}>
               <Link
@@ -40,6 +51,7 @@ export function SectionTabs() {
                 )}
               >
                 {label(tab)}
+                {feature && !planAllows(plan, feature) && <span className="ml-1.5"><UpgradePill /></span>}
               </Link>
             </li>
           );

@@ -15,6 +15,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { GroupedListRow } from '@/components/ui/grouped-list';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, SettingsRow, SettingsSwitchRow } from './settings-row';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
 import { useSettingsDraft } from './settings-draft';
 import { saveLocale, syncLocale } from '@/lib/i18n/locale-client';
@@ -54,9 +55,11 @@ export function ProfileForm() {
   const tProfile = useTranslations('SettingsRedesign.profile');
   const router = useRouter();
   const shownLocale = useLocale();
+  const { formatWith } = useWorkspaceTime();
   const [language, setLanguage] = useState<AppLocale | null>(null);
   const [savedLanguage, setSavedLanguage] = useState<AppLocale | null>(null);
   const [workspaceLanguage, setWorkspaceLanguage] = useState<AppLocale | null>(null);
+  const [available, setAvailable] = useState<readonly AppLocale[]>(APP_LOCALES);
   useEffect(() => {
     let live = true;
     void syncLocale().then((state) => {
@@ -64,6 +67,7 @@ export function ProfileForm() {
       setLanguage(state.language);
       setSavedLanguage(state.language);
       setWorkspaceLanguage(state.workspace_language);
+      setAvailable(state.available ?? APP_LOCALES);
     });
     return () => { live = false; };
   }, []);
@@ -262,18 +266,14 @@ export function ProfileForm() {
   useSettingsDraft('profile', { dirty, saving, save: () => onSubmit(), discard });
 
   const joined = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      })
+    ? formatWith(user.created_at, { year: 'numeric', month: 'long', day: 'numeric' })
     : '—';
   const inheritLabel = workspaceLanguage
     ? tProfile('languageWorkspace', { language: tLang(workspaceLanguage) })
     : tProfile('languageDefault');
 
   return (
-    <section className="animate-in fade-in-50 max-w-2xl duration-200">
+    <section className="animate-in fade-in-50 max-w-2xl duration-200" data-support-area="settings.profile">
       <SettingsPanelHead title={t('title')} description={t('description')} />
       <form onSubmit={onSubmit} className="space-y-8">
         {/* Photo: one action (change), removing it sits in the group's more menu. */}
@@ -391,7 +391,7 @@ export function ProfileForm() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={INHERIT}>{inheritLabel}</SelectItem>
-                {APP_LOCALES.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
+                {available.map((code) => <SelectItem key={code} value={code}>{tLang(code)}</SelectItem>)}
               </SelectContent>
             </Select>
           </SettingsRow>

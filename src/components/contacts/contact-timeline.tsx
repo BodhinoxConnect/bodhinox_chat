@@ -1,19 +1,23 @@
 'use client';
 
 // A contact's activity from the event feed: orders, payments, bookings, form answers and deal
-// moves, newest first, 30 at a time from GET /api/contacts/[id]/timeline (a viewer gets no order
+// moves, and their WhatsApp calls (v2.0-d, while calling is on), newest first, 30 at a time from GET /api/contacts/[id]/timeline (a viewer gets no order
 // or payment events). One line per event with its time; "Show more" follows the cursor. It
 // re-reads its first page when the chat's + menu records something for this contact.
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import {
   CalendarCheck, CalendarClock, CalendarX, ClipboardCheck, CreditCard, GitBranch, PackageCheck, ShoppingBag,
   ShoppingCart, Truck, Undo2, UserX, type LucideIcon,
 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { CallIcon } from '@/components/calls/call-history/call-line';
+import { callSentence } from '@/components/calls/call-history/format';
 import { authFetch } from '@/lib/auth/client';
+import type { CallListItem } from '@/lib/calls/call-list';
 import type { DomainEventType } from '@/lib/events/types';
 import type { TimelineItem, TimelinePage } from '@/lib/events/timeline';
 import { formatMajor, formatMoney } from '@/lib/format/money';
@@ -41,11 +45,26 @@ const ICONS: Record<DomainEventType, LucideIcon> = {
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 const num = (value: unknown) => (typeof value === 'number' ? value : null);
 
+type Entry = { at: string; event: TimelineItem; call?: undefined } | { at: string; call: CallListItem; event?: undefined };
+
+/** Events and calls in one list, newest first; an event comes before a call of the same moment. */
+export function mergeTimeline(events: readonly TimelineItem[], calls: readonly CallListItem[]): Entry[] {
+  const entries: Entry[] = [
+    ...events.map((event): Entry => ({ at: event.occurred_at, event })),
+    ...calls.map((call): Entry => ({ at: call.started_at, call })),
+  ];
+  // Nothing to merge: the feed's own order stays.
+  return calls.length ? entries.sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : entries;
+}
+
 export function ContactTimeline({ contactId, className, titleClassName }: { contactId: string; className?: string; titleClassName?: string }) {
   const t = useTranslations('Contacts.activity');
   const tDates = useTranslations('Contacts.redesign');
+  const tCall = useTranslations('Calls.line');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   const [events, setEvents] = useState<TimelineItem[] | null>(null);
+  const [calls, setCalls] = useState<CallListItem[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -59,6 +78,7 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
       if (!res.ok) throw new Error(String(res.status));
       const page = (await res.json()) as TimelinePage;
       setEvents((current) => (after && current ? [...current, ...page.events] : page.events));
+      setCalls((current) => (after ? [...current, ...(page.calls ?? [])] : (page.calls ?? [])));
       setCursor(page.next_cursor);
     } catch {
       setFailed(true);
@@ -115,7 +135,7 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
   };
 
   return (
-    <section className={className} aria-labelledby="ct-activity">
+    <section className={className} aria-labelledby="ct-activity" data-support-area="contacts.profile.activity">
       <h2 id="ct-activity" className={cn(titleClassName, 'mb-3')}>{t('title')}</h2>
       {failed && !events ? (
         <div role="alert" className="text-[13px] text-muted-foreground">
@@ -127,12 +147,25 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
           <div className="h-9 animate-pulse rounded-lg bg-muted" />
           <div className="h-9 animate-pulse rounded-lg bg-muted" />
         </div>
-      ) : events.length === 0 ? (
+      ) : events.length + calls.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t('empty')}</p>
       ) : (
         <>
           <ul className="flex flex-col gap-3">
-            {events.map((event) => {
+            {mergeTimeline(events, calls).map(({ event, call }) => {
+              if (call) {
+                return (
+                  <li key={`call-${call.id}`} data-call-line={call.status} className="flex items-start gap-2.5">
+                    <span aria-hidden className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                      <CallIcon call={call} className="size-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">{callSentence(call, tCall)}</p>
+                      <small className="text-xs text-muted-foreground">{formatWhen(call.started_at, locale, timeZone, tDates)}</small>
+                    </div>
+                  </li>
+                );
+              }
               const Icon = ICONS[event.type] ?? ShoppingBag;
               const href = orderHref(event);
               const line = describe(event);
@@ -145,7 +178,7 @@ export function ContactTimeline({ contactId, className, titleClassName }: { cont
                     <p className="text-[13px] text-foreground [overflow-wrap:anywhere]">
                       {href ? <Link href={href} className="hover:underline">{line}</Link> : line}
                     </p>
-                    <small className="text-xs text-muted-foreground">{formatWhen(event.occurred_at, locale, tDates)}</small>
+                    <small className="text-xs text-muted-foreground">{formatWhen(event.occurred_at, locale, timeZone, tDates)}</small>
                   </div>
                 </li>
               );

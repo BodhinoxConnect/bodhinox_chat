@@ -8,20 +8,28 @@
 import { AuthError } from '@/lib/auth/errors';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { assertFeature, getEntitlements } from '@/lib/billing/entitlements';
 import { parseSchedule } from './create-campaign';
+import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 
 const initialJob = (id: string) => `broadcast:${id}:initial`;
 
-/** Read-only gate: false for a cancelled or paused campaign, one scheduled for later, or a suspended (billing or admin) or closing workspace. */
+/**
+ * Read-only gate: false for a cancelled or paused campaign, one scheduled for later, a suspended (billing or admin) or
+ * closing workspace, or a plan without campaigns (held, nothing sent; Resume after upgrading).
+ */
 export async function broadcastDispatchable(accountId: string, broadcastId: string): Promise<boolean> {
-  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ ok: boolean }[]>`
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    const rows = await tx.$queryRaw<{ ok: boolean }[]>`
     SELECT (status NOT IN ('cancelled','paused') AND (status<>'scheduled' OR scheduled_at<=now())
       -- A suspended workspace (unpaid after grace) holds its campaigns; Resume after paying.
       AND NOT EXISTS (SELECT 1 FROM account_subscriptions s WHERE s.account_id=broadcasts.account_id AND s.status='suspended')
       -- So does an admin-suspended or closing workspace (the same rule as suspensionReason); Resume after reactivation.
       AND NOT EXISTS (SELECT 1 FROM account_lifecycle l WHERE l.account_id=broadcasts.account_id AND l.status IN ('admin_suspended','closing'))) AS ok
-    FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`, getWorkerPrisma());
-  return rows[0]?.ok === true;
+    FROM broadcasts WHERE account_id=${accountId}::uuid AND id=${broadcastId}::uuid`;
+    // The plan is read in the same transaction (no second one per dispatch pass).
+    return rows[0]?.ok === true && (await getEntitlements(tx, accountId)).features.broadcasts === true;
+  }, getWorkerPrisma());
 }
 
 /**
@@ -64,7 +72,9 @@ export async function prepareFailedRetry(accountId: string, broadcastId: string,
     return tx.$executeRaw`
       UPDATE broadcast_recipients SET retry_generation=retry_generation+1, whatsapp_message_id=NULL
       WHERE account_id=${accountId}::uuid AND broadcast_id=${broadcastId}::uuid
-        AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL`;
+        AND status='failed' AND whatsapp_message_id IS NOT NULL AND outcome_uncertain_at IS NULL
+        -- Meta's final refusals for a person (lib/whatsapp/send-refusals FINAL_RECIPIENT_CODES) are not retried.
+        AND (error_code IS NULL OR error_code NOT IN (131049, 131026))`;
   }, getWorkerPrisma());
 }
 
@@ -108,6 +118,21 @@ export async function cancelScheduledBroadcast(scope: TenantContext, broadcastId
   }, getWorkerPrisma());
 }
 
+/**
+ * A WhatsApp campaign may not be started or (re)scheduled on a template Meta paused, disabled or
+ * rejected: every send would be refused. 409 template_unavailable with the reason.
+ */
+async function assertCampaignTemplateUsable(tx: TenantTransaction, accountId: string, broadcastId: string): Promise<void> {
+  const [row] = await tx.$queryRaw<{ status: string | null }[]>`
+    SELECT t.status FROM broadcasts b
+    JOIN message_templates t ON t.account_id=b.account_id AND t.name=b.template_name
+      AND t.language IS NOT DISTINCT FROM b.template_language
+    WHERE b.account_id=${accountId}::uuid AND b.id=${broadcastId}::uuid AND b.channel='whatsapp'
+    ORDER BY t.updated_at DESC NULLS LAST LIMIT 1`;
+  if (templateUnavailable(row))
+    throw new AuthError('This campaign\'s template is paused, disabled or rejected in Meta, so it cannot be sent. Wait for Meta to approve it again, or duplicate the campaign with an approved template.', 409, 'template_unavailable');
+}
+
 /** What Send now does with a scheduled campaign, from its initial job and its workspace (pure; unit-tested). */
 export type SendNowPlan =
   | { kind: 'move' }
@@ -148,6 +173,8 @@ export function planSendNow(input: {
  */
 export async function startScheduledNow(scope: TenantContext, broadcastId: string): Promise<void> {
   await withTenant(scope, async (tx) => {
+    // Starting a campaign needs campaigns on the plan (cancelling never does).
+    assertFeature(await getEntitlements(tx, scope.accountId), 'broadcasts');
     const rows = await tx.$queryRaw<{ id: string; channel: string; template_name: string; template_language: string | null }[]>`
       UPDATE broadcasts SET scheduled_at=now(), updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='scheduled'
@@ -156,6 +183,7 @@ export async function startScheduledNow(scope: TenantContext, broadcastId: strin
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be started now', 409, 'not_scheduled');
     }
+    await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     // Locked so a worker cannot claim the job between this read and the update below.
     const [job] = await tx.$queryRaw<{ status: string }[]>`
       SELECT status FROM jobs WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} FOR UPDATE`;
@@ -197,6 +225,10 @@ export async function rescheduleBroadcast(scope: TenantContext, broadcastId: str
   const at = parseSchedule(typeof value === 'string' ? value : undefined, now);
   if (!at) throw new AuthError('Choose a new time', 400, 'campaign_input');
   await withTenant(scope, async (tx) => {
+    // Moving a schedule needs campaigns and scheduled campaigns on the plan, as creating one does.
+    const plan = await getEntitlements(tx, scope.accountId);
+    assertFeature(plan, 'broadcasts');
+    assertFeature(plan, 'campaign_scheduling');
     const rows = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET scheduled_at=${at}, updated_at=now()
       WHERE account_id=${scope.accountId}::uuid AND id=${broadcastId}::uuid AND status='scheduled' RETURNING id`;
@@ -204,6 +236,7 @@ export async function rescheduleBroadcast(scope: TenantContext, broadcastId: str
       await assertBroadcastInWorkspace(tx, scope.accountId, broadcastId);
       throw new AuthError('Only scheduled campaigns can be rescheduled', 409, 'conflict');
     }
+    await assertCampaignTemplateUsable(tx, scope.accountId, broadcastId);
     const moved = await tx.$executeRaw`UPDATE jobs SET run_at=${at}, updated_at=now()
       WHERE tenant_id=${scope.accountId}::uuid AND dedupe_key=${initialJob(broadcastId)} AND status='pending'`;
     // The job is already running: the campaign is starting and can no longer move.

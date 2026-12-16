@@ -85,6 +85,17 @@ describe.each([['en', en], ['es', es], ['pt', pt], ['ko', ko]] as const)('%s tem
     }
   })
 
+  it('files every entry under exactly one use case, each with entries', async () => {
+    const { listLibraryTemplates, TEMPLATE_LIBRARY_USE_CASES, USE_CASE_SLUGS } = await loadFor(locale, messages)
+    const list = listLibraryTemplates()
+    const listed = Object.values(USE_CASE_SLUGS).flat()
+    expect(new Set(listed).size, 'a slug is under two use cases').toBe(listed.length)
+    expect([...listed].sort()).toEqual(list.map(t => t.slug).sort())
+    for (const useCase of TEMPLATE_LIBRARY_USE_CASES) expect(list.some(t => t.use_case === useCase), useCase).toBe(true)
+    const bySlug = Object.fromEntries(list.map(t => [t.slug, t.use_case]))
+    expect(bySlug).toMatchObject({ flash_sale: 'offers', festival_greeting: 'festivals', abandoned_cart: 'cart', order_confirmation: 'orders', appointment_reminder: 'appointments', appointment_book_now: 'appointments' })
+  })
+
   it('uses only Marketing or Utility, known industries and placeholder CTAs', async () => {
     const { listLibraryTemplates, TEMPLATE_LIBRARY_INDUSTRIES, libraryIndustryLabel, LIBRARY_URL_PLACEHOLDER, LIBRARY_PHONE_PLACEHOLDER } =
       await loadFor(locale, messages)

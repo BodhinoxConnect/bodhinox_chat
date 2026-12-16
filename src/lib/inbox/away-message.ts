@@ -6,6 +6,7 @@ import { engineSendText } from '@/lib/flows/meta-send';
 import { InstagramError } from '@/lib/instagram/errors';
 import { dispatchOnce } from '@/lib/jobs/dispatch';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { readInboxSettings } from './inbox-settings';
@@ -35,6 +36,8 @@ import { nextWindowKey } from './working-hours';
 
 export type AwayMessageOutcome =
   | 'off' | 'within_hours' | 'window_closed' | 'bot_paused' | 'number_unavailable' | 'already_sent' | 'sent' | 'provider_rejected'
+  /** v1.1-i: the contact opted out and the workspace's opt-out stops every automated message. */
+  | 'opted_out'
   /** Instagram: the account is disconnected, its token or permission is missing, or Instagram is off. */
   | 'account_unavailable'
   /** Instagram: the away text is over Instagram's 1000-byte limit. */
@@ -111,6 +114,7 @@ export async function sendAwayMessage(input: AwayMessageInput, now: Date = new D
   } catch (error) {
     // UncertainDispatchError propagates: the stage checkpoint records it for reconciliation.
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return 'provider_rejected';
+    if (isConsentSuppressed(error)) return 'opted_out';
     const refused = plan.instagram ? instagramRefusal(error) : null;
     if (refused) return refused;
     throw error;

@@ -4,6 +4,9 @@
 // refresh once a day, customer-list audiences every 6 hours, and a lead backfill
 // (for missed Page webhooks) every 15 minutes. Jobs are raw transactional
 // INSERTs deduplicated per time bucket, so overlapping workers queue one each.
+// A workspace whose plan lacks meta_ads gets only the ad object and lead syncs
+// (handleMetaAdsJob would skip the others anyway).
+import { planIncludes } from '@/lib/billing/feature-gate';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { metaAdsConfig, metaAdsManageEnabled } from './config';
 import { AUDIENCE_SYNC_JOB, AUDIENCE_SYNC_MAX_ATTEMPTS, audienceAutoSyncDedupeKey } from './audiences';
@@ -53,18 +56,22 @@ export async function scheduleMetaAds(now: number = Date.now(), force = false): 
   const connections = await prisma.$queryRaw<{ account_id: string }[]>`
     SELECT account_id::text AS account_id FROM crm_meta_ad_connections_due()`;
   for (const { account_id } of connections) {
-    await prisma.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-      VALUES(${INSIGHTS_SYNC_JOB},${account_id}::uuid,'{}'::jsonb,${insightsSyncDedupeKey(account_id, now)},3)
-      ON CONFLICT(dedupe_key) DO NOTHING`;
-    await prisma.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-      VALUES(${INSIGHTS_SYNC_JOB},${account_id}::uuid,'{"full":true}'::jsonb,${fullInsightsSyncDedupeKey(account_id, now)},3)
-      ON CONFLICT(dedupe_key) DO NOTHING`;
+    const planned = await planIncludes(account_id, 'meta_ads');
+    if (planned) {
+      await prisma.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
+        VALUES(${INSIGHTS_SYNC_JOB},${account_id}::uuid,'{}'::jsonb,${insightsSyncDedupeKey(account_id, now)},3)
+        ON CONFLICT(dedupe_key) DO NOTHING`;
+      await prisma.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
+        VALUES(${INSIGHTS_SYNC_JOB},${account_id}::uuid,'{"full":true}'::jsonb,${fullInsightsSyncDedupeKey(account_id, now)},3)
+        ON CONFLICT(dedupe_key) DO NOTHING`;
+    }
     await prisma.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
       VALUES(${AD_OBJECTS_SYNC_JOB},${account_id}::uuid,'{}'::jsonb,${adObjectsSyncDedupeKey(account_id, now)},3)
       ON CONFLICT(dedupe_key) DO NOTHING`;
     await prisma.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
       VALUES(${LEADS_SYNC_JOB},${account_id}::uuid,'{}'::jsonb,${leadsSyncDedupeKey(account_id, now)},3)
       ON CONFLICT(dedupe_key) DO NOTHING`;
+    if (!planned) continue;
     // Customer-list audiences re-upload their segment every 6 hours (needs ad management).
     if (metaAdsManageEnabled()) {
       await prisma.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)

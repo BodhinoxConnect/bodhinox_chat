@@ -12,13 +12,13 @@ vi.mock('@/components/layout/page-search', () => ({ PageSearch: () => null }));
 vi.mock('@/components/layout/mode-toggle', () => ({ ModeToggle: () => null }));
 
 import { Header } from './header';
-import { hasHeaderSlot } from './header-slot';
+import { hasHeaderActions, hasHeaderSlot } from './header-slot';
 
-const render = (pathname: string) => {
+const render = (pathname: string, showMenuToggle = false) => {
   h.pathname = pathname;
   return renderToStaticMarkup(
     <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
-      <Header />
+      <Header showMenuToggle={showMenuToggle} onOpenSidebar={() => {}} />
     </NextIntlClientProvider>,
   );
 };
@@ -30,7 +30,8 @@ describe('Header', () => {
     expect(html).toContain('<nav aria-label="Sidebar.breadcrumb"');
     expect(html).toMatch(/<a[^>]*href="\/pipelines"[^>]*>Sidebar.sales<\/a>/);
     expect(html).toMatch(/<a[^>]*href="\/commerce\/orders"[^>]*>Sidebar.orders<\/a>/);
-    expect(html).not.toContain('aria-current');
+    // A record page has no current crumb; the only aria-current is the toolbar's active tab.
+    expect(html).not.toContain('<span aria-current');
     expect(html).toContain('material-chrome');
     expect(html).not.toContain('studio-header-center');
   });
@@ -38,13 +39,41 @@ describe('Header', () => {
   it('marks the current page as the last crumb, which phones show alone', () => {
     const html = render('/commerce/reviews');
     expect(html).toMatch(/<li class="[^"]*hidden sm:flex[^"]*">.*Sidebar.store/);
-    expect(html).toMatch(/<li class="min-w-0 items-center gap-1.5 flex">(?:(?!<li).)*<span aria-current="page"[^>]*>Sidebar.reviews<\/span>/);
+    // Desktop hides it: the toolbar tabs name the open tab there.
+    expect(html).toMatch(/<li class="min-w-0 items-center gap-1.5 flex lg:hidden">(?:(?!<li).)*<span aria-current="page"[^>]*>Sidebar.reviews<\/span>/);
+  });
+
+  it('puts the section tabs in the toolbar, for desktop only', () => {
+    const html = render('/commerce/reviews');
+    expect(html).toMatch(/<nav aria-label="Sidebar.store" data-testid="section-tabs" class="[^"]*hidden min-w-0 lg:block">/);
+    expect(html).toMatch(/<a aria-current="page"[^>]*href="\/commerce\/reviews">Sidebar.reviews<\/a>/);
+    expect(render('/dashboard')).not.toContain('section-tabs');
   });
 
   it('gives inbox routes, and only them, the desktop slot for the open-windows strip', () => {
     for (const path of ['/inbox', '/whatsapp/inbox', '/instagram/inbox', '/inbox/abc']) expect(hasHeaderSlot(path)).toBe(true);
-    for (const path of ['/contacts', '/whatsapp/flows', '/instagram/automations', '/inboxes', '/settings/inbox']) expect(hasHeaderSlot(path)).toBe(false);
+    for (const path of ['/contacts', '/whatsapp/flows', '/instagram/automations', '/inboxes', '/settings/inbox', '/inbox/calls']) expect(hasHeaderSlot(path)).toBe(false);
     expect(render('/whatsapp/inbox')).toMatch(/<div data-header-slot="true" class="hidden [^"]*lg:flex"><\/div>/);
     expect(render('/commerce/orders')).not.toContain('data-header-slot');
+  });
+
+  it('gives the automation lists, and only them, the desktop actions slot, with the tabs beside the title', () => {
+    for (const path of ['/automation', '/automation/sequences', '/automation/rules', '/automation/keywords']) expect(hasHeaderActions(path)).toBe(true);
+    for (const path of ['/automation/basic', '/automation/x/y', '/whatsapp/automations', '/flows/abc', '/inbox']) expect(hasHeaderActions(path)).toBe(false);
+    const list = render('/automation/rules');
+    expect(list).toMatch(/<div data-header-actions="true" class="hidden items-center gap-2 lg:flex"><\/div>/);
+    // The tabs move left, beside the breadcrumb, so they stay put across the Automation tabs.
+    expect(list.indexOf('data-testid="section-tabs"')).toBeLessThan(list.indexOf('data-header-actions'));
+    expect(list).toMatch(/<a aria-current="page"[^>]*href="\/automation\/rules">Sidebar.rules<\/a>/);
+    const basic = render('/automation/basic');
+    expect(basic).not.toContain('data-header-actions');
+    expect(basic).toContain('data-testid="section-tabs"');
+    expect(render('/commerce/orders')).not.toContain('data-header-actions');
+  });
+
+  it('gives the full-screen flow editor, and only it, the slot its bar moves into', () => {
+    expect(render('/flows/abc', true)).toMatch(/<div data-header-editor="true" class="hidden [^"]*lg:flex"><\/div>/);
+    expect(render('/flows/abc')).not.toContain('data-header-editor');
+    expect(render('/automation')).not.toContain('data-header-editor');
   });
 });

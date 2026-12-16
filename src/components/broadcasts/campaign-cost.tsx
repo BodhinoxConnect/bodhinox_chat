@@ -30,6 +30,15 @@ export function formatMinor(minor: number, currency: string, locale: string): st
   }
 }
 
+/** An amount in the currency's major unit (Meta reports its costs that way). */
+export function formatMajor(amount: number, currency: string, locale: string): string {
+  try {
+    return new Intl.NumberFormat(locale, { style: 'currency', currency }).format(amount);
+  } catch {
+    return `${amount} ${currency}`;
+  }
+}
+
 function useCountryName() {
   const locale = useLocale();
   const t = useTranslations('Analytics.cost');
@@ -130,6 +139,11 @@ export function EstimateSummary({ estimate, onCurrency }: { estimate: AudienceCo
         </p>
       )}
       <p className="mt-1 text-xs text-muted-foreground">{t('estimateNote')}</p>
+      {!estimate.capped && estimate.ownRate && (
+        <p className="mt-1 text-xs text-foreground" data-testid="campaign-cost-own-rate">
+          {t('ownRate', { amount: formatMajor(estimate.ownRate.total, estimate.ownRate.currency, locale) })}
+        </p>
+      )}
     </>
   );
 }
@@ -161,7 +175,7 @@ export function CampaignCostCard({ broadcastId }: { broadcastId: string }) {
   const money = (minor: number | null) => (minor === null || !cur ? t('rateNotConfigured') : formatMinor(minor, cur, locale));
 
   return (
-    <div className="rounded-xl border border-border bg-card" data-testid="campaign-cost-card">
+    <div data-support-area="campaigns.broadcast-detail.cost" className="rounded-xl border border-border bg-card" data-testid="campaign-cost-card">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border p-4">
         <div>
           <h2 className="text-sm font-semibold text-foreground">{t('title')}</h2>

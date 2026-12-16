@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { getEntitlements, planTerms } from '@/lib/billing/entitlements';
+import { SWITCHED_PLAN_KEYS } from '@/lib/billing/entitlements-catalogue';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -83,8 +84,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
       '20261112100000_platform_role_audit', '20261112100100_plan_versions', '20261112100200_usage_ledger',
       '20261112100300_billing_reconciliation', '20261112100400_tenant_lifecycle_support', '20261112100500_workspace_privacy',
       '20261112100600_platform_validate']);
-    const drift = await owner.query(`SELECT p.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=1
-      WHERE p.id IN ('free','basic','pro','enterprise') AND p.current_version=1 AND v.features=p.features AND v.limits=p.limits`);
+    // Every plan has its backfilled version 1, and the live row still equals its current version
+    // (basic and pro are at version 2 since 20261216000000_plan_catalogue_pricing).
+    const backfilled = await owner.query("SELECT plan_id FROM plan_versions WHERE version=1 AND plan_id IN ('free','basic','pro','enterprise')");
+    expect(backfilled.rows.map((r) => r.plan_id).sort()).toEqual(['basic', 'enterprise', 'free', 'pro']);
+    const drift = await owner.query(`SELECT p.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version
+      WHERE p.id IN ('free','basic','pro','enterprise') AND v.features=p.features AND v.limits=p.limits`);
     expect(drift.rows.map((r) => r.id).sort()).toEqual(['basic', 'enterprise', 'free', 'pro']);
     const fk = await owner.query("SELECT convalidated FROM pg_constraint WHERE conname='account_subscriptions_plan_version_fkey'");
     expect(fk.rows[0].convalidated).toBe(true);
@@ -96,13 +101,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const a: TenantContext = { accountId: accountA, userId: ownerA, role: 'owner' };
     const none = await withTenant(a, (tx) => getEntitlements(tx, accountA));
     expect(none.planId).toBe('enterprise');
-    expect(Object.values(none.features).every(Boolean)).toBe(true);
+    // Every feature, except the switched V1.2 keys no plan has yet (web_chat waits for the owner's plan decision).
+    const switched: readonly string[] = SWITCHED_PLAN_KEYS.features;
+    expect(Object.entries(none.features).filter(([key]) => !switched.includes(key)).every(([, on]) => on)).toBe(true);
     expect(Object.values(none.limits).every((v) => v === null)).toBe(true);
 
     await owner.query("INSERT INTO account_subscriptions(account_id,plan_id) VALUES($1,'basic')", [accountA]);
     const live = await withTenant(a, (tx) => getEntitlements(tx, accountA));
     const basic = (await owner.query("SELECT limits FROM plans WHERE id='basic'")).rows[0].limits;
-    expect(live).toMatchObject({ planId: 'basic', limits: { seats: basic.seats, segments: basic.segments, contacts: null, integrations: null } });
+    expect(live).toMatchObject({ planId: 'basic', limits: { seats: basic.seats, segments: basic.segments, contacts: basic.contacts ?? null, integrations: null } });
 
     await owner.query("UPDATE account_subscriptions SET status='cancelled' WHERE account_id=$1", [accountA]);
     expect((await withTenant(a, (tx) => getEntitlements(tx, accountA))).planId).toBe('free');
@@ -138,7 +145,12 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const terms = await withTenant({ accountId: accountB, role: 'owner' }, (tx) => planTerms(tx, plan, v1));
     expect(terms).toMatchObject({ version: 1, limits: { segments: 2 } });
     const audit = await owner.query("SELECT detail FROM platform_audit_log WHERE action='plan.publish' AND target_ref=$1", [`${plan}:v2`]);
-    expect(audit.rows[0].detail).toMatchObject({ plan, version: 2, previous_version: 1 });
+    expect(audit.rows[0].detail).toMatchObject({ plan, version: 2, previous_version: 1, archive_queued: true });
+    // The tightened limit queued the clean-up, in the publish's transaction, for the live-row audience only (C, not pinned B).
+    const limitJobs = async (acct: string) => (await owner.query(
+      "SELECT status FROM jobs WHERE tenant_id=$1 AND type='billing.enforce_plan_limits'", [acct])).rows;
+    expect(await limitJobs(accountC)).toEqual([{ status: 'pending' }]);
+    expect(await limitJobs(accountB)).toEqual([]);
 
     // Moving subscribers is explicit and re-pins B to v2.
     // The version the admin saw is re-checked under the plan lock.
@@ -147,6 +159,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     const moved = await platform.query('SELECT account_id, changed FROM crm_platform_move_plan_subscribers($1,2,$2,$3)', [plan, admin, 'Apply version 2 to everyone']);
     expect(moved.rows.map((r) => r.account_id).sort()).toEqual([accountB, accountC].sort());
     expect((await withTenant({ accountId: accountB, role: 'owner' }, (tx) => getEntitlements(tx, accountB))).limits.segments).toBe(1);
+    // The move queued B's clean-up; C's pending job already covers it (no duplicate).
+    expect(await limitJobs(accountB)).toEqual([{ status: 'pending' }]);
+    expect(await limitJobs(accountC)).toEqual([{ status: 'pending' }]);
     // One audit row per moved workspace, in both trails.
     for (const acct of moved.rows.filter((r) => r.changed).map((r) => r.account_id)) {
       expect((await owner.query("SELECT 1 FROM platform_audit_log WHERE action='plan.subscriber_moved' AND target_account_id=$1", [acct])).rowCount).toBe(1);
@@ -275,7 +290,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl || !platformUrl)(
     expect((await auth.query("SELECT billing_assign_initial_plan($1,'free') AS ok", [fresh])).rows[0].ok).toBe(true);
     expect((await auth.query("SELECT billing_assign_initial_plan($1,'basic') AS ok", [fresh])).rows[0].ok).toBe(false); // already has a row
     const sub = await owner.query('SELECT s.plan_id, s.status, s.provider_subscription_id, v.version FROM account_subscriptions s JOIN plan_versions v ON v.id=s.plan_version_id WHERE s.account_id=$1', [fresh]);
-    expect(sub.rows[0]).toEqual({ plan_id: 'free', status: 'active', provider_subscription_id: null, version: 1 });
+    // Pinned to the plan's current version (published versions move it past 1).
+    const current = (await owner.query("SELECT current_version FROM plans WHERE id='free'")).rows[0].current_version;
+    expect(sub.rows[0]).toEqual({ plan_id: 'free', status: 'active', provider_subscription_id: null, version: current });
     expect((await owner.query('SELECT count(*)::int AS n FROM account_subscriptions WHERE account_id=$1', [accountA])).rows[0].n).toBe(0);
     await expect(auth.query("SELECT billing_assign_initial_plan($1,'nope')", [fresh])).rejects.toThrow(/unknown_plan/);
   });

@@ -21,6 +21,7 @@
 import { Prisma } from '@prisma/client';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { requireFeature } from '@/lib/billing/entitlements';
 import { auditTx, enqueueJobTx } from '@/lib/payments/ledger';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { instagramConfig } from './config';
@@ -101,6 +102,7 @@ export async function updateAiCommentSettings(actor: InstagramActor, patch: AiCo
     const current = await readSettings(tx, actor.accountId);
     // Drafting needs a working AI setup; switching it off is always allowed.
     if (!current.configured || (enabled === true && !current.aiActive)) throw new AiCommentError('ai_not_configured');
+    if (enabled === true) await requireFeature(tx, actor.accountId, 'ai_assistant');
     await tx.$executeRaw`UPDATE ai_configs SET
         instagram_ai_comments_enabled=COALESCE(${enabled ?? null}::boolean, instagram_ai_comments_enabled),
         instagram_ai_comments_auto_approve=COALESCE(${autoApprove ?? null}::boolean, instagram_ai_comments_auto_approve),
@@ -203,6 +205,8 @@ export async function decideAiComment(actor: InstagramActor, id: string, input: 
   if (input.decision === 'approve' && replyText !== undefined && !validCommentReply(replyText)) throw new InstagramError('invalid_request');
   const status = input.decision === 'approve' ? 'approved' : 'rejected';
   await withTenant(actor, async (tx) => {
+    // Posting an AI-drafted reply needs AI on the plan; rejecting a draft is always allowed.
+    if (input.decision === 'approve') await requireFeature(tx, actor.accountId, 'ai_assistant');
     // The RLS policy admits only a pending row, decided by this user; the guard trigger holds the rest.
     const changed = await tx.$executeRaw`UPDATE instagram_ai_comment_queue
       SET status=${status}, reply_text=COALESCE(${replyText ?? null}::text, reply_text), decided_by=${actor.userId}::uuid, decided_at=now()

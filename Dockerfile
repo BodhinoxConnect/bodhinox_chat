@@ -4,6 +4,8 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates openssl && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json prisma.config.ts ./
 COPY prisma ./prisma
+# prisma.config.ts imports this file, and prisma generate runs before the rest of src is copied.
+COPY src/lib/runtime/app-env.ts ./src/lib/runtime/app-env.ts
 RUN npm ci && npm exec prisma generate
 
 FROM dependencies AS builder
@@ -13,8 +15,32 @@ COPY . .
 # "Connect with Facebook" (Embedded Signup) button stays hidden, as before.
 ARG NEXT_PUBLIC_META_APP_ID
 ARG NEXT_PUBLIC_META_EMBEDDED_SIGNUP_CONFIG_ID
+# "true" also offers WhatsApp Business app numbers (coexistence) in the popup; the server
+# switch WHATSAPP_COEXISTENCE_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED
+# "true" shows WhatsApp Pay ("Pay in chat" and its settings); the server switch
+# WHATSAPP_PAY_ENABLED must be "true" too. Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_PAY_ENABLED
+# "true" shows the per-number WhatsApp calls switch in Settings; the server switch
+# WHATSAPP_CALLING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED
+# "true" (with the line above) shows the Call button and call permissions; the server switch
+# WHATSAPP_CALLING_OUTBOUND_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED
+# "true" shows call recording (settings, the Recording dot, the player); the server switch
+# WHATSAPP_CALL_RECORDING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED
+# "true" (with calling) shows Add teammate, join and hand over on live calls; the server switch
+# WHATSAPP_CALL_BRIDGE_ENABLED must be "true" too, with WHATSAPP_CALL_TURN_URLS and _SECRET (web). Unset: off.
+ARG NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED
+# "true" lets the browser post render errors to /api/ops/client-error (the server switch
+# ERROR_TRACKING_ENABLED must be "true" too, with ERROR_TRACKING_DSN). Unset: the browser sends nothing, as before.
+ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED
+# The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
+ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+# The type check inside next build needs more than 3 GB of heap. Same limit as CI; build step only.
+RUN NODE_OPTIONS=--max-old-space-size=6144 npm run build
 
 FROM node:24-bookworm-slim AS runtime
 WORKDIR /app
@@ -26,4 +52,6 @@ COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/deploy ./deploy
 USER node
 EXPOSE 3000
-CMD ["node", "server.js"]
+# NODE_MAX_OLD_SPACE_MB (digits only) adds --max-old-space-size to NODE_OPTIONS; unset or not a
+# number: Node's default heap, as before. exec keeps node as PID 1, so SIGTERM reaches it directly.
+CMD ["sh", "-c", "case \"${NODE_MAX_OLD_SPACE_MB:-}\" in ''|*[!0-9]*) ;; *) export NODE_OPTIONS=\"${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=$NODE_MAX_OLD_SPACE_MB\" ;; esac; exec node server.js"]

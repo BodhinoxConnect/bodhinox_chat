@@ -198,6 +198,24 @@ describe.skipIf(!ownerUrl || !appUrl)('media library on PostgreSQL', { timeout: 
     await owner.query('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[accountA, accountB]]);
   });
 
+  it('keeps a picture a website chat widget uses until the widget is deleted', async () => {
+    const image = await media('widget-launcher.png', 'image/png', adminA);
+    const widget = async (account: string, appearance: object) => (await owner.query(
+      'INSERT INTO web_widgets(account_id,name,public_key,appearance) VALUES($1,$2,$3,$4) RETURNING id',
+      [account, `W ${randomUUID().slice(0, 8)}`, `wk_${randomUUID().replaceAll('-', '').slice(0, 24)}`, appearance])).rows[0].id;
+    const id = await widget(accountA, { launcher_image: image });
+    const refs = () => app(asAgent, (tx) => findMediaReferences(tx, accountA, 'chat-media', key('widget-launcher.png')));
+    expect(await refs()).toEqual(['webchat']);
+    expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, image, viewer(asAdmin)))).toEqual({ outcome: 'hidden', references: ['webchat'], retained: false });
+    expect(await row(image)).toMatchObject({ in_library: false, deleted_at: null });
+    await owner.query('UPDATE web_widgets SET deleted_at=now(), enabled=false WHERE id=$1', [id]);
+    // Another workspace's widget that names the id does not hold it.
+    await widget(accountB, { avatar: image });
+    expect(await refs()).toEqual([]);
+    await owner.query('UPDATE media_objects SET in_library=true WHERE id=$1', [image]);
+    expect(await app(asAdmin, (tx) => prepareLibraryDelete(tx, accountA, image, viewer(asAdmin)))).toMatchObject({ outcome: 'remove' });
+  });
+
   it('keeps media under a retention date and enforces who may delete', async () => {
     const retained = await media('retained.png', 'image/png', agentA);
     await owner.query("UPDATE media_objects SET retain_until=now() + interval '1 day' WHERE id=$1", [retained]);

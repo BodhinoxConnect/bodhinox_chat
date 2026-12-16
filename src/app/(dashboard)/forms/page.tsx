@@ -40,6 +40,8 @@ export default function FormsPage() {
   const router = useRouter();
   const t = useTranslations("Forms.list");
   const tc = useTranslations("Campaigns");
+  // The page is named after its own tab (Forms), not the section (Campaigns).
+  const tSection = useTranslations("Sidebar");
   const tCat = useTranslations("Forms.categories");
   const tGate = useTranslations("GatedButton");
   const format = useFormatter();
@@ -158,9 +160,9 @@ export default function FormsPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div data-support-area="forms.list" className="space-y-6">
       <CampaignHeader
-        title={tc("title")}
+        title={tSection("forms")}
         description={tc("blurbs.forms")}
         actions={
           <GatedButton canAct={canManage} gateReason={tGate("reasons.manageForms")} onClick={openCreate} className="h-9 px-4">
@@ -198,7 +200,7 @@ export default function FormsPage() {
         />
       ) : (
         <GroupedList>
-          <Table>
+          <Table data-support-area="forms.list.table">
             <TableHeader className="bg-muted">
               <TableRow className="border-border hover:bg-transparent">
                 <TableHead className="h-9 px-4 text-xs font-semibold text-muted-foreground">{t("colName")}</TableHead>
@@ -281,7 +283,7 @@ export default function FormsPage() {
       )}
 
       <Sheet open={createOpen} onOpenChange={setCreateOpen}>
-        <SheetContent side="right" size="md" className="w-full overflow-y-auto">
+        <SheetContent data-support-area="forms.list.create" side="right" size="md" className="w-full overflow-y-auto">
           <SheetHeader>
             <SheetTitle>{t("createTitle")}</SheetTitle>
             <SheetDescription>{t("createDesc")}</SheetDescription>

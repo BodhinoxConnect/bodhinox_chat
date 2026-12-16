@@ -6,9 +6,13 @@ const h = vi.hoisted(() => ({
   accounts: [] as { account_id: string }[],
   contexts: [] as unknown[],
   failKind: null as string | null,
+  supportRows: [] as { id: string; object_key: string }[][],
+  deletedObjects: [] as { accountId: string; keys: string[] }[],
+  failObjects: false,
 }));
 
-const KINDS: [string, string][] = [['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
+const KINDS: [string, string][] = [['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+  ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
 const kind = (sql: string) => KINDS.find(([needle]) => sql.includes(needle))?.[1] ?? 'schedule';
@@ -25,11 +29,21 @@ vi.mock('@/lib/db/prisma', () => ({
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (ctx: unknown, fn: (tx: unknown) => unknown) => {
     h.contexts.push(ctx);
-    return fn({ $executeRaw: exec });
+    return fn({ $executeRaw: exec, $queryRaw: async () => h.supportRows.shift() ?? [] });
+  },
+}));
+const recordings = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/calls/recordings', () => ({ sweepCallRecordings: recordings.sweep }));
+const revoked = vi.hoisted(() => ({ sweep: vi.fn<(accountId: string) => Promise<number>>(async () => 0) }));
+vi.mock('@/lib/whatsapp/message-revoke', () => ({ sweepRevokedMedia: revoked.sweep }));
+vi.mock('@/lib/support/objects', () => ({
+  deleteSupportObjects: async (accountId: string, keys: string[]) => {
+    if (h.failObjects) throw new Error('S3 down');
+    h.deletedObjects.push({ accountId, keys });
   },
 }));
 
-import { DATA_RETENTION, resetDataRetentionScheduleForTests, runDataRetentionSweep, scheduleDataRetention } from './data-retention';
+import { DATA_RETENTION, SCHEDULE_JOB_TYPES, resetDataRetentionScheduleForTests, runDataRetentionSweep, scheduleDataRetention } from './data-retention';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -41,6 +55,9 @@ beforeEach(() => {
   h.accounts = [];
   h.contexts = [];
   h.failKind = null;
+  h.supportRows = [];
+  h.deletedObjects = [];
+  h.failObjects = false;
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
 });
 
@@ -55,6 +72,11 @@ describe('[SEC-01] data retention sweep', () => {
     expect(h.statements.some((st) => st.sql.includes('auth_rate_limits'))).toBe(true);
     expect(errors).toHaveBeenCalledWith('[data-retention] step failed', { step: 'auth_sessions', category: 'Error', code: '42501' });
     expect(JSON.stringify(errors.mock.calls)).not.toContain('permission denied');
+  });
+
+  it('prunes the hourly phone-app check as a scheduler job, not its email (v1.1-e)', () => {
+    expect(SCHEDULE_JOB_TYPES).toContain('whatsapp.phone_app_inactivity');
+    expect(SCHEDULE_JOB_TYPES).not.toContain('whatsapp.phone_app_email');
   });
 
   it('queues one tenantless sweep per hour', async () => {
@@ -73,14 +95,16 @@ describe('[SEC-01] data retention sweep', () => {
     h.accounts = [{ account_id: A }, { account_id: 'bad' }, { account_id: B }];
     const result = await runDataRetentionSweep();
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
-      outboxEvents: 14, outboundIntents: 0, domainEvents: 0, authSessions: 0, rateLimits: 0 });
+      outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
+      authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0, revokedMedia: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
     expect(sql.filter((q) => q.includes('webhook_receipts')).every((q) => q.includes("status='processed'"))).toBe(true);
     // Each workspace's events are deleted inside its own tenant scope, with its id in the filter.
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
-    expect(h.contexts).toEqual([a, a, a, b, b, b]); // outbox, send records, event feed
+    // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans
+    expect(h.contexts).toEqual([a, a, a, a, a, a, b, b, b, b, b, b]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
@@ -103,7 +127,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(3);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(6);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");
@@ -111,9 +135,67 @@ describe('[SEC-01] data retention sweep', () => {
     expect(of('rateLimits')[0].sql).toContain('reset_at < now()');
   });
 
+  it('removes Khaga Support files (objects before rows), old drafts and old link receipts', async () => {
+    h.accounts = [{ account_id: A }];
+    h.supportRows = [[{ id: 'f1', object_key: 'k1' }, { id: 'f2', object_key: 'k2' }]];
+    h.results.set('supportFiles', [2]);
+    h.results.set('supportDrafts', [3]);
+    h.results.set('supportReceipts', [4]);
+    const result = await runDataRetentionSweep();
+    expect(result).toMatchObject({ supportFiles: 2, supportDrafts: 3, supportReceipts: 4 });
+    expect(h.deletedObjects).toEqual([{ accountId: A, keys: ['k1', 'k2'] }]);
+    const of = (k: string) => h.statements.filter((s) => kind(s.sql) === k);
+    expect(of('supportFiles')[0].values).toEqual([A, ['f1', 'f2']]);
+    expect(of('supportDrafts')[0].sql).toContain('account_memberships');
+    expect(of('supportDrafts')[0].values).toEqual([A, DATA_RETENTION.supportDraftDays]);
+    expect(of('supportReceipts')[0].values).toEqual([DATA_RETENTION.supportReceiptDays, DATA_RETENTION.batchSize]);
+  });
+
+  it('keeps Khaga Support rows when their objects cannot be deleted, and fails the job', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.accounts = [{ account_id: A }];
+    h.supportRows = [[{ id: 'f1', object_key: 'k1' }]];
+    h.failObjects = true;
+    await expect(runDataRetentionSweep()).rejects.toMatchObject({ steps: ['support_files'] });
+    expect(h.statements.some((s) => kind(s.sql) === 'supportFiles')).toBe(false);
+  });
+
+  it('removes website chat visitors and sessions that never chatted, per workspace, after 30 days', async () => {
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    h.results.set('webchatSessions', [2, 0]);
+    h.results.set('webchatVisitors', [3, 1]);
+    const result = await runDataRetentionSweep();
+    expect(result.webchatOrphans).toBe(6);
+    const of = (k: string) => h.statements.filter((s) => kind(s.sql) === k);
+    expect(of('webchatSessions').map((s) => s.values)).toEqual([[A, 30, DATA_RETENTION.batchSize], [B, 30, DATA_RETENTION.batchSize]]);
+    expect(of('webchatVisitors').map((s) => s.values[0])).toEqual([A, B]);
+    for (const { sql } of [...of('webchatSessions'), ...of('webchatVisitors')]) {
+      expect(sql).toContain('contact_id IS NULL');
+      expect(sql).toContain('last_seen_at < now()');
+    }
+    expect(DATA_RETENTION.webchatOrphanDays).toBe(30);
+  });
+
   it('stops after the per-run batch cap', async () => {
     h.results.set('done', Array(DATA_RETENTION.maxBatches + 5).fill(DATA_RETENTION.batchSize));
     const result = await runDataRetentionSweep();
     expect(result.doneJobs).toBe(DATA_RETENTION.maxBatches * DATA_RETENTION.batchSize);
+  });
+
+  it('counts files of deleted messages, per workspace (v1.1-r)', async () => {
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    revoked.sweep.mockClear().mockResolvedValueOnce(1).mockResolvedValueOnce(2);
+    expect((await runDataRetentionSweep()).revokedMedia).toBe(3);
+    expect(revoked.sweep.mock.calls).toEqual([[A], [B]]);
+  });
+
+  it('counts deleted call recordings, and reports a failure there without stopping the other workspaces (v2.0-e)', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    recordings.sweep.mockClear().mockRejectedValueOnce(new Error('S3 down')).mockResolvedValueOnce(4);
+    await runDataRetentionSweep().then((result) => expect(result.callRecordings).toBe(4), () => undefined);
+    expect(recordings.sweep.mock.calls).toEqual([[A], [B]]);
+    expect(errors).toHaveBeenCalledWith('[data-retention] step failed', expect.objectContaining({ step: 'call_recordings' }));
+    errors.mockRestore();
   });
 });

@@ -22,7 +22,7 @@ export function AdsToolbar({ accounts, adAccountId, onAccount, range, onRange }:
 }) {
   const t = useTranslations('Ads.toolbar');
   return (
-    <div className="flex flex-wrap items-center gap-3" data-testid="ads-toolbar">
+    <div data-support-area="ads.toolbar" className="flex flex-wrap items-center gap-3" data-testid="ads-toolbar">
       {accounts.length > 1 && (
         <div className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground" aria-hidden>{t('account')}</span>

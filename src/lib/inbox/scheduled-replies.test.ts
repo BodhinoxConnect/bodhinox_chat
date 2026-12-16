@@ -16,6 +16,7 @@ const h = vi.hoisted(() => ({
   igSend: vi.fn(),
   ownRow: null as null | Record<string, unknown>,
   manualBlocked: false,
+  retryState: [] as unknown[],
 }));
 
 const textOf = (strings: unknown) => (Array.isArray(strings) ? (strings as string[]) : ((strings as { strings: string[] }).strings)).join('?');
@@ -25,8 +26,9 @@ const tx = {
     const sql = textOf(strings);
     h.queried.push(sql);
     if (sql.includes('FOR UPDATE OF s SKIP LOCKED')) { const next = h.due.shift(); return next ? [next] : []; }
+    if (sql.includes('AS last_customer_at') && sql.includes('JOIN contacts')) return h.retryState;
     if (sql.includes('FROM account_lifecycle')) return [{ block_manual: h.manualBlocked }];
-    if (sql.includes('send_at, created_at FROM scheduled_replies')) return h.ownRow ? [h.ownRow] : [];
+    if (sql.includes('created_at FROM scheduled_replies')) return h.ownRow ? [h.ownRow] : [];
     if (sql.includes('INSERT INTO messages')) return [{ id: 'message-row' }];
     if (sql.includes('FROM outbound_intents')) return h.intentRows;
     if (sql.includes('FROM conversations WHERE')) return h.channelRows;
@@ -101,6 +103,7 @@ beforeEach(() => {
   h.due = []; h.executed = []; h.queried = []; h.intentRows = [];
   h.channelRows = [{ channel: 'whatsapp' }];
   h.numberDisconnected = false; h.manualBlocked = false; h.ownRow = null;
+  h.retryState = [{ conv_status: 'open', blocked_at: null, last_customer_at: new Date(Date.now() - 3_600_000) }];
   h.credentials.mockResolvedValue({ phoneNumberId: 'pn', accessToken: 'tok' });
   h.dispatch.mockImplementation(async (_a: string, _k: string, send: () => Promise<unknown>) => send());
   h.sendText.mockResolvedValue({ messageId: 'wamid.1' });
@@ -280,6 +283,80 @@ describe('runScheduledReplies', () => {
     h.due = [dueRow()];
     await runScheduledReplies(ACCOUNT, NOW);
     expect(h.executed.some((e) => e.sql.includes('UPDATE scheduled_replies') && e.values.includes('unknown'))).toBe(true);
+  });
+
+  describe('automatic retry of a rate-limited WhatsApp reply (Batch D)', () => {
+    const throttle = () => new MetaApiError('(#130429) Rate limit hit', { code: 130429, httpStatus: 400 });
+    const retryRows = () => h.executed.filter((e) => e.sql.includes('INSERT INTO send_retry_log')).map((e) => e.values);
+    // The retry waits 1.5 s and 4 s: fake timers run them at once.
+    const run = async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout'] });
+      try {
+        const done = runScheduledReplies(ACCOUNT, NOW);
+        await vi.advanceTimersByTimeAsync(10_000);
+        return await done;
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it('is retried under the same intent key and settles as sent', async () => {
+      h.due = [dueRow()];
+      h.dispatch.mockRejectedValueOnce(throttle()).mockRejectedValueOnce(throttle());
+      await run();
+      expect(h.dispatch).toHaveBeenCalledTimes(3);
+      expect(h.dispatch.mock.calls.map((c) => [c[1], c[3]])).toEqual([
+        ['scheduled-reply:sr1', { retryRejected: false }], ['scheduled-reply:sr1', { retryRejected: true }], ['scheduled-reply:sr1', { retryRejected: true }],
+      ]);
+      expect(h.executed.some((e) => e.sql.includes("status='sent'"))).toBe(true);
+      const rows = retryRows();
+      expect(rows.map((v) => v.filter((x) => typeof x === 'string' && /^(retrying|sent|meta_130429|scheduled_reply)$/.test(x)))).toEqual([
+        ['scheduled_reply', 'retrying', 'meta_130429'], ['scheduled_reply', 'retrying', 'meta_130429'], ['scheduled_reply', 'sent', 'meta_130429'],
+      ]);
+      // The message row id goes with the log; never the text or the phone number.
+      expect(rows.at(-1)).toContain('message-row');
+      expect(JSON.stringify(rows)).not.toMatch(/See you at 5|15551230000/);
+    });
+
+    it('gives up after two retries and settles as failed', async () => {
+      h.due = [dueRow()];
+      h.dispatch.mockRejectedValue(throttle());
+      await run();
+      expect(h.dispatch).toHaveBeenCalledTimes(3);
+      expect(h.executed.some((e) => e.sql.includes('UPDATE scheduled_replies') && e.values.includes('failed'))).toBe(true);
+      expect(retryRows().at(-1)).toContain('gave_up');
+    });
+
+    it.each([
+      ['the contact was blocked', () => { h.retryState = [{ conv_status: 'open', blocked_at: new Date(), last_customer_at: new Date() }]; }, 'blocked'],
+      ['the conversation was closed', () => { h.retryState = [{ conv_status: 'closed', blocked_at: null, last_customer_at: new Date() }]; }, 'conversation_closed'],
+      ['the window closed', () => { h.retryState = [{ conv_status: 'open', blocked_at: null, last_customer_at: new Date(Date.now() - 30 * 3_600_000) }]; }, 'window_closed'],
+      ['manual replies were blocked', () => { h.manualBlocked = true; }, 'replies_blocked'],
+      ['the number was disconnected', () => { h.numberDisconnected = true; }, 'number_disconnected'],
+    ])('stops before any re-send when %s during the wait', async (_name, change, reason) => {
+      h.due = [dueRow()];
+      h.dispatch.mockImplementationOnce(async () => { change(); throw throttle(); });
+      await run();
+      expect(h.dispatch).toHaveBeenCalledTimes(1);
+      expect(h.executed.some((e) => e.sql.includes('UPDATE scheduled_replies') && e.values.includes('failed'))).toBe(true);
+      expect(retryRows().at(-1)).toEqual(expect.arrayContaining(['stopped', reason]));
+    });
+
+    it('an ambiguous retry stays unknown and is not sent again', async () => {
+      h.due = [dueRow()];
+      h.dispatch.mockRejectedValueOnce(throttle()).mockRejectedValueOnce(new UncertainDispatchError());
+      await run();
+      expect(h.dispatch).toHaveBeenCalledTimes(2);
+      expect(h.executed.some((e) => e.sql.includes('UPDATE scheduled_replies') && e.values.includes('unknown'))).toBe(true);
+    });
+
+    it('an Instagram reply is never retried', async () => {
+      h.due = [dueRow({ channel: 'instagram' })];
+      h.dispatch.mockRejectedValue(new MetaApiError('(#4) Application request limit reached', { code: 4, httpStatus: 400 }));
+      await run();
+      expect(h.dispatch).toHaveBeenCalledTimes(1);
+      expect(retryRows()).toEqual([]);
+    });
   });
 
   describe('Instagram', () => {

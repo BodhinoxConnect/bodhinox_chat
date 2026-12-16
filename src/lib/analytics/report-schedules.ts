@@ -9,6 +9,8 @@
 // (scheduleReportSchedules, called from scheduleWork) and runs
 // 'analytics.report_schedules' per workspace. For each due schedule, in one
 // worker transaction with the schedule row locked (SKIP LOCKED):
+//   0. the plan must include advanced_reports, or the schedule pauses ('plan',
+//      audited) and produces nothing; resuming needs the plan again;
 //   1. the creator must still be an admin or owner of the workspace, or the
 //      schedule pauses ('creator_lost_access', audited) and produces nothing;
 //   2. the previous complete period is computed in the workspace timezone;
@@ -21,11 +23,13 @@
 
 import { Prisma } from '@prisma/client';
 import { hasMinRole, type AccountRole } from '@/lib/auth/roles';
+import { getEntitlements } from '@/lib/billing/entitlements';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { addDays, localDay, localMidnight, previousCompletePeriod, workspaceTimezone, type ReportCadence } from './range';
 import { isReportFormat, isReportKind, isRunKind, REPORT_JOB, type ReportFormat, type ReportParams, type RunKind } from './reports';
-import { SAVED_REPORT_KIND } from './report-kinds';
+import { callingEnabled } from '@/lib/whatsapp/calling/flag';
+import { kindAvailable, SAVED_REPORT_KIND } from './report-kinds';
 import { parseSnapshot } from './saved-report-shape';
 
 export const REPORT_SCHEDULES_JOB = 'analytics.report_schedules';
@@ -37,7 +41,7 @@ export const SCHEDULE_DISCOVERY_INTERVAL_MS = 5 * 60_000;
 const SCHEDULES_PER_JOB = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type PauseReason = 'manual' | 'creator_lost_access' | 'no_recipients';
+export type PauseReason = 'manual' | 'creator_lost_access' | 'no_recipients' | 'plan';
 
 export class ScheduleError extends Error {
   constructor(
@@ -195,7 +199,8 @@ export async function listSchedules(actor: ScheduleActor): Promise<ReportSchedul
 
 export async function createSchedule(actor: ScheduleActor, input: ScheduleInput): Promise<ReportSchedule> {
   assertAdmin(actor);
-  if (!isReportKind(input.kind) || !isCadence(input.cadence) || (input.format !== undefined && !isReportFormat(input.format))
+  // call_summary only while WHATSAPP_CALLING_ENABLED is on (refused like an unknown kind otherwise).
+  if (!isReportKind(input.kind) || !kindAvailable(input.kind, callingEnabled()) || !isCadence(input.cadence) || (input.format !== undefined && !isReportFormat(input.format))
     || (input.hourLocal !== undefined && !isHour(input.hourLocal))) throw new ScheduleError('invalid', 400);
   const kind = input.kind, cadence = input.cadence;
   const format: ReportFormat = input.format === 'pdf' ? 'pdf' : 'csv';
@@ -314,6 +319,13 @@ async function runOneDueSchedule(accountId: string, now: Date): Promise<{ id: st
       ORDER BY next_run_at, id LIMIT 1 FOR UPDATE SKIP LOCKED`;
     const s = due[0];
     if (!s) return null;
+    if (!(await getEntitlements(tx, accountId)).features.advanced_reports) {
+      await tx.$executeRaw`UPDATE report_schedules SET paused_at=now(), pause_reason='plan', updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${s.id}::uuid`;
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${accountId}::uuid,NULL,'analytics.report_schedule_paused',${s.id},${JSON.stringify({ reason: 'plan' })}::jsonb)`;
+      return { id: s.id, outcome: 'paused' as const };
+    }
     const creator = await tx.$queryRaw<{ role: string }[]>`SELECT role FROM account_memberships
       WHERE account_id=${accountId}::uuid AND user_id=${s.created_by}::uuid`;
     if (!creator[0] || !['owner', 'admin'].includes(creator[0].role)) {
@@ -335,7 +347,9 @@ async function runOneDueSchedule(accountId: string, now: Date): Promise<{ id: st
       if (report) params.report = report;
     }
     let outcome: ScheduleOutcome = 'repeat';
-    const runnable = s.kind === SAVED_REPORT_KIND ? Boolean(params.report) : isReportKind(s.kind);
+    // A call_summary schedule is skipped while calling is off (next_run_at still advances; nothing is paused).
+    const runnable = (s.kind === SAVED_REPORT_KIND ? Boolean(params.report) : isReportKind(s.kind))
+      && kindAvailable(s.kind, callingEnabled());
     if (runnable && isRunKind(s.kind) && isReportFormat(s.format)) {
       const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO report_runs
         (account_id,kind,format,params,requested_by,email_requested,schedule_id)

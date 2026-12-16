@@ -32,13 +32,45 @@ interface QuietView {
   time_zone: string;
   allow_mentions: boolean;
 }
+interface PreviewView {
+  available: boolean;
+  enabled: boolean;
+  forbidden: boolean;
+  can_manage: boolean;
+}
 interface Draft {
   preferences: NotificationPreference[];
   quiet: QuietView;
+  push_preview: boolean;
 }
-interface Loaded extends Draft {
+interface Loaded extends Omit<Draft, 'push_preview'> {
   email_available: boolean;
   push_available: boolean;
+  preview: PreviewView;
+}
+interface Answer {
+  preferences: NotificationPreference[];
+  email_available: boolean;
+  push_available: boolean;
+  quiet_hours: QuietView;
+  push_preview: PreviewView;
+}
+
+const NO_PREVIEW: PreviewView = { available: false, enabled: false, forbidden: false, can_manage: false };
+const toLoaded = (data: Answer): Loaded => ({
+  preferences: data.preferences, quiet: data.quiet_hours, preview: data.push_preview ?? NO_PREVIEW,
+  email_available: data.email_available, push_available: data.push_available,
+});
+const toDraft = (loaded: Loaded): Draft => ({ preferences: loaded.preferences, quiet: loaded.quiet, push_preview: loaded.preview.enabled });
+
+/** What the save sends (pure); the preview choice only while previews are available. */
+export function preferencesBody(draft: Draft, quiet: QuietView, previewAvailable: boolean) {
+  return { preferences: draft.preferences, quiet_hours: quiet, ...(previewAvailable ? { push_preview: draft.push_preview } : {}) };
+}
+
+/** Whether the draft differs from what is stored (pure). */
+export function preferencesDirty(draft: Draft, loaded: Loaded): boolean {
+  return JSON.stringify(draft) !== JSON.stringify(toDraft(loaded));
 }
 
 const browserZone = () => {
@@ -54,6 +86,29 @@ export function quietHoursError(quiet: QuietView): 'sameTimes' | null {
   return quiet.enabled && (!quiet.start || !quiet.end || quiet.start === quiet.end) ? 'sameTimes' : null;
 }
 
+/** Names and messages in push alerts: the member's own switch, and for admins the workspace rule over it. */
+export function PushPreviewGroup({ preview, checked, saving, policyBusy, onChange, onForbid }: {
+  preview: PreviewView;
+  checked: boolean;
+  saving: boolean;
+  policyBusy: boolean;
+  onChange: (value: boolean) => void;
+  onForbid: (value: boolean) => void;
+}) {
+  const t = useTranslations('PushPreview');
+  if (!preview.available) return null;
+  return (
+    <SettingsGroup title={t('groupTitle')}>
+      <SettingsSwitchRow title={t('memberTitle')} description={t(preview.forbidden ? 'forbiddenHint' : 'memberHint')}
+        control={<Switch checked={checked && !preview.forbidden} disabled={saving || preview.forbidden} aria-label={t('memberTitle')} onCheckedChange={onChange} />} />
+      {preview.can_manage && (
+        <SettingsSwitchRow title={t('workspaceTitle')} description={t('workspaceHint')}
+          control={<Switch checked={preview.forbidden} disabled={policyBusy} aria-label={t('workspaceTitle')} onCheckedChange={onForbid} />} />
+      )}
+    </SettingsGroup>
+  );
+}
+
 /**
  * Settings › Notifications: per event, in-app, email digest and browser push;
  * quiet hours (email and push pause, in-app still collects, mentions can pass);
@@ -64,6 +119,7 @@ export function quietHoursError(quiet: QuietView): 'sameTimes' | null {
 export function NotificationPreferences({ className }: { className?: string }) {
   const t = useTranslations('NotificationPreferences');
   const tr = useTranslations('SettingsRedesign.notifications');
+  const tp = useTranslations('PushPreview');
   const events = useTranslations('NotificationEvents');
   const { accountId } = useAuth();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
@@ -77,10 +133,11 @@ export function NotificationPreferences({ className }: { className?: string }) {
   const [thisBrowser, setThisBrowser] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [policyBusy, setPolicyBusy] = useState(false);
 
   const apply = useCallback((data: Loaded) => {
     setLoaded(data);
-    setDraft({ preferences: data.preferences, quiet: data.quiet });
+    setDraft(toDraft(data));
     window.dispatchEvent(new CustomEvent(QUIET_HOURS_EVENT, { detail: data.quiet }));
   }, []);
 
@@ -93,9 +150,8 @@ export function NotificationPreferences({ className }: { className?: string }) {
       try {
         const response = await authFetch(ENDPOINT, { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('load');
-        const data = (await response.json()) as { preferences: NotificationPreference[]; email_available: boolean; push_available: boolean; quiet_hours: QuietView };
-        if (!controller.signal.aborted)
-          apply({ preferences: data.preferences, quiet: data.quiet_hours, email_available: data.email_available, push_available: data.push_available });
+        const data = (await response.json()) as Answer;
+        if (!controller.signal.aborted) apply(toLoaded(data));
       } catch {
         if (!controller.signal.aborted) setError(true);
       } finally {
@@ -117,7 +173,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
     return () => { live = false; };
   }, [accountId]);
 
-  const dirty = Boolean(loaded && draft) && JSON.stringify({ p: draft!.preferences, q: draft!.quiet }) !== JSON.stringify({ p: loaded!.preferences, q: loaded!.quiet });
+  const dirty = Boolean(loaded && draft) && preferencesDirty(draft!, loaded!);
 
   const save = useCallback(async () => {
     if (!draft) return false;
@@ -134,11 +190,10 @@ export function NotificationPreferences({ className }: { className?: string }) {
       const response = await authFetch(ENDPOINT, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ preferences: draft.preferences, quiet_hours: { ...quiet, time_zone: browserZone() } }),
+        body: JSON.stringify(preferencesBody(draft, { ...quiet, time_zone: browserZone() }, Boolean(loaded?.preview.available))),
       });
       if (!response.ok) throw new Error('save');
-      const data = (await response.json()) as { preferences: NotificationPreference[]; email_available: boolean; push_available: boolean; quiet_hours: QuietView };
-      apply({ preferences: data.preferences, quiet: data.quiet_hours, email_available: data.email_available, push_available: data.push_available });
+      apply(toLoaded((await response.json()) as Answer));
       setShowErrors(false);
       toast.success(tr('saved'));
       return true;
@@ -151,7 +206,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
   }, [draft, loaded, apply, t, tr]);
 
   const discard = useCallback(() => {
-    if (loaded) setDraft({ preferences: loaded.preferences, quiet: loaded.quiet });
+    if (loaded) setDraft(toDraft(loaded));
     setShowErrors(false);
   }, [loaded]);
 
@@ -161,6 +216,25 @@ export function NotificationPreferences({ className }: { className?: string }) {
     setDraft((d) => (d ? { ...d, preferences: d.preferences.map((p) => (p.event === event ? { ...p, [channel]: value } : p)) } : d));
   const setQuiet = (patch: Partial<QuietView>) =>
     setDraft((d) => (d ? { ...d, quiet: { ...d.quiet, ...patch } } : d));
+
+  // Saved at once (it is the workspace's rule, not part of the member's draft).
+  const setForbidden = async (forbidden: boolean) => {
+    setPolicyBusy(true);
+    try {
+      const response = await authFetch('/api/notifications/push-preview-policy', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ forbidden }),
+      });
+      if (!response.ok) throw new Error('policy');
+      setLoaded((l) => (l ? { ...l, preview: { ...l.preview, forbidden } } : l));
+      toast.success(tp('policySaved'));
+    } catch {
+      toast.error(tp('policyFailed'));
+    } finally {
+      setPolicyBusy(false);
+    }
+  };
 
   const turnOnPush = async () => {
     if (!push?.public_key) return;
@@ -207,7 +281,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
   const quietErr = showErrors && draft ? quietHoursError(draft.quiet) : null;
 
   return (
-    <section className={cn('max-w-3xl space-y-8', className)}>
+    <section className={cn('max-w-3xl space-y-8', className)} data-support-area="settings.notifications">
       <SettingsPanelHead title={t('title')} description={t('description')} className="mb-0" />
       {loading ? (
         <PageLoading rows={5} />
@@ -280,6 +354,9 @@ export function NotificationPreferences({ className }: { className?: string }) {
                 </>
               )}
           </SettingsGroup>
+
+          <PushPreviewGroup preview={loaded.preview} checked={draft.push_preview} saving={saving} policyBusy={policyBusy}
+            onChange={(push_preview) => setDraft((d) => (d ? { ...d, push_preview } : d))} onForbid={(value) => void setForbidden(value)} />
 
           <SettingsGroup title={tr('deviceTitle')}>
               <SettingsSwitchRow

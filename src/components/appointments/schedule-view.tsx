@@ -23,10 +23,11 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Switch } from '@/components/ui/switch';
 import { AppointmentStatusBadge } from './appointment-status-badge';
 import {
-  apiRequest, browserZone, FILTER_STATUSES, formatDateTime, formatDay, formatTime, groupByLocalDate, scheduleWindow,
+  apiRequest, canBook, FILTER_STATUSES, formatDateTime, formatDay, formatTime, groupByLocalDate, scheduleWindow,
   useFailureText, zonedStartIso, type Abilities, type AppointmentConfig, type ScheduleViewName,
 } from './shared';
 import { addDays, localDay, zoneLabel } from '@/lib/appointments/time';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { WeekGrid, type GridMove, type HoursRow } from './week-grid';
 import type { AppointmentStatus } from '@/lib/appointments/types';
 
@@ -79,10 +80,12 @@ export function ScheduleView({
   const confirm = useConfirm();
   const [hours, setHours] = useState<HoursRow[]>([]);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // A location's own zone; the workspace zone before any location exists.
+  const { timeZone: workspaceZone } = useWorkspaceTime();
   const zone = useMemo(() => {
     const chosen = config.locations.find((l) => l.id === filters.locationId);
-    return chosen?.timezone ?? config.locations.find((l) => !l.archived_at)?.timezone ?? browserZone();
-  }, [config.locations, filters.locationId]);
+    return chosen?.timezone ?? config.locations.find((l) => !l.archived_at)?.timezone ?? workspaceZone;
+  }, [config.locations, filters.locationId, workspaceZone]);
   const [anchor, setAnchor] = useState(() => localDay(new Date(), zone));
   const [rows, setRows] = useState<ScheduleItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -250,7 +253,7 @@ export function ScheduleView({
   const listed = view !== 'week' || filters.needsOutcome;
 
   return (
-    <div className="space-y-4">
+    <div data-support-area="appointments.schedule" className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <SegmentedControl<ScheduleViewName> aria-label={t('screen.viewsLabel')} value={view} onValueChange={onViewChange}
           options={[{ value: 'today', label: t('screen.viewToday') }, { value: 'week', label: t('screen.viewWeek') }, { value: 'list', label: t('screen.viewList') }]} />
@@ -311,12 +314,12 @@ export function ScheduleView({
 
       {rows && !failed && view === 'week' && !filters.needsOutcome && (
         <WeekGrid days={range.days} rows={rows} hours={hours} locationId={filters.locationId} today={today} staffName={staffName}
-          onOpen={onOpen} onSlot={abilities.manage ? onSlot : undefined} onMove={abilities.manage ? (m) => void move(m) : undefined}
+          onOpen={onOpen} onSlot={canBook(abilities) ? onSlot : undefined} onMove={canBook(abilities) ? (m) => void move(m) : undefined}
           stepFor={(a) => serviceStep.get(a.service_id) ?? 15} now={loadedAt} />
       )}
       {rows && !failed && listed && rows.length === 0 && (
         <EmptyState icon={CalendarDays} title={view === 'today' ? t('screen.noBookingsToday') : t('screen.noBookings')}
-          action={abilities.manage ? <Button type="button" onClick={onNew}>{t('screen.newBooking')}</Button> : undefined} />
+          action={canBook(abilities) ? <Button type="button" onClick={onNew}>{t('screen.newBooking')}</Button> : undefined} />
       )}
       {rows && !failed && listed && (view === 'today' && !filters.needsOutcome
         ? rows.length > 0 && <GroupedList>{rows.map((a) => row(a, true))}</GroupedList>

@@ -31,6 +31,7 @@ import {
   sendQuickReplies,
   sendReaction,
   sendText,
+  sendTypingOn,
   validInstagramText,
   validMessageMid,
   type IgGenericCard,
@@ -213,6 +214,22 @@ export function checkInstagramReaction(target: InstagramTarget, mid: string, ctx
 export async function sendInstagramReaction(target: InstagramTarget, mid: string, react: boolean, ctx: InstagramSendContext): Promise<void> {
   checkInstagramReaction(target, mid, ctx);
   await onConnection(target.connectionKind, () => sendReaction(target.igUserId, decrypt(target.accessTokenEnc), target.igsid, mid, react));
+}
+
+/**
+ * Best effort "typing..." before an automated reply: only inside the window (an
+ * open window was checked by the caller; this repeats it with the same rule),
+ * one call with a short timeout, never retried. Never throws and logs nothing:
+ * a failure must not hold up or fail the reply.
+ */
+export async function sendInstagramTypingOn(target: InstagramTarget, ctx: InstagramSendContext): Promise<boolean> {
+  try {
+    checkWindow(target, ctx);
+    await onConnection(target.connectionKind, () => sendTypingOn(target.igUserId, decrypt(target.accessTokenEnc), target.igsid));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Buttons, or list rows that fit, as Instagram quick replies. */

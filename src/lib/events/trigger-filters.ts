@@ -11,6 +11,18 @@ import type { EventTriggerType } from './types';
 /** The order sources a `source` filter may name (orders_source_check). */
 export const EVENT_ORDER_SOURCES = ['whatsapp', 'shopify', 'woocommerce', 'manual', 'storefront'] as const;
 
+/**
+ * Order sources no rule or flow fires for yet. Their orders are saved as orders rows only while
+ * EXTERNAL_ORDERS_ENABLED is on, and even then the dispatcher runs no rule or flow for them (v1.2-b
+ * turns that into a source filter), so a `source` filter naming one never matches. They stay valid in EVENT_ORDER_SOURCES so saved rules and flows keep saving.
+ */
+export const DORMANT_ORDER_SOURCES = ['shopify', 'woocommerce'] as const;
+
+/** The order sources the builders offer. */
+export const SELECTABLE_ORDER_SOURCES = EVENT_ORDER_SOURCES.filter(
+  (s) => !(DORMANT_ORDER_SOURCES as readonly string[]).includes(s),
+);
+
 /** The single-value filters of each event trigger: config key -> event data field. */
 export const EVENT_TRIGGER_FILTERS: Record<EventTriggerType, readonly string[]> = {
   order_created: ['source'],
@@ -77,6 +89,13 @@ export function eventFilterProblems(trigger: EventTriggerType, rawConfig: unknow
   // A stage filter belongs to a pipeline: a stage alone cannot be checked against its pipeline.
   if (trigger === 'deal_stage_changed' && config.to_stage_id && !config.pipeline_id) problems.push('pipeline_id');
   return problems;
+}
+
+/** The saved order source that never fires (a dormant one), or null. */
+export function dormantOrderSource(trigger: EventTriggerType, rawConfig: unknown): string | null {
+  if (!EVENT_TRIGGER_FILTERS[trigger]?.includes('source')) return null;
+  const source = configOf(rawConfig).source;
+  return typeof source === 'string' && (DORMANT_ORDER_SOURCES as readonly string[]).includes(source) ? source : null;
 }
 
 /** The message variables an event trigger offers (eventVars in src/lib/events/vars.ts), for the builders. */

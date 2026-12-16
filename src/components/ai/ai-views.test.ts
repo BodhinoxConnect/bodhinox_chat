@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterAgents, formFrom, formToBody, solvedPct, type AgentView } from './agents/agent-view'
+import { draftFromSentence, filterAgents, formFrom, formToBody, quickRepliesFrom, solvedPct, type AgentView } from './agents/agent-view'
 import { parseLimit, usedPct } from './features/features-view'
 import { applyVote, type QualityView } from './quality/quality-view'
 import { filterSources, kindKey, sourceGroup, syncProgress } from './knowledge/source-view'
@@ -50,6 +50,16 @@ describe('agents tab', () => {
     const result = formToBody({ ...formFrom(null), name: 'sales', channels: [], maxTurns: '-1', mode: 'outside', from: '18:00', to: '09:00' },
       { isDefault: false, takenNames: ['Sales'] })
     expect(result).toEqual({ ok: false, errors: { name: true, goal: true, channels: true, maxTurns: true, hours: true } })
+  })
+
+  it('saves the filled Instagram quick replies and refuses long or repeated ones', () => {
+    const form = formFrom(view({ channels: ['instagram'], instagram_quick_replies: ['Prices'] }))
+    expect(form.quickReplies).toEqual(['Prices', '', ''])
+    const result = formToBody({ ...form, quickReplies: [' Prices ', '', 'Book  a visit'] }, { isDefault: false, takenNames: [] })
+    expect(result.ok && result.body.instagram_quick_replies).toEqual(['Prices', 'Book a visit'])
+    expect(quickRepliesFrom(['x'.repeat(21), '', ''])).toBeNull()
+    expect(quickRepliesFrom(['Prices', 'prices', ''])).toBeNull()
+    expect(formToBody({ ...form, quickReplies: ['A', 'a', ''] }, { isDefault: false, takenNames: [] })).toEqual({ ok: false, errors: { quickReplies: true } })
   })
 
   it('lets the default agent keep empty instructions', () => {
@@ -118,5 +128,18 @@ describe('knowledge sources table', () => {
     expect(syncProgress({ kind: 'website', status: 'crawling', pages_indexed: 0, page_limit: 10 })).toBe(4)
     expect(syncProgress({ kind: 'website', status: 'ready', pages_indexed: 5, page_limit: 10 })).toBeNull()
     expect(syncProgress({ kind: 'file', status: 'queued', pages_indexed: 0, page_limit: 1 })).toBeNull()
+  })
+})
+
+describe('draftFromSentence', () => {
+  it('picks a role and channels from one sentence and keeps the sentence as the goal', () => {
+    expect(draftFromSentence('  We run a hair   salon and take appointments on Instagram ')).toEqual({
+      role: 'bookings', channels: ['whatsapp', 'instagram'], goal: 'We run a hair salon and take appointments on Instagram',
+    })
+    expect(draftFromSentence('Answer questions about delivery and order status')?.role).toBe('orders')
+    expect(draftFromSentence('Vendemos zapatos y queremos más ventas')?.role).toBe('sales')
+    expect(draftFromSentence('A friendly helper for our bakery')?.role).toBe('support')
+    expect(draftFromSentence('Our bakery')).toEqual({ role: 'general', channels: ['whatsapp'], goal: 'Our bakery' })
+    expect(draftFromSentence('   ')).toBeNull()
   })
 })

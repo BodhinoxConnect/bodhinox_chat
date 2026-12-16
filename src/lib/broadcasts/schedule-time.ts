@@ -17,8 +17,3 @@ export function scheduleLocalToUtc(local: string, timeZone: string): Date | null
     return null; // An unknown zone name.
   }
 }
-
-/** The browser's own zone, used only when the workspace zone cannot be read. */
-export function browserTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-}

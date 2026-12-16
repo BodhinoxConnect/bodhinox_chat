@@ -447,7 +447,7 @@ async function quietly(fn: () => Promise<unknown>): Promise<void> {
 
 /**
  * Issue (or return the existing) receipt for an order that was paid in full with store credit and loyalty
- * points: the same document as a payment's receipt, with no payment attached. The order row lock serialises
+ * points, or a free order (zero total, nothing to pay): the same document as a payment's receipt, with no payment attached. The order row lock serialises
  * two issuers. Throws DocumentError('not_applicable') unless the order is paid, priced and has no settled payment
  * (an order with one gets its receipt from that payment).
  */
@@ -545,12 +545,12 @@ export interface DocumentLabels {
  * Printable HTML (served with CSP default-src 'none'; inline styles only).
  * Every value is escaped; amounts are formatted from integer minor units.
  */
-export function renderCommerceDocumentHtml(doc: CommerceDocument, labels: DocumentLabels, locale = 'en'): string {
+export function renderCommerceDocumentHtml(doc: CommerceDocument, labels: DocumentLabels, locale = 'en', timeZone = 'UTC'): string {
   const m = (minor: number) => escapeHtml(formatMoney(minor, doc.currency, { locale }));
   const business = doc.buyer.gstin !== null;
   const invoice = doc.kind === 'tax_invoice';
   const title = doc.kind === 'credit_note' ? labels.creditNote : invoice || doc.seller.gstin ? labels.taxInvoice : labels.receipt;
-  const issued = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(doc.issued_at));
+  const issued = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone }).format(new Date(doc.issued_at));
   const addressLines = doc.address
     ? ['name', 'line1', 'line2', 'city', 'state', 'postal_code', 'country'].map((k) => doc.address![k]).filter(Boolean)
     : [];

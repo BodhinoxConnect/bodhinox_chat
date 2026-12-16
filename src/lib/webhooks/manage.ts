@@ -8,7 +8,8 @@
 import type { DataClient } from '@/lib/data/types';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
-import { normalizeEvents, normalizeWebhookChannels } from '@/lib/webhooks/events';
+import { endpointChannels, isCrmWebhookEvent, normalizeEvents, normalizeWebhookChannels, webhookCrmEventsEnabled } from '@/lib/webhooks/events';
+import { webchatEnabled } from '@/lib/webchat/config';
 import {
   WEBHOOK_PUBLIC_COLUMNS,
   generateWebhookSecret,
@@ -23,7 +24,9 @@ export class WebhookInputError extends Error {}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const URL_INVALID ="'url' must be a valid https:// URL";
 const EVENTS_INVALID = "'events' must be a non-empty array of known event names";
-const CHANNELS_INVALID = "'channels' must be a non-empty array of 'whatsapp' and/or 'instagram'";
+const channelsInvalid = () => webchatEnabled()
+  ? "'channels' must be a non-empty array of 'whatsapp', 'instagram' and/or 'webchat'"
+  : "'channels' must be a non-empty array of 'whatsapp' and/or 'instagram'";
 
 function asBody(input: unknown): Record<string, unknown> {
   if (!input || typeof input !== 'object' || Array.isArray(input))
@@ -57,11 +60,11 @@ export async function createWebhook(
   const body = asBody(input);
   const url = normalizeWebhookUrl(body.url);
   if (!url) throw new WebhookInputError(URL_INVALID);
-  const events = normalizeEvents(body.events);
+  const events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled() });
   if (!events) throw new WebhookInputError(EVENTS_INVALID);
   // Omitted: the column default, WhatsApp only (what every endpoint received before Instagram).
-  const channels = body.channels === undefined ? ['whatsapp'] : normalizeWebhookChannels(body.channels);
-  if (!channels) throw new WebhookInputError(CHANNELS_INVALID);
+  const channels = body.channels === undefined ? ['whatsapp'] : normalizeWebhookChannels(body.channels, webchatEnabled());
+  if (!channels) throw new WebhookInputError(channelsInvalid());
   const secret = generateWebhookSecret();
   const { data, error } = await db
     .from('webhook_endpoints')
@@ -87,13 +90,27 @@ export async function updateWebhook(
     updates.url = url;
   }
   if ('events' in body) {
-    const events = normalizeEvents(body.events);
+    let events = normalizeEvents(body.events, { crmEvents: webhookCrmEventsEnabled() });
+    // Switch off (a rollback): an endpoint keeps the CRM events it already has on any edit; only adding one is refused.
+    if (!events && !webhookCrmEventsEnabled()) {
+      const kept = normalizeEvents(body.events, { crmEvents: true });
+      if (kept) {
+        const stored = await storedCrmEvents(db, accountId, id);
+        if (kept.every((event) => !isCrmWebhookEvent(event) || stored.includes(event))) events = kept;
+      }
+    }
     if (!events) throw new WebhookInputError(EVENTS_INVALID);
     updates.events = events;
   }
   if ('channels' in body) {
-    const channels = normalizeWebhookChannels(body.channels);
-    if (!channels) throw new WebhookInputError(CHANNELS_INVALID);
+    let channels = normalizeWebhookChannels(body.channels, webchatEnabled());
+    // Switch off (a rollback): an endpoint that already opted into 'webchat' may keep it on any edit;
+    // only adding 'webchat' is refused. Nothing is sent to it while the switch is off.
+    if (!channels && !webchatEnabled()) {
+      const kept = normalizeWebhookChannels(body.channels, true);
+      if (kept?.includes('webchat') && await storedWebchatOptIn(db, accountId, id)) channels = kept;
+    }
+    if (!channels) throw new WebhookInputError(channelsInvalid());
     updates.channels = channels;
   }
   if ('is_active' in body) {
@@ -114,6 +131,19 @@ export async function updateWebhook(
     .maybeSingle();
   if (error) throw storeError('update', error);
   return data ? serializeWebhookEndpoint(data as Record<string, unknown>) : null;
+}
+
+async function storedWebchatOptIn(db: DataClient, accountId: string, id: string): Promise<boolean> {
+  const { data, error } = await db.from('webhook_endpoints').select('channels').eq('id', id).eq('account_id', accountId).maybeSingle();
+  if (error) throw storeError('update', error);
+  return endpointChannels((data as { channels?: unknown } | null)?.channels).includes('webchat');
+}
+
+async function storedCrmEvents(db: DataClient, accountId: string, id: string): Promise<string[]> {
+  const { data, error } = await db.from('webhook_endpoints').select('events').eq('id', id).eq('account_id', accountId).maybeSingle();
+  if (error) throw storeError('update', error);
+  const events = (data as { events?: unknown } | null)?.events;
+  return Array.isArray(events) ? events.filter(isCrmWebhookEvent) : [];
 }
 
 /** One logged delivery attempt (codes and status only; the payload is never stored). */

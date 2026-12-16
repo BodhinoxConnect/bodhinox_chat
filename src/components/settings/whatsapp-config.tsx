@@ -19,6 +19,7 @@ import {
 import { createClient } from '@/lib/data/client';
 import { useAuth } from '@/hooks/use-auth';
 import { useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/ui/page-loading';
 import { useConfirm } from '@/components/ui/confirm-dialog';
@@ -37,11 +38,15 @@ import {
   AccordionContent,
 } from '@/components/ui/accordion';
 import type { WhatsAppConfig as WhatsAppConfigType } from '@/types';
+import { CallRecordingCard } from './numbers/call-recording-card';
 import { NumbersList } from './numbers/numbers-list';
-import { EmbeddedSignupButton } from './numbers/embedded-signup-button';
+import { WhatsAppLinkCard } from './numbers/whatsapp-link-card';
+import { WhatsAppConnectChooser } from './numbers/whatsapp-connect-chooser';
 import { BusinessProfileDialog } from './numbers/business-profile-dialog';
 import { GreenTickChecklist } from './numbers/green-tick-checklist';
 import { numberLabel, useWhatsAppNumbers } from './numbers/use-whatsapp-numbers';
+import { FinishSetupChecklist, showsSetupChecklist } from './numbers/finish-setup-checklist';
+import { embeddedSignupPublicConfig } from '@/lib/whatsapp/embedded-signup';
 
 const MASKED_TOKEN = '••••••••••••••••';
 
@@ -83,6 +88,7 @@ function healthResetReason(payload: { needs_reset?: boolean; reason?: string }):
 export function WhatsAppConfig() {
   const t = useTranslations('Settings.whatsapp');
   const tn = useTranslations('whatsappNumbers');
+  const { formatWith } = useWorkspaceTime();
   const confirm = useConfirm();
   const db = createClient();
   // A workspace can connect several numbers (whatsapp_config rows keyed by
@@ -103,10 +109,16 @@ export function WhatsAppConfig() {
   const [resetting, setResetting] = useState(false);
   const [showToken, setShowToken] = useState(false);
   const [config, setConfig] = useState<WhatsAppConfigType | null>(null);
-  const { numbers, reload: reloadNumbers } = useWhatsAppNumbers();
+  const { numbers, reload: reloadNumbers, manualConnect } = useWhatsAppNumbers();
   const selectedNumber = config ? numbers.find((n) => n.id === config.id) ?? null : null;
   // True while the form is connecting an additional number.
   const [adding, setAdding] = useState(false);
+  // Once Embedded Signup is configured, "Connect with Facebook" is how numbers connect. The
+  // access-token form stays for numbers connected by token, for owners and platform admins
+  // (manualConnect, through the chooser's Advanced option) and while adding a number that way.
+  const signupConfigured = embeddedSignupPublicConfig() !== null;
+  const showTokenForm = !signupConfigured || adding
+    || (config !== null && (selectedNumber?.onboarded_via !== 'embedded_signup' || manualConnect));
   // The business profile dialog of the number the form is showing.
   const [profileOpen, setProfileOpen] = useState(false);
   const [connectionStatus, setConnectionStatus] =
@@ -641,7 +653,11 @@ export function WhatsAppConfig() {
       <div className="grid grid-cols-1 gap-6 min-[1400px]:grid-cols-[minmax(0,1fr)_380px]">
         {/* Main config form */}
         <div className="space-y-6">
-          {canEditSettings && <div className="flex justify-end"><EmbeddedSignupButton canEdit onConnected={() => void reloadNumbers()} /></div>}
+          {canEditSettings && (
+            <div className="flex justify-end">
+              <WhatsAppConnectChooser onConnected={() => void reloadNumbers()} onAddManually={startAdding} manualAllowed={manualConnect} />
+            </div>
+          )}
           {/* Every connected number; picks which one the form below edits. */}
           {(numbers.length > 0 || adding) && (
             <NumbersList
@@ -652,10 +668,17 @@ export function WhatsAppConfig() {
               onSelect={(id) => {
                 if (accountId) void fetchConfig(accountId, id);
               }}
-              onAdd={startAdding}
+              onAdd={signupConfigured ? undefined : startAdding}
               onChanged={handleNumbersChanged}
             />
           )}
+          {numbers.length > 0 && <CallRecordingCard canEdit={canEditSettings} />}
+          {/* A chat link, QR code and website button for a number (built in the browser). */}
+          {numbers.length > 0 && <WhatsAppLinkCard numbers={numbers} />}
+          {/* Numbers connected through Embedded Signup: what is left before they can send. */}
+          {numbers.filter(showsSetupChecklist).map((n) => (
+            <FinishSetupChecklist key={n.id} number={n} canEdit={canEditSettings} onChanged={reloadNumbers} />
+          ))}
 
           {/* Corrupted-token reset banner */}
           {showResetBanner && (
@@ -806,7 +829,7 @@ export function WhatsAppConfig() {
                     dangerouslySetInnerHTML={{
                       __html: t('subscribedSince', {
                         date: config.registered_at
-                          ? new Date(config.registered_at).toLocaleString()
+                          ? formatWith(config.registered_at, { dateStyle: 'medium', timeStyle: 'short' })
                           : t('unknownDate'),
                       }),
                     }}
@@ -864,7 +887,8 @@ export function WhatsAppConfig() {
             </Alert>
           )}
 
-          {/* API Credentials */}
+          {/* API Credentials and the webhook URL: the access-token path (see showTokenForm). */}
+          {showTokenForm && (<>
           <SettingsGroup
             title={adding
               ? tn('settings.addingTitle')
@@ -994,6 +1018,7 @@ export function WhatsAppConfig() {
               </div>
             </SettingsRow>
           </SettingsGroup>
+          </>)}
 
           {/* The business profile of the number the form is showing (Meta's copy).
               Hidden for a removed number: it has no token, so the route answers 409. */}
@@ -1052,6 +1077,7 @@ export function WhatsAppConfig() {
           )}
 
           {/* Save is the one primary action; Test connection and Disconnect sit in its more menu. */}
+          {(showTokenForm || config) && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               onClick={handleSave}
@@ -1067,7 +1093,7 @@ export function WhatsAppConfig() {
                 t('saveConfig')
               )}
             </Button>
-            {adding && numbers.length > 0 && (
+            {adding && (numbers.length > 0 || signupConfigured) && (
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -1091,10 +1117,12 @@ export function WhatsAppConfig() {
               ]}
             />
           </div>
+          )}
         </div>
 
-        {/* Setup Instructions Sidebar */}
+        {/* Setup Instructions Sidebar (the access-token path) */}
         <div className="space-y-6">
+          {showTokenForm && (
           <SettingsGroup title={t('setupInstructions')} footer={t('setupInstructionsDesc')}>
             <SettingsBlock className="py-1">
               <Accordion>
@@ -1197,6 +1225,7 @@ export function WhatsAppConfig() {
                 </a>
             </SettingsBlock>
           </SettingsGroup>
+          )}
 
           {/* Green tick guidance; the display-name step follows the shown number's name status. */}
           {config && <GreenTickChecklist nameStatus={selectedNumber?.name_status ?? null} />}

@@ -7,15 +7,19 @@ import { loadSenderConfig } from '@/lib/whatsapp/sender-config'
 import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/lib/whatsapp/broadcast-resume'
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
+import { requirePlanFeature } from '@/lib/billing/feature-gate'
+import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
+import { RETRYABLE_RECIPIENT_FILTER, templateUnavailable } from '@/lib/whatsapp/send-refusal-codes'
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { db, accountId, userId, role } = await requireRole('agent')
     await requirePermission({ accountId, userId, role }, 'campaigns.send')
+    await requirePlanFeature({ accountId, userId, role }, 'broadcasts')
     const { id } = await params
     const body = await request.json().catch(() => ({}))
     const scope = body.scope === 'failed' || body.scope === 'all' ? body.scope : 'pending'
-    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel').eq('id', id).eq('account_id', accountId).single()
+    const { data, error } = await db.from('broadcasts').select('id,status,scheduled_at,whatsapp_config_id,channel,template_name,template_language').eq('id', id).eq('account_id', accountId).single()
     if (error || !data) return NextResponse.json({ error: 'Broadcast unavailable' }, { status: 404 })
     // A scheduled campaign whose time has passed but has not started was held
     // (its number was disconnected) and may be resumed; one still due later may not.
@@ -38,6 +42,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       if (mapped instanceof BroadcastError) return NextResponse.json({ error: mapped.message, code: mapped.code }, { status: mapped.status })
       throw numberError
     }
+    // Meta refuses every send of a paused, disabled or rejected template: say so instead of resuming
+    // into an immediate pause.
+    if (!instagram && typeof data.template_name === 'string' &&
+      templateUnavailable((await resolveTemplateRow(db, accountId, data.template_name, data.template_language as string | null)).row))
+      return NextResponse.json({ error: 'This campaign\'s template is paused, disabled or rejected in Meta. Resume once Meta approves it again, or duplicate the campaign with an approved template.', code: 'template_unavailable' }, { status: 409 })
     const headerMediaUrl = !instagram && typeof body.headerMediaUrl === 'string' ? body.headerMediaUrl.trim() : undefined
     if (headerMediaUrl && headerMediaUrl.length > 2048) return NextResponse.json({ error: 'Invalid media URL' }, { status: 400 })
     // The recipients this request covers, for the confirmation. Uncertain sends are
@@ -45,6 +54,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (scope !== 'pending') await flagLegacyUncertain(db, id)
     const counted = await db.from('broadcast_recipients').select('id', { count: 'exact', head: true })
       .eq('broadcast_id', id).in('status', scopeStatuses(scope)).is('outcome_uncertain_at', null)
+      // Meta's final refusals (131049, 131026) are never retried.
+      .or(RETRYABLE_RECIPIENT_FILTER)
     if (counted.error) throw new Error('Broadcast recipient count failed')
     const inScope = counted.count ?? 0
     // Pending rows continue pass after pass; failed rows beyond one pass need another retry.

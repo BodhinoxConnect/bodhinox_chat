@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -97,5 +97,25 @@ describe('conversationChannelById', () => {
     const sql = mocks.query.mock.calls[0][0] as { strings: string[]; values: unknown[] };
     expect(sql.strings.join('?')).toMatch(/WHERE id=\?::uuid AND account_id=\?::uuid/);
     expect(sql.values).toEqual([CONV, ACCOUNT]);
+  });
+});
+
+describe('website chat (v1.2-w3)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps /inbox for a workspace with a widget and sends a web chat out of a channel inbox', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', 'true');
+    mocks.channels.mockResolvedValue({ enabled: ['whatsapp'], webchat: { available: true, unavailableReason: null, inUse: true } });
+    expect(await resolveInboxRedirect('all', { filter: 'unread' })).toBeNull();
+    mocks.query.mockResolvedValue([{ channel: 'webchat' }]);
+    expect(await conversationChannelById(tx as never, ACCOUNT, CONV)).toBe('webchat');
+    expect(await resolveInboxRedirect('whatsapp', { c: CONV })).toBe(`/inbox?c=${CONV}`);
+    expect(await resolveInboxRedirect('all', { c: CONV })).toBeNull();
+  });
+
+  it('reads as before while the switch is off', async () => {
+    vi.stubEnv('WEBCHAT_ENABLED', '');
+    mocks.query.mockResolvedValue([{ channel: 'webchat' }]);
+    expect(await conversationChannelById(tx as never, ACCOUNT, CONV)).toBe('whatsapp');
   });
 });

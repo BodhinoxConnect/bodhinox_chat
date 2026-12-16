@@ -38,7 +38,7 @@ export function PrivacySection() {
   const workspaceName = account?.name ?? '';
 
   return (
-    <section className="max-w-3xl animate-in fade-in-50 space-y-6 duration-200">
+    <section className="max-w-3xl animate-in fade-in-50 space-y-6 duration-200" data-support-area="settings.privacy">
       <SettingsPanelHead title={t('title')} description={t('description')} action={<HelpLink section="privacy" />} />
       {canManageMembers ? <WorkspaceExportCard /> : null}
       {canManageMembers ? <SupportAccess /> : null}

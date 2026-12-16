@@ -8,7 +8,7 @@
 
 import { useTranslations } from "next-intl";
 
-import type { FlowTriggerType } from "@/lib/flows/types";
+import type { FlowChannelScope, FlowTriggerType } from "@/lib/flows/types";
 import { AdClickTriggerFields, KeywordTriggerFields, OrderReceivedTriggerFields, TemplateReplyTriggerFields } from "../trigger-fields";
 import {
   DefaultReplyTriggerFields,
@@ -22,6 +22,18 @@ import {
 import { ContactCreatedTriggerFields, OutsideHoursTriggerFields, TagAddedTriggerFields } from "./event-trigger-fields";
 import { EventTriggerFilters } from "@/components/automations/event-trigger-filters";
 import { isEventTriggerType } from "@/lib/events/types";
+import { RULES_INTO_FLOWS_TRIGGERS } from "@/lib/flows/types";
+import { useRulesIntoFlows } from "@/hooks/use-rules-into-flows";
+import {
+  ButtonReplyTriggerFields,
+  ContactDateTriggerFields,
+  ConversationAssignedTriggerFields,
+  EventRunNote,
+  FieldChangedTriggerFields,
+  MessageReceivedTriggerFields,
+  ScheduleTriggerFields,
+  TagRemovedTriggerFields,
+} from "./rules-into-flows-fields";
 
 type Config = Record<string, unknown>;
 
@@ -57,9 +69,50 @@ export const TRIGGER_TITLE_KEYS: Record<FlowTriggerType, string> = {
   appointment_rescheduled: "triggerAppointmentRescheduledTitle",
   appointment_completed: "triggerAppointmentCompletedTitle",
   appointment_no_show: "triggerAppointmentNoShowTitle",
+  tag_removed: "triggerTagRemovedTitle",
+  field_changed: "triggerFieldChangedTitle",
+  conversation_assigned: "triggerConversationAssignedTitle",
+  contact_date: "triggerContactDateTitle",
+  message_received: "triggerMessageReceivedTitle",
+  button_reply: "triggerButtonReplyTitle",
+  schedule: "triggerScheduleTitle",
 };
 
-export function TriggerForm({ type, config, onChange, instagramOnly, shareToStoryOn }: {
+/**
+ * The title key of a trigger in a flow of `scope`: the ad trigger names the
+ * ad it listens for (click-to-WhatsApp, or click-to-Instagram on Instagram).
+ */
+export function triggerTitleKey(type: FlowTriggerType, scope?: FlowChannelScope | null): string {
+  return type === "ad_click" && scope === "instagram" ? "triggerAdClickInstagramTitle" : TRIGGER_TITLE_KEYS[type];
+}
+
+/** Whether `type` is one of the Rules-into-Flows triggers (P3 row 10a), offered only while the workspace's switch is on. */
+export function isRulesIntoFlowsTrigger(type: FlowTriggerType): boolean {
+  return (RULES_INTO_FLOWS_TRIGGERS as readonly string[]).includes(type);
+}
+
+/**
+ * The settings of one trigger. A Rules-into-Flows trigger (row 10c) also says
+ * that event flows send and end; while the workspace's switch is off (or still
+ * loading) its settings are shown read-only, with a note once the switch is
+ * known to be off (a draft made by "Copy to a flow" keeps showing its trigger).
+ */
+export function TriggerForm(props: Parameters<typeof TriggerFields>[0]) {
+  const { enabled, loading } = useRulesIntoFlows();
+  const t = useTranslations("Flows.triggers.rulesIntoFlows");
+  if (!isRulesIntoFlowsTrigger(props.type)) return <TriggerFields {...props} />;
+  return (
+    <div className="space-y-2 md:col-span-2" data-testid="rules-into-flows-trigger">
+      {!enabled && !loading && <p className="rounded-md bg-amber-500/10 px-2 py-1.5 text-xs text-amber-800 dark:text-amber-300" data-testid="rules-into-flows-off">{t("offNote")}</p>}
+      <fieldset disabled={!enabled} inert={!enabled} className="m-0 min-w-0 border-0 p-0">
+        <TriggerFields {...props} />
+      </fieldset>
+      <EventRunNote type={props.type} />
+    </div>
+  );
+}
+
+function TriggerFields({ type, config, onChange, instagramOnly, shareToStoryOn }: {
   type: FlowTriggerType;
   config: Config;
   onChange: (config: Config) => void;
@@ -78,7 +131,7 @@ export function TriggerForm({ type, config, onChange, instagramOnly, shareToStor
     case "ad_click":
       return <AdClickTriggerFields config={config} t={t} instagram={instagramOnly} onChange={onChange} />;
     case "default_reply":
-      return <DefaultReplyTriggerFields config={config} onChange={onChange} />;
+      return <DefaultReplyTriggerFields config={config} onChange={onChange} instagram={instagramOnly} />;
     case "ig_comment":
       return <IgCommentTriggerFields config={config} onChange={onChange} />;
     case "ig_story_reply":
@@ -97,6 +150,20 @@ export function TriggerForm({ type, config, onChange, instagramOnly, shareToStor
       return <TagAddedTriggerFields config={config} onChange={onChange} />;
     case "outside_hours":
       return <OutsideHoursTriggerFields config={config} onChange={onChange} />;
+    case "tag_removed":
+      return <TagRemovedTriggerFields config={config} onChange={onChange} />;
+    case "field_changed":
+      return <FieldChangedTriggerFields config={config} onChange={onChange} />;
+    case "conversation_assigned":
+      return <ConversationAssignedTriggerFields config={config} onChange={onChange} />;
+    case "contact_date":
+      return <ContactDateTriggerFields config={config} onChange={onChange} />;
+    case "message_received":
+      return <MessageReceivedTriggerFields />;
+    case "button_reply":
+      return <ButtonReplyTriggerFields config={config} onChange={onChange} />;
+    case "schedule":
+      return <ScheduleTriggerFields config={config} onChange={onChange} instagram={instagramOnly} />;
     case "first_inbound_message":
     case "manual":
       return null;

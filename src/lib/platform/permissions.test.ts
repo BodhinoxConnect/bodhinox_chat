@@ -4,19 +4,19 @@ import { isPlatformRole, PLATFORM_PERMISSIONS, platformCan, type PlatformPermiss
 const allowed = (role: Parameters<typeof platformCan>[0]) => PLATFORM_PERMISSIONS.filter((p) => platformCan(role, p));
 
 describe('platform permissions', () => {
-  it('gives super_admin everything, and Team and Demo to super_admin only', () => {
+  it('gives super_admin everything, and Team, Demo, entitlement overrides, announcements and AI keys to super_admin only', () => {
     expect(allowed('super_admin')).toEqual([...PLATFORM_PERMISSIONS]);
-    for (const p of ['team', 'demo'] as const) {
+    for (const p of ['team', 'demo', 'entitlements', 'announcements', 'ai_settings'] as const) {
       expect(platformCan('billing', p)).toBe(false);
       expect(platformCan('support', p)).toBe(false);
     }
   });
 
-  it('billing: read, subscriptions, plans and billing; no lifecycle, health or support', () => {
-    expect(allowed('billing')).toEqual<PlatformPermission[]>(['read', 'subscriptions', 'plans', 'billing']);
+  it('billing: read, subscriptions, plans, billing and reading AI usage; no lifecycle, health, support or AI changes', () => {
+    expect(allowed('billing')).toEqual<PlatformPermission[]>(['read', 'subscriptions', 'plans', 'billing', 'ai_usage']);
   });
 
-  it('support: read, lifecycle, health and support; no subscriptions, plans or billing', () => {
+  it('support: read, lifecycle, health and support; no subscriptions, plans, billing or AI usage', () => {
     expect(allowed('support')).toEqual<PlatformPermission[]>(['read', 'lifecycle', 'health', 'support']);
   });
 

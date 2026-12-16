@@ -1,25 +1,31 @@
 'use client';
 
 // The agent editor (AI page, Agents tab): one sheet with name, role, goal and
-// instructions, tone, channels, handover rules and working hours, as in the
-// prototype. Saves through POST /api/ai/agents or PATCH /api/ai/agents/:id.
+// instructions, tone, handover rules, working hours and "Where this agent
+// answers" (the numbers and Instagram accounts, saved at once through
+// PUT /api/ai/agents/:id/accounts). A new agent picks its channels; after it
+// is created the list chooses the exact accounts. Saves the rest through
+// POST /api/ai/agents or PATCH /api/ai/agents/:id.
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Loader2 } from 'lucide-react';
+import { Loader2, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { InfoHint } from '@/components/ui/info-hint';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
+import type { AiChannelsView } from '@/lib/ai/agent-accounts-view';
 import {
-  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, formFrom, formToBody,
+  AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode,
 } from './agent-view';
 
@@ -27,13 +33,16 @@ const trigger = 'min-h-11 w-full sm:min-h-9';
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: {
+export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
   takenNames: readonly string[];
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
+  /** Hears "Where this agent answers" changes (the cards' counts). */
+  onChannelsChange?: (view: AiChannelsView) => void;
+  onOpenSetup?: () => void;
 }) {
   const t = useTranslations('AiStudio');
   const [form, setForm] = useState<AgentForm>(() => formFrom(agent));
@@ -42,7 +51,8 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
   const set = <K extends keyof AgentForm>(key: K, value: AgentForm[K]) => setForm((f) => ({ ...f, [key]: value }));
 
   const save = async () => {
-    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name) });
+    // An existing agent's channels follow "Where this agent answers", never this form.
+    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent });
     if (!built.ok) { setErrors(built.errors); return; }
     setErrors({});
     setBusy(true);
@@ -65,6 +75,33 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
     }
   };
 
+  // A new agent can start from one sentence: role, channels, a name and the
+  // instructions are filled in here (no AI call) for the admin to review.
+  const [sentence, setSentence] = useState('');
+  const [filled, setFilled] = useState(false);
+  const fillFromSentence = () => {
+    const draft = draftFromSentence(sentence);
+    if (!draft) return;
+    const base = t('editor.sentence.name', { role: t(`agents.roles.${draft.role}`) });
+    const taken = new Set(takenNames.map((n) => n.toLowerCase()));
+    let name = base;
+    for (let i = 2; taken.has(name.toLowerCase()) && i < 100; i += 1) name = `${base} ${i}`;
+    setForm((f) => ({
+      ...f,
+      name: f.name.trim() ? f.name : name,
+      role: draft.role,
+      channels: draft.channels,
+      instructions: t('editor.sentence.instructions', { goal: draft.goal }),
+    }));
+    setErrors({});
+    setFilled(true);
+  };
+
+  // Quick replies are an Instagram feature: shown only when this agent answers there.
+  const onInstagram = (agent ? agent.channels : form.channels).includes('instagram');
+  const setQuickReply = (index: number, value: string) =>
+    set('quickReplies', form.quickReplies.map((v, i) => (i === index ? value : v)));
+
   const err = (key: keyof AgentFormErrors, message: string) =>
     errors[key] ? <p className="text-xs font-medium text-destructive" role="alert">{message}</p> : null;
 
@@ -77,6 +114,23 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
         </SheetHeader>
         <form className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); void save(); }} noValidate>
          <div className="flex-1 space-y-4 overflow-y-auto p-4">
+          {!agent && (
+            <div className="space-y-1.5 rounded-xl bg-muted/60 p-3">
+              <div className="flex items-center gap-1">
+                <Label htmlFor="agent-sentence" className="gap-1.5"><Wand2 className="size-4 text-primary" aria-hidden />{t('editor.sentence.label')}</Label>
+                <InfoHint text={t('editor.sentence.hint')} />
+              </div>
+              <div className="flex gap-2">
+                <Input id="agent-sentence" value={sentence} maxLength={300} placeholder={t('editor.sentence.placeholder')}
+                  onChange={(e) => { setSentence(e.target.value); setFilled(false); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); fillFromSentence(); } }} />
+                <Button type="button" variant="outline" className="min-h-11 shrink-0 sm:min-h-9" disabled={!sentence.trim()} onClick={fillFromSentence}>
+                  {t('editor.sentence.apply')}
+                </Button>
+              </div>
+              {filled && <p role="status" className="text-xs text-muted-foreground">{t('editor.sentence.filled')}</p>}
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label htmlFor="agent-name">{t('editor.name')}</Label>
@@ -113,6 +167,13 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
               </SelectContent>
             </Select>
           </div>
+          {agent ? (
+            <section className="space-y-2" aria-labelledby="agent-where-label">
+              <h3 id="agent-where-label" className="text-sm font-medium">{t('where.agentTitle')}</h3>
+              <WhereAiAnswers agentId={agent.id} onChange={onChannelsChange} onOpenSetup={onOpenSetup ? () => { onOpenChange(false); onOpenSetup(); } : undefined} />
+            </section>
+          ) : (
+            <>
           <div className="space-y-1.5">
             <span className="text-sm font-medium" id="agent-channels-label">{t('editor.channels')}</span>
             <div className="flex flex-wrap gap-2" role="group" aria-labelledby="agent-channels-label">
@@ -131,6 +192,25 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved }: 
             </div>
             {err('channels', t('editor.errors.channels'))}
           </div>
+            <p className="text-xs text-muted-foreground">{t('where.newAgentHint')}</p>
+            </>
+          )}
+
+          {onInstagram && (
+            <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">
+              <legend className="px-1.5 text-xs font-semibold text-muted-foreground">{t('editor.igQuickReplies.legend')}</legend>
+              <p className="text-xs text-muted-foreground">{t('editor.igQuickReplies.hint')}</p>
+              {form.quickReplies.map((value, index) => (
+                <div key={index} className={cn('space-y-1', index > 0 && 'border-t border-border pt-3')}>
+                  <Label htmlFor={`agent-quick-reply-${index}`}>{t('editor.igQuickReplies.label', { n: index + 1 })}</Label>
+                  <Input id={`agent-quick-reply-${index}`} value={value} maxLength={QUICK_REPLY_TITLE_MAX}
+                    placeholder={index === 0 ? t('editor.igQuickReplies.placeholder') : undefined}
+                    aria-invalid={errors.quickReplies ? true : undefined} onChange={(e) => setQuickReply(index, e.target.value)} />
+                </div>
+              ))}
+              {err('quickReplies', t('editor.igQuickReplies.error'))}
+            </fieldset>
+          )}
 
           <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">
             <legend className="px-1.5 text-xs font-semibold text-muted-foreground">{t('editor.handoffLegend')}</legend>

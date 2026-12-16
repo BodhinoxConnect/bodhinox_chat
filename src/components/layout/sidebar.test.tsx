@@ -10,7 +10,9 @@ const h = vi.hoisted(() => ({
   isAdmin: false,
   unread: { all: 0, whatsapp: 0, instagram: 0 },
   data: null as WorkspaceChannels | null,
+  support: { enabled: true as boolean | null, open: false, unread: 0, drafts: 0, annotating: false },
 }));
+vi.mock('@/components/support/support-store', () => ({ useSupport: () => h.support, toggleSupport: vi.fn(), setSupport: vi.fn() }));
 vi.mock('next/navigation', () => ({ usePathname: () => h.pathname }));
 vi.mock('@/hooks/use-auth', () => ({
   useAuth: () => ({ profile: null, profileLoading: false, account: null, accountRole: 'agent', signOut: vi.fn() }),
@@ -50,6 +52,7 @@ beforeEach(() => {
   h.isAdmin = false;
   h.unread = { all: 0, whatsapp: 0, instagram: 0 };
   h.data = null;
+  h.support = { enabled: true, open: false, unread: 0, drafts: 0, annotating: false };
 });
 
 describe('Sidebar per channel set', () => {
@@ -113,7 +116,11 @@ describe('Sidebar per channel set', () => {
         </NextIntlClientProvider>,
       );
     expect(withToggle(false)).toMatch(/data-testid="sidebar-collapse" aria-expanded="true"[^>]*title="Sidebar.collapseSidebar"/);
-    expect(withToggle(true)).toMatch(/data-testid="sidebar-collapse" aria-expanded="false"[^>]*title="Sidebar.expandSidebar"/);
+    // Folded, the button shows a hover label instead of the browser's title tip; its name stays in the text.
+    const folded = withToggle(true);
+    expect(folded).toMatch(/data-testid="sidebar-collapse" aria-expanded="false"/);
+    expect(folded).not.toMatch(/data-testid="sidebar-collapse"[^>]*title=/);
+    expect(folded).toMatch(/data-testid="sidebar-collapse"[\s\S]*?Sidebar\.expandSidebar<\/span><\/button>/);
   });
 
   it('marks the right section active for pages that live elsewhere (flows, Instagram tools, commerce, reports)', () => {
@@ -171,6 +178,20 @@ describe('Sidebar per channel set', () => {
 
   it('is see-through chrome with the solid sidebar colour as the fallback', () => {
     expect(render()).toMatch(/<aside class="[^"]*material-chrome[^"]*bg-sidebar/);
+  });
+
+  it('shows Khaga Support as a Support row right after Settings, only while it is on', () => {
+    h.data = workspace({}, {});
+    let html = render();
+    const settings = html.indexOf('href="/settings"');
+    const support = html.indexOf('data-testid="khaga-launcher"');
+    expect(settings).toBeGreaterThan(0);
+    expect(support).toBeGreaterThan(settings);
+    expect(html.slice(settings, support)).not.toMatch(/data-nav-section=/);
+    expect(html).toContain('KhagaSupport.button');
+    h.support = { ...h.support, enabled: false };
+    html = render();
+    expect(html).not.toContain('khaga-launcher');
   });
 
   it('never links to ?tab=whatsapp', () => {

@@ -7,7 +7,8 @@
 //                                    Agents can still answer by hand.
 //   contacts.instagram_opted_in_at   set by START; clears the opt-out.
 //   The contact-wide contacts.opted_out_at (WhatsApp STOP) is not touched here
-//   and still blocks marketing on every channel.
+//   and still blocks marketing on every channel. With the workspace's all-channels
+//   switch (v1.1-h, ./consent-settings) STOP and START change both at once.
 //
 //   instagram_consent_settings: up to 20 extra keywords each way (trimmed and
 //   lowercased), one confirmation reply each way, one flow each way (an
@@ -17,6 +18,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { validInstagramText } from '@/lib/instagram/graph-limits';
 import { STAGE5_LIMITS } from '@/types';
 import { normalizeConsentKeyword, type CustomConsentKeywords } from './consent';
+import { setConsentSource, withConsentSource, type ConsentSource } from './consent-events';
 
 export type ConsentChannel = 'instagram';
 export type ConsentState = 'opted_in' | 'opted_out';
@@ -34,16 +36,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * Records the contact's state on the channel inside the caller's tenant
  * transaction. Opting out keeps the first opt-out time; opting in clears the
  * opt-out and stamps the opt-in time. Returns whether the state changed (a
- * repeated STOP or START changes nothing).
+ * repeated STOP or START changes nothing). `source` is how it changed, for the consent history.
  */
 export async function setChannelConsent(tx: TenantTransaction, accountId: string, contactId: string,
-  channel: ConsentChannel, state: ConsentState): Promise<boolean> {
+  channel: ConsentChannel, state: ConsentState, source: ConsentSource = 'system'): Promise<boolean> {
   if (channel !== 'instagram' || !UUID.test(contactId)) throw new Error('Invalid channel consent change');
-  const changed = state === 'opted_out'
-    ? await tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=now(), updated_at=now()
+  const changed = await withConsentSource(tx, source, () => state === 'opted_out'
+    ? tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=now(), updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND instagram_opted_out_at IS NULL`
-    : await tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=NULL, instagram_opted_in_at=now(), updated_at=now()
-        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND instagram_opted_out_at IS NOT NULL`;
+    : tx.$executeRaw`UPDATE contacts SET instagram_opted_out_at=NULL, instagram_opted_in_at=now(), updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND instagram_opted_out_at IS NOT NULL`);
   return changed > 0;
 }
 
@@ -56,23 +58,60 @@ export async function setChannelConsent(tx: TenantTransaction, accountId: string
  */
 export async function applyInstagramConsent(accountId: string, contactId: string, state: ConsentState): Promise<boolean> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const changed = await setChannelConsent(tx, accountId, contactId, 'instagram', state);
+    const changed = await setChannelConsent(tx, accountId, contactId, 'instagram', state, 'keyword');
     // Only the STOP that unsubscribes ends runs. A repeated STOP, or the same
     // STOP replayed by a retried job (the change and the cleanup commit
     // together), leaves alone the opt-out flow the first one started.
-    if (changed && state === 'opted_out') {
-      await tx.$executeRaw`UPDATE flow_runs r SET status='cancelled', ended_at=now(), end_reason='contact_opted_out', wait_until=NULL
-        WHERE r.account_id=${accountId}::uuid AND r.contact_id=${contactId}::uuid AND r.status='active'
-          AND (EXISTS (SELECT 1 FROM conversations v WHERE v.account_id=r.account_id AND v.id=r.conversation_id AND v.channel='instagram')
-            OR (r.conversation_id IS NULL AND EXISTS (SELECT 1 FROM flows f WHERE f.account_id=r.account_id AND f.id=r.flow_id
-              AND f.channel_scope='instagram')))`;
-      await tx.$executeRaw`WITH expired AS (
-          UPDATE automation_pending_executions p SET status='expired'
-          WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contactId}::uuid AND p.status IN ('pending','awaiting_reply')
-            AND EXISTS (SELECT 1 FROM automations a WHERE a.account_id=p.account_id AND a.id=p.automation_id AND a.channel='instagram')
-          RETURNING log_id)
-        UPDATE automation_logs l SET error_message=${INSTAGRAM_OPT_OUT_WHILE_WAITING}
-        FROM expired e WHERE l.account_id=${accountId}::uuid AND l.id=e.log_id`;
+    if (changed && state === 'opted_out') await endInstagramRunsTx(tx, accountId, contactId);
+    return changed;
+  }, getWorkerPrisma());
+}
+
+/** Ends the contact's active Instagram flow runs and expires its parked Instagram automation runs. */
+async function endInstagramRunsTx(tx: TenantTransaction, accountId: string, contactId: string): Promise<void> {
+  await tx.$executeRaw`UPDATE flow_runs r SET status='cancelled', ended_at=now(), end_reason='contact_opted_out', wait_until=NULL
+    WHERE r.account_id=${accountId}::uuid AND r.contact_id=${contactId}::uuid AND r.status='active'
+      AND (EXISTS (SELECT 1 FROM conversations v WHERE v.account_id=r.account_id AND v.id=r.conversation_id AND v.channel='instagram')
+        OR (r.conversation_id IS NULL AND EXISTS (SELECT 1 FROM flows f WHERE f.account_id=r.account_id AND f.id=r.flow_id
+          AND f.channel_scope='instagram')))`;
+  await tx.$executeRaw`WITH expired AS (
+      UPDATE automation_pending_executions p SET status='expired'
+      WHERE p.account_id=${accountId}::uuid AND p.contact_id=${contactId}::uuid AND p.status IN ('pending','awaiting_reply')
+        AND EXISTS (SELECT 1 FROM automations a WHERE a.account_id=p.account_id AND a.id=p.automation_id AND a.channel='instagram')
+      RETURNING log_id)
+    UPDATE automation_logs l SET error_message=${INSTAGRAM_OPT_OUT_WHILE_WAITING}
+    FROM expired e WHERE l.account_id=${accountId}::uuid AND l.id=e.log_id`;
+}
+
+/**
+ * v1.1-h, for a workspace whose STOP and START count on every channel: changes the WhatsApp (contact-wide) and
+ * Instagram consent together, in one worker transaction. Opting out keeps the first opt-out times and ends every
+ * active flow run and parked Instagram automation run. Opting in clears both; only the channel the customer wrote
+ * on is stamped as a fresh opt-in, the other one only when it had been opted out. Returns whether a row changed.
+ */
+export async function applyConsentAllChannels(accountId: string, contactId: string, state: ConsentState,
+  origin: 'whatsapp' | 'instagram'): Promise<boolean> {
+  if (!UUID.test(contactId)) throw new Error('Invalid channel consent change');
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    await setConsentSource(tx, 'keyword');
+    if (state === 'opted_in') {
+      const whatsapp = origin === 'whatsapp';
+      return await tx.$executeRaw`UPDATE contacts SET
+          opted_in_at=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN now() ELSE opted_in_at END,
+          opt_in_source=CASE WHEN ${whatsapp}::boolean OR opted_out_at IS NOT NULL THEN 'keyword' ELSE opt_in_source END,
+          instagram_opted_in_at=CASE WHEN instagram_opted_out_at IS NOT NULL THEN now() ELSE instagram_opted_in_at END,
+          opted_out_at=NULL, opt_out_source=NULL, instagram_opted_out_at=NULL, updated_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid
+          AND (${whatsapp}::boolean OR opted_out_at IS NOT NULL OR instagram_opted_out_at IS NOT NULL)` > 0;
+    }
+    const changed = await tx.$executeRaw`UPDATE contacts SET
+        opt_out_source=CASE WHEN opted_out_at IS NULL THEN 'keyword' ELSE opt_out_source END,
+        opted_out_at=COALESCE(opted_out_at, now()), instagram_opted_out_at=COALESCE(instagram_opted_out_at, now()), updated_at=now()
+      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid AND (opted_out_at IS NULL OR instagram_opted_out_at IS NULL)` > 0;
+    if (changed) {
+      await tx.$executeRaw`UPDATE flow_runs SET status='cancelled', ended_at=now(), end_reason='contact_opted_out', wait_until=NULL
+        WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND status='active'`;
+      await endInstagramRunsTx(tx, accountId, contactId);
     }
     return changed;
   }, getWorkerPrisma());
@@ -136,7 +175,8 @@ export function customKeywords(settings: Pick<InstagramConsentSettings, 'opt_out
   return { optOut: settings.opt_out_keywords, optIn: settings.opt_in_keywords };
 }
 
-function keywordList(value: unknown): string[] {
+/** A list of own keywords as stored (normalised, unique); throws invalid_keywords. Shared with ./consent-settings. */
+export function keywordList(value: unknown): string[] {
   if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) throw new ConsentSettingsError('invalid_keywords');
   const words: string[] = [];

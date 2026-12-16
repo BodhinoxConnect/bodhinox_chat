@@ -30,6 +30,7 @@ import { clockTimezone, conditionRules, ruleHolds } from './conditions';
 import type { WorkspaceCapabilities } from './node-registry';
 import { choose, startPreview, type PreviewMessage, type PreviewOptions, type PreviewWaiting } from './preview';
 import type { ConditionNodeConfig, ConditionRule, FlowChannelScope, FlowRow } from './types';
+import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { validateFlowForActivation, type ValidationIssue } from './validate';
 import { isUuid, readVersion } from './versions';
 
@@ -339,7 +340,7 @@ export function simulateDryRun(graph: DryRunGraph, request: Pick<DryRunRequest, 
       extra_triggers: graph.flow.extra_triggers ?? [],
       entry_node_id: graph.flow.entry_node_id, fallback_policy: graph.flow.fallback_policy, channel_scope: graph.flow.channel_scope },
     graph.nodes,
-    { caps: ctx.caps },
+    { caps: ctx.caps, consentV2: consentStatusV2Enabled() },
   );
   return {
     trace: state.messages,

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
+import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
 import { getT } from '@/lib/i18n/translate';
@@ -14,6 +15,7 @@ import { requirePermission } from '@/lib/auth/permissions';
 import { FlowVersionError, lockAccountPublishing, readPublishState, saveDraft, type DraftPatch, type VersionNode } from '@/lib/flows/versions';
 import { flowVersionErrorResponse, requireFlowMutation } from '@/lib/flows/version-http';
 import { normalizeTestUsername } from '@/lib/flows/triggers';
+import { flowTriggerGatedOff } from '@/lib/flows/contact-event-start';
 import { assertScopeChangeAllowed, FlowChannelError, flowChannelErrorResponse, scopeChangeAllowed } from '@/lib/flows/channel-section';
 
 const t = getT('Api');
@@ -277,6 +279,10 @@ export async function PUT(
   // validation and 'flows.publish' apply when it is published. An active flow not yet
   // versioned (deploy-window straggler) still runs its draft, so it keeps the old rules.
   const draftIsLive = (current as FlowRow | null)?.status === 'active' && !(current as FlowRow | null)?.published_version_id;
+  // P3 row 10a: switching to a Rules-into-Flows trigger only while AUTOMATION_RULES_INTO_FLOWS_ENABLED is on.
+  if (body.trigger_type !== undefined && body.trigger_type !== (current as FlowRow | null)?.trigger_type && flowTriggerGatedOff(body.trigger_type)) {
+    return NextResponse.json({ error: t('flows.triggerNotEnabled'), code: 'trigger_not_enabled' }, { status: 400 });
+  }
   // New test numbers start a draft running on real phones: that publishes flow behaviour
   // too, so it needs 'flows.publish' like /activate.
   const storedNumbers = (current as FlowRow | null)?.test_numbers ?? [];
@@ -310,7 +316,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[]);
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled() });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }

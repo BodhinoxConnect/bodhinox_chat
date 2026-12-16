@@ -3,7 +3,9 @@
 import { templateMessageView } from '@/lib/whatsapp/template-message-view';
 import { cn } from '@/lib/utils';
 import type { ConversationChannel, Message, MessageReaction, MessageTemplate } from '@/types';
+import { isDeletedMessage } from '@/lib/inbox/deleted-message';
 import {
+  Ban,
   Clock,
   Check,
   CheckCheck,
@@ -11,15 +13,17 @@ import {
   MapPin,
   LayoutTemplate,
   CornerDownLeft,
-  Sparkles,
   CircleHelp,
   ImageOff,
   Link2,
   FileText,
+  RotateCw,
+  Phone,
 } from 'lucide-react';
-import { useState } from 'react';
-import { format } from 'date-fns';
+import { useEffect, useRef, useState } from 'react';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { ReplyQuote } from './reply-quote';
+import { KhagaIcon } from '@/components/agents/khaga-icon';
 import { MessageReactions } from './message-reactions';
 import {
   MediaAudioBubble,
@@ -31,7 +35,39 @@ import {
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
-import { useTranslations } from 'next-intl';
+import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
+import { useFormatter, useTranslations } from 'next-intl';
+
+/** The final outcome of automatic retries after Meta rate-limited this send (Batch D). */
+export interface MessageRetry {
+  attempts: number;
+  outcome: 'sent' | 'gave_up' | 'stopped';
+}
+
+/**
+ * The info line for one final retry-log row, or null for none. An uncertain outcome shows nothing
+ * (the message's own 'not confirmed' state covers it), and a different refusal on a retry reads as
+ * not sent; 'stopped' is kept for a send that was no longer allowed (pause, suspension, consent).
+ */
+export function messageRetryFromLog(row: { attempts: number; outcome: MessageRetry['outcome']; reason_code?: string | null }): MessageRetry | null {
+  if (row.outcome === 'stopped' && row.reason_code === 'outcome_uncertain') return null;
+  if (row.outcome === 'stopped' && row.reason_code === 'refused') return { attempts: row.attempts, outcome: 'gave_up' };
+  return { attempts: row.attempts, outcome: row.outcome };
+}
+
+/** Our request for permission to call this customer (v2.0-c). */
+function CallPermissionRequest({ text }: { text: string }) {
+  const t = useTranslations('Calls.permission');
+  return (
+    <div data-call-permission-request>
+      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold opacity-80">
+        <Phone className="size-3" aria-hidden />
+        {t('requestLabel')}
+      </p>
+      <p className="text-sm break-words whitespace-pre-wrap">{text}</p>
+    </div>
+  );
+}
 
 interface MessageBubbleProps {
   message: Message;
@@ -53,6 +89,8 @@ interface MessageBubbleProps {
   receipt?: boolean;
   /** Inside <MessageActions>, which owns the row alignment and width cap. */
   wrapped?: boolean;
+  /** Automatic retries of this send after a rate limit, when there were any. */
+  retry?: MessageRetry;
 }
 
 /** Instagram's words for a sent message's state (it shows no ticks); null where it shows nothing. */
@@ -228,6 +266,16 @@ function MessageContent({
   onOpenMedia?: (messageId: string) => void;
   channel?: ConversationChannel;
 }) {
+  // v1.1-r: deleted for everyone; the content is gone. Takes the bubble's own text colour.
+  if (isDeletedMessage(message)) {
+    return (
+      <span data-message-deleted className="inline-flex items-center gap-1 italic opacity-80">
+        <Ban className="size-3.5 shrink-0" aria-hidden />
+        {t(message.deleted_by_customer_at ? 'deletedByCustomer' : 'deletedInPhoneApp')}
+      </span>
+    );
+  }
+
   // Passed to the media bubbles as a no-arg callback; `undefined` when the
   // parent wired up no viewer, which is what makes them non-clickable.
   const openMedia = onOpenMedia ? () => onOpenMedia(message.id) : undefined;
@@ -453,6 +501,12 @@ function MessageContent({
       //  - OUTBOUND with NO payload (legacy bot/Flow sends from before
       //    migration 035 backfilled the column): show the body text plainly —
       //    it is our own message, NOT a customer tap.
+      const pay = message.sender_type !== 'customer' ? whatsAppPayFromPayload(message.interactive_payload) : null;
+      if (pay) return <WhatsAppPayBubble payload={pay} />;
+      // A request for permission to call (v2.0-c).
+      if (message.sender_type !== 'customer' && (message.interactive_payload as { kind?: unknown } | null | undefined)?.kind === 'call_permission_request') {
+        return <CallPermissionRequest text={message.content_text ?? ''} />;
+      }
       // A customer's address-form reply stores its fields here too; show its text instead.
       if (message.interactive_payload && message.sender_type !== 'customer') {
         return (
@@ -503,14 +557,88 @@ export function MessageBubble({
   channel,
   receipt,
   wrapped = false,
+  retry,
 }: MessageBubbleProps) {
   const t = useTranslations('Inbox.bubble');
   const tc = useTranslations('Inbox.channel');
 
   const isAgent =
     message.sender_type === 'agent' || message.sender_type === 'bot';
-  const time = format(new Date(message.created_at), 'HH:mm');
+  const { formatWith } = useWorkspaceTime();
+  const time = formatWith(message.created_at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const failure = isAgent ? failureReason(message) : null;
+  const formatter = useFormatter();
+  // Tap the bubble for a small card with its delivery state and full date
+  // (AiSensy's message info); a tap elsewhere or Escape closes it.
+  const [infoOpen, setInfoOpen] = useState(false);
+  const bubbleRef = useRef<HTMLDivElement>(null);
+  const toggleInfo = (event: React.MouseEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest('a, button, video, audio, [role="button"]')) return;
+    if (window.getSelection()?.toString()) return;
+    setInfoOpen((open) => !open);
+  };
+  useEffect(() => {
+    if (!infoOpen) return;
+    const close = (event: PointerEvent) => {
+      if (!bubbleRef.current?.contains(event.target as Node)) setInfoOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setInfoOpen(false); };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [infoOpen]);
+  const fullTime = formatter.dateTime(new Date(message.created_at), { dateStyle: 'medium', timeStyle: 'short' });
+  // Hover (with a short delay) or tap opens the card; leaving the message closes it.
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearHover = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); hoverTimer.current = null; };
+  useEffect(() => clearHover, []);
+  const hoverIn = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    clearHover();
+    hoverTimer.current = setTimeout(() => setInfoOpen(true), 250);
+  };
+  const hoverOut = (event: React.PointerEvent) => {
+    if (event.pointerType !== 'mouse') return;
+    clearHover();
+    setInfoOpen(false);
+  };
+  // The delivery steps: each one reached is lit, with the time WhatsApp reported it.
+  const stepTime = (iso: string | null | undefined) =>
+    iso ? formatter.dateTime(new Date(iso), { dateStyle: 'medium', timeStyle: 'short' }) : undefined;
+  const stepTimes = { sent: stepTime(message.sent_at) ?? fullTime, delivered: stepTime(message.delivered_at), read: stepTime(message.read_at) };
+  const STEPS = ['sent', 'delivered', 'read'] as const;
+  const reached = ({ sending: -1, unknown: -1, failed: 0, sent: 0, delivered: 1, read: 2 } as Record<string, number>)[message.status] ?? 0;
+  type InfoRow = { key: string; icon: React.ReactNode; label: string; time?: string; lit: boolean };
+  const baseInfoRows: InfoRow[] = !isAgent
+    ? [{ key: 'received', icon: <CheckCheck className="h-3 w-3" />, label: t('info.received'), time: fullTime, lit: true }]
+    : message.status === 'sending' || message.status === 'unknown'
+      ? [{ key: message.status, icon: <StatusIcon status={message.status} />, label: t(`info.${message.status}`), time: fullTime, lit: true }]
+      : [
+          ...STEPS.map((step, index) => ({
+            key: step,
+            icon: step === 'sent' ? <Check className="h-3 w-3" /> : <CheckCheck className={cn('h-3 w-3', step === 'read' && index <= reached && 'text-blue-500')} />,
+            label: t(`info.${step}`),
+            time: stepTimes[step],
+            lit: index <= reached,
+          })).filter((row) => message.status !== 'failed' || row.key === 'sent'),
+          ...(message.status === 'failed'
+            ? [{ key: 'failed', icon: <XCircle className="h-3 w-3 text-red-500" />, label: t('info.failed'), lit: true }]
+            : []),
+        ];
+  // One more line when the send was retried automatically after a rate limit.
+  const infoRows: InfoRow[] = isAgent && retry && retry.attempts > 0
+    ? [...baseInfoRows, {
+        key: 'retry',
+        icon: <RotateCw className="h-3 w-3" />,
+        label: retry.outcome === 'sent' ? t('info.retrySent', { count: retry.attempts })
+          : retry.outcome === 'gave_up' ? t('info.retryFailed', { count: retry.attempts })
+          : t('info.retryStopped'),
+        lit: true,
+      }]
+    : baseInfoRows;
 
   if (channel === 'instagram') {
     // Instagram's own look: round bubbles, the time on hover (and for screen readers),
@@ -529,9 +657,9 @@ export function MessageBubble({
         {(message.ai_generated || state) && (
           <div className="mt-0.5 flex items-center gap-1 px-2">
             {message.ai_generated && (
-              <span className="ig-message-badge inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] leading-none font-semibold"
-                title={t('aiBadgeTitle')}>
-                <Sparkles className="h-2.5 w-2.5" />
+              <span className="ig-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+                data-khaga-badge title={t('aiBadgeTitle')}>
+                <KhagaIcon className="size-3.5" />
                 {t('aiBadge')}
               </span>
             )}
@@ -554,10 +682,12 @@ export function MessageBubble({
   // Row alignment + width cap are owned by <MessageActions> so its hover
   // group matches the bubble's content area, not the full row.
   return (
-    <div className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
+    <div ref={bubbleRef} onPointerEnter={hoverIn} onPointerLeave={hoverOut} data-support-redact="" className={cn('flex flex-col', isAgent ? 'items-end' : 'items-start')}>
       <div
+        onClick={toggleInfo}
         className={cn(
-          'studio-message relative rounded-[18px] px-3 py-2 leading-relaxed',
+          'studio-message relative cursor-pointer rounded-[18px] px-3 py-2 leading-relaxed transition-transform duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96] motion-reduce:transition-none',
+          infoOpen && 'scale-[1.02]',
           isAgent
             ? 'studio-message-outgoing bg-primary text-primary-foreground rounded-br-md'
             : 'bg-muted text-foreground rounded-bl-md'
@@ -575,26 +705,45 @@ export function MessageBubble({
           onOpenMedia={onOpenMedia}
           channel={channel}
         />
-        <div
-          className={cn(
-            'mt-1 flex items-center gap-1',
-            isAgent ? 'justify-end' : 'justify-start'
-          )}
-        >
-          {/* Identify replies generated by the auto-reply bot. */}
-          {message.ai_generated && (
+        {/* Identify replies generated by the auto-reply bot. */}
+        {message.ai_generated && (
+          <div className={cn('mt-1 flex items-center gap-1', isAgent ? 'justify-end' : 'justify-start')}>
             <span
-              className="studio-message-badge bg-primary/10 text-primary inline-flex items-center gap-0.5 rounded-full px-1.5 py-px text-[10px] leading-none font-semibold"
+              className="studio-message-badge inline-flex items-center gap-1 rounded-full bg-orange-50 py-px pr-1.5 pl-0.5 text-[10px] leading-none font-semibold text-orange-800 ring-1 ring-orange-200 dark:bg-orange-500/10 dark:text-orange-200 dark:ring-orange-500/30"
+              data-khaga-badge
               title={t('aiBadgeTitle')}
             >
-              <Sparkles className="h-2.5 w-2.5" />
+              <KhagaIcon className="size-3.5" />
               {t('aiBadge')}
             </span>
+          </div>
+        )}
+        <span className="sr-only">{time}</span>
+      </div>
+      <div data-message-time className={cn('relative flex items-center gap-1 px-1 pt-1', isAgent ? 'justify-end' : 'justify-start')}>
+        <span aria-hidden className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
+        {isAgent && (
+          <StatusIcon status={message.status} title={failure} uncertainTitle={tc('deliveryUncertain')} />
+        )}
+        <div
+          data-message-info
+          role="status"
+          aria-hidden={!infoOpen}
+          className={cn(
+            'bg-popover text-popover-foreground ring-border/60 absolute top-full z-20 mt-1 min-w-48 rounded-lg px-3 py-2 text-[11px] whitespace-nowrap shadow-[0_2px_12px_rgba(0,0,0,0.12)] ring-1 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
+            isAgent ? 'right-0 origin-top-right' : 'left-0 origin-top-left',
+            infoOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-75 opacity-0'
           )}
-          <span className="text-muted-foreground text-[11px] tabular-nums">{time}</span>
-          {isAgent && (
-            <StatusIcon status={message.status} title={failure} uncertainTitle={tc('deliveryUncertain')} />
-          )}
+        >
+          <ul className="space-y-1.5">
+            {infoRows.map((row) => (
+              <li key={row.key} data-info-step={row.key} className={cn('flex items-center gap-2', !row.lit && 'opacity-40')}>
+                <span className="text-muted-foreground inline-flex w-3 justify-center">{row.icon}</span>
+                <span className="font-semibold">{row.label}</span>
+                {row.time && <span className="text-muted-foreground ml-auto pl-3 tabular-nums">{row.time}</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
       {failure && (

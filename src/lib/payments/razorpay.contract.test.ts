@@ -40,7 +40,7 @@ describe('[PAY-01] [PAY-02] [COM-05] Razorpay payment links, payments and refund
     const link = await fetchPaymentLink({ ...CREDS, id: 'plink_FixtureLink001' });
     expect(link).toMatchObject({ status: 'paid', amountPaidMinor: 49900, payments: [{ paymentId: 'pay_FixturePay0001', amountMinor: 49900, status: 'captured' }] });
     const payment = await fetchPayment({ ...CREDS, id: 'pay_FixturePay0001' });
-    expect(payment).toEqual({ id: 'pay_FixturePay0001', amountMinor: 49900, currency: 'INR', status: 'captured', captured: true, method: 'upi', amountRefundedMinor: 0, createdAt: 1762336900 });
+    expect(payment).toEqual({ id: 'pay_FixturePay0001', amountMinor: 49900, currency: 'INR', status: 'captured', captured: true, method: 'upi', amountRefundedMinor: 0, createdAt: 1762336900, orderId: null, notesReference: null });
     expect(isCaptured(payment)).toBe(true);
     // Customer details in the response are never carried into our types.
     expect(JSON.stringify(payment)).not.toMatch(/example\.com|9800000301|fixture@upi/);

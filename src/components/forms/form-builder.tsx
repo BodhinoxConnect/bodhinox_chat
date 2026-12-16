@@ -284,8 +284,8 @@ export function FormBuilder({
   const screenErr = (key: string) => errorMap.get(`${screenPath}.${key}`) ?? [];
 
   return (
-    <div className="space-y-4">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+    <div data-support-area="forms.builder" className="space-y-4">
+      <header data-support-area="forms.builder.header" className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-start gap-2">
           <Link href="/forms" aria-label={t("backToList")} className={buttonVariants({ variant: "ghost", size: "icon-sm" })}>
             <ArrowLeft />
@@ -416,7 +416,7 @@ export function FormBuilder({
         <TabsContent value="build" className="mt-4">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
             <div className="space-y-4">
-              <section aria-label={t("screens")} className="space-y-2">
+              <section data-support-area="forms.builder.screens" aria-label={t("screens")} className="space-y-2">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-foreground">{t("screensCount", { count: screens.length, max: FORM_LIMITS.maxScreens })}</h2>
                   {!readOnly && (
@@ -450,7 +450,7 @@ export function FormBuilder({
                 </div>
               </section>
 
-              <section aria-label={t("screenSettings")} className="space-y-3 rounded-xl border border-border bg-card p-4">
+              <section data-support-area="forms.builder.screen-settings" aria-label={t("screenSettings")} className="space-y-3 rounded-xl border border-border bg-card p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="text-sm font-semibold text-foreground">{t("screenN", { n: current + 1 })}</h3>
                   {!readOnly && (
@@ -500,7 +500,7 @@ export function FormBuilder({
                 <FieldErrors id="screen-errors" messages={[...screenErr("id"), ...screenErr("fields")]} />
               </section>
 
-              <section aria-label={t("fields")} className="space-y-3">
+              <section data-support-area="forms.builder.fields" aria-label={t("fields")} className="space-y-3">
                 {screen.fields.length === 0 && (
                   <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{t("noFields")}</p>
                 )}
@@ -528,7 +528,7 @@ export function FormBuilder({
               </section>
 
               {!readOnly && (
-                <section aria-label={t("palette")} className="space-y-2">
+                <section data-support-area="forms.builder.palette" aria-label={t("palette")} className="space-y-2">
                   <h3 className="text-sm font-semibold text-foreground">{t("addField")}</h3>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
                     {FORM_FIELD_TYPES.map((type) => {
@@ -550,7 +550,7 @@ export function FormBuilder({
                 </section>
               )}
 
-              <section aria-label={t("settings")} className="space-y-4 rounded-xl border border-border bg-card p-4">
+              <section data-support-area="forms.builder.settings" aria-label={t("settings")} className="space-y-4 rounded-xl border border-border bg-card p-4">
                 <div className="space-y-1.5">
                   <Label htmlFor="form-success">{t("successMessage")}</Label>
                   <Textarea
@@ -590,7 +590,7 @@ export function FormBuilder({
               </section>
             </div>
 
-            <aside aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:top-4 lg:self-start">
+            <aside data-support-area="forms.builder.preview" aria-label={t("previewTitle")} className="space-y-2 lg:sticky lg:top-4 lg:self-start">
               <h2 className="text-sm font-semibold text-foreground">{t("previewTitle")}</h2>
               <FormPreview
                 definition={draft.definition}

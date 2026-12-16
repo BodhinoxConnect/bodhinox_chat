@@ -110,7 +110,7 @@ export function CatalogueAdmin() {
   const [stockSection, setStockSection] = useState<StockSection>("inventory");
   const canManage = useCan("edit-settings");
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" data-support-area="commerce.catalogue">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
       <div role="tablist" aria-label={t("title")} className="flex flex-wrap gap-1 border-b border-border">
         {TABS.map((key) => (

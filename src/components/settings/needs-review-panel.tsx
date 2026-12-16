@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { CircleCheck } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -24,6 +25,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: number) => void }) {
   const t = useTranslations('NeedsReview');
   const locale = useLocale();
+  const { timeZone } = useWorkspaceTime();
   const confirm = useConfirm();
   const [items, setItems] = useState<NeedsReviewItem[] | null>(null);
   const [total, setTotal] = useState(0);
@@ -99,7 +101,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
   if (!items.length) return <div>{head}<EmptyState icon={CircleCheck} title={t('empty')} body={t('emptyBody')} /></div>;
 
   return (
-    <div>
+    <div data-support-area="settings.needs-review">
       {head}
       <GroupedList header={t('count', { count: total })}>
         {items.map((item) => (
@@ -110,7 +112,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
               <span className="flex flex-wrap items-center gap-x-2">
                 <span>{t(`reasons.${item.reason}`)}</span>
                 <span aria-hidden>·</span>
-                <span>{formatDate(item.created_at, { style: 'datetime', locale })}</span>
+                <span>{formatDate(item.created_at, { style: 'datetime', locale, timeZone })}</span>
                 {item.contact ? (
                   <>
                     <span aria-hidden>·</span>

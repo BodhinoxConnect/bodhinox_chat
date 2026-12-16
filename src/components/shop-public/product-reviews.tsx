@@ -23,9 +23,9 @@ export interface ReviewLabels {
 }
 
 /** The product page's reviews: average and count, then the latest published ones. Shows nothing when there are none. */
-export function ProductReviewsSection({ reviews, locale, labels }: { reviews: ProductReviews; locale: string; labels: ReviewLabels }) {
+export function ProductReviewsSection({ reviews, locale, timeZone, labels }: { reviews: ProductReviews; locale: string; timeZone: string; labels: ReviewLabels }) {
   if (!reviews.summary) return null;
-  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone });
   return (
     <section id="reviews" aria-labelledby="reviews-title" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

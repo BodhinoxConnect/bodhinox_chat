@@ -19,6 +19,7 @@ import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { isUniqueViolation } from '@/lib/contacts/dedupe'
 import { NoNumberError } from '@/lib/whatsapp/numbers'
 import { loadPickableNumbers, loadSenderConfig, numberErrorText, pickDefaultNumber } from '@/lib/whatsapp/sender-config'
+import { allowsConversation, allowsNumber, channelAccessFor } from '@/lib/inbox/channel-access'
 import { claimOnAgentReply } from '@/lib/inbox/lifecycle'
 import { instagramConfig } from '@/lib/instagram/config'
 import { InstagramError } from '@/lib/instagram/errors'
@@ -28,6 +29,7 @@ import { logAiEvent } from '@/lib/ai/log'
 import { manualReplyBlock } from '@/lib/platform/lifecycle'
 import { demoNotSentResponse, storeDemoReply } from '@/lib/platform/demo'
 import { logContactActivity } from '@/lib/contacts/profile'
+import { webchatEnabled } from '@/lib/webchat/config'
 
 const t = getT('Api')
 const tForm = getT('Validation.formSend')
@@ -177,6 +179,11 @@ export async function POST(request: Request) {
       if ((data as { channel?: string | null }).channel === 'instagram') {
         return sendInstagramMessage({ accountId, userId, role, conversationId: data.id, body, aiSuggestionId })
       }
+      // v1.2-w3: a website chat, only while the switch is on (off: it falls through to the
+      // WhatsApp core, which refuses it as before).
+      if ((data as { channel?: string | null }).channel === 'webchat' && webchatEnabled()) {
+        return sendWebchatMessage({ accountId, userId, role, conversationId: data.id, body })
+      }
       conversationId = data.id
     } else {
       // contact_id path: verify the contact is in this account first so a
@@ -201,6 +208,8 @@ export async function POST(request: Request) {
       try {
         const requested = typeof whatsappConfigIdInput === 'string' && whatsappConfigIdInput ? whatsappConfigIdInput : null
         numberId = (await loadSenderConfig(db, accountId, requested)).id
+        // Per-channel team access: a member limited to other numbers cannot open a chat on this one.
+        if (!allowsNumber(await channelAccessFor({ accountId, userId, role }), numberId)) throw new NoNumberError('not_found')
       } catch (err) {
         if (err instanceof NoNumberError) {
           return NextResponse.json(
@@ -403,6 +412,46 @@ async function sendInstagramMessage(args: {
     if (err instanceof InstagramSendRejectedError)
       return NextResponse.json({ error: err.code, message: tIg('meta_error'), message_id: err.messageId },
         { status: 502, headers: NO_STORE })
+    throw err
+  }
+}
+
+/**
+ * A website chat reply (v1.2-w3): text, an image (optional caption) or a PDF, stored as 'sent' with no
+ * provider call (src/lib/webchat/composer-send.ts). A member whose channel access leaves out website
+ * chat gets the same 404 as an unknown conversation. The client's channel is never read.
+ */
+async function sendWebchatMessage(args: {
+  accountId: string
+  userId: string
+  role: 'owner' | 'admin' | 'agent' | 'viewer'
+  conversationId: string
+  body: Record<string, unknown>
+}) {
+  const member = { accountId: args.accountId, userId: args.userId, role: args.role }
+  if (!allowsConversation(await channelAccessFor(member), { channel: 'webchat' }))
+    return NextResponse.json({ error: t('common.conversationNotFound') }, { status: 404 })
+  // Loaded only for web chats, so the WhatsApp path's module graph is unchanged.
+  const { WebchatSendError, sendWebchatFromComposer } = await import('@/lib/webchat/composer-send')
+  const { body } = args
+  try {
+    const result = await sendWebchatFromComposer({
+      accountId: args.accountId,
+      userId: args.userId,
+      conversationId: args.conversationId,
+      messageType: body.message_type,
+      contentText: body.content_text,
+      mediaUrl: body.media_url,
+      filename: body.filename,
+      replyToMessageId: body.reply_to_message_id,
+    })
+    await claimOnAgentReply(member, args.conversationId).catch(() => console.error('[send] conversation claim failed'))
+    return NextResponse.json({ success: true, message_id: result.messageId })
+  } catch (err) {
+    if (err instanceof WebchatSendError) {
+      const message = err.code === 'not_found' ? t('common.conversationNotFound') : t(`webchat.${err.code}`)
+      return NextResponse.json({ error: err.code, message }, { status: err.status })
+    }
     throw err
   }
 }

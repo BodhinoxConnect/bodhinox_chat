@@ -1,13 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BellRing, CalendarClock, Clock, Loader2, X } from "lucide-react";
+import { BellRing, CalendarClock, CalendarDays, Clock, Loader2, X } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { authFetch } from "@/lib/auth/client";
+import { cn } from "@/lib/utils";
+import { useWorkspaceTime } from "@/hooks/use-workspace-time";
+import { addDays } from "@/lib/analytics/range";
+import { dayInZone, fromZonedInput, toZonedInput, wallTimeToUtc } from "@/lib/time/workspace-time";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { PanelIcon } from "./panel-icon";
+import { TimeWheels } from "./time-wheels";
+import { MonthCalendar } from "./month-calendar";
 import {
   Dialog,
   DialogContent,
@@ -26,22 +34,20 @@ import {
 /** Fired when the member's snoozes change, so the inbox list can hide or show the conversation. */
 export const SNOOZES_CHANGED_EVENT = "inbox:snoozes-changed";
 
-/** A datetime-local value (the browser's own zone) for a date. */
-export function toLocalInput(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+/** A datetime-local value for a date, in the workspace time zone. */
+export function toLocalInput(date: Date, timeZone: string): string {
+  return toZonedInput(date, timeZone);
 }
 
 export type ReminderPreset = "oneHour" | "threeHours" | "tomorrow" | "nextWeek";
 
-/** The time a preset means from `now`; "tomorrow morning" and "next week" are 09:00 local. */
-export function presetTime(preset: ReminderPreset, now: Date = new Date()): Date {
-  const at = new Date(now);
+/** The time a preset means from `now`; "tomorrow morning" and "next week" are 09:00 workspace time. */
+export function presetTime(preset: ReminderPreset, timeZone: string, now: Date = new Date()): Date {
   if (preset === "oneHour") return new Date(now.getTime() + 60 * 60_000);
   if (preset === "threeHours") return new Date(now.getTime() + 3 * 60 * 60_000);
-  at.setDate(at.getDate() + (preset === "tomorrow" ? 1 : 7));
-  at.setHours(9, 0, 0, 0);
-  return at;
+  const day = addDays(dayInZone(now, timeZone), preset === "tomorrow" ? 1 : 7);
+  // 09:00 exists in every zone's day; the 10:00 fallback is defensive.
+  return wallTimeToUtc(day, "09:00", timeZone) ?? wallTimeToUtc(day, "10:00", timeZone) ?? new Date(now.getTime() + 24 * 3_600_000);
 }
 
 /** A server error code as the key under Inbox.reminders.errors / Inbox.scheduled.errors. */
@@ -67,22 +73,24 @@ interface FollowUpsOptions {
   onScheduled: () => void;
   /** The thread shows reminders in its own banner (ReminderBanner); the list then shows scheduled replies only. */
   hideReminders?: boolean;
+  /** No Schedule send item (website chat, v1.2-w3: scheduled replies are not supported there). */
+  scheduleHidden?: boolean;
 }
-
-const TOOL_BUTTON =
-  "text-muted-foreground hover:bg-muted hover:text-foreground inline-flex size-8 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-lg p-0 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * Reminders, snooze and scheduled replies for one conversation, in three
- * parts the composer places itself: `tools` (icon buttons for its tool row:
- * Schedule send, and Remind me unless the thread banner has reminders),
+ * parts the composer places itself: `menuItems` (its "+" menu's Schedule send,
+ * and Remind me unless the thread banner has reminders),
  * `list` (what is queued, above the text box; null when nothing is) and
  * `dialogs` (always rendered). The server decides everything (role, channel,
  * window); this only collects the time and shows what is queued.
  */
-export function useFollowUps({ conversationId, channel, draftText, readOnly, scheduleDisabled, onScheduled, hideReminders = false }: FollowUpsOptions) {
+export function useFollowUps({ conversationId, channel, draftText, readOnly, scheduleDisabled, onScheduled, hideReminders = false,
+  scheduleHidden = false }: FollowUpsOptions) {
   const t = useTranslations("Inbox.reminders");
   const ts = useTranslations("Inbox.scheduled");
+  const tZone = useTranslations("TimeZonePicker");
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const format = useFormatter();
   const [reminders, setReminders] = useState<ConversationReminder[]>([]);
   const [scheduled, setScheduled] = useState<ScheduledReply[]>([]);
@@ -139,8 +147,8 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
   };
 
   const saveSchedule = async () => {
-    const at = new Date(when);
-    if (!when || Number.isNaN(at.getTime())) return;
+    const at = fromZonedInput(when, timeZone);
+    if (!at) return;
     const ok = await send("/api/inbox/scheduled-replies", "POST", {
       conversation_id: conversationId, content: draftText, send_at: at.toISOString(),
     }, SCHEDULED_ERRORS, "scheduled");
@@ -160,24 +168,26 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     if (await send(`/api/inbox/scheduled-replies/${id}`, "PATCH", body, SCHEDULED_ERRORS, "scheduled")) await load();
   };
 
-  const openSchedule = () => { setWhen(toLocalInput(presetTime("oneHour"))); setScheduleOpen(true); };
+  const openSchedule = () => { setWhen(toLocalInput(presetTime("oneHour", timeZone), timeZone)); setScheduleOpen(true); };
 
   const visibleReminders = hideReminders ? [] : reminders.filter((r) => r.status === "pending" || r.status === "fired");
   const hasItems = visibleReminders.length > 0 || scheduled.length > 0;
   const hasDraft = !!draftText.trim();
 
-  const tools = (
+  const menuItems = (
     <>
       {!hideReminders && (
-        <button type="button" disabled={readOnly} onClick={() => setReminderOpen(true)}
-          aria-label={t("add")} title={t("add")} data-follow-up-remind className={TOOL_BUTTON}>
-          <BellRing className="h-4 w-4" aria-hidden />
-        </button>
+        <DropdownMenuItem disabled={readOnly} onClick={() => setReminderOpen(true)} data-follow-up-remind>
+          <PanelIcon icon={BellRing} tone="amber" className="size-6 rounded-md" />
+          {t("add")}
+        </DropdownMenuItem>
       )}
-      <button type="button" disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule}
-        aria-label={ts("schedule")} title={hasDraft ? ts("schedule") : ts("errors.empty")} data-follow-up-schedule className={TOOL_BUTTON}>
-        <CalendarClock className="h-4 w-4" aria-hidden />
-      </button>
+      {!scheduleHidden && (
+        <DropdownMenuItem disabled={readOnly || scheduleDisabled || !hasDraft} onClick={openSchedule} data-follow-up-schedule>
+          <PanelIcon icon={CalendarClock} tone="slate" className="size-6 rounded-md" />
+          {ts("schedule")}
+        </DropdownMenuItem>
+      )}
     </>
   );
 
@@ -247,6 +257,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
             <label className="block text-xs font-medium">
               {ts("sendAt")}
               <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-1" />
+              <span className="text-muted-foreground mt-1 block font-normal">{tZone("inZone", { zone: zoneShort })}</span>
             </label>
             <p className="text-muted-foreground text-xs">{channel === "instagram" ? ts("hintInstagram") : ts("hintWhatsapp")}</p>
           </div>
@@ -261,7 +272,7 @@ export function useFollowUps({ conversationId, channel, draftText, readOnly, sch
     </>
   );
 
-  return { tools, list, dialogs };
+  return { menuItems, list, dialogs };
 }
 
 interface ReminderDialogProps {
@@ -275,9 +286,14 @@ interface ReminderDialogProps {
 /** Set a reminder or snooze for one conversation. Opened from the composer's tools and the thread header's bell. */
 export function ReminderDialog({ conversationId, open, onOpenChange, reminder = null }: ReminderDialogProps) {
   const t = useTranslations("Inbox.reminders");
+  const format = useFormatter();
+  const tZone = useTranslations("TimeZonePicker");
+  const { timeZone, zoneShort } = useWorkspaceTime();
   const [when, setWhen] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  // The calendar or the time wheels, one at a time, inside the dialog.
+  const [picker, setPicker] = useState<"date" | "time" | null>(null);
 
   // Each opening starts an hour from now with an empty note.
   const [openedFor, setOpenedFor] = useState<string | null>(null);
@@ -285,14 +301,15 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
   if (openKey !== openedFor) {
     setOpenedFor(openKey);
     if (openKey) {
-      setWhen(toLocalInput(reminder ? new Date(reminder.remind_at) : presetTime("oneHour")));
+      setWhen(toLocalInput(reminder ? new Date(reminder.remind_at) : presetTime("oneHour", timeZone), timeZone));
       setNote(reminder?.note ?? "");
+      setPicker(null);
     }
   }
 
   const save = async (kind: ConversationReminderKind) => {
-    const at = new Date(when);
-    if (!when || Number.isNaN(at.getTime()) || busy) return;
+    const at = fromZonedInput(when, timeZone);
+    if (!at || busy) return;
     setBusy(true);
     try {
       const res = reminder
@@ -320,35 +337,101 @@ export function ReminderDialog({ conversationId, open, onOpenChange, reminder = 
     }
   };
 
+  // The chosen time in words ("Sat, Dec 6 · 9:00 AM"), and each preset's own time under its name.
+  const picked = when ? fromZonedInput(when, timeZone) : null;
+  const pickedLabel = picked && !Number.isNaN(picked.getTime())
+    ? format.dateTime(picked, { timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    : null;
+  const pickedDay = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { timeZone, weekday: "short", month: "short", day: "numeric", year: picked.getFullYear() === new Date().getFullYear() ? undefined : "numeric" }) : "—";
+  const pickerButton = (open: boolean) => cn(
+    "inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm tabular-nums ring-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+    open ? "bg-primary/8 text-primary ring-primary/40" : "bg-muted/70 hover:bg-muted ring-transparent"
+  );
+  const pickedTime = picked && !Number.isNaN(picked.getTime()) ? format.dateTime(picked, { timeZone, hour: "numeric", minute: "2-digit" }) : "—";
+  const field = "bg-muted/70 focus-visible:bg-card mt-1.5 rounded-xl border-transparent shadow-none";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader><DialogTitle>{reminder ? t("changeTitle") : t("title")}</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <div className="flex flex-wrap gap-1">
-            {(["oneHour", "threeHours", "tomorrow", "nextWeek"] as const).map((p) => (
-              <Button key={p} type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setWhen(toLocalInput(presetTime(p)))}>
-                {t(`presets.${p}`)}
-              </Button>
-            ))}
+      <DialogContent className="gap-2.5 sm:max-w-[420px]" data-support-area="inbox.thread.follow-up-dialog">
+        <DialogHeader className="flex-row items-center gap-3">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-500/14 text-amber-600 dark:text-amber-400">
+            <BellRing className="size-5" />
+          </span>
+          <div className="min-w-0">
+            <DialogTitle>{reminder ? t("changeTitle") : t("title")}</DialogTitle>
+            <p aria-live="polite" className="text-muted-foreground mt-0.5 truncate text-[13px] tabular-nums">{pickedLabel ?? "—"}</p>
           </div>
-          <label className="block text-xs font-medium">
-            {t("remindAt")}
-            <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className="mt-1" />
-          </label>
-          <label className="block text-xs font-medium">
+        </DialogHeader>
+        <div className="space-y-2.5">
+          {/* Quick picks as tiles: the name, then the time it means; the one in use is highlighted. */}
+          <div role="group" aria-label={t("remindAt")} className="grid grid-cols-2 gap-2">
+            {(["oneHour", "threeHours", "tomorrow", "nextWeek"] as const).map((p) => {
+              const at = presetTime(p, timeZone);
+              const on = when === toLocalInput(at, timeZone);
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setWhen(toLocalInput(at, timeZone))}
+                  className={cn(
+                    "rounded-xl px-3 py-1.5 text-left ring-1 transition-colors duration-150 outline-none ring-inset focus-visible:ring-2 focus-visible:ring-ring/50",
+                    on ? "bg-primary/8 ring-primary/40" : "bg-card ring-border hover:bg-muted/60"
+                  )}
+                >
+                  <span className={cn("block text-[13px] font-semibold", on && "text-primary")}>{t(`presets.${p}`)}</span>
+                  <span className="text-muted-foreground block text-[11px] tabular-nums">
+                    {format.dateTime(at, { timeZone, ...(p === "oneHour" || p === "threeHours" ? { hour: "numeric", minute: "2-digit" } : { weekday: "short", hour: "numeric", minute: "2-digit" }) })}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          {/* Or any day and time: the date on a calendar, the time on wheels. */}
+          <div role="group" aria-label={t("remindAt")}>
+            <p className="text-[12px] font-semibold">{t("remindAt")}</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              <button type="button" aria-expanded={picker === "date"} aria-label={`${t("clock.date")}: ${pickedDay}`}
+                onClick={() => setPicker((v) => (v === "date" ? null : "date"))}
+                className={cn(pickerButton(picker === "date"), "min-w-0 flex-1 basis-36 justify-start")}>
+                <CalendarDays className="size-4 shrink-0 opacity-70" aria-hidden />
+                <span className="truncate">{pickedDay}</span>
+              </button>
+              <button type="button" aria-expanded={picker === "time"} aria-label={`${t("clock.time")}: ${pickedTime}`}
+                onClick={() => setPicker((v) => (v === "time" ? null : "time"))}
+                className={cn(pickerButton(picker === "time"), "grow justify-center sm:grow-0")}>
+                <Clock className="size-4 shrink-0 opacity-70" aria-hidden />
+                {pickedTime}
+              </button>
+            </div>
+            {/* The calendar opens right here in the dialog, under the date and time. */}
+            {picker === "date" && (
+              <MonthCalendar className="mt-1.5" value={when.slice(0, 10)} min={toLocalInput(new Date(), timeZone).slice(0, 10)}
+                onChange={(day) => setWhen(`${day}T${when.slice(11, 16) || "09:00"}`)} />
+            )}
+            {/* The time wheels open right here in the dialog, under the date and time. */}
+            {picker === "time" && (
+              <TimeWheels className="mt-1.5" value={when.slice(11, 16)}
+                onChange={(time) => setWhen(`${when.slice(0, 10) || toLocalInput(new Date(), timeZone).slice(0, 10)}T${time}`)} />
+            )}
+            <p className="text-muted-foreground mt-1 text-[11px]">{tZone("inZone", { zone: zoneShort })}</p>
+          </div>
+          <label className="block text-[12px] font-semibold">
             {t("note")}
-            <Textarea value={note} maxLength={CONVERSATION_REMINDER_LIMITS.noteChars} placeholder={t("notePlaceholder")}
-              onChange={(e) => setNote(e.target.value)} className="mt-1" />
+            <Textarea value={note} maxLength={CONVERSATION_REMINDER_LIMITS.noteChars} placeholder={t("notePlaceholder")} rows={1}
+              onChange={(e) => setNote(e.target.value)} className={cn(field, "field-sizing-content min-h-10 max-h-32 resize-none py-2 font-normal")} />
           </label>
-          {!reminder && <p className="text-muted-foreground text-xs">{t("snoozeHelp")}</p>}
         </div>
-        <DialogFooter className="gap-2 sm:gap-2">
+        <DialogFooter className="min-w-0 items-stretch gap-2 py-3 sm:items-center sm:gap-2">
+          {!reminder && <p id="reminder-snooze-help" className="sr-only">{t("snoozeHelp")}</p>}
           {!reminder && (
-            <Button type="button" variant="outline" disabled={busy || !when} onClick={() => void save("snooze")}>{t("snooze")}</Button>
+            <Button type="button" variant="outline" className="rounded-full" title={t("snoozeHelp")} aria-describedby="reminder-snooze-help" disabled={busy || !when} onClick={() => void save("snooze")}>
+              <Clock className="size-4" aria-hidden />
+              {t("snooze")}
+            </Button>
           )}
-          <Button type="button" disabled={busy || !when} onClick={() => void save("reminder")}>
-            {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin" aria-hidden />}
+          <Button type="button" className="rounded-full" disabled={busy || !when} onClick={() => void save("reminder")}>
+            {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <BellRing className="size-4" aria-hidden />}
             {t("save")}
           </Button>
         </DialogFooter>
@@ -420,7 +503,7 @@ export function ReminderBanner({ conversationId, readOnly }: { conversationId: s
   };
 
   return (
-    <div role="status" data-reminder-banner className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
+    <div role="status" data-reminder-banner data-support-area="inbox.thread.follow-up-bar" className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">
       <BellRing className="text-primary h-4 w-4 shrink-0" aria-hidden />
       <span className="min-w-0 flex-1 basis-40">
         <strong className="text-foreground font-semibold">
