@@ -60,6 +60,7 @@ const KNOWN_APP_READABLE_SECRETS: Record<string, string> = {
   "courier_connections.secret_hint": "masked hint (last 4 characters) of the courier key, shown in settings; the key itself is encrypted and not app-readable",
   "contacts.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
   "conversations.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
+  "incoming_hooks.token_prefix": "first 8 characters of the link's secret, shown in settings to tell links apart; the hash is not app-readable",
   "jobs.lease_token": "queue fencing token, not a credential",
   "storefront_sessions.token_hash": "hash only; storefront session lookup",
   "webhook_endpoints.secret": "tenant webhook signing secret; read server-side to sign deliveries",

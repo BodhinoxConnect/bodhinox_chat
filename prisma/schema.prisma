@@ -5372,3 +5372,45 @@ model send_retry_log {
   reason_code String
   created_at DateTime @db.Timestamptz(6) @default(now())
 }
+
+/// v1.2-d (20270214400000_incoming_hooks): incoming webhook links. The app role cannot read token_hash, so all access
+/// is raw SQL with explicit columns (src/lib/integrations/incoming-hooks/store.ts).
+model incoming_hooks {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  name String
+  token_hash String @unique
+  token_prefix String
+  enabled Boolean @default(true)
+  action String
+  mapping Json @db.JsonB
+  template_name String?
+  template_language String?
+  whatsapp_config_id String? @db.Uuid
+  flow_id String? @db.Uuid
+  default_country_code String?
+  hourly_cap Int @default(500)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  last_received_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+}
+
+/// v1.2-d: one row per accepted post to a link. `fields` holds the mapped values only (never the body) until the
+/// receipt settles; the app role cannot read it.
+model incoming_hook_receipts {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  account_id String @db.Uuid
+  hook_id String @db.Uuid
+  dedupe_key String
+  status String @default("received")
+  reason String?
+  fields Json? @db.JsonB
+  consent Boolean?
+  contact_id String? @db.Uuid
+  received_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, hook_id, dedupe_key])
+  @@index([account_id, hook_id, received_at(sort: Desc)], map: "incoming_hook_receipts_list_idx")
+}

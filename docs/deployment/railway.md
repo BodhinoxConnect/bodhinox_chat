@@ -825,6 +825,15 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Check after turning it on:** on a test workspace add a webhook for `contact.created` and `contact.updated` in Settings → API & webhooks, create a contact and rename it twice quickly: the delivery log shows one `contact.created` and, within about 20 seconds, one or two `contact.updated` (the second repeats the final name).
 - **Rollback:** unset the switch on both services; nothing more is sent. To stop the triggers too: `DROP TRIGGER contacts_webhook_events_insert ON contacts; DROP TRIGGER contacts_webhook_events_update ON contacts; DROP TRIGGER contact_tags_webhook_events ON contact_tags; DROP TRIGGER conversations_webhook_events ON conversations; DROP TRIGGER deals_webhook_events ON deals;` (the functions can stay).
 
+### Incoming webhook links (v1.2-d), off by default
+
+- **Migration:** `20270214400000_incoming_hooks` adds two new, empty tables (`incoming_hooks`, `incoming_hook_receipts`; FORCE RLS; the app role cannot read the token hash or the mapped values) and the worker-only lookup `resolve_incoming_hook(text)`. Nothing existing is changed apart from the short lock a new foreign key takes on the table it points at. Old code ignores both tables.
+- **Switches:** `INCOMING_HOOKS_ENABLED=true` (exactly) on Bodhinox-Web **and** Bodhinox-Worker, and `NEXT_PUBLIC_INCOMING_HOOKS_ENABLED=true` as a build variable on Bodhinox-Web (it needs a new build). With the web on and the worker off, posts are accepted but settle as skipped (`switched_off`), so turn the worker on first.
+- **Job:** `hooks.incoming` (default lane, receipt id only), at most 5 attempts. An older worker does not know this type, so turn the switch on only after the worker runs this release.
+- **The token is in the address.** The app never logs it, but the hosting platform's access log can hold request paths, so treat that log as sensitive. If an address was pasted anywhere public, choose **Make a new address** on the link: the old one stops at once.
+- **Check after turning it on:** on a test workspace make a link that saves the contact, post `{"phone":"+91...","name":"Test"}` to it with curl: the answer is 202, the contact appears within seconds and the link's log shows Done. Post again with the same `Idempotency-Key`: the answer says `"duplicate":true`.
+- **Rollback:** unset `INCOMING_HOOKS_ENABLED` on both services: every address answers 404 at once and queued receipts are skipped. Links and receipts stay for when it is turned on again; the hourly retention sweep keeps clearing old receipts either way.
+
 ### Error tracking, slow queries and memory (v1.1-b)
 
 Migrations (both additive, `SET LOCAL lock_timeout = '5s'`; old code keeps working after them and the new code tolerates them being absent):
