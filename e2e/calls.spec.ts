@@ -282,7 +282,8 @@ test('call permission: ask first, then call the customer from the chat', async (
   await expect(button).not.toHaveAttribute('data-call-block', /.+/, { timeout: 40_000 });
   await button.click();
   await expect(page.getByTestId('call-timer')).toHaveText('Calling…', { timeout: 40_000 });
-  expect(placed).toHaveLength(1);
+  // The bar shows before the browser has its offer ready to send.
+  await expect.poll(() => placed.length, { timeout: 40_000 }).toBe(1);
   expect(placed[0].sdp_offer).toContain('m=audio');
   await page.getByTestId('call-end').click();
   await expect(page.getByTestId('call-bar')).toHaveCount(0, { timeout: 40_000 });
