@@ -3,7 +3,8 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { BellOff, CheckCircle2, ChevronDown, CircleDashed, Loader2, ShieldCheck, ShieldOff, ShieldQuestion } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
 import { useConsentV2 } from '@/hooks/use-consent-v2';

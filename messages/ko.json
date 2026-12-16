@@ -22342,7 +22342,11 @@
       "languageHint": "Bodhinox가 나에게 표시되는 언어입니다.",
       "languageWorkspace": "워크스페이스 기본값 ({language})",
       "languageDefault": "워크스페이스 기본값",
-      "languageFailed": "언어를 저장하지 못했습니다."
+      "languageFailed": "언어를 저장하지 못했습니다.",
+      "regionFormat": "숫자 및 날짜 형식",
+      "regionFormatWorkspace": "워크스페이스 형식({region})",
+      "regionFormatDefault": "워크스페이스 형식",
+      "regionFormatFailed": "숫자 및 날짜 형식을 저장하지 못했습니다."
     },
     "workspace": {
       "title": "워크스페이스",
@@ -22356,6 +22360,9 @@
       "language": "기본 언어",
       "languageHint": "직접 언어를 고르지 않은 멤버에게 적용",
       "languageUnset": "설정 안 함 (앱 기본값)",
+      "regionFormat": "숫자 및 날짜 형식",
+      "regionFormatHint": "직접 선택하지 않은 멤버에게 화면에 표시되는 날짜, 시간, 숫자, 가격의 형식입니다. 청구서와 이메일은 바뀌지 않습니다.",
+      "regionFormatUnset": "설정 안 함(언어를 따름)",
       "copyMonday": "월요일을 평일에 복사",
       "copied": "월요일 시간을 화요일부터 금요일까지 복사했습니다",
       "hoursHint": "이 시간 외에는 고객에게 근무 외 시간 자동 답장이 전송됩니다.",

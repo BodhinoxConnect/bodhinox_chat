@@ -17,8 +17,9 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, 
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
-import { useSettingsDraft } from './settings-draft';
-import { saveLocale, syncLocale } from '@/lib/i18n/locale-client';
+import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
+import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
+import { saveLocale, saveRegion, syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
 
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
@@ -60,6 +61,12 @@ export function ProfileForm() {
   const [savedLanguage, setSavedLanguage] = useState<AppLocale | null>(null);
   const [workspaceLanguage, setWorkspaceLanguage] = useState<AppLocale | null>(null);
   const [available, setAvailable] = useState<readonly AppLocale[]>(APP_LOCALES);
+  // The member's own region format (null follows the workspace's); no list while it is switched off.
+  const [region, setRegion] = useState<RegionFormat | null>(null);
+  const [savedRegion, setSavedRegion] = useState<RegionFormat | null>(null);
+  const [workspaceRegion, setWorkspaceRegion] = useState<RegionFormat | null>(null);
+  const [regions, setRegions] = useState<readonly RegionFormat[]>([]);
+  const reloadWhenSaved = useReloadWhenSaved();
   useEffect(() => {
     let live = true;
     void syncLocale().then((state) => {
@@ -68,6 +75,10 @@ export function ProfileForm() {
       setSavedLanguage(state.language);
       setWorkspaceLanguage(state.workspace_language);
       setAvailable(state.available ?? APP_LOCALES);
+      setRegion(state.region_format ?? null);
+      setSavedRegion(state.region_format ?? null);
+      setWorkspaceRegion(state.workspace_region_format ?? null);
+      setRegions(state.regions ?? []);
     });
     return () => { live = false; };
   }, []);
@@ -94,7 +105,7 @@ export function ProfileForm() {
       email.trim().toLowerCase() !== (profile.email ?? '').toLowerCase() ||
       pendingAvatar !== null ||
       removeAvatar);
-  const dirty = profileDirty || language !== savedLanguage;
+  const dirty = profileDirty || language !== savedLanguage || region !== savedRegion;
 
   const currentAvatar =
     previewUrl ?? (!removeAvatar ? (profile?.avatar_url ?? null) : null);
@@ -141,10 +152,21 @@ export function ProfileForm() {
       try {
         const state = await saveLocale(language);
         setSavedLanguage(state.language);
-        if (!profileDirty) toast.success(t('profileSaved'));
+        if (!profileDirty && region === savedRegion) toast.success(t('profileSaved'));
         if (state.effective !== shownLocale) router.refresh();
       } catch {
         toast.error(tProfile('languageFailed'));
+        return false;
+      }
+    }
+    if (region !== savedRegion) {
+      try {
+        const state = await saveRegion(region);
+        setSavedRegion(state.region_format);
+        if (!profileDirty) toast.success(t('profileSaved'));
+        if (state.region_changed) reloadWhenSaved();
+      } catch {
+        toast.error(tProfile('regionFormatFailed'));
         return false;
       }
     }
@@ -260,7 +282,8 @@ export function ProfileForm() {
     setCurrentPassword('');
     setMfaCode('');
     setLanguage(savedLanguage);
-  }, [profile, previewUrl, savedLanguage]);
+    setRegion(savedRegion);
+  }, [profile, previewUrl, savedLanguage, savedRegion]);
 
   // The page's Unsaved changes bar saves and discards this form.
   useSettingsDraft('profile', { dirty, saving, save: () => onSubmit(), discard });
@@ -271,6 +294,10 @@ export function ProfileForm() {
   const inheritLabel = workspaceLanguage
     ? tProfile('languageWorkspace', { language: tLang(workspaceLanguage) })
     : tProfile('languageDefault');
+  const inheritRegionLabel = workspaceRegion
+    ? tProfile('regionFormatWorkspace', { region: regionLabel(workspaceRegion, shownLocale) })
+    : tProfile('regionFormatDefault');
+  const shownRegion = region ?? workspaceRegion;
 
   return (
     <section className="animate-in fade-in-50 max-w-2xl duration-200" data-support-area="settings.profile">
@@ -395,6 +422,26 @@ export function ProfileForm() {
               </SelectContent>
             </Select>
           </SettingsRow>
+          {regions.length > 0 && (
+            <SettingsRow label={tProfile('regionFormat')} htmlFor="profile-region">
+              <div className="space-y-1.5">
+                <Select
+                  value={region ?? INHERIT}
+                  disabled={saving}
+                  onValueChange={(v) => setRegion((!v || v === INHERIT ? null : v) as RegionFormat | null)}
+                >
+                  <SelectTrigger id="profile-region" className="min-h-11 w-full sm:min-h-9">
+                    <SelectValue>{(v: string) => (v === INHERIT ? inheritRegionLabel : regionLabel(v as RegionFormat, shownLocale))}</SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={INHERIT}>{inheritRegionLabel}</SelectItem>
+                    {regions.map((tag) => <SelectItem key={tag} value={tag}>{regionLabel(tag, shownLocale)}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                {shownRegion && <p className="text-xs text-muted-foreground">{regionExample(shownRegion)}</p>}
+              </div>
+            </SettingsRow>
+          )}
         </SettingsGroup>
 
         {/* Read-only account details. */}

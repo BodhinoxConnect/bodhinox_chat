@@ -1,6 +1,6 @@
 /** How much of the English catalogue another one translates. Used by the tests and scripts/i18n-coverage.ts. */
 
-/** Dotted path prefixes of en.json that Hindi part 1 (v1.1-m) covers: the daily screens. */
+/** Dotted path prefixes of en.json of the daily screens: part 1 of Hindi (v1.1-m), and all of German, French and Chinese (v1.1-q). */
 export const PART1_HI = [
   // Shell and navigation
   'Sidebar', 'Header', 'DashboardShell', 'ModeToggle', 'PageSearch', 'Workspaces', 'WorkspaceLink',

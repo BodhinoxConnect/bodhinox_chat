@@ -130,7 +130,8 @@ export function shortAgo(at: Date, now: Date = new Date()): string {
   return format(at, 'd MMM');
 }
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { Input } from '@/components/ui/input';

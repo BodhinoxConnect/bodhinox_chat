@@ -114,7 +114,8 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { addDays } from '@/lib/analytics/range';
 import { formatDate } from '@/lib/format/date';
 import { dayInZone } from '@/lib/time/workspace-time';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { PAUSE_MINUTES_CHOICES } from '@/lib/flows/types';
 import {
   DropdownMenu,

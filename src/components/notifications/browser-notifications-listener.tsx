@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useLocale } from "next-intl";
 
 import { useAuth } from "@/hooks/use-auth";
 import { useBrowserNotifications } from "@/hooks/use-browser-notifications";
 import { authFetch } from "@/lib/auth/client";
-import { syncLocale } from "@/lib/i18n/locale-client";
+import { reloadForRegion, syncLocale } from "@/lib/i18n/locale-client";
 import { QUIET_HOURS_EVENT, setQuietHours } from "@/lib/notifications/quiet-hours-store";
 
 /**
@@ -15,13 +15,15 @@ import { QUIET_HOURS_EVENT, setQuietHours } from "@/lib/notifications/quiet-hour
  * shell, below the auth gate) so desktop notifications for new customer
  * messages fire on every dashboard page, not just the inbox. It also loads
  * the member's quiet hours (which hold those alerts back) and keeps the
- * interface language in step with the member's or workspace's choice.
+ * interface language and region format in step with the member's or workspace's choice.
  */
 export function BrowserNotificationsListener() {
   useBrowserNotifications();
   const { accountId } = useAuth();
   const router = useRouter();
   const locale = useLocale();
+  // Once per workspace: later changes come from the settings forms, which reload after everything is saved.
+  const regionChecked = useRef<string | null>(null);
 
   useEffect(() => {
     if (!accountId) return;
@@ -34,8 +36,13 @@ export function BrowserNotificationsListener() {
       })
       .catch(() => undefined);
     void syncLocale().then((state) => {
+      if (!live || !state) return;
+      if (regionChecked.current !== accountId) {
+        regionChecked.current = accountId;
+        if (reloadForRegion(state)) return;
+      }
       // Reload messages only when the shown language is not the chosen one.
-      if (live && state && state.effective !== locale) router.refresh();
+      if (state.effective !== locale) router.refresh();
     });
     const onChange = (event: Event) => setQuietHours((event as CustomEvent).detail ?? null);
     window.addEventListener(QUIET_HOURS_EVENT, onChange);

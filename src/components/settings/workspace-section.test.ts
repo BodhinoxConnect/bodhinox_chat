@@ -16,13 +16,13 @@ describe('Workspace section', () => {
   });
 
   it('marks a missing name and a closing time before the opening time', () => {
-    expect(workspaceErrors({ name: ' ', slug: 'acme', default_language: null, timezone: 'UTC', working_hours: { mon: [{ start: '18:00', end: '09:00' }] } }))
+    expect(workspaceErrors({ name: ' ', slug: 'acme', default_language: null, region_format: null, timezone: 'UTC', working_hours: { mon: [{ start: '18:00', end: '09:00' }] } }))
       .toEqual({ name: 'nameRequired', 'mon.0': 'closeAfterOpen' });
-    expect(workspaceErrors({ name: 'A', slug: '', default_language: 'es', timezone: 'UTC', working_hours: { mon: [{ start: '09:00', end: '24:00' }] } })).toEqual({});
+    expect(workspaceErrors({ name: 'A', slug: '', default_language: 'es', region_format: null, timezone: 'UTC', working_hours: { mon: [{ start: '09:00', end: '24:00' }] } })).toEqual({});
   });
 
   it('checks a changed link name only, as the server will', () => {
-    const draft = (slug: string) => ({ name: 'A', slug, default_language: null, timezone: 'UTC', working_hours: {} });
+    const draft = (slug: string) => ({ name: 'A', slug, default_language: null, region_format: null, timezone: 'UTC', working_hours: {} });
     expect(workspaceErrors(draft('acme'), 'acme')).toEqual({});
     expect(workspaceErrors(draft(' New-Shop '), 'acme')).toEqual({});
     expect(workspaceErrors(draft('a'), 'acme')).toEqual({ slug: 'slugInvalid' });
@@ -64,7 +64,7 @@ describe('Integrations section', () => {
   });
 
   it('makes the link name follow a typed workspace name until the link field is edited', () => {
-    const base = { name: 'b', slug: 'old-link', default_language: null, timezone: 'UTC', working_hours: {} };
+    const base = { name: 'b', slug: 'old-link', default_language: null, region_format: null, timezone: 'UTC', working_hours: {} };
     expect(withName(base, 'Bodhinox Tech', false)).toMatchObject({ name: 'Bodhinox Tech', slug: 'bodhinox-tech' });
     expect(withName(base, 'Bodhinox Tech', true)).toMatchObject({ name: 'Bodhinox Tech', slug: 'old-link' });
     expect(withName(base, '  ', false).slug).toBe('old-link');

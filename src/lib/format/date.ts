@@ -12,7 +12,11 @@
  * Pure and total: invalid input gives ''. Without a locale it uses en-IN, never the runtime default,
  * so server and browser render the same text; pass the next-intl locale and the account time zone
  * where known. `now` is injectable for tests and for 'relative'.
+ *
+ * In the browser a chosen region format (region.ts) replaces the locale, except for 'relative'.
  */
+
+import { activeRegion } from './region';
 
 export type DateStyle = 'date' | 'time' | 'datetime' | 'day' | 'relative';
 
@@ -79,9 +83,10 @@ export function formatDate(value: Date | string | number | null | undefined, opt
     const text = relative(date, now, locale);
     if (text !== null) return text;
   }
-  if (style === 'time') return dateTimeFormat(locale, timeZone, { hour: 'numeric', minute: '2-digit' }).format(date);
+  const format = activeRegion() ?? locale;
+  if (style === 'time') return dateTimeFormat(format, timeZone, { hour: 'numeric', minute: '2-digit' }).format(date);
   const withYear = style === 'day' || yearIn(date, timeZone) !== yearIn(now, timeZone);
   const day: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) };
-  if (style === 'datetime') return dateTimeFormat(locale, timeZone, { ...day, hour: 'numeric', minute: '2-digit' }).format(date);
-  return dateTimeFormat(locale, timeZone, day).format(date);
+  if (style === 'datetime') return dateTimeFormat(format, timeZone, { ...day, hour: 'numeric', minute: '2-digit' }).format(date);
+  return dateTimeFormat(format, timeZone, day).format(date);
 }

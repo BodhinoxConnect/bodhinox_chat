@@ -158,6 +158,11 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-devanagari), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* Chinese uses the device's own font: no web font is loaded for it. */
+:root:lang(zh) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "PingFang SC", "Microsoft YaHei", "Noto Sans SC", "Noto Sans CJK SC", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
 /* ---- MODE: neutral surfaces ---- */
 
 html[data-mode="dark"] {

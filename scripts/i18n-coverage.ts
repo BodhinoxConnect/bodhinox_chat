@@ -1,8 +1,8 @@
 // How much of messages/en.json another language translates.
 //   npm run i18n:coverage -- <locale> [--check]
-// Prints the count per top-level namespace and for the Hindi part 1 and part 2 lists (src/lib/i18n/coverage.ts).
-// --check exits 1 when a part 1 or part 2 string is missing, the file has a key English does not, or hi.json
-// translates text that must stay in English (HI_KEEP_ENGLISH).
+// Prints the count per top-level namespace and for the part 1 (daily screens) and part 2 lists (src/lib/i18n/coverage.ts).
+// --check exits 1 when a part 1 string is missing (for Hindi also part 2), the file has a key English does not, or
+// hi.json translates text that must stay in English (HI_KEEP_ENGLISH).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -28,10 +28,11 @@ const sum = (prefix: string, parts: Coverage[]): Coverage => ({
 const all = coverage(en, own, Object.keys(en));
 for (const part of all) console.log(line(part));
 const part1 = sum('Part 1 (daily screens)', coverage(en, own, PART1_HI, HI_KEEP_ENGLISH));
-const part2 = sum('Part 2 (campaigns to bookings)', coverage(en, own, PART2_HI, HI_KEEP_ENGLISH));
+// Only Hindi has part 2 so far.
+const part2 = sum('Part 2 (campaigns to bookings)', locale === 'hi' ? coverage(en, own, PART2_HI, HI_KEEP_ENGLISH) : []);
 const extra = extraKeys(en, own);
 const kept = locale === 'hi' ? keysUnder(own, HI_KEEP_ENGLISH) : [];
-console.log(`\n${line(sum('Whole catalogue', all))}\n${line(part1)}\n${line(part2)}`);
+console.log(`\n${line(sum('Whole catalogue', all))}\n${line(part1)}${locale === 'hi' ? `\n${line(part2)}` : ''}`);
 if (part1.missing.length) console.log(`\nMissing in part 1:\n${part1.missing.join('\n')}`);
 if (part2.missing.length) console.log(`\nMissing in part 2:\n${part2.missing.join('\n')}`);
 if (extra.length) console.log(`\nNot in en.json:\n${extra.join('\n')}`);

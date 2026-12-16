@@ -6,7 +6,8 @@
 // v1.2-w5: also what the visitor gave in the pre-chat form. A phone typed there is not verified; when it
 // belongs to another contact, an admin may link the two (the existing, audited contact merge).
 import { useEffect, useState } from 'react';
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';

@@ -8,7 +8,9 @@
 
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { useFormatter, useLocale } from 'next-intl';
+import { useLocale } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
+import { weekStart } from '@/lib/format/region';
 import { cn } from '@/lib/utils';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -18,17 +20,6 @@ const parseDay = (iso: string): Date | null => {
   const [y, m, d] = iso.split('-').map(Number);
   return y && m && d ? new Date(y, m - 1, d) : null;
 };
-
-/** 0 = Sunday … 6 = Saturday: the locale's first day of the week (Intl weekInfo; Sunday when unknown). */
-function firstWeekday(locale: string): number {
-  try {
-    const info = (new Intl.Locale(locale) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } });
-    const firstDay = info.getWeekInfo?.().firstDay ?? info.weekInfo?.firstDay;
-    return firstDay ? firstDay % 7 : 0;
-  } catch {
-    return 0;
-  }
-}
 
 export function MonthCalendar({ value, onChange, min, className }: {
   /** The chosen day, YYYY-MM-DD. */
@@ -51,7 +42,7 @@ export function MonthCalendar({ value, onChange, min, className }: {
   }
 
   const today = isoDay(new Date());
-  const start = firstWeekday(locale);
+  const start = weekStart(locale);
   const first = new Date(view.y, view.m, 1);
   const offset = (first.getDay() - start + 7) % 7;
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();

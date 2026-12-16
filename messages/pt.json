@@ -22342,7 +22342,11 @@
       "languageHint": "O idioma em que o Bodhinox aparece para você.",
       "languageWorkspace": "Padrão do espaço ({language})",
       "languageDefault": "Padrão do espaço",
-      "languageFailed": "Não foi possível salvar seu idioma."
+      "languageFailed": "Não foi possível salvar seu idioma.",
+      "regionFormat": "Formato de números e datas",
+      "regionFormatWorkspace": "Formato do espaço ({region})",
+      "regionFormatDefault": "Formato do espaço",
+      "regionFormatFailed": "Não foi possível salvar seu formato de números e datas."
     },
     "workspace": {
       "title": "Espaço de trabalho",
@@ -22356,6 +22360,9 @@
       "language": "Idioma padrão",
       "languageHint": "Para membros que não escolheram o próprio",
       "languageUnset": "Não definido (padrão do app)",
+      "regionFormat": "Formato de números e datas",
+      "regionFormatHint": "Como datas, horas, números e preços aparecem na tela para os membros que não escolheram o próprio formato. Faturas e e-mails não mudam.",
+      "regionFormatUnset": "Não definido (segue o idioma)",
       "copyMonday": "Copiar segunda para os dias úteis",
       "copied": "Segunda copiada de terça a sexta",
       "hoursHint": "Fora deste horário, os clientes recebem sua resposta de fora do expediente.",

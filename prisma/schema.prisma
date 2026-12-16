@@ -687,6 +687,8 @@ model accounts {
   updated_at DateTime @db.Timestamptz(6) @default(now())
   default_currency String  @default("USD")
   default_language String?
+  /// 20270214600000_region_format: the Intl tag for dates and numbers (src/lib/format/region.ts); NULL = follow the language.
+  region_format String?
   /// Workspace link name (/w/<slug>): lowercase, unique by the expression index accounts_slug_lower_key on lower(slug), format CHECK accounts_slug_format.
   slug String?
   /// 20261211000000_demo_workspace: the platform console's demo workspace (at most one). It never sends and cannot connect a channel.
@@ -1603,6 +1605,8 @@ model member_preferences {
   contacts_columns Json? @db.JsonB
   /// Inbox avatar strip mode after the pins (expiring, recent, unread, mine, pinned); NULL = expiring.
   inbox_strip_mode String?
+  /// 20270214600000_region_format: this member's own region format; NULL = the workspace's.
+  region_format String?
   /// v1.1-k (20270209500000_push_preview): show the contact's name and message in this member's push alerts.
   push_preview Boolean @default(false)
   @@id([account_id, user_id])

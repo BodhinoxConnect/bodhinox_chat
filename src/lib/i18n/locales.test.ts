@@ -20,9 +20,15 @@ describe('interface languages', () => {
     expect(effectiveLocale('hi', 'es')).toBe('hi');
   });
 
+  it('adds German, French and Chinese when the setting lists them', () => {
+    expect(enabledLocales('de,fr,zh')).toEqual([...APP_LOCALES, 'de', 'fr', 'zh']);
+    vi.stubEnv('APP_EXTRA_LOCALES', '');
+    for (const code of ['de', 'fr', 'zh']) expect(isAppLocale(code), code).toBe(false);
+  });
+
   it('reads the list loosely, once each, and ignores unshipped and unknown codes', () => {
     expect(enabledLocales(' HI , hi ')).toEqual([...APP_LOCALES, 'hi']);
-    expect(enabledLocales('de,xx,../x,en')).toEqual([...APP_LOCALES]);
+    expect(enabledLocales('ar,xx,../x,en')).toEqual([...APP_LOCALES]);
   });
 
   it('keeps the deployment language to the four built ones', () => {
