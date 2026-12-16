@@ -82,6 +82,8 @@ export type InstagramStatus =
     unifiedAvailable: boolean;
     /** The Unified Login Page workaround configuration is set. */
     unifiedPageAvailable: boolean;
+    /** Comments can be moderated by hand (igp-d). */
+    commentModerationEnabled: boolean;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -135,6 +137,15 @@ export function instagramEnabled(env: Env = process.env): boolean {
  */
 export function instagramScheduledAutomationsEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_SCHEDULED_AUTOMATIONS_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-d: moderating comments by hand (reply, hide, delete, turn comments off) from Instagram › Comments. Off by
+ * default: the routes answer 503, the Moderate view is hidden and a queued action ends as failed without a Meta call,
+ * until INSTAGRAM_COMMENT_MODERATION_ENABLED=true (and INSTAGRAM_ENABLED).
+ */
+export function instagramCommentModerationEnabled(env: Env = process.env): boolean {
+  return instagramEnabled(env) && env.INSTAGRAM_COMMENT_MODERATION_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -252,6 +263,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     shareToStoryEnabled: config.shareToStoryEnabled, pageLoginAvailable: pageLoginConfig(env) !== null,
     instagramLoginAvailable: config.instagramLogin, unifiedAvailable: config.unified !== null,
     unifiedPageAvailable: config.unified?.pageConfigId != null,
+    commentModerationEnabled: instagramCommentModerationEnabled(env),
   };
 }
 

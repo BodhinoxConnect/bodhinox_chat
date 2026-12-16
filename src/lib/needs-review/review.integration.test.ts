@@ -115,6 +115,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('needs review on PostgreSQL'
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('never offers or queues an Instagram comment action again (igp-d)', async () => {
+    const item = await intent(accountA, `ig-comment-action:${randomUUID()}`, { job: { status: 'done' } });
+    expect((await listNeedsReview(asA)).items.find((i) => i.id === item.id)).toMatchObject({ kind: 'other', can_send_again: false });
+    expect(await resolveNeedsReview(asA, item.id, 'send_again')).toMatchObject({ requeued: false });
+    expect((await db.query('SELECT 1 FROM jobs WHERE dedupe_key=$1', [`needs-review:${item.id}`])).rows).toEqual([]);
+  });
+
   it('send_again clicked twice at once queues its job once, and the job then sends exactly once', async () => {
     const orderA = await order(accountA, contactA);
     const key = `order:${orderA}:delivered`;

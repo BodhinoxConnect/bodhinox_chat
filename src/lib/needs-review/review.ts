@@ -65,6 +65,9 @@ export interface NeedsReviewPage {
   page_size: number;
 }
 
+/** An Instagram comment action (igp-d) runs once: its job never repeats it, so it is never offered or queued again. */
+const runsOnce = (key: string): boolean => key.startsWith('ig-comment-action:');
+
 export class NeedsReviewError extends Error {
   constructor(readonly code: 'not_found' | 'not_open', readonly status: 404 | 409) {
     super(code);
@@ -202,7 +205,7 @@ export async function listNeedsReview(ctx: TenantContext, options: { kind?: Need
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         conversation_id: row.conversation_id,
         created_at: new Date(row.created_at).toISOString(),
-        can_send_again: row.kind === 'campaign' || row.queueable,
+        can_send_again: row.kind === 'campaign' || (row.queueable && !runsOnce(row.k)),
       })),
       total,
       page,
@@ -288,7 +291,7 @@ export async function resolveNeedsReview(ctx: TenantContext & { userId: string }
         WHERE j.tenant_id = ${accountId}::uuid
           AND (j.id = ${row.job_id}::uuid OR (${row.job_id}::uuid IS NULL AND j.dedupe_key = ${row.k}))
         LIMIT 1`);
-      if (job) {
+      if (job && !runsOnce(row.k)) {
         requeued = true;
         // A job still pending or running sends on its own next attempt; a finished one runs again as a copy.
         if (job.status !== 'pending' && job.status !== 'running') {

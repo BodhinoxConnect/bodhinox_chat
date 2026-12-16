@@ -834,6 +834,17 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Check after turning it on:** on a test workspace make a link that saves the contact, post `{"phone":"+91...","name":"Test"}` to it with curl: the answer is 202, the contact appears within seconds and the link's log shows Done. Post again with the same `Idempotency-Key`: the answer says `"duplicate":true`.
 - **Rollback:** unset `INCOMING_HOOKS_ENABLED` on both services: every address answers 404 at once and queued receipts are skipped. Links and receipts stay for when it is turned on again; the hourly retention sweep keeps clearing old receipts either way.
 
+### Instagram comment moderation by hand (igp-d), off by default
+
+- **Migration:** `20270215600000_instagram_comment_actions` adds one new, empty table (FORCE RLS; admins insert queued rows, only the worker settles them) and its guard trigger. Nothing existing is changed apart from the short lock a new foreign key takes on the table it points at. Old code ignores the table.
+- **Switch:** `INSTAGRAM_COMMENT_MODERATION_ENABLED=true` on Bodhinox-Worker **and** Bodhinox-Web; also needs `INSTAGRAM_ENABLED`. Turn the worker on first: with the web on and the worker off, actions fail as "turned off before this ran".
+- **Job:** `instagram.comment_action` (ids only). An older worker does not know this type, so turn the switch on only after the worker runs this release.
+- **Permission:** the account needs the comments permission (`instagram_business_manage_comments`, or `instagram_manage_comments` on a Page or unified connection). Without it the page points to Settings → Instagram.
+- **Retention:** settled actions are deleted after 90 days by the hourly sweep, switch on or off.
+- **Rollback:** unset the switch on both services. The Moderate view disappears, its routes answer 503, and queued actions fail without calling Instagram. An action already sent cannot be taken back.
+- **Check after turning it on, once for an account connected with Instagram Login (`graph.instagram.com`) and once for a Page or unified connection (`graph.facebook.com`):** reply, hide, unhide, delete, turn a post's comments off and on, and see whether the page knows if comments are on (`is_comment_enabled`; when Instagram does not say, two buttons show instead of a switch). Confirm each one on Instagram itself.
+- **App Review recording:** (1) from a second Instagram account, comment on a post in the Instagram app; (2) open Instagram › Comments › Moderate, choose the post and show the comment; (3) **Reply** from Bodhinox and show the reply on Instagram; (4) **Hide**, then **Unhide**, the visitor's comment; (5) **Delete** the reply or the comment and show it gone on Instagram. Hide the visitor's comment, not your own: Instagram never hides the account's own comments.
+
 ### Error tracking, slow queries and memory (v1.1-b)
 
 Migrations (both additive, `SET LOCAL lock_timeout = '5s'`; old code keeps working after them and the new code tolerates them being absent):

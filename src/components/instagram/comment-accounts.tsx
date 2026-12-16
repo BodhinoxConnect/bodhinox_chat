@@ -23,7 +23,7 @@ import type { InstagramAccountView } from '@/lib/instagram/connection';
 /** GET /api/instagram/status. */
 export type InstagramStatus =
   | { enabled: false; reason: 'flag_off' | 'not_configured'; accounts: [] }
-  | { enabled: true; accounts: InstagramAccountView[] };
+  | { enabled: true; accounts: InstagramAccountView[]; commentModerationEnabled?: boolean };
 
 const linkClass = 'text-primary font-medium underline-offset-2 hover:underline';
 
