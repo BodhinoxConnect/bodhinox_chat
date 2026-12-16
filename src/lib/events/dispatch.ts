@@ -105,12 +105,14 @@ async function dispatchCallEvent(accountId: string, event: CallEventRow): Promis
   });
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** The order's number as staff and the buyer see it, or null when the event names no order of this workspace. */
 async function visibleOrderNumber(
   tx: Parameters<Parameters<typeof withTenant>[1]>[0], accountId: string, event: DomainEventRow,
 ): Promise<string | null> {
   const id = event.data.order_id;
-  if (typeof id !== 'string' || !/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
   const [order] = await tx.$queryRaw<{ id: string; source: string; external_id: string | null; external_number: string | null }[]>`
     SELECT id::text AS id, source, external_id, external_number FROM orders WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
   return order ? orderRef(order) : null;

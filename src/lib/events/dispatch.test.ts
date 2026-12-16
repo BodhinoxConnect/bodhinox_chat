@@ -78,6 +78,13 @@ describe('handleEventDispatchJob', () => {
     expect(h.once).toEqual(['rules', 'flows', 'webhook'].map((k) => `domain-event:${E}:${k}`));
     expect(h.flows).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ event: expect.objectContaining({ data: expect.objectContaining({ order_number: '#1001' }) }) }));
     expect(JSON.stringify(h.rules.mock.calls)).toContain('#1001');
+
+    // 36 characters that are not a UUID never reach the ::uuid cast, which would fail the job on every retry.
+    h.flows.mockClear();
+    h.row = { ...row('order.paid', { order_id: '-'.repeat(36), source: 'shopify', status: 'paid' }), subject_kind: 'order' };
+    await handleEventDispatchJob(A, { eventId: E });
+    expect(h.flows).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(h.flows.mock.calls)).not.toContain('#1001');
     h.order = null;
   });
 

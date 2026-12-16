@@ -3368,7 +3368,7 @@
         "manual": "Manual",
         "storefront": "Loja"
       },
-      "storeSourceHint": "Executa somente para pedidos salvos da sua loja {source}. As mensagens de pedido definidas em Configurações para essa loja também continuam sendo enviadas."
+      "storeSourceHint": "Executa somente para pedidos salvos da sua loja {source}. As mensagens de pedido definidas em Configurações para essa loja também continuam sendo enviadas. Um comprador que ainda não tem um chat no WhatsApp não recebe nada: regras e fluxos só podem enviar mensagens em um chat existente."
     },
     "copyToFlow": {
       "action": "Copiar para um fluxo",

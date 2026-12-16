@@ -31,6 +31,7 @@ describe('EventTriggerFilters order source', () => {
     vi.stubEnv('NEXT_PUBLIC_EXTERNAL_ORDERS_ENABLED', 'true');
     const html = render({ source: 'shopify' });
     expect(html).toContain('Runs only for orders saved from your Shopify store.');
+    expect(html).toContain('A buyer with no WhatsApp chat yet gets nothing');
     expect(html).toContain('event_order_number');
     expect(html).not.toContain('event-source-never-fires');
     expect(html).not.toContain('(never fires)');

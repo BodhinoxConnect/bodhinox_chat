@@ -29,10 +29,11 @@ import {
 } from "./orders-list-api";
 import { OrderSheet, type OrderIntent } from "./order-view";
 import { NewOrderDialog } from "./new-order-dialog";
+import { rowOffers, type RowOffers } from "./order-row-offers";
 import { OrderRiskBadge } from "./order-risk-badge";
 import { OrderSettingsDialog } from "./order-settings-dialog";
 import {
-  canCancelUnpaid, canTakeLinkPayment, COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
+  COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
 } from "@/lib/commerce/order-state";
 import { isStoreOrderSource } from "@/lib/commerce/store-order";
 import { StateBadge } from "./state-badge";
@@ -49,17 +50,6 @@ const ALL = "all";
 const CASH_DUE = "cash_due";
 const EMPTY: ReadonlySet<string> = new Set();
 type Tab = "orders" | "returns" | "quotes";
-
-/** The step a list row can offer without the order's detail (the drawer re-checks it with the full order). */
-function listStep(o: OrderListItem): "ship" | "deliver" | "confirm" | null {
-  if (isStoreOrderSource(o.source)) return null;
-  if (o.refund_state === "full" && o.status !== "dispatched" && o.status !== "fulfilled") return null;
-  if (o.status === "paid") return "ship";
-  if (o.status === "dispatched") return "deliver";
-  if (o.status === "confirmed" && o.payment_method === "cod" && !o.paid_at) return "ship";
-  if (o.status === "new") return "confirm";
-  return null;
-}
 
 /**
  * Sales → Orders: the order list (filters run on the server, with a count and the matching CSV export), the
@@ -233,8 +223,9 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
   const filtered = Boolean(q || status || source || tag || codConfirmation || payment || range.from || range.to);
   const selectable = canAdmin;
   // A connected store ships its own orders, so they take no checkbox.
-  const ownOrders = orders.filter((o) => !isStoreOrderSource(o.source));
-  const allSelected = ownOrders.length > 0 && ownOrders.every((o) => selected.has(o.id));
+  const offers = (o: OrderListItem) => rowOffers(o, { canAct, canAdmin });
+  const tickable = orders.filter((o) => offers(o).selectable);
+  const allSelected = tickable.length > 0 && tickable.every((o) => selected.has(o.id));
   const toggle = (id: string, on: boolean) => setSelected((prev) => {
     const next = new Set(prev);
     if (on) next.add(id); else next.delete(id);
@@ -351,7 +342,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
           header={selectable ? (
             <label className="-ml-1 flex min-h-11 items-center gap-2">
               <Checkbox checked={allSelected} indeterminate={!allSelected && selected.size > 0}
-                onCheckedChange={(on) => setSelected(on ? new Set(ownOrders.map((o) => o.id)) : new Set())} />
+                onCheckedChange={(on) => setSelected(on ? new Set(tickable.map((o) => o.id)) : new Set())} />
               {tl("selectAll")}
             </label>
           ) : undefined}
@@ -360,13 +351,13 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
             const ref = orderRef(order);
             const pay = paymentState(order);
             const ful = fulfilmentState(order.status);
-            const step = canAct ? listStep(order) : null;
+            const offer = offers(order);
             return (
               <GroupedListRow
                 key={order.id}
                 className="hover:bg-muted/60"
                 chevron
-                leading={selectable && isStoreOrderSource(order.source) ? <span className="size-11" aria-hidden /> : selectable ? (
+                leading={selectable && !offer.selectable ? <span className="size-11" aria-hidden /> : selectable ? (
                   <label className="relative z-10 flex size-11 items-center justify-center">
                     <Checkbox checked={selected.has(order.id)} aria-label={tl("select", { ref })} onCheckedChange={(on) => toggle(order.id, on)} />
                   </label>
@@ -391,7 +382,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                     <OrderRiskBadge risk={order.risk} />
                   </span>
                 }
-                trailing={<span className="relative z-10 -mr-2 flex"><OrderRowMenu order={order} step={step} onOpenOrder={onOpenOrder} /></span>}
+                trailing={<span className="relative z-10 -mr-2 flex"><OrderRowMenu order={order} offer={offer} onOpenOrder={onOpenOrder} /></span>}
               />
             );
           })}
@@ -404,7 +395,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 {selectable && (
                   <TableHead className="w-px">
                     <Checkbox checked={allSelected} indeterminate={!allSelected && selected.size > 0} aria-label={tl("selectAll")}
-                      onCheckedChange={(on) => setSelected(on ? new Set(ownOrders.map((o) => o.id)) : new Set())} />
+                      onCheckedChange={(on) => setSelected(on ? new Set(tickable.map((o) => o.id)) : new Set())} />
                   </TableHead>
                 )}
                 <TableHead>{t("colOrder")}</TableHead>
@@ -421,7 +412,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 const ref = orderRef(order);
                 const pay = paymentState(order);
                 const ful = fulfilmentState(order.status);
-                const step = canAct ? listStep(order) : null;
+                const offer = offers(order);
                 return (
                   <TableRow key={order.id} tabIndex={0} className="cursor-pointer focus-visible:bg-muted focus-visible:outline-none"
                     data-state={selected.has(order.id) ? "selected" : undefined}
@@ -430,7 +421,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                     onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpenOrder(order.id); }}>
                     {selectable && (
                       <TableCell className="w-px" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                        {!isStoreOrderSource(order.source) && (
+                        {offer.selectable && (
                           <label className="-m-3 flex size-11 items-center justify-center sm:-m-2 sm:size-8">
                             <Checkbox checked={selected.has(order.id)} aria-label={tl("select", { ref })} onCheckedChange={(on) => toggle(order.id, on)} />
                           </label>
@@ -463,7 +454,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                     </TableCell>
                     <TableCell><StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge></TableCell>
                     <TableCell className="w-px text-right" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                      <OrderRowMenu order={order} step={step} onOpenOrder={onOpenOrder} />
+                      <OrderRowMenu order={order} offer={offer} onOpenOrder={onOpenOrder} />
                     </TableCell>
                   </TableRow>
                 );
@@ -498,17 +489,13 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
 }
 
 /** A row's actions: open, the next step, payment link, record payment, send update, refund and cancel (each opens the order). */
-function OrderRowMenu({ order, step, onOpenOrder }: {
+function OrderRowMenu({ order, offer: { step, menu }, onOpenOrder }: {
   order: OrderListItem;
-  step: ReturnType<typeof listStep>;
+  offer: RowOffers;
   onOpenOrder: (id: string, intent?: OrderIntent | null) => void;
 }) {
   const ts = useTranslations("Sales.orders");
-  const canAct = useCan("send-messages");
-  const canAdmin = useCan("edit-settings");
   const ref = orderRef(order);
-  // A connected store's order is only opened here: everything else happens in the store.
-  const own = !isStoreOrderSource(order.source);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={ts("orderActions", { ref })}
@@ -518,20 +505,20 @@ function OrderRowMenu({ order, step, onOpenOrder }: {
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuItem onClick={() => onOpenOrder(order.id)}><Eye className="h-4 w-4" /> {ts("openOrder")}</DropdownMenuItem>
         {step && <DropdownMenuItem onClick={() => onOpenOrder(order.id, "step")}><Truck className="h-4 w-4" /> {ts(`next.${step}`)}</DropdownMenuItem>}
-        {canAct && canTakeLinkPayment(order) && (
+        {menu.includes("link") && (
           <DropdownMenuItem onClick={() => onOpenOrder(order.id, "link")}><Link2 className="h-4 w-4" /> {ts("sendPaymentLink")}</DropdownMenuItem>
         )}
-        {canAdmin && canCancelUnpaid(order) && (
+        {menu.includes("pay") && (
           <DropdownMenuItem onClick={() => onOpenOrder(order.id, "pay")}><Banknote className="h-4 w-4" /> {ts("recordPayment")}</DropdownMenuItem>
         )}
-        {own && canAct && order.conversation_id && (
+        {menu.includes("update") && (
           <DropdownMenuItem onClick={() => onOpenOrder(order.id, "update")}><Send className="h-4 w-4" /> {ts("sendUpdate")}</DropdownMenuItem>
         )}
-        {((own && canAdmin && order.status === "paid") || (canAct && canCancelUnpaid(order))) && <DropdownMenuSeparator />}
-        {own && canAdmin && order.status === "paid" && (
+        {(menu.includes("refund") || menu.includes("cancel")) && <DropdownMenuSeparator />}
+        {menu.includes("refund") && (
           <DropdownMenuItem variant="destructive" onClick={() => onOpenOrder(order.id, "refund")}><Undo2 className="h-4 w-4" /> {ts("refund")}</DropdownMenuItem>
         )}
-        {canAct && canCancelUnpaid(order) && (
+        {menu.includes("cancel") && (
           <DropdownMenuItem variant="destructive" onClick={() => onOpenOrder(order.id, "cancel")}><X className="h-4 w-4" /> {ts("cancelOrder")}</DropdownMenuItem>
         )}
       </DropdownMenuContent>

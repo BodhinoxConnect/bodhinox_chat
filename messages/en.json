@@ -3368,7 +3368,7 @@
         "manual": "Manual",
         "storefront": "Storefront"
       },
-      "storeSourceHint": "Runs only for orders saved from your {source} store. Order messages set up in Settings for that store still send as well."
+      "storeSourceHint": "Runs only for orders saved from your {source} store. Order messages set up in Settings for that store still send as well. A buyer with no WhatsApp chat yet gets nothing from it: rules and flows can only message an existing chat."
     },
     "copyToFlow": {
       "action": "Copy to a flow",
