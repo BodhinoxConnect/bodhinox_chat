@@ -4,7 +4,8 @@
  * Amounts are integer minor units per currency; no customer data.
  *
  * Sales cohort: the same as the analytics Revenue card: orders whose paid_at (set only by settlement) falls in the range and whose
- * status is paid, partially shipped, dispatched, fulfilled or cancelled. Net = merchandise after discounts and without the tax of a tax-inclusive price, less
+ * status is paid, partially shipped, dispatched, fulfilled or cancelled
+ * (a Shopify or WooCommerce order cancelled in the store is left out: revenue-cohort.ts). Net = merchandise after discounts and without the tax of a tax-inclusive price, less
  * the order's processed refunds capped at its merchandise (the order's amount_refunded_minor). By day and by channel use the order's
  * snapshot, so their totals equal the Revenue card's net merchandise. By product uses the order's lines (line total less line tax) and
  * spreads the order's refund over its lines cumulatively, so the products add up to the same refund to the minor unit.
@@ -21,6 +22,7 @@ import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { AnalyticsRange } from '@/lib/analytics/range';
 import { minorFromDb, minorToDecimalString } from './money';
+import { countsAsRevenueSql } from './revenue-cohort';
 import { csvCell } from './order-export';
 
 const n = (value: bigint | number | string | null | undefined): number => minorFromDb(value) ?? 0;
@@ -46,7 +48,7 @@ export interface SalesReport {
   byChannel: SalesChannelRow[];
 }
 
-const COHORT_STATUS = Prisma.sql`o.status IN ('paid','partially_shipped','dispatched','fulfilled','cancelled')`;
+const COHORT_STATUS = Prisma.sql`o.status IN ('paid','partially_shipped','dispatched','fulfilled','cancelled') AND ${countsAsRevenueSql}`;
 
 export async function salesReport(tx: TenantTransaction, accountId: string, range: AnalyticsRange): Promise<SalesReport> {
   const byDay = await tx.$queryRaw<{ day: string; currency: string; orders: number; net: bigint }[]>(Prisma.sql`

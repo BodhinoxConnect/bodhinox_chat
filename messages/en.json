@@ -24435,6 +24435,7 @@
       "hook_disabled": "The link was turned off.",
       "plan_locked": "Your plan does not include this feature.",
       "switched_off": "Incoming links are switched off.",
+      "workspace_suspended": "This workspace is suspended, so nothing was sent.",
       "values_expired": "The saved values had already been deleted, so nothing was sent.",
       "internal_error": "Something went wrong on our side. Post it again.",
       "fields_skipped": "Some custom fields were not saved: the field was deleted or the value does not fit its type."

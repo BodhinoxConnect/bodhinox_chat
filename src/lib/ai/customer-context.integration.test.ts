@@ -135,6 +135,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('AI customer context on Post
     expect(value).not.toMatch(/\+1415/);
   });
 
+  it('gives no tracking link of our own shop for a Shopify or WooCommerce order', async () => {
+    const made = [randomUUID(), randomUUID()];
+    try {
+      for (const [i, source] of ['shopify', 'woocommerce'].entries()) {
+        await order(made[i], account, quiet, 'dispatched', 5, { paid: true, external: `${source}:770${i}` });
+        await db.query('UPDATE orders SET source=$2, external_number=$3 WHERE id=$1', [made[i], source, `#770${i}`]);
+      }
+      const value = (await counted(account, (tx) => buildCustomerContext(tx, account, quiet, 'where is my order?'))).value!;
+      expect(value).toContain('7700: shipped, paid');
+      expect(value).toContain('7701: shipped, paid');
+      expect(value).not.toContain('tracking');
+    } finally {
+      await db.query('DELETE FROM orders WHERE id=ANY($1::uuid[])', [made]);
+    }
+  });
+
   it('reads nothing of another workspace', async () => {
     // Another workspace's contact id asked in this workspace: nothing of theirs.
     const here = (await counted(account, (tx) => buildCustomerContext(tx, account, foreignBuyer, 'foreign'))).value;

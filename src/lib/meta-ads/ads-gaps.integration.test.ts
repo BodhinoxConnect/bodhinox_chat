@@ -239,6 +239,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     [accountA, contact, late, `wamid.a${seed}`, `wamid.b${seed}`, ID.ad]);
     await owner.query(`INSERT INTO orders(account_id, source, currency, subtotal_minor, total_minor, contact_id, status, paid_at, amount_paid_minor, amount_refunded_minor)
       VALUES ($1,'manual','INR',120000,120000,$2,'paid', now() - interval '1 day', 120000, 20000),
+             ($1,'shopify','INR',70000,70000,$2,'cancelled', now() - interval '1 day', 70000, 0),
+             ($1,'woocommerce','INR',70000,70000,$2,'cancelled', now() - interval '1 day', 70000, 0),
              ($1,'manual','INR',99900,99900,$3,'paid', now() - interval '1 day', 99900, 0)`, [accountA, contact, late]);
     await owner.query(`INSERT INTO payment_links(account_id, provider, reference_id, amount_minor, currency, contact_id, status, paid_at)
       VALUES ($1,'razorpay',$3,5000,'INR',$2,'paid', now() - interval '1 day')`, [accountA, contact, `ref_gaps_${seed}_000`]);
@@ -250,7 +252,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Ads gaps on PostgreSQL', { 
     const { listAdsWithInsights } = await import('./insights');
     const { getAdsOverview } = await import('./overview');
     const ad = (await listAdsWithInsights(asA, { level: 'ad', ...range })).rows.find((r) => r.id === ID.ad)!;
-    // 1,200 paid - 200 refunded + 50 link = 1,050; the 40-day-old click earns nothing.
+    // 1,200 paid - 200 refunded + 50 link = 1,050; the 40-day-old click and the two store orders cancelled in the store earn nothing.
     expect([ad.revenue, ad.sales, ad.spend]).toEqual([1050, 2, 250]);
     const campaign = (await listAdsWithInsights(asA, { level: 'campaign', ...range })).rows.find((r) => r.id === ID.camp)!;
     expect([campaign.revenue, campaign.sales]).toEqual([1050, 2]);

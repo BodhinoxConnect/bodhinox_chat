@@ -178,8 +178,11 @@ export async function createHook(tx: TenantTransaction, actor: HookActor, input:
 /** Changes the given settings; null when the link is not this workspace's. */
 export async function updateHook(tx: TenantTransaction, actor: HookActor, id: string, patch: Record<string, unknown>): Promise<HookRow | null> {
   const { accountId } = actor;
-  const current = await getHook(tx, accountId, id);
-  if (!current) return null;
+  // Locked until the end of this change: every column is written back, so a concurrent edit must be read, not undone.
+  const [locked] = await tx.$queryRaw<RawHook[]>`SELECT ${COLUMNS} FROM incoming_hooks
+    WHERE account_id=${accountId}::uuid AND id=${id}::uuid FOR UPDATE`;
+  if (!locked) return null;
+  const current = toHook(locked);
   // Turning a link off must work even when its template or flow is gone, so a lone switch is not validated further.
   const onlySwitch = Object.keys(patch).length === 1 && typeof patch.enabled === 'boolean';
   const c: HookConfig = onlySwitch ? { ...current, enabled: patch.enabled as boolean }

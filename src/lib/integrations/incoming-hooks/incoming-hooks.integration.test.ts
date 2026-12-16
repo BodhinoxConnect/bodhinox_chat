@@ -40,8 +40,9 @@ async function api(user: FixtureUser, handler: (request: Request, context: { par
   return callRoute<{ id: string }>(handler, request, { id });
 }
 
-async function makeHook(over: Record<string, unknown> = {}, t = a) {
-  const res = await api(t.users.admin, CREATE, 'POST', '', { name: 'Leads', action: 'save_contact', mapping: { phone: 'phone', name: 'name', email: 'email', consent: { path: 'ok' }, dedupe: 'lead_id' }, ...over });
+/** Settings calls are limited per member, so a late test can act as the owner. */
+async function makeHook(over: Record<string, unknown> = {}, t = a, user = t.users.admin) {
+  const res = await api(user, CREATE, 'POST', '', { name: 'Leads', action: 'save_contact', mapping: { phone: 'phone', name: 'name', email: 'email', consent: { path: 'ok' }, dedupe: 'lead_id' }, ...over });
   const body = await res.json();
   expect(res.status, JSON.stringify(body)).toBe(201);
   return { id: body.hook.id as string, token: (body.url as string).split('/').pop()! };
@@ -318,6 +319,48 @@ describe.skipIf(!ready)('incoming webhook links on PostgreSQL', { timeout: 120_0
     expect((await Promise.all([disabled, locked, off].map(receipt))).map((r) => [r.status, r.reason]))
       .toEqual([['skipped', 'hook_disabled'], ['skipped', 'plan_locked'], ['skipped', 'switched_off']]);
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it('claims and sends nothing while the workspace is suspended, but still saves the contact', async () => {
+    const hook = await makeHook(template('lead_update'), a, a.users.owner), save = await makeHook({}, a, a.users.owner);
+    const [held, saved] = [await posted(hook.token, { phone: phone(), name: 'Held' }), await posted(save.token, { phone: phone(), name: 'Kept' })];
+    const status = async (value: string) => q(`INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,'basic',$2)
+      ON CONFLICT (account_id) DO UPDATE SET status=EXCLUDED.status`, [a.accountId, value]);
+    const [was] = await q<{ status: string }>('SELECT status FROM account_subscriptions WHERE account_id=$1', [a.accountId]);
+    await status('suspended');
+    try {
+      await run(held);
+      await run(saved);
+      const dry = await api(a.users.owner, TEST, 'POST', 'test', { config: { name: 'Dry', ...template('lead_update') }, sample: { phone: phone(), name: 'Dry' } });
+      expect(await dry.json()).toMatchObject({ would: 'skip', reason: 'workspace_suspended' });
+    } finally {
+      await status(was?.status ?? 'active');
+    }
+    expect(await receipt(held)).toMatchObject({ status: 'skipped', reason: 'workspace_suspended', fields: null });
+    expect(await receipt(saved)).toMatchObject({ status: 'done' });
+    expect((await contactOf(held)).name).toBe('Held');
+    expect(await q('SELECT 1 FROM outbound_intents WHERE idempotency_key=$1', [`${a.accountId}:hook:${held}`])).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('an edit that waits for another edit keeps it: a link turned off meanwhile stays off', async () => {
+    const hook = await makeHook({}, a, a.users.owner);
+    const other = await fixtureOwnerPool().connect();
+    let edit: Promise<Response> | undefined;
+    try {
+      await other.query('BEGIN');
+      await other.query('UPDATE incoming_hooks SET enabled=false WHERE id=$1', [hook.id]);
+      edit = api(a.users.owner, PATCH, 'PATCH', hook.id, { name: 'Renamed' });
+      // Until the edit waits on the row the other transaction holds.
+      await vi.waitFor(async () => expect(await q(`SELECT 1 FROM pg_stat_activity WHERE wait_event_type='Lock' AND query LIKE '%incoming_hooks%'`)).not.toEqual([]),
+        { timeout: 10_000, interval: 50 });
+      await other.query('COMMIT');
+    } finally {
+      await other.query('ROLLBACK').catch(() => undefined);
+      other.release();
+    }
+    expect((await edit!).status).toBe(200);
+    expect(await q('SELECT name, enabled FROM incoming_hooks WHERE id=$1', [hook.id])).toEqual([{ name: 'Renamed', enabled: false }]);
   });
 
   it('says when the plan has no room for another contact', async () => {

@@ -24435,6 +24435,7 @@
       "hook_disabled": "El enlace estaba desactivado.",
       "plan_locked": "Tu plan no incluye esta función.",
       "switched_off": "Los enlaces entrantes están desactivados.",
+      "workspace_suspended": "Este espacio de trabajo está suspendido, así que no se envió nada.",
       "values_expired": "Los valores guardados ya se habían eliminado, así que no se envió nada.",
       "internal_error": "Se produjo un error por nuestra parte. Vuelve a enviar los datos.",
       "fields_skipped": "Algunos campos personalizados no se guardaron: el campo se eliminó o el valor no corresponde a su tipo."

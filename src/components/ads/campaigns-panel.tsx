@@ -25,7 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatSpend } from '@/components/ads/ads-table';
 import { authFetch } from '@/lib/auth/client';
-import { isCurrencyCode, parseMoney } from '@/lib/commerce/money';
+import { isCurrencyCode, minorToDecimalString, parseMoney } from '@/lib/commerce/money';
 import { formatMoney } from '@/lib/format/money';
 import type { AdChangeDto, AdChangeField, AdManageView, AdObjectDto } from '@/lib/meta-ads/manage';
 import { cn } from '@/lib/utils';
@@ -43,6 +43,10 @@ const POLL_LIMIT = 30;
 
 const money = (minor: number | null, currency: string | null) =>
   minor === null ? '-' : currency && isCurrencyCode(currency) ? formatMoney(minor, currency, { locale: 'en' }) : minor.toLocaleString();
+
+/** What a budget field starts with: plain digits parseMoney reads back, never the region's format ("1.234,50" would save 100 times too much). */
+export const amountDraft = (minor: number | null | undefined, currency: string | null | undefined) =>
+  minor != null && currency && isCurrencyCode(currency) ? minorToDecimalString(minor, currency) : '';
 
 /** A datetime-local value (YYYY-MM-DDTHH:mm) in the workspace zone for an ISO time (default: a week from now). */
 const localInput = (iso: string | null, timeZone: string) =>
@@ -122,12 +126,11 @@ export function CampaignsPanel({ canManage, adAccountId = null }: { canManage: b
     setEdit(next);
     if (next.kind === 'daily_budget' || next.kind === 'lifetime_budget') {
       const minor = next.kind === 'daily_budget' ? next.object.dailyBudget : next.object.lifetimeBudget;
-      setDraft(minor !== null && currency && isCurrencyCode(currency) ? money(minor, currency).replace(/[^\d.,]/g, '') : '');
+      setDraft(amountDraft(minor, currency));
     } else if (next.kind === 'end_time') setDraft(localInput(next.object.endTime, timeZone));
     else if (next.kind === 'name') setDraft(next.object.name ?? '');
     else if (next.kind === 'cap') {
-      setDraft(view?.maxDailyBudget != null && currency && isCurrencyCode(currency)
-        ? money(view.maxDailyBudget, currency).replace(/[^\d.,]/g, '') : '');
+      setDraft(amountDraft(view?.maxDailyBudget, currency));
     }
   };
 

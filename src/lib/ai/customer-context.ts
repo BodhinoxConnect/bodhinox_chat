@@ -27,6 +27,7 @@ import { likeContains } from '@/lib/commerce/shop-insights-rules';
 import { PUBLIC_SHOP_PATH } from '@/lib/commerce/shop-templates';
 import { fulfilmentState, orderRef, paymentState, type FulfilmentState, type PaymentState } from '@/lib/commerce/order-state';
 import type { OrderStatus, RefundState } from '@/lib/commerce/order-format';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 
 export const CUSTOMER_CONTEXT_MAX_CHARS = 1500;
 const MAX_PRODUCTS = 3;
@@ -122,7 +123,8 @@ async function orderLines(tx: TenantTransaction, accountId: string, contactId: s
     if (o.courier_name || o.tracking_status) {
       parts.push(`courier ${[plain(o.courier_name, 60), o.tracking_status ? plain(o.tracking_status.replace(/_/g, ' '), 40) : ''].filter(Boolean).join(', ')}`);
     }
-    if (handle) parts.push(`tracking ${origin}${orderTrackingPath(handle, orderTrackingToken(accountId, o.id))}`);
+    // A Shopify or WooCommerce order is followed in that store, not on our own shop's tracking page.
+    if (handle && !isStoreOrderSource(o.source)) parts.push(`tracking ${origin}${orderTrackingPath(handle, orderTrackingToken(accountId, o.id))}`);
     return parts.join(', ');
   });
 }

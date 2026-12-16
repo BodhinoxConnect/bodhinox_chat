@@ -5,11 +5,6 @@
 BEGIN;
 SET LOCAL lock_timeout = '5s';
 
--- instant: the entry goes out at once, not in the digest. instant_sent_at: when it did (counted for the hourly cap).
-ALTER TABLE notification_email_queue
-  ADD COLUMN instant boolean NOT NULL DEFAULT false,
-  ADD COLUMN instant_sent_at timestamptz;
-
 CREATE TABLE workspace_alert_settings (
   account_id uuid PRIMARY KEY DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid
     REFERENCES accounts(id) ON DELETE CASCADE,
@@ -34,6 +29,16 @@ CREATE TRIGGER set_updated_at BEFORE UPDATE ON workspace_alert_settings FOR EACH
 -- Supersets of the four checks in 20270213600000_notify_all_chats plus template_approved (v1.3-b),
 -- ai_key_failing (v1.3-c), automation_summary (v1.3-d) and task_due (v1.3-h). Validated in
 -- 20270214500100_alerts_foundation_validate.
+-- Locked in the order createNotification uses them (preferences, notifications, email queue, push queue), so the two cannot deadlock.
+ALTER TABLE notification_preferences DROP CONSTRAINT notification_preferences_event_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
+ALTER TABLE notification_preferences ADD CONSTRAINT notification_preferences_event_check
+  CHECK (event IN ('assigned_message', 'mention', 'sla_breach', 'campaign_finished', 'template_rejected', 'number_quality',
+    'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'automation_notice',
+    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'flow_failed',
+    'handoff_unassigned', 'incoming_call', 'missed_call',
+    'new_message_any', 'new_lead',
+    'template_approved', 'ai_key_failing', 'automation_summary', 'task_due')) NOT VALID;
+
 ALTER TABLE notifications DROP CONSTRAINT notifications_type_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
 ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
   CHECK (type IN ('conversation_assigned', 'whatsapp_number_health', 'payment_received',
@@ -45,15 +50,10 @@ ALTER TABLE notifications ADD CONSTRAINT notifications_type_check
     'new_message_any', 'new_lead',
     'template_approved', 'ai_key_failing', 'automation_summary', 'task_due')) NOT VALID;
 
-ALTER TABLE notification_preferences DROP CONSTRAINT notification_preferences_event_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
-ALTER TABLE notification_preferences ADD CONSTRAINT notification_preferences_event_check
-  CHECK (event IN ('assigned_message', 'mention', 'sla_breach', 'campaign_finished', 'template_rejected', 'number_quality',
-    'appointment_booked', 'appointment_cancelled', 'appointment_rescheduled', 'automation_notice',
-    'webhook_disabled', 'appointment_no_show', 'usage_limit', 'support_update', 'flow_failed',
-    'handoff_unassigned', 'incoming_call', 'missed_call',
-    'new_message_any', 'new_lead',
-    'template_approved', 'ai_key_failing', 'automation_summary', 'task_due')) NOT VALID;
-
+-- instant: the entry goes out at once, not in the digest. instant_sent_at: when it did (counted for the hourly cap).
+ALTER TABLE notification_email_queue
+  ADD COLUMN instant boolean NOT NULL DEFAULT false,
+  ADD COLUMN instant_sent_at timestamptz;
 ALTER TABLE notification_email_queue DROP CONSTRAINT notification_email_queue_event_check; -- additive-exception: replaced in this statement pair by a superset check, NOT VALID
 ALTER TABLE notification_email_queue ADD CONSTRAINT notification_email_queue_event_check
   CHECK (event IN ('assigned_message', 'mention', 'sla_breach', 'campaign_finished', 'template_rejected', 'number_quality',

@@ -9,6 +9,7 @@ import { engineSendTemplate } from '@/lib/automations/meta-send';
 import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { planIncludes } from '@/lib/billing/feature-gate';
+import { isSuspended } from '@/lib/billing/suspension';
 import { setConsentSource } from '@/lib/contacts/consent-events';
 import { findExistingContact } from '@/lib/contacts/dedupe';
 import { createAdminClient } from '@/lib/data/admin';
@@ -58,6 +59,8 @@ async function usableNumber(accountId: string, configId: string | null) {
 /** What the link does for this contact, decided from live rows of this workspace. Reads only. */
 export async function planHookAction(accountId: string, hook: HookTarget, contact: ContactState, consent: boolean | null): Promise<HookPlan> {
   if (hook.action === 'save_contact') return { kind: 'save' };
+  // Before any send is claimed: a claimed send that the sender then refuses would wait for a person.
+  if (await withTenant({ accountId, role: 'owner' }, (tx) => isSuspended(tx, accountId), getWorkerPrisma())) return skip('workspace_suspended');
   const stopped = consentDecision({ category: null, consent, contact });
   if (stopped) return skip(stopped);
 
