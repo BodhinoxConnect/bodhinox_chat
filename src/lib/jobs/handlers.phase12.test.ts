@@ -91,6 +91,11 @@ describe('whatsapp.message_cost_sync', () => {
     await expect(handleJob(job('whatsapp.message_cost_sync'))).rejects.toThrow('database unavailable');
     expect(h.spendAlert).toHaveBeenCalledTimes(1);
   });
+
+  it('fails the job when the spend alert fails, so it is retried', async () => {
+    h.spendAlert.mockRejectedValueOnce(new Error('database down'));
+    await expect(handleJob(job('whatsapp.message_cost_sync'))).rejects.toThrow('database down');
+  });
 });
 
 describe('flow.replay', () => {

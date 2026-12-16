@@ -13,6 +13,7 @@ import {
   cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool,
   type TenantFixture, type TenantPair,
 } from '@/test/tenancy/fixtures';
+import { nearLimits } from '@/lib/platform/announcements';
 import { runUsageAlerts } from './usage-alerts';
 import { usagePeriod } from './usage';
 
@@ -246,13 +247,65 @@ describe.skipIf(!databases)('usage alerts with the workspace\u2019s own settings
     expect(await alertsFor(a.accountId)).toEqual([]);
   });
 
-  it('clears the row of a level the workspace removed', async () => {
+  it('clears the row of a removed level once usage is below it, and never repeats it before that', async () => {
     await settings(a.accountId, [50, 100], null);
     await segmentsTo(a, 6);
     expect(await runUsageAlerts(a.accountId)).toEqual(['segments:50']);
+    // Removed, then added back, at the same usage: no second notification.
     await settings(a.accountId, [70, 100], null);
     expect(await runUsageAlerts(a.accountId)).toEqual([]);
-    expect(await rows(a.accountId)).toEqual([[50, false]]);
+    expect(await rows(a.accountId)).toEqual([[50, true]]);
+    await settings(a.accountId, [50, 100], null);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await alertsFor(a.accountId)).toHaveLength(2);
+    // A lower level than the removed one is old news too.
+    await settings(a.accountId, [40, 100], null);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+
+    await settings(a.accountId, [70, 100], null);
+    await segmentsTo(a, 3);
+    expect(await runUsageAlerts(a.accountId)).toEqual([]);
+    expect(await rows(a.accountId)).toEqual([[40, false], [50, false]]);
+    await settings(a.accountId, [50, 100], null);
+    await segmentsTo(a, 6);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:50']);
+  });
+
+  it('does not repeat a level after the switch goes off and on again', async () => {
+    await override(a.accountId, { segments: 10, ai_tokens_monthly: 100 });
+    const period = usagePeriod();
+    const tokens = (value: number) => pool().query(`INSERT INTO usage_counters(account_id, metric, period, value) VALUES ($1,'ai_tokens',$2,$3)
+      ON CONFLICT (account_id, metric, period) DO UPDATE SET value=EXCLUDED.value`, [a.accountId, period, value]);
+    try {
+      await tokens(92);
+      await segmentsTo(a, 9);
+      expect((await runUsageAlerts(a.accountId)).sort()).toEqual(['ai_tokens_monthly:90', 'segments:90']);
+      const before = (await alertsFor(a.accountId)).length;
+      vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', '');
+      await tokens(95);
+      expect(await runUsageAlerts(a.accountId)).toEqual([]);
+      // The kept row shows today's usage, as the console reads the highest level.
+      expect((await pool().query(`SELECT used_value::int AS used, cleared_at FROM usage_alerts
+        WHERE account_id=$1 AND limit_key='ai_tokens_monthly' AND threshold=90`, [a.accountId])).rows).toEqual([{ used: 95, cleared_at: null }]);
+      vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', 'true');
+      expect(await runUsageAlerts(a.accountId)).toEqual([]);
+      expect(await alertsFor(a.accountId)).toHaveLength(before);
+    } finally {
+      await pool().query("DELETE FROM usage_counters WHERE account_id=$1 AND metric='ai_tokens'", [a.accountId]);
+      await override(a.accountId, { segments: 10 });
+    }
+  });
+
+  it('keeps levels under 80% out of the console list', async () => {
+    if (!process.env.TEST_PLATFORM_DATABASE_URL) return;
+    const listed = async () => (await nearLimits(100)).filter((r) => r.accountId === a.accountId).map((r) => [r.limitKey, r.used, r.cap]);
+    await settings(a.accountId, [50, 100], null);
+    await segmentsTo(a, 6);
+    expect(await runUsageAlerts(a.accountId)).toEqual(['segments:50']);
+    expect(await listed()).toEqual([]);
+    await segmentsTo(a, 8);
+    await runUsageAlerts(a.accountId);
+    expect(await listed()).toEqual([['segments', 8, 10]]);
   });
 
   it('tells only the chosen people who are still owners or admins, else everyone', async () => {

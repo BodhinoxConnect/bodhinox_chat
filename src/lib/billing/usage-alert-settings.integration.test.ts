@@ -76,6 +76,18 @@ describe.skipIf(!databases)('usage alert settings on PostgreSQL (v1.3-e)', { tim
     expect(saved.spend.currency).toBe('INR');
   });
 
+  it('keeps showing and comparing a saved amount in its own currency until it is removed', async () => {
+    await cost(a.accountId, 'INR', 10);
+    await saveUsageAlertSettings(a.users.admin.context, input({ spend_alert_amount: 50 }));
+    await cost(a.accountId, 'USD', 500, 0, '2');
+    expect((await loadUsageAlertSettings(a.users.admin.context)).spend).toMatchObject({ currency: 'INR', month_to_date: 10 });
+    const changed = await saveUsageAlertSettings(a.users.admin.context, input({ spend_alert_amount: 60 }));
+    expect(changed.settings.spend_alert_currency).toBe('INR');
+    await saveUsageAlertSettings(a.users.admin.context, input());
+    const again = await saveUsageAlertSettings(a.users.admin.context, input({ spend_alert_amount: 60 }));
+    expect(again.settings.spend_alert_currency).toBe('USD');
+  });
+
   it('clears the month’s mark only when the amount changes', async () => {
     await cost(a.accountId, 'INR', 10);
     await saveUsageAlertSettings(a.users.admin.context, input({ spend_alert_amount: 50 }));

@@ -164,16 +164,29 @@ export async function runUsageAlerts(accountId: string, at: Date = new Date()): 
             WHERE account_id=${accountId}::uuid AND limit_key=${key} AND threshold=${threshold} AND period='current'`;
         }
       }
+      // Levels told earlier and no longer in use (removed, or the switch went off). They stay armed while usage is
+      // still that high, so using the level again announces nothing twice; below it they clear like any other.
+      for (const row of existing) {
+        const level = Number(row.threshold);
+        if (row.limit_key !== key || row.period !== period || row.cleared_at !== null || config.thresholds.includes(level)) continue;
+        if (alertThresholds(used, cap, [level]).length) {
+          await tx.$executeRaw`UPDATE usage_alerts SET used_value=${used}, limit_value=${cap}, checked_at=now()
+            WHERE account_id=${accountId}::uuid AND limit_key=${key} AND threshold=${level} AND period=${period}`;
+          if (top !== null && top < level) top = null;
+        } else if (period === 'current') {
+          await tx.$executeRaw`UPDATE usage_alerts SET cleared_at=now(), used_value=${used}, limit_value=${cap}, checked_at=now()
+            WHERE account_id=${accountId}::uuid AND limit_key=${key} AND threshold=${level} AND period='current'`;
+        }
+      }
       if (top !== null) {
         await notifyUsageLimit(tx, accountId, { key, threshold: top, used, cap, planName, period }, config.recipients);
         notified.push(`${key}:${top}`);
       }
     }
 
-    // Limits that are no longer finite (an upgrade, an override) or whose cap was removed, and levels the workspace
-    // no longer uses: nothing armed stays.
+    // Limits that are no longer finite (an upgrade, an override) or whose cap was removed: nothing armed stays.
     for (const row of existing) {
-      if (row.cleared_at !== null || (caps.has(row.limit_key as UsageKey) && config.thresholds.includes(Number(row.threshold)))) continue;
+      if (row.cleared_at !== null || caps.has(row.limit_key as UsageKey)) continue;
       await tx.$executeRaw`UPDATE usage_alerts SET cleared_at=now(), checked_at=now()
         WHERE account_id=${accountId}::uuid AND limit_key=${row.limit_key} AND threshold=${row.threshold} AND period=${row.period}`;
     }

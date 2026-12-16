@@ -136,8 +136,8 @@ async function readSettings(tx: TenantTransaction, accountId: string): Promise<U
     WHERE m.account_id=${accountId}::uuid AND m.role IN ('owner','admin') ORDER BY m.created_at, m.user_id LIMIT 200`;
   const [synced] = await tx.$queryRaw<{ at: Date | null }[]>`
     SELECT max(synced_at) AS at FROM whatsapp_message_costs WHERE account_id=${accountId}::uuid`;
-  // A quiet month (no charge for 35 days) keeps the saved alert's currency.
-  const currency = (await costCurrency(tx, accountId)) ?? row?.currency ?? null;
+  // A saved amount is compared in its own currency, so that is the one shown.
+  const currency = row?.currency ?? (await costCurrency(tx, accountId));
   return {
     settings: {
       thresholds: ascending(row?.usage_thresholds ?? DEFAULT_USAGE_ALERT_THRESHOLDS),
@@ -175,10 +175,10 @@ export function saveUsageAlertSettings(tenant: TenantContext, input: UsageAlertS
     }
     let currency: string | null = null;
     if (input.spend_alert_amount !== null) {
-      // The server picks the currency from Meta's figures; without recent ones a saved alert keeps its own.
+      // The server picks the currency from Meta's figures for the first amount; after that it stays until the amount is removed.
       const [saved] = await tx.$queryRaw<{ currency: string | null }[]>`
         SELECT spend_alert_currency AS currency FROM workspace_alert_settings WHERE account_id=${accountId}::uuid`;
-      currency = (await costCurrency(tx, accountId)) ?? saved?.currency ?? null;
+      currency = saved?.currency ?? (await costCurrency(tx, accountId));
       if (!currency) throw new UsageAlertSettingsError('no_cost_data');
     }
     await tx.$executeRaw`
