@@ -7,6 +7,7 @@ import pg from 'pg';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { getApiCall } from '@/lib/api/v1/calls';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { runCallsSweep } from '@/lib/whatsapp/calling/sweep';
 import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook';
@@ -16,6 +17,8 @@ import {
 } from './bridge';
 import { hangupCall, listActiveCalls, rejectCall, type CallMetaClient, type Member } from './call-actions';
 import { CallError } from './errors';
+import { startRecording } from './recordings';
+import { redirectCall } from './redirect';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -283,6 +286,45 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Joining a live call on Post
     await runCallsSweep(A);
     expect((await row(second.call)).status).not.toBe('accepted');
     expect((await bridgeRow(second.bridge)).status).toBe('expired');
+  });
+
+  it('sent, joined, handed over and ended by the teammate: one event per step, the answering member throughout, only their tab may record', async () => {
+    const call = await addCall('ringing');
+    await redirectCall(asAdmin, call, { userIds: [agentA] });
+    await owner.query("UPDATE whatsapp_calls SET status='accepted', answered_by=$2, accepted_at=now(), sdp_offer=NULL WHERE id=$1", [call, agentA]);
+    const { bridge_id: bridge } = await inviteToCall(asAgent, call, ravi);
+    await joinBridge(asRavi, bridge, OFFER);
+    await answerBridge(asAgent, bridge, ANSWER);
+    await markBridgeLive(asRavi, bridge);
+    await owner.query(`INSERT INTO whatsapp_call_recording_settings(account_id,mode,retention_days,consent_confirmed_at,consent_confirmed_by)
+      VALUES($1,'all',30,now(),$2) ON CONFLICT (account_id) DO UPDATE SET mode='all'`, [A, ownerA]);
+    const webm = { mimeType: 'audio/webm' as const, manual: true };
+    const recorded = (member: Member) => startRecording(member, call, webm).then(() => 'ok', (error: { code?: string }) => error.code);
+    expect(await recorded(asRavi)).toBe('not_found');
+    await handOverCall(asAgent, call);
+    // Leading the call does not let the teammate record it, and a workspace that turned recording off is not recorded.
+    expect(await recorded(asRavi)).toBe('not_found');
+    await owner.query("UPDATE whatsapp_call_recording_settings SET mode='off' WHERE account_id=$1", [A]);
+    expect(await startRecording(asAgent, call, webm)).toEqual({ recording: false, reason: 'off' });
+    expect(await getApiCall(A, call)).toMatchObject({ status: 'accepted', answered_by_user_id: agentA, has_recording: false });
+
+    expect(await hangupAsBridgeOwner(asRavi, bridge, meta().client)).toEqual({ status: 'ending' });
+    const { phone_number_id: phoneNumberId } = await one('SELECT phone_number_id FROM whatsapp_config WHERE id=$1', [cfg.main]);
+    const caller = (await one("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Second caller') RETURNING id", [A, ownerA, `+9188${seed.slice(-8)}`])).id as string;
+    const end = { accountId: A, phoneNumberId, value: {
+      messaging_product: 'whatsapp', metadata: { phone_number_id: phoneNumberId },
+      calls: [{ id: (await row(call)).meta_call_id, from: `9188${seed.slice(-8)}`, to: '1555', direction: 'USER_INITIATED', event: 'terminate', status: 'COMPLETED', timestamp: String(Math.floor(Date.now() / 1000)), duration: 5 }],
+    } };
+    await handleCallsChange(end, async () => caller);
+    await handleCallsChange(end, async () => caller);
+    const events = await all("SELECT type, data->>'answered_by_user_id' AS answered_by, data->>'status' AS status FROM domain_events WHERE account_id=$1 AND data->>'call_id'=$2 ORDER BY occurred_at, id", [A, call]);
+    expect(events).toHaveLength(3);
+    expect(events).toEqual(expect.arrayContaining([
+      { type: 'call.ringing', answered_by: null, status: 'ringing' },
+      { type: 'call.answered', answered_by: agentA, status: 'accepted' },
+      { type: 'call.ended', answered_by: agentA, status: 'completed' },
+    ]));
+    expect(await getApiCall(A, call)).toMatchObject({ status: 'completed', answered_by_user_id: agentA, duration_seconds: 5 });
   });
 
   it('a declined call closes a bridge too, and the database refuses a description in the wrong step', async () => {

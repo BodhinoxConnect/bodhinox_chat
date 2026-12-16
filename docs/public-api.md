@@ -341,6 +341,10 @@ below). Optional filters: `direction` (`inbound` or `outbound`),
   "meta": { "next_cursor": null } }
 ```
 
+`answered_by_user_id` is the member who answered or placed the call. It stays the same when
+a teammate joins the call or it is handed over to them; a call sent to a teammate
+while ringing shows whoever answered.
+
 Items never carry a phone number: use `contact_id` with
 `GET /api/v1/contacts/{id}`. `has_recording` says a recording can be
 played in the app; the audio is not available through an API key. There
