@@ -1312,7 +1312,39 @@
       "banner": "Opted out on {when} ({how}). Templates and broadcasts are blocked; you can still reply within the 24-hour window.",
       "filter": "Consent",
       "any": "Any consent",
-      "updated": "Consent updated: {status}"
+      "updated": "Consent updated: {status}",
+      "events": {
+        "title": "History",
+        "empty": "No changes recorded yet",
+        "channel": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram",
+          "web_chat": "Website chat",
+          "sms": "SMS",
+          "all": "All channels"
+        },
+        "kind": {
+          "marketing": "Marketing",
+          "privacy": "Privacy"
+        },
+        "state": {
+          "opted_in": "Agreed",
+          "opted_out": "Opted out",
+          "unknown": "Cleared"
+        },
+        "source": {
+          "keyword": "Customer's own message",
+          "agent": "Teammate",
+          "api": "API",
+          "import": "Import",
+          "form": "Website form",
+          "flow": "Flow",
+          "bulk": "Bulk change",
+          "system": "System"
+        },
+        "policyVersion": "Privacy wording {version}",
+        "loadFailed": "Could not load the consent history. Try again."
+      }
     },
     "igTemplates": {
       "title": "Instagram templates",
@@ -1932,7 +1964,15 @@
       "instagramSubscriptionField": "Instagram subscription",
       "hasNoWhatsApp": "Has no WhatsApp number",
       "matchLabel": "How conditions combine",
-      "anyMustMatch": "A contact matches when at least one condition is true."
+      "anyMustMatch": "A contact matches when at least one condition is true.",
+      "consentField": "Consent on record",
+      "consentKind": {
+        "whatsapp_opt_in": "WhatsApp opt-in",
+        "sms": "SMS",
+        "privacy": "Privacy"
+      },
+      "consentGiven": "Given",
+      "consentNotGiven": "Not given"
     },
     "bulk": {
       "removeTag": "Remove tag",
@@ -2277,7 +2317,8 @@
           "city": "City",
           "tags": "Tags",
           "optedOut": "Opted out at",
-          "blocked": "Blocked at"
+          "blocked": "Blocked at",
+          "smsConsent": "SMS consent (yes / no)"
         },
         "problems": {
           "no_phone": "Match one column to Phone.",
@@ -4966,7 +5007,9 @@
         "dealLost": "Lost",
         "moveDealHelp": "Moves the contact's newest open lead in this pipeline. A flow started by this lead's own move never moves it again.",
         "dealNeedsStage": "Choose a pipeline and a stage",
-        "dealNeedsTitle": "Give the lead a title (at most 200 characters)"
+        "dealNeedsTitle": "Give the lead a title (at most 200 characters)",
+        "recordConsent": "Record consent",
+        "recordConsentHelp": "On WhatsApp, an opt-in is recorded only right after the customer taps a button. Place this step directly after that button."
       },
       "randomizer": {
         "title": "Split the traffic",
@@ -7614,7 +7657,9 @@
       "flow_failed": "Automation failed",
       "handoff_unassigned": "Waiting for a person",
       "incoming_call": "Incoming call",
-      "missed_call": "Missed call"
+      "missed_call": "Missed call",
+      "new_message_any": "New message",
+      "new_lead": "New lead"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -7927,6 +7972,16 @@
       "noButton": "No, thanks",
       "confirmed": "Thanks! If you opted out before, reply START to get updates again. You can reply STOP whenever you like.",
       "declined": "No problem. To stop marketing messages from us, reply STOP. You can still message us here whenever you need help."
+    },
+    "ask_for_consent": {
+      "name": "Ask for consent",
+      "description": "Ask customers whether they want marketing messages on WhatsApp and save their answer on the contact.",
+      "keywords": "join updates,send me offers,marketing updates",
+      "text": "Would you like to get news and offers from us here on WhatsApp? You can stop at any time by replying STOP.",
+      "yesButton": "Yes, I agree",
+      "noButton": "No, thanks",
+      "confirmed": "Thank you, we have saved your choice. You can reply STOP whenever you like.",
+      "declined": "No problem, we will not send you marketing messages. You can still message us here whenever you need help."
     },
     "order_status": {
       "name": "Order help",
@@ -9060,7 +9115,8 @@
       "triggerScheduleAudienceInvalid": "Choose who this scheduled flow messages.",
       "eventFlowScheduleNeedsTemplate": "A scheduled flow messages people outside the 24-hour window, so it needs a template step.",
       "paymentInvalidMethod": "“How the customer pays” must be a payment link or pay in chat.",
-      "paymentPayInChatInrOnly": "Pay in chat works in INR only. This step will send a payment link instead."
+      "paymentPayInChatInrOnly": "Pay in chat works in INR only. This step will send a payment link instead.",
+      "consentStepUnavailable": "Record consent works only in a WhatsApp flow, and is not available yet on this workspace."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -14515,6 +14571,14 @@
     "missed_call": {
       "label": "Missed WhatsApp calls",
       "description": "A customer's WhatsApp call ended before anyone answered."
+    },
+    "new_message_any": {
+      "label": "Every new message",
+      "description": "A customer writes in a chat that is unassigned or assigned to you. At most one alert per chat every 5 minutes."
+    },
+    "new_lead": {
+      "label": "New leads",
+      "description": "Someone writes to your business for the first time."
     }
   },
   "TimeZonePicker": {
@@ -22413,7 +22477,12 @@
       "en": "English",
       "es": "Spanish (Español)",
       "ko": "Korean (한국어)",
-      "pt": "Portuguese (Português)"
+      "pt": "Portuguese (Português)",
+      "hi": "Hindi (हिन्दी)",
+      "ar": "Arabic (العربية)",
+      "de": "German (Deutsch)",
+      "fr": "French (Français)",
+      "zh": "Chinese (中文)"
     },
     "consentKeywords": {
       "title": "Opt-out and opt-in keywords",
@@ -22444,7 +22513,20 @@
       "adminOnly": "Only admins can change these settings.",
       "invalidKeywords": "Check your words: up to 20 each, up to 50 characters, no word in both lists, and no built-in word in the opposite list (STOP cannot opt in, START cannot opt out).",
       "invalidReply": "A reply can have up to 1,000 characters.",
-      "invalidButton": "The button needs an opt-out reply, and its text can have up to 20 characters."
+      "invalidButton": "The button needs an opt-out reply, and its text can have up to 20 characters.",
+      "policyTitle": "Opt-out strength and privacy wording",
+      "optOutBlocks": "When someone opts out, stop",
+      "optOutBlocksHelp": "Replies your team writes, the opt-out confirmation and one-time codes are always sent.",
+      "blocksMarketing": "Marketing only",
+      "blocksMarketingHelp": "Campaigns, sequences and templates sent by flows stop. Order notices and automatic replies still go out.",
+      "blocksMarketingUtility": "Marketing and utility templates",
+      "blocksMarketingUtilityHelp": "Order notices and reminders sent as templates stop too. Automatic replies to a customer who writes in still go out.",
+      "blocksAllAutomated": "Every automated message",
+      "blocksAllAutomatedHelp": "Flows, rules, AI replies and the away message stop too. Plain service replies, such as appointment details, still go out.",
+      "policyVersion": "Privacy wording version",
+      "policyVersionHelp": "A short label for your current wording, such as 2027-01. It is saved with each new opt-in.",
+      "policySaved": "Opt-out strength saved",
+      "invalidPolicy": "Choose an option, and keep the version label to 40 characters."
     }
   },
   "ShopPublic": {

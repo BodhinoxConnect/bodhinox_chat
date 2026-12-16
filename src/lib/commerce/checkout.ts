@@ -23,6 +23,7 @@
  * full, from the server's ledgers, or its total is zero. Logs carry ids and
  * codes only.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createHash, randomUUID } from 'node:crypto';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -36,6 +37,7 @@ import { createPaymentLinkRecord, PaymentLinkError } from '@/lib/payments/links'
 import { orderBeneficiary, orderBill, type BillLine } from '@/lib/payments/whatsapp-pay/order-bill';
 import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { checkoutPayInChatReference, closePayInChat, requestPayInChat } from '@/lib/payments/whatsapp-pay/system';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { getT } from '@/lib/i18n/translate';
@@ -476,7 +478,7 @@ export async function createCheckoutLinkJob(accountId: string, payload: Checkout
   if (!isUuid(payload.orderId) || !Number.isInteger(payload.attempt)) throw new Error('Invalid checkout link job contract');
   const plan = await worker(accountId, async (tx) => {
     const order = await loadOrder(tx, accountId, payload.orderId);
-    if (!order || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt || !order.priced_at) return null;
+    if (!order || isExternalOrderSource(order.source) || order.status !== 'awaiting_payment' || order.checkout_attempt !== payload.attempt || !order.priced_at) return null;
     const due = (minorFromDb(order.total_minor) ?? 0) - (minorFromDb(order.amount_paid_minor) ?? 0);
     if (due <= 0) return null;
     const callbackUrl = await orderReturnUrl(tx, accountId, order.id);
@@ -738,6 +740,10 @@ export async function prepareWhatsAppOrderJob(accountId: string, payload: Prepar
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       await settleOrderMessage(accountId, orderId, { status: 'failed', reason: 'provider_rejected' });
+      return;
+    }
+    if (isConsentSuppressed(error)) {
+      await settleOrderMessage(accountId, orderId, { status: 'skipped', reason: 'opted_out' });
       return;
     }
     throw error;

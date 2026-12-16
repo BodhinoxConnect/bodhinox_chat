@@ -102,3 +102,13 @@ describe('publicAppearance', () => {
     expect(mediaIdsOf(DEFAULT_APPEARANCE)).toEqual([]);
   });
 });
+
+it('stays on the four core languages while the app offers Hindi (v1.1-m)', () => {
+  process.env.APP_EXTRA_LOCALES = 'hi';
+  try {
+    expect(pickLocale('hi-IN,hi;q=0.9,es;q=0.5', 'auto')).toBe('es');
+    expect(pickLocale('hi', 'auto')).toBe('en');
+  } finally {
+    delete process.env.APP_EXTRA_LOCALES;
+  }
+});

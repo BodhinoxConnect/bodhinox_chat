@@ -12,6 +12,7 @@
  *
  * Logs carry ids and codes only: no addresses, subjects, bodies or provider answers.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import type { TenantTransaction } from '@/lib/db/tenant';
@@ -136,9 +137,9 @@ export async function handleOrderEmailJob(accountId: string, payload: { orderId:
   const plan = await worker(accountId, async (tx) => {
     const [done] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM shop_order_emails WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid`;
     if (done) return { kind: 'done' as const };
-    // An order of another workspace (or one that is gone) is nothing to record.
-    const [exists] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-    if (!exists) return { kind: 'done' as const };
+    // An order of another workspace (or one that is gone) is nothing to record; a Shopify or WooCommerce store emails its own buyers.
+    const [exists] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+    if (!exists || isExternalOrderSource(exists.source)) return { kind: 'done' as const };
     const settings = await loadMarketingSettingsTx(tx, accountId);
     if (!settings.order_emails_enabled) return { kind: 'close' as const, reason: 'switched_off' };
     if (!emailConnected()) return { kind: 'close' as const, reason: 'email_not_connected' };

@@ -8,6 +8,7 @@ import { automationTemplateRefusal } from '@/lib/automations/template-check';
 import { pickBestPhoneMatch } from '@/lib/contacts/dedupe';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { normalizePhone, parseInternationalPhone, phoneVariants } from '@/lib/whatsapp/phone-utils';
@@ -386,6 +387,7 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     }
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500)
       return settle(accountId, eventId, 'failed', 'provider_rejected');
+    if (isConsentSuppressed(error)) return settle(accountId, eventId, 'skipped', 'contact_opted_out');
     throw error;
   }
   await settle(accountId, eventId, 'sent', null);

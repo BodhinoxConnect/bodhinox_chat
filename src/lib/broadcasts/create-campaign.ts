@@ -129,6 +129,8 @@ export async function audienceSource(tx:TenantTransaction,scope:TenantContext,in
     const {byPhone,sendRows}=csvSendRows(audience);
     // Canonical sorting gives concurrent overlapping imports the same unique-index lock order.
     const rows=[...byPhone.values()].sort((a,b)=>a.phone.localeCompare(b.phone));
+    // v1.2-c: uploaded campaign contacts send no contact webhooks.
+    await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
     await tx.$executeRaw`INSERT INTO contacts(account_id,user_id,phone,name)
       SELECT ${accountId}::uuid,${scope.userId}::uuid,x.phone,x.name
       FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) AS x(phone text,name text) ORDER BY x.phone

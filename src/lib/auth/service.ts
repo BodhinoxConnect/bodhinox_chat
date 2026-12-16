@@ -25,6 +25,7 @@ import { safeNextPath } from './callback';
 import { storableUserAgent } from './user-agent';
 import { hashInviteToken, INVITE_TOKEN_PATTERN } from './invitations';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
+import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
 import { insertAccountWithSlug } from '@/lib/account/account-slug';
 import { normalizeWorkspaceName } from '@/lib/account/workspaces';
 import { sendWorkspaceWelcome } from '@/lib/account/welcome-email';
@@ -194,6 +195,7 @@ async function createPersonalWorkspace(
     ON CONFLICT(user_id) DO NOTHING`;
   // NEW_WORKSPACE_PLAN, else a one-per-person trial or the lowest plan (never the unrestricted default).
   await assignInitialPlan(tx, accountId, user.id);
+  await seedOwnerAlertPreferences(tx, accountId, user.id);
   return accountId;
 }
 export async function signup(input: {

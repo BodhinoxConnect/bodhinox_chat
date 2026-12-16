@@ -244,6 +244,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
   });
 
+  it("[TEN-01] covers the consent history (v1.1-i): forced RLS, tenant policies, append-only for app and worker", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), pg_get_expr(p.polwithcheck, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'UPDATE,DELETE,TRUNCATE') AS app_rewrites,
+        has_table_privilege('bodhinox_worker', c.oid, 'UPDATE,DELETE,TRUNCATE') AS worker_rewrites
+      FROM pg_class c WHERE c.oid = 'public.contact_consent_events'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, app_rewrites: false, worker_rewrites: false }]);
+  });
+
   it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {
     const webchat = ["web_chat_sessions", "web_visitors", "web_widgets"];
     const { rows } = await pool.query<{ table: string; rls: boolean; forced: boolean; policies: number }>(`

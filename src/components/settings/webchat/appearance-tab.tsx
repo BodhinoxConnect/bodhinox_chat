@@ -21,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Picture } from '@/components/webchat-frame/picture';
 import { ChatView } from '@/components/webchat-frame/webchat-frame';
 import { authFetch } from '@/lib/auth/client';
-import { APP_LOCALES, deploymentLocale, isAppLocale, type AppLocale } from '@/lib/i18n/locales';
+import { APP_LOCALES, deploymentLocale, isCoreLocale, type AppLocale } from '@/lib/i18n/locales';
 import {
   APPEARANCE_TEXT_MAX, BUBBLES, contrastRatio, LAUNCHER_ICONS, onColor, parseAppearance, parseAppearanceInput, publicAppearance,
   type AppearanceTextKey, type PublicAppearance, type WidgetAppearance,
@@ -54,7 +54,7 @@ export function AppearanceTab({ widget, canEdit, onSaved, canUnbrand = false }: 
   const [draft, setDraft] = useState<WidgetAppearance>(stored);
   // What is typed in the colour box; it reaches `next` as typed, so a half-typed colour cannot be saved.
   const [colorText, setColorText] = useState(stored.color ?? '');
-  const [textLocale, setTextLocale] = useState<AppLocale>(isAppLocale(appLocale) ? appLocale : deploymentLocale());
+  const [textLocale, setTextLocale] = useState<AppLocale>(isCoreLocale(appLocale) ? appLocale : deploymentLocale());
   const [picking, setPicking] = useState<ImageField | null>(null);
   // A picture picked just now is not served under the widget's key until it is saved.
   const [picked, setPicked] = useState<Record<string, string>>({});
@@ -154,7 +154,7 @@ export function AppearanceTab({ widget, canEdit, onSaved, canUnbrand = false }: 
           control={<Switch checked={draft.greeting} disabled={locked} aria-label={t('greetingOn')} data-testid="webchat-appearance-greeting"
             onCheckedChange={(greeting) => change({ greeting })} />} />
         <SettingsRow label={t('textLanguage')}>
-          <OptionSelect value={textLocale} aria-label={t('textLanguage')} onValueChange={(value) => { if (isAppLocale(value)) setTextLocale(value); }}
+          <OptionSelect value={textLocale} aria-label={t('textLanguage')} onValueChange={(value) => { if (isCoreLocale(value)) setTextLocale(value); }}
             options={APP_LOCALES.map((value) => ({ value, label: tLanguages(value) }))} />
         </SettingsRow>
         <SettingsBlock className="space-y-3">

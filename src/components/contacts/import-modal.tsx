@@ -15,11 +15,12 @@ import {
   type ParsedContactRow,
 } from '@/lib/contacts/parse-contact-csv';
 import {
+  type ImportFieldTarget,
   guessImportTargets,
   mappingProblem,
   readCsvTable,
   rowsFromMapping,
-  IMPORT_TARGETS,
+  importTargets,
   type CsvTable,
   type ImportTarget,
 } from '@/lib/contacts/import-mapping';
@@ -51,6 +52,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { useConsentV2 } from '@/hooks/use-consent-v2';
 import { useCustomFields } from './contacts-client';
 import { OptionSelect } from '@/components/ui/option-select';
 
@@ -170,6 +172,7 @@ export function ImportModal({
   const t = useTranslations('Contacts.importModal');
   const tm = useTranslations('Contacts.redesign.importMap');
   const tr = useTranslations('Contacts.redesign');
+  const consentV2 = useConsentV2();
   const db = createClient();
   const { accountId, canEditSettings } = useAuth();
   const { fields: customFields } = useCustomFields();
@@ -227,7 +230,7 @@ export function ImportModal({
     setFile(selected);
     setResult(null);
     setTable(parsed);
-    setTargets(guessImportTargets(parsed.headers, customFields));
+    setTargets(guessImportTargets(parsed.headers, customFields, consentV2));
     if (accountId) {
       const { data } = await db.from('tags').select('id, name, color').order('name');
       setTags((data ?? []) as { id: string; name: string; color: string }[]);
@@ -326,6 +329,7 @@ export function ImportModal({
               customValues: Object.fromEntries(Object.entries(row.customValues ?? {}).map(([id, v]) => [id, v.slice(0, 1000)])),
               optedOutAt: importConsentAt(row.optedOut),
               blockedAt: importConsentAt(row.blocked),
+              ...(row.smsConsent ? { smsConsent: row.smsConsent.slice(0, 100) } : {}),
             })),
           }),
         }).catch(() => null);
@@ -480,7 +484,7 @@ export function ImportModal({
                         className="min-w-0"
                         options={[
                           { value: '', label: tm('skip') },
-                          ...IMPORT_TARGETS.map((target) => ({ value: target, label: targetLabel(target) })),
+                          ...importTargets(consentV2).map((target) => ({ value: target, label: targetLabel(target) })),
                           ...customFields.map((f) => ({ value: `cf:${f.id}`, label: f.field_name, group: tr('profile.customFields') })),
                         ]}
                       />
@@ -675,4 +679,3 @@ export function ImportModal({
   );
 }
 
-type ImportFieldTarget = (typeof IMPORT_TARGETS)[number];

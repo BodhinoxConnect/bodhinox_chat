@@ -129,6 +129,8 @@ export interface FlowValidationContext {
    * blocked.
    */
   dateCalendarReady?: boolean;
+  /** v1.1-i: CONSENT_STATUS_V2_ENABLED, given by the server and the builder. Without it a WhatsApp "Record consent" action is an error. */
+  consentV2?: boolean;
 }
 
 /** A flow as the cross-flow loop check sees it: its published (or, for this flow, publishing) graph. */
@@ -214,7 +216,7 @@ export function validateFlowForActivation(
   for (const n of nodes) {
     issues.push(...validateNode(n, keys), ...timingIssues(n, keys, runTimeoutHours), ...igNodeIssues(n, keys));
     // Stage 5 steps and settings (stage5-validation.ts).
-    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope }),
+    issues.push(...stage5NodeIssues(n, keys, { flowId: flow.id, channelScope: flow.channel_scope, consentV2: context.consentV2 }),
       ...buyButtonIssues(n, context.caps ? context.caps.payments === true : undefined));
     if (n.node_type === "send_form") issues.push(...sendFormIssues(n, keys, context.forms));
     if (n.node_type === "collect_input") issues.push(...dateAnswerIssues(n, context.dateCalendarReady));

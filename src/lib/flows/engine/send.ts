@@ -364,7 +364,8 @@ export async function sendTemplateNode(db: AdminClient, run: FlowRunRow, node: F
 
 /**
  * Why the run's contact must not get a template (opted out or blocked), or
- * null. Read fresh each time: a STOP can arrive while the run waits.
+ * null. Read fresh each time: a STOP can arrive while the run waits. A template is always a marketing send here;
+ * the workspace's stronger opt-out (v1.1-i) is applied by the sender itself.
  */
 export function templateSuppression(db: AdminClient, run: FlowRunRow): Promise<string | null> {
   return templateConsentRefusal(db, run.account_id, run.contact_id);

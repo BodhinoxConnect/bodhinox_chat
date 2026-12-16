@@ -1,5 +1,6 @@
 // Flow engine, start group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { botRepliesPaused } from "@/lib/whatsapp/bot-pause";
+import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestUsername } from "../triggers";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply } from "@/lib/instagram/private-reply";
@@ -84,7 +85,9 @@ export async function startFlowById(input: DispatchInboundInput & {
   const conversation = await db.from('conversations').select('id, channel').eq('account_id', input.accountId)
     .eq('id', input.conversationId).eq('contact_id', input.contactId).maybeSingle();
   if (contact.error || conversation.error) throw new Error('Explicit flow ownership lookup failed');
-  if (!contact.data || !conversation.data || await botRepliesPaused(input.accountId, input.conversationId)) return { outcome: 'unavailable' };
+  if (!contact.data || !conversation.data || await botRepliesPaused(input.accountId, input.conversationId)
+    // v1.1-i: opted out of every automated message.
+    || await automatedConsentRefusal(input.accountId, { conversationId: input.conversationId }, 'automated')) return { outcome: 'unavailable' };
   const target = await db.from('flows').select('*').eq('account_id', input.accountId).eq('id', input.flowId).eq('status', 'active').maybeSingle();
   if (target.error) throw new Error('Explicit flow target lookup failed');
   const flow = target.data as FlowRow | null;
@@ -420,7 +423,9 @@ export async function startEventRun(input: {
   const conversation = await db.from("conversations").select("id, channel").eq("account_id", input.accountId)
     .eq("id", input.conversationId).eq("contact_id", input.contactId).maybeSingle();
   if (conversation.error) throw new Error("Event flow conversation lookup failed");
-  if (!conversation.data || await botRepliesPaused(input.accountId, input.conversationId)) return "unavailable";
+  if (!conversation.data || await botRepliesPaused(input.accountId, input.conversationId)
+    // v1.1-i: opted out of every automated message.
+    || await automatedConsentRefusal(input.accountId, { conversationId: input.conversationId }, 'automated')) return "unavailable";
   // Website chat runs no flows (v1.2-w2).
   if (isWebchat((conversation.data as { channel?: string | null }).channel)) return "unavailable";
   const target = await db.from("flows").select("*").eq("account_id", input.accountId).eq("id", input.flowId).eq("status", "active").maybeSingle();

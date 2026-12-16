@@ -3,12 +3,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-  row: null as unknown, webhook: vi.fn(), rules: vi.fn(async () => 1), flows: vi.fn(async () => 0), exit: vi.fn(), once: [] as string[],
+  row: null as unknown, order: null as unknown, webhook: vi.fn(), rules: vi.fn(async () => 1), flows: vi.fn(async () => 0), exit: vi.fn(), once: [] as string[],
 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => work({
-    $queryRaw: async (sql: TemplateStringsArray) => (sql.join('').includes('domain_events') && h.row ? [h.row] : []),
+    $queryRaw: async (sql: TemplateStringsArray) => {
+      const text = sql.join('');
+      if (text.includes('domain_events')) return h.row ? [h.row] : [];
+      return text.includes('FROM orders o') && h.order ? [h.order] : [];
+    },
   }),
 }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({}) }));
@@ -48,6 +52,21 @@ describe('handleEventDispatchJob', () => {
     h.row = row('call.ended', { call_id: C });
     await handleEventDispatchJob(A, { eventId: E });
     expect([h.once, h.webhook.mock.calls, h.rules.mock.calls]).toEqual([[], [], []]);
+  });
+
+  it('runs no rule and no flow for a connected store\'s order, but still sends its webhook and ends sequences', async () => {
+    const order = { id: C, external_id: '1001', status: 'paid', total_minor: BigInt(5000), currency: 'INR', contact_id: C, conversation_id: null,
+      item_count: 1, customer_name: null, customer_phone: null, external_number: null, external_status: null, external_store_id: null };
+    for (const [source, keys] of [['shopify', []], ['woocommerce', []], ['storefront', ['rules', 'flows']]] as const) {
+      h.row = { ...row('order.paid', { order_id: C, source, status: 'paid' }), subject_kind: 'order' };
+      h.order = { ...order, source };
+      h.once = [];
+      h.exit.mockClear();
+      await handleEventDispatchJob(A, { eventId: E });
+      expect(h.once, source).toEqual([...keys, 'webhook'].map((k) => `domain-event:${E}:${k}`));
+      expect(h.exit).toHaveBeenCalledTimes(1);
+    }
+    h.order = null;
   });
 
   it('still sends any other event to rules, flows and webhooks, with calling on or off', async () => {

@@ -1,17 +1,25 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from 'next-intl';
 
+import { coverage, PART1_HI } from '@/lib/i18n/coverage';
+import { APP_LOCALES } from '@/lib/i18n/locales';
+
 // Locale dictionaries are hand-maintained. English is the source of
-// truth (src/i18n/request.ts falls back to en.json only when a whole
-// locale file is missing — there is no per-key fallback), so a key
-// that lands in en.json and not in a translation renders as a raw
-// keypath for users on that locale. This guards the parity.
+// truth. The core languages are loaded as they are (src/i18n/request.ts
+// merges English into the extra ones only), so a key that lands in en.json
+// and not in es, ko or pt renders as a raw keypath for users on that locale.
+// This guards the parity. An extra language (hi) may miss keys, which show in
+// English, but may not add any or change their placeholders.
 
 const MESSAGES_DIR = join(process.cwd(), 'messages');
 const SOURCE_LOCALE = 'en';
 const TRANSLATED_LOCALES = ['ko', 'pt', 'es'];
+const PARTIAL_LOCALES = readdirSync(MESSAGES_DIR)
+  .filter((file) => file.endsWith('.json'))
+  .map((file) => file.slice(0, -'.json'.length))
+  .filter((locale) => !(APP_LOCALES as readonly string[]).includes(locale));
 
 type Catalogue = Record<string, unknown>;
 
@@ -263,10 +271,29 @@ describe('message catalogue parity', () => {
     expect(missing, `${locale}.json is missing these keys`).toEqual([]);
   });
 
-  it.each(TRANSLATED_LOCALES)('%s.json has no orphaned keys', (locale) => {
+  it.each([...TRANSLATED_LOCALES, ...PARTIAL_LOCALES])('%s.json has no orphaned keys', (locale) => {
     const translated = loadKeys(locale);
     const orphaned = [...translated].filter((k) => !source.has(k)).sort();
     expect(orphaned, `${locale}.json has keys absent from en.json`).toEqual([]);
+  });
+
+  it.each(PARTIAL_LOCALES)('%s.json holds non-empty strings only', (locale) => {
+    const bad: string[] = [];
+    const walk = (node: unknown, path: string) => {
+      if (node && typeof node === 'object' && !Array.isArray(node)) for (const [k, v] of Object.entries(node)) walk(v, `${path}.${k}`);
+      else if (typeof node !== 'string' || !node) bad.push(path);
+    };
+    walk(loadCatalogue(locale), locale);
+    expect(bad).toEqual([]);
+  });
+
+  // A floor, not 100%: batches that add English keys to these screens need not add Hindi until v1.1-o.
+  // `npm run i18n:coverage -- hi --check` is the exact check.
+  it('hi.json covers at least 95% of the daily screens', () => {
+    expect(PARTIAL_LOCALES).toContain('hi');
+    const parts = coverage(loadCatalogue(SOURCE_LOCALE), loadCatalogue('hi'), PART1_HI);
+    const sum = (key: 'done' | 'total') => parts.reduce((n, part) => n + part[key], 0);
+    expect(sum('done') / sum('total')).toBeGreaterThanOrEqual(0.95);
   });
 });
 
@@ -287,7 +314,7 @@ describe('message placeholder parity', () => {
     expect(withArgs.length).toBeGreaterThan(100);
   });
 
-  it.each(TRANSLATED_LOCALES)(
+  it.each([...TRANSLATED_LOCALES, ...PARTIAL_LOCALES])(
     '%s.json keeps every {argument}, plural branch and <tag> of en.json',
     (locale) => {
       const translated = loadLeaves(locale);

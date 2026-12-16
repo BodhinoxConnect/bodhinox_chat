@@ -32,6 +32,7 @@ import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import type { PreparedInstagramAiReply } from './instagram-send'
 import type { AiConfig } from './types'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
+import { automatedConsentRefusal } from '@/lib/contacts/send-suppression'
 import { aiOnPhoneAppNumbersEnabled, phoneAppReplyPaused } from './phone-app'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
 import { PlanLimitError } from '@/lib/billing/entitlements'
@@ -702,7 +703,8 @@ export async function dispatchInboundToAiReply(
 
 /**
  * The conversation when the AI may answer in it: no person owns it, the bot is
- * on and the 24-hour window is open (the same window on WhatsApp and Instagram).
+ * on, the 24-hour window is open (the same window on WhatsApp and Instagram) and the
+ * contact did not opt out of every automated message.
  */
 async function aiOwnedConversation(db: ReturnType<typeof databaseAdmin>, accountId: string, conversationId: string, contactId: string) {
   const { data, error } = await db.from('conversations')
@@ -712,6 +714,11 @@ async function aiOwnedConversation(db: ReturnType<typeof databaseAdmin>, account
   if (!getSessionWindow(data.last_customer_message_at, Date.now()).active) {
     // Reason code only: an Instagram thread past its window gets nothing automated.
     if (data.channel === 'instagram') console.info('[ai auto-reply] skipped', { reason: 'instagram_window_closed' })
+    return null
+  }
+  // v1.1-i: opted out of every automated message (WhatsApp only), so no model call and no hand-off.
+  if (await automatedConsentRefusal(accountId, { conversationId }, 'automated')) {
+    console.info('[ai auto-reply] skipped', { reason: 'contact_opted_out' })
     return null
   }
   return data

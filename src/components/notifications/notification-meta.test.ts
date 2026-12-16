@@ -10,6 +10,8 @@ describe('notification filters', () => {
     const kind = (type: string) => FILTERS.filter((f) => f !== 'all' && f !== 'unread' && matchesFilter(note({ type: type as Notification['type'] }), f));
     expect(kind('conversation_assigned')).toEqual(['chats']);
     expect(kind('assigned_message')).toEqual(['chats']);
+    expect(kind('new_message_any')).toEqual(['chats']);
+    expect(kind('new_lead')).toEqual(['chats']);
     expect(kind('mention')).toEqual(['chats']);
     expect(kind('sla_breach')).toEqual(['chats']);
     expect(kind('appointment_booked')).toEqual(['bookings']);

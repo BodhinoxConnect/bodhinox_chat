@@ -95,6 +95,8 @@ export async function bulkConversationAction(ctx: Actor, input: unknown): Promis
           changedIds = await assignConversations(tx, ctx.accountId, chunk, action.agentId);
           break;
         case 'resolve':
+          // v1.2-c: closing several chats at once sends no conversation.closed webhooks.
+          if (ids.length > 1) await tx.$executeRaw`SELECT set_config('app.bulk_action', 'on', true)`;
           changedIds = await resolveConversations(tx, ctx.accountId, chunk);
           break;
         case 'label':

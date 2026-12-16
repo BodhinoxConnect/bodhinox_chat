@@ -1,5 +1,5 @@
 // GET /api/account/workspace — the workspace name, default language and link name. Any member.
-//   200 { workspace: { name, default_language, slug }, can_edit }
+//   200 { workspace: { name, default_language, slug }, can_edit, languages } (languages: those this deployment offers)
 // PUT /api/account/workspace — { name?, default_language?, slug? }. Owners and admins.
 //   200 { workspace }; 400 { error, code } (invalid_slug, reserved_slug, ...); 409 slug_taken.
 // Time zone and working hours live in /api/inbox/settings; this route never stores them.
@@ -9,6 +9,7 @@ import { NextResponse } from 'next/server';
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account';
 import { hasMinRole } from '@/lib/auth/roles';
 import { tenantOf } from '@/lib/audience/http';
+import { enabledLocales } from '@/lib/i18n/locales';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import {
   getWorkspaceSettings,
@@ -23,7 +24,7 @@ export async function GET() {
   try {
     const ctx = await getCurrentAccount();
     const workspace = await getWorkspaceSettings(tenantOf(ctx));
-    return NextResponse.json({ workspace, can_edit: hasMinRole(ctx.role, 'admin') }, { headers: PRIVATE });
+    return NextResponse.json({ workspace, can_edit: hasMinRole(ctx.role, 'admin'), languages: enabledLocales() }, { headers: PRIVATE });
   } catch (error) {
     return toErrorResponse(error);
   }

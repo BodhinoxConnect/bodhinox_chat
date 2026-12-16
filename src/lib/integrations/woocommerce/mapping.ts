@@ -38,6 +38,15 @@ export interface WooOrder {
   billing: { firstName: string; lastName: string; phone: string; email: string; country: string };
   shippingPhone: string;
   meta: { key: string; value: unknown }[];
+  /** Read only when the order itself is saved (external-orders.ts). Amounts and dates are as the store sent them. */
+  paymentMethod: string;
+  totalTax: string;
+  shippingTotal: string;
+  discountTotal: string;
+  pricesIncludeTax: boolean | null;
+  dateCreated: string | null;
+  dateModified: string | null;
+  lineItems: { name: string; sku: string; quantity: number; subtotal: string; total: string }[];
 }
 
 const str = (v: unknown, max = 200): string =>
@@ -82,6 +91,17 @@ export function parseWooOrder(body: unknown): WooOrder | null {
     },
     shippingPhone: str(shipping.phone, 40),
     meta,
+    paymentMethod: str(o.payment_method, 40),
+    totalTax: str(o.total_tax, 40),
+    shippingTotal: str(o.shipping_total, 40),
+    discountTotal: str(o.discount_total, 40),
+    pricesIncludeTax: typeof o.prices_include_tax === 'boolean' ? o.prices_include_tax : null,
+    dateCreated: str(o.date_created_gmt, 40) || null,
+    dateModified: str(o.date_modified_gmt, 40) || null,
+    lineItems: items.map(obj).map((line) => ({
+      name: str(line.name, 500), sku: str(line.sku, 100), quantity: Number(line.quantity),
+      subtotal: str(line.subtotal, 40), total: str(line.total, 40),
+    })),
   };
 }
 

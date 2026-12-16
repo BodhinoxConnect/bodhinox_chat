@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 
 import { API_SCOPES, CALL_SCOPES } from '@/lib/api-keys/scopes';
-import { CALL_WEBHOOK_EVENTS, WEBHOOK_EVENTS } from '@/lib/webhooks/events';
+import { CALL_WEBHOOK_EVENTS, isCrmWebhookEvent, CRM_WEBHOOK_EVENTS, WEBHOOK_EVENTS } from '@/lib/webhooks/events';
 import { apiScopeOptions } from './api-keys-settings';
 import { webhookEventOptions } from './webhooks-settings';
 
@@ -14,8 +14,14 @@ afterEach(() => vi.unstubAllEnvs());
 describe('call events and scopes in Settings', () => {
   it('are left out while calling is off', () => {
     vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', '');
-    expect(webhookEventOptions()).toEqual(WEBHOOK_EVENTS.filter((event) => event !== 'whatsapp_pay.paid' && !event.startsWith('call.')));
+    expect(webhookEventOptions()).toEqual(WEBHOOK_EVENTS.filter((event) => event !== 'whatsapp_pay.paid' && !event.startsWith('call.')
+      && !isCrmWebhookEvent(event)));
     expect(apiScopeOptions()).toEqual(API_SCOPES.filter((scope) => !scope.startsWith('calls:')));
+  });
+
+  it('the CRM events (v1.2-c) are offered only when the server says they are on', () => {
+    expect(webhookEventOptions().filter(isCrmWebhookEvent)).toEqual([]);
+    expect(webhookEventOptions(true).filter(isCrmWebhookEvent)).toEqual(CRM_WEBHOOK_EVENTS);
   });
 
   it('are offered while it is on', () => {

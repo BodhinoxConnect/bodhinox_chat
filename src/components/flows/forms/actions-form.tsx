@@ -28,6 +28,7 @@ import {
   type FlowActionGroup,
   type FlowActionType,
 } from "@/lib/flows/types";
+import { useConsentV2 } from "@/hooks/use-consent-v2";
 import { useFlowEditor } from "../flow-editor-state";
 import type { BuilderNode } from "../shared";
 import { NextNodeRow, TextRow } from "./fields";
@@ -38,10 +39,10 @@ type Patch = (patch: Record<string, unknown>) => void;
 const label = "mb-1 block text-xs text-muted-foreground";
 const help = "mt-1 text-[10px] text-muted-foreground";
 const ACTION_GROUP_ORDER: FlowActionGroup[] = ["contact", "automation", "inbox", "ads"];
-const INSTAGRAM_ONLY_ACTIONS = new Set<FlowActionType>(["set_channel_consent", "subscribe_sequence", "unsubscribe_sequence"]);
+const INSTAGRAM_ONLY_ACTIONS = new Set<FlowActionType>(["subscribe_sequence", "unsubscribe_sequence"]);
 
-/** A new action of `type` with its fields unset (the validator asks for the missing ones). */
-export function defaultAction(type: FlowActionType): FlowAction {
+/** A new action of `type` with its fields unset (the validator asks for the missing ones). `whatsapp`: for a WhatsApp flow. */
+export function defaultAction(type: FlowActionType, whatsapp = false): FlowAction {
   switch (type) {
     case "add_tag":
     case "remove_tag":
@@ -51,7 +52,7 @@ export function defaultAction(type: FlowActionType): FlowAction {
     case "set_workspace_field":
       return { type, key: "", mode: "set", value: "" };
     case "set_channel_consent":
-      return { type, channel: "instagram", state: "opted_out" };
+      return whatsapp ? { type, channel: "whatsapp", state: "opted_in" } : { type, channel: "instagram", state: "opted_out" };
     case "subscribe_sequence":
     case "unsubscribe_sequence":
       return { type, sequence_id: "" };
@@ -84,11 +85,12 @@ export function moveItem<T>(list: readonly T[], i: number, dir: -1 | 1): T[] {
   return next;
 }
 
-/** The actions an author may add on this channel, grouped for the picker. */
-export function actionPickerGroups(instagram: boolean): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
+/** The actions an author may add on this channel, grouped for the picker. `recordConsent`: a WhatsApp flow with the v1.1-i switch on. */
+export function actionPickerGroups(instagram: boolean, recordConsent = false): Array<{ group: FlowActionGroup; types: FlowActionType[] }> {
   return ACTION_GROUP_ORDER.map((group) => ({
     group,
-    types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type))),
+    types: FLOW_ACTION_TYPES.filter((type) => FLOW_ACTION_GROUPS[type] === group
+      && (instagram || !INSTAGRAM_ONLY_ACTIONS.has(type)) && (type !== "set_channel_consent" || instagram || recordConsent)),
   })).filter((g) => g.types.length > 0);
 }
 
@@ -109,6 +111,10 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
 }) {
   const t = useTranslations("Flows.nodes.actions");
   const { channelScope } = useFlowEditor();
+  const whatsapp = channelScope === "whatsapp";
+  const recordConsent = useConsentV2() && whatsapp;
+  const typeLabel = (action: { type: FlowActionType; channel?: string }) =>
+    action.type === "set_channel_consent" && (action.channel ?? channelScope) === "whatsapp" ? t("recordConsent") : t(`types.${action.type}`);
   const [picking, setPicking] = useState(false);
   const full = actions.length >= FLOW_STEP_LIMITS.actionsMax;
   const set = (i: number, next: FlowAction) => onChange(actions.map((a, j) => (j === i ? next : a)));
@@ -118,7 +124,7 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
         {actions.map((action, i) => (
           <li key={i} className="rounded-xl border border-border/70 bg-muted/30 p-2.5">
             <div className="mb-2 flex items-center gap-1">
-              <span className="flex-1 text-xs font-medium text-foreground">{i + 1}. {t(`types.${action.type}`)}</span>
+              <span className="flex-1 text-xs font-medium text-foreground">{i + 1}. {typeLabel(action)}</span>
               <Button type="button" variant="ghost" size="icon-sm" aria-label={t("moveUp")} disabled={i === 0} onClick={() => onChange(moveItem(actions, i, -1))}>
                 <ArrowUp className="size-3.5" />
               </Button>
@@ -143,14 +149,14 @@ export function ActionsEditor({ idBase, actions, onChange, allNodes, currentKey,
         <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("pickerTitle")}</DialogTitle></DialogHeader>
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
-            {actionPickerGroups(channelScope === "instagram").map(({ group, types }) => (
+            {actionPickerGroups(channelScope === "instagram", recordConsent).map(({ group, types }) => (
               <section key={group}>
                 <h3 className="mb-1 px-1 text-[11px] font-semibold text-muted-foreground">{t(`groups.${group}`)}</h3>
                 <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                   {types.map((type) => (
                     <Button key={type} type="button" variant="ghost" className="h-auto justify-start py-2 text-left text-xs"
-                      onClick={() => { onChange([...actions, defaultAction(type)]); setPicking(false); }}>
-                      {t(`types.${type}`)}
+                      onClick={() => { onChange([...actions, defaultAction(type, whatsapp)]); setPicking(false); }}>
+                      {typeLabel({ type })}
                     </Button>
                   ))}
                 </div>
@@ -241,13 +247,16 @@ function ActionFields({ id, action, onChange, allNodes, currentKey }: {
       );
     case "set_channel_consent":
       return (
-        <Select value={action.state} onValueChange={(state) => onChange({ ...action, state: state as "opted_in" | "opted_out" })}>
-          <SelectTrigger aria-label={t("types.set_channel_consent")} className="bg-muted"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="opted_in">{t("optIn")}</SelectItem>
-            <SelectItem value="opted_out">{t("optOut")}</SelectItem>
-          </SelectContent>
-        </Select>
+        <>
+          <Select value={action.state} onValueChange={(state) => onChange({ ...action, state: state as "opted_in" | "opted_out" })}>
+            <SelectTrigger aria-label={t(action.channel === "whatsapp" ? "recordConsent" : "types.set_channel_consent")} className="bg-muted"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="opted_in">{t("optIn")}</SelectItem>
+              <SelectItem value="opted_out">{t("optOut")}</SelectItem>
+            </SelectContent>
+          </Select>
+          {action.channel === "whatsapp" && <p className={help}>{t("recordConsentHelp")}</p>}
+        </>
       );
     case "subscribe_sequence":
     case "unsubscribe_sequence":

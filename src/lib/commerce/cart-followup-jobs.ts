@@ -12,6 +12,7 @@
  * (abandoned_cart: MARKETING, cod_confirm: UTILITY); none set -> not sent.
  * Logs carry ids and codes only: no phone numbers, message text or carts.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { emitDomainEvent } from '@/lib/events/emit';
 import { createAdminClient } from '@/lib/data/admin';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
@@ -20,6 +21,7 @@ import { engineSendInteractive, engineSendTemplate, engineSendText } from '@/lib
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { getT } from '@/lib/i18n/translate';
+import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
@@ -57,7 +59,8 @@ export async function pickConversation(tx: TenantTransaction, accountId: string,
 export const windowOpen = (c: ConversationRow, now: Date) =>
   c.last_customer_at !== null && now.getTime() - new Date(c.last_customer_at).getTime() < OPEN_WINDOW_MS;
 
-export const rejectedByProvider = (error: unknown) => error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500;
+export const rejectedByProvider = (error: unknown) => isConsentSuppressed(error) // refused before the provider (v1.1-i): as final, never an unclear send
+  || (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500);
 
 // ---------------------------------------------------------------------------
 // Abandoned cart
@@ -221,12 +224,12 @@ async function planCodConfirm(accountId: string, orderId: string, now: Date): Pr
   return worker(accountId, async (tx): Promise<CodPlan> => {
     const [order] = await tx.$queryRaw<{ id: string; external_id: string | null; status: string; payment_method: string;
       cod_confirmation: string | null; contact_id: string | null; conversation_id: string | null; whatsapp_config_id: string | null;
-      created_at: Date }[]>`
-      SELECT id::text AS id, external_id, status, payment_method, cod_confirmation, contact_id::text AS contact_id,
+      created_at: Date; source: string }[]>`
+      SELECT id::text AS id, source, external_id, status, payment_method, cod_confirmation, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, created_at
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-    // Answered, cancelled or not a COD order any more: nothing to ask.
-    if (!order || order.payment_method !== 'cod' || order.cod_confirmation !== 'pending' || !['new', 'confirmed'].includes(order.status))
+    // A connected store's order, or one answered, cancelled or not COD any more: nothing to ask.
+    if (!order || isExternalOrderSource(order.source) || order.payment_method !== 'cod' || order.cod_confirmation !== 'pending' || !['new', 'confirmed'].includes(order.status))
       return { kind: 'done' };
     const [existing] = await tx.$queryRaw<{ status: string; resolved_at: Date | null }[]>`
       SELECT status, resolved_at FROM order_messages WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='cod_confirm'`;
@@ -326,7 +329,7 @@ export async function handleCodConfirmJob(
       return { status: 'outcome_unknown', reason: 'uncertain' };
     }
     if (rejectedByProvider(error)) {
-      const outcome: Outcome = { status: 'failed', reason: 'provider_rejected' };
+      const outcome: Outcome = isConsentSuppressed(error) ? { status: 'skipped', reason: 'opted_out' } : { status: 'failed', reason: 'provider_rejected' };
       await settleCod(accountId, orderId, outcome);
       return outcome;
     }

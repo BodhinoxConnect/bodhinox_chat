@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { consentKeyword } from '@/lib/contacts/consent'
 import en from '../../../messages/en.json'
 import es from '../../../messages/es.json'
@@ -429,5 +429,34 @@ describe('commentLinkNodes follow-up (guided setup)', () => {
     // The only message after the wait is the reminder.
     expect(nodes.filter((n) => ['send_message', 'send_card', 'send_buttons'].includes(n.node_type) && paths[1].indexOf(n.node_key) > 1)
       .map((n) => n.node_key)).toEqual(['reminder'])
+  })
+})
+
+describe('Ask for consent (v1.1-i)', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is listed and cloned only while CONSENT_STATUS_V2_ENABLED is on', () => {
+    expect(templates.map((t) => t.slug)).not.toContain('ask_for_consent')
+    expect(getFlowTemplate('ask_for_consent')).toBeNull()
+    vi.stubEnv('CONSENT_STATUS_V2_ENABLED', 'true')
+    expect(listFlowTemplates().map((t) => t.slug)).toContain('ask_for_consent')
+    expect(listFlowTemplates()).toHaveLength(templates.length + 1)
+  })
+
+  it('is a valid WhatsApp flow that records each answer, with copy in every language', () => {
+    vi.stubEnv('CONSENT_STATUS_V2_ENABLED', 'true')
+    const template = getFlowTemplate('ask_for_consent')!
+    expect(flowTemplateChannels(template)).toEqual(['whatsapp'])
+    const flow = { name: template.name, trigger_type: template.trigger_type, trigger_config: template.trigger_config as Record<string, unknown>, entry_node_id: template.entry_node_id,
+      channel_scope: 'whatsapp' as const }
+    expect(validateFlowForActivation(flow, template.nodes as Parameters<typeof validateFlowForActivation>[1], { consentV2: true }).filter((i) => i.severity === 'error')).toEqual([])
+    const actions = template.nodes.filter((n) => n.node_type === 'actions').map((n) => (n.config as { actions: unknown[] }).actions)
+    expect(actions).toEqual([[{ type: 'set_channel_consent', channel: 'whatsapp', state: 'opted_in' }], [{ type: 'set_channel_consent', channel: 'whatsapp', state: 'opted_out' }]])
+    for (const messages of [en, es, ko, pt]) {
+      const copy = messages.StarterFlows.ask_for_consent
+      expect(Object.keys(copy)).toEqual(Object.keys(en.StarterFlows.ask_for_consent))
+      expect([copy.yesButton, copy.noButton].every((label) => label.length <= 20)).toBe(true)
+      for (const word of copy.keywords.split(',')) expect(consentKeyword(word)).toBeNull()
+    }
   })
 })

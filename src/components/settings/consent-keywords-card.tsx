@@ -32,6 +32,7 @@ import type { WhatsAppConsentSettings } from '@/lib/contacts/consent-settings';
 import { channelPath } from '@/lib/channels/routes';
 import type { Channel } from '@/types';
 import { KeywordEditor } from './consent-keyword-editor';
+import { ConsentPolicySection } from './consent-policy-section';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow, SettingsSwitchRow } from './settings-row';
 
 type Words = { optOut: string[]; optIn: string[] };
@@ -191,7 +192,17 @@ export function InstagramAllChannels({ data }: { data: ConsentSettingsData }) {
   );
 }
 
+/** The card; the WhatsApp tab also gets the opt-out strength (v1.1-i, nothing while that switch is off). */
 export function ConsentKeywordsCard({ channel }: { channel: Channel }) {
+  return (
+    <>
+      <KeywordsCard channel={channel} />
+      {channel === 'whatsapp' && <ConsentPolicySection />}
+    </>
+  );
+}
+
+function KeywordsCard({ channel }: { channel: Channel }) {
   const t = useTranslations('SettingsRedesign.consentKeywords');
   const [own, setOwn] = useState<Words>({ optOut: [], optIn: [] });
   const [data, setData] = useState<ConsentSettingsData | null>(null);

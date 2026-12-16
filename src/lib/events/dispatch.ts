@@ -10,6 +10,7 @@ import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { callEventAllowed, callWebhookData } from '@/lib/whatsapp/calling/call-events';
 import type { AutomationTriggerType } from '@/types';
 import { getFeedEvent, isCallEvent, type CallEventRow, type DomainEventRow } from './store';
+import { DORMANT_ORDER_SOURCES } from './trigger-filters';
 import { triggerForEvent } from './types';
 import { paymentLinkPaidData, webhookDataForEvent } from './webhook-data';
 import { eventVars } from './vars';
@@ -24,6 +25,7 @@ export { eventVars } from './vars';
  * starts a flow or queues a webhook twice; a target whose outcome was lost mid-way is left for
  * reconciliation (the "Needs review" list) instead of being repeated.
  *
+ * An order of a connected store (Shopify, WooCommerce) starts no rule and no flow: only its webhooks go out.
  * A WhatsApp call event only goes to outbound webhooks, and only while calling is on.
  */
 export async function handleEventDispatchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -48,7 +50,8 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
   const { event, conversationId, webhook, linkPaid } = loaded;
   const key = `domain-event:${event.id}`;
 
-  if (event.contact_id) {
+  const storeOrder = event.subject_kind === 'order' && (DORMANT_ORDER_SOURCES as readonly unknown[]).includes(event.data.source);
+  if (event.contact_id && !storeOrder) {
     const contactId = event.contact_id;
     await dispatchOnce(accountId, `${key}:rules`, async () => ({
       matched: await runAutomationsForTrigger({

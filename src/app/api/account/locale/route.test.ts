@@ -5,11 +5,15 @@ const h = vi.hoisted(() => ({
   member: null as string | null,
   workspace: null as string | null,
   saved: [] as unknown[],
+  signedIn: true,
 }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (h.cookie ? { value: h.cookie } : undefined) }) }));
 vi.mock('@/lib/auth/account', () => ({
-  getCurrentAccount: async () => ({ accountId: 'tenant-a', userId: 'user-a', role: 'agent' }),
-  toErrorResponse: () => Response.json({ error: 'Denied' }, { status: 500 }),
+  getCurrentAccount: async () => {
+    if (!h.signedIn) throw new Error('no session');
+    return { accountId: 'tenant-a', userId: 'user-a', role: 'agent' };
+  },
+  toErrorResponse: () => Response.json({ error: 'Denied' }, { status: 401 }),
 }));
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: () => ({ success: true }),
@@ -31,6 +35,8 @@ beforeEach(() => {
   h.member = null;
   h.workspace = null;
   h.saved = [];
+  h.signedIn = true;
+  delete process.env.APP_EXTRA_LOCALES;
   delete process.env.NEXT_PUBLIC_APP_LOCALE;
 });
 
@@ -55,5 +61,29 @@ it('stores only the session member’s own choice', async () => {
 it('rejects unknown languages and extra fields', async () => {
   for (const body of [{ language: 'fr' }, { language: 'es', user_id: 'other' }, {}, null])
     expect((await PUT(put(body))).status, JSON.stringify(body)).toBe(400);
+  expect(h.saved).toEqual([]);
+});
+
+it('offers and stores Hindi only while APP_EXTRA_LOCALES lists it', async () => {
+  expect((await (await GET()).json()).available).toEqual(['en', 'es', 'ko', 'pt']);
+  const refused = await PUT(put({ language: 'hi' }));
+  expect(refused.status).toBe(400);
+  expect((await refused.json()).code).toBe('invalid_language');
+  expect(h.saved).toEqual([]);
+
+  process.env.APP_EXTRA_LOCALES = 'hi,de';
+  expect((await (await GET()).json()).available).toEqual(['en', 'es', 'ko', 'pt', 'hi']);
+  const saved = await PUT(put({ language: 'hi' }));
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toMatchObject({ language: 'hi', effective: 'hi' });
+  expect(saved.headers.get('set-cookie')).toMatch(/bodhinox_locale=hi;/);
+  for (const language of ['de', 'xx']) expect((await PUT(put({ language }))).status, language).toBe(400);
+  delete process.env.APP_EXTRA_LOCALES;
+});
+
+it('refuses a caller without a session', async () => {
+  h.signedIn = false;
+  expect((await GET()).status).toBe(401);
+  expect((await PUT(put({ language: 'es' }))).status).toBe(401);
   expect(h.saved).toEqual([]);
 });

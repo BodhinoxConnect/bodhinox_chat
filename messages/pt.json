@@ -1312,7 +1312,39 @@
       "banner": "Descadastrado em {when} ({how}). Modelos e transmissões bloqueados; você ainda pode responder dentro da janela de 24 horas.",
       "filter": "Consentimento",
       "any": "Qualquer consentimento",
-      "updated": "Consentimento atualizado: {status}"
+      "updated": "Consentimento atualizado: {status}",
+      "events": {
+        "title": "Histórico",
+        "empty": "Nenhuma alteração registrada ainda",
+        "channel": {
+          "whatsapp": "WhatsApp",
+          "instagram": "Instagram",
+          "web_chat": "Chat do site",
+          "sms": "SMS",
+          "all": "Todos os canais"
+        },
+        "kind": {
+          "marketing": "Marketing",
+          "privacy": "Privacidade"
+        },
+        "state": {
+          "opted_in": "Concordou",
+          "opted_out": "Descadastrado",
+          "unknown": "Removido"
+        },
+        "source": {
+          "keyword": "Mensagem do próprio cliente",
+          "agent": "Colega",
+          "api": "API",
+          "import": "Importação",
+          "form": "Formulário do site",
+          "flow": "Fluxo",
+          "bulk": "Alteração em massa",
+          "system": "Sistema"
+        },
+        "policyVersion": "Texto de privacidade {version}",
+        "loadFailed": "Não foi possível carregar o histórico de consentimento. Tente novamente."
+      }
     },
     "igTemplates": {
       "title": "Modelos do Instagram",
@@ -1932,7 +1964,15 @@
       "instagramSubscriptionField": "Inscrição no Instagram",
       "hasNoWhatsApp": "Sem número de WhatsApp",
       "matchLabel": "Como as condições se combinam",
-      "anyMustMatch": "Um contato corresponde quando pelo menos uma condição é verdadeira."
+      "anyMustMatch": "Um contato corresponde quando pelo menos uma condição é verdadeira.",
+      "consentField": "Consentimento registrado",
+      "consentKind": {
+        "whatsapp_opt_in": "Opt-in do WhatsApp",
+        "sms": "SMS",
+        "privacy": "Privacidade"
+      },
+      "consentGiven": "Dado",
+      "consentNotGiven": "Não dado"
     },
     "bulk": {
       "removeTag": "Remover tag",
@@ -2277,7 +2317,8 @@
           "city": "Cidade",
           "tags": "Tags",
           "optedOut": "Data do descadastro",
-          "blocked": "Data do bloqueio"
+          "blocked": "Data do bloqueio",
+          "smsConsent": "Consentimento de SMS (sim / não)"
         },
         "problems": {
           "no_phone": "Relacione uma coluna a Telefone.",
@@ -4966,7 +5007,9 @@
         "dealLost": "Perdido",
         "moveDealHelp": "Move o lead aberto mais recente do contato neste funil. Um fluxo iniciado pela própria mudança desse lead nunca o move de novo.",
         "dealNeedsStage": "Escolha um funil e uma etapa",
-        "dealNeedsTitle": "Dê um título ao lead (no máximo 200 caracteres)"
+        "dealNeedsTitle": "Dê um título ao lead (no máximo 200 caracteres)",
+        "recordConsent": "Registrar consentimento",
+        "recordConsentHelp": "No WhatsApp, o consentimento só é registrado logo após o cliente tocar em um botão. Coloque esta etapa diretamente depois desse botão."
       },
       "randomizer": {
         "title": "Dividir o tráfego",
@@ -7614,7 +7657,9 @@
       "flow_failed": "Falha na automação",
       "handoff_unassigned": "Aguardando uma pessoa",
       "incoming_call": "Chamada recebida",
-      "missed_call": "Chamada perdida"
+      "missed_call": "Chamada perdida",
+      "new_message_any": "Nova mensagem",
+      "new_lead": "Novo lead"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -7927,6 +7972,16 @@
       "noButton": "Não, obrigado",
       "confirmed": "Obrigado! Se você cancelou antes, responda START para voltar a receber novidades. Você pode responder STOP quando quiser.",
       "declined": "Sem problemas. Para deixar de receber mensagens de marketing, responda STOP. Você pode nos chamar aqui sempre que precisar de ajuda."
+    },
+    "ask_for_consent": {
+      "name": "Pedir consentimento",
+      "description": "Pergunte aos clientes se querem receber mensagens de marketing pelo WhatsApp e salve a resposta no contato.",
+      "keywords": "quero ofertas,receber promoções,entrar na lista",
+      "text": "Você quer receber novidades e ofertas nossas aqui pelo WhatsApp? Você pode cancelar quando quiser respondendo STOP.",
+      "yesButton": "Sim, concordo",
+      "noButton": "Não, obrigado",
+      "confirmed": "Obrigado, salvamos a sua escolha. Você pode responder STOP quando quiser.",
+      "declined": "Sem problemas, não enviaremos mensagens de marketing. Você pode nos chamar aqui sempre que precisar de ajuda."
     },
     "order_status": {
       "name": "Ajuda com pedidos",
@@ -9060,7 +9115,8 @@
       "triggerScheduleAudienceInvalid": "Escolha para quem este fluxo agendado escreve.",
       "eventFlowScheduleNeedsTemplate": "Um fluxo agendado escreve fora da janela de 24 horas, então precisa de uma etapa de modelo.",
       "paymentInvalidMethod": "“Como o cliente paga” deve ser link de pagamento ou pagamento no chat.",
-      "paymentPayInChatInrOnly": "O pagamento no chat funciona só em INR. Esta etapa enviará um link de pagamento."
+      "paymentPayInChatInrOnly": "O pagamento no chat funciona só em INR. Esta etapa enviará um link de pagamento.",
+      "consentStepUnavailable": "Registrar consentimento só funciona em um fluxo do WhatsApp e ainda não está disponível neste espaço de trabalho."
     },
     "automations": {
       "needsStep": "automações ativas precisam de pelo menos uma etapa",
@@ -14515,6 +14571,14 @@
     "missed_call": {
       "label": "Chamadas do WhatsApp perdidas",
       "description": "A chamada do WhatsApp de um cliente terminou antes de alguém atender."
+    },
+    "new_message_any": {
+      "label": "Todas as novas mensagens",
+      "description": "Um cliente escreve em um chat sem responsável ou atribuído a você. No máximo um alerta por chat a cada 5 minutos."
+    },
+    "new_lead": {
+      "label": "Novos leads",
+      "description": "Alguém escreve para a sua empresa pela primeira vez."
     }
   },
   "TimeZonePicker": {
@@ -22413,7 +22477,12 @@
       "en": "Inglês (English)",
       "es": "Espanhol (Español)",
       "ko": "Coreano (한국어)",
-      "pt": "Português"
+      "pt": "Português",
+      "hi": "Hindi (हिन्दी)",
+      "ar": "Árabe (العربية)",
+      "de": "Alemão (Deutsch)",
+      "fr": "Francês (Français)",
+      "zh": "Chinês (中文)"
     },
     "consentKeywords": {
       "title": "Palavras para cancelar e reativar",
@@ -22444,7 +22513,20 @@
       "adminOnly": "Somente administradores podem alterar estas configurações.",
       "invalidKeywords": "Revise suas palavras: até 20 em cada lista, até 50 caracteres, nenhuma nas duas listas e nenhuma palavra incluída na lista oposta (STOP não pode reativar nem START cancelar).",
       "invalidReply": "Uma resposta pode ter até 1.000 caracteres.",
-      "invalidButton": "O botão precisa de uma resposta de cancelamento e seu texto pode ter até 20 caracteres."
+      "invalidButton": "O botão precisa de uma resposta de cancelamento e seu texto pode ter até 20 caracteres.",
+      "policyTitle": "Alcance do descadastro e texto de privacidade",
+      "optOutBlocks": "Quando alguém se descadastra, parar",
+      "optOutBlocksHelp": "As respostas escritas pela sua equipe, a confirmação de descadastro e os códigos de uso único são sempre enviados.",
+      "blocksMarketing": "Somente marketing",
+      "blocksMarketingHelp": "Campanhas, sequências e modelos enviados por fluxos param. Avisos de pedido e respostas automáticas continuam.",
+      "blocksMarketingUtility": "Marketing e modelos de utilidade",
+      "blocksMarketingUtilityHelp": "Avisos de pedido e lembretes enviados como modelos também param. As respostas automáticas a um cliente que escreve continuam.",
+      "blocksAllAutomated": "Todas as mensagens automáticas",
+      "blocksAllAutomatedHelp": "Fluxos, regras, respostas de IA e a mensagem de ausência também param. Respostas simples de atendimento, como os dados de um agendamento, continuam.",
+      "policyVersion": "Versão do texto de privacidade",
+      "policyVersionHelp": "Um rótulo curto do seu texto atual, como 2027-01. Ele é salvo com cada novo consentimento.",
+      "policySaved": "Alcance do descadastro salvo",
+      "invalidPolicy": "Escolha uma opção e use no máximo 40 caracteres na versão."
     }
   },
   "ShopPublic": {

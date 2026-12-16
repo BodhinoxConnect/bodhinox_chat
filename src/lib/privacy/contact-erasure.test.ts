@@ -21,6 +21,7 @@ const text = (s: TemplateStringsArray) => s.join('?');
 const query = async (s: TemplateStringsArray, ...values: unknown[]) => {
   const q = text(s);
   h.sql.push({ sql: q, values });
+  if (q.includes('FROM contact_consent_events')) return [{ n: 2 }];
   if (/FROM contacts\s+WHERE/.test(q)) return h.contact;
   if (q.includes('FROM messages m')) return h.media;
   if (q.includes('crm_erasure_phone_number_ids()')) return h.numbers;
@@ -103,7 +104,7 @@ describe('[SEC-01] contact erasure', () => {
     expect(order.indexOf('DELETE FROM contacts')).toBeGreaterThan(order.indexOf('UPDATE broadcast_recipients SET'));
     expect(order.indexOf('DELETE FROM outbox_events')).toBeGreaterThan(order.indexOf('DELETE FROM contacts'));
     expect(order.at(-1)).toBe('INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)');
-    expect(counts).toMatchObject({ mediaFiles: 1, webhookReceipts: 1, contacts: 1 });
+    expect(counts).toMatchObject({ mediaFiles: 1, webhookReceipts: 1, consentEvents: 2, contacts: 1 });
     expect(h.contexts.every((c) => (c as { accountId: string }).accountId === A)).toBe(true);
   });
 

@@ -158,6 +158,9 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.notifications = await tx.$executeRaw`DELETE FROM notifications WHERE ${where}`;
     // The contact's event-feed records (ids and amounts, but they name the contact).
     c.domainEvents = await tx.$executeRaw`DELETE FROM domain_events WHERE ${where}`;
+    // Consent history is append-only (no role may delete it): counted here, removed by the contact's FK cascade below.
+    const [{ n: consentEvents }] = await tx.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM contact_consent_events WHERE ${where}`;
+    c.consentEvents = consentEvents;
     c.contacts = await tx.$executeRaw`DELETE FROM contacts WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
     // Realtime copies of the contact, its conversations and messages, including the delete events just written.
     const refs = [contactId, ...conversations.map((r) => r.id)];
