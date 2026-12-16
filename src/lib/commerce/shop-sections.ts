@@ -614,6 +614,15 @@ export function youtubeId(url: string | null): string | null {
 /** Any address of YouTube's, also one without a video: no file can be played from there. */
 export const isYoutube = (url: string): boolean => /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)(?::\d+)?\//.test(url);
 
+/** The address of a video file for behind a section: on a public website, by its name and the usual port. */
+export function videoFile(value: unknown): string | null {
+  const url = safeHttpsUrl(value);
+  if (!url || isYoutube(url)) return null;
+  const { hostname, port } = new URL(url), host = hostname.replace(/\.$/, '');
+  // The last part of a name starts with a letter; that of an IP address does not.
+  return !port && /^(?:[a-z0-9_-]+\.)+[a-z][a-z0-9-]*$/.test(host) && !/\.(?:localhost|local|internal|lan|home|test|invalid)$/.test(host) ? url : null;
+}
+
 // ---------------------------------------------------------------------------
 // Parsing
 
@@ -639,7 +648,7 @@ function paragraphs(value: unknown, max: number, field: string): string | null {
   if (value === null || value === undefined) return null;
   if (typeof value !== 'string') throw new ShopThemeError(field);
   // Line breaks kept (at most one blank line in a row); other control characters and half emoji out.
-  const cleaned = value.replace(/\p{Surrogate}/gu, '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
+  const cleaned = value.replace(/[\p{Surrogate}\u202d\u202e]/gu, '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ')
     .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   if (cleaned.length > max) throw new ShopThemeError(field);
   return cleaned || null;
@@ -666,8 +675,8 @@ function parseField(field: ShopField, value: unknown, path: string): FieldValue 
     case 'link': return parseLink(value, at);
     case 'video': {
       if (value === null || value === undefined || value === '') return null;
-      const url = safeHttpsUrl(value);
-      if (!url || (field.file && isYoutube(url))) throw new ShopThemeError(at);
+      const url = field.file ? videoFile(value) : safeHttpsUrl(value);
+      if (!url) throw new ShopThemeError(at);
       return url;
     }
     case 'category': {
@@ -817,6 +826,11 @@ export interface ShopPages {
 
 /** Pages with their own main content that can have sections over and under it. `missing`: what an address with nothing behind it shows. */
 export const DESIGNED_PAGES = ['product', 'catalogue', 'cart', 'search', 'account', 'missing'] as const;
+/** Whether the chat button stands at the left, where it stands at all. */
+export function chatOnLeft(modules: ShopModules | undefined): boolean {
+  const { on, settings } = moduleOf(modules, 'chat_button');
+  return on && settings.side === 'left';
+}
 /** Own CSS is for the pages that show the shop, never for those where a buyer pays or signs in. */
 export const takesOwnCss = (page: string): boolean => page !== 'cart' && page !== 'account';
 export type DesignedPage = (typeof DESIGNED_PAGES)[number];
@@ -1183,7 +1197,7 @@ export const emptyContent = (): ShopContent => ({
  * editor) is the template's default home page.
  */
 export function readShopContent(raw: unknown): ShopContent {
-  const stored = withoutBadCss(raw);
+  const stored = withoutRefused(raw);
   if (!isObject(stored) || stored.sections === undefined) return { ...emptyContent(), ...(isObject(stored) ? softRest(stored) : {}) };
   const sections = Array.isArray(stored.sections)
     ? stored.sections.slice(0, SHOP_CONTENT_LIMITS.sections).flatMap((s, i) => { try { return [parseSection(s, `sections.${i}`)]; } catch { return []; } })
@@ -1192,11 +1206,11 @@ export function readShopContent(raw: unknown): ShopContent {
   return { ...emptyContent(), ...softRest(stored), sections: unique };
 }
 
-/** Own CSS that today's rules refuse goes by itself: not its section, and not the whole draft. */
-function withoutBadCss(stored: unknown): unknown {
-  if (Array.isArray(stored)) return stored.map(withoutBadCss);
+/** Own CSS, or a video behind a section, that today's rules refuse goes by itself: not its section, and not the whole draft. */
+function withoutRefused(stored: unknown): unknown {
+  if (Array.isArray(stored)) return stored.map(withoutRefused);
   if (!isObject(stored)) return stored;
-  return Object.fromEntries(Object.entries(stored).flatMap(([key, value]) => (key === 'css' && typeof value === 'string' && parseOwnCss(value).problems.length ? [] : [[key, withoutBadCss(value)]])));
+  return Object.fromEntries(Object.entries(stored).flatMap(([key, value]) => ((key === 'css' && typeof value === 'string' && parseOwnCss(value).problems.length) || (key === 'backVideo' && value && !videoFile(value)) ? [] : [[key, withoutRefused(value)]])));
 }
 
 function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
@@ -1224,7 +1238,7 @@ export function readShopDocument(stored: unknown, fallback: { template: unknown;
   if (isObject(stored)) {
     try {
       // A draft from before today's size limit still opens; saving it asks for less.
-      return parseShopDocument(withoutBadCss(stored), false);
+      return parseShopDocument(withoutRefused(stored), false);
     } catch { /* fall through to the published state */ }
   }
   let theme: ShopThemeSettings;

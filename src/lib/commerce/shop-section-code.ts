@@ -52,9 +52,9 @@ const shared = (fields: ShopField[], values: FieldValues): FieldValues =>
 const sharedBlock = (fields: ShopField[], item: FieldValues): FieldValues =>
   ({ ...shared(fields, item), ...Object.fromEntries(['groupId', 'inGroup', 'left', 'hide'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]])) });
 
-/** A look without its picture, and without the name links lead to it by. */
+/** A look without its picture and own CSS, and without the name links lead to it by. */
 function sharedStyle(style: SectionStyle): SectionStyle {
-  const kept = Object.fromEntries(Object.entries(style).filter(([key]) => !SECTION_DESIGN_FIELDS.some((f) => f.key === key && (f.kind === 'image' || f.kind === 'anchor' || f.kind === 'datetime')))) as SectionStyle;
+  const kept = Object.fromEntries(Object.entries(style).filter(([key]) => key !== 'css' && !SECTION_DESIGN_FIELDS.some((f) => f.key === key && (f.kind === 'image' || f.kind === 'anchor' || f.kind === 'datetime')))) as SectionStyle;
   // Words written for a picture stay readable on a plain dark color.
   return kept.back === 'picture' ? { ...kept, back: 'color', backColor: kept.backColor ?? '#1f2937' } : kept;
 }

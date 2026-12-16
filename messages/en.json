@@ -15162,7 +15162,8 @@
           "picture": "Pictures without a description",
           "contrast": "Words that are hard to read",
           "empty": "Empty sections, which buyers do not see",
-          "missing": "Missing details"
+          "missing": "Missing details",
+          "unfinished": "Not finished"
         },
         "why": {
           "page": "The page is gone or still empty",
@@ -15176,11 +15177,16 @@
           "contact": "No phone, email or address for buyers",
           "shipping": "No delivery prices and no words of yours",
           "terms": "No business name or address, and no words of yours",
-          "palette": "Text on the background or on cards"
+          "palette": "Text on the background or on cards",
+          "css": "The own CSS has a mistake. Buyers see what was there before",
+          "video": "The video address cannot be used yet. Buyers see what was there before",
+          "tabTitle": "A tab has words but no title, so buyers do not see it",
+          "tabWords": "A tab has a title but no words, so buyers do not see it",
+          "cssColor": "Colors in the own CSS"
         }
       },
-      "backVideoHint": "An https link to an MP4 file. It plays without sound, again and again. The picture is shown until it starts, and to people who save data or want less motion.",
-      "backVideoWrong": "Not used yet: this needs an https link to a video file. A YouTube link does not work here.",
+      "backVideoHint": "An https link to an MP4 file. It plays without sound, again and again. The picture is shown until it starts, and to people who save data or want less motion. The website the video is on can see who visits your shop.",
+      "backVideoWrong": "Not used yet: this needs an https link to a video file on a public website. A YouTube link does not work here.",
       "tabsBlock": {
         "tab": "Tab {n}",
         "add": "Add a tab",
@@ -15202,9 +15208,11 @@
           "at": "Line {line}: “{word}” cannot be used. Only @media (max-width: 767px) and @media (min-width: 768px) work.",
           "selector": "Line {line}: “{word}” is not a name that works here. Use section, heading, text, button, picture or link.",
           "property": "Line {line}: “{word}” cannot be changed here.",
-          "value": "Line {line}: “{word}” does not work for {of}, or is too much."
+          "value": "Line {line}: “{word}” does not work for {of}, or is too much.",
+          "target": "Line {line}: “{word}” cannot be used for {of}."
         }
-      }
+      },
+      "backVideoDead": "This video does not play here. Check the link, and that it is an MP4 file. Buyers see the picture instead."
     },
     "reviews": {
       "title": "Reviews",

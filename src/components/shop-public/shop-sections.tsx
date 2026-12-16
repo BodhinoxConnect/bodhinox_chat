@@ -548,6 +548,9 @@ const UNCUT = {
   own: 'overflow-visible! [&>section]:rounded-[var(--corner)]! [&>div>section]:rounded-[var(--corner)]!',
 } as const;
 
+/** Its search suggestions open over what comes after it, so it is not cut off. */
+const opens = (s: ShopSection): boolean => s.type === 'blocks' && hasSearch(s.items);
+
 /**
  * One section with its own colors, space, width and screens. Its scheme or the color behind it only sets the shop's color variables again,
  * so everything inside follows. Its name is for the builder alone.
@@ -564,12 +567,14 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type), design: ctx.theme.design });
   const height = style?.minHeight ? HEIGHT[style.minHeight] : '';
   const body = <Render s={s} ctx={standingOn(ctx, look.on)} first={first} />;
-  const search = s.type === 'blocks' && hasSearch(s.items), corner = look.classes.includes(css.cornered);
+  const search = opens(s), corner = look.classes.includes(css.cornered);
   const cut = look.classes.includes(css.hug) || (bleed && corner);
   return (
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}
-      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'], ctx.ownCss && !!style?.css && ownCssClass(s.id, style.css))}>
+      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'], ctx.ownCss && !!style?.css && ownCssClass(s.id, style.css),
+        // Nothing the owner's CSS does reaches over what is around the section.
+        ctx.ownCss && !!style?.css && !search && 'isolate overflow-clip!')}>
       {look.pictured && (
         <div aria-hidden className={css.backing}>
           <Picture src={picture} preview={ctx.preview} className={join('absolute inset-0 size-full', picture && style?.backMove === 'zoom' && css.closer)} />
@@ -591,7 +596,7 @@ export function ShopSectionsView({ sections, ctx, under = false, title }: { sect
   const visible = sections.filter((s) => !s.hidden && (ctx.now === undefined || showsAt(s, ctx.now)));
   const lead = under ? undefined : visible.find(LEADS)?.id;
   const { spacing, motion } = ctx.theme.style;
-  const own = ctx.ownCss ? visible.flatMap((s) => (s.style?.css && drawOwnCss(s.id, s.style.css)) || []).join('\n') : '';
+  const own = ctx.ownCss ? visible.flatMap((s) => (s.style?.css && drawOwnCss(s.id, s.style.css, opens(s))) || []).join('\n') : '';
   return (
     <>
       {own && <style>{own}</style>}

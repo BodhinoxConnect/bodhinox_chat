@@ -10,17 +10,19 @@ export const OWN_CSS_MAX = 2000;
 
 export type CssTarget = 'section' | 'heading' | 'h1' | 'h2' | 'h3' | 'text' | 'button' | 'picture' | 'link';
 export interface CssRule { /** Only on phones, or only on wide screens: the width of the shop's own frame. */ at?: 'phone' | 'wide'; selectors: { of: CssTarget; hover: boolean }[]; set: [property: string, value: string][] }
-/** Why a line is refused: `long` the whole text, `sign` a character, `open` a comment or bracket that is not closed, `form` something that is not `name: value;`. */
-export type CssProblemCode = 'long' | 'sign' | 'open' | 'form' | 'at' | 'selector' | 'property' | 'value';
-export interface CssProblem { line: number; code: CssProblemCode; word: string; /** For `value`: the property. */ of?: string }
+/** Why a line is refused: `long` the whole text, `sign` a character, `open` a comment or bracket that is not closed, `target` a property that is not for that name, `form` something that is not `name: value;`. */
+export type CssProblemCode = 'target' | 'long' | 'sign' | 'open' | 'form' | 'at' | 'selector' | 'property' | 'value';
+export interface CssProblem { line: number; code: CssProblemCode; word: string; /** For `value` the property, for `target` the name. */ of?: string }
 
 // ---------------------------------------------------------------------------------------------------------------- Selectors
 
+/** Not in a product card: its price and buttons stay as the shop's design has them. */
+const OUT = ':not([data-product-card] *)';
 /** What can be named, and the things of the shop each stands for. Written unquoted: nothing in what is drawn needs a quote, `<`, `>` or `&`. */
 const TARGETS: Record<CssTarget, string> = {
-  section: '', heading: ' :is(h1,h2,h3)', h1: ' h1', h2: ' h2', h3: ' h3', text: ' :is(p,li)', picture: ' img',
+  section: '', heading: ` :is(h1,h2,h3)${OUT}`, h1: ` h1${OUT}`, h2: ` h2${OUT}`, h3: ` h3${OUT}`, text: ` :is(p,[data-rich] li,[data-field] li)${OUT}`, picture: ` img${OUT}`,
   // A label has the form of a button, and a link that is drawn as a button is one.
-  button: ' [class*=shop-button-radius][class*=font-semibold]:not([class*=inline-block])', link: ' a:not([class*=shop-button-radius])',
+  button: ` [class*=shop-button-radius][class*=font-semibold]:not([class*=inline-block])${OUT}`, link: ` a:not([class*=shop-button-radius])${OUT}`,
 };
 const NAMES: ReadonlyMap<string, CssTarget> = new Map<string, CssTarget>([
   ...(Object.keys(TARGETS) as CssTarget[]).map((name): [string, CssTarget] => [name, name]), ['p', 'text'], ['img', 'picture'], ['a', 'link'],
@@ -90,13 +92,19 @@ function split(list: Token[], at: ',' | '/'): Token[][] {
 }
 
 const round = (n: number) => String(Math.round(n * 1000) / 1000);
-/** One size: pixels, or letters of the page (rem), up to the same size; a 0 needs no unit. `em` and `%` only where they are given limits. */
-const size = (min: number, max: number, more: { em?: [number, number]; '%'?: [number, number] } = {}): Reader => (list) => {
+/** One size: pixels, or letters of the page (rem), up to the same size; a 0 needs no unit. `%` only where it is given limits. Sizes in `em` add up in things inside each other: see `held`. */
+const size = (min: number, max: number, more: { '%'?: [number, number] } = {}): Reader => (list) => {
   const [v] = list;
   if (list.length !== 1 || v.t !== 'num') return null;
   if (v.unit === '') return v.n === 0 && min <= 0 && max >= 0 ? '0' : null;
-  const limits = v.unit === 'px' ? [min, max] : v.unit === 'rem' ? [min / 16, max / 16] : v.unit === 'em' ? more.em : v.unit === '%' ? more['%'] : undefined;
+  const limits = v.unit === 'px' ? [min, max] : v.unit === 'rem' ? [min / 16, max / 16] : v.unit === '%' ? more['%'] : undefined;
   return limits && v.n >= limits[0] && v.n <= limits[1] ? round(v.n) + v.unit : null;
+};
+/** A size of letters. In `em` or `%` it counts from what is around it, so it is drawn with its limits. */
+const held = (min: number, max: number, em: [number, number], always = false): Reader => (list) => {
+  const [v] = list, own = size(min, max)(list);
+  const value = own ?? (list.length === 1 && v.t === 'num' && ((v.unit === 'em' && v.n >= em[0] && v.n <= em[1]) || (always && v.unit === '%' && v.n >= em[0] * 100 && v.n <= em[1] * 100)) ? round(v.n) + v.unit : null);
+  return value !== null && (own === null || always) ? `clamp(${min}px,${value},${max}px)` : value;
 };
 const plain = (min: number, max: number): Reader => ([v, ...rest]) => (!rest.length && v?.t === 'num' && !v.unit && v.n >= min && v.n <= max ? round(v.n) : null);
 const word = (...words: string[]): Reader => ([v, ...rest]) => (!rest.length && v?.t === 'word' && words.includes(v.v) ? v.v : null);
@@ -128,8 +136,12 @@ const own = (...names: string[]): Reader => ([v, ...rest]) => {
   return name.t === 'word' && names.includes(name.v) ? `var(${name.v})` : null;
 };
 
-const COLOR_WORDS = new Set(['black', 'white', 'gray', 'grey', 'silver', 'red', 'maroon', 'orange', 'gold', 'yellow', 'olive', 'lime', 'green', 'teal', 'aqua', 'cyan', 'blue', 'navy', 'purple', 'indigo', 'violet', 'magenta', 'fuchsia', 'pink',
-  'brown', 'tan', 'beige', 'ivory', 'coral', 'salmon', 'tomato', 'crimson', 'khaki', 'lavender', 'turquoise', 'chocolate', 'currentcolor']);
+const COLOR_WORDS: ReadonlyMap<string, string> = new Map([
+  ['black', '#000000'], ['white', '#ffffff'], ['gray', '#808080'], ['grey', '#808080'], ['silver', '#c0c0c0'], ['red', '#ff0000'], ['maroon', '#800000'], ['orange', '#ffa500'], ['gold', '#ffd700'], ['yellow', '#ffff00'],
+  ['olive', '#808000'], ['lime', '#00ff00'], ['green', '#008000'], ['teal', '#008080'], ['aqua', '#00ffff'], ['cyan', '#00ffff'], ['blue', '#0000ff'], ['navy', '#000080'], ['purple', '#800080'], ['indigo', '#4b0082'],
+  ['violet', '#ee82ee'], ['magenta', '#ff00ff'], ['fuchsia', '#ff00ff'], ['pink', '#ffc0cb'], ['brown', '#a52a2a'], ['tan', '#d2b48c'], ['beige', '#f5f5dc'], ['ivory', '#fffff0'], ['coral', '#ff7f50'], ['salmon', '#fa8072'],
+  ['tomato', '#ff6347'], ['crimson', '#dc143c'], ['khaki', '#f0e68c'], ['lavender', '#e6e6fa'], ['turquoise', '#40e0d0'], ['chocolate', '#d2691e'], ['currentcolor', ''],
+]);
 const OWN_COLORS = ['--shop-primary', '--shop-on-primary', '--shop-accent', '--shop-on-accent', '--shop-bg', '--shop-surface', '--shop-text'];
 /** A color as it is drawn, and how solid it is. */
 function colorOf(list: Token[]): { css: string; solid: number } | null {
@@ -164,9 +176,22 @@ function colorOf(list: Token[]): { css: string; solid: number } | null {
   const solid = parts.length === 4 ? numbers[3] as number : 1;
   return { css: `${hsl ? 'hsl' : 'rgb'}(${numbers.slice(0, 3).join(' ')}${solid < 1 ? ` / ${round(solid)}` : ''})`, solid };
 }
+/** A color that was read, as #rrggbb or #rrggbbaa; null when it is not one color. `own`: what the shop's own names are now. */
+function hexOf(value: string, own: Readonly<Record<string, string>>): string | null {
+  if (value in own) return own[value];
+  if (value === 'transparent') return '#00000000';
+  const word = COLOR_WORDS.get(value);
+  if (word !== undefined) return word || null;
+  if (value.startsWith('#')) return value.length > 5 ? value : `#${[...value.slice(1)].map((c) => c + c).join('')}`;
+  const [, kind, list] = /^(rgb|hsl)\(([^)]*)\)$/.exec(value) ?? [];
+  if (!list) return null;
+  const [a, b, c, clear = 1] = list.split(/[ /%]+/).filter(Boolean).map(Number), light = c / 100, wide = (b / 100) * Math.min(light, 1 - light);
+  const part = (n: number) => { const k = (n + a / 30) % 12; return (light - wide * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255; };
+  return `#${[...(kind === 'hsl' ? [part(0), part(8), part(4)] : [a, b, c]), ...(clear < 1 ? [clear * 255] : [])].map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')}`;
+}
 const color: Reader = (list) => colorOf(list)?.css ?? null;
 /** Letters have to be there to be read. */
-const ink: Reader = (list) => { const found = colorOf(list); return found && found.solid >= 0.3 ? found.css : null; };
+const ink: Reader = (list) => { const found = colorOf(list); return found && found.solid === 1 ? found.css : null; };
 
 /** A blend of two to six colors: along a line, or from the middle. */
 const blend: Reader = ([v, ...rest]) => {
@@ -198,8 +223,8 @@ const shadow = (far: number, soft: number, spread: number | null): Reader => (li
   return parts.includes(null) ? null : [...(inside ? ['inset'] : []), ...parts, ...shades].join(' ');
 };
 
-const move = size(-60, 60, { em: [-3, 3] }), grow = plain(0.8, 1.2);
-const turn: Reader = ([v, ...rest]) => (!rest.length && v?.t === 'num' && ((v.unit === 'deg' && Math.abs(v.n) <= 15) || v.n === 0) ? `${round(v.n)}deg` : null);
+const move = size(-10, 10), grow = plain(0.9, 1.1);
+const turn: Reader = ([v, ...rest]) => (!rest.length && v?.t === 'num' && ((v.unit === 'deg' && Math.abs(v.n) <= 5) || v.n === 0) ? `${round(v.n)}deg` : null);
 const MOVES: ReadonlyMap<string, [read: Reader, most: number]> = new Map<string, [Reader, number]>([
   ['translate', [move, 2]], ['translatex', [move, 1]], ['translatey', [move, 1]], ['scale', [grow, 2]], ['scalex', [grow, 1]], ['scaley', [grow, 1]], ['rotate', [turn, 1]],
 ]);
@@ -232,22 +257,36 @@ const none = word('none');
 const LINE = word('solid', 'dashed', 'dotted', 'double', 'none');
 const thick = size(0, 20), room = size(0, 200), corner = oneOf(size(0, 999, { '%': [0, 50] }), own('--shop-radius', '--shop-button-radius'));
 const border = anyOrder([LINE, thick, color]);
-const DECORATION = word('none', 'underline', 'overline', 'line-through'), WAVE = word('solid', 'dashed', 'dotted', 'double', 'wavy');
+// No line through words: it would reach the prices.
+const DECORATION = word('none', 'underline', 'overline'), WAVE = word('solid', 'dashed', 'dotted', 'double', 'wavy');
 const SIDES = ['top', 'right', 'bottom', 'left'];
 
 const PROPERTIES: ReadonlyMap<string, Reader> = new Map<string, Reader>([
   ['color', ink], ['background', oneOf(color, blend, none)], ['background-color', color], ['background-image', oneOf(blend, none)],
   ['border', border], ...SIDES.map((side): [string, Reader] => [`border-${side}`, border]), ['border-width', sides(thick)], ['border-style', sides(LINE)], ['border-color', sides(color)],
-  ['border-radius', sides(corner)], ['box-shadow', oneOf(none, several(shadow(60, 100, 40), 4))], ['text-shadow', oneOf(none, several(shadow(20, 40, null), 3))],
+  ['border-radius', sides(corner)], ['box-shadow', oneOf(none, several(shadow(20, 60, 10), 4))], ['text-shadow', oneOf(none, several(shadow(4, 20, null), 3))],
   ['padding', sides(room)], ...SIDES.map((side): [string, Reader] => [`padding-${side}`, room]), ['margin-top', room], ['margin-bottom', room],
-  ['font-size', size(10, 120, { em: [0.6, 4], '%': [60, 400] })], ['font-weight', oneOf(word('normal', 'bold'), (list) => { const n = plain(100, 900)(list); return n !== null && Number(n) % 100 === 0 ? n : null; })],
-  ['font-style', word('normal', 'italic')], ['font-family', own('--shop-font-heading', '--shop-font-body')], ['line-height', oneOf(word('normal'), plain(0.8, 3), size(10, 200, { em: [0.8, 3], '%': [80, 300] }))],
-  ['letter-spacing', oneOf(word('normal'), size(-3, 20, { em: [-0.1, 1] }))], ['word-spacing', oneOf(word('normal'), size(-3, 40, { em: [-0.1, 2] }))],
+  ['font-size', held(12, 120, [0.6, 4], true)], ['font-weight', oneOf(word('normal', 'bold'), (list) => { const n = plain(100, 900)(list); return n !== null && Number(n) % 100 === 0 ? n : null; })],
+  ['font-style', word('normal', 'italic')], ['font-family', own('--shop-font-heading', '--shop-font-body')], ['line-height', oneOf(word('normal'), plain(1, 3))],
+  ['letter-spacing', oneOf(word('normal'), held(-0.5, 20, [-0.1, 1]))], ['word-spacing', oneOf(word('normal'), held(-0.5, 20, [-0.1, 1]))],
   ['text-align', word('left', 'center', 'right', 'justify', 'start', 'end')], ['text-transform', word('none', 'uppercase', 'lowercase', 'capitalize')],
-  ['text-decoration', anyOrder([DECORATION, WAVE, size(0, 10), color], true)], ['text-underline-offset', size(0, 20, { em: [0, 1] })],
+  ['text-decoration', anyOrder([DECORATION, WAVE, size(0, 3), color], true)], ['text-underline-offset', size(0, 10)],
   ['transform', oneOf(none, transform)], ['opacity', (list) => plain(0.3, 1)(list) ?? (list[0]?.t === 'num' && list[0].unit === '%' && list.length === 1 && list[0].n >= 30 && list[0].n <= 100 ? round(list[0].n / 100) : null)],
   ['transition', oneOf(none, several(change, 6))],
 ]);
+/** These are for things with nothing of the kind inside them: they would add up, and take words out of sight. */
+const ALONE: ReadonlySet<CssTarget> = new Set(['picture', 'button']);
+/** Why a value that can be read is not for one of these names; null when it is. */
+function unfit(name: string, value: string, of: readonly CssTarget[]): { code: 'target' | 'value'; word: string; of: string } | null {
+  const other = (name === 'opacity' || name === 'transform') && value !== 'none' && of.find((target) => !ALONE.has(target));
+  if (other) return { code: 'target', word: name, of: other };
+  if (name === 'opacity' && of.includes('button') && Number(value) < 0.6) return { code: 'value', word: value, of: name };
+  // What lies around the section is not its own.
+  if (name === 'box-shadow' && of.includes('section') && reaches([name, value])) return { code: 'target', word: 'box-shadow without inset', of: 'section' };
+  return null;
+}
+/** What reaches out of its thing. Sections are cut off at their edges (shop-sections.tsx), except one whose search suggestions open over what comes after it: there these are left out. */
+const reaches = ([name, value]: [string, string]): boolean => value !== 'none' && (name === 'transform' || name === 'text-shadow' || (name === 'box-shadow' && value.split(',').some((part) => !part.startsWith('inset'))));
 export const OWN_CSS_PROPERTIES: readonly string[] = [...PROPERTIES.keys()];
 export const OWN_CSS_TARGETS: readonly string[] = [...NAMES.keys()];
 
@@ -266,6 +305,9 @@ export function parseOwnCss(typed: string): { rules: CssRule[]; problems: CssPro
   if (typed.length > OWN_CSS_MAX * 4) { refuse(1, 'long'); return all; }
   const kept = tidyCss(typed);
   if (kept.length > OWN_CSS_MAX) { refuse(1, 'long'); return all; }
+  // What a database refuses, and what turns the order of the signs around; not in a comment either.
+  const hidden = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]|\p{Surrogate}/u.exec(kept);
+  if (hidden) { refuse(kept.slice(0, hidden.index).split('\n').length, 'sign', `U+${hidden[0].charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`); return all; }
   let text = '', line = 1;
   for (let i = 0; i < kept.length; i++) {
     const c = kept[i];
@@ -297,7 +339,7 @@ export function parseOwnCss(typed: string): { rules: CssRule[]; problems: CssPro
   /** The place after the block that opens at `open`; -1 when it never closes. */
   const closing = (open: number) => { let depth = 0; for (let i = open; i < text.length; i++) { if (text[i] === '{') depth++; else if (text[i] === '}' && --depth === 0) return i; } return -1; };
 
-  const body = (from: number, to: number): CssRule['set'] => {
+  const body = (from: number, to: number, of: readonly CssTarget[]): CssRule['set'] => {
     const set: CssRule['set'] = [];
     for (let start = from; start < to;) {
       let end = text.indexOf(';', start);
@@ -311,7 +353,8 @@ export function parseOwnCss(typed: string): { rules: CssRule[]; problems: CssPro
           if (!read) refuse(where, 'property', name);
           else {
             const parts = tokens(written), value = parts && parts.length ? read(parts) : null;
-            if (value === null) refuse(where, 'value', written, name); else set.push([name, value]);
+            const no = value === null ? { code: 'value' as const, word: written, of: name } : unfit(name, value, of);
+            if (no) refuse(where, no.code, no.word, no.of); else set.push([name, value!]);
           }
         }
       }
@@ -345,7 +388,7 @@ export function parseOwnCss(typed: string): { rules: CssRule[]; problems: CssPro
         if (selectors.includes(null)) refuse(where, 'selector', head);
         else if (inner >= 0 && inner < end) refuse(lineOf(inner), 'form', '{');
         else {
-          const set = body(open + 1, end);
+          const set = body(open + 1, end, selectors.map((one) => one!.of));
           if (set.length) rules.push({ ...(width && { at: width }), selectors: selectors as CssRule['selectors'], set });
         }
       }
@@ -365,11 +408,30 @@ export function ownCssClass(id: string, css: string): string {
   return `own-${id.replace(/[^a-z0-9]/g, '')}-${hash.toString(36)}`;
 }
 
-/** The rules of a section as they are drawn, each under the section's own class; '' when there are none. */
-export function drawOwnCss(id: string, css: string): string {
+/** The rules of a section as they are drawn, each under the section's own class; '' when there are none. `open`: nothing cuts the section off. */
+export function drawOwnCss(id: string, css: string, open = false): string {
   const scope = `.${ownCssClass(id, css)}`;
-  return parseOwnCss(css).rules.map(({ at, selectors, set }) => {
+  return parseOwnCss(css).rules.flatMap(({ at, selectors, set: all }) => {
+    const set = open ? all.filter((one) => !reaches(one)) : all;
+    if (!set.length) return [];
     const rule = `${selectors.map(({ of, hover }) => scope + scope + TARGETS[of] + (hover ? ':hover' : '')).join(',')}{${set.map(([name, value]) => `${name}:${value}`).join(';')}}`;
     return at ? `${CONTAINER[at]}{${rule}}` : rule;
   }).join('\n');
+}
+
+type Painted = { color?: string | null; background?: string | null };
+/** The colors each name gets, on phones or on wide screens, for the check before publishing. `background` null: a blend. Hovering is left out. */
+export function ownCssColors(css: string, own: Readonly<Record<string, string>>, width: 'phone' | 'wide'): Partial<Record<CssTarget, Painted>> {
+  const out: Partial<Record<CssTarget, Painted>> = {};
+  for (const { at, selectors, set } of parseOwnCss(css).rules) {
+    if (at && at !== width) continue;
+    for (const { of, hover } of selectors) {
+      if (hover) continue;
+      for (const target of of === 'heading' ? ['h1', 'h2', 'h3'] as const : [of]) for (const [name, value] of set) {
+        if (name === 'color') (out[target] ??= {}).color = hexOf(value, own);
+        else if (name === 'background' || name === 'background-color' || (name === 'background-image' && value !== 'none')) (out[target] ??= {}).background = value === 'none' ? '#00000000' : hexOf(value, own);
+      }
+    }
+  }
+  return out;
 }

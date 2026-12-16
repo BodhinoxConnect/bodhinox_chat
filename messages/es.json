@@ -15162,7 +15162,8 @@
           "picture": "Imágenes sin descripción",
           "contrast": "Palabras difíciles de leer",
           "empty": "Secciones vacías, que los compradores no ven",
-          "missing": "Datos que faltan"
+          "missing": "Datos que faltan",
+          "unfinished": "Sin terminar"
         },
         "why": {
           "page": "La página ya no existe o sigue vacía",
@@ -15176,11 +15177,16 @@
           "contact": "Sin teléfono, correo ni dirección para los compradores",
           "shipping": "Sin precios de entrega ni texto tuyo",
           "terms": "Sin nombre ni dirección del negocio, ni texto tuyo",
-          "palette": "Texto sobre el fondo o sobre las tarjetas"
+          "palette": "Texto sobre el fondo o sobre las tarjetas",
+          "css": "El CSS propio tiene un error. Los compradores ven lo que había antes",
+          "video": "La dirección del video aún no se puede usar. Los compradores ven lo que había antes",
+          "tabTitle": "Una pestaña tiene texto pero no título, así que los compradores no la ven",
+          "tabWords": "Una pestaña tiene título pero no texto, así que los compradores no la ven",
+          "cssColor": "Colores del CSS propio"
         }
       },
-      "backVideoHint": "Un enlace https a un archivo MP4. Se reproduce sin sonido, una y otra vez. La imagen se ve hasta que empieza, y la ven quienes ahorran datos o prefieren menos movimiento.",
-      "backVideoWrong": "Aún no se usa: hace falta un enlace https a un archivo de video. Un enlace de YouTube no sirve aquí.",
+      "backVideoHint": "Un enlace https a un archivo MP4. Se reproduce sin sonido, una y otra vez. La imagen se ve hasta que empieza, y la ven quienes ahorran datos o prefieren menos movimiento. El sitio donde está el video puede ver quién visita tu tienda.",
+      "backVideoWrong": "Aún no se usa: hace falta un enlace https a un archivo de video en un sitio público. Un enlace de YouTube no sirve aquí.",
       "tabsBlock": {
         "tab": "Pestaña {n}",
         "add": "Añadir una pestaña",
@@ -15202,9 +15208,11 @@
           "at": "Línea {line}: “{word}” no se puede usar. Solo funcionan @media (max-width: 767px) y @media (min-width: 768px).",
           "selector": "Línea {line}: “{word}” no es un nombre que funcione aquí. Usa section, heading, text, button, picture o link.",
           "property": "Línea {line}: “{word}” no se puede cambiar aquí.",
-          "value": "Línea {line}: “{word}” no funciona para {of} o es demasiado."
+          "value": "Línea {line}: “{word}” no funciona para {of} o es demasiado.",
+          "target": "Línea {line}: “{word}” no se puede usar para {of}."
         }
-      }
+      },
+      "backVideoDead": "Este video no se reproduce aquí. Revisa el enlace y que sea un archivo MP4. Los compradores ven la imagen en su lugar."
     },
     "reviews": {
       "title": "Reseñas",

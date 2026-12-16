@@ -15162,7 +15162,8 @@
           "picture": "Imagens sem descrição",
           "contrast": "Palavras difíceis de ler",
           "empty": "Seções vazias, que os compradores não veem",
-          "missing": "Dados que faltam"
+          "missing": "Dados que faltam",
+          "unfinished": "Não terminado"
         },
         "why": {
           "page": "A página não existe mais ou ainda está vazia",
@@ -15176,11 +15177,16 @@
           "contact": "Sem telefone, e-mail ou endereço para os compradores",
           "shipping": "Sem preços de entrega e sem texto seu",
           "terms": "Sem nome ou endereço da empresa e sem texto seu",
-          "palette": "Texto sobre o fundo ou sobre os cartões"
+          "palette": "Texto sobre o fundo ou sobre os cartões",
+          "css": "O CSS próprio tem um erro. Os compradores veem o que havia antes",
+          "video": "O endereço do vídeo ainda não pode ser usado. Os compradores veem o que havia antes",
+          "tabTitle": "Uma aba tem texto, mas não tem título, então os compradores não a veem",
+          "tabWords": "Uma aba tem título, mas não tem texto, então os compradores não a veem",
+          "cssColor": "Cores do CSS próprio"
         }
       },
-      "backVideoHint": "Um link https para um arquivo MP4. Ele toca sem som, repetidamente. A imagem aparece até ele começar e para quem economiza dados ou prefere menos movimento.",
-      "backVideoWrong": "Ainda não é usado: é preciso um link https para um arquivo de vídeo. Um link do YouTube não funciona aqui.",
+      "backVideoHint": "Um link https para um arquivo MP4. Ele toca sem som, repetidamente. A imagem aparece até ele começar e para quem economiza dados ou prefere menos movimento. O site onde o vídeo está pode ver quem visita a sua loja.",
+      "backVideoWrong": "Ainda não é usado: é preciso um link https para um arquivo de vídeo em um site público. Um link do YouTube não funciona aqui.",
       "tabsBlock": {
         "tab": "Aba {n}",
         "add": "Adicionar uma aba",
@@ -15202,9 +15208,11 @@
           "at": "Linha {line}: “{word}” não pode ser usado. Só funcionam @media (max-width: 767px) e @media (min-width: 768px).",
           "selector": "Linha {line}: “{word}” não é um nome que funcione aqui. Use section, heading, text, button, picture ou link.",
           "property": "Linha {line}: “{word}” não pode ser mudado aqui.",
-          "value": "Linha {line}: “{word}” não funciona para {of} ou é demais."
+          "value": "Linha {line}: “{word}” não funciona para {of} ou é demais.",
+          "target": "Linha {line}: “{word}” não pode ser usado para {of}."
         }
-      }
+      },
+      "backVideoDead": "Este vídeo não toca aqui. Confira o link e se é um arquivo MP4. Os compradores veem a imagem no lugar dele."
     },
     "reviews": {
       "title": "Avaliações",

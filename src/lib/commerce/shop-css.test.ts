@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { drawOwnCss, OWN_CSS_MAX, ownCssClass, parseOwnCss } from './shop-css';
+import { drawOwnCss, OWN_CSS_MAX, ownCssClass, ownCssColors, parseOwnCss } from './shop-css';
 import { readSectionCode, sectionCode } from './shop-section-code';
 import { emptyContent, parseSection, readShopContent, readShopDocument } from './shop-sections';
 import { EMPTY_THEME, ShopThemeError } from './shop-templates';
 
 const draw = (css: string) => drawOwnCss('abc1', css).split(`.${ownCssClass('abc1', css)}`).join('$');
+const OUT = ':not([data-product-card] *)';
 const codes = (css: string) => parseOwnCss(css).problems.map(({ line, code }) => `${line} ${code}`);
 
 describe('own CSS that can be used', () => {
   it('is put together from its parts, under the section\'s own class', () => {
     expect(draw('Section { BACKGROUND: linear-gradient(to right, #FFF 0%, rgba(0,0,0,.5) 100%); padding: 10px 2rem }'))
       .toBe('$${background:linear-gradient(to right,#fff 0%,rgb(0 0 0 / 0.5) 100%);padding:10px 2rem}');
-    expect(draw('h2, p:hover { color: var(--shop-primary) }')).toBe('$$ h2,$$ :is(p,li):hover{color:var(--shop-primary)}');
-    expect(draw('link { transition: all .3s ease; }')).toBe('$$ a:not([class*=shop-button-radius]){transition:0.3s all ease}');
+    expect(draw('h2, p:hover { color: var(--shop-primary) }')).toBe(`$$ h2${OUT},$$ :is(p,[data-rich] li,[data-field] li)${OUT}:hover{color:var(--shop-primary)}`);
+    expect(draw('link { transition: all .3s ease; }')).toBe(`$$ a:not([class*=shop-button-radius])${OUT}{transition:0.3s all ease}`);
   });
   it('follows the width of the shop\'s own frame', () => {
-    expect(draw('@media (max-width: 767px) { h1 { font-size: 2rem } }')).toBe('@container (max-width:47.99rem){$$ h1{font-size:2rem}}');
+    expect(draw('@media (max-width: 767px) { h1 { font-size: 2rem } }')).toBe(`@container (max-width:47.99rem){$$ h1${OUT}{font-size:clamp(12px,2rem,120px)}}`);
     expect(draw('@media (min-width:768px){h1{font-size:4rem}}')).toContain('@container (min-width:48rem){');
   });
   it('may have comments in any language', () => expect(codes('/* 제목 "x" */ h1 { color: red } /* it\'s */')).toEqual([]));
@@ -46,7 +47,37 @@ describe('own CSS that is refused', () => {
   it('says the line and why, and draws the rest', () => {
     const css = 'a {\n  color: red;\n  z-index: 3;\n}\n@import x;\nb { color: red }\np { padding: 999px }';
     expect(codes(css)).toEqual(['3 property', '5 at', '6 selector', '7 value']);
-    expect(draw(css)).toBe('$$ a:not([class*=shop-button-radius]){color:red}');
+    expect(draw(css)).toBe(`$$ a:not([class*=shop-button-radius])${OUT}{color:red}`);
+  });
+});
+
+describe('own CSS stays inside its section and readable', () => {
+  it.each([
+    'section{transform:translatey(-60px) scaley(1.2);background:#fff;box-shadow:0 -60px 0 40px #fff}', 'section{transform:scale(1.05)}', 'section{box-shadow:0 0 4px red}', 'section,button{box-shadow:inset 0 0 4px red,0 0 4px red}',
+    'picture{transform:translate(3em,-3em)}', 'picture{transform:translate(5%)}', 'button{transform:translatey(-11px)}', 'button{transform:scale(1.11)}', 'text{transform:translatey(-2px)}', 'link{transform:scale(1.05)}', 'heading{transform:rotate(2deg)}',
+    'section,link,text{opacity:.3}', 'link{opacity:.9}', 'button{opacity:.5}', 'text{color:#000000fe}', 'text{color:rgb(0 0 0 / 99%)}', 'text{font-size:10px;letter-spacing:-3px}', 'text{font-size:11px}', 'text{letter-spacing:-1px}',
+    'text{line-height:10px}', 'text{line-height:.5}', 'text{line-height:1em}', 'text{padding:2em}', 'text{text-decoration:line-through}', 'text{text-decoration:underline 10px white}', 'text{text-underline-offset:1em}', 'text{word-spacing:-1px}',
+  ])('%s', (css) => expect(codes(css).length).toBeGreaterThan(0));
+  it('has sizes in em that do not add up past the limits', () => {
+    const css = 'section{font-size:120px} link{font-size:4em} picture{font-size:400%} text{letter-spacing:-.1em;word-spacing:1em}';
+    expect(codes(css)).toEqual([]);
+    expect(draw(css)).toContain('font-size:clamp(12px,4em,120px)');
+    expect(draw(css)).toContain('font-size:clamp(12px,400%,120px)');
+    expect(draw(css)).toContain('letter-spacing:clamp(-0.5px,-0.1em,20px);word-spacing:clamp(-0.5px,1em,20px)');
+  });
+  it('leaves out what reaches outside where the section is not cut off', () => {
+    const css = 'button{color:red;transform:scale(1.05);box-shadow:0 2px 4px red;text-shadow:0 0 2px red}picture{transform:none;box-shadow:inset 0 0 2px red}img{transform:rotate(2deg)}';
+    const open = drawOwnCss('abc1', css, true);
+    expect(open).toContain('{color:red}');
+    expect(open).toContain('{transform:none;box-shadow:inset 0 0 2px red}');
+    expect(open).not.toMatch(/scale|rotate|text-shadow|0 2px 4px/);
+  });
+  it('tells its colors to the check before publishing', () => {
+    const css = 'heading{color:#ABC}h2{color:hsl(120,100%,25%)}p{background:rgb(255,0,0,.5);color:var(--shop-text)}section{background:linear-gradient(red,blue)}a:hover{color:red}@media(max-width:767px){p{color:white}}';
+    expect(ownCssColors(css, { 'var(--shop-text)': '#111111' }, 'wide')).toEqual({
+      h1: { color: '#aabbcc' }, h2: { color: '#008000' }, h3: { color: '#aabbcc' }, text: { background: '#ff000080', color: '#111111' }, section: { background: null },
+    });
+    expect(ownCssColors(css, {}, 'phone').text?.color).toBe('#ffffff');
   });
 });
 
@@ -63,6 +94,10 @@ describe('own CSS of a section', () => {
     expect(readShopContent(stored).sections[0].style).toEqual({ top: 24 });
     expect(readShopDocument({ template: 'wellness', theme: EMPTY_THEME, ...stored }, { template: 'wellness', theme: {}, document: {} }).sections[0].style).toEqual({ top: 24 });
   });
-  it('goes with a section to another shop', () =>
-    expect(readSectionCode(sectionCode('One', parseSection(section('a{color:red}'), 's')))?.section.style?.css).toBe('a{color:red}'));
+  it('stays behind when a section goes to another shop', () =>
+    expect(readSectionCode(sectionCode('One', parseSection(section('a{color:red}'), 's')))?.section.style).toEqual({ top: 24 }));
+  it('is refused by the shop with what a database cannot keep, also in a comment', () => {
+    for (const sign of ['\u0000', '\ud83d', '\udc00', '\u202e', '\u2066', '\u0007']) expect(fieldOf(`/* a${sign}b */a{color:red}`)).toBe('s.style.css');
+    expect(fieldOf('/* \u{1f600} */a{color:red}')).toBe(null);
+  });
 });

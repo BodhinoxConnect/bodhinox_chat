@@ -152,8 +152,8 @@ export interface SectionLook {
   /** A color, blend or picture of its own, so a banner inside does not paint its own color over it. */
   backed: boolean;
   classes: string[];
-  /** The color what is in it lies on (a guess for a picture), and that of a card there. */
-  on: Pick<ShopColors, 'background' | 'surface'>;
+  /** The colors in it: `background` is what its things lie on (a guess for a picture), `surface` that of a card there. */
+  on: ShopColors;
 }
 
 /** `picture` is the address of the picture behind the section, `box` whether the section draws a box of its own that its edge should follow. */
