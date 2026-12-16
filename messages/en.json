@@ -24488,5 +24488,32 @@
       "number_not_found": "Choose a number that is still connected.",
       "hook_limit": "You have reached the limit of 20 links. Delete one first."
     }
+  },
+  "UsageAlerts": {
+    "title": "Usage alerts",
+    "thresholdsLabel": "Warn when a plan limit reaches",
+    "thresholdsHint": "Up to 3 warning levels between 10% and 99%. You are always told at 100%.",
+    "always": "100%",
+    "addThreshold": "Add a level",
+    "removeThreshold": "Remove {percent}%",
+    "recipientsLabel": "Who gets these alerts",
+    "recipientsAll": "All owners and admins",
+    "recipientsChosen": "Only these people",
+    "recipientsHint": "Only owners and admins can be chosen. Someone who leaves the workspace stops getting alerts.",
+    "spendLabel": "Warn when estimated WhatsApp charges this month pass",
+    "spendHint": "This is an estimate from Meta's daily figures, not your balance or your invoice. Meta bills you directly and the figures can be a day late. You are told once a month.",
+    "spendSoFar": "This month so far: about {amount}",
+    "spendUnavailable": "Available once Meta reports charges for your WhatsApp account.",
+    "save": "Save",
+    "saved": "Usage alerts saved",
+    "failed": "Could not save usage alerts",
+    "invalidThresholds": "Use whole numbers from 10 to 99, each one once.",
+    "invalidRecipients": "Choose owners or admins of this workspace.",
+    "invalidAmount": "Enter an amount above 0.",
+    "notice": {
+      "thresholdTitle": "{percent}% of a plan limit used",
+      "spendTitle": "Estimated WhatsApp charges passed {limit}",
+      "spendBody": "Meta's figures show about {amount} in WhatsApp charges so far this month. This is an estimate; check Meta's billing page for the exact amount."
+    }
   }
 }

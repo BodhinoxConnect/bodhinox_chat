@@ -19,6 +19,11 @@
 // and threshold since the row was last cleared. It also records that usage_notices row, so the write
 // path stays quiet for the rest of the month. Running the job twice changes nothing the second time.
 //
+// v1.3-e, while USAGE_ALERT_SETTINGS_ENABLED is on (usage-alert-settings.ts): the levels are the workspace's own
+// (80, 90 and 100 until saved; 100 always) and so are the recipients among its owners and admins. Levels other
+// than 80 and 100 live in usage_alerts only. A level below one the workspace was already told about stays quiet,
+// so switching this on or adding a level never announces old news. A removed level's row is cleared.
+//
 // Notices carry the limit's name and the numbers only, never customer content.
 
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -30,6 +35,7 @@ import { enqueueTenantJobs } from '@/lib/jobs/queue';
 import { BILLING_LINK, noticeText } from './billing-notify';
 import { getEntitlements } from './entitlements';
 import { LIMITS, MONTHLY_LIMITS, PER_USE_LIMITS, USAGE_NOTICE_THRESHOLDS, type LimitKey } from './entitlements-catalogue';
+import { readUsageAlertConfig, usageAlertRecipients, usageAlertSettingsEnabled } from './usage-alert-settings';
 import { aiCreditLimitQuarters, aiCreditState, currentUsage, usagePeriod, type UsageKey } from './usage';
 
 export const USAGE_ALERTS_JOB = 'billing.usage_alerts';
@@ -39,7 +45,6 @@ export const SWEEP_INTERVAL_MS = 3 * 60 * 60_000;
 export const MIN_CAP_FOR_WARNING = 5;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Threshold = (typeof USAGE_NOTICE_THRESHOLDS)[number];
 
 let lastSchedule = Number.NEGATIVE_INFINITY;
 
@@ -63,9 +68,9 @@ export function resetUsageAlertsScheduleForTests(): void {
 }
 
 /** The thresholds `used` has reached of a finite, positive `cap`. */
-export function alertThresholds(used: number, cap: number): Threshold[] {
+export function alertThresholds(used: number, cap: number, thresholds: readonly number[] = USAGE_NOTICE_THRESHOLDS): number[] {
   if (!(cap > 0) || !Number.isFinite(used) || used <= 0) return [];
-  return USAGE_NOTICE_THRESHOLDS.filter((t) => used * 100 >= cap * t && (t >= 100 || cap >= MIN_CAP_FOR_WARNING));
+  return thresholds.filter((t) => used * 100 >= cap * t && (t >= 100 || cap >= MIN_CAP_FOR_WARNING));
 }
 
 const isMonthly = (key: LimitKey) => MONTHLY_LIMITS.includes(key);
@@ -105,6 +110,8 @@ export async function runUsageAlerts(accountId: string, at: Date = new Date()): 
   if (!UUID.test(accountId)) throw new Error('Invalid usage alerts job');
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`usage-alerts:${accountId}`}, 0))`;
+    const config = await readUsageAlertConfig(tx, accountId);
+    const custom = usageAlertSettingsEnabled();
     const month = usagePeriod(at);
     const existing = await tx.$queryRaw<AlertRow[]>`
       SELECT limit_key, threshold, period, cleared_at, notified_at FROM usage_alerts
@@ -119,9 +126,9 @@ export async function runUsageAlerts(accountId: string, at: Date = new Date()): 
     for (const [key, cap] of caps) {
       const used = Math.max(0, Math.floor(usage?.[key] ?? 0));
       const period = isMonthly(key) ? month : 'current';
-      const reached = alertThresholds(used, cap);
-      let top: Threshold | null = null;
-      for (const threshold of USAGE_NOTICE_THRESHOLDS) {
+      const reached = alertThresholds(used, cap, config.thresholds);
+      let top: number | null = null;
+      for (const threshold of config.thresholds) {
         const row = rowFor(key, threshold, period);
         if (reached.includes(threshold)) {
           const armed = row && row.cleared_at === null;
@@ -131,7 +138,16 @@ export async function runUsageAlerts(accountId: string, at: Date = new Date()): 
             ON CONFLICT (account_id, limit_key, threshold, period) DO UPDATE SET limit_value=EXCLUDED.limit_value,
               used_value=EXCLUDED.used_value, checked_at=now(),
               notified_at=CASE WHEN usage_alerts.cleared_at IS NULL THEN usage_alerts.notified_at ELSE now() END, cleared_at=NULL`;
-          if (armed) continue;
+          if (armed) {
+            // Already told about this level: a lower one is old news.
+            if (custom) top = null;
+            continue;
+          }
+          // usage_notices knows 80 and 100 only.
+          if (!(USAGE_NOTICE_THRESHOLDS as readonly number[]).includes(threshold)) {
+            top = threshold;
+            continue;
+          }
           // The write path's notice this month, since this alert last cleared, already told them.
           const since = row?.cleared_at ?? null;
           const [told] = await tx.$queryRaw<{ told: boolean }[]>`
@@ -141,14 +157,29 @@ export async function runUsageAlerts(accountId: string, at: Date = new Date()): 
             VALUES (${accountId}::uuid, ${key}, ${month}, ${threshold}, ${cap}, ${used})
             ON CONFLICT (account_id, limit_key, period, threshold) DO NOTHING`;
           if (!told?.told) top = threshold;
+          else if (custom) top = null;
         } else if (row && row.cleared_at === null && period === 'current') {
           // Below the threshold again: the next rise alerts again.
           await tx.$executeRaw`UPDATE usage_alerts SET cleared_at=now(), used_value=${used}, limit_value=${cap}, checked_at=now()
             WHERE account_id=${accountId}::uuid AND limit_key=${key} AND threshold=${threshold} AND period='current'`;
         }
       }
+      // Levels told earlier and no longer in use (removed, or the switch went off). They stay armed while usage is
+      // still that high, so using the level again announces nothing twice; below it they clear like any other.
+      for (const row of existing) {
+        const level = Number(row.threshold);
+        if (row.limit_key !== key || row.period !== period || row.cleared_at !== null || config.thresholds.includes(level)) continue;
+        if (alertThresholds(used, cap, [level]).length) {
+          await tx.$executeRaw`UPDATE usage_alerts SET used_value=${used}, limit_value=${cap}, checked_at=now()
+            WHERE account_id=${accountId}::uuid AND limit_key=${key} AND threshold=${level} AND period=${period}`;
+          if (top !== null && top < level) top = null;
+        } else if (period === 'current') {
+          await tx.$executeRaw`UPDATE usage_alerts SET cleared_at=now(), used_value=${used}, limit_value=${cap}, checked_at=now()
+            WHERE account_id=${accountId}::uuid AND limit_key=${key} AND threshold=${level} AND period='current'`;
+        }
+      }
       if (top !== null) {
-        await notifyUsageLimit(tx, accountId, { key, threshold: top, used, cap, planName, period });
+        await notifyUsageLimit(tx, accountId, { key, threshold: top, used, cap, planName, period }, config.recipients);
         notified.push(`${key}:${top}`);
       }
     }
@@ -163,13 +194,12 @@ export async function runUsageAlerts(accountId: string, at: Date = new Date()): 
   }, getWorkerPrisma());
 }
 
-/** The in-app notification (and, by preference, email digest and push) to the workspace's owners and admins. */
+/** The in-app notification (and, by preference, email digest and push) to the workspace's owners and admins, or the chosen ones. */
 async function notifyUsageLimit(tx: TenantTransaction, accountId: string,
-  alert: { key: LimitKey; threshold: Threshold; used: number; cap: number; planName: string; period: string }): Promise<void> {
-  const admins = await tx.$queryRaw<{ user_id: string }[]>`
-    SELECT user_id::text AS user_id FROM account_memberships
-    WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') ORDER BY user_id LIMIT 200`;
-  if (!admins.length) return;
+  alert: { key: LimitKey; threshold: number; used: number; cap: number; planName: string; period: string },
+  chosen: string[] | null): Promise<void> {
+  const userIds = await usageAlertRecipients(tx, accountId, chosen);
+  if (!userIds.length) return;
   const { title, body } = noticeText(alert.threshold >= 100 ? 'usage_reached' : 'usage_warning',
     { plan: alert.planName, number: usageNumber(alert.key, alert.used, alert.cap) });
   // Unique per arming: a 'current' alert that cleared and rose again is a new notification.
@@ -178,9 +208,11 @@ async function notifyUsageLimit(tx: TenantTransaction, accountId: string,
     WHERE account_id=${accountId}::uuid AND limit_key=${alert.key} AND threshold=${alert.threshold} AND period=${alert.period}`;
   await createNotification(tx, {
     accountId,
-    userIds: admins.map((a) => a.user_id),
+    userIds,
     event: 'usage_limit',
-    title,
+    // The warning's fixed title says 80%.
+    title: alert.threshold === 80 || alert.threshold >= 100 ? title
+      : getT('UsageAlerts')('notice.thresholdTitle', { percent: alert.threshold }),
     body,
     link: BILLING_LINK,
     dedupeKey: `usage-limit:${alert.key}:${alert.threshold}:${alert.period}:${armed}`,

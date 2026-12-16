@@ -513,9 +513,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.coexistence_sync')
       // Batch 7: each one-time Meta request is an outbound intent on the number; an unclear outcome is never resent.
       await (await import('@/lib/whatsapp/coexistence-sync')).runCoexistenceSync(accountId, job.payload, assertLease);
-    else if (job.type === 'whatsapp.message_cost_sync')
+    else if (job.type === 'whatsapp.message_cost_sync') {
       // A Meta error skips that WABA until tomorrow (logged as a category); a database error retries the job.
       await (await import('@/lib/whatsapp/message-cost-sync')).runMessageCostSync(accountId);
+      // v1.3-e: the month's mark and the notification commit together, so a retried job notifies once.
+      // An error here retries the whole job, which reads Meta's figures again (the sync is idempotent).
+      await (await import('@/lib/billing/usage-alert-settings')).runSpendAlert(accountId);
+    }
     else if (job.type === 'whatsapp.calls_sweep')
       // v2.0-a: ringing calls older than 90 s become missed (idempotent).
       await (await import('@/lib/whatsapp/calling/sweep')).runCallsSweep(accountId);
