@@ -56,6 +56,11 @@ export function markOneItem(handle: string, variantId: string, url: string | nul
   write(oneKey(handle), { variantId, token: url?.split(/[?#]/)[0].split('/').pop() ?? null });
 }
 
+/** An ordinary order was started: a "Buy now" whose WhatsApp link was never opened no longer waits for its checkout. */
+export function dropWaitingOneItem(handle: string): void {
+  if ((read(oneKey(handle)) as { token?: unknown } | null)?.token === null) write(oneKey(handle), null);
+}
+
 /** Whether a checkout is the "Buy now" one. Without a token yet, it is the first new one that holds just that item. */
 export function isOneItem(handle: string, token: string, cart: ReadonlyArray<{ variantId: string }>): boolean {
   const mark = read(oneKey(handle)) as { variantId?: unknown; token?: unknown } | null;

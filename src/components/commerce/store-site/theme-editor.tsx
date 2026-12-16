@@ -293,8 +293,8 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
         </div>
       </div>
 
-      <div className="order-last flex w-full items-center gap-2 lg:order-none lg:w-auto">
-        <OptionSelect fit className="min-w-0 shrink lg:max-w-56" aria-label={t("previewOf")} value={page} onValueChange={(v) => {
+      <div className="order-last flex w-full flex-wrap items-center gap-2 lg:order-none lg:w-auto">
+        <OptionSelect fit className="lg:max-w-56" aria-label={t("previewOf")} value={page} onValueChange={(v) => {
             if (v === MANAGE_PAGES) { onOpen("pages"); return; }
             setPage(v as PreviewPage);
             // Its settings would act on a section that is no longer in view.

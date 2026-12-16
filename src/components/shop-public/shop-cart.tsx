@@ -28,7 +28,7 @@ import { parsePincode } from '@/lib/commerce/pincode';
 import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
 import { CartLines, useCartPreview, type EstimateFor } from './cart-lines';
 import { addToCart, cleanCart, readCart, writeCart, type BrowserCartLine } from './cart-store';
-import { markOneItem, markReplaceCart, readCheckout, writeCarry } from './checkout-store';
+import { dropWaitingOneItem, markOneItem, markReplaceCart, readCheckout, writeCarry } from './checkout-store';
 import { shopErrorKey, shopPostJson as post } from './shop-post';
 import { readRef } from './referral-store';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
@@ -100,7 +100,7 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
   // A checkout was opened for these lines. "Buy now" leaves the browser cart alone, and its checkout does too.
   const leave = (url: string) => {
     carry();
-    if (one) markOneItem(shop.handle, one.variantId, url); else writeCart(shop.handle, []);
+    if (one) markOneItem(shop.handle, one.variantId, url); else { dropWaitingOneItem(shop.handle); writeCart(shop.handle, []); }
   };
   const goToCheckout = () => {
     if (!openCheckout) return;
@@ -142,7 +142,7 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
     setBusy(null);
     if (!result.ok) { setError(result.code); return; }
     carry();
-    if (one) markOneItem(shop.handle, one.variantId, null);
+    if (one) markOneItem(shop.handle, one.variantId, null); else dropWaitingOneItem(shop.handle);
     window.location.assign(result.data.whatsappUrl);
   };
 
