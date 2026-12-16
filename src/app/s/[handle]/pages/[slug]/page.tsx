@@ -42,7 +42,7 @@ export default async function ShopStorePage({ params }: Props) {
     const ctx = await sectionContext(own), { frame } = own.page;
     const sections = <ShopSectionsView sections={own.page.sections} ctx={ctx} title={own.page.title} />;
     if (frame) return <LandingPage frame={frame} shop={own.shop} t={(await getTranslations('ShopPublic')) as unknown as ShopT}>{sections}</LandingPage>;
-    const lead = leadAttributes(own.page.sections, ctx);
+    const lead = leadAttributes(own.page.sections.filter((s) => !s.visitors), ctx);
     return lead ? <div {...lead}>{sections}</div> : sections;
   }
   const data = await loadShopPage(handle);

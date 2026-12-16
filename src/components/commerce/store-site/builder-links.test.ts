@@ -43,6 +43,11 @@ describe("linked sections", () => {
     for (const key of ["name", "style.anchor"]) expect(copyToFix(doc, home, key, cart.id)).toBe(home);
     for (const other of ["faq001", null]) expect(copyToFix(doc, home, "items.0.text", other)).toBe(home);
   });
+  it("are for the same visitors", () => {
+    const { doc, own } = linkedShop(), visitors = { from: ["google"] };
+    const next = syncLinks(doc, change(doc, "home", { visitors }));
+    expect([on(next, "cart").visitors, on(next, own).visitors]).toEqual([visitors, visitors]);
+  });
   it("stay as they are while only their own things change", () => {
     const { doc } = linkedShop();
     const moved = change(doc, "cart", { hidden: true, name: "Mine", above: true });

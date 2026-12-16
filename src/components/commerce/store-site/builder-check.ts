@@ -24,7 +24,7 @@ import { designOf, ownPageOf, sectionsOf } from "./builder-pages";
 
 export const CHECK_GROUPS = ["unfinished", "link", "hidden", "empty", "missing", "contrast", "picture"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
-export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "cssColor" | "cssOff";
+export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "someVisitors" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "cssColor" | "cssOff";
 export interface Finding {
   group: CheckGroup;
   why?: CheckWhy;
@@ -62,7 +62,9 @@ function linkTrouble(link: string, doc: ShopDocument, known: Known, menu: boolea
   } else if (path !== "/") return null;
   if (!anchor) return null;
   const named = sections.filter((s) => s.style?.anchor === anchor);
-  return !named.length ? { group: "link", why: "section" } : named.every((s) => s.hidden) ? { group: "hidden", why: "hiddenSection" } : null;
+  if (!named.length) return { group: "link", why: "section" };
+  const shown = named.filter((s) => !s.hidden);
+  return !shown.length ? { group: "hidden", why: "hiddenSection" } : shown.every((s) => s.visitors) ? { group: "hidden", why: "someVisitors" } : null;
 }
 
 /** The links in a marked text. */

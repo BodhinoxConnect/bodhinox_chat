@@ -9,8 +9,8 @@ import type { ResolvedShopTheme } from './shop-templates';
 /** `image` is a stored picture ref. `title` null: the shop's name. */
 export interface Listing { title: string | null; description: string | null; image: string | null }
 
-/** A section outside its dates, or an offer whose time is over, is not on the page. */
-const away = (s: ShopSection) => !showsAt(s, Date.now()) || (s.type === 'offer' && typeof s.settings.endsAt === 'string' && Date.parse(s.settings.endsAt) <= Date.now());
+/** A section outside its dates, one for only some visitors, or an offer whose time is over, is not on the page. */
+const away = (s: ShopSection) => !!s.visitors || !showsAt(s, Date.now()) || (s.type === 'offer' && typeof s.settings.endsAt === 'string' && Date.parse(s.settings.endsAt) <= Date.now());
 
 /** The first longer text and the first picture the sections show, in page order. */
 export function sectionsListing(sections: readonly ShopSection[]): { description: string | null; image: string | null } {

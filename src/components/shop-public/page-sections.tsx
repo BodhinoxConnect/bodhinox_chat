@@ -12,6 +12,7 @@ import { ShopSectionsView } from './shop-sections';
 export async function sectionContext(home: ShopHome): Promise<SectionContext> {
   const { shop } = home;
   return {
+    ...(shop.visitorWords && { visitorWords: shop.visitorWords }),
     base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, timeZone: shop.timeZone, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
     products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, reviews: home.reviews, now: Date.now(), ownCss: 'home', chatLeft: chatOnLeft(shop.modules),
     whatsappPhone: shop.whatsappPhone, contact: shop.footer.contact,
@@ -26,7 +27,9 @@ export async function PageSections({ handle, page, design = null, above = false 
   const sections = loaded?.sections.filter((s) => !s.hidden && !!s.above === above && showsAt(s, ctx!.now!));
   if (!ctx || !sections?.length) return null;
   ctx.ownCss = page;
-  const lead = above ? leadAttributes(sections, ctx) : undefined;
+  const lead = above ? leadAttributes(sections.filter((s) => !s.visitors), ctx) : undefined;
+  // With sections for some visitors alone there may be nothing in here, and then it takes no room either.
+  const room = sections.every((s) => s.visitors) ? '[&:has(>[data-spacing]:empty)]:hidden ' : '';
   // Over the main part only the page's top can be reached, under it only its end.
-  return <div {...lead} className={above ? 'mb-8 [--shop-tail:0px] @2xl:mb-12' : 'mt-8 [--shop-lead:0px] @2xl:mt-12'}><ShopSectionsView sections={sections} ctx={ctx} under /></div>;
+  return <div {...lead} className={room + (above ? 'mb-8 [--shop-tail:0px] @2xl:mb-12' : 'mt-8 [--shop-lead:0px] @2xl:mt-12')}><ShopSectionsView sections={sections} ctx={ctx} under /></div>;
 }

@@ -38,7 +38,7 @@ export function unlinked(section: ShopSection): ShopSection {
   return rest;
 }
 
-const sharedWords = ({ settings, items, style }: ShopSection): string => JSON.stringify([settings, items, styleOf({ ...style, anchor: undefined }) ?? null]);
+const sharedWords = ({ settings, items, style, visitors }: ShopSection): string => JSON.stringify([settings, items, styleOf({ ...style, anchor: undefined }) ?? null, visitors ?? null]);
 
 /** `after` with what was changed in a linked section changed in all its copies. The same document when there is nothing to take over. */
 export function syncLinks(before: ShopDocument, after: ShopDocument): ShopDocument {
@@ -56,7 +56,7 @@ export function syncLinks(before: ShopDocument, after: ShopDocument): ShopDocume
       const list = sectionsOf(next, page);
       if (!list.some((s) => s.id !== source.id && isLinked(s, source) && sharedWords(s) !== words)) continue;
       next = withSections(next, page, list.map((s) => (s.id !== source.id && isLinked(s, source)
-        ? { ...s, settings: source.settings, items: source.items, style: styleOf({ ...source.style, anchor: s.style?.anchor }) } : s)));
+        ? { ...s, settings: source.settings, items: source.items, visitors: source.visitors, style: styleOf({ ...source.style, anchor: s.style?.anchor }) } : s)));
     }
   }
   return next;

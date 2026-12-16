@@ -15272,7 +15272,8 @@
           "tabTitle": "Una pestaña tiene texto pero no título, así que los compradores no la ven",
           "tabWords": "Una pestaña tiene título pero no texto, así que los compradores no la ven",
           "cssColor": "Colores del CSS propio",
-          "cssOff": "El CSS propio no se usa en esta sección"
+          "cssOff": "El CSS propio no se usa en esta sección",
+          "someVisitors": "Solo algunos visitantes ven la sección"
         }
       },
       "backVideoHint": "Un enlace https a un archivo MP4. Se reproduce sin sonido, una y otra vez. La imagen se ve hasta que empieza, y la ven quienes ahorran datos o prefieren menos movimiento. El sitio donde está el video puede ver quién visita tu tienda.",
@@ -15307,7 +15308,23 @@
       "backVideoDead": "Este video no se reproduce aquí. Revisa el enlace y que sea un archivo MP4. Los compradores ven la imagen en su lugar.",
       "themeFull": "No se guardó. Los ajustes del tema ocupan demasiado. Usa direcciones web más cortas para imágenes y redes sociales, o sube las imágenes a tu tienda.",
       "shopFull": "No se guardó. La tienda está llena. Quita una sección, una página o una sección guardada que no necesites.",
-      "reviewsHint": "Solo las reseñas que aprobaste. Si cambias cuáles, guarda el borrador para verlas aquí. Sin reseñas, los compradores no ven nada."
+      "reviewsHint": "Solo las reseñas que aprobaste. Si cambias cuáles, guarda el borrador para verlas aquí. Sin reseñas, los compradores no ven nada.",
+      "visitors": {
+        "label": "Quién la ve",
+        "all": "Todos",
+        "some": "Solo algunos visitantes",
+        "words": "Palabras de campaña",
+        "wordsHint": "Hasta 3, separadas por comas. Un enlace a tu tienda que termina en ?utm_source=diwali o ?utm_campaign=diwali coincide con la palabra diwali.",
+        "places": {
+          "whatsapp": "Desde WhatsApp",
+          "instagram": "Desde Instagram",
+          "facebook": "Desde Facebook",
+          "google": "Desde Google",
+          "youtube": "Desde YouTube"
+        },
+        "hint": "Hasta que elijas algo, la ven todos. Algunas apps no dicen de dónde viene un visitante, así que un enlace con una palabra de campaña es lo más seguro. Cualquiera puede encontrar el contenido en el código de la página: no lo uses para secretos.",
+        "sign": "Solo la ven algunos visitantes"
+      }
     },
     "reviews": {
       "title": "Reseñas",

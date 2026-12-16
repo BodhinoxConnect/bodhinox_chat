@@ -4,20 +4,22 @@
  * How a section or a block looks: the Design side of its settings. The settings used most are in view, the others behind "More options",
  * and one that does nothing right now is not shown. A default is never stored.
  */
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { RotateCcw, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-  BLOCK_DESIGN_GROUPS, fieldsOf, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS, takesOwnCss, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
+  BLOCK_DESIGN_GROUPS, fieldsOf, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS, takesOwnCss, VISITOR_PLACES, VISITOR_WORDS, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection, type VisitorPlace,
 } from "@/lib/commerce/shop-sections";
 import { schemeColors, SHOP_SCHEMES } from "@/lib/commerce/shop-templates";
 import { inUse, isDesign, ON_PHONE, OWN_HEIGHT, styleOf, usualOnPhone, withoutLook } from "./builder-blocks";
 import { useBuilder, type SettingsTab } from "./builder-context";
 import { CssInput } from "./builder-css";
-import { ChoiceField, Field, FieldGroup, matters, MoreOptions, PhoneField, SpecField } from "./builder-fields";
+import { ChoiceField, Field, FieldGroup, matters, MoreOptions, PhoneField, SpecField, SwitchRow } from "./builder-fields";
 import { linkPathOf, linksFit, pageOfSection, setAnchor } from "./builder-pages";
 import { unfinishedKey, unfinishedOf } from "./builder-unfinished";
 
@@ -153,6 +155,46 @@ type StyleChoice = Exclude<keyof typeof SECTION_STYLE_OPTIONS, "scheme">;
 const KEPT: ReadonlySet<string> = new Set(["anchor", "from", "until"]);
 const designField = (key: string): ShopField => SECTION_DESIGN_FIELDS.find((f) => f.key === key)!;
 
+/** The campaign words in a text with commas, as they are kept. */
+const wordsIn = (text: string): string[] => {
+  const words = text.split(",").map((word) => word.trim().slice(0, VISITOR_WORDS.length).trim()).filter(Boolean);
+  return words.filter((word, i) => words.findIndex((w) => w.toLowerCase() === word.toLowerCase()) === i).slice(0, VISITOR_WORDS.most);
+};
+
+/** Who sees a section: everyone, or those who come from some places. Until one is picked it stays there for everyone. */
+function VisitorsField({ section }: { section: ShopSection }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { setSection, canEdit } = useBuilder();
+  const { words = [], from = [] } = section.visitors ?? {}, id = `${section.id}-visitor-words`;
+  const [picking, setPicking] = useState(false);
+  const [typed, setTyped] = useState("");
+  const set = (next: { words: string[]; from: VisitorPlace[] }, key?: string) => setSection(section.id, {
+    visitors: next.words.length || next.from.length ? { ...(next.words.length && { words: next.words }), ...(next.from.length && { from: next.from }) } : undefined }, key);
+  const some = picking || !!section.visitors;
+  return (
+    <>
+      <ChoiceField label={t("visitors.label")} value={some ? "some" : "all"} options={[{ value: "all", label: t("visitors.all") }, { value: "some", label: t("visitors.some") }]}
+        onChange={(v) => { setPicking(v === "some"); if (v === "all" && section.visitors) set({ words: [], from: [] }); }} />
+      {some && (
+        <>
+          <Field id={id} label={t("visitors.words")} hint={t("visitors.wordsHint")}>
+            {/* A comma at the end is kept while more is typed. */}
+            <Input id={id} value={wordsIn(typed).join() === words.join() ? typed : words.join(", ")} maxLength={150} disabled={!canEdit} placeholder="diwali, newsletter"
+              onChange={(e) => { setTyped(e.target.value); setPicking(true); set({ words: wordsIn(e.target.value), from }, id); }} />
+          </Field>
+          <div>
+            {VISITOR_PLACES.map((place) => (
+              <SwitchRow key={place} label={t(`visitors.places.${place}`)} checked={from.includes(place)}
+                onChange={(on) => { setPicking(true); set({ words, from: VISITOR_PLACES.filter((p) => (p === place ? on : from.includes(p))) }); }} />
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{t("visitors.hint")}</p>
+        </>
+      )}
+    </>
+  );
+}
+
 export function SectionLook({ section }: { section: ShopSection }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, theme, setSection, update, canEdit } = useBuilder();
@@ -240,6 +282,7 @@ export function SectionLook({ section }: { section: ShopSection }) {
         {field("from")}
         {field("until")}
         <p className="text-xs text-muted-foreground">{t(style.from && style.until && Date.parse(style.until) <= Date.parse(style.from) ? "dates.wrong" : "dates.hint")}</p>
+        <MoreOptions key={`${section.id}-visitors`} inUse={!!section.visitors}><VisitorsField key={section.id} section={section} /></MoreOptions>
       </FieldGroup>
       {canEdit && Object.keys(style).some((key) => !KEPT.has(key)) && (
         <div className="px-3 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => set({ anchor: style.anchor ?? null, from: style.from ?? null, until: style.until ?? null })}><RotateCcw />{t("resetLook")}</Button></div>

@@ -57,7 +57,7 @@ import { loadAutoDiscountsTx } from './auto-discount-rules';
 import { offerRules, offersFor, type ShopCod, type ShopOffer } from './shop-offers';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { designFor, drawnContent, isCustomPageSlug, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
+import { allSections, designFor, drawnContent, isCustomPageSlug, pagesOn, partIsOn, PRODUCT_SORTS, readShopContent, reviewParts, reviewsKey, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shownFooter } from './shop-menu';
 import { shopImageUrl, themeImageUrl } from './shop-images';
@@ -153,6 +153,8 @@ export interface PublicShop {
   missing?: true;
   /** The product page leaves out the stock line, and so does the window of options on the cards. */
   stockOff?: true;
+  /** The campaign words that sections for some visitors ask for, in small letters; left out when every section is for everyone. */
+  visitorWords?: string[];
 }
 
 export type { PublicProduct } from './shop-products';
@@ -178,9 +180,12 @@ export async function loadPublicShopTx(tx: TenantTransaction, accountId: string)
   return (await loadPublicShopWithContent(tx, accountId))?.shop ?? null;
 }
 
-/** The first section in view and, before it, those that are only there for a while: which one it is now is decided when the page is drawn. */
+/**
+ * The first section in view and, before it, those that are only there for a while: which one it is now is decided when the page is drawn.
+ * One for some visitors is not among them, as the server cannot know whether it is there.
+ */
 function firstOnes(sections: ShopSection[]): ShopSection[] {
-  const shown = sections.filter((s) => !s.hidden);
+  const shown = sections.filter((s) => !s.hidden && !s.visitors);
   const always = shown.findIndex((s) => !s.style?.from && !s.style?.until);
   return always < 0 ? shown : shown.slice(0, always + 1);
 }
@@ -192,6 +197,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
   const theme = resolveTheme(row.template, row.theme);
   // Colors that follow the palette are its colors from here on.
   const content = drawnContent(readShopContent(row.document), theme.colors);
+  const aimed = allSections(content).flatMap((s) => (s.hidden ? [] : s.visitors ?? []));
   const settings = await loadPricingSettings(tx, accountId);
   const [account] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`;
   const shop: PublicShop = {
@@ -206,6 +212,7 @@ export async function loadPublicShopWithContent(tx: TenantTransaction, accountId
     ...(theme.style.headerOver === 'first' && { leads: firstOnes(content.sections) }),
     ...(content.pageSections?.missing?.some((s) => !s.hidden) && { missing: true as const }),
     ...(content.productPage?.off?.includes('stock') && { stockOff: true as const }),
+    ...(aimed.length && { visitorWords: [...new Set(aimed.flatMap(({ words = [] }) => words.map((word) => word.toLowerCase())))] }),
   };
   return { shop, content };
 }

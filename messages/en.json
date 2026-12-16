@@ -15272,7 +15272,8 @@
           "tabTitle": "A tab has words but no title, so buyers do not see it",
           "tabWords": "A tab has a title but no words, so buyers do not see it",
           "cssColor": "Colors in the own CSS",
-          "cssOff": "The own CSS is not used in this section"
+          "cssOff": "The own CSS is not used in this section",
+          "someVisitors": "Only some visitors see the section"
         }
       },
       "backVideoHint": "An https link to an MP4 file. It plays without sound, again and again. The picture is shown until it starts, and to people who save data or want less motion. The website the video is on can see who visits your shop.",
@@ -15307,7 +15308,23 @@
       "backVideoDead": "This video does not play here. Check the link, and that it is an MP4 file. Buyers see the picture instead.",
       "themeFull": "Not saved. The theme settings take too much room. Use shorter web addresses for pictures and social links, or put the pictures in your shop.",
       "shopFull": "Not saved. The shop is full. Remove a section, a page or a saved section you do not need.",
-      "reviewsHint": "Only the reviews you approved. After you change which ones, save the draft to see them here. Without reviews buyers see nothing."
+      "reviewsHint": "Only the reviews you approved. After you change which ones, save the draft to see them here. Without reviews buyers see nothing.",
+      "visitors": {
+        "label": "Who sees it",
+        "all": "Everyone",
+        "some": "Only some visitors",
+        "words": "Campaign words",
+        "wordsHint": "Up to 3, with commas between them. A link to your shop that ends in ?utm_source=diwali or ?utm_campaign=diwali matches the word diwali.",
+        "places": {
+          "whatsapp": "From WhatsApp",
+          "instagram": "From Instagram",
+          "facebook": "From Facebook",
+          "google": "From Google",
+          "youtube": "From YouTube"
+        },
+        "hint": "Until you pick one, everyone sees it. Some apps do not say where a visitor comes from, so a link with a campaign word is the surest. Anyone can find the content in the page's source: do not use this for secrets.",
+        "sign": "Only some visitors see it"
+      }
     },
     "reviews": {
       "title": "Reviews",

@@ -26,6 +26,7 @@ import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options
 import { hasSearch, RAISED } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
 import { ShopReviewsSection } from './shop-reviews';
+import { VisitorSections } from './shop-visitors';
 import { SlideShow } from './slide-show';
 import { Blocks, HEIGHT, isMainHeading } from './shop-section-blocks';
 import { ShopSlider } from './shop-slider';
@@ -573,7 +574,8 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const search = opens(s), own = cssOf(s, ctx), corner = look.classes.includes(css.cornered);
   const cut = look.classes.includes(css.hug) || (bleed && corner);
   return (
-    <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
+    // The header lies over a page's first [data-section] (shop-frame.module.css), which one for some visitors never is. The builder needs the id.
+    <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.visitors && !ctx.preview ? undefined : s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}
       className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
         // Nothing the owner's CSS does reaches over what is around the section.
@@ -591,8 +593,8 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   );
 }
 
-/** Sections that can carry the page's main heading: those that are there at every width. */
-const LEADS = (s: ShopSection) => (s.style?.show ?? 'all') === 'all' && (s.type === 'banner' || (s.type === 'blocks' && s.items.some(isMainHeading)));
+/** Sections that can carry the page's main heading: those that are there at every width and for everyone. */
+const LEADS = (s: ShopSection) => (s.style?.show ?? 'all') === 'all' && !s.visitors && (s.type === 'banner' || (s.type === 'blocks' && s.items.some(isMainHeading)));
 
 /** `under`: below another page's main content, which already has its h1. `title`: the h1 for screen readers and search when no section has one. */
 export function ShopSectionsView({ sections, ctx, under = false, title }: { sections: ShopSection[]; ctx: SectionContext; under?: boolean; title?: string }) {
@@ -600,12 +602,16 @@ export function ShopSectionsView({ sections, ctx, under = false, title }: { sect
   const lead = under ? undefined : visible.find(LEADS)?.id;
   const { spacing, motion } = ctx.theme.style;
   const own = visible.flatMap((s) => { const text = cssOf(s, ctx); return (text && drawOwnCss(s.id, text)) || []; }).join('\n');
+  const box = (s: ShopSection) => <SectionBox key={s.id} s={s} ctx={ctx} first={s.id === lead} />;
   return (
     <>
       {own && <style>{own}</style>}
       {!under && !lead && title && <h1 className="sr-only">{title}</h1>}
       <div data-spacing={spacing} data-preview={ctx.preview || undefined} className={`${css.sections} ${motion === 'fade' ? css.fade : ''}`}>
-        {visible.map((s) => <SectionBox key={s.id} s={s} ctx={ctx} first={s.id === lead} />)}
+        {/* The builder shows them all. */}
+        {!ctx.preview && visible.some((s) => s.visitors)
+          ? <VisitorSections handle={ctx.handle} words={ctx.visitorWords ?? []} parts={visible.map((s) => ({ id: s.id, visitors: s.visitors, node: box(s) }))} />
+          : visible.map(box)}
       </div>
     </>
   );

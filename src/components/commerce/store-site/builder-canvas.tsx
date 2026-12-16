@@ -29,7 +29,7 @@ import { useBuilder, type Device, type Selection } from "./builder-context";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
 import { canMove, duplicateItem, moveItem, removeItem, stepItem } from "./builder-groups";
-import { designOf, exampleOf, hasMainSettings, listPageOf, mainPageOf, ownPageOf, placesOf, productPageOf } from "./builder-pages";
+import { designOf, exampleOf, hasMainSettings, listPageOf, mainPageOf, ownPageOf, placesOf, productPageOf, underHeader } from "./builder-pages";
 import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
 
@@ -387,7 +387,7 @@ function PreviewPage() {
   const shop: FrameShop = {
     handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
     menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: shownFooter(doc.footer, doc.customPages), pages: pagesOn(content), modules: doc.modules,
-    lead: page === "home" ? sections.find((s) => !s.hidden) : null,
+    lead: page === "home" ? underHeader(sections).find((s) => !s.hidden) : null,
   };
   const collections = useMemo(() => Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])), [preview.collections]);
   const ctx: SectionContext = {
@@ -401,7 +401,7 @@ function PreviewPage() {
   let body: React.ReactNode;
   if (page === "home") body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
   else if (ownPage?.frame) body = <LandingPage frame={ownPage.frame} shop={shop} t={tShop} preview><ShopSectionsView key={page} sections={sections} ctx={ctx} /></LandingPage>;
-  else if (ownPage) body = <div {...leadAttributes(sections, ctx)}><ShopSectionsView key={page} sections={sections} ctx={ctx} /></div>;
+  else if (ownPage) body = <div {...leadAttributes(underHeader(sections), ctx)}><ShopSectionsView key={page} sections={sections} ctx={ctx} /></div>;
   else if (kind) {
     const { product, title, products: listed, ofCollection } = exampleOf(doc, page, preview);
     // The results of a search for the first product's category.
@@ -434,7 +434,7 @@ function PreviewPage() {
     const above = sections.filter((s) => s.above), under = sections.filter((s) => !s.above);
     body = (
       <div className="flex flex-col gap-10">
-        {above.length > 0 && <div {...leadAttributes(above, ctx)} className="[--shop-tail:0px]"><ShopSectionsView sections={above} ctx={ctx} under /></div>}
+        {above.length > 0 && <div {...leadAttributes(underHeader(above), ctx)} className="[--shop-tail:0px]"><ShopSectionsView sections={above} ctx={ctx} under /></div>}
         <div data-main={kind} data-main-settings={hasMainSettings(kind) ? "" : undefined} className="flex flex-col gap-10">
           {main}
           {on("reviews") && <ReviewsBlock reviews={null} locale={locale} timeZone="UTC" t={tShop} preview />}

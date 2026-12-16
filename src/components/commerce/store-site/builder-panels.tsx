@@ -9,7 +9,7 @@ import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Sparkles, User, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Link2, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, SearchX, ShieldCheck, ShoppingBag, Sparkles, User, Users, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
@@ -109,6 +109,7 @@ function SectionRow({ section, dates, open, held, onPick, onOpen }: {
             <ChevronRight className={cn("size-4 transition-transform", expanded && "rotate-90")} aria-hidden />
           </button>
         ) : <Gap />}>
+        {section.visitors && <span role="img" aria-label={t("visitors.sign")} title={t("visitors.sign")} className="grid size-7 shrink-0 place-items-center text-muted-foreground"><Users className="size-4" aria-hidden /></span>}
         {linked.length > 0 && <span role="img" aria-label={sign} title={sign} className="grid size-7 shrink-0 place-items-center text-muted-foreground"><Link2 className="size-4" aria-hidden /></span>}
         {canEdit && (
           <>

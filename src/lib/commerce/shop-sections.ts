@@ -565,7 +565,16 @@ export interface ShopSection {
   above?: true;
   /** The id this section shares with its copies on other pages: the builder changes them together (builder-links.ts). Each has its whole content. */
   linked?: string;
+  /** Only visitors who come from one of these see it (shop-visitors.ts); absent, everyone. Not a secret: it is in the page's source. */
+  visitors?: SectionVisitors;
 }
+
+/** Where visitors can come from, told by the address they open or by the site they were on. */
+export const VISITOR_PLACES = ['whatsapp', 'instagram', 'facebook', 'google', 'youtube'] as const;
+export type VisitorPlace = (typeof VISITOR_PLACES)[number];
+/** `words`: utm_source or utm_campaign is one of them, in small or capital letters. */
+export interface SectionVisitors { words?: string[]; from?: VisitorPlace[] }
+export const VISITOR_WORDS = { most: 3, length: 40 } as const;
 
 /** Whether buyers see a section at this moment, by its dates. */
 export const showsAt = ({ style }: Pick<ShopSection, 'style'>, now: number): boolean =>
@@ -741,6 +750,27 @@ function parseValues(fields: ShopField[], raw: unknown, path: string): FieldValu
   }));
 }
 
+/** Nothing when it is for everyone. */
+function parseVisitors(raw: unknown, path: string): SectionVisitors | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObject(raw)) throw new ShopThemeError(path);
+  const list = (key: 'words' | 'from'): unknown[] => {
+    const value = raw[key] ?? [];
+    if (!Array.isArray(value)) throw new ShopThemeError(`${path}.${key}`);
+    return value;
+  };
+  const words: string[] = [];
+  list('words').forEach((value, i) => {
+    const word = plainText(value, VISITOR_WORDS.length, `${path}.words.${i}`);
+    if (word && !words.some((w) => w.toLowerCase() === word.toLowerCase())) words.push(word);
+  });
+  if (words.length > VISITOR_WORDS.most) throw new ShopThemeError(`${path}.words`);
+  const places = list('from');
+  places.forEach((place, i) => { if (!(VISITOR_PLACES as readonly unknown[]).includes(place)) throw new ShopThemeError(`${path}.from.${i}`); });
+  const from = VISITOR_PLACES.filter((place) => places.includes(place));
+  return words.length || from.length ? { ...(words.length && { words }), ...(from.length && { from }) } : undefined;
+}
+
 export function parseSection(raw: unknown, path: string): ShopSection {
   if (!isObject(raw)) throw new ShopThemeError(path);
   if (typeof raw.id !== 'string' || !SECTION_ID.test(raw.id)) throw new ShopThemeError(`${path}.id`);
@@ -748,11 +778,12 @@ export function parseSection(raw: unknown, path: string): ShopSection {
   const spec = SECTION_SPECS[raw.type];
   const style = parseStyle(raw.style, `${path}.style`);
   const name = plainText(raw.name, 40, `${path}.name`);
+  const visitors = parseVisitors(raw.visitors, `${path}.visitors`);
   const linked = raw.linked === undefined || raw.linked === null || raw.linked === '' ? null : raw.linked;
   if (linked !== null && (typeof linked !== 'string' || !LINK_ID.test(linked))) throw new ShopThemeError(`${path}.linked`);
   return {
     id: raw.id, type: raw.type, hidden: raw.hidden === true, settings: parseValues(spec.fields, raw.settings, `${path}.settings`), items: parseItems(spec, raw.items, path),
-    ...(style && { style }), ...(name && { name }), ...(raw.above === true && { above: true as const }), ...(linked && { linked }),
+    ...(style && { style }), ...(name && { name }), ...(raw.above === true && { above: true as const }), ...(linked && { linked }), ...(visitors && { visitors }),
   };
 }
 

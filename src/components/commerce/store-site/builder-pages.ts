@@ -258,6 +258,9 @@ export const moveOwnPage = (doc: ShopDocument, page: ShopCustomPage, slug: strin
 // ---------------------------------------------------------------------------
 // Sections that links lead to
 
+/** The sections whose first one the header can lie over: none when one for only some visitors is first, as in the shop it is not there for the others. */
+export const underHeader = (sections: ShopSection[]): ShopSection[] => (sections.find((s) => !s.hidden)?.visitors ? [] : sections);
+
 /** Where links to the sections of a page start; null for a page whose sections cannot be linked to (a product, a list, the cart). */
 export const linkPathOf = (doc: ShopDocument, page: SectionPage): string | null => {
   const own = ownPageOf(doc, page);

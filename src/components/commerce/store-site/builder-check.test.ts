@@ -21,6 +21,14 @@ const button = (buttonLink: string) => blocks([{ kind: "button", buttonLabel: "G
 const look = (patch: Record<string, unknown>, facts = known) => lookThrough(doc(patch), resolveTheme("wellness", {}), facts);
 const said = (patch: Record<string, unknown>) => look(patch).map((f) => (f.why ? `${f.group} ${f.why}` : f.group));
 
+describe("a link to a section", () => {
+  it("is worth a look when only some visitors see the section, not when one for everyone has the name too", () => {
+    const aimed = text("Hi", { style: { anchor: "sale" }, visitors: { from: ["google"] } });
+    expect(said({ sections: [button("/#sale"), aimed] })).toEqual(["hidden someVisitors"]);
+    expect(said({ sections: [button("/#sale"), { ...aimed, visitors: undefined }] })).toEqual([]);
+  });
+});
+
 describe("a section of reviews", () => {
   const section = (settings = {}) => ({ id: "rev001", type: "shop_reviews", settings, items: [] });
   const read = (latest: unknown[]) => ({ ...known, reviews: { [reviewsKey({})]: { summary: null, latest } } }) as typeof known;

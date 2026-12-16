@@ -33,6 +33,8 @@ export interface SectionContext {
   collections?: Record<string, { slug: string; title: string; productIds: string[] }>;
   /** The shop's reviews for the sections that show them, by reviewsKey(). In the builder those that were not read yet are missing. */
   reviews?: Record<string, ShopReviews>;
+  /** The campaign words of the shop's sections for some visitors (PublicShop). */
+  visitorWords?: string[];
   whatsappPhone: string | null;
   /** The footer's contact details, for the contact section. */
   contact?: ShopFooter['contact'];

@@ -9,6 +9,7 @@ import { notFound } from 'next/navigation';
 import { ShopFrame } from '@/components/shop-public/shop-frame';
 import { getShopGate } from '@/components/shop-public/load';
 import { ShopLock } from '@/components/shop-public/shop-lock';
+import { VisitStart } from '@/components/shop-public/shop-visitors';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
 
@@ -43,5 +44,6 @@ export default async function ShopLayout({ children, params }: Props & { childre
   const gate = await getShopGate((await params).handle);
   if (!gate) notFound();
   if (gate.state !== 'open') return <ShopLock shop={gate.shop} mode={gate.state} message={gate.message} />;
-  return <ShopFrame shop={gate.shop}>{children}</ShopFrame>;
+  const { handle, visitorWords } = gate.shop;
+  return <ShopFrame shop={gate.shop}>{visitorWords ? <><VisitStart handle={handle} words={visitorWords} />{children}</> : children}</ShopFrame>;
 }

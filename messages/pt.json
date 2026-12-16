@@ -15272,7 +15272,8 @@
           "tabTitle": "Uma aba tem texto, mas não tem título, então os compradores não a veem",
           "tabWords": "Uma aba tem título, mas não tem texto, então os compradores não a veem",
           "cssColor": "Cores do CSS próprio",
-          "cssOff": "O CSS próprio não é usado nesta seção"
+          "cssOff": "O CSS próprio não é usado nesta seção",
+          "someVisitors": "Só alguns visitantes veem a seção"
         }
       },
       "backVideoHint": "Um link https para um arquivo MP4. Ele toca sem som, repetidamente. A imagem aparece até ele começar e para quem economiza dados ou prefere menos movimento. O site onde o vídeo está pode ver quem visita a sua loja.",
@@ -15307,7 +15308,23 @@
       "backVideoDead": "Este vídeo não toca aqui. Confira o link e se é um arquivo MP4. Os compradores veem a imagem no lugar dele.",
       "themeFull": "Não foi salvo. As configurações do tema ocupam espaço demais. Use endereços mais curtos para imagens e redes sociais, ou envie as imagens para a sua loja.",
       "shopFull": "Não foi salvo. A loja está cheia. Remova uma seção, uma página ou uma seção salva de que você não precisa.",
-      "reviewsHint": "Só as avaliações que você aprovou. Depois de mudar quais, salve o rascunho para vê-las aqui. Sem avaliações, os compradores não veem nada."
+      "reviewsHint": "Só as avaliações que você aprovou. Depois de mudar quais, salve o rascunho para vê-las aqui. Sem avaliações, os compradores não veem nada.",
+      "visitors": {
+        "label": "Quem vê",
+        "all": "Todos",
+        "some": "Só alguns visitantes",
+        "words": "Palavras de campanha",
+        "wordsHint": "Até 3, separadas por vírgulas. Um link para sua loja que termina em ?utm_source=diwali ou ?utm_campaign=diwali combina com a palavra diwali.",
+        "places": {
+          "whatsapp": "Do WhatsApp",
+          "instagram": "Do Instagram",
+          "facebook": "Do Facebook",
+          "google": "Do Google",
+          "youtube": "Do YouTube"
+        },
+        "hint": "Até você escolher algo, todos veem. Alguns apps não dizem de onde vem um visitante, então um link com uma palavra de campanha é o mais seguro. Qualquer pessoa pode encontrar o conteúdo no código da página: não use para segredos.",
+        "sign": "Só alguns visitantes veem"
+      }
     },
     "reviews": {
       "title": "Avaliações",
