@@ -7,7 +7,7 @@ import messages from '../../../../messages/en.json';
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
 
-import { CallingRowView, NumberCallingRow, type CallingView } from './number-calling-row';
+import { CallingRowView, NumberCallingRow, PermissionSettings, showPermissionSettings, type CallingView } from './number-calling-row';
 
 const render = (node: React.ReactNode) =>
   renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages}>{node}</NextIntlClientProvider>);
@@ -61,5 +61,30 @@ describe('CallingRowView', () => {
     expect(uncertain).toContain('>Check<');
     expect(render(<CallingRowView view={view({ state: 'failed' })} canEdit busy={false} onToggle={noop} onCheck={noop} />)).toContain('>Check<');
     expect(render(<CallingRowView view={view({ state: 'uncertain' })} canEdit={false} busy={false} onToggle={noop} onCheck={noop} />)).not.toContain('>Check<');
+  });
+});
+
+describe('call permission settings (v2.0-c)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const on = view({ enabled: true, auto_permission_request: true, permission_template_name: 'call_me', permission_template_language: 'en_US' });
+
+  it('show only with the outbound build switch on and calling on for the number', () => {
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED', 'true');
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED', '');
+    expect(showPermissionSettings(on)).toBe(false);
+    vi.stubEnv('NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED', 'true');
+    expect(showPermissionSettings(on)).toBe(true);
+    expect(showPermissionSettings({ ...on, enabled: false })).toBe(false);
+    expect(showPermissionSettings(view({ enabled: true }))).toBe(false);
+  });
+
+  it('hold the saved values; a non-editor cannot save', () => {
+    const html = render(<PermissionSettings url="/x" view={on} canEdit onSaved={noop} />);
+    expect(html).toContain('value="call_me"');
+    expect(html).toContain('value="en_US"');
+    expect(html).toContain('>Save<');
+    const locked = render(<PermissionSettings url="/x" view={on} canEdit={false} onSaved={noop} />);
+    expect(locked).not.toContain('>Save<');
+    expect(switchDisabled(locked)).toBe(true);
   });
 });

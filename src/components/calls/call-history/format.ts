@@ -1,7 +1,7 @@
 // How a WhatsApp call reads in the chat, the contact timeline and the call history (v2.0-d). Pure.
 import type { CallListItem } from '@/lib/calls/call-list';
 
-export type CallLineKind = 'missed' | 'incoming' | 'outgoing' | 'declined' | 'notConnected' | 'ringing' | 'inCall';
+export type CallLineKind = 'missed' | 'incoming' | 'outgoing' | 'declined' | 'notConnected' | 'noAnswer' | 'ringing' | 'inCall';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
 
@@ -27,6 +27,9 @@ export function callLineKind(call: Pick<CallListItem, 'direction' | 'status' | '
     case 'rejected':
       return 'declined';
     case 'failed':
+      // A call we placed that nobody picked up (v2.0-c).
+      if (call.direction === 'outbound' && !call.accepted_at) return 'noAnswer';
+    // falls through
     case 'unknown':
       if (!call.accepted_at) return 'notConnected';
   }

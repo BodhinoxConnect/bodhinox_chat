@@ -41,6 +41,7 @@ import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { WebsiteVisitSection } from '@/components/inbox/website-visit-section';
 import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
+import { CallPermissionPanel } from '@/components/calls/call-permission-panel';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
 import { ConversationNumberBadge } from '@/components/settings/numbers/conversation-number';
@@ -364,6 +365,8 @@ export function ContactSidebar({
               {conversationId && channel !== 'instagram' && (
                 <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
               )}
+              {/* v2.0-c: permission to call; renders nothing while outbound calling is off. */}
+              {conversationId && <CallPermissionPanel conversationId={conversationId} channel={channel} />}
             </div>
             {/* Quick actions, one tap each. */}
             <div className="mt-4 flex items-center justify-center gap-2">

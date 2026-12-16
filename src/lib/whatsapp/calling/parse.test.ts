@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseCallsChange } from './parse';
+import { CALL_ID, parseCallsChange } from './parse';
 
 // Shapes from Meta's Calling API webhook reference (connect, terminate, call statuses). Capture real payloads on a
 // sandbox number before switching calling on in production and compare them with these fixtures.
@@ -107,5 +107,29 @@ describe('parseCallsChange', () => {
   it('tolerates junk', () => {
     expect(parseCallsChange(null)).toMatchObject({ calls: [], statuses: [], skipped: 0 });
     expect(parseCallsChange({ calls: 'x', statuses: {} })).toMatchObject({ calls: [], statuses: [] });
+  });
+});
+
+describe('business-initiated calls with outbound calling on (v2.0-c)', () => {
+  const OPAQUE = '0B4C3A52-1111-4111-8111-0123456789AB';
+  const ours = (extra: Record<string, unknown> = {}) => connect({
+    direction: 'BUSINESS_INITIATED', session: { sdp_type: 'answer', sdp: SDP }, biz_opaque_callback_data: OPAQUE, ...extra,
+  });
+
+  it('reads the SDP answer and our id, and no caller identity', () => {
+    const out = parseCallsChange(ours(), { outbound: true });
+    expect(out.outbound).toBe(0);
+    expect(out.calls).toHaveLength(1);
+    expect(out.calls[0]).toMatchObject({ direction: 'outbound', event: 'connect', sdpOffer: null, sdpAnswer: SDP, opaque: OPAQUE.toLowerCase() });
+    expect(JSON.stringify(out.calls[0].identity)).not.toMatch(/9198|Asha/);
+    expect(parseCallsChange(ours())).toMatchObject({ outbound: 1, calls: [] });
+  });
+
+  it('drops an opaque value that is not a UUID, an offer, an oversized answer and a placeholder id', () => {
+    const [call] = parseCallsChange(ours({ biz_opaque_callback_data: 'x', session: { sdp_type: 'offer', sdp: SDP } }), { outbound: true }).calls;
+    expect(call).toMatchObject({ opaque: null, sdpAnswer: null });
+    expect(parseCallsChange(ours({ session: { sdp_type: 'answer', sdp: 'v'.repeat(20_001) } }), { outbound: true }).calls[0].sdpAnswer).toBeNull();
+    expect(parseCallsChange(ours({ id: `pending/${OPAQUE}` }), { outbound: true }).calls).toEqual([]);
+    expect(CALL_ID.test(`pending/${OPAQUE}`)).toBe(false);
   });
 });

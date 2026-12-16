@@ -23766,7 +23766,8 @@
         "declined": "Declined",
         "notConnected": "Not connected",
         "ringing": "Ringing",
-        "inCall": "In call"
+        "inCall": "In call",
+        "noAnswer": "No answer"
       },
       "notReturned": "Not returned",
       "formerMember": "Former teammate",
@@ -23779,7 +23780,8 @@
       "empty": "No calls here yet",
       "emptyMissed": "No missed calls",
       "failed": "Calls could not be loaded",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "permissionsLink": "Call permissions"
     },
     "line": {
       "missed": "Missed call",
@@ -23793,7 +23795,94 @@
       "durationSeconds": "{s} s",
       "durationMinutes": "{m} min {s} s",
       "durationHours": "{h} h {m} min",
-      "missedGlyph": "Missed call not returned"
+      "missedGlyph": "Missed call not returned",
+      "noAnswer": "No answer"
+    },
+    "outbound": {
+      "call": "Call",
+      "callBack": "Call back",
+      "calling": "Calling…",
+      "inCall": "Finish your current call first",
+      "micDenied": "Allow microphone access in your browser to make calls",
+      "micMissing": "No microphone was found on this device",
+      "callFailed": "The call could not be started",
+      "callUncertain": "The call may have been placed. It will not be dialled again.",
+      "callRefused": "WhatsApp refused the call",
+      "callNoPermission": "The customer has not allowed calls. Ask for permission first.",
+      "callBusy": "This customer is already on a call, or you have another call open"
+    },
+    "permission": {
+      "ask": "Ask permission",
+      "check": "Check with WhatsApp",
+      "dialogTitle": "Ask to call this customer",
+      "dialogBody": "WhatsApp needs the customer to allow calls from you. They get a message with a button to allow or decline.",
+      "message": "Message (optional)",
+      "viaFreeform": "Sent as a message in the open chat.",
+      "viaTemplate": "The 24-hour window is closed, so your approved template is sent.",
+      "limits": "You can ask once in 24 hours and twice in 7 days.",
+      "send": "Send request",
+      "sending": "Sending…",
+      "sent": "Request sent",
+      "requestLabel": "Call permission request",
+      "defaultBody": "We would like to call you on WhatsApp. May we?",
+      "templateMessage": "Call permission request (template: {name})",
+      "reasons": {
+        "calling_off": "Calls are off for this WhatsApp number",
+        "contact_blocked": "This contact is blocked",
+        "contact_opted_out": "This contact opted out of messages",
+        "no_address": "This contact has no WhatsApp number",
+        "no_permission": "Ask permission first",
+        "already_granted": "This customer already allows calls",
+        "limit_24h": "You already asked in the last 24 hours",
+        "limit_7d": "You already asked twice in the last 7 days",
+        "window_closed": "The 24-hour window is closed and this number has no call permission template",
+        "invalid_message": "The message is too long",
+        "workspace_blocked": "Replies are paused for this workspace",
+        "refused": "WhatsApp refused the request",
+        "check_failed": "WhatsApp could not be reached. Try again in a minute.",
+        "uncertain": "The request may have been sent. It will not be sent again.",
+        "disconnected": "This WhatsApp number is disconnected",
+        "failed": "This could not be done. Try again in a minute."
+      },
+      "chip": {
+        "none": "Calls: not asked",
+        "pending": "Calls: asked",
+        "granted": "Calls allowed",
+        "grantedUntil": "Calls allowed until {date}",
+        "declined": "Calls declined",
+        "expired": "Calls: permission expired"
+      },
+      "line": {
+        "granted": "Customer allowed calls",
+        "grantedUntil": "Customer allowed calls until {date}",
+        "declined": "Customer declined calls",
+        "declinedAuto": "WhatsApp withdrew permission to call"
+      },
+      "list": {
+        "title": "Call permissions",
+        "back": "Call history",
+        "status": "Status",
+        "allStatuses": "All statuses",
+        "number": "WhatsApp number",
+        "allNumbers": "All numbers",
+        "contact": "Contact",
+        "lastAsked": "Last asked",
+        "openChat": "Open chat",
+        "unknown": "Unknown contact",
+        "empty": "Nobody has been asked yet",
+        "failed": "Call permissions could not be loaded",
+        "loadMore": "Load more"
+      },
+      "settings": {
+        "auto": "Ask for call permission after a missed call",
+        "templateName": "Call permission template",
+        "templateLanguage": "Language",
+        "templateHint": "Create the template with a call permission request in WhatsApp Manager, without variables. It is used when the 24-hour window is closed.",
+        "save": "Save",
+        "saved": "Call permission settings updated",
+        "saveFailed": "Could not update the call permission settings.",
+        "invalidTemplate": "Enter the template name and its language code as shown in WhatsApp Manager, or leave both empty."
+      }
     }
   },
   "Pwa": {

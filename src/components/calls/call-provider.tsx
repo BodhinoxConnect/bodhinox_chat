@@ -9,7 +9,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 
 import { authFetch } from '@/lib/auth/client';
-import { CallController, type CallsSnapshot, type ChannelLike, type ControllerDeps, type NoticeKey } from '@/lib/calls/call-controller';
+import { CallController, type CallInfo, type CallsSnapshot, type ChannelLike, type ControllerDeps, type NoticeKey } from '@/lib/calls/call-controller';
 import { CallSession } from '@/lib/calls/call-session';
 import { createWorkerTimers, type WorkerLike } from '@/lib/calls/worker-timers';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
@@ -25,6 +25,8 @@ export interface CallsApi {
   end: (id: string) => void;
   toggleMute: (id: string) => void;
   toggleHold: (id: string) => void;
+  /** v2.0-c: call the customer of a chat; resolves once the call was placed, refused or is over before it connected. */
+  call: (conversationId: string, info: Pick<CallInfo, 'contact' | 'number'>, iceServers: RTCIceServer[]) => Promise<void>;
 }
 
 const CallsContext = createContext<CallsApi | null>(null);
@@ -93,6 +95,7 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
     end: (id) => { void controller?.end(id); },
     toggleMute: (id) => controller?.toggleMute(id),
     toggleHold: (id) => controller?.toggleHold(id),
+    call: async (conversationId, info, iceServers) => { await controller?.placeCall(conversationId, info, iceServers); },
   }), [controller, snapshot]);
 
   return (

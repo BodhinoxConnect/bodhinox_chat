@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCEPTED_CAP_SECONDS, nextCallState, RING_TIMEOUT_SECONDS, type CallEvent, type CallStateRow, type CallStatus } from './state';
+import { ACCEPTED_CAP_SECONDS, DIAL_TIMEOUT_SECONDS, nextCallState, RING_TIMEOUT_SECONDS, type CallEvent, type CallStateRow, type CallStatus } from './state';
 
 const t0 = new Date('2027-01-29T10:00:00Z');
 const at = (s: number) => new Date(t0.getTime() + s * 1000);
@@ -186,5 +186,65 @@ describe('nextCallState', () => {
   it('an out-of-range duration is not stored', () => {
     const next = nextCallState(row('accepted'), { ...(terminate() as Extract<CallEvent, { type: 'terminate' }>), durationSeconds: 999_999 });
     expect(next?.patch.duration_seconds).toBeNull();
+  });
+});
+
+describe('nextCallState for a call we placed (v2.0-c)', () => {
+  const out = (status: CallStatus, extra: Partial<CallStateRow> = {}) => row(status, { direction: 'outbound', started_at: t0, ...extra });
+  const answerSdp = (s = 2): CallEvent => ({ type: 'answer_sdp', at: at(s), sdpAnswer: 'v=0 answer' });
+
+  it('stores the SDP answer once while dialing, then goes accepted and completed', () => {
+    expect(nextCallState(out('dialing'), answerSdp())).toEqual({
+      patch: { status: 'dialing', sdp_answer: 'v=0 answer', last_event_at: at(2) }, becameRinging: false, becameMissed: false,
+    });
+    expect(nextCallState(out('dialing', { accept_dispatched: true }), answerSdp())).toBeNull();
+    expect(nextCallState(out('dialing'), { type: 'answer_sdp', at: at(2), sdpAnswer: null })).toBeNull();
+    expect(nextCallState(out('dialing'), { type: 'accepted', at: at(5) })?.patch).toEqual({ status: 'accepted', accepted_at: at(5), last_event_at: at(5) });
+    const done = nextCallState(out('accepted', { accepted_at: at(5) }), terminate(40));
+    expect(done?.patch).toMatchObject({ status: 'completed', sdp_offer: null, sdp_answer: null });
+    expect(done?.patch).not.toHaveProperty('answered_by');
+    // The terminate can be the first sign that it was answered.
+    expect(nextCallState(out('dialing'), terminate(40))?.patch).toMatchObject({ status: 'completed', accepted_at: at(0) });
+    expect(nextCallState(out('accepted', { accepted_at: at(5) }), terminate(40, 'FAILED'))?.patch.status).toBe('failed');
+  });
+
+  it('keeps an SDP answer that is delivered after the accepted status, once', () => {
+    expect(nextCallState(out('accepted', { accepted_at: at(5) }), answerSdp(6))?.patch)
+      .toEqual({ status: 'accepted', sdp_answer: 'v=0 answer', last_event_at: at(6) });
+    expect(nextCallState(out('accepted', { accepted_at: at(5), accept_dispatched: true }), answerSdp(7))).toBeNull();
+  });
+
+  it('declined is rejected, unanswered is failed, never missed, and the caller is kept', () => {
+    const declined = nextCallState(out('dialing'), { type: 'rejected', at: at(4) });
+    expect(declined?.patch).toMatchObject({ status: 'rejected', sdp_answer: null, ended_by: 'webhook' });
+    expect(declined?.patch).not.toHaveProperty('answered_by');
+    const none = nextCallState(out('dialing'), unanswered(30));
+    expect(none?.patch).toMatchObject({ status: 'failed', ended_by: 'webhook' });
+    expect(none?.patch).not.toHaveProperty('answered_by');
+    expect(none?.becameMissed).toBe(false);
+  });
+
+  it('the sweep closes a dial as unknown after its limit and an accepted call after the cap', () => {
+    const sweep = (s: number): CallEvent => ({ type: 'sweep_timeout', at: at(s) });
+    expect(nextCallState(out('dialing'), sweep(DIAL_TIMEOUT_SECONDS - 1))).toBeNull();
+    expect(nextCallState(out('dialing'), sweep(DIAL_TIMEOUT_SECONDS))?.patch).toMatchObject({ status: 'unknown', ended_by: 'sweep' });
+    expect(nextCallState(out('accepted', { accepted_at: t0 }), sweep(DIAL_TIMEOUT_SECONDS))).toBeNull();
+    expect(nextCallState(out('accepted', { accepted_at: t0 }), sweep(ACCEPTED_CAP_SECONDS))?.patch.status).toBe('unknown');
+  });
+
+  it('a late terminate settles an unclear dial; other late or replayed events change nothing', () => {
+    expect(nextCallState(out('unknown', { closed_on_hangup: true }), terminate(60))?.patch.status).toBe('completed');
+    expect(nextCallState(out('unknown', { closed_on_hangup: true }), unanswered(60))?.patch.status).toBe('failed');
+    expect(nextCallState(out('unknown', { closed_on_hangup: false }), terminate(60))).toBeNull();
+    for (const status of TERMINAL.filter((s) => s !== 'unknown')) {
+      for (const event of [answerSdp(), terminate(), { type: 'accepted', at: at(5) } as CallEvent, { type: 'rejected', at: at(5) } as CallEvent]) {
+        expect(nextCallState(out(status), event)).toBeNull();
+      }
+    }
+    expect(nextCallState(out('dialing'), connect())).toBeNull();
+  });
+
+  it('a webhook never creates an outbound row', () => {
+    expect(nextCallState(null, answerSdp())).toBeNull();
   });
 });

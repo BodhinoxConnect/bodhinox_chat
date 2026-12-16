@@ -148,12 +148,14 @@ export function callVisibleSql(alias: string): string {
           AND member_channel_allows(${alias}.account_id, app_user_id(), ${SESSION_ROLE}, 'whatsapp', ${alias}.whatsapp_config_id, NULL)))))`;
 }
 
-/** SQL boolean for a missed incoming call row `alias`: a later call with the same contact reached them. */
+/** SQL boolean for a missed incoming call row `alias`: a later call with the same contact reached them. An
+ * outgoing one counts only when Meta placed it: a refused or unclear dial keeps its 'pending/' id. */
 export function callReturnedSql(alias: string): string {
   assertAlias(alias);
   return `(EXISTS (SELECT 1 FROM whatsapp_calls rc
     WHERE rc.account_id = ${alias}.account_id AND rc.contact_id = ${alias}.contact_id AND rc.started_at > ${alias}.started_at
-      AND (rc.direction = 'outbound' OR rc.accepted_at IS NOT NULL)))`;
+      AND (rc.accepted_at IS NOT NULL
+        OR (rc.direction = 'outbound' AND rc.meta_call_id NOT LIKE 'pending/%' AND rc.error_code IS NULL))))`;
 }
 
 const VISIBLE = Prisma.raw(callVisibleSql('c'));

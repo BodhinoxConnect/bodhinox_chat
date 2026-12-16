@@ -1,4 +1,4 @@
-/** Shape check for a browser's SDP answer before it is stored or sent to Meta (v2.0-b). Never logged. */
+/** Shape check for a browser's SDP answer (v2.0-b) or offer (v2.0-c) before it is stored or sent to Meta. Never logged. */
 import { MAX_SDP_LENGTH } from '@/lib/whatsapp/calling/parse';
 
 export { MAX_SDP_LENGTH };
@@ -10,3 +10,6 @@ export function isValidSdpAnswer(value: unknown): value is string {
     && value.includes('m=audio')
     && value.includes('a=fingerprint:');
 }
+
+/** An offer has the same shape; the direction is in the request, not in the SDP. */
+export const isValidSdpOffer = isValidSdpAnswer;

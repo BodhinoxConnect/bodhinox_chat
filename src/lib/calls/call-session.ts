@@ -3,6 +3,7 @@
  * answer is returned once ICE gathering completes, or after GATHER_TIMEOUT_MS with what was gathered so far.
  * The microphone track is cloned per session so muting or holding one call never touches another. Hold is local
  * (microphone off and the caller's audio muted); there is no renegotiation. No network requests in this file.
+ * v2.0-c: startOutbound makes the offer for a call we place, applyAnswer takes Meta's answer to it.
  */
 import { readQualitySample, type QualitySample } from './quality';
 
@@ -65,6 +66,46 @@ export class CallSession {
       const sdp = pc.localDescription?.sdp;
       if (!sdp) throw new Error('no local description');
       return sdp;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  /** v2.0-c: attaches a clone of the microphone track and returns the complete local offer SDP. */
+  async startOutbound(iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
+    const pc = this.options.createPeer({ iceServers });
+    this.pc = pc;
+    pc.ontrack = (event) => {
+      if (!this.audio) return;
+      this.audio.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+      this.audio.autoplay = true;
+      this.audio.muted = this._held;
+      void Promise.resolve(this.audio.play()).catch(() => {});
+    };
+    pc.onconnectionstatechange = () => {
+      for (const listener of this.listeners) listener(pc.connectionState);
+    };
+    try {
+      this.track = micTrack.clone();
+      this.applyTrack();
+      pc.addTrack(this.track);
+      await pc.setLocalDescription(await pc.createOffer());
+      await this.gathered(pc);
+      const sdp = pc.localDescription?.sdp;
+      if (!sdp) throw new Error('no local description');
+      return sdp;
+    } catch (error) {
+      this.close();
+      throw error;
+    }
+  }
+
+  /** v2.0-c: Meta's answer to our offer. */
+  async applyAnswer(answerSdp: string): Promise<void> {
+    try {
+      if (!this.pc || this.closed) throw new Error('session closed');
+      await this.pc.setRemoteDescription({ type: 'answer', sdp: answerSdp });
     } catch (error) {
       this.close();
       throw error;

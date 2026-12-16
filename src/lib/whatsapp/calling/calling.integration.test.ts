@@ -305,6 +305,62 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
     }
   });
 
+  describe('(n) calls we placed (v2.0-c)', () => {
+    const ours = (id: string, event: string, extra: Record<string, unknown> = {}, ts = T) => delivery(phone.main, {
+      calls: [{ id, from: '1555', to: customer, event, timestamp: String(ts), direction: 'BUSINESS_INITIATED', ...extra }],
+    });
+    const answered = (opaque?: string) => ({ session: { sdp_type: 'answer', sdp: `${SDP}a=answer` }, biz_opaque_callback_data: opaque });
+    const dialing = async (metaId?: string) => {
+      const id = randomUUID();
+      await owner.query(`INSERT INTO whatsapp_calls(id,account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,started_at,last_event_at)
+        VALUES($1::uuid,$2,$3,COALESCE($4,'pending/' || $1::uuid::text),'outbound','dialing',$5,now(),now())`, [id, A, cfg.main, metaId ?? null, agentA]);
+      return id;
+    };
+    const byId = (id: string) => one('SELECT * FROM whatsapp_calls WHERE id=$1', [id]);
+    beforeEach(() => { process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true'; });
+    afterEach(() => { delete process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED; });
+
+    it('a connect that beats our own answer attaches by our id; a replay changes nothing; accepted then ended is completed', async () => {
+      const id = await dialing();
+      await processWebhook(ours('wacid.n1', 'connect', answered(id)));
+      const first = await byId(id);
+      expect(first).toMatchObject({ status: 'dialing', meta_call_id: 'wacid.n1', sdp_answer: `${SDP}a=answer`, answered_by: agentA });
+      await processWebhook(ours('wacid.n1', 'connect', { ...answered(id), session: { sdp_type: 'answer', sdp: 'v=0 other' } }));
+      expect((await byId(id)).sdp_answer).toBe(`${SDP}a=answer`);
+      await processWebhook(statuses([{ id: 'wacid.n1', status: 'ACCEPTED' }]));
+      expect((await byId(id)).status).toBe('accepted');
+      await processWebhook(ours('wacid.n1', 'terminate', { status: 'Completed', ...picked() }, T + 40));
+      expect(await byId(id)).toMatchObject({ status: 'completed', duration_seconds: 40, sdp_answer: null, answered_by: agentA });
+    });
+
+    it('an unanswered one is failed without a missed-call alert', async () => {
+      const id = await dialing('wacid.n2');
+      await processWebhook(ours('wacid.n2', 'terminate', { status: 'Completed' }, T + 40));
+      expect(await byId(id)).toMatchObject({ status: 'failed', ended_by: 'webhook', answered_by: agentA });
+      expect(await alertCounts(id)).toEqual([]);
+    });
+
+    it('an unknown one creates no row, nor one of another workspace', async () => {
+      const id = await dialing();
+      const before = (await one('SELECT count(*)::int AS n FROM whatsapp_calls')).n;
+      const resolver = async () => { throw new Error('must not resolve a contact'); };
+      expect(await handleCallsChange({ accountId: A, phoneNumberId: phone.main, value: (ours('wacid.n3', 'connect', answered(randomUUID())) as unknown as
+        { entry: { changes: { value: unknown }[] }[] }).entry[0].changes[0].value }, resolver)).toMatchObject({ handled: true });
+      await processWebhook(delivery(phone.b, {
+        calls: [{ id: 'wacid.n4', from: '1555', to: customer, event: 'connect', timestamp: String(T), direction: 'BUSINESS_INITIATED', ...answered(id) }],
+      }));
+      expect((await one('SELECT count(*)::int AS n FROM whatsapp_calls')).n).toBe(before);
+      expect((await byId(id)).meta_call_id).toBe(`pending/${id}`);
+    });
+
+    it('with the outbound switch off the connect is not applied', async () => {
+      delete process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED;
+      const id = await dialing();
+      await processWebhook(ours('wacid.n5', 'connect', answered(id)));
+      expect(await byId(id)).toMatchObject({ status: 'dialing', sdp_answer: null, meta_call_id: `pending/${id}` });
+    });
+  });
+
   it('(j) a terminal row can never hold SDP', async () => {
     const row = await callRow('wacid.a');
     await expect(owner.query("UPDATE whatsapp_calls SET sdp_offer='v=0' WHERE id=$1", [row.id])).rejects.toMatchObject({ code: '23514' });

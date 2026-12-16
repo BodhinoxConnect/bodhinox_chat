@@ -23766,7 +23766,8 @@
         "declined": "Recusada",
         "notConnected": "Não conectada",
         "ringing": "Tocando",
-        "inCall": "Em chamada"
+        "inCall": "Em chamada",
+        "noAnswer": "Sem resposta"
       },
       "notReturned": "Sem retorno",
       "formerMember": "Ex-membro da equipe",
@@ -23779,7 +23780,8 @@
       "empty": "Ainda não há chamadas aqui",
       "emptyMissed": "Nenhuma chamada perdida",
       "failed": "Não foi possível carregar as chamadas",
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "permissionsLink": "Permissões de chamada"
     },
     "line": {
       "missed": "Chamada perdida",
@@ -23793,7 +23795,94 @@
       "durationSeconds": "{s} s",
       "durationMinutes": "{m} min {s} s",
       "durationHours": "{h} h {m} min",
-      "missedGlyph": "Chamada perdida sem retorno"
+      "missedGlyph": "Chamada perdida sem retorno",
+      "noAnswer": "Sem resposta"
+    },
+    "outbound": {
+      "call": "Ligar",
+      "callBack": "Retornar ligação",
+      "calling": "Ligando…",
+      "inCall": "Termine primeiro a chamada atual",
+      "micDenied": "Permita o acesso ao microfone no navegador para fazer chamadas",
+      "micMissing": "Nenhum microfone foi encontrado neste dispositivo",
+      "callFailed": "Não foi possível iniciar a chamada",
+      "callUncertain": "A chamada pode ter sido feita. Ela não será discada novamente.",
+      "callRefused": "O WhatsApp recusou a chamada",
+      "callNoPermission": "O cliente não permitiu chamadas. Peça permissão primeiro.",
+      "callBusy": "Este cliente já está em uma chamada ou você tem outra chamada aberta"
+    },
+    "permission": {
+      "ask": "Pedir permissão",
+      "check": "Verificar no WhatsApp",
+      "dialogTitle": "Pedir permissão para ligar para este cliente",
+      "dialogBody": "O WhatsApp exige que o cliente permita suas chamadas. Ele recebe uma mensagem com um botão para permitir ou recusar.",
+      "message": "Mensagem (opcional)",
+      "viaFreeform": "Enviada como mensagem no chat aberto.",
+      "viaTemplate": "A janela de 24 horas está fechada, então seu modelo aprovado é enviado.",
+      "limits": "Você pode pedir uma vez em 24 horas e duas vezes em 7 dias.",
+      "send": "Enviar solicitação",
+      "sending": "Enviando…",
+      "sent": "Solicitação enviada",
+      "requestLabel": "Solicitação de permissão de chamada",
+      "defaultBody": "Gostaríamos de ligar para você pelo WhatsApp. Podemos?",
+      "templateMessage": "Solicitação de permissão de chamada (modelo: {name})",
+      "reasons": {
+        "calling_off": "As chamadas estão desativadas para este número do WhatsApp",
+        "contact_blocked": "Este contato está bloqueado",
+        "contact_opted_out": "Este contato optou por não receber mensagens",
+        "no_address": "Este contato não tem número do WhatsApp",
+        "no_permission": "Peça permissão primeiro",
+        "already_granted": "Este cliente já permite chamadas",
+        "limit_24h": "Você já pediu nas últimas 24 horas",
+        "limit_7d": "Você já pediu duas vezes nos últimos 7 dias",
+        "window_closed": "A janela de 24 horas está fechada e este número não tem modelo de permissão de chamada",
+        "invalid_message": "A mensagem é longa demais",
+        "workspace_blocked": "As respostas estão pausadas neste espaço de trabalho",
+        "refused": "O WhatsApp recusou a solicitação",
+        "check_failed": "Não foi possível acessar o WhatsApp. Tente novamente em um minuto.",
+        "uncertain": "A solicitação pode ter sido enviada. Ela não será enviada novamente.",
+        "disconnected": "Este número do WhatsApp está desconectado",
+        "failed": "Não foi possível concluir. Tente novamente em um minuto."
+      },
+      "chip": {
+        "none": "Chamadas: não solicitado",
+        "pending": "Chamadas: solicitado",
+        "granted": "Chamadas permitidas",
+        "grantedUntil": "Chamadas permitidas até {date}",
+        "declined": "Chamadas recusadas",
+        "expired": "Chamadas: permissão expirada"
+      },
+      "line": {
+        "granted": "O cliente permitiu chamadas",
+        "grantedUntil": "O cliente permitiu chamadas até {date}",
+        "declined": "O cliente recusou chamadas",
+        "declinedAuto": "O WhatsApp retirou a permissão para ligar"
+      },
+      "list": {
+        "title": "Permissões de chamada",
+        "back": "Histórico de chamadas",
+        "status": "Status",
+        "allStatuses": "Todos os status",
+        "number": "Número do WhatsApp",
+        "allNumbers": "Todos os números",
+        "contact": "Contato",
+        "lastAsked": "Última solicitação",
+        "openChat": "Abrir chat",
+        "unknown": "Contato desconhecido",
+        "empty": "Ninguém foi solicitado ainda",
+        "failed": "Não foi possível carregar as permissões de chamada",
+        "loadMore": "Carregar mais"
+      },
+      "settings": {
+        "auto": "Pedir permissão de chamada após uma chamada perdida",
+        "templateName": "Modelo de permissão de chamada",
+        "templateLanguage": "Idioma",
+        "templateHint": "Crie o modelo com uma solicitação de permissão de chamada no Gerenciador do WhatsApp, sem variáveis. Ele é usado quando a janela de 24 horas está fechada.",
+        "save": "Salvar",
+        "saved": "Configurações de permissão de chamada atualizadas",
+        "saveFailed": "Não foi possível atualizar as configurações de permissão de chamada.",
+        "invalidTemplate": "Digite o nome do modelo e o código do idioma como aparecem no Gerenciador do WhatsApp, ou deixe ambos vazios."
+      }
     }
   },
   "Pwa": {

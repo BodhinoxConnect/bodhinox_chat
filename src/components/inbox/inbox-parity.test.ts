@@ -52,7 +52,7 @@ describe('thread timeline', () => {
   const note = (id: string, at: string) => ({ id, conversation_id: 'c', author_id: 'u', body: 'n', mentions: [], created_at: at, edited_at: null }) as ConversationNoteView;
 
   const idOf = (i: TimelineItem) =>
-    i.kind === 'note' ? i.note.id : i.kind === 'event' ? i.event.id : i.kind === 'call' ? i.call.id : i.message.id;
+    i.kind === 'note' ? i.note.id : i.kind === 'event' ? i.event.id : i.kind === 'call' ? i.call.id : i.kind === 'call_permission' ? i.event.id : i.message.id;
   const call = (id: string, at: string) => ({ id, started_at: at, status: 'missed', direction: 'inbound' }) as CallListItem;
 
   it('places calls by time among messages, holds back older ones, and changes nothing without calls', () => {
@@ -61,6 +61,13 @@ describe('thread timeline', () => {
     expect(buildTimeline(messages, [], true, [], calls).map(idOf)).toEqual(['m1', 'c1', 'm2', 'c2']);
     expect(buildTimeline(messages, [], false, [], calls).map(idOf)).toEqual(['old', 'm1', 'c1', 'm2', 'c2']);
     expect(buildTimeline(messages, [], false, [], [])).toEqual(buildTimeline(messages, [], false));
+  });
+
+  it('places replies about calls by time, and changes nothing without them', () => {
+    const messages = [msg('m1', '2026-11-13T10:00:00Z'), msg('m2', '2026-11-13T10:05:00Z')];
+    const reply = { id: 'p1', kind: 'granted', source: 'user_action', at: '2026-11-13T10:02:00Z', is_permanent: true, expires_at: null } as const;
+    expect(buildTimeline(messages, [], false, [], [], [reply]).map(idOf)).toEqual(['m1', 'p1', 'm2']);
+    expect(buildTimeline(messages, [], false, [], [], undefined)).toEqual(buildTimeline(messages, [], false));
   });
 
   it('merges notes among messages by time', () => {

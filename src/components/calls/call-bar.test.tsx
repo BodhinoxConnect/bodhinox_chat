@@ -57,3 +57,13 @@ describe('CallBar', () => {
     expect(html).toContain('+91 ••••• 4321');
   });
 });
+
+describe('a call we placed (v2.0-c)', () => {
+  it('reads "Calling…" until it is answered', () => {
+    const session = (direction?: 'outbound') => ({
+      id: 'x', call: { ...info('x', null), direction }, status: 'connecting' as const, acceptedAt: null, muted: false, held: false, quality: 'good' as const, audioFailed: false,
+    });
+    expect(render({ sessions: [session('outbound')] })).toContain('Calling…');
+    expect(render({ sessions: [session()] })).not.toContain('Calling…');
+  });
+});

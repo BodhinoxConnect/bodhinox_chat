@@ -16,6 +16,7 @@ import {
   Link2,
   FileText,
   RotateCw,
+  Phone,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
@@ -50,6 +51,20 @@ export function messageRetryFromLog(row: { attempts: number; outcome: MessageRet
   if (row.outcome === 'stopped' && row.reason_code === 'outcome_uncertain') return null;
   if (row.outcome === 'stopped' && row.reason_code === 'refused') return { attempts: row.attempts, outcome: 'gave_up' };
   return { attempts: row.attempts, outcome: row.outcome };
+}
+
+/** Our request for permission to call this customer (v2.0-c). */
+function CallPermissionRequest({ text }: { text: string }) {
+  const t = useTranslations('Calls.permission');
+  return (
+    <div data-call-permission-request>
+      <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold opacity-80">
+        <Phone className="size-3" aria-hidden />
+        {t('requestLabel')}
+      </p>
+      <p className="text-sm break-words whitespace-pre-wrap">{text}</p>
+    </div>
+  );
 }
 
 interface MessageBubbleProps {
@@ -476,6 +491,10 @@ function MessageContent({
       //    it is our own message, NOT a customer tap.
       const pay = message.sender_type !== 'customer' ? whatsAppPayFromPayload(message.interactive_payload) : null;
       if (pay) return <WhatsAppPayBubble payload={pay} />;
+      // A request for permission to call (v2.0-c).
+      if (message.sender_type !== 'customer' && (message.interactive_payload as { kind?: unknown } | null | undefined)?.kind === 'call_permission_request') {
+        return <CallPermissionRequest text={message.content_text ?? ''} />;
+      }
       // A customer's address-form reply stores its fields here too; show its text instead.
       if (message.interactive_payload && message.sender_type !== 'customer') {
         return (

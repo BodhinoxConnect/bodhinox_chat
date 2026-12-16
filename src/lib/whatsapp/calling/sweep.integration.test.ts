@@ -106,6 +106,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp call sweep on Post
     expect((await one('SELECT status FROM whatsapp_calls WHERE id=$1', [dispatched])).status).toBe('ringing');
   });
 
+  it('v2.0-c: an outbound call still dialing after 3 minutes is closed as unknown, without an alert; a fresh one is left alone', async () => {
+    const dial = async (metaId: string, age: number) => (await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,answered_by,
+      started_at,last_event_at,sdp_answer) VALUES($1,$2,$3,'outbound','dialing',$4,now() - make_interval(secs => $5),now(),'v=0') RETURNING id`,
+    [B, cfgB, metaId, ownerB, age])).id as string;
+    const listed = async () => (await getWorkerPrisma().$queryRaw<{ account_id: string }[]>`SELECT * FROM crm_accounts_for_call_sweep()`).map((r) => r.account_id);
+    const fresh = await dial(`wacid.d1.${seed}`, 60);
+    expect(await listed()).not.toContain(B);
+    expect(await runCallsSweep(B)).toBe(0);
+    const stale = await dial(`wacid.d2.${seed}`, 200);
+    expect(await listed()).toContain(B);
+    expect(await runCallsSweep(B)).toBe(1);
+    expect(await one('SELECT status, ended_by, sdp_answer, answered_by FROM whatsapp_calls WHERE id=$1', [stale]))
+      .toEqual({ status: 'unknown', ended_by: 'sweep', sdp_answer: null, answered_by: ownerB });
+    expect((await one('SELECT status FROM whatsapp_calls WHERE id=$1', [fresh])).status).toBe('dialing');
+    expect(await all('SELECT id FROM notifications WHERE account_id=$1 AND dedupe_key LIKE $2', [B, `call:${stale}:%`])).toEqual([]);
+    await owner.query("UPDATE whatsapp_calls SET status='failed', sdp_answer=NULL, ended_at=now() WHERE id=$1", [fresh]);
+  });
+
   it('schedules nothing while the switch is off, and one deduped job per workspace a minute when on', async () => {
     const before = (await one('SELECT count(*)::int AS n FROM jobs WHERE type=$1', [CALLS_SWEEP_JOB])).n;
     await call(A, cfgA, `wacid.s5.${seed}`, 'ringing', 500);
