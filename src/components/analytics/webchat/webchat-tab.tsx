@@ -20,6 +20,7 @@ import { Empty, Grid, InsightCard, Loadable, SortableTable, StatRow, type Column
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { authFetch } from '@/lib/auth/client';
+import { countryName } from '@/lib/geo/country';
 import type { WebchatReport, WebchatRow } from '@/lib/webchat/report';
 
 type RangeShown = ShownRange['range'] & { bucket?: 'day' | 'week' };
@@ -111,14 +112,7 @@ export function WebchatView({ report: r, range, widgets, widget, onWidget, loadi
     { key: 'leads', name: t('series.leads'), color: CHART_COLORS.secondary, dash: true, values: r.series.map((p) => p.leads) },
   ] : [], [r, t]);
 
-  const country = (code: string) => {
-    if (!code) return t('unknownCountry');
-    try {
-      return new Intl.DisplayNames(locale, { type: 'region' }).of(code) ?? code;
-    } catch {
-      return code;
-    }
-  };
+  const country = (code: string) => code ? countryName(locale, code) : t('unknownCountry');
   const source = (row: WebchatReport['sources'][number]) =>
     row.kind === 'direct' ? t('source.direct') : `${t(`source.${row.kind}`)}: ${row.key.replace(/^utm:/, '')}`;
   const bars = (title: string, rows: WebchatRow[], name: (key: string) => string) => (

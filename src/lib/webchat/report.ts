@@ -75,7 +75,8 @@ export function leadRate(leads: number, sessions: number): number | null {
   return sessions > 0 ? leads / sessions : null;
 }
 
-const SEARCH = /(^|\.)(google|bing|duckduckgo|yahoo|baidu|yandex)\./;
+// The search sites themselves, not their mail or documents; the last one is the Google app on Android.
+const SEARCH = /^((www|m|images|news|cn|html|lite|([a-z]{1,2}\.)?search)\.)?(google|bing|duckduckgo|yahoo|baidu|yandex)\.[a-z]{2,3}(\.[a-z]{2})?$|^com\.google\.android\.googlequicksearchbox$/;
 const SOCIAL = /(^|\.)(facebook|instagram|twitter|x|linkedin|youtube|whatsapp|pinterest)\.com$|(^|\.)(t\.co|youtu\.be|wa\.me|lnkd\.in|pinterest\.[a-z.]+)$/;
 
 /** What kind of source a source key is. */

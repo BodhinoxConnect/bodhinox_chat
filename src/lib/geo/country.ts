@@ -15,6 +15,15 @@ export function geoCountryHeader(env: Env = process.env): string | null {
   return /^[a-z0-9-]{1,64}$/.test(name) ? name : null;
 }
 
+/** A country code as its name in `locale`; the code itself when it is not one the browser knows. */
+export function countryName(locale: string, code: string): string {
+  try {
+    return new Intl.DisplayNames(locale, { type: 'region' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
 /** The request's ISO 3166-1 alpha-2 country in upper case, or null when unknown. */
 export function countryOf(headers: Headers, env: Env = process.env): string | null {
   const header = geoCountryHeader(env);

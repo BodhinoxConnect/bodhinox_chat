@@ -17,7 +17,9 @@ const report: WebchatReport = {
 describe('website chat report helpers', () => {
   it.each([
     ['', 'direct'], ['utm:newsletter', 'campaign'], ['utm:google.com', 'campaign'], ['google.com', 'search'], ['google.co.in', 'search'],
-    ['duckduckgo.com', 'search'], ['search.yahoo.com', 'search'], ['l.facebook.com', 'social'], ['instagram.com', 'social'], ['t.co', 'social'],
+    ['duckduckgo.com', 'search'], ['search.yahoo.com', 'search'], ['uk.search.yahoo.com', 'search'],
+    ['com.google.android.googlequicksearchbox', 'search'], ['com.google.android.gm', 'referral'], ['mail.google.com', 'referral'],
+    ['docs.google.com', 'referral'], ['mail.yahoo.com', 'referral'], ['l.facebook.com', 'social'], ['instagram.com', 'social'], ['t.co', 'social'],
     ['x.com', 'social'], ['netflix.com', 'referral'], ['notgoogle.com', 'referral'], ['blog.example.com', 'referral'],
   ])('source %s is %s', (key, kind) => expect(sourceKind(key)).toBe(kind));
 

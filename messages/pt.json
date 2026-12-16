@@ -16122,9 +16122,9 @@
       },
       "export": "Baixar CSV",
       "exportFailed": "Não foi possível baixar o CSV. Tente novamente.",
-      "retentionNote": "Visitas sem conversa são guardadas por 30 dias. Dias anteriores mostram apenas visitas que viraram conversas.",
+      "retentionNote": "Visitas de pessoas que não conversaram nem deixaram seus dados são guardadas por 30 dias. Dias anteriores mostram apenas as demais visitas.",
       "empty": "Nenhuma visita neste período",
-      "emptyHint": "As visitas aparecem aqui quando alguém abre o chat no seu site.",
+      "emptyHint": "As visitas aparecem aqui quando alguém abre uma página do seu site que tem o chat.",
       "tile": {
         "title": "Chat do site",
         "visits": "Visitas",

@@ -16122,9 +16122,9 @@
       },
       "export": "Download CSV",
       "exportFailed": "The CSV could not be downloaded. Try again.",
-      "retentionNote": "Visits without a chat are kept for 30 days. Earlier days show only visits that became chats.",
+      "retentionNote": "Visits from people who never chatted or left their details are kept for 30 days. Earlier days show only the other visits.",
       "empty": "No visits in this period",
-      "emptyHint": "Visits show here once people open the chat on your website.",
+      "emptyHint": "Visits show here once people open a page of your website that has the chat.",
       "tile": {
         "title": "Website chat",
         "visits": "Visits",
