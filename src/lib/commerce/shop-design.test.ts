@@ -17,7 +17,7 @@ describe('the shop\'s own design', () => {
     const theme = resolveTheme('fashion', {});
     expect(theme).not.toHaveProperty('design');
     expect(theme.layout).toEqual(SHOP_TEMPLATES.fashion.layout);
-    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size|news-|summary-|find-|photo-/.test(name))).toEqual([]);
+    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size|news-|summary-|find-|photo-|phone-links/.test(name))).toEqual([]);
   });
 
   it('takes every field of the table, and drops keys that are not in it', () => {
@@ -105,7 +105,10 @@ describe('the shop\'s own design', () => {
     const vars = (header: ShopDesign['header']) => themeCssVars(resolveTheme('wellness', { design: { header } }));
     expect(vars({ rowFill: '#101010', countFill: '#ffee00' })).toMatchObject({ '--shop-row-text': '#ffffff', '--shop-count-text': '#000000' });
     // Words alone stand on the color of the header, so a header that is see-through never takes it from them.
-    expect(vars({ fill: '#101010', rowText: '#eeeeee' })['--shop-row-fill']).toBe('#101010');
+    // A color for the words alone paints nothing behind them.
+    expect(vars({ fill: '#101010', rowText: '#eeeeee' })).not.toHaveProperty('--shop-row-fill');
+    expect(vars({ rowText: '#eeeeee' })['--shop-row-text']).toBe('#eeeeee');
+    expect(vars({ phoneRow: true })['--shop-phone-links']).toBe('calc(3.25rem + 1px)');
     expect(vars({ openSize: 18, toolSize: 12, shotShape: 'tall', shotCorners: 0 })).toMatchObject({ '--shop-open-size': '18px', '--shop-tool-size': '12px', '--shop-shot-shape': '3 / 4', '--shop-shot-corners': '0px' });
   });
 

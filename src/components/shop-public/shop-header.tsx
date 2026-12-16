@@ -50,7 +50,10 @@ export function HeaderBar({ home, over: first, elsewhere = false, back = false, 
     // Measured on the frame, so it is the same where the window scrolls and where the builder's canvas does.
     const at = () => -frame.getBoundingClientRect().top;
     let last = at();
-    const move = () => {
+    const move = ({ target }: Event) => {
+      // Past the end of the page (it bounces back there on iPhones) nobody is going up.
+      const page = target instanceof Document ? target.scrollingElement : target as Element;
+      if (page && page.scrollTop + page.clientHeight > page.scrollHeight + 1) return;
       const now = at();
       if (Math.abs(now - last) < SMALL_MOVE) return;
       el.toggleAttribute('data-gone', now > last && now > el.offsetHeight * 2);

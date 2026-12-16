@@ -177,11 +177,16 @@
 
 /* A link to a section stops below the header, which stays on top of the page. */
 .anchor { scroll-margin-top: 5.5rem; }
-@container (max-width: 47.99rem) { [data-header='minimal'] .anchor { scroll-margin-top: 8rem; } }
+/* Phones can have a row of links under it. */
+@container (max-width: 47.99rem) {
+  .anchor { scroll-margin-top: calc(5.5rem + var(--shop-phone-links, 0px)); }
+  [data-header='minimal'] .anchor { scroll-margin-top: calc(8rem + var(--shop-phone-links, 0px)); }
+}
 @container (min-width: 48rem) { [data-header='centered'] .anchor { scroll-margin-top: 8.5rem; } }
 
 /* With a height of the shop's own; --shop-header is there when the header is measured, else this is the most it can be. */
 .ownBar[data-header] .anchor { scroll-margin-top: calc(var(--shop-header, max(var(--shop-bar, 5rem), var(--shop-logo, 0px) + 0.5rem) + 3rem) + 1.5rem); }
+@container (max-width: 47.99rem) { .ownBar[data-header] .anchor { scroll-margin-top: calc(var(--shop-header, max(var(--shop-bar, 5rem), var(--shop-logo, 0px) + 0.5rem) + 3rem + var(--shop-phone-links, 0px)) + 1.5rem); } }
 
 /* Headings larger or smaller than the shop's; a little less of it on phones, and a long word breaks before it leaves the screen. */
 .section[data-headings='small'] { --shop-heading-scale: 0.85; }

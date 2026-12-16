@@ -58,10 +58,13 @@ export function QuickView({ label, round, ...shown }: Shown & { label: string; r
   );
 }
 
+/** Whether adding opens the side cart. Where only the number on the cart changes, this window says what was added. */
+export const opensSideCart = (added: 'count' | undefined, page: Pick<Document, 'querySelector'>): boolean => added !== 'count' && !!page.querySelector('dialog[data-module="side_cart"]');
+
 export function QuickViewBody({ handle, product, currency, href, portrait, title, onClose }: Shown & { title: string; onClose: () => void }) {
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
-  const { prices = {}, circles, stockOff, photos } = useDesignExtras();
+  const { prices = {}, circles, stockOff, photos, cart } = useDesignExtras();
   const names = optionNamesOf(product.variants);
   const first = product.variants.find((v) => v.inStock) ?? product.variants[0];
   const [picked, setPicked] = useState<Record<string, string>>(first?.options ?? {});
@@ -78,7 +81,7 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
     if (!variant || !canAdd) return;
     if (!cartRoom(handle, variant.id, variant.available)) { setAdded('full'); return; }
     // The side cart takes this window's place: it does not open over another one.
-    const sideCart = !!document.querySelector('dialog[data-module="side_cart"]');
+    const sideCart = opensSideCart(cart?.added, document);
     if (sideCart) flushSync(onClose);
     addToCart(handle, variant.id, qty, variant.available);
     if (!sideCart) setAdded('added');

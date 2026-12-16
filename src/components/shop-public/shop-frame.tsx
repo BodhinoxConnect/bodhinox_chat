@@ -238,7 +238,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       <Link href={`${base}/account`} aria-label={t('account.link')} className={`size-11 place-items-center rounded-full hover:bg-black/5 ${accountInMenu ? 'hidden @sm:grid' : 'grid'}${toolBox}`}>
         <User className={toolIcon} aria-hidden />{toolWords(t('account.link'))}
       </Link>
-      <CartButton handle={shop.handle} label={t('cart')} words={worded ? toolBox.trim() : undefined} dot={own.cartCount === 'dot'} paint={own.countFill || own.countText ? frame.count : undefined} />
+      <CartButton handle={shop.handle} label={t('cart')} words={worded ? toolBox.trim() : undefined} dot={own.cartCount === 'dot'} paint={own.countFill || (own.countText && own.cartCount !== 'dot') ? frame.count : undefined} />
       {menuLast && <nav aria-label={t('menu')} className={`text-sm${searchFirst ? '' : ' @3xl:hidden'}`}>{menuFolded(searchFirst)}</nav>}
     </div>
   );

@@ -129,8 +129,9 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   if (header.logoPhone) vars['--shop-logo-low'] = `${header.logoPhone}px`;
   if (header.menuSize || header.menuCase) Object.assign(vars, named('menu', { size: header.menuSize, case: header.menuCase && (header.menuCase === 'upper' ? 'uppercase' : 'none') }));
   if (header.openSize) vars['--shop-open-size'] = `${header.openSize}px`;
+  if (header.phoneRow) vars['--shop-phone-links'] = 'calc(3.25rem + 1px)';
   if (header.toolSize) vars['--shop-tool-size'] = `${header.toolSize}px`;
-  Object.assign(vars, named('row', pair(header.rowFill, header.rowText, header.fill ?? colors.surface, page)), named('count', pair(header.countFill, header.countText, colors.primary, page)),
+  Object.assign(vars, named('row', { fill: header.rowFill, text: header.rowText ?? (header.rowFill && readableOn(solidOn(header.rowFill, page))) }), named('count', pair(header.countFill, header.countText, colors.primary, page)),
     named('shot', { shape: header.shotShape && SHAPES[header.shotShape], corners: header.shotCorners }));
   if (news) Object.assign(vars, named('news', { size: news.size, case: news.letterCase && (news.letterCase === 'upper' ? 'uppercase' : 'none'), spacing: news.spacing && SPACING[news.spacing] }));
   if (footer) {

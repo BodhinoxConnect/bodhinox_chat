@@ -13,7 +13,7 @@ import {
   CARD_PARTS, HEADING_LEVELS, SHOP_DESIGN, TEXT_LEVELS, USUAL_PARTS, withDesign,
   type CardPart, type DesignField as DesignSpec, type DesignGroup, type DesignOf, type ShopDesign,
 } from "@/lib/commerce/shop-design";
-import { showsPicture } from "@/lib/commerce/shop-menu";
+import { opensMenu, showsPicture } from "@/lib/commerce/shop-menu";
 import { moduleOf } from "@/lib/commerce/shop-sections";
 import { contrastRatio, type ResolvedShopTheme, type ShopLayout } from "@/lib/commerce/shop-templates";
 import { Draggable } from "./builder-block-list";
@@ -34,6 +34,12 @@ export function withPart(shown: readonly CardPart[], part: CardPart): CardPart[]
   return at < 0 ? [...shown, part] : [...shown.slice(0, at), part, ...shown.slice(at)];
 }
 
+/** Whether the header's menu has a row of its own: below the logo, or the one of phones. Its colors can be chosen only then. */
+export function hasMenuRow(own: DesignOf<"header"> | undefined, look: ShopLayout["header"]): boolean {
+  if (own?.phoneRow) return true;
+  return look !== "minimal" && (own?.menu === "below" || ((own?.logo ?? (look === "centered" ? "center" : "left")) === "center" && (!own?.menu || own.menu === "center")));
+}
+
 /** Whether a text color the shop chose is hard to read on what is behind it. Without one the shop picks a readable color by itself. */
 export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<ResolvedShopTheme, "design" | "colors" | "layout">): boolean {
   // What is see-through shows the page behind it.
@@ -52,9 +58,10 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
     case "badge": return layout.card !== "row" && (weak(design?.badge?.saleText, design?.badge?.saleFill ?? colors.accent) || weak(design?.badge?.soldText, design?.badge?.soldFill ?? "#000000"));
     case "footer": return weak(design?.footer?.text, design?.footer?.fill ?? (layout.footer === "dark" ? colors.text : layout.footer === "centered" ? colors.background : colors.surface));
     case "header": {
-      const { fill, text, rowFill, rowText, countFill, countText } = design?.header ?? {};
-      return weak(text, fill ?? (layout.header === "band" ? colors.primary : layout.header === "minimal" ? colors.background : colors.surface))
-        || weak(rowText, rowFill ?? fill ?? colors.surface) || weak(countText, countFill ?? colors.primary);
+      const { fill, text, rowFill, rowText, countFill, countText, cartCount } = design?.header ?? {};
+      const back = fill ?? (layout.header === "band" ? colors.primary : layout.header === "minimal" ? colors.background : colors.surface);
+      // What has no control now is not drawn either.
+      return weak(text, back) || (hasMenuRow(design?.header, layout.header) && weak(rowText, rowFill ?? back)) || (cartCount !== "dot" && weak(countText, countFill ?? colors.primary));
     }
     case "options": {
       const { fill, text, chosenFill, chosenText, look } = design?.options ?? {};
@@ -538,8 +545,7 @@ export function HeaderDesign() {
   const { doc, theme } = useBuilder();
   const own = theme.design?.header, look = theme.layout.header;
   const logoInMiddle = look !== "minimal" && (own?.logo ?? (look === "centered" ? "center" : "left")) === "center";
-  // The menu has a row of its own below the logo, or on phones.
-  const row = own?.phoneRow || (look !== "minimal" && (own?.menu === "below" || (logoInMiddle && (!own?.menu || own.menu === "center"))));
+  const row = hasMenuRow(own, look), opens = doc.menu.some(opensMenu);
   const pictures = doc.menu.some((link) => showsPicture(link) && link.picture?.image);
   return (
     <>
@@ -556,7 +562,7 @@ export function HeaderDesign() {
       {doc.theme.logo && (own?.over || theme.style.headerOver === "first") && <DesignField group="header" name="lightLogo" hint={t("ownDesign.lightLogoHint")} />}
       <DesignFields group="header" first={["height", ...(doc.theme.logo ? ["logoSize", "logoPhone"] as const : []), "fill", "text"]}
         folded={{ label: t("ownDesign.menuMore"), hint: row ? t("ownDesign.rowHint") : undefined,
-          names: ["menuSize", "menuCase", "openSize", "phoneMenu", "phoneLinks", "phoneRow", ...(row ? ["rowFill", "rowText"] as const : []), ...(pictures ? ["shotShape", "shotCorners"] as const : [])] }}
+          names: ["menuSize", "menuCase", ...(opens ? ["openSize"] as const : []), "phoneMenu", ...(opens ? ["phoneLinks"] as const : []), "phoneRow", ...(row ? ["rowFill", "rowText"] as const : []), ...(pictures ? ["shotShape", "shotCorners"] as const : [])] }}
         more={["logoHome", ...(theme.style.search === "icon" ? ["searchSide"] as const : []), "tools", ...(own?.tools ? ["toolSize"] as const : []), "cartCount", "countFill", ...(own?.cartCount === "dot" ? [] : ["countText"] as const),
           "border", ...(own?.border === 0 ? [] : ["borderColor", "lineWidth"] as const)]} />
     </>

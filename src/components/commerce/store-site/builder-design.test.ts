@@ -62,10 +62,16 @@ describe("hardToRead", () => {
     expect(hardToRead("cart", themeWith({ cart: { nameCaps: true } }))).toBe(false);
   });
   it("looks at the row of the menu and the number on the cart, each on its own color", () => {
-    expect(hardToRead("header", themeWith({ header: { rowText: "#eeeeee" } }))).toBe(true);
-    expect(hardToRead("header", themeWith({ header: { rowText: "#eeeeee", fill: "#101010" } }))).toBe(false);
+    expect(hardToRead("header", themeWith({ header: { phoneRow: true, rowText: "#eeeeee" } }))).toBe(true);
+    expect(hardToRead("header", themeWith({ header: { phoneRow: true, rowText: "#eeeeee", fill: "#101010" } }))).toBe(false);
+    // Without a color of its own the row lies on the header's.
+    const { primary } = themeWith({}).colors;
+    expect(hardToRead("header", themeWith({ header: { phoneRow: true, rowText: primary } }, { header: "band" }))).toBe(true);
     expect(hardToRead("header", themeWith({ header: { countText: "#222222" } }))).toBe(true);
     expect(hardToRead("header", themeWith({ header: { countText: "#222222", countFill: "#ffee00" } }))).toBe(false);
+    // What cannot be chosen now is not warned about.
+    expect(hardToRead("header", themeWith({ header: { menu: "left", rowText: "#eeeeee" } }, { header: "inline" }))).toBe(false);
+    expect(hardToRead("header", themeWith({ header: { cartCount: "dot", countText: "#222222" } }))).toBe(false);
   });
   it("compares the words of the footer with the color of its look", () => {
     const words = (text: string, footer: ShopLayout["footer"]) => hardToRead("footer", themeWith({ footer: { text } }, { footer }));

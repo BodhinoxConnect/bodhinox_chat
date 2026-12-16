@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import en from '../../../messages/en.json';
 import { DesignExtrasProvider } from './design-context';
-import { QuickViewBody, type QuickProduct } from './quick-view';
+import { opensSideCart, QuickViewBody, type QuickProduct } from './quick-view';
 
 const variant = (id: string, Size: string, patch: object = {}) => ({ id, options: { Size }, priceMinor: 10000, compareAtMinor: null, inStock: true, imageIndex: null, available: null, shipsBy: null, ...patch });
 const draw = (variants: QuickProduct['variants'], images = ['https://cdn.example.test/a.jpg', 'https://cdn.example.test/b.jpg'], stockOff = false) => renderToStaticMarkup(
@@ -30,5 +30,14 @@ describe('the window of a card', () => {
     const html = draw([variant('a', 'S', { inStock: false }), variant('b', 'L', { inStock: false })], []);
     expect(html).toContain('role="status">Sold out<');
     expect(html).toMatch(/disabled=""[^>]*>Sold out</);
+  });
+});
+
+describe('adding from the window of a card', () => {
+  it('makes room for the side cart only when that opens', () => {
+    const withCart = { querySelector: () => ({}) as Element }, without = { querySelector: () => null };
+    expect(opensSideCart(undefined, withCart)).toBe(true);
+    expect(opensSideCart('count', withCart)).toBe(false);
+    expect(opensSideCart(undefined, without)).toBe(false);
   });
 });
