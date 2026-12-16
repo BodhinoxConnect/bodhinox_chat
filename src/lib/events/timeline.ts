@@ -3,7 +3,7 @@ import { listContactCallsBetween, type CallListItem } from '@/lib/calls/call-lis
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { decodeTimelineCursor, listContactEvents } from './store';
-import type { DomainEventData, DomainEventType, DomainSubjectKind } from './types';
+import { CALL_SUBJECT_KINDS, type DomainEventData, type DomainEventType, type DomainSubjectKind } from './types';
 
 /**
  * A contact's timeline from the event feed (GET /api/contacts/[id]/timeline), a page at a time.
@@ -12,8 +12,8 @@ import type { DomainEventData, DomainEventType, DomainSubjectKind } from './type
  * same split as the chat panel's summary (src/lib/contacts/commerce-summary.ts).
  *
  * WhatsApp calls (v2.0-d, while WHATSAPP_CALLING_ENABLED is on) are read from whatsapp_calls for the page's
- * time window, not from the feed, and only those the member may see (src/lib/calls/call-list.ts). If calls ever
- * become domain events, drop this read or they would show twice.
+ * time window, not from the feed, and only those the member may see (src/lib/calls/call-list.ts). The feed's
+ * own call events (v2.0-g) are for webhooks and are always left out here, or a call would show twice.
  */
 
 export interface TimelineItem {
@@ -42,7 +42,7 @@ export class TimelineCursorError extends Error {
 export async function contactTimeline(ctx: TenantContext, contactId: string, rawCursor: string | null): Promise<TimelinePage | null> {
   const cursor = decodeTimelineCursor(rawCursor);
   if (rawCursor && !cursor) throw new TimelineCursorError();
-  const excludeKinds = ctx.role && hasMinRole(ctx.role, 'agent') ? [] : COMMERCE_KINDS;
+  const excludeKinds = ctx.role && hasMinRole(ctx.role, 'agent') ? CALL_SUBJECT_KINDS : [...COMMERCE_KINDS, ...CALL_SUBJECT_KINDS];
   return withTenant(ctx, async (tx) => {
     const found = await tx.$queryRaw<{ ok: number }[]>`
       SELECT 1 AS ok FROM contacts WHERE account_id=${ctx.accountId}::uuid AND id=${contactId}::uuid`;

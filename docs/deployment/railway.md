@@ -798,6 +798,13 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Check after turning it on:** in Chrome and in Safari (the audio code is tested with fakes only), with a test workspace set to Record every call, answer a call (and, with v2.0-c on, place one), see the red dot, put it on hold (the dot turns grey), end it; within a minute the call's row in Inbox > Call history offers **Play**. Play it and hear both sides (also play the Chrome recording in Safari), then delete it, and see `calls.recording.played` and `calls.recording.deleted` in the audit log.
 - **Rollback:** unset the variables (and rebuild). Recording, playback and the settings stop at once (routes answer 404); what is stored stays in private storage and is still deleted at each workspace's retention. To remove everything sooner, set the workspaces' `retention_days` to 7 or delete recordings in the app before turning the switch off. Leave the migration in place.
 
+### Calling in the public API and call events (v2.0-g), off by default
+
+- **Migrations:** `20270211300000_call_events` (one transaction, `lock_timeout = '5s'`) adds three functions with a trigger each on `whatsapp_calls`, `whatsapp_call_permissions` and `whatsapp_call_recordings` that record `call.*` rows in `domain_events` and queue their `events.dispatch` job, and re-adds the `source` check of `whatsapp_call_permission_events` with `api` as a superset, NOT VALID; `20270211300100_call_events_validate` validates it. No new table and nothing to backfill; calls made before it have no events. Old code is safe with both: it ignores an event type it does not know.
+- **Switches:** none new. `WHATSAPP_CALLING_ENABLED` must be on for the web service (API) **and** the worker (webhooks); the outbound and recording switches add their parts (see `docs/release/feature-flags.md`). While calling is off no call rows are written, so no events are recorded, except when a call already stored is closed; that event is never sent.
+- **Check after turning it on:** with a key holding `calls:read`, `GET /api/v1/calls` lists a test call; an endpoint subscribed to `call.ended` receives it once, with no phone number in it.
+- **Rollback:** unset the switch. To remove the events from the database as well: `DROP TRIGGER whatsapp_calls_domain_events ON whatsapp_calls; DROP TRIGGER whatsapp_call_permissions_domain_events ON whatsapp_call_permissions; DROP TRIGGER whatsapp_call_recordings_domain_events ON whatsapp_call_recordings;`. Leave the wider check in place.
+
 ### Error tracking, slow queries and memory (v1.1-b)
 
 Migrations (both additive, `SET LOCAL lock_timeout = '5s'`; old code keeps working after them and the new code tolerates them being absent):

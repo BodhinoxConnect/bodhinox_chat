@@ -219,8 +219,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp calling on Postgre
     expect(await targets(null)).not.toContain(scopedAgentA);
   });
 
-  it('(h) emits no outbox event for call rows and never carries SDP', async () => {
-    expect(await all("SELECT tgname FROM pg_trigger WHERE tgrelid='whatsapp_calls'::regclass AND NOT tgisinternal")).toEqual([]);
+  it('(h) feeds only the event feed (v2.0-g), emits no outbox event for call rows and never carries SDP', async () => {
+    expect(await all("SELECT tgname FROM pg_trigger WHERE tgrelid='whatsapp_calls'::regclass AND NOT tgisinternal")).toEqual([{ tgname: 'whatsapp_calls_domain_events' }]);
+    expect(await all("SELECT id FROM domain_events WHERE account_id=$1 AND data::text ILIKE '%sdp%'", [A])).toEqual([]);
     expect(await all("SELECT id FROM outbox_events WHERE account_id=$1 AND (payload::text ILIKE '%sdp%' OR event_type ILIKE '%whatsapp_call%')", [A])).toEqual([]);
   });
 

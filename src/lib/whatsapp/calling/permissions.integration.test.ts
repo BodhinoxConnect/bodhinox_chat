@@ -204,7 +204,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Call permissions on Postgre
   it('a reply changes the permission once and is not a message: no text, no unread, nothing for AI, flows or rules', async () => {
     const c = await chat();
     const before = await one('SELECT unread_count, last_message_at, last_message_text FROM conversations WHERE id=$1', [c.conversation]);
-    const jobs = async () => (await one('SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1', [A])).n;
+    // Apart from the event feed's own job, which only sends a webhook for a call event (v2.0-g).
+    const jobs = async () => (await one("SELECT count(*)::int AS n FROM jobs WHERE tenant_id=$1 AND type <> 'events.dispatch'", [A])).n;
     const outbox = async () => (await one("SELECT count(*)::int AS n FROM outbox_events WHERE account_id=$1 AND payload::text LIKE '%' || $2 || '%'", [A, c.conversation])).n;
     const [jobsBefore, outboxBefore] = [await jobs(), await outbox()];
     for (let i = 0; i < 3; i++) await reply(c, `wamid.r1.${seed}`, accept);
@@ -214,6 +215,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Call permissions on Postgre
     expect(await messagesOf(c)).toEqual([]);
     expect(await one('SELECT unread_count, last_message_at, last_message_text FROM conversations WHERE id=$1', [c.conversation])).toEqual(before);
     expect(await jobs()).toBe(jobsBefore);
+    expect(await all('SELECT type FROM domain_events WHERE account_id=$1 AND contact_id=$2', [A, c.contact])).toEqual([{ type: 'call.permission_updated' }]);
     expect(await outbox()).toBe(outboxBefore);
   });
 

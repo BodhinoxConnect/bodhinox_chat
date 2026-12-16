@@ -29,6 +29,7 @@ import { RequireRole } from '@/components/auth/require-role';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import {
+  CALL_WEBHOOK_EVENTS,
   WEBCHAT_WEBHOOK_CHANNEL,
   WEBHOOK_CHANNELS,
   WEBHOOK_EVENTS,
@@ -37,6 +38,7 @@ import {
   type WebhookEvent,
 } from '@/lib/webhooks/events';
 import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import type { ApiWebhookEndpoint } from '@/lib/webhooks/endpoints';
 import type { WebhookDelivery } from '@/lib/webhooks/manage';
 
@@ -384,6 +386,12 @@ function ChannelChecks({
   );
 }
 
+/** The events an endpoint can subscribe to here: those of a feature that is off are left out. */
+export function webhookEventOptions(): WebhookEvent[] {
+  return WEBHOOK_EVENTS.filter((event) => (event !== 'whatsapp_pay.paid' || whatsappPayUiEnabled())
+    && (callingPublicEnabled() || !CALL_WEBHOOK_EVENTS.includes(event)));
+}
+
 function CreateWebhookDialog({
   open,
   onOpenChange,
@@ -488,7 +496,7 @@ function CreateWebhookDialog({
               <div className="space-y-2">
                 <Label className="text-muted-foreground">{t('eventsLabel')}</Label>
                 <div className="border-border space-y-2 rounded-md border p-3">
-                  {WEBHOOK_EVENTS.filter((event) => event !== 'whatsapp_pay.paid' || whatsappPayUiEnabled()).map((event) => (
+                  {webhookEventOptions().map((event) => (
                     <label key={event} className="flex cursor-pointer items-start gap-2.5">
                       <Checkbox
                         checked={events.includes(event)}

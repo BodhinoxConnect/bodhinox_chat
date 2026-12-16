@@ -23017,7 +23017,7 @@
         "nullable": false,
         "default": null,
         "reference": null,
-        "definition": "source text NOT NULL CHECK (source IN ('agent', 'auto_missed', 'user_action', 'automatic'))"
+        "definition": "source text NOT NULL CHECK (source IN ('agent', 'auto_missed', 'user_action', 'automatic', 'api'))"
       },
       {
         "name": "via",
