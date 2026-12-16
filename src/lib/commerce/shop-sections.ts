@@ -16,6 +16,7 @@ import {
   type ShopScheme, type ShopTemplateId, type ShopThemeSettings,
 } from './shop-templates';
 import { isSlug } from './catalogue/collection-rules';
+import { SHOP_PATH, SLUG_PART as SLUG, UUID_PART as UUID } from './shop-paths';
 
 // ---------------------------------------------------------------------------
 // Fields
@@ -505,10 +506,6 @@ export type PolicySlug = (typeof POLICY_SLUGS)[number];
 export const isPageSlug = (value: unknown): value is ShopPageSlug =>
   typeof value === 'string' && (SHOP_PAGE_SLUGS as readonly string[]).includes(value);
 
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
-const SLUG = '[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?';
-/** Paths inside the shop a link may point at ("" is the home page). A page's path only has to have the right shape: the page can come later. "#name" is a section on the home page or on a page of the shop's own. */
-const SHOP_PATH = new RegExp(`^/(?:all|cart|c/${UUID}|p/${UUID}|collections/${SLUG}|pages/${SLUG}(?:#${SLUG})?|#${SLUG})?$`);
 const ANCHOR = new RegExp(`^${SLUG}$`);
 /** The id a named section has on the page: never one of the page's own. */
 export const anchorId = (anchor: string): string => `s-${anchor}`;
@@ -1202,7 +1199,7 @@ export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent):
     ...content, customPages: content.customPages?.filter((page) => !page.hidden),
     designs: content.designs?.filter((d) => d.categories.length + d.products.length + d.collections.length > 0),
   };
-  const refs: (string | null | undefined)[] = [theme.logo, theme.banner, content.pages.about.image, content.seo?.image, ...(shown.customPages ?? []).map((page) => page.seo.image)];
+  const refs: (string | null | undefined)[] = [theme.logo, theme.banner, theme.design?.header?.lightLogo, theme.design?.tab?.picture, content.pages.about.image, content.seo?.image, ...(shown.customPages ?? []).map((page) => page.seo.image)];
   const collect = (spec: SectionSpec, part: { settings: FieldValues; items: FieldValues[] }) => {
     for (const f of spec.fields) if (f.kind === 'image') refs.push(part.settings[f.key] as string | null);
     part.items.forEach((item, i) => { if (!isHidden(part.items, i)) for (const f of fieldsOf(spec.items, item)) if (f.kind === 'image') refs.push(item[f.key] as string | null); });

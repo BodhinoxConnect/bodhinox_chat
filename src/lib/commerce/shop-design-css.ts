@@ -4,8 +4,8 @@
  * colors and fixed options (shop-design.ts) come in.
  */
 import { isSeeThrough, solidOn } from './shop-color-value';
-import type { ButtonDesign, ShopDesign, TextLevel } from './shop-design';
-import { contrastRatio, readableOn, type ShopColors } from './shop-templates';
+import { HEADING_LEVELS, type ButtonDesign, type OverDesign, type ShopDesign, type TextLevel } from './shop-design';
+import { colorCssVars, contrastRatio, paintedColors, readableOn, type ShopColors } from './shop-templates';
 
 type CssVars = Record<string, string>;
 
@@ -16,6 +16,17 @@ const BODY_SPACING = { tight: '-0.01em', normal: 'normal', wide: '0.03em', wider
 const BODY_LEADING = { tight: '1.35', normal: '1.55', loose: '1.9' };
 /** The size each kind of heading has without a design, on wide screens. */
 const USUAL: Record<Exclude<TextLevel, 'body'>, number> = { banner: 48, title: 30, section: 24, small: 18 };
+
+export const SHADOWS = { none: '0 0 #0000', soft: '0 2px 12px rgb(0 0 0 / 0.1)', medium: '0 10px 28px rgb(0 0 0 / 0.16)', strong: '0 20px 48px rgb(0 0 0 / 0.28)' };
+
+/** `--shop-<name>-<key>` for each value that is set; a number is pixels. */
+const named = (name: string, values: Record<string, string | number | undefined>): CssVars => Object.fromEntries(Object.entries(values)
+  .filter(([, value]) => value !== undefined).map(([key, value]) => [`--shop-${name}-${key}`, typeof value === 'number' ? `${value}px` : value!]));
+
+/** A color behind words and the words on it, each made for the other when only one was chosen: `usual` is what is behind them anyway. */
+function pair(fill: string | undefined, text: string | undefined, usual: string, page: string) {
+  return fill || text ? { fill: fill ?? usual, text: text ?? readableOn(solidOn(fill!, page)) } : {};
+}
 
 function buttonVars(name: 'main' | 'second', b: ButtonDesign | undefined, page: string): CssVars {
   if (!b) return {};
@@ -54,12 +65,29 @@ export function buttonFit(design: ShopDesign | undefined, on: ShopColors): CssVa
 /** A header's or a logo's height on phones: a tall one gets less tall. */
 const low = (px: number, usual: number) => (px <= usual ? px : Math.round(usual + (px - usual) * 0.35));
 
-/** `page` is the color of the page, which everything see-through is drawn on. */
-export function designCssVars(design: ShopDesign | undefined, headingScale: number, page: string): CssVars {
+/**
+ * A window's or panel's edge, and the colors of all that is in it when it has a color of its own (shop-frame.module.css gives them their usual
+ * names there). A button that could not be seen on it is left out, and so has that color's usual one.
+ */
+function overVars(name: 'window' | 'panel', over: OverDesign | undefined, design: ShopDesign, colors: ShopColors): CssVars {
+  if (!over) return {};
+  const edge = named(name, { border: over.border, line: over.borderColor, corners: over.corners, shadow: over.shadow && SHADOWS[over.shadow] });
+  if (!over.fill && !over.text) return edge;
+  const page = colors.background, back = solidOn(over.fill ?? colors.surface, page);
+  const inside = { ...paintedColors(colors, [back], over.text ?? null), surface: back };
+  const buttons = Object.entries({ ...buttonVars('main', design.main, page), ...buttonVars('second', design.second, page), ...buttonFit({ ...design, card: undefined }, inside) })
+    .filter(([key, value]) => /-(fill|text|line)$/.test(key) && value !== 'initial');
+  const inner = (key: string) => key.replace('--shop-', `--shop-${name}-`);
+  return { ...edge, ...Object.fromEntries([...Object.entries(colorCssVars(inside)), ...buttons].map(([key, value]) => [inner(key), value])) };
+}
+
+/** `colors` are the page's: everything see-through is drawn on its background. */
+export function designCssVars(design: ShopDesign | undefined, headingScale: number, colors: ShopColors): CssVars {
   if (!design) return {};
-  const { text = {}, header = {}, card } = design;
+  const page = colors.background;
+  const { text = {}, header = {}, card, options, circles, fields, pill, cart, icons } = design;
   const vars: CssVars = { ...buttonVars('main', design.main, page), ...buttonVars('second', design.second, page) };
-  for (const level of ['banner', 'title', 'section', 'small'] as const) {
+  for (const level of HEADING_LEVELS) {
     const size = text[`${level}Size`], leading = text[`${level}Leading`], spacing = text[`${level}Spacing`];
     if (size) {
       // On wide screens exactly this size; on phones the part above the usual size counts for less than half.
@@ -69,6 +97,9 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
     }
     if (leading) vars[`--shop-${level}-leading`] = LEADING[leading];
     if (spacing) vars[`--shop-${level}-spacing`] = SPACING[spacing];
+    const font = text[`${level}Font`], letterCase = text[`${level}Case`];
+    if (font) vars[`--shop-${level}-font`] = `var(--shop-font-${font})`;
+    if (letterCase) vars[`--shop-${level}-case`] = letterCase === 'upper' ? 'uppercase' : 'none';
   }
   if (text.bodySize) {
     vars['--shop-body'] = `${text.bodySize}px`;
@@ -87,5 +118,22 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   if (header.borderColor) vars['--shop-header-line'] = header.borderColor;
   if (header.height) { vars['--shop-bar'] = `${header.height}px`; vars['--shop-bar-low'] = `${low(header.height, 56)}px`; }
   if (header.logoSize) { vars['--shop-logo'] = `${header.logoSize}px`; vars['--shop-logo-low'] = `${low(header.logoSize, 36)}px`; }
+  if (header.logoPhone) vars['--shop-logo-low'] = `${header.logoPhone}px`;
+
+  if (options) {
+    const chosen = pair(options.chosenFill, options.chosenText, colors.primary, page);
+    Object.assign(vars,
+      named('option', { ...pair(options.fill, options.text, colors.surface, page), border: options.border, line: options.borderColor, corners: options.corners, grow: options.stretch && '1' }),
+      named('chosen', { ...chosen, line: options.chosenBorder ?? options.chosenFill }));
+  }
+  if (circles) Object.assign(vars, named('circle', { size: circles.size, corners: circles.corners, border: circles.border, line: circles.borderColor,
+    // The ring around the chosen one takes 4px on each side.
+    box: circles.size && Math.max(44, circles.size + 8) }));
+  // Without a color of their own they are white, some of them the color of a card.
+  if (fields) Object.assign(vars, named('field', { ...pair(fields.fill, fields.text, '#ffffff', page), border: fields.border, line: fields.borderColor, corners: fields.corners }));
+  if (pill) Object.assign(vars, named('pill', { ...pair(pill.fill, pill.text, colors.surface, page), line: pill.borderColor, corners: pill.corners }));
+  Object.assign(vars, overVars('window', design.window, design, colors), overVars('panel', design.panel, design, colors));
+  if (cart) Object.assign(vars, named('cart', { corners: cart.pictureCorners, border: cart.pictureBorder, line: cart.pictureLine }));
+  if (icons?.weight) vars['--shop-icon'] = icons.weight === 'thin' ? '1.25' : '2.75';
   return vars;
 }

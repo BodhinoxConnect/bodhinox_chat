@@ -209,12 +209,12 @@ export interface ShopThemeSettings {
   layout?: Partial<ShopLayout>;
   /** Finishing touches that differ from the defaults. Absent when there are none. */
   style?: Partial<ShopStyle>;
-  /** The shop's own design of cards, buttons, badges, letters and header. Absent when there is none. */
+  /** The shop's own design of cards, buttons, letters, header, windows and more (shop-design.ts). Absent when there is none. */
   design?: ShopDesign;
 }
 
-/** How product cards look beyond the layout: the shop's own design, and the color variables of a card with a background of its own. */
-export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string> }
+/** How product cards look beyond the layout: the shop's own design, the color variables of a card with a background of its own, and the currency's letters after its prices. */
+export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string>; code?: true }
 /** The layout as drawn. Whatever draws product cards is given it, so the cards' own design goes along. */
 export type DrawnLayout = ShopLayout & { look?: CardLook };
 
@@ -397,8 +397,9 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
   const colors = { ...base.colors, ...settings.colors };
   const design = settings.design && drawnDesign(settings.design, colors);
   const paint = design && cardPaint(design, colors, colors.background);
-  const look: CardLook | undefined = design?.card || design?.badge ? {
+  const look: CardLook | undefined = design?.card || design?.badge || design?.prices?.code ? {
     ...(design.card && { card: design.card }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
+    ...(design.prices?.code && { code: true }),
   } : undefined;
   return {
     template: base.id,
@@ -489,7 +490,7 @@ export function themeCssVars(theme: ResolvedShopTheme): Record<string, string> {
     '--shop-heading-case': theme.style.headingCase === 'upper' ? 'uppercase' : 'none',
     '--shop-font-heading': SHOP_FONTS[theme.font.heading],
     '--shop-font-body': SHOP_FONTS[theme.font.body],
-    ...designCssVars(theme.design, Number(headingScale), theme.colors.background),
+    ...designCssVars(theme.design, Number(headingScale), theme.colors),
   };
 }
 

@@ -9,7 +9,7 @@ import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
 import { isHidden, type FieldValues, type ShopFooter, type ShopSection } from '@/lib/commerce/shop-sections';
 import { themeOn, type ResolvedShopTheme, type ShopColors } from '@/lib/commerce/shop-templates';
-import { formatMoney } from '@/lib/format/money';
+import { priceText } from './price-text';
 import { ShopLink, type ShopT } from './shop-link';
 import css from './shop.module.css';
 
@@ -139,10 +139,10 @@ export function Empty({ ctx, blocks = 3 }: { ctx: SectionContext; blocks?: numbe
 }
 
 /** A product's lowest price as text, its struck-through price, and whether anything is left. */
-export function priceOf(product: PublicProduct, ctx: Pick<SectionContext, 'currency' | 'locale' | 't'>) {
+export function priceOf(product: PublicProduct, ctx: Pick<SectionContext, 'currency' | 'locale' | 't' | 'theme'>) {
   const cheapest = [...product.variants].sort((a, b) => a.priceMinor - b.priceMinor)[0];
   const varied = new Set(product.variants.map((v) => v.priceMinor)).size > 1;
-  const money = (minor: number) => (ctx.currency ? formatMoney(minor, ctx.currency, { locale: ctx.locale }) : '');
+  const money = (minor: number) => priceText(minor, ctx.currency, ctx.locale, ctx.theme.layout.look?.code);
   const before = cheapest && cheapest.compareAtMinor !== null && cheapest.compareAtMinor > cheapest.priceMinor ? money(cheapest.compareAtMinor) : null;
   return {
     now: cheapest ? `${varied ? `${ctx.t('from')} ` : ''}${money(cheapest.priceMinor)}` : '',

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { CARD_PARTS, DESIGN_GROUPS, readDesign, SHOP_DESIGN, withDesign, type DesignField, type ShopDesign } from './shop-design';
+import { CARD_PARTS, DESIGN_GROUPS, keptDesign, readDesign, SHOP_DESIGN, withDesign, type DesignField, type ShopDesign } from './shop-design';
 import { buttonFit } from './shop-design-css';
 import { contrastRatio, mixHex, paintedColors, parseThemeSettings, readableOn, readThemeSettings, resolveTheme, SHOP_TEMPLATES, ShopThemeError, themeCssVars, themeOn } from './shop-templates';
 
 /** A value each field takes, and one it must not. */
-const good = (field: DesignField): unknown => (field.kind === 'color' ? '#12ab9f' : field.kind === 'px' ? field.max : field.kind === 'pick' ? field.options[0] : field.kind === 'on' ? true : ['price', 'name']);
-const bad = (field: DesignField): unknown => (field.kind === 'color' ? 'red;}</style>' : field.kind === 'px' ? field.max + 1 : field.kind === 'pick' ? 'url(x)' : field.kind === 'on' ? 'yes' : ['price']);
+const good = (field: DesignField): unknown => (field.kind === 'color' ? '#12ab9f' : field.kind === 'px' ? field.max : field.kind === 'pick' ? field.options[0] : field.kind === 'on' ? true : field.kind === 'image' ? 'media:11111111-1111-4111-8111-111111111111' : field.kind === 'link' ? '/collections/sale' : ['price', 'name']);
+const bad = (field: DesignField): unknown => (field.kind === 'color' ? 'red;}</style>' : field.kind === 'px' ? field.max + 1 : field.kind === 'pick' ? 'url(x)' : field.kind === 'on' ? 'yes' : field.kind === 'image' ? 'http://a.example/x.png' : field.kind === 'link' ? 'javascript:alert(1)' : ['price']);
 const all = Object.fromEntries(DESIGN_GROUPS.map((group) => [group, Object.fromEntries(Object.entries(SHOP_DESIGN[group] as Record<string, DesignField>).map(([key, field]) => [key, good(field)]))]));
 
 describe('the shop\'s own design', () => {
@@ -17,7 +17,7 @@ describe('the shop\'s own design', () => {
     const theme = resolveTheme('fashion', {});
     expect(theme).not.toHaveProperty('design');
     expect(theme.layout).toEqual(SHOP_TEMPLATES.fashion.layout);
-    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text/.test(name))).toEqual([]);
+    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$/.test(name))).toEqual([]);
   });
 
   it('takes every field of the table, and drops keys that are not in it', () => {
@@ -31,8 +31,8 @@ describe('the shop\'s own design', () => {
       expect(() => parseThemeSettings({ design }), `${group}.${key}`).toThrow(new ShopThemeError(`design.${group}.${key}`));
       const read = readThemeSettings({ headline: 'Hello', design });
       expect(read.headline).toBe('Hello');
-      expect(read.design?.[group]).not.toHaveProperty(key);
-      expect(read.design?.[group]).toEqual(Object.fromEntries(Object.entries(all[group]).filter(([k]) => k !== key)));
+      expect(read.design?.[group] ?? {}).not.toHaveProperty(key);
+      expect(read.design?.[group] ?? {}).toEqual(Object.fromEntries(Object.entries(all[group]).filter(([k]) => k !== key)));
     }
   });
 
@@ -129,5 +129,58 @@ describe('colors of the palette and see-through ones', () => {
   it('leave the theme alone where cards are not see-through', () => {
     const theme = resolveTheme('wellness', { design: { card: { fill: '#ffee00' } } });
     expect(themeOn(theme, '#1c1c1c')).toBe(theme);
+  });
+});
+
+describe('options, fields, windows, panels and the rest', () => {
+  const vars = (design: ShopDesign) => themeCssVars(resolveTheme('wellness', { design }));
+
+  it('never put words of one color on an unknown other one', () => {
+    expect(vars({ options: { fill: '#101010', chosenFill: '#ffee00' } })).toMatchObject({ '--shop-option-text': '#ffffff', '--shop-chosen-text': '#000000', '--shop-chosen-line': '#ffee00' });
+    // Words alone bring the color that is usually behind them along, so they can be read on a section of other colors too.
+    expect(vars({ options: { text: '#222222' } })['--shop-option-fill']).toBe(SHOP_TEMPLATES.wellness.colors.surface);
+    expect(vars({ fields: { text: '#222222' } })['--shop-field-fill']).toBe('#ffffff');
+    expect(vars({ fields: { corners: 0 } })).not.toHaveProperty('--shop-field-fill');
+  });
+
+  it('keep a color circle easy to press', () => {
+    expect(vars({ circles: { size: 24 } })['--shop-circle-box']).toBe('44px');
+    expect(vars({ circles: { size: 64 } })['--shop-circle-box']).toBe('72px');
+    expect(vars({ circles: { corners: 4 } })).not.toHaveProperty('--shop-circle-box');
+  });
+
+  it('give what is in a dark window colors that can be read there, and buttons that can be seen', () => {
+    const dark = vars({ window: { fill: '#101010', corners: 0, shadow: 'none' }, main: { fill: '#111111' } });
+    expect(dark).toMatchObject({ '--shop-window-surface': '#101010', '--shop-window-text': '#ffffff', '--shop-window-corners': '0px', '--shop-window-shadow': '0 0 #0000' });
+    expect(contrastRatio(dark['--shop-window-primary'], '#101010')).toBeGreaterThanOrEqual(4.5);
+    expect(dark).not.toHaveProperty('--shop-window-main-fill');
+    expect(dark['--shop-main-fill']).toBe('#111111');
+    expect(vars({ window: { fill: '#101010' }, main: { fill: '#ffee00' } })['--shop-window-main-fill']).toBe('#ffee00');
+    // Only an edge: the colors stay the shop's.
+    expect(Object.keys(vars({ panel: { border: 2 } })).filter((key) => key.startsWith('--shop-panel-'))).toEqual(['--shop-panel-border']);
+    // Nobody knows what is behind a window, so it is never see-through.
+    expect(vars({ window: { fill: '#00000080' } })['--shop-window-surface']).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('set the font and capitals of one level of headings', () => {
+    expect(vars({ text: { titleFont: 'body', smallCase: 'upper' } })).toMatchObject({ '--shop-title-font': 'var(--shop-font-body)', '--shop-small-case': 'uppercase' });
+  });
+
+  it('take the links and pictures the rest of the shop takes', () => {
+    const read = (emptyLink: string) => readDesign({ cart: { emptyLink } })?.cart?.emptyLink;
+    expect([read('/'), read('/ALL'), read('https://a.example/x')]).toEqual(['/', '/all', 'https://a.example/x']);
+    for (const link of ['//evil.example', '/admin', 'javascript:alert(1)', 'http://a.example']) expect(read(link), link).toBeUndefined();
+    expect(readDesign({ tab: { picture: 'data:image/png;base64,AA' } })).toBeUndefined();
+  });
+
+  it('tell product cards about the letters of the currency', () => {
+    expect(resolveTheme('wellness', { design: { prices: { code: true } } }).layout.look).toEqual({ code: true });
+  });
+
+  it('keep what is not a look when the shop takes another theme', () => {
+    expect(keptDesign(undefined)).toBeUndefined();
+    expect(keptDesign({ main: { corners: 4 } })).toBeUndefined();
+    expect(keptDesign({ main: { corners: 4 }, header: { height: 60, lightLogo: 'https://a.example/l.png' }, cart: { nameCaps: true, emptyLink: '/all' }, prices: { code: true } }))
+      .toEqual({ header: { lightLogo: 'https://a.example/l.png' }, cart: { emptyLink: '/all' }, prices: { code: true } });
   });
 });

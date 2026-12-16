@@ -13,6 +13,8 @@ import { Loader2, X } from 'lucide-react';
 import { formatMoney } from '@/lib/format/money';
 import { CartLines, useCartPreview } from './cart-lines';
 import { CART_ADDED_EVENT, CART_OPEN_EVENT, cartCount } from './cart-store';
+import { useDesignExtras } from './design-context';
+import { priceText } from './price-text';
 import { shopErrorKey } from './shop-post';
 import css from './shop.module.css';
 
@@ -67,7 +69,8 @@ export function SideCart({ handle, note, preview = false }: { handle: string; no
   });
   const count = preview ? lines.length : cartCount(held);
   const currency = cart.preview?.currency;
-  const money = (minor: number) => (preview ? formatMoney(minor, null, { locale }) : currency ? formatMoney(minor, currency, { locale }) : '');
+  const { code } = useDesignExtras();
+  const money = (minor: number) => (preview ? formatMoney(minor, null, { locale }) : priceText(minor, currency, locale, code));
   const subtotal = preview ? 20000 : cart.loading || cart.failed ? null : cart.preview?.estimate?.subtotalMinor ?? cart.preview?.subtotalMinor ?? null;
   const setQty = (variantId: string, qty: number) => {
     if (preview) return;

@@ -27,21 +27,29 @@
   --k: calc(var(--shop-heading-scale, 1) * var(--shop-banner-low, 1));
   line-height: var(--shop-banner-leading, revert-layer);
   letter-spacing: var(--shop-banner-spacing, normal);
+  font-family: var(--shop-banner-font, var(--shop-font-heading));
+  text-transform: var(--shop-banner-case, var(--shop-heading-case, none));
 }
 .titleText h1.heading[class~='text-2xl'] {
   --k: calc(var(--shop-heading-scale, 1) * var(--shop-title-low, 1));
   line-height: var(--shop-title-leading, revert-layer);
   letter-spacing: var(--shop-title-spacing, normal);
+  font-family: var(--shop-title-font, var(--shop-font-heading));
+  text-transform: var(--shop-title-case, var(--shop-heading-case, none));
 }
 .sectionText h2.heading:is([class~='text-xl'], [class~='text-2xl']):not([class~='@2xl:text-4xl'], [class*='@3xl:text-']) {
   --k: calc(var(--shop-heading-scale, 1) * var(--shop-section-low, 1));
   line-height: var(--shop-section-leading, revert-layer);
   letter-spacing: var(--shop-section-spacing, normal);
+  font-family: var(--shop-section-font, var(--shop-font-heading));
+  text-transform: var(--shop-section-case, var(--shop-heading-case, none));
 }
 .smallText .heading:is(h2, h3)[class~='text-lg']:not([class*='@3xl:text-']) {
   --k: calc(var(--shop-heading-scale, 1) * var(--shop-small-low, 1));
   line-height: var(--shop-small-leading, revert-layer);
   letter-spacing: var(--shop-small-spacing, normal);
+  font-family: var(--shop-small-font, var(--shop-font-heading));
+  text-transform: var(--shop-small-case, var(--shop-heading-case, none));
 }
 @container (min-width: 42rem) {
   .bannerText .heading:is(h1, h2):is([class~='@2xl:text-5xl'], [class~='@2xl:text-4xl']) { --k: calc(var(--shop-heading-scale, 1) * var(--shop-banner, 1)); }

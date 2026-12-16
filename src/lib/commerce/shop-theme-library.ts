@@ -8,6 +8,7 @@
  * Starter texts come from `t` (Commerce.storeThemes) and are true for any shop: no numbers, reviews,
  * discounts or delivery promises. Starter pictures are empty; the shop adds its own.
  */
+import { keptDesign } from './shop-design';
 import { newSection, type FieldValues, type SectionStyle, type ShopDocument, type ShopSection, type ShopSectionType } from './shop-sections';
 import { resolveTheme, SHOP_COLOR_KEYS, SHOP_LAYOUT_OPTIONS, type ResolvedShopTheme, type ShopTemplateId, type ShopThemeSettings } from './shop-templates';
 
@@ -280,13 +281,13 @@ export const SHOP_THEMES: readonly ShopThemePreset[] = [
 
 /**
  * The document with a theme's look. The logo, the shop's own texts and pictures, social links, menu, footer,
- * pages, policies and modules stay, the shop's own design of cards, buttons and header makes way for the theme's; `starter` also replaces the home page's sections with the theme's own.
+ * pages, policies and modules stay, the shop's own design of cards, buttons and header makes way for the theme's (keptDesign: what of it is not a look); `starter` also replaces the home page's sections with the theme's own.
  */
 export function applyTheme(doc: ShopDocument, preset: ShopThemePreset, { starter, t }: { starter: boolean; t: ShopThemeT }): ShopDocument {
   const { colors, font, layout, style } = preset.theme;
   return {
     ...doc, template: preset.template,
-    theme: { ...doc.theme, colors: { ...colors }, font: { ...font }, layout: { ...layout }, style: { ...style }, design: undefined },
+    theme: { ...doc.theme, colors: { ...colors }, font: { ...font }, layout: { ...layout }, style: { ...style }, design: keptDesign(doc.theme.design) },
     ...(starter && { sections: preset.starter(t) }),
   };
 }

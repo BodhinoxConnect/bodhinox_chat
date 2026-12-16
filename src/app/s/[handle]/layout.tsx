@@ -9,6 +9,7 @@ import { notFound } from 'next/navigation';
 import { ShopFrame } from '@/components/shop-public/shop-frame';
 import { getShopGate } from '@/components/shop-public/load';
 import { ShopLock } from '@/components/shop-public/shop-lock';
+import { themeImageUrl } from '@/lib/commerce/shop-images';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
 
 export const dynamic = 'force-dynamic';
@@ -26,12 +27,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   // below would inherit them; the home, product, category and collection pages set their own.
   const image = shop.bannerUrl ?? shop.logoUrl;
   const imageUrl = image ? absoluteUrl(image) : undefined;
+  const icon = themeImageUrl(shop.handle, shop.theme.design?.tab?.picture ?? null) ?? shop.logoUrl;
   return {
     // absolute: a seller's shop never carries the app's own name in the tab.
     title: { absolute: shop.name, template: `%s | ${shop.name}` },
     description,
     robots: { index: true, follow: true },
-    icons: shop.logoUrl ? { icon: shop.logoUrl } : undefined,
+    icons: icon ? { icon } : undefined,
     openGraph: { title: shop.name, description, type: 'website', siteName: shop.name, images: imageUrl },
     twitter: { card: imageUrl ? 'summary_large_image' : 'summary', title: shop.name, description, images: imageUrl },
   };

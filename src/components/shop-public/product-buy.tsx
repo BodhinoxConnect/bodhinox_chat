@@ -25,12 +25,13 @@ import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
 import { moduleOf, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
-import { formatMoney } from '@/lib/format/money';
 import { formatShipDate } from '@/lib/commerce/selling-rules';
 import { addToCart } from './cart-store';
 import { ColorCircle, type ColorFace } from './color-circle';
+import { useDesignExtras } from './design-context';
 import { PincodeCheck } from './pincode-check';
 import { PhotoZoom } from './photo-zoom';
+import { priceText } from './price-text';
 import { productArrangement } from './product-layout';
 import { clampQty, pickValue, qtyCap, valueState, variantFor } from './product-options';
 import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
@@ -79,7 +80,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // "Save for later": kept in this browser until the visitor comes in through a shop session, which saves it to their contact.
   const savedIds = useSyncExternalStore(subscribeWishlist, wishlistSnapshot, () => '');
   const saved = variant ? savedIds.split(',').includes(variant.id) : false;
-  const money = (minor: number) => (currency ? formatMoney(minor, currency, { locale }) : '');
+  const { code } = useDesignExtras();
+  const money = (minor: number) => priceText(minor, currency, locale, code);
 
   // The phone's buy bar: shown once the main button has scrolled up out of view (no scroll polling).
   const buyButton = useRef<HTMLButtonElement>(null);

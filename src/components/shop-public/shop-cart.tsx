@@ -22,12 +22,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { Loader2, MessageCircle } from 'lucide-react';
-import { formatMoney } from '@/lib/format/money';
 import type { CartEstimate } from '@/lib/commerce/cart-estimate';
 import { parsePincode } from '@/lib/commerce/pincode';
 import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
 import { CartLines, useCartPreview, type EstimateFor } from './cart-lines';
 import { addToCart, cleanCart, readCart, writeCart, type BrowserCartLine } from './cart-store';
+import { useDesignExtras } from './design-context';
+import { priceText } from './price-text';
+import { ShopLink } from './shop-link';
 import { dropWaitingOneItem, markOneItem, markReplaceCart, readCheckout, writeCarry } from './checkout-store';
 import { shopErrorKey, shopPostJson as post } from './shop-post';
 import { readRef } from './referral-store';
@@ -77,7 +79,8 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
 
   const { lines, preview, loading, refresh, setQty } = useCartPreview(shop.handle, { one, onFail: setError });
 
-  const money = (minor: number) => (preview?.currency ? formatMoney(minor, preview.currency, { locale }) : '');
+  const { code: withCode, emptyLink } = useDesignExtras();
+  const money = (minor: number) => priceText(minor, preview?.currency, locale, withCode);
   const message = (c: string) => t(shopErrorKey(c));
   const cart = (lines ?? []).map((l) => ({ variantId: l.variantId, qty: l.qty }));
   const estimate: CartEstimate | null = preview?.estimate ?? null;
@@ -150,9 +153,9 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
   if (!lines.length) return (
     <div className="flex flex-col items-center gap-4 py-16 text-center">
       <p className="text-lg">{t('cartEmpty')}</p>
-      <Link href={`/s/${shop.handle}`} className="rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-3 font-semibold text-[var(--shop-on-primary)]">
+      <ShopLink link={emptyLink ?? '/'} base={`/s/${shop.handle}`} className="rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-3 font-semibold text-[var(--shop-on-primary)]">
         {t('keepShopping')}
-      </Link>
+      </ShopLink>
     </div>
   );
 

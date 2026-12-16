@@ -6,11 +6,12 @@ import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
 import { productPath } from '@/lib/commerce/shop-paths';
 import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
 import { USUAL_PARTS, type CardPart } from '@/lib/commerce/shop-design';
+import { SHADOWS } from '@/lib/commerce/shop-design-css';
 import { readableOn, type DrawnLayout } from '@/lib/commerce/shop-templates';
-import { formatMoney } from '@/lib/format/money';
 import { SecondPicture } from './card-second';
 import { Stars } from './product-reviews';
 import { QuickAdd } from './quick-add';
+import { priceText } from './price-text';
 import type { ShopT } from './shop-link';
 
 /**
@@ -27,7 +28,6 @@ export const cardLabels = (t: ShopT): Required<CardLabels> => ({
 export const buttonLabels = (t: ShopT, layout: DrawnLayout): Pick<CardLabels, 'add' | 'added' | 'choose'> =>
   (layout.look?.card?.button === 'show' ? { add: t('addOne'), added: t('card.added'), choose: t('card.choose') } : {});
 
-const SHADOWS = { none: '0 0 #0000', soft: '0 2px 12px rgb(0 0 0 / 0.1)', medium: '0 10px 28px rgb(0 0 0 / 0.16)', strong: '0 20px 48px rgb(0 0 0 / 0.28)' };
 const WEIGHTS = { normal: 400, medium: 500, bold: 700 };
 const PLACES = { 'top-left': 'left-2 top-2', 'top-right': 'right-2 top-2', 'bottom-left': 'bottom-2 left-2', 'bottom-right': 'bottom-2 right-2' };
 const ALIGN = { left: ['text-left', 'justify-start'], center: ['text-center', 'justify-center'], right: ['text-right', 'justify-end'] };
@@ -83,7 +83,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const cheapest = [...product.variants].sort((a, b) => a.priceMinor - b.priceMinor)[0];
   const varied = new Set(product.variants.map((v) => v.priceMinor)).size > 1;
   const soldOut = product.variants.every((v) => !v.inStock);
-  const money = (minor: number) => (currency ? formatMoney(minor, currency, { locale }) : '');
+  const money = (minor: number) => priceText(minor, currency, locale, layout.look?.code);
   const onSale = !!cheapest && cheapest.compareAtMinor !== null && cheapest.compareAtMinor > cheapest.priceMinor;
   const percent = onSale ? Math.round((1 - cheapest.priceMinor / cheapest.compareAtMinor!) * 100) : 0;
   // Quick add only when there is nothing to choose: one variant, in stock.

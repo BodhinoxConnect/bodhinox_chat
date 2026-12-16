@@ -26,12 +26,13 @@ import { readableOn, SOCIAL_KEYS, SOCIAL_NAMES, themeCssVars, type ResolvedShopT
 import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
 import { sectionLook } from './design';
+import { DesignExtrasProvider } from './design-context';
 import { LiveBeacon } from './live-beacon';
 import { PromoBar } from './promo-bar';
 import { ReferralCapture } from './referral-capture';
 import { str } from './section-kit';
 import { SHOP_FONT_CLASSES } from './shop-fonts';
-import { TEXT_LEVELS, type ShopDesign } from '@/lib/commerce/shop-design';
+import { HEADING_LEVELS, TEXT_LEVELS, type ShopDesign } from '@/lib/commerce/shop-design';
 import type { SectionContext } from './section-kit';
 import { HeaderBar, MenuDrop, MenuFold } from './shop-header';
 import { ModuleFloats, ModuleWindows, promoLines } from './shop-modules';
@@ -109,9 +110,13 @@ export function leadAttributes(sections: ShopSection[], { theme, image, preview 
 /** The classes that turn on the rules of the shop's own design (shop-frame.module.css, shop.module.css), each only for what is set. */
 function designClasses(design: ShopDesign | undefined): string {
   if (!design) return '';
-  const { text = {}, header } = design;
-  const names = [design.main && frame.ownMain, design.second && frame.ownSecond, design.second && !design.second.fill && frame.bareSecond, header && (header.height || header.logoSize || header.logo || header.menu) && `${frame.ownBar} ${css.ownBar}`,
-    ...TEXT_LEVELS.map((level) => (text[`${level}Size`] || text[`${level}Leading`] || text[`${level}Spacing`]) && css[`${level}Text`])].filter(Boolean);
+  const { text = {}, header, window: windows, panel, pill, cart } = design;
+  const names = [design.main && frame.ownMain, design.second && frame.ownSecond, design.second && !design.second.fill && frame.bareSecond, header && (header.height || header.logoSize || header.logoPhone || header.logo || header.menu) && `${frame.ownBar} ${css.ownBar}`,
+    design.options && frame.ownOptions, design.circles && frame.ownCircles, design.fields && frame.ownFields,
+    windows && frame.ownWindow, (windows?.fill || windows?.text) && frame.paintWindow, panel && frame.ownPanel, (panel?.fill || panel?.text) && frame.paintPanel,
+    pill && frame.ownPill, (pill?.fill || pill?.text) && frame.paintPill,
+    cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons,
+    ...TEXT_LEVELS.map((level) => (text[`${level}Size`] || text[`${level}Leading`] || text[`${level}Spacing`] || HEADING_LEVELS.some((l) => l === level && (text[`${l}Font`] || text[`${l}Case`]))) && css[`${level}Text`])].filter(Boolean);
   return names.length ? ` ${names.join(' ')}` : '';
 }
 
@@ -160,12 +165,18 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
     </Link>
   );
 
+  const ownLogo = own.logoSize || own.logoPhone;
+  const logoLook = ownLogo ? `${frame.logo} w-auto object-contain` : 'h-9 w-auto max-w-[160px] object-contain';
+  // Only a header that can be see-through has a use for it.
+  const lightLogo = shop.logoUrl && (over || own.over) ? imageOf(own.lightLogo ?? null) : null;
   const logo = (
     <Link href={base} className="flex min-w-0 items-center gap-2" aria-label={t('home')}>
       {shop.logoUrl
         // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
-        ? <img src={shop.logoUrl} alt={shop.name} className={own.logoSize ? `${frame.logo} w-auto object-contain` : 'h-9 w-auto max-w-[160px] object-contain'} />
+        ? <img src={shop.logoUrl} alt={shop.name} className={lightLogo ? `${logoLook} ${frame.logoUsual}` : logoLook} />
         : <span className={`truncate font-semibold ${centered ? 'text-xl @2xl:text-2xl' : 'text-lg'} ${css.heading}`}>{shop.name}</span>}
+      {/* eslint-disable-next-line @next/next/no-img-element -- as above */}
+      {lightLogo && <img src={lightLogo} alt={shop.name} className={`${logoLook} ${frame.logoLight}`} />}
     </Link>
   );
   // Under a link that opens, the link itself comes first, so its own page stays in reach.
@@ -216,7 +227,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   );
 
   // A height of the shop's own is the least the row gets: a large logo, or a menu that needs two lines, still fits.
-  const grows = own.height || own.logoSize || own.menu || own.logo;
+  const grows = own.height || ownLogo || own.menu || own.logo;
   const rowHeight = (least: string) => `${own.height ? frame.tall : least} py-1`;
   const bold = layout.header === 'band' ? 'font-semibold' : '';
   const menuBelow = menuAt === 'below' && (
@@ -333,6 +344,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const searchRow = !searchFirst && !searchIcon;
 
   return (
+    <DesignExtrasProvider code={shop.theme.design?.prices?.code} emptyLink={shop.theme.design?.cart?.emptyLink}>
     <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(shop.theme.design)}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>
@@ -344,7 +356,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
           {shop.theme.announcement}
         </p>
       )}
-      {over || elsewhere ? <HeaderBar home={preview ? null : base} over={over && { text: over.text, room: over.room, shade: over.picture && readableOn(over.text) === '#000000' }} elsewhere={elsewhere} className={searchRow ? `${bar} ${frame.rowed}` : bar}>{header}</HeaderBar>
+      {over || elsewhere ? <HeaderBar home={preview ? null : base} over={over && { text: over.text, room: over.room, shade: over.picture && readableOn(over.text) === '#000000', ...(lightLogo && readableOn(over.text) === '#ffffff' && { dark: true }) }} elsewhere={elsewhere} className={searchRow ? `${bar} ${frame.rowed}` : bar}>{header}</HeaderBar>
         : <header data-part="header" className={bar}>{header}</header>}
       {searchRow && <div className={`mx-auto max-w-[var(--shop-width)] px-4 pt-3${over || elsewhere ? ` ${frame.row}` : ''}`}>{search}</div>}
       {/* --shop-lead and --shop-tail pull a full-width first or last section up to the header and down to the footer. */}
@@ -355,6 +367,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       <ModuleFloats modules={shop.modules} handle={shop.handle} whatsappPhone={shop.whatsappPhone} t={t} preview={preview} />
       <ModuleWindows modules={shop.modules} handle={shop.handle} image={imageOf} t={t} preview={preview} openModule={openModule} />
     </div>
+    </DesignExtrasProvider>
   );
 }
 

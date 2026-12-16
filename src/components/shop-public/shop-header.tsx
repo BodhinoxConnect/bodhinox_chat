@@ -14,7 +14,7 @@ export function HeaderBar({ home, over: first, elsewhere = false, className, chi
   /** The home page's address; null in the builder, which only gives `over` on the home page. */
   home: string | null;
   /** On the home page. `shade`: light words on a picture. `room`: where the section makes room for it. */
-  over: { text: string; shade: boolean; room: string } | null;
+  over: { text: string; shade: boolean; room: string; /** The shop has a light logo, which is not for dark words. */ dark?: boolean } | null;
   /** The other pages say themselves what they start with (leadAttributes in shop-frame.tsx). */
   elsewhere?: boolean; className: string; children: ReactNode;
 }) {
@@ -37,7 +37,7 @@ export function HeaderBar({ home, over: first, elsewhere = false, className, chi
   return (
     <>
       <span ref={mark} aria-hidden className="pointer-events-none absolute size-px" />
-      <header ref={bar} data-part="header" data-room={top?.room} data-picture={top?.shade || undefined}
+      <header ref={bar} data-part="header" data-room={top?.room} data-picture={top?.shade || undefined} data-words={top?.dark ? 'dark' : undefined}
         style={top ? { '--over': top.text } as CSSProperties : undefined} className={over ? `${className} ${top ? css.over : css.pageOver}` : className}>{children}</header>
     </>
   );

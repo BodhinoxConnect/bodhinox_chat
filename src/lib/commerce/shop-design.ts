@@ -1,10 +1,12 @@
 /**
- * The shop's own design of its product cards, buttons, badges, letters and header (`theme.design`), beyond the ready looks of
- * shop-templates.ts. A fixed table of fields says what can be set; only what a shop set is stored, and a shop that set nothing is
- * drawn as it always was. Values are pixels in a range, colors (shop-color-value.ts) and fixed options, never customer code. Client-safe;
- * shop-templates.ts reads it, so it imports nothing of that.
+ * The shop's own design of its product cards, buttons, badges, letters, header, product options, form fields, windows, cart and small
+ * things (`theme.design`), beyond the ready looks of shop-templates.ts. A fixed table of fields says what can be set; only what a shop set is stored, and a shop that set nothing is
+ * drawn as it always was. Values are pixels in a range, colors (shop-color-value.ts), fixed options, and the pictures and links the rest of
+ * the shop takes, never customer code. Client-safe; shop-templates.ts reads it, so what comes from there is only used inside functions.
  */
 import { colorValue, resolveColor, type Palette } from './shop-color-value';
+import { SHOP_PATH } from './shop-paths';
+import { parseImageRef, safeHttpsUrl } from './shop-templates';
 
 /** The words a product card can show, under (or over, or beside) its photo. The photo and the button have their own places. */
 export const CARD_PARTS = ['category', 'name', 'rating', 'price', 'colors'] as const;
@@ -19,21 +21,31 @@ export type DesignField =
   | { kind: 'px'; min: number; max: number }
   | { kind: 'pick'; options: readonly string[] }
   | { kind: 'on' }
+  /** An https address or `media:<uuid>`, like the logo. Never part of the style sheet. */
+  | { kind: 'image' }
+  /** A path of the shop or an https address, like any button's link. */
+  | { kind: 'link' }
   /** The words of a card in their order; those left out are not shown. The name is always there: it is what the card's link is called. */
   | { kind: 'parts' };
 
 const color = { kind: 'color' } as const;
 const on = { kind: 'on' } as const;
+const image = { kind: 'image' } as const;
 const px = <A extends number, B extends number>(min: A, max: B) => ({ kind: 'px', min, max }) as const;
 const pick = <const T extends readonly string[]>(...options: T) => ({ kind: 'pick', options }) as const;
 
 const LEADING = ['tight', 'normal', 'loose'] as const;
 const SPACING = ['tight', 'normal', 'wide', 'wider'] as const;
+const CASES = ['normal', 'upper'] as const;
+const FONTS = ['body', 'heading'] as const;
+const SHADOW = ['none', 'soft', 'medium', 'strong'] as const;
 /** A filled button ("main") and one with only an edge ("second"). The size of a button is not a choice: it stays easy to press. */
 const button = {
   fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40),
-  font: pick('body', 'heading'), letterCase: pick('normal', 'upper'), spacing: pick(...SPACING),
+  font: pick(...FONTS), letterCase: pick(...CASES), spacing: pick(...SPACING),
 };
+/** What opens over the page. Its own colors are always solid: nobody knows what is behind it. */
+const over = { fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40), shadow: pick(...SHADOW) };
 
 /** Everything that can be set. A field that is not set leaves what the shop's theme does. */
 export const SHOP_DESIGN = {
@@ -44,14 +56,14 @@ export const SHOP_DESIGN = {
     align: pick('left', 'center', 'right'),
     /** Between the words, and around them. */
     gap: px(0, 32), pad: px(0, 32),
-    fill: color, text: color, border: px(0, 8), borderColor: color, corners: px(0, 40), shadow: pick('none', 'soft', 'medium', 'strong'),
+    fill: color, text: color, border: px(0, 8), borderColor: color, corners: px(0, 40), shadow: pick(...SHADOW),
     photoPad: px(0, 24), photoCorners: px(0, 40),
     nameSize: px(12, 28), nameWeight: pick('normal', 'medium', 'bold'), priceSize: px(12, 28), priceColor: color,
   },
   main: button,
   second: button,
   badge: {
-    place: pick('top-left', 'top-right', 'bottom-left', 'bottom-right'), corners: px(0, 20), letterCase: pick('normal', 'upper'),
+    place: pick('top-left', 'top-right', 'bottom-left', 'bottom-right'), corners: px(0, 20), letterCase: pick(...CASES),
     saleFill: color, saleText: color, soldFill: color, soldText: color,
   },
   /** Sizes are those on a computer; large ones get smaller on phones by themselves. */
@@ -61,6 +73,8 @@ export const SHOP_DESIGN = {
     sectionSize: px(16, 64), sectionLeading: pick(...LEADING), sectionSpacing: pick(...SPACING),
     smallSize: px(14, 40), smallLeading: pick(...LEADING), smallSpacing: pick(...SPACING),
     bodySize: px(14, 20), bodyLeading: pick(...LEADING), bodySpacing: pick(...SPACING),
+    bannerFont: pick(...FONTS), bannerCase: pick(...CASES), titleFont: pick(...FONTS), titleCase: pick(...CASES),
+    sectionFont: pick(...FONTS), sectionCase: pick(...CASES), smallFont: pick(...FONTS), smallCase: pick(...CASES),
   },
   header: {
     /** On a look that puts search first these two do nothing. */
@@ -69,7 +83,40 @@ export const SHOP_DESIGN = {
     fill: color, text: color, border: px(0, 6), borderColor: color,
     /** See-through over a wide first section on the other pages too (the home page has `style.headerOver`). */
     over: on,
+    /** Instead of a smaller `logoSize`. */
+    logoPhone: px(20, 80),
+    /** Takes the logo's place while the header is see-through and its words are light. */
+    lightLogo: image,
   },
+  /** The buttons of the product page's options that show words; "chosen" is the one the buyer picked. */
+  options: {
+    fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40),
+    chosenFill: color, chosenText: color, chosenBorder: color,
+    /** The buttons share the whole row instead of being as wide as their words. */
+    stretch: on,
+  },
+  /** The product page's color circles (and squares and small photos). What is pressed around one stays 44px or more. */
+  circles: { size: px(24, 64), corners: px(0, 32), border: px(0, 6), borderColor: color },
+  /** Fields of the shop itself: search, sorting and filters, pincode and discount code. Never those of sign-in, account and checkout. */
+  fields: { fill: color, text: color, border: px(0, 4), borderColor: color, corners: px(0, 40) },
+  /** Pop-ups, the age check and the size guide; the full-screen photo takes the colors. */
+  window: over,
+  /** The side cart, the filters and the menus of the header. */
+  panel: over,
+  /** Small buttons of the categories, search suggestions and the pop-up's discount code. */
+  pill: { fill: color, text: color, borderColor: color, corners: px(0, 40) },
+  cart: {
+    nameCaps: on,
+    /** The pictures of "You may also like"; the lines of a cart have none. */
+    pictureCorners: px(0, 40), pictureBorder: px(0, 6), pictureLine: color,
+    /** Where the button of an empty cart leads; the home page without it. */
+    emptyLink: { kind: 'link' },
+  },
+  icons: { weight: pick('thin', 'bold') },
+  /** The currency's letters after the price, on cards, the product page and in the cart. */
+  prices: { code: on },
+  /** The picture in the browser's tab; the logo without it. */
+  tab: { picture: image },
 } as const satisfies Record<string, Record<string, DesignField>>;
 
 export type DesignGroup = keyof typeof SHOP_DESIGN;
@@ -77,8 +124,10 @@ export const DESIGN_GROUPS = Object.keys(SHOP_DESIGN) as DesignGroup[];
 /** The kinds of text whose size can be set, the largest first. */
 export const TEXT_LEVELS = ['banner', 'title', 'section', 'small', 'body'] as const;
 export type TextLevel = (typeof TEXT_LEVELS)[number];
+/** Those that are headings: they can have a font and capitals of their own. */
+export const HEADING_LEVELS = ['banner', 'title', 'section', 'small'] as const;
 
-type ValueOf<F> = F extends { kind: 'color' } ? string : F extends { kind: 'px' } ? number : F extends { kind: 'on' } ? true
+type ValueOf<F> = F extends { kind: 'color' | 'image' | 'link' } ? string : F extends { kind: 'px' } ? number : F extends { kind: 'on' } ? true
   : F extends { kind: 'parts' } ? CardPart[] : F extends { options: readonly (infer O)[] } ? O : never;
 export type DesignOf<G extends DesignGroup> = { -readonly [K in keyof (typeof SHOP_DESIGN)[G]]?: ValueOf<(typeof SHOP_DESIGN)[G][K]> };
 export type ShopDesign = { [G in DesignGroup]?: DesignOf<G> };
@@ -87,8 +136,18 @@ export type BadgeDesign = DesignOf<'badge'>;
 export type ButtonDesign = DesignOf<'main'>;
 export type TextDesign = DesignOf<'text'>;
 export type HeaderDesign = DesignOf<'header'>;
+export type OverDesign = DesignOf<'window'>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
+function imageValue(raw: unknown): string | undefined {
+  try { return parseImageRef(raw, '') ?? undefined; } catch { return undefined; }
+}
+function linkValue(raw: unknown): string | undefined {
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  if (!text.startsWith('/')) return safeHttpsUrl(text) ?? undefined;
+  return SHOP_PATH.test(text.toLowerCase()) ? text.toLowerCase() : undefined;
+}
 
 /** One value as stored, or undefined when it is not one of the field's. */
 function valueOf(field: DesignField, raw: unknown): unknown {
@@ -97,6 +156,8 @@ function valueOf(field: DesignField, raw: unknown): unknown {
     case 'px': return typeof raw === 'number' && Number.isInteger(raw) && raw >= field.min && raw <= field.max ? raw : undefined;
     case 'pick': return typeof raw === 'string' && field.options.includes(raw) ? raw : undefined;
     case 'on': return raw === true ? true : undefined;
+    case 'image': return imageValue(raw);
+    case 'link': return linkValue(raw);
     case 'parts': return Array.isArray(raw) && raw.length <= CARD_PARTS.length && raw.every((part, i) => (CARD_PARTS as readonly unknown[]).includes(part) && raw.indexOf(part) === i) && raw.includes('name')
       ? [...raw] : undefined;
   }
@@ -137,4 +198,10 @@ export function drawnDesign(design: ShopDesign, palette: Palette): ShopDesign {
 /** The design with some fields of one group changed; an undefined value goes back to the theme's own. */
 export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined, group: G, patch: DesignOf<G>): ShopDesign | undefined {
   return readDesign({ ...design, [group]: { ...design?.[group], ...patch } });
+}
+
+/** What is the shop's and not a look, so it stays when the shop takes another theme. */
+export function keptDesign(design: ShopDesign | undefined): ShopDesign | undefined {
+  const { header, cart, prices, tab } = design ?? {};
+  return readDesign({ header: { lightLogo: header?.lightLogo }, cart: { emptyLink: cart?.emptyLink }, prices, tab });
 }
