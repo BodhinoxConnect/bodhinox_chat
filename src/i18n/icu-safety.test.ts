@@ -61,7 +61,8 @@ function tsxFiles(dir: string): string[] {
   });
 }
 
-describe('ICU-hostile strings are not read with plain t()', () => {
+// Parses every catalogue and every screen, so it needs more than the default 5 s on a busy machine.
+describe('ICU-hostile strings are not read with plain t()', { timeout: 60_000 }, () => {
   it('no translation is unreadable where English is readable', () => {
     const english = new Set(icuHostileKeys());
     const files = readdirSync(MESSAGES_DIR).filter((file) => file.endsWith('.json') && file !== 'en.json');
