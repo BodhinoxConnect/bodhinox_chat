@@ -7,13 +7,13 @@ import { webhookDataForEvent } from './webhook-data';
 
 const A = '11111111-1111-4111-8111-111111111111', O = '22222222-2222-4222-8222-222222222222', C = '33333333-3333-4333-8333-333333333333';
 const STORE = '44444444-4444-4444-8444-444444444444';
-const body = (order: Record<string, unknown>) => webhookDataForEvent(
+const body = (order: Record<string, unknown>, type = 'order.paid', status = 'paid') => webhookDataForEvent(
   { $queryRaw: async () => [{
     id: O, source: 'storefront', external_id: null, status: 'paid', total_minor: BigInt(149950), currency: 'INR', contact_id: C, conversation_id: null,
     item_count: 3, customer_name: 'Asha Rao', customer_phone: '+919800000101', external_number: null, external_status: null, external_store_id: null,
     ...order,
   }] } as unknown as TenantTransaction,
-  { id: 'e', account_id: A, type: 'order.paid', subject_kind: 'order', subject_id: O, contact_id: C, data: { status: 'paid', from_status: 'confirmed' },
+  { id: 'e', account_id: A, type, subject_kind: 'order', subject_id: O, contact_id: C, data: { status, from_status: 'confirmed' },
     occurred_at: new Date('2026-12-16T10:00:00Z') } as unknown as DomainEventRow,
 );
 
@@ -25,6 +25,13 @@ describe('webhookDataForEvent for orders', () => {
       .toMatchObject({ external_id: '820', order_number: '#1001', status: 'paid' });
     // A store order without its own status word falls back to ours.
     expect(await body({ source: 'shopify', external_id: '820' })).toMatchObject({ external_id: '820', order_number: null, status: 'paid' });
+  });
+
+  it('sends shipped and delivered with our status, created with the store\'s word', async () => {
+    const order = { source: 'shopify', external_id: '820', external_number: '#1001', external_status: 'pending' };
+    expect(await body(order, 'order.created', 'confirmed')).toMatchObject({ status: 'pending' });
+    expect(await body(order, 'order.shipped', 'dispatched')).toMatchObject({ status: 'dispatched', order_number: '#1001', external_id: '820' });
+    expect(await body(order, 'order.delivered', 'fulfilled')).toMatchObject({ status: 'fulfilled' });
   });
 
   it('leaves any other order\'s body exactly as it was', async () => {

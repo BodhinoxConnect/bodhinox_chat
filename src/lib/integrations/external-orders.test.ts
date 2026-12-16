@@ -43,6 +43,9 @@ describe('advanceStatus', () => {
       for (const [to, b] of ranked) expect(advanceStatus(from, to), `${from} > ${to}`).toBe(b > a ? to : from);
     for (const [to] of ranked) expect(advanceStatus('cancelled', to)).toBe('cancelled');
     expect(advanceStatus('paid', null)).toBe('paid');
+    // WooCommerce places a cash on delivery order as pending, then confirms it.
+    expect(advanceStatus('awaiting_payment', 'confirmed')).toBe('confirmed');
+    expect(advanceStatus('confirmed', 'awaiting_payment')).toBe('confirmed');
   });
 });
 
@@ -136,11 +139,13 @@ describe('mapWooOrder', () => {
     ['on-hold', { status: 'on-hold' }, 'awaiting_payment', false, 'online'],
     ['processing, paid', { status: 'processing', date_paid_gmt: PAID }, 'paid', true, 'online'],
     ['processing, cash on delivery', { status: 'processing', payment_method: 'cod' }, 'confirmed', false, 'cod'],
+    ['processing, cash on delivery dated as paid', { status: 'processing', payment_method: 'cod', date_paid_gmt: PAID }, 'confirmed', false, 'cod'],
+    ['completed, cash on delivery', { status: 'completed', payment_method: 'cod', date_paid_gmt: PAID }, 'fulfilled', true, 'cod'],
     ['completed', { status: 'completed', date_paid_gmt: PAID }, 'fulfilled', true, 'online'],
     ['completed, never paid', { status: 'completed' }, 'fulfilled', false, 'online'],
     ['cancelled', { status: 'cancelled' }, 'cancelled', false, 'online'],
     ['refunded', { status: 'refunded', date_paid_gmt: PAID }, 'cancelled', false, 'online'],
-    ['failed', { status: 'failed' }, 'cancelled', false, 'online'],
+    ['failed', { status: 'failed' }, 'awaiting_payment', false, 'online'],
     ['a plugin status', { status: 'awaiting-pickup', date_paid_gmt: PAID }, null, false, 'online'],
   ])('%s', (_name, over, status, paid, paymentMethod) => {
     expect(saved(woo(over))).toMatchObject({ status, paid, paymentMethod, storeStatus: over.status });

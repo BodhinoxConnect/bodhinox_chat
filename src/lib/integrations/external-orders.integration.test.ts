@@ -50,6 +50,7 @@ let hook = 0, lastId = Number(`${seed}000`);
 const stores: { id: string; secret: string }[] = [];
 let rule = '', flow = '';
 const nextId = () => ++lastId;
+const meta = { attempts: 1, maxAttempts: 5 };
 const phoneOf = (id: number) => `+9198${String(id).slice(-8)}`;
 const at = (minute: number) => new Date(Date.UTC(2026, 10, 2, 10, minute)).toISOString();
 
@@ -239,6 +240,41 @@ describe.skipIf(!db)('store orders on PostgreSQL', { timeout: 180_000 }, () => {
     expect(await count('FROM commerce_events WHERE account_id=$1 AND external_id=$2', [accountA, String(gone)])).toBe(0);
   });
 
+  it('WooCommerce: a failed payment can still be paid', async () => {
+    const id = nextId(), key = `${stores[0].id}:${id}`;
+    await woo('order.created', id, { status: 'failed' });
+    expect((await orders(key))[0]).toMatchObject({ status: 'awaiting_payment', external_status: 'failed', amount_paid_minor: '0' });
+    for (const minute of ['02', '03'])
+      await woo('order.updated', id, { status: 'processing', date_paid_gmt: '2026-11-02T10:02:00', date_modified_gmt: `2026-11-02T10:${minute}:00` });
+    const [order] = await orders(key);
+    expect(order).toMatchObject({ status: 'paid', amount_paid_minor: '30000' });
+    expect(await typesOf(order.id)).toEqual(['order.created', 'order.paid']);
+  });
+
+  it('WooCommerce: cash on delivery is confirmed, and paid only when completed', async () => {
+    const id = nextId(), key = `${stores[0].id}:${id}`, cod = { payment_method: 'cod' }, paid = { ...cod, date_paid_gmt: '2026-11-02T10:01:00' };
+    await woo('order.created', id, cod);
+    expect((await orders(key))[0].status).toBe('awaiting_payment');
+    await woo('order.updated', id, { ...paid, status: 'processing', date_modified_gmt: '2026-11-02T10:01:00' });
+    let [order] = await orders(key);
+    expect(order).toMatchObject({ status: 'confirmed', payment_method: 'cod', paid_at: null, amount_paid_minor: '0' });
+    expect(await typesOf(order.id)).toEqual(['order.created']);
+    await woo('order.updated', id, { ...paid, status: 'completed', date_modified_gmt: '2026-11-02T10:05:00' });
+    [order] = await orders(key);
+    expect(order).toMatchObject({ status: 'fulfilled', amount_paid_minor: '30000' });
+    expect(await typesOf(order.id)).toEqual(['order.created', 'order.delivered', 'order.paid']);
+  });
+
+  it('an order first seen shipped or completed still records that, once', async () => {
+    const id = nextId(), done = nextId(), shipped = { financial_status: 'paid', fulfillment_status: 'fulfilled' };
+    await shopify('orders/fulfilled', id, { ...shipped, updated_at: at(2) });
+    await shopify('orders/create', id, { updated_at: at(1) });
+    await shopify('orders/fulfilled', id, { ...shipped, updated_at: at(3) });
+    expect(await typesOf((await orders(String(id)))[0].id)).toEqual(['order.created', 'order.paid', 'order.shipped']);
+    await woo('order.updated', done, { status: 'completed', date_paid_gmt: '2026-11-02T10:02:00' });
+    expect(await typesOf((await orders(`${stores[0].id}:${done}`))[0].id)).toEqual(['order.created', 'order.delivered', 'order.paid']);
+  });
+
   it('switch off: no order, and one direct webhook; switch on: one webhook per event through the feed', async () => {
     const off = nextId();
     process.env.EXTERNAL_ORDERS_ENABLED = '';
@@ -263,12 +299,12 @@ describe.skipIf(!db)('store orders on PostgreSQL', { timeout: 180_000 }, () => {
     const [placed] = await orders(key);
     // As if a COD question were pending: the handler still refuses, because the order is the store's.
     await owner.query("UPDATE orders SET cod_confirmation='pending' WHERE id=$1", [placed.id]);
-    await handleCodConfirmJob(accountA, { orderId: placed.id });
+    await handleCodConfirmJob(accountA, { orderId: placed.id }, meta);
     await createCheckoutLinkJob(accountA, { orderId: placed.id, attempt: 0 });
     await woo('order.updated', id, { status: 'completed', payment_method: 'cod', date_paid_gmt: '2026-11-02T10:02:00', date_modified_gmt: '2026-11-02T10:03:00' });
     for (const kind of ['dispatched', 'delivered', 'feedback', 'product_follow_up', 'repeat_purchase', 'digital_delivery'] as const)
-      await handleOrderFollowupJob(accountA, { orderId: placed.id, kind });
-    await handleReviewRequestJob(accountA, { orderId: placed.id });
+      await handleOrderFollowupJob(accountA, { orderId: placed.id, kind }, meta);
+    await handleReviewRequestJob(accountA, { orderId: placed.id }, meta);
     expect(await handleOrderEmailJob(accountA, { orderId: placed.id })).toBe('done');
     await owner.query('INSERT INTO conversations(account_id,user_id,contact_id) VALUES($1,$2,$3)', [accountA, ownerA, placed.contact_id]);
     for (const event of await eventsOf(placed.id)) await handleEventDispatchJob(accountA, { eventId: event.id });
@@ -285,6 +321,34 @@ describe.skipIf(!db)('store orders on PostgreSQL', { timeout: 180_000 }, () => {
     // The buyer's own list in the Bodhinox shop does not show it.
     expect((await withTenant(workerA, (tx) => listOrdersTx(tx, { accountId: accountA, contactId: placed.contact_id } as Parameters<typeof listOrdersTx>[1], 1),
       getWorkerPrisma())).orders).toEqual([]);
+  });
+
+  it('the source is what stops those jobs: the same order placed by hand does leave rows', async () => {
+    const contact = (await one("INSERT INTO contacts(account_id,user_id,name,phone) VALUES($1,$2,'Meera',$3) RETURNING id", [accountA, ownerA, phoneOf(nextId())])).id;
+    const result: Record<string, unknown> = {};
+    for (const source of ['woocommerce', 'manual']) {
+      const place = async (status: string, method: string, cod: string | null) => (await one(`INSERT INTO orders(account_id,source,external_id,contact_id,currency,
+          subtotal_minor,total_minor,tax_inclusive,status,payment_method,cod_confirmation,checkout_attempt,priced_at)
+        VALUES($1,$2,$3,$4,'INR',30000,30000,true,$5,$6,$7,1,$8) RETURNING id`, [accountA, source, `control:${nextId()}`, contact, status, method, cod,
+        status === 'awaiting_payment' ? new Date() : null])).id as string;
+      const unpaid = await place('awaiting_payment', 'online', null);
+      await createCheckoutLinkJob(accountA, { orderId: unpaid, attempt: 1 });
+      const placed = await place('confirmed', 'cod', 'pending');
+      await handleCodConfirmJob(accountA, { orderId: placed }, meta);
+      await handleOrderFollowupJob(accountA, { orderId: placed, kind: 'dispatched' }, meta);
+      await handleReviewRequestJob(accountA, { orderId: placed }, meta);
+      const email = await handleOrderEmailJob(accountA, { orderId: placed });
+      result[source] = {
+        unpaid: (await one('SELECT status FROM orders WHERE id=$1', [unpaid])).status, email,
+        messages: (await owner.query('SELECT kind FROM order_messages WHERE order_id=$1 ORDER BY kind', [placed])).rows.map((r) => r.kind),
+        emails: await count('FROM shop_order_emails WHERE order_id=$1', [placed]),
+      };
+    }
+    expect(result).toEqual({
+      woocommerce: { unpaid: 'awaiting_payment', email: 'done', messages: [], emails: 0 },
+      // No Razorpay account: the link job closes the order.
+      manual: { unpaid: 'expired', email: 'skipped', messages: ['cod_confirm', 'dispatched', 'review_request'], emails: 1 },
+    });
   });
 
   it('staff cannot change the status of a store order; other orders behave as before', async () => {

@@ -37,7 +37,7 @@ export function externalOrdersEnabled(): boolean {
 }
 
 export const EXTERNAL_STATUS_RANK: Partial<Record<OrderStatus, number>> = {
-  new: 0, awaiting_payment: 1, confirmed: 1, paid: 2, partially_shipped: 3, dispatched: 4, fulfilled: 5, cancelled: 6,
+  new: 0, awaiting_payment: 1, confirmed: 2, paid: 3, partially_shipped: 4, dispatched: 5, fulfilled: 6, cancelled: 7,
 };
 
 /** The status after a delivery: `next` when it ranks higher, else `current`. Cancelled is final. */
@@ -192,13 +192,17 @@ export function mapShopifyOrder(
   };
 }
 
-/** The order status a WooCommerce status word stands for; null for a word we do not know (a plugin's own status). */
+/**
+ * The order status a WooCommerce status word stands for; null for a word we do not know (a plugin's own status).
+ * A failed order is unpaid, not over: the buyer can pay it again. WooCommerce also dates cash on delivery as paid
+ * when it reaches processing, before any cash is collected, so that date counts only once the order is completed.
+ */
 function wooStatus(order: WooOrder): OrderStatus | null {
   switch (order.status) {
-    case 'pending': case 'on-hold': return 'awaiting_payment';
-    case 'processing': return order.datePaid ? 'paid' : 'confirmed';
+    case 'pending': case 'on-hold': case 'failed': return 'awaiting_payment';
+    case 'processing': return order.datePaid && order.paymentMethod !== 'cod' ? 'paid' : 'confirmed';
     case 'completed': return 'fulfilled';
-    case 'cancelled': case 'refunded': case 'failed': return 'cancelled';
+    case 'cancelled': case 'refunded': return 'cancelled';
     default: return null;
   }
 }
@@ -262,9 +266,10 @@ async function insertItems(tx: TenantTransaction, accountId: string, orderId: st
  * store sends it again.
  *
  * The orders triggers record order.created, order.paid, order.shipped and
- * order.delivered. They miss one case: an order paid after it shipped (cash on
- * delivery), or first seen when already shipped, never passes through `paid`.
- * order.paid is then recorded here under the trigger's own key, so at most once.
+ * order.delivered. They miss two cases, recorded here under the triggers' own
+ * keys, so at most once: an order paid after it shipped (cash on delivery) or
+ * first seen when already shipped never passes through `paid`, and an order
+ * first saved as shipped or delivered never changes to that status.
  */
 export async function upsertExternalOrder(
   tx: TenantTransaction, accountId: string, input: ExternalOrderInput, contactId: string | null,
@@ -311,11 +316,12 @@ export async function upsertExternalOrder(
       WHERE account_id=${accountId}::uuid AND id=${stored.id}::uuid
       RETURNING id::text AS id, status, contact_id::text AS contact_id, total_minor`;
   }
-  if (input.paid && input.status !== 'cancelled' && row.status !== 'paid') {
-    await emitDomainEvent(tx, {
-      accountId, type: 'order.paid', subject: { kind: 'order', id: row.id }, contactId: row.contact_id, dedupeKey: `order:${row.id}:paid`,
-      data: { order_id: row.id, source: input.source, status: row.status, total_minor: Number(row.total_minor), currency: input.currency },
-    });
-  }
+  const emit = (kind: 'paid' | 'shipped' | 'delivered') => emitDomainEvent(tx, {
+    accountId, type: `order.${kind}`, subject: { kind: 'order', id: row.id }, contactId: row.contact_id, dedupeKey: `order:${row.id}:${kind}`,
+    data: { order_id: row.id, source: input.source, status: row.status, total_minor: Number(row.total_minor), currency: input.currency },
+  });
+  if (input.paid && input.status !== 'cancelled' && row.status !== 'paid') await emit('paid');
+  if (created && (row.status === 'partially_shipped' || row.status === 'dispatched')) await emit('shipped');
+  if (created && row.status === 'fulfilled') await emit('delivered');
   return { orderId: row.id, created };
 }

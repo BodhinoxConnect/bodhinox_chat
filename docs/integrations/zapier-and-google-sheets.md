@@ -70,9 +70,11 @@ not know are `null`; `order_id` is null when the order is not stored in Bodhinox
 
 When Bodhinox saves Shopify and WooCommerce orders as orders (a switch that is
 off today), the body keeps this shape with `order_id` filled in, and
-`order.shipped` and `order.delivered` can also arrive for store orders. An order
+`order.shipped` and `order.delivered` can also arrive for store orders. `status` is
+the store's own word on `order.created` and `order.paid`, and Bodhinox's
+(`partially_shipped`, `dispatched`, `fulfilled`) on the other two. An order
 that was already open when the switch is turned on sends `order.created` once
-more (and `order.paid`, if it was paid): ignore an `external_id` you have handled.
+more (and `order.paid`, `order.shipped` or `order.delivered`, if it had got that far): ignore an `external_id` you have handled.
 
 ### `payment_link.paid`
 

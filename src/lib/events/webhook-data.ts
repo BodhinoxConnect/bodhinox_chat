@@ -32,7 +32,9 @@ export async function webhookDataForEvent(tx: TenantTransaction, event: DomainEv
       WHERE o.account_id=${event.account_id}::uuid AND o.id=${event.subject_id}::uuid`;
     if (!order) return null;
     // A store order keeps what receivers got before it was saved: the store's own number, status word and id.
+    // Shipped and delivered are new for it, and carry our status like any other order (Shopify's word is about the money).
     const store = isExternalOrderSource(order.source);
+    const storeWord = store && (event.type === 'order.created' || event.type === 'order.paid') ? order.external_status : null;
     const storePrefix = `${order.external_store_id}:`;
     return {
       ...orderWebhookData({
@@ -41,7 +43,7 @@ export async function webhookDataForEvent(tx: TenantTransaction, event: DomainEv
         source: order.source === 'whatsapp' ? 'whatsapp_cart' : order.source,
         externalId: store && order.external_id?.startsWith(storePrefix) ? order.external_id.slice(storePrefix.length) : order.external_id,
         ...(store ? { orderNumber: order.external_number } : {}),
-        status: String((store ? order.external_status : null) ?? event.data.status ?? order.status),
+        status: String(storeWord ?? event.data.status ?? order.status),
         totalMinor: order.total_minor === null ? null : Number(order.total_minor), currency: order.currency,
         itemCount: order.item_count, contactId: order.contact_id, conversationId: order.conversation_id,
         customerName: order.customer_name, customerPhone: order.customer_phone, occurredAt: event.occurred_at,
