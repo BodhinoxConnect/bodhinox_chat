@@ -99,6 +99,8 @@ export const CASES: Case[] = [
   { route: 'contacts/[id]/consent', method: 'POST', params: id('contactId'), body: () => ({ state: 'opted_out' }) },
   { route: 'contacts/[id]/consent', method: 'POST', params: id('contactId'), body: () => ({ state: 'opted_in' }), as: 'agent' },
   { route: 'contacts/[id]/consent', method: 'POST', params: id('contactId'), body: () => ({ state: 'opted_out', channel: 'instagram' }), as: 'agent' },
+  // The consent history answers 404 to everyone while its switch is off, so the case runs with it on.
+  { route: 'contacts/[id]/consent/events', method: 'GET', params: id('contactId'), env: { CONSENT_STATUS_V2_ENABLED: 'true' } },
   // Contact profile: another workspace's contact is not found, its fields, owner and values stay as they are.
   { route: 'contacts/[id]', method: 'GET', params: id('contactId') },
   { route: 'contacts/[id]', method: 'PATCH', params: id('contactId'), body: () => ({ field: 'city', value: 'p15 taken over' }), as: 'agent' },
