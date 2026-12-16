@@ -13,17 +13,22 @@ import { Input } from "@/components/ui/input";
 import { SHOP_CONTENT_LIMITS, type ShopMenuLink } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
 import { LinkInput } from "./builder-fields";
+import { LinkMore } from "./builder-shop-parts";
 
 interface LinksProps { links: ShopMenuLink[]; max: number; onChange: (links: ShopMenuLink[], key?: string) => void; idPrefix: string }
 
-export function MenuLinks({ nested = false, ...list }: LinksProps & { /** Each link can have links under it. */ nested?: boolean }) {
+export function MenuLinks({ nested = false, ...list }: LinksProps & { /** Of the top menu: each link can have links under it, a badge and a panel. */ nested?: boolean }) {
   const t = useTranslations("Commerce.storeEditor");
   return (
     <LinkList {...list} add={t("addLink")} below={nested ? (link, i, set) => (
+      <>
       <div role="group" aria-label={t("linksUnder", { name: link.label || t("linkLabel") })} className={cn("space-y-2", !!link.under?.length && "border-l-2 border-border pl-2.5")}>
         <LinkList links={link.under ?? []} max={SHOP_CONTENT_LIMITS.submenu} idPrefix={`${list.idPrefix}-${i}-under`} add={t("addLinkUnder")} quiet
-          onChange={(under, key) => set({ label: link.label, link: link.link, ...(under.length && { under }) }, key)} />
+          below={(inner, j, put) => <LinkMore link={inner} top={false} id={`${list.idPrefix}-${i}-under-${j}`} onChange={put} />}
+          onChange={(under, key) => { const rest = { ...link }; delete rest.under; set(under.length ? { ...rest, under } : rest, key); }} />
       </div>
+      <LinkMore link={link} top id={`${list.idPrefix}-${i}`} onChange={set} />
+      </>
     ) : undefined} />
   );
 }

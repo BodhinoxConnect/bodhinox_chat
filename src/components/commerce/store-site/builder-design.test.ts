@@ -7,6 +7,8 @@ vi.mock("./builder-block-list", () => ({ Draggable: vi.fn() }));
 vi.mock("./builder-fields", () => ({ ChoiceField: vi.fn(), ColorRow: vi.fn(), Field: vi.fn(), ImageInput: vi.fn(), LinkInput: vi.fn(), MoreOptions: vi.fn(), NumberInput: vi.fn(), PartRow: vi.fn(), SwitchRow: vi.fn() }));
 
 import { DESIGN_GROUPS, SHOP_DESIGN, type ShopDesign } from "@/lib/commerce/shop-design";
+import { FOOTER_PARTS } from "@/lib/commerce/shop-menu";
+import { MODULE_SPECS } from "@/lib/commerce/shop-sections";
 import { SHOP_TEMPLATES, type ShopLayout } from "@/lib/commerce/shop-templates";
 import { hardToRead, partsToKeep, shownParts, withPart } from "./builder-design";
 
@@ -59,6 +61,10 @@ describe("hardToRead", () => {
     }
     expect(hardToRead("cart", themeWith({ cart: { nameCaps: true } }))).toBe(false);
   });
+  it("compares the words of the footer with the color of its look", () => {
+    const words = (text: string, footer: ShopLayout["footer"]) => hardToRead("footer", themeWith({ footer: { text } }, { footer }));
+    expect([words("#eeeeee", "columns"), words("#eeeeee", "dark"), words("#222222", "dark")]).toEqual([true, false, true]);
+  });
   it("asks less of stars, which are not words", () => {
     expect(hardToRead("stars", themeWith({ stars: { color: "#ffdd00" } }))).toBe(true);
     expect(hardToRead("stars", themeWith({ stars: { color: "#c27c00" } }))).toBe(false);
@@ -75,11 +81,13 @@ describe("the words of the settings", () => {
   it.each(["en", "es", "pt", "ko"])("are there in %s for every group and for the choices that are new", (locale) => {
     const { storeEditor } = (JSON.parse(readFileSync(`messages/${locale}.json`, "utf8")) as { Commerce: { storeEditor: Record<string, unknown> } }).Commerce;
     const word = (path: string) => path.split(".").reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], storeEditor);
-    const { together, options, cart, card } = SHOP_DESIGN;
+    const { together, options, cart, card, header } = SHOP_DESIGN;
     for (const path of [
       ...DESIGN_GROUPS.map((group) => `ownDesign.groups.${group}`), ...["like", "with", "more", "auto"].map((v) => `together.titles.${v}`),
       ...["buttons", ...options.look.options].map((v) => `ownDesign.looks.${v}`), ...["open", ...cart.coupon.options].map((v) => `ownDesign.coupons.${v}`),
       ...["look", "swipe", "coupon", "wide"].map((v) => `ownDesign.fields.${v}`), ...SHOP_DESIGN.main.font.options.map((v) => `choices.font.${v}`),
+      ...["phoneMenu", "tools", "cartCount", "menuSize", "menuCase"].map((v) => `ownDesign.fields.${v}`), ...["icons", ...header.tools.options].map((v) => `ownDesign.toolLooks.${v}`), ...["number", ...header.cartCount.options].map((v) => `ownDesign.counts.${v}`),
+      ...MODULE_SPECS.welcome_popup.fields.concat(MODULE_SPECS.promo_bar.fields).flatMap((f) => [`fields.${f.key}`, ...(f.kind === "choice" ? f.options.map((o) => `choices.${f.key}.${o}`) : [])]), ...FOOTER_PARTS.map((part) => `shopParts.parts.${part}`),
     ]) expect(typeof word(path), path).toBe("string");
     expect([together.title.options.length, card.swipe.kind]).toEqual([3, "on"]);
   });

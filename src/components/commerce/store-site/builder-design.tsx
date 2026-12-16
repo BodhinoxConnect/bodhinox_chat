@@ -48,6 +48,7 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
     case "main": return weak(design?.main?.text, design?.main?.fill ?? colors.primary);
     case "second": return weak(design?.second?.text, design?.second?.fill ?? colors.background);
     case "badge": return layout.card !== "row" && (weak(design?.badge?.saleText, design?.badge?.saleFill ?? colors.accent) || weak(design?.badge?.soldText, design?.badge?.soldFill ?? "#000000"));
+    case "footer": return weak(design?.footer?.text, design?.footer?.fill ?? (layout.footer === "dark" ? colors.text : layout.footer === "centered" ? colors.background : colors.surface));
     case "header": return weak(design?.header?.text, design?.header?.fill ?? (layout.header === "band" ? colors.primary : layout.header === "minimal" ? colors.background : colors.surface));
     case "options": {
       const { fill, text, chosenFill, chosenText, look } = design?.options ?? {};
@@ -73,7 +74,10 @@ const KNOWN_NAMES: Record<string, string> = {
 const OPTION_WORDS: Record<string, string> = {
   align: "choices.align", logo: "choices.align", menu: "choices.align", shadow: "choices.shadow", font: "choices.font", letterCase: "choices.letterCase", spacing: "choices.spacing",
   nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights", look: "ownDesign.looks", coupon: "ownDesign.coupons",
+  phoneMenu: "choices.align", tools: "ownDesign.toolLooks", cartCount: "ownDesign.counts",
 };
+/** What a choice is called while it is left as it is, where "Automatic" would not say what that looks like. */
+const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number" };
 /** "titleSpacing" has the words of "spacing". */
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
 
@@ -105,7 +109,7 @@ export function DesignField<G extends DesignGroup>({ group, name, label: given, 
       const now = (value as string | undefined) ?? "";
       return (
         <ChoiceField id={id} label={label} value={merged?.[now] ?? now} onChange={(v) => set(v || undefined)}
-          options={[{ value: "", label: auto ?? t("automatic") }, ...spec.options.filter((o) => merged?.[o] === undefined).map((o) => ({ value: o, label: t((o === "below" ? "ownDesign.below" : `${words}.${o}`) as never) }))]} />
+          options={[{ value: "", label: auto ?? t((USUAL_WORDS[name] ?? "automatic") as never) }, ...spec.options.filter((o) => merged?.[o] === undefined).map((o) => ({ value: o, label: t((o === "below" ? "ownDesign.below" : `${words}.${o}`) as never) }))]} />
       );
     }
     case "on": return <SwitchRow label={label} hint={hint} checked={value === true} onChange={(on) => set(on || undefined)} />;
@@ -514,7 +518,23 @@ export function HeaderDesign() {
       )}
       {/* It takes the logo's place only where the header is see-through. */}
       {doc.theme.logo && (own?.over || theme.style.headerOver === "first") && <DesignField group="header" name="lightLogo" hint={t("ownDesign.lightLogoHint")} />}
-      <DesignFields group="header" first={["height", ...(doc.theme.logo ? ["logoSize", "logoPhone"] as const : []), "fill", "text"]} more={["border", ...(own?.border === 0 ? [] : ["borderColor"] as const)]} />
+      <DesignFields group="header" first={["height", ...(doc.theme.logo ? ["logoSize", "logoPhone"] as const : []), "fill", "text", "phoneMenu"]}
+        more={["menuSize", "menuCase", "tools", "cartCount", "border", ...(own?.border === 0 ? [] : ["borderColor"] as const)]} />
+    </>
+  );
+}
+
+/** The footer's colors, space and text size, in its settings. */
+export function FooterDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  return (
+    <>
+      <DesignField group="footer" name="fill" />
+      <DesignField group="footer" name="text" />
+      <DesignField group="footer" name="pad" />
+      <DesignField group="footer" name="size" label={t("fields.textSize")} />
+      <WeakNote group="footer" />
+      <DesignReset group="footer" />
     </>
   );
 }

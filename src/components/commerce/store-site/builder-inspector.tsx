@@ -34,6 +34,7 @@ import { hasMainSettings, MAIN, mainPageOf, pageOfSection, placesOf, withModule 
 import { Shell } from "./builder-panels";
 import { RichInput } from "./builder-rich";
 import { LayoutChoice, StyleChoice } from "./builder-theme";
+import { FooterMore, PopupFields, SeveralTexts } from "./builder-shop-parts";
 import { SectionWriter, useSectionWriter } from "./builder-writer";
 
 type CountedT = (key: string, values: Record<string, string | number>) => string;
@@ -281,6 +282,7 @@ function HeaderInspector({ onBack }: { onBack?: () => void }) {
           <Input id="theme-announcement" disabled={!canEdit} maxLength={SHOP_TEXT_LIMITS.announcement} value={doc.theme.announcement ?? ""} placeholder={ts("announcementPlaceholder")}
             onChange={(e) => setTheme({ announcement: e.target.value || null }, "theme-announcement")} />
         </Field>
+        <SeveralTexts />
       </FieldGroup>
       <FieldGroup title={t("menuTitle")}>
         <p className="text-xs text-muted-foreground">{t("menuHint")}</p>
@@ -322,6 +324,7 @@ function FooterInspector({ onBack }: { onBack?: () => void }) {
         <p className="text-xs text-muted-foreground">{t("footerPagesHint")}</p>
         <MenuLinks links={footer.links} max={SHOP_CONTENT_LIMITS.footerLinks} idPrefix="footer" onChange={(links, key) => update({ footer: { ...footer, links } }, key)} />
       </FieldGroup>
+      <FooterMore />
       <FieldGroup title={t("contactTitle")}>
         {(["phone", "email", "hours"] as const).map((key) => (
           <Field key={key} id={`contact-${key}`} label={t(`contact.${key}`)}>
@@ -367,7 +370,7 @@ function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void
           <Switch checked={entry.on} disabled={!canEdit} aria-label={name} onCheckedChange={(on) => update(withModule(doc, page, id, on))} />
         </label>
         {id === "chat_button" && !view.preview.whatsappPhone && <p className="text-xs text-muted-foreground">{t("chatNeedsNumber")}</p>}
-        {spec.fields.map((f) => (
+        {id === "welcome_popup" ? <PopupFields values={entry.settings} onChange={(settings, key) => set({ settings }, key)} /> : spec.fields.map((f) => (
           <SpecField key={f.key} field={f} values={entry.settings} idPrefix={id} hint={f.key === "option" ? t("ownColors.optionHint") : undefined} onChange={(settings, key) => set({ settings }, key)} />
         ))}
       </FieldGroup>
