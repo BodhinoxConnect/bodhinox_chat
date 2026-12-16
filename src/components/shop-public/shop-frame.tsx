@@ -52,6 +52,8 @@ export interface FrameShop {
   pages: Record<'about' | 'contact' | 'faq', boolean>;
   /** Chat button, promo bar, popups, tab bar and so on; left out, only the chat button. */
   modules?: ShopModules;
+  /** The product page leaves out the stock line. */
+  stockOff?: boolean;
   /** The home page's first section that is not hidden, for a header that lies over it. Left out, the header is the usual one. */
   lead?: ShopSection | null;
 }
@@ -345,7 +347,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
 
   return (
     <DesignExtrasProvider prices={shop.theme.design?.prices} emptyLink={shop.theme.design?.cart?.emptyLink} photos={shop.theme.design?.photos}
-      circles={shop.theme.design?.card?.view ? moduleOf(shop.modules, 'color_circles') : undefined}>
+      circles={shop.theme.design?.card?.view ? moduleOf(shop.modules, 'color_circles') : undefined} stockOff={shop.stockOff}>
     <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(shop.theme.design)}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>

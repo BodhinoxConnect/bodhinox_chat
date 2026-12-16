@@ -24026,7 +24026,9 @@
       "buyBar": "Buy",
       "buyNow": "Comprar ahora",
       "percentOff": "{percent}% de descuento",
-      "taxIncluded": "Todos los impuestos incluidos"
+      "taxIncluded": "Todos los impuestos incluidos",
+      "allInCart": "No se añadió nada: tu carrito ya tiene todas las unidades que puedes comprar.",
+      "noMore": "Es todo lo que tenemos ahora."
     },
     "home": "Inicio",
     "allProducts": "Todos los productos",

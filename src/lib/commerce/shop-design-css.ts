@@ -28,6 +28,9 @@ function pair(fill: string | undefined, text: string | undefined, usual: string,
   return fill || text ? { fill: fill ?? usual, text: text ?? readableOn(solidOn(fill!, page)) } : {};
 }
 
+/** The words on a see-through color where it stands on `back` and not on the page. Nothing for a solid color or words the shop chose: those are the same everywhere. */
+const textOn = (fill: string | undefined, text: string | undefined, back: string) => (fill && !text && isSeeThrough(fill) ? readableOn(solidOn(fill, back)) : undefined);
+
 function buttonVars(name: 'main' | 'second', b: ButtonDesign | undefined, page: string): CssVars {
   if (!b) return {};
   const text = b.text ?? (b.fill && readableOn(solidOn(b.fill, page)));
@@ -132,6 +135,15 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
   // Without a color of their own they are white, some of them the color of a card.
   if (fields) Object.assign(vars, named('field', { ...pair(fields.fill, fields.text, '#ffffff', page), border: fields.border, line: fields.borderColor, corners: fields.corners }));
   if (pill) Object.assign(vars, named('pill', { ...pair(pill.fill, pill.text, colors.surface, page), line: pill.borderColor, corners: pill.corners }));
+  // The same things in a window, a panel or the header, or on the color of a card: the options of a card's window and the pop-up's code, the
+  // filters, the search in the header, the fields of the cart and the list under the search field.
+  const inWindow = solidOn(design.window?.fill ?? colors.surface, page), inPanel = solidOn(design.panel?.fill ?? colors.surface, page);
+  Object.assign(vars,
+    named('window', { 'option-text': textOn(options?.fill, options?.text, inWindow), 'chosen-text': textOn(options?.chosenFill, options?.chosenText, inWindow), 'pill-text': textOn(pill?.fill, pill?.text, inWindow) }),
+    named('panel', { 'field-text': textOn(fields?.fill, fields?.text, inPanel) }),
+    // Only the header that puts search first has the field in it, and that one has the page's color.
+    named('header', { 'field-text': textOn(fields?.fill, fields?.text, solidOn(header.fill ?? page, page)) }),
+    named('card', { 'field-text': textOn(fields?.fill, fields?.text, colors.surface), 'pill-text': textOn(pill?.fill, pill?.text, colors.surface) }));
   Object.assign(vars, overVars('window', design.window, design, colors), overVars('panel', design.panel, design, colors));
   if (cart) Object.assign(vars, named('cart', { corners: cart.pictureCorners, border: cart.pictureBorder, line: cart.pictureLine }));
   if (icons?.weight) vars['--shop-icon'] = icons.weight === 'thin' ? '1.25' : '2.75';

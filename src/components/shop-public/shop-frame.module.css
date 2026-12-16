@@ -64,6 +64,9 @@
   color: var(--shop-chosen-text, revert-layer);
   border-color: var(--shop-chosen-line, revert-layer);
 }
+/* In the window of a card, where see-through colors lie on the window. */
+.ownOptions [data-sheet] [data-product-layout] fieldset button[class~='border'] { color: var(--shop-window-option-text, var(--shop-option-text, revert-layer)); }
+.ownOptions [data-sheet] [data-product-layout] fieldset button[class~='border'][aria-pressed='true'] { color: var(--shop-window-chosen-text, var(--shop-chosen-text, revert-layer)); }
 /* A color circle, and the button around it, which is never smaller than a finger. */
 .ownCircles [data-product-layout] fieldset button[class~='place-items-center'] { width: var(--shop-circle-box, revert-layer); height: var(--shop-circle-box, revert-layer); }
 .ownCircles [data-product-layout] fieldset button[class~='place-items-center'] > span {
@@ -83,6 +86,10 @@
   border-color: var(--shop-field-line, revert-layer);
   border-radius: var(--shop-field-corners, revert-layer);
 }
+/* A see-through color has other words where something else than the page is behind it: the filters' panel, the cart's box, the header. */
+.ownFields main form[method='get'] :is(input, select)[class~='border'] { color: var(--shop-panel-field-text, var(--shop-field-text, revert-layer)); }
+.ownFields main aside form :is([id='cart-pincode'], [id='cart-coupon'])[class~='border'] { color: var(--shop-card-field-text, var(--shop-field-text, revert-layer)); }
+.ownFields header form[role='search'] > div { color: var(--shop-header-field-text, var(--shop-field-text, revert-layer)); }
 /* The list a browser opens for a select would take light words, but not always the dark color behind them. */
 .ownFields main form[method='get'] select :is(option, optgroup) { background-color: #ffffff; color: #000000; }
 
@@ -151,6 +158,9 @@
   border-color: var(--shop-pill-line, revert-layer);
   border-radius: var(--shop-pill-corners, revert-layer);
 }
+/* The suggestions lie on the color of a card, the code on the window. */
+.ownPill [role='listbox'] [role='option'][aria-selected] > a[class] { color: var(--shop-card-pill-text, var(--shop-pill-text, revert-layer)); }
+.ownPill [data-module='welcome_popup'] [class~='flex'][class~='border'][class~='border-dashed'] { color: var(--shop-window-pill-text, var(--shop-pill-text, revert-layer)); }
 /* In the list each suggestion stands for itself, and the one the arrow keys are on has a ring. */
 .paintPill [role='listbox'] [role='option'] + [role='option'] { margin-top: 0.25rem; }
 .paintPill [role='listbox'] [role='option'][aria-selected='true'] > a { box-shadow: inset 0 0 0 2px currentColor; }

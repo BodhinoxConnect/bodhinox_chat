@@ -12,7 +12,7 @@ import { SecondPicture } from './card-second';
 import { Stars } from './product-reviews';
 import { QuickAdd } from './quick-add';
 import { QuickView } from './quick-view';
-import { priceText } from './price-text';
+import { percentOff, priceText } from './price-text';
 import type { ShopT } from './shop-link';
 
 /**
@@ -87,7 +87,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const soldOut = product.variants.every((v) => !v.inStock);
   const money = (minor: number) => priceText(minor, currency, locale, layout.look?.code);
   const onSale = !!cheapest && cheapest.compareAtMinor !== null && cheapest.compareAtMinor > cheapest.priceMinor;
-  const percent = onSale ? Math.round((1 - cheapest.priceMinor / cheapest.compareAtMinor!) * 100) : 0;
+  const percent = onSale ? percentOff(cheapest.priceMinor, cheapest.compareAtMinor) : 0;
   // Quick add only when there is nothing to choose: one variant, in stock.
   const only = product.variants.length === 1 && product.variants[0].inStock ? product.variants[0] : null;
   const quick = only && labels.add ? { variantId: only.id, available: only.available, label: labels.add, added: labels.added ?? labels.add } : null;

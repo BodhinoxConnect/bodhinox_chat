@@ -17,10 +17,12 @@ export interface DesignExtras {
   photos?: DesignOf<'photos'>;
   /** The color circles, where options are chosen in a window too. */
   circles?: ShopModule;
+  /** The product page leaves out how many are in stock, so the window of a card does too. */
+  stockOff?: boolean;
 }
 const Extras = createContext<DesignExtras>({});
 export const useDesignExtras = (): DesignExtras => use(Extras);
 
-export function DesignExtrasProvider({ prices, emptyLink, photos, circles, children }: DesignExtras & { children: ReactNode }) {
-  return <Extras value={{ prices, emptyLink, photos, circles }}>{children}</Extras>;
+export function DesignExtrasProvider({ prices, emptyLink, photos, circles, stockOff, children }: DesignExtras & { children: ReactNode }) {
+  return <Extras value={{ prices, emptyLink, photos, circles, stockOff }}>{children}</Extras>;
 }

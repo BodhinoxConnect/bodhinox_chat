@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { priceText } from './price-text';
+import { percentOff, priceText } from './price-text';
+
+describe('percentOff', () => {
+  it('is a whole percent, and 100 only for something that is free', () => {
+    expect([percentOff(8000, 10000), percentOff(10, 10000), percentOff(0, 10000), percentOff(10000, 10000), percentOff(10000, null)]).toEqual([20, 99, 100, 0, 0]);
+  });
+});
 
 describe('priceText', () => {
   it('is the usual price until the shop wants the letters too', () => {

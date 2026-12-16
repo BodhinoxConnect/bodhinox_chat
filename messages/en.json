@@ -24026,7 +24026,9 @@
       "buyBar": "Buy",
       "buyNow": "Buy now",
       "percentOff": "{percent}% off",
-      "taxIncluded": "Inclusive of all taxes"
+      "taxIncluded": "Inclusive of all taxes",
+      "allInCart": "Nothing was added: your cart already has as many as you can buy.",
+      "noMore": "That is all we have right now."
     },
     "home": "Home",
     "allProducts": "All products",

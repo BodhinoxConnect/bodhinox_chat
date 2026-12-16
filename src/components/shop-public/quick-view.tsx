@@ -11,12 +11,12 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { ChevronRight } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
-import { addToCart } from './cart-store';
+import { addToCart, cartRoom } from './cart-store';
 import { useDesignExtras } from './design-context';
 import { priceText } from './price-text';
 import { ProductGallery } from './product-gallery';
 import { clampQty, qtyCap, variantFor } from './product-options';
-import { AddedLine, DeliveryNotes, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine } from './product-parts';
+import { AddedLine, DeliveryNotes, MostLine, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine, type AddResult } from './product-parts';
 import { ShopDialog } from './shop-dialog';
 import css from './shop.module.css';
 
@@ -59,13 +59,13 @@ export function QuickView({ label, round, ...shown }: Shown & { label: string; r
 export function QuickViewBody({ handle, product, currency, href, portrait, title, onClose }: Shown & { title: string; onClose: () => void }) {
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
-  const { prices = {}, circles } = useDesignExtras();
+  const { prices = {}, circles, stockOff } = useDesignExtras();
   const names = optionNamesOf(product.variants);
   const first = product.variants.find((v) => v.inStock) ?? product.variants[0];
   const [picked, setPicked] = useState<Record<string, string>>(first?.options ?? {});
   const [image, setImage] = useState(first?.imageIndex ?? 0);
   const [wantedQty, setQty] = useState(1);
-  const [added, setAdded] = useState(false);
+  const [added, setAdded] = useState<AddResult>(null);
   const variant = variantFor(product.variants, names, picked);
   const cap = variant?.inStock ? qtyCap(variant.available) : 0;
   const qty = clampQty(wantedQty, variant?.inStock ? variant.available : 0) || 1;
@@ -73,11 +73,12 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
 
   const add = () => {
     if (!variant || !canAdd) return;
+    if (!cartRoom(handle, variant.id, variant.available)) { setAdded('full'); return; }
     // The side cart takes this window's place: it does not open over another one.
     const sideCart = !!document.querySelector('dialog[data-module="side_cart"]');
     if (sideCart) flushSync(onClose);
     addToCart(handle, variant.id, qty, variant.available);
-    if (!sideCart) setAdded(true);
+    if (!sideCart) setAdded('added');
   };
   return (
     <div data-product-layout="quick" className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:gap-6 md:p-6 [overflow-wrap:anywhere]">
@@ -92,12 +93,13 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
         </div>
         <OptionPickers product={product} names={names} picked={picked} circles={circles} onPick={(next) => {
           setPicked(next);
-          setAdded(false);
+          setAdded(null);
           const shows = variantFor(product.variants, names, next)?.imageIndex;
           if (shows !== null && shows !== undefined) setImage(shows);
         }} />
-        <StockLine variant={variant} />
-        <DeliveryNotes variant={variant} digital={product.digital} />
+        {/* Left out, the line still says why the button is off. */}
+        {(!stockOff || !canAdd) && <StockLine variant={variant} />}
+        {!stockOff && <DeliveryNotes variant={variant} digital={product.digital} />}
         <div className="sticky bottom-0 -mx-4 flex flex-col gap-2 bg-[var(--shop-surface)] px-4 pb-[env(safe-area-inset-bottom)] pt-2 md:static md:mx-0 md:p-0">
           <div className="flex items-center gap-3">
             <QuantityPicker qty={qty} cap={cap} onQty={setQty} />
@@ -106,8 +108,8 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
               {variant && !variant.inStock ? t('soldOut') : t('addToCart')}
             </button>
           </div>
-          {variant?.inStock && cap > 0 && qty >= cap && cap < 99 && <p className="text-xs opacity-70">{t('buy.maxReached', { count: cap })}</p>}
-          {added && <AddedLine handle={handle} />}
+          <MostLine variant={variant} qty={qty} cap={cap} />
+          <AddedLine handle={handle} result={added} />
           <Link href={href} className="inline-flex min-h-11 items-center self-start text-sm font-medium underline underline-offset-4">{t('viewProduct')}</Link>
         </div>
       </div>

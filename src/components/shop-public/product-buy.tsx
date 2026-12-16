@@ -32,7 +32,7 @@ import { Stars } from './product-reviews';
 import { ProductGallery, showsAllPhotos } from './product-gallery';
 import { productArrangement } from './product-layout';
 import { clampQty, qtyCap, variantFor } from './product-options';
-import { AddedLine, DeliveryNotes, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine } from './product-parts';
+import { AddedLine, DeliveryNotes, MostLine, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine, type AddResult } from './product-parts';
 import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
 import { BuyNotes, ProductSizeGuide } from './shop-modules';
 import { str } from './section-kit';
@@ -69,7 +69,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // A variant with its own picture shows it in the gallery (imageIndex is its place among `product.images`).
   const [image, setImage] = useState(first?.imageIndex ?? 0);
   const [zoomed, setZoomed] = useState(false);
-  const [added, setAdded] = useState(false);
+  const [added, setAdded] = useState<AddResult>(null);
   const [copied, setCopied] = useState(false);
   const [notifying, setNotifying] = useState(false);
   const [notifyError, setNotifyError] = useState<string | null>(null);
@@ -96,8 +96,17 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
 
   const add = () => {
     if (preview || !variant || !canAdd) return;
-    addToCart(handle, variant.id, qty, variant.available);
-    setAdded(true);
+    setAdded(addToCart(handle, variant.id, qty, variant.available) ? 'added' : 'full');
+  };
+  // The browser gives the focus back to the photo that was pressed first; the one seen last is where the buyer is now.
+  const gallery = useRef<HTMLDivElement>(null);
+  const closeZoom = () => {
+    setZoomed(false);
+    const marks = gallery.current?.querySelectorAll('button > [data-module="photo_zoom"]') ?? [];
+    const button = marks[marks.length > 1 ? image : 0]?.parentElement;
+    button?.focus({ preventScroll: true });
+    // Where giving the focus back moved the row, it goes back before its scrolling is taken for a swipe.
+    if (button && marks.length > 1) button.parentElement?.scrollTo({ left: button.offsetLeft, behavior: 'instant' });
   };
   const pageUrl = () => `${window.location.origin}${window.location.pathname}`;
   const share = async () => {
@@ -151,7 +160,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       {stars && on('reviews') && <a href="#reviews" className="inline-flex min-h-11 items-center gap-2 text-sm">{stars}</a>}
     </div>
   ) : <PriceLine variant={variant} money={money} space={space} />);
-  const addedLine = added && <AddedLine handle={handle} />;
+  const addedLine = <AddedLine handle={handle} result={added} />;
   const isOff = (part: ProductPart) => !!main?.off?.includes(part);
 
   // What the details column says, one entry per part; the page decides the order and what is left out.
@@ -163,7 +172,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     price: price(),
     options: <OptionPickers product={product} names={optionNames} picked={picked} circles={circles} onPick={(next) => {
       setPicked(next);
-      setAdded(false);
+      setAdded(null);
       const shows = variantFor(product.variants, optionNames, next)?.imageIndex;
       if (shows !== null && shows !== undefined) setImage(shows);
     }} />,
@@ -187,7 +196,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           {str(buyNow.settings, 'buttonLabel') ?? t('buy.buyNow')}
         </button>
       )}
-      {variant?.inStock && cap > 0 && qty >= cap && cap < 99 && <p className="text-xs opacity-70">{t('buy.maxReached', { count: cap })}</p>}
+      <MostLine variant={variant} qty={qty} cap={cap} />
     </>,
     notes: <BuyNotes modules={modules} t={t as unknown as ShopT} preview={preview} />,
     share: (on('share_buttons') || (on('ask_button') && whatsappPhone)) && <div className="flex flex-wrap gap-2">
@@ -259,7 +268,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
 
   return (
     <div className={arrangement.grid} data-product-layout={layout.product}>
-      <div className={`${atSide && smallPhotos ? 'grid grid-cols-[minmax(0,1fr)] gap-3 @3xl:grid-cols-[4.25rem_minmax(0,1fr)]' : 'flex flex-col gap-3'} ${arrangement.gallery}`}>
+      <div ref={gallery} className={`${atSide && smallPhotos ? 'grid grid-cols-[minmax(0,1fr)] gap-3 @3xl:grid-cols-[4.25rem_minmax(0,1fr)]' : 'flex flex-col gap-3'} ${arrangement.gallery}`}>
         <ProductGallery images={product.images} name={product.name} index={image} onIndex={setImage} lead={variant?.imageIndex ?? 0} show={photos.show} whole={photos.fit === 'whole'}
           portrait={layout.image === 'portrait'} sizes={layout.product === 'stacked' ? '(min-width: 896px) 896px, 100vw' : '(min-width: 768px) 50vw, 100vw'}
           onZoom={zoom ? (i) => { if (!preview) { setImage(i); setZoomed(true); } } : undefined} />
@@ -289,7 +298,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           </button>
         </div>
       )}
-      {zoomed && <PhotoZoom images={product.images} index={image} onIndex={setImage} name={product.name} onClose={() => setZoomed(false)} />}
+      {zoomed && <PhotoZoom images={product.images} index={image} onIndex={setImage} name={product.name} onClose={closeZoom} />}
     </div>
   );
 }

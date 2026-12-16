@@ -10,7 +10,8 @@ import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
 import type { ShopModule } from '@/lib/commerce/shop-sections';
 import { ColorCircle, type ColorFace } from './color-circle';
 import { useDesignExtras } from './design-context';
-import { pickValue, valueState } from './product-options';
+import { percentOff } from './price-text';
+import { LINE_MAX, pickValue, valueState } from './product-options';
 import { str } from './section-kit';
 
 type Variant = PublicProduct['variants'][number];
@@ -66,7 +67,7 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
 export function PriceLine({ variant, money, space = '' }: { variant: Variant; money: (minor: number) => string; space?: string }) {
   const t = useTranslations('ShopPublic');
   const { compareAtMinor: before, priceMinor: now } = variant;
-  const percent = useDesignExtras().prices?.percent && before !== null && before > now ? Math.round((1 - now / before) * 100) : 0;
+  const percent = useDesignExtras().prices?.percent ? percentOff(now, before) : 0;
   return (
     <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
       <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
@@ -121,8 +122,23 @@ export function QuantityPicker({ qty, cap, onQty }: { qty: number; /** The most 
   );
 }
 
-export function AddedLine({ handle }: { handle: string }) {
+/** Under the quantity once it is all that can be bought. A shop that chose from when "Only N left" shows is not told a higher number here. */
+export function MostLine({ variant, qty, cap }: { variant: Variant | null; qty: number; cap: number }) {
   const t = useTranslations('ShopPublic');
+  const low = useDesignExtras().prices?.lowStock;
+  if (!variant?.inStock || cap <= 0 || qty < cap || cap >= LINE_MAX) return null;
+  return <p className="text-xs opacity-70">{low !== undefined && cap > low ? t('buy.noMore') : t('buy.maxReached', { count: cap })}</p>;
+}
+
+/** What pressing "Add to cart" did. */
+export type AddResult = 'added' | 'full' | null;
+
+export function AddedLine({ handle, result }: { handle: string; result: AddResult }) {
+  const t = useTranslations('ShopPublic');
+  if (!result) return null;
+  if (result === 'full') return (
+    <p className="text-sm" role="status">{t('buy.allInCart')} <Link href={`/s/${handle}/cart`} className="font-semibold underline">{t('viewCart')}</Link></p>
+  );
   return (
     <p className="flex items-center gap-2 text-sm" role="status">
       <Check className="size-4" aria-hidden /> {t('added')}

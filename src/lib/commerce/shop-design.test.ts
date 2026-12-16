@@ -178,6 +178,17 @@ describe('options, fields, windows, panels and the rest', () => {
     expect(vars({ window: { fill: '#00000080' } })['--shop-window-surface']).toMatch(/^#[0-9a-f]{6}$/);
   });
 
+  it('have words that can be read in a window, a panel, the header and on a card, where a see-through color lies on those', () => {
+    const see = '#80808022';
+    const set = vars({ window: { fill: '#101010' }, panel: { fill: '#101010' }, header: { fill: '#101010' }, options: { fill: see, chosenFill: see }, fields: { fill: see }, pill: { fill: see } });
+    expect(set).toMatchObject({ '--shop-option-text': '#000000', '--shop-chosen-text': '#000000', '--shop-field-text': '#000000', '--shop-pill-text': '#000000' });
+    for (const name of ['window-option', 'window-chosen', 'window-pill', 'panel-field', 'header-field']) expect(set[`--shop-${name}-text`], name).toBe('#ffffff');
+    expect(set).toMatchObject({ '--shop-card-field-text': '#000000', '--shop-card-pill-text': '#000000' });
+    // Nothing more for a solid color, or for words the shop chose itself.
+    const same = vars({ window: { fill: '#101010' }, options: { fill: '#ffee00', chosenFill: see, chosenText: '#123456' } });
+    for (const name of ['option', 'chosen']) expect(same).not.toHaveProperty(`--shop-window-${name}-text`);
+  });
+
   it('set the font and capitals of one level of headings', () => {
     expect(vars({ text: { titleFont: 'body', smallCase: 'upper' } })).toMatchObject({ '--shop-title-font': 'var(--shop-font-body)', '--shop-small-case': 'uppercase' });
   });

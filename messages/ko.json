@@ -24026,7 +24026,9 @@
       "buyBar": "Buy",
       "buyNow": "바로 구매",
       "percentOff": "{percent}% 할인",
-      "taxIncluded": "모든 세금 포함"
+      "taxIncluded": "모든 세금 포함",
+      "allInCart": "더 담지 않았습니다. 구매할 수 있는 수량이 이미 모두 장바구니에 있습니다.",
+      "noMore": "지금 남은 수량은 이것이 전부입니다."
     },
     "home": "홈",
     "allProducts": "전체 상품",
