@@ -73,7 +73,7 @@ function filled(item: FieldValues, ctx: SectionContext, items: FieldValues[]): b
     case 'countdown': { const endsAt = str(item, 'endsAt'); return !!endsAt && !isOver(endsAt); }
     case 'products': return productsOf(item, ctx).length > 0;
     case 'social': return hasSocial(ctx);
-    case 'group': return childrenOf(items, str(item, 'groupId')).some((i) => items[i].hide !== 'yes' && filled(items[i], ctx, items));
+    case 'group': return blocksUnder(items, items.indexOf(item)).some((i) => kindOf(items[i]) !== 'group' && !isHidden(items, i) && filled(items[i], ctx, items));
     default: return true;
   }
 }
