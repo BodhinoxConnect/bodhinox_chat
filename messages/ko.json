@@ -21834,7 +21834,7 @@
         "placeholder": "예: 미용실을 운영하며 WhatsApp으로 예약을 받습니다",
         "apply": "채우기",
         "filled": "채웠습니다. 검토 후 만드세요.",
-        "name": "{role} 도우미",
+        "name": "{role, select, sales {영업} support {지원} bookings {예약} orders {주문} other {일반}} 도우미",
         "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
       },
       "igQuickReplies": {

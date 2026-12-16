@@ -82,7 +82,7 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, on
   const fillFromSentence = () => {
     const draft = draftFromSentence(sentence);
     if (!draft) return;
-    const base = t('editor.sentence.name', { role: t(`agents.roles.${draft.role}`) });
+    const base = t('editor.sentence.name', { role: draft.role });
     const taken = new Set(takenNames.map((n) => n.toLowerCase()));
     let name = base;
     for (let i = 2; taken.has(name.toLowerCase()) && i < 100; i += 1) name = `${base} ${i}`;

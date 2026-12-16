@@ -21834,7 +21834,7 @@
         "placeholder": "e.g. We run a salon and take bookings on WhatsApp",
         "apply": "Fill in",
         "filled": "Filled in. Review and create.",
-        "name": "{role} assistant",
+        "name": "{role, select, sales {Sales} support {Support} bookings {Bookings} orders {Orders} other {General}} assistant",
         "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
       },
       "igQuickReplies": {

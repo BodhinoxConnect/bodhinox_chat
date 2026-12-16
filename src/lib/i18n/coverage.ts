@@ -61,13 +61,13 @@ export const HI_KEEP_ENGLISH = [
   'Flows.builder.appointment.listButton', 'Flows.builder.appointment.moreDates',
   'Flows.builder.appointment.later', 'Flows.builder.appointment.noSlots',
   'Flows.builder.appointment.slotTaken', 'Flows.builder.appointment.invalidChoice',
-  'Flows.builder.appointment.cancelRow',
+  'Flows.builder.appointment.cancelRow', 'Flows.builder.appointment.staffAny',
   // The calendar form sent to customers (src/lib/whatsapp/forms/date-calendar.ts)
   'Flows.builder.form.dateAnswer.calendarFormName', 'Flows.builder.form.dateAnswer.calendarFormTitle',
   'Flows.builder.form.dateAnswer.calendarFormLabel', 'Flows.builder.form.dateAnswer.calendarFormButton',
-  // Saved into the agent: its instructions, and the business type the health safety check reads in English
+  // Saved into the agent: its suggested name (the AI introduces itself with it) and instructions, and the business type the health safety check reads in English
   // (isHealthBusinessType in src/lib/ai/safety/claims.ts)
-  'AiStudio.editor.sentence.instructions', 'AgentSetup.business.types',
+  'AiStudio.editor.sentence.name', 'AiStudio.editor.sentence.instructions', 'AgentSetup.business.types',
 ] as const;
 
 export interface Coverage { prefix: string; done: number; total: number; missing: string[] }

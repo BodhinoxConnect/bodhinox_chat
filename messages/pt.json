@@ -21834,7 +21834,7 @@
         "placeholder": "ex.: Temos um salão e recebemos reservas pelo WhatsApp",
         "apply": "Preencher",
         "filled": "Pronto. Revise e crie.",
-        "name": "Assistente de {role}",
+        "name": "Assistente de {role, select, sales {Vendas} support {Suporte} bookings {Agendamentos} orders {Pedidos} other {Geral}}",
         "instructions": "{goal}\n\nResponda com a base de conhecimento em mensagens curtas e simpáticas. Nunca invente preços, datas ou políticas. Na dúvida, passe para um colega."
       },
       "igQuickReplies": {

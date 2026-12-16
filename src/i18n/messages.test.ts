@@ -377,8 +377,10 @@ describe('Hindi part 2', () => {
     const defaults = (m: typeof enMessages) => [
       m.Interactive.defaultListButton, m.Flows.editorState.defaultYes, m.Flows.editorState.defaultListButton,
       m.Flows.builder.appointment.noSlots, m.AiHolding.default, m.AgentSetup.business.types.healthcare,
-      m.StarterAutomations,
+      m.StarterAutomations, m.Flows.builder.appointment.staffAny, m.AiStudio.editor.sentence.name,
     ];
     expect(defaults(merged)).toEqual(defaults(enMessages));
+    // The suggested agent name carries its own role word, so the translated role labels cannot reach it.
+    expect(createTranslator({ locale: 'hi', messages: merged, namespace: 'AiStudio' })('editor.sentence.name', { role: 'sales' })).toBe('Sales assistant');
   });
 });
