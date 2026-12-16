@@ -58,6 +58,15 @@ describe('GET /api/commerce/documents/[id]', () => {
     expect(html).toContain('Nov 3, 2026'); // the issue day in the workspace zone (India), not UTC's 2 Nov
   });
 
+  it('prints the English labels for a reader whose interface is Hindi (v1.1-o)', async () => {
+    const english = await (await GET(new Request('http://localhost/d'), params())).text();
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    const res = await GET(new Request('http://localhost/d', { headers: { cookie: 'bodhinox_locale=hi' } }), params());
+    vi.unstubAllEnvs();
+    expect(await res.text()).toBe(english);
+    expect(english).not.toMatch(/[\u0900-\u097f]/);
+  });
+
   it('refuses viewers and hides missing or foreign documents as 404', async () => {
     h.role = 'viewer';
     expect((await GET(new Request('http://localhost/d'), params())).status).toBe(403);

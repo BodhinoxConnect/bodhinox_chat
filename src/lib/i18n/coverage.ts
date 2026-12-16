@@ -1,6 +1,6 @@
 /** How much of the English catalogue another one translates. Used by the tests and scripts/i18n-coverage.ts. */
 
-/** Dotted path prefixes of en.json of the daily screens: part 1 of Hindi (v1.1-m), and all of German, French and Chinese (v1.1-q). */
+/** Dotted path prefixes of en.json of the daily screens: all that German, French and Chinese cover so far (v1.1-q). Hindi covers the whole catalogue. */
 export const PART1_HI = [
   // Shell and navigation
   'Sidebar', 'Header', 'DashboardShell', 'ModeToggle', 'PageSearch', 'Workspaces', 'WorkspaceLink',
@@ -23,31 +23,10 @@ export const PART1_HI = [
   'Dashboard',
 ] as const;
 
-/** Dotted path prefixes of en.json that Hindi part 2 (v1.1-n) covers: campaigns, automation, AI, pipelines, appointments. */
-export const PART2_HI = [
-  // Campaigns, broadcasts and templates
-  'Broadcasts', 'Campaigns', 'AiCampaignAssistant', 'Templates', 'TemplateStatus', 'Settings.templates',
-  'Interactive', 'PhoneFrame',
-  // Automation: rules, flows, sequences
-  'Automations', 'AutomationList', 'AutomationBasics', 'AutomationKeywords', 'Flows', 'AiFlowGenerator',
-  'Instagram.sequences',
-  // AI agents
-  'Agents', 'AiAgentFoundation', 'AiKnowledgeSources', 'AgentSetup', 'AgentLearnings', 'AiSettings',
-  'AiFallback', 'AiAssist', 'AiAssessment', 'AiKnowledgeAccess', 'AiInsights', 'AiAssistantSettings',
-  'AiQuality', 'AiConfidence', 'AiStudio', 'AiUsage', 'Settings.aiConfig', 'Settings.aiKnowledge',
-  'Settings.openRouterPicker',
-  // Pipelines
-  'Pipelines', 'Sales.pipeline', 'Sales.deal', 'Settings.deals',
-  // Appointments
-  'Appointments', 'AppointmentSettings', 'Sales.appointments', 'BookingPublic', 'BookingManage',
-  // Quick replies, and the checks these screens show
-  'Settings.quickReplies', 'Validation.flows', 'Validation.automations', 'Validation.templates',
-  'Validation.templateSend', 'Validation.interactive',
-] as const;
-
 /**
- * Prefixes Hindi leaves out on purpose, so they show in English: text that is sent to customers or saved
- * into a flow, automation, template or agent. A team member's interface language must not change that.
+ * The only keys hi.json may miss, and must miss, so they show in English: text that is sent to customers or
+ * saved into something they receive. A team member's interface language must not change that. Every other
+ * English key needs a Hindi text (src/i18n/messages.test.ts).
  */
 export const HI_KEEP_ENGLISH = [
   'StarterFlows', 'StarterAutomations', 'TemplateLibrary', 'AppointmentNotices', 'OrderNotices', 'AiHolding',
@@ -68,6 +47,28 @@ export const HI_KEEP_ENGLISH = [
   // Saved into the agent: its suggested name (the AI introduces itself with it) and instructions, and the business type the health safety check reads in English
   // (isHealthBusinessType in src/lib/ai/safety/claims.ts)
   'AiStudio.editor.sentence.name', 'AiStudio.editor.sentence.instructions', 'AgentSetup.business.types',
+  // Store: printed order documents (legally required fields), customer emails and messages, payment link text
+  'Commerce.documents.print', 'ShopMarketing', 'Storefront.payment', 'Commerce.orderEdit',
+  'ShopPublic.stockAlert.intro', 'ShopPublic.stockAlert.ack', 'ShopPublic.stockAlert.back', 'ShopPublic.whatsapp', 'ShopPublic.priceDrop',
+  // Prefilled and sent with a payment link, and the suggested STOP and START replies (saved as the workspace's own)
+  'Inbox.sendPaymentLink.defaultMessage',
+  'SettingsRedesign.consentKeywords.suggestedOptOut', 'SettingsRedesign.consentKeywords.suggestedOptIn',
+  // Sent with a WhatsApp Pay request when nobody wrote a text
+  'Validation.payments.wp_default_item', 'Validation.payments.wp_flow_default_body',
+  // The expiry and order status texts of a WhatsApp Pay request (src/lib/payments/whatsapp-pay)
+  'Validation.payments.wp_expiry_description', 'Validation.payments.wp_status_processing', 'Validation.payments.wp_status_shipped',
+  'Validation.payments.wp_status_completed', 'Validation.payments.wp_status_canceled',
+  // Sent by the Instagram quick automations (src/lib/instagram/wizards.ts)
+  'Instagram.quickAutomations.defaults',
+  // Filled in for the team member and then saved into a form, message, product or collection that customers see
+  // (a new form field takes the name of its type as its label)
+  'Validation.forms.defaults', 'Forms.fieldTypes', 'Forms.builder.optionN', 'Forms.builder.newScreenTitle', 'Forms.builder.newScreenButton',
+  'Commerce.storefrontLink.defaultMessage', 'Calls.recording.settings.noticeDefault', 'Calls.permission.defaultBody',
+  'Webchat.settings.form.consentDefault', 'Webchat.settings.form.whatsappOptInDefault', 'Commerce.catalogue.newArrivals.defaultName',
+  'Sales.orders.updateText', 'Sales.products.copyName',
+  'Commerce.catalogue.form.options.defaultFirst', 'Commerce.catalogue.form.options.defaultSecond',
+  // Shown to the customer inside a WhatsApp form (src/lib/whatsapp/forms/endpoint.ts)
+  'Api.formsEndpoint',
 ] as const;
 
 export interface Coverage { prefix: string; done: number; total: number; missing: string[] }

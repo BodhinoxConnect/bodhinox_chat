@@ -34,10 +34,12 @@ describe('request messages', () => {
     expect(first.locale).toBe('hi');
     expect(first.messages.Sidebar.inbox).toBe(hi.Sidebar.inbox);
     expect(first.messages.Sidebar.inbox).not.toBe(en.Sidebar.inbox);
-    // Part 2: the campaign screens are Hindi, the store screens are not yet.
-    expect(first.messages.Broadcasts.page.title).toBe(hi.Broadcasts.page.title);
-    expect(first.messages.Broadcasts.page.title).not.toBe(en.Broadcasts.page.title);
-    expect(first.messages.Commerce).toEqual(en.Commerce);
+    // The store and billing screens are Hindi; printed order documents stay in English.
+    expect(first.messages.Commerce.orders.title).toBe(hi.Commerce.orders.title);
+    expect(first.messages.Commerce.orders.title).not.toBe(en.Commerce.orders.title);
+    expect(first.messages.Billing.title).toBe(hi.Billing.title);
+    expect(first.messages.Billing.title).not.toBe(en.Billing.title);
+    expect(first.messages.Commerce.documents.print).toEqual(en.Commerce.documents.print);
     expect((await load()).messages).toBe(first.messages);
     // The browser gets this same merged catalogue.
     expect(await clientMessages(first.messages, async () => null)).toBe(first.messages);

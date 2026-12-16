@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import en from '../../../messages/en.json';
-import { coverage, extraKeys, HI_KEEP_ENGLISH, keysUnder, PART1_HI, PART2_HI } from './coverage';
+import { coverage, extraKeys, HI_KEEP_ENGLISH, keysUnder, PART1_HI } from './coverage';
 
 const source = { A: { x: 'X', y: 'Y' }, AB: { z: 'Z' }, S: { one: 'One' } };
 
@@ -28,13 +28,8 @@ it('lists keys English does not have', () => {
   expect(extraKeys(source, { A: { x: 'क', q: 'no' }, T: 'no' })).toEqual(['A.q', 'T']);
 });
 
-it.each([['PART1_HI', PART1_HI], ['PART2_HI', PART2_HI], ['HI_KEEP_ENGLISH', HI_KEEP_ENGLISH]])(
+it.each([['PART1_HI', PART1_HI], ['HI_KEEP_ENGLISH', HI_KEEP_ENGLISH]])(
   '%s names only keys that exist in en.json', (_name, prefixes) => {
     expect(coverage(en, {}, prefixes).filter((part) => part.total === 0).map((part) => part.prefix)).toEqual([]);
   },
 );
-
-it('keeps parts 1 and 2 apart', () => {
-  const inside = (a: string, b: string) => a === b || a.startsWith(`${b}.`);
-  expect(PART2_HI.filter((two) => PART1_HI.some((one) => inside(one, two) || inside(two, one)))).toEqual([]);
-});

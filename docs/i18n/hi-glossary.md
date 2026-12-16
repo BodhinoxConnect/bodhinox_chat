@@ -1,6 +1,6 @@
 # Hindi glossary
 
-Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, part 2: campaigns, templates, automation, AI agents, pipelines, appointments). `APP_EXTRA_LOCALES` stays unset in production until a native speaker has reviewed `messages/hi.json` and this list.
+Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, part 2: campaigns, templates, automation, AI agents, pipelines, appointments; v1.1-o, part 3: everything else, including the store, payments, billing, ads, analytics, calls, forms, website chat, integrations, server messages and the staff console). **Money and tax wording needs the closest look:** `Billing`, `Payments`, `Commerce` (tax, refunds, credit notes, store credit), `Storefront`, `ShopPublic`, `Settings.plan`, `Validation.payments` and `Platform.subscription`. `APP_EXTRA_LOCALES` stays unset in production until a native speaker has reviewed `messages/hi.json` and this list.
 
 ## Rules
 
@@ -12,8 +12,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 - Something that failed: "… नहीं हो सका / नहीं जा सका। दोबारा कोशिश करें।" Never blame the reader.
 - "This cannot be undone": इसे वापस नहीं लाया जा सकता (deletes) or वापस नहीं लिया जा सकता (actions).
 - Copy ICU arguments (`{count}`), tags (`<strong>`) and template tokens (`{{1}}`) exactly. A plural keeps `one` and `other`, even when both read the same.
-- Text sent to customers stays in English until reviewed: the suggested opt-out and opt-in replies (`SettingsRedesign.consentKeywords.suggested*`) and the payment-link message (`Inbox.sendPaymentLink.defaultMessage`) carry the English text in `hi.json`.
-- Text that is sent to customers or saved into a flow, rule, template or agent is left out of `hi.json` altogether, so a Hindi screen gives the same English default as an English one. The list is `HI_KEEP_ENGLISH` in `src/lib/i18n/coverage.ts`: starter flows and rules, the template library, appointment and order notices, the AI holding message, the Instagram quick-automation flows, default button and option labels, the Book appointment step's prompts and "Any free practitioner" row (so that option is also English in the builder), the date calendar form, the one-sentence agent name and instructions and the suggested business types (saved as text; the health safety check reads them in English).
+- Text that is sent to customers, or saved into something they receive, is left out of `hi.json` altogether, so a Hindi screen gives the same English default as an English one. The list is `HI_KEEP_ENGLISH` in `src/lib/i18n/coverage.ts`: starter flows and automations, the template library, the suggested opt-out and opt-in replies, the payment-link message, appointment, order and store notices, the AI holding reply, printed order documents, WhatsApp Pay texts, stock and price-drop alerts, the answers shown inside WhatsApp forms, and the default names, labels and messages a new flow, form, product, agent, call request or website chat starts with. Text that is only shown on screen is translated.
 - The customer booking pages (`BookingPublic`, `BookingManage`) are translated: they follow the visitor's own language.
 
 ## Terms
@@ -154,7 +153,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | Index / Reindex | इंडेक्स करें / दोबारा इंडेक्स करें |
 | Insights | इनसाइट्स |
 | Interactive message | इंटरैक्टिव मैसेज |
-| Key (API key) | की (API की) |
+| Key (API key) | कुंजी (API कुंजी) |
 | Knowledge / Knowledge base / Knowledge source | नॉलेज / नॉलेज बेस / नॉलेज सोर्स |
 | Learnings | सीख |
 | Location | लोकेशन |
@@ -187,3 +186,67 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | Won / Lost | जीती / हारी |
 
 An AI agent is "AI एजेंट" where a team agent could be meant; on the Khaga AI screens plain "एजेंट" is the AI one. "Step" and "stage" are both चरण: the first in automation, the second in pipelines.
+
+## Terms added in part 3
+
+| English | Hindi |
+| --- | --- |
+| Ad / Ad set | विज्ञापन / ऐड सेट |
+| Add-on | ऐड-ऑन |
+| Affiliate / Referral | एफ़िलिएट / रेफ़रल |
+| Audience / Lookalike | ऑडियंस / लुकअलाइक |
+| Business verification | बिज़नेस वेरिफ़िकेशन |
+| Call / Missed call | कॉल / मिस कॉल |
+| Collection / Bundle | कलेक्शन / बंडल |
+| Conversion | कन्वर्ज़न |
+| Counter sale / Walk-in | काउंटर सेल / वॉक-इन |
+| Coupon / Discount | कूपन / छूट |
+| Courier / Pickup | कूरियर / पिकअप |
+| Credentials / Secret | क्रेडेंशियल / सीक्रेट |
+| Credit note | क्रेडिट नोट |
+| Deployment / Server | डिप्लॉयमेंट / सर्वर |
+| Display name | दिखने वाला नाम |
+| Encryption key | एन्क्रिप्शन कुंजी |
+| Exchange (of goods) | एक्सचेंज |
+| Exception | अपवाद |
+| Expired | समय-सीमा खत्म |
+| Field / Screen (of a form) | फ़ील्ड / स्क्रीन |
+| Grace period | छूट की अवधि |
+| Hold (a call) | होल्ड |
+| Impressions / Reach | इंप्रेशन / पहुँच |
+| Invoice / Tax invoice / Receipt | इनवॉइस / टैक्स इनवॉइस / रसीद |
+| Launcher / Teaser (website chat) | चैट बटन / टीज़र |
+| Loyalty points / Store credit / Wallet | लॉयल्टी पॉइंट / स्टोर क्रेडिट / वॉलेट |
+| On hand / Reserved (stock) | मौजूद / रिज़र्व |
+| Parcel / Shipment | पार्सल / शिपमेंट |
+| Permission | अनुमति |
+| Placement | प्लेसमेंट |
+| Price list / Rate card | प्राइस लिस्ट / रेट कार्ड |
+| Purchase order | खरीद ऑर्डर |
+| Quote | कोटेशन |
+| Recording | रिकॉर्डिंग |
+| Reconcile | मिलान |
+| Redirect | रीडायरेक्ट |
+| Refund | रिफ़ंड |
+| Return (of goods) | रिटर्न |
+| Revenue / Spend | आय / खर्च |
+| Routing rule | रूटिंग का नियम |
+| Shop / Storefront | शॉप / स्टोरफ़्रंट |
+| Starter question | शुरुआती सवाल |
+| Suspended | निलंबित |
+| Tax | टैक्स |
+| Trial | ट्रायल |
+| Two-step verification | दो-चरणीय वेरिफ़िकेशन |
+| Variant | वेरिएंट |
+| Warehouse | वेयरहाउस |
+| Widget | विजेट |
+
+"Grace period" (छूट की अवधि) and "discount" (छूट) share a word; billing screens always use the first in full.
+
+## Kept in Latin script (part 3)
+
+- Tax and money: GST, GSTIN, HSN, SAC, CGST, SGST, IGST, TDS, PAN, UPI, COD, currency codes, plan names (Free, Growth, Enterprise).
+- Store: SKU, AWB, Razorpay, Shopify, WooCommerce, Shiprocket, Delhivery, Shipway, Zoom, Google Sheets.
+- Ads: ROAS, CPM, Custom Audience, Conversions API, Advantage+.
+- Meta's own screen names, so the reader finds them: Ads Manager, Events Manager, WhatsApp Manager, Business Settings, Phone Number ID, Embedded Signup.
+- File types, API field names, codes and values a reader must type or match (`DELETE`, `send_webhook`, `template_name`).
