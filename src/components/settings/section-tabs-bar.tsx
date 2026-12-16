@@ -1,7 +1,7 @@
 'use client';
 
 import type { KeyboardEvent } from 'react';
-import { useDirection } from '@base-ui/react/direction-provider';
+import { useDirection } from '@/components/app-direction';
 
 import { cn } from '@/lib/utils';
 

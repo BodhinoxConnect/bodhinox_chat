@@ -18,7 +18,7 @@ test.beforeAll(async () => {
     conversationId = (await db.query<{ id: string }>(
       `INSERT INTO conversations(account_id,user_id,contact_id,status,last_message_text,last_message_at)
        VALUES($1,$2,$3,'open','hello',NOW()) RETURNING id`, [accountA, users.owner.id, contact.rows[0].id])).rows[0].id;
-    await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','hello')",
+    await db.query("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'customer','text','Hello, can you help?')",
       [accountA, conversationId]);
   } finally {
     await db.end();
@@ -39,6 +39,21 @@ async function mirrored(page: Page) {
   expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/Arabic/i);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no sideways scrolling').toBe(true);
   for (const heading of await page.getByRole('heading').allInnerTexts()) expect(heading).not.toMatch(KEY_PATH);
+}
+
+/** The seeded customer message: how its direction is resolved, and its gap to each edge of the paragraph. */
+async function messageText(page: Page) {
+  const text = page.locator('p.text-sm.whitespace-pre-wrap').filter({ hasText: /^Hello, can you help\?$/ });
+  await expect(text).toBeVisible();
+  return text.evaluate((p) => {
+    // Wide enough that the side the text starts from shows; the order of its letters is the same either way.
+    p.style.width = '400px';
+    const range = document.createRange();
+    range.selectNodeContents(p);
+    const ink = range.getBoundingClientRect();
+    const box = p.getBoundingClientRect();
+    return { bidi: getComputedStyle(p).unicodeBidi, left: ink.left - box.left, right: box.right - ink.right };
+  });
 }
 
 const SIDEBAR = '[data-support-area="shell.sidebar"]';
@@ -65,6 +80,10 @@ test('the daily screens mirror on a desktop', async ({ page }) => {
 
   await page.goto(`/inbox?c=${conversationId}`);
   await settled(page);
+  const text = await messageText(page);
+  expect(text.bidi).toBe('plaintext');
+  expect(text.left, 'an English message starts at the left').toBeLessThan(2);
+  expect(text.right).toBeGreaterThan(20);
   const panel = page.locator('[data-contact-panel]');
   if (!(await panel.isVisible())) await page.locator('[data-thread-who]').click();
   await expect(panel).toBeVisible();
@@ -96,4 +115,7 @@ test('without Arabic the page reads left to right', async ({ page }) => {
   await settled(page);
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   expect(await middle(page, SIDEBAR)).toBeLessThan(0.5);
+  await page.goto(`/inbox?c=${conversationId}`);
+  await settled(page);
+  expect((await messageText(page)).bidi, 'the Arabic rule does not apply').not.toBe('plaintext');
 });

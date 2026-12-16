@@ -1973,7 +1973,7 @@ export function ConversationList({
                         selecting,
                         selected: allMatching || selected.has(conv.id),
                         onToggle: (range) => toggleSelected(conv.id, range),
-                        label: t('selectRow', { name: safeName(conv.contact?.name) || conv.contact?.phone || t(rowNameFallback(conversationChannel(conv))) }),
+                        label: t('selectRow', { name: rowName(conv, t) }),
                       }
                     : undefined
                 }
@@ -2269,6 +2269,11 @@ function rowNameFallback(channel: ConversationChannel): string {
   return channel === 'instagram' ? 'instagramUser' : channel === 'webchat' ? 'websiteVisitor' : 'unknown';
 }
 
+/** The name a row shows, also used in its selection label. */
+export function rowName(conversation: Conversation, t: (key: string) => string): string {
+  return safeName(conversation.contact?.name) || conversation.contact?.phone || t(rowNameFallback(conversationChannel(conversation)));
+}
+
 function ChannelDot({ channel }: { channel: ConversationChannel }) {
   return <ChannelGlyph channel={channel} className="size-3.5" />;
 }
@@ -2357,10 +2362,10 @@ export function ConversationItem({
   const lifecycle = lifecycleOf(conversation);
   const sla = firstResponseSla(conversation, now);
   // An Instagram contact has no phone, and only gets a name once Meta shares the profile.
-  const displayName = safeName(contact?.name) || contact?.phone || t(rowNameFallback(channel));
+  const displayName = rowName(conversation, t);
   // Same seed as the thread header and contact panel, so a person keeps one colour.
   const avatarSeed = contact?.name || (contact ? contactHandle(contact) : '') || displayName;
-  const avatarText = initials(avatarSeed);
+  const avatarText = initials(safeName(avatarSeed));
   // A web chat (v1.2-w3) has no 24-hour window.
   const window24 = channel === 'webchat' ? null : rowWindow(conversation.last_customer_message_at, now);
 

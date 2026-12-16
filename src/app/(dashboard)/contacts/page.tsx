@@ -1330,7 +1330,7 @@ function ContactsPeople() {
                         aria-hidden
                         className={cn('flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold', avatarTone(label))}
                       >
-                        {initials(contact.name)}
+                        {initials(safeName(contact.name))}
                       </span>
                       <span className="flex min-w-0 flex-col">
                         <span className="flex min-w-0 items-center gap-1.5">

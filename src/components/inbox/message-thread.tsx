@@ -1664,7 +1664,7 @@ export function MessageThread({
                 avatarTone(contact.name || displayName)
               )}
             >
-              {initials(contact.name || displayName)}
+              {initials(displayName)}
             </span>
             <span className="flex min-w-0 flex-col">
               <span className="flex min-w-0 items-center gap-1.5">

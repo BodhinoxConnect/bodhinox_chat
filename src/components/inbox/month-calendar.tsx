@@ -9,6 +9,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLocale } from 'next-intl';
+import { useDirection } from '@/components/app-direction';
 import { useFormatter } from '@/lib/format/use-formatter';
 import { weekStart } from '@/lib/format/region';
 import { cn } from '@/lib/utils';
@@ -31,6 +32,7 @@ export function MonthCalendar({ value, onChange, min, className }: {
 }) {
   const format = useFormatter();
   const locale = useLocale();
+  const rtl = useDirection() === 'rtl';
   const grid = useRef<HTMLDivElement>(null);
   const chosen = parseDay(value) ?? new Date();
   const [view, setView] = useState({ y: chosen.getFullYear(), m: chosen.getMonth() });
@@ -58,7 +60,8 @@ export function MonthCalendar({ value, onChange, min, className }: {
     if (focus) requestAnimationFrame(() => grid.current?.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`)?.focus());
   };
   const onKeyDown = (e: KeyboardEvent) => {
-    const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    // The days run right to left in Arabic, so the sideways arrows swap.
+    const by = { ArrowLeft: rtl ? 1 : -1, ArrowRight: rtl ? -1 : 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     const months = e.key === 'PageUp' ? -1 : e.key === 'PageDown' ? 1 : 0;
     if (!by && !months) return;
     e.preventDefault();

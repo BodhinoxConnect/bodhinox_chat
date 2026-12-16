@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
-import { useDirection } from "@base-ui/react/direction-provider"
+import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"

@@ -4,7 +4,7 @@ import type React from "react";
 
 import { useSyncExternalStore } from "react";
 import { Toaster } from "sonner";
-import { useDirection } from "@base-ui/react/direction-provider";
+import { useDirection } from "@/components/app-direction";
 import { AlertTriangle, Check, Info, Loader2, X } from "lucide-react";
 
 import { useTheme } from "@/hooks/use-theme";

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useDirection } from '@base-ui/react/direction-provider';
+import { useDirection } from '@/components/app-direction';
 import { ChevronDown, ChevronLeft, ChevronRight, ListFilter, Pin, UserRound } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Conversation } from '@/types';

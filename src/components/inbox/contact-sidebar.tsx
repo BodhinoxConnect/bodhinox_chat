@@ -311,7 +311,7 @@ export function ContactSidebar({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={current.avatar_url} alt="" className="size-16 rounded-full object-cover" />
                 ) : (
-                  initials(current.name || handle || visitorName)
+                  initials(safeName(current.name) || handle || visitorName)
                 )}
                 <ChannelGlyph channel={channel} className="ring-card absolute -end-0.5 -bottom-0.5 size-[22px] ring-[3px]" />
               </div>

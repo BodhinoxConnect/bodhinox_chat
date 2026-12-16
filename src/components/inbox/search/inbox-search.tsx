@@ -31,6 +31,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Bdi } from '@/components/ui/bdi';
+import { safeName } from '@/lib/ui/bidi';
 import { cn } from '@/lib/utils';
 import {
   NO_NUMBER,
@@ -494,12 +496,12 @@ export function InboxSearch({ onOpen, initialQuery = '' }: InboxSearchProps) {
                     aria-hidden
                     className="bg-primary/10 text-primary mt-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold"
                   >
-                    {initials(hit.contact_name || '?')}
+                    {initials(safeName(hit.contact_name) || '?')}
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-sm font-medium">
-                        {hit.contact_name || t('unknownContact')}
+                        <Bdi>{safeName(hit.contact_name) || t('unknownContact')}</Bdi>
                       </span>
                       <time
                         dateTime={hit.created_at}

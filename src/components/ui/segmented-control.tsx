@@ -8,7 +8,7 @@
  */
 
 import * as React from "react"
-import { useDirection } from "@base-ui/react/direction-provider"
+import { useDirection } from "@/components/app-direction"
 
 import { cn } from "@/lib/utils"
 

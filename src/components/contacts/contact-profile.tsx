@@ -485,7 +485,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
       <header className="flex flex-wrap items-center gap-4" data-support-area="contacts.profile.header">
         <div className="flex min-w-0 flex-[1_1_260px] items-center gap-4">
           <span aria-hidden className={cn('flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold', avatarTone(contact.name || displayName))}>
-            {initials(contact.name)}
+            {initials(safeName(contact.name))}
           </span>
           <div className="min-w-0 flex-1">
             <h1 className="text-[22px] font-bold tracking-tight break-words text-foreground [overflow-wrap:anywhere]"><Bdi>{displayName}</Bdi></h1>
