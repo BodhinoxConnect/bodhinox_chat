@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
 import { readSectionCode, sectionCode } from '@/lib/commerce/shop-section-code';
 import { contentMediaIds, emptyContent, parseSection, type FieldValues, type SectionStyle } from '@/lib/commerce/shop-sections';
 import { EMPTY_THEME, resolveTheme } from '@/lib/commerce/shop-templates';
@@ -11,11 +12,11 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }), usePa
 
 const ID = '11111111-1111-4111-8111-111111111111', PICTURE = 'https://a.example/a.png', FILM = 'https://a.example/a.mp4';
 const section = (type: string, settings: FieldValues, items: FieldValues[] = [], style?: SectionStyle) => parseSection({ id: 'sec001', type, settings, items, style }, 's');
-const draw = (type: string, settings: FieldValues, items: FieldValues[] = [], style?: SectionStyle) => renderToStaticMarkup(<ShopSectionsView sections={[section(type, settings, items, style)]} ctx={{
+const draw = (type: string, settings: FieldValues, items: FieldValues[] = [], style?: SectionStyle) => renderToStaticMarkup(<NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: { close: 'Close' } }}><ShopSectionsView sections={[section(type, settings, items, style)]} ctx={{
   base: '/s/demo', handle: 'demo', shopName: 'Demo', theme: resolveTheme('wellness', {}), currency: 'INR', locale: 'en', products: [], categories: [], tree: [{ id: ID, parentId: null, name: 'Cat' }],
   collections: { [ID]: { slug: 'col', title: 'Col', productIds: [ID] } }, whatsappPhone: null, contact: { phone: null, email: null, address: null, hours: null }, image: (ref: string | null) => ref,
   t: ((key: string) => key) as unknown as ShopT, now: 0,
-} as unknown as SectionContext} />);
+} as unknown as SectionContext} /></NextIntlClientProvider>);
 const media = (type: string, settings: FieldValues, items: FieldValues[] = []) => contentMediaIds(EMPTY_THEME, { ...emptyContent(), sections: [section(type, settings, items)] });
 const sectionCodeOf = (type: string, settings: FieldValues, items: FieldValues[] = []) => JSON.stringify(readSectionCode(sectionCode('One', section(type, settings, items)))?.section);
 
@@ -66,4 +67,57 @@ describe('a video the buyer starts', () => {
     expect(media('blocks', {}, [{ kind: 'video', video: FILM, cover: `media:${ID}` }])).toEqual([ID]);
     expect(sectionCodeOf('video', { video: FILM, cover: PICTURE })).not.toMatch(/a\.example/);
   });
+});
+
+describe('before and after, a lookbook and moving text', () => {
+  const both = { before: PICTURE, after: PICTURE };
+  it('has the owner\'s words on the pictures, or none, and a line of a color that can be seen', () => {
+    const html = draw('before_after', { ...both, beforeWords: 'Raw silk', afterWords: 'Saree', labelsAt: 'top', barColor: '#112233', slideWay: 'updown' });
+    for (const part of ['>Raw silk<', '>Saree<', 'absolute top-3', 'background:#112233;color:#ffffff', 'aria-orientation="vertical"', 'inset(0 0 50% 0)']) expect(html).toContain(part);
+    const bare = draw('before_after', { ...both, labelsAt: 'none' });
+    expect(bare).not.toContain('>compare.before<');
+    expect(bare).toContain('aria-valuetext="compare.before 50%');
+  });
+  it('turns the moving text around', () => {
+    expect(draw('marquee', { way: 'right' }, [{ text: 'Hi' }])).toContain('animation-direction:reverse');
+    expect(draw('marquee', {}, [{ text: 'Hi' }])).not.toContain('animation-direction');
+  });
+});
+
+describe('questions, icons and lines', () => {
+  const ask = [{ question: 'One', answer: 'A', foldIcon: 'truck' }, { question: 'Two', answer: 'B' }];
+  it('opens the first question and has another sign and an icon', () => {
+    const html = draw('faq', { firstOpen: 'yes', foldSign: 'arrow' }, ask);
+    expect(html.match(/<details[^>]* open/g)).toHaveLength(1);
+    expect(html).toContain('lucide-truck');
+    expect(html).not.toContain('>+<');
+    expect(draw('blocks', {}, [{ kind: 'fold', question: 'One', answer: 'A', foldSign: 'arrow', foldIcon: 'leaf' }])).toMatch(/lucide-leaf.*group-open:rotate-180/);
+  });
+  it('takes a picture of the shop as an icon', () => {
+    expect(draw('blocks', {}, [{ kind: 'icon', text: 'Hand made', image: PICTURE }])).toMatch(/<img[^>]*a\.png.*Hand made/);
+    expect(draw('trust_badges', {}, [{ text: 'Hand made', image: PICTURE }])).toContain(PICTURE);
+    expect(media('trust_badges', {}, [{ text: 'Hand made', image: `media:${ID}` }])).toEqual([ID]);
+  });
+  it('rounds the ends of a line that is thick enough, and evens out headings', () => {
+    const round = (thick: number) => draw('blocks', {}, [{ kind: 'line', thick, ends: 'round' }]);
+    expect(round(6)).toContain('rounded-full');
+    expect(round(1)).not.toContain('rounded-full');
+    expect(draw('blocks', {}, [{ kind: 'heading', text: 'Hi', breaks: 'balance' }])).toContain('text-wrap:balance');
+    expect(draw('text', { heading: 'Hi' }, [], { breaks: 'balance' })).toContain('text-balance');
+  });
+});
+
+describe('a popup', () => {
+  const popup = { kind: 'popup', buttonLabel: 'How to wash', heading: 'Care', text: 'Wash **cold**.', image: `media:${ID}` };
+  it('is a button that opens a dialog, and nothing while nothing is in it', () => {
+    expect(draw('blocks', {}, [popup])).toMatch(/<button type="button" aria-haspopup="dialog"[^>]*><span[^>]*>How to wash<\/span><\/button><dialog/);
+    expect(draw('blocks', {}, [{ kind: 'popup', buttonLabel: 'How to wash' }])).not.toContain('<button');
+  });
+  it('has its picture served, which stays behind when the section goes to another shop', () => {
+    expect(media('blocks', {}, [popup])).toEqual([ID]);
+    const shared = sectionCodeOf('blocks', {}, [{ ...popup, text: '[All](/all) [One](https://a.example/x)' }]);
+    expect(shared).toContain('[All](/all) One');
+    expect(shared).not.toMatch(/1111|a\.example/);
+  });
+  it('refuses what it does not know', () => expect(() => section('blocks', {}, [{ ...popup, opens: 'tab' }])).toThrow());
 });

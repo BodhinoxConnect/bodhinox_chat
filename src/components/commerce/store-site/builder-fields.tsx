@@ -3,7 +3,7 @@
 /** The builder's form controls: one look for every field of a section, a module, the theme and the store pages. */
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronDown, ImageIcon, Link2, Loader2, RotateCcw, Search, Smartphone, Trash2 } from "lucide-react";
+import { Ban, ChevronDown, ImageIcon, Link2, Loader2, RotateCcw, Search, Smartphone, Trash2 } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { colorParts, resolveColor } from "@/lib/commerce/shop-color-value";
@@ -430,7 +430,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
     );
     case "choice":
       if (field.key === "split") return <SplitInput label={label} value={(value as BlockSplit) ?? "one"} onChange={set} />;
-      if (field.key === "icon") return <IconInput label={label} value={(value as TrustIcon) ?? field.options[0]} options={field.options as readonly TrustIcon[]} onChange={set} />;
+      if (field.key === "icon" || field.key === "foldIcon") return <IconInput label={label} value={(value as TrustIcon | "none") ?? field.options[0]} options={field.options as readonly (TrustIcon | "none")[]} onChange={set} />;
       return (
         <ChoiceField id={id} label={label} value={(value as string) ?? field.options[0]} onChange={set}
           options={field.options.map((o) => ({ value: o, label: t(`choices.${field.key}.${o}` as never) }))} />
@@ -539,6 +539,12 @@ export function matters(field: ShopField, values: FieldValues): boolean {
   switch (field.key) {
     // A picture in its own shape is not cut.
     case "fit": return values.kind !== "image" || (values.shape ?? "auto") !== "auto";
+    // A picture of the shop's own stands in the icon's place.
+    case "icon": return !values.image;
+    case "beforeWords": case "afterWords": return values.labelsAt !== "none";
+    case "dotInk": return !!values.dotColor;
+    // Thin ends look the same.
+    case "ends": return values.look !== "space" && ((values.thick as number | null | undefined) ?? 1) > 2;
     case "cover": case "videoWords": return !!values.video;
     case "videoFit": case "loops": return !!values.video && !youtubeId(values.video as string);
     // A height of its own comes before the shape.
@@ -575,17 +581,17 @@ export function SpecFields({ fields, values, onChange, idPrefix, tucked = false,
   return <>{draw(shown.filter((f) => !finer.includes(f)))}{finer.length > 0 && <MoreOptions inUse={inUse(finer, values) || waits}>{draw(finer)}</MoreOptions>}</>;
 }
 
-function IconInput({ label, value, options, onChange }: { label: string; value: TrustIcon; options: readonly TrustIcon[]; onChange: (v: string) => void }) {
+function IconInput({ label, value, options, onChange }: { label: string; value: TrustIcon | "none"; options: readonly (TrustIcon | "none")[]; onChange: (v: string) => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit } = useBuilder();
   return (
     <Field label={label}>
-      <div role="group" aria-label={label} className="grid grid-cols-8 gap-1">
+      <div role="group" aria-label={label} className={cn("grid gap-1", options.length > 8 ? "grid-cols-9" : "grid-cols-8")}>
         {options.map((option) => {
-          const Icon = TRUST_ICON[option];
+          const Icon = option === "none" ? Ban : TRUST_ICON[option], name = t(`choices.foldIcon.${option}`);
           const on = value === option;
           return (
-            <button key={option} type="button" disabled={!canEdit} aria-pressed={on} aria-label={t(`choices.icon.${option}` as never)} title={t(`choices.icon.${option}` as never)}
+            <button key={option} type="button" disabled={!canEdit} aria-pressed={on} aria-label={name} title={name}
               onClick={() => onChange(option)}
               className={cn("grid aspect-square place-items-center rounded-lg border outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11",
                 on ? "border-primary bg-primary-soft text-primary" : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground")}>

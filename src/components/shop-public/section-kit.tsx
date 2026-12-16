@@ -4,15 +4,16 @@
  * shows where nothing was written yet. Pure, for the server and the browser.
  */
 import type { CSSProperties, ReactNode } from 'react';
-import { ArrowRight, ImageIcon } from 'lucide-react';
+import { ArrowRight, ChevronDown, ImageIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ShopReviews } from '@/lib/commerce/review-data';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
-import { isHidden, type FieldValues, type ShopFooter, type ShopSection } from '@/lib/commerce/shop-sections';
+import { isHidden, type FieldValues, type ShopFooter, type ShopSection, type TrustIcon } from '@/lib/commerce/shop-sections';
 import { themeOn, type ResolvedShopTheme, type ShopColors } from '@/lib/commerce/shop-templates';
 import { BackVideo } from './back-video';
 import { priceText } from './price-text';
 import { ShopLink, type ShopT } from './shop-link';
+import { TRUST_ICON } from './trust-icons';
 import css from './shop.module.css';
 
 export interface SectionContext {
@@ -136,6 +137,13 @@ export function Picture({ src, preview, className, style, alt, sizes }: { src: s
       <ImageIcon className="size-8 opacity-35" strokeWidth={1.5} />
     </span>
   );
+}
+
+/** The sign at the end of a question (in a `<details className="group">`), and the icon the owner put before it. */
+export const FoldSign = ({ arrow }: { arrow: boolean }) => (arrow ? <ChevronDown className="size-5 shrink-0 transition group-open:rotate-180" aria-hidden /> : <span aria-hidden className="transition group-open:rotate-45">+</span>);
+export function FoldIcon({ name }: { name: string | null | undefined }) {
+  const Icon = TRUST_ICON[name as TrustIcon];
+  return Icon ? <Icon className="size-5 shrink-0 text-[var(--mark,var(--shop-primary))]" aria-hidden /> : null;
 }
 
 /** How a picture behind words lies there (the field `fit`). */

@@ -13713,7 +13713,24 @@
         "wordsAt": "슬라이드 글 위치",
         "slideGap": "슬라이드 간격",
         "pictureTall": "사진 높이",
-        "toEdge": "화면 끝까지 사진 넓히기"
+        "toEdge": "화면 끝까지 사진 넓히기",
+        "popupTitle": "팝업 제목",
+        "popupText": "팝업 내용",
+        "opens": "여는 방식",
+        "foldSign": "질문 옆 표시",
+        "firstOpen": "첫 질문 펼쳐 두기",
+        "foldIcon": "질문 앞 아이콘",
+        "breaks": "제목 줄 나누기",
+        "ends": "선 끝 모양",
+        "ownIcon": "직접 만든 아이콘",
+        "way": "움직이는 방향",
+        "labelsAt": "사진 위 글",
+        "beforeWords": "첫 사진의 글",
+        "afterWords": "둘째 사진의 글",
+        "slideWay": "선이 움직이는 방향",
+        "barColor": "선 색상",
+        "dotColor": "점 색상",
+        "dotInk": "숫자 색상"
       },
       "choices": {
         "style": {
@@ -13882,7 +13899,8 @@
           "hours": "영업시간",
           "search": "검색",
           "tabs": "탭",
-          "reviews": "고객 리뷰"
+          "reviews": "고객 리뷰",
+          "popup": "팝업"
         },
         "focus": {
           "center": "가운데",
@@ -14148,6 +14166,50 @@
         "toEdge": {
           "no": "아니요",
           "yes": "예"
+        },
+        "opens": {
+          "window": "가운데 창",
+          "side": "옆쪽 패널"
+        },
+        "foldSign": {
+          "plus": "더하기",
+          "arrow": "화살표"
+        },
+        "firstOpen": {
+          "no": "아니요",
+          "yes": "예"
+        },
+        "foldIcon": {
+          "none": "아이콘 없음",
+          "truck": "Delivery",
+          "shield": "Secure",
+          "returns": "Returns",
+          "cash": "Cash on delivery",
+          "leaf": "Natural",
+          "star": "Top rated",
+          "support": "Support",
+          "badge": "Genuine"
+        },
+        "breaks": {
+          "auto": "들어가는 대로",
+          "balance": "길이를 비슷하게"
+        },
+        "ends": {
+          "square": "각지게",
+          "round": "둥글게"
+        },
+        "way": {
+          "left": "왼쪽",
+          "right": "오른쪽"
+        },
+        "labelsAt": {
+          "bottom": "아래",
+          "top": "위",
+          "none": "없음"
+        },
+        "slideWay": {
+          "sideways": "좌우로",
+          "updown": "위아래로"
         }
       },
       "items": {
@@ -14602,6 +14664,11 @@
           "even": "전체에 고르게",
           "below": "아래쪽이 진하게",
           "above": "위쪽이 진하게"
+        },
+        "breaks": {
+          "label": "제목 줄 나누기",
+          "auto": "들어가는 대로",
+          "balance": "길이를 비슷하게"
         }
       },
       "addAbove": "위에 섹션 추가",
@@ -25011,6 +25078,10 @@
     "priceWords": {
       "old": "이전 가격",
       "now": "현재 가격"
+    },
+    "popupLink": {
+      "show": "열리는 내용 보기",
+      "hide": "열리는 내용 숨기기"
     }
   },
   "ShopMarketing": {

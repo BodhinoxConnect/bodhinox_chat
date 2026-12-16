@@ -9,8 +9,12 @@
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { Clock, Mail, MapPin, MessageCircle, Pause, Phone, Play, Quote as QuoteIcon } from 'lucide-react';
+import { solidOn } from '@/lib/commerce/shop-color-value';
 import { productPath } from '@/lib/commerce/shop-paths';
+import type { FieldValues } from '@/lib/commerce/shop-sections';
+import { contrastRatio, readableOn } from '@/lib/commerce/shop-templates';
 import { BeforeAfter } from './before-after';
+import type { FieldValues } from '@/lib/commerce/shop-sections';
 import { inkOver, layerOf } from './design';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
@@ -186,7 +190,7 @@ export function Marquee({ s, ctx }: SectionProps) {
   const repeats = Math.min(12, Math.ceil(170 / length));
   const pace = s.settings.speed === 'slow' ? 0.34 : s.settings.speed === 'fast' ? 0.12 : 0.2;
   const run = (again: boolean) => (
-    <ul className={css.run} aria-hidden={again || undefined} data-again={again || undefined}>
+    <ul style={str(s.settings, 'way') === 'right' ? { animationDirection: 'reverse' } : undefined} className={css.run} aria-hidden={again || undefined} data-again={again || undefined}>
       {Array.from({ length: repeats }, (_, r) => items.map(({ text, index }, i) => (
         <li key={`${r}-${i}`} {...(again || r > 0 ? {} : itemAttr(index))} aria-hidden={r > 0 || undefined} data-again={r > 0 || undefined}
           className={`flex shrink-0 items-center whitespace-nowrap text-lg font-semibold @2xl:text-2xl ${css.heading}`}>
@@ -213,18 +217,27 @@ export function BeforeAfterSection({ s, ctx }: SectionProps) {
   if (!ctx.preview && (!before || !after)) return null;
   const title = str(s.settings, 'title');
   const caption = str(s.settings, 'caption');
-  const labels = { compare: ctx.t('compare.label'), before: ctx.t('compare.before'), after: ctx.t('compare.after') };
-  const shape = 'block aspect-[4/5] w-full @2xl:aspect-[16/9]';
+  const labels = { compare: ctx.t('compare.label'), before: str(s.settings, 'beforeWords') ?? ctx.t('compare.before'), after: str(s.settings, 'afterWords') ?? ctx.t('compare.after') };
+  const shape = `block ${shapeClass(s.settings, 'aspect-[4/5]')} w-full${(str(s.settings, 'shape') ?? 'usual') === 'usual' ? ' @2xl:aspect-[16/9]' : ''}`;
+  const bar = str(s.settings, 'barColor') && solidOn(str(s.settings, 'barColor')!, '#ffffff');
   return (
     <section className="flex flex-col gap-3">
       {title && <Title>{title}</Title>}
       <div className="overflow-hidden rounded-[var(--shop-radius)]">
-        <BeforeAfter labels={labels} after={<Picture src={after} preview={ctx.preview} alt={labels.after} className={shape} />}
+        <BeforeAfter labels={labels} labelsAt={str(s.settings, 'labelsAt') as 'top' | 'none' | null} upDown={str(s.settings, 'slideWay') === 'updown'} bar={bar ? { background: bar, color: readableOn(bar) } : undefined} after={<Picture src={after} preview={ctx.preview} alt={labels.after} className={shape} />}
           before={<Picture src={before} preview={ctx.preview} alt={labels.before} className={`${shape} ${before ? '' : 'brightness-90'}`} />} />
       </div>
       {caption && <p className="text-sm opacity-70">{caption}</p>}
     </section>
   );
+}
+
+/** The colors of the points on a lookbook; a number that could not be read on its point is drawn in black or white. */
+function dotOf(values: FieldValues): { background: string; color: string } | undefined {
+  const own = str(values, 'dotColor'), ink = str(values, 'dotInk');
+  if (!own) return undefined;
+  const background = solidOn(own, '#ffffff'), color = ink && solidOn(ink, background);
+  return { background, color: color && contrastRatio(color, background) >= 3 ? color : readableOn(background) };
 }
 
 export function LookbookSection({ s, ctx }: SectionProps) {
@@ -241,7 +254,7 @@ export function LookbookSection({ s, ctx }: SectionProps) {
   return (
     <section className="flex flex-col gap-4">
       {title && <div className={`${css.inset} ${css.above}`}><Title>{title}</Title></div>}
-      <Lookbook points={points} labels={{ view: ctx.t('viewProduct'), close: ctx.t('close') }}>
+      <Lookbook points={points} dot={dotOf(s.settings)} labels={{ view: ctx.t('viewProduct'), close: ctx.t('close') }}>
         {/* The picture keeps its own proportions, so the points stay where they were put. */}
         <Picture src={image} preview={ctx.preview} alt={title ?? ''} className={`block w-full ${image ? 'h-auto' : 'aspect-[16/10]'} ${ROUND}`} />
       </Lookbook>

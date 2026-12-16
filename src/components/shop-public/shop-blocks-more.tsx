@@ -13,7 +13,7 @@ import { OfferCountdown } from './offer-countdown';
 import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
-import { behind, buttonTone, Empty, num, str, textOr, type SectionContext } from './section-kit';
+import { behind, buttonTone, Empty, FoldIcon, FoldSign, num, str, textOr, type SectionContext } from './section-kit';
 import { ShopTabs, type ShopTab } from './shop-tabs';
 import css from './shop.module.css';
 
@@ -46,12 +46,13 @@ export function ListBlock({ item, ctx }: BlockProps) {
 }
 
 export function FoldBlock({ item, ctx }: BlockProps) {
-  const look = boxOf(item, ctx.theme.colors, behind(ctx));
+  const look = boxOf(item, ctx.theme.colors, behind(ctx)), icon = str(item, 'foldIcon');
+  const question = <span data-field="question" className="min-w-0 [overflow-wrap:anywhere]">{textOr(str(item, 'question'), ctx, 'question')}</span>;
   return (
     <details open={pick(item, 'folded', 'closed') === 'open'} style={look?.style}
       className={join('group w-full rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 text-left text-[var(--shop-text)] ring-1 ring-black/5 [--pad-x:1rem] [--pad-y:1rem]', look?.className)}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-medium">
-        <span data-field="question" className="min-w-0 [overflow-wrap:anywhere]">{textOr(str(item, 'question'), ctx, 'question')}</span><span aria-hidden className="transition group-open:rotate-45">+</span>
+        {icon ? <span className="flex min-w-0 items-center gap-3"><FoldIcon name={icon} />{question}</span> : question}<FoldSign arrow={str(item, 'foldSign') === 'arrow'} />
       </summary>
       <RichText text={textOr(str(item, 'answer'), ctx, 'answer')!} base={ctx.base} name="answer" className="mt-2 opacity-80" />
     </details>

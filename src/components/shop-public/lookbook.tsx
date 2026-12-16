@@ -10,7 +10,7 @@ import css from './shop.module.css';
 export interface LookPoint { index: number; x: number; y: number; name: string; price: string; before: string | null; href: string; image: string | null }
 
 /** A picture with numbered points; a point opens a small card with the product's picture, price and link. Escape or the cross closes it. */
-export function Lookbook({ points, labels, children }: { points: LookPoint[]; labels: { view: string; close: string }; children: ReactNode }) {
+export function Lookbook({ points, dot, labels, children }: { points: LookPoint[]; /** The points' own colors; an open one has the shop's. */ dot?: { background: string; color: string }; labels: { view: string; close: string }; children: ReactNode }) {
   const uid = useId();
   const [open, setOpen] = useState<number | null>(null);
   const buttons = useRef<Record<number, HTMLButtonElement | null>>({});
@@ -24,7 +24,7 @@ export function Lookbook({ points, labels, children }: { points: LookPoint[]; la
           aria-expanded={open === p.index} aria-controls={`${uid}-card`} aria-label={`${p.name}, ${p.price}`}
           onClick={() => setOpen((o) => (o === p.index ? null : p.index))} style={{ left: `${p.x}%`, top: `${p.y}%` }}
           className="group absolute z-[1] grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full">
-          <span aria-hidden className={`grid size-7 place-items-center rounded-full text-xs font-bold shadow-md ring-4 ring-white/50 transition group-hover:scale-110 ${open === p.index
+          <span aria-hidden style={open === p.index ? undefined : dot} className={`grid size-7 place-items-center rounded-full text-xs font-bold shadow-md ring-4 ring-white/50 transition group-hover:scale-110 ${open === p.index
             ? 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)]' : 'bg-white text-black'}`}>{i + 1}</span>
         </button>
       ))}

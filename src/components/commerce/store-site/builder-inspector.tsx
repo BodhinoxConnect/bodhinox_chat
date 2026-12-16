@@ -256,7 +256,7 @@ function BlockInspector({ blocks, index, owner, listed = false, closes, note }: 
       ) : (
         <FieldGroup>
           {item.kind === "tabs" ? <TabsFields fields={content} values={item} idPrefix={idPrefix} onChange={set} />
-            : <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={KIND_NAMES[item.kind as BlockKind]} onChange={set} />}
+            : <SpecFields fields={content} values={item} idPrefix={idPrefix} tucked={!!spec.kinds} names={spec === SECTION_SPECS.trust_badges.items ? KIND_NAMES.icon : KIND_NAMES[item.kind as BlockKind]} onChange={set} />}
           {item.kind === "social" && <p className="text-xs text-muted-foreground">{t("socialHint")}</p>}
           {item.kind === "reviews" && <p className="text-xs text-muted-foreground">{t("reviewsHint")}</p>}
           {item.kind === "copyright" && <p className="text-xs text-muted-foreground">{t("copyrightHint")}</p>}

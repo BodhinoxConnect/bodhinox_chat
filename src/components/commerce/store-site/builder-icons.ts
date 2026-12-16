@@ -1,5 +1,5 @@
 import {
-  AlignLeft, ArrowUpToLine, BadgeCheck, BadgePercent, Banknote, BellRing, Blocks, Clock, Copyright, CreditCard, Heading, Minus, MousePointerClick, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Group, Headset, Heart, HelpCircle,
+  AlignLeft, AppWindow, ArrowUpToLine, BadgeCheck, BadgePercent, Banknote, BellRing, Blocks, Clock, Copyright, CreditCard, Heading, Minus, MousePointerClick, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Group, Headset, Heart, HelpCircle,
   History, Image as ImageIcon, Images, LayoutGrid, LayoutPanelLeft, LayoutTemplate, Leaf, List, ListOrdered, MapPin, Megaphone, MessageCircle, MessageSquareQuote, MessagesSquare, MoveHorizontal, Package, PackagePlus, PanelBottom, PanelRight, PanelsTopLeft, PanelTop,
   Quote, RotateCcw, Ruler, Search, Share2, ShieldCheck, ShoppingBag, SplitSquareHorizontal, SquareMinus, Star, SwatchBook, Tag, Tags, Target, Timer, TrendingUp, Truck, UserCheck, Video, Zap, ZoomIn,
   type LucideIcon,
@@ -17,7 +17,7 @@ export const SECTION_ICON: Record<ShopSectionType, LucideIcon> = {
 export const BLOCK_ICON: Record<BlockKind, LucideIcon> = {
   heading: Heading, text: AlignLeft, image: ImageIcon, button: MousePointerClick, product: Package, video: Video, icon: BadgeCheck, chat: MessageCircle, line: Minus,
   list: List, fold: HelpCircle, quote: Quote, label: Tag, countdown: Timer, products: LayoutGrid, social: Share2, group: Group,
-  pay: CreditCard, copyright: Copyright, details: Contact, hours: Clock, search: Search, tabs: PanelsTopLeft, reviews: MessageSquareQuote,
+  pay: CreditCard, copyright: Copyright, details: Contact, hours: Clock, search: Search, tabs: PanelsTopLeft, reviews: MessageSquareQuote, popup: AppWindow,
 };
 
 export const MODULE_ICON: Record<ShopModuleId, LucideIcon> = {

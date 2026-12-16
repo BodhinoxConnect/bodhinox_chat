@@ -132,7 +132,7 @@ export function lettersOf(item: FieldValues): Look | undefined {
     ...(size && { '--phone-text': size }),
     ...(px > 0 && { '--px': `${px}px` }), ...((px > 0 || phone > 0) && { '--phone-px': phone > 0 ? `${phone}px` : phoneSize(px) }),
     ...(font && { fontFamily: font }), ...(weight && { fontWeight: weight }), ...(spacing && { letterSpacing: spacing }),
-    ...(leading && { lineHeight: leading }), ...(textTransform && { textTransform }),
+    ...(leading && { lineHeight: leading }), ...(textTransform && { textTransform }), ...(str(item, 'breaks') === 'balance' && { textWrap: 'balance' as const }),
   });
 }
 

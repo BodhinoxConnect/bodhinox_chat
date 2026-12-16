@@ -13713,7 +13713,24 @@
         "wordsAt": "Texto do slide",
         "slideGap": "Espaço entre slides",
         "pictureTall": "Altura da imagem",
-        "toEdge": "Imagem até a borda da tela"
+        "toEdge": "Imagem até a borda da tela",
+        "popupTitle": "Título na janela",
+        "popupText": "Texto na janela",
+        "opens": "Abre como",
+        "foldSign": "Sinal ao lado da pergunta",
+        "firstOpen": "Primeira pergunta aberta",
+        "foldIcon": "Ícone antes da pergunta",
+        "breaks": "Linhas de um título",
+        "ends": "Pontas da linha",
+        "ownIcon": "Seu próprio ícone",
+        "way": "Vai para a",
+        "labelsAt": "Palavras sobre as imagens",
+        "beforeWords": "Palavra na primeira imagem",
+        "afterWords": "Palavra na segunda imagem",
+        "slideWay": "A linha se move",
+        "barColor": "Cor da linha",
+        "dotColor": "Cor dos pontos",
+        "dotInk": "Cor dos números"
       },
       "choices": {
         "style": {
@@ -13882,7 +13899,8 @@
           "hours": "Horário",
           "search": "Busca",
           "tabs": "Abas",
-          "reviews": "Avaliações de clientes"
+          "reviews": "Avaliações de clientes",
+          "popup": "Janela"
         },
         "focus": {
           "center": "Meio",
@@ -14148,6 +14166,50 @@
         "toEdge": {
           "no": "Não",
           "yes": "Sim"
+        },
+        "opens": {
+          "window": "Uma janela no meio",
+          "side": "Um painel ao lado"
+        },
+        "foldSign": {
+          "plus": "Mais",
+          "arrow": "Seta"
+        },
+        "firstOpen": {
+          "no": "Não",
+          "yes": "Sim"
+        },
+        "foldIcon": {
+          "none": "Sem ícone",
+          "truck": "Delivery",
+          "shield": "Secure",
+          "returns": "Returns",
+          "cash": "Cash on delivery",
+          "leaf": "Natural",
+          "star": "Top rated",
+          "support": "Support",
+          "badge": "Genuine"
+        },
+        "breaks": {
+          "auto": "Como couberem",
+          "balance": "De tamanho parecido"
+        },
+        "ends": {
+          "square": "Retas",
+          "round": "Redondas"
+        },
+        "way": {
+          "left": "Esquerda",
+          "right": "Direita"
+        },
+        "labelsAt": {
+          "bottom": "Embaixo",
+          "top": "Em cima",
+          "none": "Nenhuma"
+        },
+        "slideWay": {
+          "sideways": "De lado a lado",
+          "updown": "Para cima e para baixo"
         }
       },
       "items": {
@@ -14602,6 +14664,11 @@
           "even": "Igual em toda parte",
           "below": "Forte embaixo",
           "above": "Forte em cima"
+        },
+        "breaks": {
+          "label": "Linhas dos títulos",
+          "auto": "Como couberem",
+          "balance": "De tamanho parecido"
         }
       },
       "addAbove": "Adicionar uma seção acima",
@@ -25011,6 +25078,10 @@
     "priceWords": {
       "old": "Preço antigo",
       "now": "Preço atual"
+    },
+    "popupLink": {
+      "show": "Ver o que abre",
+      "hide": "Ocultar o que abre"
     }
   },
   "ShopMarketing": {

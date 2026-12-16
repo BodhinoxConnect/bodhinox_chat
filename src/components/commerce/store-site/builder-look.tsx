@@ -47,7 +47,7 @@ const FIRST: ReadonlySet<string> = new Set([
 
 /** Fields that need other words in one kind of block. */
 export const KIND_NAMES: Partial<Record<BlockKind, Record<string, string>>> = { label: { tone: "labelTone" }, line: { textColor: "lineColor" },
-  pay: { points: "payWays" }, copyright: { text: "wordsAfter" }, hours: { text: "wordsAbove" }, search: { text: "wordsInField" } };
+  pay: { points: "payWays" }, copyright: { text: "wordsAfter" }, hours: { text: "wordsAbove" }, search: { text: "wordsInField" }, icon: { image: "ownIcon" }, popup: { heading: "popupTitle", text: "popupText" } };
 
 /**
  * The side a block is on. In a group that puts its blocks in the middle or on the right, a block without a side of its own goes there, so
@@ -248,8 +248,8 @@ export function SectionLook({ section }: { section: ShopSection }) {
       <FieldGroup title={t("lookGroups.space")}>
         {choice("space")}
         {choice("width")}
-        <MoreOptions inUse={changed("phoneSpace", "top", "bottom", "inner") || (!ownHeight && changed("minHeight"))}>
-          {choice("phoneSpace")}{field("top")}{field("bottom")}{choice("inner")}{!ownHeight && choice("minHeight")}
+        <MoreOptions inUse={changed("phoneSpace", "top", "bottom", "inner", "breaks") || (!ownHeight && changed("minHeight"))}>
+          {choice("phoneSpace")}{field("top")}{field("bottom")}{choice("inner")}{!ownHeight && choice("minHeight")}{choice("breaks")}
         </MoreOptions>
       </FieldGroup>
 

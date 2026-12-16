@@ -99,7 +99,7 @@ describe('where own CSS is used', () => {
     for (const type of SHOP_SECTION_TYPES) expect(takesOwnCss('home', { type, items: [] })).toBe(OWN_CSS_SECTIONS.has(type));
   });
   it('is in blank sections without such a block, at any level and also hidden', () => {
-    expect(BLOCK_KINDS.filter((kind) => !OWN_CSS_BLOCKS.has(kind)).sort()).toEqual(['product', 'products', 'search']);
+    expect(BLOCK_KINDS.filter((kind) => !OWN_CSS_BLOCKS.has(kind)).sort()).toEqual(['popup', 'product', 'products', 'search']);
     for (const kind of BLOCK_KINDS) {
       const takes = OWN_CSS_BLOCKS.has(kind as BlockKind);
       expect(kinds([{ kind: 'heading' }, { kind }])).toBe(takes);

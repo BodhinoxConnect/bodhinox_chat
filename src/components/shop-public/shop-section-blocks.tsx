@@ -15,6 +15,7 @@ import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
 import { behind, Button, buttonTone, Empty, Film, filmRoom, fitClass, Img, itemAttr, MoreLink, NoCover, num, Picture, playerOf, rows, standingOn, str, textOr, videoFit, type Row, type SectionContext, type SectionProps } from './section-kit';
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TabsBlock, tabsIn, TONE } from './shop-blocks-more';
+import { PopupLink } from './shop-blocks-popup';
 import { CopyrightBlock, DetailsBlock, detailsOf, hasSearch, HoursBlock, PayBlock, RAISED, SearchBlock } from './shop-blocks-shop';
 import { focusClass } from './section-options';
 import { ShopLink } from './shop-link';
@@ -74,6 +75,8 @@ export function filled(item: FieldValues, ctx: SectionContext, items: FieldValue
     case 'tabs': return tabsIn(item, { ...ctx, preview: false }).length > 0;
     case 'quote': return !!str(item, 'quote');
     case 'label': return !!str(item, 'text');
+    // Nothing to press while there is nothing behind it.
+    case 'popup': return !!str(item, 'buttonLabel') && !!(str(item, 'heading') || str(item, 'text') || ctx.image(str(item, 'image')));
     case 'countdown': { const endsAt = str(item, 'endsAt'); return !!endsAt && !isOver(endsAt); }
     case 'products': return productsOf(item, ctx).length > 0;
     case 'reviews': return !!reviewsOf(item, ctx)?.latest.length;
@@ -157,12 +160,13 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'video': return <VideoBlock item={item} ctx={ctx} />;
     case 'icon': {
       const Icon = TRUST_ICON[pick(item, 'icon', 'truck') as TrustIcon];
-      const words = str(item, 'text'), px = num(item, 'iconPx', 0);
+      const words = str(item, 'text'), px = num(item, 'iconPx', 0), own = ctx.image(str(item, 'image'));
+      const size = px > 0 ? { width: px, height: 'auto', maxWidth: words ? '60%' : '100%' } : undefined;
       const look = boxOf(item, colors, behind(ctx));
       return (
         <div style={look?.style} className={join('inline-flex items-center gap-3', (look || px > 0) && 'max-w-full [overflow-wrap:anywhere]', look?.className)}>
           {/* In a column narrower than the icon, the icon gives way. */}
-          <Icon style={px > 0 ? { width: px, height: 'auto', maxWidth: words ? '60%' : '100%' } : undefined} className={`size-7 shrink-0 ${str(item, 'textColor') ? 'text-[var(--mark)]' : 'text-[var(--shop-primary)]'}`} aria-hidden />
+          {own ? <Img src={own} alt={str(item, 'alt') ?? ''} sizes={`${px || 48}px`} style={size} className="size-12 shrink-0 object-contain" /> : <Icon style={size} className={`size-7 shrink-0 ${str(item, 'textColor') ? 'text-[var(--mark)]' : 'text-[var(--shop-primary)]'}`} aria-hidden />}
           {words && <span data-field="text" className="font-medium">{words}</span>}
         </div>
       );
@@ -180,12 +184,25 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'line': {
       const tall = num(item, 'tall', 0), thick = num(item, 'thick', 1), borderColor = str(item, 'textColor'), width = widthOf(item);
       if (pick(item, 'look', 'line') === 'space') return tall > 0 ? <div aria-hidden className={`w-full ${css.tall}`} style={{ '--tall': `${tall}px` } as Vars} /> : <div aria-hidden className="h-6 w-full @3xl:h-10" />;
+      if (str(item, 'ends') === 'round' && thick > 2) return <hr className={join('w-full rounded-full border-0', !borderColor && 'bg-current/15', width?.className)} style={{ height: thick, ...(borderColor && { background: borderColor }), ...width?.style, marginInline: 'auto' }} />;
       // A line has no place of its own to choose, so a shorter one is in the middle.
       return <hr className={join('w-full border-t border-current/15', width?.className)} style={thick > 1 || borderColor || width ? { ...(thick > 1 && { borderTopWidth: thick }), ...(borderColor && { borderColor }), ...(width && { ...width.style, marginInline: 'auto' }) } : undefined} />;
     }
     case 'list': return <ListBlock item={item} ctx={ctx} />;
     case 'fold': return <FoldBlock item={item} ctx={ctx} />;
     case 'tabs': return <TabsBlock item={item} ctx={ctx} />;
+    case 'popup': {
+      const tone = pick(item, 'tone', 'plain'), look = boxOf(item, undefined, behind(ctx)), src = ctx.image(str(item, 'image')), text = textOr(str(item, 'text'), ctx, 'text');
+      const plain = tone === 'plain' && !str(item, 'fill') && !num(item, 'border', 0);
+      return (
+        <PopupLink label={textOr(str(item, 'buttonLabel'), ctx, 'buttonLabel')!} heading={str(item, 'heading')} drawer={str(item, 'opens') === 'side'} preview={ctx.preview} style={look?.style}
+          className={join('inline-flex max-w-full items-center justify-center text-center font-semibold [overflow-wrap:anywhere] [--grow:1.05]', plain ? 'min-h-11 underline decoration-1 underline-offset-4' : 'min-h-12 rounded-[var(--shop-button-radius)] px-6 [--pad-x:1.5rem]',
+            tone !== 'plain' && buttonTone(TONE[tone as keyof typeof TONE]), look?.className)}>
+          {text && <RichText text={text} base={ctx.base} className="leading-relaxed" />}
+          {src && <Img src={src} alt={str(item, 'alt') ?? ''} sizes="(min-width: 448px) 24rem, 100vw" className="w-full rounded-[min(var(--shop-radius),16px)]" />}
+        </PopupLink>
+      );
+    }
     case 'quote': return <QuoteBlock item={item} ctx={ctx} />;
     case 'label': return <LabelBlock item={item} ctx={ctx} />;
     case 'countdown': return <CountdownBlock item={item} ctx={ctx} />;
@@ -260,7 +277,7 @@ function inRow(item: FieldValues): keyof typeof IN_ROW {
   switch (kindOf(item)) {
     case 'heading': case 'text': case 'list': case 'quote': case 'pay': case 'copyright': case 'details': case 'hours': return 'words';
     case 'button': return pick(item, 'buttonWide', 'auto') === 'full' ? 'rest' : 'small';
-    case 'label': case 'icon': case 'chat': case 'social': case 'countdown': return 'small';
+    case 'label': case 'icon': case 'chat': case 'popup': case 'social': case 'countdown': return 'small';
     default: return 'rest';
   }
 }

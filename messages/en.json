@@ -13713,7 +13713,24 @@
         "wordsAt": "Words of a slide",
         "slideGap": "Space between slides",
         "pictureTall": "Height of the picture",
-        "toEdge": "Picture up to the edge of the screen"
+        "toEdge": "Picture up to the edge of the screen",
+        "popupTitle": "Title in the window",
+        "popupText": "Words in the window",
+        "opens": "Opens as",
+        "foldSign": "Sign beside a question",
+        "firstOpen": "First question is open",
+        "foldIcon": "Icon before the question",
+        "breaks": "Lines of a heading",
+        "ends": "Ends of the line",
+        "ownIcon": "Your own icon",
+        "way": "Moves to the",
+        "labelsAt": "Words on the pictures",
+        "beforeWords": "Word on the first picture",
+        "afterWords": "Word on the second picture",
+        "slideWay": "The line moves",
+        "barColor": "Color of the line",
+        "dotColor": "Color of the points",
+        "dotInk": "Color of their numbers"
       },
       "choices": {
         "style": {
@@ -13882,7 +13899,8 @@
           "hours": "Opening hours",
           "search": "Search",
           "tabs": "Tabs",
-          "reviews": "Customer reviews"
+          "reviews": "Customer reviews",
+          "popup": "Popup"
         },
         "focus": {
           "center": "Middle",
@@ -14148,6 +14166,50 @@
         "toEdge": {
           "no": "No",
           "yes": "Yes"
+        },
+        "opens": {
+          "window": "A window in the middle",
+          "side": "A panel at the side"
+        },
+        "foldSign": {
+          "plus": "Plus",
+          "arrow": "Arrow"
+        },
+        "firstOpen": {
+          "no": "No",
+          "yes": "Yes"
+        },
+        "foldIcon": {
+          "none": "No icon",
+          "truck": "Delivery",
+          "shield": "Secure",
+          "returns": "Returns",
+          "cash": "Cash on delivery",
+          "leaf": "Natural",
+          "star": "Top rated",
+          "support": "Support",
+          "badge": "Genuine"
+        },
+        "breaks": {
+          "auto": "As they fit",
+          "balance": "About equally long"
+        },
+        "ends": {
+          "square": "Square",
+          "round": "Round"
+        },
+        "way": {
+          "left": "Left",
+          "right": "Right"
+        },
+        "labelsAt": {
+          "bottom": "Below",
+          "top": "Above",
+          "none": "None"
+        },
+        "slideWay": {
+          "sideways": "From side to side",
+          "updown": "Up and down"
         }
       },
       "items": {
@@ -14602,6 +14664,11 @@
           "even": "The same everywhere",
           "below": "Strong at the bottom",
           "above": "Strong at the top"
+        },
+        "breaks": {
+          "label": "Lines of the headings",
+          "auto": "As they fit",
+          "balance": "About equally long"
         }
       },
       "addAbove": "Add a section above",
@@ -25011,6 +25078,10 @@
     "priceWords": {
       "old": "Old price",
       "now": "Price now"
+    },
+    "popupLink": {
+      "show": "Show what opens",
+      "hide": "Hide what opens"
     }
   },
   "ShopMarketing": {

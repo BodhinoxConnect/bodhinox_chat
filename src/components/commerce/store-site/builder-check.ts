@@ -149,7 +149,7 @@ export function weakWords(given: ShopSection, { colors, design }: Pick<ResolvedS
     if (!color || NOT_WORDS.has(item.kind) || isHidden(items, i)) return;
     const around = groupsOver(items, i).map((g) => items[g]);
     const painted = around.findIndex((g) => g.image || g.fill);
-    if (!fill && ((painted >= 0 && around[painted].image) || item.kind === "chat" || (FILLED.has(item.kind) && !["outline", "plain"].includes(String(item.tone ?? "filled"))))) return;
+    if (!fill && ((painted >= 0 && around[painted].image) || item.kind === "chat" || (item.kind === "popup" && (item.tone === "filled" || item.tone === "accent")) || (FILLED.has(item.kind) && !["outline", "plain"].includes(String(item.tone ?? "filled"))))) return;
     const behind = painted >= 0 && !around[painted].image ? solidOn(around[painted].fill as string, column) : column;
     // Large letters can be read with less.
     const least = item.kind === "heading" && item.size !== "small" ? 3 : 4.5;

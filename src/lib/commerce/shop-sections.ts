@@ -119,6 +119,8 @@ export const BLOCK_KINDS = [
   'tabs',
   // The reviews buyers wrote (shop-reviews.tsx).
   'reviews',
+  // A link or button that opens a window with the owner's words (shop-blocks-popup.tsx).
+  'popup',
 ] as const;
 /** The most tabs of a `tabs` block: `tab1` is the title of the first, `tabText1` its words. */
 export const TAB_COUNT = 6;
@@ -148,6 +150,8 @@ export const reviewsKey = ({ reviewOrder, collection, category }: FieldValues): 
 export const reviewParts = (sections: readonly Pick<ShopSection, 'type' | 'settings' | 'items'>[]): FieldValues[] =>
   sections.flatMap((s) => (s.type === 'shop_reviews' ? [s.settings] : s.type === 'blocks' ? s.items.filter((item) => item.kind === 'reviews') : []));
 
+/** The sign at the end of a question, and the icon before it. */
+const foldSign = choice('foldSign', 'plus', 'arrow'), foldIcon = choice('foldIcon', 'none', ...TRUST_ICONS);
 /** Where a block sits and where it shows; every kind has these. */
 const placed: ShopField[] = [choice('align', 'left', 'center', 'right'), choice('phoneAlign', 'same', 'left', 'center', 'right'), choice('show', 'all', 'phone', 'desktop')];
 const shown: ShopField[] = [choice('show', 'all', 'phone', 'desktop')];
@@ -175,25 +179,25 @@ const textSize: ShopField[] = [choice('textSize', 'normal', 'small', 'large'), c
 /** How a block looks, as the builder groups it. Every other field is what the block says or shows. */
 export const BLOCK_DESIGN_GROUPS = {
   place: ['align', 'phoneAlign', 'width', 'phoneWidth', 'above', 'phoneAbove', 'pad', 'phonePad', 'show'],
-  letters: ['size', 'phoneSize', 'textSize', 'phoneTextSize', 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase'],
+  letters: ['size', 'phoneSize', 'textSize', 'phoneTextSize', 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase', 'breaks'],
   paint: ['textColor', 'fill', 'border', 'borderColor', 'corners', 'phoneCorners', 'shadow'],
   effects: ['hover', 'enter'],
 } as const;
 export type BlockDesignGroup = keyof typeof BLOCK_DESIGN_GROUPS;
 const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
-  heading: [line('text', 120), choice('size', 'large', 'small', 'medium', 'huge'), choice('phoneSize', 'same', 'small', 'medium', 'large', 'huge'), ...placed, ...letters, ...wide, ...design],
+  heading: [line('text', 120), choice('size', 'large', 'small', 'medium', 'huge'), choice('phoneSize', 'same', 'small', 'medium', 'large', 'huge'), ...placed, ...letters, choice('breaks', 'auto', 'balance'), ...wide, ...design],
   text: [rich('text', 1500), ...textSize, ...placed, ...letters, ...wide, ...design],
   image: [...picture, { key: 'link', kind: 'link' }, choice('shape', 'auto', 'square', 'portrait', 'wide', 'round'), ...wide, ...placed, line('caption', 200), number('focusX', 0, 100, 50), number('focusY', 0, 100, 50), ...fit, ...design],
   button: [...button, choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed, choice('buttonSize', 'normal', 'small', 'large'), choice('buttonWide', 'auto', 'full'), choice('buttonIcon', 'none', 'arrow', 'bag', 'star'), ...design],
   product: [product(), ...shown, ...design],
   video: [{ key: 'video', kind: 'video' }, line('caption', 200), ...player, ...shown, ...wide, ...design],
-  icon: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 80), ...placed, auto('iconPx', 120), ...design],
+  icon: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 80), ...extra(...picture), ...placed, auto('iconPx', 120), ...design],
   chat: [line('buttonLabel', 30), line('message', 200), ...placed, ...design],
-  line: [choice('look', 'line', 'space'), ...shown, auto('tall', 240), number('thick', 1, 12, 1), ...wide, color('textColor')],
+  line: [choice('look', 'line', 'space'), ...shown, auto('tall', 240), number('thick', 1, 12, 1), ...extra(choice('ends', 'square', 'round')), ...wide, color('textColor')],
   /** One point on each line of `points`. */
   list: [text('points', 800), choice('mark', 'check', 'dot', 'arrow', 'star', 'number'), ...textSize, ...placed, ...letters, ...wide, ...design],
   /** A question that opens its answer. */
-  fold: [line('question', 160), rich('answer', 1000), choice('folded', 'closed', 'open'), ...shown, ...design],
+  fold: [line('question', 160), rich('answer', 1000), choice('folded', 'closed', 'open'), ...extra(foldSign, foldIcon), ...shown, ...design],
   quote: [text('quote', 400), line('name', 60), number('stars', 0, 5, 0), ...placed, ...letters, ...wide, ...design],
   label: [line('text', 40), choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed, ...design],
   /** Counts down to a moment; after it the block is gone from the shop. */
@@ -222,6 +226,8 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
   search: [line('text', 60), ...shown, ...wide, ...design],
   tabs: [...Array.from({ length: TAB_COUNT }, (_, i) => [line(`tab${i + 1}`, 40), rich(`tabText${i + 1}`, 1000)]).flat(), ...shown, ...wide, ...design],
   reviews: [...reviews, ...shown, ...design],
+  /** `heading`, `text` and the picture are in the window. */
+  popup: [line('buttonLabel', 30), line('heading', 80), rich('text', 2000), ...picture, choice('tone', 'plain', 'filled', 'accent', 'outline'), ...extra(choice('opens', 'window', 'side')), ...placed, ...design],
 };
 /**
  * What any block of a blank section can have besides the fields of its kind (so fieldsOf() does not name them): hidden for everyone, and
@@ -261,13 +267,13 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
     fields: [...picture, line('heading', 80), rich('text', 1000), ...button, { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }, ...extra(choice('imageShare', 'half', 'small', 'large'), choice('shape', 'usual', 'auto', 'square', 'portrait', 'wide', 'round'), choice('pictureTall', 'auto', 'small', 'medium', 'large', 'screen'), choice('toEdge', 'no', 'yes')), ...cut.slice(1)],
   },
   testimonials: { fields: [line('title', 60), ...cards], items: { fields: [text('quote', 400), line('name', 60), { key: 'stars', kind: 'number', min: 0, max: 5, default: 0 }, ...extra(image)], min: 1, max: 8 } },
-  faq: { fields: [line('title', 60)], items: { fields: [line('question', 160), rich('answer', 1000)], min: 1, max: 20 } },
+  faq: { fields: [line('title', 60), ...extra(foldSign, choice('firstOpen', 'no', 'yes'))], items: { fields: [line('question', 160), rich('answer', 1000), ...extra(foldIcon)], min: 1, max: 20 } },
   video: { fields: [line('title', 60), { key: 'video', kind: 'video' }, line('caption', 200), ...player] },
   text: { fields: [line('heading', 80), rich('text', 2000), { key: 'align', kind: 'choice', options: ['left', 'center'] }] },
   whatsapp: { fields: [line('heading', 80), line('text', 200), line('buttonLabel', 30), line('message', 200)] },
   /** An offer with a countdown; it hides itself once `endsAt` has passed. */
   offer: { fields: [line('heading', 80), line('text', 200), { key: 'endsAt', kind: 'datetime' }, ...button] },
-  trust_badges: { fields: [line('title', 60)], items: { fields: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 60)], min: 1, max: 4 } },
+  trust_badges: { fields: [line('title', 60)], items: { fields: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 60), ...extra(image)], min: 1, max: 4 } },
   logo_strip: { fields: [line('title', 60), ...extra(choice('view', 'grid', 'slider'))], items: { fields: [image, line('name', 60)], min: 1, max: 8 } },
   gallery: { fields: [line('title', 60), ...cards, ...extra(choice('shape', 'square', 'auto', 'portrait', 'wide', 'round'), choice('gap', 'normal', 'none', 'small', 'large'))], items: { fields: [...picture, { key: 'link', kind: 'link' }], min: 1, max: 12 } },
   /** Sign-up: opens the shop's WhatsApp chat with "Subscribe" typed in (there is no anonymous subscriber list to write to). */
@@ -289,11 +295,12 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   /** The shop's own numbers ("12 years", "400 weavers"), typed by the shop. */
   stats: { fields: [line('title', 60)], items: { fields: [line('value', 16), line('text', 60)], min: 1, max: 4 } },
   /** One line of text running across the page. */
-  marquee: { fields: [{ key: 'speed', kind: 'choice', options: ['normal', 'slow', 'fast'] }], items: { fields: [line('text', 60)], min: 1, max: 6 } },
-  before_after: { fields: [line('title', 60), { key: 'before', kind: 'image' }, { key: 'after', kind: 'image' }, line('caption', 200)] },
+  marquee: { fields: [{ key: 'speed', kind: 'choice', options: ['normal', 'slow', 'fast'] }, ...extra(choice('way', 'left', 'right'))], items: { fields: [line('text', 60)], min: 1, max: 6 } },
+  before_after: { fields: [line('title', 60), { key: 'before', kind: 'image' }, { key: 'after', kind: 'image' }, line('caption', 200),
+    ...extra(choice('labelsAt', 'bottom', 'top', 'none'), line('beforeWords', 30), line('afterWords', 30), choice('slideWay', 'sideways', 'updown'), color('barColor'), choice('shape', 'usual', 'square', 'portrait', 'wide'))] },
   /** A picture with products marked on it (position in percent from the left and the top). */
   lookbook: {
-    fields: [line('title', 60), image],
+    fields: [line('title', 60), image, ...extra(color('dotColor'), color('dotInk'))],
     items: { fields: [product(), { key: 'x', kind: 'number', min: 2, max: 98, default: 50 }, { key: 'y', kind: 'number', min: 2, max: 98, default: 50 }], min: 1, max: 5 },
   },
   steps: { fields: [line('title', 60)], items: { fields: [line('heading', 80), rich('text', 300)], min: 1, max: 5 } },
@@ -462,6 +469,8 @@ export const SECTION_STYLE_OPTIONS = {
   backFit: ['cover', 'whole'],
   backFocus: ['center', 'top', 'bottom', 'left', 'right'],
   shadeLook: ['even', 'below', 'above'],
+  /** Headings on several lines: the lines about equally long. */
+  breaks: ['auto', 'balance'],
 } as const;
 /** The rest of a section's look, stored with its style: only what differs from the default. Pixels, degrees and percent. */
 export const SECTION_DESIGN_FIELDS: readonly ShopField[] = [
@@ -487,6 +496,7 @@ export interface SectionStyle {
   backFit?: (typeof SECTION_STYLE_OPTIONS)['backFit'][number];
   backFocus?: (typeof SECTION_STYLE_OPTIONS)['backFocus'][number];
   shadeLook?: (typeof SECTION_STYLE_OPTIONS)['shadeLook'][number];
+  breaks?: (typeof SECTION_STYLE_OPTIONS)['breaks'][number];
   top?: number;
   bottom?: number;
   backColor?: string;
@@ -907,7 +917,7 @@ export function chatOnLeft(modules: ShopModules | undefined): boolean {
   const { on, settings } = moduleOf(modules, 'chat_button');
   return on && settings.side === 'left';
 }
-/** Where own CSS can be used: only here, so a new section or block has none until someone decides. Nothing with a price, products, a search field or a sign-up is in these lists. */
+/** Where own CSS can be used: only here, so a new section or block has none until someone decides. Nothing with a price, products, a search field or a sign-up is in these lists, nor a popup, whose window has other colors than the section. */
 export const OWN_CSS_SECTIONS: ReadonlySet<ShopSectionType> = new Set([
   'announcement', 'banner', 'slideshow', 'categories', 'image_text', 'testimonials', 'faq', 'video', 'text', 'whatsapp', 'offer', 'trust_badges', 'logo_strip', 'gallery',
   'columns', 'collage', 'collection_list', 'stats', 'marquee', 'before_after', 'steps', 'contact', 'quote', 'divider', 'blocks', 'shop_reviews',

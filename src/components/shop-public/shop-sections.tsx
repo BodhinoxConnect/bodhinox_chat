@@ -19,7 +19,7 @@ import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
 import { RecentlyViewed } from './recently-viewed';
-import { Button, Empty, Film, filmRoom, Img, itemAttr, NoCover, num, Picture, playerOf, rows, standingOn, str, textOr, Title, videoFit, type SectionContext, type SectionProps } from './section-kit';
+import { Button, Empty, Film, filmRoom, FoldIcon, FoldSign, Img, itemAttr, NoCover, num, Picture, playerOf, rows, standingOn, str, textOr, Title, videoFit, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { drawOwnCss, ownCssClass } from '@/lib/commerce/shop-css';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
@@ -339,13 +339,13 @@ function Testimonials({ s, ctx }: SectionProps) {
   );
 }
 
-export function FaqList({ items, base }: { items: Array<{ question: string; answer: string; index?: number | null }>; base: string }) {
+export function FaqList({ items, base, arrow = false, firstOpen }: { items: Array<{ question: string; answer: string; index?: number | null; icon?: string | null }>; base: string; arrow?: boolean; firstOpen?: boolean }) {
   return (
     <div className="divide-y divide-black/10 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] ring-1 ring-black/5">
       {items.map((item, i) => (
-        <details key={i} {...itemAttr(item.index ?? null)} className="group p-4">
+        <details key={i} {...itemAttr(item.index ?? null)} open={(firstOpen && i === 0) || undefined} className="group p-4">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 font-medium">
-            <span>{item.question}</span><span aria-hidden className="transition group-open:rotate-45">+</span>
+            {item.icon && item.icon !== 'none' ? <span className="flex min-w-0 items-center gap-3"><FoldIcon name={item.icon} /><span>{item.question}</span></span> : <span>{item.question}</span>}<FoldSign arrow={arrow} />
           </summary>
           <RichText text={item.answer} base={base} name="answer" className="mt-2 opacity-80" />
         </details>
@@ -356,12 +356,12 @@ export function FaqList({ items, base }: { items: Array<{ question: string; answ
 
 function Faq({ s, ctx }: SectionProps) {
   const items = rows(s, ctx, (i) => str(i, 'question') && str(i, 'answer'), 3)
-    .map(({ item, index }) => ({ index, question: textOr(str(item, 'question'), ctx, 'question')!, answer: textOr(str(item, 'answer'), ctx, 'answer')! }));
+    .map(({ item, index }) => ({ index, icon: str(item, 'foldIcon'), question: textOr(str(item, 'question'), ctx, 'question')!, answer: textOr(str(item, 'answer'), ctx, 'answer')! }));
   if (!items.length) return null;
   return (
     <section className="flex flex-col gap-3">
       <Title field="title">{str(s.settings, 'title') ?? ctx.t('faqTitle')}</Title>
-      <FaqList items={items} base={ctx.base} />
+      <FaqList items={items} base={ctx.base} arrow={str(s.settings, 'foldSign') === 'arrow'} firstOpen={str(s.settings, 'firstOpen') === 'yes'} />
     </section>
   );
 }
@@ -462,10 +462,10 @@ function TrustBadges({ s, ctx }: SectionProps) {
       {title && <Title>{title}</Title>}
       <ul className="grid grid-cols-2 gap-3 @3xl:grid-cols-4">
         {items.map(({ item, index }, i) => {
-          const Icon = TRUST_ICON[item.icon as TrustIcon] ?? TRUST_ICON.truck;
+          const Icon = TRUST_ICON[item.icon as TrustIcon] ?? TRUST_ICON.truck, own = ctx.image(str(item, 'image'));
           return (
             <li key={i} {...itemAttr(index)} className="flex items-center gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 ring-1 ring-black/5">
-              <Icon className="size-6 shrink-0 text-[var(--shop-primary)]" aria-hidden />
+              {own ? <Img src={own} sizes="40px" className="size-10 shrink-0 object-contain" /> : <Icon className="size-6 shrink-0 text-[var(--shop-primary)]" aria-hidden />}
               <span className="text-sm font-medium">{textOr(str(item, 'text'), ctx, 'text')}</span>
             </li>
           );
@@ -628,7 +628,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
     // The header lies over a page's first [data-section] (shop-frame.module.css), which one for some visitors never is. The builder needs the id.
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.visitors && !ctx.preview ? undefined : s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}
-      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
+      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, style?.breaks === 'balance' && '[&_:is(h1,h2,h3)]:text-balance', ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
         // Nothing the owner's CSS does reaches over what is around the section.
         own && `${ownCssClass(s.id, own)} isolate overflow-clip!`)}>
       {look.pictured && (

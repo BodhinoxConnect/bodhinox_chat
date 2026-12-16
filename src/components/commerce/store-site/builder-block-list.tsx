@@ -165,7 +165,7 @@ const KIND_GROUPS = {
   words: ["heading", "text", "list", "quote", "fold", "tabs", "label"],
   media: ["image", "video", "icon"],
   products: ["product", "products", "reviews"],
-  buttons: ["button", "chat"],
+  buttons: ["button", "popup", "chat"],
   shop: ["search", "details", "hours", "pay", "copyright"],
   extra: ["group", "line", "countdown", "social"],
 } as const satisfies Record<string, readonly BlockKind[]>;
