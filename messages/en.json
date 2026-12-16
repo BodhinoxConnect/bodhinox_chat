@@ -15006,7 +15006,15 @@
           "divide": "Lines between the products instead of boxes",
           "priceFont": "Font of the prices",
           "added": "After adding a product",
-          "inner": "Color of the lines inside"
+          "inner": "Color of the lines inside",
+          "phone": "Under the photo on phones",
+          "small": "Size of the small photos",
+          "low": "Photos no higher than the screen",
+          "own": "Only photos of the chosen color",
+          "between": "Space between photos and details",
+          "details": "Width of the details",
+          "arrow": "Arrows",
+          "arrowBox": "Behind the arrows"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -15094,10 +15102,12 @@
         "show": "Show photos",
         "shows": {
           "under": "Small photos under the large one",
-          "side": "Small photos at the side",
+          "side": "Small photos on the left",
           "none": "One photo, no small ones",
           "column": "All photos, under each other",
-          "grid": "All photos, two in a row"
+          "grid": "All photos, two in a row",
+          "right": "Small photos on the right",
+          "dots": "One photo with dots"
         },
         "hint": "For computers. On phones buyers swipe from photo to photo.",
         "fit": "Photo in its frame",
@@ -15105,7 +15115,31 @@
           "fill": "Fill",
           "whole": "Whole"
         },
-        "wholeShop": "The photos are shown the same way in the whole shop, not only in this design."
+        "wholeShop": "The photos are shown the same way in the whole shop, not only in this design.",
+        "phones": {
+          "number": "Number",
+          "dots": "Dots",
+          "next": "Edge of the next photo"
+        },
+        "shares": {
+          "narrow": "Narrow",
+          "half": "Half",
+          "wide": "Wide"
+        },
+        "signs": {
+          "thin": "Thin",
+          "arrow": "With a line",
+          "large": "Large",
+          "largeArrow": "Large with a line"
+        },
+        "boxes": {
+          "circle": "Circle",
+          "square": "Square",
+          "none": "Nothing"
+        },
+        "ownHint": "Photos of another color are hidden. Photos that belong to no color always show.",
+        "lowHint": "Large photos get smaller so that the whole photo fits on the screen.",
+        "arrowHint": "The arrows are for the photos, for sliders and for the slideshow."
       },
       "otherShop": "This browser switched to another shop, so saving stopped here. Nothing was overwritten, and your changes are kept. Switch back to this shop, then try again.",
       "heldNote": "This is your version from before the newer draft. It does not save by itself, so the newer draft stays as it is. Press Save draft to put yours in its place.",

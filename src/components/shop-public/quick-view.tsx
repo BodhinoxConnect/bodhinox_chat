@@ -11,12 +11,14 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { ChevronRight } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
+import { isColorOption } from '@/lib/commerce/shop-colors';
 import { addToCart, cartRoom } from './cart-store';
 import { useDesignExtras } from './design-context';
 import { priceText } from './price-text';
 import { ProductGallery } from './product-gallery';
-import { clampQty, qtyCap, variantFor } from './product-options';
+import { clampQty, photosOfColor, qtyCap, variantFor } from './product-options';
 import { AddedLine, DeliveryNotes, MostLine, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine, type AddResult } from './product-parts';
+import { str } from './section-kit';
 import { ShopDialog } from './shop-dialog';
 import css from './shop.module.css';
 
@@ -59,7 +61,7 @@ export function QuickView({ label, round, ...shown }: Shown & { label: string; r
 export function QuickViewBody({ handle, product, currency, href, portrait, title, onClose }: Shown & { title: string; onClose: () => void }) {
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
-  const { prices = {}, circles, stockOff } = useDesignExtras();
+  const { prices = {}, circles, stockOff, photos } = useDesignExtras();
   const names = optionNamesOf(product.variants);
   const first = product.variants.find((v) => v.inStock) ?? product.variants[0];
   const [picked, setPicked] = useState<Record<string, string>>(first?.options ?? {});
@@ -70,6 +72,7 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
   const cap = variant?.inStock ? qtyCap(variant.available) : 0;
   const qty = clampQty(wantedQty, variant?.inStock ? variant.available : 0) || 1;
   const canAdd = !!variant && variant.inStock && cap > 0;
+  const shownPhotos = photosOfColor(product.variants, photos?.own ? picked : {}, product.images.length, (name) => isColorOption(name, circles && str(circles.settings, 'option')));
 
   const add = () => {
     if (!variant || !canAdd) return;
@@ -84,7 +87,7 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
     <div data-product-layout="quick" className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:gap-6 md:p-6 [overflow-wrap:anywhere]">
       {/* On phones the photo leaves room for what is chosen. */}
       <div className={`mx-auto w-full md:max-w-none ${portrait ? 'max-w-[30dvh]' : 'max-w-[38dvh]'}`}>
-        <ProductGallery images={product.images} name={product.name} index={image} onIndex={setImage} show="none" portrait={portrait} sizes="(min-width: 768px) 28rem, 100vw" />
+        <ProductGallery images={shownPhotos.map((i) => product.images[i])} name={product.name} index={Math.max(0, shownPhotos.indexOf(image))} onIndex={(i) => setImage(shownPhotos[i])} show="none" portrait={portrait} sizes="(min-width: 768px) 28rem, 100vw" />
       </div>
       <div className="flex min-w-0 flex-col gap-4">
         <div>

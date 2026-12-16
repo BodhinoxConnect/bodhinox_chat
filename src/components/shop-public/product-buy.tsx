@@ -22,6 +22,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Bell, Heart, Loader2, MessageCircle, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ShopCod, ShopOffer } from '@/lib/commerce/shop-offers';
+import { isColorOption } from '@/lib/commerce/shop-colors';
 import { moduleOf, partIsOn, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
 import { addToCart } from './cart-store';
@@ -33,7 +34,7 @@ import { Stars } from './product-reviews';
 import { ProductGallery, showsAllPhotos } from './product-gallery';
 import { productArrangement } from './product-layout';
 import { CodLine, ProductOffers } from './product-offers';
-import { clampQty, qtyCap, variantFor } from './product-options';
+import { clampQty, photosOfColor, qtyCap, variantFor } from './product-options';
 import { AddedLine, DeliveryNotes, MostLine, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine, type AddResult } from './product-parts';
 import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
 import { BuyNotes, ProductSizeGuide } from './shop-modules';
@@ -86,6 +87,11 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const saved = variant ? savedIds.split(',').includes(variant.id) : false;
   const { prices = {}, photos = {}, buyBar = {}, starCount } = useDesignExtras();
   const money = (minor: number) => priceText(minor, currency, locale, prices.code);
+  // The photos that are there with the chosen color, by their places among the product's; `image` stays such a place.
+  const shownPhotos = photosOfColor(product.variants, photos.own ? picked : {}, product.images.length, (name) => isColorOption(name, str(circles.settings, 'option')));
+  const images = shownPhotos.map((i) => product.images[i]);
+  const placeOf = (i: number) => Math.max(0, shownPhotos.indexOf(i));
+  const at = placeOf(image), showPhoto = (i: number) => setImage(shownPhotos[i]);
 
   // The buy bar, of phones unless the shop chose otherwise: shown once the main button has scrolled up out of view (no scroll polling).
   const buyButton = useRef<HTMLButtonElement>(null);
@@ -116,7 +122,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const closeZoom = () => {
     setZoomed(false);
     const marks = gallery.current?.querySelectorAll('button > [data-module="photo_zoom"]') ?? [];
-    const button = marks[marks.length > 1 ? image : 0]?.parentElement;
+    const button = marks[marks.length > 1 ? at : 0]?.parentElement;
     button?.focus({ preventScroll: true });
     // Where giving the focus back moved the row, it goes back before its scrolling is taken for a swipe.
     if (button && marks.length > 1) button.parentElement?.scrollTo({ left: button.offsetLeft, behavior: 'instant' });
@@ -154,9 +160,9 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     if (preview || !variant || !canAdd) return;
     router.push(`/s/${handle}/cart?buy=${variant.id}&qty=${qty}`);
   };
-  const allPhotos = showsAllPhotos(photos.show) && product.images.length > 1;
-  const arrangement = productArrangement(layout.product, main?.side, allPhotos);
-  const atSide = photos.show === 'side';
+  const allPhotos = showsAllPhotos(photos.show) && images.length > 1;
+  const arrangement = productArrangement(layout.product, main?.side, allPhotos, photos);
+  const onRight = photos.show === 'right', atSide = photos.show === 'side' || onRight;
   const barOnPhone = buyBar.phone !== 'hide';
 
   const stars = prices.stars && product.rating && (
@@ -275,11 +281,13 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // "Added to your cart" keeps its usual place; in an order of the owner's own it stays with the button.
   const addedAfter: ProductPart = main?.order || isOff('alert') ? 'buy' : 'alert';
 
-  const smallPhotos = !allPhotos && photos.show !== 'none' && product.images.length > 1 && (
-    <div className={atSide ? 'flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none] @3xl:absolute @3xl:inset-0 @3xl:flex-col @3xl:overflow-x-hidden @3xl:overflow-y-auto' : 'flex gap-2 overflow-x-auto pb-1'}>
-      {product.images.map((src, i) => (
-        <button key={src} type="button" onClick={() => setImage(i)} aria-label={t('imageN', { n: i + 1 })} aria-pressed={i === image}
-          className={`size-16 shrink-0 overflow-hidden rounded-[var(--shop-radius)] ring-2 ${i === image ? 'ring-[var(--shop-primary)]' : 'ring-transparent'}`}>
+  // Phones that show the number, dots or the edge of the next photo have no small photos.
+  const onlyWide = photos.phone ? ' @max-3xl:hidden' : '';
+  const smallPhotos = !allPhotos && photos.show !== 'none' && photos.show !== 'dots' && images.length > 1 && (
+    <div className={atSide ? 'flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none] @3xl:absolute @3xl:inset-0 @3xl:flex-col @3xl:overflow-x-hidden @3xl:overflow-y-auto' : `flex gap-2 overflow-x-auto pb-1${onlyWide}`}>
+      {images.map((src, i) => (
+        <button key={src} type="button" onClick={() => showPhoto(i)} aria-label={t('imageN', { n: i + 1 })} aria-pressed={i === at}
+          className={`${photos.small ? 'size-[var(--shop-photo-small)]' : 'size-16'} shrink-0 overflow-hidden rounded-[var(--shop-radius)] ring-2 ${i === at ? 'ring-[var(--shop-primary)]' : 'ring-transparent'}`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
           <img src={imageSrcSet(src) ? `${src}?w=320` : src} alt="" loading="lazy" className="size-full object-cover" />
         </button>
@@ -289,12 +297,13 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
 
   return (
     <div className={arrangement.grid} data-product-layout={layout.product}>
-      <div ref={gallery} className={`${atSide && smallPhotos ? 'grid grid-cols-[minmax(0,1fr)] gap-3 @3xl:grid-cols-[4.25rem_minmax(0,1fr)]' : 'flex flex-col gap-3'} ${arrangement.gallery}`}>
-        <ProductGallery images={product.images} name={product.name} index={image} onIndex={setImage} lead={variant?.imageIndex ?? 0} show={photos.show} whole={photos.fit === 'whole'}
+      <div ref={gallery} className={`${atSide && smallPhotos ? `grid grid-cols-[minmax(0,1fr)] gap-3 ${onRight ? '@3xl:grid-cols-[minmax(0,1fr)_calc(var(--shop-photo-small,4rem)+0.25rem)]'
+        : photos.small ? '@3xl:grid-cols-[calc(var(--shop-photo-small)+0.25rem)_minmax(0,1fr)]' : '@3xl:grid-cols-[4.25rem_minmax(0,1fr)]'}` : 'flex flex-col gap-3'} ${arrangement.gallery}`}>
+        <ProductGallery images={images} name={product.name} index={at} onIndex={showPhoto} lead={placeOf(variant?.imageIndex ?? 0)} show={photos.show} whole={photos.fit === 'whole'} look={photos}
           portrait={layout.image === 'portrait'} sizes={layout.product === 'stacked' ? '(min-width: 896px) 896px, 100vw' : '(min-width: 768px) 50vw, 100vw'}
-          onZoom={zoom ? (i) => { if (!preview) { setImage(i); setZoomed(true); } } : undefined} />
+          onZoom={zoom ? (i) => { if (!preview) { showPhoto(i); setZoomed(true); } } : undefined} />
         {/* Beside the large photo they are as high as it is, and scroll when there are more. */}
-        {atSide && smallPhotos ? <div className="relative min-w-0 @3xl:order-first">{smallPhotos}</div> : smallPhotos}
+        {atSide && smallPhotos ? <div className={`relative min-w-0${onRight ? '' : ' @3xl:order-first'}${onlyWide}`}>{smallPhotos}</div> : smallPhotos}
       </div>
 
       <div className={`flex flex-col gap-5 ${arrangement.details}`}>
@@ -323,7 +332,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           </button>
         </div>
       )}
-      {zoomed && <PhotoZoom images={product.images} index={image} onIndex={setImage} name={product.name} onClose={closeZoom} />}
+      {zoomed && <PhotoZoom images={images} index={at} onIndex={showPhoto} name={product.name} onClose={closeZoom} />}
     </div>
   );
 }

@@ -93,7 +93,7 @@ function overVars(name: 'window' | 'panel' | 'summary', over: OverDesign | undef
 export function designCssVars(design: ShopDesign | undefined, headingScale: number, colors: ShopColors): CssVars {
   if (!design) return {};
   const page = colors.background;
-  const { text = {}, header = {}, card, options, circles, fields, pill, cart, icons, footer, news, find, summary } = design;
+  const { text = {}, header = {}, card, options, circles, fields, pill, cart, icons, footer, news, find, summary, photos } = design;
   const vars: CssVars = { ...buttonVars('main', design.main, page), ...buttonVars('second', design.second, page) };
   for (const level of HEADING_LEVELS) {
     const size = text[`${level}Size`], leading = text[`${level}Leading`], spacing = text[`${level}Spacing`];
@@ -166,6 +166,7 @@ export function designCssVars(design: ShopDesign | undefined, headingScale: numb
     overVars('summary', summary && { ...summary, ...(summary.border !== undefined && { shadow: 'none' as const }) }, design, colors),
     named('panel', { inner: design.panel?.inner }), named('find', { corners: find?.corners, case: find?.letterCase && (find.letterCase === 'upper' ? 'uppercase' : 'none') }));
   if (cart) Object.assign(vars, named('cart', { corners: cart.pictureCorners, border: cart.pictureBorder, line: cart.pictureLine, gap: cart.lineGap, font: cart.priceFont && `var(--shop-font-${cart.priceFont})` }));
+  if (photos) Object.assign(vars, named('photo', { small: photos.small, between: photos.between, corners: photos.corners, border: photos.border, line: photos.border ? photos.borderColor ?? 'color-mix(in srgb, currentColor 22%, transparent)' : undefined }));
   if (design.stars?.color) vars['--shop-star'] = design.stars.color;
   if (icons?.weight) vars['--shop-icon'] = icons.weight === 'thin' ? '1.25' : '2.75';
   return vars;

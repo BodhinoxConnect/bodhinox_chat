@@ -3,15 +3,17 @@
 /**
  * The large photo of a product. With several photos it is a row that is swiped (the browser's own scrolling with snap points), with the
  * photo's number, arrow buttons and the arrow keys; `column` and `grid` show all photos at once on wide screens and the same row on phones.
+ * On phones the edge of the next photo can be seen beside it ("next"), and dots can take the place of the number.
  * The page owns the photo's number, so small photos, the zoom and the chosen option move the row, and a swipe tells the page.
  * Unless all photos are shown, the server draws only the photo that counts and the row takes its place in the browser: the photo of the
  * first option is there from the start, and a shop that chose nothing has the HTML it always had.
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type KeyboardEvent } from 'react';
-import { ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react';
+import { ZoomIn } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { DesignOf } from '@/lib/commerce/shop-design';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
+import { useArrows } from './shop-slider';
 
 export type PhotoShow = NonNullable<DesignOf<'photos'>['show']>;
 export const showsAllPhotos = (show: PhotoShow | undefined): boolean => show === 'column' || show === 'grid';
@@ -19,10 +21,25 @@ export const showsAllPhotos = (show: PhotoShow | undefined): boolean => show ===
 const never = () => () => {};
 /** On wide screens all photos can be there at once, and a window that is closed has no width: nothing to move. */
 const movable = (node: HTMLElement) => node.clientWidth > 0 && node.scrollWidth > node.clientWidth + 1;
+/** From one photo of the row to the next. With the next one's edge in view that is less than the row's width. */
+const stepOf = (node: HTMLElement) => (node.dataset.peek ? (node.children[1] as HTMLElement).offsetLeft - (node.children[0] as HTMLElement).offsetLeft : 0) || node.clientWidth;
 const ALL = { column: '@3xl:grid-cols-1', grid: '@3xl:grid-cols-2' };
-const ARROW = 'absolute top-1/2 z-10 size-11 -translate-y-1/2 place-items-center rounded-full bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-md ring-1 ring-black/10';
+const ARROW = 'absolute top-1/2 z-10 size-11 -translate-y-1/2 place-items-center';
+/** The edge of a photo: around each one where several are in view, else around the row. */
+const EDGE = {
+  all: 'border-[length:var(--shop-photo-border)] border-[color:var(--shop-photo-line)]',
+  phone: '@max-3xl:border-[length:var(--shop-photo-border)] @max-3xl:border-[color:var(--shop-photo-line)]',
+  wide: '@3xl:border-[length:var(--shop-photo-border)] @3xl:border-[color:var(--shop-photo-line)]',
+};
+/** As wide as a photo can be that is no higher than the screen below the shop's header; two in a row can be twice that. */
+const LOW = {
+  square: ['@3xl:max-w-[calc(100dvh-8rem)]', '@3xl:max-w-[calc((100dvh-8rem)*2)]'],
+  portrait: ['@3xl:max-w-[calc((100dvh-8rem)*0.75)]', '@3xl:max-w-[calc((100dvh-8rem)*1.5)]'],
+};
+/** More dots than this do not fit beside each other: then it is the number. */
+const MOST_DOTS = 12;
 
-export function ProductGallery({ images, name, index, onIndex, lead = 0, show, whole = false, portrait, sizes, onZoom }: {
+export function ProductGallery({ images, name, index, onIndex, lead = 0, show, whole = false, look = {}, portrait, sizes, onZoom }: {
   images: string[]; name: string;
   /** The photo that is shown, and how another one is asked for. */
   index: number; onIndex: (index: number) => void;
@@ -31,6 +48,8 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
   show?: PhotoShow;
   /** The whole photo in its frame instead of one that fills it. */
   whole?: boolean;
+  /** The rest of the shop's design of its photos. */
+  look?: Pick<DesignOf<'photos'>, 'phone' | 'low' | 'corners' | 'border'>;
   portrait: boolean; sizes: string;
   /** Opens the full-screen photo; left out, a photo cannot be pressed. */
   onZoom?: (index: number) => void;
@@ -45,6 +64,8 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
   const total = images.length;
   const all = showsAllPhotos(show);
   const row = total > 1 && (all || inBrowser);
+  const { Back, On, sign, box } = useArrows();
+  const peek = look.phone === 'next';
 
   useLayoutEffect(() => {
     const node = track.current;
@@ -52,11 +73,11 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
     const drawn = width.current > 0;
     width.current = node.clientWidth;
     if (!movable(node)) return;
-    const from = Math.round(node.scrollLeft / node.clientWidth);
+    const from = Math.round(node.scrollLeft / stepOf(node));
     if (from === index && target.current === null) return;
     const jump = !drawn || Math.abs(from - index) > 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     target.current = index;
-    node.scrollTo({ left: index * node.clientWidth, behavior: jump ? 'instant' : 'smooth' });
+    node.scrollTo({ left: index * stepOf(node), behavior: jump ? 'instant' : 'smooth' });
   }, [index, row]);
   // Drawn at last, or of another width (a turned phone): the same photo is put in place without any movement.
   useEffect(() => {
@@ -66,14 +87,16 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
       if (node.clientWidth === width.current) return;
       width.current = node.clientWidth;
       target.current = null;
-      if (movable(node)) node.scrollTo({ left: index * node.clientWidth, behavior: 'instant' });
+      if (movable(node)) node.scrollTo({ left: index * stepOf(node), behavior: 'instant' });
     });
     observer.observe(node);
     return () => observer.disconnect();
   }, [index, row]);
 
   const aspect = portrait ? 'aspect-[3/4]' : 'aspect-square';
-  const frame = `${aspect} overflow-hidden rounded-[var(--shop-radius)] bg-black/5`;
+  const corners = look.corners === undefined ? '' : ' [--shop-radius:var(--shop-photo-corners)]', edged = !!look.border;
+  const low = look.low ? ` w-full @3xl:mx-auto ${LOW[portrait ? 'portrait' : 'square'][show === 'grid' && total > 1 ? 1 : 0]}` : '';
+  const frame = `${aspect} overflow-hidden rounded-[var(--shop-radius)] bg-black/5${corners}${edged ? ` ${EDGE.all}` : ''}${low}`;
   /** One photo in its frame, pressed to open it over the whole screen. */
   const framed = (i: number, look: string, extra: object = {}) => {
     const photo = images[i]
@@ -105,31 +128,41 @@ export function ProductGallery({ images, name, index, onIndex, lead = 0, show, w
   };
   const mine = () => { target.current = null; };
   // Without small photos beside them the arrows are always there; otherwise only under a mouse and for the keyboard.
-  const arrow = `${ARROW} ${all ? 'grid @3xl:hidden' : show === 'none' ? 'grid'
+  const arrow = `${ARROW} ${box} ${all ? 'grid @3xl:hidden' : show === 'none' || show === 'dots' ? 'grid'
     : 'hidden opacity-0 transition-opacity focus-visible:opacity-100 group-hover/photos:opacity-100 group-focus-within/photos:opacity-100 [@media(hover:hover)]:grid'}`;
+  // Which photo it is: on phones always, on wide screens where there are no small photos to show it.
+  const few = total <= MOST_DOTS;
+  const onPhone = few && (look.phone ?? show) === 'dots' ? 'dots' : 'number';
+  const onWide = show === 'dots' ? (few ? 'dots' : 'number') : show === 'none' ? 'number' : null;
+  const place = (kind: 'dots' | 'number', where: string) => (
+    <p className={`pointer-events-none absolute bottom-3 ${kind === 'dots' ? 'left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full bg-black/65 p-2' : 'left-3 rounded-full bg-black/65 px-2.5 py-1 text-xs tabular-nums text-white'}${where}`} aria-live="polite">
+      {kind === 'dots' ? images.map((_, i) => <span key={i} aria-hidden className={`size-1.5 rounded-full ${i === index ? 'bg-white' : 'bg-white/50'}`} />) : <span aria-hidden>{index + 1} / {total}</span>}
+      <span className="sr-only">{t('zoom.photo', { n: index + 1, total })}</span>
+    </p>
+  );
+  const [around, each] = all && peek ? [null, EDGE.all] : all ? [EDGE.phone, EDGE.wide] : peek ? [EDGE.wide, EDGE.phone] : [EDGE.all, null];
   return (
-    <div className="group/photos relative">
-      <div ref={track} role="group" aria-label={name} tabIndex={onZoom || all ? undefined : 0} onKeyDown={onKeyDown} onPointerDown={mine}
+    <div className={`group/photos relative${corners}${low}`}>
+      <div ref={track} data-peek={peek || undefined} role="group" aria-label={name} tabIndex={onZoom || all ? undefined : 0} onKeyDown={onKeyDown} onPointerDown={mine}
         onWheel={(e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) mine(); }}
         onScroll={(e) => {
           // A row that was just made wider or narrower is put in place first.
           if (e.currentTarget.clientWidth !== width.current) return;
-          const at = Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth);
+          const at = Math.round(e.currentTarget.scrollLeft / stepOf(e.currentTarget));
           if (target.current !== null) { if (at === target.current) mine(); return; }
           if (at !== index && at >= 0 && at < total) onIndex(at);
         }}
-        className={`flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-[var(--shop-radius)] -outline-offset-2! [scrollbar-width:none] [&::-webkit-scrollbar]:hidden${all ? ` @3xl:grid @3xl:gap-3 @3xl:overflow-visible ${ALL[show as keyof typeof ALL]}` : ''}`}>
-        {images.map((src, i) => framed(i, `${aspect} shrink-0 basis-full snap-center snap-always overflow-hidden bg-black/5 -outline-offset-2!${all
-          ? ` @3xl:rounded-[var(--shop-radius)]${i === lead ? ` @3xl:order-first${show === 'grid' && total % 2 ? ' @3xl:col-span-2' : ''}` : ''}` : ' w-full'}`, {
+        className={`flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain ${peek ? '@max-3xl:gap-2 @3xl:rounded-[var(--shop-radius)]' : 'rounded-[var(--shop-radius)]'} -outline-offset-2! [scrollbar-width:none] [&::-webkit-scrollbar]:hidden${edged && around ? ` ${around}` : ''}${all ? ` @3xl:grid @3xl:gap-3 @3xl:overflow-visible ${ALL[show as keyof typeof ALL]}` : ''}`}>
+        {images.map((src, i) => framed(i, `${aspect} shrink-0 ${peek ? 'basis-[88%] snap-start @max-3xl:rounded-[var(--shop-radius)] @3xl:basis-full' : 'basis-full snap-center'} snap-always overflow-hidden bg-black/5 -outline-offset-2!${edged && each ? ` ${each}` : ''}${all
+          ? ` @3xl:rounded-[var(--shop-radius)]${i === lead ? ` @3xl:order-first${show === 'grid' && total % 2 ? ' @3xl:col-span-2' : ''}` : ''}` : peek ? '' : ' w-full'}`, {
           // The ones beside it are there before they are swiped to.
           ...(Math.abs(i - index) > 1 && { loading: 'lazy' }), ...(i === index && { decoding: 'sync' }), ...(i > 0 && { alt: `${name}, ${t('imageN', { n: i + 1 })}` }),
         }))}
       </div>
-      <p className={`pointer-events-none absolute bottom-3 left-3 rounded-full bg-black/65 px-2.5 py-1 text-xs tabular-nums text-white${show === 'none' ? '' : ' @3xl:hidden'}`} aria-live="polite">
-        <span aria-hidden>{index + 1} / {total}</span><span className="sr-only">{t('zoom.photo', { n: index + 1, total })}</span>
-      </p>
-      <button type="button" aria-label={t('zoom.previous')} onClick={() => go(-1)} className={`${arrow} left-2`}><ChevronLeft className="size-5" aria-hidden /></button>
-      <button type="button" aria-label={t('zoom.next')} onClick={() => go(1)} className={`${arrow} right-2`}><ChevronRight className="size-5" aria-hidden /></button>
+      {place(onPhone, onWide === onPhone ? '' : ' @3xl:hidden')}
+      {onWide && onWide !== onPhone && place(onWide, ' @max-3xl:hidden')}
+      <button type="button" aria-label={t('zoom.previous')} onClick={() => go(-1)} className={`${arrow} left-2`}><Back className={sign} aria-hidden /></button>
+      <button type="button" aria-label={t('zoom.next')} onClick={() => go(1)} className={`${arrow} right-2`}><On className={sign} aria-hidden /></button>
     </div>
   );
 }

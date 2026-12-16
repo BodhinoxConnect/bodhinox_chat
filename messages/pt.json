@@ -15006,7 +15006,15 @@
           "divide": "Linhas entre os produtos em vez de caixas",
           "priceFont": "Fonte dos preços",
           "added": "Ao adicionar um produto",
-          "inner": "Cor das linhas de dentro"
+          "inner": "Cor das linhas de dentro",
+          "phone": "Abaixo da foto no celular",
+          "small": "Tamanho das fotos pequenas",
+          "low": "Fotos não mais altas que a tela",
+          "own": "Só fotos da cor escolhida",
+          "between": "Espaço entre fotos e detalhes",
+          "details": "Largura dos detalhes",
+          "arrow": "Setas",
+          "arrowBox": "Atrás das setas"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
         "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
@@ -15094,10 +15102,12 @@
         "show": "Mostrar as fotos",
         "shows": {
           "under": "Fotos pequenas embaixo da grande",
-          "side": "Fotos pequenas ao lado",
+          "side": "Fotos pequenas à esquerda",
           "none": "Uma foto, sem pequenas",
           "column": "Todas as fotos, uma embaixo da outra",
-          "grid": "Todas as fotos, duas por linha"
+          "grid": "Todas as fotos, duas por linha",
+          "right": "Fotos pequenas à direita",
+          "dots": "Uma foto com pontos"
         },
         "hint": "Para computadores. No celular, o comprador desliza de uma foto para outra.",
         "fit": "Foto na moldura",
@@ -15105,7 +15115,31 @@
           "fill": "Preencher",
           "whole": "Inteira"
         },
-        "wholeShop": "As fotos aparecem do mesmo jeito em toda a loja, não só neste design."
+        "wholeShop": "As fotos aparecem do mesmo jeito em toda a loja, não só neste design.",
+        "phones": {
+          "number": "Número",
+          "dots": "Pontos",
+          "next": "Borda da próxima foto"
+        },
+        "shares": {
+          "narrow": "Estreita",
+          "half": "Metade",
+          "wide": "Larga"
+        },
+        "signs": {
+          "thin": "Finas",
+          "arrow": "Com linha",
+          "large": "Grandes",
+          "largeArrow": "Grandes com linha"
+        },
+        "boxes": {
+          "circle": "Círculo",
+          "square": "Quadrado",
+          "none": "Nada"
+        },
+        "ownHint": "Fotos de outra cor ficam ocultas. Fotos que não são de nenhuma cor aparecem sempre.",
+        "lowHint": "Fotos grandes diminuem para que a foto inteira caiba na tela.",
+        "arrowHint": "As setas são para as fotos, os carrosséis e a apresentação."
       },
       "otherShop": "Este navegador mudou para outra loja, por isso paramos de salvar aqui. Nada foi substituído e suas alterações foram mantidas. Volte para esta loja e tente de novo.",
       "heldNote": "Esta é a sua versão de antes do rascunho mais novo. Ela não é salva sozinha, então o rascunho mais novo continua como está. Clique em Salvar rascunho para colocar a sua no lugar dele.",

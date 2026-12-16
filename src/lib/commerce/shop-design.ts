@@ -151,9 +151,22 @@ export const SHOP_DESIGN = {
   circles: { size: px(24, 64), corners: px(0, 32), border: px(0, 6), borderColor: color },
   /** The photos of the product page. Left open: one large photo that fills its frame, with small ones under it. On phones a product's photos are always swiped. */
   photos: {
-    /** Small photos at the side, none, or all photos large: under each other or two in a row. Of wide screens, but for "none". */
-    show: pick('side', 'none', 'column', 'grid'),
+    /** Small photos at the left or right side, none (with the photo's number or with dots), or all photos large: under each other or two in a row. Of wide screens, but for "none" and "dots". */
+    show: pick('side', 'right', 'none', 'dots', 'column', 'grid'),
     fit: pick('whole'),
+    /** Instead of small photos on phones: the photo's number, dots, or the edge of the next photo. */
+    phone: pick('number', 'dots', 'next'),
+    /** The small photos. */
+    small: px(44, 72),
+    /** On wide screens a photo is never higher than the screen. */
+    low: on,
+    /** Photos that belong to another color than the chosen one are left out. */
+    own: on,
+    /** On wide screens: the room between the photos and the details, and how much of the row the details take. */
+    between: px(0, 96), details: pick('narrow', 'half', 'wide'),
+    corners: px(0, 40), border: px(0, 6), borderColor: color,
+    /** The arrows of the photos, of sliders and of the slideshow: thin corners in a circle without it. */
+    arrow: pick('arrow', 'large', 'largeArrow'), arrowBox: pick('square', 'none'),
   },
   /** The bar with the price and the button that stays in view on the product page: on phones unless it is hidden, on computers when asked for. */
   buyBar: { phone: pick('hide'), wide: on },
@@ -291,7 +304,7 @@ export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined
 
 /** What is the shop's and not a look, so it stays when the shop takes another theme. */
 export function keptDesign(design: ShopDesign | undefined): ShopDesign | undefined {
-  const { card, header, news, cart, prices, tab, buyBar, together, stars } = design ?? {};
+  const { card, header, news, cart, prices, tab, buyBar, together, stars, photos } = design ?? {};
   return readDesign({ card: { view: card?.view, swipe: card?.swipe }, header: { lightLogo: header?.lightLogo }, news: { seconds: news?.seconds },
-    cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon, title: cart?.title, added: cart?.added }, prices, tab, buyBar, together, stars: { count: stars?.count } });
+    cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon, title: cart?.title, added: cart?.added }, prices, tab, buyBar, together, stars: { count: stars?.count }, photos: { own: photos?.own } });
 }

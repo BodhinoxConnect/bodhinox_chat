@@ -17,7 +17,7 @@ describe('the shop\'s own design', () => {
     const theme = resolveTheme('fashion', {});
     expect(theme).not.toHaveProperty('design');
     expect(theme.layout).toEqual(SHOP_TEMPLATES.fashion.layout);
-    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size|news-|summary-|find-/.test(name))).toEqual([]);
+    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size|news-|summary-|find-|photo-/.test(name))).toEqual([]);
   });
 
   it('takes every field of the table, and drops keys that are not in it', () => {
@@ -268,5 +268,17 @@ describe('options, fields, windows, panels and the rest', () => {
     expect(keptDesign({ main: { corners: 4 } })).toBeUndefined();
     expect(keptDesign({ main: { corners: 4 }, card: { view: true, gap: 4 }, header: { height: 60, lightLogo: 'https://a.example/l.png' }, cart: { nameCaps: true, emptyLink: '/all' }, prices: { code: true } }))
       .toEqual({ card: { view: true }, header: { lightLogo: 'https://a.example/l.png' }, cart: { emptyLink: '/all' }, prices: { code: true } });
+  });
+});
+
+describe('the photos of the product page', () => {
+  it('give the style sheet their sizes, and a line of some color once there is an edge', () => {
+    const vars = (photos: ShopDesign['photos']) => Object.fromEntries(Object.entries(themeCssVars(resolveTheme('wellness', { design: { photos } }))).filter(([name]) => name.startsWith('--shop-photo-')));
+    expect(vars({ small: 56, between: 0, corners: 12, show: 'right', own: true })).toEqual({ '--shop-photo-small': '56px', '--shop-photo-between': '0px', '--shop-photo-corners': '12px' });
+    expect(vars({ border: 2 })['--shop-photo-line']).toContain('currentColor');
+    expect(vars({ borderColor: '#112233' })).toEqual({});
+  });
+  it('stay those of the chosen color through another theme', () => {
+    expect(keptDesign({ photos: { own: true, corners: 4 } })).toEqual({ photos: { own: true } });
   });
 });

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { Pause, Play } from 'lucide-react';
+import { useArrows } from './shop-slider';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
 const subscribe = (onChange: () => void) => {
@@ -46,7 +47,8 @@ export function SlideShow({ className, seconds, arrows, mark, total = 0, preview
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') go(1); }, seconds * 1000);
     return () => window.clearInterval(timer);
   }, [running, seconds]);
-  const control = 'grid size-11 place-items-center rounded-full bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-md ring-1 ring-black/10 focus-visible:!-outline-offset-4';
+  const { Back, On, sign, box } = useArrows();
+  const control = `grid size-11 place-items-center ${box} focus-visible:!-outline-offset-4`;
   return (
     <div className="relative" onPointerEnter={(e) => { if (e.pointerType === 'mouse') setHeld(true); }} onPointerLeave={() => setHeld(false)}
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setHeld(true); }} onBlur={() => setHeld(false)}>
@@ -60,13 +62,13 @@ export function SlideShow({ className, seconds, arrows, mark, total = 0, preview
         </div>
       )}
       <div className="absolute bottom-5 right-4 z-10 flex gap-2">
-        {arrows && <button type="button" data-preview-control aria-label={labels.previous} onClick={() => go(-1)} className={`${control} @max-3xl:hidden`}><ChevronLeft className="size-5" aria-hidden /></button>}
+        {arrows && <button type="button" data-preview-control aria-label={labels.previous} onClick={() => go(-1)} className={`${control} @max-3xl:hidden`}><Back className={sign} aria-hidden /></button>}
         {seconds !== null && !reduced && (
           <button type="button" data-preview-control aria-label={paused ? labels.play : labels.pause} onClick={() => setPaused((on) => !on)} className={control}>
             {paused ? <Play className="size-4" aria-hidden /> : <Pause className="size-4" aria-hidden />}
           </button>
         )}
-        {arrows && <button type="button" data-preview-control aria-label={labels.next} onClick={() => go(1)} className={`${control} @max-3xl:hidden`}><ChevronRight className="size-5" aria-hidden /></button>}
+        {arrows && <button type="button" data-preview-control aria-label={labels.next} onClick={() => go(1)} className={`${control} @max-3xl:hidden`}><On className={sign} aria-hidden /></button>}
       </div>
     </div>
   );

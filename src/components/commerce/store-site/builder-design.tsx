@@ -82,10 +82,11 @@ const OPTION_WORDS: Record<string, string> = {
   nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights", look: "ownDesign.looks", coupon: "ownDesign.coupons",
   phoneMenu: "choices.align", tools: "ownDesign.toolLooks", cartCount: "ownDesign.counts",
   phoneLinks: "ownDesign.phoneLinks", lineWidth: "ownDesign.lineWidths", logoHome: "ownDesign", searchSide: "choices.align", shotShape: "ownDesign.shapes", itemCount: "ownDesign", added: "ownDesign.addedLooks",
+  phone: "photoLook.phones", details: "photoLook.shares", arrow: "photoLook.signs", arrowBox: "photoLook.boxes",
 };
 /** What a choice is called while it is left as it is, where "Automatic" would not say what that looks like. */
 const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number", phoneLinks: "ownDesign.phoneLinks.closed", lineWidth: "ownDesign.lineWidths.full", logoHome: "ownDesign.show",
-  itemCount: "ownDesign.sideOnly", added: "ownDesign.addedLooks.open" };
+  arrow: "photoLook.signs.thin", arrowBox: "photoLook.boxes.circle", itemCount: "ownDesign.sideOnly", added: "ownDesign.addedLooks.open" };
 /** "titleSpacing" has the words of "spacing". */
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
 
@@ -359,8 +360,12 @@ export function SmallDesigns() {
 /** The photos of the product page, in the settings of its main part. */
 export function PhotoDesign() {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, setTheme } = useBuilder();
-  const own = doc.theme.design?.photos;
+  const { doc, theme, setTheme } = useBuilder();
+  const own = doc.theme.design?.photos, show = own?.show;
+  // Small photos stand beside or under the large one, on computers.
+  const small = !show || show === "side" || show === "right";
+  const more = [...(small ? ["small"] as const : []), "phone", "low", "own", ...(theme.layout.product === "stacked" ? [] : ["between", "details"] as const), "corners", ...edgeOf(own?.border, false), "arrow", "arrowBox"] as const;
+  const hints: Partial<Record<(typeof more)[number], string>> = { own: t("photoLook.ownHint"), low: t("photoLook.lowHint") };
   const set = (patch: DesignOf<"photos">) => setTheme({ design: withDesign(doc.theme.design, "photos", patch) });
   return (
     <>
@@ -371,6 +376,11 @@ export function PhotoDesign() {
       </div>
       <ChoiceField label={t("photoLook.fit")} value={own?.fit ?? "fill"} onChange={(v) => set({ fit: v === "whole" ? v : undefined })}
         options={(["fill", "whole"] as const).map((v) => ({ value: v, label: t(`photoLook.fits.${v}`) }))} />
+      <MoreOptions inUse={more.some((name) => own?.[name] !== undefined)}>
+        {more.map((name) => <DesignField key={name} group="photos" name={name} hint={hints[name]} />)}
+        <p className="text-xs text-muted-foreground">{t("photoLook.arrowHint")}</p>
+      </MoreOptions>
+      <DesignReset group="photos" />
     </>
   );
 }

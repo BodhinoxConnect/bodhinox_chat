@@ -92,6 +92,8 @@ describe("the words of the settings", () => {
       ...["fields.title", "fields.itemCount", "fields.lineGap", "fields.divide", "fields.priceFont", "fields.added", "fields.inner", "sideOnly", "addedLooks.open", "addedLooks.count"].map((v) => `ownDesign.${v}`),
       ...["fields.smallSize", "fields.fold", "fields.seconds", "secondsHint", "foldHint", "footLine", "newsMore"].map((v) => `ownDesign.${v}`), "fields.textSize", "fields.lineColor",
       ...DESIGN_GROUPS.map((group) => `ownDesign.groups.${group}`), ...["like", "with", "more", "auto"].map((v) => `together.titles.${v}`),
+      ...Object.entries({ shows: SHOP_DESIGN.photos.show.options, phones: SHOP_DESIGN.photos.phone.options, shares: SHOP_DESIGN.photos.details.options, signs: ["thin", ...SHOP_DESIGN.photos.arrow.options], boxes: ["circle", ...SHOP_DESIGN.photos.arrowBox.options] }).flatMap(([name, options]) => options.map((v) => `photoLook.${name}.${v}`)),
+      ...["phone", "small", "low", "own", "between", "details", "arrow", "arrowBox"].map((v) => `ownDesign.fields.${v}`), "photoLook.ownHint", "photoLook.lowHint", "photoLook.arrowHint",
       ...["buttons", ...options.look.options].map((v) => `ownDesign.looks.${v}`), ...["open", ...cart.coupon.options].map((v) => `ownDesign.coupons.${v}`),
       ...["look", "swipe", "coupon", "wide"].map((v) => `ownDesign.fields.${v}`), ...SHOP_DESIGN.main.font.options.map((v) => `choices.font.${v}`),
       ...Object.keys(header).filter((name) => !["fill", "text", "border", "borderColor"].includes(name)).map((v) => `ownDesign.fields.${v}`), ...["icons", ...header.tools.options].map((v) => `ownDesign.toolLooks.${v}`), ...["number", ...header.cartCount.options].map((v) => `ownDesign.counts.${v}`),
