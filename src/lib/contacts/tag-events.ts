@@ -7,6 +7,7 @@ import {
 } from '@/lib/automations/engine';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
 import { addContactTagIfAbsent } from './tag-write';
 import { MAX_TAG_CHAIN_DEPTH, getTagChainDepth } from './tag-chain';
@@ -75,6 +76,12 @@ export async function addContactTagAndDispatch(
   });
 
   if (!added) return { added: false, dispatched: false, reason: 'duplicate' };
+  // A web request (contacts page, public API) has no job scope, and the rule and flow
+  // engines' by-id writes are refused without one. A job keeps the scope it runs in.
+  return withJobScope(currentJobScope() ?? { accountId: input.accountId, role: 'owner' }, () => dispatchTagAdded(input));
+}
+
+async function dispatchTagAdded(input: AddContactTagAndDispatchInput): Promise<AddContactTagResult> {
   await exitTaggedSequences(input);
 
   const depth = getTagChainDepth(input.context);
