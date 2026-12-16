@@ -141,11 +141,14 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   const image = ctx.image(str(settings, 'image'));
   if (!all.length && !image && !ctx.preview) return null;
   const columns = Array.from({ length: count }, (_, c): Row[] => all.filter(({ item }) => Math.min(num(item, 'col', 1), count) - 1 === c));
+  // On the shop a column whose blocks are all still empty (a picture not chosen yet) leaves its room to the others. One without any blocks is space left on purpose.
+  const kept = columns.map((column, c) => ({ column, c })).filter(({ column, c }) => ctx.preview || column.length || !s.items.some((item) => Math.min(num(item, 'col', 1), count) - 1 === c));
+  const grid: BlockSplit = kept.length === count ? split : (['one', 'one', 'two', 'three'] as const)[kept.length];
   const phone = pick(settings, 'phone', 'stack');
   const main = first ? all.find(({ item }) => isMainHeading(item))?.item : undefined;
   const body = (
-    <div className={`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[split] : COLUMNS[split]}`}>
-      {columns.map((column, c) => (
+    <div className={`grid w-full ${GAP[pick(settings, 'gap', 'normal')]} ${phone === 'side' ? SIDE[grid] : COLUMNS[grid]}`}>
+      {kept.map(({ column, c }) => (
         <div key={c} data-col={c + 1} style={phone === 'reverse' ? { order: count - c } : undefined}
           className={`flex min-w-0 flex-col gap-4 ${VALIGN[pick(settings, 'valign', 'top')]} ${phone === 'reverse' ? '@3xl:!order-none' : ''} ${column.length || ctx.preview ? BOX[pick(settings, 'box', 'none')] : 'max-@3xl:hidden'}`}>
           {column.map(({ item, index }, i) => {

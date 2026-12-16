@@ -72,6 +72,8 @@ export interface Builder {
   pasteSection: (at: number) => void;
   /** Keep a copy of a section to use again. */
   keepSection: (id: string, name: string) => void;
+  /** Adds a section to the saved ones. False, with the reason in a message, when it cannot be kept. */
+  addSaved: (name: string, section: ShopSection) => boolean;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -127,6 +129,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const [workspace, setWorkspace] = useState<Workspace>(startOn);
   const [page, setPage] = useState<PreviewPage>("home");
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>(initial.mediaUrls);
+  // With the pictures chosen since the last save, for the small pictures of the shop.
+  const shownView = useMemo(() => ({ ...view, mediaUrls }), [view, mediaUrls]);
   const [copied, setCopied] = useState<ShopSection | null>(null);
   const [picking, setPicking] = useState<((ref: string) => void) | null>(null);
   // The newest draft, for callbacks that run after a state change (a picked picture, a key press).
@@ -194,20 +198,22 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     toast.success(t("copied"));
   }, [t]);
   const pasteSection = useCallback((at: number) => { if (copied) insertSection({ ...structuredClone(copied), id: newId() }, at); }, [copied, insertSection]);
-  const keepSection = useCallback((id: string, name: string) => {
-    const section = allSections(latest.current).find((s) => s.id === id);
+  const addSaved = useCallback((name: string, section: ShopSection): boolean => {
     const saved = latest.current.saved ?? [];
-    if (!section) return;
-    if (saved.length >= SHOP_CONTENT_LIMITS.saved) { toast.error(t("savedFull", { max: SHOP_CONTENT_LIMITS.saved })); return; }
+    if (saved.length >= SHOP_CONTENT_LIMITS.saved) { toast.error(t("savedFull", { max: SHOP_CONTENT_LIMITS.saved })); return false; }
     let kept: ShopSection;
     // A value that is still being typed would stop every later save, and a kept section cannot be corrected.
     try { kept = parseSection({ ...section, hidden: false }, "section"); } catch (error) {
       toast.error(refused("invalid", error instanceof ShopThemeError ? error.field : undefined));
-      return;
+      return false;
     }
     update({ saved: [...saved, { id: newId(), name: name.trim().slice(0, 60), section: kept }] });
-    toast.success(t("sectionKept"));
+    return true;
   }, [refused, t, update]);
+  const keepSection = useCallback((id: string, name: string) => {
+    const section = allSections(latest.current).find((s) => s.id === id);
+    if (section && addSaved(name, section)) toast.success(t("sectionKept"));
+  }, [addSaved, t]);
   const removeSection = useCallback((id: string) => {
     setSections(sectionsOf(latest.current, sectionPage).filter((s) => s.id !== id));
     select((current) => (current?.kind === "section" && current.id === id ? null : current));
@@ -308,7 +314,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   return (
     <Context.Provider value={{
-      view, doc, theme, canEdit, dirty, busy, update, setTheme, setSection, insertSection, moveSection, duplicateSection, removeSection, copied, copySection, pasteSection, keepSection,
+      view: shownView, doc, theme, canEdit, dirty, busy, update, setTheme, setSection, insertSection, moveSection, duplicateSection, removeSection, copied, copySection, pasteSection, keepSection, addSaved,
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
       save, publish,
       discard: () => reset({ action: "discard" }, "discard", t("discarded")),

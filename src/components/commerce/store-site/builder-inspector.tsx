@@ -68,9 +68,15 @@ function NothingSelected() {
 // ---------------------------------------------------------------------------
 // Section
 
+/** Sections whose pictures, names and prices are the products' own. */
+const PRODUCT_SECTIONS: ReadonlySet<ShopSection["type"]> = new Set(["product_grid", "featured_collection", "best_sellers", "featured_product", "recently_viewed"]);
+
+/** Sections that show nothing, or a text without its button, until the shop has a WhatsApp number. */
+export const needsNumber = ({ type, items }: ShopSection): boolean => type === "whatsapp" || type === "signup" || (type === "blocks" && items.some((item) => item.kind === "chat"));
+
 function SectionInspector({ section, item, listed, onBack }: { section: ShopSection; item?: number; /** Its blocks are in the outline beside it. */ listed: boolean; onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { setSection, duplicateSection, removeSection, copySection, keepSection, canEdit } = useBuilder();
+  const { view, setSection, duplicateSection, removeSection, copySection, keepSection, canEdit } = useBuilder();
   const blocks = useSectionBlocks(section);
   const writer = useSectionWriter(section);
   const spec = SECTION_SPECS[section.type];
@@ -95,6 +101,12 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
           {section.type === "banner" && <p className="text-xs text-muted-foreground">{t("bannerHint")}</p>}
           <SpecFields fields={spec.fields} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} onChange={(settings, key) => setSection(section.id, { settings }, key)} />
         </FieldGroup>
+      )}
+      {needsNumber(section) && !view.preview.whatsappPhone && <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">{t("chatNeedsNumber")}</p>}
+      {PRODUCT_SECTIONS.has(section.type) && (
+        <p className="border-b border-border px-4 py-3 text-xs text-muted-foreground">
+          {t("productPhotos")} <a href="/commerce/catalogue" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-2 hover:underline">{t("openProducts")}</a>
+        </p>
       )}
       {blocks && !listed && <FieldGroup title={t("blocks")}><div className="-mx-2"><BlockOutline blocks={blocks} /></div></FieldGroup>}
       {canEdit && REWRITTEN_SECTIONS.includes(section.type) && <div className="border-b border-border px-4 py-3"><SectionWriter writer={writer} /></div>}

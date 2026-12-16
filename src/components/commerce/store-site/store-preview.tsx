@@ -6,16 +6,17 @@
  * clicked or focused. With `samples` (the theme shown) the gaps of a shop that is still empty (products, categories, pictures)
  * are filled with our own pictures from /public/shop-samples, in the preview only; they are never saved.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ShopFrameView, type FrameShop } from "@/components/shop-public/shop-frame";
+import { SHOP_FONT_CLASSES } from "@/components/shop-public/shop-fonts";
 import type { ShopT } from "@/components/shop-public/shop-link";
 import { ShopSectionsView, type SectionContext } from "@/components/shop-public/shop-sections";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
-import type { ShopThemeIndustry, ShopThemePreset } from "@/lib/commerce/shop-theme-library";
+import { currentTheme, SHOP_THEMES, type ShopThemeIndustry, type ShopThemePreset } from "@/lib/commerce/shop-theme-library";
 import { contentOf, moduleOf, pagesOn, shownLinks, type FieldValues, type ShopDocument, type ShopSection } from "@/lib/commerce/shop-sections";
-import { resolveTheme } from "@/lib/commerce/shop-templates";
+import { resolveTheme, themeCssVars } from "@/lib/commerce/shop-templates";
 import { cn } from "@/lib/utils";
 
 export const PREVIEW_WIDTHS = { desktop: 1280, phone: 390 } as const;
@@ -76,33 +77,53 @@ export function useShopPreview(view: ThemeEditorView) {
       return sections.map((s) => {
         if (s.type === "banner") return hero ? { ...s, settings: fill(s.settings, () => `${SAMPLE_REF}${hero}`) } : s;
         if (s.type === "image_text") return { ...s, settings: fill(s.settings, picture) };
+        if (s.type === "blocks") return { ...s, items: s.items.map((item) => (item.kind === "image" ? fill({ image: null, ...item }, picture) : item)) };
         if (s.type === "collage" || s.type === "slideshow" || s.type === "gallery") return { ...s, items: s.items.map((item) => fill(item, picture)) };
         return s;
       });
     };
 
+    /** What the sections draw with: the shop's own products and categories, or samples where it has none yet. */
+    const contextOf = (doc: ShopDocument, samples?: ShopThemePreset): SectionContext => {
+      const sampled = !!samples && (!ownProducts || !preview.categories.length);
+      return {
+        base: `/s/${preview.handle}`, handle: preview.handle, theme: resolveTheme(doc.template, doc.theme), currency: preview.currency, locale,
+        products: samples && !ownProducts ? sampleProducts(samples.industry) : preview.products, categories: sampled ? categoryNames : preview.categories,
+        tree: sampled ? categoryNames.map((c) => ({ ...c, parentId: null })) : preview.tree,
+        collections: Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])),
+        whatsappPhone: preview.whatsappPhone, contact: doc.footer.contact, image, t: tShop, preview: true,
+      };
+    };
+    const sampled = (sections: ShopSection[], samples: ShopThemePreset, { theme, products }: SectionContext) =>
+      withPictures(sections, image(theme.banner) ? null : samplePicture(HEROES[samples.id] ?? SETS[samples.industry].hero), products.flatMap((p) => p.images.slice(0, 1)));
+
     return {
+      /** One section on the shop's own colors and fonts, without the shop around it. With `samples`, its gaps show our pictures and a product. */
+      drawSection: (doc: ShopDocument, section: ShopSection, samples = false): ReactNode => {
+        const preset = samples ? currentTheme(doc) ?? SHOP_THEMES[0] : undefined;
+        const ctx = contextOf(doc, preset);
+        const product = ctx.products[0]?.id ?? null;
+        const [shown] = preset ? sampled([section], preset, ctx) : [section];
+        const items = preset ? shown.items.map((item) => (item.kind === "product" ? { product, ...item } : item)) : shown.items;
+        return (
+          <div style={{ ...themeCssVars(ctx.theme), fontFamily: "var(--shop-font-body)" } as CSSProperties} className={`@container bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}`}>
+            {/* A section with its own band fills the picture; the others keep a margin. */}
+            <div className="mx-auto max-w-[var(--shop-width)] px-4 py-6 [--shop-lead:-1.5rem] [--shop-tail:-1.5rem]"><ShopSectionsView sections={[{ ...shown, items, hidden: false }]} ctx={ctx} /></div>
+          </div>
+        );
+      },
       /** Whether previews with samples show pictures that are not the shop's own. */
       usesSamples: (doc: ShopDocument) => !ownProducts || !image(doc.theme.banner),
       draw: (doc: ShopDocument, { samples, sections = doc.sections, small = false }: { samples?: ShopThemePreset; sections?: ShopSection[]; small?: boolean } = {}): ReactNode => {
-        const theme = resolveTheme(doc.template, doc.theme);
-        const products = samples && !ownProducts ? sampleProducts(samples.industry) : preview.products;
-        const categories = samples && (!ownProducts || !preview.categories.length) ? categoryNames : preview.categories;
+        const ctx = contextOf(doc, samples);
+        const { theme } = ctx;
         const shop: FrameShop = {
           handle: preview.handle, name: preview.name, theme, logoUrl: image(theme.logo), whatsappPhone: preview.whatsappPhone,
           menu: shownLinks(doc.menu, doc.customPages).filter((m) => m.label), footer: { ...doc.footer, links: shownLinks(doc.footer.links, doc.customPages).filter((l) => l.label) }, pages: pagesOn(contentOf(doc)),
           // Popups and bars would cover the picture; the chat button shows only in a large one, if the shop has it on.
           modules: { chat_button: { ...moduleOf(doc.modules, "chat_button"), ...(small && { on: false }) } },
         };
-        const ctx: SectionContext = {
-          base: `/s/${preview.handle}`, handle: preview.handle, theme, currency: preview.currency, locale, products, categories,
-          tree: samples && categories === categoryNames ? categoryNames.map((c) => ({ ...c, parentId: null })) : preview.tree,
-          collections: Object.fromEntries(preview.collections.map((c) => [c.id, { slug: c.slug, title: c.title, productIds: c.productIds }])),
-          whatsappPhone: preview.whatsappPhone, contact: doc.footer.contact, image, t: tShop, preview: true,
-        };
-        const shown = samples
-          ? withPictures(sections, image(theme.banner) ? null : samplePicture(HEROES[samples.id] ?? SETS[samples.industry].hero), products.flatMap((p) => p.images.slice(0, 1)))
-          : sections;
+        const shown = samples ? sampled(sections, samples, ctx) : sections;
         return <ShopFrameView shop={shop} t={tShop} preview><ShopSectionsView sections={shown} ctx={ctx} /></ShopFrameView>;
       },
     };
@@ -174,6 +195,38 @@ export function PreviewWindow({ device, label, children }: { device: PreviewDevi
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The width a section's small picture is drawn at: the shop's computer layout, at its narrowest, so the words stay as large as they can. */
+const SECTION_WIDTH = 820;
+
+/** One section, drawn when it first comes near the screen and scaled to this box's width; the box is as high as the section, up to its `max-h`. */
+export function ScaledSection({ children, className }: { children: () => ReactNode; className?: string }) {
+  const { ref, width } = useWidth<HTMLDivElement>();
+  const page = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setNear(true); observer.disconnect(); } }, { rootMargin: "300px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  const drawn = near && width > 0;
+  useEffect(() => {
+    const el = page.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setHeight(el.offsetHeight));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [drawn]);
+  const scale = width / SECTION_WIDTH;
+  return (
+    <div ref={ref} aria-hidden className={cn("relative overflow-hidden bg-muted", className)} style={{ height: height * scale || 96 }}>
+      {drawn && <div ref={page} inert className="pointer-events-none absolute left-0 top-0 origin-top-left" style={{ width: SECTION_WIDTH, transform: `scale(${scale})` }}>{children()}</div>}
     </div>
   );
 }

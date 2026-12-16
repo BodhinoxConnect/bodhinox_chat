@@ -1,32 +1,30 @@
 "use client";
 
 /**
- * The builder's left side: the page's outline with the section picker, the modules, the shop's pages and menus, and the
- * published versions. The theme's look is in builder-theme.tsx.
+ * The builder's left side: the page's outline, the modules, the shop's pages and menus, and the published versions. The theme's look is in
+ * builder-theme.tsx, adding a section in builder-picker.tsx.
  */
-import { useDeferredValue, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, Menu, Package, PanelBottom, PanelTop, Phone, Plus, Search, ShieldCheck, ShoppingBag, Sparkles, Trash2, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, Menu, Package, PanelBottom, PanelTop, Phone, Plus, ShieldCheck, ShoppingBag, Sparkles, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
-  contentOf, MODULE_GROUPS, moduleOf, newSection, pagesOn, POLICY_SLUGS, SECTION_GROUPS, SHOP_CONTENT_LIMITS,
-  type SectionGroup, type ShopModuleId, type ShopPageSlug, type ShopSection, type ShopSectionType,
+  contentOf, MODULE_GROUPS, moduleOf, pagesOn, POLICY_SLUGS, SHOP_CONTENT_LIMITS,
+  type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { AddRow, BlockOutline, Draggable, partText, Row, ROW_TOOL, useSectionBlocks } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
-import { addOwnPage, newId, ownPageOf, PAGE_STARTERS, type PageStarter } from "./builder-pages";
+import { addOwnPage, ownPageOf, PAGE_STARTERS, type PageStarter } from "./builder-pages";
 import { SectionSketch } from "./builder-sketch";
-import { SectionWriter, useSectionWriter } from "./builder-writer";
 
 export function PanelHeader({ title, hint, onBack, backLabel, children }: { title: string; hint?: string; onBack?: () => void; backLabel?: string; children?: ReactNode }) {
   const name = useRef<HTMLHeadingElement>(null);
@@ -81,7 +79,7 @@ function SectionRow({ section, open, onOpen }: { section: ShopSection; open: boo
   const pick = () => { select({ kind: "section", id: section.id }); setPage(sectionPage); };
   return (
     <Draggable id={section.id} name={name}>{(handle) => (<>
-      <Row icon={SECTION_ICON[section.type]} label={name} detail={partText(section.settings, ...section.items.slice(0, 1))} active={!!here && !inside} muted={section.hidden} onClick={pick}
+      <Row icon={SECTION_ICON[section.type]} label={name} detail={partText(section.settings, ...(section.type === "blocks" ? section.items : section.items.slice(0, 1)))} active={!!here && !inside} muted={section.hidden} onClick={pick}
         lead={blocks ? (
           <button type="button" aria-expanded={expanded} aria-label={`${name}: ${t("blocks")}`} onClick={() => { if (inside) pick(); onOpen(!expanded); }}
             className="grid h-9 w-6 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:size-11">
@@ -141,65 +139,6 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
         )}
         <GroupTitle>{t("footer")}</GroupTitle>
         <Row icon={PanelBottom} label={t("footer")} lead={<Gap />} active={selection?.kind === "footer"} onClick={() => select({ kind: "footer" })} />
-      </div>
-    </>
-  );
-}
-
-/** Every section type with a drawing, in groups, with a search. */
-export function SectionPicker({ at, onClose }: { at: number; onClose: () => void }) {
-  const t = useTranslations("Commerce.storeEditor");
-  const { doc, insertSection, update } = useBuilder();
-  const writer = useSectionWriter(null, (section) => { insertSection(section, at); onClose(); });
-  const [query, setQuery] = useState("");
-  const wanted = useDeferredValue(query.trim().toLowerCase());
-  const groups = (Object.keys(SECTION_GROUPS) as SectionGroup[]).map((id) => ({
-    id,
-    types: (SECTION_GROUPS[id] as readonly ShopSectionType[])
-      .filter((type) => !wanted || `${t(`sections.${type}`)} ${t(`sectionHints.${type}` as never)}`.toLowerCase().includes(wanted)),
-  })).filter((g) => g.types.length);
-  return (
-    <>
-      <PanelHeader title={t("addSection")} onBack={onClose} backLabel={t("backToSections")} />
-      <div className="relative shrink-0 px-4 pt-3">
-        <Search className="pointer-events-none absolute left-7 top-5 size-4 text-muted-foreground" aria-hidden />
-        <Input autoFocus type="search" className="pl-9" aria-label={t("searchSections")} placeholder={t("searchSections")} value={query} onChange={(e) => setQuery(e.target.value)} />
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-        {!wanted && <div className="pt-3"><SectionWriter writer={writer} /></div>}
-        {!wanted && !!doc.saved?.length && (
-          <section>
-            <h3 className="pb-2 pt-4 text-[13px] font-semibold">{t("keptSections")}</h3>
-            <ul className="space-y-1.5">
-              {doc.saved.map(({ id, name, section }) => (
-                <li key={id} className="flex items-center gap-1 rounded-xl border border-border pr-1">
-                  <button type="button" onClick={() => { insertSection({ ...structuredClone(section), id: newId() }, at); onClose(); }}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 text-left text-[13px] outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-                    <SectionSketch type={section.type} className="block w-10 shrink-0" />
-                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{name}</span><span className="block truncate text-xs text-muted-foreground">{t(`sections.${section.type}`)}</span></span>
-                  </button>
-                  <Button type="button" size="icon-sm" variant="ghost" aria-label={t("dropKept", { name })} title={t("dropKept", { name })}
-                    onClick={() => { const rest = doc.saved!.filter((s) => s.id !== id); update({ saved: rest.length ? rest : undefined }); }}><Trash2 /></Button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {groups.map(({ id, types }) => (
-          <section key={id}>
-            <h3 className="pb-2 pt-4 text-[13px] font-semibold">{t(`sectionGroups.${id}` as never)}</h3>
-            <div className="grid grid-cols-2 gap-2">
-              {types.map((type) => (
-                <button key={type} type="button" title={t(`sectionHints.${type}` as never)} onClick={() => { insertSection(newSection(type, newId()), at); onClose(); }}
-                  className="flex flex-col overflow-hidden rounded-xl border border-border bg-card text-left outline-none transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring">
-                  <span className="block w-full bg-muted/60 p-2"><SectionSketch type={type} className="block w-full" /></span>
-                  <span className="px-2.5 py-2 text-[13px] font-medium leading-tight">{t(`sections.${type}`)}</span>
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-        {groups.length === 0 && <p className="pt-6 text-center text-[13px] text-muted-foreground">{t("noSectionFound")}</p>}
       </div>
     </>
   );

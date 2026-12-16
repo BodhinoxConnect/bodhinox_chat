@@ -25,6 +25,9 @@ Decided 2026-12-12: roll out module by module; pop-up windows stay; "Campaign" i
 - Easy first: click words on the page and type; "+" between sections adds one there; change, move, copy, hide or remove from the row under the section; ready color sets before single colors; "Write my shop with AI" fills a draft from one description. Nothing reaches buyers before Publish, and every step can be undone.
 - A section or module with nothing in it shows neutral pictures and sample words in the builder only, never in the live shop.
 - A blank section holds one to four columns of blocks (heading, text, picture, button, product, video, icon, WhatsApp, line). Every list of blocks works the same way: drag to order, pick one to edit it, Add block below. Settings few people need wait behind More options.
+- "Add section" has three tabs: Sections (the plain types), Ready-made (whole layouts drawn in the shop's own colors) and Saved. A search looks in all three. Ready-made words are true for any shop: no numbers, reviews, discounts or delivery promises, and their example pictures are never added to the shop.
+- A saved section can go to another shop as a code: "Copy code" there, "Import a section" here, with the section shown before it is added. Pictures, products and links stay with the shop they belong to. "Module" means the switches under Modules only; these are sections.
+- A section that shows products says where their photos and prices come from, with a link to Products.
 - The shop's own pages sit beside Home in Pages. A page starts from a ready layout, and its address follows its name until the owner writes one.
 
 ## 2. A list page (Contacts, Leads, Orders, Products, Campaigns, Templates, ...)
