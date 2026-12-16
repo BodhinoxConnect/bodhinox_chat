@@ -286,6 +286,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
 
   for (const config of wabaNumbers) {
     const wabaId = config.waba_id as string
+    const wabaTemplates: MetaTemplate[] = []
     const accessToken = decrypt(config.access_token)
     const firstUrl = `${apiBase}/${wabaId}/message_templates?limit=100&fields=id,name,language,status,category,components,quality_score,rejected_reason`
     // Whether this WABA's answer carries the delivery time limit (lib/whatsapp/template-ttl.ts).
@@ -325,10 +326,13 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         data?: MetaTemplate[]
         paging?: { next?: string }
       } = await metaRes.json()
-      if (metaBody.data) metaTemplates.push(...metaBody.data.map((tpl) => ({ ...tpl, waba_id: wabaId, ttl_read: readTtl })))
+      if (metaBody.data) wabaTemplates.push(...metaBody.data)
       nextUrl = metaBody.paging?.next ?? null
     }
     if (nextUrl !== null) truncated = true
+    // No template names the field: Meta may not return it at all, so absent does not mean "default". Keep the stored limits.
+    const ttlRead = readTtl && wabaTemplates.some((tpl) => 'message_send_ttl_seconds' in tpl)
+    for (const tpl of wabaTemplates) metaTemplates.push({ ...tpl, waba_id: wabaId, ttl_read: ttlRead })
   }
 
   let inserted = 0
@@ -383,7 +387,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
       quality_score: qualityScore,
       rejection_reason: rejectionReason,
       waba_id: t.waba_id,
-      // Meta leaves the field out when its default applies.
+      // Left out of one template while others in the WABA have it: its default applies.
       ...(t.ttl_read ? { message_send_ttl_seconds: ttlFromMeta(t.message_send_ttl_seconds) } : {}),
       updated_at: new Date().toISOString(),
     }

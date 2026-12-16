@@ -280,6 +280,17 @@ describe('POST /api/whatsapp/templates/sync — delivery time limit (TEMPLATE_TT
     expect(state.updates[0]).not.toHaveProperty('message_send_ttl_seconds')
   })
 
+  it('leaves stored limits alone when no template of that WABA names the field', async () => {
+    state.numbers.push({ id: NUMBER_2, account_id: 'acct-1', waba_id: 'WABA-2', access_token: 'enc', status: 'connected', is_default: false, created_at: '2026-02-01T00:00:00Z' })
+    state.existing = { id: 'row-1', template_kind: 'standard' }
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify({
+      data: url.includes('/WABA-2/') ? [template({ message_send_ttl_seconds: 300 }), template()] : [template(), template()],
+    }), { status: 200 })))
+    expect((await POST(syncRequest())).status).toBe(200)
+    expect(state.updates.map((u) => [u.waba_id, 'message_send_ttl_seconds' in u ? u.message_send_ttl_seconds : 'untouched']))
+      .toEqual([['WABA-1', 'untouched'], ['WABA-1', 'untouched'], ['WABA-2', 300], ['WABA-2', null]])
+  })
+
   it('retries a 400 only once', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 400 })))
     expect((await POST(syncRequest())).status).not.toBe(200)

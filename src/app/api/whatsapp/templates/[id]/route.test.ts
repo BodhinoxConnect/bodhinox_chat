@@ -342,6 +342,19 @@ describe('delivery time limit on an edit (TEMPLATE_TTL_ENABLED)', () => {
     for (const update of templateUpdates) expect(update).not.toHaveProperty('message_send_ttl_seconds')
   })
 
+  it.each([
+    [{ category: 'Utility', message_send_ttl_seconds: 300 }, {}],
+    // Read back from Meta, outside what the app offers for the category.
+    [{ category: 'Utility', message_send_ttl_seconds: 2_592_000 }, {}],
+    [{ category: 'Utility', message_send_ttl_seconds: null }, {}],
+    [{ category: 'Marketing', message_send_ttl_seconds: 86_400 }, { category: 'Marketing' }],
+  ])('neither checks, sends nor writes an unchanged limit: %j', async (row, body) => {
+    stored = row
+    expect((await edit({ ...body, message_send_ttl_seconds: row.message_send_ttl_seconds })).status).toBe(200)
+    expect(sent()).toBeUndefined()
+    expect(templateUpdates[0]).not.toHaveProperty('message_send_ttl_seconds')
+  })
+
   it('refuses a limit out of range, or on a template that is marketing at Meta, before Meta', async () => {
     expect((await edit({ message_send_ttl_seconds: 43_201 })).status).toBe(400)
     stored = { category: 'Marketing', message_send_ttl_seconds: null }

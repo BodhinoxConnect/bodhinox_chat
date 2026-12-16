@@ -5824,9 +5824,9 @@
       "browseLibrary": "Ver modelos prontos",
       "ttl": {
         "label": "Parar de tentar entregar após",
-        "defaultAuth": "Padrão da Meta (10 minutos)",
+        "defaultAuth": "Padrão da Meta (geralmente 10 minutos)",
         "defaultOther": "Padrão da Meta (30 dias)",
-        "helpAuth": "Se a mensagem não puder ser entregue nesse tempo (celular desligado, sem internet), o WhatsApp a descarta. Não use um tempo maior que a validade do código.",
+        "helpAuth": "Se a mensagem não puder ser entregue nesse tempo (celular desligado, sem internet), o WhatsApp a descarta. Não use um tempo maior que a validade do código. Alguns modelos de autenticação antigos têm padrão de 30 dias; voltar ao padrão define 10 minutos.",
         "helpUtility": "Se a mensagem não puder ser entregue nesse tempo (celular desligado, sem internet), o WhatsApp a descarta. Use para mensagens que não servem mais se chegarem tarde.",
         "marketingNote": "Por enquanto, os modelos de marketing usam o padrão da Meta.",
         "note": "Para de tentar entregar após {duration}",

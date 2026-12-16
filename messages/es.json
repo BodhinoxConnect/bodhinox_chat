@@ -5824,9 +5824,9 @@
       "browseLibrary": "Ver plantillas listas para usar",
       "ttl": {
         "label": "Dejar de intentar la entrega después de",
-        "defaultAuth": "Predeterminado de Meta (10 minutos)",
+        "defaultAuth": "Predeterminado de Meta (normalmente 10 minutos)",
         "defaultOther": "Predeterminado de Meta (30 días)",
-        "helpAuth": "Si el mensaje no se puede entregar en este tiempo (teléfono apagado, sin internet), WhatsApp lo descarta. No pongas más tiempo del que dura el código.",
+        "helpAuth": "Si el mensaje no se puede entregar en este tiempo (teléfono apagado, sin internet), WhatsApp lo descarta. No pongas más tiempo del que dura el código. Algunas plantillas de autenticación antiguas usan 30 días de forma predeterminada; volver al valor predeterminado pone 10 minutos.",
         "helpUtility": "Si el mensaje no se puede entregar en este tiempo (teléfono apagado, sin internet), WhatsApp lo descarta. Úsalo para mensajes que ya no sirven si llegan tarde.",
         "marketingNote": "Por ahora, las plantillas de marketing usan el valor predeterminado de Meta.",
         "note": "Deja de intentar la entrega después de {duration}",

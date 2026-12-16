@@ -181,6 +181,15 @@ describe('delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
     expect((await save({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(400)
   })
 
+  it('is left alone when the body does not name it', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true')
+    expect((await save({ ...UTILITY, message_send_ttl_seconds: undefined })).status).toBe(200)
+    expect(stored()).not.toHaveProperty('message_send_ttl_seconds')
+    ops.length = 0
+    await save({ ...UTILITY, message_send_ttl_seconds: null })
+    expect(stored().message_send_ttl_seconds).toBeNull()
+  })
+
   it('is ignored with the switch off, whatever it is', async () => {
     vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
     expect((await save({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(200)

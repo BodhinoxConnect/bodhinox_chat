@@ -62,6 +62,7 @@ import { handleTemplatesApproved } from '@/lib/notifications/template-approved'
 import { getWorkerPrisma } from '@/lib/db/prisma'
 import { withTenant } from '@/lib/db/tenant'
 import { haltCampaigns, templateUnavailable } from './send-refusals'
+import { templateTtlEnabled } from './template-ttl'
 
 const TEMPLATE_WEBHOOK_FIELDS = new Set([
   'message_template_status_update',
@@ -163,6 +164,27 @@ function updateTemplates(
     .update(wabaId ? { ...fields, waba_id: wabaId } : fields)
     .eq('meta_template_id', metaTemplateId)
   return (wabaId ? query.or(`waba_id.eq.${wabaId},waba_id.is.null`) : query).select(columns)
+}
+
+/**
+ * Meta drops a template's delivery time limit when it moves the template to another category. Run before
+ * the new category is stored: only rows still in another category match, so a repeated webhook never clears
+ * a limit set since. Off with its switch; a failure is logged, and the next template sync corrects the limit.
+ */
+async function clearTtlOnCategoryChange(
+  db: DataClient,
+  category: string,
+  metaTemplateId: string,
+  wabaId: string | undefined,
+): Promise<void> {
+  if (!templateTtlEnabled()) return
+  const query = db
+    .from('message_templates')
+    .update({ message_send_ttl_seconds: null })
+    .eq('meta_template_id', metaTemplateId)
+    .neq('category', category)
+  const { error } = await (wabaId ? query.or(`waba_id.eq.${wabaId},waba_id.is.null`) : query)
+  if (error) console.error('[template-webhook] clearing the delivery time limit failed for meta_template_id', metaTemplateId, error.message)
 }
 
 /**
@@ -271,8 +293,8 @@ async function handleCategoryUpdate(
       await notifyTemplateCategory(row, { from: current, to: upcoming, effectiveAt: when, eventKey })
     return
   }
-  // Meta drops a template's delivery time limit when it moves the template to another category.
-  const { data, error } = await updateTemplates(db, { category: current, message_send_ttl_seconds: null }, metaTemplateId, wabaId, 'id,account_id,name')
+  await clearTtlOnCategoryChange(db, current!, metaTemplateId, wabaId)
+  const { data, error } = await updateTemplates(db, { category: current }, metaTemplateId, wabaId, 'id,account_id,name')
   if (error) {
     console.error('[template-webhook] category update failed for meta_template_id', metaTemplateId, error.message)
     return
@@ -318,6 +340,7 @@ async function handleStatusUpdate(
     ...(category ? { category } : {}),
   }
 
+  if (category) await clearTtlOnCategoryChange(db, category, metaTemplateId, wabaId)
   const { data, error } = await updateTemplates(db, update, metaTemplateId, wabaId, `${EVENT_COLUMNS},name,language`)
 
   if (error) {

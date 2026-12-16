@@ -151,8 +151,13 @@ export async function PATCH(
       )
     }
 
-    // The delivery time limit: ignored with the switch off, left alone when the body does not name it.
-    const ttl = templateTtlEnabled() ? payload.message_send_ttl_seconds : undefined
+    // The delivery time limit: ignored with the switch off, left alone when the body does not name it or names
+    // the stored one (the editor always posts it), so an edit of the text never depends on Meta taking the field.
+    const storedTtl = (existing.message_send_ttl_seconds as number | null | undefined) ?? null
+    const ttl =
+      templateTtlEnabled() && payload.message_send_ttl_seconds !== storedTtl
+        ? payload.message_send_ttl_seconds
+        : undefined
     payload.message_send_ttl_seconds = ttl
 
     try {
@@ -168,7 +173,7 @@ export async function PATCH(
 
     const writeTtl = ttl !== undefined && payload.category !== 'Marketing' && existing.category !== 'Marketing'
     const metaTtl = writeTtl
-      ? metaTtlForEdit(payload.category, ttl, existing.message_send_ttl_seconds as number | null)
+      ? metaTtlForEdit(payload.category, ttl, storedTtl)
       : undefined
 
     if (!isDryRun()) {

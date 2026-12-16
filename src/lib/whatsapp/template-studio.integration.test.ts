@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createAdminClient } from '@/lib/data/admin';
 import { disconnectDatabases, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { handleTemplateWebhookChange } from './template-webhook';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -100,6 +102,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('template studio schema on P
     expect(await set(asAgent, 60)).toBe(0);
     expect(await read()).toBe(300);
     expect((await owner.query("SELECT convalidated FROM pg_constraint WHERE conname='message_templates_send_ttl_check'")).rows[0].convalidated).toBe(true);
+  });
+
+  it('clears the limit when a status webhook names another category, on this WABA only and not on a replay', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true');
+    try {
+      const metaId = String(Date.now()) + Math.floor(Math.random() * 1e6);
+      const read = async () => (await owner.query('SELECT category, message_send_ttl_seconds AS ttl FROM message_templates WHERE id=$1', [templateA])).rows[0];
+      const set = (ttl: number) => owner.query('UPDATE message_templates SET message_send_ttl_seconds=$2 WHERE id=$1', [templateA, ttl]);
+      const webhook = (wabaId: string) => handleTemplateWebhookChange({ field: 'message_template_status_update', wabaId,
+        value: { event: 'PENDING', message_template_id: metaId, message_template_category: 'UTILITY' } }, createAdminClient({ accountId: accountA, role: 'owner' }));
+      await owner.query("UPDATE message_templates SET category='Authentication', meta_template_id=$2, waba_id='111' WHERE id=$1", [templateA, metaId]);
+      await set(60);
+      await webhook('222');
+      expect(await read()).toEqual({ category: 'Authentication', ttl: 60 });
+      await webhook('111');
+      expect(await read()).toEqual({ category: 'Utility', ttl: null });
+      await set(3600);
+      await webhook('111');
+      expect(await read()).toEqual({ category: 'Utility', ttl: 3600 });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('removes the history with its template', async () => {

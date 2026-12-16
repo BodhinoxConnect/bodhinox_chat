@@ -98,8 +98,9 @@ export async function POST(request: Request) {
       name: payload.name,
       language: payload.language,
       ...templateRowFields(payload),
-      ...(ttlOn
-        ? { message_send_ttl_seconds: payload.category === 'Marketing' ? null : (payload.message_send_ttl_seconds ?? null) }
+      // Left alone when the body does not name it (a tab opened before the deploy), like the edit route.
+      ...(ttlOn && (payload.category === 'Marketing' || payload.message_send_ttl_seconds !== undefined)
+        ? { message_send_ttl_seconds: payload.category === 'Marketing' ? null : payload.message_send_ttl_seconds }
         : {}),
       status: 'DRAFT',
     }
