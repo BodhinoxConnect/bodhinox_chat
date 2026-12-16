@@ -12,6 +12,7 @@ import { BackToTop } from './back-to-top';
 import { num, str } from './section-kit';
 import { AgeCheck, SizeGuide, WelcomePopup, type SizeGuideContent } from './shop-popups';
 import type { ShopT } from './shop-link';
+import { SideCart } from './side-cart';
 import { TabBar } from './tab-bar';
 import { TRUST_ICON } from './trust-icons';
 import css from './shop.module.css';
@@ -69,16 +70,18 @@ const sizeGuideContent = (settings: FieldValues, image: ImageOf): SizeGuideConte
   buttonLabel: str(settings, 'buttonLabel'), heading: str(settings, 'heading'), text: str(settings, 'text'), image: image(str(settings, 'image')),
 });
 
-/** The windows over the page: welcome popup and age check on the shop; in the preview whichever one the builder has open. */
+/** The windows over the page: side cart, welcome popup and age check on the shop; in the preview whichever one the builder has open. */
 export function ModuleWindows({ modules, handle, image, t, preview, openModule }: ModuleProps & { image: ImageOf; openModule: ShopModuleId | null }) {
   const welcome = moduleOf(modules, 'welcome_popup');
   const age = moduleOf(modules, 'age_check');
   const guide = moduleOf(modules, 'size_guide');
+  const cart = moduleOf(modules, 'side_cart');
   const { settings } = welcome;
   const written = !!(str(settings, 'heading') || str(settings, 'text') || str(settings, 'code') || str(settings, 'image'));
   const guideContent = sizeGuideContent(guide.settings, image);
   return (
     <>
+      {(preview ? openModule === 'side_cart' : cart.on) && <SideCart handle={handle} note={str(cart.settings, 'note')} preview={preview} />}
       {(preview ? openModule === 'welcome_popup' : welcome.on && written) && (
         <WelcomePopup handle={handle} preview={preview} content={{
           image: image(str(settings, 'image')), heading: str(settings, 'heading'), text: str(settings, 'text') ?? (preview && !written ? t('sample.text') : null),

@@ -349,7 +349,7 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
           options={field.options.map((o) => ({ value: o, label: t(`choices.${field.key}.${o}` as never) }))} />
       );
     case "datetime": return (
-      <Field id={id} label={`${label} (${zoneShort})`} hint={t("endsAtHint")}>
+      <Field id={id} label={`${label} (${zoneShort})`} hint={field.key === "endsAt" ? t("endsAtHint") : hint}>
         <Input id={id} type="datetime-local" disabled={!canEdit} value={isoToZonedInput(value as string | null, timeZone)}
           onChange={(e) => {
             // A time that does not exist in the zone (a DST gap) keeps the previous value.
@@ -416,6 +416,8 @@ const OF_PICTURE = new Set(["alt", "phoneImage", "focus", "focusX", "focusY"]);
 /** Whether a field does something now: not before there is a picture, or while another choice leaves it out. */
 export function matters(field: ShopField, values: FieldValues): boolean {
   if (OF_PICTURE.has(field.key) && !values.image) return false;
+  // A collection has an order of its own.
+  if (field.key === "sort" && values.collection) return false;
   switch (field.key) {
     // A picture in its own shape is not cut.
     case "focusX": case "focusY": return (values.shape ?? "auto") !== "auto";

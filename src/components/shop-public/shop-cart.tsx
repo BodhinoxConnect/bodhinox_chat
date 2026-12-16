@@ -12,20 +12,23 @@
  * themed checkout page (/s/<handle>/checkout/<token>); the pincode and coupon
  * carry over to it, and while its link is still valid the Checkout button
  * goes straight back there.
+ *
+ * "Buy now" (?buy=<variant>&qty=<n>) is this page for just that one item. The
+ * item lives in this component only: the browser cart is never changed, and a
+ * checkout opened before for that cart is left alone.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Loader2, MessageCircle, Minus, Plus, Trash2 } from 'lucide-react';
+import { Loader2, MessageCircle } from 'lucide-react';
 import { formatMoney } from '@/lib/format/money';
-import { formatShipDate } from '@/lib/commerce/selling-rules';
 import type { CartEstimate } from '@/lib/commerce/cart-estimate';
 import { parsePincode } from '@/lib/commerce/pincode';
-import type { CartPreview } from '@/lib/commerce/public-shop';
 import { accountApiPath } from '@/lib/commerce/shop-customer-cookie';
-import { addToCart, CART_EVENT, readCart, setLineQty, writeCart, type BrowserCartLine } from './cart-store';
-import { markReplaceCart, readCheckout, writeCarry } from './checkout-store';
+import { CartLines, useCartPreview, type EstimateFor } from './cart-lines';
+import { addToCart, cleanCart, readCart, writeCart, type BrowserCartLine } from './cart-store';
+import { markOneItem, markReplaceCart, readCheckout, writeCarry } from './checkout-store';
 import { shopErrorKey, shopPostJson as post } from './shop-post';
 import { readRef } from './referral-store';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
@@ -42,14 +45,17 @@ export interface CartShopInfo {
 /** The signed-in buyer (store plan Phase 5): a masked number and their saved addresses as one-line labels. */
 export interface CartBuyer { phoneMasked: string; addresses: Array<{ id: string; label: string }> }
 
-export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: CartBuyer | null }) {
+/** The cart, or with a well-formed `buy` and `qty` (as they came in the address) that one item. Going from one to the other starts afresh. */
+export function ShopCart({ buy, qty = '1', ...props }: { shop: CartShopInfo; buyer?: CartBuyer | null; buy?: string | string[]; qty?: string | string[] }) {
+  const one = cleanCart([{ variantId: buy, qty: Number(qty) }])[0] ?? null;
+  return <CartPage key={one ? `${one.variantId}:${one.qty}` : 'cart'} one={one} {...props} />;
+}
+
+function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: CartBuyer | null; one: BrowserCartLine | null }) {
   const t = useTranslations('ShopPublic');
   const router = useRouter();
   const locale = useLocale();
   const api = `/api/public/store/${shop.handle}`;
-  const [lines, setLines] = useState<BrowserCartLine[] | null>(null);
-  const [preview, setPreview] = useState<CartPreview | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [phone, setPhone] = useState('+91');
   const [challenge, setChallenge] = useState<string | null>(null);
@@ -62,29 +68,14 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
   const [pincodeInput, setPincodeInput] = useState('');
   const [couponInput, setCouponInput] = useState('');
   const [pincodeError, setPincodeError] = useState(false);
-  const applied = useRef<{ pincode: string | null; coupon: string | null }>({ pincode: null, coupon: null });
+  const applied = useRef<EstimateFor>({ pincode: null, coupon: null });
   // A checkout link opened before in this browser and still valid: the Checkout button goes back to it (no new code).
-  const openCheckout = useSyncExternalStore(subscribeStorage, () => readCheckout(shop.handle)?.token ?? null, () => null);
+  // It belongs to the browser cart, so "Buy now" never uses it.
+  const openCheckout = useSyncExternalStore(subscribeStorage, () => (one ? null : readCheckout(shop.handle)?.token ?? null), () => null);
+  const cartWaits = useSyncExternalStore(subscribeStorage, () => !!one && readCart(shop.handle).some((l) => l.variantId !== one.variantId), () => false);
   const [otherWay, setOtherWay] = useState(false);
 
-  const refresh = useCallback(async (current: BrowserCartLine[]) => {
-    if (!current.length) { setPreview(null); setLoading(false); return; }
-    setLoading(true);
-    const { pincode, coupon } = applied.current;
-    const result = await post<CartPreview>(`${api}/cart`, { lines: current, ...(pincode ? { pincode } : {}), ...(coupon ? { coupon } : {}) });
-    setLoading(false);
-    if (!result.ok) { setError(result.code); return; }
-    setPreview(result.data);
-    // Drop what is no longer on sale, so the code and WhatsApp paths get a clean cart.
-    if (result.data.removed.length) writeCart(shop.handle, current.filter((l) => !result.data.removed.includes(l.variantId)));
-  }, [api, shop.handle]);
-
-  useEffect(() => {
-    const load = () => { const current = readCart(shop.handle); setLines(current); void refresh(current); };
-    load();
-    window.addEventListener(CART_EVENT, load);
-    return () => window.removeEventListener(CART_EVENT, load);
-  }, [refresh, shop.handle]);
+  const { lines, preview, loading, refresh, setQty } = useCartPreview(shop.handle, { one, onFail: setError });
 
   const money = (minor: number) => (preview?.currency ? formatMoney(minor, preview.currency, { locale }) : '');
   const message = (c: string) => t(shopErrorKey(c));
@@ -96,16 +87,21 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
     setPincodeError(typed && !pincode);
     if (typed && !pincode) return;
     applied.current = { ...applied.current, pincode };
-    void refresh(lines ?? []);
+    void refresh(lines ?? [], applied.current);
   };
   const applyCoupon = () => {
     applied.current = { ...applied.current, coupon: couponInput.trim().toUpperCase() || null };
-    void refresh(lines ?? []);
+    void refresh(lines ?? [], applied.current);
   };
   // What the checkout takes over: the pincode, and the coupon only when it applies to this cart.
   const carry = () => writeCarry(shop.handle, {
     pincode: applied.current.pincode, coupon: estimate?.couponCode && !estimate.couponError ? estimate.couponCode : null,
   });
+  // A checkout was opened for these lines. "Buy now" leaves the browser cart alone, and its checkout does too.
+  const leave = (url: string) => {
+    carry();
+    if (one) markOneItem(shop.handle, one.variantId, url); else writeCart(shop.handle, []);
+  };
   const goToCheckout = () => {
     if (!openCheckout) return;
     carry();
@@ -125,8 +121,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
     setBusy('verify'); setError(null);
     const result = await post<{ url: string }>(`${api}/otp/verify`, { challengeId: challenge, code: code.trim() });
     if (!result.ok) { setBusy(null); setError(result.code); return; }
-    carry();
-    writeCart(shop.handle, []);
+    leave(result.data.url);
     window.location.assign(result.data.url);
   };
   const checkoutAsBuyer = async () => {
@@ -138,8 +133,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
       if (result.code === 'signed_out') setAsBuyer(false);
       return;
     }
-    carry();
-    writeCart(shop.handle, []);
+    leave(result.data.url);
     window.location.assign(result.data.url);
   };
   const orderOnWhatsApp = async () => {
@@ -148,6 +142,7 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
     setBusy(null);
     if (!result.ok) { setError(result.code); return; }
     carry();
+    if (one) markOneItem(shop.handle, one.variantId, null);
     window.location.assign(result.data.whatsappUrl);
   };
 
@@ -161,40 +156,30 @@ export function ShopCart({ shop, buyer = null }: { shop: CartShopInfo; buyer?: C
     </div>
   );
 
+  const toCart = cartWaits && <Link href={`/s/${shop.handle}/cart`} className="inline-flex min-h-11 items-center text-sm underline underline-offset-4">{t('oneItem.toCart')}</Link>;
+  if (one && preview?.removed.length) return (
+    <div className="flex flex-col items-center gap-4 py-16 text-center">
+      <p className="text-lg">{t('oneItem.gone')}</p>
+      <Link href={`/s/${shop.handle}`} className="rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-3 font-semibold text-[var(--shop-on-primary)]">
+        {t('keepShopping')}
+      </Link>
+      {toCart}
+    </div>
+  );
+
   return (
     <div className="grid gap-6 @5xl:grid-cols-[1fr_380px]">
       <section aria-labelledby="cart-heading" className="flex flex-col gap-3">
-        <h1 id="cart-heading" className={`text-2xl font-semibold ${css.heading}`}>{t('cart')}</h1>
+        <h1 id="cart-heading" className={`text-2xl font-semibold ${css.heading}`}>{t(one ? 'buy.buyNow' : 'cart')}</h1>
+        {one && <p className="text-sm opacity-70">{t('oneItem.note')}</p>}
+        {toCart && <p>{toCart}</p>}
         {loading && !preview && <p className="opacity-70"><Loader2 className="mr-2 inline size-4 animate-spin" aria-hidden />{t('loading')}</p>}
         {preview?.removed.length ? <p className="rounded-[var(--shop-radius)] bg-amber-100 p-3 text-sm text-amber-900">{t('removedLines')}</p> : null}
-        <ul className="flex flex-col gap-3">
-          {preview?.lines.map((line) => (
-            <li key={line.variantId} className="flex gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-3 ring-1 ring-black/5">
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <Link href={`/s/${shop.handle}/p/${line.productId}`} className="font-medium hover:underline">{line.name}</Link>
-                {Object.keys(line.options).length > 0 && <p className="text-xs opacity-70">{Object.values(line.options).join(' · ')}</p>}
-                <p className="text-sm">{money(line.unitPriceMinor)}</p>
-                {line.shipsBy && <p className="text-xs font-medium">{t('shipsBy', { date: formatShipDate(line.shipsBy, locale) })}</p>}
-                {line.digital && <p className="text-xs opacity-70">{t('digitalNote')}</p>}
-                {line.available !== null && line.available < line.qty && <p className="text-xs text-red-700">{t('onlyLeft', { count: Math.max(0, line.available) })}</p>}
-              </div>
-              <div className="flex flex-col items-end justify-between gap-2">
-                <p className="font-semibold">{money(line.lineTotalMinor)}</p>
-                <div className="flex items-center gap-1">
-                  <button type="button" className="grid size-11 place-items-center rounded-full hover:bg-black/5" aria-label={t('decrease')}
-                    onClick={() => setLineQty(shop.handle, line.variantId, line.qty - 1)}><Minus className="size-4" aria-hidden /></button>
-                  <span className="w-6 text-center tabular-nums">{line.qty}</span>
-                  <button type="button" className="grid size-11 place-items-center rounded-full hover:bg-black/5 disabled:opacity-30" aria-label={t('increase')}
-                    disabled={line.available !== null && line.qty >= line.available}
-                    onClick={() => setLineQty(shop.handle, line.variantId, line.qty + 1)}><Plus className="size-4" aria-hidden /></button>
-                  <button type="button" className="grid size-11 place-items-center rounded-full hover:bg-black/5" aria-label={t('remove')}
-                    onClick={() => setLineQty(shop.handle, line.variantId, 0)}><Trash2 className="size-4" aria-hidden /></button>
-                </div>
-              </div>
-            </li>
-          ))}
-        </ul>
-        {preview?.suggestions?.length ? (
+        <CartLines handle={shop.handle} lines={preview?.lines ?? []} money={money}
+          // Taking the one item out leads back to the cart.
+          onQty={(id, qty) => { if (one && qty < 1) router.replace(`/s/${shop.handle}/cart`); else setQty(id, qty); }} />
+        {/* Not beside "Buy now": adding one would go to the other cart. */}
+        {!one && preview?.suggestions?.length ? (
           <section aria-labelledby="cart-suggestions" className="mt-4 flex flex-col gap-3">
             <h2 id="cart-suggestions" className={`text-lg font-semibold ${css.heading}`}>{t('related')}</h2>
             <ul className="grid gap-3 @2xl:grid-cols-2">

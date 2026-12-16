@@ -50,7 +50,7 @@ const shared = (fields: ShopField[], values: FieldValues): FieldValues =>
 
 /** A look without its picture, and without the name links lead to it by. */
 function sharedStyle(style: SectionStyle): SectionStyle {
-  const kept = Object.fromEntries(Object.entries(style).filter(([key]) => !SECTION_DESIGN_FIELDS.some((f) => f.key === key && (f.kind === 'image' || f.kind === 'anchor')))) as SectionStyle;
+  const kept = Object.fromEntries(Object.entries(style).filter(([key]) => !SECTION_DESIGN_FIELDS.some((f) => f.key === key && (f.kind === 'image' || f.kind === 'anchor' || f.kind === 'datetime')))) as SectionStyle;
   // Words written for a picture stay readable on a plain dark color.
   return kept.back === 'picture' ? { ...kept, back: 'color', backColor: kept.backColor ?? '#1f2937' } : kept;
 }

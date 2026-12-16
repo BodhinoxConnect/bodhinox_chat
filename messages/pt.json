@@ -13637,7 +13637,10 @@
         "labelTone": "Estilo da etiqueta",
         "lineColor": "Cor da linha",
         "pictureShape": "Formato da imagem",
-        "pictureGap": "Espaço entre imagens"
+        "pictureGap": "Espaço entre imagens",
+        "note": "Nota no topo",
+        "from": "Mostrar a partir de",
+        "until": "Mostrar até"
       },
       "choices": {
         "style": {
@@ -13650,7 +13653,8 @@
           "featured": "Ordem do catálogo",
           "price_asc": "Preço: menor para maior",
           "price_desc": "Preço: maior para menor",
-          "name": "Nome"
+          "name": "Nome",
+          "newest": "Mais recentes primeiro"
         },
         "imageSide": {
           "left": "Esquerda",
@@ -14080,6 +14084,18 @@
         "bought_together": {
           "name": "Comprados juntos",
           "hint": "Produtos que costumam ser vendidos com este."
+        },
+        "side_cart": {
+          "name": "Carrinho lateral",
+          "hint": "O carrinho abre ao lado da página, e o comprador continua comprando."
+        },
+        "buy_now": {
+          "name": "Botão Comprar agora",
+          "hint": "Vai direto ao pagamento só com este produto."
+        },
+        "photo_zoom": {
+          "name": "Fotos ampliadas",
+          "hint": "O comprador toca em uma foto do produto para vê-la ampliada."
         }
       },
       "pagesPanelHint": "Escreva as páginas da loja e configure os menus.",
@@ -14355,7 +14371,7 @@
         "catalogue": "Produtos",
         "cart": "Carrinho e pagamento"
       },
-      "noPageSections": "Adicione seções para mostrar abaixo, em todas as páginas deste tipo.",
+      "noPageSections": "Adicione seções aqui e arraste-as para cima ou para baixo desta parte.",
       "moduleGroups": {
         "shop": "Toda a loja",
         "product": "Página do produto"
@@ -14539,7 +14555,88 @@
       "headerOverHint": "Aparece na página inicial quando a primeira seção tem Largura: Completa e uma cor ou imagem própria.",
       "menuNameNeeded": "Dê um nome ao link do menu que tem links abaixo e salve de novo.",
       "anchorTooLong": "Um texto com link para cá ficaria longo demais. Escolha um nome mais curto.",
-      "tooManyLists": "Uma página pode ter no máximo {max} listas de produtos em seções em branco. Remova uma e salve de novo."
+      "tooManyLists": "Uma página pode ter no máximo {max} listas de produtos em seções em branco. Remova uma e salve de novo.",
+      "main": {
+        "hint": "O que fica ao lado das fotos de um produto.",
+        "arrangement": "Disposição",
+        "wholeShop": "A disposição vale para toda a loja, não só para este design.",
+        "sideHint": "Para computadores. No celular as fotos vêm primeiro.",
+        "order": "Ordem",
+        "always": "Sempre visível",
+        "reset": "Voltar à ordem habitual",
+        "more": "Mais nesta página",
+        "on": "Ativado",
+        "off": "Desativado"
+      },
+      "productParts": {
+        "title": "Nome",
+        "price": "Preço",
+        "options": "Opções",
+        "size_guide": "Guia de tamanhos",
+        "stock": "Estoque",
+        "buy": "Botões",
+        "notes": "Notas",
+        "share": "Compartilhar e perguntar",
+        "pincode": "Verificar entrega",
+        "save": "Salvar para depois",
+        "alert": "Aviso de reposição",
+        "description": "Descrição",
+        "details": "Detalhes",
+        "disclosure": "Nota legal"
+      },
+      "partHints": {
+        "options": "Só quando o produto tem opções.",
+        "below": "Escreva abaixo, em Mais nesta página.",
+        "soldOut": "Só quando o produto está esgotado.",
+        "fromProduct": "Vem do próprio produto.",
+        "moduleOff": "A chave ativa em toda a loja."
+      },
+      "designs": {
+        "title": "Designs de página",
+        "add": "Adicionar um design de página",
+        "hint": "Outro design da página do produto ou de uma lista, para alguns produtos ou categorias.",
+        "forProducts": "Para produtos",
+        "forLists": "Para listas de produtos",
+        "newProduct": "Design de produto",
+        "newList": "Design de lista",
+        "unused": "Ainda sem uso",
+        "usedBy": "{count, plural, =0 {Ainda sem uso} one {Usado em # lugar} other {Usado em # lugares}}",
+        "full": "Uma loja pode ter no máximo {max} designs de página.",
+        "panelHint": "Aparece no lugar da página habitual, para o que você escolher aqui.",
+        "pickFor": "Ainda sem uso: escolha para que serve.",
+        "categories": "Categorias",
+        "products": "Produtos",
+        "collections": "Coleções",
+        "withSubs": "As subcategorias estão incluídas.",
+        "productWins": "Um produto escolhido aqui tem prioridade sobre a categoria dele.",
+        "takenBy": "O design {name} vem primeiro e é usado no lugar deste.",
+        "gone": "Não está mais na loja",
+        "removeOne": "Remover {name}",
+        "listFull": "No máximo {max} aqui.",
+        "addTo": {
+          "categories": "Adicionar uma categoria",
+          "products": "Adicionar um produto",
+          "collections": "Adicionar uma coleção"
+        },
+        "choose": {
+          "categories": "Escolha uma categoria",
+          "collections": "Escolha uma coleção"
+        },
+        "remove": "Remover design",
+        "removeTitle": "Remover {name}?",
+        "removeBody": "As seções vão junto, e a página habitual volta a ser usada. Desfazer traz de volta até você sair do editor."
+      },
+      "sectionAbove": "Mostrar acima de {part}",
+      "sectionBelow": "Mostrar abaixo de {part}",
+      "dates": {
+        "title": "Quando aparece",
+        "from": "Mostrar de",
+        "until": "Mostrar até",
+        "hint": "Deixe vazio para mostrar sempre. Os compradores veem só entre esses horários; você sempre vê aqui.",
+        "waiting": "A partir de {date}",
+        "ended": "Encerrado",
+        "wrong": "O fim é antes do início."
+      }
     },
     "reviews": {
       "title": "Avaliações",
@@ -23630,7 +23727,8 @@
       "askText": "Hi, I have a question about {product}: {url}",
       "soldOutOption": "{value}, sold out",
       "maxReached": "Only {count} left",
-      "buyBar": "Buy"
+      "buyBar": "Buy",
+      "buyNow": "Comprar agora"
     },
     "home": "Início",
     "allProducts": "Todos os produtos",
@@ -24017,7 +24115,23 @@
       "no": "Não",
       "refused": "Esta loja é apenas para pessoas com {age} anos ou mais."
     },
-    "emptyColumn": "Adicione um bloco aqui."
+    "emptyColumn": "Adicione um bloco aqui.",
+    "zoom": {
+      "open": "Abrir a foto {n} de {total} em tamanho grande",
+      "photo": "Foto {n} de {total}",
+      "in": "Aumentar zoom",
+      "out": "Diminuir zoom",
+      "previous": "Foto anterior",
+      "next": "Próxima foto"
+    },
+    "sideCart": {
+      "retry": "Tentar de novo"
+    },
+    "oneItem": {
+      "note": "Somente este item. Seu carrinho continua como está.",
+      "toCart": "Ir para o carrinho",
+      "gone": "Este item não está mais à venda."
+    }
   },
   "ShopMarketing": {
     "email": {

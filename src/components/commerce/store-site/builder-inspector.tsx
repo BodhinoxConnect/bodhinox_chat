@@ -3,7 +3,7 @@
 /** The builder's settings panel: everything about the one thing that is selected (a section, the header, the footer, a module or a store page). */
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import { BookmarkPlus, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, MousePointerClick, Paintbrush, PaintRoller, PanelBottom, PanelTop, PencilLine, Plus, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, BookmarkPlus, ClipboardCopy, Copy, Ellipsis, Eye, EyeOff, MousePointerClick, Paintbrush, PaintRoller, PanelBottom, PanelTop, PencilLine, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -22,7 +22,9 @@ import { Field, FieldGroup, ImageInput, SpecField, SpecFields } from "./builder-
 import { MODULE_ICON } from "./builder-icons";
 import { BlockLook, KIND_NAMES, SectionLook, SettingsTabs } from "./builder-look";
 import { MenuLinks } from "./builder-menu";
+import { DesignInspector, ProductMainInspector } from "./builder-main";
 import { ListingInspector, OwnPageInspector } from "./builder-own-page";
+import { MAIN, mainPageOf, pageOfSection, placesOf, withModule } from "./builder-pages";
 import { Shell } from "./builder-panels";
 import { RichInput } from "./builder-rich";
 import { LayoutChoice, StyleChoice } from "./builder-theme";
@@ -32,7 +34,7 @@ type CountedT = (key: string, values: Record<string, string | number>) => string
 
 /** `outlined`: the outline is beside it, with the blocks of the sections it lists. */
 export function Inspector({ onBack, outlined = false }: { onBack?: () => void; outlined?: boolean }) {
-  const { selection, doc, sections } = useBuilder();
+  const { selection, doc, sections, page } = useBuilder();
   if (!selection) return <NothingSelected />;
   switch (selection.kind) {
     case "section": {
@@ -43,6 +45,8 @@ export function Inspector({ onBack, outlined = false }: { onBack?: () => void; o
     case "footer": return <FooterInspector onBack={onBack} />;
     case "module": return <ModuleInspector key={selection.id} id={selection.id} onBack={onBack} />;
     case "own": return <OwnPageInspector key={selection.id} id={selection.id} onBack={onBack} />;
+    case "design": return <DesignInspector key={selection.id} id={selection.id} onBack={onBack} />;
+    case "main": return mainPageOf(doc, page) === "product" ? <ProductMainInspector key={page} onBack={onBack} /> : <NothingSelected />;
     case "listing": return <ListingInspector onBack={onBack} />;
     case "page": return <PageInspector key={selection.slug} slug={selection.slug} onBack={onBack} />;
   }
@@ -84,7 +88,7 @@ const SECTION_NAMES: Partial<Record<ShopSection["type"], Record<string, string>>
 
 function SectionInspector({ section, item, listed, onBack }: { section: ShopSection; item?: number; /** Its blocks are in the outline beside it. */ listed: boolean; onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { view, setSection, duplicateSection, removeSection, copySection, keepSection, copiedLook, copyLook, pasteLook: pasteSectionLook, tabs, setTab, canEdit } = useBuilder();
+  const { doc, view, setSection, placeSection, duplicateSection, removeSection, copySection, keepSection, copiedLook, copyLook, pasteLook: pasteSectionLook, tabs, setTab, canEdit } = useBuilder();
   const blocks = useSectionBlocks(section);
   const writer = useSectionWriter(section);
   const spec = SECTION_SPECS[section.type];
@@ -92,6 +96,9 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
   const [naming, setNaming] = useState(false);
   const nameField = useRef<HTMLInputElement>(null);
   // An empty column was picked on the page: the kinds of block to put in it are on the Content side.
+  // On a page with a main part a section stands over it or under it.
+  const main = mainPageOf(doc, pageOfSection(doc, section.id));
+  const swap = () => { const places = placesOf(doc, pageOfSection(doc, section.id)); placeSection(section.id, section.above ? places[places.indexOf(MAIN) + 1] ?? null : MAIN); };
   const addTo = blocks?.addTo;
   useEffect(() => { if (addTo !== undefined) setTab("section", "content"); }, [addTo, setTab]);
   if (blocks && item !== undefined && section.items[item]) return <BlockInspector key={item} blocks={blocks} index={item} owner={name} closes={!onBack} />;
@@ -104,6 +111,7 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
           <DropdownMenuContent align="end" className="w-52" finalFocus={() => nameField.current ?? true}>
             <DropdownMenuItem onClick={() => setNaming(true)}><PencilLine />{t("rename")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => setSection(section.id, { hidden: !section.hidden })}>{section.hidden ? <Eye /> : <EyeOff />}{section.hidden ? t("show") : t("hide")}</DropdownMenuItem>
+            {main && <DropdownMenuItem onClick={swap}>{section.above ? <ArrowDownToLine /> : <ArrowUpToLine />}{t(section.above ? "sectionBelow" : "sectionAbove", { part: t(`mainPart.${main}`) })}</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => duplicateSection(section.id)}><Copy />{t("duplicate")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => copySection(section.id)}><ClipboardCopy />{t("copySection")}</DropdownMenuItem>
             <DropdownMenuItem onClick={() => keepSection(section.id, section.name ?? partText(section.settings, ...section.items) ?? name)}><BookmarkPlus />{t("keepSection")}</DropdownMenuItem>
@@ -259,7 +267,7 @@ function FooterInspector({ onBack }: { onBack?: () => void }) {
 
 function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, update, canEdit, view } = useBuilder();
+  const { doc, page, update, canEdit, view } = useBuilder();
   const spec = MODULE_SPECS[id];
   const entry = moduleOf(doc.modules, id);
   const Icon = MODULE_ICON[id];
@@ -277,7 +285,7 @@ function ModuleInspector({ id, onBack }: { id: ShopModuleId; onBack?: () => void
       <FieldGroup>
         <label className="flex items-center justify-between gap-3 text-[13px] font-medium">
           {t("moduleOn")}
-          <Switch checked={entry.on} disabled={!canEdit} aria-label={name} onCheckedChange={(on) => set({ on })} />
+          <Switch checked={entry.on} disabled={!canEdit} aria-label={name} onCheckedChange={(on) => update(withModule(doc, page, id, on))} />
         </label>
         {id === "chat_button" && !view.preview.whatsappPhone && <p className="text-xs text-muted-foreground">{t("chatNeedsNumber")}</p>}
         {spec.fields.map((f) => (

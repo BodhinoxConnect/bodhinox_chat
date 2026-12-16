@@ -13637,7 +13637,10 @@
         "labelTone": "라벨 스타일",
         "lineColor": "선 색",
         "pictureShape": "사진 모양",
-        "pictureGap": "사진 사이 간격"
+        "pictureGap": "사진 사이 간격",
+        "note": "맨 위 안내 문구",
+        "from": "표시 시작",
+        "until": "표시 종료"
       },
       "choices": {
         "style": {
@@ -13650,7 +13653,8 @@
           "featured": "카탈로그 순서",
           "price_asc": "낮은 가격순",
           "price_desc": "높은 가격순",
-          "name": "이름순"
+          "name": "이름순",
+          "newest": "최신순"
         },
         "imageSide": {
           "left": "왼쪽",
@@ -14080,6 +14084,18 @@
         "bought_together": {
           "name": "함께 구매",
           "hint": "이 상품과 자주 함께 팔리는 상품."
+        },
+        "side_cart": {
+          "name": "옆에서 열리는 장바구니",
+          "hint": "장바구니가 페이지 옆에서 열려 쇼핑을 계속할 수 있습니다."
+        },
+        "buy_now": {
+          "name": "바로 구매 버튼",
+          "hint": "이 상품 하나만 바로 결제합니다."
+        },
+        "photo_zoom": {
+          "name": "사진 크게 보기",
+          "hint": "상품 사진을 누르면 크게 보입니다."
         }
       },
       "pagesPanelHint": "상점 페이지를 쓰고 메뉴를 정하세요.",
@@ -14355,7 +14371,7 @@
         "catalogue": "상품",
         "cart": "장바구니와 결제"
       },
-      "noPageSections": "이 부분 아래에 보일 섹션을 추가하세요. 같은 종류의 모든 페이지에 적용됩니다.",
+      "noPageSections": "여기에 섹션을 추가한 다음 이 부분의 위나 아래로 끌어다 놓으세요.",
       "moduleGroups": {
         "shop": "상점 전체",
         "product": "상품 페이지"
@@ -14539,7 +14555,88 @@
       "headerOverHint": "홈의 첫 섹션 너비가 '전체 너비'이고 자체 색상이나 이미지가 있을 때 보입니다.",
       "menuNameNeeded": "하위 링크가 있는 메뉴 링크에 이름을 넣고 다시 저장하세요.",
       "anchorTooLong": "여기로 연결된 글이 너무 길어집니다. 더 짧은 이름을 고르세요.",
-      "tooManyLists": "한 페이지의 빈 섹션에는 상품 목록을 최대 {max}개까지 둘 수 있습니다. 하나를 지우고 다시 저장하세요."
+      "tooManyLists": "한 페이지의 빈 섹션에는 상품 목록을 최대 {max}개까지 둘 수 있습니다. 하나를 지우고 다시 저장하세요.",
+      "main": {
+        "hint": "상품 사진 옆에 보이는 내용입니다.",
+        "arrangement": "배치",
+        "wholeShop": "배치는 이 디자인만이 아니라 상점 전체에 적용됩니다.",
+        "sideHint": "컴퓨터 화면에 적용됩니다. 휴대폰에서는 사진이 먼저 나옵니다.",
+        "order": "순서",
+        "always": "항상 표시",
+        "reset": "기본 순서로 되돌리기",
+        "more": "이 페이지의 다른 설정",
+        "on": "켜짐",
+        "off": "꺼짐"
+      },
+      "productParts": {
+        "title": "이름",
+        "price": "가격",
+        "options": "옵션",
+        "size_guide": "사이즈 안내",
+        "stock": "재고",
+        "buy": "버튼",
+        "notes": "안내",
+        "share": "공유와 문의",
+        "pincode": "배송 가능 확인",
+        "save": "나중에 보기",
+        "alert": "재입고 알림",
+        "description": "설명",
+        "details": "상세 정보",
+        "disclosure": "법적 고지"
+      },
+      "partHints": {
+        "options": "옵션이 있는 상품에만 보입니다.",
+        "below": "아래의 '이 페이지의 다른 설정'에서 작성하세요.",
+        "soldOut": "품절된 상품에만 보입니다.",
+        "fromProduct": "상품에 입력한 내용이 보입니다.",
+        "moduleOff": "스위치를 켜면 상점 전체에서 켜집니다."
+      },
+      "designs": {
+        "title": "페이지 디자인",
+        "add": "페이지 디자인 추가",
+        "hint": "일부 상품이나 카테고리에만 쓰는 상품 페이지 또는 목록의 다른 디자인입니다.",
+        "forProducts": "상품용",
+        "forLists": "상품 목록용",
+        "newProduct": "상품 디자인",
+        "newList": "목록 디자인",
+        "unused": "아직 사용 안 함",
+        "usedBy": "{count, plural, =0 {아직 사용 안 함} other {#곳에서 사용}}",
+        "full": "상점에는 페이지 디자인을 최대 {max}개까지 둘 수 있습니다.",
+        "panelHint": "여기서 고른 항목에는 기본 페이지 대신 이 디자인이 보입니다.",
+        "pickFor": "아직 사용하지 않습니다. 어디에 쓸지 고르세요.",
+        "categories": "카테고리",
+        "products": "상품",
+        "collections": "컬렉션",
+        "withSubs": "하위 카테고리도 포함됩니다.",
+        "productWins": "여기서 고른 상품은 카테고리보다 우선합니다.",
+        "takenBy": "이 디자인 대신 앞에 있는 {name} 디자인이 사용됩니다.",
+        "gone": "더 이상 상점에 없음",
+        "removeOne": "{name} 삭제",
+        "listFull": "여기에는 최대 {max}개까지 넣을 수 있습니다.",
+        "addTo": {
+          "categories": "카테고리 추가",
+          "products": "상품 추가",
+          "collections": "컬렉션 추가"
+        },
+        "choose": {
+          "categories": "카테고리 선택",
+          "collections": "컬렉션 선택"
+        },
+        "remove": "디자인 삭제",
+        "removeTitle": "{name} 디자인을 삭제할까요?",
+        "removeBody": "섹션도 함께 삭제되고 기본 페이지가 다시 사용됩니다. 편집기를 나가기 전까지 실행 취소로 되돌릴 수 있습니다."
+      },
+      "sectionAbove": "{part} 위에 표시",
+      "sectionBelow": "{part} 아래에 표시",
+      "dates": {
+        "title": "표시 기간",
+        "from": "표시 시작",
+        "until": "표시 종료",
+        "hint": "비워 두면 항상 보입니다. 구매자에게는 이 기간에만 보이고, 여기서는 항상 보입니다.",
+        "waiting": "{date}부터",
+        "ended": "종료됨",
+        "wrong": "종료 시간이 시작 시간보다 빠릅니다."
+      }
     },
     "reviews": {
       "title": "리뷰",
@@ -23630,7 +23727,8 @@
       "askText": "Hi, I have a question about {product}: {url}",
       "soldOutOption": "{value}, sold out",
       "maxReached": "Only {count} left",
-      "buyBar": "Buy"
+      "buyBar": "Buy",
+      "buyNow": "바로 구매"
     },
     "home": "홈",
     "allProducts": "전체 상품",
@@ -24017,7 +24115,23 @@
       "no": "아니요",
       "refused": "이 쇼핑몰은 만 {age}세 이상만 이용할 수 있습니다."
     },
-    "emptyColumn": "여기에 블록을 추가하세요."
+    "emptyColumn": "여기에 블록을 추가하세요.",
+    "zoom": {
+      "open": "사진 {total}장 중 {n}번째 크게 보기",
+      "photo": "사진 {total}장 중 {n}번째",
+      "in": "확대",
+      "out": "축소",
+      "previous": "이전 사진",
+      "next": "다음 사진"
+    },
+    "sideCart": {
+      "retry": "다시 시도"
+    },
+    "oneItem": {
+      "note": "이 상품만 주문합니다. 장바구니는 그대로 유지됩니다.",
+      "toCart": "장바구니로 이동",
+      "gone": "더 이상 판매하지 않는 상품입니다."
+    }
   },
   "ShopMarketing": {
     "email": {

@@ -11,27 +11,33 @@
  * the quantity stops at the stock left, a share button and an "Ask on
  * WhatsApp" link sit under the buy button, and on phones a buy bar sticks to
  * the bottom once the main button has scrolled away (IntersectionObserver).
+ *
+ * The details are drawn part by part (PRODUCT_PARTS) in the order the owner
+ * chose; "Buy now" and the full-screen photo are modules, off by default.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2 } from 'lucide-react';
+import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2, ZoomIn } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
-import { moduleOf, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
+import { moduleOf, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
 import { formatMoney } from '@/lib/format/money';
 import { formatShipDate } from '@/lib/commerce/selling-rules';
 import { addToCart } from './cart-store';
 import { PincodeCheck } from './pincode-check';
-import { PRODUCT_LAYOUT_CLASSES } from './product-layout';
+import { PhotoZoom } from './photo-zoom';
+import { productArrangement } from './product-layout';
 import { clampQty, pickValue, qtyCap, valueState, variantFor } from './product-options';
 import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
 import { BuyNotes, ProductSizeGuide } from './shop-modules';
+import { str } from './section-kit';
 import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-store';
 
-export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, preview = false }: {
+export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, preview = false }: {
   handle: string; product: PublicProduct; currency: string | null; canNotify: boolean;
   /** The template's layout: the page arrangement (layout.product) and the image shape (layout.image). */
   layout: Pick<ShopLayout, 'product' | 'image'>;
@@ -39,18 +45,24 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   whatsappPhone?: string | null;
   /** Which parts are switched on (pincode check, save, ask, share, stock alert, buy notes, size guide); left out, the defaults. */
   modules?: ShopModules;
+  /** The order of the details, what is left out and the side of the photos; left out, the usual page. */
+  main?: ProductPage;
   /** The builder's preview: the page can be tried out, but nothing is stored, sent or opened. */
   preview?: boolean;
 }) {
   const on = (id: ShopModuleId) => moduleOf(modules, id).on;
+  const buyNow = moduleOf(modules, 'buy_now');
+  const zoom = on('photo_zoom');
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
+  const router = useRouter();
   const optionNames = useMemo(() => [...new Set(product.variants.flatMap((v) => Object.keys(v.options)))], [product.variants]);
   const first = product.variants.find((v) => v.inStock) ?? product.variants[0];
   const [picked, setPicked] = useState<Record<string, string>>(first?.options ?? {});
   const [wantedQty, setQty] = useState(1);
   // A variant with its own picture shows it in the gallery (imageIndex is its place among `product.images`).
   const [image, setImage] = useState(first?.imageIndex ?? 0);
+  const [zoomed, setZoomed] = useState(false);
   const [added, setAdded] = useState(false);
   const [copied, setCopied] = useState(false);
   const [notifying, setNotifying] = useState(false);
@@ -109,18 +121,179 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     }
     setNotifying(false);
   };
-  const arrangement = PRODUCT_LAYOUT_CLASSES[layout.product];
+  const goBuy = () => {
+    if (preview || !variant || !canAdd) return;
+    router.push(`/s/${handle}/cart?buy=${variant.id}&qty=${qty}`);
+  };
+  const arrangement = productArrangement(layout.product, main?.side);
   const valuesOf = (name: string) => [...new Set(product.variants.map((v) => v.options[name]).filter(Boolean))];
+
+  const price = (space = '') => variant && (
+    <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
+      <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
+      {variant.compareAtMinor !== null && variant.compareAtMinor > variant.priceMinor && (
+        <s className="opacity-60">{money(variant.compareAtMinor)}</s>
+      )}
+    </p>
+  );
+  const stockLine = (
+    <p className="text-sm" role="status">
+      {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
+        : variant.available !== null && variant.available <= 5 ? t('onlyLeft', { count: variant.available }) : t('inStock')}
+    </p>
+  );
+  const addedLine = added && (
+    <p className="flex items-center gap-2 text-sm" role="status">
+      <Check className="size-4" aria-hidden /> {t('added')}
+      <Link href={`/s/${handle}/cart`} className="font-semibold underline">{t('viewCart')}</Link>
+    </p>
+  );
+  const isOff = (part: ProductPart) => !!main?.off?.includes(part);
+
+  // What the details column says, one entry per part; the page decides the order and what is left out.
+  const parts: Record<ProductPart, ReactNode> = {
+    title: <>
+      {product.categoryName && <p className="text-xs uppercase tracking-wide opacity-60">{product.categoryName}</p>}
+      <h1 className={`mt-1 text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product.name}</h1>
+    </>,
+    price: price(),
+    options: optionNames.map((name) => (
+      <fieldset key={name} className="flex flex-col gap-2">
+        <legend className="mb-2 text-sm font-medium">{name}</legend>
+        <div className="flex flex-wrap gap-2">
+          {valuesOf(name).map((value) => {
+            const on = picked[name] === value;
+            // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a combination that does not exist cannot be picked.
+            const state = valueState(product.variants, optionNames, picked, name, value);
+            return (
+              <button key={value} type="button" aria-pressed={on} disabled={state === 'none' && !on}
+                aria-disabled={state !== 'in_stock' || undefined} aria-label={state === 'sold_out' ? t('buy.soldOutOption', { value }) : undefined}
+                onClick={() => {
+                  const next = pickValue(product.variants, optionNames, picked, name, value);
+                  setPicked(next);
+                  setAdded(false);
+                  const shows = variantFor(product.variants, optionNames, next)?.imageIndex;
+                  if (shows !== null && shows !== undefined) setImage(shows);
+                }}
+                className={`min-h-11 rounded-[var(--shop-radius)] border px-4 text-sm disabled:cursor-not-allowed disabled:opacity-30 ${on
+                  ? 'border-[var(--shop-primary)] bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
+                  : 'border-black/15 bg-[var(--shop-surface)] hover:border-black/40'} ${state === 'in_stock' ? '' : 'line-through opacity-50'}`}>
+                {value}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+    )),
+    size_guide: <ProductSizeGuide modules={modules} handle={handle} image={(ref) => themeImageUrl(handle, ref)} preview={preview} />,
+    // Left out, the line still says why the button is off.
+    stock: isOff('stock') ? stockLine : <>
+      {stockLine}
+      {variant?.shipsBy && variant.inStock && (
+        <p className="text-sm font-medium" data-testid="ships-by">{t('shipsBy', { date: formatShipDate(variant.shipsBy, locale) })}</p>
+      )}
+      {product.digital && <p className="text-sm opacity-80">{t('digitalNote')}</p>}
+    </>,
+    buy: <>
+      <div className="flex items-center gap-3">
+        <div className="flex items-center rounded-[var(--shop-radius)] border border-black/15 bg-[var(--shop-surface)]">
+          <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('decrease')} disabled={qty <= 1}
+            onClick={() => setQty(Math.max(1, qty - 1))}>
+            <Minus className="size-4" aria-hidden />
+          </button>
+          <span className="w-8 text-center tabular-nums" aria-live="polite">{qty}</span>
+          <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('increase')} disabled={qty >= cap}
+            onClick={() => setQty(Math.min(cap, qty + 1))}>
+            <Plus className="size-4" aria-hidden />
+          </button>
+        </div>
+        <button ref={buyButton} type="button" disabled={!canAdd} onClick={add}
+          className="h-11 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
+          {t('addToCart')}
+        </button>
+      </div>
+      {buyNow.on && (
+        <button type="button" disabled={!canAdd} onClick={goBuy} data-module="buy_now"
+          className="min-h-11 w-full rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-5 py-2 font-semibold text-[var(--shop-primary)] disabled:opacity-40">
+          {str(buyNow.settings, 'buttonLabel') ?? t('buy.buyNow')}
+        </button>
+      )}
+      {variant?.inStock && cap > 0 && qty >= cap && cap < 99 && <p className="text-xs opacity-70">{t('buy.maxReached', { count: cap })}</p>}
+    </>,
+    notes: <BuyNotes modules={modules} t={t as unknown as ShopT} preview={preview} />,
+    share: (on('share_buttons') || (on('ask_button') && whatsappPhone)) && <div className="flex flex-wrap gap-2">
+      {on('share_buttons') && (
+        <button type="button" onClick={() => void share()} data-module="share_buttons"
+          className="flex h-11 items-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-4 text-sm font-medium">
+          <Share2 className="size-4" aria-hidden />{copied ? t('buy.linkCopied') : t('buy.share')}
+        </button>
+      )}
+      {on('ask_button') && whatsappPhone && (
+        <a data-module="ask_button" href={`https://wa.me/${whatsappPhone}`} target="_blank" rel="noopener noreferrer"
+          onClick={(e) => { if (preview) { e.preventDefault(); return; } e.currentTarget.href = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(t('buy.askText', { product: product.name, url: pageUrl() }))}`; }}
+          className="flex min-h-11 items-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-4 text-sm font-medium">
+          <MessageCircle className="size-4" aria-hidden />{t('buy.ask')}
+        </a>
+      )}
+    </div>,
+    pincode: on('pincode_check') && <PincodeCheck handle={handle} variantId={variant?.id ?? null} quantity={qty} preview={preview} />,
+    save: on('save_button') && variant && (
+      <div data-module="save_button" className="flex flex-col gap-1">
+        <button type="button" aria-pressed={saved} onClick={() => { if (!preview) toggleWishlist(variant.id); }}
+          className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-5 text-sm font-medium">
+          <Heart className={`size-5 ${saved ? 'fill-current text-[var(--shop-primary)]' : ''}`} aria-hidden />{t(saved ? 'wishlist.saved' : 'wishlist.save')}
+        </button>
+        {saved && <p className="text-xs opacity-70">{t('wishlist.hint')}</p>}
+      </div>
+    ),
+    alert: on('stock_alert') && canNotify && variant && !variant.inStock && (
+      <div data-module="stock_alert" className="flex flex-col gap-2">
+        <button type="button" disabled={notifying} onClick={() => void notify()}
+          className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-primary)] disabled:opacity-40">
+          {notifying ? <Loader2 className="size-5 animate-spin" aria-label={t('stockAlert.sending')} /> : <><Bell className="size-5" aria-hidden />{t('stockAlert.button')}</>}
+        </button>
+        <p className="text-xs opacity-70">{t('stockAlert.hint')}</p>
+        {notifyError && <p className="text-sm text-red-700" role="alert">{notifyError}</p>}
+      </div>
+    ),
+    description: product.description && <div className="whitespace-pre-line text-sm leading-relaxed opacity-90">{product.description}</div>,
+    details: product.details.length > 0 && (
+      <section aria-labelledby="shop-product-details" className="flex flex-col gap-2">
+        <h2 id="shop-product-details" className="text-sm font-semibold">{t('productDetails')}</h2>
+        <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1.5 text-sm">
+          {product.details.map((d, i) => (
+            <div key={i} className="contents">
+              <dt className="opacity-60">{d.label}</dt>
+              <dd>{d.value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    ),
+    disclosure: product.disclosure && <p className="text-xs opacity-60">{product.disclosure}</p>,
+  };
+  const shown = partsInOrder(main).filter((part) => !isOff(part) || (part === 'stock' && !canAdd));
+  // "Added to your cart" keeps its usual place; in an order of the owner's own it stays with the button.
+  const addedAfter: ProductPart = main?.order || isOff('alert') ? 'buy' : 'alert';
+
+  const frame = `${layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square'} overflow-hidden rounded-[var(--shop-radius)] bg-black/5`;
+  const photo = product.images[image]
+    // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
+    ? <img src={product.images[image]} srcSet={imageSrcSet(product.images[image])} sizes={layout.product === 'stacked' ? '(min-width: 896px) 896px, 100vw' : '(min-width: 768px) 50vw, 100vw'} alt={product.name} className="size-full object-cover" />
+    : <div className="grid size-full place-items-center text-6xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>;
 
   return (
     <div className={arrangement.grid} data-product-layout={layout.product}>
       <div className={`flex flex-col gap-3 ${arrangement.gallery}`}>
-        <div className={`${layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square'} overflow-hidden rounded-[var(--shop-radius)] bg-black/5`}>
-          {product.images[image]
-            // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
-            ? <img src={product.images[image]} srcSet={imageSrcSet(product.images[image])} sizes={layout.product === 'stacked' ? '(min-width: 896px) 896px, 100vw' : '(min-width: 768px) 50vw, 100vw'} alt={product.name} className="size-full object-cover" />
-            : <div className="grid size-full place-items-center text-6xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>}
-        </div>
+        {zoom && product.images[image] ? (
+          <button type="button" onClick={() => { if (!preview) setZoomed(true); }} aria-label={t('zoom.open', { n: image + 1, total: product.images.length })}
+            className={`relative block w-full cursor-zoom-in ${frame}`}>
+            {photo}
+            <span data-module="photo_zoom" className="absolute bottom-3 right-3 grid size-9 place-items-center rounded-full bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-sm">
+              <ZoomIn className="size-4" aria-hidden />
+            </span>
+          </button>
+        ) : <div className={frame}>{photo}</div>}
         {product.images.length > 1 && (
           <div className="flex gap-2 overflow-x-auto pb-1">
             {product.images.map((src, i) => (
@@ -135,135 +308,11 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       </div>
 
       <div className={`flex flex-col gap-5 ${arrangement.details}`}>
-        <div>
-          {product.categoryName && <p className="text-xs uppercase tracking-wide opacity-60">{product.categoryName}</p>}
-          <h1 className={`mt-1 text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product.name}</h1>
-          {variant && (
-            <p className="mt-3 flex flex-wrap items-baseline gap-x-3">
-              <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
-              {variant.compareAtMinor !== null && variant.compareAtMinor > variant.priceMinor && (
-                <s className="opacity-60">{money(variant.compareAtMinor)}</s>
-              )}
-            </p>
-          )}
-        </div>
-
-        {optionNames.map((name) => (
-          <fieldset key={name} className="flex flex-col gap-2">
-            <legend className="mb-2 text-sm font-medium">{name}</legend>
-            <div className="flex flex-wrap gap-2">
-              {valuesOf(name).map((value) => {
-                const on = picked[name] === value;
-                // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a combination that does not exist cannot be picked.
-                const state = valueState(product.variants, optionNames, picked, name, value);
-                return (
-                  <button key={value} type="button" aria-pressed={on} disabled={state === 'none' && !on}
-                    aria-disabled={state !== 'in_stock' || undefined} aria-label={state === 'sold_out' ? t('buy.soldOutOption', { value }) : undefined}
-                    onClick={() => {
-                      const next = pickValue(product.variants, optionNames, picked, name, value);
-                      setPicked(next);
-                      setAdded(false);
-                      const shows = variantFor(product.variants, optionNames, next)?.imageIndex;
-                      if (shows !== null && shows !== undefined) setImage(shows);
-                    }}
-                    className={`min-h-11 rounded-[var(--shop-radius)] border px-4 text-sm disabled:cursor-not-allowed disabled:opacity-30 ${on
-                      ? 'border-[var(--shop-primary)] bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
-                      : 'border-black/15 bg-[var(--shop-surface)] hover:border-black/40'} ${state === 'in_stock' ? '' : 'line-through opacity-50'}`}>
-                    {value}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        ))}
-
-        <ProductSizeGuide modules={modules} handle={handle} image={(ref) => themeImageUrl(handle, ref)} preview={preview} />
-
-        <p className="text-sm" role="status">
-          {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
-            : variant.available !== null && variant.available <= 5 ? t('onlyLeft', { count: variant.available }) : t('inStock')}
-        </p>
-        {variant?.shipsBy && variant.inStock && (
-          <p className="text-sm font-medium" data-testid="ships-by">{t('shipsBy', { date: formatShipDate(variant.shipsBy, locale) })}</p>
-        )}
-        {product.digital && <p className="text-sm opacity-80">{t('digitalNote')}</p>}
-
-        <div className="flex items-center gap-3">
-          <div className="flex items-center rounded-[var(--shop-radius)] border border-black/15 bg-[var(--shop-surface)]">
-            <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('decrease')} disabled={qty <= 1}
-              onClick={() => setQty(Math.max(1, qty - 1))}>
-              <Minus className="size-4" aria-hidden />
-            </button>
-            <span className="w-8 text-center tabular-nums" aria-live="polite">{qty}</span>
-            <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('increase')} disabled={qty >= cap}
-              onClick={() => setQty(Math.min(cap, qty + 1))}>
-              <Plus className="size-4" aria-hidden />
-            </button>
-          </div>
-          <button ref={buyButton} type="button" disabled={!canAdd} onClick={add}
-            className="h-11 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
-            {t('addToCart')}
-          </button>
-        </div>
-        {variant?.inStock && cap > 0 && qty >= cap && cap < 99 && <p className="text-xs opacity-70">{t('buy.maxReached', { count: cap })}</p>}
-        <BuyNotes modules={modules} t={t as unknown as ShopT} preview={preview} />
-        {(on('share_buttons') || (on('ask_button') && whatsappPhone)) && <div className="flex flex-wrap gap-2">
-          {on('share_buttons') && (
-            <button type="button" onClick={() => void share()} data-module="share_buttons"
-              className="flex h-11 items-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-4 text-sm font-medium">
-              <Share2 className="size-4" aria-hidden />{copied ? t('buy.linkCopied') : t('buy.share')}
-            </button>
-          )}
-          {on('ask_button') && whatsappPhone && (
-            <a data-module="ask_button" href={`https://wa.me/${whatsappPhone}`} target="_blank" rel="noopener noreferrer"
-              onClick={(e) => { if (preview) { e.preventDefault(); return; } e.currentTarget.href = `https://wa.me/${whatsappPhone}?text=${encodeURIComponent(t('buy.askText', { product: product.name, url: pageUrl() }))}`; }}
-              className="flex min-h-11 items-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-4 text-sm font-medium">
-              <MessageCircle className="size-4" aria-hidden />{t('buy.ask')}
-            </a>
-          )}
-        </div>}
-        {on('pincode_check') && <PincodeCheck handle={handle} variantId={variant?.id ?? null} quantity={qty} preview={preview} />}
-        {on('save_button') && variant && (
-          <div data-module="save_button" className="flex flex-col gap-1">
-            <button type="button" aria-pressed={saved} onClick={() => { if (!preview) toggleWishlist(variant.id); }}
-              className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-button-radius)] border border-black/15 px-5 text-sm font-medium">
-              <Heart className={`size-5 ${saved ? 'fill-current text-[var(--shop-primary)]' : ''}`} aria-hidden />{t(saved ? 'wishlist.saved' : 'wishlist.save')}
-            </button>
-            {saved && <p className="text-xs opacity-70">{t('wishlist.hint')}</p>}
-          </div>
-        )}
-        {on('stock_alert') && canNotify && variant && !variant.inStock && (
-          <div data-module="stock_alert" className="flex flex-col gap-2">
-            <button type="button" disabled={notifying} onClick={() => void notify()}
-              className="flex h-11 items-center justify-center gap-2 rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-primary)] disabled:opacity-40">
-              {notifying ? <Loader2 className="size-5 animate-spin" aria-label={t('stockAlert.sending')} /> : <><Bell className="size-5" aria-hidden />{t('stockAlert.button')}</>}
-            </button>
-            <p className="text-xs opacity-70">{t('stockAlert.hint')}</p>
-            {notifyError && <p className="text-sm text-red-700" role="alert">{notifyError}</p>}
-          </div>
-        )}
-        {added && (
-          <p className="flex items-center gap-2 text-sm" role="status">
-            <Check className="size-4" aria-hidden /> {t('added')}
-            <Link href={`/s/${handle}/cart`} className="font-semibold underline">{t('viewCart')}</Link>
-          </p>
-        )}
-
-        {product.description && <div className="whitespace-pre-line text-sm leading-relaxed opacity-90">{product.description}</div>}
-        {product.details.length > 0 && (
-          <section aria-labelledby="shop-product-details" className="flex flex-col gap-2">
-            <h2 id="shop-product-details" className="text-sm font-semibold">{t('productDetails')}</h2>
-            <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-x-4 gap-y-1.5 text-sm">
-              {product.details.map((d, i) => (
-                <div key={i} className="contents">
-                  <dt className="opacity-60">{d.label}</dt>
-                  <dd>{d.value}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
-        {product.disclosure && <p className="text-xs opacity-60">{product.disclosure}</p>}
+        {shown.map((part, i) => {
+          if (part === 'title') return <div key={part}>{parts.title}{shown[i + 1] === 'price' && price('mt-3 ')}</div>;
+          if (part === 'price') return shown[i - 1] === 'title' ? null : <Fragment key={part}>{parts.price}</Fragment>;
+          return <Fragment key={part}>{parts[part]}{part === addedAfter && addedLine}</Fragment>;
+        })}
       </div>
 
       {barShown && variant && (
@@ -280,6 +329,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
           </button>
         </div>
       )}
+      {zoomed && <PhotoZoom images={product.images} index={image} onIndex={setImage} name={product.name} onClose={() => setZoomed(false)} />}
     </div>
   );
 }

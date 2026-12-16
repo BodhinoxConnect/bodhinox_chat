@@ -105,7 +105,7 @@ function Builder() {
   const [listShare, setListShare] = useKeptSize("bodhinox-builder-list", ...LIST_SHARE);
   const [device, setDevice] = useState<Device | null>(null);
   const shown = device ?? (phone ? "phone" : "desktop");
-  const [adding, setAdding] = useState<number | null>(null);
+  const [adding, setAdding] = useState<{ at: number; above?: boolean } | null>(null);
   const [open, setOpen] = useState<OpenSections>({});
   const [browsing, setBrowsing] = useState(false);
   const [previewing, setPreviewing] = useState(false);
@@ -119,7 +119,7 @@ function Builder() {
   const list = useRef<HTMLDivElement>(null);
   const full = alone && !phone;
 
-  const add = useCallback((at: number) => { setWorkspace("sections"); setAdding(at); setPreviewing(false); setAlone(false); }, [setWorkspace]);
+  const add = useCallback((at: number, above?: boolean) => { setWorkspace("sections"); setAdding({ at, above }); setPreviewing(false); setAlone(false); }, [setWorkspace]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -153,7 +153,7 @@ function Builder() {
         }
       }
       else if (plain && key === "c" && at >= 0 && getSelection()?.isCollapsed !== false) { e.preventDefault(); copySection(sections[at].id); }
-      else if (plain && key === "v" && copied) { e.preventDefault(); pasteSection(at >= 0 ? at + 1 : sections.length); }
+      else if (plain && key === "v" && copied) { e.preventDefault(); pasteSection(at >= 0 ? at + 1 : sections.length, at >= 0 ? !!sections[at].above : undefined); }
       else if (key === "delete" && at >= 0) {
         e.preventDefault();
         const section = sections[at];
@@ -186,7 +186,7 @@ function Builder() {
   };
   // On a phone or in a low window the settings take the list's place; a module switched on or a row tapped opens them there.
   const panel = settingsInPanel && !below ? <Inspector onBack={() => select(null)} />
-    : adding !== null ? <SectionPicker at={adding} onClose={() => setAdding(null)} />
+    : adding !== null ? <SectionPicker {...adding} onClose={() => setAdding(null)} />
     : workspace === "sections" ? <SectionsPanel onAdd={add} onWrite={() => setWriting(true)} open={open} onOpen={setOpen} />
     : workspace === "theme" ? <ThemePanel themeName={themeName} onBrowse={() => { setBrowsing(true); setPreviewing(true); }} />
     : workspace === "modules" ? <ModulesPanel />
@@ -294,14 +294,15 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
       </div>
 
       <div className="order-last flex w-full items-center gap-2 lg:order-none lg:w-auto">
-        <OptionSelect fit className="lg:max-w-56" aria-label={t("previewOf")} value={page} onValueChange={(v) => {
+        <OptionSelect fit className="min-w-0 shrink lg:max-w-56" aria-label={t("previewOf")} value={page} onValueChange={(v) => {
             if (v === MANAGE_PAGES) { onOpen("pages"); return; }
             setPage(v as PreviewPage);
             // Its settings would act on a section that is no longer in view.
-            if (selection?.kind === "section") select(null);
+            if (selection?.kind === "section" || selection?.kind === "main" || selection?.kind === "design") select(null);
           }}
           options={[
             { value: "home", label: tp("home") }, { value: "product", label: t("pageNames.product") }, { value: "catalogue", label: t("pageNames.catalogue") }, { value: "cart", label: tp("cart") },
+            ...(doc.designs ?? []).map((d) => ({ value: `design:${d.id}`, label: d.name || t(d.page === "product" ? "designs.newProduct" : "designs.newList") })),
             ...(doc.customPages ?? []).map((p) => ({ value: `own:${p.id}`, label: p.title || t("newPageName") })),
             ...SHOP_PAGE_SLUGS.map((slug) => ({ value: slug, label: tp(`pages.${slug}`) })),
             { value: MANAGE_PAGES, label: t("managePages"), group: t("tabs.pages") },

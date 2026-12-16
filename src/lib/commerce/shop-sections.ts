@@ -103,6 +103,9 @@ export const BLOCK_SPLITS = {
 } as const satisfies Record<string, readonly number[]>;
 export type BlockSplit = keyof typeof BLOCK_SPLITS;
 
+/** The order of the products a section picks. `newest` is told by the date they were added. */
+export const PRODUCT_SORTS = ['featured', 'price_asc', 'price_desc', 'name', 'newest'] as const;
+
 /** Where a block sits and where it shows; every kind has these. */
 const placed: ShopField[] = [choice('align', 'left', 'center', 'right'), choice('phoneAlign', 'same', 'left', 'center', 'right'), choice('show', 'all', 'phone', 'desktop')];
 const shown: ShopField[] = [choice('show', 'all', 'phone', 'desktop')];
@@ -148,12 +151,10 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
   label: [line('text', 40), choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed, ...design],
   /** Counts down to a moment; after it the block is gone from the shop. */
   countdown: [{ key: 'endsAt', kind: 'datetime' }, ...placed, ...design],
-  products: [{ key: 'collection', kind: 'collection' }, { key: 'category', kind: 'category' }, number('limit', 1, 12, 4), ...productLayout, ...shown, ...design],
+  products: [{ key: 'collection', kind: 'collection' }, { key: 'category', kind: 'category' }, number('limit', 1, 12, 4), choice('sort', ...PRODUCT_SORTS), ...productLayout, ...shown, ...design],
   /** The shop's own social profiles, from its footer settings. */
   social: [choice('socialLook', 'icons', 'names'), ...placed, ...design],
 };
-
-export const PRODUCT_SORTS = ['featured', 'price_asc', 'price_desc', 'name'] as const;
 
 export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   announcement: { fields: [line('text', 120), { key: 'link', kind: 'link' }] },
@@ -175,7 +176,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   featured_collection: {
     // A collection, when set, wins over the category (older saved themes only have the category).
     fields: [line('title', 60), { key: 'collection', kind: 'collection' }, { key: 'category', kind: 'category' },
-      { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }, ...productLayout],
+      { key: 'limit', kind: 'number', min: 2, max: 12, default: 4 }, ...productLayout, ...extra(choice('sort', ...PRODUCT_SORTS))],
   },
   product_grid: {
     fields: [line('title', 60), { key: 'sort', kind: 'choice', options: PRODUCT_SORTS },
@@ -281,6 +282,8 @@ export const SECTION_STYLE_OPTIONS = {
 export const SECTION_DESIGN_FIELDS: readonly ShopField[] = [
   number('top', 0, 240, 0), number('bottom', 0, 240, 0), color('backColor'), color('backColor2'), number('angle', 0, 360, 180), { key: 'backImage', kind: 'image' },
   number('overlay', 0, 90, 40), color('textColor'), number('border', 0, 12, 0), color('borderColor'), { key: 'anchor', kind: 'anchor' },
+  // From when and until when buyers see the section.
+  { key: 'from', kind: 'datetime' }, { key: 'until', kind: 'datetime' },
 ];
 export interface SectionStyle {
   scheme?: ShopScheme;
@@ -307,6 +310,8 @@ export interface SectionStyle {
   border?: number;
   borderColor?: string;
   anchor?: string;
+  from?: string;
+  until?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -317,6 +322,7 @@ export interface SectionStyle {
 export const SHOP_MODULE_IDS = [
   'chat_button', 'tab_bar', 'promo_bar', 'welcome_popup', 'buy_notes', 'size_guide', 'share_buttons', 'back_to_top', 'age_check',
   'pincode_check', 'save_button', 'ask_button', 'stock_alert', 'reviews', 'bought_together',
+  'side_cart', 'buy_now', 'photo_zoom',
 ] as const;
 export type ShopModuleId = (typeof SHOP_MODULE_IDS)[number];
 export const isModuleId = (value: unknown): value is ShopModuleId => typeof value === 'string' && (SHOP_MODULE_IDS as readonly string[]).includes(value);
@@ -341,6 +347,11 @@ export const MODULE_SPECS: Record<ShopModuleId, SectionSpec> = {
   stock_alert: { fields: [] },
   reviews: { fields: [] },
   bought_together: { fields: [] },
+  /** The cart slides in beside the page instead of opening the cart page. */
+  side_cart: { fields: [line('note', 120)] },
+  /** Straight to checkout with this one product. */
+  buy_now: { fields: [line('buttonLabel', 30)] },
+  photo_zoom: { fields: [] },
 };
 
 export interface ShopModule { on: boolean; settings: FieldValues; items: FieldValues[] }
@@ -351,8 +362,8 @@ const MODULES_ON_BY_DEFAULT: ReadonlySet<ShopModuleId> = new Set(['chat_button',
 
 /** The modules in the builder's two lists: the whole shop, and the product page. */
 export const MODULE_GROUPS = {
-  shop: ['chat_button', 'tab_bar', 'promo_bar', 'welcome_popup', 'back_to_top', 'age_check'],
-  product: ['buy_notes', 'size_guide', 'pincode_check', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
+  shop: ['chat_button', 'side_cart', 'tab_bar', 'promo_bar', 'welcome_popup', 'back_to_top', 'age_check'],
+  product: ['buy_now', 'photo_zoom', 'buy_notes', 'size_guide', 'pincode_check', 'stock_alert', 'save_button', 'ask_button', 'share_buttons', 'reviews', 'bought_together'],
 } as const satisfies Record<string, readonly ShopModuleId[]>;
 
 /** A module as it applies to the shop: what was saved, or its default. */
@@ -371,7 +382,13 @@ export interface ShopSection {
   style?: SectionStyle;
   /** What the owner calls it in the builder; buyers never see it. */
   name?: string;
+  /** On a page with a main part of its own (a product, a list, the cart): over that part instead of under it. */
+  above?: true;
 }
+
+/** Whether buyers see a section at this moment, by its dates. */
+export const showsAt = ({ style }: Pick<ShopSection, 'style'>, now: number): boolean =>
+  (!style?.from || Date.parse(style.from) <= now) && (!style?.until || Date.parse(style.until) > now);
 
 // ---------------------------------------------------------------------------
 // Links
@@ -445,7 +462,7 @@ export function youtubeId(url: string | null): string | null {
 
 const SECTION_ID = /^[a-z0-9]{4,16}$/;
 /** The database holds 131,072 bytes: for the content alone once published, and for a whole draft with the theme in it. */
-export const SHOP_CONTENT_LIMITS = { sections: 25, pageSections: 10, customPages: 20, saved: 12, menu: 8, submenu: 8, footerLinks: 12, bytes: 120_000, draftBytes: 128_000, /** Product lists on one page. */ productBlocks: 12 } as const;
+export const SHOP_CONTENT_LIMITS = { sections: 25, pageSections: 10, customPages: 20, saved: 12, menu: 8, submenu: 8, footerLinks: 12, bytes: 120_000, draftBytes: 128_000, /** Product lists on one page. */ productBlocks: 12, /** Page designs, and the categories, products or collections one is for. */ designs: 10, designFor: 50 } as const;
 
 /** The size of a value as the database counts it: UTF-8, with the space it puts after every comma and colon. */
 export function storedBytes(value: unknown): number {
@@ -543,8 +560,16 @@ export function parseSection(raw: unknown, path: string): ShopSection {
   const name = plainText(raw.name, 40, `${path}.name`);
   return {
     id: raw.id, type: raw.type, hidden: raw.hidden === true, settings: parseValues(spec.fields, raw.settings, `${path}.settings`), items: parseItems(spec, raw.items, path),
-    ...(style && { style }), ...(name && { name }),
+    ...(style && { style }), ...(name && { name }), ...(raw.above === true && { above: true as const }),
   };
+}
+
+/** A section as it is where there is no main part to stand over. */
+export function withoutPlace(section: ShopSection): ShopSection {
+  if (!section.above) return section;
+  const rest = { ...section };
+  delete rest.above;
+  return rest;
 }
 
 function parseItems(spec: SectionSpec, raw: unknown, path: string): FieldValues[] {
@@ -622,6 +647,51 @@ export interface ShopPages {
 export const DESIGNED_PAGES = ['product', 'catalogue', 'cart'] as const;
 export type DesignedPage = (typeof DESIGNED_PAGES)[number];
 
+/** What the product page says beside the photos, in its usual order. */
+export const PRODUCT_PARTS = [
+  'title', 'price', 'options', 'size_guide', 'stock', 'buy', 'notes', 'share', 'pincode', 'save', 'alert', 'description', 'details', 'disclosure',
+] as const;
+export type ProductPart = (typeof PRODUCT_PARTS)[number];
+/** These can be moved, never left out: without them a product cannot be told, chosen or bought, and the last is the seller's duty to say. */
+export const FIXED_PARTS: ReadonlySet<ProductPart> = new Set(['title', 'options', 'buy', 'disclosure']);
+/** The parts a module switches on and off for the whole shop. */
+export const PART_MODULES: Partial<Record<ProductPart, readonly ShopModuleId[]>> = {
+  size_guide: ['size_guide'], notes: ['buy_notes'], share: ['share_buttons', 'ask_button'], pincode: ['pincode_check'], save: ['save_button'], alert: ['stock_alert'],
+};
+/** How the product page is put together; only what differs from the usual is kept. */
+export interface ProductPage { order?: ProductPart[]; off?: ProductPart[]; /** The photos on the right on wide screens. */ side?: 'right' }
+
+/** Every part in the page's order. One the saved order does not know yet comes after the part it usually follows. */
+export function partsInOrder(page: ProductPage | undefined): ProductPart[] {
+  const order = [...(page?.order ?? [])];
+  PRODUCT_PARTS.forEach((part, i) => { if (!order.includes(part)) order.splice(i ? order.indexOf(PRODUCT_PARTS[i - 1]) + 1 : 0, 0, part); });
+  return order;
+}
+
+/** Another design of the product page or of the lists, for some products, categories or collections. */
+export interface PageDesign {
+  id: string;
+  name: string;
+  page: 'product' | 'catalogue';
+  /** With their sub-categories. */
+  categories: string[];
+  /** Of a product page. */
+  products: string[];
+  /** Of a list. */
+  collections: string[];
+  product?: ProductPage;
+  sections: ShopSection[];
+}
+
+/** What a product or list page is about, to find the design made for it. */
+export interface PageSubject { product?: string; collection?: string; category?: string | null; /** The category over that one. */ parent?: string | null }
+/** The design for a page: the one that names it, else its category's, else that of the category over it. */
+export function designFor(designs: readonly PageDesign[] | undefined, page: PageDesign['page'], of: PageSubject): PageDesign | undefined {
+  const mine = designs?.filter((d) => d.page === page) ?? [];
+  const naming = (key: 'products' | 'collections' | 'categories', id: string | null | undefined) => (id ? mine.find((d) => d[key].includes(id)) : undefined);
+  return naming('products', of.product) ?? naming('collections', of.collection) ?? naming('categories', of.category) ?? naming('categories', of.parent);
+}
+
 /** What a search engine or a shared link shows for a page. Empty parts use the page's own words. */
 export interface ShopSeo { title: string | null; description: string | null; image: string | null }
 /** A page the shop built itself, at /pages/<slug>. Hidden pages answer "not found". */
@@ -643,6 +713,10 @@ export interface ShopContent {
   pageSections?: Partial<Record<DesignedPage, ShopSection[]>>;
   /** The shop's own pages. Absent until one is added. */
   customPages?: ShopCustomPage[];
+  /** How the product page is put together. Absent until it is changed. */
+  productPage?: ProductPage;
+  /** Designs for some products, categories or collections. Absent until one is added. */
+  designs?: PageDesign[];
   /** The home page in search results and shared links. */
   seo?: ShopSeo;
   saved?: SavedSection[];
@@ -696,9 +770,10 @@ function parsePolicies(raw: unknown): Record<PolicySlug, string | null> {
   return Object.fromEntries(POLICY_SLUGS.map((slug) => [slug, paragraphs(p[slug], 4000, `policies.${slug}`)])) as Record<PolicySlug, string | null>;
 }
 
-function parseSections(raw: unknown, max: number, path: string): ShopSection[] {
+/** `beside`: the page has a main part, which sections can stand over. */
+function parseSections(raw: unknown, max: number, path: string, beside = false): ShopSection[] {
   if (!Array.isArray(raw) || raw.length > max) throw new ShopThemeError(path);
-  const sections = raw.map((s, i) => parseSection(s, `${path}.${i}`));
+  const sections = raw.map((s, i) => (beside ? parseSection(s, `${path}.${i}`) : withoutPlace(parseSection(s, `${path}.${i}`))));
   if (new Set(sections.map((s) => s.id)).size !== sections.length) throw new ShopThemeError(`${path}.id`);
   // Each product list is a read of its own and up to twelve cards on every visit.
   let lists = 0;
@@ -714,10 +789,58 @@ function parsePageSections(raw: unknown): ShopContent['pageSections'] {
   if (!isObject(raw)) throw new ShopThemeError('pageSections');
   const out: NonNullable<ShopContent['pageSections']> = {};
   for (const page of DESIGNED_PAGES) {
-    const sections = parseSections(raw[page] ?? [], SHOP_CONTENT_LIMITS.pageSections, `pageSections.${page}`);
+    const sections = parseSections(raw[page] ?? [], SHOP_CONTENT_LIMITS.pageSections, `pageSections.${page}`, true);
     if (sections.length) out[page] = sections;
   }
   return Object.keys(out).length ? out : undefined;
+}
+
+function parseProductPage(raw: unknown, path: string): ProductPage | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!isObject(raw)) throw new ShopThemeError(path);
+  const parts = (key: 'order' | 'off'): ProductPart[] => {
+    const list = raw[key] ?? [];
+    if (!Array.isArray(list) || list.some((part) => !(PRODUCT_PARTS as readonly unknown[]).includes(part)) || new Set(list).size !== list.length) throw new ShopThemeError(`${path}.${key}`);
+    return list as ProductPart[];
+  };
+  const order = parts('order'), off = parts('off');
+  if (off.some((part) => FIXED_PARTS.has(part))) throw new ShopThemeError(`${path}.off`);
+  if (raw.side !== undefined && raw.side !== null && raw.side !== 'left' && raw.side !== 'right') throw new ShopThemeError(`${path}.side`);
+  const full = partsInOrder({ order });
+  const page: ProductPage = {
+    ...(order.length && full.some((part, i) => part !== PRODUCT_PARTS[i]) && { order: full }), ...(off.length && { off }), ...(raw.side === 'right' && { side: 'right' as const }),
+  };
+  return Object.keys(page).length ? page : undefined;
+}
+
+function parseDesign(raw: unknown, path: string): PageDesign {
+  if (!isObject(raw)) throw new ShopThemeError(path);
+  if (typeof raw.id !== 'string' || !SECTION_ID.test(raw.id)) throw new ShopThemeError(`${path}.id`);
+  const name = plainText(raw.name, 60, `${path}.name`);
+  if (!name) throw new ShopThemeError(`${path}.name`);
+  if (raw.page !== 'product' && raw.page !== 'catalogue') throw new ShopThemeError(`${path}.page`);
+  const ids = (key: 'categories' | 'products' | 'collections'): string[] => {
+    const list = raw[key] ?? [];
+    if (!Array.isArray(list) || list.length > SHOP_CONTENT_LIMITS.designFor) throw new ShopThemeError(`${path}.${key}`);
+    return [...new Set(list.map((id) => {
+      if (typeof id !== 'string' || !new RegExp(`^${UUID}$`).test(id.toLowerCase())) throw new ShopThemeError(`${path}.${key}`);
+      return id.toLowerCase();
+    }))];
+  };
+  const ofProduct = raw.page === 'product';
+  const product = ofProduct ? parseProductPage(raw.product, `${path}.product`) : undefined;
+  return {
+    id: raw.id, name, page: raw.page, categories: ids('categories'), products: ofProduct ? ids('products') : [], collections: ofProduct ? [] : ids('collections'),
+    ...(product && { product }), sections: parseSections(raw.sections ?? [], SHOP_CONTENT_LIMITS.pageSections, `${path}.sections`, true),
+  };
+}
+
+function parseDesigns(raw: unknown): PageDesign[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw) || raw.length > SHOP_CONTENT_LIMITS.designs) throw new ShopThemeError('designs');
+  const designs = raw.map((design, i) => parseDesign(design, `designs.${i}`));
+  designs.forEach((design, i) => { if (designs.findIndex((d) => d.id === design.id) !== i) throw new ShopThemeError(`designs.${i}.id`); });
+  return designs.length ? designs : undefined;
 }
 
 function parseSeo(raw: unknown, path: string): ShopSeo {
@@ -757,7 +880,7 @@ function parseSaved(raw: unknown): SavedSection[] | undefined {
     if (!isObject(entry) || typeof entry.id !== 'string' || !SECTION_ID.test(entry.id)) throw new ShopThemeError(`${path}.id`);
     const name = plainText(entry.name, 60, `${path}.name`);
     if (!name) throw new ShopThemeError(`${path}.name`);
-    return { id: entry.id, name, section: parseSection(entry.section, `${path}.section`) };
+    return { id: entry.id, name, section: withoutPlace(parseSection(entry.section, `${path}.section`)) };
   });
   return saved.length ? saved : undefined;
 }
@@ -778,6 +901,10 @@ export function parseShopContent(input: unknown, sized = true): ShopContent {
   if (pageSections) content.pageSections = pageSections;
   const customPages = parseCustomPages(input.customPages);
   if (customPages) content.customPages = customPages;
+  const productPage = parseProductPage(input.productPage, 'productPage');
+  if (productPage) content.productPage = productPage;
+  const designs = parseDesigns(input.designs);
+  if (designs) content.designs = designs;
   const seo = parseSeo(input.seo, 'seo');
   if (hasSeo(seo)) content.seo = seo;
   const saved = parseSaved(input.saved);
@@ -848,6 +975,8 @@ function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
   if (stored.pageSections !== undefined) attempt('pageSections', () => parsePageSections(stored.pageSections));
   // One page that no longer validates does not take the others with it.
   if (Array.isArray(stored.customPages)) attempt('customPages', () => parseCustomPages((stored.customPages as unknown[]).filter((page) => { try { return !!parseCustomPage(page, 'p'); } catch { return false; } })));
+  if (stored.productPage !== undefined) attempt('productPage', () => parseProductPage(stored.productPage, 'productPage'));
+  if (Array.isArray(stored.designs)) attempt('designs', () => parseDesigns((stored.designs as unknown[]).filter((design) => { try { return !!parseDesign(design, 'd'); } catch { return false; } })));
   if (stored.seo !== undefined) attempt('seo', () => parseSeo(stored.seo, 'seo'));
   if (stored.saved !== undefined) attempt('saved', () => parseSaved(stored.saved));
   return out;
@@ -869,19 +998,23 @@ export function readShopDocument(stored: unknown, fallback: { template: unknown;
 export const contentOf = (doc: ShopDocument): ShopContent =>
   ({ sections: doc.sections, menu: doc.menu, footer: doc.footer, pages: doc.pages, policies: doc.policies,
     ...(doc.modules && { modules: doc.modules }), ...(doc.pageSections && { pageSections: doc.pageSections }),
-    ...(doc.customPages && { customPages: doc.customPages }), ...(doc.seo && { seo: doc.seo }), ...(doc.saved && { saved: doc.saved }) });
+    ...(doc.customPages && { customPages: doc.customPages }), ...(doc.productPage && { productPage: doc.productPage }), ...(doc.designs && { designs: doc.designs }),
+    ...(doc.seo && { seo: doc.seo }), ...(doc.saved && { saved: doc.saved }) });
 
 /** Every section of the shop, whatever page it is on. */
 export const allSections = (content: ShopContent): ShopSection[] =>
-  [...content.sections, ...DESIGNED_PAGES.flatMap((page) => content.pageSections?.[page] ?? []), ...(content.customPages ?? []).flatMap((page) => page.sections)];
+  [...content.sections, ...DESIGNED_PAGES.flatMap((page) => content.pageSections?.[page] ?? []), ...(content.designs ?? []).flatMap((design) => design.sections), ...(content.customPages ?? []).flatMap((page) => page.sections)];
 
 // ---------------------------------------------------------------------------
 // Reading content for pages
 
 /** Every media library id the content and theme name (the public media route serves only these). */
 export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent): string[] {
-  // A hidden page is not public, so its pictures are not either.
-  const shown: ShopContent = { ...content, customPages: content.customPages?.filter((page) => !page.hidden) };
+  // A hidden page is not public, so its pictures are not either; nor are those of a design that is for nothing.
+  const shown: ShopContent = {
+    ...content, customPages: content.customPages?.filter((page) => !page.hidden),
+    designs: content.designs?.filter((d) => d.categories.length + d.products.length + d.collections.length > 0),
+  };
   const refs: (string | null | undefined)[] = [theme.logo, theme.banner, content.pages.about.image, content.seo?.image, ...(shown.customPages ?? []).map((page) => page.seo.image)];
   const collect = (spec: SectionSpec, part: { settings: FieldValues; items: FieldValues[] }) => {
     for (const f of spec.fields) if (f.kind === 'image') refs.push(part.settings[f.key] as string | null);
@@ -910,8 +1043,8 @@ export function pagesOn(content: ShopContent): Record<'about' | 'contact' | 'faq
 
 export interface PickableProduct { id: string; name: string; categoryId: string | null; variants: Array<{ priceMinor: number }> }
 
-/** The products a product section shows, from the shop's products in catalogue order. */
-export function pickProducts<P extends PickableProduct>(products: P[], settings: FieldValues, categoryIds: (id: string) => Set<string> | null): P[] {
+/** The products a product section shows, from the shop's products in catalogue order. `newest`: their ids, the latest added first. */
+export function pickProducts<P extends PickableProduct>(products: P[], settings: FieldValues, categoryIds: (id: string) => Set<string> | null, newest: readonly string[] = []): P[] {
   const limit = typeof settings.limit === 'number' ? settings.limit : 8;
   let list = products;
   if (typeof settings.category === 'string') {
@@ -922,6 +1055,11 @@ export function pickProducts<P extends PickableProduct>(products: P[], settings:
   if (settings.sort === 'price_asc') list = [...list].sort((a, b) => low(a) - low(b));
   else if (settings.sort === 'price_desc') list = [...list].sort((a, b) => low(b) - low(a));
   else if (settings.sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name));
+  else if (settings.sort === 'newest') {
+    const place = new Map(newest.map((id, i) => [id, i]));
+    const at = (p: P) => place.get(p.id) ?? newest.length;
+    list = [...list].sort((a, b) => at(a) - at(b));
+  }
   return list.slice(0, limit);
 }
 

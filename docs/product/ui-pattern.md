@@ -29,6 +29,9 @@ Decided 2026-12-12: roll out module by module; pop-up windows stay; "Campaign" i
 - A saved section can go to another shop as a code: "Copy code" there, "Import a section" here, with the section shown before it is added. Pictures, products and links stay with the shop they belong to. "Module" means the switches under Modules only; these are sections.
 - A section that shows products says where their photos and prices come from, with a link to Products.
 - The shop's own pages sit beside Home in Pages. A page starts from a ready layout, and its address follows its name until the owner writes one.
+- The product page, the lists and the cart have a main part (the product, the products, the cart) that is one line of the outline: sections are dragged over it or under it. The settings of the product hold the order of what stands beside the photos; a part buyers need (name, options, buttons, legal note) can be moved, never switched off.
+- "Page designs" in Pages are other designs of the product page or a list for chosen products, categories or collections. The canvas shows a design with a product it is for.
+- A section can have a day it shows from and until (Design). The builder always shows it, and its line in the outline says "From ..." or "Ended".
 
 ## 2. A list page (Contacts, Leads, Orders, Products, Campaigns, Templates, ...)
 1. Title on the left, **one** main button on the right (always "Add something"), and a "..." menu for everything else (import, export, settings).

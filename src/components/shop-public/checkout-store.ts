@@ -8,13 +8,15 @@
  * - the pincode and coupon the buyer typed on the cart page, carried once
  *   into the checkout so they are not typed twice;
  * - a one-time "replace the checkout's cart with the browser cart" mark set by
- *   that Checkout button.
+ *   that Checkout button;
+ * - which checkout is a "Buy now" one: it keeps to its one item, and the cart's own checkout stays the remembered one.
  * The token is only ever sent back to this shop's own pages and APIs.
  */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const tokenKey = (handle: string) => `bodhinox-checkout:${handle}`;
 const carryKey = (handle: string) => `bodhinox-checkout-carry:${handle}`;
 const replaceKey = (handle: string) => `bodhinox-checkout-replace:${handle}`;
+const oneKey = (handle: string) => `bodhinox-checkout-one:${handle}`;
 
 function read(key: string): unknown {
   try {
@@ -44,8 +46,24 @@ export function rememberCheckout(handle: string, token: string, expiresAt: strin
   if (TOKEN.test(token)) write(tokenKey(handle), { token, expiresAt });
 }
 
-export function forgetCheckout(handle: string): void {
-  write(tokenKey(handle), null);
+/** Forgets this checkout; another one that is remembered stays. */
+export function forgetCheckout(handle: string, token: string): void {
+  if (readCheckout(handle)?.token === token) write(tokenKey(handle), null);
+}
+
+/** A "Buy now" order of this item was started. `url` is its checkout's; null on WhatsApp, where the link comes later. */
+export function markOneItem(handle: string, variantId: string, url: string | null): void {
+  write(oneKey(handle), { variantId, token: url?.split(/[?#]/)[0].split('/').pop() ?? null });
+}
+
+/** Whether a checkout is the "Buy now" one. Without a token yet, it is the first new one that holds just that item. */
+export function isOneItem(handle: string, token: string, cart: ReadonlyArray<{ variantId: string }>): boolean {
+  const mark = read(oneKey(handle)) as { variantId?: unknown; token?: unknown } | null;
+  if (!mark) return false;
+  if (mark.token) return mark.token === token;
+  if (cart.length !== 1 || cart[0].variantId !== mark.variantId || readCheckout(handle)?.token === token) return false;
+  write(oneKey(handle), { variantId: mark.variantId, token });
+  return true;
 }
 
 export interface CheckoutCarry { pincode: string | null; coupon: string | null }

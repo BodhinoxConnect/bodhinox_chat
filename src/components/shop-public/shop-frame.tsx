@@ -21,7 +21,7 @@ import { getTranslations } from 'next-intl/server';
 import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
-import { POLICY_SLUGS, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
+import { POLICY_SLUGS, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
 import { readableOn, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
@@ -318,5 +318,6 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
 export async function ShopFrame({ shop, children }: { shop: PublicShop; children: ReactNode }) {
   const t = await getTranslations('ShopPublic');
   const consent = { title: t('consent.title'), text: t('consent.text'), accept: t('consent.accept'), decline: t('consent.decline') };
-  return <ShopFrameView shop={shop} t={t as unknown as ShopT}><ReferralCapture handle={shop.handle} labels={consent} /><LiveBeacon handle={shop.handle} />{children}</ShopFrameView>;
+  const now = new Date().getTime();
+  return <ShopFrameView shop={{ ...shop, lead: shop.leads?.find((s) => showsAt(s, now)) }} t={t as unknown as ShopT}><ReferralCapture handle={shop.handle} labels={consent} /><LiveBeacon handle={shop.handle} />{children}</ShopFrameView>;
 }

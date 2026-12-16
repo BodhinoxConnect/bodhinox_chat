@@ -20,7 +20,7 @@ import { contentOf, isModuleId, isPageSlug, moduleOf, pagesOn, partFields, shown
 import { canAddItem, canRemoveItem, moveItem, STEADY_MS, stepItem } from "./builder-blocks";
 import { useBuilder, type Device, type Selection } from "./builder-context";
 import { startDrag, type Dragged, type Line } from "./builder-drag";
-import { ownPageOf } from "./builder-pages";
+import { exampleOf, mainPageOf, ownPageOf, placesOf, productPageOf } from "./builder-pages";
 import { RichTools } from "./builder-rich";
 import { startTyping, typingFieldAt, withTyped } from "./builder-typing";
 
@@ -44,6 +44,8 @@ function partAt(target: EventTarget | null): Selection {
     return { kind: "section", id: section.dataset.section, item: item === undefined ? undefined : Number(item),
       ...(col && !col.querySelector("[data-item]") && { col: Number(col.dataset.col) }) };
   }
+  // The product itself has settings of its own; a list and a cart follow the theme.
+  if (target.closest("[data-main='product']")) return { kind: "main" };
   const part = target.closest<HTMLElement>("[data-part]")?.dataset.part;
   return part === "footer" ? { kind: "footer" } : part ? { kind: "header" } : null;
 }
@@ -52,23 +54,23 @@ function partAt(target: EventTarget | null): Selection {
 const itemSelector = (part: Selection): string | null => (part?.kind === "section" && part.item !== undefined ? `[data-section="${part.id}"] [data-item="${part.item}"]` : null);
 const selectorOf = (part: Selection): string | null =>
   part?.kind === "section" ? `[data-section="${part.id}"]` : part?.kind === "module" ? `[data-module="${part.id}"]`
-    : part?.kind === "header" || part?.kind === "footer" ? `[data-part="${part.kind}"]` : null;
+    : part?.kind === "main" ? "[data-main='product']" : part?.kind === "header" || part?.kind === "footer" ? `[data-part="${part.kind}"]` : null;
 
 /** What the shop's own header covers at the top of the canvas, with room for the name of the selected part. */
 const coveredTop = (root: HTMLElement): number => (root.querySelector<HTMLElement>('[data-part="header"]')?.offsetHeight ?? 0) + 36;
 
 export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
-  device: Device; /** The share of the true size (1 is as large as fits). */ zoom?: number; onAdd: (at: number) => void; /** A part was picked on the page. */ onPick: () => void;
+  device: Device; /** The share of the true size (1 is as large as fits). */ zoom?: number; onAdd: (at: number, above?: boolean) => void; /** A part was picked on the page. */ onPick: () => void;
   /** Given while the settings are hidden: brings them back. */ onSettings?: () => void;
 }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, sections, selection, select, setWorkspace, page, canEdit, moveSection, duplicateSection, removeSection, setSection, pickImage } = useBuilder();
+  const { doc, sections, sectionPage, selection, select, setWorkspace, page, canEdit, placeSection, stepSection, duplicateSection, removeSection, setSection, pickImage } = useBuilder();
   const tShop = useTranslations("ShopPublic");
   const outer = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const pressed = useRef(-STEADY_MS);
-  const over = useRef<HTMLElement | null>(null);
+  const pointedAt = useRef<HTMLElement | null>(null);
   const [hovered, setHovered] = useState<Selection>(null);
   const [boxes, setBoxes] = useState<{ selected: Box | null; hovered: Box | null; item: Box | null; typing: Box | null }>({ selected: null, hovered: null, item: null, typing: null });
   /** Where a dragged section or block would land. */
@@ -126,6 +128,8 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
   const picked = useRef<string | null>(null);
   const part = selection;
   const target = selectorOf(part);
+  // Moved over the main part or under it, a section is a page away: the canvas goes with it.
+  const over = part?.kind === "section" && !!sections.find((s) => s.id === part.id)?.above;
   useEffect(() => {
     if (!target || picked.current === target) { picked.current = null; return; }
     const el = scroller.current?.querySelector(target);
@@ -135,8 +139,8 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
     const b = root.getBoundingClientRect();
     const covered = part?.kind === "section" ? coveredTop(root) : 60;
     if (a.top < b.top + covered * scale || a.top > b.bottom - 80) root.scrollBy({ top: (a.top - b.top) / scale - covered, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection scrolls, not a new size
-  }, [target]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new selection or side scrolls, not a new size
+  }, [target, over]);
 
   // On a phone the settings take half the screen: bring the selected part to the top of what is left.
   useEffect(() => {
@@ -151,6 +155,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
   const label = (part: Selection): string => {
     if (part?.kind === "section") { const s = sections.find((x) => x.id === part.id); return s ? s.name ?? t(`sections.${s.type}`) : ""; }
     if (part?.kind === "module") return t(`modules.${part.id}.name` as never);
+    if (part?.kind === "main") return t("mainPart.product");
     return part?.kind === "footer" ? t("footer") : t("header");
   };
 
@@ -192,11 +197,8 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
     if (e.button !== 0 || !scroller.current || !outer.current) return;
     e.preventDefault();
     startDrag(e.currentTarget, e.pointerId, what, scroller.current, outer.current, scale, setLine, (landing) => {
-      if (landing.kind === "section") { 
-        if (what.kind !== "section") return;
-        // Hidden sections are in the list but not on the page.
-        const to = landing.before === null ? latest.current.length : latest.current.findIndex((s) => s.id === landing.before);
-        moveSection(what.index, to > what.index ? to - 1 : to);
+      if (landing.kind === "section") {
+        if (what.kind === "section") placeSection(what.id, landing.before);
         return;
       }
       const section = what.kind === "item" ? latest.current.find((s) => s.id === what.section) : null;
@@ -215,6 +217,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
     setSection(section.id, { items: next.items });
     select({ kind: "section", id: section.id, item: next.at });
   };
+  const places = placesOf(doc, sectionPage);
   const tools = !canEdit || !section ? null : item !== null ? (
     <>
       <Grip label={t("dragBlock")} onPointerDown={drag({ kind: "item", section: section.id, item })} />
@@ -228,10 +231,10 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
     </>
   ) : (
     <>
-      <Grip label={t("dragSection", { name: label(selection) })} onPointerDown={drag({ kind: "section", index })} />
+      <Grip label={t("dragSection", { name: label(selection) })} onPointerDown={drag({ kind: "section", id: section.id })} />
       {changePicture && <Tool label={t("swapPicture")} onClick={changePicture}><ImageUp /></Tool>}
-      <Tool label={t("moveUp")} disabled={index === 0} onClick={() => moveSection(index, index - 1)}><ArrowUp /></Tool>
-      <Tool label={t("moveDown")} disabled={index === sections.length - 1} onClick={() => moveSection(index, index + 1)}><ArrowDown /></Tool>
+      <Tool label={t("moveUp")} disabled={places[0] === section.id} onClick={() => stepSection(section.id, -1)}><ArrowUp /></Tool>
+      <Tool label={t("moveDown")} disabled={places.at(-1) === section.id} onClick={() => stepSection(section.id, 1)}><ArrowDown /></Tool>
       <Tool label={t("duplicate")} onClick={() => duplicateSection(section.id)}><Copy /></Tool>
       <Tool label={t("hide")} onClick={() => setSection(section.id, { hidden: true })}><EyeOff /></Tool>
       <Tool label={t("remove")} onClick={() => removeSection(section.id)}><Trash2 /></Tool>
@@ -255,7 +258,8 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
 
   const under = hovered?.kind === "section" ? sections.findIndex((s) => s.id === hovered.id) : -1;
   const addAt = [...(index >= 0 && item === null && boxes.selected ? [{ index, box: boxes.selected }] : []), ...(under >= 0 && boxes.hovered ? [{ index: under, box: boxes.hovered }] : [])]
-    .flatMap(({ index: i, box }) => [{ at: i, above: true, box }, { at: i + 1, above: false, box }]).filter((a, i, all) => all.findIndex((b) => b.at === a.at) === i);
+    .flatMap(({ index: i, box }) => { const over = !!sections[i].above; return [{ at: i, above: true, over, box }, { at: i + 1, above: false, over, box }]; })
+    .filter((a, i, all) => all.findIndex((b) => b.at === a.at && b.over === a.over) === i);
 
   return (
     <div ref={outer} data-canvas className="relative min-h-0 flex-1 overflow-hidden" onMouseLeave={() => setHovered(null)}>
@@ -265,7 +269,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
           onMouseMove={(e) => { const next = partAt(e.target); setHovered((h) => (same(h, next) ? h : next));
             // A text cursor over words that can be typed over.
             const el = e.target as HTMLElement;
-            if (el !== over.current) { over.current?.style.removeProperty("cursor"); over.current = el; if (wordsAt(el, next)) el.style.cursor = "text"; } }}
+            if (el !== pointedAt.current) { pointedAt.current?.style.removeProperty("cursor"); pointedAt.current = el; if (wordsAt(el, next)) el.style.cursor = "text"; } }}
           onPointerDownCapture={() => { pressed.current = performance.now(); }}
           onSubmitCapture={(e) => { e.preventDefault(); e.stopPropagation(); }}
           onClickCapture={(e) => {
@@ -308,8 +312,8 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
           </div>
         )}
         {/* Around the selected section, and the one that is pointed at. */}
-        {canEdit && !line && !rich && addAt.map(({ at, above, box }) => (
-          <button key={at} type="button" aria-label={t(above ? "addAbove" : "addBelow")} title={t(above ? "addAbove" : "addBelow")} onClick={() => onAdd(at)}
+        {canEdit && !line && !rich && addAt.map(({ at, above, over, box }) => (
+          <button key={`${at}${over}`} type="button" aria-label={t(above ? "addAbove" : "addBelow")} title={t(above ? "addAbove" : "addBelow")} onClick={() => onAdd(at, over)}
             className="pointer-events-auto absolute grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-primary text-primary-foreground shadow-md outline-none transition-transform hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 pointer-coarse:size-11"
             style={{ left: box.left + box.width / 2, top: box.top + (above ? 0 : box.height) }}>
             <Plus className="size-4" aria-hidden />
@@ -362,36 +366,41 @@ function PreviewPage() {
   const ctx: SectionContext = {
     base: `/s/${preview.handle}`, handle: preview.handle, theme, currency: preview.currency, locale,
     products: preview.products, categories: preview.categories, tree: preview.tree, collections,
-    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact,
+    whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest,
   };
+  const kind = mainPageOf(doc, page);
   const { contact } = doc.footer;
   let body: React.ReactNode;
   if (page === "home" || ownPageOf(doc, page)) body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
-  else if (page === "product" || page === "catalogue" || page === "cart") {
-    const product = preview.products[0];
-    const main = page === "product" && product
-      ? <ProductBuy handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} preview />
-      : page === "cart" ? (
+  else if (kind) {
+    const { product, title, products } = exampleOf(doc, page, preview);
+    const main = kind === "product" && product
+      ? <ProductBuy key={product.id} handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} main={productPageOf(doc, page)} preview />
+      : kind === "cart" ? (
         <div className="flex flex-col gap-4">
           <h1 className="text-2xl font-semibold" style={{ fontFamily: "var(--shop-font-heading)" }}>{tShop("cart")}</h1>
           <p className="opacity-70">{tShop("cartEmpty")}</p>
         </div>
       ) : (
         <div className="flex flex-col gap-6">
-          <h1 className="text-2xl font-semibold" style={{ fontFamily: "var(--shop-font-heading)" }}>{tShop("allProducts")}</h1>
+          <h1 className="text-2xl font-semibold" style={{ fontFamily: "var(--shop-font-heading)" }}>{title ?? tShop("allProducts")}</h1>
           <ProductGrid columns={theme.layout.columns}>
-            {preview.products.map((p) => <ProductCard key={p.id} handle={preview.handle} product={p} currency={preview.currency} layout={theme.layout} locale={locale} labels={cardLabels(tShop)} />)}
+            {products.map((p) => <ProductCard key={p.id} handle={preview.handle} product={p} currency={preview.currency} layout={theme.layout} locale={locale} labels={cardLabels(tShop)} />)}
           </ProductGrid>
-          {preview.products.length === 0 && <p>{tShop("noProducts")}</p>}
+          {products.length === 0 && <p>{tShop("noProducts")}</p>}
         </div>
       );
-    const on = (id: ShopModuleId) => page === "product" && !!product && moduleOf(doc.modules, id).on;
+    const on = (id: ShopModuleId) => kind === "product" && !!product && moduleOf(doc.modules, id).on;
+    const above = sections.filter((s) => s.above), under = sections.filter((s) => !s.above);
     body = (
       <div className="flex flex-col gap-10">
-        {main}
-        {on("reviews") && <ReviewsBlock reviews={null} locale={locale} timeZone="UTC" t={tShop} preview />}
-        {on("bought_together") && <TogetherBlock products={preview.products.slice(1, 5)} related={false} handle={preview.handle} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} />}
-        {sections.length > 0 && <ShopSectionsView sections={sections} ctx={ctx} under />}
+        {above.length > 0 && <div className="[--shop-tail:0px]"><ShopSectionsView sections={above} ctx={ctx} under /></div>}
+        <div data-main={kind} className="flex flex-col gap-10">
+          {main}
+          {on("reviews") && <ReviewsBlock reviews={null} locale={locale} timeZone="UTC" t={tShop} preview />}
+          {on("bought_together") && <TogetherBlock products={preview.products.filter((p) => p !== product).slice(0, 4)} related={false} handle={preview.handle} currency={preview.currency} layout={theme.layout} locale={locale} t={tShop} />}
+        </div>
+        {under.length > 0 && <div className="[--shop-lead:0px]"><ShopSectionsView sections={under} ctx={ctx} under /></div>}
       </div>
     );
   } else if (isPageSlug(page)) {

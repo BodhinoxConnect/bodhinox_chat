@@ -13637,7 +13637,10 @@
         "labelTone": "Label style",
         "lineColor": "Line color",
         "pictureShape": "Picture shape",
-        "pictureGap": "Space between pictures"
+        "pictureGap": "Space between pictures",
+        "note": "Note at the top",
+        "from": "Show from",
+        "until": "Show until"
       },
       "choices": {
         "style": {
@@ -13650,7 +13653,8 @@
           "featured": "Catalogue order",
           "price_asc": "Price: low to high",
           "price_desc": "Price: high to low",
-          "name": "Name"
+          "name": "Name",
+          "newest": "Newest first"
         },
         "imageSide": {
           "left": "Left",
@@ -14080,6 +14084,18 @@
         "bought_together": {
           "name": "Bought together",
           "hint": "Products that often sell with this one."
+        },
+        "side_cart": {
+          "name": "Side cart",
+          "hint": "The cart slides in beside the page, so buyers keep shopping."
+        },
+        "buy_now": {
+          "name": "Buy now button",
+          "hint": "Goes straight to checkout with this one product."
+        },
+        "photo_zoom": {
+          "name": "Large photos",
+          "hint": "Buyers press a product photo to see it large."
         }
       },
       "pagesPanelHint": "Write your store pages and set your menus.",
@@ -14355,7 +14371,7 @@
         "catalogue": "Products",
         "cart": "Cart and checkout"
       },
-      "noPageSections": "Add sections to show under this part, on every page of this kind.",
+      "noPageSections": "Add sections here, then drag them above or below this part.",
       "moduleGroups": {
         "shop": "Whole shop",
         "product": "Product page"
@@ -14539,7 +14555,88 @@
       "headerOverHint": "Shows on Home when its first section has Width: Full width, and a color or picture of its own.",
       "menuNameNeeded": "Name the menu link that has links under it, then save again.",
       "anchorTooLong": "A text that links here would get too long. Pick a shorter name.",
-      "tooManyLists": "A page can have at most {max} product lists in blank sections. Remove one, then save again."
+      "tooManyLists": "A page can have at most {max} product lists in blank sections. Remove one, then save again.",
+      "main": {
+        "hint": "What stands beside the photos of a product.",
+        "arrangement": "Arrangement",
+        "wholeShop": "The arrangement is for the whole shop, not only for this design.",
+        "sideHint": "For computers. On phones the photos come first.",
+        "order": "Order",
+        "always": "Always shown",
+        "reset": "Back to the usual order",
+        "more": "More on this page",
+        "on": "On",
+        "off": "Off"
+      },
+      "productParts": {
+        "title": "Name",
+        "price": "Price",
+        "options": "Options",
+        "size_guide": "Size guide",
+        "stock": "Stock",
+        "buy": "Buttons",
+        "notes": "Notes",
+        "share": "Share and ask",
+        "pincode": "Delivery check",
+        "save": "Save for later",
+        "alert": "Back in stock alert",
+        "description": "Description",
+        "details": "Details",
+        "disclosure": "Legal note"
+      },
+      "partHints": {
+        "options": "Only when a product has options.",
+        "below": "Write it below, under More on this page.",
+        "soldOut": "Only when a product is sold out.",
+        "fromProduct": "Comes from the product itself.",
+        "moduleOff": "The switch turns it on in the whole shop."
+      },
+      "designs": {
+        "title": "Page designs",
+        "add": "Add a page design",
+        "hint": "Another design of the product page or a list, for some products or categories.",
+        "forProducts": "For products",
+        "forLists": "For product lists",
+        "newProduct": "Product design",
+        "newList": "List design",
+        "unused": "Not used yet",
+        "usedBy": "{count, plural, =0 {Not used yet} one {Used in # place} other {Used in # places}}",
+        "full": "A shop can have at most {max} page designs.",
+        "panelHint": "Shown instead of the usual page, for what you pick here.",
+        "pickFor": "Not used yet: pick who it is for.",
+        "categories": "Categories",
+        "products": "Products",
+        "collections": "Collections",
+        "withSubs": "Sub-categories are included.",
+        "productWins": "A product picked here wins over its category.",
+        "takenBy": "The design {name} comes first and is used instead.",
+        "gone": "No longer in the shop",
+        "removeOne": "Remove {name}",
+        "listFull": "At most {max} here.",
+        "addTo": {
+          "categories": "Add a category",
+          "products": "Add a product",
+          "collections": "Add a collection"
+        },
+        "choose": {
+          "categories": "Choose a category",
+          "collections": "Choose a collection"
+        },
+        "remove": "Remove design",
+        "removeTitle": "Remove {name}?",
+        "removeBody": "Its sections go with it, and what it was for gets the usual page again. Undo brings it back until you leave the builder."
+      },
+      "sectionAbove": "Show above {part}",
+      "sectionBelow": "Show below {part}",
+      "dates": {
+        "title": "When it shows",
+        "from": "Show from",
+        "until": "Show until",
+        "hint": "Leave empty to show it always. Buyers see it only between these times; you always see it here.",
+        "waiting": "From {date}",
+        "ended": "Ended",
+        "wrong": "The end is before the start."
+      }
     },
     "reviews": {
       "title": "Reviews",
@@ -23630,7 +23727,8 @@
       "askText": "Hi, I have a question about {product}: {url}",
       "soldOutOption": "{value}, sold out",
       "maxReached": "Only {count} left",
-      "buyBar": "Buy"
+      "buyBar": "Buy",
+      "buyNow": "Buy now"
     },
     "home": "Home",
     "allProducts": "All products",
@@ -24017,7 +24115,23 @@
       "no": "No",
       "refused": "Sorry, this shop is only for people aged {age} or older."
     },
-    "emptyColumn": "Add a block here."
+    "emptyColumn": "Add a block here.",
+    "zoom": {
+      "open": "Open photo {n} of {total} large",
+      "photo": "Photo {n} of {total}",
+      "in": "Zoom in",
+      "out": "Zoom out",
+      "previous": "Previous photo",
+      "next": "Next photo"
+    },
+    "sideCart": {
+      "retry": "Try again"
+    },
+    "oneItem": {
+      "note": "Only this item. Your cart stays as it is.",
+      "toCart": "Go to your cart",
+      "gone": "This item is no longer on sale."
+    }
   },
   "ShopMarketing": {
     "email": {

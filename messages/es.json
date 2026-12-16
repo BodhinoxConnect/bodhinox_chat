@@ -13637,7 +13637,10 @@
         "labelTone": "Estilo de la etiqueta",
         "lineColor": "Color de la línea",
         "pictureShape": "Forma de la imagen",
-        "pictureGap": "Espacio entre imágenes"
+        "pictureGap": "Espacio entre imágenes",
+        "note": "Nota en la parte superior",
+        "from": "Mostrar desde",
+        "until": "Mostrar hasta"
       },
       "choices": {
         "style": {
@@ -13650,7 +13653,8 @@
           "featured": "Orden del catálogo",
           "price_asc": "Precio: de menor a mayor",
           "price_desc": "Precio: de mayor a menor",
-          "name": "Nombre"
+          "name": "Nombre",
+          "newest": "Más recientes primero"
         },
         "imageSide": {
           "left": "Izquierda",
@@ -14080,6 +14084,18 @@
         "bought_together": {
           "name": "Comprados juntos",
           "hint": "Productos que suelen venderse con este."
+        },
+        "side_cart": {
+          "name": "Carrito lateral",
+          "hint": "El carrito se abre junto a la página y el comprador sigue comprando."
+        },
+        "buy_now": {
+          "name": "Botón Comprar ahora",
+          "hint": "Va directo al pago con este único producto."
+        },
+        "photo_zoom": {
+          "name": "Fotos en grande",
+          "hint": "El comprador pulsa una foto del producto para verla en grande."
         }
       },
       "pagesPanelHint": "Escribe las páginas de tu tienda y configura los menús.",
@@ -14355,7 +14371,7 @@
         "catalogue": "Productos",
         "cart": "Carrito y pago"
       },
-      "noPageSections": "Añade secciones para mostrarlas debajo, en todas las páginas de este tipo.",
+      "noPageSections": "Añade secciones aquí y arrástralas encima o debajo de esta parte.",
       "moduleGroups": {
         "shop": "Toda la tienda",
         "product": "Página del producto"
@@ -14539,7 +14555,88 @@
       "headerOverHint": "Se ve en la página de inicio cuando su primera sección tiene Ancho: Completo y un color o una imagen propios.",
       "menuNameNeeded": "Pon nombre al enlace del menú que tiene enlaces debajo y guarda de nuevo.",
       "anchorTooLong": "Un texto que enlaza aquí quedaría demasiado largo. Elige un nombre más corto.",
-      "tooManyLists": "Una página puede tener como máximo {max} listas de productos en secciones en blanco. Quita una y guarda de nuevo."
+      "tooManyLists": "Una página puede tener como máximo {max} listas de productos en secciones en blanco. Quita una y guarda de nuevo.",
+      "main": {
+        "hint": "Lo que va junto a las fotos de un producto.",
+        "arrangement": "Disposición",
+        "wholeShop": "La disposición vale para toda la tienda, no solo para este diseño.",
+        "sideHint": "Para ordenadores. En el móvil las fotos van primero.",
+        "order": "Orden",
+        "always": "Siempre visible",
+        "reset": "Volver al orden habitual",
+        "more": "Más en esta página",
+        "on": "Activado",
+        "off": "Desactivado"
+      },
+      "productParts": {
+        "title": "Nombre",
+        "price": "Precio",
+        "options": "Opciones",
+        "size_guide": "Guía de tallas",
+        "stock": "Existencias",
+        "buy": "Botones",
+        "notes": "Notas",
+        "share": "Compartir y preguntar",
+        "pincode": "Comprobar entrega",
+        "save": "Guardar para después",
+        "alert": "Aviso de reposición",
+        "description": "Descripción",
+        "details": "Detalles",
+        "disclosure": "Nota legal"
+      },
+      "partHints": {
+        "options": "Solo si el producto tiene opciones.",
+        "below": "Escríbelo abajo, en Más en esta página.",
+        "soldOut": "Solo si el producto está agotado.",
+        "fromProduct": "Viene del propio producto.",
+        "moduleOff": "El interruptor lo activa en toda la tienda."
+      },
+      "designs": {
+        "title": "Diseños de página",
+        "add": "Añadir un diseño de página",
+        "hint": "Otro diseño de la página del producto o de una lista, para algunos productos o categorías.",
+        "forProducts": "Para productos",
+        "forLists": "Para listas de productos",
+        "newProduct": "Diseño de producto",
+        "newList": "Diseño de lista",
+        "unused": "Aún sin usar",
+        "usedBy": "{count, plural, =0 {Aún sin usar} one {Se usa en # lugar} other {Se usa en # lugares}}",
+        "full": "Una tienda puede tener como máximo {max} diseños de página.",
+        "panelHint": "Se muestra en lugar de la página habitual, para lo que elijas aquí.",
+        "pickFor": "Aún sin usar: elige para qué es.",
+        "categories": "Categorías",
+        "products": "Productos",
+        "collections": "Colecciones",
+        "withSubs": "Las subcategorías están incluidas.",
+        "productWins": "Un producto elegido aquí tiene prioridad sobre su categoría.",
+        "takenBy": "El diseño {name} va primero y se usa en su lugar.",
+        "gone": "Ya no está en la tienda",
+        "removeOne": "Quitar {name}",
+        "listFull": "Como máximo {max} aquí.",
+        "addTo": {
+          "categories": "Añadir una categoría",
+          "products": "Añadir un producto",
+          "collections": "Añadir una colección"
+        },
+        "choose": {
+          "categories": "Elige una categoría",
+          "collections": "Elige una colección"
+        },
+        "remove": "Quitar diseño",
+        "removeTitle": "¿Quitar {name}?",
+        "removeBody": "Sus secciones también se quitan, y vuelve a usarse la página habitual. Deshacer lo recupera hasta que salgas del editor."
+      },
+      "sectionAbove": "Mostrar encima de {part}",
+      "sectionBelow": "Mostrar debajo de {part}",
+      "dates": {
+        "title": "Cuándo se muestra",
+        "from": "Mostrar desde",
+        "until": "Mostrar hasta",
+        "hint": "Déjalo vacío para mostrarlo siempre. Los compradores lo ven solo entre estas horas; tú siempre lo ves aquí.",
+        "waiting": "Desde {date}",
+        "ended": "Terminado",
+        "wrong": "El final es anterior al inicio."
+      }
     },
     "reviews": {
       "title": "Reseñas",
@@ -23630,7 +23727,8 @@
       "askText": "Hi, I have a question about {product}: {url}",
       "soldOutOption": "{value}, sold out",
       "maxReached": "Only {count} left",
-      "buyBar": "Buy"
+      "buyBar": "Buy",
+      "buyNow": "Comprar ahora"
     },
     "home": "Inicio",
     "allProducts": "Todos los productos",
@@ -24017,7 +24115,23 @@
       "no": "No",
       "refused": "Lo sentimos, esta tienda es solo para personas de {age} años o más."
     },
-    "emptyColumn": "Añade un bloque aquí."
+    "emptyColumn": "Añade un bloque aquí.",
+    "zoom": {
+      "open": "Abrir la foto {n} de {total} en grande",
+      "photo": "Foto {n} de {total}",
+      "in": "Acercar",
+      "out": "Alejar",
+      "previous": "Foto anterior",
+      "next": "Foto siguiente"
+    },
+    "sideCart": {
+      "retry": "Intentar de nuevo"
+    },
+    "oneItem": {
+      "note": "Solo este artículo. Tu carrito queda como está.",
+      "toCart": "Ir a tu carrito",
+      "gone": "Este artículo ya no está a la venta."
+    }
   },
   "ShopMarketing": {
     "email": {

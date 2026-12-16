@@ -78,6 +78,8 @@ export function BlockLook({ fields, values, idPrefix, onChange }: { fields: Shop
 // Section
 
 type StyleChoice = Exclude<keyof typeof SECTION_STYLE_OPTIONS, "scheme">;
+/** Not how a section looks, so "Reset" leaves them. */
+const KEPT: ReadonlySet<string> = new Set(["anchor", "from", "until"]);
 const designField = (key: string): ShopField => SECTION_DESIGN_FIELDS.find((f) => f.key === key)!;
 
 export function SectionLook({ section }: { section: ShopSection }) {
@@ -157,8 +159,14 @@ export function SectionLook({ section }: { section: ShopSection }) {
           }} />
         )}
       </FieldGroup>
-      {canEdit && Object.keys(style).some((key) => key !== "anchor") && (
-        <div className="px-3 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => set({ anchor: style.anchor ?? null })}><RotateCcw />{t("resetLook")}</Button></div>
+
+      <FieldGroup title={t("dates.title")}>
+        {field("from")}
+        {field("until")}
+        <p className="text-xs text-muted-foreground">{t(style.from && style.until && Date.parse(style.until) <= Date.parse(style.from) ? "dates.wrong" : "dates.hint")}</p>
+      </FieldGroup>
+      {canEdit && Object.keys(style).some((key) => !KEPT.has(key)) && (
+        <div className="px-3 py-3"><Button type="button" size="sm" variant="ghost" onClick={() => set({ anchor: style.anchor ?? null, from: style.from ?? null, until: style.until ?? null })}><RotateCcw />{t("resetLook")}</Button></div>
       )}
     </>
   );

@@ -28,12 +28,12 @@ type Shelf = "basic" | "ready" | "saved";
 const GROUPS = Object.keys(SECTION_GROUPS) as SectionGroup[];
 const Title = ({ children }: { children: ReactNode }) => <h3 className="pb-2 pt-4 text-[13px] font-semibold">{children}</h3>;
 
-export function SectionPicker({ at, onClose }: { at: number; onClose: () => void }) {
+export function SectionPicker({ at, above, onClose }: { at: number; /** Over the page's main part. */ above?: boolean; onClose: () => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const tr = useTranslations("Commerce.storeReady") as unknown as ReadyT;
   const { view, doc, insertSection } = useBuilder();
   const preview = useShopPreview(view);
-  const add = (section: ShopSection) => { insertSection(section, at); onClose(); };
+  const add = (section: ShopSection) => { insertSection(section, at, above); onClose(); };
   /** A ready-made or saved section, listed by the name it was picked by. */
   const addNamed = (section: ShopSection, name: string) => add({ ...structuredClone(section), id: newId(), name: name.slice(0, 40).trim() });
   const writer = useSectionWriter(null, add);

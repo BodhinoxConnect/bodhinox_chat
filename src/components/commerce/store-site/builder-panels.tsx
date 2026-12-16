@@ -9,22 +9,23 @@ import { useTranslations } from "next-intl";
 import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import {
-  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, Menu, Package, PanelBottom, PanelTop, Phone, Plus, ShieldCheck, ShoppingBag, Sparkles, X, type LucideIcon,
+  ArrowLeft, ChevronRight, CircleHelp, ClipboardPaste, Eye, EyeOff, File, FileText, House, LayoutGrid, Menu, Package, PanelBottom, PanelTop, Phone, Plus, ShieldCheck, ShoppingBag, Sparkles, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import {
   contentOf, MODULE_GROUPS, moduleOf, pagesOn, POLICY_SLUGS, SHOP_CONTENT_LIMITS,
-  type ShopModuleId, type ShopPageSlug, type ShopSection,
+  type DesignedPage, type SectionStyle, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { STEADY_MS } from "./builder-blocks";
 import { AddRow, BlockOutline, Draggable, NameInput, partText, Row, ROW_TOOL, useSectionBlocks } from "./builder-block-list";
 import { useBuilder, useSectionName } from "./builder-context";
 import { MODULE_ICON, SECTION_ICON } from "./builder-icons";
-import { addOwnPage, ownPageOf, PAGE_STARTERS, type PageStarter } from "./builder-pages";
+import { addDesign, addOwnPage, designOf, MAIN, mainPageOf, ownPageOf, PAGE_STARTERS, placesOf, withModule, type PageStarter } from "./builder-pages";
 import { SectionSketch } from "./builder-sketch";
 
 /** `naming`: the field the title is being typed in, in its place. */
@@ -71,8 +72,19 @@ const GroupTitle = ({ children }: { children: ReactNode }) => <h3 className="px-
 // ---------------------------------------------------------------------------
 // Sections
 
-function SectionRow({ section, open, held, onPick, onOpen }: {
-  section: ShopSection; open: boolean | undefined; /** Was open until the last click, which may be the first of a double click: the rows stay where they are. */ held: boolean; onPick: () => void; onOpen: (open: boolean) => void;
+/** When buyers see a section that has dates: not yet, or not any more. */
+function useDates() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { formatWith } = useWorkspaceTime();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 20_000); return () => window.clearInterval(timer); }, []);
+  return (style: SectionStyle | undefined): string | null =>
+    (style?.until && Date.parse(style.until) <= now ? t("dates.ended")
+      : style?.from && Date.parse(style.from) > now ? t("dates.waiting", { date: formatWith(style.from, { dateStyle: "medium", timeStyle: "short" }) }) : null);
+}
+
+function SectionRow({ section, dates, open, held, onPick, onOpen }: {
+  section: ShopSection; /** Why buyers do not see it now. */ dates: string | null; open: boolean | undefined; /** Was open until the last click, which may be the first of a double click: the rows stay where they are. */ held: boolean; onPick: () => void; onOpen: (open: boolean) => void;
 }) {
   const t = useTranslations("Commerce.storeEditor");
   const { selection, select, sectionPage, setPage, setSection, canEdit } = useBuilder();
@@ -85,7 +97,7 @@ function SectionRow({ section, open, held, onPick, onOpen }: {
   const pick = () => { onPick(); select({ kind: "section", id: section.id }); setPage(sectionPage); };
   return (
     <Draggable id={section.id} name={name}>{(handle) => (<>
-      <Row icon={SECTION_ICON[section.type]} label={name} detail={partText(section.settings, ...(section.type === "blocks" ? section.items : section.items.slice(0, 1)))} active={!!here && !inside} muted={section.hidden} onClick={pick}
+      <Row icon={SECTION_ICON[section.type]} label={name} detail={dates ?? partText(section.settings, ...(section.type === "blocks" ? section.items : section.items.slice(0, 1)))} active={!!here && !inside} muted={section.hidden || !!dates} onClick={pick}
         naming={naming ? <NameInput section={section} onDone={() => setNaming(false)} /> : undefined} onDoubleClick={canEdit ? () => setNaming(true) : undefined}
         lead={blocks ? (
           <button type="button" aria-expanded={expanded} aria-label={`${name}: ${t("blocks")}`} onClick={() => { if (inside) pick(); onOpen(!expanded); }}
@@ -112,10 +124,25 @@ const Gap = () => <span aria-hidden className="w-6 shrink-0 pointer-coarse:w-11"
 /** Which sections of the outline were opened or closed by hand; the others are open while they are selected. */
 export type OpenSections = Record<string, boolean>;
 
+/** The product, the list or the cart among the sections of its page: they can be put over it or under it. */
+function MainRow({ page }: { page: DesignedPage }) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { selection, select, sectionPage, setPage, setWorkspace } = useBuilder();
+  const name = t(`mainPart.${page}`);
+  const open = () => {
+    setPage(sectionPage);
+    select(page === "product" ? { kind: "main" } : null);
+    if (page !== "product") setWorkspace("theme");
+  };
+  return <Draggable id={MAIN} name={name}>{(handle) => <Row icon={page === "cart" ? ShoppingBag : page === "product" ? Package : LayoutGrid} label={name} lead={<Gap />} active={selection?.kind === "main"} onClick={open}>{handle}<Chevron /></Row>}</Draggable>;
+}
+
 export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: number) => void; onWrite: () => void; open: OpenSections; onOpen: (open: OpenSections) => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { doc, sections, sectionPage, selection, select, setPage, setWorkspace, moveSection, copied, pasteSection, canEdit } = useBuilder();
-  const own = ownPageOf(doc, sectionPage);
+  const { doc, sections, sectionPage, selection, select, placeSection, setPage, copied, pasteSection, canEdit } = useBuilder();
+  const own = ownPageOf(doc, sectionPage), design = designOf(doc, sectionPage), main = mainPageOf(doc, sectionPage);
+  const places = placesOf(doc, sectionPage);
+  const datesOf = useDates();
   const [held, setHeld] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -127,25 +154,26 @@ export function SectionsPanel({ onAdd, onWrite, open, onOpen }: { onAdd: (at: nu
   };
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const end = ({ active, over }: DragEndEvent) => {
-    if (over) moveSection(sections.findIndex((s) => s.id === active.id), sections.findIndex((s) => s.id === over.id));
+    if (!over || active.id === over.id) return;
+    const to = places.indexOf(String(over.id));
+    placeSection(String(active.id), places.indexOf(String(active.id)) < to ? places[to + 1] ?? null : places[to]);
   };
   return (
     <>
-      <PanelHeader title={own ? own.title : t(`pageNames.${sectionPage}` as never)} />
+      <PanelHeader title={own?.title ?? design?.name ?? t(`pageNames.${sectionPage}` as never)} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <GroupTitle>{t("header")}</GroupTitle>
         <Row icon={PanelTop} label={t("header")} detail={doc.theme.announcement} lead={<Gap />} active={selection?.kind === "header"} onClick={() => select({ kind: "header" })} />
         <GroupTitle>{t("tabs.sections")}</GroupTitle>
-        {sectionPage !== "home" && !own && (
-          <Row icon={sectionPage === "cart" ? ShoppingBag : Package} label={t(`mainPart.${sectionPage}` as never)} lead={<Gap />}
-            onClick={() => { select(null); setPage(sectionPage); setWorkspace(sectionPage === "product" ? "modules" : "theme"); }}><Chevron /></Row>
-        )}
         <DndContext id="store-sections" sensors={sensors} collisionDetection={closestCenter} onDragEnd={end}>
-          <SortableContext items={sections.map((s) => s.id)} strategy={verticalListSortingStrategy}>
-            <ul className="space-y-0.5">{sections.map((section) => <SectionRow key={section.id} section={section} open={open[section.id]} held={held === section.id} onPick={hold} onOpen={(on) => onOpen({ ...open, [section.id]: on })} />)}</ul>
+          <SortableContext items={places} strategy={verticalListSortingStrategy}>
+            <ul className="space-y-0.5">{places.map((id) => {
+              const section = sections.find((s) => s.id === id);
+              return section ? <SectionRow key={section.id} section={section} dates={datesOf(section.style)} open={open[section.id]} held={held === section.id} onPick={hold} onOpen={(on) => onOpen({ ...open, [section.id]: on })} /> : main && <MainRow key={MAIN} page={main} />;
+            })}</ul>
           </SortableContext>
         </DndContext>
-        {sections.length === 0 && <p className="px-2 py-2 text-[13px] text-muted-foreground">{t(sectionPage === "home" || own ? "noSections" : "noPageSections")}</p>}
+        {sections.length === 0 && <p className="px-2 py-2 text-[13px] text-muted-foreground">{t(main ? "noPageSections" : "noSections")}</p>}
         {canEdit && (
           <div className="pl-6 pointer-coarse:pl-11">
             <AddRow onClick={() => { setPage(sectionPage); onAdd(sections.length); }}>{t("addSection")}</AddRow>
@@ -169,8 +197,9 @@ export function ModulesPanel() {
   /** A product page module is shown on the product page. */
   const pick = (id: ShopModuleId) => {
     select({ kind: "module", id });
-    if ((MODULE_GROUPS.product as readonly ShopModuleId[]).includes(id)) setPage("product");
-    else if (page === "product") setPage("home");
+    const onProduct = mainPageOf(doc, page) === "product";
+    if ((MODULE_GROUPS.product as readonly ShopModuleId[]).includes(id)) { if (!onProduct) setPage("product"); }
+    else if (onProduct) setPage("home");
   };
   const list = (ids: readonly ShopModuleId[]) => (
       <ul className="space-y-0.5">
@@ -190,7 +219,7 @@ export function ModulesPanel() {
                 </span>
               </button>
               <Switch checked={entry.on} disabled={!canEdit} aria-label={name}
-                onCheckedChange={(on) => { update({ modules: { ...doc.modules, [id]: { ...entry, on } } }); if (on) pick(id); }} />
+                onCheckedChange={(on) => { update(withModule(doc, page, id, on)); if (on) pick(id); }} />
             </li>
           );
         })}
@@ -228,6 +257,13 @@ export function PagesPanel() {
     select({ kind: "own", id: next.id });
     setAdding(false);
   };
+  const designs = doc.designs ?? [];
+  const addPageDesign = (kind: "product" | "catalogue") => {
+    const next = addDesign(doc, kind, t(kind === "product" ? "designs.newProduct" : "designs.newList"));
+    update({ designs: next.doc.designs });
+    setPage(`design:${next.id}`);
+    select({ kind: "design", id: next.id });
+  };
   if (adding) return <StarterPicker onPick={add} onClose={() => setAdding(false)} />;
   const on = pagesOn(contentOf(doc));
   const row = (slug: ShopPageSlug, detail: string | null) => (
@@ -253,6 +289,26 @@ export function PagesPanel() {
         {canEdit && pages.length < SHOP_CONTENT_LIMITS.customPages && (
           <Button type="button" variant="outline" className="mx-2 mt-2 w-[calc(100%-1rem)]" onClick={() => setAdding(true)}><Plus />{t("addPage")}</Button>
         )}
+        <GroupTitle>{t("designs.title")}</GroupTitle>
+        <p className="px-2 pb-1 text-xs text-muted-foreground">{t("designs.hint")}</p>
+        <ul className="space-y-0.5">{designs.map((d) => {
+          const count = d.categories.length + d.products.length + d.collections.length;
+          return (
+            <li key={d.id}>
+              <Row icon={d.page === "product" ? Package : LayoutGrid} label={d.name || t(d.page === "product" ? "designs.newProduct" : "designs.newList")} detail={count ? t("designs.usedBy", { count }) : t("designs.unused")} active={selection?.kind === "design" && selection.id === d.id}
+                onClick={() => { select({ kind: "design", id: d.id }); setPage(`design:${d.id}`); }}><Chevron /></Row>
+            </li>
+          );
+        })}</ul>
+        {canEdit && (designs.length < SHOP_CONTENT_LIMITS.designs ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button type="button" variant="outline" className="mx-2 mt-2 w-[calc(100%-1rem)]" />}><Plus />{t("designs.add")}</DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              <DropdownMenuItem onClick={() => addPageDesign("product")}><Package />{t("designs.forProducts")}</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => addPageDesign("catalogue")}><LayoutGrid />{t("designs.forLists")}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : <p className="px-2 pt-1 text-xs text-muted-foreground">{t("designs.full", { max: SHOP_CONTENT_LIMITS.designs })}</p>)}
         <GroupTitle>{t("groupPages")}</GroupTitle>
         <ul className="space-y-0.5">{(["about", "contact", "faq"] as const).map((slug) => row(slug, on[slug] ? null : t("pageOff")))}</ul>
         <GroupTitle>{t("groupPolicies")}</GroupTitle>

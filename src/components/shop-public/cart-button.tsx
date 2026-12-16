@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ShoppingBag } from 'lucide-react';
-import { CART_EVENT, cartCount, readCart } from './cart-store';
+import { CART_EVENT, cartCount, openSideCart, readCart } from './cart-store';
 
 /** The header's cart link with the item count from the browser cart. */
 export function CartButton({ handle, label }: { handle: string; label: string }) {
@@ -16,7 +16,7 @@ export function CartButton({ handle, label }: { handle: string; label: string })
     return () => { window.removeEventListener(CART_EVENT, update); window.removeEventListener('storage', update); };
   }, [handle]);
   return (
-    <Link href={`/s/${handle}/cart`} aria-label={`${label} (${count})`}
+    <Link href={`/s/${handle}/cart`} onClick={openSideCart(handle)} aria-label={`${label} (${count})`}
       className="relative grid size-11 place-items-center rounded-full hover:bg-black/5">
       <ShoppingBag className="size-5" aria-hidden />
       {count > 0 && (

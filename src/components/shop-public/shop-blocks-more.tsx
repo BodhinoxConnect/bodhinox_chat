@@ -105,7 +105,7 @@ export function CountdownBlock({ item, ctx }: BlockProps) {
 /** The products of a products block: its collection's, its category's, or the shop's first ones. A collection that is gone or not published has none. */
 export function productsOf(item: FieldValues, ctx: SectionContext): PublicProduct[] {
   const collection = str(item, 'collection'), limit = num(item, 'limit', 4);
-  return collection ? pickCollectionProducts(ctx.products, ctx.collections?.[collection]?.productIds ?? [], limit) : pickProducts(ctx.products, { ...item, limit }, categoryTree(ctx.tree));
+  return collection ? pickCollectionProducts(ctx.products, ctx.collections?.[collection]?.productIds ?? [], limit) : pickProducts(ctx.products, { ...item, limit }, categoryTree(ctx.tree), ctx.newest);
 }
 
 export function ProductsBlock({ item, ctx, textClass }: BlockProps & { textClass: string }) {

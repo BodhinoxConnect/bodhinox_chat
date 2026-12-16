@@ -17,7 +17,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
-import { loadCategoryTree, loadPolicyFacts, type PublicProduct, type ShopPolicyFacts } from './public-shop';
+import { loadCategoryTree, loadPolicyFacts, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
 import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-products';
 import {
   allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, SHOP_CONTENT_LIMITS, storedBytes, type ShopDocument,
@@ -54,6 +54,8 @@ export interface ThemeEditorView {
     tree: Array<{ id: string; name: string; parentId: string | null }>;
     /** Every collection (published or not), for "featured collection" sections and links. */
     collections: Array<{ id: string; title: string; slug: string; published: boolean; productIds: string[] }>;
+    /** Those products' ids, the latest added first. */
+    newest: string[];
     facts: ShopPolicyFacts;
   };
 }
@@ -83,7 +85,8 @@ const previewImage: ImageUrlStrategy = (image) => image.url ?? (image.bucket && 
 
 /** Every product the draft's sections name, and the first ones of every collection they name. */
 function draftProductIds(doc: ShopDocument, collections: ThemeEditorView['preview']['collections']): string[] {
-  const ids = new Set<string>();
+  // The products a page design is for are listed by name in its settings, and one of them is on the canvas.
+  const ids = new Set<string>((doc.designs ?? []).flatMap((design) => design.products));
   for (const section of [...allSections(doc), ...(doc.saved ?? []).map((entry) => entry.section)]) {
     for (const values of [section.settings, ...section.items]) {
       if (typeof values.product === 'string') ids.add(values.product);
@@ -138,7 +141,14 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       collections.push({ id: c.id, title: c.title, slug: c.slug, published: c.published,
         productIds: await collectionProductIds(tx, ctx.accountId, { id: c.id, kind: c.kind, rules: readStoredRules(c.rules), match: c.match, sort: c.sort }, PREVIEW_PRODUCTS) });
     }
-    const named = draftProductIds(draft, collections).filter((id) => !products.some((p) => p.id === id));
+    const latest = await pageProductIds(tx, ctx.accountId, { sort: 'newest' }, null, 24);
+    // Something for the canvas to show each page design with.
+    const shownWith: string[] = [];
+    for (const { categories: [first], collections: [of] } of draft.designs ?? []) {
+      if (first) shownWith.push(...(await pageProductIds(tx, ctx.accountId, { sort: 'featured', categoryId: first, withChildren: true }, null, 12)).ids);
+      else if (of) shownWith.push(...(collections.find((c) => c.id === of)?.productIds.slice(0, 12) ?? []));
+    }
+    const named = [...new Set([...draftProductIds(draft, collections), ...latest.ids, ...shownWith])].filter((id) => !products.some((p) => p.id === id));
     if (named.length) products.push(...await loadProductsWith(tx, ctx.accountId, { productIds: named, limit: named.length }, previewImage));
     return {
       ready: !!row, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
@@ -149,6 +159,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
         handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null,
         whatsappPhone: row?.whatsapp_phone ?? null, products, categories,
         tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts,
+        newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),
       },
     };
   });

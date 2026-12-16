@@ -17,7 +17,9 @@ import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { allSections, moduleOf, parseSection, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
 import { resolveTheme, ShopThemeError, type ResolvedShopTheme, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
 import { pasteStyle } from "./builder-blocks";
-import { newId, ownPageOf, pageOfSection, sectionLimit, sectionPageOf, sectionsOf, withOwnAnchor, withSections, type PreviewPage, type SectionPage } from "./builder-pages";
+import {
+  designOf, mainPageOf, newId, ownPageOf, pageOfSection, placePart, putSection, sectionLimit, sectionPageOf, sectionsOf, stepPart, withOwnAnchor, withSections, type PreviewPage, type SectionPage,
+} from "./builder-pages";
 
 export type Workspace = "sections" | "theme" | "modules" | "pages" | "history";
 export type Device = "desktop" | "tablet" | "phone";
@@ -29,6 +31,9 @@ export type Selection =
   | { kind: "module"; id: ShopModuleId; item?: number }
   | { kind: "page"; slug: ShopPageSlug }
   | { kind: "own"; id: string }
+  /** A page design, and the main part of the product page. */
+  | { kind: "design"; id: string }
+  | { kind: "main" }
   | { kind: "listing" }
   | null;
 /** The two sides of the settings of a section or block: what it says, and how it looks. */
@@ -56,6 +61,7 @@ export function useSectionName() {
 /** The same selection after the draft went from `before` to `after`: nothing when its part is gone, the whole part when its block may be another one now. */
 function stillSelected(now: Selection, before: ShopDocument, after: ShopDocument): Selection {
   if (now?.kind === "own") return ownPageOf(after, `own:${now.id}`) ? now : null;
+  if (now?.kind === "design") return designOf(after, `design:${now.id}`) ? now : null;
   if (now?.kind !== "section" && now?.kind !== "module") return now;
   const itemsIn = (doc: ShopDocument) => (now.kind === "module" ? moduleOf(doc.modules, now.id).items : allSections(doc).find((s) => s.id === now.id)?.items);
   const [was, is] = [itemsIn(before), itemsIn(after)];
@@ -75,14 +81,17 @@ export interface Builder {
   update: (patch: Partial<ShopDocument>, key?: string) => void;
   setTheme: (patch: Partial<ShopThemeSettings>, key?: string) => void;
   setSection: (id: string, patch: Partial<ShopSection> | ((now: ShopSection) => Partial<ShopSection>), key?: string) => void;
-  insertSection: (section: ShopSection, at: number) => void;
-  moveSection: (from: number, to: number) => void;
+  /** `above`: over the page's main part, where "at" alone does not tell. */
+  insertSection: (section: ShopSection, at: number, above?: boolean) => void;
+  /** A section, or the page's main part (MAIN), before another one or at the end. */
+  placeSection: (id: string, before: string | null) => void;
+  stepSection: (id: string, by: 1 | -1) => void;
   duplicateSection: (id: string) => void;
   removeSection: (id: string) => void;
   /** The section that was copied, to paste on any page. */
   copied: ShopSection | null;
   copySection: (id: string) => void;
-  pasteSection: (at: number) => void;
+  pasteSection: (at: number, above?: boolean) => void;
   /** The look of a section that was copied, to give to another one. */
   copiedLook: SectionStyle | null;
   copyLook: (style: SectionStyle | undefined) => void;
@@ -197,26 +206,22 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     toast.error(t("tooManyHere", { max: sectionLimit(sectionPage) }));
     return true;
   }, [sectionPage, t]);
-  const insertSection = useCallback((section: ShopSection, at: number) => {
+  const insertSection = useCallback((section: ShopSection, at: number, above?: boolean) => {
     if (full()) return;
-    const next = [...sectionsOf(latest.current, sectionPage)];
-    next.splice(at, 0, withOwnAnchor(section, next));
-    setSections(next);
+    setSections(putSection(latest.current, sectionPage, withOwnAnchor(section, sectionsOf(latest.current, sectionPage)), at, above));
     setPage(sectionPage);
     select({ kind: "section", id: section.id });
   }, [full, sectionPage, setSections]);
-  const moveSection = useCallback((from: number, to: number) => {
-    const list = sectionsOf(latest.current, sectionPage);
-    if (from === to || from < 0 || to < 0 || to >= list.length) return;
-    const next = [...list];
-    const [item] = next.splice(from, 1);
-    next.splice(to, 0, item);
-    setSections(next);
+  const reorder = useCallback((next: ShopSection[]) => {
+    const now = sectionsOf(latest.current, sectionPage);
+    if (next.some((s, i) => s.id !== now[i].id || !!s.above !== !!now[i].above)) setSections(next);
   }, [sectionPage, setSections]);
+  const placeSection = useCallback((id: string, before: string | null) => reorder(placePart(latest.current, sectionPage, id, before)), [reorder, sectionPage]);
+  const stepSection = useCallback((id: string, by: 1 | -1) => reorder(stepPart(latest.current, sectionPage, id, by)), [reorder, sectionPage]);
   const duplicateSection = useCallback((id: string) => {
     const list = sectionsOf(latest.current, sectionPage);
     const at = list.findIndex((s) => s.id === id);
-    if (at >= 0) insertSection({ ...structuredClone(list[at]), id: newId() }, at + 1);
+    if (at >= 0) insertSection({ ...structuredClone(list[at]), id: newId() }, at + 1, !!list[at].above);
   }, [insertSection, sectionPage]);
   const copySection = useCallback((id: string) => {
     const section = allSections(latest.current).find((s) => s.id === id);
@@ -224,7 +229,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     setCopied(structuredClone(section));
     toast.success(t("copied"));
   }, [t]);
-  const pasteSection = useCallback((at: number) => { if (copied) insertSection({ ...structuredClone(copied), id: newId() }, at); }, [copied, insertSection]);
+  const pasteSection = useCallback((at: number, above?: boolean) => { if (copied) insertSection({ ...structuredClone(copied), id: newId() }, at, above); }, [copied, insertSection]);
   const copyLook = useCallback((style: SectionStyle | undefined) => { setCopiedLook(style ?? {}); toast.success(t("lookCopied")); }, [t]);
   const pasteLook = useCallback((id: string) => { if (copiedLook) setSection(id, (now) => ({ style: pasteStyle(now, copiedLook) })); }, [copiedLook, setSection]);
   const copyBlockLook = useCallback((item: FieldValues) => { setCopiedBlock(item); toast.success(t("lookCopied")); }, [t]);
@@ -295,13 +300,15 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     if (!res?.ok) {
       const code = typeof data?.code === "string" ? data.code : "invalid";
       // The refused value's path names the section it is in: open it, so the mistake is in view.
-      const where = data?.field?.match(/^(?:pageSections\.(product|catalogue|cart)\.|customPages\.(\d+)\.sections\.|sections\.)(\d+)\./);
+      const where = data?.field?.match(/^(?:pageSections\.(product|catalogue|cart)\.|(?:customPages|designs)\.\d+\.sections\.|sections\.)(\d+)\./);
       const own = latest.current.customPages?.[Number(data?.field?.match(/^customPages\.(\d+)\./)?.[1] ?? -1)];
-      const on = (own ? `own:${own.id}` : where?.[1] ?? "home") as SectionPage;
-      const bad = where ? sectionsOf(latest.current, on)[Number(where[3])] : null;
-      if (bad) setTab("section", data?.field?.includes(`.${where![3]}.style.`) ? "design" : "content");
+      const design = latest.current.designs?.[Number(data?.field?.match(/^designs\.(\d+)\./)?.[1] ?? -1)];
+      const on = (own ? `own:${own.id}` : design ? `design:${design.id}` : where?.[1] ?? "home") as SectionPage;
+      const bad = where ? sectionsOf(latest.current, on)[Number(where[2])] : null;
+      if (bad) setTab("section", data?.field?.includes(`.${where![2]}.style.`) ? "design" : "content");
       if (bad) { setWorkspace("sections"); setPage(on); select({ kind: "section", id: bad.id }); }
       else if (own) { setWorkspace("pages"); setPage(on); select({ kind: "own", id: own.id }); }
+      else if (design) { setWorkspace("pages"); setPage(on); select({ kind: "design", id: design.id }); }
       toast.error(refused(code, data?.field));
       return null;
     }
@@ -319,7 +326,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       select({ kind: "header" });
       return null;
     }
-    const crowded = [latest.current.sections, ...Object.values(latest.current.pageSections ?? {}), ...(latest.current.customPages ?? []).map((p) => p.sections)]
+    const crowded = [latest.current.sections, ...Object.values(latest.current.pageSections ?? {}), ...(latest.current.designs ?? []).map((d) => d.sections), ...(latest.current.customPages ?? []).map((p) => p.sections)]
       .some((list) => list.flatMap((s) => (s.type === "blocks" ? s.items : [])).filter((item) => item.kind === "products").length > SHOP_CONTENT_LIMITS.productBlocks);
     if (crowded) { toast.error(t("tooManyLists", { max: SHOP_CONTENT_LIMITS.productBlocks })); return null; }
     return call("PUT", { expectedDraftVersion: view.draftVersion, document: ready(latest.current) }, "save", t("draftSaved"), latest.current);
@@ -343,7 +350,10 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   };
 
   // A page that was removed (or undone) leaves the canvas on Home.
-  const shown: PreviewPage = page.startsWith("own:") && !ownPageOf(doc, page) ? "home" : page;
+  const shown: PreviewPage = (page.startsWith("own:") && !ownPageOf(doc, page)) || (page.startsWith("design:") && !designOf(doc, page)) ? "home" : page;
+
+  // The product's settings are only there while a product page is on the canvas.
+  const picked: Selection = selection?.kind === "main" && mainPageOf(doc, shown) !== "product" ? null : selection;
 
   const image = useCallback((ref: string | null) => {
     if (!ref) return null;
@@ -354,13 +364,13 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   return (
     <Context.Provider value={{
-      view: shownView, doc, theme, canEdit, dirty, busy, update, setTheme, setSection, insertSection, moveSection, duplicateSection, removeSection, copied, copySection, pasteSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
+      view: shownView, doc, theme, canEdit, dirty, busy, update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, removeSection, copied, copySection, pasteSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
       tabs, setTab,
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,
       save, publish,
       discard: () => reset({ action: "discard" }, "discard", t("discarded")),
       restore: (number) => reset({ action: "restore", number }, "restore", t("restored", { number })),
-      selection, select, workspace, setWorkspace, sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,
+      selection: picked, select, workspace, setWorkspace, sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,
       pickImage: (target) => setPicking(() => target), picking, closePicker: () => setPicking(null),
       addMedia: (id, url) => setMediaUrls((m) => ({ ...m, [id]: url })),
       addProducts: (found) => setView((v) => {

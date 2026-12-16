@@ -10,7 +10,8 @@
  * On opening: the browser cart joins the session once (when the session's cart
  * is empty, or when the cart page's Checkout button asked for it), the pincode
  * and coupon typed on the cart page carry over, and the link is remembered with
- * its expiry so the cart page can come back here without a new code.
+ * its expiry so the cart page can come back here without a new code. A "Buy now" checkout does neither: it is for its one item, not
+ * for the browser cart.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
@@ -19,7 +20,7 @@ import { shopApi, type StorefrontProduct, type StorefrontView } from '@/componen
 import { CheckoutDone } from '@/components/storefront/checkout-done';
 import { CheckoutLoadState, CheckoutPanel, useCheckoutSession } from '@/components/storefront/checkout-panel';
 import { readCart, writeCart } from './cart-store';
-import { forgetCheckout, rememberCheckout, takeCarry, takeReplaceCart } from './checkout-store';
+import { forgetCheckout, isOneItem, rememberCheckout, takeCarry, takeReplaceCart } from './checkout-store';
 import css from './shop.module.css';
 
 /** The app's UI components drawn in the shop's colours, radius and type (themeCssVars on the frame). */
@@ -53,13 +54,15 @@ export function ShopCheckout({ handle, token }: { handle: string; token: string 
   // The browser cart and the cart page's pincode and coupon join the session once, before the page shows.
   const [settled, setSettled] = useState(false);
   const joined = useRef(false);
+  const oneItem = useRef(false);
 
   useEffect(() => {
     if (!view || joined.current) return;
     joined.current = true;
     const open = view.open && !view.cartLocked;
-    const browser = open ? readCart(handle) : [];
-    const replace = open && takeReplaceCart(handle);
+    oneItem.current = isOneItem(handle, token, view.cart);
+    const browser = open && !oneItem.current ? readCart(handle) : [];
+    const replace = open && !oneItem.current && takeReplaceCart(handle);
     const push = browser.length > 0 && (view.cart.length === 0 || replace);
     const carry = open ? takeCarry(handle) : null;
     const coupon = carry?.coupon && !view.couponCode ? carry.coupon : null;
@@ -89,12 +92,13 @@ export function ShopCheckout({ handle, token }: { handle: string; token: string 
   // Remember the open link (with its expiry) for the cart page; forget it once the order is placed or the link ends.
   useEffect(() => {
     if (!view) return;
+    if (oneItem.current) return;
     if (view.open && !view.order) rememberCheckout(handle, token, view.expiresAt);
-    else forgetCheckout(handle);
+    else forgetCheckout(handle, token);
   }, [view, handle, token]);
   useEffect(() => {
-    if (session.loadState === 'not_found') forgetCheckout(handle);
-  }, [session.loadState, handle]);
+    if (session.loadState === 'not_found') forgetCheckout(handle, token);
+  }, [session.loadState, handle, token]);
 
   const variantInfo = useMemo(() => new Map(products.flatMap((p) =>
     p.variants.map((v) => [v.id, { productName: p.name, options: Object.values(v.options).join(' / ') }] as const))), [products]);

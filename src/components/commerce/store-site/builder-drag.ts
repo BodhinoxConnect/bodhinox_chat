@@ -3,10 +3,11 @@
  * in the canvas's own pixels) and hands over the place when it is dropped. The lists in the panels do the same with the keyboard.
  */
 import type { Place } from "./builder-blocks";
+import { MAIN } from "./builder-pages";
 
 export interface Line { left: number; top: number; width: number; height: number }
-export type Dragged = { kind: "section"; index: number } | { kind: "item"; section: string; item: number };
-export type Landing = { kind: "section"; /** The section it comes before; null for the end. */ before: string | null } | { kind: "item"; place: Place };
+export type Dragged = { kind: "section"; id: string } | { kind: "item"; section: string; item: number };
+export type Landing = { kind: "section"; /** The section (or main part) it comes before; null for the end. */ before: string | null } | { kind: "item"; place: Place };
 
 /** Pixels from the canvas's edge where the page scrolls along. */
 const EDGE = 48;
@@ -14,12 +15,12 @@ const EDGE = 48;
 interface Hit { line: DOMRect | { left: number; top: number; width: number; height: number }; landing: Landing }
 
 function sectionHit(root: HTMLElement, y: number): Hit | null {
-  const drawn = [...root.querySelectorAll<HTMLElement>("[data-section]")];
+  const drawn = [...root.querySelectorAll<HTMLElement>("[data-section], [data-main]")];
   const all = drawn.map((el) => el.getBoundingClientRect());
   if (!all.length) return null;
   const at = all.findIndex((r) => y < r.top + r.height / 2);
   const edge = at < 0 ? all[all.length - 1].bottom : all[at].top;
-  return { line: { left: all[0].left, top: edge - 1.5, width: all[0].width, height: 3 }, landing: { kind: "section", before: at < 0 ? null : drawn[at].dataset.section ?? null } };
+  return { line: { left: all[0].left, top: edge - 1.5, width: all[0].width, height: 3 }, landing: { kind: "section", before: at < 0 ? null : drawn[at].dataset.section ?? MAIN } };
 }
 
 function itemHit(root: HTMLElement, id: string, x: number, y: number): Hit | null {

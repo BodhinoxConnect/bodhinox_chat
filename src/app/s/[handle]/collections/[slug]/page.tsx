@@ -48,6 +48,7 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
   const field = 'h-11 rounded-[var(--shop-radius)] border border-black/15 bg-white px-3 text-sm text-black';
   return (
     <div className="flex flex-col gap-5">
+      <PageSections handle={handle} page="catalogue" design={page.design} above />
       <nav aria-label={t('breadcrumb')} className="text-sm opacity-70">
         <Link href={`/s/${handle}`} className="hover:underline">{t('home')}</Link>
       </nav>
@@ -82,7 +83,7 @@ export default async function ShopCollectionPage({ params, searchParams }: Props
           {page.page < page.pages && <Link href={link(page.page + 1, page.sort)} rel="next" className="rounded-[var(--shop-button-radius)] border border-black/15 px-4 py-2">{t('nextPage')}</Link>}
         </nav>
       )}
-      <PageSections handle={handle} page="catalogue" />
+      <PageSections handle={handle} page="catalogue" design={page.design} />
     </div>
   );
 }

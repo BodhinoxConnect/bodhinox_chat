@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { fieldsOf, newSection, readShopDocument, SECTION_SPECS, type ShopSection } from "@/lib/commerce/shop-sections";
 import { columnOf, moveItem, pasteLook, pasteStyle, stepItem, styleOf, withChanges, withoutDefaults, withoutLook } from "./builder-blocks";
-import { addOwnPage, copyOwnPage, freeAnchor, freeSlug, moveOwnPage, ownPageOf, pageOfSection, removeOwnPage, sectionsOf, setAnchor, withOwnAnchor, withSections } from "./builder-pages";
+import {
+  addDesign, addOwnPage, copyOwnPage, exampleOf, freeAnchor, freeSlug, MAIN, moveOwnPage, ownPageOf, pageOfSection, placePart, placesOf, productPageOf, putSection, removeDesign, removeOwnPage, sectionsOf,
+  setAnchor, setDesign, stepPart, withModule, withOwnAnchor, withProductPage, withSections,
+} from "./builder-pages";
 
 const start = () => readShopDocument(null, { template: "food", theme: {}, document: {} });
 
@@ -113,5 +116,70 @@ describe("moving blocks", () => {
   it("steps inside its own column only", () => {
     expect(stepItem(section, 0, 1)!.items.map((i) => i.kind)).toEqual(["text", "heading", "image"]);
     expect(stepItem(section, 2, -1)).toBeNull();
+  });
+});
+
+describe("sections over and under the main part of a page", () => {
+  const doc = withSections(start(), "product", [newSection("text", "txt101"), newSection("faq", "faq101")]);
+  const order = (sections: ShopSection[]) => placesOf(withSections(doc, "product", sections), "product");
+
+  it("are dragged past it, and it past them", () => {
+    expect(placesOf(doc, "product")).toEqual([MAIN, "txt101", "faq101"]);
+    expect(order(placePart(doc, "product", "faq101", MAIN))).toEqual(["faq101", MAIN, "txt101"]);
+    expect(order(placePart(doc, "product", MAIN, null))).toEqual(["txt101", "faq101", MAIN]);
+  });
+
+  it("step past it with the arrows, and stay where they are at the ends", () => {
+    const up = withSections(doc, "product", stepPart(doc, "product", "txt101", -1));
+    expect(placesOf(up, "product")).toEqual(["txt101", MAIN, "faq101"]);
+    expect(stepPart(up, "product", "txt101", -1)).toBe(sectionsOf(up, "product"));
+    expect(order(stepPart(doc, "product", "txt101", 1))).toEqual([MAIN, "faq101", "txt101"]);
+  });
+
+  it("are added on the side that was pointed at, and never over anything on Home", () => {
+    const up = withSections(doc, "product", placePart(doc, "product", "txt101", MAIN));
+    const added = { ...newSection("quote", "quo101"), above: true as const };
+    expect(order(putSection(up, "product", added, 1, true))).toEqual(["txt101", "quo101", MAIN, "faq101"]);
+    expect(order(putSection(up, "product", added, 1, false))).toEqual(["txt101", MAIN, "quo101", "faq101"]);
+    expect(putSection(doc, "home", added, 0)[0]).not.toHaveProperty("above");
+  });
+});
+
+describe("page designs in the draft", () => {
+  const A = "11111111-1111-4111-8111-111111111111", B = "22222222-2222-4222-8222-222222222222";
+
+  it("start as a copy of the usual page with sections of their own", () => {
+    const usual = withProductPage(withSections(start(), "product", [newSection("text", "txt102")]), "product", { off: ["share"] });
+    const { doc, id } = addDesign(usual, "product", "Sarees");
+    expect(productPageOf(doc, `design:${id}`)).toEqual({ off: ["share"] });
+    const [copy] = sectionsOf(doc, `design:${id}`);
+    expect(copy.id).not.toBe("txt102");
+    expect(pageOfSection(doc, copy.id)).toBe(`design:${id}`);
+    const changed = withProductPage(doc, `design:${id}`, { side: "right" });
+    expect([productPageOf(changed, "product"), productPageOf(changed, `design:${id}`)]).toEqual([{ off: ["share"] }, { side: "right" }]);
+    expect(removeDesign(doc, id).designs).toBeUndefined();
+  });
+
+  it("are shown with something they are for", () => {
+    const { doc, id } = addDesign(start(), "product", "Sarees");
+    const shop = { products: [{ id: A, categoryId: null }, { id: B, categoryId: B }], tree: [{ id: A, name: "Wear", parentId: null }, { id: B, name: "Silk", parentId: A }], collections: [] };
+    expect(exampleOf(setDesign(doc, id, { categories: [A] }), `design:${id}`, shop).product?.id).toBe(B);
+    expect(exampleOf(setDesign(doc, id, { products: [A] }), "product", shop).product?.id).toBe(B);
+  });
+});
+
+describe("a module switched on", () => {
+  it("is on the product page again where it was left out", () => {
+    const doc = withProductPage(start(), "product", { off: ["notes", "price"], side: "right" });
+    expect(withModule(doc, "home", "buy_notes", true).productPage).toEqual({ off: ["price"], side: "right" });
+    expect(withModule(doc, "home", "buy_notes", false).productPage).toEqual(doc.productPage);
+    expect(withModule(doc, "home", "side_cart", true).modules?.side_cart?.on).toBe(true);
+  });
+});
+
+describe("a section's look given to another one", () => {
+  it("leaves the days it shows", () => {
+    const to = { ...newSection("text", "txt103"), style: { from: "2026-10-01T00:00:00.000Z" } };
+    expect(pasteStyle(to, { scheme: "dark", until: "2026-11-01T00:00:00.000Z" })).toEqual({ scheme: "dark", from: "2026-10-01T00:00:00.000Z" });
   });
 });

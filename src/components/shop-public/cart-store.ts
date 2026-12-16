@@ -10,6 +10,9 @@
 export interface BrowserCartLine { variantId: string; qty: number }
 
 export const CART_EVENT = 'bodhinox-shop-cart';
+/** The side cart (side-cart.tsx) listens for these: something was added, and a cart link was pressed. */
+export const CART_ADDED_EVENT = 'bodhinox-shop-cart-added';
+export const CART_OPEN_EVENT = 'bodhinox-shop-cart-open';
 export const MAX_QTY = 99;
 export const MAX_LINES = 50;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -57,7 +60,15 @@ export function addToCart(handle: string, variantId: string, qty: number, availa
   writeCart(handle, lines.some((l) => l.variantId === variantId)
     ? lines.map((l) => (l.variantId === variantId ? { variantId, qty: next } : l))
     : [...lines, { variantId, qty: next }]);
+  window.dispatchEvent(new CustomEvent(CART_ADDED_EVENT, { detail: handle }));
 }
+
+/** On the header's and the tab bar's cart link: the side cart opens when the shop has one; otherwise, and for a new tab, it is the link to the cart page. */
+export const openSideCart = (handle: string) => (event: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; preventDefault: () => void }) => {
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  // The side cart cancels this event when it opens.
+  if (!window.dispatchEvent(new CustomEvent(CART_OPEN_EVENT, { detail: handle, cancelable: true }))) event.preventDefault();
+};
 
 export function setLineQty(handle: string, variantId: string, qty: number): void {
   writeCart(handle, readCart(handle).flatMap((l) => (l.variantId !== variantId ? [l] : qty > 0 ? [{ variantId, qty: Math.min(MAX_QTY, qty) }] : [])));

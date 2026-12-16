@@ -1,7 +1,7 @@
 import {
   AlignLeft, ArrowUpToLine, BadgeCheck, Banknote, BellRing, Blocks, Heading, Minus, MousePointerClick, Columns3, Contact, GalleryHorizontalEnd, GalleryThumbnails, Gift, Grid2x2, Headset, Heart, HelpCircle,
-  History, Image as ImageIcon, Images, LayoutGrid, LayoutPanelLeft, LayoutTemplate, Leaf, List, ListOrdered, MapPin, Megaphone, MessageCircle, MessagesSquare, MoveHorizontal, Package, PackagePlus, PanelBottom, PanelTop,
-  Quote, RotateCcw, Ruler, Share2, ShieldCheck, ShoppingBag, SplitSquareHorizontal, SquareMinus, Star, Tag, Tags, Target, Timer, TrendingUp, Truck, UserCheck, Video,
+  History, Image as ImageIcon, Images, LayoutGrid, LayoutPanelLeft, LayoutTemplate, Leaf, List, ListOrdered, MapPin, Megaphone, MessageCircle, MessagesSquare, MoveHorizontal, Package, PackagePlus, PanelBottom, PanelRight, PanelTop,
+  Quote, RotateCcw, Ruler, Share2, ShieldCheck, ShoppingBag, SplitSquareHorizontal, SquareMinus, Star, Tag, Tags, Target, Timer, TrendingUp, Truck, UserCheck, Video, Zap, ZoomIn,
   type LucideIcon,
 } from "lucide-react";
 import type { BlockKind, ShopModuleId, ShopSectionType, TrustIcon } from "@/lib/commerce/shop-sections";
@@ -22,7 +22,7 @@ export const BLOCK_ICON: Record<BlockKind, LucideIcon> = {
 export const MODULE_ICON: Record<ShopModuleId, LucideIcon> = {
   chat_button: MessageCircle, tab_bar: PanelBottom, promo_bar: PanelTop, welcome_popup: Gift, buy_notes: ShoppingBag, size_guide: Ruler,
   share_buttons: Share2, back_to_top: ArrowUpToLine, age_check: UserCheck,
-  pincode_check: MapPin, save_button: Heart, ask_button: MessagesSquare, stock_alert: BellRing, reviews: Star, bought_together: PackagePlus,
+  pincode_check: MapPin, save_button: Heart, ask_button: MessagesSquare, stock_alert: BellRing, reviews: Star, bought_together: PackagePlus, side_cart: PanelRight, buy_now: Zap, photo_zoom: ZoomIn,
 };
 
 export const TRUST_ICON: Record<TrustIcon, LucideIcon> = {

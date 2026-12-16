@@ -1,44 +1,161 @@
 /**
- * The pages of the draft as the builder sees them: which sections a page has, and the shop's own pages (add, copy, name, address).
+ * The pages of the draft as the builder sees them: which sections a page has and where they stand, the shop's own pages (add, copy, name,
+ * address), and the designs of the product page and the lists.
  * Pure, over the draft document.
  */
 import { firstFreeSlug, slugCandidate } from "@/lib/commerce/shop-paths";
 import { slugify } from "@/lib/commerce/catalogue/collection-rules";
 import {
   allSections, DESIGNED_PAGES, isCustomPageSlug, newSection, parseSection, SHOP_CONTENT_LIMITS, type DesignedPage, type ShopCustomPage, type ShopDocument, type ShopPageSlug, type ShopSection,
-  type ShopSectionType,
+  designFor, moduleOf, PART_MODULES, withoutPlace, type PageDesign, type ProductPart, type ShopModuleId, type ProductPage, type ShopSectionType,
 } from "@/lib/commerce/shop-sections";
 import { styleOf } from "./builder-blocks";
 
 /** A page the shop built itself, by its id. */
 export type OwnPage = `own:${string}`;
-export type SectionPage = "home" | DesignedPage | OwnPage;
+/** A design of the product page or the lists for some products or categories, by its id. */
+export type DesignPage = `design:${string}`;
+export type SectionPage = "home" | DesignedPage | DesignPage | OwnPage;
 export type PreviewPage = SectionPage | ShopPageSlug;
 
 export const newId = () => Math.random().toString(36).slice(2, 10).padEnd(6, "0");
 
 export const ownPageOf = (doc: ShopDocument, page: string): ShopCustomPage | undefined => doc.customPages?.find((p) => page === `own:${p.id}`);
+export const designOf = (doc: ShopDocument, page: string): PageDesign | undefined => doc.designs?.find((d) => page === `design:${d.id}`);
+/** Which of the shop's pages this is: a design is one of the product page or the lists. Null for home and the shop's own pages. */
+export const mainPageOf = (doc: ShopDocument, page: string): DesignedPage | null =>
+  designOf(doc, page)?.page ?? ((DESIGNED_PAGES as readonly string[]).includes(page) ? page as DesignedPage : null);
 const withOwn = (doc: ShopDocument, id: string, patch: Partial<ShopCustomPage>): ShopDocument =>
   ({ ...doc, customPages: doc.customPages?.map((p) => (p.id === id ? { ...p, ...patch } : p)) });
 
 /** The page whose sections are edited while `page` is on the canvas: itself, or Home for a text page and a page that is gone. */
 export const sectionPageOf = (doc: ShopDocument, page: PreviewPage): SectionPage =>
-  ((DESIGNED_PAGES as readonly string[]).includes(page) || ownPageOf(doc, page) ? page as SectionPage : "home");
+  (mainPageOf(doc, page) || ownPageOf(doc, page) ? page as SectionPage : "home");
 
-export const sectionsOf = (doc: ShopDocument, page: SectionPage): ShopSection[] =>
-  (page === "home" ? doc.sections : ownPageOf(doc, page)?.sections ?? doc.pageSections?.[page as DesignedPage] ?? []);
+/** In the order they are drawn: those over the main part first. */
+export function sectionsOf(doc: ShopDocument, page: SectionPage): ShopSection[] {
+  if (page === "home") return doc.sections;
+  const list = ownPageOf(doc, page)?.sections ?? designOf(doc, page)?.sections ?? doc.pageSections?.[page as DesignedPage] ?? [];
+  return list.some((s, i) => s.above && i > 0 && !list[i - 1].above) ? [...list.filter((s) => s.above), ...list.filter((s) => !s.above)] : list;
+}
 
 export function withSections(doc: ShopDocument, page: SectionPage, sections: ShopSection[]): ShopDocument {
   if (page === "home") return { ...doc, sections };
-  const own = ownPageOf(doc, page);
+  const own = ownPageOf(doc, page), design = designOf(doc, page);
+  if (design) return setDesign(doc, design.id, { sections });
   return own ? withOwn(doc, own.id, { sections }) : { ...doc, pageSections: { ...doc.pageSections, [page]: sections } };
 }
 
 export const pageOfSection = (doc: ShopDocument, id: string): SectionPage =>
-  [...DESIGNED_PAGES, ...(doc.customPages ?? []).map((p): OwnPage => `own:${p.id}`)].find((page) => sectionsOf(doc, page).some((s) => s.id === id)) ?? "home";
+  [...DESIGNED_PAGES, ...(doc.designs ?? []).map((d): DesignPage => `design:${d.id}`), ...(doc.customPages ?? []).map((p): OwnPage => `own:${p.id}`)].find((page) => sectionsOf(doc, page).some((s) => s.id === id)) ?? "home";
 
 /** The most sections a page can have. */
-export const sectionLimit = (page: SectionPage) => ((DESIGNED_PAGES as readonly string[]).includes(page) ? SHOP_CONTENT_LIMITS.pageSections : SHOP_CONTENT_LIMITS.sections);
+export const sectionLimit = (page: SectionPage) => ((DESIGNED_PAGES as readonly string[]).includes(page) || page.startsWith("design:") ? SHOP_CONTENT_LIMITS.pageSections : SHOP_CONTENT_LIMITS.sections);
+
+// ---------------------------------------------------------------------------
+// Pages with a main part (the product, the list, the cart): sections stand over it or under it
+
+/** The main part among the sections of its page; no section can have this id. */
+export const MAIN = "main-part";
+/** The page from top to bottom, with the main part in its place. */
+export const withMain = (sections: ShopSection[]): (ShopSection | typeof MAIN)[] => [...sections.filter((s) => s.above), MAIN, ...sections.filter((s) => !s.above)];
+/** The sections of such a page, each with the side it is on now. */
+export function sidesOf(parts: (ShopSection | typeof MAIN)[]): ShopSection[] {
+  const main = parts.indexOf(MAIN);
+  return parts.flatMap((part, i) => (part === MAIN ? [] : [i < main ? { ...part, above: true as const } : withoutPlace(part)]));
+}
+
+/** The page's parts in order, by id; the main part is one of them where there is one. */
+export const placesOf = (doc: ShopDocument, page: SectionPage): string[] => {
+  const sections = sectionsOf(doc, page);
+  return mainPageOf(doc, page) ? withMain(sections).map((part) => (part === MAIN ? MAIN : part.id)) : sections.map((s) => s.id);
+};
+
+/** A part of the page (a section, or the main part) put before another one, or at the end. */
+export function placePart(doc: ShopDocument, page: SectionPage, id: string, before: string | null): ShopSection[] {
+  const sections = sectionsOf(doc, page);
+  const idOf = (part: ShopSection | typeof MAIN) => (part === MAIN ? MAIN : part.id);
+  const parts = mainPageOf(doc, page) ? withMain(sections) : [...sections];
+  const part = parts.find((p) => idOf(p) === id);
+  if (!part || id === before) return sections;
+  const rest = parts.filter((p) => p !== part);
+  const at = before === null ? rest.length : rest.findIndex((p) => idOf(p) === before);
+  if (at < 0) return sections;
+  rest.splice(at, 0, part);
+  return mainPageOf(doc, page) ? sidesOf(rest) : rest as ShopSection[];
+}
+/** The part one place up or down; the same sections at the end of the page. */
+export function stepPart(doc: ShopDocument, page: SectionPage, id: string, by: 1 | -1): ShopSection[] {
+  const places = placesOf(doc, page), at = places.indexOf(id);
+  if (at < 0 || !places[at + by]) return sectionsOf(doc, page);
+  return placePart(doc, page, id, by < 0 ? places[at - 1] : places[at + 2] ?? null);
+}
+/** The page with a section put in at `at`, over the main part or under it: where it is not said, as its place tells. */
+export function putSection(doc: ShopDocument, page: SectionPage, section: ShopSection, at: number, above?: boolean): ShopSection[] {
+  const list = [...sectionsOf(doc, page)];
+  const over = !!mainPageOf(doc, page) && (above ?? at < list.filter((s) => s.above).length);
+  list.splice(at, 0, over ? { ...section, above: true } : withoutPlace(section));
+  return list;
+}
+
+// ---------------------------------------------------------------------------
+// Designs of the product page and the lists
+
+export const setDesign = (doc: ShopDocument, id: string, patch: Partial<PageDesign>): ShopDocument =>
+  ({ ...doc, designs: doc.designs?.map((d) => (d.id === id ? { ...d, ...patch } : d)) });
+
+/** A new design that starts as a copy of `from`: the usual page, or another design. */
+export function addDesign(doc: ShopDocument, from: "product" | "catalogue" | DesignPage, name: string): { doc: ShopDocument; id: string } {
+  const id = newId();
+  const source = designOf(doc, from);
+  const page = source?.page ?? from as "product" | "catalogue";
+  const product = source ? source.product : page === "product" ? doc.productPage : undefined;
+  const design: PageDesign = {
+    id, name, page, categories: [], products: [], collections: [], ...(product && { product: structuredClone(product) }),
+    sections: sectionsOf(doc, from).map((s) => ({ ...structuredClone(s), id: newId() })),
+  };
+  return { doc: { ...doc, designs: [...(doc.designs ?? []), design] }, id };
+}
+
+export function removeDesign(doc: ShopDocument, id: string): ShopDocument {
+  const designs = doc.designs?.filter((d) => d.id !== id);
+  return { ...doc, designs: designs?.length ? designs : undefined };
+}
+
+/** What the canvas shows a page with: for a design something it is for, else something no design is for. */
+export function exampleOf<P extends { id: string; categoryId: string | null }>(doc: ShopDocument, page: string, shop: {
+  products: P[]; tree: { id: string; name: string; parentId: string | null }[]; collections: { id: string; title: string; productIds: string[] }[];
+}): { product: P | undefined; /** Of a list. */ title: string | null; products: P[] } {
+  const design = designOf(doc, page), parentOf = new Map(shop.tree.map((c) => [c.id, c.parentId]));
+  const isFor = (id: string) => (product: P) => designFor(doc.designs, "product", { product: product.id, category: product.categoryId, parent: parentOf.get(product.categoryId ?? "") })?.id === id;
+  if (!design) return { product: shop.products.find((p) => !doc.designs?.some((d) => isFor(d.id)(p))) ?? shop.products[0], title: null, products: shop.products };
+  if (design.page === "product") return { product: shop.products.find(isFor(design.id)) ?? shop.products[0], title: null, products: [] };
+  const category = shop.tree.find((c) => c.id === design.categories[0]), collection = category ? undefined : shop.collections.find((c) => c.id === design.collections[0]);
+  const products = category ? shop.products.filter((p) => p.categoryId === category.id || parentOf.get(p.categoryId ?? "") === category.id)
+    : collection ? collection.productIds.flatMap((id) => shop.products.find((p) => p.id === id) ?? []) : shop.products;
+  // Not every product is known here: one picked a moment ago is shown with others until the next save.
+  return { product: undefined, title: category?.name ?? collection?.title ?? null, products: products.length ? products : shop.products };
+}
+
+/** How the product page on the canvas is put together, and the draft with another way to do it. */
+export const productPageOf = (doc: ShopDocument, page: string): ProductPage | undefined => (designOf(doc, page) ? designOf(doc, page)?.product : doc.productPage);
+export function withProductPage(doc: ShopDocument, page: string, next: ProductPage): ShopDocument {
+  const { order, off, side } = next;
+  const kept: ProductPage = { ...(order && { order }), ...(off?.length && { off }), ...(side && { side }) };
+  const product = Object.keys(kept).length ? kept : undefined;
+  const design = designOf(doc, page);
+  return design ? setDesign(doc, design.id, { product }) : { ...doc, productPage: product };
+}
+
+/** The part of the product page a module shows as. */
+export const partOfModule = (id: ShopModuleId): ProductPart | undefined => (Object.keys(PART_MODULES) as ProductPart[]).find((part) => PART_MODULES[part]!.includes(id));
+/** A module switched on or off. Switched on, its part is on the product page too: the one on the canvas, else the usual one. */
+export function withModule(doc: ShopDocument, page: string, id: ShopModuleId, on: boolean): ShopDocument {
+  const next = { ...doc, modules: { ...doc.modules, [id]: { ...moduleOf(doc.modules, id), on } } };
+  const at = mainPageOf(doc, page) === "product" ? page : "product";
+  const part = partOfModule(id), own = productPageOf(doc, at);
+  return on && part && own?.off?.includes(part) ? withProductPage(next, at, { ...own, off: own.off.filter((p) => p !== part) }) : next;
+}
 
 // ---------------------------------------------------------------------------
 // The shop's own pages

@@ -49,6 +49,7 @@ export default async function ShopProductPage({ params }: Props) {
       {/* JSON is escaped for a script body (no "</script>" break-out): jsonLdScript. */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{
         __html: jsonLdScript(productJsonLd({ handle, shopName: page.shop.name, currency: page.shop.currency, product, seo: page.seo })) }} />
+      <PageSections handle={handle} page="product" design={page.design} above />
       <nav aria-label={t('breadcrumb')} className="text-sm opacity-70">
         <Link href={`/s/${handle}`} className="hover:underline">{t('home')}</Link>
         {product.categoryId && product.categoryName && (
@@ -59,12 +60,12 @@ export default async function ShopProductPage({ params }: Props) {
         )}
       </nav>
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
-        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} />
+        layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} modules={page.shop.modules} main={page.main} />
       <RecordRecentlyViewed handle={handle} productId={product.id} />
       {on('reviews') && <ReviewsBlock reviews={reviews} locale={locale} timeZone={page.shop.timeZone} t={t} />}
       {on('bought_together') && <TogetherBlock products={page.boughtTogether} related={page.togetherIsRelated} handle={handle} currency={page.shop.currency}
         layout={page.shop.theme.layout} locale={locale} t={t} />}
-      <PageSections handle={handle} page="product" />
+      <PageSections handle={handle} page="product" design={page.design} />
     </div>
   );
 }

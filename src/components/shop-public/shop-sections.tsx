@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { MessageCircle, Play } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryPath } from '@/lib/commerce/shop-paths';
-import { anchorId, categoryTree, pickCollectionProducts, pickProducts, youtubeId, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
+import { anchorId, categoryTree, pickCollectionProducts, pickProducts, showsAt, youtubeId, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
 import { join, sectionLook } from './design';
 import { OfferCountdown } from './offer-countdown';
 import { cardLabels } from './product-card';
@@ -215,7 +215,7 @@ function Products({ s, ctx }: SectionProps) {
   const limit = typeof s.settings.limit === 'number' ? s.settings.limit : 4;
   const products = collectionId
     ? pickCollectionProducts(ctx.products, collection?.productIds ?? [], limit)
-    : pickProducts(ctx.products, s.settings, categoryTree(ctx.tree));
+    : pickProducts(ctx.products, s.settings, categoryTree(ctx.tree), ctx.newest);
   const categoryName = category ? ctx.tree.find((c) => c.id === category)?.name ?? ctx.categories.find((c) => c.id === category)?.name : null;
   const title = str(s.settings, 'title') ?? collection?.title ?? categoryName ?? ctx.t('featured');
   const viewAll = collection ? `${ctx.base}/collections/${collection.slug}` : category ? categoryPath(ctx.handle, ctx.tree.find((c) => c.id === category) ?? ctx.categories.find((c) => c.id === category) ?? { id: category }) : `${ctx.base}/all`;
@@ -574,7 +574,7 @@ const LEADS = (s: ShopSection) => (s.style?.show ?? 'all') === 'all' && (s.type 
 
 /** `under`: below another page's main content, which already has its h1. `title`: the h1 for screen readers and search when no section has one. */
 export function ShopSectionsView({ sections, ctx, under = false, title }: { sections: ShopSection[]; ctx: SectionContext; under?: boolean; title?: string }) {
-  const visible = sections.filter((s) => !s.hidden);
+  const visible = sections.filter((s) => !s.hidden && (ctx.now === undefined || showsAt(s, ctx.now)));
   const lead = under ? undefined : visible.find(LEADS)?.id;
   const { spacing, motion } = ctx.theme.style;
   return (

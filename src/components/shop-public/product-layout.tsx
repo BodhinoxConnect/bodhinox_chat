@@ -23,3 +23,13 @@ export const PRODUCT_LAYOUT_CLASSES: Record<ShopLayout['product'], { grid: strin
   compact: { grid: 'grid gap-4 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @2xl:gap-6', gallery: 'min-w-0 @3xl:max-w-sm', details: 'min-w-0' },
 };
 
+/** The photos on the right on wide screens: the columns swap with their widths. "stacked" has no side. */
+const PHOTOS_RIGHT: Partial<Record<ShopLayout['product'], { grid?: string; gallery: string }>> = {
+  split: { gallery: 'min-w-0 @3xl:order-last' },
+  sticky: { grid: 'grid gap-6 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl:items-start @3xl:gap-10', gallery: 'min-w-0 @3xl:order-last' },
+  compact: { grid: 'grid gap-4 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @2xl:gap-6', gallery: 'min-w-0 @2xl:order-last @3xl:ml-auto @3xl:w-full @3xl:max-w-sm' },
+};
+
+/** The arrangement's classes, with the photos on the side the page asks for. */
+export const productArrangement = (layout: ShopLayout['product'], side?: 'right') =>
+  ({ ...PRODUCT_LAYOUT_CLASSES[layout], ...(side === 'right' && PHOTOS_RIGHT[layout]) });

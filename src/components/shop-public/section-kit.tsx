@@ -20,6 +20,8 @@ export interface SectionContext {
   currency: string | null;
   locale: string;
   products: PublicProduct[];
+  /** Their ids, the latest added first, for the sections that ask for that order. */
+  newest?: string[];
   categories: Array<{ id: string; slug?: string | null; name: string }>;
   tree: Array<{ id: string; slug?: string | null; parentId: string | null; name?: string }>;
   /** Collections that sections name (published ones on the shop; every one in the editor's preview). */
@@ -34,6 +36,8 @@ export interface SectionContext {
   bestSellers?: PublicProduct[];
   /** The editor's preview: empty sections show neutral stand-ins instead of nothing. */
   preview?: boolean;
+  /** The time the page is drawn at: sections outside their dates are left out. Not given in the builder, which shows every one. */
+  now?: number;
 }
 
 /**

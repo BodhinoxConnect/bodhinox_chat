@@ -24,6 +24,7 @@ export default async function ShopAllPage({ params, searchParams }: Props) {
   const locale = await getLocale();
   return (
     <div className="flex flex-col gap-5">
+      <PageSections handle={handle} page="catalogue" above />
       <h1 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{t('allProducts')}</h1>
       {data.products.length === 0 ? <p className="opacity-70">{t('noProducts')}</p> : (
         <ProductGrid columns={data.shop.theme.layout.columns}>

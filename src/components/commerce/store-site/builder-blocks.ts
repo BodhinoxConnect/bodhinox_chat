@@ -73,9 +73,9 @@ export function styleOf(values: SectionStyle | FieldValues): SectionStyle | unde
 
 /** Sections with a height of their own, so the look has none to set. */
 export const OWN_HEIGHT: ReadonlySet<ShopSection["type"]> = new Set(["banner", "blocks"]);
-/** A section with the look of another: not the name its links lead to, and no height it does not use. */
+/** A section with the look of another: not the name its links lead to or the days it shows, and no height it does not use. */
 export const pasteStyle = (to: ShopSection, look: SectionStyle): SectionStyle | undefined =>
-  styleOf({ ...look, anchor: to.style?.anchor, ...(OWN_HEIGHT.has(to.type) && { minHeight: undefined }) });
+  styleOf({ ...look, anchor: to.style?.anchor, from: to.style?.from, until: to.style?.until, ...(OWN_HEIGHT.has(to.type) && { minHeight: undefined }) });
 
 const DESIGN_KEYS: ReadonlySet<string> = new Set(Object.values(BLOCK_DESIGN_GROUPS).flat());
 /** Whether a field is how a block looks; every other one is what it says or shows. */
