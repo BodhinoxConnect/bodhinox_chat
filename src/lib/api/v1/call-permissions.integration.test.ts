@@ -32,6 +32,7 @@ async function chat(contact = ''): Promise<{ contact: string; conversation: stri
 const ask = (conversationId: string, client: PermissionMetaClient, idempotencyKey: string = randomUUID(), body?: string) =>
   requestCallPermissionViaApi({ accountId: a.accountId, keyId: a.apiKeyId, conversationId, body, idempotencyKey }, client);
 const requests = (contact: string) => all('SELECT id::text AS id, source, actor_user_id, outcome FROM whatsapp_call_permission_events WHERE contact_id=$1', [contact]);
+const unclear = async () => (await all("SELECT idempotency_key AS k FROM outbound_intents WHERE account_id=$1 AND status IN ('unknown','dispatching') ORDER BY created_at", [a.accountId])).map((r) => r.k as string);
 const calling = (on: boolean) => all('UPDATE whatsapp_call_settings SET calling_enabled=$2 WHERE account_id=$1', [a.accountId, on]);
 
 describe.skipIf(!fixtureDatabaseUrls())('call permission through the public API', { timeout: 120_000 }, () => {
@@ -78,7 +79,44 @@ describe.skipIf(!fixtureDatabaseUrls())('call permission through the public API'
     expect(await ask(c.conversation, client, key)).toMatchObject({ ok: false, status: 502, code: 'delivery_uncertain' });
     expect(await ask(c.conversation, client, key)).toMatchObject({ ok: false, status: 409, code: 'delivery_uncertain' });
     expect(client.sendCallPermissionRequest).toHaveBeenCalledTimes(1);
-    expect(await requests(c.contact)).toMatchObject([{ outcome: 'uncertain' }]);
+    const [request] = await requests(c.contact);
+    expect(request).toMatchObject({ outcome: 'uncertain' });
+    // One entry for a person to check: the request's own.
+    expect(await unclear()).toEqual([`${a.accountId}:call-permission:${request.id}`]);
+  });
+
+  it('a failure before the request is recorded sends nothing, and the same key then asks once', async () => {
+    const c = await chat(), client = meta(), key = randomUUID(), before = await unclear();
+    // The claim fails inside its own transaction, as a lost connection or a lock timeout would.
+    await all(`CREATE FUNCTION test_call_perm_claim_fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.contact_id = '${c.contact}' THEN RAISE EXCEPTION 'claim failed'; END IF; RETURN NEW; END $$`);
+    await all('CREATE TRIGGER test_call_perm_claim_fails BEFORE INSERT ON whatsapp_call_permission_events FOR EACH ROW EXECUTE FUNCTION test_call_perm_claim_fails()');
+    try {
+      for (let i = 0; i < 2; i++) expect(await ask(c.conversation, client, key)).toMatchObject({ ok: false, status: 503, code: 'not_sent' });
+    } finally {
+      await all('DROP FUNCTION test_call_perm_claim_fails() CASCADE');
+    }
+    expect(client.sendCallPermissionRequest).not.toHaveBeenCalled();
+    expect(await requests(c.contact)).toEqual([]);
+    expect(await unclear()).toEqual(before);
+    const sent = await ask(c.conversation, client, key);
+    expect(sent).toMatchObject({ ok: true });
+    expect(await ask(c.conversation, client, key)).toEqual(sent);
+    expect(client.sendCallPermissionRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays unclear when our own write fails after Meta accepted the request', async () => {
+    const c = await chat(), key = randomUUID(), wamid = `wamid.api.${randomUUID()}`, client = meta(async () => ({ messageId: wamid }));
+    await all(`CREATE FUNCTION test_call_perm_message_fails() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+      IF NEW.message_id = '${wamid}' THEN RAISE EXCEPTION 'write failed'; END IF; RETURN NEW; END $$`);
+    await all('CREATE TRIGGER test_call_perm_message_fails BEFORE INSERT ON messages FOR EACH ROW EXECUTE FUNCTION test_call_perm_message_fails()');
+    try {
+      expect(await ask(c.conversation, client, key)).toMatchObject({ ok: false, status: 502, code: 'delivery_uncertain' });
+    } finally {
+      await all('DROP FUNCTION test_call_perm_message_fails() CASCADE');
+    }
+    expect(await ask(c.conversation, client, key)).toMatchObject({ ok: false, status: 409, code: 'delivery_uncertain' });
+    expect(client.sendCallPermissionRequest).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a definite refusal by Meta as the answer', async () => {

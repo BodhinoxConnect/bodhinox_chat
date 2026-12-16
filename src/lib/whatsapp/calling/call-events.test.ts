@@ -28,6 +28,9 @@ describe('callWebhookData', () => {
       permission_id: 'p', number_id: 'n', contact_id: id, status: 'granted', is_permanent: false, expires_at: '2026-12-23T10:00:00.000Z',
       source: 'user_action', occurred_at: '2026-12-16T10:00:00.000Z',
     });
+    // Asked again after an earlier reply: the customer did not act, so there is no source.
+    for (const status of ['pending', 'none'])
+      expect(callWebhookData(event('call.permission_updated', { permission_id: 'p', status, source: 'user_action' }))).toMatchObject({ status, source: null });
     expect(callWebhookData(event('call.recording_ready', { ...secrets, call_id: 'c', recording_id: 'r', duration_seconds: 9, partial: true })))
       .toEqual({ call_id: 'c', recording_id: 'r', contact_id: id, duration_seconds: 9, partial: true, occurred_at: '2026-12-16T10:00:00.000Z' });
   });

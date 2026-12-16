@@ -199,6 +199,8 @@ export interface RequestArgs {
   source: 'agent' | 'auto_missed' | 'api';
   /** auto_missed only: the missed call; one request per call. */
   callId?: string;
+  /** Called once the request is on record, just before Meta is asked: an error thrown earlier sent nothing. */
+  onRecorded?: () => void;
 }
 
 /**
@@ -246,6 +248,7 @@ export async function requestCallPermission(
     return inserted ?? null;
   });
   if (!event) return null;
+  args.onRecorded?.();
 
   const settle = (outcome: 'refused' | 'uncertain', code: number | null) => asWorker(accountId, (tx) => tx.$executeRaw`
     UPDATE whatsapp_call_permission_events SET outcome = ${outcome}, meta_error_code = ${code}::int

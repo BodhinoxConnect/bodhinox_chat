@@ -14,7 +14,7 @@ vi.mock('@/lib/db/tenant', () => ({
   },
 }));
 
-import { dispatchOnce, UncertainDispatchError } from './dispatch';
+import { dispatchOnce, NotDispatchedError, UncertainDispatchError } from './dispatch';
 import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { InstagramGraphInputError } from '@/lib/instagram/graph';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
@@ -42,6 +42,11 @@ describe('dispatchOnce outcome', () => {
     await expect(dispatchOnce(ACCOUNT, 'k4', async () => { throw refusal; })).rejects.toBe(refusal);
     expect(settled()?.[0]).toBe('failed');
     expect(settled()?.[1]).toBe('Refused before sending');
+  });
+
+  it('marks a send that reports it never left as failed and rethrows it', async () => {
+    await expect(dispatchOnce(ACCOUNT, 'k5', async () => { throw new NotDispatchedError('read failed'); })).rejects.toBeInstanceOf(NotDispatchedError);
+    expect(settled()?.[0]).toBe('failed');
   });
 
   it('still records any other failure as unknown and reports it as uncertain', async () => {

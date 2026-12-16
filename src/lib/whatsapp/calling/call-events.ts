@@ -23,9 +23,11 @@ export function callWebhookData(event: Pick<CallEventRow, 'type' | 'contact_id' 
   const common = { contact_id: event.contact_id, occurred_at: new Date(event.occurred_at).toISOString() };
   if (event.type === 'call.permission_updated') {
     if (!data.permission_id) return null;
+    // The row keeps who decided last; only a decision has a source, not a new request or one that failed.
+    const decided = data.status === 'granted' || data.status === 'declined';
     return {
       permission_id: data.permission_id, number_id: data.number_id ?? null, status: data.status ?? null,
-      is_permanent: data.is_permanent ?? false, expires_at: iso(data.expires_at), source: data.source ?? null, ...common,
+      is_permanent: data.is_permanent ?? false, expires_at: iso(data.expires_at), source: decided ? data.source ?? null : null, ...common,
     };
   }
   if (!data.call_id) return null;

@@ -383,7 +383,9 @@ hours), `limit_7d` (two in 7 days) or `window_closed`; `400 no_address`;
 `422 refused` (WhatsApp refused it); `409 idempotency_mismatch` (the key
 was used for another request); and `delivery_uncertain` (`502`, then
 `409` on a repeat): the contact may have been asked, so check the
-conversation. It is never sent again automatically.
+conversation. It is never sent again automatically. `503 not_sent` means
+the request failed on our side before WhatsApp was asked: the contact was
+not asked, and the same key can be tried again.
 
 ## Pagination
 
@@ -430,7 +432,9 @@ and go to endpoints that receive WhatsApp events. Each of the first four
 is sent at most once per call. `call.answered` can be missing when
 WhatsApp reports out of order: `answered_at` on `call.ended` tells.
 `status: "unknown"` on `call.ended` means the call is closed but its
-outcome was not confirmed. A temporary permission that runs out sends no
+outcome was not confirmed; if WhatsApp reports the result later, no second
+`call.ended` is sent, so read the final status and duration from
+`GET /api/v1/calls/{id}`. A temporary permission that runs out sends no
 event; `expires_at` carries the time.
 
 ### Managing endpoints
@@ -505,7 +509,7 @@ absent on workspace events.
 // call.ringing, call.answered, call.ended, call.missed: ids only, never a phone number
 { "call_id": "…", "direction": "inbound", "status": "completed", "number_id": "…", "contact_id": "…", "conversation_id": "…",
   "answered_by_user_id": "…", "started_at": "…", "answered_at": "…", "ended_at": "…", "duration_seconds": 120, "occurred_at": "…" }
-// call.permission_updated: source is user_action, automatic, sync or null
+// call.permission_updated: source (user_action, automatic or sync) says where a granted or declined status came from; null for any other status
 { "permission_id": "…", "number_id": "…", "contact_id": "…", "status": "granted", "is_permanent": false,
   "expires_at": "…", "source": "user_action", "occurred_at": "…" }
 // call.recording_ready: never a link to the audio
