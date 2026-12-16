@@ -36,6 +36,8 @@ type Field = AudienceCondition['field'];
 const FIELDS: Field[] = ['tags', 'list', 'campaign', 'ad', 'lead_form', 'custom_field', 'name', 'phone', 'email', 'company', 'created_at', 'opted_out', 'blocked', 'instagram', 'instagram_profile', 'instagram_followers', 'instagram_window', 'whatsapp', 'instagram_subscription', 'consent', 'shop_orders', 'shop_spend', 'shop_order_date', 'shop_bought'];
 /** Stage 5 fields, labelled from the Contacts.filters namespace. */
 const STAGE5_FIELD_LABELS: Partial<Record<Field, string>> = { whatsapp: 'whatsappField', instagram_subscription: 'instagramSubscriptionField', consent: 'consentField' };
+/** The fields offered: "Consent on record" only while the v1.1-i switch is on. */
+export const segmentFields = (consentV2: boolean): Field[] => FIELDS.filter((f) => consentV2 || f !== 'consent');
 const CONSENT_KINDS = ['whatsapp_opt_in', 'sms', 'privacy'] as const;
 /** Same list as IG_SEGMENT_FACTS in lib/audience/filter (a server module, so not imported here). */
 const IG_SEGMENT_FACTS = ['follows_business', 'business_follows', 'is_verified'] as const;
@@ -122,7 +124,7 @@ export function SegmentBuilderDialog({
   const ts = useTranslations('Contacts.channelStatus');
   // v1.1-i: offered while its switch is on; a saved segment that already uses it keeps its label.
   const consentV2 = useConsentV2() || Boolean(segment?.filter.conditions.some((c) => c.field === 'consent'));
-  const fieldOptions = useMemo(() => FIELDS.filter((f) => consentV2 || f !== 'consent').map((f) => {
+  const fieldOptions = useMemo(() => segmentFields(consentV2).map((f) => {
     const stage5 = STAGE5_FIELD_LABELS[f];
     return { value: f, label: stage5 ? tf(stage5) : t(`fields.${f}`) };
   }), [t, tf, consentV2]);

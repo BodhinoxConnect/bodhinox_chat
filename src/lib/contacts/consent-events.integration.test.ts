@@ -53,10 +53,10 @@ const onInstagram = async (contactId: string) => {
 const asWorker = <T>(t: TenantFixture, work: Parameters<typeof withTenant<T>>[1]) => withTenant<T>({ accountId: t.accountId, role: 'owner' }, work, getWorkerPrisma());
 const conversation = async (t: TenantFixture, contactId: string, channel = 'whatsapp') => (await q<{ id: string }>(
   'INSERT INTO conversations(account_id,user_id,contact_id,channel) VALUES($1,$2,$3,$4) RETURNING id', [t.accountId, t.users.owner.userId, contactId, channel]))[0].id;
-async function inbound(t: TenantFixture, contactId: string, conversationId: string, text: string, replyId: string | null = null, ago = '0 seconds'): Promise<MessageActionsPayload> {
+async function inbound(t: TenantFixture, contactId: string, conversationId: string, text: string, replyId: string | null = null, ago = '0 seconds', parent: string | null = null): Promise<MessageActionsPayload> {
   const metaMessageId = `wamid.${randomUUID()}`, contentType = replyId ? 'interactive' : 'text';
-  const [{ id }] = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,interactive_reply_id,created_at)
-    VALUES($1,$2,'customer',$3,$4,$5,$6,now()-$7::interval) RETURNING id`, [t.accountId, conversationId, contentType, text, metaMessageId, replyId, ago]);
+  const [{ id }] = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,interactive_reply_id,created_at,reply_to_message_id)
+    VALUES($1,$2,'customer',$3,$4,$5,$6,now()-$7::interval,$8) RETURNING id`, [t.accountId, conversationId, contentType, text, metaMessageId, replyId, ago, parent]);
   return { kind: 'message', accountId: t.accountId, userId: t.users.owner.userId, conversationId, contactId, messageId: id, metaMessageId, interactiveReplyId: replyId,
     contentType, contentText: text, wasContactCreated: false, wasConversationCreated: false, isFirstInboundMessage: false };
 }
@@ -124,6 +124,14 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
       expect((await short(both)).sort()).toEqual(['instagram marketing opted_out keyword', 'whatsapp marketing opted_out keyword']);
     });
 
+    it('a change whose contact columns say it came from the API', async () => {
+      const id = await contact(a);
+      await asWorker(a, (tx) => tx.$executeRaw`UPDATE contacts SET opted_out_at=now(), opt_out_source='api' WHERE account_id=${a.accountId}::uuid AND id=${id}::uuid`);
+      await asWorker(a, (tx) => tx.$executeRaw`UPDATE contacts SET opted_out_at=NULL, opt_out_source=NULL, opted_in_at=now(), opt_in_source='api'
+        WHERE account_id=${a.accountId}::uuid AND id=${id}::uuid`);
+      expect(await short(id)).toEqual(['whatsapp marketing opted_out api', 'whatsapp marketing opted_in api']);
+    });
+
     it('a bulk Instagram unsubscribe', async () => {
       const id = await onInstagram(await contact(a));
       await bulkContactAction(a.users.admin.context, { scope: { contactIds: [id] }, action: { type: 'unsubscribe_instagram' }, expected: 1 });
@@ -187,10 +195,16 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
   });
 
   describe('the "Record consent" flow step', () => {
+    /** The customer taps a message the bot sent `asked` ago; the runs below started 30 minutes ago. */
+    const tap = async (id: string, chat: string, ago = '0 seconds', asked = '20 minutes') => {
+      const [{ id: question }] = await q<{ id: string }>(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,created_at)
+        VALUES($1,$2,'bot','interactive','May we write to you?',$3,now()-$4::interval) RETURNING id`, [a.accountId, chat, `wamid.${randomUUID()}`, asked]);
+      return inbound(a, id, chat, 'Yes', 'yes', ago, question);
+    };
     const step = async (id: string, chat: string | null, state: 'opted_in' | 'opted_out', channel: 'whatsapp' | 'instagram' = 'whatsapp') => {
       const [{ id: flow }] = await q<{ id: string }>("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Consent','manual') RETURNING id", [a.accountId, a.users.owner.userId]);
-      const [run] = await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key)
-        VALUES($1,$2,$3,$4,$5,'active','act') RETURNING *`, [a.accountId, flow, a.users.owner.userId, id, chat]);
+      const [run] = await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,started_at)
+        VALUES($1,$2,$3,$4,$5,'active','act',now()-interval '30 minutes') RETURNING *`, [a.accountId, flow, a.users.owner.userId, id, chat]);
       const result = await runActions({ db: databaseAdmin({ accountId: a.accountId, role: 'owner' }), run: run as unknown as FlowRunRow, nodeKey: 'act', channel,
         flowName: 'Consent', interpolate: async (t) => t }, [{ type: 'set_channel_consent', channel: 'whatsapp', state } as FlowAction]);
       await q("UPDATE flow_runs SET status='completed' WHERE id=$1", [run.id]);
@@ -199,7 +213,7 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
 
     it("records the customer's own tap, once", async () => {
       const id = await contact(a, { opted_out_at: new Date(), opt_out_source: 'keyword' }), chat = await conversation(a, id);
-      await inbound(a, id, chat, 'Yes', 'yes');
+      await tap(id, chat);
       expect(await step(id, chat, 'opted_in')).toEqual([]);
       expect(await step(id, chat, 'opted_in')).toEqual([]);
       expect(await row(id)).toMatchObject({ opted_out_at: null, opt_out_source: null, opted_in_at: expect.any(Date), opt_in_source: null });
@@ -209,15 +223,26 @@ describe.skipIf(!databases)('consent history on PostgreSQL (v1.1-i)', { timeout:
     it('never opts in without a fresh tap as the newest message', async () => {
       const id = await contact(a, { opted_out_at: new Date(), opt_out_source: 'keyword' }), chat = await conversation(a, id);
       expect(await step(id, chat, 'opted_in')).toEqual(['consent_needs_button_tap']);
-      await inbound(a, id, chat, 'Yes', 'yes', '16 minutes');
+      await tap(id, chat, '16 minutes');
       expect(await step(id, chat, 'opted_in')).toEqual(['consent_needs_button_tap']);
-      await inbound(a, id, chat, 'Yes', 'yes', '2 minutes');
+      await tap(id, chat, '2 minutes');
       await inbound(a, id, chat, 'STOP', null, '1 minute');
       expect(await step(id, chat, 'opted_in')).toEqual(['consent_needs_button_tap']);
       // Another contact's tap proves nothing about this one.
       const other = await contact(a), otherChat = await conversation(a, other);
-      await inbound(a, other, otherChat, 'Yes', 'yes');
+      await tap(other, otherChat);
       expect(await step(id, otherChat, 'opted_in')).toEqual(['consent_needs_button_tap']);
+      expect((await row(id)).opted_out_at).not.toBeNull();
+    });
+
+    it('never takes the tap that started the flow, or one on an older message, as consent', async () => {
+      const id = await contact(a, { opted_out_at: new Date(), opt_out_source: 'keyword' }), chat = await conversation(a, id);
+      // A campaign button: its message is not in the chat's messages.
+      await inbound(a, id, chat, 'Shop now', 'shop');
+      expect(await step(id, chat, 'opted_in')).toEqual(['consent_needs_button_tap']);
+      // A template button, or an older question: sent before this run started.
+      await tap(id, chat, '0 seconds', '31 minutes');
+      expect(await step(id, chat, 'opted_in')).toEqual(['consent_needs_button_tap']);
       expect((await row(id)).opted_out_at).not.toBeNull();
     });
 

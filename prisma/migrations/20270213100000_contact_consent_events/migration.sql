@@ -22,7 +22,10 @@ ALTER TABLE contacts
   ADD COLUMN sms_opted_in_at timestamptz,
   ADD COLUMN sms_opted_out_at timestamptz,
   ADD COLUMN privacy_consent_at timestamptz,
-  ADD COLUMN privacy_policy_version text CHECK (privacy_policy_version IS NULL OR char_length(privacy_policy_version) BETWEEN 1 AND 40);
+  ADD COLUMN privacy_policy_version text;
+-- NOT VALID, so the busiest table is not scanned under this lock; the next migration validates it.
+ALTER TABLE contacts ADD CONSTRAINT contacts_privacy_policy_version_check
+  CHECK (privacy_policy_version IS NULL OR char_length(privacy_policy_version) BETWEEN 1 AND 40) NOT VALID;
 
 ALTER TABLE consent_settings
   ADD COLUMN opt_out_blocks text NOT NULL DEFAULT 'marketing' CHECK (opt_out_blocks IN ('marketing','marketing_and_utility','all_automated')),

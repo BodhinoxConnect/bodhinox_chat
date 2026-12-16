@@ -3,6 +3,11 @@
 // intent ends 'failed' (never 'unknown', so never "needs review"), and the job does not retry.
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AI_AUTO_REPLY_BURST_JOB, handleAutoReplyBurstJob } from '@/lib/ai/auto-reply';
+import { createFakeTransport, fakeCalls, resetFakeCalls, setAiTransportForTests } from '@/lib/ai/providers/fake';
+import { handleFlowTimer, startFlowById } from '@/lib/flows/engine';
+import { endRun } from '@/lib/flows/engine/control';
+import { databaseAdmin } from '@/lib/flows/admin-client';
 import * as engine from '@/lib/automations/meta-send';
 import { sendOrderConfirmation } from '@/lib/commerce/order-confirmation';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
@@ -154,6 +159,134 @@ describe.skipIf(!databases)('opt-out strength on PostgreSQL (v1.1-i)', { timeout
     expect(meta).not.toHaveBeenCalled();
     await engineSendText({ ...base(c), text: 'Service', serviceMessage: true });
     expect(meta).toHaveBeenCalledTimes(1);
+  });
+
+  describe('all_automated stops the work before it starts', () => {
+    type Node = [key: string, type: string, config: Record<string, unknown>];
+    async function flow(keyword: string, nodes: Node[]): Promise<string> {
+      const [{ id }] = await q<{ id: string }>(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id)
+        VALUES($1,$2,$3,'active','keyword',$4,'start') RETURNING id`, [a.accountId, a.users.owner.userId, keyword, { keywords: [keyword], match_type: 'exact' }]);
+      for (const [key, type, config] of [['start', 'start', { next_node_key: nodes[0][0] }] as Node, ...nodes])
+        await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, id, key, type, config]);
+      return id;
+    }
+    const say = (keyword: string) => flow(keyword, [['hi', 'send_message', { text: 'Hello', next_node_key: 'done' }], ['done', 'end', {}]]);
+    const runs = (c: Chat) => q('SELECT status, end_reason FROM flow_runs WHERE contact_id=$1 ORDER BY started_at', [c.contact]);
+    const alerts = () => q("SELECT type FROM notifications WHERE account_id=$1 AND type IN ('flow_failed','automation_failed')", [a.accountId]);
+    const paused = async (c: Chat) => (await q('SELECT bot_paused FROM conversations WHERE id=$1', [c.conversation]))[0].bot_paused;
+    const waitingRun = async (flowId: string, c: Chat) => (await q<{ id: string }>(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key,transition_seq,delay_until)
+      VALUES($1,$2,$3,$4,$5,'active','hi',1,now()) RETURNING id`, [a.accountId, flowId, a.users.owner.userId, c.contact, c.conversation]))[0].id;
+
+    it('a flow: no run, no alert, the bot is not paused; after START it runs', async () => {
+      await strength('all_automated');
+      const id = await say('flowhello'), c = await chat();
+      await processInboundActions(await inbound(c, 'flowhello'));
+      const message = { kind: 'text' as const, text: '', meta_message_id: `start.${randomUUID()}` };
+      expect((await inJob(() => startFlowById({ ...base(c), flowId: id, message }))).outcome).toBe('unavailable');
+      expect(await runs(c)).toEqual([]);
+      expect([await paused(c), await alerts(), meta.mock.calls.length]).toEqual([false, [], 0]);
+      await q('UPDATE contacts SET opted_out_at=NULL WHERE id=$1', [c.contact]);
+      await processInboundActions(await inbound(c, 'flowhello'));
+      expect(await runs(c)).toEqual([{ status: 'completed', end_reason: expect.any(String) }]);
+      expect(meta).toHaveBeenCalledTimes(1);
+    });
+
+    it('a run that was already waiting ends quietly: on the next message, on its timer, and when a send was refused', async () => {
+      await strength('all_automated');
+      const id = await say('waiting');
+      const onMessage = await chat(), onTimer = await chat(), onSend = await chat();
+      await waitingRun(id, onMessage);
+      await processInboundActions(await inbound(onMessage, 'hello'));
+      const timer = await waitingRun(id, onTimer);
+      await inJob(() => handleFlowTimer({ accountId: a.accountId, runId: timer, nodeKey: 'hi', seq: 1, kind: 'delay' }));
+      for (const c of [onMessage, onTimer]) expect(await runs(c)).toEqual([{ status: 'cancelled', end_reason: 'contact_opted_out' }]);
+      // A STOP between the checks and the send: the run failed, but nobody is alerted and the bot stays on.
+      const failed = await waitingRun(id, onSend);
+      await inbound(onSend, 'hello');
+      await inJob(() => endRun(databaseAdmin({ accountId: a.accountId, role: 'owner' }), failed, 'failed', 'send_text_failed'));
+      for (const c of [onMessage, onTimer, onSend]) expect(await paused(c)).toBe(false);
+      expect(await alerts()).toEqual([]);
+      expect(meta).not.toHaveBeenCalled();
+    });
+
+    it('a rule: logged as skipped, no intent, no alert; its other steps before the message still run', async () => {
+      await strength('all_automated');
+      const [{ id: tag }] = await q<{ id: string }>("INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,'Asked') RETURNING id", [a.accountId, a.users.owner.userId]);
+      const [{ id: rule }] = await q<{ id: string }>(`INSERT INTO automations(account_id,user_id,name,trigger_type,trigger_config,is_active,channel)
+        VALUES($1,$2,'Rule','keyword_match',$3,true,'whatsapp') RETURNING id`, [a.accountId, a.users.owner.userId, { keywords: ['rulehello'], match_type: 'exact' }]);
+      await q(`INSERT INTO automation_steps(account_id,automation_id,step_type,step_config,position) VALUES($1,$2,'add_tag',$3,0),($1,$2,'send_message',$4,1)`,
+        [a.accountId, rule, { tag_id: tag }, { text: 'Hello' }]);
+      const c = await chat();
+      await processInboundActions(await inbound(c, 'rulehello'));
+      const [log] = await q<{ status: string; error_message: string; steps_executed: { status: string; detail: string }[] }>('SELECT * FROM automation_logs WHERE automation_id=$1', [rule]);
+      expect(log).toMatchObject({ status: 'partial', error_message: 'contact_opted_out' });
+      expect(log.steps_executed.map((s) => s.status)).toEqual(['success', 'skipped']);
+      expect(await q('SELECT 1 FROM contact_tags WHERE contact_id=$1', [c.contact])).toHaveLength(1);
+      expect([await intents('%'), await alerts(), meta.mock.calls.length]).toEqual([expect.not.arrayContaining([{ status: 'unknown' }]), [], 0]);
+      await q('UPDATE automations SET is_active=false WHERE id=$1', [rule]);
+    });
+
+    it('an AI reply: no model call, nothing sent, no hand-off, and the job completes; someone not opted out is answered', async () => {
+      await strength('all_automated');
+      vi.stubEnv('GEMINI_API_KEY', 'test-only-gemini-key');
+      setAiTransportForTests(createFakeTransport());
+      resetFakeCalls();
+      try {
+        await q(`INSERT INTO account_subscriptions(account_id,plan_id,plan_version_id)
+          SELECT $1::uuid, p.id, v.id FROM plans p JOIN plan_versions v ON v.plan_id=p.id AND v.version=p.current_version WHERE p.id='pro'
+          ON CONFLICT(account_id) DO UPDATE SET plan_id=EXCLUDED.plan_id, plan_version_id=EXCLUDED.plan_version_id`, [a.accountId]);
+        await q('DELETE FROM ai_configs WHERE account_id=$1', [a.accountId]);
+        await q(`INSERT INTO ai_configs(account_id,provider,model,system_prompt,is_active,auto_reply_enabled,instagram_auto_reply_enabled,created_by)
+          VALUES($1,'gemini','gemini-test','Answer about the shop.',true,true,false,$2)`, [a.accountId, a.users.owner.userId]);
+        await q(`INSERT INTO ai_agents(account_id,name,role,instructions,channels,enabled,created_by)
+          VALUES($1,'Ana','general','Answer about the shop.',ARRAY['whatsapp'],true,$2)`, [a.accountId, a.users.owner.userId]);
+        const answer = async (c: Chat) => {
+          const job = await inbound(c, 'When do you open tomorrow?');
+          await processInboundActions(job);
+          const jobs = await q<{ payload: Record<string, unknown> }>("SELECT payload FROM jobs WHERE tenant_id=$1 AND type=$2 AND payload->>'messageId'=$3", [a.accountId, AI_AUTO_REPLY_BURST_JOB, job.messageId]);
+          for (const { payload } of jobs) await handleAutoReplyBurstJob(a.accountId, payload);
+        };
+        const out = await chat();
+        await answer(out);
+        expect(fakeCalls()).toHaveLength(0);
+        expect(meta).not.toHaveBeenCalled();
+        expect(await paused(out)).toBe(false);
+        await answer(await chat(false));
+        expect(fakeCalls().length).toBeGreaterThan(0);
+        expect(meta).toHaveBeenCalled();
+      } finally {
+        setAiTransportForTests(null);
+        await q('DELETE FROM ai_configs WHERE account_id=$1', [a.accountId]);
+      }
+    });
+  });
+
+  it('"Ask for consent": a tap on the question is saved and confirmed; without one the run ends and confirms nothing', async () => {
+    const c = await chat(), nodes: [string, string, Record<string, unknown>][] = [
+      ['start', 'start', { next_node_key: 'ask' }],
+      ['ask', 'send_buttons', { text: 'May we write to you?', buttons: [{ reply_id: 'yes', title: 'Yes', next_node_key: 'record' }] }],
+      ['record', 'actions', { actions: [{ type: 'set_channel_consent', channel: 'whatsapp', state: 'opted_in' }], next_node_key: 'confirmed' }],
+      ['confirmed', 'send_message', { text: 'We saved your choice.', next_node_key: 'done' }], ['done', 'end', {}]];
+    const [{ id }] = await q<{ id: string }>(`INSERT INTO flows(account_id,user_id,name,status,trigger_type,trigger_config,entry_node_id)
+      VALUES($1,$2,'Consent','active','keyword',$3,'start') RETURNING id`, [a.accountId, a.users.owner.userId, { keywords: ['askconsent'], match_type: 'exact' }]);
+    for (const [key, type, config] of nodes) await q('INSERT INTO flow_nodes(account_id,flow_id,node_key,node_type,config) VALUES($1,$2,$3,$4,$5)', [a.accountId, id, key, type, config]);
+    const tap = async (parent: string | null) => {
+      const job = await inbound(c, 'Yes');
+      await q("UPDATE messages SET content_type='interactive', interactive_reply_id='yes', reply_to_message_id=$2 WHERE id=$1", [job.messageId, parent]);
+      await processInboundActions({ ...job, contentType: 'interactive', interactiveReplyId: 'yes' });
+    };
+    const said = async () => (await q<{ content_text: string }>("SELECT content_text FROM messages WHERE conversation_id=$1 AND sender_type='bot'", [c.conversation])).filter((m) => m.content_text === 'We saved your choice.').length;
+    const last = async () => (await q('SELECT status, end_reason FROM flow_runs WHERE contact_id=$1 ORDER BY started_at DESC LIMIT 1', [c.contact]))[0];
+    await processInboundActions(await inbound(c, 'askconsent'));
+    await tap(null);
+    expect(await last()).toEqual({ status: 'cancelled', end_reason: 'consent_not_recorded' });
+    expect(await said()).toBe(0);
+    expect((await q('SELECT opted_out_at FROM contacts WHERE id=$1', [c.contact]))[0].opted_out_at).not.toBeNull();
+    await processInboundActions(await inbound(c, 'askconsent'));
+    await tap((await q<{ id: string }>("SELECT id FROM messages WHERE conversation_id=$1 AND sender_type='bot' AND content_type='interactive' ORDER BY created_at DESC LIMIT 1", [c.conversation]))[0].id);
+    expect(await last()).toMatchObject({ status: 'completed' });
+    expect(await said()).toBe(1);
+    expect((await q('SELECT opted_out_at FROM contacts WHERE id=$1', [c.contact]))[0].opted_out_at).toBeNull();
   });
 
   it.each(['marketing', 'marketing_and_utility', 'all_automated'])('at %s a STOP still gets its confirmation, with and without the button', async (blocks) => {
