@@ -3350,6 +3350,7 @@
     "loadMore": "Mehr anzeigen",
     "unnamed": "Kontakt ohne Namen",
     "openChat": "Chat öffnen",
+    "openComments": "Kommentare öffnen",
     "wasSent": "Wurde gesendet",
     "sendAgain": "Erneut senden",
     "markNotSent": "Als nicht gesendet markieren",
@@ -3357,6 +3358,7 @@
     "confirmSendBody": "Tun Sie das nur, nachdem Sie den Chat geprüft haben. Ist die erste Nachricht doch angekommen, erhält der Kunde sie zweimal.",
     "confirmNotSentTitle": "Als nicht gesendet markieren?",
     "confirmNotSentBody": "Die Nachricht verschwindet aus dieser Liste. Senden Sie sie bei Bedarf aus dem Chat erneut.",
+    "confirmNotSentCommentBody": "Die Aktion verschwindet aus dieser Liste. Wiederholen Sie sie bei Bedarf in den Instagram-Kommentaren.",
     "doneSent": "Als gesendet markiert",
     "doneQueued": "Für erneutes Senden eingereiht",
     "doneCampaign": "Als nicht gesendet markiert. Nutzen Sie „Fehlgeschlagene wiederholen“ in der Kampagne, um sie zu senden.",
@@ -3371,6 +3373,7 @@
       "rule": "Regelnachricht",
       "campaign": "Kampagnennachricht",
       "scheduled_reply": "Geplante Antwort",
+      "instagram_comment": "Instagram-Kommentaraktion",
       "other": "Nachricht"
     },
     "reasons": {

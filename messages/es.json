@@ -23036,6 +23036,7 @@
     "loadMore": "Ver más",
     "unnamed": "Contacto sin nombre",
     "openChat": "Abrir chat",
+    "openComments": "Abrir comentarios",
     "wasSent": "Se envió",
     "sendAgain": "Enviar de nuevo",
     "markNotSent": "Marcar no enviado",
@@ -23043,6 +23044,7 @@
     "confirmSendBody": "Hazlo solo después de revisar el chat. Si el primer mensaje llegó, el cliente lo recibirá dos veces.",
     "confirmNotSentTitle": "¿Marcar como no enviado?",
     "confirmNotSentBody": "Sale de esta lista. Envíalo de nuevo desde el chat si todavía hace falta.",
+    "confirmNotSentCommentBody": "Sale de esta lista. Si todavía hace falta, repite la acción en los comentarios de Instagram.",
     "doneSent": "Marcado como enviado",
     "doneQueued": "En cola para enviar de nuevo",
     "doneCampaign": "Marcado no enviado. Usa Reintentar fallidos en la campaña para enviarlo.",
@@ -23057,6 +23059,7 @@
       "rule": "Mensaje de regla",
       "campaign": "Mensaje de campaña",
       "scheduled_reply": "Respuesta programada",
+      "instagram_comment": "Acción en un comentario de Instagram",
       "other": "Mensaje"
     },
     "reasons": {

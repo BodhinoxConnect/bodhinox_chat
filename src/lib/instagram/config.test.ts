@@ -47,7 +47,7 @@ describe('instagram config gate', () => {
     const status = instagramStatus(FULL);
     expect(status).toEqual({
       enabled: true, appId: '1234567890', humanAgentEnabled: false, shareToStoryEnabled: false, pageLoginAvailable: false,
-      instagramLoginAvailable: true, unifiedAvailable: false, unifiedPageAvailable: false, commentModerationEnabled: false,
+      instagramLoginAvailable: true, unifiedAvailable: false, unifiedPageAvailable: false,
     });
     const text = JSON.stringify(status);
     for (const secret of ['test-only-ig-secret', 'test-only-meta-secret', 'test-only-verify']) expect(text).not.toContain(secret);
@@ -163,6 +163,7 @@ describe('Instagram comment moderation (igp-d)', () => {
       expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: value }), value).toBe(false);
     expect(instagramCommentModerationEnabled({ INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: ' true ' })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, commentModerationEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('commentModerationEnabled');
   });
 });
 

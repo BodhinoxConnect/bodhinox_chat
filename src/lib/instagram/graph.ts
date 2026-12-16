@@ -687,13 +687,13 @@ export async function deleteComment(commentId: string, token: string): Promise<v
   assertModerated(await call('DELETE', graph(assertId(commentId)), token));
 }
 
-/** Turn the comments of a post off or on (POST /{ig-media-id}?comment_enabled=). Needs live capture. */
+/** Turn the comments of a post off or on (POST /{ig-media-id}?comment_enabled=, on both hosts; Meta refuses live videos). */
 export async function setMediaCommentsEnabled(mediaId: string, token: string, enabled: boolean): Promise<void> {
   assertStagingComments();
   assertModerated(await call('POST', graph(assertId(mediaId), { comment_enabled: String(enabled) }), token));
 }
 
-/** Whether a post takes comments, or null when Meta does not say (field name needs live capture). */
+/** Whether a post takes comments, or null when Meta does not say (it leaves the field out for album children). */
 export async function getMediaCommentsEnabled(mediaId: string, token: string): Promise<boolean | null> {
   const row = await call<Record<string, unknown>>('GET', graph(assertId(mediaId), { fields: 'id,is_comment_enabled' }), token);
   return bool(row.is_comment_enabled);

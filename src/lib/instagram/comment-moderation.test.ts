@@ -6,7 +6,7 @@ import { MetaApiError } from '@/lib/whatsapp/meta-api';
 const ACCOUNT = '11111111-1111-4111-8111-111111111111', ROW = '33333333-3333-4333-8333-333333333333', IG = '44444444-4444-4444-8444-444444444444';
 const SCOPES = ['instagram_business_basic', 'instagram_business_manage_comments'];
 const h = vi.hoisted(() => ({
-  action: null as Record<string, unknown> | null, secret: null as Record<string, unknown> | null, settled: [] as unknown[][],
+  action: null as Record<string, unknown> | null, secret: null as Record<string, unknown> | null, settled: [] as unknown[][], audits: [] as unknown[][], intent: true,
   dispatch: vi.fn(), reply: vi.fn(), hide: vi.fn(), remove: vi.fn(), media: vi.fn(), list: vi.fn(), state: vi.fn(),
 }));
 vi.mock('./graph', async (original) => ({
@@ -24,12 +24,17 @@ vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, work: (tx: unknown) => unknown) => work({
     $queryRaw: async (s: TemplateStringsArray) => {
       const sql = s.join('?');
+      if (sql.includes('FROM outbound_intents')) return h.intent ? [{ id: ROW }] : [];
       if (sql.includes('access_token_enc')) return h.secret ? [h.secret] : [];
       if (sql.includes('FROM instagram_comment_actions') && sql.includes('LIMIT')) return [];
       if (sql.includes('FROM instagram_comment_actions')) return h.action ? [h.action] : [];
       return [{ status: 'active' }];
     },
-    $executeRaw: async (_s: TemplateStringsArray, ...values: unknown[]) => { h.settled.push(values.slice(0, 3)); return 1; },
+    $executeRaw: async (s: TemplateStringsArray, ...values: unknown[]) => {
+      if (s.join('?').includes('audit_logs')) h.audits.push(values);
+      else h.settled.push(values.slice(0, 3));
+      return 1;
+    },
   }),
 }));
 
@@ -53,7 +58,9 @@ beforeEach(() => {
   h.reply.mockResolvedValue({ replyId: '777' });
   h.dispatch.mockImplementation(async (_a: string, _k: string, send: () => Promise<unknown>) => send());
   h.settled = [];
-  h.action = { id: ROW, instagram_account_id: IG, media_id: '18', comment_id: '17', action: 'hide', reply_text: null, status: 'queued' };
+  h.audits = [];
+  h.intent = true;
+  h.action = { id: ROW, instagram_account_id: IG, media_id: '18', comment_id: '17', action: 'hide', reply_text: null, status: 'queued', requested_by: IG };
   h.secret = { ig_user_id: '900', username: 'Shop', access_token_enc: 'tok', status: 'active', scopes: SCOPES, connection_kind: 'unified' };
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -73,6 +80,7 @@ describe('the job', () => {
     expect(fn).toHaveBeenCalledExactlyOnceWith(...args);
     for (const other of GRAPH) if (other !== fn) expect(other).not.toHaveBeenCalled();
     expect(h.settled).toEqual([['done', null, resultId]]);
+    expect(h.audits).toEqual([[ACCOUNT, IG, `instagram.comment.${action}.done`, ROW, JSON.stringify({ error_code: null })]]);
   });
 
   it.each([
@@ -87,6 +95,13 @@ describe('the job', () => {
     h.dispatch.mockRejectedValue(error);
     await expect(job()).resolves.toBeUndefined();
     expect(h.settled).toEqual([[status, code, null]]);
+  });
+
+  it('lets the job retry when it failed before an intent was claimed: nothing was sent', async () => {
+    h.intent = false;
+    h.dispatch.mockRejectedValue(new Error('pool timeout'));
+    await expect(job()).rejects.toThrow('pool timeout');
+    expect(h.settled).toEqual([]);
   });
 
   it('calls nothing when switched off, without the account, its token or the permission, or for a settled row', async () => {

@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { resolveNeedsReview } from '@/lib/needs-review/review';
 import { asWorker } from './connection';
 import { getCommentAction, handleCommentActionJob, listModerationComments, requestCommentAction, type CommentActionInput } from './comment-moderation';
 import { processInstagramWebhookJob } from './process-webhook';
@@ -167,7 +168,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram comment moderatio
     expect(new URL(fetchMock.mock.calls[0][0] as string).host).toBe('graph.instagram.com');
     expect(await rowOf(actionId)).toMatchObject({ status: 'done', result_id: '999', error_code: null });
     expect(await intentOf(actionId)).toEqual([{ status: 'accepted' }]);
+    expect((await db.query('SELECT action, user_id::text AS user_id, metadata FROM audit_logs WHERE resource_id=$1 ORDER BY created_at', [actionId])).rows[1])
+      .toEqual({ action: 'instagram.comment.reply.done', user_id: userA, metadata: { error_code: null } });
   });
+
+  it.each([['send_again', 'failed', 'unknown'], ['was_sent', 'accepted', 'done']] as const)(
+    'Needs review "%s" on a stuck action never lets its pending job call Instagram again', async (decision, intentStatus, rowStatus) => {
+      const { id: actionId } = await request({ action: 'reply', text: 'Thanks' });
+      // The worker died during the call: the action is queued, its job is pending and the intent is stuck.
+      const intent = (await db.query(`INSERT INTO outbound_intents(account_id,idempotency_key,status,job_id,updated_at)
+        SELECT $1,$2,'dispatching',id,now() - interval '11 minutes' FROM jobs WHERE dedupe_key=$3 RETURNING id::text AS id`,
+      [A, `${A}:ig-comment-action:${actionId}`, `igca:${A}:${actionId}`])).rows[0].id as string;
+      expect(await resolveNeedsReview(asA, intent, decision)).toMatchObject({ requeued: false });
+      expect(await intentOf(actionId)).toEqual([{ status: intentStatus }]);
+      expect(await jobsOf(actionId)).toHaveLength(1);
+      await run(actionId);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect((await rowOf(actionId)).status).toBe(rowStatus);
+    });
 
   it('never repeats an unclear answer, not even when the worker stopped before settling the row', async () => {
     for (const break_ of [() => answer({ success: false }), () => answer({}, 500), () => fetchMock.mockRejectedValue(new TypeError('socket closed'))]) {

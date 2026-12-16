@@ -23036,6 +23036,7 @@
     "loadMore": "Show more",
     "unnamed": "Unnamed contact",
     "openChat": "Open chat",
+    "openComments": "Open comments",
     "wasSent": "Was sent",
     "sendAgain": "Send again",
     "markNotSent": "Mark not sent",
@@ -23043,6 +23044,7 @@
     "confirmSendBody": "Do this only after checking the chat. If the first message did arrive, the customer gets it twice.",
     "confirmNotSentTitle": "Mark as not sent?",
     "confirmNotSentBody": "It leaves this list. Send it again from the chat if it is still needed.",
+    "confirmNotSentCommentBody": "It leaves this list. If it is still needed, do it again under Instagram comments.",
     "doneSent": "Marked as sent",
     "doneQueued": "Queued to send again",
     "doneCampaign": "Marked not sent. Use Retry failed on the campaign to send it.",
@@ -23057,6 +23059,7 @@
       "rule": "Rule message",
       "campaign": "Campaign message",
       "scheduled_reply": "Scheduled reply",
+      "instagram_comment": "Instagram comment action",
       "other": "Message"
     },
     "reasons": {

@@ -15,8 +15,8 @@ import { actorOf, isUuid, NO_STORE } from '../../../../_lib/route';
 
 export const runtime = 'nodejs';
 type Context = { params: Promise<{ id: string; actionId: string }> };
-/** The page polls once a second while an action runs. */
-const POLL_LIMIT = { limit: 120, windowMs: 60_000 };
+/** The page polls once a second, up to 15 times an action, and 30 actions a minute are allowed. */
+const POLL_LIMIT = { limit: 450, windowMs: 60_000 };
 
 export async function GET(request: Request, context: Context) {
   if (!instagramConfig() || !instagramCommentModerationEnabled()) return notEnabledResponse();

@@ -82,8 +82,8 @@ export type InstagramStatus =
     unifiedAvailable: boolean;
     /** The Unified Login Page workaround configuration is set. */
     unifiedPageAvailable: boolean;
-    /** Comments can be moderated by hand (igp-d). */
-    commentModerationEnabled: boolean;
+    /** Comments can be moderated by hand (igp-d); absent while the switch is off. */
+    commentModerationEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -263,7 +263,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     shareToStoryEnabled: config.shareToStoryEnabled, pageLoginAvailable: pageLoginConfig(env) !== null,
     instagramLoginAvailable: config.instagramLogin, unifiedAvailable: config.unified !== null,
     unifiedPageAvailable: config.unified?.pageConfigId != null,
-    commentModerationEnabled: instagramCommentModerationEnabled(env),
+    ...(instagramCommentModerationEnabled(env) ? { commentModerationEnabled: true as const } : {}),
   };
 }
 

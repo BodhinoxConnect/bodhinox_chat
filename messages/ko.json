@@ -23036,6 +23036,7 @@
     "loadMore": "더 보기",
     "unnamed": "이름 없는 연락처",
     "openChat": "채팅 열기",
+    "openComments": "댓글 열기",
     "wasSent": "전송됨",
     "sendAgain": "다시 보내기",
     "markNotSent": "전송 안 됨으로 표시",
@@ -23043,6 +23044,7 @@
     "confirmSendBody": "채팅을 확인한 후에만 하세요. 첫 메시지가 도착했다면 고객이 두 번 받습니다.",
     "confirmNotSentTitle": "전송 안 됨으로 표시할까요?",
     "confirmNotSentBody": "이 목록에서 사라집니다. 아직 필요하면 채팅에서 다시 보내세요.",
+    "confirmNotSentCommentBody": "이 목록에서 사라집니다. 아직 필요하면 Instagram 댓글에서 다시 하세요.",
     "doneSent": "전송됨으로 표시함",
     "doneQueued": "다시 보내도록 대기열에 넣음",
     "doneCampaign": "전송 안 됨으로 표시함. 캠페인에서 실패 항목 재시도로 보내세요.",
@@ -23057,6 +23059,7 @@
       "rule": "규칙 메시지",
       "campaign": "캠페인 메시지",
       "scheduled_reply": "예약된 답장",
+      "instagram_comment": "Instagram 댓글 작업",
       "other": "메시지"
     },
     "reasons": {

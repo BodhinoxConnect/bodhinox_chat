@@ -200,6 +200,7 @@ export async function getCommentAction(actor: InstagramActor, instagramAccountId
 
 interface ActionRow {
   id: string; instagram_account_id: string; media_id: string; comment_id: string | null; action: ModerationAction; reply_text: string | null; status: string;
+  requested_by: string | null;
 }
 
 async function run(row: ActionRow, kind: string | null, token: string): Promise<{ replyId: string | null }> {
@@ -231,12 +232,16 @@ export async function handleCommentActionJob(accountId: string, payload: Record<
   const actionId = payload.actionId;
   if (typeof actionId !== 'string' || !UUID.test(actionId)) return;
   const [row] = await asWorker(accountId, (tx) => tx.$queryRaw<ActionRow[]>`
-    SELECT id::text AS id, instagram_account_id::text AS instagram_account_id, media_id, comment_id, action, reply_text, status
+    SELECT id::text AS id, instagram_account_id::text AS instagram_account_id, media_id, comment_id, action, reply_text, status, requested_by::text AS requested_by
     FROM instagram_comment_actions WHERE account_id=${accountId}::uuid AND id=${actionId}::uuid`);
   if (!row || row.status !== 'queued') return;
   const settle = (status: 'done' | 'failed' | 'unknown', errorCode: string | null, resultId: string | null = null) =>
-    asWorker(accountId, (tx) => tx.$executeRaw`UPDATE instagram_comment_actions SET status=${status}, error_code=${errorCode}, result_id=${resultId}
-      WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='queued'`);
+    asWorker(accountId, async (tx) => {
+      const settled = await tx.$executeRaw`UPDATE instagram_comment_actions SET status=${status}, error_code=${errorCode}, result_id=${resultId}
+        WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='queued'`;
+      // The request is audited when it is made; this says how it ended, and outlives the action row (90 days).
+      if (settled) await auditTx(tx, accountId, row.requested_by, `instagram.comment.${row.action}.${status}`, row.id, { error_code: errorCode });
+    });
 
   // Turned off after the click: no Meta call.
   if (!instagramConfig() || !instagramCommentModerationEnabled()) return void await settle('failed', 'disabled');
@@ -245,11 +250,16 @@ export async function handleCommentActionJob(accountId: string, payload: Record<
   if (!secret || !token) return void await settle('failed', 'account_unavailable');
   if (missingScopes(secret.scopes ?? [], 'comments').length) return void await settle('failed', 'permission_missing');
 
+  const key = `ig-comment-action:${row.id}`;
   let outcome: Parameters<typeof settle>;
   try {
-    const result = await dispatchOnce(accountId, `ig-comment-action:${row.id}`, () => run(row, secret.connection_kind, token));
+    const result = await dispatchOnce(accountId, key, () => run(row, secret.connection_kind, token));
     outcome = ['done', null, result?.replyId ?? null];
   } catch (error) {
+    // No intent: it failed before Instagram could be called (a database error on the claim), so the job may retry.
+    const intent = await asWorker(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM outbound_intents
+      WHERE account_id=${accountId}::uuid AND idempotency_key=${`${accountId}:${key}`}`);
+    if (!intent.length) throw error;
     outcome = outcomeOf(error);
     console.error('[instagram] comment action not completed', { category: error instanceof Error ? error.name : 'Error' });
   }
