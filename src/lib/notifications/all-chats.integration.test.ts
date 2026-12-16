@@ -15,6 +15,7 @@ import type { AuthContext } from '@/lib/auth/session';
 import { disconnectDatabases, getAuthPrisma, getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CHAT_ALERT_EVENTS, INBOUND_ALERT_HOURLY_CAP, notifyAssignedMessage, notifyInboundAlerts } from '@/lib/notifications/emit';
+import { handleCoexistenceChange } from '@/lib/whatsapp/coexistence-webhooks';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { ingestInboundMessage, type MessageActionsPayload } from '@/lib/whatsapp/ingest';
 import { getNotificationPreferences, parsePreferenceUpdate, saveNotificationPreferences } from './preferences';
@@ -45,12 +46,14 @@ async function chat(opts: { account?: string; wa?: string; assignee?: string | n
     [account, user, `91${seed}${String(++phones).padStart(4, '0')}`, opts.name ?? 'Asha']))[0].id;
   const conversation = (await q('INSERT INTO conversations(account_id,user_id,contact_id,whatsapp_config_id,assigned_agent_id) VALUES($1,$2,$3,$4,$5) RETURNING id',
     [account, user, contact, opts.wa ?? (account === A ? wa1 : waB), opts.assignee ?? null]))[0].id;
+  // The trigger's "assigned to you" row: these chats were assigned long before the message.
+  await q('DELETE FROM notifications WHERE conversation_id=$1', [conversation]);
   return { account, user, contact, conversation };
 }
 /** The customer writes: stored and the assignee alerted as the webhook does; returns the queued job's payload. */
-async function write(c: Chat, text = `${MARKER} hello`): Promise<MessageActionsPayload> {
+async function write(c: Chat, text = `${MARKER} hello`, createdAt = new Date()): Promise<MessageActionsPayload> {
   const result = await ingestInboundMessage({ accountId: c.account, userId: c.user, contactId: c.contact, conversationId: c.conversation,
-    contentType: 'text', contentText: text, mediaUrl: null, mediaType: null, metaMessageId: `wamid.${randomUUID()}`, createdAt: new Date(),
+    contentType: 'text', contentText: text, mediaUrl: null, mediaType: null, metaMessageId: `wamid.${randomUUID()}`, createdAt,
     replyToMessageId: null, interactiveReplyId: null, wasContactCreated: false, wasConversationCreated: false } as Parameters<typeof ingestInboundMessage>[0]);
   return (await q("SELECT payload FROM jobs WHERE type='inbound.actions' AND dedupe_key=$1", [`inbound:${result.messageId}`]))[0].payload;
 }
@@ -105,7 +108,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
     await disconnectDatabases();
   });
 
-  it('a first-ever message is one new lead alert (name only) instead of a message alert, for opted-in members only', async () => {
+  it('a first-ever message is one new lead alert (title only) instead of a message alert, for opted-in members only', async () => {
     await both(ownerA);
     const c = await chat();
     const job = await write(c);
@@ -113,15 +116,13 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
     expect(await told(c)).toEqual([`new_lead ${ownerA}`]);
     expect(await queued(c)).toEqual({ email: 1, push: 1 });
     expect((await q('SELECT title, body, link, contact_id FROM notifications WHERE conversation_id=$1', [c.conversation]))[0])
-      .toEqual({ title: 'A new lead wrote in', body: 'Asha', link: `/inbox?c=${c.conversation}`, contact_id: c.contact });
+      .toEqual({ title: 'A new lead wrote in', body: null, link: `/inbox?c=${c.conversation}`, contact_id: c.contact });
     // The same contact in another chat is not a new lead.
     const second = await chat({ contact: c.contact, wa: wa2 });
     await tell(await write(second));
     expect(await told(second)).toEqual([`new_message_any ${ownerA}`]);
-    // A name that is only the number never reaches the body.
-    const nameless = await chat({ name: '+91 98765 43210' });
-    await tell(await write(nameless));
-    expect((await q('SELECT type, body FROM notifications WHERE conversation_id=$1', [nameless.conversation]))).toEqual([{ type: 'new_lead', body: null }]);
+    // The email queue outlives contact erasure, so the name is not stored there either.
+    expect(await q('SELECT DISTINCT body FROM notification_email_queue WHERE account_id=$1', [A])).toEqual([{ body: null }]);
   });
 
   it('alerts once per chat in 5 minutes, again after it, never twice for one message, and stores no message text', async () => {
@@ -160,6 +161,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
     const c2 = await chat({ assignee: agentA });
     await tell(await write(c2));
     expect(await told(c2)).toEqual([`new_message_any ${agentA}`]);
+  });
+
+  it('a chat this message got assigned adds no second in-app row for the assignee, only email and push', async () => {
+    await choose(agentA, 'new_message_any');
+    await choose(ownerA, 'new_lead');
+    const c = await chat();
+    const job = await write(c, 'hi', new Date(Date.now() - 5_000));
+    await q('UPDATE conversations SET assigned_agent_id=$2 WHERE id=$1', [c.conversation, agentA]);
+    await tell(job);
+    expect(await q('SELECT type FROM notifications WHERE conversation_id=$1 AND user_id=$2', [c.conversation, agentA])).toEqual([{ type: 'conversation_assigned' }]);
+    expect(await told(c)).toEqual([`new_lead ${ownerA}`]);
+    expect(await queued(c)).toEqual({ email: 2, push: 2 });
+    // The next message, after the window, is news again.
+    await age(6);
+    await choose(agentA, 'assigned_message', [false, false, false]);
+    await tell(await write(c));
+    expect(await told(c)).toContain(`new_message_any ${agentA}`);
   });
 
   it('holds assigned_message back for someone just told about that chat by the new event', async () => {
@@ -215,6 +233,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
     expect((await q("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND type='new_message_any'", [A]))[0].n).toBe(INBOUND_ALERT_HOURLY_CAP + 1);
   });
 
+  it('reads both queues by member and time through an index once a member has a long history', async () => {
+    await q('BEGIN');
+    try {
+      for (const [table, columns, values] of [['notification_email_queue', ',title', ",'t'"], ['notification_push_queue', '', '']]) {
+        await q(`INSERT INTO ${table}(account_id,user_id,event,created_at,sent_at${columns})
+          SELECT $1,$2,'new_message_any',now() - make_interval(hours => i),now()${values} FROM generate_series(2,5000) i`, [A, ownerA]);
+        await q(`ANALYZE ${table}`);
+        const plan = await q(`EXPLAIN SELECT count(*) FROM ${table} WHERE account_id=$1 AND user_id=$2
+          AND event IN ('new_message_any','new_lead') AND created_at > now() - interval '1 hour'`, [A, ownerA]);
+        expect(JSON.stringify(plan)).toContain(`${table}_member_time_idx`);
+      }
+    } finally { await q('ROLLBACK'); }
+  });
+
   it('[SEC-01] never crosses workspaces', async () => {
     await both(ownerA);
     await both(ownerB, B);
@@ -249,8 +281,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
     await q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [blocked.contact]);
     await processInboundActions(await write(stop, 'STOP'));
     await processInboundActions(await write(blocked));
-    await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id) VALUES($1,$2,'agent','text','from the phone',$3)", [A, echo.conversation, `wamid.${randomUUID()}`]);
-    // An echo stores an outbound row and queues no inbound.actions job, the only place that raises these alerts.
+    await q('UPDATE whatsapp_config SET coexistence_onboarded_at=now() WHERE id=$1', [wa1]);
+    const to = (await q('SELECT phone FROM contacts WHERE id=$1', [echo.contact]))[0].phone as string;
+    const from = `1555${seed.slice(-7)}`;
+    await handleCoexistenceChange({ accountId: A, phoneNumberId: `pn-${seed}-l1`, field: 'smb_message_echoes', value: {
+      messaging_product: 'whatsapp', metadata: { display_phone_number: from },
+      message_echoes: [{ from, to, id: `wamid.${randomUUID()}`, timestamp: String(Math.floor(Date.now() / 1000)), type: 'text', text: { body: 'from the phone' } }],
+    } }, async () => echo.contact);
+    expect(await q('SELECT sender_type FROM messages WHERE conversation_id=$1', [echo.conversation])).toEqual([{ sender_type: 'agent' }]);
+    // The real echo webhook stores an outbound row and queues no inbound.actions job, the only place that raises these alerts.
     expect(await q("SELECT 1 FROM jobs WHERE type='inbound.actions' AND payload->>'conversationId'=$1", [echo.conversation])).toEqual([]);
     for (const c of [stop, blocked, echo]) expect(await told(c)).toEqual([]);
     const job = await write(plain);
@@ -261,7 +300,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
 
   describe('a new workspace', () => {
     const stored = (user: string) => q('SELECT event, in_app, email, push FROM notification_preferences WHERE user_id=$1 ORDER BY event', [user]);
-    const DEFAULTS = [{ event: 'new_lead', in_app: false, email: false, push: true }, { event: 'new_message_any', in_app: false, email: false, push: true }];
+    const DEFAULTS = [{ event: 'new_lead', in_app: true, email: false, push: true }, { event: 'new_message_any', in_app: true, email: false, push: true }];
     const account = async () => {
       vi.stubEnv('SMTP_URL', 'smtp://all-chats.integration.invalid');
       vi.stubEnv('AUTH_EMAIL_FROM', 'integration@example.invalid');
@@ -280,7 +319,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
       return id;
     };
 
-    it('starts its owner with push on (email sign-up, Google and "Create workspace"), and stores nothing while the switch is off', async () => {
+    it('starts its owner with in-app and push on (email sign-up, Google and "Create workspace"), and stores nothing while the switch is off', async () => {
       expect(await stored(await account())).toEqual(DEFAULTS);
       expect(await stored(await google())).toEqual(DEFAULTS);
       const ctx = { userId: quietA, accountId: A, role: 'admin' } as AuthContext;
@@ -316,7 +355,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !authUrl)('[INB] alerts fo
           await auth.query(sql, params);
         } finally { await auth.query('ROLLBACK'); }
       })());
-      const insert = 'INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) VALUES($1,$2,$3,false,false,true)';
+      const insert = 'INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) VALUES($1,$2,$3,true,false,true)';
       try {
         expect(await attempt(insert, [A, ownerA, 'new_lead'])).toBeNull();
         expect(await attempt(insert, [A, agentA, 'new_lead'])).toBe('42501');

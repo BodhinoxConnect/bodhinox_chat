@@ -14,7 +14,8 @@ export function notifyAllChatsEnabled(env: Record<string, string | undefined> = 
 }
 
 /**
- * A new workspace's owner starts with browser push on for both events (in-app and email stay off). Runs in
+ * A new workspace's owner starts with in-app and browser push on for both events (email stays off): a push
+ * without a preview opens the notifications list, so the in-app row must be there. Runs in
  * the auth transaction that creates the workspace, after app.account_id and app.user_id are set and the
  * membership exists; the auth role may insert only these rows (policy auth_owner_seed).
  */
@@ -22,6 +23,6 @@ export async function seedOwnerAlertPreferences(tx: AuthTransaction, accountId: 
   if (!notifyAllChatsEnabled()) return;
   await tx.$executeRaw`
     INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push)
-    SELECT ${accountId}::uuid,${userId}::uuid,e,false,false,true FROM unnest(${[...ALL_CHATS_NOTIFICATION_EVENTS]}::text[]) e
+    SELECT ${accountId}::uuid,${userId}::uuid,e,true,false,true FROM unnest(${[...ALL_CHATS_NOTIFICATION_EVENTS]}::text[]) e
     ON CONFLICT DO NOTHING`;
 }

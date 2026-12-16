@@ -107,6 +107,7 @@ describe('Instagram inbound pipeline', () => {
     await processInboundActions(message());
     expect(h.alerts.mock.calls).toEqual([[{ accountId: ID, conversationId: ID, contactId: ID, messageId: ID, isFirstInboundMessage: false }]]);
     expect(h.lifecycle.mock.invocationCallOrder[0]).toBeLessThan(h.alerts.mock.invocationCallOrder[0]);
+    expect(h.alerts.mock.invocationCallOrder[0]).toBeLessThan(h.away.mock.invocationCallOrder[0]);
     h.instagramPlan = false;
     await processInboundActions(message());
     expect(h.alerts).toHaveBeenCalledTimes(2);

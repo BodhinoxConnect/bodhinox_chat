@@ -109,6 +109,8 @@ export interface CreateNotificationInput {
   conversationId?: string | null;
   contactId?: string | null;
   whatsappConfigId?: string | null;
+  /** Recipients who get no in-app row for this one (email and push still follow their choices). */
+  skipInAppUserIds?: string[];
 }
 
 export interface CreateNotificationResult {
@@ -173,7 +175,7 @@ export async function createNotification(
   const type = NOTIFICATION_TYPE_BY_EVENT[input.event];
   for (const recipient of recipients) {
     let notificationId: string | null = null;
-    if (recipient.in_app) {
+    if (recipient.in_app && !input.skipInAppUserIds?.includes(recipient.user_id)) {
       // The id is generated here: the app role cannot read another member's
       // notification back, so RETURNING is not available.
       const id = randomUUID();

@@ -334,6 +334,7 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     // Lifecycle and routing still run, so a person sees and answers the message.
     await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
+    await alertTeam(input);
   } else if(!keyword&&!contact?.blocked_at) {
     // Read before the stage claims its checkpoint: a failed read sends nothing, so the job retries.
     const message=await flowMessage(db,input,text);
@@ -360,11 +361,12 @@ async function processInstagramActions(db:Db,input:MessageInput,stage:Stage): Pr
     }));
     const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
       contactId:input.contactId,messageId:input.messageId,text});
+    // Before the away message, as on WhatsApp: a failed or unclear away send must not hold the alert back.
+    await alertTeam(input);
     // Out of hours and nobody automatic answered: the away message, once per window.
     if(!aiDeferred&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
       userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
   }
-  if(!keyword&&!contact?.blocked_at) await alertTeam(input);
   await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
     conversation_id:input.conversationId,contact_id:input.contactId,channel:"instagram",instagram_message_id:input.metaMessageId,
     content_type:input.contentType,content_text:input.contentText,

@@ -103,7 +103,9 @@ export interface InboundAlertInput {
  * theirs) or that a new lead wrote in (new_lead: the contact's first-ever message, in a chat they can see).
  * One alert per member and chat per ASSIGNED_MESSAGE_DEBOUNCE_MINUTES, assigned_message included, a lead
  * alert instead of a message alert, and at most INBOUND_ALERT_HOURLY_CAP an hour. A repeated call for the
- * same message adds nothing (dedupe keys). No message text is stored.
+ * same message adds nothing (dedupe keys). Neither the message nor the contact's name is stored: the email
+ * queue keeps its rows and contact erasure does not reach them. A member this very message got the chat
+ * assigned to already has the "assigned" row, so only their email and push are added.
  */
 export async function notifyInboundAlertsTx(tx: TenantTransaction, input: InboundAlertInput): Promise<CreateNotificationResult> {
   const { accountId, conversationId, contactId, messageId } = input;
@@ -156,16 +158,18 @@ export async function notifyInboundAlertsTx(tx: TenantTransaction, input: Inboun
     : [];
   const others = open.filter((row) => row.event === 'new_message_any' && row.mine_or_unassigned && !leads.includes(row.user_id))
     .map((row) => row.user_id).slice(0, MAX_NOTIFICATION_RECIPIENTS);
-  const shared = { accountId, link: conversationLink(conversationId), conversationId, contactId };
-  let lead = EMPTY;
-  if (leads.length) {
-    const contacts = await tx.$queryRaw<HandoffContact[]>`SELECT name, phone, wa_username, wa_user_id FROM contacts
-      WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`;
-    lead = await createNotification(tx, { ...shared, userIds: leads, event: 'new_lead', title: NEW_LEAD_TITLE,
-      body: contacts[0] ? handoffBodyName(contacts[0]) : null, dedupeKey: `new-lead:${contactId}` });
-  }
+  if (!leads.length && !others.length) return EMPTY;
+  const assigned = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT DISTINCT n.user_id::text AS user_id FROM notifications n
+    JOIN messages msg ON msg.account_id = n.account_id AND msg.id = ${messageId}::uuid
+    WHERE n.account_id = ${accountId}::uuid AND n.user_id = ANY(${[...leads, ...others]}::uuid[])
+      AND n.type = 'conversation_assigned' AND n.conversation_id = ${conversationId}::uuid AND n.created_at >= msg.created_at`;
+  const shared = { accountId, link: conversationLink(conversationId), conversationId, contactId, body: null,
+    skipInAppUserIds: assigned.map((row) => row.user_id) };
+  const lead = leads.length ? await createNotification(tx, { ...shared, userIds: leads, event: 'new_lead',
+    title: NEW_LEAD_TITLE, dedupeKey: `new-lead:${contactId}` }) : EMPTY;
   const message = others.length ? await createNotification(tx, { ...shared, userIds: others, event: 'new_message_any',
-    title: NEW_MESSAGE_ANY_TITLE, body: null, dedupeKey: `new-message-any:${conversationId}:${messageId}` }) : EMPTY;
+    title: NEW_MESSAGE_ANY_TITLE, dedupeKey: `new-message-any:${conversationId}:${messageId}` }) : EMPTY;
   return { inApp: [...lead.inApp, ...message.inApp], emailQueued: [...lead.emailQueued, ...message.emailQueued] };
 }
 
