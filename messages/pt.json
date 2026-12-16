@@ -6164,6 +6164,17 @@
       "testSuccess": "A chave funciona — o provedor respondeu.",
       "testRejected": "O provedor rejeitou a solicitação.",
       "testNetworkError": "Não foi possível conectar ao provedor.",
+      "keyAlert": {
+        "title": "Sua chave de IA está falhando",
+        "reasons": {
+          "invalid_key": "O provedor recusou a chave de API. Informe uma chave que funcione e teste-a.",
+          "quota_exceeded": "A conta do provedor está sem crédito ou acima da cota. Recarregue-a ou use outra chave.",
+          "unsupported_model": "O provedor não oferece este modelo na sua chave. Escolha outro modelo.",
+          "invalid_base_url": "O endereço do provedor não é válido ou não é permitido. Confira-o abaixo.",
+          "rate_limited": "O provedor continua limitando as solicitações desta chave.",
+          "unreachable": "O provedor não respondeu várias vezes hoje. Confira a página de status dele e depois teste a chave."
+        }
+      },
       "behaviourDesc": "Conte ao assistente sobre o seu negócio — produtos, tom, o que ele pode e não pode prometer. Este contexto alimenta tanto os rascunhos quanto as respostas automáticas.",
       "businessContext": "Contexto do negócio e instruções",
       "promptPlaceholder": "ex.: Somos a Acme, uma loja de equipamentos para café. Seja cordial e conciso. Nunca informe preços ou prazos de entrega — encaminhe para um humano nesses casos.",
@@ -7685,7 +7696,8 @@
       "incoming_call": "Chamada recebida",
       "missed_call": "Chamada perdida",
       "new_message_any": "Nova mensagem",
-      "new_lead": "Novo lead"
+      "new_lead": "Novo lead",
+      "ai_key_failing": "Chave de IA falhando"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -14617,6 +14629,10 @@
     "new_lead": {
       "label": "Novos leads",
       "description": "Alguém escreve para a sua empresa pela primeira vez."
+    },
+    "ai_key_failing": {
+      "label": "Chave de IA falhando",
+      "description": "A chave do seu próprio provedor de IA continua falhando, então a IA não consegue responder."
     }
   },
   "TimeZonePicker": {
@@ -22110,6 +22126,7 @@
       "barLabel": "Orçamento usado",
       "pct": "{n}% usado",
       "resets": "Renova em {date}",
+      "runsOut": "Nesse ritmo, acaba por volta de {date}",
       "overNote": "Você passou do seu limite. A IA continua funcionando porque a pausa está desligada.",
       "pausedNote": "A IA está pausada até o orçamento renovar ou você aumentar o limite.",
       "planLimit": "Seu plano permite {n} tokens por mês.",
@@ -23161,6 +23178,8 @@
     "unlimited": "sem limite",
     "creditsPlan": "{plan} créditos por mês no seu plano.",
     "creditsPlanPacks": "{plan} créditos por mês no seu plano, mais {packs} de pacotes de créditos.",
+    "creditsRunOut": "Nesse ritmo, os créditos acabam por volta de {date}.",
+    "tokensRunOut": "Nesse ritmo, o orçamento de tokens acaba por volta de {date}.",
     "tokensHint": "A indexação do conhecimento não conta nos seus tokens.",
     "empty": "Ainda não há uso de IA este mês.",
     "emptyHint": "Isto é preenchido conforme a IA responde, ajuda sua equipe e indexa seu conhecimento.",

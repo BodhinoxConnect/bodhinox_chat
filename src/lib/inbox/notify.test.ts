@@ -102,6 +102,12 @@ describe('createNotification', () => {
     expect(NOTIFICATION_TYPE_BY_EVENT.flow_failed).toBe('flow_failed');
   });
 
+  it('maps ai_key_failing (v1.3-c) onto its own notification type, with push off by default', () => {
+    expect(NOTIFICATION_EVENTS).toContain('ai_key_failing');
+    expect(NOTIFICATION_TYPE_BY_EVENT.ai_key_failing).toBe('ai_key_failing');
+    expect(defaultPreference('ai_key_failing')).toEqual({ in_app: true, email: false, push: false });
+  });
+
   it('maps handoff_unassigned onto its own notification type', () => {
     expect(NOTIFICATION_EVENTS).toContain('handoff_unassigned');
     expect(NOTIFICATION_TYPE_BY_EVENT.handoff_unassigned).toBe('handoff_unassigned');

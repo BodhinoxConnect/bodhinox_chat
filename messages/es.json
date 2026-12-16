@@ -6164,6 +6164,17 @@
       "testSuccess": "La clave funciona: el proveedor respondió.",
       "testRejected": "El proveedor rechazó la solicitud.",
       "testNetworkError": "No se pudo conectar con el proveedor.",
+      "keyAlert": {
+        "title": "Tu clave de IA está fallando",
+        "reasons": {
+          "invalid_key": "El proveedor rechazó la clave de API. Introduce una clave que funcione y pruébala.",
+          "quota_exceeded": "La cuenta del proveedor no tiene saldo o superó su cuota. Recárgala o usa otra clave.",
+          "unsupported_model": "El proveedor no ofrece este modelo con tu clave. Elige otro modelo.",
+          "invalid_base_url": "La dirección del proveedor no es válida o no está permitida. Revísala más abajo.",
+          "rate_limited": "El proveedor limita continuamente las solicitudes de esta clave.",
+          "unreachable": "El proveedor no respondió varias veces hoy. Revisa su página de estado y luego prueba la clave."
+        }
+      },
       "behaviourDesc": "Cuéntale al asistente sobre tu negocio: productos, tono, qué puede y qué no puede prometer. Este contexto alimenta tanto los borradores como las respuestas automáticas.",
       "businessContext": "Contexto del negocio e instrucciones",
       "promptPlaceholder": "p. ej. Somos Acme, una tienda de equipos para café. Sé cálido y conciso. Nunca des precios ni fechas de entrega; deriva a una persona para eso.",
@@ -7685,7 +7696,8 @@
       "incoming_call": "Llamada entrante",
       "missed_call": "Llamada perdida",
       "new_message_any": "Mensaje nuevo",
-      "new_lead": "Nuevo lead"
+      "new_lead": "Nuevo lead",
+      "ai_key_failing": "La clave de IA falla"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -14617,6 +14629,10 @@
     "new_lead": {
       "label": "Nuevos leads",
       "description": "Alguien escribe a tu empresa por primera vez."
+    },
+    "ai_key_failing": {
+      "label": "La clave de IA falla",
+      "description": "La clave de tu propio proveedor de IA falla una y otra vez, así que la IA no puede responder."
     }
   },
   "TimeZonePicker": {
@@ -22110,6 +22126,7 @@
       "barLabel": "Presupuesto usado",
       "pct": "{n} % usado",
       "resets": "Se renueva el {date}",
+      "runsOut": "A este ritmo se agota hacia el {date}",
       "overNote": "Has superado tu límite. La IA sigue funcionando porque la pausa está desactivada.",
       "pausedNote": "La IA está en pausa hasta que se renueve el presupuesto o subas el límite.",
       "planLimit": "Tu plan permite {n} tokens al mes.",
@@ -23161,6 +23178,8 @@
     "unlimited": "sin límite",
     "creditsPlan": "{plan} créditos al mes en tu plan.",
     "creditsPlanPacks": "{plan} créditos al mes en tu plan, más {packs} de paquetes de créditos.",
+    "creditsRunOut": "A este ritmo, los créditos se agotan hacia el {date}.",
+    "tokensRunOut": "A este ritmo, el presupuesto de tokens se agota hacia el {date}.",
     "tokensHint": "La indexación del conocimiento no cuenta en tus tokens.",
     "empty": "Aún no hay uso de IA este mes.",
     "emptyHint": "Se llena a medida que la IA responde, ayuda a tu equipo e indexa tu conocimiento.",

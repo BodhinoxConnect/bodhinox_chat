@@ -3634,6 +3634,19 @@ model workspace_alert_settings {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
+/// v1.3-c (20270215300000): failing calls on the workspace's own AI key, counts per reason code.
+model ai_workspace_key_failures {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  code String
+  day DateTime @db.Date
+  count Int @default(1)
+  window_started_at DateTime @default(now()) @db.Timestamptz(6)
+  window_count Int @default(1)
+  last_at DateTime @default(now()) @db.Timestamptz(6)
+  alerted_day DateTime? @db.Date
+  @@id([account_id, code])
+}
+
 /// v1.1-i (20270213100000): append-only consent history, written by the contacts_consent_event_* triggers only.
 model contact_consent_events {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

@@ -83,7 +83,6 @@ describe('calling events (v2.0-a)', () => {
   it('are hidden while the calling switch is off', () => {
     vi.stubEnv('WHATSAPP_CALLING_ENABLED', '');
     expect(visibleNotificationEvents()).toEqual(PRE_CALLING_EVENTS);
-    expect(PRE_CALLING_EVENTS.at(-1)).toBe('handoff_unassigned');
     expect(mergePreferences([{ event: 'incoming_call', in_app: false, email: true }]).map((p) => p.event)).toEqual(PRE_CALLING_EVENTS);
     expect(() => parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
       .toThrow('Unknown notification event.');
@@ -97,6 +96,11 @@ describe('calling events (v2.0-a)', () => {
     expect(parsePreferenceUpdate({ preferences: [{ event: 'incoming_call', in_app: true, email: false }] }))
       .toEqual([{ event: 'incoming_call', in_app: true, email: false }]);
   });
+});
+
+it('lists the own AI key alert (v1.3-c): in-app on, email and push off, and choosable', () => {
+  expect(mergePreferences([]).find((p) => p.event === 'ai_key_failing')).toEqual({ event: 'ai_key_failing', in_app: true, email: false, push: false });
+  expect(parsePreferenceUpdate({ preferences: [{ event: 'ai_key_failing', in_app: true, email: true }] })).toEqual([{ event: 'ai_key_failing', in_app: true, email: true }]);
 });
 
 describe('all-chats events (v1.1-l)', () => {

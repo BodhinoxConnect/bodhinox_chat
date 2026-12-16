@@ -1,5 +1,6 @@
 // GET /api/ai/budget (admins and owners, 'ai.settings') — the monthly token budget card:
-//   200 { used, cap, plan_limit, limit, pause_at_cap, resets_at, by_mode: [{ mode, tokens }], state }.
+//   200 { used, cap, plan_limit, limit, pause_at_cap, resets_at, by_mode: [{ mode, tokens }], state,
+//   first_used_at, runs_out_at (when the limit is used up at this pace, or null) }.
 //   Read-only. The cap and the pause switch are changed with PUT /api/ai/settings
 //   ({ monthly_token_cap, pause_at_cap }).
 

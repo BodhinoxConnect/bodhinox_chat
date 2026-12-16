@@ -22,6 +22,7 @@ import { SettingsPanelHead } from './settings-panel-head';
 import { OpenRouterModelPicker } from './openrouter-model-picker';
 import { AiKnowledgeCard } from './ai-knowledge';
 import { AiHelpersGroup } from './ai-helpers';
+import { AiKeyAlert } from './ai-key-alert';
 import { AI_PROVIDER_DEFAULT_MODEL, AI_PROVIDER_MODELS, OTHER_MODEL, modelChoice } from '@/lib/ai/defaults';
 import type { AiProvider } from '@/lib/ai/types';
 import { isOpenRouterBaseUrl, OPENROUTER_BASE_URL, OPENROUTER_FREE_MODEL, type OpenRouterModel } from '@/lib/ai/openrouter';
@@ -118,6 +119,8 @@ export function AiConfig() {
   const [keyEdited, setKeyEdited] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [hasStoredKey, setHasStoredKey] = useState(false);
+  // v1.3-c: the workspace's own key keeps failing (admins only).
+  const [keyAlert, setKeyAlert] = useState<{ code: string } | null>(null);
   // Knowledge search uses embeddings (the platform's; no workspace key is entered here).
   const [semanticSearch, setSemanticSearch] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState('');
@@ -154,6 +157,7 @@ export function AiConfig() {
       setSemanticSearch(data.semantic_search === true);
       setPhoneAppNumbers(data.phone_app_numbers === true);
       setManaged(data.managed ?? null);
+      setKeyAlert(data.key_alert ?? null);
       // A saved own key stays on it; anything else (never set up, no usable key) starts on Bodhinox AI.
       setKeyMode(data.configured && data.key_mode !== 'managed' && data.has_key ? 'own' : 'managed');
       if (data.configured) {
@@ -281,6 +285,7 @@ export function AiConfig() {
       setTestResult(res.ok
         ? { ok: true, message: t('testSuccess') }
         : { ok: false, message: data.error ?? t('testRejected') });
+      if (data.key_alert_cleared) setKeyAlert(null);
     } catch {
       setTestResult({ ok: false, message: t('testNetworkError') });
     } finally {
@@ -341,6 +346,7 @@ export function AiConfig() {
         setSavedProvider(null);
         setBaseUrl('');
         setHasStoredKey(false);
+        setKeyAlert(null);
         setApiKey('');
         setKeyEdited(false);
         setIsActive(false);
@@ -417,6 +423,8 @@ export function AiConfig() {
               icon={KeyRound} title={ts('ownTitle')} body={ts('ownBody')} />
           </div>
         </SettingsGroup>
+
+        {canEdit && keyMode === 'own' && keyAlert && <AiKeyAlert code={keyAlert.code} action={testButton} />}
 
         {keyMode === 'own' && (
           <SettingsGroup

@@ -2773,7 +2773,8 @@
       "incoming_call": "来电",
       "missed_call": "未接来电",
       "new_message_any": "新消息",
-      "new_lead": "新建线索"
+      "new_lead": "新建线索",
+      "ai_key_failing": "AI 密钥失效"
     },
     "loadFailed": "无法加载通知。"
   },
@@ -3009,6 +3010,10 @@
     "new_lead": {
       "label": "新线索",
       "description": "有人首次给您的企业发消息。"
+    },
+    "ai_key_failing": {
+      "label": "AI 密钥失效",
+      "description": "您自己的 AI 服务商密钥持续失败，因此 AI 无法回复。"
     }
   },
   "TimeZonePicker": {

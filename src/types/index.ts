@@ -442,6 +442,7 @@ export const NOTIFICATION_TYPES = [
   'missed_call',
   'new_message_any',
   'new_lead',
+  'ai_key_failing',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
