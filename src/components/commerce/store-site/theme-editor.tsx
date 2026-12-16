@@ -32,10 +32,11 @@ import { currentTheme } from "@/lib/commerce/shop-theme-library";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { BuilderProvider, useBuilder, type Device, type PreviewPage, type Workspace } from "./builder-context";
 import { Canvas } from "./builder-canvas";
-import { checkDraft, type Finding } from "./builder-check";
+import { checkDraft, type Finding, type Waits } from "./builder-check";
 import { CheckPanel } from "./builder-check-panel";
 import { Inspector } from "./builder-inspector";
 import { SaveNotice } from "./builder-notice";
+import { clearUnfinished, unfinishedKey, unfinishedOf, useUnfinished } from "./builder-unfinished";
 import { HistoryPanel, ModulesPanel, PagesPanel, SectionsPanel, type OpenSections } from "./builder-panels";
 import { SectionPicker } from "./builder-picker";
 import { Splitter, useKeptSize } from "./builder-splitter";
@@ -93,6 +94,8 @@ const ASIDE: [number, number, number] = [320, 300, 460];
 const LIST_SHARE: [number, number, number] = [36, 20, 70];
 /** The page as large as fits, or smaller to see more of it at once. */
 const ZOOMS = [1, 0.75, 0.5, 0.33];
+
+const waits: Waits = (section, field) => unfinishedOf(unfinishedKey(section, field), (field === "css" ? section.style?.css : section.settings.backVideo as string | null) ?? null) !== null;
 
 function Builder() {
   const t = useTranslations("Commerce.storeEditor");
@@ -191,11 +194,16 @@ function Builder() {
   const nav = <Nav open={full ? null : workspace} onPick={pickWorkspace} />;
 
   const { theme, view, publish, setTab, setPage } = b, { preview } = view;
-  const found = useMemo(() => (checking ? checkDraft(doc, theme, preview) : []), [checking, doc, theme, preview]);
+  const typing = useUnfinished();
+  // `typing` changes with every text that cannot be used yet.
+  const found = useMemo(() => (checking && typing >= 0 ? checkDraft(doc, theme, preview, waits) : []), [checking, doc, theme, preview, typing]);
+  // What waits in a field belongs to this shop and this visit.
+  useEffect(() => clearUnfinished, []);
   const publishNow = () => { setChecking(false); void publish(); };
-  // Only what is found makes a step of it; pressed again while the list is there, it publishes.
+  // Only what is found makes a step of it. While the list is there only its own button publishes, so a double press never skips it.
   const askPublish = () => {
-    if (checking || !checkDraft(doc, theme, preview).length) { publishNow(); return; }
+    if (checking) return;
+    if (!checkDraft(doc, theme, preview, waits).length) { publishNow(); return; }
     select(null); setChecking(true); setAdding(null); setBrowsing(false); setPreviewing(false); setAlone(false);
   };
   const openFinding = ({ workspace: at, page, selection: part, tab }: Finding) => {

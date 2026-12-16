@@ -4,13 +4,14 @@
  * draft and what the builder has loaded; what it cannot know (a product in a link, another site) is never called wrong.
  */
 import { SHOP_DESIGN, type DesignGroup } from "@/lib/commerce/shop-design";
-import { solidOn } from "@/lib/commerce/shop-color-value";
+import { isSeeThrough, solidOn } from "@/lib/commerce/shop-color-value";
+import { ownCssColors } from "@/lib/commerce/shop-css";
 import { parseRichText } from "@/lib/commerce/shop-rich-text";
 import {
-  contentOf, drawnSection, groupsOver, isHidden, isPageSlug, MODULE_SPECS, moduleOf, pagesOn, partFields, SHOP_MODULE_IDS, shownBlocks, fieldsOf,
+  contentOf, drawnSection, groupsOver, isHidden, isPageSlug, MODULE_SPECS, moduleOf, pagesOn, partFields, SHOP_MODULE_IDS, TAB_COUNT, takesOwnCss, fieldsOf,
   type FieldValues, type ShopDocument, type ShopField, type ShopMenuLink, type ShopSection,
 } from "@/lib/commerce/shop-sections";
-import { contrastRatio, type ResolvedShopTheme } from "@/lib/commerce/shop-templates";
+import { contrastRatio, readableOn, type ResolvedShopTheme } from "@/lib/commerce/shop-templates";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { sectionLook } from "@/components/shop-public/design";
 import type { SectionContext } from "@/components/shop-public/section-kit";
@@ -20,9 +21,9 @@ import { hardToRead } from "./builder-design";
 import { sectionPages } from "./builder-links";
 import { designOf, ownPageOf, sectionsOf } from "./builder-pages";
 
-export const CHECK_GROUPS = ["link", "hidden", "empty", "missing", "contrast", "picture"] as const;
+export const CHECK_GROUPS = ["unfinished", "link", "hidden", "empty", "missing", "contrast", "picture"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
-export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette";
+export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "cssColor";
 export interface Finding {
   group: CheckGroup;
   why?: CheckWhy;
@@ -35,13 +36,17 @@ export interface Finding {
   section?: ShopSection;
   design?: DesignGroup;
 }
-type Known = Pick<ThemeEditorView["preview"], "products" | "tree" | "collections" | "whatsappPhone" | "facts" | "name">;
+type Known = Pick<ThemeEditorView["preview"], "products" | "gone" | "tree" | "collections" | "whatsappPhone" | "facts" | "name">;
+
+/** A product buyers cannot open: it was looked for and not found, and was not picked since. */
+const isGone = (id: string, known: Known): boolean => known.gone.includes(id) && !known.products.some((p) => p.id === id);
 
 /** What is wrong with a link of the shop; null when it is right, or when nobody here can know. `menu`: buyers never see an entry that leads to a hidden page. */
 function linkTrouble(link: string, doc: ShopDocument, known: Known, menu: boolean): { group: "link" | "hidden"; why: CheckWhy } | null {
   if (!link.startsWith("/")) return null;
   const [path, anchor] = link.split("#"), [, kind, id] = path.split("/");
   let sections: readonly ShopSection[] = doc.sections;
+  if (kind === "p") return isGone(id, known) ? { group: "link", why: "product" } : null;
   if (kind === "c") return known.tree.some((c) => c.id === id) ? null : { group: "link", why: "category" };
   if (kind === "collections") {
     const collection = known.collections.find((c) => c.slug === id);
@@ -75,7 +80,7 @@ function partTroubles(fields: readonly ShopField[], values: FieldValues, doc: Sh
         if (!/^button\d?Link$/.test(field.key) || values[field.key.replace("Link", "Label")]) found.push(linkTrouble(value, doc, known, false));
         break;
       case "text": if (field.rich) for (const link of linksIn(value)) found.push(linkTrouble(link, doc, known, false)); break;
-      case "product": gone("product", known.products.some((p) => p.id === value)); break;
+      case "product": gone("product", !isGone(value, known)); break;
       // A collection wins over the category beside it.
       case "category": if (!values.collection) gone("category", known.tree.some((c) => c.id === value)); break;
       case "collection": {
@@ -102,11 +107,15 @@ const ITEM_NEEDS: typeof NEEDS = {
 };
 const has = (values: FieldValues, needs: string[][]): boolean => needs.every((any) => any.some((key) => !!values[key]));
 
+/** A list of products whose collection or category is there: which products are in it, the builder does not all know. */
+const hasList = (item: FieldValues, ctx: SectionContext): boolean => item.kind === "products"
+  && (item.collection ? !!ctx.collections?.[item.collection as string] : !!item.category && ctx.tree.some((c) => c.id === item.category));
+
 /** Whether buyers see nothing of a section, which is there in the builder only. */
 export function isEmptySection(section: ShopSection, ctx: SectionContext): boolean {
   const { type, settings, items } = section;
   if (type === "whatsapp" || type === "signup") return !ctx.whatsappPhone;
-  if (type === "blocks") return !settings.image && !settings.backVideo && !shownBlocks(items).some((item) => isFilled(item, ctx, items));
+  if (type === "blocks") return !settings.image && !settings.backVideo && !items.some((item, i) => item.kind !== "group" && !isHidden(items, i) && (hasList(item, ctx) || isFilled(item, ctx, items)));
   const needs = NEEDS[type], each = ITEM_NEEDS[type];
   return (!!needs && !has(settings, needs)) || (!!each && !items.some((item) => has(item, each)));
 }
@@ -142,13 +151,49 @@ export function weakWords(given: ShopSection, { colors, design }: Pick<ResolvedS
   return weak;
 }
 
+/** A part of a tabs block that buyers do not see, because the other half is not written. */
+function halfTab(item: FieldValues): "tabTitle" | "tabWords" | null {
+  if (item.kind !== "tabs") return null;
+  for (let n = 1; n <= TAB_COUNT; n++) if (!item[`tab${n}`] !== !item[`tabText${n}`]) return item[`tab${n}`] ? "tabWords" : "tabTitle";
+  return null;
+}
+
+/** Whether the owner's own CSS makes words hard to read, where both colors are known: not over pictures and blends, nor in product cards. */
+export function weakCss(given: ShopSection, { colors, design }: Pick<ResolvedShopTheme, "colors" | "design">): boolean {
+  const { type, style, settings } = drawnSection(given, colors);
+  if (!style?.css) return false;
+  const look = sectionLook(style, colors, { picture: "x", full: false, box: false, inside: false, design }), { on } = look;
+  const own = {
+    "var(--shop-primary)": on.primary, "var(--shop-on-primary)": readableOn(on.primary), "var(--shop-accent)": on.accent, "var(--shop-on-accent)": readableOn(on.accent),
+    "var(--shop-bg)": on.background, "var(--shop-surface)": on.surface, "var(--shop-text)": on.text,
+  };
+  const pictured = look.pictured || (type === "blocks" && !!(settings.image || settings.backVideo));
+  const under = (fill: string | null | undefined, behind: string | null): string | null =>
+    (fill === undefined ? behind : fill === null ? null : !isSeeThrough(fill) ? fill : behind && solidOn(fill, behind));
+  return (["phone", "wide"] as const).some((width) => {
+    const { section = {}, ...parts } = ownCssColors(style.css!, own, width);
+    // Words of a banner and the like can lie on a box of their own.
+    const back = OWN_BOX.has(type) && !look.backed ? null : under(section.background, pictured ? null : on.background), ink = section.color === undefined ? on.text : section.color;
+    if ((section.color || section.background) && ink && back && contrastRatio(ink, back) < 4.5) return true;
+    return (["h1", "h2", "h3", "text", "link", "button"] as const).some((name) => {
+      const part = parts[name];
+      if (!part) return false;
+      const button = name === "button", color = part.color === undefined ? (button ? null : ink) : part.color, behind = button && part.background === undefined ? null : under(part.background, back);
+      return !!color && !!behind && contrastRatio(color, behind) < (name.startsWith("h") ? 3 : 4.5);
+    });
+  });
+}
+
+/** What waits in a field of a section because it cannot be used yet (builder-unfinished.ts). */
+export type Waits = (section: ShopSection, field: "css" | "backVideo") => boolean;
+
 /** Everything worth a look. A check that fails finds nothing: it never stands between the owner and publishing. */
-export function checkDraft(doc: ShopDocument, theme: ResolvedShopTheme, known: Known): Finding[] {
-  try { return lookThrough(doc, theme, known); } catch { return []; }
+export function checkDraft(doc: ShopDocument, theme: ResolvedShopTheme, known: Known, waits?: Waits): Finding[] {
+  try { return lookThrough(doc, theme, known, waits); } catch { return []; }
 }
 
 /** In the order of the pages. */
-export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: Known): Finding[] {
+export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: Known, waits: Waits = () => false): Finding[] {
   const found: Finding[] = [], seen = new Set<string>();
   const ctx = {
     products: known.products, collections: Object.fromEntries(known.collections.map((c) => [c.id, c])), tree: known.tree, whatsappPhone: known.whatsappPhone, contact: doc.footer.contact,
@@ -167,6 +212,12 @@ export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: 
       if (linked) seen.add(linked);
       const add = (item: number | undefined, trouble: Pick<Finding, "group" | "why">, tab: SettingsTab = "content") =>
         found.push({ ...trouble, workspace: "sections", page, selection: { kind: "section", id: section.id, item }, tab, section });
+      if (waits(section, "backVideo")) add(undefined, { group: "unfinished", why: "video" });
+      if (takesOwnCss(page)) {
+        if (waits(section, "css")) add(undefined, { group: "unfinished", why: "css" }, "design");
+        if (weakCss(section, theme)) add(undefined, { group: "contrast", why: "cssColor" }, "design");
+      }
+      section.items.forEach((item, i) => { const half = isHidden(section.items, i) ? null : halfTab(item); if (half) add(i, { group: "unfinished", why: half }); });
       if (isEmptySection(section, ctx)) add(undefined, { group: "empty" });
       for (const trouble of partTroubles(partFields(section), section.settings, doc, known)) add(undefined, trouble);
       section.items.forEach((item, i) => { if (!isHidden(section.items, i)) for (const trouble of partTroubles(partFields(section, i), item, doc, known)) add(i, trouble); });

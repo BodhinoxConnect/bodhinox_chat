@@ -4,7 +4,7 @@
  * Titles that each open their own words: tabs beside each other on wide screens, rows that fold open on phones. Both are drawn, and the width
  * of the shop's own frame shows one of them, so they work the same in the builder's phone view. One is open at first on both.
  */
-import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 
 export interface ShopTab { /** The field its title comes from, for the builder. */ field: string; title: string; words: ReactNode }
@@ -17,6 +17,33 @@ export function nextTab(key: string, at: number, count: number): number | null {
     case 'End': return count - 1;
     default: return null;
   }
+}
+
+const never = () => () => {};
+/** Whether the browser's own search can open what is folded (hidden="until-found"). */
+const useFinds = () => useSyncExternalStore(never, () => 'onbeforematch' in document.documentElement, () => false);
+
+/**
+ * The words of one tab. `shut`: not shown on wide screens; `folded`: not on phones. Where the browser can, they stay to be found by its search,
+ * which then opens them; a closed one keeps no room, and the keyboard passes it by.
+ */
+function Words({ id, label, shut, folded, onFound, children }: { id: string; label: string; shut: boolean; folded: boolean; onFound: () => void; children: ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  const finds = useFinds();
+  // React writes `hidden` without a value, so this one is set by hand.
+  useLayoutEffect(() => {
+    const node = panel.current;
+    if (!node || !finds) return;
+    if (shut || folded) node.setAttribute('hidden', 'until-found'); else node.removeAttribute('hidden');
+    node.addEventListener('beforematch', onFound);
+    return () => node.removeEventListener('beforematch', onFound);
+  });
+  return (
+    <div ref={panel} role="tabpanel" id={id} aria-labelledby={label} tabIndex={finds && (shut || folded) ? undefined : 0} hidden={finds ? undefined : shut}
+      className={!folded ? '' : !finds ? '@max-3xl:hidden' : shut ? '' : '@3xl:[content-visibility:visible]'}>
+      <div className="pb-4 @3xl:pt-4">{children}</div>
+    </div>
+  );
 }
 
 export function ShopTabs({ tabs, preview = false }: { tabs: ShopTab[]; preview?: boolean }) {
@@ -49,7 +76,7 @@ export function ShopTabs({ tabs, preview = false }: { tabs: ShopTab[]; preview?:
             className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 py-2 text-left font-medium @3xl:hidden">
             <span data-field={field} className="min-w-0 [overflow-wrap:anywhere]">{title}</span><ChevronDown className={`size-4 shrink-0 transition ${i === open ? 'rotate-180' : ''}`} aria-hidden />
           </Press>
-          <div role="tabpanel" id={`${id}-panel${i}`} aria-labelledby={`${id}-tab${i}`} tabIndex={0} hidden={i !== wide} className={`pb-4 @3xl:pt-4 ${i === open ? '' : '@max-3xl:hidden'}`}>{words}</div>
+          <Words id={`${id}-panel${i}`} label={`${id}-tab${i}`} shut={i !== wide} folded={i !== open} onFound={() => setPicked(i)}>{words}</Words>
         </div>
       ))}
     </>

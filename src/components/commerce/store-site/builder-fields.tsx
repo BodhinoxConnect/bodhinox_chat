@@ -18,10 +18,10 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { safeHttpsUrl } from "@/lib/commerce/shop-templates";
-import { BLOCK_SPLITS, isYoutube, SHOP_PAGE_SLUGS, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
+import { allSections, BLOCK_SPLITS, SHOP_PAGE_SLUGS, videoFile, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { inUse, isExtra } from "./builder-blocks";
 import { ColorPicker, HexInput, swatchStyle } from "./builder-color-picker";
+import { keepUnfinished, unfinishedKey, unfinishedOf, useUnfinished } from "./builder-unfinished";
 import { useBuilder, useSectionName } from "./builder-context";
 import { TRUST_ICON } from "./builder-icons";
 import { freeAnchor } from "./builder-pages";
@@ -334,19 +334,47 @@ function AnchorInput({ id, value, onChange }: { id: string; value: string | null
   );
 }
 
-/** The address of a video file. What is typed is only taken over once it is one the shop can use, so the draft can always be saved. */
+/** Whether the builder's own browser can play a video file: null until it knows. Only its start is asked for, and nothing waits for the answer. */
+function usePlays(src: string | null): boolean | null {
+  const [known, setKnown] = useState<{ src: string; plays: boolean } | null>(null);
+  useEffect(() => {
+    if (!src) return;
+    const video = document.createElement("video");
+    // A file with sound alone has no picture to show.
+    video.onloadedmetadata = () => setKnown({ src, plays: video.videoWidth > 0 });
+    video.onerror = () => setKnown({ src, plays: false });
+    const timer = window.setTimeout(() => { video.preload = "metadata"; video.muted = true; video.src = src; }, 600);
+    return () => { window.clearTimeout(timer); video.onloadedmetadata = null; video.onerror = null; video.removeAttribute("src"); video.load(); };
+  }, [src]);
+  return known && known.src === src ? known.plays : null;
+}
+
+/** The section whose settings are open. */
+function useOpenSection() {
+  const { doc, selection } = useBuilder();
+  return selection?.kind === "section" ? allSections(doc).find((s) => s.id === selection.id) : undefined;
+}
+
+/** The address of a video file behind a section. What is typed is only taken over once it is one the shop can use; until then it waits (builder-unfinished.ts). */
 function FileInput({ id, label, value, onChange }: { id: string; label: string; value: string | null; onChange: (v: string | null) => void }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit } = useBuilder();
+  const section = useOpenSection();
+  useUnfinished();
+  const key = section ? unfinishedKey(section, "backVideo") : id, waiting = unfinishedOf(key, value);
   const [typed, setTyped] = useState<string | null>(null);
-  const usable = (text: string) => { const url = safeHttpsUrl(text); return !!url && !isYoutube(url) && /^https:\/\/[^/]+\.[^/]+\/./.test(url); };
-  const wrong = !!typed?.trim() && !usable(typed);
+  const dead = usePlays(waiting === null ? value : null) === false;
+  const type = (text: string) => {
+    const next = videoFile(text), wrong = !!text.trim() && !next;
+    keepUnfinished(key, wrong ? text : null, value);
+    setTyped(wrong ? null : text);
+    if (!wrong) onChange(next);
+  };
   return (
-    <Field id={id} label={label} hint={wrong ? undefined : t("backVideoHint")}>
-      <Input id={id} inputMode="url" disabled={!canEdit} placeholder="https://" value={typed ?? value ?? ""} aria-invalid={wrong || undefined} aria-describedby={wrong ? `${id}-wrong` : undefined}
-        onChange={(e) => { const text = e.target.value; setTyped(text); if (!text.trim()) onChange(null); else if (usable(text)) onChange(text.trim()); }}
-        onBlur={() => { if (!wrong) setTyped(null); }} />
-      {wrong && <p id={`${id}-wrong`} role="status" className="text-xs text-destructive">{t("backVideoWrong")}</p>}
+    <Field id={id} label={label} hint={waiting === null ? t("backVideoHint") : undefined}>
+      <Input id={id} inputMode="url" disabled={!canEdit} placeholder="https://" value={waiting ?? typed ?? value ?? ""} aria-invalid={waiting !== null || undefined} aria-describedby={waiting !== null || dead ? `${id}-note` : undefined}
+        onChange={(e) => type(e.target.value)} onBlur={() => setTyped(null)} />
+      {(waiting !== null || dead) && <p id={`${id}-note`} role="status" className="text-xs text-destructive">{t(waiting !== null ? "backVideoWrong" : "backVideoDead")}</p>}
     </Field>
   );
 }
@@ -530,10 +558,12 @@ export function SpecFields({ fields, values, onChange, idPrefix, tucked = false,
   // The picture of a blank section lies behind its blocks; that of a block is the block itself.
   const behind = tucked && fields.some((f) => f.key === "split");
   const draw = (list: ShopField[]) => list.map((f) => <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={behind && f.key === "image" ? "background" : names?.[f.key]} />);
+  const section = useOpenSection();
+  const waits = !!section && fields.some((f) => f.key === "backVideo") && unfinishedOf(unfinishedKey(section, "backVideo"), (values.backVideo as string | null | undefined) ?? null) !== null;
   // A section whose settings are all rare ones shows its first one, not only a closed "More options".
   const onlyRare = !tucked && shown.every(isExtra);
   const finer = shown.filter((f, i) => (isExtra(f) && !(onlyRare && i === 0)) || (tucked && (TUCKED.has(f.key) || (behind && (f.key === "image" || f.key === "overlay")))));
-  return <>{draw(shown.filter((f) => !finer.includes(f)))}{finer.length > 0 && <MoreOptions inUse={inUse(finer, values)}>{draw(finer)}</MoreOptions>}</>;
+  return <>{draw(shown.filter((f) => !finer.includes(f)))}{finer.length > 0 && <MoreOptions inUse={inUse(finer, values) || waits}>{draw(finer)}</MoreOptions>}</>;
 }
 
 function IconInput({ label, value, options, onChange }: { label: string; value: TrustIcon; options: readonly TrustIcon[]; onChange: (v: string) => void }) {

@@ -1,13 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { emptyContent, parseSection, parseShopDocument, type ShopDocument } from "@/lib/commerce/shop-sections";
 import { EMPTY_THEME, resolveTheme } from "@/lib/commerce/shop-templates";
-import { checkDraft, lookThrough, weakWords } from "./builder-check";
+import { checkDraft, lookThrough, weakCss, weakWords } from "./builder-check";
+import { clearUnfinished, keepUnfinished, unfinishedKey, unfinishedOf } from "./builder-unfinished";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "", useSearchParams: () => new URLSearchParams() }));
 
+const UNKNOWN = "44444444-4444-4444-8444-444444444444";
 const ID = "11111111-1111-4111-8111-111111111111", GONE = "22222222-2222-4222-8222-222222222222";
 const known = {
-  name: "Demo", whatsappPhone: "911234567890", products: [{ id: ID }], tree: [{ id: ID, name: "Cat", parentId: null }],
+  name: "Demo", whatsappPhone: "911234567890", products: [{ id: ID }], gone: [GONE], tree: [{ id: ID, name: "Cat", parentId: null }],
   collections: [{ id: ID, slug: "new", title: "New", published: true, productIds: [] }, { id: GONE.replace(/2/g, "3"), slug: "soon", title: "Soon", published: false, productIds: [] }],
   facts: { shippingRates: [{ name: "India", feeMinor: 0, minSubtotalMinor: 0 }], legalName: "Demo Ltd", address: null },
 } as unknown as Parameters<typeof checkDraft>[2];
@@ -34,8 +36,13 @@ describe("the check before publishing", () => {
     expect(said({ sections: [blocks([{ kind: "product", product: GONE }, { kind: "line" }])] })).toEqual(["link product"]);
     expect(said({ menu: [{ label: "A", link: "/all", under: [{ label: "B", link: "/collections/old" }] }], footer: { contact, links: [{ label: "C", link: "/#x" }] } })).toEqual(["link collection", "link section"]);
   });
+  it("finds links to a product that is gone wherever they are, until it is picked again", () => {
+    expect(said({ sections: [button(`/p/${GONE}`), { ...text(`See [it](/p/${GONE})`), id: "txt002" }], menu: [{ label: "A", link: `/p/${GONE}` }] })).toEqual(["link product", "link product", "link product"]);
+    expect(look({ sections: [button(`/p/${GONE}`)] }, { ...known, products: [{ id: GONE }] } as unknown as typeof known)).toEqual([]);
+  });
   it("says nothing about what it cannot know or what is not drawn", () => {
-    expect(said({ sections: [button(`/p/${GONE}`)] })).toEqual([]);
+    expect(said({ sections: [button(`/p/${UNKNOWN}`)] })).toEqual([]);
+    expect(said({ sections: [blocks([{ kind: "product", product: UNKNOWN }, { kind: "line" }])] })).toEqual([]);
     expect(said({ sections: [button("https://elsewhere.example/x")] })).toEqual([]);
     expect(said({ sections: [blocks([{ kind: "text", text: "Hi" }, { kind: "button", buttonLink: "/pages/sale" }])] })).toEqual([]);
     expect(said({ sections: [text("Hi"), { ...button("/pages/sale"), id: "blk002", hidden: true }] })).toEqual([]);
@@ -56,6 +63,23 @@ describe("the check before publishing", () => {
     const empty = { id: "gal001", type: "gallery", settings: {}, items: [{}] };
     expect(look({ pageSections: { cart: [empty] } })).toMatchObject([{ group: "empty", page: "cart", workspace: "sections", selection: { kind: "section", id: "gal001" } }]);
     expect(said({ sections: [blocks([]), { ...blocks([{ kind: "heading" }]), id: "blk002" }, { id: "sign01", type: "signup", settings: {}, items: [] }] })).toEqual(["empty", "empty"]);
+  });
+  it("does not call a list of products empty when its collection or category is there", () => {
+    const list = (item: Record<string, unknown>) => said({ sections: [blocks([{ kind: "products", ...item }])] });
+    expect(list({ collection: ID })).toEqual([]);
+    expect(list({ category: ID })).toEqual([]);
+    expect(list({ category: GONE })).toEqual(["empty", "link category"]);
+  });
+  it("finds a tab with a title or words alone", () => {
+    const tabs = (more: Record<string, unknown>) => look({ sections: [blocks([{ kind: "tabs", tab1: "Care", tabText1: "Cold", ...more }])] });
+    expect(tabs({})).toEqual([]);
+    expect(tabs({ tab2: "Size" })).toMatchObject([{ group: "unfinished", why: "tabWords", selection: { item: 0 } }]);
+    expect(tabs({ tabText3: "Alone" })).toMatchObject([{ group: "unfinished", why: "tabTitle" }]);
+  });
+  it("names what waits in a field, and own CSS only where it is drawn", () => {
+    const there = (patch: Record<string, unknown>) => lookThrough(doc(patch), resolveTheme("wellness", {}), known, () => true).map((f) => [f.why, f.tab]);
+    expect(there({ sections: [text("Hi")] })).toEqual([["video", "content"], ["css", "design"]]);
+    expect(there({ pageSections: { cart: [text("Hi")] } })).toEqual([["video", "content"]]);
   });
   it("names a linked section once", () => {
     const linked = { linked: "labcd1" };
@@ -80,6 +104,18 @@ describe("the check before publishing", () => {
   });
 });
 
+describe("what waits in a field", () => {
+  it("is there until the saved value is another one, for every linked section", () => {
+    const key = unfinishedKey({ id: "txt001", linked: "labcd1" }, "css");
+    expect(key).toBe(unfinishedKey({ id: "txt002", linked: "labcd1" }, "css"));
+    keepUnfinished(key, "a{", "a{color:red}");
+    expect(unfinishedOf(key, "a{color:red}")).toBe("a{");
+    expect(unfinishedOf(key, null)).toBe(null);
+    clearUnfinished();
+    expect(unfinishedOf(key, "a{color:red}")).toBe(null);
+  });
+});
+
 describe("words that are hard to read", () => {
   const theme = resolveTheme("wellness", { colors: { background: "#ffffff", surface: "#f4f4f4", text: "#111111" } });
   const weak = (raw: Record<string, unknown>) => weakWords(parseSection(raw, "s"), theme);
@@ -94,6 +130,12 @@ describe("words that are hard to read", () => {
     expect(weak(blocks([{ kind: "heading", text: "Hi", textColor: grey }, { kind: "text", text: "Hi", textColor: grey }]))).toEqual([1]);
     expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "#ffffff" }], { settings: { image: "https://a.example/a.png" } }))).toEqual([]);
     expect(weak(text("Hi", { style: { back: "picture", backImage: "https://a.example/a.png", textColor: "#ffffff" } }))).toEqual([]);
+  });
+  it("are found in own CSS where both colors are known", () => {
+    const css = (text: string, more = {}) => weakCss(parseSection({ id: "txt001", type: "text", settings: { text: "Hi" }, items: [], style: { css: text, ...more } }, "s"), theme);
+    for (const bad of ["section{color:#fff}", "section{background:#111}", "text{color:white;background:white}", "section{background:#111;color:#fff} text{color:#222}", "link{color:var(--shop-bg)}", "@media(max-width:767px){p{color:#eee}}", "button{color:red;background:red}"]) expect(css(bad)).toBe(true);
+    for (const good of ["section{background:#111;color:#fff}", "text{color:#222}", "text:hover{color:#fff}", "section{background:linear-gradient(red,blue);color:#fff}", "button{color:#fff}", "text{padding:4px}"]) expect(css(good)).toBe(false);
+    expect(css("text{color:#fff}", { back: "picture", backImage: "https://a.example/a.png" })).toBe(false);
   });
   it("count with the palette's color of now", () => {
     expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "@background" }]))).toEqual([0]);

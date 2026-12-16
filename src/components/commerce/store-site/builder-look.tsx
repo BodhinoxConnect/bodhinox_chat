@@ -19,6 +19,7 @@ import { useBuilder, type SettingsTab } from "./builder-context";
 import { CssInput } from "./builder-css";
 import { ChoiceField, Field, FieldGroup, matters, MoreOptions, PhoneField, SpecField } from "./builder-fields";
 import { linkPathOf, linksFit, pageOfSection, setAnchor } from "./builder-pages";
+import { unfinishedKey, unfinishedOf } from "./builder-unfinished";
 
 /** Content and Design, at the top of the settings of a section or block. It stays in view while the settings scroll. */
 export function SettingsTabs({ of }: { of: "section" | "block" }) {
@@ -229,8 +230,8 @@ export function SectionLook({ section }: { section: ShopSection }) {
           }} />
         )}
         {takesOwnCss(pageOfSection(doc, section.id)) && (
-          <MoreOptions inUse={changed("css")}>
-            <CssInput key={section.id} section={section.id} value={style.css ?? null} onChange={(css) => set({ ...Object.fromEntries(Object.entries(values).filter(([key]) => key !== "css")), ...(css && { css }) }, `${idPrefix}-css`)} />
+          <MoreOptions inUse={changed("css") || unfinishedOf(unfinishedKey(section, "css"), style.css ?? null) !== null}>
+            <CssInput key={section.id} section={section} onChange={(css) => set({ ...Object.fromEntries(Object.entries(values).filter(([key]) => key !== "css")), ...(css && { css }) }, `${idPrefix}-css`)} />
           </MoreOptions>
         )}
       </FieldGroup>

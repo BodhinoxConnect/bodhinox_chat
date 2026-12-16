@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readSectionCode, sectionCode } from '@/lib/commerce/shop-section-code';
-import { parseSection, type FieldValues } from '@/lib/commerce/shop-sections';
+import { chatOnLeft, emptyContent, parseSection, readShopContent, type FieldValues } from '@/lib/commerce/shop-sections';
 import { resolveTheme, ShopThemeError } from '@/lib/commerce/shop-templates';
 import type { SectionContext } from './section-kit';
 import type { ShopT } from './shop-link';
@@ -20,7 +20,20 @@ const refused = (backVideo: unknown) => { try { section('blocks', { backVideo } 
 describe('a video behind a section', () => {
   it('is an https file, and not a link to YouTube', () => {
     expect(refused(FILM)).toBe(null);
-    for (const link of ['http://a.example/a.mp4', 'javascript:alert(1)', 'https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://YOUTUBE.com/', 7]) expect(refused(link)).toContain('backVideo');
+    for (const link of ['http://a.example/a.mp4', 'javascript:alert(1)', 'https://youtu.be/dQw4w9WgXcQ', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://YOUTUBE.com/', 7,
+      'https://127.0.0.1/a.mp4', 'https://2130706433/a.mp4', 'https://0x7f.1/a.mp4', 'https://[::1]/a.mp4', 'https://localhost/a.mp4', 'https://a.localhost/a.mp4', 'https://intranet/a.mp4', 'https://a.example:8443/a.mp4', 'https://10.0.0.1./a.mp4']) expect(refused(link)).toContain('backVideo');
+  });
+  it('goes by itself when an address that was stored is refused today, and other videos keep theirs', () => {
+    const read = readShopContent({ ...emptyContent(), sections: [
+      { id: 'sec001', type: 'blocks', settings: { backVideo: 'https://a.example:8443/a.mp4' }, items: [{ kind: 'video', video: 'https://a.example:8443/a.mp4' }] },
+    ] }).sections[0];
+    expect(read.settings).not.toHaveProperty('backVideo');
+    expect(read.items[0].video).toBe('https://a.example:8443/a.mp4');
+  });
+  it('knows on which side the chat button is', () => {
+    expect(chatOnLeft(undefined)).toBe(false);
+    expect(chatOnLeft({ chat_button: { on: true, settings: { side: 'left' }, items: [] } })).toBe(true);
+    expect(chatOnLeft({ chat_button: { on: false, settings: { side: 'left' }, items: [] } })).toBe(false);
   });
   it('adds nothing to a section without one', () => {
     for (const type of ['blocks', 'banner']) for (const key of ['backVideo', 'videoPhone']) expect(Object.keys(section(type, {}).settings)).not.toContain(key);

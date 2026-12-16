@@ -42,6 +42,8 @@ export interface SectionContext {
   preview?: boolean;
   /** The time the page is drawn at: sections outside their dates are left out. Not given in the builder, which shows every one. */
   now?: number;
+  /** The shop's chat button is at the left: the button of a video behind a section goes to the right. */
+  chatLeft?: boolean;
   /** The sections' own CSS is drawn (shop-css.ts): not in the cart or the account. */
   ownCss?: boolean;
   /** The colors of the section, when it has its own: see-through colors are drawn on them. Not given: the page's. */
@@ -134,7 +136,7 @@ export function Picture({ src, preview, className, style, alt, sizes }: { src: s
 /** The owner's video behind a section (the fields `backVideo` and `videoPhone`), over its picture and under its words; `shade` is the section's own dark layer. */
 export function Film({ values, ctx, shade }: { values: FieldValues; ctx: SectionContext; shade: CSSProperties }) {
   const src = str(values, 'backVideo');
-  return src && <BackVideo src={src} shade={shade} phones={str(values, 'videoPhone') === 'yes'} labels={{ pause: ctx.t('backVideo.pause'), play: ctx.t('backVideo.play') }} />;
+  return src && <BackVideo src={src} shade={shade} phones={str(values, 'videoPhone') === 'yes'} side={ctx.chatLeft ? 'right' : 'left'} labels={{ pause: ctx.t('backVideo.pause'), play: ctx.t('backVideo.play') }} />;
 }
 /** What lies behind a video without a picture: white words can be read on it until it plays, and where it does not. */
 export const NoCover = () => <div aria-hidden className="absolute inset-0 -z-10 bg-neutral-800" />;

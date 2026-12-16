@@ -18,6 +18,7 @@ import { mediaObjectUrl } from '@/lib/storage/client';
 import { collectionProductIds, MAX_COLLECTIONS } from './catalogue/collections';
 import { readStoredRules, type CollectionKind, type CollectionMatch, type CollectionSort } from './catalogue/collection-rules';
 import { loadCategoryTree, loadPolicyFacts, newestFirst, type PublicProduct, type ShopPolicyFacts } from './public-shop';
+import { UUID_PART } from './shop-paths';
 import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-products';
 import {
   allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, SHOP_CONTENT_LIMITS, storedBytes, type ShopDocument,
@@ -60,6 +61,8 @@ export interface ThemeEditorView {
     collections: Array<{ id: string; title: string; slug: string; published: boolean; productIds: string[] }>;
     /** Those products' ids, the latest added first. */
     newest: string[];
+    /** Products the draft names or links to that buyers cannot open now. Not those that were not looked for. */
+    gone: string[];
     facts: ShopPolicyFacts;
     /** Buyers can sign in: the WhatsApp number and the code message are set. */
     otp: boolean;
@@ -102,6 +105,13 @@ function draftProductIds(doc: ShopDocument, collections: ThemeEditorView['previe
   }
   return [...ids];
 }
+
+/** The most products that are looked for because a link leads to them. */
+const LINKED_PRODUCTS = 200;
+const PRODUCT_LINK = new RegExp(`/p/(${UUID_PART})`, 'g');
+/** The products the draft links to: in sections, marked texts, menus, the footer, modules and the shop's own design. */
+export const linkedProductIds = (doc: ShopDocument): string[] =>
+  [...new Set([...JSON.stringify(doc).matchAll(PRODUCT_LINK)].map(([, id]) => id))].slice(0, LINKED_PRODUCTS);
 
 /** The builder's product picker: live products that match every word, best match first (none: the shop's first products). */
 export async function searchEditorProducts(ctx: TenantContext, q: string): Promise<PublicProduct[]> {
@@ -155,8 +165,9 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       if (first) shownWith.push(...(await pageProductIds(tx, ctx.accountId, { sort: 'featured', categoryId: first, withChildren: true }, null, 12)).ids);
       else if (of) shownWith.push(...(collections.find((c) => c.id === of)?.productIds.slice(0, 12) ?? []));
     }
-    const named = [...new Set([...draftProductIds(draft, collections), ...latest.ids, ...shownWith])].filter((id) => !products.some((p) => p.id === id));
+    const named = [...new Set([...draftProductIds(draft, collections), ...linkedProductIds(draft), ...latest.ids, ...shownWith])].filter((id) => !products.some((p) => p.id === id));
     if (named.length) products.push(...await loadProductsWith(tx, ctx.accountId, { productIds: named, limit: named.length }, previewImage));
+    const gone = named.filter((id) => !products.some((p) => p.id === id));
     return {
       ready: !!row, accountId: ctx.accountId, userId: ctx.userId ?? null, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
       publishedAt: row?.published_at?.toISOString() ?? null,
@@ -165,7 +176,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       preview: {
         handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null, pricesIncludeTax: account?.prices_include_tax ?? true,
         whatsappPhone: row?.whatsapp_phone ?? null, otp: !!row?.otp, products, categories,
-        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts,
+        tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts, gone,
         newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),
       },
     };

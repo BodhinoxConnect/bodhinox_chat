@@ -2,7 +2,7 @@
 import { getLocale, getTranslations } from 'next-intl/server';
 import { loadShopPageSections, type ShopHome } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
-import { showsAt, takesOwnCss, type DesignedPage } from '@/lib/commerce/shop-sections';
+import { chatOnLeft, showsAt, takesOwnCss, type DesignedPage } from '@/lib/commerce/shop-sections';
 import type { SectionContext } from './section-kit';
 import { leadAttributes } from './shop-frame';
 import type { ShopT } from './shop-link';
@@ -13,7 +13,7 @@ export async function sectionContext(home: ShopHome): Promise<SectionContext> {
   const { shop } = home;
   return {
     base: `/s/${shop.handle}`, handle: shop.handle, shopName: shop.name, timeZone: shop.timeZone, theme: shop.theme, currency: shop.currency, locale: await getLocale(),
-    products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, now: Date.now(), ownCss: true,
+    products: home.products, categories: home.categories, tree: home.tree, collections: home.collections, bestSellers: home.bestSellers, newest: home.newest, now: Date.now(), ownCss: true, chatLeft: chatOnLeft(shop.modules),
     whatsappPhone: shop.whatsappPhone, contact: shop.footer.contact,
     image: (ref) => themeImageUrl(shop.handle, ref), t: await getTranslations('ShopPublic') as unknown as ShopT,
   };
