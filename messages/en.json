@@ -15188,6 +15188,22 @@
         "down": "Move tab {n} down",
         "remove": "Remove tab {n}",
         "hint": "Up to 6 tabs. On phones they open under each other. A tab without a title or words is not shown."
+      },
+      "ownCss": {
+        "title": "Own CSS",
+        "hint": "For people who know CSS. It changes this section only. Use these names: section, heading, text, button, picture, link, each also with :hover. What you pick in the settings for the same thing wins.",
+        "unused": "Not used yet. Your shop keeps what it had until this is right.",
+        "back": "Go back to what is used",
+        "why": {
+          "long": "This is too long. It can have {max} characters.",
+          "sign": "Line {line}: “{word}” cannot be used here.",
+          "open": "Line {line}: “{word}” is not closed.",
+          "form": "Line {line}: “{word}” is not written like “color: red;”.",
+          "at": "Line {line}: “{word}” cannot be used. Only @media (max-width: 767px) and @media (min-width: 768px) work.",
+          "selector": "Line {line}: “{word}” is not a name that works here. Use section, heading, text, button, picture or link.",
+          "property": "Line {line}: “{word}” cannot be changed here.",
+          "value": "Line {line}: “{word}” does not work for {of}, or is too much."
+        }
       }
     },
     "reviews": {

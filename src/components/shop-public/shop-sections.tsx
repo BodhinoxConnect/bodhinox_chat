@@ -21,6 +21,7 @@ import { RichText } from './rich-text';
 import { RecentlyViewed } from './recently-viewed';
 import { Button, Empty, Film, filmRoom, Img, itemAttr, NoCover, num, Picture, rows, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
+import { drawOwnCss, ownCssClass } from '@/lib/commerce/shop-css';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
 import { hasSearch, RAISED } from './shop-blocks-shop';
 import { ShopLink } from './shop-link';
@@ -568,7 +569,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   return (
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}
-      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'])}>
+      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'], ctx.ownCss && !!style?.css && ownCssClass(s.id, style.css))}>
       {look.pictured && (
         <div aria-hidden className={css.backing}>
           <Picture src={picture} preview={ctx.preview} className={join('absolute inset-0 size-full', picture && style?.backMove === 'zoom' && css.closer)} />
@@ -590,8 +591,10 @@ export function ShopSectionsView({ sections, ctx, under = false, title }: { sect
   const visible = sections.filter((s) => !s.hidden && (ctx.now === undefined || showsAt(s, ctx.now)));
   const lead = under ? undefined : visible.find(LEADS)?.id;
   const { spacing, motion } = ctx.theme.style;
+  const own = ctx.ownCss ? visible.flatMap((s) => (s.style?.css && drawOwnCss(s.id, s.style.css)) || []).join('\n') : '';
   return (
     <>
+      {own && <style>{own}</style>}
       {!under && !lead && title && <h1 className="sr-only">{title}</h1>}
       <div data-spacing={spacing} data-preview={ctx.preview || undefined} className={`${css.sections} ${motion === 'fade' ? css.fade : ''}`}>
         {visible.map((s) => <SectionBox key={s.id} s={s} ctx={ctx} first={s.id === lead} />)}

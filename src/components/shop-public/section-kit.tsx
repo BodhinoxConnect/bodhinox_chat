@@ -42,6 +42,8 @@ export interface SectionContext {
   preview?: boolean;
   /** The time the page is drawn at: sections outside their dates are left out. Not given in the builder, which shows every one. */
   now?: number;
+  /** The sections' own CSS is drawn (shop-css.ts): not in the cart or the account. */
+  ownCss?: boolean;
   /** The colors of the section, when it has its own: see-through colors are drawn on them. Not given: the page's. */
   on?: Pick<ShopColors, 'background' | 'surface'>;
 }

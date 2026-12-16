@@ -15188,6 +15188,22 @@
         "down": "Mover a aba {n} para baixo",
         "remove": "Remover a aba {n}",
         "hint": "Até 6 abas. Em celulares elas se abrem uma embaixo da outra. Uma aba sem título ou sem texto não aparece."
+      },
+      "ownCss": {
+        "title": "CSS próprio",
+        "hint": "Para quem sabe CSS. Muda somente esta seção. Use estes nomes: section, heading, text, button, picture, link, cada um também com :hover. O que você escolhe nos ajustes para a mesma coisa tem prioridade.",
+        "unused": "Ainda não é usado. Sua loja fica como estava até isto estar certo.",
+        "back": "Voltar ao que está em uso",
+        "why": {
+          "long": "Está longo demais. Pode ter {max} caracteres.",
+          "sign": "Linha {line}: “{word}” não pode ser usado aqui.",
+          "open": "Linha {line}: “{word}” não está fechado.",
+          "form": "Linha {line}: “{word}” não está escrito como “color: red;”.",
+          "at": "Linha {line}: “{word}” não pode ser usado. Só funcionam @media (max-width: 767px) e @media (min-width: 768px).",
+          "selector": "Linha {line}: “{word}” não é um nome que funcione aqui. Use section, heading, text, button, picture ou link.",
+          "property": "Linha {line}: “{word}” não pode ser mudado aqui.",
+          "value": "Linha {line}: “{word}” não funciona para {of} ou é demais."
+        }
       }
     },
     "reviews": {

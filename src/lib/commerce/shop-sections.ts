@@ -11,6 +11,7 @@
  * paths or https URLs, and unknown keys are dropped. Client-safe.
  */
 import { resolveColor, type Palette } from './shop-color-value';
+import { parseOwnCss, tidyCss } from './shop-css';
 import {
   isShopTemplateId, mediaIdOf, parseColor, parseImageRef, parseThemeSettings, plainText, safeHttpsUrl, SHOP_SCHEMES, ShopThemeError,
   type ShopScheme, type ShopTemplateId, type ShopThemeSettings,
@@ -462,6 +463,8 @@ export interface SectionStyle {
   anchor?: string;
   from?: string;
   until?: string;
+  /** The owner's own CSS for this section, which shop-css.ts has read without a problem. */
+  css?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -763,6 +766,11 @@ function parseStyle(raw: unknown, path: string): SectionStyle | undefined {
     const value = parseField(field, raw[field.key], path);
     if (value !== null && !(field.kind === 'number' && value === field.default)) out[field.key] = value;
   }
+  if (raw.css !== null && raw.css !== undefined && raw.css !== '') {
+    if (typeof raw.css !== 'string' || parseOwnCss(raw.css).problems.length) throw new ShopThemeError(`${path}.css`);
+    const css = tidyCss(raw.css);
+    if (css) out.css = css;
+  }
   return Object.keys(out).length ? out as SectionStyle : undefined;
 }
 
@@ -809,6 +817,8 @@ export interface ShopPages {
 
 /** Pages with their own main content that can have sections over and under it. `missing`: what an address with nothing behind it shows. */
 export const DESIGNED_PAGES = ['product', 'catalogue', 'cart', 'search', 'account', 'missing'] as const;
+/** Own CSS is for the pages that show the shop, never for those where a buyer pays or signs in. */
+export const takesOwnCss = (page: string): boolean => page !== 'cart' && page !== 'account';
 export type DesignedPage = (typeof DESIGNED_PAGES)[number];
 
 /** What the product page says beside the photos, in its usual order. */
@@ -1172,13 +1182,21 @@ export const emptyContent = (): ShopContent => ({
  * longer validates is dropped, never rendered. `{}` (a shop from before the
  * editor) is the template's default home page.
  */
-export function readShopContent(stored: unknown): ShopContent {
+export function readShopContent(raw: unknown): ShopContent {
+  const stored = withoutBadCss(raw);
   if (!isObject(stored) || stored.sections === undefined) return { ...emptyContent(), ...(isObject(stored) ? softRest(stored) : {}) };
   const sections = Array.isArray(stored.sections)
     ? stored.sections.slice(0, SHOP_CONTENT_LIMITS.sections).flatMap((s, i) => { try { return [parseSection(s, `sections.${i}`)]; } catch { return []; } })
     : [];
   const unique = sections.filter((s, i) => sections.findIndex((o) => o.id === s.id) === i);
   return { ...emptyContent(), ...softRest(stored), sections: unique };
+}
+
+/** Own CSS that today's rules refuse goes by itself: not its section, and not the whole draft. */
+function withoutBadCss(stored: unknown): unknown {
+  if (Array.isArray(stored)) return stored.map(withoutBadCss);
+  if (!isObject(stored)) return stored;
+  return Object.fromEntries(Object.entries(stored).flatMap(([key, value]) => (key === 'css' && typeof value === 'string' && parseOwnCss(value).problems.length ? [] : [[key, withoutBadCss(value)]])));
 }
 
 function softRest(stored: Record<string, unknown>): Partial<ShopContent> {
@@ -1206,7 +1224,7 @@ export function readShopDocument(stored: unknown, fallback: { template: unknown;
   if (isObject(stored)) {
     try {
       // A draft from before today's size limit still opens; saving it asks for less.
-      return parseShopDocument(stored, false);
+      return parseShopDocument(withoutBadCss(stored), false);
     } catch { /* fall through to the published state */ }
   }
   let theme: ShopThemeSettings;

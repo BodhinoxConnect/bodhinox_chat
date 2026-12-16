@@ -15188,6 +15188,22 @@
         "down": "Bajar la pestaña {n}",
         "remove": "Quitar la pestaña {n}",
         "hint": "Hasta 6 pestañas. En teléfonos se abren una debajo de otra. Una pestaña sin título o sin texto no se muestra."
+      },
+      "ownCss": {
+        "title": "CSS propio",
+        "hint": "Para quienes saben CSS. Solo cambia esta sección. Usa estos nombres: section, heading, text, button, picture, link, cada uno también con :hover. Lo que eliges en los ajustes para lo mismo tiene prioridad.",
+        "unused": "Aún no se usa. Tu tienda sigue como estaba hasta que esto sea correcto.",
+        "back": "Volver a lo que se usa",
+        "why": {
+          "long": "Es demasiado largo. Puede tener {max} caracteres.",
+          "sign": "Línea {line}: “{word}” no se puede usar aquí.",
+          "open": "Línea {line}: “{word}” no está cerrado.",
+          "form": "Línea {line}: “{word}” no está escrito como “color: red;”.",
+          "at": "Línea {line}: “{word}” no se puede usar. Solo funcionan @media (max-width: 767px) y @media (min-width: 768px).",
+          "selector": "Línea {line}: “{word}” no es un nombre que funcione aquí. Usa section, heading, text, button, picture o link.",
+          "property": "Línea {line}: “{word}” no se puede cambiar aquí.",
+          "value": "Línea {line}: “{word}” no funciona para {of} o es demasiado."
+        }
       }
     },
     "reviews": {

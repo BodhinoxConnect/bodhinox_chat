@@ -11,11 +11,12 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-  BLOCK_DESIGN_GROUPS, fieldsOf, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
+  BLOCK_DESIGN_GROUPS, fieldsOf, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS, takesOwnCss, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { schemeColors, SHOP_SCHEMES } from "@/lib/commerce/shop-templates";
 import { inUse, isDesign, ON_PHONE, OWN_HEIGHT, styleOf, usualOnPhone, withoutLook } from "./builder-blocks";
 import { useBuilder, type SettingsTab } from "./builder-context";
+import { CssInput } from "./builder-css";
 import { ChoiceField, Field, FieldGroup, matters, MoreOptions, PhoneField, SpecField } from "./builder-fields";
 import { linkPathOf, linksFit, pageOfSection, setAnchor } from "./builder-pages";
 
@@ -226,6 +227,11 @@ export function SectionLook({ section }: { section: ShopSection }) {
             if (linksFit(doc, changed)) update(changed);
             else toast.error(t("anchorTooLong"));
           }} />
+        )}
+        {takesOwnCss(pageOfSection(doc, section.id)) && (
+          <MoreOptions inUse={changed("css")}>
+            <CssInput key={section.id} section={section.id} value={style.css ?? null} onChange={(css) => set({ ...Object.fromEntries(Object.entries(values).filter(([key]) => key !== "css")), ...(css && { css }) }, `${idPrefix}-css`)} />
+          </MoreOptions>
         )}
       </FieldGroup>
 
