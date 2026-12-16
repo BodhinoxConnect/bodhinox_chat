@@ -172,9 +172,13 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     incomingHookReceipts += await step('incoming_hook_receipts', failed, () => inBatches(() => withTenant(scope, async (tx) => {
       await tx.$executeRaw`UPDATE incoming_hook_receipts SET fields=NULL WHERE account_id=${accountId}::uuid AND fields IS NOT NULL
         AND received_at < now() - make_interval(days => ${DATA_RETENTION.incomingHookFieldDays}::int)`;
+      // A receipt whose send is still open under Needs review stays (its values are gone), so the log explains that item.
       return tx.$executeRaw`DELETE FROM incoming_hook_receipts WHERE id IN (
-        SELECT id FROM incoming_hook_receipts WHERE account_id=${accountId}::uuid
-          AND received_at < now() - make_interval(days => ${DATA_RETENTION.incomingHookReceiptDays}::int) LIMIT ${batchSize})`;
+        SELECT r.id FROM incoming_hook_receipts r WHERE r.account_id=${accountId}::uuid
+          AND r.received_at < now() - make_interval(days => ${DATA_RETENTION.incomingHookReceiptDays}::int)
+          AND NOT (r.status='needs_review' AND EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=r.account_id
+            AND i.idempotency_key = r.account_id::text || ':hook:' || r.id::text AND i.status IN ('dispatching','unknown')))
+        LIMIT ${batchSize})`;
     }, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts

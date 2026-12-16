@@ -155,7 +155,8 @@ export function extractFields(mapping: HookMapping, body: unknown, defaultCountr
     email: email && EMAIL.test(email) ? email : null,
     consent: consent === null ? null : mapping.consent!.truthy.includes(consent.toLowerCase()),
     dedupe: read(mapping.dedupe, 200),
-    variables: Array.from({ length: count }, (_, i) => read(variables[String(i + 1)], 1_000) ?? '-'),
+    // On one line: WhatsApp refuses a template value with a line break, a tab or a run of spaces.
+    variables: Array.from({ length: count }, (_, i) => read(variables[String(i + 1)], 1_000)?.replace(/\s+/g, ' ') ?? '-'),
     custom,
   };
 }

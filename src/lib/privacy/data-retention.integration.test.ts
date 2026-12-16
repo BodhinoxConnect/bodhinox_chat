@@ -254,8 +254,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     [account, hookId, `r:${randomUUID()}`, days])).rows[0].id as string;
     const oldA = await receipt(A, hookA, 31), reviewA = await receipt(A, hookA, 10), freshA = await receipt(A, hookA, 1);
     const oldB = await receipt(B, hookB, 31), freshB = await receipt(B, hookB, 1);
+    // Its send still waits for a person: the receipt stays, without its values.
+    const openA = await receipt(A, hookA, 31);
+    await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')", [A, `${A}:hook:${openA}`]);
     expect((await runDataRetentionSweep()).incomingHookReceipts).toBeGreaterThanOrEqual(2);
-    const left = (await q('SELECT id::text AS id, fields IS NOT NULL AS kept FROM incoming_hook_receipts WHERE id = ANY($1::uuid[])', [[oldA, reviewA, freshA, oldB, freshB]])).rows;
-    expect(Object.fromEntries(left.map((r) => [r.id, r.kept]))).toEqual({ [reviewA]: false, [freshA]: true, [freshB]: true });
+    const left = (await q('SELECT id::text AS id, fields IS NOT NULL AS kept FROM incoming_hook_receipts WHERE id = ANY($1::uuid[])', [[oldA, openA, reviewA, freshA, oldB, freshB]])).rows;
+    expect(Object.fromEntries(left.map((r) => [r.id, r.kept]))).toEqual({ [openA]: false, [reviewA]: false, [freshA]: true, [freshB]: true });
   });
 });

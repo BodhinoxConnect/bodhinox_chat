@@ -133,15 +133,29 @@ async function saveContact(accountId: string, receiptId: string, fields: StoredF
           AND opted_in_at IS NULL AND opted_out_at IS NULL AND blocked_at IS NULL`;
     }
   }, getWorkerPrisma());
-  if (Object.keys(fields.custom).length) {
+  // One at a time: a field deleted since the link was saved, or a value of the wrong type, costs only itself.
+  let fieldsSkipped = false;
+  for (const [fieldId, value] of Object.entries(fields.custom)) {
     try {
-      await applyCustomFieldPatch(db, accountId, contactId, await prepareCustomFieldPatch(db, accountId, fields.custom));
+      await applyCustomFieldPatch(db, accountId, contactId, await prepareCustomFieldPatch(db, accountId, { [fieldId]: value }));
     } catch (error) {
-      // A custom field deleted since the link was saved: the rest of the post still counts.
       if (!(error instanceof CustomFieldInputError)) throw error;
+      fieldsSkipped = true;
     }
   }
-  return { db, auditUserId, contactId };
+  return { db, auditUserId, contactId, fieldsSkipped };
+}
+
+/**
+ * How the run this receipt already started stands, or null when it started none. Read before every start: the engine
+ * refuses a second run only while the first is active, so a retry after a short flow ended would run it again.
+ */
+async function startedRunStatus(accountId: string, contactId: string, flowId: string, startId: string): Promise<string | null> {
+  const [run] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ status: string }[]>`
+    SELECT r.status FROM flow_runs r JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id
+    WHERE r.account_id=${accountId}::uuid AND r.contact_id=${contactId}::uuid AND r.flow_id=${flowId}::uuid
+      AND e.event_type='started' AND e.payload->>'meta_message_id'=${startId} LIMIT 1`, getWorkerPrisma());
+  return run?.status ?? null;
 }
 
 interface ReceiptRow extends HookTarget {
@@ -152,10 +166,29 @@ interface ReceiptRow extends HookTarget {
   intent: string | null;
 }
 
-/** Handler for HOOK_JOB. Runs inside the job's tenant scope (withJobScope). A settled receipt is a no-op. */
-export async function handleIncomingHookJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
+/**
+ * Handler for HOOK_JOB. Runs inside the job's tenant scope (withJobScope). A settled receipt is a no-op. When the
+ * last attempt fails before any send was claimed, the receipt says so instead of reading "Received" for good.
+ */
+export async function handleIncomingHookJob(accountId: string, payload: Record<string, unknown>, lastAttempt = false): Promise<void> {
   const receiptId = payload.receiptId;
   if (typeof receiptId !== 'string' || !UUID.test(receiptId)) throw new Error('Invalid hooks.incoming contract');
+  try {
+    await runReceipt(accountId, receiptId);
+  } catch (error) {
+    if (lastAttempt && !(error instanceof UncertainDispatchError)) {
+      await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+        UPDATE incoming_hook_receipts r SET status='failed', reason='internal_error', settled_at=now(), fields=NULL
+        WHERE r.account_id=${accountId}::uuid AND r.id=${receiptId}::uuid AND r.status IN ('received','needs_review')
+          AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=r.account_id
+            AND i.idempotency_key=${`${accountId}:hook:${receiptId}`})`, getWorkerPrisma())
+        .catch(() => console.error('[incoming hook] could not record the failure'));
+    }
+    throw error;
+  }
+}
+
+async function runReceipt(accountId: string, receiptId: string): Promise<void> {
   const done = (status: HookStatus, reason: HookReason | null = null) => settle(accountId, receiptId, status, reason);
   /** The receipt waits for a person and the job fails, as for a store event. */
   const uncertain = async () => {
@@ -179,8 +212,8 @@ export async function handleIncomingHookJob(accountId: string, payload: Record<s
   if (!receipt.enabled) return done('skipped', 'hook_disabled');
   if (!(await planIncludes(accountId, 'api_access'))) return done('skipped', 'plan_locked');
   const { fields, consent } = receipt;
-  // Cleared by the retention sweep or a contact erasure before this attempt.
-  if (!fields?.phone) return done('skipped', 'no_phone');
+  // Cleared by the retention sweep (7 days) or a contact erasure before this attempt, e.g. a late "send again".
+  if (!fields?.phone) return done('skipped', 'values_expired');
 
   let saved: Awaited<ReturnType<typeof saveContact>>;
   try {
@@ -191,13 +224,14 @@ export async function handleIncomingHookJob(accountId: string, payload: Record<s
     throw error;
   }
   const { db, auditUserId, contactId } = saved;
+  const succeeded = () => done('done', saved.fieldsSkipped ? 'fields_skipped' : null);
   const [contact] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<(ContactState & { phone: string })[]>`
     SELECT phone, blocked_at, opted_out_at, opted_in_at FROM contacts
     WHERE account_id=${accountId}::uuid AND id=${contactId}::uuid`, getWorkerPrisma());
   if (!contact) throw new Error('Incoming hook contact is gone');
 
   const plan = await planHookAction(accountId, receipt, contact, consent);
-  if (plan.kind === 'save') return done('done');
+  if (plan.kind === 'save') return succeeded();
   if (plan.kind === 'stop') return done(plan.status, plan.reason);
 
   let conversationId: string;
@@ -210,14 +244,17 @@ export async function handleIncomingHookJob(accountId: string, payload: Record<s
   if (await botRepliesPaused(accountId, conversationId)) return done('skipped', 'bot_paused');
 
   if (plan.kind === 'flow') {
+    const startId = `hook-start:${receiptId}`;
+    const earlier = await startedRunStatus(accountId, contactId, plan.flowId, startId);
+    if (earlier) return earlier === 'failed' ? done('skipped', 'flow_unavailable') : succeeded();
     // Imported lazily: the engine's module graph is large.
     const { startFlowById } = await import('@/lib/flows/engine');
     const { outcome } = await startFlowById({
       accountId, userId: plan.userId, contactId, conversationId, flowId: plan.flowId,
-      // The synthetic start event: its id makes a retried job a duplicate, never a second run.
-      message: { kind: 'text', text: '', meta_message_id: `hook-start:${receiptId}` },
+      // The synthetic start event, written on the run: what startedRunStatus looks for.
+      message: { kind: 'text', text: '', meta_message_id: startId },
     });
-    if (outcome === 'started') return done('done');
+    if (outcome === 'started') return succeeded();
     return done('skipped', outcome === 'conflict' ? 'flow_busy' : 'flow_unavailable');
   }
 
@@ -235,5 +272,5 @@ export async function handleIncomingHookJob(accountId: string, payload: Record<s
     if (error instanceof NoNumberError) return done('failed', 'number_unavailable');
     throw error;
   }
-  await done('done');
+  await succeeded();
 }

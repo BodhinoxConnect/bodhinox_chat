@@ -59,7 +59,8 @@ async function posted(token: string, body: unknown) {
   expect(res.status).toBe(202);
   return (await res.json()).id as string;
 }
-const run = (receiptId: string, t = a) => withJobScope({ accountId: t.accountId, role: 'owner' }, () => handleIncomingHookJob(t.accountId, { receiptId }));
+const run = (receiptId: string, t = a, lastAttempt = false) =>
+  withJobScope({ accountId: t.accountId, role: 'owner' }, () => handleIncomingHookJob(t.accountId, { receiptId }, lastAttempt));
 const receipt = async (id: string) => (await q('SELECT status,reason,fields,contact_id FROM incoming_hook_receipts WHERE id=$1', [id]))[0];
 const jobs = (id: string) => q("SELECT id,tenant_id,payload FROM jobs WHERE dedupe_key=$1", [`hook-in:${id}`]);
 const contactOf = async (id: string) => (await q('SELECT c.* FROM contacts c JOIN incoming_hook_receipts r ON r.contact_id=c.id WHERE r.id=$1', [id]))[0];
@@ -106,6 +107,51 @@ describe.skipIf(!ready)('incoming webhook links on PostgreSQL', { timeout: 120_0
     expect(await q('SELECT value FROM contact_custom_values WHERE contact_id=$1', [contact.id])).toEqual([{ value: 'Pune' }]);
     await run(id);
     expect(await receipt(id)).toMatchObject({ status: 'done' });
+  });
+
+  it('saves the other custom fields when one was deleted and one has the wrong type', async () => {
+    const field = async (type: string) => (await q<{ id: string }>('INSERT INTO custom_fields(account_id,user_id,field_name,field_type) VALUES($1,$2,$3,$4) RETURNING id',
+      [a.accountId, a.users.owner.userId, `f_${randomUUID()}`, type]))[0].id;
+    const [gone, age, city] = [await field('text'), await field('number'), await field('text')];
+    const hook = await makeHook({ mapping: { phone: 'phone', custom_fields: [{ field_id: gone, path: 'x' }, { field_id: age, path: 'age' }, { field_id: city, path: 'city' }] } });
+    await q('DELETE FROM custom_fields WHERE id=$1', [gone]);
+    const id = await posted(hook.token, { phone: phone(), x: 'lost', age: 'not a number', city: 'Pune' });
+    await run(id);
+    expect(await receipt(id)).toMatchObject({ status: 'done', reason: 'fields_skipped' });
+    expect(await q('SELECT custom_field_id, value FROM contact_custom_values WHERE contact_id=$1', [(await contactOf(id)).id]))
+      .toEqual([{ custom_field_id: city, value: 'Pune' }]);
+  });
+
+  it('takes a failed post again under the same key, once, and never after a send was tried', async () => {
+    const hook = await makeHook(template('lead_update'));
+    const key = { 'idempotency-key': 'again' };
+    const body = { phone: phone(), name: 'Replay' };
+    const id = (await (await post(hook.token, body, key)).json()).id;
+    await q("UPDATE incoming_hooks SET template_name='was_deleted' WHERE id=$1", [hook.id]);
+    await run(id);
+    expect(await receipt(id)).toMatchObject({ status: 'failed', reason: 'template_not_found' });
+    await q("UPDATE incoming_hooks SET template_name='lead_update' WHERE id=$1", [hook.id]);
+    const repeats = await Promise.all([post(hook.token, body, key), post(hook.token, body, key)].map(async (r) => (await r).json()));
+    expect(repeats.filter((r) => r.duplicate)).toHaveLength(1);
+    expect(repeats.filter((r) => r.id === id)).toHaveLength(1);
+    expect(await q("SELECT 1 FROM jobs WHERE payload->>'receiptId'=$1", [id])).toHaveLength(2);
+    const { MetaApiError } = await import('@/lib/whatsapp/meta-api');
+    send.mockRejectedValueOnce(Object.assign(Object.create(MetaApiError.prototype), { message: 'refused', httpStatus: 400 }));
+    await run(id);
+    expect(await receipt(id)).toMatchObject({ status: 'failed', reason: 'provider_rejected' });
+    expect(await (await post(hook.token, body, key)).json()).toEqual({ received: true, duplicate: true });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a job that fails on its last attempt, and leaves an earlier attempt to retry', async () => {
+    const hook = await makeHook();
+    const id = await posted(hook.token, { phone: phone() });
+    // Values the job cannot read (no custom or variables): every attempt throws.
+    await q(`UPDATE incoming_hook_receipts SET fields='{"phone":"+919800000001"}' WHERE id=$1`, [id]);
+    await expect(run(id)).rejects.toThrow();
+    expect(await receipt(id)).toMatchObject({ status: 'received', reason: null });
+    await expect(run(id, a, true)).rejects.toThrow();
+    expect(await receipt(id)).toMatchObject({ status: 'failed', reason: 'internal_error', fields: null });
   });
 
   it('fills only what is blank on a contact that already exists', async () => {
@@ -200,12 +246,20 @@ describe.skipIf(!ready)('incoming webhook links on PostgreSQL', { timeout: 120_0
     expect(send).toHaveBeenCalledTimes(2);
     expect(await receipt(first.id)).toMatchObject({ status: 'done', fields: null });
 
+    // "Send again" after the kept values were cleared: says why nothing went out.
+    const late = await unclear();
+    await q('UPDATE incoming_hook_receipts SET fields=NULL WHERE id=$1', [late.id]);
+    await resolveNeedsReview(admin, late.intent, 'send_again');
+    await run(late.id);
+    expect(await receipt(late.id)).toMatchObject({ status: 'skipped', reason: 'values_expired' });
+    expect(send).toHaveBeenCalledTimes(3);
+
     const second = await unclear();
     await resolveNeedsReview(admin, second.intent, 'was_sent');
     const log = await (await api(a.users.admin, RECEIPTS, 'GET', hook.id)).json();
     expect(log.receipts.find((r: { id: string }) => r.id === second.id)).toMatchObject({ status: 'done', reason: null });
     expect(JSON.stringify(log)).not.toContain('Unclear');
-    expect(send).toHaveBeenCalledTimes(3);
+    expect(send).toHaveBeenCalledTimes(4);
   });
 
   it('records a refusal by WhatsApp as failed', async () => {
@@ -233,6 +287,14 @@ describe.skipIf(!ready)('incoming webhook links on PostgreSQL', { timeout: 120_0
     expect(await runs()).toHaveLength(1);
     await run(id);
     expect(await runs()).toHaveLength(1);
+    // As after a crash between the start and the receipt, with the run still going and then over.
+    for (const status of ['active', 'completed']) {
+      await q('UPDATE flow_runs SET status=$2 WHERE contact_id=$1', [contact.id, status]);
+      await q("UPDATE incoming_hook_receipts SET status='received', fields=$2 WHERE id=$1", [id, JSON.stringify({ phone: `+${String(contact.phone).replace('+', '')}`, name: null, email: null, variables: [], custom: {} })]);
+      await run(id);
+      expect(await receipt(id)).toMatchObject({ status: 'done', reason: null });
+      expect(await runs()).toHaveLength(1);
+    }
 
     await q("UPDATE flows SET status='draft' WHERE id=$1", [flow.id]);
     const off = await posted(hook.token, { phone: phone() });

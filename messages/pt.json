@@ -24382,7 +24382,10 @@
       "outcome_unknown": "Não está claro se a mensagem foi enviada. Verifique em Precisa de revisão.",
       "hook_disabled": "O link estava desativado.",
       "plan_locked": "Seu plano não inclui este recurso.",
-      "switched_off": "Os links de entrada estão desativados."
+      "switched_off": "Os links de entrada estão desativados.",
+      "values_expired": "Os valores salvos já tinham sido excluídos, então nada foi enviado.",
+      "internal_error": "Algo deu errado do nosso lado. Envie os dados novamente.",
+      "fields_skipped": "Alguns campos personalizados não foram salvos: o campo foi excluído ou o valor não corresponde ao tipo."
     },
     "errors": {
       "invalid_mapping": "Verifique os nomes dos campos. Use letras, números, hífens e sublinhados, com pontos entre os níveis.",

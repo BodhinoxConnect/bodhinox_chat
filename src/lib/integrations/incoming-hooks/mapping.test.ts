@@ -84,6 +84,11 @@ describe('extractFields', () => {
     expect(got.variables).toHaveLength(3);
     expect(got.variables.slice(1)).toEqual(['-', 'Pune']);
   });
+  it('puts a template value on one line and leaves the other values as posted', () => {
+    const got = extractFields(mapping, { phone: '+919876543210', name: 'Asha', city: 'Flat 4,\r\n\tMG Road     Pune' }, null);
+    expect(got.variables[2]).toBe('Flat 4, MG Road Pune');
+    expect(got.custom[FIELD]).toContain('\n');
+  });
   it('reads consent as yes, no or unknown', () => {
     const consent = (body: object) => extractFields(mapping, body, null).consent;
     expect([consent({ ok: true }), consent({ ok: 'no' }), consent({ ok: false }), consent({}), consent({ ok: {} })]).toEqual([true, false, false, null, null]);

@@ -637,13 +637,16 @@ required: with `+` and country code, or without one when the link has a default 
 | 503 | Not stored; post again |
 
 **Repeats.** Posts with the same `Idempotency-Key`, or the same value in the link's duplicate-check field, count once
-for as long as the receipt is kept (30 days). Without either, every post counts, so set one if your tool retries.
+for as long as the receipt is kept (30 days). Without either, every post counts, so set one if your tool retries. A
+post that ended as failed or skipped in the link's log before any message was tried (a deleted template, a
+disconnected number, a full plan) can be posted again with the same key once that is fixed: it is taken again and
+answers with its `id`. Once a message was tried, also when WhatsApp refused it, a repeat does nothing.
 
 **Consent.** A marketing template is sent only when the mapped consent field says yes or the contact opted in before.
 A yes adds an opt-in; it never undoes an opt-out, and nothing is sent to a contact who opted out or is blocked.
 
 **What is kept.** The posted body is never stored. The mapped values are kept until the post is handled (up to 7 days
-when a send needs review); the log keeps the status, reason, time and contact for 30 days.
+when a send needs review, so **Send again** works for 7 days only); the log keeps the status, reason, time and contact for 30 days, longer only while a send still needs review.
 
 **Keep the address secret.** Anyone who has it can post. If it leaks, make a new address: the old one stops at once.
 
