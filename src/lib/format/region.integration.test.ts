@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { getMemberPreferences, saveMemberLanguage, saveMemberRegion } from '@/lib/settings/member-preferences';
+import { getMemberPreferences, saveMemberLocale } from '@/lib/settings/member-preferences';
 import { getWorkspaceSettings, parseWorkspaceUpdate, saveWorkspaceSettings, WorkspaceSettingsError } from '@/lib/settings/workspace-settings';
 import { effectiveRegion } from './region';
 
@@ -75,13 +75,13 @@ describe.skipIf(!ownerUrl || !appUrl)('region formats on PostgreSQL', { timeout:
   });
 
   it('stores and reads back both choices without touching the language, the name or other workspaces', async () => {
-    await saveMemberLanguage(tenantA, 'es');
-    expect((await saveMemberRegion(tenantA, 'en-IN')).region_format).toBe('en-IN');
+    await saveMemberLocale(tenantA, { language: 'es' });
+    expect((await saveMemberLocale(tenantA, { region_format: 'en-IN' })).region_format).toBe('en-IN');
     expect(await getMemberPreferences(tenantA)).toMatchObject({ language: 'es', region_format: 'en-IN' });
     expect(await saveWorkspaceSettings(tenantA, parseWorkspaceUpdate({ region_format: 'en-GB' }))).toMatchObject({ name: 'Region A', region_format: 'en-GB' });
     // A later save of something else keeps the region.
     expect(await saveWorkspaceSettings(tenantA, parseWorkspaceUpdate({ name: 'Region A' }))).toMatchObject({ region_format: 'en-GB' });
-    expect((await saveMemberRegion(tenantA, null)).region_format).toBeNull();
+    expect((await saveMemberLocale(tenantA, { region_format: null })).region_format).toBeNull();
     expect((await getMemberPreferences(tenantMate)).region_format).toBeNull();
     expect(await stored(accountB, userB)).toEqual({ workspace: 'de-DE', member: 'fr-FR' });
     const audit = await owner.query("SELECT metadata::text AS text FROM audit_logs WHERE account_id=$1 AND metadata::text LIKE '%region_changed%'", [accountA]);
@@ -90,7 +90,7 @@ describe.skipIf(!ownerUrl || !appUrl)('region formats on PostgreSQL', { timeout:
   });
 
   it('switch off: a stored region stays in the table, reads as no choice and cannot be saved', async () => {
-    await saveMemberRegion(tenantA, 'en-IN');
+    await saveMemberLocale(tenantA, { region_format: 'en-IN' });
     await saveWorkspaceSettings(tenantA, { region_format: 'en-GB' });
     vi.stubEnv('REGION_FORMAT_ENABLED', '');
     const [member, workspace] = [(await getMemberPreferences(tenantA)).region_format, (await getWorkspaceSettings(tenantA)).region_format];
@@ -100,7 +100,7 @@ describe.skipIf(!ownerUrl || !appUrl)('region formats on PostgreSQL', { timeout:
   });
 
   it('keeps workspaces, teammates and agents apart', async () => {
-    await saveMemberRegion(tenantA, 'en-IN');
+    await saveMemberLocale(tenantA, { region_format: 'en-IN' });
     await saveWorkspaceSettings(tenantA, { region_format: 'en-GB' });
     const seen = await withTenant(tenantB, async (tx) => ({
       accounts: await tx.$queryRaw<unknown[]>`SELECT region_format FROM accounts WHERE id=${accountA}::uuid`,

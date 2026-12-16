@@ -4,7 +4,8 @@
  * locale. No region means today's behaviour: formats follow the interface language.
  *
  * /api/account/locale mirrors the member's choice (else the workspace's) into the REGION_COOKIE cookie
- * and only the browser reads it, so emails, PDFs, invoices, tax exports and API output never change.
+ * and only the signed-in app in the browser reads it (enableRegionFormats), so emails, PDFs, invoices, tax
+ * exports, API output and the public shop, booking and sign-in pages never change.
  * Relative times ("5 min ago") stay in the interface language.
  */
 
@@ -33,20 +34,24 @@ export function effectiveRegion(member: unknown, workspace: unknown): RegionForm
   return isRegionFormat(workspace) ? workspace : null;
 }
 
-let lastCookies = '';
-let lastRegion: RegionFormat | null = null;
+let active: RegionFormat | null = null;
 
-/** The region this browser formats with; always null on the server. */
+/**
+ * Reads the cookie once and formats with its region until the returned function runs. Called in an effect of the
+ * dashboard shell (WorkspaceTimeZoneProvider), before any page inside it is drawn. Nothing follows a later
+ * cookie: a changed region reloads the page, so one screen never mixes two formats.
+ */
+export function enableRegionFormats(): () => void {
+  if (typeof document === 'undefined') return () => {};
+  const pair = document.cookie.split('; ').find((part) => part.startsWith(`${REGION_COOKIE}=`));
+  const value = pair?.slice(REGION_COOKIE.length + 1);
+  active = isRegionFormat(value) ? value : null;
+  return () => { active = null; };
+}
+
+/** The region this page formats with; null on the server and outside the dashboard. */
 export function activeRegion(): RegionFormat | null {
-  if (typeof document === 'undefined') return null;
-  const cookies = document.cookie;
-  if (cookies !== lastCookies) {
-    const pair = cookies.split('; ').find((part) => part.startsWith(`${REGION_COOKIE}=`));
-    const value = pair?.slice(REGION_COOKIE.length + 1);
-    lastCookies = cookies;
-    lastRegion = isRegionFormat(value) ? value : null;
-  }
-  return lastRegion;
+  return active;
 }
 
 /** 0 = Sunday … 6 = Saturday: the first day of the week (Intl weekInfo; Sunday when unknown). */

@@ -17,7 +17,7 @@ import { tenantOf } from '@/lib/audience/http';
 import { effectiveRegion, isRegionFormat, REGION_COOKIE, REGION_FORMATS, regionFormatEnabled, type RegionFormat } from '@/lib/format/region';
 import { effectiveLocale, enabledLocales, isAppLocale, LOCALE_COOKIE, type AppLocale } from '@/lib/i18n/locales';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
-import { getMemberPreferences, saveMemberLanguage, saveMemberRegion, type MemberPreferences } from '@/lib/settings/member-preferences';
+import { getMemberPreferences, saveMemberLocale, type MemberPreferences } from '@/lib/settings/member-preferences';
 import { getWorkspaceSettings, type WorkspaceSettings } from '@/lib/settings/workspace-settings';
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
@@ -68,8 +68,7 @@ export async function PUT(request: Request) {
     if (keys.includes('region_format') && (!regionFormatEnabled() || (body.region_format !== null && !isRegionFormat(body.region_format))))
       return NextResponse.json({ error: 'invalid_region', code: 'invalid_region' }, { status: 400 });
     const tenant = tenantOf(ctx);
-    if (keys.includes('language')) await saveMemberLanguage(tenant, body.language as AppLocale | null);
-    if (keys.includes('region_format')) await saveMemberRegion(tenant, body.region_format as RegionFormat | null);
+    await saveMemberLocale(tenant, body as { language?: AppLocale | null; region_format?: RegionFormat | null });
     const [member, workspace] = await Promise.all([getMemberPreferences(tenant), getWorkspaceSettings(tenant)]);
     return respond(member, workspace);
   } catch (error) {

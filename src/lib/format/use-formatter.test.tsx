@@ -15,7 +15,7 @@ vi.mock('next-intl', async (importOriginal) => {
   return { ...actual, useFormatter: () => (h.base = actual.useFormatter()) };
 });
 
-import { REGION_COOKIE } from './region';
+import { enableRegionFormats, REGION_COOKIE } from './region';
 import { useFormatter } from './use-formatter';
 
 const now = new Date('2026-12-16T09:15:00Z');
@@ -32,9 +32,10 @@ function Probe() {
 const app = <NextIntlClientProvider locale="es" timeZone="Asia/Kolkata" messages={{}}><Probe /></NextIntlClientProvider>;
 
 const show = () => renderToStaticMarkup(app);
-const region = (value: string) => vi.stubGlobal('document', { cookie: `${REGION_COOKIE}=${value}` });
+let leave = () => {};
+const region = (value: string) => { vi.stubGlobal('document', { cookie: `${REGION_COOKIE}=${value}` }); leave = enableRegionFormats(); };
 
-afterEach(() => { h.browser = true; vi.unstubAllGlobals(); });
+afterEach(() => { leave(); h.browser = true; vi.unstubAllGlobals(); });
 
 it('returns the very same object as next-intl without a region', () => {
   expect(show()).toBe('<p>1.234.567,89|14:45|hace 5 minutos</p>');

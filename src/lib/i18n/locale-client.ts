@@ -1,7 +1,7 @@
 'use client';
 
 import { authFetch } from '@/lib/auth/client';
-import type { RegionFormat } from '@/lib/format/region';
+import { activeRegion, type RegionFormat } from '@/lib/format/region';
 import type { AppLocale } from './locales';
 
 export interface LocaleState {
@@ -31,6 +31,30 @@ export async function syncLocale(): Promise<LocaleState | null> {
   } catch {
     return null;
   }
+}
+
+const RELOADED_FOR = 'bodhinox:region-reload';
+
+/**
+ * Reload once when the page is drawn in another region format than the member's: an admin changed the workspace
+ * region, another member signed in here, the workspace was switched, or the switch was turned off. The marker
+ * stops a browser that cannot keep the cookie from reloading again and again. Returns whether it reloads.
+ */
+export function reloadForRegion(state: LocaleState): boolean {
+  const wanted = state.effective_region ?? null;
+  try {
+    if (wanted === activeRegion()) {
+      window.sessionStorage.removeItem(RELOADED_FOR);
+      return false;
+    }
+    const marker = wanted ?? 'none';
+    if (window.sessionStorage.getItem(RELOADED_FOR) === marker) return false;
+    window.sessionStorage.setItem(RELOADED_FOR, marker);
+  } catch {
+    return false; // no session storage, so no way to stop a loop
+  }
+  window.location.reload();
+  return true;
 }
 
 /** Store the member's own language (null follows the workspace default). */

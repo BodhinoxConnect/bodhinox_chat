@@ -19,7 +19,7 @@ The list lives in `src/lib/i18n/locales.ts`. `src/lib/i18n/fallback.ts` merges E
 The region format (Settings > Workspace and > Your profile, behind `REGION_FORMAT_ENABLED`) is chosen apart from the language. `src/lib/format/region.ts` holds the list and the helpers.
 
 - In a component take `useFormatter` from `@/lib/format/use-formatter`, not from `next-intl`. Elsewhere use `formatDate`, `formatMoney`, `formatMajor` and `formatCurrency`. All of them follow the region by themselves.
-- Only the browser knows the region (`activeRegion()` is null on the server), so emails, PDFs, invoices, exports and API output never change with it. Do not pass a region to server code.
+- Only the dashboard in the browser knows the region (`enableRegionFormats()` runs in its shell; `activeRegion()` is null on the server and on public pages), so emails, PDFs, invoices, exports and API output never change with it. Do not pass a region to server code.
 - Relative times ("5 min ago") and month names inside sentences of the catalogue stay in the interface language.
 
 ## Adding a language

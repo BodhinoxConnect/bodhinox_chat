@@ -65,26 +65,18 @@ export async function getMemberPreferences(context: TenantContext): Promise<Memb
   return withTenant(member, (tx) => read(tx, member.accountId, member.userId));
 }
 
-/** Store the member's language (null clears it, so the workspace default applies). */
-export async function saveMemberLanguage(context: TenantContext, language: AppLocale | null): Promise<MemberPreferences> {
+/** Store the member's language and/or region format in one save (null clears one, so the workspace's applies; a field left out is kept). */
+export async function saveMemberLocale(
+  context: TenantContext, choice: { language?: AppLocale | null; region_format?: RegionFormat | null },
+): Promise<MemberPreferences> {
   const member = own(context);
   return withTenant(member, async (tx) => {
     await tx.$executeRaw`
-      INSERT INTO member_preferences(account_id,user_id,language)
-      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${language})
-      ON CONFLICT (account_id,user_id) DO UPDATE SET language=EXCLUDED.language`;
-    return read(tx, member.accountId, member.userId);
-  });
-}
-
-/** Store the member's region format (null clears it, so the workspace's applies). */
-export async function saveMemberRegion(context: TenantContext, region: RegionFormat | null): Promise<MemberPreferences> {
-  const member = own(context);
-  return withTenant(member, async (tx) => {
-    await tx.$executeRaw`
-      INSERT INTO member_preferences(account_id,user_id,region_format)
-      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${region})
-      ON CONFLICT (account_id,user_id) DO UPDATE SET region_format=EXCLUDED.region_format`;
+      INSERT INTO member_preferences(account_id,user_id,language,region_format)
+      VALUES(${member.accountId}::uuid,${member.userId}::uuid,${choice.language ?? null},${choice.region_format ?? null})
+      ON CONFLICT (account_id,user_id) DO UPDATE SET
+        language=CASE WHEN ${choice.language !== undefined} THEN EXCLUDED.language ELSE member_preferences.language END,
+        region_format=CASE WHEN ${choice.region_format !== undefined} THEN EXCLUDED.region_format ELSE member_preferences.region_format END`;
     return read(tx, member.accountId, member.userId);
   });
 }

@@ -5,13 +5,14 @@ import { formatCurrency } from '@/lib/currency';
 import { formatDate } from './date';
 import { formatMajor, formatMoney } from './money';
 import {
-  activeRegion, effectiveRegion, isRegionFormat, REGION_COOKIE, REGION_FORMATS, regionExample, regionFormatEnabled, regionLabel, weekStart,
+  activeRegion, effectiveRegion, enableRegionFormats, isRegionFormat, REGION_COOKIE, REGION_FORMATS, regionExample, regionFormatEnabled, regionLabel, weekStart,
 } from './region';
 
-/** A browser whose cookies hold this region. */
-const choose = (region: string | null, others = '') => vi.stubGlobal('document', {
+const cookies = (region: string | null, others = '') => vi.stubGlobal('document', {
   cookie: [region === null ? '' : `${REGION_COOKIE}=${region}`, others].filter(Boolean).join('; '),
 });
+/** The dashboard opened in a browser whose cookies hold this region. */
+const choose = (region: string | null, others = '') => { cookies(region, others); return enableRegionFormats(); };
 /** Intl separates with no-break and narrow no-break spaces. */
 const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, ' ');
 
@@ -54,6 +55,22 @@ describe('activeRegion', () => {
     expect(activeRegion()).toBe('de-DE');
     choose(null, `x${REGION_COOKIE}=en-US`);
     expect(activeRegion()).toBeNull();
+  });
+
+  it('is null with a cookie outside the dashboard: never enabled, or left', () => {
+    cookies('de-DE');
+    expect(activeRegion()).toBeNull();
+    expect(plain(formatMoney(123450, 'INR', { locale: 'en-IN' }))).toBe('₹1,234.50');
+    const leave = choose('de-DE');
+    expect(plain(formatMoney(123450, 'INR', { locale: 'en-IN' }))).toBe('1.234,50 ₹');
+    leave();
+    expect(plain(formatMoney(123450, 'INR', { locale: 'en-IN' }))).toBe('₹1,234.50');
+  });
+
+  it('keeps the region the page was drawn with when the cookie changes', () => {
+    choose('de-DE');
+    cookies('en-US');
+    expect(activeRegion()).toBe('de-DE');
   });
 });
 

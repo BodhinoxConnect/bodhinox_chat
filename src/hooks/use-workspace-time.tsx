@@ -14,7 +14,7 @@ import { NextIntlClientProvider, useLocale, useMessages } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { authFetch } from '@/lib/auth/client';
 import { formatDate, type DateStyle } from '@/lib/format/date';
-import { activeRegion } from '@/lib/format/region';
+import { activeRegion, enableRegionFormats } from '@/lib/format/region';
 import { DEFAULT_TIME_ZONE, resolveTimeZone, timeZoneShortLabel } from '@/lib/time/workspace-time';
 
 interface WorkspaceTimeZoneValue {
@@ -33,6 +33,10 @@ export function WorkspaceTimeZoneProvider({ children }: { children: ReactNode })
   const [state, setState] = useState<{ accountId: string | null; zone: string; loaded: boolean }>(
     { accountId: null, zone: DEFAULT_TIME_ZONE, loaded: false },
   );
+
+  // The chosen region format applies inside the dashboard only. The shell shows its loading state first, so every
+  // page is drawn after this ran.
+  useEffect(() => enableRegionFormats(), []);
 
   useEffect(() => {
     if (!accountId) return;

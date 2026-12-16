@@ -29,8 +29,11 @@ vi.mock('@/lib/rate-limit', () => ({
 }));
 vi.mock('@/lib/settings/member-preferences', () => ({
   getMemberPreferences: async () => ({ language: h.member, region_format: h.region }),
-  saveMemberRegion: async (ctx: unknown, region: string | null) => { h.saved.push([ctx, { region }]); h.region = region; return { region_format: region }; },
-  saveMemberLanguage: async (ctx: unknown, language: string | null) => { h.saved.push([ctx, language]); h.member = language; return { language }; },
+  saveMemberLocale: async (ctx: unknown, choice: { language?: string | null; region_format?: string | null }) => {
+    h.saved.push([ctx, choice]);
+    if (choice.language !== undefined) h.member = choice.language;
+    if (choice.region_format !== undefined) h.region = choice.region_format;
+  },
 }));
 vi.mock('@/lib/settings/workspace-settings', () => ({ getWorkspaceSettings: async () => ({ name: 'A', default_language: h.workspace, region_format: h.workspaceRegion }) }));
 
@@ -67,7 +70,7 @@ it('uses the member’s language, else the workspace default, and mirrors it int
 it('stores only the session member’s own choice', async () => {
   const res = await PUT(put({ language: 'es' }));
   expect(res.status).toBe(200);
-  expect(h.saved).toEqual([[{ accountId: 'tenant-a', userId: 'user-a', role: 'agent' }, 'es']]);
+  expect(h.saved).toEqual([[{ accountId: 'tenant-a', userId: 'user-a', role: 'agent' }, { language: 'es' }]]);
   expect((await res.json()).effective).toBe('es');
 });
 
@@ -112,7 +115,7 @@ it('switch on: stores a region and mirrors it into a cookie the browser can read
   const saved = await PUT(put({ region_format: 'en-IN' }));
   expect(saved.status).toBe(200);
   expect(await saved.json()).toMatchObject({ region_format: 'en-IN', effective_region: 'en-IN', region_changed: true });
-  expect(h.saved).toEqual([[expect.objectContaining({ accountId: 'tenant-a', userId: 'user-a' }), { region: 'en-IN' }]]);
+  expect(h.saved).toEqual([[expect.objectContaining({ accountId: 'tenant-a', userId: 'user-a' }), { region_format: 'en-IN' }]]);
   expect(setCookies(saved)).toEqual([expect.stringMatching(/^bodhinox_region=en-IN;.*SameSite=lax/i)]);
   expect(setCookies(saved)[0]).not.toMatch(/httponly/i);
 
@@ -123,13 +126,13 @@ it('switch on: stores a region and mirrors it into a cookie the browser can read
   expect(setCookies(cleared)).toEqual([expect.stringMatching(/^bodhinox_region=;.*Max-Age=0/i)]);
 });
 
-it('switch on: follows the workspace region without an own choice, and saves both fields at once', async () => {
+it('switch on: follows the workspace region without an own choice, and saves both fields in one write', async () => {
   process.env.REGION_FORMAT_ENABLED = 'true';
   h.workspaceRegion = 'de-DE';
   expect(await (await GET()).json()).toMatchObject({ region_format: null, workspace_region_format: 'de-DE', effective_region: 'de-DE' });
   const both = await PUT(put({ language: 'es', region_format: 'en-GB' }));
   expect(await both.json()).toMatchObject({ language: 'es', region_format: 'en-GB', effective_region: 'en-GB' });
-  expect(h.saved).toHaveLength(2);
+  expect(h.saved).toEqual([[expect.anything(), { language: 'es', region_format: 'en-GB' }]]);
 });
 
 it('switch on: refuses unknown regions and extra fields, storing nothing', async () => {
