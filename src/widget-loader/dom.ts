@@ -36,7 +36,7 @@ padding:12px 0 12px 14px;font:14px/20px -apple-system,BlinkMacSystemFont,"Segoe 
 `;
 
 export interface WidgetDom {
-  /** The element on the host page; a click inside the closed shadow root reaches the page with it as target. */
+  /** The element on the host page. */
   host: HTMLElement;
   launcher: HTMLButtonElement;
   setUnread(count: number, label: string): void;
@@ -68,7 +68,8 @@ function icon(doc: Document, name: LauncherLook['icon']): SVGSVGElement {
 /** `look.image` is the picture's full address here; when it cannot load (a strict img-src, a deleted file) the icon shows. */
 export function createDom(doc: Document, win: Window, frameSrc: string, title: string, onLauncher: () => void, look: LauncherLook): WidgetDom {
   const host = doc.createElement('div');
-  host.setAttribute('data-bodhinox-chat', '');
+  // Not data-bodhinox-chat: that is for the page's own buttons, and the site may style it.
+  host.setAttribute('data-bodhinox-chat-host', '');
   const root = host.attachShadow({ mode: 'closed' });
   const style = doc.createElement('style');
   style.textContent = STYLE;

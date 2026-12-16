@@ -23520,7 +23520,7 @@
       },
       "rules": {
         "pagesTitle": "Pages",
-        "pagesHint": "Only the page path counts. Anything after ? or # is ignored, and capital letters matter.",
+        "pagesHint": "Only the page path counts. Anything after ? or # is ignored, and capital letters matter. Visitors' browsers receive this list, so do not name private pages.",
         "pagesLabel": "Show the widget on",
         "pageMode": {
           "all": "All pages",
@@ -23555,7 +23555,7 @@
         "launcherShow": "Show the round chat button",
         "launcherShowHint": "Turn it off to open the chat only from your own buttons.",
         "ownButton": "Your own buttons",
-        "ownButtonHint": "Add data-bodhinox-chat to any button or link on your site and it opens the chat. The last line tells your own code when the chat is opened.",
+        "ownButtonHint": "Add data-bodhinox-chat to any button or link on your site and it opens the chat. The last line tells your own code when the chat is opened. A link with its own address opens that address if it is clicked before the chat has loaded.",
         "autoTitle": "Opens by itself",
         "autoHint": "At most once a day for each visitor, and never on phones.",
         "autoSeconds": "After this many seconds",

@@ -78,9 +78,10 @@ export function normalizePattern(input: unknown): string | null {
   return p;
 }
 
-// location.pathname is percent-encoded, while an owner types /café; both sides are compared encoded.
+// location.pathname is percent-encoded (a link's own escapes keep their case), while an owner types /café;
+// both sides are compared encoded, with upper-case escapes.
 const encoded = (text: string) => {
-  try { return text.replace(/[^\u0000-\u007f]+/g, encodeURIComponent); } catch { return text; }
+  try { return text.replace(/[^\u0000-\u007f]+/g, encodeURIComponent).replace(/%[0-9a-f]{2}/gi, (escape) => escape.toUpperCase()); } catch { return text; }
 };
 
 /**

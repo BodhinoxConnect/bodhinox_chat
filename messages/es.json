@@ -23520,7 +23520,7 @@
       },
       "rules": {
         "pagesTitle": "Páginas",
-        "pagesHint": "Solo cuenta la ruta de la página. Se ignora lo que va después de ? o #, y las mayúsculas importan.",
+        "pagesHint": "Solo cuenta la ruta de la página. Se ignora lo que va después de ? o #, y las mayúsculas importan. El navegador de los visitantes recibe esta lista, así que no incluyas páginas privadas.",
         "pagesLabel": "Mostrar el widget en",
         "pageMode": {
           "all": "Todas las páginas",
@@ -23555,7 +23555,7 @@
         "launcherShow": "Mostrar el botón de chat redondo",
         "launcherShowHint": "Desactívalo para abrir el chat solo desde tus propios botones.",
         "ownButton": "Tus propios botones",
-        "ownButtonHint": "Añade data-bodhinox-chat a cualquier botón o enlace de tu sitio y abrirá el chat. La última línea avisa a tu propio código cuando se abre el chat.",
+        "ownButtonHint": "Añade data-bodhinox-chat a cualquier botón o enlace de tu sitio y abrirá el chat. La última línea avisa a tu propio código cuando se abre el chat. Un enlace con su propia dirección abre esa dirección si se pulsa antes de que cargue el chat.",
         "autoTitle": "Se abre solo",
         "autoHint": "Como máximo una vez al día por visitante y nunca en teléfonos.",
         "autoSeconds": "Después de estos segundos",

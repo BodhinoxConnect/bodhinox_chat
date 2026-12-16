@@ -48,8 +48,8 @@ async function serve(page: Page, host: string, extra = '', key = fixtures().webc
   await page.route(`http://${host}/**`, (route) => route.fulfill({ status: 200, contentType: 'text/html', headers, body: hostPage(key, extra) }));
 }
 
-const launcher = (page: Page) => page.locator('[data-bodhinox-chat]').locator('button');
-const frameEl = (page: Page) => page.locator('[data-bodhinox-chat]').locator('iframe');
+const launcher = (page: Page) => page.locator('[data-bodhinox-chat-host]').locator('button');
+const frameEl = (page: Page) => page.locator('[data-bodhinox-chat-host]').locator('iframe');
 
 async function chatFrame(page: Page): Promise<Frame> {
   const handle = await frameEl(page).elementHandle();
@@ -330,7 +330,7 @@ test.describe('website chat widget (v1.2-w4)', () => {
     const { webchat, outsider } = fixtures();
     const key = await ownWidget({}, {});
     const { name } = await withDb(async (db) => (await db.query<{ name: string }>('SELECT name FROM web_widgets WHERE public_key=$1', [key])).rows[0]);
-    const host = page.locator('div[data-bodhinox-chat]');
+    const host = page.locator('[data-bodhinox-chat-host]');
     const own = page.locator('#own');
     try {
       await login(page, outsider);
@@ -346,6 +346,12 @@ test.describe('website chat widget (v1.2-w4)', () => {
       const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/api/webchat/widgets/'));
       await page.locator('[data-testid="webchat-rules-save"]').click();
       expect((await saved).status()).toBe(200);
+
+      // Duplicate opens the copy, which is switched off.
+      await page.locator('#webchat-widget-tab-general').click();
+      await page.locator('[data-testid="webchat-duplicate"]').click();
+      await expect(page.getByRole('heading', { name: `${name} (2)` })).toBeVisible();
+      await withDb((db) => db.query('UPDATE web_widgets SET deleted_at=now() WHERE name=$1', [`${name} (2)`]));
 
       await serve(page, webchat.host, '<button id="own" data-bodhinox-chat="toggle">Chat with us</button>', key);
       // The preview on the General tab just filled the 15 s gate cache, so the saved rules may take that long.

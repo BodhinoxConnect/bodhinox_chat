@@ -69,6 +69,8 @@ describe('display rules (v1.2-w7)', () => {
   it('places the widget through numbers on the host only', () => {
     const dom = build();
     const host = dom.host as unknown as FakeNode;
+    // The page's own buttons carry data-bodhinox-chat; the widget itself must not match the site's CSS for them.
+    expect(host.attrs).toEqual({ 'data-bodhinox-chat-host': '' });
     const vars: Record<string, string> = {};
     Object.assign(host.style, { setProperty: (name: string, value: string) => { vars[name] = value; } });
     dom.place('left', 0, 64);

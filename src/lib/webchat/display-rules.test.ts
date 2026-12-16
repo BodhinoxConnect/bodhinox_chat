@@ -16,7 +16,7 @@ describe('matchPattern', () => {
     ['*/checkout', '/en/checkout/done', false], ['/a*b*c', '/a-b-b-c', true], ['/a*b*c', '/abcbc', true], ['/a*b*c', '/a-c-b', false],
     ['/a*b*c', '/abcd', false], ['/', '/', true], ['/', '/x', false], ['/a.c', '/abc', false], ['/(a|b)+', '/(a|b)+', true],
     // location.pathname is percent-encoded; an owner types the letters.
-    ['/café/*', '/caf%C3%A9/menu', true], ['/caf%C3%A9', '/café', true], ['/가격', '/%EA%B0%80%EA%B2%A9', true],
+    ['/café/*', '/caf%C3%A9/menu', true], ['/caf%C3%A9', '/café', true], ['/café', '/caf%c3%a9', true], ['/caf%c3%a9', '/caf%C3%A9', true], ['/가격', '/%EA%B0%80%EA%B2%A9', true],
   ])('%s on %s is %s', (pattern, path, expected) => {
     expect(matchPattern(pattern, path)).toBe(expected);
   });

@@ -11,14 +11,14 @@ const h = vi.hoisted(() => {
   const state = { created: 0, hidden: false, open: false, launcherHidden: false, mobile: false, place: [] as unknown[], frames: 0,
     bubble: null as null | { text: string; dismissLabel: string; onOpen(): void; onDismiss(): void }, launcherFocus: 0, frameFocus: 0, click: () => {} };
   const frame = { contentWindow: { postMessage() {} }, focus() { state.frameFocus += 1; } };
-  return { state, frame, host: {} as Record<string, unknown> };
+  return { state, frame };
 });
 vi.mock('./dom', () => ({
   createDom: (...args: unknown[]) => {
     const s = h.state;
     s.created += 1;
     s.click = args[4] as () => void;
-    return { host: h.host, launcher: { focus() { s.launcherFocus += 1; } }, setUnread() {}, setLabel() {}, ensureFrame: () => { s.frames = 1; return h.frame; },
+    return { launcher: { focus() { s.launcherFocus += 1; } }, setUnread() {}, setLabel() {}, ensureFrame: () => { s.frames = 1; return h.frame; },
       frame: () => (s.frames ? h.frame : null), show: (open: boolean) => { s.open = open; }, isMobile: () => s.mobile, remove() {},
       place: (...at: unknown[]) => { s.place = at; }, setHidden: (hidden: boolean) => { s.hidden = hidden; },
       hideLauncher: (hidden: boolean) => { s.launcherHidden = hidden; }, teaser: (show: typeof s.bubble) => { s.bubble = show; } };
@@ -54,7 +54,7 @@ const click = (element: unknown) => {
   fire('click', event);
   return event.prevented;
 };
-const ownButton = (value = '') => ({ getAttribute: () => value });
+const ownButton = (value = '', over: object = {}) => ({ getAttribute: () => value, closest: () => null, isConnected: true, focus() {}, ...over });
 const only = (...patterns: string[]) => ({ pages: { mode: 'only', patterns } });
 
 beforeEach(() => {
@@ -80,9 +80,12 @@ describe('where it shows', () => {
   it('a config without display is the widget as before', async () => {
     await load();
     expect(h.state).toMatchObject({ created: 1, hidden: false, launcherHidden: false, place: ['right', 20, 20], frames: 0, bubble: null });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(page.popstate).toBeUndefined();
     await vi.advanceTimersByTimeAsync(700_000);
     expect(h.state).toMatchObject({ open: false, bubble: null });
     h.state.click();
+    expect(store.size).toBe(0);
     expect(h.state).toMatchObject({ open: true, frameFocus: 1 });
     h.state.click();
     expect(h.state).toMatchObject({ open: false, launcherFocus: 1 });
@@ -158,11 +161,38 @@ describe('own buttons', () => {
     expect(h.state.open).toBe(true);
   });
 
-  it('a launcher click, which reaches the page as a click on the host, toggles once', async () => {
+  it('before the config arrives a real link and a submit button keep their own job', async () => {
+    const finish = await load(undefined, { answer: false, status: 404 });
+    expect(click(ownButton('', { closest: () => ({}) }))).toBe(false);
+    expect(click(ownButton('', { type: 'submit', form: {} }))).toBe(false);
+    expect(click(ownButton('', { type: 'submit', form: null }))).toBe(true);
+    await finish();
+    expect(h.state.created).toBe(0);
+    leavePage();
     await load();
-    h.state.click();
-    expect(click(h.host)).toBe(false);
+    expect(click(ownButton('', { closest: () => ({}) }))).toBe(true);
     expect(h.state.open).toBe(true);
+  });
+
+  it('gives the focus back to the button when the launcher is hidden, else to the launcher', async () => {
+    const focus = vi.fn();
+    await load({ launcher: 'hide' });
+    click(ownButton('', { focus }));
+    chat().close();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(h.state.launcherFocus).toBe(0);
+    click(ownButton('', { focus, isConnected: false }));
+    chat().close();
+    chat().open();
+    chat().close();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(h.state.launcherFocus).toBe(2);
+    leavePage();
+    await load();
+    click(ownButton('', { focus }));
+    chat().close();
+    expect(focus).toHaveBeenCalledTimes(1);
+    expect(h.state.launcherFocus).toBe(3);
   });
 
   it('leaves the link alone where there is no widget: an excluded page, or website chat switched off', async () => {
@@ -232,6 +262,22 @@ describe('opens by itself', () => {
     await load({ ...auto(1, 1), ...(which === 'an excluded page' ? only('/x') : {}) });
     win.scrollY = 1500;
     fire('scroll');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(h.state.open).toBe(false);
+  });
+
+  it('not again after the visitor opened and closed the chat first, by delay or by scroll', async () => {
+    await load(auto(10, 50));
+    await vi.advanceTimersByTimeAsync(3000);
+    h.state.click();
+    h.state.click();
+    expect(h.state.open).toBe(false);
+    win.scrollY = 1500;
+    fire('scroll');
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(h.state.open).toBe(false);
+    leavePage();
+    await load(auto(1));
     await vi.advanceTimersByTimeAsync(5000);
     expect(h.state.open).toBe(false);
   });

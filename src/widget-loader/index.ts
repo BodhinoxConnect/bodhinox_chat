@@ -62,6 +62,8 @@ const write = (name: string, value: string): boolean => {
     let timers: ReturnType<typeof setTimeout>[] = [];
     let recheck: ReturnType<typeof setInterval> | undefined;
     let onScroll: (() => void) | null = null;
+    /** The page's own button clicked last; the focus goes back to it when there is no launcher to go to. */
+    let opener: HTMLElement | null = null;
     const handlers: Record<string, Handler[]> = { ready: [], open: [], close: [], unread: [] };
 
     const emit = (event: string, count?: number) => {
@@ -90,7 +92,11 @@ const write = (name: string, value: string): boolean => {
       if (next) {
         dom.ensureFrame();
         dom.teaser(null);
-        write(teaserKey, today());
+        // A visitor who has opened the chat today is not asked again; only stored where the rule exists.
+        const { auto, teaser } = config.display;
+        stopScroll();
+        if (auto.seconds || auto.scroll) write(autoKey, today());
+        if (teaser) write(teaserKey, today());
       }
       dom.show(next);
       label();
@@ -99,9 +105,10 @@ const write = (name: string, value: string): boolean => {
         if (next) {
           try { dom.frame()?.focus(); } catch { /* focus is best effort */ }
         } else {
-          dom.launcher.focus();
+          (config.display.launcher === 'hide' && opener?.isConnected ? opener : dom.launcher).focus();
         }
       }
+      if (!next) opener = null;
       emit(next ? 'open' : 'close');
     };
 
@@ -193,8 +200,11 @@ const write = (name: string, value: string): boolean => {
     doc.addEventListener('click', (event) => {
       try {
         const target = event.target as Element | null;
-        const button = target && target.closest ? target.closest('[data-bodhinox-chat]') : null;
-        if (!button || button === dom?.host || gone || allowed === false) return;
+        const button = target && target.closest ? target.closest<HTMLElement>('[data-bodhinox-chat]') : null;
+        if (!button || gone || allowed === false) return;
+        // Not known yet whether there is a widget: a real link or a form's submit button keeps its own job.
+        if (!config && (button.closest('a[href]:not([href^="#"])') || ((button as HTMLButtonElement).type === 'submit' && (button as HTMLButtonElement).form))) return;
+        opener = button;
         const wanted = button.getAttribute('data-bodhinox-chat');
         event.preventDefault();
         apply(wanted === 'close' || wanted === 'toggle' ? wanted : 'open');
@@ -268,8 +278,12 @@ const write = (name: string, value: string): boolean => {
       dom.hideLauncher(loaded.display.launcher === 'hide');
       label();
       check();
-      win.addEventListener('popstate', check);
-      recheck = setInterval(() => { if (location.pathname !== path || dom?.isMobile() !== small) check(); }, RECHECK_MS);
+      // Only a page or device rule can change the answer while the page is open.
+      const { pages, devices } = loaded.display;
+      if (devices !== 'all' || (pages.mode !== 'all' && pages.patterns.length)) {
+        win.addEventListener('popstate', check);
+        recheck = setInterval(() => { if (location.pathname !== path || dom?.isMobile() !== small) check(); }, RECHECK_MS);
+      }
       const intent = pending;
       pending = null;
       if (location.hash === OPEN_HASH) apply('open');
