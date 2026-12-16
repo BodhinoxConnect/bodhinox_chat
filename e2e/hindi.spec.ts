@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fixtures, login, settled } from './fixtures';
 
-// v1.1-m Hindi, part 1 (APP_EXTRA_LOCALES=hi comes from scripts/e2e-server.cjs). The language comes from the cookie and
+// v1.1-m to v1.1-o Hindi (APP_EXTRA_LOCALES=hi comes from scripts/e2e-server.cjs). The language comes from the cookie and
 // the locale answer is stubbed, so the shared test user's stored choice never changes.
 
 const AVAILABLE = ['en', 'es', 'ko', 'pt', 'hi'];
@@ -19,7 +19,7 @@ async function noKeyPaths(page: Page) {
   for (const heading of await page.getByRole('heading').allInnerTexts()) expect(heading).not.toMatch(KEY_PATH);
 }
 
-test('the daily screens are in Hindi and the rest falls back to English', async ({ page }) => {
+test('the daily screens are in Hindi', async ({ page }) => {
   test.setTimeout(240_000);
   await login(page, fixtures().users.owner);
   await settled(page);
@@ -36,13 +36,21 @@ test('the daily screens are in Hindi and the rest falls back to English', async 
   await settled(page);
   await expect(page.getByRole('heading', { name: 'संपर्क' }).first()).toBeVisible();
   await noKeyPaths(page);
+});
 
-  // Not translated yet (v1.1-o): English, not key paths.
-  await page.goto('/commerce/orders');
+test('the store, analytics and billing screens are in Hindi (v1.1-o)', async ({ page }) => {
+  test.setTimeout(240_000);
+  await login(page, fixtures().users.owner);
   await settled(page);
-  await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
-  await expect(page.getByRole('heading', { name: 'Orders' }).first()).toBeVisible();
-  await noKeyPaths(page);
+  await inHindi(page);
+
+  for (const [path, heading] of [['/commerce/orders', 'ऑर्डर'], ['/analytics', 'एनालिटिक्स'], ['/settings?tab=plan', 'प्लान और इस्तेमाल']] as const) {
+    await page.goto(path);
+    await settled(page);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+    await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+    await noKeyPaths(page);
+  }
 });
 
 test('campaigns and the new-campaign wizard are in Hindi', async ({ page }) => {

@@ -3,17 +3,25 @@
 | Group | Languages | Rule |
 | --- | --- | --- |
 | Core | en, es, ko, pt | Always offered. Every English key must exist in all four (`src/i18n/messages.test.ts`). |
-| Extra | hi (daily screens, campaigns, automation, AI, pipelines and appointments so far); de, fr, zh (daily screens so far) | Offered only where `APP_EXTRA_LOCALES` lists it. A missing string shows in English. No extra keys, same placeholders. |
+| Extra, complete | hi | Offered only where `APP_EXTRA_LOCALES` lists it. Every English key must exist in `hi.json` too, except the keys of `HI_KEEP_ENGLISH`, which must not (they show in English). No extra keys, same placeholders. |
+| Extra, partial | de, fr, zh (daily screens so far) | Offered only where `APP_EXTRA_LOCALES` lists it. A missing string shows in English. No extra keys, same placeholders. |
 | Accepted by the database only | ar | No messages file yet; listing it in `APP_EXTRA_LOCALES` does nothing. |
 
 The list lives in `src/lib/i18n/locales.ts`. `src/lib/i18n/fallback.ts` merges English under an extra language for the server, the browser (which receives the server's messages) and the worker. `NEXT_PUBLIC_APP_LOCALE` (the deployment language) and the website chat widget take only the four core languages.
 
 ## Working on a translation
 
-- `npm run i18n:coverage -- hi` prints how much is translated per namespace. `--check` fails when a string of the part 1 list (for Hindi also part 2; `PART1_HI`, `PART2_HI` in `src/lib/i18n/coverage.ts`) is missing, a key does not exist in English, or `hi.json` translates a key of `HI_KEEP_ENGLISH`.
-- `HI_KEEP_ENGLISH` lists text that is sent to customers or saved (starter flows, notices, default button labels). Leave those keys out of `hi.json`: they fall back to English. When you add a string that a screen stores or sends, add its key there. The strict parity planned for v1.1-o must exempt these keys or copy the English text.
-- When you add English keys to a screen a language already covers, add its translation too: Hindi, German, French and Chinese for part 1, Hindi for part 2. The tests only enforce 95% of part 1 per language and 97% of part 2 in Hindi until Hindi is complete (v1.1-o).
+- `npm run i18n:coverage -- hi` prints how much is translated per namespace. `--check` fails when a key does not exist in English or a string is missing: any string for Hindi (and `hi.json` may not translate a key of `HI_KEEP_ENGLISH`), a string of the daily screens (`PART1_HI` in `src/lib/i18n/coverage.ts`) for German, French and Chinese.
+- `HI_KEEP_ENGLISH` lists text that customers receive or that is saved into something they receive (starter flows, notices, printed order documents, default button labels). Leave those keys out of `hi.json`: they fall back to English. When you add a string that a screen stores or sends, add its key there instead of a Hindi text.
+- **A new English key needs five texts:** en, es, ko, pt and hi. `src/i18n/messages.test.ts` fails without them (v1.1-o). On the daily screens add German, French and Chinese too; the tests enforce 95% of those screens per language.
 - Follow the glossary: [Hindi](hi-glossary.md), [German](de-glossary.md), [French](fr-glossary.md), [Chinese](zh-glossary.md). All four wait for a native review.
+
+## Known limits
+
+- Server messages (API errors, validation, stored alert titles) use the server's `getT`, which speaks the deployment language, so a Hindi reader still sees those in that language. Emails to staff do follow the member.
+- Public pages (shop, booking, marketing) follow the visitor's own language cookie, never the workspace's language.
+- The website chat widget and `NEXT_PUBLIC_APP_LOCALE` take the four core languages only; `WebchatWidget` is translated for parity.
+- Printed order documents and subscription invoices stay in English (legally required fields). Legal and help pages are in English.
 
 ## Dates, numbers and currency (v1.1-q)
 
