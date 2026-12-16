@@ -38,7 +38,7 @@ export async function GET(
 ) {
   // Rate-limit by IP first. Returns 429 to a serial bruteforcer
   // before we ever touch the DB.
-  const ip = requestIpKey(request);
+  const ip = requestIpKey(request, 'first');
   const limit = await checkRateLimit(`peek:${ip}`, RATE_LIMITS.invitationPeek);
   if (!limit.success) return rateLimitResponse(limit);
 

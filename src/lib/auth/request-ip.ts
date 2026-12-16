@@ -4,11 +4,11 @@ import type { Prisma } from '@prisma/client';
 /**
  * The one place that decides a caller's IP address (v1.4-o): rate limits, audit rows and hashes.
  *
- * X-Real-IP is trusted first: Railway's edge overwrites it on every request with the address that
- * connected (docs/deployment/railway.md says how to confirm that after a deploy). Its
- * X-Forwarded-For reads "client, edge", so the rightmost hop there is a shared edge address; that hop
- * is only the fallback for hosts without X-Real-IP (local, tests). Hops to its left are never used:
- * a client can send any. This is safe only while the web service is reachable through the edge alone.
+ * Audit rows trust X-Real-IP first: Railway's docs name it as the client-address header, and the edge
+ * should overwrite what a client sends. Its X-Forwarded-For reads "client, edge", so the rightmost hop
+ * there is a shared edge address; that hop is only the fallback for hosts without X-Real-IP (local,
+ * tests). Until the overwrite is confirmed (docs/deployment/railway.md), rate limits keep their
+ * earlier rule: see requestIpKey. Both are safe only while the edge is the sole way in.
  * Addresses are never logged here.
  */
 export const IP_TEXT_MAX = 45;
@@ -33,13 +33,44 @@ export function requestIp(source: Request | Headers): string | null {
   return normalizeIp(lastHop(headers.get('x-real-ip')) ?? lastHop(headers.get('x-forwarded-for')));
 }
 
-/** The caller's address for a rate-limit key; callers without one share the 'unknown' budget. */
-export const requestIpKey = (source: Request | Headers): string => requestIp(source) ?? 'unknown';
+/** An IPv6 subscriber holds a whole /64, so limits count that network as one caller. */
+function limitNetwork(ip: string): string {
+  if (isIP(ip) !== 6) return ip;
+  // The URL parser gives the canonical form: lower case, no leading zeros, no dotted tail.
+  const [head, tail] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split('::');
+  const left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
+  return `${groups.slice(0, 4).join(':')}::/64`;
+}
 
-/** A member's session cookie or access token (a JWT); an API key or a customer's request has neither. */
-const fromMember = (headers: Headers): boolean =>
-  /bnx_(access|refresh)=/.test(headers.get('cookie') ?? '') ||
-  /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(headers.get('authorization')?.trim() ?? '');
+/**
+ * The caller for a rate-limit key; callers without an address share the 'unknown' budget.
+ *
+ * RATE_LIMIT_REAL_IP_ENABLED=true (exactly): requestIp, with IPv6 counted per /64. Off, the rule from
+ * before v1.4-o, unchanged: one X-Forwarded-For hop, else X-Real-IP, as sent. If the edge passed a
+ * client's X-Real-IP through, trusting it here would give anyone an unlimited budget.
+ * `legacyHop` is the hop the route used then: the rightmost, or the leftmost for invitations and /r/.
+ */
+export function requestIpKey(source: Request | Headers, legacyHop: 'last' | 'first' = 'last'): string {
+  if (process.env.RATE_LIMIT_REAL_IP_ENABLED === 'true') {
+    const ip = requestIp(source);
+    return ip ? limitNetwork(ip) : 'unknown';
+  }
+  const headers = source instanceof Headers ? source : source.headers;
+  const forwarded = headers.get('x-forwarded-for');
+  const hop = legacyHop === 'first' ? forwarded?.split(',')[0].trim() : lastHop(forwarded);
+  return (hop || headers.get('x-real-ip')?.trim() || 'unknown').slice(0, 64);
+}
+
+/**
+ * A member's access token (a JWT) or session cookie; an API key or a customer's request has neither.
+ * An Authorization header decides alone, so an API-key caller cannot add a cookie to look like a member.
+ */
+function fromMember(headers: Headers): boolean {
+  const authorization = headers.get('authorization')?.trim();
+  if (authorization) return /^Bearer [\w-]+\.[\w-]+\.[\w-]+$/.test(authorization);
+  return /bnx_(access|refresh)=/.test(headers.get('cookie') ?? '');
+}
 
 /**
  * The address of the signed-in member whose request is being served. Null in the worker, scripts and

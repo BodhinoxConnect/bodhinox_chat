@@ -60,7 +60,15 @@ describe('per-IP auth limits', () => {
       expect((await handleAuthPost(request(action, bodies[action](0), '203.0.113.9'), action)).status).toBe(allowed);
     }
   );
-  it('counts on X-Real-IP: a forged X-Forwarded-For buys no new budget, and two visitors behind one edge hop do not share one', async () => {
+  it('until RATE_LIMIT_REAL_IP_ENABLED is on, a fresh X-Real-IP per request buys no new budget', async () => {
+    const { maximum } = AUTH_IP_LIMITS.login;
+    const attempt = async (n: number) =>
+      (await handleAuthPost(request('login', bodies.login(n), '198.51.100.7', `192.0.2.${n + 1}`), 'login')).status;
+    for (let n = 0; n < maximum; n++) expect(await attempt(n)).toBe(401);
+    expect(await attempt(maximum)).toBe(429);
+  });
+  it('switched on, counts on X-Real-IP: a forged X-Forwarded-For buys no new budget, and two visitors behind one edge hop do not share one', async () => {
+    vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
     const { maximum } = AUTH_IP_LIMITS.login;
     const attempt = async (n: number, forwarded: string, realIp: string) =>
       (await handleAuthPost(request('login', bodies.login(n), forwarded, realIp), 'login')).status;
