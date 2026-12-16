@@ -3383,7 +3383,8 @@
         "woocommerce": "WooCommerce",
         "manual": "수동",
         "storefront": "스토어"
-      }
+      },
+      "storeSourceHint": "{source} 스토어에서 저장된 주문에만 실행됩니다. 설정에서 해당 스토어에 설정한 주문 메시지도 계속 발송됩니다. 아직 WhatsApp 대화가 없는 구매자에게는 아무것도 발송되지 않습니다. 규칙과 플로우는 기존 대화에만 메시지를 보낼 수 있습니다."
     },
     "copyToFlow": {
       "action": "플로우로 복사",
@@ -6677,7 +6678,9 @@
         "template_not_found": "승인된 템플릿을 선택하세요.",
         "template_not_on_number": "이 템플릿은 선택한 WhatsApp 번호에 속하지 않습니다.",
         "number_not_found": "해당 WhatsApp 번호를 찾을 수 없습니다."
-      }
+      },
+      "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
+      "ordersLink": "주문 보기"
     },
     "workingHours": {
       "title": "운영 시간 및 부재 메시지",
@@ -9487,7 +9490,9 @@
       "wp_status_completed": "주문이 완료되었습니다. 감사합니다.",
       "wp_status_canceled": "이 결제 요청은 취소되었습니다.",
       "wp_instrument_exists": "이 주문 또는 예약에는 이미 열려 있는 결제 요청이나 링크가 있습니다. 먼저 취소하거나 확인하세요.",
-      "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요."
+      "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요.",
+      "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
+      "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -9637,7 +9642,8 @@
       "not_implemented": "이 작업은 아직 사용할 수 없습니다.",
       "order_refunded": "이 주문은 전액 환불되어 배송할 수 없습니다.",
       "pickup_order": "이 주문은 매장에서 수령하므로 택배 배송이 없습니다.",
-      "over_shipped": "이 상품의 남은 배송 수량보다 많습니다."
+      "over_shipped": "이 상품의 남은 배송 수량보다 많습니다.",
+      "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
     },
     "demo": {
       "noConnect": "데모 워크스페이스이므로 WhatsApp 번호, Instagram 계정, Meta Ads 계정을 연결할 수 없습니다.",
@@ -11858,6 +11864,11 @@
         "cancelAmount": "주문 합계: {amount}. 결제된 금액이 없습니다.",
         "refundTitle": "{ref}을(를) 취소하고 환불할까요?",
         "refundAmount": "{amount}이(가) 고객에게 환불된 뒤 주문이 취소됩니다. 재고는 환불이 처리되면 돌아옵니다."
+      },
+      "store": {
+        "readOnly": "{source}에서 들어온 주문입니다. 변경, 배송, 환불은 {source}에서 하세요.",
+        "open": "{source}에서 열기",
+        "status": "{source} 상태"
       }
     },
     "attention": {
@@ -14221,7 +14232,8 @@
         "not_reconcilable": "이 환불은 이미 정리되어 확인할 것이 없습니다.",
         "not_connected": "Razorpay가 연결되어 있지 않습니다.",
         "provider_unreachable": "Razorpay에 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
-        "shipment_live": "이 주문에는 택배 배송이 있습니다. 재입고 전에 배송을 취소하거나, 재입고 없이 환불하고 돌아오는 상품은 반품으로 처리하세요."
+        "shipment_live": "이 주문에는 택배 배송이 있습니다. 재입고 전에 배송을 취소하거나, 재입고 없이 환불하고 돌아오는 상품은 반품으로 처리하세요.",
+        "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
       },
       "toStoreCredit": "스토어 크레딧으로 환불",
       "toStoreCreditHelp": "돈은 돌려보내지 않습니다. 금액이 즉시 고객의 스토어 크레딧에 추가되어 다음 주문에 사용할 수 있습니다.",
@@ -14256,7 +14268,8 @@
         "currency_mismatch": "결제는 주문 통화여야 합니다.",
         "link_pending": "이 주문의 결제 링크가 아직 생성 또는 확인 중입니다. 먼저 결제 페이지에서 확인하세요.",
         "link_paid": "고객이 방금 온라인으로 결제하여 아무것도 기록하지 않았습니다.",
-        "shipment_live": "착불 택배가 이 주문 금액을 받습니다. 먼저 그 배송을 취소하거나, 주문이 발송된 뒤 현금을 기록하세요."
+        "shipment_live": "착불 택배가 이 주문 금액을 받습니다. 먼저 그 배송을 취소하거나, 주문이 발송된 뒤 현금을 기록하세요.",
+        "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
       }
     },
     "exceptions": {
@@ -14414,7 +14427,9 @@
         "consent_key_invalid": "동의 필드에는 문자, 숫자, _ . : - 만 사용할 수 있습니다(최대 100자).",
         "store_exists": "이미 연결된 스토어입니다.",
         "store_limit": "연결 가능한 스토어 수 한도에 도달했습니다."
-      }
+      },
+      "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
+      "ordersLink": "주문 보기"
     },
     "commerceRules": {
       "loadFailed": "주문 메시지를 불러오지 못했습니다",

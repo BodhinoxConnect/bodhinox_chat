@@ -11,7 +11,7 @@ vi.mock('@/lib/db/tenant', () => ({
     $queryRaw: async (sql: TemplateStringsArray) => {
       const text = sql.join('');
       if (text.includes('domain_events')) return h.row ? [h.row] : [];
-      return text.includes('FROM orders o') && h.order ? [h.order] : [];
+      return /FROM orders\b/.test(text) && h.order ? [h.order] : [];
     },
   }),
 }));
@@ -66,6 +66,25 @@ describe('handleEventDispatchJob', () => {
       expect(h.once, source).toEqual([...keys, 'webhook'].map((k) => `domain-event:${E}:${k}`));
       expect(h.exit).toHaveBeenCalledTimes(1);
     }
+    h.order = null;
+  });
+
+  it('with store orders on, sends them to rules and flows too, with the number the store shows', async () => {
+    vi.stubEnv('EXTERNAL_ORDERS_ENABLED', 'true');
+    h.order = { id: C, source: 'shopify', external_id: '450789469', external_number: '#1001', status: 'paid', total_minor: BigInt(5000), currency: 'INR',
+      contact_id: C, conversation_id: null, item_count: 1, customer_name: null, customer_phone: null, external_status: null, external_store_id: null };
+    h.row = { ...row('order.paid', { order_id: C, source: 'shopify', status: 'paid' }), subject_kind: 'order' };
+    await handleEventDispatchJob(A, { eventId: E });
+    expect(h.once).toEqual(['rules', 'flows', 'webhook'].map((k) => `domain-event:${E}:${k}`));
+    expect(h.flows).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ event: expect.objectContaining({ data: expect.objectContaining({ order_number: '#1001' }) }) }));
+    expect(JSON.stringify(h.rules.mock.calls)).toContain('#1001');
+
+    // 36 characters that are not a UUID never reach the ::uuid cast, which would fail the job on every retry.
+    h.flows.mockClear();
+    h.row = { ...row('order.paid', { order_id: '-'.repeat(36), source: 'shopify', status: 'paid' }), subject_kind: 'order' };
+    await handleEventDispatchJob(A, { eventId: E });
+    expect(h.flows).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(h.flows.mock.calls)).not.toContain('#1001');
     h.order = null;
   });
 

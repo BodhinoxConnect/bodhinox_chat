@@ -3383,7 +3383,8 @@
         "woocommerce": "WooCommerce",
         "manual": "Manual",
         "storefront": "Storefront"
-      }
+      },
+      "storeSourceHint": "Runs only for orders saved from your {source} store. Order messages set up in Settings for that store still send as well. A buyer with no WhatsApp chat yet gets nothing from it: rules and flows can only message an existing chat."
     },
     "copyToFlow": {
       "action": "Copy to a flow",
@@ -6677,7 +6678,9 @@
         "template_not_found": "Choose an approved template.",
         "template_not_on_number": "This template does not belong to the chosen WhatsApp number.",
         "number_not_found": "That WhatsApp number was not found."
-      }
+      },
+      "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
+      "ordersLink": "View orders"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -9487,7 +9490,9 @@
       "wp_status_completed": "Your order is complete. Thank you.",
       "wp_status_canceled": "This payment request was cancelled.",
       "wp_instrument_exists": "This order or booking already has an open payment request or link. Cancel or check that one first.",
-      "wp_flow_default_body": "Please review and pay here in the chat."
+      "wp_flow_default_body": "Please review and pay here in the chat.",
+      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
+      "wp_external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -9637,7 +9642,8 @@
       "not_implemented": "This action is not available yet.",
       "order_refunded": "This order was refunded in full, so it cannot be shipped.",
       "pickup_order": "This order is collected at the store, so it has no courier shipment.",
-      "over_shipped": "That is more than is left to ship for this item."
+      "over_shipped": "That is more than is left to ship for this item.",
+      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
     },
     "demo": {
       "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
@@ -11858,6 +11864,11 @@
         "cancelAmount": "Order total: {amount}. Nothing has been paid.",
         "refundTitle": "Cancel and refund {ref}?",
         "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed."
+      },
+      "store": {
+        "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
+        "open": "Open in {source}",
+        "status": "Status in {source}"
       }
     },
     "attention": {
@@ -14221,7 +14232,8 @@
         "not_reconcilable": "This refund has nothing to check: it is already settled.",
         "not_connected": "Razorpay is not connected.",
         "provider_unreachable": "Razorpay could not be reached. Try again shortly.",
-        "shipment_live": "This order has a courier shipment. Cancel the shipment before restocking, or refund without restocking and use Returns for goods that come back."
+        "shipment_live": "This order has a courier shipment. Cancel the shipment before restocking, or refund without restocking and use Returns for goods that come back.",
+        "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
       },
       "toStoreCredit": "Refund to store credit",
       "toStoreCreditHelp": "No money is sent back. The amount is added to the customer’s store credit at once, to spend on a later order.",
@@ -14256,7 +14268,8 @@
         "currency_mismatch": "The payment must be in the order’s currency.",
         "link_pending": "A payment link for this order is still being created or checked. Check it on the Payments page first.",
         "link_paid": "The customer has just paid online, so nothing was recorded.",
-        "shipment_live": "A cash-on-delivery courier shipment will collect this order. Cancel that shipment first, or record the cash once the order is dispatched."
+        "shipment_live": "A cash-on-delivery courier shipment will collect this order. Cancel that shipment first, or record the cash once the order is dispatched.",
+        "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
       }
     },
     "exceptions": {
@@ -14414,7 +14427,9 @@
         "consent_key_invalid": "The consent field may use letters, numbers, _ . : and - (up to 100 characters).",
         "store_exists": "This store is already connected.",
         "store_limit": "You have reached the limit of connected stores."
-      }
+      },
+      "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
+      "ordersLink": "View orders"
     },
     "commerceRules": {
       "loadFailed": "Could not load the order messages",

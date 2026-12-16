@@ -173,7 +173,8 @@ export async function listOrdersTx(tx: TenantTransaction, customer: Customer, pa
 async function ownsOrder(tx: TenantTransaction, customer: Customer, orderId: unknown): Promise<Date | null> {
   if (!isUuid(orderId)) return null;
   const [row] = await tx.$queryRaw<{ created_at: Date }[]>`SELECT created_at FROM orders
-    WHERE account_id=${customer.accountId}::uuid AND id=${orderId}::uuid AND contact_id=${customer.contactId}::uuid`;
+    WHERE account_id=${customer.accountId}::uuid AND id=${orderId}::uuid AND contact_id=${customer.contactId}::uuid
+      AND source NOT IN ('shopify','woocommerce')`;
   return row?.created_at ?? null;
 }
 

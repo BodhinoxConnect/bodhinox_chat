@@ -7,10 +7,12 @@ import { startFlowsForEvent } from '@/lib/flows/event-start';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { isWebhookEvent } from '@/lib/webhooks/events';
 import { exitSequencesFor } from '@/lib/sequences/subscriptions';
+import { orderRef } from '@/lib/commerce/order-state';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
+import { externalOrdersEnabled } from '@/lib/integrations/external-orders';
 import { callEventAllowed, callWebhookData } from '@/lib/whatsapp/calling/call-events';
 import type { AutomationTriggerType } from '@/types';
 import { getFeedEvent, isCallEvent, type CallEventRow, type DomainEventRow } from './store';
-import { DORMANT_ORDER_SOURCES } from './trigger-filters';
 import { triggerForEvent } from './types';
 import { paymentLinkPaidData, webhookDataForEvent } from './webhook-data';
 import { eventVars } from './vars';
@@ -25,7 +27,9 @@ export { eventVars } from './vars';
  * starts a flow or queues a webhook twice; a target whose outcome was lost mid-way is left for
  * reconciliation (the "Needs review" list) instead of being repeated.
  *
- * An order of a connected store (Shopify, WooCommerce) starts no rule and no flow: only its webhooks go out.
+ * An order of a connected store (Shopify, WooCommerce) starts no rule and no flow while EXTERNAL_ORDERS_ENABLED is off:
+ * only its webhooks go out. While it is on, it starts those whose source filter names the store (eventFiltersMatch), and
+ * every order event also carries the order's visible number ({{vars.event_order_number}}).
  * A WhatsApp call event only goes to outbound webhooks, and only while calling is on.
  */
 export async function handleEventDispatchJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
@@ -39,8 +43,9 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
     if (event.contact_id && (event.type === 'order.paid' || (event.type === 'order.created' && event.data.status === 'paid')))
       await exitSequencesFor(tx, { accountId, contactId: event.contact_id, reason: 'bought', at: event.occurred_at });
     const conversationId = await whatsappConversation(tx, accountId, event);
+    const orderNumber = externalOrdersEnabled() && event.subject_kind === 'order' ? await visibleOrderNumber(tx, accountId, event) : null;
     return {
-      event, conversationId,
+      event: orderNumber ? { ...event, data: { ...event.data, order_number: orderNumber } } : event, conversationId,
       webhook: isWebhookEvent(event.type) ? await webhookDataForEvent(tx, event) : null,
       linkPaid: await paymentLinkPaidData(tx, event),
     };
@@ -50,8 +55,8 @@ export async function handleEventDispatchJob(accountId: string, payload: Record<
   const { event, conversationId, webhook, linkPaid } = loaded;
   const key = `domain-event:${event.id}`;
 
-  const storeOrder = event.subject_kind === 'order' && (DORMANT_ORDER_SOURCES as readonly unknown[]).includes(event.data.source);
-  if (event.contact_id && !storeOrder) {
+  const dormant = event.subject_kind === 'order' && isStoreOrderSource(event.data.source) && !externalOrdersEnabled();
+  if (event.contact_id && !dormant) {
     const contactId = event.contact_id;
     await dispatchOnce(accountId, `${key}:rules`, async () => ({
       matched: await runAutomationsForTrigger({
@@ -98,6 +103,19 @@ async function dispatchCallEvent(accountId: string, event: CallEventRow): Promis
     await dispatchWebhookEvent(db, accountId, event.type, data);
     return { queued: true };
   });
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The order's number as staff and the buyer see it, or null when the event names no order of this workspace. */
+async function visibleOrderNumber(
+  tx: Parameters<Parameters<typeof withTenant>[1]>[0], accountId: string, event: DomainEventRow,
+): Promise<string | null> {
+  const id = event.data.order_id;
+  if (typeof id !== 'string' || !UUID.test(id)) return null;
+  const [order] = await tx.$queryRaw<{ id: string; source: string; external_id: string | null; external_number: string | null }[]>`
+    SELECT id::text AS id, source, external_id, external_number FROM orders WHERE account_id=${accountId}::uuid AND id=${id}::uuid`;
+  return order ? orderRef(order) : null;
 }
 
 /** The event's own conversation when it names a WhatsApp one, else the contact's latest WhatsApp conversation. */

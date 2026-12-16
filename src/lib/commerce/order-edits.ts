@@ -49,9 +49,10 @@ import {
   allocateRefund, diffOrderLines, EDITABLE_STATUSES, paymentDifference, type DesiredLine, type LineChange, type PaymentAction,
 } from './order-edit-plan';
 import { BALANCE_LINK_ATTEMPTS, editBalanceReference } from './order-edit-reference';
-import { asStaff, assertStaff, auditOrder, lockSettledPayments, viaGateway, type SettledPayment, type StaffContext } from './order-lifecycle';
+import { assertOwnOrderTx, asStaff, assertStaff, auditOrder, lockSettledPayments, viaGateway, type SettledPayment, type StaffContext } from './order-lifecycle';
 import { CART_LIMITS, priceCart, type PricingRefusal, type PricingVariant, type Quote } from './pricing';
 import { adjustOrderStockTx, StockError } from './stock';
+import { isStoreOrderSource } from './store-order';
 import { loadVariants, orderReference } from './storefront';
 import { loadPricingSettings, pricingRate, selectRates } from './store-settings';
 
@@ -256,12 +257,13 @@ interface Plan {
 
 /** Everything an edit needs, decided under the payment and order locks. Throws OrderEditError; writes nothing. */
 async function planEditTx(tx: TenantTransaction, ctx: StaffContext, orderId: string, input: Pick<OrderEditInput, 'expectedVersion' | 'lines'>): Promise<Plan> {
+  await assertOwnOrderTx(tx, ctx.accountId, orderId);
   const settled = await lockSettledPayments(tx, ctx.accountId, orderId);
   const [order] = await tx.$queryRawUnsafe<OrderRow[]>(
     `SELECT ${ORDER_COLUMNS} FROM orders WHERE account_id=$1::uuid AND id=$2::uuid FOR UPDATE`, ctx.accountId, orderId);
   if (!order) throw new OrderEditError('not_found');
   if (order.edit_version !== input.expectedVersion) throw new OrderEditError('conflict');
-  if (!order.priced_at || order.source === 'shopify' || order.source === 'woocommerce' || !EDITABLE_STATUSES.includes(order.status)
+  if (!order.priced_at || !EDITABLE_STATUSES.includes(order.status)
     || order.refund_state === 'full') throw new OrderEditError('not_editable');
   if (await beyondEditTx(tx, ctx.accountId, orderId)) throw new OrderEditError('not_editable');
   // Paid before payments were recorded per payment: there is nothing to refund against or to measure a balance from.
@@ -489,6 +491,7 @@ export async function ensureBalanceLink(ctx: StaffContext, orderId: string, edit
   await requirePermission(ctx, 'commerce.checkout');
   if (!UUID.test(editId)) throw new OrderEditError('not_found');
   const plan = await worker(ctx.accountId, async (tx) => {
+    await assertOwnOrderTx(tx, ctx.accountId, orderId);
     const [edit] = await tx.$queryRaw<{ id: string; payment_action: string; payment_state: EditPaymentState; difference_minor: bigint | number;
       latest: boolean; currency: string; status: string; contact_id: string | null; conversation_id: string | null }[]>`
       SELECT e.id::text AS id, e.payment_action, e.payment_state, e.difference_minor, o.currency, o.status,
@@ -568,7 +571,7 @@ export async function getOrderEditState(ctx: TenantContext, orderId: string): Pr
         AND status = ANY(${[...LIVE_LINK_STATUSES]}::text[])) AS link,
       EXISTS (SELECT 1 FROM customer_refunds WHERE account_id=${ctx.accountId}::uuid AND order_id=${orderId}::uuid
         AND status IN ('requested','sending','pending','unknown')) AS refund`;
-    const editable = Boolean(order.priced_at) && order.source !== 'shopify' && order.source !== 'woocommerce'
+    const editable = Boolean(order.priced_at) && !isStoreOrderSource(order.source)
       && EDITABLE_STATUSES.includes(order.status) && order.refund_state !== 'full' && items.every((i) => i.variant_id)
       && !(await beyondEditTx(tx, ctx.accountId, orderId));
     const latest = edits[0];

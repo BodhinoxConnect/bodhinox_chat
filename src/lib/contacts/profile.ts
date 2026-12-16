@@ -208,6 +208,8 @@ export interface ProfileConversation {
 export interface ProfileOrder {
   id: string;
   external_id: string | null;
+  source: string;
+  external_number: string | null;
   status: string;
   currency: string;
   total_minor: number;
@@ -260,7 +262,7 @@ export async function contactOverview(ctx: TenantContext, contactId: string): Pr
       WHERE v.account_id=${ctx.accountId}::uuid AND v.contact_id=${contactId}::uuid AND ${Prisma.raw(conversationVisibleSql('v'))}
       ORDER BY v.last_message_at DESC NULLS LAST, v.created_at DESC LIMIT 20`);
     const orders = await tx.$queryRaw<(Omit<ProfileOrder, 'created_at' | 'total_minor'> & { created_at: Date; total_minor: bigint | number })[]>`
-      SELECT id::text, external_id, status, currency, total_minor, created_at FROM orders
+      SELECT id::text, external_id, source, external_number, status, currency, total_minor, created_at FROM orders
       WHERE account_id=${ctx.accountId}::uuid AND contact_id=${contactId}::uuid ORDER BY created_at DESC LIMIT 10`;
     const activity = await tx.$queryRaw<{ kind: ActivityKind; actor_id: string | null; detail: Record<string, unknown>; created_at: Date }[]>`
       SELECT kind, actor_id::text, detail, created_at FROM contact_activity

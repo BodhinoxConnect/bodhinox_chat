@@ -21,6 +21,7 @@ import { loadOrderRisks, type OrderRisk } from './order-risk';
 import { readBuyerExtras, type BuyerExtras } from './checkout-extras';
 import { parseTags } from './order-tags';
 import { canChangeStatusByHand, transitionOpts } from './order-state';
+import { isStoreOrderSource, storeOrderAdminUrl } from './store-order';
 import {
   isOrderSource,
   isOrderStatus,
@@ -34,13 +35,17 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type OrderErrorCode = 'invalid' | 'not_found' | 'bad_transition' | 'conflict' | 'shipment_live' | 'order_refunded'
-  | 'return_window_closed' | 'invalid_gstin' | 'seller_gstin_missing' | 'buyer_gstin_missing' | 'invoice_issued';
+  | 'return_window_closed' | 'invalid_gstin' | 'seller_gstin_missing' | 'buyer_gstin_missing' | 'invoice_issued'
+  /** An order of a connected Shopify or WooCommerce store: only its internal note and tags change here. */
+  | 'external_readonly';
 export class OrderError extends Error {
   constructor(readonly status: number, readonly code: OrderErrorCode, message: string) {
     super(message);
     this.name = 'OrderError';
   }
 }
+
+export const storeOrderReadOnly = () => new OrderError(409, 'external_readonly', 'This order is managed in the store');
 
 export function orderErrorResponse(error: unknown): NextResponse {
   if (error instanceof OrderError) return NextResponse.json({ error: error.message, code: error.code }, { status: error.status });
@@ -113,6 +118,8 @@ export interface OrderListItem {
   id: string;
   source: OrderSource;
   external_id: string | null;
+  /** A store order's number in the store, as the buyer sees it ("#1001"). */
+  external_number: string | null;
   status: OrderStatus;
   currency: string;
   subtotal_minor: number;
@@ -138,6 +145,12 @@ export interface OrderListItem {
 }
 
 export interface OrderDetail extends OrderListItem {
+  /** True for an order of a connected store: every write but the note and tags answers 409 external_readonly. */
+  read_only: boolean;
+  /** The store's own status word. */
+  external_status: string | null;
+  /** The order in the store's admin; null when the store is gone or a stored value is malformed. */
+  store_url: string | null;
   catalog_id: string | null;
   whatsapp_config_id: string | null;
   note: string | null;
@@ -306,7 +319,7 @@ const EPOCH_MICROS = Prisma.sql`(extract(epoch from date_trunc('second', created
   + extract(microseconds from created_at)::bigint % 1000000)`;
 
 const listSelect = {
-  id: true, source: true, external_id: true, status: true, currency: true, subtotal_minor: true, total_minor: true,
+  id: true, source: true, external_id: true, external_number: true, status: true, currency: true, subtotal_minor: true, total_minor: true,
   contact_id: true, conversation_id: true, created_at: true, updated_at: true, payment_method: true, paid_at: true, refund_state: true,
   cod_confirmation: true, tags: true, shipping_address: true, buyer_extras: true,
 } as const;
@@ -326,7 +339,7 @@ async function decorate(tx: TenantTransaction, accountId: string, rows: ListRow[
     const contact = r.contact_id ? contactOf.get(r.contact_id) : undefined;
     return {
       tags: r.tags, risk: risks.get(r.id)!, extras: readBuyerExtras(r.buyer_extras),
-      id: r.id, source: r.source as OrderSource, external_id: r.external_id, status: r.status as OrderStatus,
+      id: r.id, source: r.source as OrderSource, external_id: r.external_id, external_number: r.external_number, status: r.status as OrderStatus,
       currency: r.currency, subtotal_minor: minorFromDb(r.subtotal_minor)!, total_minor: minorFromDb(r.total_minor),
       payment_method: r.payment_method === 'cod' ? 'cod' : 'online',
       cod_confirmation: r.payment_method === 'cod' && isCodConfirmation(r.cod_confirmation) ? r.cod_confirmation : null, item_count: countOf.get(r.id) ?? 0,
@@ -381,7 +394,12 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
       const external = filters.q.replace(/^#/, '');
       const idRange = orderRefRange(filters.q);
       and.push({ OR: [
-        ...(external ? [{ external_id: { contains: external, mode: 'insensitive' as const } }] : []),
+        // A WooCommerce external_id starts with the store's id, which is nobody's search: match what follows it.
+        ...(external ? [
+          { external_number: { contains: external, mode: 'insensitive' as const } },
+          { source: { not: 'woocommerce' }, external_id: { contains: external, mode: 'insensitive' as const } },
+          { source: 'woocommerce', external_id: { endsWith: `:${external}`, mode: 'insensitive' as const } },
+        ] : []),
         { contact_id: { in: contacts.map((c) => c.id) } },
         // The on-screen reference of an order with no store number: the first characters of its id.
         ...(idRange ? [{ id: idRange }] : []),
@@ -412,6 +430,15 @@ export async function listOrders(ctx: TenantContext, filters: OrderFilters = {})
   });
 }
 
+/** The store order's page in its store's admin. The WooCommerce address comes from this workspace's own store row. */
+async function storeAdminUrl(tx: TenantTransaction, accountId: string, row: { source: string; external_id: string | null; external_store_id: string | null }) {
+  const storeId = row.external_store_id;
+  const [store] = row.source === 'woocommerce' && storeId && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(storeId)
+    ? await tx.$queryRaw<{ store_url: string }[]>`SELECT store_url FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id=${storeId}::uuid`
+    : [];
+  return storeOrderAdminUrl({ source: row.source, externalId: row.external_id, shopDomain: storeId, storeUrl: store?.store_url ?? null });
+}
+
 async function readOrder(tx: TenantTransaction, accountId: string, id: string): Promise<OrderDetail> {
   if (!UUID.test(id)) throw new OrderError(404, 'not_found', 'Order not found');
   const row = await tx.orders.findFirst({
@@ -422,6 +449,7 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
       delivery_method: true, preorder_ship_date: true, reservation_expires_at: true, amount_paid_minor: true, amount_refunded_minor: true,
       dispatched_at: true, delivered_at: true, tracking_note: true, feedback_score: true,
       store_credit_minor: true, points_redeemed: true, points_value_minor: true,
+      external_status: true, external_store_id: true,
     },
   });
   if (!row) throw new OrderError(404, 'not_found', 'Order not found');
@@ -436,8 +464,10 @@ async function readOrder(tx: TenantTransaction, accountId: string, id: string): 
   });
   const iso = (d: Date | null) => (d ? d.toISOString() : null);
   const address = row.shipping_address;
+  const storeOrder = isStoreOrderSource(row.source);
   return {
-    ...base, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
+    ...base, read_only: storeOrder, external_status: row.external_status,
+    store_url: storeOrder ? await storeAdminUrl(tx, accountId, row) : null, catalog_id: row.catalog_id, whatsapp_config_id: row.whatsapp_config_id, note: row.note, customer_note: row.customer_note,
     priced_at: iso(row.priced_at), discount_minor: minorFromDb(row.discount_minor)!, shipping_minor: minorFromDb(row.shipping_minor)!,
     cod_fee_minor: minorFromDb(row.cod_fee_minor) ?? 0, auto_discount_minor: minorFromDb(row.auto_discount_minor) ?? 0,
     discount_details: parseDiscountDetails(row.discount_details), tax_minor: minorFromDb(row.tax_minor)!, tax_inclusive: row.tax_inclusive, coupon_code: row.coupon_code,
@@ -495,10 +525,12 @@ export function parseOrderPatch(body: unknown): OrderPatch {
  * order-lifecycle.transitionOrder, which releases stock and cancels links as
  * needed; it is conditional on the status read, so two agents moving the same
  * order at once get one success and one 409. The Conversions API Purchase is
- * queued by settlement now, not here.
+ * queued by settlement now, not here. A connected store's order keeps the store's
+ * status: any status in the patch is refused (external_readonly) before anything is written.
  */
 export async function updateOrder(ctx: TenantContext, id: string, patch: OrderPatch): Promise<OrderDetail> {
   const current = await withTenant(ctx, (tx) => readOrder(tx, ctx.accountId, id));
+  if (patch.status !== undefined && current.read_only) throw storeOrderReadOnly();
   if (patch.status !== undefined && patch.status !== current.status) {
     if (!canChangeStatusByHand(current.status, patch.status, transitionOpts(current)))
       throw new OrderError(409, 'bad_transition', `An order cannot move from ${current.status} to ${patch.status}`);

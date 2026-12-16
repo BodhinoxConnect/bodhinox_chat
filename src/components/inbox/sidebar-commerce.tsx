@@ -5,6 +5,7 @@
 // Data comes from GET /api/contacts/[id]/summary in one round trip; orders and
 // payments are null for a viewer, and their blocks are then left out.
 import { orderRef } from '@/lib/commerce/order-state';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { CreditCard, Handshake, ShoppingBag, type LucideIcon } from 'lucide-react';
 import { PanelIcon } from '@/components/inbox/panel-icon';
@@ -64,6 +65,7 @@ const PAY_TONE: Record<string, PillTone> = { captured: 'green', paid: 'green', a
 export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId: string; summary: ContactCommerceSummary; /** The open deal's stage picker, shown at the top of Deals. */ stagePicker?: React.ReactNode }) {
   const t = useTranslations('Inbox.sidebar');
   const tOrder = useTranslations('Commerce.orders.statuses');
+  const tSource = useTranslations('Commerce.orders.sources');
   const tPay = useTranslations('Payments.customer.statuses');
   const tDeal = useTranslations('Pipelines.card');
   const locale = useLocale();
@@ -91,7 +93,7 @@ export function SidebarCommerce({ contactId, summary, stagePicker }: { contactId
               title={t('orderRef', { ref: orderRef(o) })}
               amount={tidyMoney(money(o.total_minor, o.currency))}
               pill={<StatusPill tone={ORDER_TONE[o.status] ?? 'grey'}>{tOrder.has(o.status) ? tOrder(o.status) : o.status}</StatusPill>}
-              meta={date(o.created_at)}
+              meta={isStoreOrderSource(o.source) ? `${date(o.created_at)} · ${tSource(o.source)}` : date(o.created_at)}
             />
           ))}
         </Section>
