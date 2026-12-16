@@ -29,7 +29,7 @@ export function PopupLink({ label, heading, drawer, preview = false, className, 
           <button type="button" data-preview-control aria-expanded={open} onClick={() => setOpen((on) => !on)} className="mt-1 min-h-11 text-xs underline underline-offset-4 opacity-70">{t(open ? 'popupLink.hide' : 'popupLink.show')}</button>
           {open && <div role="group" aria-labelledby={id} className="w-[min(26rem,100%)] rounded-[min(var(--shop-radius),24px)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-lg ring-1 ring-black/10">{inside}</div>}
         </>
-      ) : <ShopDialog name="popup_link" open={open} onClose={() => setOpen(false)} title={id} closeLabel={t('close')} drawer={drawer}>{inside}</ShopDialog>}
+      ) : <ShopDialog name="popup_link" open={open} onClose={() => setOpen(false)} title={id} closeLabel={t('close')} drawer={drawer} kept>{inside}</ShopDialog>}
     </>
   );
 }

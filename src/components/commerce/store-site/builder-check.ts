@@ -24,7 +24,7 @@ import { designOf, ownPageOf, sectionsOf } from "./builder-pages";
 
 export const CHECK_GROUPS = ["unfinished", "link", "hidden", "empty", "missing", "contrast", "picture"] as const;
 export type CheckGroup = (typeof CHECK_GROUPS)[number];
-export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "someVisitors" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "cssColor" | "cssOff";
+export type CheckWhy = "page" | "section" | "product" | "category" | "collection" | "hiddenPage" | "hiddenSection" | "someVisitors" | "hiddenCollection" | "contact" | "shipping" | "terms" | "palette" | "css" | "video" | "tabTitle" | "tabWords" | "popupLabel" | "popupWords" | "cssColor" | "cssOff";
 export interface Finding {
   group: CheckGroup;
   why?: CheckWhy;
@@ -92,7 +92,8 @@ function partTroubles(fields: readonly ShopField[], values: FieldValues, doc: Sh
         else gone("collection", !!collection);
         break;
       }
-      case "image": if (field.key === "image" && fields.some((f) => f.key === "alt") && !values.alt) found.push({ group: "picture" });
+      // An icon beside words says nothing more than they do.
+      case "image": if (field.key === "image" && fields.some((f) => f.key === "alt") && !values.alt && !(values.kind === "icon" && values.text)) found.push({ group: "picture" });
     }
   }
   return found.filter((f) => f !== null);
@@ -158,8 +159,9 @@ export function weakWords(given: ShopSection, { colors, design }: Pick<ResolvedS
   return weak;
 }
 
-/** A part of a tabs block that buyers do not see, because the other half is not written. */
-function halfTab(item: FieldValues): "tabTitle" | "tabWords" | null {
+/** A part of a tabs block, or a window, that buyers do not see because the other half is not written. */
+function halfWritten(item: FieldValues): "tabTitle" | "tabWords" | "popupLabel" | "popupWords" | null {
+  if (item.kind === "popup") return !item.buttonLabel === !(item.heading || item.text || item.image) ? null : item.buttonLabel ? "popupWords" : "popupLabel";
   if (item.kind !== "tabs") return null;
   for (let n = 1; n <= TAB_COUNT; n++) if (!item[`tab${n}`] !== !item[`tabText${n}`]) return item[`tab${n}`] ? "tabWords" : "tabTitle";
   return null;
@@ -241,7 +243,7 @@ export function lookThrough(doc: ShopDocument, theme: ResolvedShopTheme, known: 
         if (waits(section, "css")) add(undefined, { group: "unfinished", why: "css" }, "design");
         if (weakCss(section, theme)) add(undefined, { group: "contrast", why: "cssColor" }, "design");
       }
-      section.items.forEach((item, i) => { const half = isHidden(section.items, i) ? null : halfTab(item); if (half) add(i, { group: "unfinished", why: half }); });
+      section.items.forEach((item, i) => { const half = isHidden(section.items, i) ? null : halfWritten(item); if (half) add(i, { group: "unfinished", why: half }); });
       if (isEmptySection(section, ctx)) add(undefined, { group: "empty" });
       for (const trouble of partTroubles(partFields(section), section.settings, doc, known)) add(undefined, trouble);
       section.items.forEach((item, i) => { if (!isHidden(section.items, i)) for (const trouble of partTroubles(partFields(section, i), item, doc, known)) add(i, trouble); });

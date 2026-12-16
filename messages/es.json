@@ -14220,7 +14220,8 @@
         "labelsAt": {
           "bottom": "Abajo",
           "top": "Arriba",
-          "none": "Ninguna"
+          "none": "Ninguna",
+          "shown": "Visibles"
         },
         "slideWay": {
           "sideways": "De lado a lado",
@@ -15508,7 +15509,9 @@
           "tabWords": "Una pestaña tiene título pero no texto, así que los compradores no la ven",
           "cssColor": "Colores del CSS propio",
           "cssOff": "El CSS propio no se usa en esta sección",
-          "someVisitors": "Solo algunos visitantes ven la sección"
+          "someVisitors": "Solo algunos visitantes ven la sección",
+          "popupLabel": "Una ventana tiene contenido pero su botón no tiene texto, así que los compradores no la ven",
+          "popupWords": "Una ventana tiene botón pero está vacía, así que los compradores no la ven"
         }
       },
       "backVideoHint": "Un enlace https a un archivo MP4. Se reproduce sin sonido, una y otra vez. La imagen se ve hasta que empieza, y la ven quienes ahorran datos o prefieren menos movimiento. El sitio donde está el video puede ver quién visita tu tienda.",

@@ -231,7 +231,7 @@ export function BeforeAfterSection({ s, ctx }: SectionProps) {
   if (!ctx.preview && (!before || !after)) return null;
   const title = str(s.settings, 'title');
   const caption = str(s.settings, 'caption');
-  const labels = { compare: ctx.t('compare.label'), before: str(s.settings, 'beforeWords') ?? ctx.t('compare.before'), after: str(s.settings, 'afterWords') ?? ctx.t('compare.after') };
+  const labels = { compare: ctx.t('compare.label'), before: str(s.settings, 'beforeWords') ?? ctx.t('compare.before'), after: str(s.settings, 'afterWords') ?? ctx.t('compare.after'), own: !!str(s.settings, 'beforeWords') || !!str(s.settings, 'afterWords') };
   const shape = `block ${shapeClass(s.settings, 'aspect-[4/5]')} w-full${(str(s.settings, 'shape') ?? 'usual') === 'usual' ? ' @2xl:aspect-[16/9]' : ''}`;
   const bar = str(s.settings, 'barColor') && solidOn(str(s.settings, 'barColor')!, '#ffffff');
   return (
@@ -251,7 +251,7 @@ function dotOf(values: FieldValues): { background: string; color: string } | und
   const own = str(values, 'dotColor'), ink = str(values, 'dotInk');
   if (!own) return undefined;
   const background = solidOn(own, '#ffffff'), color = ink && solidOn(ink, background);
-  return { background, color: color && contrastRatio(color, background) >= 3 ? color : readableOn(background) };
+  return { background, color: color && contrastRatio(color, background) >= 4.5 ? color : readableOn(background) };
 }
 
 export function LookbookSection({ s, ctx }: SectionProps) {

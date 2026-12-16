@@ -9,7 +9,7 @@ import { ChevronsLeftRight, ChevronsUpDown } from 'lucide-react';
  * and goes up and down; a finger then moves it by its handle alone, so the page still scrolls over the pictures.
  */
 export function BeforeAfter({ before, after, labels, labelsAt, upDown = false, bar }: {
-  before: ReactNode; after: ReactNode; labels: { compare: string; before: string; after: string };
+  before: ReactNode; after: ReactNode; labels: { compare: string; before: string; after: string; /** They are the owner's own words, which can be long. */ own?: boolean };
   /** Where the words on the pictures stand; one over and one under a flat line. */
   labelsAt?: 'top' | 'bottom' | 'none' | null; upDown?: boolean; /** The colors of the line and its handle. */ bar?: { background: string; color: string };
 }) {
@@ -19,7 +19,7 @@ export function BeforeAfter({ before, after, labels, labelsAt, upDown = false, b
     const rect = box.current?.getBoundingClientRect();
     if (rect?.width) setAt(Math.round(Math.min(100, Math.max(0, (upDown ? (event.clientY - rect.top) / rect.height : (event.clientX - rect.left) / rect.width) * 100))));
   };
-  const tag = 'rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white', named = labelsAt !== 'none';
+  const tag = `rounded-full bg-black/70 px-3 py-1 text-xs font-semibold text-white${labels.own ? ` rounded-2xl! [overflow-wrap:anywhere] ${upDown ? 'max-w-[85%]' : 'max-w-[45%]'}` : ''}`, named = labelsAt !== 'none';
   const edge = (over: boolean) => (over ? 'absolute top-3' : 'absolute bottom-3'), top = labelsAt === 'top';
   const Sign = upDown ? ChevronsUpDown : ChevronsLeftRight;
   return (

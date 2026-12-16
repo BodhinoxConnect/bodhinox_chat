@@ -90,6 +90,9 @@ function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme,
   const up = shadeLook === 'even' || shadeLook === 'above' || ((!shadeLook || shadeLook === 'auto') && !low);
   const onPicture = words ?? ((up && inkOver(s.settings, s.type === 'blocks' ? undefined : evenOf(s.settings, s.type === 'slideshow' && !low ? 'slide' : 'tile'))) || '#ffffff');
   const onPrimary = words ?? String(look.style?.['--shop-on-primary'] ?? readableOn(theme.colors.primary));
+  const box: Over | null = look.backed ? { text: String(look.style?.['--shop-text']), picture: look.pictured, room: 'box' } : null;
+  // With room at its sides a section's own picture or color ends before the screen's edge.
+  if (s.style.roomLeft || s.style.roomRight) return box;
   if (s.type === 'banner') {
     const style = s.settings.style === 'auto' || !s.settings.style ? theme.layout.hero : s.settings.style;
     const src = image(str(s.settings, 'image') ?? theme.banner);
@@ -105,7 +108,7 @@ function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme,
     // Slides without a picture have the main color: the same words have to read on all of them.
     return pictures === slides.length || onPrimary === onPicture ? { text: onPicture, picture: true, room: 'slides' } : null;
   } else if (s.type === 'blocks' && (image(str(s.settings, 'image')) || str(s.settings, 'backVideo'))) return { text: onPicture, picture: true, room: 'inside' };
-  return look.backed ? { text: String(look.style?.['--shop-text']), picture: look.pictured, room: 'box' } : null;
+  return box;
 }
 
 /**

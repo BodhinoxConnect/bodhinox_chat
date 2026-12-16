@@ -428,13 +428,19 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
         <ProductInput id={id} value={value as string | null} onChange={set} />
       </Field>
     );
-    case "choice":
+    case "choice": {
+      // On a line that goes up and down one word stands over it and one under it: they are shown or not.
+      if (field.key === "labelsAt" && values.slideWay === "updown") return (
+        <ChoiceField id={id} label={label} value={value === "none" ? "none" : field.options[0]} onChange={set}
+          options={[{ value: field.options[0], label: t("choices.labelsAt.shown") }, { value: "none", label: t("choices.labelsAt.none") }]} />
+      );
       if (field.key === "split") return <SplitInput label={label} value={(value as BlockSplit) ?? "one"} onChange={set} />;
       if (field.key === "icon" || field.key === "foldIcon") return <IconInput label={label} value={(value as TrustIcon | "none") ?? field.options[0]} options={field.options as readonly (TrustIcon | "none")[]} onChange={set} />;
       return (
         <ChoiceField id={id} label={label} value={(value as string) ?? field.options[0]} onChange={set}
           options={field.options.map((o) => ({ value: o, label: t(`choices.${field.key}.${o}` as never) }))} />
       );
+    }
     case "datetime": return (
       <Field id={id} label={`${label} (${zoneShort})`} hint={field.key === "endsAt" ? t("endsAtHint") : hint}>
         <Input id={id} type="datetime-local" disabled={!canEdit} value={isoToZonedInput(value as string | null, timeZone)}

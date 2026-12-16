@@ -67,9 +67,11 @@ describe('words on a layer', () => {
   });
   it('give the header its color, and the usual header over slides with words below', () => {
     const theme = resolveTheme('wellness', { design: { header: { over: true } } } as never);
-    const lead = (type: string, settings: FieldValues) => leadAttributes([section(type, settings, type === 'slideshow' ? [{ image: PICTURE }] : [], { width: 'full' })], { theme: { ...theme, design: { header: { over: true } } } as never, image: (ref) => ref, now: 0 });
+    const lead = (type: string, settings: FieldValues, style: object = {}) => leadAttributes([section(type, settings, type === 'slideshow' ? [{ image: PICTURE }] : [], { width: 'full', ...style })], { theme: { ...theme, design: { header: { over: true } } } as never, image: (ref) => ref, now: 0 });
     expect(lead('slideshow', {})).toMatchObject({ 'data-lead': 'slides', 'data-lead-words': 'light' });
     expect(lead('slideshow', { wordsAt: 'below' })).toBe(undefined);
+    expect(lead('slideshow', {}, { roomLeft: 20 })).toBe(undefined);
+    expect(lead('slideshow', {}, { roomLeft: 20, back: 'color', backColor: '#112233' })).toMatchObject({ 'data-lead': 'box' });
     expect(lead('banner', { image: PICTURE, style: 'full', align: 'center', shadeColor: '#ffffff' })).toMatchObject({ 'data-lead-words': 'dark' });
   });
 });
@@ -110,6 +112,9 @@ describe('before and after, a lookbook and moving text', () => {
   it('has the owner\'s words on the pictures, or none, and a line of a color that can be seen', () => {
     const html = draw('before_after', { ...both, beforeWords: 'Raw silk', afterWords: 'Saree', labelsAt: 'top', barColor: '#112233', slideWay: 'updown' });
     for (const part of ['>Raw silk<', '>Saree<', 'absolute top-3', 'background:#112233;color:#ffffff', 'aria-orientation="vertical"', 'inset(0 0 50% 0)']) expect(html).toContain(part);
+    expect(html).toContain('max-w-[85%]');
+    expect(draw('before_after', { ...both, beforeWords: 'Raw silk' })).toContain('max-w-[45%]');
+    expect(draw('before_after', both)).not.toContain('max-w-[45%]');
     const bare = draw('before_after', { ...both, labelsAt: 'none' });
     expect(bare).not.toContain('>compare.before<');
     expect(bare).toContain('aria-valuetext="compare.before 50%');
@@ -148,6 +153,8 @@ describe('a popup', () => {
   it('is a button that opens a dialog, and nothing while nothing is in it', () => {
     expect(draw('blocks', {}, [popup])).toMatch(/<button type="button" aria-haspopup="dialog"[^>]*><span[^>]*>How to wash<\/span><\/button><dialog/);
     expect(draw('blocks', {}, [{ kind: 'popup', buttonLabel: 'How to wash' }])).not.toContain('<button');
+    // Its words are in the page while it is closed.
+    expect(draw('blocks', {}, [popup])).toMatch(/<dialog(?![^>]* open)[^>]*>.*<strong[^>]*>cold/);
   });
   it('has its picture served, which stays behind when the section goes to another shop', () => {
     expect(media('blocks', {}, [popup])).toEqual([ID]);

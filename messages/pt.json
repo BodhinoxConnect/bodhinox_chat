@@ -14220,7 +14220,8 @@
         "labelsAt": {
           "bottom": "Embaixo",
           "top": "Em cima",
-          "none": "Nenhuma"
+          "none": "Nenhuma",
+          "shown": "Visíveis"
         },
         "slideWay": {
           "sideways": "De lado a lado",
@@ -15508,7 +15509,9 @@
           "tabWords": "Uma aba tem título, mas não tem texto, então os compradores não a veem",
           "cssColor": "Cores do CSS próprio",
           "cssOff": "O CSS próprio não é usado nesta seção",
-          "someVisitors": "Só alguns visitantes veem a seção"
+          "someVisitors": "Só alguns visitantes veem a seção",
+          "popupLabel": "Uma janela tem conteúdo, mas o botão não tem texto, então os compradores não a veem",
+          "popupWords": "Uma janela tem botão, mas está vazia, então os compradores não a veem"
         }
       },
       "backVideoHint": "Um link https para um arquivo MP4. Ele toca sem som, repetidamente. A imagem aparece até ele começar e para quem economiza dados ou prefere menos movimento. O site onde o vídeo está pode ver quem visita a sua loja.",

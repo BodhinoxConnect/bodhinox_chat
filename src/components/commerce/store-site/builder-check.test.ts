@@ -96,6 +96,15 @@ describe("the check before publishing", () => {
     expect(tabs({ tab2: "Size" })).toMatchObject([{ group: "unfinished", why: "tabWords", selection: { item: 0 } }]);
     expect(tabs({ tabText3: "Alone" })).toMatchObject([{ group: "unfinished", why: "tabTitle" }]);
   });
+  it("finds a window with a button or words alone, and lets an icon beside words go without a description", () => {
+    const one = (item: Record<string, unknown>) => look({ sections: [blocks([{ kind: "text", text: "Hi" }, item])] });
+    expect(one({ kind: "popup", buttonLabel: "Care" })).toMatchObject([{ group: "unfinished", why: "popupWords", selection: { item: 1 } }]);
+    expect(one({ kind: "popup", text: "Cold" })).toMatchObject([{ group: "unfinished", why: "popupLabel" }]);
+    expect(one({ kind: "popup" })).toEqual([]);
+    expect(one({ kind: "popup", buttonLabel: "Care", heading: "Cold" })).toEqual([]);
+    expect(one({ kind: "icon", text: "Hand made", image: "https://a.example/a.png" })).toEqual([]);
+    expect(one({ kind: "icon", image: "https://a.example/a.png" })).toMatchObject([{ group: "picture" }]);
+  });
   it("names what waits in a field, and own CSS only where it is drawn", () => {
     const there = (patch: Record<string, unknown>) => lookThrough(doc(patch), resolveTheme("wellness", {}), known, () => true).map((f) => [f.why, f.tab]);
     expect(there({ sections: [text("Hi")] })).toEqual([["video", "content"], ["css", "design"]]);

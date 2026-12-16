@@ -14220,7 +14220,8 @@
         "labelsAt": {
           "bottom": "Below",
           "top": "Above",
-          "none": "None"
+          "none": "None",
+          "shown": "Shown"
         },
         "slideWay": {
           "sideways": "From side to side",
@@ -15508,7 +15509,9 @@
           "tabWords": "A tab has a title but no words, so buyers do not see it",
           "cssColor": "Colors in the own CSS",
           "cssOff": "The own CSS is not used in this section",
-          "someVisitors": "Only some visitors see the section"
+          "someVisitors": "Only some visitors see the section",
+          "popupLabel": "A window has content but no button text, so buyers do not see it",
+          "popupWords": "A window has a button but nothing in it, so buyers do not see it"
         }
       },
       "backVideoHint": "An https link to an MP4 file. It plays without sound, again and again. The picture is shown until it starts, and to people who save data or want less motion. The website the video is on can see who visits your shop.",
