@@ -7619,6 +7619,13 @@
       "seeAll": "See them all: {link}",
       "footer": "You get this email because email digests are on in your notification preferences."
     },
+    "instant": {
+      "subject": "{count, plural, one {Urgent alert: {title}} other {# urgent alerts in Bodhinox}}",
+      "intro": "{count, plural, one {This needs your attention now:} other {These # alerts need your attention now:}}",
+      "more": "{count, plural, one {...and # earlier alert.} other {...and # earlier alerts.}}",
+      "seeAll": "See them all: {link}",
+      "footer": "You get this email straight away because your workspace sends urgent alerts instantly."
+    },
     "workspaceReadySubject": "Your Bodhinox Connect workspace is ready",
     "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
   },
@@ -24298,6 +24305,13 @@
       "contact": "Sent a contact",
       "other": "Sent a message"
     }
+  },
+  "InstantAlerts": {
+    "groupTitle": "Email urgent alerts straight away",
+    "hint": "Teammates who chose email for these alerts get them at once instead of in the 30-minute digest. Each person gets at most 6 an hour, and quiet hours still apply.",
+    "emailUnavailable": "Email delivery is not set up, so nothing is sent yet.",
+    "saved": "Alert settings saved.",
+    "failed": "Could not save the alert settings. Try again."
   },
   "IncomingHooks": {
     "title": "Incoming webhook links",

@@ -133,6 +133,20 @@ describe('buildDigestEmails', () => {
 });
 
 describe('sendNotificationDigest', () => {
+  it('builds the instant email with the alert in the subject; the digest is unchanged (v1.3-a)', () => {
+    const one = entry({ title: 'Flow "Welcome" failed\nfor +14155550100', mask_phones: true });
+    const [instant] = buildDigestEmails([one], { origin, now, kind: 'instant' });
+    expect(instant.subject).toMatch(/^Urgent alert: Flow "Welcome" failed for /);
+    expect(instant.subject).not.toContain('4155550100');
+    expect(instant.text).toContain('This needs your attention now:');
+    const two = [entry(), entry()];
+    expect(buildDigestEmails(two, { origin, now, kind: 'instant' })[0].subject).toBe('2 urgent alerts in Bodhinox');
+    expect(buildDigestEmails([one], { origin, now })[0].subject).toBe('1 new notification in Bodhinox');
+    expect(buildDigestEmails(two, { origin, now, kind: 'digest' })).toEqual(buildDigestEmails(two, { origin, now }));
+    // Korean has no plural forms: one alert still names itself.
+    expect(buildDigestEmails([{ ...one, language: 'ko' }], { origin, now, kind: 'instant' })[0].subject).toContain('긴급 알림: Flow');
+  });
+
   it('does nothing while SMTP is not configured', async () => {
     delete process.env.SMTP_URL;
     expect(await sendNotificationDigest(ACCOUNT)).toMatchObject({ status: 'unconfigured' });

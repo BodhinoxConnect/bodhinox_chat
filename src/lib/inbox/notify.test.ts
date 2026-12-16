@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { createNotification, defaultPreference, isNotificationLink, ALL_CHATS_NOTIFICATION_EVENTS, NOTIFICATION_EVENTS, NOTIFICATION_TYPE_BY_EVENT, PUSH_DEFAULT_ON_EVENTS } from './notify';
 
@@ -128,6 +128,80 @@ describe('createNotification', () => {
   ])('rejects %j', async (patch, message) => {
     const { tx } = fakeTx([]);
     await expect(createNotification(tx, { ...base, userIds: [bob], ...(patch as object) } as never)).rejects.toThrow(message);
+  });
+});
+
+describe('instant email for urgent alerts (v1.3-a)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const urgent = { ...base, event: 'flow_failed' as const, title: 'Flow "Welcome" failed' };
+  /** fakeTx plus the workspace's stored list (undefined = never saved). */
+  function settingsTx(prefs: Pref[], list?: string[], options = {}) {
+    const fake = fakeTx(prefs, options);
+    let settingsReads = 0;
+    const recipients = fake.tx.$queryRaw as unknown as (s: TemplateStringsArray, ...v: unknown[]) => Promise<unknown>;
+    const tx = { ...fake.tx, $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      if (!strings.join('?').includes('workspace_alert_settings')) return recipients(strings, ...values);
+      settingsReads++;
+      return list ? [{ instant_events: list }] : [];
+    } } as unknown as TenantTransaction;
+    const emails = () => fake.writes.filter((w) => w.sql.includes('notification_email_queue'));
+    const jobs = () => fake.writes.filter((w) => w.sql.includes('INSERT INTO jobs'));
+    return { tx, emails, jobs, reads: () => settingsReads };
+  }
+  const instant = (write: { values: unknown[] }) => write.values.at(-1);
+
+  it.each(['', 'TRUE'])('changes nothing with the switch %j, forceEmail included', async (value) => {
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', value);
+    const t = settingsTx([{ user_id: bob, in_app: true, email: true }, { user_id: carol, in_app: true, email: false }]);
+    expect(await createNotification(t.tx, { ...urgent, userIds: [bob, carol], forceEmail: true })).toEqual({ inApp: [bob, carol], emailQueued: [bob] });
+    expect(t.emails().map(instant)).toEqual([false]);
+    expect(t.reads()).toBe(0);
+    expect(t.jobs()).toHaveLength(0);
+  });
+
+  it('marks the entries of a listed urgent event and queues one job for the call', async () => {
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+    const t = settingsTx([{ user_id: bob, in_app: true, email: true }, { user_id: carol, in_app: false, email: true }]);
+    await createNotification(t.tx, { ...urgent, userIds: [bob, carol] });
+    expect(t.emails().map(instant)).toEqual([true, true]);
+    expect(t.jobs()).toHaveLength(1);
+    expect(t.jobs()[0].values).toEqual(['inbox.notification_instant_email', account]);
+  });
+
+  it('leaves other events, unlisted events and members without email to the digest', async () => {
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+    const other = settingsTx([{ user_id: bob, in_app: true, email: true }]);
+    await createNotification(other.tx, { ...base, userIds: [bob] });
+    const unlisted = settingsTx([{ user_id: bob, in_app: true, email: true }], ['usage_limit']);
+    await createNotification(unlisted.tx, { ...urgent, userIds: [bob], forceEmail: true });
+    for (const t of [other, unlisted]) {
+      expect(t.emails().map(instant)).toEqual([false]);
+      expect(t.jobs()).toHaveLength(0);
+    }
+    expect(other.reads()).toBe(0);
+    const silent = settingsTx([{ user_id: bob, in_app: true, email: false }]);
+    await createNotification(silent.tx, { ...urgent, userIds: [bob] });
+    expect(silent.emails()).toHaveLength(0);
+    expect(silent.reads()).toBe(0);
+    expect(silent.jobs()).toHaveLength(0);
+  });
+
+  it('forceEmail reaches a member whose email is off, only when the event is instant', async () => {
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+    const on = settingsTx([{ user_id: bob, in_app: true, email: false }]);
+    expect((await createNotification(on.tx, { ...urgent, userIds: [bob], forceEmail: true })).emailQueued).toEqual([bob]);
+    expect(on.jobs()).toHaveLength(1);
+    const off = settingsTx([{ user_id: bob, in_app: true, email: false }], []);
+    expect((await createNotification(off.tx, { ...urgent, userIds: [bob], forceEmail: true })).emailQueued).toEqual([]);
+    expect(off.jobs()).toHaveLength(0);
+  });
+
+  it('queues nothing for an alert that was already raised', async () => {
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+    const t = settingsTx([{ user_id: bob, in_app: true, email: true }], undefined, { duplicate: true });
+    await createNotification(t.tx, { ...urgent, userIds: [bob], dedupeKey: 'flow:1' });
+    expect(t.emails()).toHaveLength(0);
+    expect(t.jobs()).toHaveLength(0);
   });
 });
 

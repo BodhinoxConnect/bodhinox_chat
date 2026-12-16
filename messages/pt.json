@@ -7619,6 +7619,13 @@
       "seeAll": "Ver todas: {link}",
       "footer": "Você recebe este e-mail porque os resumos por e-mail estão ativados nas suas preferências de notificação."
     },
+    "instant": {
+      "subject": "{count, plural, one {Alerta urgente: {title}} other {# alertas urgentes no Bodhinox}}",
+      "intro": "{count, plural, one {Isto precisa da sua atenção agora:} other {Estes # alertas precisam da sua atenção agora:}}",
+      "more": "{count, plural, one {...e # alerta anterior.} other {...e # alertas anteriores.}}",
+      "seeAll": "Ver todos: {link}",
+      "footer": "Você recebe este e-mail imediatamente porque seu espaço de trabalho envia alertas urgentes na hora."
+    },
     "workspaceReadySubject": "Seu espaço de trabalho do Bodhinox Connect está pronto",
     "workspaceReadyBody": "Seu espaço de trabalho \"{name}\" está pronto.\nAbra-o quando quiser em: {link}\n\nPróximos passos:\n1. Conecte seu número do WhatsApp (Configurações → WhatsApp).\n2. Obtenha a aprovação de um modelo de mensagem (WhatsApp → Modelos).\n3. Convide sua equipe (Configurações → Membros).\n\nEste link leva ao login; só os membros do espaço de trabalho podem abri-lo."
   },
@@ -24298,6 +24305,13 @@
       "contact": "Enviou um contato",
       "other": "Enviou uma mensagem"
     }
+  },
+  "InstantAlerts": {
+    "groupTitle": "Enviar alertas urgentes por e-mail na hora",
+    "hint": "Os membros que escolheram e-mail para estes alertas os recebem na hora, em vez de no resumo de 30 minutos. Cada pessoa recebe no máximo 6 por hora, e o horário de silêncio continua valendo.",
+    "emailUnavailable": "O envio de e-mail não está configurado, então nada é enviado ainda.",
+    "saved": "Configurações de alertas salvas.",
+    "failed": "Não foi possível salvar as configurações de alertas. Tente novamente."
   },
   "IncomingHooks": {
     "title": "Links de webhook de entrada",

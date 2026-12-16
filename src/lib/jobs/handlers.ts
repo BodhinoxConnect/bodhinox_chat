@@ -566,6 +566,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === NOTIFICATION_DIGEST_JOB)
       // Entries are claimed before sending; only a provably undelivered email is retried.
       await sendNotificationDigest(accountId);
+    else if (job.type === 'inbox.notification_instant_email')
+      // v1.3-a: entries are claimed before sending; only a provably undelivered email is retried.
+      await (await import('@/lib/notifications/instant-email')).sendInstantAlertEmails(accountId);
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);

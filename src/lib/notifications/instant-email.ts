@@ -1,0 +1,106 @@
+/**
+ * v1.3-a: emails urgent alerts at once (the inbox.notification_instant_email job).
+ *
+ * createNotification marks an urgent entry `instant` and queues this job in the same transaction. The job
+ * takes every fresh instant entry of the workspace, one email per member, and follows the digest's rule:
+ * entries are claimed (sent_at) and committed before any email goes out. Only a send that provably failed
+ * before the SMTP server accepted anything is released and retried; an unclear result is never sent again.
+ *
+ * Entries of a member in quiet hours, or past INSTANT_EMAIL_HOURLY_CAP emails in the last hour, stay
+ * unclaimed. The digest takes any instant entry older than INSTANT_FRESH_MS, so nothing is lost and nothing
+ * goes out twice. Titles and links only; nothing but a member id is logged.
+ */
+import { authEmailTransport } from '@/lib/auth/email';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
+import { INSTANT_EMAIL_HOURLY_CAP, INSTANT_FRESH_MS, instantAlertEmailEnabled } from './alert-settings';
+import {
+  buildDigestEmails, DigestDeferredError, heldByQuietHours, isUndelivered,
+  type DigestEntry, type DigestResult, type DigestSender,
+} from './digest';
+import { emailDigestAvailable } from './preferences';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HOUR_MS = 60 * 60 * 1000;
+const CLAIM_LIMIT = 500;
+
+type Row = DigestEntry & Parameters<typeof heldByQuietHours>[0] & { sent_last_hour: number };
+
+export async function sendInstantAlertEmails(
+  accountId: string,
+  options: { send?: DigestSender; now?: Date } = {},
+): Promise<DigestResult> {
+  if (!UUID.test(accountId)) throw new Error('Invalid instant email account');
+  const origin = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
+  if (!instantAlertEmailEnabled() || !emailDigestAvailable() || !origin) return { status: 'unconfigured', claimed: 0, sent: 0, deferred: 0 };
+  const now = options.now ?? new Date();
+  const tenant = { accountId, role: 'owner' as const };
+
+  const { claimed, emails } = await withTenant(tenant, async (tx) => {
+    // One claim at a time per workspace, so two jobs cannot both count the same five emails.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`instant-email:${accountId}`}, 0))`;
+    const locked = await tx.$queryRaw<Row[]>`
+      SELECT q.id::text AS id, q.user_id::text AS user_id, q.event, q.title, q.link, q.created_at,
+        pr.email AS address, (n.read_at IS NOT NULL) AS read, true AS wants_email,
+        (m.role::text NOT IN ('owner','admin') AND m.mask_phone_numbers) AS mask_phones,
+        mp.quiet_enabled, mp.quiet_start, mp.quiet_end, mp.quiet_time_zone, mp.quiet_allow_mentions,
+        mp.language, a.default_language AS workspace_language,
+        (SELECT count(DISTINCT s.instant_sent_at)::int FROM notification_email_queue s
+          WHERE s.account_id=q.account_id AND s.user_id=q.user_id
+            AND s.instant_sent_at > ${new Date(now.getTime() - HOUR_MS)}) AS sent_last_hour
+      FROM notification_email_queue q
+      JOIN accounts a ON a.id=q.account_id
+      JOIN account_memberships m ON m.account_id=q.account_id AND m.user_id=q.user_id
+      LEFT JOIN notifications n ON n.account_id=q.account_id AND n.id=q.notification_id
+      LEFT JOIN member_preferences mp ON mp.account_id=q.account_id AND mp.user_id=q.user_id
+      LEFT JOIN profiles pr ON pr.user_id=q.user_id
+      WHERE q.account_id=${accountId}::uuid AND q.instant AND q.sent_at IS NULL
+        AND q.created_at > ${new Date(now.getTime() - INSTANT_FRESH_MS)}
+      ORDER BY q.created_at, q.id
+      LIMIT ${CLAIM_LIMIT}
+      FOR UPDATE OF q SKIP LOCKED`;
+    const rows = locked.filter((row) => !heldByQuietHours(row, now) && row.sent_last_hour < INSTANT_EMAIL_HOURLY_CAP);
+    const built = buildDigestEmails(rows, { origin, now, kind: 'instant' });
+    if (rows.length)
+      await tx.$executeRaw`UPDATE notification_email_queue SET sent_at=${now}
+        WHERE account_id=${accountId}::uuid AND id = ANY(${rows.map((row) => row.id)}::uuid[]) AND sent_at IS NULL`;
+    // Entries already read in the app are claimed without an email, so they do not count towards the cap.
+    const emailed = built.flatMap((email) => email.entryIds);
+    if (emailed.length)
+      await tx.$executeRaw`UPDATE notification_email_queue SET instant_sent_at=${now}
+        WHERE account_id=${accountId}::uuid AND id = ANY(${emailed}::uuid[])`;
+    return { claimed: rows.length, emails: built };
+  }, getWorkerPrisma());
+
+  let send = options.send;
+  let transport: ReturnType<typeof authEmailTransport> | null = null;
+  if (!send) {
+    const from = process.env.AUTH_EMAIL_FROM;
+    send = async (message) => {
+      transport ??= authEmailTransport();
+      await transport.sendMail({ from, ...message });
+    };
+  }
+  const released: string[] = [];
+  let sent = 0;
+  try {
+    for (const email of emails) {
+      try {
+        await send({ to: email.to, subject: email.subject, text: email.text });
+        sent++;
+      } catch (error) {
+        const undelivered = isUndelivered(error);
+        console.error('[notifications] instant email failed', { userId: email.userId, retry: undelivered });
+        if (undelivered) released.push(...email.entryIds);
+      }
+    }
+  } finally {
+    (transport as ReturnType<typeof authEmailTransport> | null)?.close();
+  }
+  if (released.length) {
+    await withTenant(tenant, (tx) => tx.$executeRaw`UPDATE notification_email_queue SET sent_at=NULL, instant_sent_at=NULL
+      WHERE account_id=${accountId}::uuid AND id = ANY(${released}::uuid[]) AND sent_at=${now}`, getWorkerPrisma());
+    throw new DigestDeferredError();
+  }
+  return { status: 'done', claimed, sent, deferred: 0 };
+}

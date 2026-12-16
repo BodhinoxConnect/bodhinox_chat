@@ -1583,6 +1583,9 @@ model notification_email_queue {
   dedupe_key String?
   created_at DateTime @db.Timestamptz(6) @default(now())
   sent_at DateTime? @db.Timestamptz(6)
+  /// v1.3-a: sent at once instead of in the digest, and when it was.
+  instant Boolean @default(false)
+  instant_sent_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
 }
 
@@ -3615,6 +3618,16 @@ model consent_settings {
   /// v1.1-i: marketing | marketing_and_utility | all_automated, and the label of the current privacy wording.
   opt_out_blocks String @default("marketing")
   policy_version String?
+}
+
+/// v1.3-a: which urgent alerts are emailed at once, and the failure summary cadence (used from v1.3-d).
+model workspace_alert_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instant_events String[] @default(["number_quality", "flow_failed", "webhook_disabled", "usage_limit", "ai_key_failing", "sla_breach", "handoff_unassigned"])
+  /// off | daily | weekly
+  failure_summary String @default("off")
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
 /// v1.1-i (20270213100000): append-only consent history, written by the contacts_consent_event_* triggers only.
