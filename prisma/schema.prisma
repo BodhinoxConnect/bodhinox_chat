@@ -1601,6 +1601,8 @@ model push_subscriptions {
   auth String
   created_at DateTime @db.Timestamptz(6) @default(now())
   last_sent_at DateTime? @db.Timestamptz(6)
+  /// The signed-in session that last used this browser; previews go only to a live one.
+  session_id String? @db.Uuid
   @@unique([account_id, user_id, endpoint])
 }
 

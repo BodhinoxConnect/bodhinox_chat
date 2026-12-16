@@ -4,7 +4,8 @@
  * Off (anything but exactly 'true'): nothing here runs, every push stays payload-free, the settings
  * rows are hidden and stored choices are not changed. On, a member gets previews only when, at send
  * time, their own setting is on (off by default), the workspace does not forbid it, they are still a
- * member, and the chat is visible to them (conversationVisibleSql, evaluated as that member).
+ * member, and the chat is visible to them (conversationVisibleSql, evaluated as that member), and only on
+ * a device whose signed-in session is still live (push_subscriptions.session_id).
  * Anything else stays the generic alert.
  *
  * The payload is encrypted to the device (web-push.ts). Phone numbers never go into the title, and are
@@ -29,6 +30,10 @@ export const PUSH_PREVIEW_TITLE_CHARS = 80;
 /** Well under the 4096-byte push limit; a longer payload is replaced by the generic alert. */
 const PAYLOAD_MAX_BYTES = 3000;
 const GENERIC_TAG = 'bodhinox-notification';
+/** Messages shown in the customer's own words; a tapped button or list row is stored with its title. */
+const WORDED_TYPES = ['text', 'interactive', 'story_reply'];
+/** What an answer without words is stored as: '[Form]', '[Interactive reply]'. */
+const PLACEHOLDER = /^\[[^\]]*\]$/;
 const MEDIA_TYPES = ['image', 'video', 'audio', 'document', 'sticker', 'location', 'contact'];
 
 export function pushPreviewEnabled(env: Record<string, string | undefined> = process.env): boolean {
@@ -38,10 +43,12 @@ export function pushPreviewEnabled(env: Record<string, string | undefined> = pro
 /** What public/sw.js reads from a push. */
 export interface PushPayload {
   v: 1;
+  /** Empty: the worker uses its own translated title. */
   title: string;
   body: string;
   link: string;
   tag: string;
+  /** New messages in the chat; the worker adds it to the title when there is more than one. */
   count: number;
 }
 
@@ -103,7 +110,9 @@ export function previewBody(
     return label.endsWith(`${event}.label`) ? t('newMessage') : label;
   }
   if (!message) return t('newMessage');
-  if (message.content_type !== 'text') return t(`media.${MEDIA_TYPES.includes(message.content_type) ? message.content_type : 'other'}`);
+  const worded = WORDED_TYPES.includes(message.content_type)
+    && !(message.content_type === 'interactive' && PLACEHOLDER.test(message.content_text ?? ''));
+  if (!worded) return t(`media.${MEDIA_TYPES.includes(message.content_type) ? message.content_type : 'other'}`);
   const text = (message.content_text ?? '').replace(/\s+/g, ' ').trim();
   return cut(mask ? maskPhonesInText(text) : text, PUSH_PREVIEW_BODY_CHARS) || t('newMessage');
 }
@@ -126,7 +135,7 @@ export function buildPayload(input: { conversationId: string; title: string; bod
 }
 
 export function summaryPayload(count: number, t: Translate): PushPayload {
-  return { v: 1, title: 'Bodhinox', body: t('summary', { count }), link: '/notifications', tag: GENERIC_TAG, count };
+  return { v: 1, title: '', body: t('summary', { count }), link: '/notifications', tag: GENERIC_TAG, count };
 }
 
 /** The payload as sent, or null (send the generic alert) when its link leaves the app or it is too large. */
@@ -160,6 +169,12 @@ export async function loadPreviewMember(tx: TenantTransaction, accountId: string
   if (!row || row.forbidden || !row.push_preview) return null;
   const locale = staffEmailLocale(row.language, row.workspace_language);
   return { role: row.role, mask: shouldMask(row.role, row), t: getLocaleT(locale, 'PushPreview'), tEvents: getLocaleT(locale, 'NotificationEvents') };
+}
+
+/** The member's devices whose signed-in session is still live; only these may show names and messages. */
+export async function loadLiveDevices(tx: TenantTransaction, userId: string): Promise<Set<string>> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM crm_push_live_devices(${userId}::uuid)`;
+  return new Set(rows.map((row) => row.id));
 }
 
 export interface VisibleChat extends PreviewContact {

@@ -57,10 +57,18 @@ describe('previewBody', () => {
 
   it('labels media and anything without text', () => {
     const media = (content_type: string) => previewBody('assigned_message', { content_type, content_text: 'caption' }, t, tEvents, false);
-    expect([media('image'), media('audio'), media('document'), media('interactive')])
+    expect([media('image'), media('audio'), media('document'), media('order')])
       .toEqual(['Sent a photo', 'Sent a voice message', 'Sent a document', 'Sent a message']);
     expect(previewBody('assigned_message', null, t, tEvents, false)).toBe('New message');
     expect(text(null)).toBe('New message');
+  });
+
+  it('shows a tapped button and a typed story reply in words, and never a placeholder', () => {
+    const body = (content_type: string, content_text: string | null, mask = false) => previewBody('assigned_message', { content_type, content_text }, t, tEvents, mask);
+    expect(body('interactive', 'Existing customer')).toBe('Existing customer');
+    expect(body('story_reply', 'Price? +919876543210', true)).toBe('Price? +91 98•••••210');
+    for (const placeholder of ['[Form]', '[Interactive reply]', '[Address]']) expect(body('interactive', placeholder)).toBe('Sent a message');
+    expect(body('text', '[ok]')).toBe('[ok]');
   });
 
   it('shows only the event’s label for other events', () => {
@@ -90,7 +98,7 @@ describe('payloads', () => {
   const chat = buildPayload({ conversationId: 'abc', title: 'Asha', body: 'Hi', count: 2 });
   it('links to the chat, or to the list for the summary', () => {
     expect(JSON.parse(serializePayload(chat)!)).toEqual({ v: 1, title: 'Asha', body: 'Hi', link: '/inbox?c=abc', tag: 'conv-abc', count: 2 });
-    expect(summaryPayload(7, t)).toMatchObject({ title: 'Bodhinox', body: '7 new notifications', link: '/notifications', count: 7 });
+    expect(summaryPayload(7, t)).toMatchObject({ title: '', body: '7 new notifications', link: '/notifications', count: 7 });
   });
 
   it('is refused when its link leaves the app or it is too large', () => {

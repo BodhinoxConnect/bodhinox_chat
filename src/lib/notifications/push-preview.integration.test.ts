@@ -11,8 +11,8 @@ import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { createNotification } from '@/lib/inbox/notify';
 import { writePushPreview } from '@/lib/settings/member-preferences';
 import { sendNotificationPushes, sendTestPush } from './push-delivery';
-import { getPushPreviewPolicy, loadVisibleChats, savePushPreviewPolicy } from './push-preview';
-import { savePushSubscription } from './push-subscriptions';
+import { getPushPreviewPolicy, loadLiveDevices, loadVisibleChats, savePushPreviewPolicy } from './push-preview';
+import { claimPushDevice, savePushSubscription } from './push-subscriptions';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -22,6 +22,7 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
 const A = randomUUID(), B = randomUUID();
+const session = randomUUID(), otherSession = randomUUID();
 const admin = randomUUID(), agent = randomUUID(), other = randomUUID(), ownerB = randomUUID();
 const asAdmin: TenantContext = { accountId: A, userId: admin, role: 'admin' };
 const asAgent: TenantContext & { userId: string } = { accountId: A, userId: agent, role: 'agent' };
@@ -43,6 +44,8 @@ function open(body: Buffer): string {
   decipher.setAuthTag(body.subarray(-16));
   return Buffer.concat([decipher.update(body.subarray(86, -16)), decipher.final()]).subarray(0, -1).toString('utf8');
 }
+
+const device = { endpoint: `https://fcm.googleapis.com/fcm/send/${seed}`, ...keys };
 
 type Received = { url: string; payload: { title: string; body: string; link: string; tag: string; count: number } | null };
 /** A push service: what each device received, decrypted (null = the generic, payload-free push). */
@@ -82,7 +85,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('push previews on PostgreSQL
     if (!/test/i.test((await q('SELECT current_database() AS name')).rows[0].name)) throw new Error('Requires an isolated test database');
     const role = await getPrisma().$queryRaw<{ role: string }[]>`SELECT current_user AS role`;
     if (role[0].role !== 'bodhinox_app') throw new Error('Requires constrained test app credentials');
-    await q("INSERT INTO auth_users(id,email,full_name,password_hash) SELECT x, x::text || '@example.invalid', 'Push test', 'test-only-hash' FROM unnest($1::uuid[]) x",
+    await q("INSERT INTO auth_users(id,email,full_name,password_hash,email_verified_at) SELECT x, x::text || '@example.invalid', 'Push test', 'test-only-hash', now() FROM unnest($1::uuid[]) x",
       [[admin, agent, other, ownerB]]);
     await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Push A',$2),($3,'Push B',$4)", [A, admin, B, ownerB]);
     await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'admin'),($1,$3,'agent'),($1,$4,'agent'),($5,$6,'owner')",
@@ -99,7 +102,10 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('push previews on PostgreSQL
     for (const table of ['notification_push_queue', 'notification_preferences', 'member_preferences', 'push_subscriptions', 'workspace_inbox_settings', 'member_channel_scopes'])
       await q(`DELETE FROM ${table} WHERE account_id = ANY($1::uuid[])`, [[A, B]]);
     await q("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email,push) SELECT $1,$2,e,true,false,true FROM unnest(ARRAY['assigned_message','mention','template_rejected']) e", [A, agent]);
-    await savePushSubscription(asAgent, { endpoint: `https://fcm.googleapis.com/fcm/send/${seed}`, ...keys });
+    await q('DELETE FROM auth_sessions WHERE id = ANY($1::uuid[])', [[session, otherSession]]);
+    await q("INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at) VALUES($1,$2,$3,$4,now() + interval '1 day'),($5,$6,$3,$7,now() + interval '1 day')",
+      [session, agent, A, `csrf-${session}`, otherSession, other, `csrf-${otherSession}`]);
+    await savePushSubscription(asAgent, device, session);
     await preview(true);
   });
 
@@ -165,6 +171,84 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('push previews on PostgreSQL
     expect(payloads(test.received)).toMatchObject([{ title: 'Test alert', link: '/notifications' }]);
   });
 
+  /** What the agent's device gets for one new message, and for a test push. */
+  async function bothAlerts() {
+    await alert(await chat(A, admin, 'Asha', ['Hello'], agent));
+    const run = pushService(), test = pushService();
+    await sendNotificationPushes(A, { fetch: run.fetch });
+    await sendTestPush(asAgent, { fetch: test.fetch });
+    return [...payloads(run.received), ...payloads(test.received)].map((p) => p?.title ?? null);
+  }
+
+  it('shows names and messages only on a device whose session is live', async () => {
+    expect(await bothAlerts()).toEqual(['Asha', 'Test alert']);
+    const dead = async (sql: string, undo: string) => {
+      await q(sql);
+      expect(await bothAlerts(), sql).toEqual([null, null]);
+      await q(undo);
+      expect(await bothAlerts(), undo).toEqual(['Asha', 'Test alert']);
+    };
+    await dead(`UPDATE auth_sessions SET revoked_at=now() WHERE id='${session}'`, `UPDATE auth_sessions SET revoked_at=NULL WHERE id='${session}'`);
+    await dead(`UPDATE auth_sessions SET expires_at=now() - interval '1 second' WHERE id='${session}'`, `UPDATE auth_sessions SET expires_at=now() + interval '1 day' WHERE id='${session}'`);
+    await dead(`UPDATE auth_users SET disabled_at=now() WHERE id='${agent}'`, `UPDATE auth_users SET disabled_at=NULL WHERE id='${agent}'`);
+    // A device stored before sessions were recorded, and one carrying somebody else's session.
+    for (const id of ['NULL', `'${otherSession}'`]) {
+      await q(`UPDATE push_subscriptions SET session_id=${id} WHERE account_id=$1`, [A]);
+      expect(await bothAlerts(), id).toEqual([null, null]);
+    }
+    // Signed in again: the page load ties the device to the new session.
+    await claimPushDevice(asAgent, device.endpoint, session);
+    expect(await bothAlerts()).toEqual(['Asha', 'Test alert']);
+  });
+
+  it('takes a shared browser from the member who used it before', async () => {
+    const rows = async () => (await q('SELECT user_id, session_id FROM push_subscriptions WHERE endpoint=$1 ORDER BY (user_id=$2) DESC', [device.endpoint, agent])).rows;
+    // The next member only opens the app: no device is added for them.
+    await claimPushDevice({ accountId: A, userId: other, role: 'agent' }, device.endpoint, otherSession);
+    expect(await rows()).toEqual([{ user_id: agent, session_id: null }]);
+    expect(await bothAlerts()).toEqual([null, null]);
+    // Someone in another workspace turns push on there.
+    await claimPushDevice(asAgent, device.endpoint, session);
+    await savePushSubscription(asB, device);
+    expect(await rows()).toEqual([{ user_id: agent, session_id: null }, { user_id: ownerB, session_id: null }]);
+    expect(await bothAlerts()).toEqual([null, null]);
+  });
+
+  it('keeps each device on its own rule, and tells nobody else which are live', async () => {
+    await savePushSubscription(asAgent, { ...device, endpoint: `${device.endpoint}-old` });
+    await alert(await chat(A, admin, 'Asha', ['1'], agent));
+    await alert(await chat(A, admin, 'Ravi', ['2'], agent), 'assigned_message', 5);
+    const { received, fetch } = pushService();
+    expect(await sendNotificationPushes(A, { fetch })).toMatchObject({ claimed: 2, sent: 1 });
+    expect(received.map((r) => [r.url.endsWith('-old'), r.payload?.title ?? null])).toEqual([[false, 'Ravi'], [false, 'Asha'], [true, null]]);
+    expect(await outcomes()).toEqual(['sent', 'sent']);
+    const live = (ctx: TenantContext) => withTenant(ctx, (tx) => loadLiveDevices(tx, agent));
+    expect([(await live(asAgent)).size, (await live(asAdmin)).size, (await live({ ...asAgent, accountId: B })).size]).toEqual([1, 0, 0]);
+  });
+
+  it('falls back to one generic alert when the push service refuses the encrypted one', async () => {
+    const refuse = (plain: number) => {
+      const bodies: boolean[] = [];
+      return { bodies, fetch: async (_url: string, init: RequestInit) => { bodies.push(Boolean(init.body)); return { status: init.body ? 400 : plain }; } };
+    };
+    for (let i = 0; i < 3; i++) await alert(await chat(A, admin, `Person ${i}`, ['Hi'], agent));
+    const taken = refuse(201);
+    expect(await sendNotificationPushes(A, { fetch: taken.fetch })).toMatchObject({ claimed: 3, sent: 1 });
+    expect(taken.bodies).toEqual([true, false]);
+    expect(await outcomes()).toEqual(['sent', 'sent', 'sent']);
+    const test = refuse(201);
+    expect(await sendTestPush(asAgent, { fetch: test.fetch })).toEqual({ devices: 1, sent: 1 });
+    expect(test.bodies).toEqual([true, false]);
+
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await q('DELETE FROM notification_push_queue WHERE account_id=$1', [A]);
+    await alert(await chat(A, admin, 'Asha', ['Hi'], agent));
+    const never = refuse(403);
+    expect(await sendNotificationPushes(A, { fetch: never.fetch })).toMatchObject({ claimed: 1, sent: 0 });
+    expect(never.bodies).toEqual([true, false]);
+    expect(await outcomes()).toEqual(['failed']);
+  });
+
   it('gives the generic alert for a chat the member may not see any more', async () => {
     await q("INSERT INTO workspace_inbox_settings(account_id,agent_visibility) VALUES($1,'assigned_or_team')", [A]);
     const moved = await chat(A, admin, 'Hidden Person', ['secret'], agent);
@@ -195,7 +279,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('push previews on PostgreSQL
     for (const [i, id] of ids.entries()) await alert(id, 'assigned_message', 60 - i);
     const { received, fetch } = pushService();
     expect(await sendNotificationPushes(A, { fetch })).toMatchObject({ claimed: 7, sent: 1 });
-    expect(payloads(received)).toMatchObject([{ body: '3 new notifications', link: '/notifications', count: 3 },
+    expect(payloads(received)).toMatchObject([{ title: '', body: '3 new notifications', link: '/notifications', count: 3 },
       { title: 'Person 3' }, { title: 'Person 4' }, { title: 'Person 5' }, { title: 'Person 6' }]);
     expect(await outcomes()).toEqual(Array(7).fill('sent'));
   });

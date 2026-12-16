@@ -35,16 +35,23 @@ function safeLink(value) {
 function readPayload(event) {
   try {
     const data = event.data ? event.data.json() : null;
-    return data && data.v === 1 && typeof data.title === 'string' && data.title && typeof data.body === 'string' ? data : null;
+    return data && data.v === 1 && typeof data.title === 'string' && typeof data.body === 'string' ? data : null;
   } catch {
     return null;
   }
 }
 
+/** The payload's title (this script's own when it is empty), with the number of new messages: "Asha (3)". */
+function titleOf(payload) {
+  if (!payload || !payload.title) return TITLE;
+  const many = Number.isInteger(payload.count) && payload.count > 1 && payload.count < 10000;
+  return payload.title.slice(0, 80) + (many ? ` (${payload.count})` : '');
+}
+
 // Every push shows an alert: iOS ends the subscription of an app that stays silent.
 self.addEventListener('push', (event) => {
   const payload = readPayload(event);
-  event.waitUntil(self.registration.showNotification(payload ? payload.title.slice(0, 80) : TITLE, {
+  event.waitUntil(self.registration.showNotification(titleOf(payload), {
     body: payload ? payload.body.slice(0, 200) : BODY,
     tag: payload && typeof payload.tag === 'string' && /^[a-z0-9-]{1,80}$/i.test(payload.tag) ? payload.tag : 'bodhinox-notification',
     renotify: true,

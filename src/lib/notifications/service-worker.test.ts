@@ -106,11 +106,19 @@ describe('service worker', () => {
     expect([long.title.length, long.body.length, long.tag]).toEqual([80, 200, 'bodhinox-notification']);
   });
 
+  it('adds the number of new messages to the title, and uses its own title for the summary', async () => {
+    const title = async (over: object) => (await push({ json: () => ({ ...CHAT, ...over }) })).title;
+    expect(await title({ count: 3 })).toBe('Asha (3)');
+    for (const count of [1, 0, -2, 2.5, '9', 1e9, undefined]) expect(await title({ count }), String(count)).toBe('Asha');
+    expect(await push({ json: () => ({ ...CHAT, title: '', body: '3 new notifications', link: '/notifications', count: 3 }) }))
+      .toMatchObject({ title: 'T', body: '3 new notifications', opened: `${ORIGIN}/notifications` });
+  });
+
   it.each([
     ['no data', undefined],
     ['text that is not JSON', { json: () => { throw new SyntaxError('x'); } }],
     ['another version', { json: () => ({ ...CHAT, v: 2 }) }],
-    ['an empty title', { json: () => ({ ...CHAT, title: '' }) }],
+    ['a title that is not text', { json: () => ({ ...CHAT, title: 7 }) }],
     ['null', { json: () => null }],
   ])('still shows the generic alert for %s', async (_name, data) => {
     expect(await push(data)).toEqual({ title: 'T', body: 'B', tag: 'bodhinox-notification', opened: `${ORIGIN}/notifications` });
