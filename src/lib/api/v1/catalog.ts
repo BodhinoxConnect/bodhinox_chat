@@ -7,7 +7,7 @@ import type { ApiKeyContext } from '@/lib/auth/api-context';
 import type { Row } from '@/lib/data/types';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { buildPage, parseListParams } from './pagination';
+import { buildPage, parseListParams, type Cursor } from './pagination';
 import { okList } from './respond';
 
 export const TAG_COLUMNS = 'id, name, color, category, created_at';
@@ -48,16 +48,27 @@ export function parseTemplateStatus(raw: string): string | null {
   return /^[A-Z_]{1,32}$/.test(status) ? status : null;
 }
 
+/**
+ * A cursor PostgreSQL is sure to accept, or null (first page). Date.parse alone lets through text such as "2020" or
+ * 30 February that a cast refuses. The fraction is kept as sent: a JavaScript date would cut it to milliseconds.
+ */
+export function catalogCursor(cursor: Cursor | null): Cursor | null {
+  const match = cursor && /^[12]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.exec(cursor.createdAt);
+  const at = match ? new Date(cursor.createdAt) : null;
+  if (!cursor || !match || !at || Number.isNaN(at.getTime())) return null;
+  return { id: cursor.id, createdAt: `${at.toISOString().slice(0, 19)}${match[1] ?? ''}Z` };
+}
+
 /** One page of a workspace's rows, newest first. The workspace always comes from the key; table and columns are constants. */
 export async function listCatalog(ctx: ApiKeyContext, request: Request, list: {
   table: 'tags' | 'custom_fields' | 'flows' | 'message_templates' | 'whatsapp_config';
   columns: string; serialize: (row: Row) => unknown; filter?: Prisma.Sql;
 }) {
-  const { limit, cursor } = parseListParams(request);
+  const params = parseListParams(request), { limit } = params, cursor = catalogCursor(params.cursor);
   const rows = await withTenant({ accountId: ctx.accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ row: Row & { created_at: string; id: string } }[]>`
     SELECT to_jsonb(page) AS row FROM (
       SELECT ${Prisma.raw(list.columns)} FROM ${Prisma.raw(list.table)}
-      WHERE account_id=${ctx.accountId}::uuid ${list.filter ? Prisma.sql`AND ${list.filter}` : Prisma.empty}
+      WHERE account_id=${ctx.accountId}::uuid AND created_at IS NOT NULL ${list.filter ? Prisma.sql`AND ${list.filter}` : Prisma.empty}
         ${cursor ? Prisma.sql`AND (created_at, id) < (${cursor.createdAt}::timestamptz, ${cursor.id}::uuid)` : Prisma.empty}
       ORDER BY created_at DESC, id DESC LIMIT ${limit + 1}) page
     ORDER BY page.created_at DESC, page.id DESC`, getWorkerPrisma());

@@ -13,8 +13,10 @@ export async function POST(request: Request) {
     if (!phone) return fail('bad_request', "'phone' is required", 400);
     const id = await findContactIdByPhone(ctx.db, ctx.accountId, phone);
     if (id === 'invalid') return fail('bad_request', CONTACT_PHONE_ERROR, 400);
-    const contact = id ? await getContactById(ctx.db, ctx.accountId, id) : null;
-    if (!contact) return fail('not_found', 'Contact not found', 404);
+    if (!id) return fail('not_found', 'Contact not found', 404);
+    const contact = await getContactById(ctx.db, ctx.accountId, id);
+    // It was there a moment ago: a failed read, never "not found", which tools answer by creating one.
+    if (!contact) throw new Error('Contact lookup failed');
     return ok({ ...contact, custom_fields: await readContactCustomFields(ctx.db, ctx.accountId, contact.id) });
   } catch (err) {
     return toApiErrorResponse(err);

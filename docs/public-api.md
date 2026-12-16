@@ -294,7 +294,9 @@ send, and a contact who unsubscribed from Instagram automation gets
 nothing there).
 
 Optional `Idempotency-Key` header (1-200 printable characters): a
-repeated request with the same key queues once. Errors: `404` for a
+repeated request with the same key queues once. A key is used up for
+good: sent again later, even after the flow has ended, it starts nothing
+new, so use a new key for each start you want. Errors: `404` for a
 contact or flow outside your account, `409 flow_not_active` (draft,
 paused or archived), `409 no_conversation`, `409 idempotency_mismatch`
 (the same key with another contact or flow).

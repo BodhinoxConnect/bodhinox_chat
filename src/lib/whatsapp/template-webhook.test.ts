@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 import type { DataClient } from '@/lib/data/types';
 import {
   handleTemplateWebhookChange,
@@ -186,6 +187,8 @@ describe('handleTemplateWebhookChange — status update', () => {
       status: 'REJECTED',
       rejection_reason: 'Spam',
     });
+    // The API sample shows the same fields (v1.2-e).
+    expect(Object.keys((webhook.dispatch.mock.calls as unknown as object[][])[0][3]).sort()).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA['template.status_updated']).sort());
   });
 
   it('persists the reason field on REJECTED', async () => {

@@ -217,6 +217,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     expect(new Set(seen).size).toBe(seen.length);
     expect(seen).toEqual(expect.arrayContaining([1, 2, 3, 4, 5].map((n) => `e-tag-${n}`)));
     expect(seen).not.toContain('e-archived');
+    // A cursor nobody was given, with a time PostgreSQL refuses, starts from the top instead of failing.
+    const firstPage = (await list('tags', '?limit=2')).data;
+    for (const time of ['2020', '2026-13-45T00:00:00Z', '0000-01-01T00:00:00Z'])
+      expect((await list('tags', `?limit=2&cursor=${Buffer.from(`${time}|${randomUUID()}`).toString('base64url')}`)).data, time).toEqual(firstPage);
 
     await pool.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,status,archived_at) VALUES($1,$2,'e-live','keyword','active',NULL),
       ($1,$2,'e-paused','keyword','paused',NULL),($1,$2,'e-filed','keyword','archived',NULL),($1,$2,'e-plan','keyword','active',now())`, [a.accountId, u]);
@@ -262,10 +266,16 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
       expect(await change('POST', ['e-known', 'e-new'])).toEqual(added);
       expect(await events()).toHaveLength(2);
       expect((await change('POST', [])).status).toBe(400);
+      // An archived tag and a live one with the same name: the live one, which the tag list shows, is added.
+      const twin = (await pool.query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'e-twin') RETURNING id::text AS id", [a.accountId, u, `+9196${String(Date.now()).slice(-8)}`])).rows[0].id as string;
+      await pool.query('UPDATE tags SET archived_at=now() WHERE id=$1', [await tag('e-Twin')]);
+      const live = await tag('e-twin');
+      expect((await call('contacts/[id]/tags', 'POST', a.apiKey, { id: twin }, { tags: ['E-TWIN'] })).status).toBe(200);
+      expect((await pool.query('SELECT tag_id::text AS id FROM contact_tags WHERE contact_id=$1', [twin])).rows).toEqual([{ id: live }]);
       expect((await change('DELETE', ['ok', 5])).status).toBe(400);
 
       expect(await change('DELETE', ['E-NEW', 'e-nobody'])).toEqual({ status: 200, tags: ['e-Known', 'e-old'].sort() });
-      expect(await tagRows()).toBe(before + 1);
+      expect(await tagRows()).toBe(before + 3);
       expect(await events()).toEqual(['contact.tag_added', 'contact.tag_added', 'contact.tag_removed']);
 
       const found = await call('contacts/lookup', 'POST', a.apiKey, {}, { phone });

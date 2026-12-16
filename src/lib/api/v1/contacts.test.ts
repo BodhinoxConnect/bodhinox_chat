@@ -13,6 +13,14 @@ vi.mock('@/lib/contacts/tag-events', () => ({
     addContactTagAndDispatch(...args),
 }));
 
+// The tags the workspace already has, as the by-name query returns them.
+const existingTags = vi.hoisted(() => vi.fn(async (): Promise<{ id: string; key: string }[]> => []));
+vi.mock('@/lib/db/prisma', async (original) => ({ ...(await original<typeof import('@/lib/db/prisma')>()), getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/tenant', async (original) => ({
+  ...(await original<typeof import('@/lib/db/tenant')>()),
+  withTenant: (_context: unknown, run: (tx: unknown) => unknown) => run({ $queryRaw: existingTags }),
+}));
+
 const removeContactTag = vi.fn();
 vi.mock('@/lib/contacts/tag-write', async (original) => ({
   ...(await original<typeof import('@/lib/contacts/tag-write')>()),
@@ -230,6 +238,7 @@ describe('tags by name (v1.2-e)', () => {
     resolveImportTagIds.mockReset();
     addContactTagAndDispatch.mockReset();
     removeContactTag.mockReset();
+    existingTags.mockReset().mockResolvedValue([]);
   });
 
   it('parseTagNames takes 1 to 50 names of 1 to 100 characters and folds case', () => {
@@ -244,6 +253,16 @@ describe('tags by name (v1.2-e)', () => {
     await addContactTagsByName({} as DataClient, 'acc', 'user', 'c1', ['B', 'a']);
     expect(resolveImportTagIds.mock.calls[0][1]).toMatchObject({ accountId: 'acc', userId: 'user', canCreateTags: true });
     expect(addContactTagAndDispatch.mock.calls.map(([input]) => input.tagId)).toEqual(['tag-b', 'tag-a']);
+  });
+
+  it('uses the tags that exist and creates only the missing names', async () => {
+    existingTags.mockResolvedValue([{ id: 'tag-live', key: 'lead' }]);
+    await addContactTagsByName({} as DataClient, 'acc', 'user', 'c1', ['Lead']);
+    expect(resolveImportTagIds).not.toHaveBeenCalled();
+    resolveImportTagIds.mockResolvedValue({ tagIdByKey: new Map([['lead', 'tag-archived'], ['new', 'tag-new']]), skippedNames: [] });
+    await addContactTagsByName({} as DataClient, 'acc', 'user', 'c1', ['Lead', 'New']);
+    expect(resolveImportTagIds.mock.calls[0][1]).toMatchObject({ tagNames: ['New'] });
+    expect(addContactTagAndDispatch.mock.calls.map(([input]) => input.tagId)).toEqual(['tag-live', 'tag-live', 'tag-new']);
   });
 
   const carrying = (rows: unknown[] | null) => {
@@ -277,5 +296,12 @@ describe('tags by name (v1.2-e)', () => {
 
   it('findContactIdByPhone refuses a number without + before any read', async () => {
     await expect(findContactIdByPhone({} as DataClient, 'acc', '4155551212')).resolves.toBe('invalid');
+  });
+
+  it('findContactIdByPhone: none is null, a failed read throws without the number', async () => {
+    const reading = (result: unknown) => { const b = { select: () => b, eq: () => b, in: async () => result }; return { from: () => b } as unknown as DataClient; };
+    await expect(findContactIdByPhone(reading({ data: [], error: null }), 'acc', '+14155551212')).resolves.toBeNull();
+    await expect(findContactIdByPhone(reading({ data: [{ id: 'c1', phone: '14155551212' }], error: null }), 'acc', '+14155551212')).resolves.toBe('c1');
+    await expect(findContactIdByPhone(reading({ data: null, error: { message: 'down' } }), 'acc', '+14155551212')).rejects.toThrow(/^Contact lookup failed$/);
   });
 });
