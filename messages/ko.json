@@ -22467,7 +22467,12 @@
       "en": "영어 (English)",
       "es": "스페인어 (Español)",
       "ko": "한국어",
-      "pt": "포르투갈어 (Português)"
+      "pt": "포르투갈어 (Português)",
+      "hi": "힌디어 (हिन्दी)",
+      "ar": "아랍어 (العربية)",
+      "de": "독일어 (Deutsch)",
+      "fr": "프랑스어 (Français)",
+      "zh": "중국어 (中文)"
     },
     "consentKeywords": {
       "title": "수신 거부 및 재수신 키워드",

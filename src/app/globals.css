@@ -153,6 +153,11 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+/* Its own rule: --font-devanagari exists only on a Hindi page, and an undefined var() would void the whole stack. */
+:root:lang(hi) {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", var(--font-inter), var(--font-devanagari), "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
 /* ---- MODE: neutral surfaces ---- */
 
 html[data-mode="dark"] {

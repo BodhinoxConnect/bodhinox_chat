@@ -22467,7 +22467,12 @@
       "en": "Inglés (English)",
       "es": "Español",
       "ko": "Coreano (한국어)",
-      "pt": "Portugués (Português)"
+      "pt": "Portugués (Português)",
+      "hi": "Hindi (हिन्दी)",
+      "ar": "Árabe (العربية)",
+      "de": "Alemán (Deutsch)",
+      "fr": "Francés (Français)",
+      "zh": "Chino (中文)"
     },
     "consentKeywords": {
       "title": "Palabras para darse de baja y de alta",

@@ -4,7 +4,7 @@
 //   parseAppearanceInput  what an admin sends: the whole object, or null when anything is wrong
 //   publicAppearance      what a visitor's browser may get, for one language
 // Colours are #rrggbb only, pictures are media library ids only, and there is no CSS, font or URL field.
-import { APP_LOCALES, deploymentLocale, isAppLocale, type AppLocale } from '@/lib/i18n/locales';
+import { APP_LOCALES, deploymentLocale, isCoreLocale, type AppLocale } from '@/lib/i18n/locales';
 
 export const LAUNCHER_ICONS = ['chat', 'message', 'help'] as const;
 export const BUBBLES = ['round', 'soft', 'square'] as const;
@@ -63,7 +63,7 @@ function text(key: AppearanceTextKey, value: unknown): string | undefined {
 
 const texts: Reader<AppearanceTexts> = (value, strict) => {
   if (!isRecord(value)) return undefined;
-  if (strict && !Object.keys(value).every(isAppLocale)) return undefined;
+  if (strict && !Object.keys(value).every(isCoreLocale)) return undefined;
   const out: AppearanceTexts = {};
   for (const locale of APP_LOCALES) {
     const own = value[locale];
@@ -138,9 +138,9 @@ export function pickLocale(acceptLanguage: string | null | undefined, fixed: Wid
     const q = params.map((p) => p.trim()).find((p) => p.startsWith('q='));
     const weight = q === undefined ? 1 : Number(q.slice(2));
     return { locale: tag.trim().split('-')[0], weight: weight >= 0 && weight <= 1 ? weight : 0 };
-  }).filter((entry) => entry.weight > 0 && isAppLocale(entry.locale)).sort((a, b) => b.weight - a.weight);
+  }).filter((entry) => entry.weight > 0 && isCoreLocale(entry.locale)).sort((a, b) => b.weight - a.weight);
   const best = wanted[0]?.locale;
-  return isAppLocale(best) ? best : deploymentLocale();
+  return isCoreLocale(best) ? best : deploymentLocale();
 }
 
 /** What the chat frame and the loader get: one language's texts and picture paths, never storage keys. */

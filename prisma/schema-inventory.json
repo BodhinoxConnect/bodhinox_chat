@@ -3615,7 +3615,7 @@
         "nullable": true,
         "default": null,
         "reference": null,
-        "definition": "default_language text CONSTRAINT accounts_default_language_check CHECK (default_language IN ('en','es','ko','pt'))"
+        "definition": "default_language text CONSTRAINT accounts_default_language_check CHECK (default_language IN ('en','es','ko','pt','hi','ar','de','fr','zh'))"
       }
     ],
     "account_invitations": [
@@ -19891,7 +19891,7 @@
         "nullable": true,
         "default": null,
         "reference": null,
-        "definition": "language text CHECK (language IN ('en','es','ko','pt'))"
+        "definition": "language text CHECK (language IN ('en','es','ko','pt','hi','ar','de','fr','zh'))"
       },
       {
         "name": "quiet_enabled",

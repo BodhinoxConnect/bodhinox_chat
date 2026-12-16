@@ -18,12 +18,12 @@ import { createTranslator } from 'next-intl';
 // `t.rich()` (tag handlers). This test fails when one is wired to plain
 // `t()`. Reported by @Arifuzzamanjoy in #421.
 
-const MESSAGES = join(process.cwd(), 'messages', 'en.json');
+const MESSAGES_DIR = join(process.cwd(), 'messages');
 const SRC = join(process.cwd(), 'src');
 
-/** Leaf keypaths whose value next-intl cannot parse as an ICU message. */
-function icuHostileKeys(): string[] {
-  const catalogue = JSON.parse(readFileSync(MESSAGES, 'utf8'));
+/** Leaf keypaths of one catalogue file whose value next-intl cannot parse as an ICU message. */
+function icuHostileKeys(file = 'en.json'): string[] {
+  const catalogue = JSON.parse(readFileSync(join(MESSAGES_DIR, file), 'utf8'));
   const leaves: string[] = [];
   const walk = (node: unknown, path: string) => {
     if (node && typeof node === 'object' && !Array.isArray(node)) {
@@ -62,6 +62,13 @@ function tsxFiles(dir: string): string[] {
 }
 
 describe('ICU-hostile strings are not read with plain t()', () => {
+  it('no translation is unreadable where English is readable', () => {
+    const english = new Set(icuHostileKeys());
+    const files = readdirSync(MESSAGES_DIR).filter((file) => file.endsWith('.json') && file !== 'en.json');
+    expect(files).toContain('hi.json');
+    expect(files.flatMap((file) => icuHostileKeys(file).filter((key) => !english.has(key)).map((key) => `${file}: ${key}`))).toEqual([]);
+  });
+
   it('every {{…}} / raw-HTML message is consumed via t.raw() or t.rich()', () => {
     const hostile = icuHostileKeys();
     // Guard the guard: if this ever hits zero the walk or the parser probe

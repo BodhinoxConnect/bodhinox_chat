@@ -35,6 +35,21 @@ describe('staff email language', () => {
   });
 });
 
+describe('an extra language', () => {
+  it('shows English, never a key path, for what it does not translate', () => {
+    expect(getLocaleT('hi', 'Pwa')('shortcutInbox')).toBe('इनबॉक्स');
+    expect(getLocaleT('hi', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
+    expect(getLocaleT('de', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
+  });
+
+  it('is used for emails only while the switch lists it', () => {
+    vi.stubEnv('APP_EXTRA_LOCALES', '');
+    expect(staffEmailLocale('hi', 'pt')).toBe('pt');
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    expect(staffEmailLocale('hi', 'pt')).toBe('hi');
+  });
+});
+
 describe('emails to staff', () => {
   it('writes account emails in the given language, and the build language without one', () => {
     expect(verificationEmail('verify', 'https://x.test/l', 'pt').subject).toBe('Verifique seu e-mail do Bodhinox');
