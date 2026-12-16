@@ -3360,6 +3360,7 @@
     "loadMore": "Afficher plus",
     "unnamed": "Contact sans nom",
     "openChat": "Ouvrir la discussion",
+    "openComments": "Ouvrir les commentaires",
     "wasSent": "A été envoyé",
     "sendAgain": "Renvoyer",
     "markNotSent": "Marquer comme non envoyé",
@@ -3367,6 +3368,7 @@
     "confirmSendBody": "Ne le faites qu’après avoir vérifié la discussion. Si le premier message est bien arrivé, le client le recevra deux fois.",
     "confirmNotSentTitle": "Marquer comme non envoyé ?",
     "confirmNotSentBody": "Il quitte cette liste. Renvoyez-le depuis la discussion s’il est toujours nécessaire.",
+    "confirmNotSentCommentBody": "Elle quitte cette liste. Si elle est toujours nécessaire, refaites-la dans les commentaires Instagram.",
     "doneSent": "Marqué comme envoyé",
     "doneQueued": "Mis en file pour un nouvel envoi",
     "doneCampaign": "Marqué comme non envoyé. Utilisez Réessayer les échecs dans la campagne pour l’envoyer.",
@@ -3381,6 +3383,7 @@
       "rule": "Message de règle",
       "campaign": "Message de campagne",
       "scheduled_reply": "Réponse planifiée",
+      "instagram_comment": "Action sur un commentaire Instagram",
       "other": "Message"
     },
     "reasons": {

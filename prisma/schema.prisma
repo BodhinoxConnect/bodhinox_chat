@@ -3196,6 +3196,32 @@ model instagram_ai_comment_queue {
   @@index([account_id, created_at], map: "instagram_ai_comment_queue_created_idx")
 }
 
+/// igp-d (20270215600000_instagram_comment_actions): one moderation action an admin asked for on an Instagram comment
+/// or post. No customer comment text is stored; reply_text is the workspace's own. Members read, admins insert queued
+/// rows, the worker settles them once. SQL only: the partial unique index instagram_comment_actions_one_queued_idx
+/// (one queued action per comment or post) and the guard trigger.
+model instagram_comment_actions {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  instagram_account_id String @db.Uuid
+  media_id String
+  comment_id String?
+  /// 'reply' | 'hide' | 'unhide' | 'delete' | 'comments_off' | 'comments_on'
+  action String
+  reply_text String?
+  /// 'queued' | 'done' | 'failed' | 'unknown'
+  status String @default("queued")
+  result_id String?
+  error_code String?
+  requested_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([account_id, id])
+  @@index([account_id, instagram_account_id, media_id, created_at(sort: Desc)], map: "instagram_comment_actions_media_idx")
+  @@index([created_at], map: "instagram_comment_actions_created_idx")
+}
+
 /// Stage 4 (20261117190000_conversation_reminders): a personal reminder or snooze on a conversation, both channels.
 /// Staff text only (note). Members read; an agent or above writes their own rows (remind_at, note, status); the worker fires them.
 model conversation_reminders {

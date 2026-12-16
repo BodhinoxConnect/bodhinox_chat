@@ -3360,6 +3360,7 @@
     "loadMore": "显示更多",
     "unnamed": "未命名联系人",
     "openChat": "打开对话",
+    "openComments": "打开评论",
     "wasSent": "已发送",
     "sendAgain": "再次发送",
     "markNotSent": "标为未发送",
@@ -3367,6 +3368,7 @@
     "confirmSendBody": "请仅在检查对话后执行此操作。如果第一条消息已送达，客户会收到两次。",
     "confirmNotSentTitle": "标为未发送？",
     "confirmNotSentBody": "它会从此列表中移除。如仍有需要，请在对话中重新发送。",
+    "confirmNotSentCommentBody": "它会从此列表中移除。如仍有需要，请在 Instagram 评论中重新操作。",
     "doneSent": "已标为已发送",
     "doneQueued": "已排队等待重新发送",
     "doneCampaign": "已标为未发送。请在营销活动中使用“重试失败项”来发送。",
@@ -3381,6 +3383,7 @@
       "rule": "规则消息",
       "campaign": "营销活动消息",
       "scheduled_reply": "定时回复",
+      "instagram_comment": "Instagram 评论操作",
       "other": "消息"
     },
     "reasons": {
