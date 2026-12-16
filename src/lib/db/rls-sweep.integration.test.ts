@@ -248,14 +248,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
   });
 
-  it("[TEN-01] covers the alert settings (v1.3-a): forced RLS, a tenant policy, read only for the worker", async () => {
+  it("[TEN-01] covers the alert settings (v1.3-a, v1.3-e): forced RLS, a tenant policy, the worker marks the spend month only", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
         (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
         has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
-        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        (SELECT array_agg(a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'INSERT,UPDATE')) AS worker_columns
       FROM pg_class c WHERE c.oid = 'public.workspace_alert_settings'::regclass`);
-    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false, worker_columns: ["spend_alert_notified_period"] }]);
   });
 
   it("[TEN-01] covers the consent history (v1.1-i): forced RLS, tenant policies, append-only for app and worker", async () => {

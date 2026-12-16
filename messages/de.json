@@ -3541,5 +3541,32 @@
       "contact": "Hat einen Kontakt gesendet",
       "other": "Hat eine Nachricht gesendet"
     }
+  },
+  "UsageAlerts": {
+    "title": "Nutzungswarnungen",
+    "thresholdsLabel": "Warnen, wenn ein Tariflimit erreicht",
+    "thresholdsHint": "Bis zu 3 Warnstufen zwischen 10 % und 99 %. Bei 100 % wird immer gewarnt.",
+    "always": "100 %",
+    "addThreshold": "Stufe hinzufügen",
+    "removeThreshold": "{percent} % entfernen",
+    "recipientsLabel": "Wer diese Warnungen erhält",
+    "recipientsAll": "Alle Inhaber und Admins",
+    "recipientsChosen": "Nur diese Personen",
+    "recipientsHint": "Nur Inhaber und Admins können ausgewählt werden. Wer den Workspace verlässt, erhält keine Warnungen mehr.",
+    "spendLabel": "Warnen, wenn die geschätzten WhatsApp-Kosten in diesem Monat übersteigen",
+    "spendHint": "Dies ist eine Schätzung aus den Tageswerten von Meta, nicht Ihr Guthaben oder Ihre Rechnung. Meta rechnet direkt mit Ihnen ab, und die Werte können einen Tag später eintreffen. Sie werden einmal im Monat informiert.",
+    "spendSoFar": "Bisher in diesem Monat: etwa {amount}",
+    "spendUnavailable": "Verfügbar, sobald Meta Kosten für Ihr WhatsApp-Konto meldet.",
+    "save": "Speichern",
+    "saved": "Nutzungswarnungen gespeichert",
+    "failed": "Nutzungswarnungen konnten nicht gespeichert werden",
+    "invalidThresholds": "Verwenden Sie ganze Zahlen von 10 bis 99, jede nur einmal.",
+    "invalidRecipients": "Wählen Sie Inhaber oder Admins dieses Workspace aus.",
+    "invalidAmount": "Geben Sie einen Betrag über 0 ein.",
+    "notice": {
+      "thresholdTitle": "{percent} % eines Tariflimits genutzt",
+      "spendTitle": "Geschätzte WhatsApp-Kosten über {limit}",
+      "spendBody": "Die Werte von Meta zeigen bisher etwa {amount} an WhatsApp-Kosten in diesem Monat. Dies ist eine Schätzung; den genauen Betrag finden Sie auf der Abrechnungsseite von Meta."
+    }
   }
 }

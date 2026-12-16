@@ -3541,5 +3541,32 @@
       "contact": "发来一个联系人",
       "other": "发来一条消息"
     }
+  },
+  "UsageAlerts": {
+    "title": "用量提醒",
+    "thresholdsLabel": "套餐限额达到以下比例时提醒",
+    "thresholdsHint": "最多可设 3 个提醒级别，范围为 10% 到 99%。达到 100% 时始终会提醒。",
+    "always": "100%",
+    "addThreshold": "添加级别",
+    "removeThreshold": "移除 {percent}%",
+    "recipientsLabel": "谁会收到这些提醒",
+    "recipientsAll": "所有所有者和管理员",
+    "recipientsChosen": "仅限这些人",
+    "recipientsHint": "只能选择所有者和管理员。离开工作区的人将不再收到提醒。",
+    "spendLabel": "本月预估 WhatsApp 费用超过以下金额时提醒",
+    "spendHint": "这是根据 Meta 每日数据得出的估算，并非您的余额或账单。Meta 直接向您收费，数据可能会延迟一天。每月提醒一次。",
+    "spendSoFar": "本月至今：约 {amount}",
+    "spendUnavailable": "Meta 报告您的 WhatsApp 账户产生费用后即可使用。",
+    "save": "保存",
+    "saved": "用量提醒已保存",
+    "failed": "无法保存用量提醒",
+    "invalidThresholds": "请使用 10 到 99 之间的整数，且不要重复。",
+    "invalidRecipients": "请选择此工作区的所有者或管理员。",
+    "invalidAmount": "请输入大于 0 的金额。",
+    "notice": {
+      "thresholdTitle": "已使用套餐限额的 {percent}%",
+      "spendTitle": "预估 WhatsApp 费用已超过 {limit}",
+      "spendBody": "Meta 的数据显示，本月至今的 WhatsApp 费用约为 {amount}。这是估算金额，准确金额请查看 Meta 的账单页面。"
+    }
   }
 }

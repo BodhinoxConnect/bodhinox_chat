@@ -278,6 +278,36 @@ window (dedupe key), and each job reads that workspace only, inside `withTenant`
   so the write path stays quiet too. A limit that becomes unlimited clears its rows.
 - A cap under 5 sends no 80% alert, as above.
 
+**Editable levels and recipients (v1.3-e, `USAGE_ALERT_SETTINGS_ENABLED`, off by default).** With the switch on,
+admins edit them in Settings → Plan & usage → Usage alerts (`/api/account/alert-settings/usage`, stored on
+`workspace_alert_settings`; one list for every plan limit). With it off, everything above is unchanged and the
+settings are not read.
+
+- Levels: 80, 90 and 100 until saved; at most 4, whole numbers from 10, and 100 is always one of them. A cap
+  under 5 still alerts at 100 only.
+- The sweep fires every level. The write-path notice and its billing email stay at 80 and 100, and skip 80 when
+  the workspace removed it. `usage_notices` holds 80 and 100 only; other levels live in `usage_alerts`.
+- A level below one the workspace was already told about is recorded without an alert, so turning the switch on
+  or adding a level never announces old news. A removed level's row is cleared at the next sweep.
+- Recipients: every owner and admin, or a chosen list of them (up to 20). The list is checked when saved and again
+  when an alert goes out; someone removed or no longer an admin is skipped, and when nobody on it is left, every
+  owner and admin is told. It applies to the in-app notifications of both paths (and the email digest and push
+  that follow them), not to the billing email.
+
+### Estimated WhatsApp charges alert
+
+Same switch and card. Meta gives no balance, so this is **not** a balance alert: it warns when Meta's own daily
+figures for this IST month (`whatsapp_message_costs`, one currency) reach an amount the admin sets. It is an
+estimate that can be a day late, and Meta bills the workspace directly.
+
+- Checked on the worker right after the daily `whatsapp.message_cost_sync`, for every plan (also unlimited ones).
+- One `usage_limit` notification per month and amount, to the same recipients. The month is marked in
+  `spend_alert_notified_period` in the same transaction, so a retried job or two runs at once alert once. Changing
+  the amount can alert again in the same month.
+- The server stamps the currency: the one Meta charged most in over the last 35 days. Before Meta has reported any
+  charge an amount cannot be saved (`no_cost_data`).
+- Charges that Meta reports only after the month has ended are not checked against that month.
+
 The console **Overview** shows "Near a limit" (`GET /api/platform/near-limits`, every console role,
 `crm_platform_near_limits`): workspace, limit, used and cap from the latest sweep, highest
 threshold first, at most 100 rows. No other usage or customer data.

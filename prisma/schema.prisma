@@ -3630,6 +3630,13 @@ model workspace_alert_settings {
   instant_events String[] @default(["number_quality", "flow_failed", "webhook_disabled", "usage_limit", "ai_key_failing", "sla_breach", "handoff_unassigned"])
   /// off | daily | weekly
   failure_summary String @default("off")
+  /// v1.3-e (20270215400000): NULL = default levels; NULL = every owner and admin
+  usage_thresholds Int[] @db.SmallInt
+  usage_recipients String[] @db.Uuid
+  spend_alert_amount Decimal? @db.Decimal(14, 2)
+  spend_alert_currency String?
+  /// 'YYYY-MM' (IST) last alerted
+  spend_alert_notified_period String?
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

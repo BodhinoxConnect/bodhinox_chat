@@ -24453,5 +24453,32 @@
       "number_not_found": "Escolha um número que ainda esteja conectado.",
       "hook_limit": "Você atingiu o limite de 20 links. Exclua um primeiro."
     }
+  },
+  "UsageAlerts": {
+    "title": "Alertas de uso",
+    "thresholdsLabel": "Avisar quando um limite do plano atingir",
+    "thresholdsHint": "Até 3 níveis de aviso entre 10% e 99%. O aviso aos 100% é sempre enviado.",
+    "always": "100%",
+    "addThreshold": "Adicionar um nível",
+    "removeThreshold": "Remover {percent}%",
+    "recipientsLabel": "Quem recebe estes alertas",
+    "recipientsAll": "Todos os proprietários e administradores",
+    "recipientsChosen": "Apenas estas pessoas",
+    "recipientsHint": "Só é possível escolher proprietários e administradores. Quem sai do espaço de trabalho deixa de receber alertas.",
+    "spendLabel": "Avisar quando as cobranças estimadas do WhatsApp neste mês passarem de",
+    "spendHint": "Esta é uma estimativa com base nos números diários da Meta, não o seu saldo nem a sua fatura. A Meta cobra diretamente de você e os números podem atrasar um dia. O aviso é enviado uma vez por mês.",
+    "spendSoFar": "Neste mês até agora: cerca de {amount}",
+    "spendUnavailable": "Disponível assim que a Meta informar cobranças na sua conta do WhatsApp.",
+    "save": "Salvar",
+    "saved": "Alertas de uso salvos",
+    "failed": "Não foi possível salvar os alertas de uso",
+    "invalidThresholds": "Use números inteiros de 10 a 99, cada um uma só vez.",
+    "invalidRecipients": "Escolha proprietários ou administradores deste espaço de trabalho.",
+    "invalidAmount": "Digite um valor acima de 0.",
+    "notice": {
+      "thresholdTitle": "{percent}% de um limite do plano usado",
+      "spendTitle": "As cobranças estimadas do WhatsApp passaram de {limit}",
+      "spendBody": "Os números da Meta mostram cerca de {amount} em cobranças do WhatsApp neste mês até agora. É uma estimativa; veja o valor exato na página de cobrança da Meta."
+    }
   }
 }
