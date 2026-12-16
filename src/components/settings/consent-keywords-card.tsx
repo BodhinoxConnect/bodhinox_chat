@@ -70,13 +70,14 @@ function useConsentForm(data: ConsentSettingsData) {
   const canEdit = useCan('edit-settings');
   const [form, setForm] = useState(data.settings);
   const [saving, setSaving] = useState(false);
-  const save = async (next: WhatsAppConsentSettings): Promise<boolean> => {
+  const save = async (next: WhatsAppConsentSettings | (() => Promise<WhatsAppConsentSettings>)): Promise<boolean> => {
     setSaving(true);
     try {
+      const settings = typeof next === 'function' ? await next() : next;
       const res = await authFetch('/api/account/consent-settings', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(next),
+        body: JSON.stringify(settings),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
@@ -168,14 +169,24 @@ export function WhatsAppConsentForm({ data }: { data: ConsentSettingsData }) {
   );
 }
 
-/** The every-channel switch on the Instagram tab; it saves at once and leaves the WhatsApp settings as loaded. */
+/**
+ * The saved settings as they are now, with the every-channel flag changed. PUT replaces every field, so the copy
+ * this page loaded earlier could undo words or replies another admin saved since.
+ */
+export async function latestWithAllChannels(on: boolean): Promise<WhatsAppConsentSettings> {
+  const res = await authFetch('/api/account/consent-settings', { cache: 'no-store' });
+  if (!res.ok) throw new Error('Consent settings could not be read');
+  return { ...((await res.json()) as ConsentSettingsData).settings, all_channels: on };
+}
+
+/** The every-channel switch on the Instagram tab; it saves at once and leaves the WhatsApp settings as saved. */
 export function InstagramAllChannels({ data }: { data: ConsentSettingsData }) {
   const { form, setForm, save, editable } = useConsentForm(data);
   return (
     <AllChannelsRow checked={form.all_channels} disabled={!editable} onChange={(on) => {
       const before = form;
       setForm({ ...form, all_channels: on });
-      void save({ ...form, all_channels: on }).then((saved) => { if (!saved) setForm(before); });
+      void save(() => latestWithAllChannels(on)).then((saved) => { if (!saved) setForm(before); });
     }} />
   );
 }

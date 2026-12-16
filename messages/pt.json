@@ -22432,7 +22432,7 @@
       "saved": "Configurações de cancelamento salvas",
       "saveFailed": "Não foi possível salvar. Tente novamente.",
       "adminOnly": "Somente administradores podem alterar estas configurações.",
-      "invalidKeywords": "Revise suas palavras: até 20 em cada lista, até 50 caracteres, nenhuma nas duas listas e nenhuma palavra de cancelamento incluída como palavra para reativar.",
+      "invalidKeywords": "Revise suas palavras: até 20 em cada lista, até 50 caracteres, nenhuma nas duas listas e nenhuma palavra incluída na lista oposta (STOP não pode reativar nem START cancelar).",
       "invalidReply": "Uma resposta pode ter até 1.000 caracteres.",
       "invalidButton": "O botão precisa de uma resposta de cancelamento e seu texto pode ter até 20 caracteres."
     }

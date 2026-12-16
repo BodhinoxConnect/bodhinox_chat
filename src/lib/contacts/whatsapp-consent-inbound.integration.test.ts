@@ -116,9 +116,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WhatsApp STOP and START wit
 
   it('leaves an unclear send for review and never repeats it', async () => {
     meta.mockRejectedValue(new Error('socket hang up'));
+    const flow = (await q("INSERT INTO flows(account_id,user_id,name,trigger_type) VALUES($1,$2,'Running','manual') RETURNING id", [A, ownerA]))[0].id;
+    const run = (await q(`INSERT INTO flow_runs(account_id,flow_id,user_id,contact_id,conversation_id,status,current_node_key)
+      VALUES($1,$2,$3,$4,$5,'active','ask') RETURNING id`, [A, flow, ownerA, a.contact, a.conversation]))[0].id;
     const job = await inbound(a, 'STOP');
     await expect(processInboundActions(job)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
     const calls = meta.mock.calls.length;
+    // The unclear reply holds back nothing else: the running flow has ended and the webhook step is done.
+    expect(await q('SELECT status, end_reason FROM flow_runs WHERE id=$1', [run])).toEqual([{ status: 'cancelled', end_reason: 'contact_opted_out' }]);
+    expect(await q("SELECT 1 FROM inbound_action_steps WHERE message_id=$1 AND stage='message_webhook' AND status='completed'", [job.messageId])).toHaveLength(1);
     await expect(processInboundActions(job)).rejects.toMatchObject({ name: 'UncertainDispatchError' });
     expect(meta).toHaveBeenCalledTimes(calls);
     expect((await intents(job)).map((row) => row.status)).toEqual(['unknown']);

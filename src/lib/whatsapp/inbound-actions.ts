@@ -14,7 +14,7 @@ import { dispatchQuickReplyAction } from "./quick-reply-actions";
 import { runInboundStage, type InboundActionsPayload } from "./ingest";
 import { applyConsentKeyword, consentKeyword, quickReplyOptOut, type ConsentKeyword, type CustomConsentKeywords } from "@/lib/contacts/consent";
 import { whatsappConsentSettingsEnabled, workerWhatsAppConsentSettings } from "@/lib/contacts/consent-settings";
-import { resolveWhatsAppInboundConsent, respondToWhatsAppConsent } from "@/lib/contacts/whatsapp-consent-inbound";
+import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from "@/lib/contacts/whatsapp-consent-inbound";
 import { withTenant } from "@/lib/db/tenant";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { applyFormSaveTo, loadFormDefinition } from "./forms/responses";
@@ -130,7 +130,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // v1.1-h (switch on): also the workspace's own words, a Resubscribe tap and one confirmation reply.
     const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,text) : null;
     const keyword=consent ? consent.keyword : inboundConsentKeyword(input,text);
-    if(consent&&keyword) await respondToWhatsAppConsent(db,input,consent,stage);
+    if(consent?.keyword) await recordWhatsAppConsent(db,input,consent,stage);
     else if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
     // STOP also ends the contact's running flows, so no timer or payment resume sends more.
     if(keyword==="opt_out") await endRunsOnOptOut(db,input);
@@ -200,6 +200,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
     }));
+    // The only send for a STOP/START, so it comes last: an unclear result stops the job here, after the consent, the
+    // ended flows and the webhook.
+    if(consent?.keyword) await replyToWhatsAppConsent(input,consent,stage);
     // Advisory AI assessment (Phase 13): only queues a debounced job for typed
     // customer text, never sends, and never throws. The env check keeps the
     // stage off the hot path when the deployment kill switch is off.

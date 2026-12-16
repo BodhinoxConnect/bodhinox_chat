@@ -90,6 +90,8 @@ export function parseWhatsAppConsentSettingsInput(body: unknown): WhatsAppConsen
   // One word cannot do both, and an opt-in word that already reads as an opt-out could never opt in.
   if (optIn.some((word) => optOut.includes(word) || consentKeyword(word) === 'opt_out'))
     throw new WhatsAppConsentSettingsError('invalid_keywords');
+  // Opt-out wins, so an own opt-out word that is a built-in opt-in (START) would opt out whoever tries to come back.
+  if (optOut.some((word) => consentKeyword(word) === 'opt_in')) throw new WhatsAppConsentSettingsError('invalid_keywords');
   const settings: WhatsAppConsentSettings = {
     opt_out_keywords: optOut,
     opt_in_keywords: optIn,

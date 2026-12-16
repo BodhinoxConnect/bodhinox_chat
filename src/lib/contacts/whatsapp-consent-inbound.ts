@@ -3,8 +3,8 @@
 //
 //   1. resolve: built-in words plus the workspace's own (whole message only, opt-out wins), a template
 //      quick-reply opt-out, or a tap on the Resubscribe button this workspace sent to this contact.
-//   2. record the consent first (local, replay safe), on one channel or on all of them.
-//   3. send the one confirmation through an outbound intent keyed to the inbound message, inside a stage
+//   2. recordWhatsAppConsent: local and replay safe, on one channel or on all of them.
+//   3. replyToWhatsAppConsent, after the caller ended the contact's flows and queued the webhook: the one confirmation through an outbound intent keyed to the inbound message, inside a stage
 //      checkpoint. An unclear result waits for review and is never sent again.
 import { engineSendText } from '@/lib/automations/meta-send';
 import { isSuspended } from '@/lib/billing/suspension';
@@ -67,9 +67,9 @@ export async function resubscribeTapValid(accountId: string, contactId: string, 
   return rows.length > 0;
 }
 
-/** Records the consent, then sends the workspace's confirmation (if it has one) at most once per inbound message. */
-export async function respondToWhatsAppConsent(db: DataClient, input: MessageActionsPayload, resolved: ResolvedWhatsAppConsent, stage: Stage): Promise<void> {
-  const { keyword, settings } = resolved;
+/** Records the consent. Sends nothing, so an unclear confirmation can never hold back what a STOP must do. */
+export async function recordWhatsAppConsent(db: DataClient, input: MessageActionsPayload, resolved: ResolvedWhatsAppConsent, stage: Stage): Promise<void> {
+  const { keyword } = resolved;
   if (!keyword) return;
   if (keyword === 'opt_out') await recordConsent(db, input, keyword, resolved);
   // Once per message: the job can run again long after (a retry, or an admin's "send again"), and a replayed
@@ -82,6 +82,11 @@ export async function respondToWhatsAppConsent(db: DataClient, input: MessageAct
       throw new NotDispatchedError('Contact consent update failed');
     }
   });
+}
+
+/** Sends the workspace's confirmation (if it has one) at most once per inbound message. Call it last: an unclear send throws. */
+export async function replyToWhatsAppConsent(input: MessageActionsPayload, { keyword, settings }: ResolvedWhatsAppConsent, stage: Stage): Promise<void> {
+  if (!keyword) return;
   const reply = keyword === 'opt_out' ? settings.opt_out_reply : settings.opt_in_reply;
   if (reply) await stage(`consent_reply:${keyword}`, () => sendWhatsAppConsentReply(input, keyword, reply, settings));
 }
@@ -99,7 +104,7 @@ async function recordConsent(db: DataClient, input: MessageActionsPayload, keywo
       AND resource_id=${contactId}::text AND metadata->>'message_id'=${input.messageId}::text)`, getWorkerPrisma());
 }
 
-type SkipCode = 'contact_blocked' | 'workspace_suspended' | 'number_unavailable' | 'provider_rejected';
+type SkipCode = 'contact_blocked' | 'workspace_suspended' | 'number_unavailable' | 'provider_rejected' | 'staging_refused';
 
 /**
  * The confirmation, from the conversation's own number. Every refusal is decided before the outbound intent, so
@@ -124,6 +129,9 @@ export async function sendWhatsAppConsentReply(input: MessageActionsPayload, key
   } catch (error) {
     // UncertainDispatchError propagates: the checkpoint records it for review, never a resend.
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) return skipped('provider_rejected');
+    // dispatchOnce's own "refused before the provider" errors: nothing was sent, so nothing is unclear.
+    if (error instanceof NoNumberError) return skipped('number_unavailable');
+    if (error instanceof Error && error.name === 'StagingSendRefusedError') return skipped('staging_refused');
     throw error;
   }
   return 'sent';

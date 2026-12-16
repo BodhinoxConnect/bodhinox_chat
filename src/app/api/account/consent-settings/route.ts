@@ -4,7 +4,7 @@
 //   channels: { instagram } } (defaults when never saved). Read as the member, under RLS.
 // PUT (admins and owners): replaces them with the same shape; absent fields are empty or off. Keywords: up to
 //   20 each, 1-50 characters, stored trimmed and lowercased; a word cannot be in both lists, and a word that is a
-//   built-in opt-out cannot be an opt-in word. Replies: up to 1,000 characters. The button needs an opt-out reply
+//   built-in opt-out cannot be an opt-in word, nor the reverse. Replies: up to 1,000 characters. The button needs an opt-out reply
 //   and its label is up to 20 characters. Writes one audit row (counts and on/off only).
 //   400 { error, code: invalid_keywords | invalid_reply | invalid_button }.
 //   CSRF/mutation origin is enforced by src/proxy.ts. Behind WHATSAPP_CONSENT_SETTINGS_ENABLED (404 when off,

@@ -36,6 +36,9 @@ describe('parseWhatsAppConsentSettingsInput', () => {
     // Reads as a built-in opt-out, which always wins, so it could never opt in.
     [{ opt_in_keywords: ['stop'] }, 'invalid_keywords'],
     [{ opt_in_keywords: ['opt-out!'] }, 'invalid_keywords'],
+    // Opt-out wins, so START would opt the customer out again.
+    [{ opt_out_keywords: ['Start'] }, 'invalid_keywords'],
+    [{ opt_out_keywords: ['subscribe'] }, 'invalid_keywords'],
     [{ opt_out_reply: 'x'.repeat(1001) }, 'invalid_reply'],
     [{ opt_in_reply: 5 }, 'invalid_reply'],
     [{ opt_in_reply: 'a\u0000b' }, 'invalid_reply'],

@@ -9,8 +9,9 @@ const h = vi.hoisted(() => ({ canEdit: true }));
 vi.mock('@/hooks/use-can', () => ({ useCan: () => h.canEdit }));
 vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn(() => new Promise(() => {})) }));
 
+import { authFetch } from '@/lib/auth/client';
 import { BUILT_IN_OPT_IN, BUILT_IN_OPT_OUT } from '@/lib/contacts/consent';
-import { ConsentKeywordsCard, InstagramAllChannels, WhatsAppConsentForm, type ConsentSettingsData } from './consent-keywords-card';
+import { ConsentKeywordsCard, InstagramAllChannels, latestWithAllChannels, WhatsAppConsentForm, type ConsentSettingsData } from './consent-keywords-card';
 
 const markup = (node: React.ReactNode) => renderToStaticMarkup(
   <NextIntlClientProvider locale="en" messages={{}} onError={() => {}} getMessageFallback={({ namespace, key }) => `${namespace}.${key}`}>
@@ -82,5 +83,14 @@ describe('WhatsApp consent form (v1.1-h)', () => {
     const html = markup(<InstagramAllChannels data={data({ all_channels: true })} />);
     expect(switchTag(html, 'allChannels')).toContain('aria-checked="true"');
     expect(html).not.toContain('<textarea');
+  });
+
+  it('changes the every-channel flag on the settings saved now, not on the copy loaded earlier', async () => {
+    const saved = data({ opt_out_keywords: ['salir'], opt_out_reply: 'Saved by someone else.' });
+    vi.mocked(authFetch).mockResolvedValueOnce(Response.json(saved));
+    expect(await latestWithAllChannels(true)).toEqual({ ...saved.settings, all_channels: true });
+    expect(authFetch).toHaveBeenLastCalledWith('/api/account/consent-settings', { cache: 'no-store' });
+    vi.mocked(authFetch).mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    await expect(latestWithAllChannels(true)).rejects.toThrow();
   });
 });

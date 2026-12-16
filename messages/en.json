@@ -22432,7 +22432,7 @@
       "saved": "Opt-out settings saved",
       "saveFailed": "Could not save. Try again.",
       "adminOnly": "Only admins can change these settings.",
-      "invalidKeywords": "Check your words: up to 20 each, up to 50 characters, no word in both lists, and no built-in opt-out word as an opt-in word.",
+      "invalidKeywords": "Check your words: up to 20 each, up to 50 characters, no word in both lists, and no built-in word in the opposite list (STOP cannot opt in, START cannot opt out).",
       "invalidReply": "A reply can have up to 1,000 characters.",
       "invalidButton": "The button needs an opt-out reply, and its text can have up to 20 characters."
     }

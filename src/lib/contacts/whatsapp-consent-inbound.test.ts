@@ -27,7 +27,8 @@ vi.mock('@/lib/jobs/dispatch', async (original) => ({ ...(await original<typeof 
 
 import { NotDispatchedError, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { resolveWhatsAppInboundConsent, respondToWhatsAppConsent } from './whatsapp-consent-inbound';
+import { NoNumberError } from '@/lib/whatsapp/numbers';
+import { recordWhatsAppConsent, replyToWhatsAppConsent, resolveWhatsAppInboundConsent } from './whatsapp-consent-inbound';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const STOP_ID = '00000000-0000-4000-8000-000000000002';
@@ -40,7 +41,8 @@ let stages: Map<string, unknown>;
 const stage = async <T>(name: string, action: () => Promise<T>): Promise<T> => { const result = await action(); stages.set(name, result); return result; };
 async function run(input: MessageActionsPayload) {
   const resolved = await resolveWhatsAppInboundConsent(input, input.contentText ?? '');
-  await respondToWhatsAppConsent({} as never, input, resolved, stage);
+  await recordWhatsAppConsent({} as never, input, resolved, stage);
+  await replyToWhatsAppConsent(input, resolved, stage);
 }
 
 beforeEach(() => {
@@ -78,7 +80,7 @@ describe('resolveWhatsAppInboundConsent', () => {
   });
 });
 
-describe('respondToWhatsAppConsent', () => {
+describe('recordWhatsAppConsent and replyToWhatsAppConsent', () => {
   it('records the consent and sends nothing without a saved reply', async () => {
     await run(message({ contentText: 'STOP' }));
     expect(h.apply).toHaveBeenCalledWith(expect.anything(), ID, ID, 'opt_out');
@@ -142,6 +144,16 @@ describe('respondToWhatsAppConsent', () => {
     expect(stages.get('consent_reply:opt_out')).toBe('skipped:contact_blocked');
     expect(h.dispatch).not.toHaveBeenCalled();
     expect(h.apply).toHaveBeenCalledTimes(3);
+  });
+  it.each([
+    [new NoNumberError('disconnected'), 'number_unavailable'],
+    [Object.assign(new Error('refused'), { name: 'StagingSendRefusedError' }), 'staging_refused'],
+  ])('treats a send refused before the provider as a skip: %s', async (error, code) => {
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    h.settings = { opt_out_reply: 'Done.' };
+    h.dispatch.mockRejectedValueOnce(error);
+    await run(message({ contentText: 'STOP' }));
+    expect(stages.get('consent_reply:opt_out')).toBe(`skipped:${code}`);
   });
   it('treats a rejection as a skip and lets an unclear result through, logging no text', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
