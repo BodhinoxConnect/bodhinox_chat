@@ -18,6 +18,7 @@ vi.mock('@/lib/flows/engine', () => ({
   startTagAddedFlows: mocks.startFlows,
 }));
 
+import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
 import {
   addContactTagAndDispatch,
   getTagChainDepth,
@@ -73,6 +74,20 @@ describe('tag_added flows', () => {
 });
 
 describe('addContactTagAndDispatch', () => {
+  it('runs rules and flows in the workspace scope from a web request, and keeps the scope of a job', async () => {
+    mocks.add.mockResolvedValue(true);
+    const seen: unknown[] = [];
+    mocks.dispatch.mockImplementation(async () => { seen.push(currentJobScope()); });
+    mocks.startFlows.mockImplementation(async () => { seen.push(currentJobScope()); });
+    await addContactTagAndDispatch(base);
+    const own = { accountId: 'account-1', role: 'owner' as const };
+    expect(seen).toEqual([own, own]);
+    seen.length = 0;
+    const job = { ...own, userId: 'user-1' };
+    await withJobScope(job, () => addContactTagAndDispatch(base));
+    expect(seen).toEqual([job, job]);
+  });
+
   it('dispatches once for a newly inserted tag and propagates depth', async () => {
     mocks.add.mockResolvedValue(true);
 
