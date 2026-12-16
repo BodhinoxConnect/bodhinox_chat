@@ -111,6 +111,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app inactivity warnin
   beforeEach(() => {
     mail.sendMail.mockReset().mockResolvedValue({});
     vi.stubEnv('PHONE_APP_INACTIVITY_ALERTS_ENABLED', 'true');
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', '');
     vi.stubEnv('WHATSAPP_COEXISTENCE_ENABLED', 'true');
     vi.stubEnv('SMTP_URL', 'smtp://localhost:1');
     vi.stubEnv('AUTH_EMAIL_FROM', 'noreply@example.invalid');
@@ -333,6 +334,86 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app inactivity warnin
       await sendPhoneAppInactivityEmail(offboarded.acc, offboarded.payload);
       expect(mail.sendMail).not.toHaveBeenCalled();
       expect(await intents(active.acc)).toEqual([]);
+    });
+  });
+
+  describe('with instant urgent emails (v1.3-a)', () => {
+    const entries = (accountId: string) =>
+      all('SELECT user_id, instant FROM notification_email_queue WHERE account_id=$1 ORDER BY user_id', [accountId]);
+    const instantJobs = (accountId: string) =>
+      all("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='inbox.notification_instant_email'", [accountId]);
+
+    it('emails every owner and admin through the instant alert at day 12 and 13, with no direct email', async () => {
+      vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+      const acc = await workspace();
+      const seen = ago(20 * DAY);
+      await number(acc, { seen });
+      await runPhoneAppInactivity(acc, after(seen, 10));
+      expect(await entries(acc)).toEqual([]);
+      await runPhoneAppInactivity(acc, after(seen, 12));
+      await runPhoneAppInactivity(acc, after(seen, 12.5));
+      expect(await entries(acc)).toEqual([ownerA, adminA].sort().map((user_id) => ({ user_id, instant: true })));
+      expect(await instantJobs(acc)).toEqual([{ payload: {} }]);
+      await runPhoneAppInactivity(acc, after(seen, 13));
+      expect(await entries(acc)).toHaveLength(4);
+      expect(await instantJobs(acc)).toHaveLength(2);
+      expect(await emailJobs(acc)).toEqual([]);
+    });
+
+    it('keeps the direct email in a workspace that took number quality off its list', async () => {
+      vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+      const acc = await workspace();
+      await q("INSERT INTO workspace_alert_settings(account_id,instant_events) VALUES($1,ARRAY['flow_failed'])", [acc]);
+      const seen = ago(20 * DAY);
+      await number(acc, { seen });
+      await runPhoneAppInactivity(acc, after(seen, 12));
+      expect(await entries(acc)).toEqual([]);
+      expect(await instantJobs(acc)).toEqual([]);
+      expect(await emailJobs(acc)).toHaveLength(1);
+    });
+
+    it('a direct email queued before the switch still goes, and the next check adds no second one', async () => {
+      const acc = await workspace();
+      await number(acc, { seen: ago(12 * DAY + HOUR) });
+      await runPhoneAppInactivity(acc);
+      const [job] = await emailJobs(acc);
+      vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+      await runPhoneAppInactivity(acc);
+      expect(await entries(acc)).toEqual([]);
+      await sendPhoneAppInactivityEmail(acc, job.payload);
+      expect(mail.sendMail).toHaveBeenCalledTimes(1);
+    });
+
+    it('turned on after the direct email was queued, forces no second email on an admin with in-app and email off', async () => {
+      const acc = await workspace();
+      const seen = ago(20 * DAY);
+      await number(acc, { seen });
+      await q("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email) VALUES($1,$2,'number_quality',false,false)", [acc, adminA]);
+      await runPhoneAppInactivity(acc, after(seen, 12));
+      expect(await emailJobs(acc)).toHaveLength(1);
+      vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+      await runPhoneAppInactivity(acc, after(seen, 12.5));
+      expect(await entries(acc)).toEqual([]);
+      expect(await instantJobs(acc)).toEqual([]);
+      // The next stage is a new email, and reaches that admin.
+      await runPhoneAppInactivity(acc, after(seen, 13));
+      expect(await entries(acc)).toEqual([ownerA, adminA].sort().map((user_id) => ({ user_id, instant: true })));
+      expect(await emailJobs(acc)).toHaveLength(1);
+    });
+
+    it.each(['list', 'switch'])('the %s turned off after the instant email queues no direct one for that stage', async (off) => {
+      vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+      const acc = await workspace();
+      const seen = ago(20 * DAY);
+      await number(acc, { seen });
+      await runPhoneAppInactivity(acc, after(seen, 12));
+      expect(await entries(acc)).toHaveLength(2);
+      if (off === 'switch') vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', '');
+      else await q("INSERT INTO workspace_alert_settings(account_id,instant_events) VALUES($1,ARRAY['flow_failed'])", [acc]);
+      await runPhoneAppInactivity(acc, after(seen, 12.5));
+      expect(await emailJobs(acc)).toEqual([]);
+      await runPhoneAppInactivity(acc, after(seen, 13));
+      expect((await emailJobs(acc)).map((job) => job.payload.stage)).toEqual([13]);
     });
   });
 

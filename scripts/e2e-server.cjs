@@ -41,8 +41,10 @@ delete process.env.KHAGA_SUPPORT_ACCOUNTS;
 process.env.INBOX_COLLISION_ENABLED = 'true';
 // v1.1-j installable web app is off by default; e2e/pwa.spec.ts needs it on.
 process.env.PWA_INSTALL_ENABLED = 'true';
-// v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts needs Hindi offered.
-process.env.APP_EXTRA_LOCALES = 'hi';
+// v1.1-m extra interface languages are off by default; e2e/hindi.spec.ts and e2e/region-format.spec.ts need them offered.
+process.env.APP_EXTRA_LOCALES = 'hi,de,fr,zh';
+// v1.1-q region formats are off by default; e2e/region-format.spec.ts needs them on. Without a chosen region nothing changes.
+process.env.REGION_FORMAT_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.

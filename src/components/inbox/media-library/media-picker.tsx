@@ -11,7 +11,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Film, Loader2, Music, Search, Trash2, Upload } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";

@@ -20,6 +20,9 @@ export const PAYMENTS_PAGE_SIZE = 10;
 export interface SummaryOrder {
   id: string;
   external_id: string | null;
+  /** 'shopify' or 'woocommerce' for an order of a connected store, with that store's number. */
+  source: string;
+  external_number: string | null;
   status: string;
   currency: string;
   total_minor: number;
@@ -90,7 +93,7 @@ export async function contactCommerceSummary(ctx: TenantContext, contactId: stri
       ? Prisma.sql`
         (SELECT count(*) FROM orders o WHERE o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid)::int AS order_count,
         (SELECT COALESCE(json_agg(x), '[]'::json) FROM (
-          SELECT o.id::text AS id, o.external_id, o.status, o.currency, o.total_minor::text AS total_minor, o.created_at
+          SELECT o.id::text AS id, o.external_id, o.source, o.external_number, o.status, o.currency, o.total_minor::text AS total_minor, o.created_at
           FROM orders o WHERE o.account_id=${a}::uuid AND o.contact_id=${contactId}::uuid
           ORDER BY o.created_at DESC, o.id DESC LIMIT ${SUMMARY_LIMIT}) x) AS orders,
         (SELECT count(*) FROM customer_payments p WHERE ${paymentsOf(a, contactId)})::int AS payment_count,

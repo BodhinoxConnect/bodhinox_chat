@@ -34,6 +34,9 @@ describe('request messages', () => {
     expect(first.locale).toBe('hi');
     expect(first.messages.Sidebar.inbox).toBe(hi.Sidebar.inbox);
     expect(first.messages.Sidebar.inbox).not.toBe(en.Sidebar.inbox);
+    // Part 2: the campaign screens are Hindi, the store screens are not yet.
+    expect(first.messages.Broadcasts.page.title).toBe(hi.Broadcasts.page.title);
+    expect(first.messages.Broadcasts.page.title).not.toBe(en.Broadcasts.page.title);
     expect(first.messages.Commerce).toEqual(en.Commerce);
     expect((await load()).messages).toBe(first.messages);
     // The browser gets this same merged catalogue.
@@ -46,8 +49,8 @@ describe('request messages', () => {
     expect(await load()).toEqual({ locale: 'es', messages: es });
   });
 
-  it.each(['../../package', 'xx', 'de', ''])('never imports for the cookie %j', async (cookie) => {
-    vi.stubEnv('APP_EXTRA_LOCALES', 'hi,de');
+  it.each(['../../package', 'xx', 'ar', ''])('never imports for the cookie %j', async (cookie) => {
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi,ar');
     h.cookie = cookie;
     expect(await load()).toEqual({ locale: 'en', messages: en });
   });

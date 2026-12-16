@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Loader2, ShoppingBag, Unplug } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +24,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
+import { storeOrderTriggersOn } from "@/lib/commerce/store-order";
 import { NumberSelect } from "./numbers/number-select";
 import { useWhatsAppNumbers } from "./numbers/use-whatsapp-numbers";
 import { GroupedListRow } from "@/components/ui/grouped-list";
@@ -212,6 +214,13 @@ export function ShopifyCard() {
                 description={t("optInOnlyHelp")}
                 control={<Switch checked={store.marketing_opt_in_only} onCheckedChange={(v: boolean) => void setOptIn(v)} disabled={!canEdit || busy} aria-label={t("optInOnly")} />}
               />
+            )}
+            {installed && storeOrderTriggersOn() && (
+              <SettingsBlock>
+                <p className="text-xs text-muted-foreground">
+                  {t("ordersSaved")} <Link href="/commerce/orders" className="text-primary hover:underline">{t("ordersLink")}</Link>
+                </p>
+              </SettingsBlock>
             )}
           </>
         )}

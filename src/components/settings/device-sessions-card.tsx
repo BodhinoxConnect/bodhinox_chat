@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { Laptop, Smartphone, Tablet, MonitorSmartphone } from 'lucide-react';
 import { authFetch } from '@/lib/auth/client';
 import { Button } from '@/components/ui/button';

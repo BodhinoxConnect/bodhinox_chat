@@ -112,6 +112,34 @@ describe('allowedActions', () => {
   });
 });
 
+describe('orders of a connected store', () => {
+  it('offer no step, action or status to anyone, in any status', () => {
+    for (const source of ['shopify', 'woocommerce']) for (const status of ORDER_STATUSES) {
+      for (const order of [online(status, { source }), cod(status, { source }), paidOnline(status, { source }), { ...legacy(status), source }]) {
+        for (const who of [AGENT, ADMIN]) expect(allowedActions({ ...order, conversation_id: null }, who)).toEqual([]);
+        expect(nextStep(order)).toBeNull();
+        expect(selectableStatuses(order)).toEqual([]);
+        for (const can of [canShip, canDeliver, canTakeLinkPayment, canRecordPayment, canCancelUnpaid]) expect(can(order)).toBe(false);
+      }
+    }
+  });
+
+  it('leave an order of the Bodhinox shop as it was', () => {
+    for (const status of ORDER_STATUSES) for (const order of [online(status), cod(status), paidOnline(status), legacy(status)]) {
+      expect(allowedActions({ ...order, source: 'storefront' }, ADMIN)).toEqual(allowedActions(order, ADMIN));
+      expect(nextStep({ ...order, source: 'storefront' })).toBe(nextStep(order));
+    }
+  });
+
+  it('are named by the number the store shows', () => {
+    const id = 'abcdef12-0000-4000-8000-000000000000', store = '22222222-2222-4222-8222-222222222222';
+    expect(orderRef({ id, source: 'shopify', external_id: '450789469', external_number: '#1001' })).toBe('#1001');
+    expect(orderRef({ id, source: 'woocommerce', external_id: `${store}:77`, external_number: null })).toBe('#77');
+    expect(orderRef({ id, source: 'manual', external_id: null })).toBe('ABCDEF12');
+    expect(orderRef({ id, source: 'whatsapp', external_id: '1042' })).toBe('#1042');
+  });
+});
+
 describe('nextStepAction', () => {
   it('collects payment with a link when the member can, otherwise by recording it', () => {
     expect(nextStepAction('collect_payment', ['send_payment_link', 'record_payment'])).toBe('send_payment_link');

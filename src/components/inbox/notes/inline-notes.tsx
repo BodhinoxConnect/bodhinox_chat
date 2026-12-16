@@ -8,7 +8,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { StickyNote, Trash2 } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/format/use-formatter";
 import { toast } from "sonner";
 
 import { useConfirm } from "@/components/ui/confirm-dialog";

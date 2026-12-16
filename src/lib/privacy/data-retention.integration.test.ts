@@ -41,6 +41,10 @@ async function seedContact(account: string, owner: string, pn: string) {
   await q("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,media_url) VALUES($1,$2,'customer','image','private text',$3)",
     [account, conversation, `/api/media/object?${new URLSearchParams({ bucket: 'chat-media', key })}`]);
   await q("INSERT INTO media_objects(account_id,object_key,bucket,content_type,byte_size) VALUES($1,$2,'chat-media','image/jpeg',10)", [account, key]);
+  const hook = (await q(`INSERT INTO incoming_hooks(account_id,name,token_hash,token_prefix,action,mapping)
+    VALUES($1,'Leads',$2,'bhk_abcdefgh','save_contact','{"phone":"p"}') RETURNING id`, [account, `${randomUUID()}${randomUUID()}`.replaceAll('-', '')])).rows[0].id;
+  await q(`INSERT INTO incoming_hook_receipts(account_id,hook_id,dedupe_key,contact_id,fields,status)
+    VALUES($1,$2,'r:erase',$3,$4::jsonb,'needs_review')`, [account, hook, contact, JSON.stringify({ phone: PHONE, name: 'Erase Me' })]);
   const broadcast = (await q("INSERT INTO broadcasts(account_id,user_id,name,template_name,status) VALUES($1,$2,'Promo','promo','sent') RETURNING id", [account, owner])).rows[0].id;
   await q(`INSERT INTO broadcast_recipients(account_id,broadcast_id,contact_id,status,template_params,error_message)
     VALUES($1,$2,$3,'failed','{"name":"Erase Me"}'::jsonb,'bad number')`, [account, broadcast, contact]);
@@ -117,6 +121,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     expect((await q('SELECT payload FROM jobs WHERE id=$1', [a.delivery])).rows[0].payload).toEqual({});
     expect(await count(`SELECT count(*) AS n FROM outbox_events WHERE account_id=$1 AND payload::text LIKE '%' || $2 || '%'`, [A, a.contact])).toBe(0);
     expect((await q("SELECT metadata FROM audit_logs WHERE account_id=$1 AND action='contact.erased'", [A])).rows[0].metadata).toMatchObject({ contacts: 1 });
+    const hookFields = async (account: string) => (await q("SELECT fields, contact_id FROM incoming_hook_receipts WHERE account_id=$1 AND dedupe_key='r:erase'", [account])).rows;
+    expect(await hookFields(A)).toEqual([{ fields: null, contact_id: null }]);
+    expect(await hookFields(B)).toEqual([{ fields: { phone: PHONE, name: 'Erase Me' }, contact_id: b.contact }]);
     expect(await count('SELECT count(*) AS n FROM webhook_receipts WHERE id=$1', [sharedReceipt])).toBe(1);
     expect(await count('SELECT count(*) AS n FROM jobs WHERE id=$1', [pendingOwn])).toBe(0);
     expect(await count('SELECT count(*) AS n FROM jobs WHERE id=$1', [pendingOther])).toBe(1);
@@ -236,5 +243,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('[SEC-01][BIL-03] Data reten
     expect((await q('SELECT key FROM auth_rate_limits WHERE key = ANY($1::text[])', [[spentKey, liveKey]])).rows).toEqual([{ key: liveKey }]);
     await q('DELETE FROM auth_rate_limits WHERE key=$1', [liveKey]);
     await q('DELETE FROM auth_sessions WHERE id=$1', [liveSession]);
+  });
+
+  it('deletes incoming webhook receipts after 30 days and clears kept values after 7 (v1.2-d)', async () => {
+    const hook = async (account: string) => (await q(`INSERT INTO incoming_hooks(account_id,name,token_hash,token_prefix,action,mapping)
+      VALUES($1,'Leads',$2,'bhk_abcdefgh','save_contact','{"phone":"p"}') RETURNING id`, [account, `${randomUUID()}${randomUUID()}`.replaceAll('-', '')])).rows[0].id as string;
+    const hookA = await hook(A), hookB = await hook(B);
+    const receipt = async (account: string, hookId: string, days: number) => (await q(`INSERT INTO incoming_hook_receipts(account_id,hook_id,dedupe_key,fields,status,received_at)
+      VALUES($1,$2,$3,'{"phone":"+919800000000"}','needs_review',now()-make_interval(days=>$4)) RETURNING id`,
+    [account, hookId, `r:${randomUUID()}`, days])).rows[0].id as string;
+    const oldA = await receipt(A, hookA, 31), reviewA = await receipt(A, hookA, 10), freshA = await receipt(A, hookA, 1);
+    const oldB = await receipt(B, hookB, 31), freshB = await receipt(B, hookB, 1);
+    // Its send still waits for a person: the receipt stays, without its values.
+    const openA = await receipt(A, hookA, 31);
+    await q("INSERT INTO outbound_intents(account_id,idempotency_key,status) VALUES($1,$2,'unknown')", [A, `${A}:hook:${openA}`]);
+    expect((await runDataRetentionSweep()).incomingHookReceipts).toBeGreaterThanOrEqual(2);
+    const left = (await q('SELECT id::text AS id, fields IS NOT NULL AS kept FROM incoming_hook_receipts WHERE id = ANY($1::uuid[])', [[oldA, openA, reviewA, freshA, oldB, freshB]])).rows;
+    expect(Object.fromEntries(left.map((r) => [r.id, r.kept]))).toEqual({ [openA]: false, [reviewA]: false, [freshA]: true, [freshB]: true });
   });
 });

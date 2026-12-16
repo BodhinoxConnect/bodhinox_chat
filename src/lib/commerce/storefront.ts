@@ -167,10 +167,11 @@ export async function issueSessionTx(tx: TenantTransaction, accountId: string, i
   };
 }
 
-/** The contact's most recent order (for a status link), or null. */
+/** The contact's most recent order in this shop (for a status link), or null. A connected store's order is followed in that store. */
 export async function latestOrderId(tx: TenantTransaction, accountId: string, contactId: string): Promise<string | null> {
   const rows = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM orders
-    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid ORDER BY created_at DESC LIMIT 1`;
+    WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND source NOT IN ('shopify','woocommerce')
+    ORDER BY created_at DESC LIMIT 1`;
   return rows[0]?.id ?? null;
 }
 

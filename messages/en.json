@@ -3298,7 +3298,23 @@
         "segmentHint": "The segment is checked again at every run, so new matches are included and contacts who left it are not.",
         "segmentNone": "Create a segment in Contacts first.",
         "oncePerContact": "Run once per contact",
-        "oncePerContactHint": "Skip contacts this automation has already run for."
+        "oncePerContactHint": "Skip contacts this automation has already run for.",
+        "title": "Scheduled recipients",
+        "none": "No contacts (webhook only)",
+        "all": "All contacts",
+        "tags": "Contacts with selected tags",
+        "customField": "Contacts matching a custom field",
+        "tagsLegend": "Match any selected tag",
+        "tagsNone": "Create a contact tag in Settings first.",
+        "fieldLabel": "Recipient custom field",
+        "fieldChoose": "Choose a custom field",
+        "comparisonLabel": "Recipient comparison",
+        "opIs": "Equals",
+        "opIsNot": "Does not equal",
+        "opContains": "Contains",
+        "valueLabel": "Recipient field value",
+        "valuePlaceholder": "Value to match",
+        "limitHint": "Choose recipients for messages, tags, contact updates and deals. Each occurrence supports up to 10,000 contacts; narrow larger selections with a filter."
       },
       "quick": {
         "when": "When",
@@ -3367,7 +3383,8 @@
         "woocommerce": "WooCommerce",
         "manual": "Manual",
         "storefront": "Storefront"
-      }
+      },
+      "storeSourceHint": "Runs only for orders saved from your {source} store. Order messages set up in Settings for that store still send as well. A buyer with no WhatsApp chat yet gets nothing from it: rules and flows can only message an existing chat."
     },
     "copyToFlow": {
       "action": "Copy to a flow",
@@ -6661,7 +6678,9 @@
         "template_not_found": "Choose an approved template.",
         "template_not_on_number": "This template does not belong to the chosen WhatsApp number.",
         "number_not_found": "That WhatsApp number was not found."
-      }
+      },
+      "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
+      "ordersLink": "View orders"
     },
     "workingHours": {
       "title": "Working hours and away message",
@@ -7599,6 +7618,13 @@
       "more": "{count, plural, one {...and # earlier notification.} other {...and # earlier notifications.}}",
       "seeAll": "See them all: {link}",
       "footer": "You get this email because email digests are on in your notification preferences."
+    },
+    "instant": {
+      "subject": "{count, plural, one {Urgent alert: {title}} other {# urgent alerts in Bodhinox}}",
+      "intro": "{count, plural, one {This needs your attention now:} other {These # alerts need your attention now:}}",
+      "more": "{count, plural, one {...and # earlier alert.} other {...and # earlier alerts.}}",
+      "seeAll": "See them all: {link}",
+      "footer": "You get this email straight away because your workspace sends urgent alerts instantly."
     },
     "workspaceReadySubject": "Your Bodhinox Connect workspace is ready",
     "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
@@ -9471,7 +9497,9 @@
       "wp_status_completed": "Your order is complete. Thank you.",
       "wp_status_canceled": "This payment request was cancelled.",
       "wp_instrument_exists": "This order or booking already has an open payment request or link. Cancel or check that one first.",
-      "wp_flow_default_body": "Please review and pay here in the chat."
+      "wp_flow_default_body": "Please review and pay here in the chat.",
+      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there.",
+      "wp_external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -9621,7 +9649,8 @@
       "not_implemented": "This action is not available yet.",
       "order_refunded": "This order was refunded in full, so it cannot be shipped.",
       "pickup_order": "This order is collected at the store, so it has no courier shipment.",
-      "over_shipped": "That is more than is left to ship for this item."
+      "over_shipped": "That is more than is left to ship for this item.",
+      "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
     },
     "demo": {
       "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
@@ -11842,6 +11871,11 @@
         "cancelAmount": "Order total: {amount}. Nothing has been paid.",
         "refundTitle": "Cancel and refund {ref}?",
         "refundAmount": "{amount} goes back to the customer, then the order is cancelled. Stock returns when the refund is processed."
+      },
+      "store": {
+        "readOnly": "This order comes from {source}. Change, ship or refund it in {source}.",
+        "open": "Open in {source}",
+        "status": "Status in {source}"
       }
     },
     "attention": {
@@ -14205,7 +14239,8 @@
         "not_reconcilable": "This refund has nothing to check: it is already settled.",
         "not_connected": "Razorpay is not connected.",
         "provider_unreachable": "Razorpay could not be reached. Try again shortly.",
-        "shipment_live": "This order has a courier shipment. Cancel the shipment before restocking, or refund without restocking and use Returns for goods that come back."
+        "shipment_live": "This order has a courier shipment. Cancel the shipment before restocking, or refund without restocking and use Returns for goods that come back.",
+        "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
       },
       "toStoreCredit": "Refund to store credit",
       "toStoreCreditHelp": "No money is sent back. The amount is added to the customer’s store credit at once, to spend on a later order.",
@@ -14240,7 +14275,8 @@
         "currency_mismatch": "The payment must be in the order’s currency.",
         "link_pending": "A payment link for this order is still being created or checked. Check it on the Payments page first.",
         "link_paid": "The customer has just paid online, so nothing was recorded.",
-        "shipment_live": "A cash-on-delivery courier shipment will collect this order. Cancel that shipment first, or record the cash once the order is dispatched."
+        "shipment_live": "A cash-on-delivery courier shipment will collect this order. Cancel that shipment first, or record the cash once the order is dispatched.",
+        "external_readonly": "This order is managed in its Shopify or WooCommerce store. Change it there."
       }
     },
     "exceptions": {
@@ -14398,7 +14434,9 @@
         "consent_key_invalid": "The consent field may use letters, numbers, _ . : and - (up to 100 characters).",
         "store_exists": "This store is already connected.",
         "store_limit": "You have reached the limit of connected stores."
-      }
+      },
+      "ordersSaved": "New orders from this store appear on the Orders page. They are read-only there.",
+      "ordersLink": "View orders"
     },
     "commerceRules": {
       "loadFailed": "Could not load the order messages",
@@ -21818,7 +21856,7 @@
         "placeholder": "e.g. We run a salon and take bookings on WhatsApp",
         "apply": "Fill in",
         "filled": "Filled in. Review and create.",
-        "name": "{role} assistant",
+        "name": "{role, select, sales {Sales} support {Support} bookings {Bookings} orders {Orders} other {General}} assistant",
         "instructions": "{goal}\n\nAnswer from the knowledge base in short, friendly messages. Never make up prices, dates or policies. When unsure, hand over to a teammate."
       },
       "igQuickReplies": {
@@ -22304,7 +22342,11 @@
       "languageHint": "The language Bodhinox shows for you.",
       "languageWorkspace": "Workspace default ({language})",
       "languageDefault": "Workspace default",
-      "languageFailed": "Could not save your language."
+      "languageFailed": "Could not save your language.",
+      "regionFormat": "Number and date format",
+      "regionFormatWorkspace": "Workspace format ({region})",
+      "regionFormatDefault": "Workspace format",
+      "regionFormatFailed": "Could not save your number and date format."
     },
     "workspace": {
       "title": "Workspace",
@@ -22318,6 +22360,9 @@
       "language": "Default language",
       "languageHint": "For members who have not chosen their own",
       "languageUnset": "Not set (app default)",
+      "regionFormat": "Number and date format",
+      "regionFormatHint": "How dates, times, numbers and prices are written on screen, for members who have not chosen their own. Invoices and emails do not change.",
+      "regionFormatUnset": "Not set (follows the language)",
       "copyMonday": "Copy Monday to weekdays",
       "copied": "Monday copied to Tuesday through Friday",
       "hoursHint": "Outside these hours, customers get your after-hours reply.",
@@ -22436,6 +22481,10 @@
         "woocommerce": {
           "name": "WooCommerce",
           "text": "Bring in orders from your WordPress shop."
+        },
+        "incomingHooks": {
+          "name": "Incoming webhook links",
+          "text": "Add contacts from other tools"
         },
         "razorpay": {
           "name": "Razorpay",
@@ -24262,6 +24311,147 @@
       "location": "Sent a location",
       "contact": "Sent a contact",
       "other": "Sent a message"
+    }
+  },
+  "InstantAlerts": {
+    "groupTitle": "Email urgent alerts straight away",
+    "hint": "Teammates who chose email for these alerts get them at once instead of in the 30-minute digest. Each person gets at most 6 an hour, and quiet hours still apply.",
+    "emailUnavailable": "Email delivery is not set up, so nothing is sent yet.",
+    "saved": "Alert settings saved.",
+    "failed": "Could not save the alert settings. Try again."
+  },
+  "IncomingHooks": {
+    "title": "Incoming webhook links",
+    "description": "Let Zapier, Pabbly, Make, n8n or your own website add contacts here, send a template or start a flow.",
+    "links": "Links",
+    "footer": "Anyone who has a link's address can post to it. Make a new address if one is ever shared by mistake.",
+    "newLink": "New link",
+    "editLink": "Edit link",
+    "empty": "No links yet. Make one, then paste its address into your other tool.",
+    "on": "On",
+    "off": "Off",
+    "moreFor": "More for {name}",
+    "edit": "Edit",
+    "viewLog": "View log",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "renew": "Make a new address",
+    "renewTitle": "Make a new address?",
+    "renewBody": "The current address stops working at once. Paste the new one into your other tool.",
+    "delete": "Delete",
+    "deleteTitle": "Delete {name}?",
+    "deleteBody": "Its address stops working at once and its log is removed. Contacts stay.",
+    "last24h": "{count, plural, one {# post in 24 hours} other {# posts in 24 hours}}",
+    "attention24h": "{count, plural, one {# needs attention} other {# need attention}}",
+    "loadFailed": "Could not load. Try again.",
+    "saveFailed": "Could not save. Try again.",
+    "saved": "Link saved",
+    "copied": "Address copied",
+    "copyFailed": "Could not copy the address",
+    "copyAddress": "Copy address",
+    "addressTitle": "Your link is ready",
+    "addressDesc": "Paste this address into your other tool as the place to send data with POST.",
+    "addressOnce": "Copy it now. For safety, it is not shown again.",
+    "done": "Done",
+    "logTitle": "Log for {name}",
+    "logDesc": "What happened to each post in the last 30 days. The posted data itself is not kept.",
+    "noReceipts": "Nothing has been posted to this link yet.",
+    "openContact": "Open contact",
+    "newer": "Newer",
+    "older": "Older",
+    "formDesc": "Choose what the link does and where to find each value in the data your tool sends.",
+    "name": "Name",
+    "namePlaceholder": "Website enquiry form",
+    "action": "What it does",
+    "template": "Template",
+    "chooseTemplate": "Choose a template",
+    "marketingHint": "A marketing template is only sent to people who agreed to receive messages.",
+    "flow": "Flow",
+    "chooseFlow": "Choose a flow",
+    "flowUnavailable": "This flow is not available",
+    "number": "Send from",
+    "defaultNumber": "Default number",
+    "fieldsTitle": "Fields from your tool",
+    "fieldsHint": "Write the field name your tool uses. For a field inside another, use a dot, like customer.phone.",
+    "phone": "Phone number",
+    "country": "Country code for numbers without one",
+    "countryHint": "Added to numbers that arrive without a country code.",
+    "contactName": "Contact name",
+    "email": "Email",
+    "consent": "Agreed to messages",
+    "consentHint": "A field that says the person agreed to receive messages. It never undoes an opt-out.",
+    "consentValues": "Values that mean yes",
+    "consentValuesHint": "Separate with commas. Left empty: yes, true, 1, on and similar.",
+    "dedupe": "Duplicate check",
+    "dedupeHint": "A value that is different for each lead or order. The same value posted twice counts once.",
+    "variable": "Template value {number}",
+    "customField": "Contact field",
+    "chooseField": "Choose a field",
+    "customFieldPath": "Field from your tool",
+    "removeField": "Remove field",
+    "addField": "Add a contact field",
+    "cap": "Most posts per hour",
+    "capHint": "Posts over this are refused until the hour is over.",
+    "testTitle": "Test with sample data",
+    "testHint": "Paste an example of what your tool sends. Nothing is saved or sent.",
+    "test": "Test",
+    "wouldSkip": "A real post would be skipped",
+    "yes": "Yes",
+    "no": "No",
+    "notFound": "Not found",
+    "save": "Save",
+    "actions": {
+      "save_contact": "Save the contact",
+      "send_template": "Save the contact and send a template",
+      "start_flow": "Save the contact and start a flow"
+    },
+    "would": {
+      "save_contact": "A real post would save the contact",
+      "send_template": "A real post would save the contact and send the template",
+      "start_flow": "A real post would save the contact and start the flow"
+    },
+    "statuses": {
+      "received": "Waiting",
+      "done": "Done",
+      "skipped": "Skipped",
+      "failed": "Failed",
+      "needs_review": "Needs review"
+    },
+    "reasons": {
+      "no_phone": "No phone number was found in the data. Check the phone field.",
+      "invalid_phone": "The phone number is not valid.",
+      "contact_limit": "Your plan's contact limit is reached, so the contact was not added.",
+      "contact_blocked": "This contact is blocked.",
+      "contact_opted_out": "This contact opted out of messages.",
+      "no_marketing_consent": "This contact has not agreed to marketing messages.",
+      "template_not_found": "The template no longer exists.",
+      "template_refused": "The template cannot be sent: it is not approved, or it needs values a link cannot fill.",
+      "number_unavailable": "The WhatsApp number is not connected.",
+      "bot_paused": "Automatic replies are paused in this chat.",
+      "flow_unavailable": "The flow is off or was deleted.",
+      "flow_busy": "Another flow is already running in this chat.",
+      "provider_rejected": "WhatsApp refused the message.",
+      "outcome_unknown": "It is not clear whether the message was sent. Check it under Needs review.",
+      "hook_disabled": "The link was turned off.",
+      "plan_locked": "Your plan does not include this feature.",
+      "switched_off": "Incoming links are switched off.",
+      "workspace_suspended": "This workspace is suspended, so nothing was sent.",
+      "values_expired": "The saved values had already been deleted, so nothing was sent.",
+      "internal_error": "Something went wrong on our side. Post it again.",
+      "fields_skipped": "Some custom fields were not saved: the field was deleted or the value does not fit its type."
+    },
+    "errors": {
+      "invalid_mapping": "Check the field names. Use letters, numbers, dashes and underscores, with dots between levels.",
+      "invalid_name": "Enter a name of up to 80 characters.",
+      "invalid_action": "Choose what the link does.",
+      "invalid_cap": "Enter a whole number from 1 to 5000.",
+      "invalid_country_code": "Enter a country code of 1 to 3 digits, like 91.",
+      "invalid_sample": "The sample is not valid JSON, or it is too long.",
+      "template_not_found": "Choose a template that still exists.",
+      "flow_not_found": "Choose a flow that still exists.",
+      "field_not_found": "One of the contact fields no longer exists.",
+      "number_not_found": "Choose a number that is still connected.",
+      "hook_limit": "You have reached the limit of 20 links. Delete one first."
     }
   }
 }

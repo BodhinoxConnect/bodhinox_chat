@@ -9,6 +9,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { postLoginPath } from '@/lib/auth/callback';
 import { checkLocalRateLimit } from '@/lib/rate-limit';
 import { webchatEnabled } from '@/lib/webchat/config';
+import { incomingHooksEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { DENY, frameGuard } from '@/lib/webchat/frame-headers';
 import { isStaging } from '@/lib/runtime/app-env';
 
@@ -100,6 +101,9 @@ export async function proxy(request: NextRequest) {
     // Website chat visitor API (v1.2-w2, only while WEBCHAT_ENABLED is on): anonymous, the credential is a
     // bearer visitor token in a header, and each POST checks its own Origin.
     (webchatEnabled() && pathname.startsWith('/api/public/webchat/')) ||
+    // Incoming webhook links (v1.2-d, only while INCOMING_HOOKS_ENABLED is on): server to server, the token in the
+    // path is the only credential, so a stray staff cookie must neither 401 nor demand the CSRF header.
+    (incomingHooksEnabled() && pathname.startsWith('/api/hooks/in/')) ||
     // The SOP support app (server to server): the HMAC signature is the only authentication, checked by the route.
     pathname.startsWith('/api/support-link/'))
     return response;

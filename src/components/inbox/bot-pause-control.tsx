@@ -5,7 +5,8 @@
 // the contact's conversations. Writes go through POST /api/inbox/pause.
 // It sits in the contact panel's Automation section (the thread's More menu and banner pause and resume too).
 import { useEffect, useState } from 'react'
-import { useFormatter, useTranslations } from 'next-intl'
+import { useTranslations } from 'next-intl'
+import { useFormatter } from '@/lib/format/use-formatter'
 import { toast } from 'sonner'
 import { Bot, PauseCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'

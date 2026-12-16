@@ -3298,7 +3298,23 @@
         "segmentHint": "세그먼트는 실행할 때마다 다시 확인되므로 새로 일치하는 연락처는 포함되고 빠진 연락처는 제외됩니다.",
         "segmentNone": "먼저 연락처에서 세그먼트를 만드세요.",
         "oncePerContact": "연락처당 한 번만 실행",
-        "oncePerContactHint": "이 자동화가 이미 실행된 연락처는 건너뜁니다."
+        "oncePerContactHint": "이 자동화가 이미 실행된 연락처는 건너뜁니다.",
+        "title": "예약 수신자",
+        "none": "연락처 없음(웹훅만)",
+        "all": "모든 연락처",
+        "tags": "선택한 태그가 있는 연락처",
+        "customField": "커스텀 필드와 일치하는 연락처",
+        "tagsLegend": "선택한 태그 중 하나라도 일치",
+        "tagsNone": "먼저 설정에서 연락처 태그를 만드세요.",
+        "fieldLabel": "수신자 커스텀 필드",
+        "fieldChoose": "커스텀 필드 선택",
+        "comparisonLabel": "수신자 비교 조건",
+        "opIs": "같음",
+        "opIsNot": "같지 않음",
+        "opContains": "포함",
+        "valueLabel": "수신자 필드 값",
+        "valuePlaceholder": "일치시킬 값",
+        "limitHint": "메시지, 태그, 연락처 업데이트 및 거래의 대상이 될 수신자를 선택하세요. 실행할 때마다 최대 10,000개의 연락처를 지원합니다. 더 큰 대상은 필터로 좁히세요."
       },
       "quick": {
         "when": "언제",
@@ -3367,7 +3383,8 @@
         "woocommerce": "WooCommerce",
         "manual": "수동",
         "storefront": "스토어"
-      }
+      },
+      "storeSourceHint": "{source} 스토어에서 저장된 주문에만 실행됩니다. 설정에서 해당 스토어에 설정한 주문 메시지도 계속 발송됩니다. 아직 WhatsApp 대화가 없는 구매자에게는 아무것도 발송되지 않습니다. 규칙과 플로우는 기존 대화에만 메시지를 보낼 수 있습니다."
     },
     "copyToFlow": {
       "action": "플로우로 복사",
@@ -6661,7 +6678,9 @@
         "template_not_found": "승인된 템플릿을 선택하세요.",
         "template_not_on_number": "이 템플릿은 선택한 WhatsApp 번호에 속하지 않습니다.",
         "number_not_found": "해당 WhatsApp 번호를 찾을 수 없습니다."
-      }
+      },
+      "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
+      "ordersLink": "주문 보기"
     },
     "workingHours": {
       "title": "운영 시간 및 부재 메시지",
@@ -7599,6 +7618,13 @@
       "more": "{count, plural, other {...이전 알림 #개가 더 있습니다.}}",
       "seeAll": "모두 보기: {link}",
       "footer": "알림 설정에서 이메일 요약을 켜 두셨기 때문에 이 이메일이 발송되었습니다."
+    },
+    "instant": {
+      "subject": "{count, plural, =1 {긴급 알림: {title}} other {Bodhinox 긴급 알림 #개}}",
+      "intro": "{count, plural, =1 {지금 확인이 필요합니다:} other {지금 확인이 필요한 알림이 #개 있습니다:}}",
+      "more": "{count, plural, other {...이전 알림 #개가 더 있습니다.}}",
+      "seeAll": "모두 보기: {link}",
+      "footer": "워크스페이스에서 긴급 알림을 즉시 보내도록 설정되어 있어 이 이메일이 바로 발송되었습니다."
     },
     "workspaceReadySubject": "Bodhinox Connect 워크스페이스가 준비되었습니다",
     "workspaceReadyBody": "워크스페이스 \"{name}\"이(가) 준비되었습니다.\n언제든지 여기에서 열 수 있습니다: {link}\n\n다음 단계:\n1. WhatsApp 번호를 연결하세요(설정 → WhatsApp).\n2. 메시지 템플릿 승인을 받으세요(WhatsApp → 템플릿).\n3. 팀을 초대하세요(설정 → 멤버).\n\n이 링크는 로그인 화면으로 이동하며, 워크스페이스 멤버만 열 수 있습니다."
@@ -9471,7 +9497,9 @@
       "wp_status_completed": "주문이 완료되었습니다. 감사합니다.",
       "wp_status_canceled": "이 결제 요청은 취소되었습니다.",
       "wp_instrument_exists": "이 주문 또는 예약에는 이미 열려 있는 결제 요청이나 링크가 있습니다. 먼저 취소하거나 확인하세요.",
-      "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요."
+      "wp_flow_default_body": "이 채팅에서 내용을 확인하고 결제해 주세요.",
+      "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요.",
+      "wp_external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
     },
     "commerceEvents": {
       "resolution": "고객이 메시지를 받았는지 선택하세요.",
@@ -9621,7 +9649,8 @@
       "not_implemented": "이 작업은 아직 사용할 수 없습니다.",
       "order_refunded": "이 주문은 전액 환불되어 배송할 수 없습니다.",
       "pickup_order": "이 주문은 매장에서 수령하므로 택배 배송이 없습니다.",
-      "over_shipped": "이 상품의 남은 배송 수량보다 많습니다."
+      "over_shipped": "이 상품의 남은 배송 수량보다 많습니다.",
+      "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
     },
     "demo": {
       "noConnect": "데모 워크스페이스이므로 WhatsApp 번호, Instagram 계정, Meta Ads 계정을 연결할 수 없습니다.",
@@ -11842,6 +11871,11 @@
         "cancelAmount": "주문 합계: {amount}. 결제된 금액이 없습니다.",
         "refundTitle": "{ref}을(를) 취소하고 환불할까요?",
         "refundAmount": "{amount}이(가) 고객에게 환불된 뒤 주문이 취소됩니다. 재고는 환불이 처리되면 돌아옵니다."
+      },
+      "store": {
+        "readOnly": "{source}에서 들어온 주문입니다. 변경, 배송, 환불은 {source}에서 하세요.",
+        "open": "{source}에서 열기",
+        "status": "{source} 상태"
       }
     },
     "attention": {
@@ -14205,7 +14239,8 @@
         "not_reconcilable": "이 환불은 이미 정리되어 확인할 것이 없습니다.",
         "not_connected": "Razorpay가 연결되어 있지 않습니다.",
         "provider_unreachable": "Razorpay에 연결할 수 없습니다. 잠시 후 다시 시도하세요.",
-        "shipment_live": "이 주문에는 택배 배송이 있습니다. 재입고 전에 배송을 취소하거나, 재입고 없이 환불하고 돌아오는 상품은 반품으로 처리하세요."
+        "shipment_live": "이 주문에는 택배 배송이 있습니다. 재입고 전에 배송을 취소하거나, 재입고 없이 환불하고 돌아오는 상품은 반품으로 처리하세요.",
+        "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
       },
       "toStoreCredit": "스토어 크레딧으로 환불",
       "toStoreCreditHelp": "돈은 돌려보내지 않습니다. 금액이 즉시 고객의 스토어 크레딧에 추가되어 다음 주문에 사용할 수 있습니다.",
@@ -14240,7 +14275,8 @@
         "currency_mismatch": "결제는 주문 통화여야 합니다.",
         "link_pending": "이 주문의 결제 링크가 아직 생성 또는 확인 중입니다. 먼저 결제 페이지에서 확인하세요.",
         "link_paid": "고객이 방금 온라인으로 결제하여 아무것도 기록하지 않았습니다.",
-        "shipment_live": "착불 택배가 이 주문 금액을 받습니다. 먼저 그 배송을 취소하거나, 주문이 발송된 뒤 현금을 기록하세요."
+        "shipment_live": "착불 택배가 이 주문 금액을 받습니다. 먼저 그 배송을 취소하거나, 주문이 발송된 뒤 현금을 기록하세요.",
+        "external_readonly": "이 주문은 Shopify 또는 WooCommerce 스토어에서 관리됩니다. 그곳에서 변경하세요."
       }
     },
     "exceptions": {
@@ -14398,7 +14434,9 @@
         "consent_key_invalid": "동의 필드에는 문자, 숫자, _ . : - 만 사용할 수 있습니다(최대 100자).",
         "store_exists": "이미 연결된 스토어입니다.",
         "store_limit": "연결 가능한 스토어 수 한도에 도달했습니다."
-      }
+      },
+      "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
+      "ordersLink": "주문 보기"
     },
     "commerceRules": {
       "loadFailed": "주문 메시지를 불러오지 못했습니다",
@@ -21818,7 +21856,7 @@
         "placeholder": "예: 미용실을 운영하며 WhatsApp으로 예약을 받습니다",
         "apply": "채우기",
         "filled": "채웠습니다. 검토 후 만드세요.",
-        "name": "{role} 도우미",
+        "name": "{role, select, sales {영업} support {지원} bookings {예약} orders {주문} other {일반}} 도우미",
         "instructions": "{goal}\n\n지식 베이스를 바탕으로 짧고 친절하게 답하세요. 가격, 날짜, 정책을 지어내지 마세요. 확실하지 않으면 팀원에게 넘기세요."
       },
       "igQuickReplies": {
@@ -22304,7 +22342,11 @@
       "languageHint": "Bodhinox가 나에게 표시되는 언어입니다.",
       "languageWorkspace": "워크스페이스 기본값 ({language})",
       "languageDefault": "워크스페이스 기본값",
-      "languageFailed": "언어를 저장하지 못했습니다."
+      "languageFailed": "언어를 저장하지 못했습니다.",
+      "regionFormat": "숫자 및 날짜 형식",
+      "regionFormatWorkspace": "워크스페이스 형식({region})",
+      "regionFormatDefault": "워크스페이스 형식",
+      "regionFormatFailed": "숫자 및 날짜 형식을 저장하지 못했습니다."
     },
     "workspace": {
       "title": "워크스페이스",
@@ -22318,6 +22360,9 @@
       "language": "기본 언어",
       "languageHint": "직접 언어를 고르지 않은 멤버에게 적용",
       "languageUnset": "설정 안 함 (앱 기본값)",
+      "regionFormat": "숫자 및 날짜 형식",
+      "regionFormatHint": "직접 선택하지 않은 멤버에게 화면에 표시되는 날짜, 시간, 숫자, 가격의 형식입니다. 청구서와 이메일은 바뀌지 않습니다.",
+      "regionFormatUnset": "설정 안 함(언어를 따름)",
       "copyMonday": "월요일을 평일에 복사",
       "copied": "월요일 시간을 화요일부터 금요일까지 복사했습니다",
       "hoursHint": "이 시간 외에는 고객에게 근무 외 시간 자동 답장이 전송됩니다.",
@@ -22436,6 +22481,10 @@
         "woocommerce": {
           "name": "WooCommerce",
           "text": "WordPress 쇼핑몰의 주문을 가져옵니다."
+        },
+        "incomingHooks": {
+          "name": "수신 웹훅 링크",
+          "text": "다른 도구에서 연락처 추가"
         },
         "razorpay": {
           "name": "Razorpay",
@@ -24262,6 +24311,147 @@
       "location": "위치를 보냈습니다",
       "contact": "연락처를 보냈습니다",
       "other": "메시지를 보냈습니다"
+    }
+  },
+  "InstantAlerts": {
+    "groupTitle": "긴급 알림을 이메일로 즉시 보내기",
+    "hint": "이 알림을 이메일로 받기로 한 팀원은 30분 요약 대신 즉시 받습니다. 한 사람당 시간당 최대 6통이며 방해 금지 시간은 그대로 적용됩니다.",
+    "emailUnavailable": "이메일 발송이 설정되어 있지 않아 아직 아무것도 발송되지 않습니다.",
+    "saved": "알림 설정을 저장했습니다.",
+    "failed": "알림 설정을 저장하지 못했습니다. 다시 시도하세요."
+  },
+  "IncomingHooks": {
+    "title": "수신 웹훅 링크",
+    "description": "Zapier, Pabbly, Make, n8n 또는 내 웹사이트에서 연락처를 추가하고, 템플릿을 보내거나 플로우를 시작할 수 있습니다.",
+    "links": "링크",
+    "footer": "링크 주소를 아는 사람은 누구나 데이터를 보낼 수 있습니다. 주소가 실수로 공유되었다면 새 주소를 만드세요.",
+    "newLink": "새 링크",
+    "editLink": "링크 편집",
+    "empty": "아직 링크가 없습니다. 링크를 만든 다음 주소를 다른 도구에 붙여 넣으세요.",
+    "on": "켜짐",
+    "off": "꺼짐",
+    "moreFor": "{name} 추가 작업",
+    "edit": "편집",
+    "viewLog": "기록 보기",
+    "turnOn": "켜기",
+    "turnOff": "끄기",
+    "renew": "새 주소 만들기",
+    "renewTitle": "새 주소를 만들까요?",
+    "renewBody": "현재 주소는 즉시 작동을 멈춥니다. 새 주소를 다른 도구에 붙여 넣으세요.",
+    "delete": "삭제",
+    "deleteTitle": "{name}을(를) 삭제할까요?",
+    "deleteBody": "주소는 즉시 작동을 멈추고 기록이 삭제됩니다. 연락처는 그대로 남습니다.",
+    "last24h": "{count, plural, other {24시간 동안 #건 수신}}",
+    "attention24h": "{count, plural, other {확인 필요 #건}}",
+    "loadFailed": "불러오지 못했습니다. 다시 시도하세요.",
+    "saveFailed": "저장하지 못했습니다. 다시 시도하세요.",
+    "saved": "링크를 저장했습니다",
+    "copied": "주소를 복사했습니다",
+    "copyFailed": "주소를 복사하지 못했습니다",
+    "copyAddress": "주소 복사",
+    "addressTitle": "링크가 준비되었습니다",
+    "addressDesc": "다른 도구에서 POST로 데이터를 보낼 곳에 이 주소를 붙여 넣으세요.",
+    "addressOnce": "지금 복사하세요. 안전을 위해 다시 표시되지 않습니다.",
+    "done": "완료",
+    "logTitle": "{name} 기록",
+    "logDesc": "최근 30일 동안 받은 각 요청의 처리 결과입니다. 받은 데이터 자체는 보관하지 않습니다.",
+    "noReceipts": "아직 이 링크로 받은 요청이 없습니다.",
+    "openContact": "연락처 열기",
+    "newer": "최신",
+    "older": "이전",
+    "formDesc": "링크가 할 일과, 도구가 보내는 데이터에서 각 값을 찾을 위치를 선택하세요.",
+    "name": "이름",
+    "namePlaceholder": "웹사이트 문의 양식",
+    "action": "할 일",
+    "template": "템플릿",
+    "chooseTemplate": "템플릿 선택",
+    "marketingHint": "마케팅 템플릿은 메시지 수신에 동의한 사람에게만 전송됩니다.",
+    "flow": "플로우",
+    "chooseFlow": "플로우 선택",
+    "flowUnavailable": "이 플로우를 사용할 수 없습니다",
+    "number": "보내는 번호",
+    "defaultNumber": "기본 번호",
+    "fieldsTitle": "도구에서 보내는 필드",
+    "fieldsHint": "도구에서 쓰는 필드 이름을 입력하세요. 다른 필드 안에 있는 필드는 customer.phone처럼 점을 사용하세요.",
+    "phone": "전화번호",
+    "country": "국가 번호가 없는 번호에 쓸 국가 번호",
+    "countryHint": "국가 번호 없이 들어온 번호에 추가됩니다.",
+    "contactName": "연락처 이름",
+    "email": "이메일",
+    "consent": "메시지 수신 동의",
+    "consentHint": "메시지 수신에 동의했는지 알려 주는 필드입니다. 수신 거부를 되돌리지는 않습니다.",
+    "consentValues": "동의를 뜻하는 값",
+    "consentValuesHint": "쉼표로 구분하세요. 비워 두면 yes, true, 1, on 등을 사용합니다.",
+    "dedupe": "중복 확인",
+    "dedupeHint": "리드나 주문마다 다른 값입니다. 같은 값이 두 번 들어오면 한 번으로 처리합니다.",
+    "variable": "템플릿 값 {number}",
+    "customField": "연락처 필드",
+    "chooseField": "필드 선택",
+    "customFieldPath": "도구의 필드",
+    "removeField": "필드 제거",
+    "addField": "연락처 필드 추가",
+    "cap": "시간당 최대 요청 수",
+    "capHint": "이보다 많은 요청은 한 시간이 지날 때까지 거부됩니다.",
+    "testTitle": "샘플 데이터로 테스트",
+    "testHint": "도구가 보내는 데이터의 예를 붙여 넣으세요. 아무것도 저장하거나 보내지 않습니다.",
+    "test": "테스트",
+    "wouldSkip": "실제 요청이라면 건너뜁니다",
+    "yes": "예",
+    "no": "아니요",
+    "notFound": "찾을 수 없음",
+    "save": "저장",
+    "actions": {
+      "save_contact": "연락처 저장",
+      "send_template": "연락처를 저장하고 템플릿 보내기",
+      "start_flow": "연락처를 저장하고 플로우 시작"
+    },
+    "would": {
+      "save_contact": "실제 요청이라면 연락처를 저장합니다",
+      "send_template": "실제 요청이라면 연락처를 저장하고 템플릿을 보냅니다",
+      "start_flow": "실제 요청이라면 연락처를 저장하고 플로우를 시작합니다"
+    },
+    "statuses": {
+      "received": "대기 중",
+      "done": "완료",
+      "skipped": "건너뜀",
+      "failed": "실패",
+      "needs_review": "검토 필요"
+    },
+    "reasons": {
+      "no_phone": "데이터에서 전화번호를 찾지 못했습니다. 전화번호 필드를 확인하세요.",
+      "invalid_phone": "전화번호가 올바르지 않습니다.",
+      "contact_limit": "요금제의 연락처 한도에 도달하여 연락처를 추가하지 못했습니다.",
+      "contact_blocked": "차단된 연락처입니다.",
+      "contact_opted_out": "메시지 수신을 거부한 연락처입니다.",
+      "no_marketing_consent": "마케팅 메시지 수신에 동의하지 않은 연락처입니다.",
+      "template_not_found": "템플릿이 더 이상 없습니다.",
+      "template_refused": "템플릿을 보낼 수 없습니다. 승인되지 않았거나 링크로 채울 수 없는 값이 필요합니다.",
+      "number_unavailable": "WhatsApp 번호가 연결되어 있지 않습니다.",
+      "bot_paused": "이 채팅에서 자동 응답이 일시 중지되었습니다.",
+      "flow_unavailable": "플로우가 꺼져 있거나 삭제되었습니다.",
+      "flow_busy": "이 채팅에서 이미 다른 플로우가 실행 중입니다.",
+      "provider_rejected": "WhatsApp에서 메시지를 거부했습니다.",
+      "outcome_unknown": "메시지가 전송되었는지 확실하지 않습니다. 검토 필요에서 확인하세요.",
+      "hook_disabled": "링크가 꺼져 있었습니다.",
+      "plan_locked": "현재 요금제에 포함되지 않은 기능입니다.",
+      "switched_off": "수신 링크 기능이 꺼져 있습니다.",
+      "workspace_suspended": "이 워크스페이스가 정지되어 아무것도 보내지 않았습니다.",
+      "values_expired": "저장된 값이 이미 삭제되어 아무것도 전송되지 않았습니다.",
+      "internal_error": "서버 측에서 문제가 발생했습니다. 데이터를 다시 보내 주세요.",
+      "fields_skipped": "일부 맞춤 필드가 저장되지 않았습니다. 필드가 삭제되었거나 값이 필드 유형과 맞지 않습니다."
+    },
+    "errors": {
+      "invalid_mapping": "필드 이름을 확인하세요. 문자, 숫자, 하이픈, 밑줄을 사용하고 단계 사이에는 점을 넣으세요.",
+      "invalid_name": "80자 이하의 이름을 입력하세요.",
+      "invalid_action": "링크가 할 일을 선택하세요.",
+      "invalid_cap": "1에서 5000 사이의 정수를 입력하세요.",
+      "invalid_country_code": "91처럼 1~3자리 국가 번호를 입력하세요.",
+      "invalid_sample": "샘플이 올바른 JSON이 아니거나 너무 깁니다.",
+      "template_not_found": "아직 있는 템플릿을 선택하세요.",
+      "flow_not_found": "아직 있는 플로우를 선택하세요.",
+      "field_not_found": "연락처 필드 중 하나가 더 이상 없습니다.",
+      "number_not_found": "아직 연결된 번호를 선택하세요.",
+      "hook_limit": "링크 한도 20개에 도달했습니다. 먼저 하나를 삭제하세요."
     }
   }
 }

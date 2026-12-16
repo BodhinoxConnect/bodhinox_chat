@@ -16,7 +16,7 @@
 import { requirePermission } from '@/lib/auth/permissions';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { auditTx, orderEventTx, stableUuid } from '@/lib/payments/ledger';
-import { applyRefundStateTx, REFUND_REASONS, RefundError, type RefundReason } from '@/lib/payments/refunds';
+import { applyRefundStateTx, REFUND_REASONS, RefundError, refuseStoreOrderRefundTx, type RefundReason } from '@/lib/payments/refunds';
 import { creditBalanceTx, ledgerLockTx, loadLoyaltyTx, pointsBalanceTx, type LoyaltySettings } from './customer-ledger';
 import { minorFromDb } from './money';
 import { asStaff, liveShipmentExists, lockSettledPayments, type StaffContext } from './order-lifecycle';
@@ -193,6 +193,7 @@ export async function refundToStoreCredit(ctx: StaffContext, input: CreditRefund
       WHERE account_id=${ctx.accountId}::uuid AND id=${input.paymentId}::uuid`;
     if (!head) throw new RefundError('not_found');
     if (!head.order_id) throw new RefundError('not_refundable');
+    await refuseStoreOrderRefundTx(tx, ctx.accountId, head.order_id);
     // Lock order: the payments, then (inside applyRefundStateTx) the order, then the ledger.
     const settled = await lockSettledPayments(tx, ctx.accountId, head.order_id);
     const [replay] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM customer_refunds WHERE account_id=${ctx.accountId}::uuid AND id=${refundId}::uuid`;

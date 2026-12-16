@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from 'next-intl';
 
-import { coverage, PART1_HI } from '@/lib/i18n/coverage';
+import enMessages from '../../messages/en.json';
+import { coverage, HI_KEEP_ENGLISH, keysUnder, PART1_HI, PART2_HI } from '@/lib/i18n/coverage';
+import { mergeMessages } from '@/lib/i18n/fallback';
 import { APP_LOCALES } from '@/lib/i18n/locales';
 
 // Locale dictionaries are hand-maintained. English is the source of
@@ -287,11 +289,11 @@ describe('message catalogue parity', () => {
     expect(bad).toEqual([]);
   });
 
-  // A floor, not 100%: batches that add English keys to these screens need not add Hindi until v1.1-o.
-  // `npm run i18n:coverage -- hi --check` is the exact check.
-  it('hi.json covers at least 95% of the daily screens', () => {
-    expect(PARTIAL_LOCALES).toContain('hi');
-    const parts = coverage(loadCatalogue(SOURCE_LOCALE), loadCatalogue('hi'), PART1_HI);
+  // A floor, not 100%: batches that add English keys to these screens need not add the extra languages until v1.1-o.
+  // `npm run i18n:coverage -- <locale> --check` is the exact check.
+  it.each(['hi', 'de', 'fr', 'zh'])('%s.json covers at least 95%% of the daily screens', (locale) => {
+    expect(PARTIAL_LOCALES).toContain(locale);
+    const parts = coverage(loadCatalogue(SOURCE_LOCALE), loadCatalogue(locale), PART1_HI);
     const sum = (key: 'done' | 'total') => parts.reduce((n, part) => n + part[key], 0);
     expect(sum('done') / sum('total')).toBeGreaterThanOrEqual(0.95);
   });
@@ -353,4 +355,32 @@ describe('message placeholder parity', () => {
       expect(mismatches, `${locale}.json placeholder mismatches`).toEqual([]);
     },
   );
+});
+
+describe('Hindi part 2', () => {
+  const en = loadCatalogue(SOURCE_LOCALE);
+  const hi = loadCatalogue('hi');
+
+  it('hi.json covers at least 97% of campaigns, automation, AI, pipelines and appointments', () => {
+    const parts = coverage(en, hi, PART2_HI, HI_KEEP_ENGLISH);
+    const done = parts.reduce((n, part) => n + part.done, 0);
+    const total = parts.reduce((n, part) => n + part.total, 0);
+    expect(done / total, parts.flatMap((part) => part.missing).join('\n')).toBeGreaterThanOrEqual(0.97);
+  });
+
+  it('hi.json leaves text that is sent to customers or saved alone', () => {
+    expect(keysUnder(hi, HI_KEEP_ENGLISH)).toEqual([]);
+  });
+
+  it('a Hindi screen still hands customers the English defaults', () => {
+    const merged = mergeMessages(en, hi) as typeof enMessages;
+    const defaults = (m: typeof enMessages) => [
+      m.Interactive.defaultListButton, m.Flows.editorState.defaultYes, m.Flows.editorState.defaultListButton,
+      m.Flows.builder.appointment.noSlots, m.AiHolding.default, m.AgentSetup.business.types.healthcare,
+      m.StarterAutomations, m.Flows.builder.appointment.staffAny, m.AiStudio.editor.sentence.name,
+    ];
+    expect(defaults(merged)).toEqual(defaults(enMessages));
+    // The suggested agent name carries its own role word, so the translated role labels cannot reach it.
+    expect(createTranslator({ locale: 'hi', messages: merged, namespace: 'AiStudio' })('editor.sentence.name', { role: 'sales' })).toBe('Sales assistant');
+  });
 });

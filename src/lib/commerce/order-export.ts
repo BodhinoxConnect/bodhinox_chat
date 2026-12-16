@@ -11,6 +11,7 @@ import { maskContactIdentifier, resolvePhoneMask } from '@/lib/inbox/masking-app
 import { csvCell as quoteCell } from '@/lib/audience/csv-cell';
 import { minorToDecimalString } from './money';
 import { customExtrasText } from './checkout-extras';
+import { orderRef } from './order-state';
 import { listOrders, type OrderFilters, type OrderListItem } from './orders';
 
 export const EXPORT_MAX_ROWS = 5000;
@@ -29,7 +30,7 @@ export const EXPORT_HEADER = ['order', 'date', 'status', 'source', 'payment', 'c
 export function orderCsvRow(o: OrderListItem, maskPhone: boolean, timeZone: string): string {
   const phone = o.contact?.phone ?? '';
   return csvRow([
-    o.external_id ? `#${o.external_id}` : o.id.slice(0, 8).toUpperCase(), toZonedIso(o.created_at, timeZone), o.status, o.source, o.payment_method,
+    orderRef(o), toZonedIso(o.created_at, timeZone), o.status, o.source, o.payment_method,
     o.contact?.name ?? '', maskPhone ? String(maskContactIdentifier(phone)) : phone, o.item_count, o.currency,
     minorToDecimalString(o.total_minor ?? o.subtotal_minor, o.currency), toZonedIso(o.paid_at, timeZone), o.refund_state, o.tags.join(' '), o.risk.level,
     // What the buyer typed at checkout: free text, so every cell goes through the formula guard.

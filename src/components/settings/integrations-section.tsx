@@ -9,17 +9,19 @@
  */
 import { useEffect, useState, type ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
-import { CreditCard, FileSpreadsheet, KeyRound, Megaphone, ShoppingBag, Store, Truck, Video, Webhook } from 'lucide-react';
+import { CreditCard, FileSpreadsheet, KeyRound, Link2, Megaphone, ShoppingBag, Store, Truck, Video, Webhook } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/platform/health';
+import { IncomingHooksCard } from './incoming-hooks-card';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
 import { PaymentsCard } from './payments-card';
 import { WhatsAppPayCard } from './whatsapp-pay-card';
+import { incomingHooksUiEnabled } from '@/lib/integrations/incoming-hooks/config';
 import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { SettingsPanelHead } from './settings-panel-head';
 import { CourierCard } from './courier-card';
@@ -28,7 +30,7 @@ import { ShopifyCard } from './shopify-card';
 import { WooCommerceCard } from './woocommerce-card';
 import { ZoomCard } from './zoom-card';
 
-type AppId = 'shopify' | 'woocommerce' | 'razorpay' | 'zoom' | 'shiprocket' | 'sheets' | 'metaAds' | 'webhooks' | 'apiKeys';
+type AppId = 'shopify' | 'woocommerce' | 'razorpay' | 'zoom' | 'shiprocket' | 'sheets' | 'metaAds' | 'webhooks' | 'apiKeys' | 'incomingHooks';
 /** Where a card's button goes: its settings card below, or another Settings section. */
 export type IntegrationTarget = 'card' | 'webhooks' | 'api' | 'ads';
 
@@ -40,6 +42,8 @@ const APPS: { id: AppId; icon: ComponentType<{ className?: string }>; kind: Inte
   { id: 'shiprocket', icon: Truck, kind: 'courier', target: 'card' },
   { id: 'sheets', icon: FileSpreadsheet, kind: null, target: 'card' },
   { id: 'metaAds', icon: Megaphone, kind: 'meta_ads', target: 'ads' },
+  // Only while NEXT_PUBLIC_INCOMING_HOOKS_ENABLED is "true" (filtered below).
+  { id: 'incomingHooks', icon: Link2, kind: null, target: 'card' },
   { id: 'webhooks', icon: Webhook, kind: null, target: 'webhooks' },
   { id: 'apiKeys', icon: KeyRound, kind: null, target: 'api' },
 ];
@@ -112,7 +116,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
         <SettingsPanelHead title={t('title')} description={t('description')} />
         {/* The app grid: each card's button opens its settings below (or its own section). */}
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={t('title')}>
-          {APPS.map(({ id, icon: Icon, kind, target }) => {
+          {APPS.filter(({ id }) => id !== 'incomingHooks' || incomingHooksUiEnabled()).map(({ id, icon: Icon, kind, target }) => {
             const state = stateFor(rows, kind);
             const name = t(`apps.${id}.name`);
             const action = cardAction(kind, state);
@@ -149,6 +153,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
       <IntegrationHealthCard />
       <div id="integration-shopify" tabIndex={-1} className="scroll-mt-4 outline-none"><ShopifyCard /></div>
       <div id="integration-woocommerce" tabIndex={-1} className="scroll-mt-4 outline-none"><WooCommerceCard /></div>
+      {incomingHooksUiEnabled() && <div id="integration-incomingHooks" tabIndex={-1} className="scroll-mt-4 outline-none"><IncomingHooksCard /></div>}
       <div id="integration-razorpay" tabIndex={-1} className="scroll-mt-4 outline-none"><PaymentsCard /></div>
       {whatsappPayUiEnabled() && <div id="integration-whatsapp-pay" className="scroll-mt-4"><WhatsAppPayCard /></div>}
       <div id="integration-zoom" tabIndex={-1} className="scroll-mt-4 outline-none"><ZoomCard /></div>

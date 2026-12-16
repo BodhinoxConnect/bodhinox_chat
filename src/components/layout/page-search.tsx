@@ -7,7 +7,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { ArrowUpRight, CalendarDays, LayoutGrid, Package, Plus, Search, ShoppingBag, User, type LucideIcon } from 'lucide-react';
 import {
   Dialog,

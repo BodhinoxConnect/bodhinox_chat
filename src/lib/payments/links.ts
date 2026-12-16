@@ -30,6 +30,7 @@ import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { getT } from '@/lib/i18n/translate';
 import { isCurrencyCode, MAX_MINOR, minorFromDb } from '@/lib/commerce/money';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { formatMoney } from '@/lib/format/money';
 import { checkInstagramButtonTemplate, checkInstagramText, loadInstagramTarget, sendInstagramButtonTemplate, sendInstagramText, storeInstagramSentMessage, type InstagramSendContext, type InstagramTarget } from '@/lib/channels/sender';
 import { paymentCard, paymentCardPayload } from './payment-card';
@@ -98,6 +99,7 @@ export type PaymentLinkErrorCode =
   | 'link_not_ready'
   | 'link_exists'
   | 'cash_on_delivery'
+  | 'external_readonly'
   | 'workspace_manual_blocked'
   | 'demo_workspace';
 
@@ -124,6 +126,7 @@ const ERROR_STATUS: Record<PaymentLinkErrorCode, number> = {
   link_not_ready: 409,
   link_exists: 409,
   cash_on_delivery: 409,
+  external_readonly: 409,
   workspace_manual_blocked: 403,
   demo_workspace: 403,
 };
@@ -431,9 +434,11 @@ async function resolveTargets(tx: TenantTransaction, input: CreateLinkInput): Pr
     contactId ??= appointments[0].contact_id;
   }
   if (orderId) {
-    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null }[]>`
-      SELECT contact_id,conversation_id FROM orders WHERE account_id=${input.accountId}::uuid AND id=${orderId}::uuid`;
+    const orders = await tx.$queryRaw<{ contact_id: string | null; conversation_id: string | null; source: string }[]>`
+      SELECT contact_id,conversation_id,source FROM orders WHERE account_id=${input.accountId}::uuid AND id=${orderId}::uuid`;
     if (!orders[0]) throw new PaymentLinkError('target_not_found');
+    // A connected store's order is paid in that store.
+    if (isStoreOrderSource(orders[0].source)) throw new PaymentLinkError('external_readonly');
     // Never bind one customer's link to another customer's order.
     if (contactId && orders[0].contact_id && orders[0].contact_id !== contactId) throw new PaymentLinkError('target_not_found');
     conversationId ??= orders[0].conversation_id;

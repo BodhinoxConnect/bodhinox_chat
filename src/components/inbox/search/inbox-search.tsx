@@ -7,7 +7,8 @@
 // thread jumps to the message with useJumpToMessage.
 
 import { useEffect, useRef, useState } from 'react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 import {
   AtSign,
   CalendarDays,

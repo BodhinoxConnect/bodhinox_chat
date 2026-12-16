@@ -17,8 +17,13 @@
  * Notices name the number's label, never its digits; nothing about the workspace,
  * the number or a recipient is logged.
  *
- * The direct email is replaced by the instant alert email of v1.3-a: remove
- * sendPhoneAppInactivityEmail and its job type then.
+ * v1.3-a: while INSTANT_ALERT_EMAIL_ENABLED is on and the workspace emails
+ * number_quality alerts at once, the day 12 and 13 email is that instant alert
+ * email, sent to every owner and admin whatever their email choice, and no direct
+ * email is queued. A stage gets one of the two, also when the switch or the list
+ * changes in between: a queued direct email still goes and forces no instant one, and
+ * after an instant one no direct email is queued. Delete sendPhoneAppInactivityEmail
+ * and its job type once that switch is on in production.
  */
 import { authEmailTransport } from '@/lib/auth/email';
 import { groupByLocale } from '@/lib/billing/billing-notify';
@@ -26,6 +31,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getLocaleT, staffEmailLocale, workspaceEmailLocale } from '@/lib/i18n/email-locale';
 import { createNotification } from '@/lib/inbox/notify';
+import { instantEmailApplies } from '@/lib/notifications/alert-settings';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { enqueueTenantJobs } from '@/lib/jobs/queue';
 import { inactiveDays, inactivityStage, PHONE_APP_DEADLINE_DAYS, PHONE_APP_WARN_DAYS, type PhoneAppStage } from './phone-app-activity';
@@ -114,23 +120,34 @@ export async function runPhoneAppInactivity(accountId: string, now: Date = new D
     if (!numbers.length) return { alerted: 0 };
     const admins = await tx.$queryRaw<{ user_id: string }[]>`
       SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') ORDER BY user_id`;
+    const instant = await instantEmailApplies(tx, accountId, 'number_quality');
     let alerted = 0;
     for (const number of numbers) {
       const days = inactiveDays(number.anchor, now);
       const stage = inactivityStage(days);
       if (!stage) continue;
+      const alertKey = inactivityKey(number.id, number.anchor, stage);
+      const emailKey = inactivityEmailKey(number.id, number.anchor, stage);
+      let forceEmail = false;
+      if (instant && stage !== 10) {
+        const [direct] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id::text AS id FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${emailKey}`;
+        forceEmail = !direct;
+      }
       const { title, body } = describeInactivity(number.display_name?.trim() || DEFAULT_LABEL, days);
-      // Each admin's number_quality preference decides in-app, push and digest.
+      // Each admin's number_quality preference decides in-app, push and digest; an instant day 12 or 13 email goes to all of them.
       const result = await createNotification(tx, {
         accountId, userIds: admins.map(({ user_id }) => user_id), event: 'number_quality', title, body, link: LINK,
-        dedupeKey: inactivityKey(number.id, number.anchor, stage), whatsappConfigId: number.id,
+        dedupeKey: alertKey, whatsappConfigId: number.id, forceEmail,
       });
       alerted += result.inApp.length;
-      if (stage === 10) continue;
+      if (stage === 10 || instant) continue;
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-        VALUES(${PHONE_APP_EMAIL_JOB},${accountId}::uuid,
+        SELECT ${PHONE_APP_EMAIL_JOB},${accountId}::uuid,
           ${JSON.stringify({ configId: number.id, stage, anchor: number.anchor.toISOString() })}::jsonb,
-          ${inactivityEmailKey(number.id, number.anchor, stage)},3)
+          ${emailKey},3
+        WHERE NOT EXISTS (SELECT 1 FROM notification_email_queue
+          WHERE account_id=${accountId}::uuid AND dedupe_key=${alertKey} AND instant)
         ON CONFLICT(dedupe_key) DO NOTHING`;
     }
     return { alerted };

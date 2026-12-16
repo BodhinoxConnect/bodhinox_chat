@@ -63,6 +63,7 @@ const KNOWN_APP_READABLE_SECRETS: Record<string, string> = {
   "courier_connections.secret_hint": "masked hint (last 4 characters) of the courier key, shown in settings; the key itself is encrypted and not app-readable",
   "contacts.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
   "conversations.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
+  "incoming_hooks.token_prefix": "first 8 characters of the link's secret, shown in settings to tell links apart; the hash is not app-readable",
   "jobs.lease_token": "queue fencing token, not a credential",
   "storefront_sessions.token_hash": "hash only; storefront session lookup",
   "webhook_endpoints.secret": "tenant webhook signing secret; read server-side to sign deliveries",
@@ -244,6 +245,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
         has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes
       FROM pg_class c WHERE c.oid = 'public.consent_settings'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
+  });
+
+  it("[TEN-01] covers the alert settings (v1.3-a): forced RLS, a tenant policy, read only for the worker", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes
+      FROM pg_class c WHERE c.oid = 'public.workspace_alert_settings'::regclass`);
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
   });
 

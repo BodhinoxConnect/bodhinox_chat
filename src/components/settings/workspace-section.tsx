@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * Settings › Workspace: the workspace name, time zone and default language,
- * and its working hours with "Copy Monday to weekdays". One draft for the
+ * Settings › Workspace: the workspace name, time zone, default language and
+ * region format, and its working hours with "Copy Monday to weekdays". One draft for the
  * whole section, saved from the shared Unsaved changes bar.
  *
- * Storage is reused, never duplicated: name and default language live on the
+ * Storage is reused, never duplicated: name, default language and region format live on the
  * workspace (PUT /api/account/workspace); time zone and working hours are the
  * inbox settings Inbox › Working hours also edits (PUT /api/inbox/settings,
  * sending only that card's own fields). Everyone reads; owners and admins save.
@@ -25,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { authFetch } from '@/lib/auth/client';
+import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
 import { normalizeSlug, slugProblem, suggestWorkspaceSlug } from '@/lib/account/slug';
 import { syncLocale } from '@/lib/i18n/locale-client';
 import { APP_LOCALES, type AppLocale } from '@/lib/i18n/locales';
@@ -33,7 +34,7 @@ import { MAX_RANGES_PER_DAY, WEEKDAYS, type TimeRange, type Weekday, type Workin
 import { workingHoursBody } from './inbox/working-hours-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsRow } from './settings-row';
-import { useSettingsDraft } from './settings-draft';
+import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
 import { TimeZonePicker } from './time-zone-picker';
 
 interface Draft {
@@ -41,6 +42,7 @@ interface Draft {
   /** The link name; '' only for a workspace from before link names that has none yet. */
   slug: string;
   default_language: AppLocale | null;
+  region_format: RegionFormat | null;
   timezone: string;
   working_hours: WorkingHours;
 }
@@ -87,6 +89,7 @@ export function WorkspaceSection() {
   const tLang = useTranslations('SettingsRedesign.languages');
   const router = useRouter();
   const shownLocale = useLocale();
+  const reloadWhenSaved = useReloadWhenSaved();
   const { setTimeZone: followTimeZone } = useWorkspaceTime();
 
   const [inbox, setInbox] = useState<WorkspaceInboxSettings | null>(null);
@@ -94,6 +97,8 @@ export function WorkspaceSection() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [canEdit, setCanEdit] = useState(false);
   const [languages, setLanguages] = useState<readonly AppLocale[]>(APP_LOCALES);
+  // Empty while region formats are switched off: the row is not shown.
+  const [regions, setRegions] = useState<readonly RegionFormat[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
@@ -108,12 +113,13 @@ export function WorkspaceSection() {
       authFetch('/api/account/workspace', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
       authFetch('/api/inbox/settings', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(); return r.json(); }),
     ])
-      .then(([ws, ib]: [{ workspace: { name: string; default_language: AppLocale | null; slug: string | null }; can_edit: boolean; languages: AppLocale[] }, { settings: WorkspaceInboxSettings }]) => {
+      .then(([ws, ib]: [{ workspace: { name: string; default_language: AppLocale | null; region_format?: RegionFormat | null; slug: string | null }; can_edit: boolean; languages: AppLocale[]; regions?: RegionFormat[] }, { settings: WorkspaceInboxSettings }]) => {
         if (!live) return;
         const next: Draft = {
           name: ws.workspace.name,
           slug: ws.workspace.slug ?? '',
           default_language: ws.workspace.default_language,
+          region_format: ws.workspace.region_format ?? null,
           timezone: ib.settings.timezone,
           working_hours: ib.settings.working_hours ?? {},
         };
@@ -122,6 +128,7 @@ export function WorkspaceSection() {
         setDraft(next);
         setCanEdit(ws.can_edit);
         setLanguages(ws.languages ?? APP_LOCALES);
+        setRegions(ws.regions ?? []);
       })
       .catch(() => { if (live) setLoadFailed(true); });
     return () => { live = false; };
@@ -142,7 +149,8 @@ export function WorkspaceSection() {
     try {
       const slug = normalizeSlug(draft.slug) ?? '';
       const slugChanged = slug !== saved.slug;
-      const workspaceChanged = draft.name.trim() !== saved.name || draft.default_language !== saved.default_language || slugChanged;
+      const regionChanged = draft.region_format !== saved.region_format;
+      const workspaceChanged = draft.name.trim() !== saved.name || draft.default_language !== saved.default_language || regionChanged || slugChanged;
       const hoursChanged = draft.timezone !== saved.timezone || JSON.stringify(draft.working_hours) !== JSON.stringify(saved.working_hours);
       let next = { ...saved };
       if (workspaceChanged) {
@@ -153,6 +161,7 @@ export function WorkspaceSection() {
             name: draft.name.trim(),
             // Only when changed: a stored language this deployment no longer offers reads as null, and must survive a rename.
             ...(draft.default_language !== saved.default_language ? { default_language: draft.default_language } : {}),
+            ...(regionChanged ? { region_format: draft.region_format } : {}),
             ...(slugChanged ? { slug } : {}),
           }),
         });
@@ -165,7 +174,7 @@ export function WorkspaceSection() {
           }
           throw new Error(body.code === 'invalid_slug' ? t('errors.slugInvalid') : body.code === 'reserved_slug' ? t('errors.slugReserved') : t('saveFailed'));
         }
-        next = { ...next, name: body.workspace.name, slug: body.workspace.slug ?? '', default_language: body.workspace.default_language };
+        next = { ...next, name: body.workspace.name, slug: body.workspace.slug ?? '', default_language: body.workspace.default_language, region_format: body.workspace.region_format ?? null };
       }
       if (hoursChanged) {
         const res = await authFetch('/api/inbox/settings', {
@@ -188,9 +197,10 @@ export function WorkspaceSection() {
       setShowErrors(false);
       setLinkEdited(false);
       toast.success(t('saved'));
-      if (workspaceChanged && draft.default_language !== saved.default_language) {
+      if (draft.default_language !== saved.default_language || regionChanged) {
         const locale = await syncLocale();
-        if (locale && locale.effective !== shownLocale) router.refresh();
+        if (locale?.region_changed) reloadWhenSaved();
+        else if (locale && locale.effective !== shownLocale) router.refresh();
       }
       return true;
     } catch (error) {
@@ -199,7 +209,7 @@ export function WorkspaceSection() {
     } finally {
       setSaving(false);
     }
-  }, [draft, saved, inbox, router, t, shownLocale, followTimeZone]);
+  }, [draft, saved, inbox, router, t, shownLocale, followTimeZone, reloadWhenSaved]);
 
   const discard = useCallback(() => {
     setDraft(saved);
@@ -296,6 +306,26 @@ export function WorkspaceSection() {
                 </SelectContent>
               </Select>
             </SettingsRow>
+            {regions.length > 0 && (
+              <SettingsRow label={t('regionFormat')} hint={t('regionFormatHint')} htmlFor="workspace-region">
+                <div className="space-y-1.5 sm:max-w-xs">
+                  <Select
+                    value={draft.region_format ?? UNSET}
+                    disabled={!editable}
+                    onValueChange={(v) => setDraft({ ...draft, region_format: (!v || v === UNSET ? null : v) as RegionFormat | null })}
+                  >
+                    <SelectTrigger id="workspace-region" className="min-h-11 w-full bg-muted sm:min-h-9">
+                      <SelectValue>{(v: string) => (v === UNSET ? t('regionFormatUnset') : regionLabel(v as RegionFormat, shownLocale))}</SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={UNSET}>{t('regionFormatUnset')}</SelectItem>
+                      {regions.map((tag) => <SelectItem key={tag} value={tag}>{regionLabel(tag, shownLocale)}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {draft.region_format && <p className="text-xs text-muted-foreground">{regionExample(draft.region_format)}</p>}
+                </div>
+              </SettingsRow>
+            )}
           </SettingsGroup>
 
           <SettingsGroup

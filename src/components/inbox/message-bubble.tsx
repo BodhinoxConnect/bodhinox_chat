@@ -36,7 +36,8 @@ import { InteractivePreview } from '@/components/interactive/interactive-preview
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
 import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
+import { useFormatter } from '@/lib/format/use-formatter';
 
 /** The final outcome of automatic retries after Meta rate-limited this send (Batch D). */
 export interface MessageRetry {

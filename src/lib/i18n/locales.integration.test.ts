@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { getMemberPreferences, saveMemberLanguage } from '@/lib/settings/member-preferences';
+import { getMemberPreferences, saveMemberLocale } from '@/lib/settings/member-preferences';
 import { getWorkspaceSettings, parseWorkspaceUpdate, saveWorkspaceSettings, WorkspaceSettingsError } from '@/lib/settings/workspace-settings';
 import { memberEmailLocales, workspaceEmailLocale } from './email-locale';
 import { ALL_LOCALES } from './locales';
@@ -75,7 +75,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('interface languages on Post
   });
 
   it('switch on: Hindi is stored, read back and used for emails, and only in this workspace', async () => {
-    expect((await saveMemberLanguage(tenantA, 'hi')).language).toBe('hi');
+    expect((await saveMemberLocale(tenantA, { language: 'hi' })).language).toBe('hi');
     expect((await saveWorkspaceSettings(tenantA, parseWorkspaceUpdate({ default_language: 'hi' }))).default_language).toBe('hi');
     expect((await getMemberPreferences(tenantA)).language).toBe('hi');
     expect((await getWorkspaceSettings(tenantA)).default_language).toBe('hi');
@@ -85,7 +85,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('interface languages on Post
   });
 
   it('switch off: a stored Hindi reads as no choice and cannot be saved', async () => {
-    await saveMemberLanguage(tenantA, 'hi');
+    await saveMemberLocale(tenantA, { language: 'hi' });
     await saveWorkspaceSettings(tenantA, { default_language: 'hi' });
     vi.stubEnv('APP_EXTRA_LOCALES', '');
     expect((await getMemberPreferences(tenantA)).language).toBeNull();
@@ -97,7 +97,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('interface languages on Post
   });
 
   it('another workspace cannot read or change this one’s language', async () => {
-    await saveMemberLanguage(tenantA, 'hi');
+    await saveMemberLocale(tenantA, { language: 'hi' });
     const seen = await withTenant(tenantB, async (tx) => ({
       rows: await tx.$queryRaw<unknown[]>`SELECT language FROM member_preferences WHERE account_id=${accountA}::uuid`,
       changed: await tx.$executeRaw`UPDATE member_preferences SET language='ko' WHERE account_id=${accountA}::uuid`,
