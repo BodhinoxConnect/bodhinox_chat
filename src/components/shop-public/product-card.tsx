@@ -11,6 +11,7 @@ import { readableOn, type DrawnLayout } from '@/lib/commerce/shop-templates';
 import { SecondPicture } from './card-second';
 import { Stars } from './product-reviews';
 import { QuickAdd } from './quick-add';
+import { QuickView } from './quick-view';
 import { priceText } from './price-text';
 import type { ShopT } from './shop-link';
 
@@ -70,7 +71,8 @@ const productHref = (handle: string, product: PublicProduct) => productPath(hand
  * What a card does under the pointer is the shop's choice (a class on
  * the frame); shop-frame.module.css finds the cards by data-product-card.
  * With `choose` every kind of card has its button, and a product with
- * options to choose gets one with these words, to its page.
+ * options to choose gets one with these words, to its page, or to a
+ * window with the options where the shop's design says so (quick-view.tsx).
  * The shop's own design (layout.look, shop-design.ts) changes what is in
  * the card, its colors, edge, letters and badge, and wins over all of this.
  */
@@ -99,13 +101,16 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   // The link looks like QuickAdd, which is client code and so cannot lend its classes.
   const button = (round: boolean) => (quick
     ? <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={round ? `${quick.label}: ${product.name}` : quick.label} addedLabel={quick.added} round={round} />
-    : pick && (
+    : pick && (own.view ? (
+      <QuickView handle={handle} product={{ name: product.name, images: product.images, variants: product.variants, digital: product.digital }} currency={currency}
+        href={href} portrait={layout.image === 'portrait'} label={pick} round={round} />
+    ) : (
       <Link href={href} aria-label={`${pick}: ${product.name}`} className={round
         ? 'grid size-11 shrink-0 place-items-center rounded-full bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
         : 'flex h-11 w-full items-center justify-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-3 text-center text-sm font-semibold leading-tight text-[var(--shop-on-primary)]'}>
         {round ? <ChevronRight className="size-4" aria-hidden /> : pick}
       </Link>
-    ));
+    )));
 
   // Over the photo the words take its lower part, so a badge for the bottom goes to the top there.
   const corner = badge.place ?? 'top-left';

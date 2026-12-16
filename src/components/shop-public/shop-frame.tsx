@@ -21,7 +21,7 @@ import { getTranslations } from 'next-intl/server';
 import { ChevronDown, Menu, Search, User } from 'lucide-react';
 import type { PublicShop } from '@/lib/commerce/public-shop';
 import { themeImageUrl } from '@/lib/commerce/shop-images';
-import { POLICY_SLUGS, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
+import { moduleOf, POLICY_SLUGS, showsAt, type ShopFooter, type ShopMenuLink, type ShopModuleId, type ShopModules, type ShopSection } from '@/lib/commerce/shop-sections';
 import { readableOn, SOCIAL_KEYS, SOCIAL_NAMES, themeCssVars, type ResolvedShopTheme, type ShopLayout } from '@/lib/commerce/shop-templates';
 import { SecondPictures } from './card-second';
 import { CartButton } from './cart-button';
@@ -344,7 +344,8 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const searchRow = !searchFirst && !searchIcon;
 
   return (
-    <DesignExtrasProvider code={shop.theme.design?.prices?.code} emptyLink={shop.theme.design?.cart?.emptyLink} photos={shop.theme.design?.photos}>
+    <DesignExtrasProvider code={shop.theme.design?.prices?.code} emptyLink={shop.theme.design?.cart?.emptyLink} photos={shop.theme.design?.photos}
+      circles={shop.theme.design?.card?.view ? moduleOf(shop.modules, 'color_circles') : undefined}>
     <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(shop.theme.design)}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>

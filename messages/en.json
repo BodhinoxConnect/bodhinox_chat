@@ -14824,7 +14824,8 @@
           "code": "Show the currency code",
           "picture": "Picture for the browser tab",
           "logoPhone": "Logo size on phones",
-          "lightLogo": "Light logo"
+          "lightLogo": "Light logo",
+          "view": "Choose options in a window"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -14842,7 +14843,8 @@
         "emptyLinkHint": "Without a link it leads to the home page.",
         "codeHint": "For example INR after the price, on product cards, the product page and in the cart.",
         "tabHint": "A small square picture works best. Without one the logo is used.",
-        "lightLogoHint": "Shown while the header is see-through over a picture or a dark color."
+        "lightLogoHint": "Shown while the header is see-through over a picture or a dark color.",
+        "viewHint": "The button opens a window with the photos, the options and Add to cart, so buyers stay on the list. For the cards of the whole shop."
       },
       "statusSaving": "Saving",
       "statusRetry": "Not saved. Trying again soon.",
@@ -14896,7 +14898,7 @@
         "wrap": "Put in a new group",
         "toSection": "Move to another section",
         "around": "Select the group around it",
-        "addInside": "Add a block to {name}"
+        "addInside": "Add block: {name}"
       },
       "groupLook": {
         "inRow": "Place in the row",

@@ -17,24 +17,21 @@
  * off by default.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2 } from 'lucide-react';
+import { Bell, Heart, Loader2, MessageCircle, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
-import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
 import { moduleOf, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
 import type { ShopLayout } from '@/lib/commerce/shop-templates';
-import { formatShipDate } from '@/lib/commerce/selling-rules';
 import { addToCart } from './cart-store';
-import { ColorCircle, type ColorFace } from './color-circle';
 import { useDesignExtras } from './design-context';
 import { PincodeCheck } from './pincode-check';
 import { PhotoZoom } from './photo-zoom';
 import { priceText } from './price-text';
 import { ProductGallery, showsAllPhotos } from './product-gallery';
 import { productArrangement } from './product-layout';
-import { clampQty, pickValue, qtyCap, valueState, variantFor } from './product-options';
+import { clampQty, qtyCap, variantFor } from './product-options';
+import { AddedLine, DeliveryNotes, OptionPickers, optionNamesOf, PriceLine, QuantityPicker, StockLine } from './product-parts';
 import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
 import { BuyNotes, ProductSizeGuide } from './shop-modules';
 import { str } from './section-kit';
@@ -59,11 +56,10 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const buyNow = moduleOf(modules, 'buy_now');
   const zoom = on('photo_zoom');
   const circles = moduleOf(modules, 'color_circles');
-  const circleLook = str(circles.settings, 'circleLook');
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
   const router = useRouter();
-  const optionNames = useMemo(() => [...new Set(product.variants.flatMap((v) => Object.keys(v.options)))], [product.variants]);
+  const optionNames = useMemo(() => optionNamesOf(product.variants), [product.variants]);
   const first = product.variants.find((v) => v.inStock) ?? product.variants[0];
   const [picked, setPicked] = useState<Record<string, string>>(first?.options ?? {});
   const [wantedQty, setQty] = useState(1);
@@ -136,35 +132,9 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const allPhotos = showsAllPhotos(photos.show) && product.images.length > 1;
   const arrangement = productArrangement(layout.product, main?.side, allPhotos);
   const atSide = photos.show === 'side';
-  const valuesOf = (name: string) => [...new Set(product.variants.map((v) => v.options[name]).filter(Boolean))];
-  /** What a value is drawn as instead of its word: the photo of a variant that has it, or its color. Null keeps the word. */
-  const faceOf = (name: string, value: string): ColorFace | null => {
-    if (!circles.on || !isColorOption(name, str(circles.settings, 'option'))) return null;
-    const photo = circleLook === 'photo'
-      && product.variants.filter((v) => v.options[name] === value && v.imageIndex !== null).map((v) => product.images[v.imageIndex!]).find(Boolean);
-    return photo ? { photo } : swatchOf(value, circles.items);
-  };
 
-  const price = (space = '') => variant && (
-    <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
-      <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
-      {variant.compareAtMinor !== null && variant.compareAtMinor > variant.priceMinor && (
-        <s className="opacity-60">{money(variant.compareAtMinor)}</s>
-      )}
-    </p>
-  );
-  const stockLine = (
-    <p className="text-sm" role="status">
-      {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
-        : variant.available !== null && variant.available <= 5 ? t('onlyLeft', { count: variant.available }) : t('inStock')}
-    </p>
-  );
-  const addedLine = added && (
-    <p className="flex items-center gap-2 text-sm" role="status">
-      <Check className="size-4" aria-hidden /> {t('added')}
-      <Link href={`/s/${handle}/cart`} className="font-semibold underline">{t('viewCart')}</Link>
-    </p>
-  );
+  const price = (space = '') => variant && <PriceLine variant={variant} money={money} space={space} />;
+  const addedLine = added && <AddedLine handle={handle} />;
   const isOff = (part: ProductPart) => !!main?.off?.includes(part);
 
   // What the details column says, one entry per part; the page decides the order and what is left out.
@@ -174,64 +144,21 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
       <h1 className={`mt-1 text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product.name}</h1>
     </>,
     price: price(),
-    options: optionNames.map((name) => {
-      const values = valuesOf(name).map((value) => ({ value, face: faceOf(name, value) }));
-      return (
-        <fieldset key={name} className="flex flex-col gap-2">
-          {/* Circles do not show their names, so the one that is chosen is written here. */}
-          <legend className="mb-2 text-sm font-medium">{picked[name] && values.some((v) => v.face) ? <>{name}<span className="font-normal">: {picked[name]}</span></> : name}</legend>
-          <div className="flex flex-wrap gap-2">
-            {values.map(({ value, face }) => {
-              const on = picked[name] === value;
-              // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a combination that does not exist cannot be picked.
-              const state = valueState(product.variants, optionNames, picked, name, value);
-              return (
-                <button key={value} type="button" aria-pressed={on} disabled={state === 'none' && !on}
-                  aria-disabled={state !== 'in_stock' || undefined} aria-label={state === 'sold_out' ? t('buy.soldOutOption', { value }) : face ? value : undefined}
-                  title={face ? value : undefined}
-                  onClick={() => {
-                    const next = pickValue(product.variants, optionNames, picked, name, value);
-                    setPicked(next);
-                    setAdded(false);
-                    const shows = variantFor(product.variants, optionNames, next)?.imageIndex;
-                    if (shows !== null && shows !== undefined) setImage(shows);
-                  }}
-                  className={face
-                    // A photo fills 44px by itself, so its button is larger by the ring around the chosen one.
-                    ? `grid place-items-center disabled:cursor-not-allowed disabled:opacity-30 ${'photo' in face ? 'size-13 rounded-lg' : circleLook === 'square' ? 'size-11 rounded-lg' : 'size-11 rounded-full'}`
-                    : `min-h-11 rounded-[var(--shop-radius)] border px-4 text-sm disabled:cursor-not-allowed disabled:opacity-30 ${on
-                      ? 'border-[var(--shop-primary)] bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
-                      : 'border-black/15 bg-[var(--shop-surface)] hover:border-black/40'} ${state === 'in_stock' ? '' : 'line-through opacity-50'}`}>
-                  {face ? <ColorCircle face={face} square={circleLook === 'square'} chosen={on} crossed={state !== 'in_stock'} /> : value}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-      );
-    }),
+    options: <OptionPickers product={product} names={optionNames} picked={picked} circles={circles} onPick={(next) => {
+      setPicked(next);
+      setAdded(false);
+      const shows = variantFor(product.variants, optionNames, next)?.imageIndex;
+      if (shows !== null && shows !== undefined) setImage(shows);
+    }} />,
     size_guide: <ProductSizeGuide modules={modules} handle={handle} image={(ref) => themeImageUrl(handle, ref)} preview={preview} />,
     // Left out, the line still says why the button is off.
-    stock: isOff('stock') ? stockLine : <>
-      {stockLine}
-      {variant?.shipsBy && variant.inStock && (
-        <p className="text-sm font-medium" data-testid="ships-by">{t('shipsBy', { date: formatShipDate(variant.shipsBy, locale) })}</p>
-      )}
-      {product.digital && <p className="text-sm opacity-80">{t('digitalNote')}</p>}
+    stock: <>
+      <StockLine variant={variant} />
+      {!isOff('stock') && <DeliveryNotes variant={variant} digital={product.digital} />}
     </>,
     buy: <>
       <div className="flex items-center gap-3">
-        <div className="flex items-center rounded-[var(--shop-radius)] border border-black/15 bg-[var(--shop-surface)]">
-          <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('decrease')} disabled={qty <= 1}
-            onClick={() => setQty(Math.max(1, qty - 1))}>
-            <Minus className="size-4" aria-hidden />
-          </button>
-          <span className="w-8 text-center tabular-nums" aria-live="polite">{qty}</span>
-          <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('increase')} disabled={qty >= cap}
-            onClick={() => setQty(Math.min(cap, qty + 1))}>
-            <Plus className="size-4" aria-hidden />
-          </button>
-        </div>
+        <QuantityPicker qty={qty} cap={cap} onQty={setQty} />
         <button ref={buyButton} type="button" disabled={!canAdd} onClick={add}
           className="h-11 flex-1 rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 font-semibold text-[var(--shop-on-primary)] disabled:opacity-40">
           {t('addToCart')}

@@ -1,0 +1,126 @@
+'use client';
+
+/** What a buyer chooses a product with, drawn the same on its page (product-buy.tsx) and in the window of its card (quick-view.tsx). */
+import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { Check, Minus, Plus } from 'lucide-react';
+import type { PublicProduct } from '@/lib/commerce/public-shop';
+import { formatShipDate } from '@/lib/commerce/selling-rules';
+import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
+import type { ShopModule } from '@/lib/commerce/shop-sections';
+import { ColorCircle, type ColorFace } from './color-circle';
+import { pickValue, valueState } from './product-options';
+import { str } from './section-kit';
+
+type Variant = PublicProduct['variants'][number];
+
+export const optionNamesOf = (variants: readonly Variant[]): string[] => [...new Set(variants.flatMap((v) => Object.keys(v.options)))];
+
+/** One picker per option. `onPick` is given the picks that always name a real variant. `circles`: the module that draws colors as circles; left out, every value is a word. */
+export function OptionPickers({ product, names, picked, onPick, circles }: {
+  product: Pick<PublicProduct, 'variants' | 'images'>; names: readonly string[]; picked: Record<string, string>; onPick: (next: Record<string, string>) => void; circles?: ShopModule;
+}) {
+  const t = useTranslations('ShopPublic');
+  const circleLook = circles && str(circles.settings, 'circleLook');
+  const valuesOf = (name: string) => [...new Set(product.variants.map((v) => v.options[name]).filter(Boolean))];
+  /** What a value is drawn as instead of its word: the photo of a variant that has it, or its color. Null keeps the word. */
+  const faceOf = (name: string, value: string): ColorFace | null => {
+    if (!circles?.on || !isColorOption(name, str(circles.settings, 'option'))) return null;
+    const photo = circleLook === 'photo'
+      && product.variants.filter((v) => v.options[name] === value && v.imageIndex !== null).map((v) => product.images[v.imageIndex!]).find(Boolean);
+    return photo ? { photo } : swatchOf(value, circles.items);
+  };
+  return names.map((name) => {
+    const values = valuesOf(name).map((value) => ({ value, face: faceOf(name, value) }));
+    return (
+      <fieldset key={name} className="flex flex-col gap-2">
+        {/* Circles do not show their names, so the one that is chosen is written here. */}
+        <legend className="mb-2 text-sm font-medium">{picked[name] && values.some((v) => v.face) ? <>{name}<span className="font-normal">: {picked[name]}</span></> : name}</legend>
+        <div className="flex flex-wrap gap-2">
+          {values.map(({ value, face }) => {
+            const on = picked[name] === value;
+            // Sold out stays tappable (so "Notify me" can be reached) but reads as unavailable; a combination that does not exist cannot be picked.
+            const state = valueState(product.variants, names, picked, name, value);
+            return (
+              <button key={value} type="button" aria-pressed={on} disabled={state === 'none' && !on}
+                aria-disabled={state !== 'in_stock' || undefined} aria-label={state === 'sold_out' ? t('buy.soldOutOption', { value }) : face ? value : undefined}
+                title={face ? value : undefined}
+                onClick={() => onPick(pickValue(product.variants, names, picked, name, value))}
+                className={face
+                  // A photo fills 44px by itself, so its button is larger by the ring around the chosen one.
+                  ? `grid place-items-center disabled:cursor-not-allowed disabled:opacity-30 ${'photo' in face ? 'size-13 rounded-lg' : circleLook === 'square' ? 'size-11 rounded-lg' : 'size-11 rounded-full'}`
+                  : `min-h-11 rounded-[var(--shop-radius)] border px-4 text-sm disabled:cursor-not-allowed disabled:opacity-30 ${on
+                    ? 'border-[var(--shop-primary)] bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'
+                    : 'border-black/15 bg-[var(--shop-surface)] hover:border-black/40'} ${state === 'in_stock' ? '' : 'line-through opacity-50'}`}>
+                {face ? <ColorCircle face={face} square={circleLook === 'square'} chosen={on} crossed={state !== 'in_stock'} /> : value}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+    );
+  });
+}
+
+export function PriceLine({ variant, money, space = '' }: { variant: Variant; money: (minor: number) => string; space?: string }) {
+  return (
+    <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
+      <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
+      {variant.compareAtMinor !== null && variant.compareAtMinor > variant.priceMinor && (
+        <s className="opacity-60">{money(variant.compareAtMinor)}</s>
+      )}
+    </p>
+  );
+}
+
+/** Whether what is chosen can be bought; `null` is a choice that names no variant. */
+export function StockLine({ variant }: { variant: Variant | null }) {
+  const t = useTranslations('ShopPublic');
+  return (
+    <p className="text-sm" role="status">
+      {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
+        : variant.available !== null && variant.available <= 5 ? t('onlyLeft', { count: variant.available }) : t('inStock')}
+    </p>
+  );
+}
+
+/** When a pre-order ships, and that a download is not sent. */
+export function DeliveryNotes({ variant, digital }: { variant: Variant | null; digital: boolean }) {
+  const t = useTranslations('ShopPublic');
+  const locale = useLocale();
+  return (
+    <>
+      {variant?.shipsBy && variant.inStock && (
+        <p className="text-sm font-medium" data-testid="ships-by">{t('shipsBy', { date: formatShipDate(variant.shipsBy, locale) })}</p>
+      )}
+      {digital && <p className="text-sm opacity-80">{t('digitalNote')}</p>}
+    </>
+  );
+}
+
+export function QuantityPicker({ qty, cap, onQty }: { qty: number; /** The most that can be bought. */ cap: number; onQty: (qty: number) => void }) {
+  const t = useTranslations('ShopPublic');
+  return (
+    <div className="flex items-center rounded-[var(--shop-radius)] border border-black/15 bg-[var(--shop-surface)]">
+      <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('decrease')} disabled={qty <= 1}
+        onClick={() => onQty(Math.max(1, qty - 1))}>
+        <Minus className="size-4" aria-hidden />
+      </button>
+      <span className="w-8 text-center tabular-nums" aria-live="polite">{qty}</span>
+      <button type="button" className="grid size-11 place-items-center disabled:opacity-30" aria-label={t('increase')} disabled={qty >= cap}
+        onClick={() => onQty(Math.min(cap, qty + 1))}>
+        <Plus className="size-4" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
+export function AddedLine({ handle }: { handle: string }) {
+  const t = useTranslations('ShopPublic');
+  return (
+    <p className="flex items-center gap-2 text-sm" role="status">
+      <Check className="size-4" aria-hidden /> {t('added')}
+      <Link href={`/s/${handle}/cart`} className="font-semibold underline">{t('viewCart')}</Link>
+    </p>
+  );
+}

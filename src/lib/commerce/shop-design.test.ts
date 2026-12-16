@@ -189,7 +189,7 @@ describe('options, fields, windows, panels and the rest', () => {
   it('keep what is not a look when the shop takes another theme', () => {
     expect(keptDesign(undefined)).toBeUndefined();
     expect(keptDesign({ main: { corners: 4 } })).toBeUndefined();
-    expect(keptDesign({ main: { corners: 4 }, header: { height: 60, lightLogo: 'https://a.example/l.png' }, cart: { nameCaps: true, emptyLink: '/all' }, prices: { code: true } }))
-      .toEqual({ header: { lightLogo: 'https://a.example/l.png' }, cart: { emptyLink: '/all' }, prices: { code: true } });
+    expect(keptDesign({ main: { corners: 4 }, card: { view: true, gap: 4 }, header: { height: 60, lightLogo: 'https://a.example/l.png' }, cart: { nameCaps: true, emptyLink: '/all' }, prices: { code: true } }))
+      .toEqual({ card: { view: true }, header: { lightLogo: 'https://a.example/l.png' }, cart: { emptyLink: '/all' }, prices: { code: true } });
   });
 });

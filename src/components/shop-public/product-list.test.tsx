@@ -1,3 +1,4 @@
+import { NextIntlClientProvider } from 'next-intl';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
@@ -140,6 +141,28 @@ describe('a product list as the shop set it', () => {
     // Nothing to press inside a link.
     for (const link of html.match(/<a [\s\S]*?<\/a>/g)!) expect(link).not.toMatch(/<button|<a [\s\S]*<a /);
     expect(draw(undefined, undefined, card)).not.toContain('<button type="button"');
+  });
+});
+
+describe('options chosen in a window', () => {
+  const messages = { ShopPublic: { close: 'Close' } };
+  const withView = (card: ShopLayout['card'], list: ListPage = { quick: true }) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
+      <ProductList {...common} layout={{ ...base, card, look: { card: { view: true } } }} list={list} />
+    </NextIntlClientProvider>);
+  it.each(CARDS)('have a button instead of a link on %s cards, beside the link to the product', (card) => {
+    const html = withView(card);
+    expect(count(html, 'aria-haspopup="dialog"')).toBe(1);
+    expect(html).toContain('aria-label="card.choose: Shirt"');
+    expect(count(html, 'href="/s/demo/p/shirt"')).toBe(1);
+    // The window is drawn when it is opened.
+    expect(html).not.toContain('<dialog');
+    for (const link of html.match(/<a [\s\S]*?<\/a>/g)!) expect(link).not.toContain('<button');
+  });
+  it('change nothing where the cards have no button for options', () => {
+    const html = withView('bordered', {});
+    expect(html).not.toContain('aria-haspopup');
+    expect(html).not.toContain('card.choose');
   });
 });
 

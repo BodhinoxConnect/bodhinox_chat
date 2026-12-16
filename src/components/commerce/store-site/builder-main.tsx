@@ -15,7 +15,7 @@ import {
 } from "@/lib/commerce/shop-sections";
 import { Draggable, Row } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
-import { CardDesign, PhotoDesign } from "./builder-design";
+import { CardDesign, DesignField, PhotoDesign } from "./builder-design";
 import { ChoiceField, Field, FieldGroup, PartRow, ProductInput, SwitchRow } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
 import { addDesign, designOf, listPageOf, mainPageOf, partOfModule, productPageOf, removeDesign, setDesign, withListPage, withProductPage } from "./builder-pages";
@@ -141,6 +141,8 @@ export function ListMainInspector({ onBack }: { onBack?: () => void }) {
         )}
         <SwitchRow label={t("list.sale")} checked={!!own?.sale} onChange={(on) => set({ sale: on || undefined })} />
         <SwitchRow label={t("list.quick")} hint={t("list.quickHint")} checked={!!own?.quick} onChange={(on) => set({ quick: on || undefined })} />
+        {/* It is about a button, so only where the cards have one. */}
+        {(theme.design?.card?.button ?? (own?.quick ? "show" : "hide")) === "show" && <DesignField group="card" name="view" hint={t("ownDesign.viewHint")} />}
         <div className="space-y-1.5">
           <LayoutChoice part="card" />
           <p className="text-xs text-muted-foreground">{t("list.cardHint")}</p>

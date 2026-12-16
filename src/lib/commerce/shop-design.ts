@@ -53,6 +53,8 @@ export const SHOP_DESIGN = {
     parts: { kind: 'parts' },
     /** Wins over the card's look and the lists' quick add. */
     button: pick('show', 'hide'),
+    /** A product with something to choose: its button opens a window with the options instead of the product's page. */
+    view: on,
     align: pick('left', 'center', 'right'),
     /** Between the words, and around them. */
     gap: px(0, 32), pad: px(0, 32),
@@ -208,6 +210,6 @@ export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined
 
 /** What is the shop's and not a look, so it stays when the shop takes another theme. */
 export function keptDesign(design: ShopDesign | undefined): ShopDesign | undefined {
-  const { header, cart, prices, tab } = design ?? {};
-  return readDesign({ header: { lightLogo: header?.lightLogo }, cart: { emptyLink: cart?.emptyLink }, prices, tab });
+  const { card, header, cart, prices, tab } = design ?? {};
+  return readDesign({ card: { view: card?.view }, header: { lightLogo: header?.lightLogo }, cart: { emptyLink: cart?.emptyLink }, prices, tab });
 }

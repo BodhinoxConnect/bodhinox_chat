@@ -92,6 +92,14 @@
   border-radius: var(--shop-window-corners, revert-layer);
   box-shadow: var(--shop-window-shadow, revert-layer);
 }
+/* The window of a card's options stands on the bottom edge of a phone, so only its upper corners are round there. */
+.ownWindow [data-sheet] {
+  border: var(--shop-window-border, 0px) solid var(--shop-window-line, color-mix(in srgb, currentColor 22%, transparent));
+  border-top-left-radius: var(--shop-window-corners, revert-layer);
+  border-top-right-radius: var(--shop-window-corners, revert-layer);
+  box-shadow: var(--shop-window-shadow, revert-layer);
+}
+@media (min-width: 48rem) { .ownWindow [data-sheet] { border-radius: var(--shop-window-corners, revert-layer); } }
 /* Panels: the side cart on the screen's right edge, the filters, and the menus of the header. */
 .ownPanel :is(main form[method='get'][class~='ring-1'], header details [class~='shadow-lg']) {
   border: var(--shop-panel-border, 0px) solid var(--shop-panel-line, color-mix(in srgb, currentColor 22%, transparent));
@@ -104,7 +112,7 @@
   box-shadow: var(--shop-panel-shadow, revert-layer);
 }
 /* With a color of their own, all that is in them takes the colors made for it (overVars). */
-.paintWindow :is([class~='w-[min(26rem,calc(100%-2rem))]'], dialog[class~='open:flex']) {
+.paintWindow :is([class~='w-[min(26rem,calc(100%-2rem))]'], [data-sheet], dialog[class~='open:flex']) {
   --shop-primary: var(--shop-window-primary);
   --shop-on-primary: var(--shop-window-on-primary);
   --shop-accent: var(--shop-window-accent);

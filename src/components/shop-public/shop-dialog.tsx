@@ -6,12 +6,13 @@ import { X } from 'lucide-react';
 /**
  * The shop's popup window. On the shop it is the browser's own modal dialog: the rest of the page is inert, the keyboard stays
  * inside, Escape closes it and focus returns to where it was. `strict` (the age check) has no way out but its own buttons.
+ * `sheet`: wide, and on phones it comes up from the bottom edge.
  * In the builder's preview it is an ordinary block inside the shop's frame, so it never locks the builder itself.
  */
-export function ShopDialog({ open, onClose, title, closeLabel, strict = false, preview = false, name, children }: {
+export function ShopDialog({ open, onClose, title, closeLabel, strict = false, preview = false, sheet = false, name, children }: {
   open: boolean; onClose: () => void;
   /** The id of the heading inside. */
-  title: string; closeLabel: string; strict?: boolean; preview?: boolean;
+  title: string; closeLabel: string; strict?: boolean; preview?: boolean; sheet?: boolean;
   /** The module this window belongs to (the builder finds it by data-module). */
   name: string; children: ReactNode;
 }) {
@@ -26,7 +27,8 @@ export function ShopDialog({ open, onClose, title, closeLabel, strict = false, p
     return () => { root.style.overflow = before; if (node.open) node.close(); };
   }, [open, preview]);
 
-  const look = 'w-[min(26rem,calc(100%-2rem))] rounded-[min(var(--shop-radius),24px)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-2xl';
+  const look = sheet ? 'w-full max-w-none rounded-t-[min(var(--shop-radius),24px)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-2xl md:w-[min(56rem,calc(100%-2rem))] md:rounded-[min(var(--shop-radius),24px)]'
+    : 'w-[min(26rem,calc(100%-2rem))] rounded-[min(var(--shop-radius),24px)] bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-2xl';
   const cross = !strict && (
     <button type="button" aria-label={closeLabel} onClick={onClose}
       className="absolute right-2 top-2 z-10 grid size-11 place-items-center rounded-full bg-[var(--shop-surface)]/85 hover:bg-[var(--shop-surface)]">
@@ -39,7 +41,7 @@ export function ShopDialog({ open, onClose, title, closeLabel, strict = false, p
     </div>
   ) : null;
   return (
-    <dialog ref={ref} data-module={name} aria-labelledby={title}
+    <dialog ref={ref} data-module={name} data-sheet={sheet || undefined} aria-labelledby={title}
       onCancel={(e) => { if (strict) e.preventDefault(); }}
       onClose={() => {
         if (ref.current?.open) return;
@@ -50,8 +52,8 @@ export function ShopDialog({ open, onClose, title, closeLabel, strict = false, p
         const target = e.target as HTMLElement;
         if (!strict && (target === e.currentTarget || target.closest('a'))) onClose();
       }}
-      className={`m-auto max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-0 ${look} ${strict ? 'backdrop:bg-black/95' : 'backdrop:bg-black/55'}`}>
-      {open && <div className="relative">{cross}{children}</div>}
+      className={`${sheet ? 'mx-auto mb-0 mt-auto md:my-auto motion-safe:animate-in motion-safe:slide-in-from-bottom-8 motion-safe:fade-in' : 'm-auto'} max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain p-0 ${look} ${strict ? 'backdrop:bg-black/95' : 'backdrop:bg-black/55'}`}>
+      {open && <div className="relative">{sheet ? <div className="sticky top-0 z-20 h-0">{cross}</div> : cross}{children}</div>}
     </dialog>
   );
 }

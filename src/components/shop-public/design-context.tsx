@@ -6,6 +6,7 @@
  */
 import { createContext, use, type ReactNode } from 'react';
 import type { DesignOf } from '@/lib/commerce/shop-design';
+import type { ShopModule } from '@/lib/commerce/shop-sections';
 
 export interface DesignExtras {
   /** The currency's letters after prices. */
@@ -14,10 +15,12 @@ export interface DesignExtras {
   emptyLink?: string;
   /** How the photos of the product page are shown. */
   photos?: DesignOf<'photos'>;
+  /** The color circles, where options are chosen in a window too. */
+  circles?: ShopModule;
 }
 const Extras = createContext<DesignExtras>({});
 export const useDesignExtras = (): DesignExtras => use(Extras);
 
-export function DesignExtrasProvider({ code, emptyLink, photos, children }: DesignExtras & { children: ReactNode }) {
-  return <Extras value={{ code, emptyLink, photos }}>{children}</Extras>;
+export function DesignExtrasProvider({ code, emptyLink, photos, circles, children }: DesignExtras & { children: ReactNode }) {
+  return <Extras value={{ code, emptyLink, photos, circles }}>{children}</Extras>;
 }

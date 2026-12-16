@@ -14824,7 +14824,8 @@
           "code": "Mostrar o código da moeda",
           "picture": "Imagem para a aba do navegador",
           "logoPhone": "Tamanho do logotipo no telefone",
-          "lightLogo": "Logotipo claro"
+          "lightLogo": "Logotipo claro",
+          "view": "Escolher opções em uma janela"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
         "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
@@ -14842,7 +14843,8 @@
         "emptyLinkHint": "Sem um link, leva à página inicial.",
         "codeHint": "Por exemplo, INR depois do preço, nos cartões, na página do produto e no carrinho.",
         "tabHint": "Uma imagem pequena e quadrada funciona melhor. Sem ela, o logotipo é usado.",
-        "lightLogoHint": "Aparece enquanto o cabeçalho está transparente sobre uma imagem ou uma cor escura."
+        "lightLogoHint": "Aparece enquanto o cabeçalho está transparente sobre uma imagem ou uma cor escura.",
+        "viewHint": "O botão abre uma janela com as fotos, as opções e Adicionar ao carrinho, e o comprador continua na lista. Para os cartões de toda a loja."
       },
       "statusSaving": "Salvando",
       "statusRetry": "Não salvo. Vamos tentar de novo em breve.",
@@ -14896,7 +14898,7 @@
         "wrap": "Colocar em um novo grupo",
         "toSection": "Mover para outra seção",
         "around": "Selecionar o grupo em volta",
-        "addInside": "Adicionar um bloco a {name}"
+        "addInside": "Adicionar bloco: {name}"
       },
       "groupLook": {
         "inRow": "Lugar na linha",
