@@ -78,9 +78,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 const refused = (code: string, error: string) => NextResponse.json({ error, code }, { status: 409 })
 
 async function resumeAwaiting(scope: TenantContext, id: string, reason: 'awaiting_template' | 'template_changed', recipients: number) {
-  const changed = () => refused('template_changed', 'Meta changed this campaign\'s template during review, so it cannot be sent as it was set up. Duplicate the campaign to send it.')
+  const changed = () => refused('template_changed', 'This campaign\'s template changed during review, or its offer has ended, so it cannot be sent as it was set up. Duplicate the campaign to send it.')
   if (reason === 'template_changed') return changed()
   const { outcome, templateStatus } = await releaseAwaitingCampaignNow(scope, id)
+  if (templateStatus === null)
+    return refused('template_missing', 'This campaign\'s template no longer exists. Cancel the campaign, or duplicate it with another template.')
   if (templateStatus !== 'APPROVED')
     return refused('template_pending', 'Meta has not approved this template yet. The campaign sends by itself once it is approved.')
   if (outcome.refused.length) return changed()

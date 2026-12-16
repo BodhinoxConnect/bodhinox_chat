@@ -92,7 +92,46 @@ describe.skipIf(!ownerUrl || !workerUrl)('template approved alert on PostgreSQL'
     const changed = await waiting(t.name);
     await q("UPDATE broadcasts SET awaiting_template_category='Utility' WHERE id=$1", [changed]);
     await handleTemplatesApproved(A, [t.id]);
-    expect((await alerts(t.id))[0].body).toBe('2 campaigns were waiting for it and are sending now. 1 could not be sent because Meta changed the template during review; duplicate it to send.');
+    expect((await alerts(t.id))[0].body).toBe('2 campaigns were waiting for it and are sending now. 1 could not be sent because the template changed during review or the offer has ended; duplicate it to send.');
+  });
+
+  it('tells again when a campaign that was on hold starts, and not a third time', async () => {
+    const t = await template(['PENDING', 'APPROVED']);
+    const id = await waiting(t.name);
+    const [{ id: number }] = await q(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status)
+      VALUES($1,$2,$3,'81','x','disconnected') RETURNING id::text`, [A, ownerA, `7${Date.now()}`]);
+    await q('UPDATE broadcasts SET whatsapp_config_id=$2 WHERE id=$1', [id, number]);
+    await handleTemplatesApproved(A, [t.id]);
+    await handleTemplatesApproved(A, [t.id], { recentOnly: true });
+    const held = await alerts(t.id);
+    expect(held).toHaveLength(3);
+    expect(held[0]).toMatchObject({ body: '1 is on hold; open Campaigns to start it.', link: '/broadcasts' });
+    await q("UPDATE whatsapp_config SET status='connected' WHERE id=$1", [number]);
+    await handleTemplatesApproved(A, [t.id], { recentOnly: true });
+    await handleTemplatesApproved(A, [t.id], { recentOnly: true });
+    expect((await q('SELECT status FROM broadcasts WHERE id=$1', [id]))[0].status).toBe('sending');
+    const all = await alerts(t.id);
+    expect(all).toHaveLength(6);
+    expect(all.filter((r) => r.link === `/broadcasts/${id}`)).toHaveLength(3);
+  });
+
+  it('a sync after the alert about a started or refused campaign adds no general one', async () => {
+    for (const category of ['Marketing', 'Utility']) {
+      const t = await template(['PENDING', 'APPROVED']);
+      const id = await waiting(t.name);
+      await q('UPDATE broadcasts SET awaiting_template_category=$2 WHERE id=$1', [id, category]);
+      await handleTemplatesApproved(A, [t.id]);
+      await handleTemplatesApproved(A, [t.id], { recentOnly: true });
+      expect(await alerts(t.id)).toHaveLength(3);
+    }
+  });
+
+  it('a quality change on a template approved long ago is not an approval', async () => {
+    const t = await template(['PENDING', 'APPROVED'], 3);
+    await event(t.id, 'APPROVED');
+    await handleTemplatesApproved(A, [t.id], { recentOnly: true });
+    await handleTemplatesApproved(A, [t.id]);
+    expect(await alerts(t.id)).toEqual([]);
   });
 
   it('a sync alerts about a recent approval, skips an old one, and still starts an old one a campaign waits for', async () => {

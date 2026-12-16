@@ -9,12 +9,14 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { handleTemplatesApproved } from '@/lib/notifications/template-approved';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import type { SenderConfigRow } from '@/lib/whatsapp/sender-config';
 import { syncTemplatesFromMeta } from '@/lib/whatsapp/template-sync';
 import { releaseAwaitingCampaignNow, releaseAwaitingCampaigns } from './awaiting-template';
 import { createCampaign } from './create-campaign';
-import { cancelRemainingBroadcast } from './pause';
+import { cancelRemainingBroadcast, unpauseBroadcast } from './pause';
 import { broadcastDispatchable, claimBroadcastStart } from './schedule';
+import { appOrigin } from './tracking';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
 const ownerUrl = process.env.TEST_DATABASE_URL;
@@ -90,6 +92,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaigns waiting for templ
       // No dispatch path may start it.
       expect(await broadcastDispatchable(A, id)).toBe(false);
       expect(await claimBroadcastStart(A, id)).toBe(false);
+      for (const reason of ['template_changed', 'awaiting_template']) {
+        await q('UPDATE broadcasts SET pause_reason=$2 WHERE id=$1', [id, reason]);
+        expect(await unpauseBroadcast(a, id)).toBe(false);
+        expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: reason });
+      }
     });
 
     it('refuses a schedule, and needs the explicit whenApproved', async () => {
@@ -212,6 +219,21 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaigns waiting for templ
     expect(await jobs(id)).toEqual([]);
     expect((await audits(id)).at(-1)).toMatchObject({ action: 'campaigns.release_refused', metadata: { broadcast_id: id, reason: 'template_changed' } });
     expect(await release(t.id)).toEqual({ released: [], refused: [], held: [], holdReason: null });
+  });
+
+  it.each([
+    ['gained a media header', "UPDATE message_templates SET header_type='image' WHERE id=$1"],
+    ['gained a tracked link', `UPDATE message_templates SET buttons='[{"type":"URL","text":"Open","url":"${appOrigin()}/r/{{1}}"}]' WHERE id=$1`],
+    ['had a tracked link and lost it', "UPDATE broadcasts SET tracked_url='https://example.invalid/' WHERE template_name=(SELECT name FROM message_templates WHERE id=$1)"],
+    ['has an offer that ended', `UPDATE broadcasts SET template_variables=template_variables || '{"${CAMPAIGN_SEND_EXTRAS_KEY}":{"offerExpirationTimeMs":1000}}' WHERE template_name=(SELECT name FROM message_templates WHERE id=$1)`],
+  ])('refuses a campaign whose resubmitted template %s', async (_what, change) => {
+    const t = await template();
+    const id = await waiting(t.id);
+    await q(change, [t.id]);
+    await setStatus(t.id, 'APPROVED');
+    expect(await release(t.id)).toMatchObject({ released: [], refused: [{ id }], held: [] });
+    expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'template_changed' });
+    expect(await jobs(id)).toEqual([]);
   });
 
   it('the sync releases what a missed webhook left waiting, only with the switch on', async () => {

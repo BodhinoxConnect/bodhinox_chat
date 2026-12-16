@@ -4,16 +4,16 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
-import { buildSendComponents } from '@/lib/whatsapp/template-send-builder';
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
 import { templateKindOf } from '@/lib/whatsapp/template-validators';
 import {
-  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, mergeCampaignCards, parseCampaignSendExtras, splitFrozenParams, templateSendRefusal,
+  CAMPAIGN_SEND_EXTRAS_KEY, CAMPAIGN_VARIABLE_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal,
 } from '@/lib/whatsapp/template-send-params';
 import { normalizePhone, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { AudienceFilterError, assertFilterReferences, compileAudienceFilter } from '@/lib/audience/filter';
 import { listFilter } from '@/lib/audience/lists';
 import { loadSegmentFilter } from '@/lib/audience/segments';
+import { assertCampaignSample } from './campaign-sample';
 import { trackedButtonIndex, validTrackedUrl } from './tracking';
 import { requireFeature, requireWithinLimit } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
@@ -342,7 +342,7 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     if(tracked>=0)await requireFeature(tx,scope.accountId,'click_tracking');
     if(tracked>=0&&!(input.trackedUrl&&validTrackedUrl(input.trackedUrl)))invalid('This template tracks link clicks: enter the HTTPS page the button should open');
     // Header media, body count and the tracking button are the same for every recipient, so one sample validates the campaign.
-    try{buildSendComponents(template,{...extras.value,...(()=>{const split=splitFrozenParams(template,keys.map(()=>'x'));return {...split,cards:mergeCampaignCards(split.cards,extras.value.cards)};})(),...(headerMediaUrl?{headerMediaUrl}:{}),...(tracked>=0?{buttonParams:{[tracked]:'x'}}:{})});}
+    try{assertCampaignSample(template,extras.value,headerMediaUrl);}
     catch(error){
       // Standard templates keep the general hint; the new kinds name the missing value (location, offer end, card).
       invalid(templateKindOf(template)==='standard'||!(error instanceof Error)?'Template send parameters are incomplete; check header media, body variables and link buttons':error.message);

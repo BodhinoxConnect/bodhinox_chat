@@ -2698,7 +2698,7 @@
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
-        "template_changed": "Not sent: Meta changed this template's category or variables during review, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
+        "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
       },
       "recipientReason": {
         "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",

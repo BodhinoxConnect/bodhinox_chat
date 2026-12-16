@@ -39,8 +39,11 @@ export async function handleTemplatesApproved(
             EXISTS (SELECT 1 FROM broadcasts b WHERE b.account_id=t.account_id AND b.status='paused'
               AND b.pause_reason='awaiting_template' AND b.template_name=t.name
               AND COALESCE(b.template_language,'en_US')=COALESCE(t.language,'en_US')) AS awaited,
-            EXISTS (SELECT 1 FROM template_status_events e WHERE e.account_id=t.account_id AND e.template_id=t.id
-              AND e.status='APPROVED' AND e.created_at > now() - interval '48 hours') AS recent
+            -- When the current approval began: a later quality change adds another APPROVED row.
+            (SELECT min(e.created_at) FROM template_status_events e WHERE e.account_id=t.account_id AND e.template_id=t.id
+              AND e.status='APPROVED' AND e.created_at > COALESCE((SELECT max(o.created_at) FROM template_status_events o
+                WHERE o.account_id=t.account_id AND o.template_id=t.id AND o.status<>'APPROVED'), '-infinity'))
+              > now() - interval '48 hours' AS recent
           FROM message_templates t WHERE t.account_id=${accountId}::uuid AND t.id=ANY(${ids}::uuid[])) x
         WHERE awaited OR recent ORDER BY awaited DESC, id LIMIT ${MAX_TEMPLATES}::int`, getWorkerPrisma());
       ids = rows.map((row) => row.id);
@@ -71,15 +74,16 @@ function describe(templateId: string, outcome: ReleaseOutcome): { body: string; 
   const parts: string[] = [];
   if (released.length === 1) parts.push(`Campaign "${(released[0].name ?? '').trim().slice(0, 120) || 'Untitled'}" was waiting for it and is sending now.`);
   else if (released.length) parts.push(`${released.length} campaigns were waiting for it and are sending now.`);
-  if (refused.length) parts.push(`${refused.length} could not be sent because Meta changed the template during review; duplicate ${refused.length === 1 ? 'it' : 'them'} to send.`);
+  if (refused.length) parts.push(`${refused.length} could not be sent because the template changed during review or the offer has ended; duplicate ${refused.length === 1 ? 'it' : 'them'} to send.`);
   if (held.length) parts.push(`${held.length} ${held.length === 1 ? 'is' : 'are'} on hold; open Campaigns to start ${held.length === 1 ? 'it' : 'them'}.`);
   if (!parts.length) return { body: 'It is ready to use. Open it to send a campaign now.', link: `/broadcasts/new?templateId=${templateId}` };
   return { body: parts.join(' '), link: released.length ? `/broadcasts/${released[0].id}` : '/broadcasts' };
 }
 
 /**
- * The alert: once per approval (the dedupe key is the first APPROVED event of the current run), and only when the
- * approval ended a review or a campaign was waiting for it.
+ * The alert. Without campaigns: only for an approval that ended a review in the last 48 hours. A campaign that
+ * started or was refused does so once, so it carries its own key and is told even after an "on hold" alert;
+ * everything else is told once per approval (keyed by the first APPROVED event of the current run).
  */
 export async function notifyTemplateApproved(
   tx: TenantTransaction,
@@ -95,18 +99,31 @@ export async function notifyTemplateApproved(
     SELECT status FROM template_status_events
     WHERE account_id=${accountId}::uuid AND template_id=${templateId}::uuid AND status<>'APPROVED'
     ORDER BY created_at DESC, id DESC LIMIT 1`;
-  const [run] = await tx.$queryRaw<{ id: string }[]>`
-    SELECT e.id::text AS id FROM template_status_events e
+  const [run] = await tx.$queryRaw<{ id: string; created_at: Date; recent: boolean }[]>`
+    SELECT e.id::text AS id, e.created_at, e.created_at > now() - interval '48 hours' AS recent FROM template_status_events e
     WHERE e.account_id=${accountId}::uuid AND e.template_id=${templateId}::uuid AND e.status='APPROVED'
       AND e.created_at > COALESCE((SELECT max(o.created_at) FROM template_status_events o
         WHERE o.account_id=${accountId}::uuid AND o.template_id=${templateId}::uuid AND o.status<>'APPROVED'), '-infinity')
     ORDER BY e.created_at, e.id LIMIT 1`;
   const campaigns = [...outcome.released, ...outcome.refused, ...outcome.held];
-  const reviewed = Boolean(run) && Boolean(before) && IN_REVIEW.includes(before.status);
-  if (!reviewed && !campaigns.length) return none;
+  const reviewed = run?.recent === true && Boolean(before) && IN_REVIEW.includes(before.status);
+  if (!campaigns.length) {
+    if (!reviewed) return none;
+    // The alert about this approval's campaigns already said it was approved (email-only members have no inbox row).
+    const told = await tx.$queryRaw<unknown[]>`
+      SELECT 1 FROM (SELECT account_id, dedupe_key, created_at FROM notifications
+        UNION ALL SELECT account_id, dedupe_key, created_at FROM notification_email_queue) n
+      WHERE n.account_id=${accountId}::uuid AND n.created_at >= ${run.created_at}::timestamptz
+        AND (n.dedupe_key LIKE ${`template-approved:${templateId}:released:%`} OR n.dedupe_key LIKE ${`template-approved:${templateId}:refused:%`})
+      LIMIT 1`;
+    if (told.length) return none;
+  }
   const creators = campaigns.flatMap((c) => (c.userId ? [c.userId] : []));
   const name = template.name?.trim().slice(0, 120) || 'A message template';
   const { body, link } = describe(templateId, outcome);
+  const event = outcome.released.length ? `released:${outcome.released[0].id}`
+    : outcome.refused.length ? `refused:${outcome.refused[0].id}`
+    : run?.id ?? `release:${campaigns[0]?.id}`;
   return createNotification(tx, {
     accountId,
     userIds: [...new Set([...await workspaceAdmins(tx, accountId), ...creators])].slice(0, MAX_NOTIFICATION_RECIPIENTS),
@@ -114,6 +131,6 @@ export async function notifyTemplateApproved(
     title: `Template "${name}" was approved`,
     body,
     link,
-    dedupeKey: `template-approved:${templateId}:${run?.id ?? `release:${campaigns[0]?.id}`}`,
+    dedupeKey: `template-approved:${templateId}:${event}`,
   });
 }

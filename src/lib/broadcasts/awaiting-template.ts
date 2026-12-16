@@ -17,7 +17,10 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import { assertMessageTemplate } from '@/lib/whatsapp/template-row-guard';
-import { CAMPAIGN_SEND_EXTRAS_KEY, campaignVariableKeys, templateSendRefusal } from '@/lib/whatsapp/template-send-params';
+import { CAMPAIGN_SEND_EXTRAS_KEY, campaignVariableKeys, parseCampaignSendExtras, templateSendRefusal } from '@/lib/whatsapp/template-send-params';
+import type { MessageTemplate } from '@/types';
+import { assertCampaignSample } from './campaign-sample';
+import { trackedButtonIndex } from './tracking';
 
 export interface AwaitingCampaign {
   id: string;
@@ -29,7 +32,7 @@ export interface AwaitingCampaign {
 export interface ReleaseOutcome {
   /** Now sending. */
   released: AwaitingCampaign[];
-  /** Meta changed the template's category or variables: moved to 'template_changed', never sent. */
+  /** The approved template no longer fits the campaign, or its offer has ended: moved to 'template_changed', never sent. */
   refused: AwaitingCampaign[];
   /** Still waiting, for `holdReason`; the daily template sync and Resume try again. */
   held: AwaitingCampaign[];
@@ -49,6 +52,26 @@ export function templateStillMatches(
   const mapped = Object.keys((campaign.template_variables ?? {}) as object).filter((key) => key !== CAMPAIGN_SEND_EXTRAS_KEY);
   const keys = new Set(campaignVariableKeys(template));
   return mapped.length === keys.size && mapped.every((key) => keys.has(key));
+}
+
+/**
+ * createCampaign's structural checks, repeated: the template may have been edited and resubmitted while the campaign
+ * waited (a media header, a link button), and a limited-time offer may have ended. False: every send would fail.
+ */
+export function campaignStillSendable(
+  template: MessageTemplate,
+  campaign: { template_variables: unknown; tracked_url: string | null; awaiting_header_media_url: string | null },
+  now = Date.now(),
+): boolean {
+  if ((trackedButtonIndex(template) >= 0) !== (campaign.tracked_url !== null)) return false;
+  const extras = parseCampaignSendExtras((campaign.template_variables as Record<string, unknown> | null)?.[CAMPAIGN_SEND_EXTRAS_KEY], now);
+  if (!extras.ok) return false;
+  try {
+    assertCampaignSample(template, extras.value, campaign.awaiting_header_media_url ?? template.header_media_url?.trim() ?? undefined);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 async function audit(tx: TenantTransaction, accountId: string, userId: string | null, action: string, broadcastId: string, extra: Record<string, string>) {
@@ -78,9 +101,10 @@ export async function releaseAwaitingCampaigns(
   const waiting = await tx.$queryRaw<{
     id: string; name: string | null; user_id: string | null; template_variables: unknown;
     awaiting_template_category: string | null; awaiting_header_media_url: string | null; whatsapp_config_id: string | null;
+    tracked_url: string | null;
   }[]>`
     SELECT id::text AS id, name, user_id::text AS user_id, template_variables, awaiting_template_category,
-      awaiting_header_media_url, whatsapp_config_id::text AS whatsapp_config_id
+      awaiting_header_media_url, whatsapp_config_id::text AS whatsapp_config_id, tracked_url
     FROM broadcasts
     WHERE account_id=${accountId}::uuid AND status='paused' AND pause_reason='awaiting_template'
       AND channel='whatsapp' AND kind<>'api' AND template_name=${template.name}
@@ -100,7 +124,8 @@ export async function releaseAwaitingCampaigns(
 
   const actor = options.actorUserId ?? null;
   for (const campaign of campaigns) {
-    if (templateSendRefusal(template, 'campaign') !== null || !templateStillMatches(template, campaign)) {
+    if (templateSendRefusal(template, 'campaign') !== null || !templateStillMatches(template, campaign)
+      || !campaignStillSendable(template, campaign)) {
       const moved = await tx.$queryRaw<{ id: string }[]>`
         UPDATE broadcasts SET pause_reason='template_changed', updated_at=now()
         WHERE account_id=${accountId}::uuid AND id=${campaign.id}::uuid AND status='paused' AND pause_reason='awaiting_template'

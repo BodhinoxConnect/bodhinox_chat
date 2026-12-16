@@ -279,7 +279,7 @@ describe('POST resume for a campaign set up on a template in review', () => {
 
   it.each([
     ['template_pending', result('PENDING')],
-    ['template_pending', result(null)],
+    ['template_missing', result(null)],
     ['template_changed', result('APPROVED', { refused: one })],
     ['campaign_held', result('APPROVED', { held: one, holdReason: 'number' })],
     ['conflict', result('APPROVED')],
