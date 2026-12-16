@@ -48,6 +48,7 @@ export const PAGE_MODULES: Readonly<Record<string, readonly QualityHubModule[]>>
   "/forms": ["forms"],
   "/appointments": ["appointments"],
   "/pipelines": ["sales"],
+  "/tasks": ["sales"],
   "/commerce/payments": ["payments"],
   "/commerce": ["store"],
   "/instagram": ["instagram"],

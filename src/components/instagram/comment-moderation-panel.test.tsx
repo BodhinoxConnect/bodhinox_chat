@@ -28,6 +28,7 @@ vi.mock('react', async (original) => {
   return { ...actual, default: { ...actual, useState }, useState };
 });
 
+import { buttonTexts as buttons } from '@/test/html-text';
 import InstagramCommentsPage from '@/app/(dashboard)/instagram/comments/page';
 import {
   actionBody, canModerateComments, CommentModerationPanel, CommentRow, errorKey, POLL_ATTEMPTS, pollAction, PostCommentsControl, uncheckedTargets,
@@ -38,9 +39,6 @@ const noop = () => {};
 const comment = { id: '17', text: 'Nice <b>shoes</b>', username: 'fan', hidden: false, timestamp: null, own: false, likeCount: 2 };
 const row = (over: Partial<React.ComponentProps<typeof CommentRow>> = {}) => render(
   <CommentRow comment={comment} busy={false} check={false} permalink="https://www.instagram.com/p/x/" when="2h ago" onAct={noop} onReply={noop} onRefresh={noop} {...over} />);
-/** The text between tags, collected rather than stripped. */
-const text = (html: string) => [...html.matchAll(/(?:^|>)([^<>]+)/g)].map((m) => m[1]).join('');
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]));
 
 describe('a comment', () => {
   it('offers Reply, Hide and Delete, or Unhide once hidden', () => {

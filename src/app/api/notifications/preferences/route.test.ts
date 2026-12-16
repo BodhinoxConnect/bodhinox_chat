@@ -159,3 +159,12 @@ it('names the instant alerts card only while INSTANT_ALERT_EMAIL_ENABLED is exac
   }
   vi.unstubAllEnvs();
 });
+
+it('names the failure summary card only while AUTOMATION_FAILURE_SUMMARY_ENABLED is exactly true', async () => {
+  for (const [value, expected] of [['', undefined], ['1', undefined], ['true', true]] as const) {
+    vi.stubEnv('AUTOMATION_FAILURE_SUMMARY_ENABLED', value);
+    for (const response of [await GET(), await PUT(put({ preferences: [{ event: 'mention', in_app: true, email: false }] }))])
+      expect((await response.json()).failure_summary).toBe(expected);
+  }
+  vi.unstubAllEnvs();
+});

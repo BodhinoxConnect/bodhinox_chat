@@ -19,6 +19,7 @@ import type { DataClient } from '@/lib/data/types'
 import type { TenantContext } from '@/lib/db/tenant'
 import { decrypt } from '@/lib/whatsapp/encryption'
 import { WHATSAPP_GRAPH_BASE } from '@/lib/whatsapp/graph-version'
+import { templateTtlEnabled, ttlFromMeta } from '@/lib/whatsapp/template-ttl'
 import { normalizeStatus } from '@/lib/whatsapp/template-status-normalize'
 import {
   normalizeRejectionReason,
@@ -97,6 +98,7 @@ interface MetaTemplate {
   components?: MetaTemplateComponent[]
   quality_score?: { score?: string } | string
   rejected_reason?: string
+  message_send_ttl_seconds?: number | null
 }
 
 function normalizeCategory(
@@ -279,15 +281,17 @@ export interface SyncTemplatesArgs {
  */
 export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<TemplateSyncResult> {
   const { db, accountId, userId, wabaNumbers, apiBase = WHATSAPP_GRAPH_BASE } = args
-  const metaTemplates: (MetaTemplate & { waba_id: string })[] = []
+  const metaTemplates: (MetaTemplate & { waba_id: string; ttl_read: boolean })[] = []
   let truncated = false
 
   for (const config of wabaNumbers) {
     const wabaId = config.waba_id as string
+    const wabaTemplates: MetaTemplate[] = []
     const accessToken = decrypt(config.access_token)
-    let nextUrl:
-      | string
-      | null = `${apiBase}/${wabaId}/message_templates?limit=100&fields=id,name,language,status,category,components,quality_score,rejected_reason`
+    const firstUrl = `${apiBase}/${wabaId}/message_templates?limit=100&fields=id,name,language,status,category,components,quality_score,rejected_reason`
+    // Whether this WABA's answer carries the delivery time limit (lib/whatsapp/template-ttl.ts).
+    let readTtl = templateTtlEnabled()
+    let nextUrl: string | null = readTtl ? `${firstUrl},message_send_ttl_seconds` : firstUrl
     let pageCount = 0
 
     while (nextUrl && pageCount < PAGE_CAP) {
@@ -297,6 +301,15 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         // Also bounds reading the body below. Nothing is written before every page loads, so a retry is safe.
         signal: AbortSignal.timeout(META_PAGE_TIMEOUT_MS),
       })
+
+      // Meta refuses the whole request for a field it does not return: read this WABA once more without it,
+      // and leave the stored limits as they are.
+      if (metaRes.status === 400 && readTtl && pageCount === 1) {
+        readTtl = false
+        nextUrl = firstUrl
+        pageCount = 0
+        continue
+      }
 
       if (!metaRes.ok) {
         let metaErr: string | null = null
@@ -313,10 +326,13 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
         data?: MetaTemplate[]
         paging?: { next?: string }
       } = await metaRes.json()
-      if (metaBody.data) metaTemplates.push(...metaBody.data.map((tpl) => ({ ...tpl, waba_id: wabaId })))
+      if (metaBody.data) wabaTemplates.push(...metaBody.data)
       nextUrl = metaBody.paging?.next ?? null
     }
     if (nextUrl !== null) truncated = true
+    // No template names the field: Meta may not return it at all, so absent does not mean "default". Keep the stored limits.
+    const ttlRead = readTtl && wabaTemplates.some((tpl) => 'message_send_ttl_seconds' in tpl)
+    for (const tpl of wabaTemplates) metaTemplates.push({ ...tpl, waba_id: wabaId, ttl_read: ttlRead })
   }
 
   let inserted = 0
@@ -371,12 +387,14 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
       quality_score: qualityScore,
       rejection_reason: rejectionReason,
       waba_id: t.waba_id,
+      // Left out of one template while others in the WABA have it: its default applies.
+      ...(t.ttl_read ? { message_send_ttl_seconds: ttlFromMeta(t.message_send_ttl_seconds) } : {}),
       updated_at: new Date().toISOString(),
     }
 
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id,template_kind,cards,waba_id')
+      .select('id,template_kind,cards,waba_id,category')
       .eq('account_id', accountId)
       .eq('name', t.name)
       .eq('language', t.language)
@@ -403,10 +421,12 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
     }
 
     if (existing?.id) {
-      const update =
-        row.template_kind === 'carousel' && existing.template_kind === 'carousel'
-          ? { ...row, cards: keepCardMedia(row.cards, existing.cards) }
-          : row
+      const update = {
+        ...row,
+        ...(row.template_kind === 'carousel' && existing.template_kind === 'carousel' ? { cards: keepCardMedia(row.cards, existing.cards) } : {}),
+        // Meta drops the limit when it moves the template to another category, and this answer could not say so.
+        ...(templateTtlEnabled() && !t.ttl_read && existing.category !== row.category ? { message_send_ttl_seconds: null } : {}),
+      }
       const { error: updErr } = await db
         .from('message_templates')
         .update(update)

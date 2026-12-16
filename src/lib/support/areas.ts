@@ -32,6 +32,7 @@ const ROUTE_MODULES: Record<string, string> = {
   instagram: "Instagram",
   whatsapp: "WhatsApp",
   appointments: "Appointments",
+  tasks: "Sales",
   forms: "Forms",
   ads: "Ads",
   workspaces: "Workspaces",
@@ -191,8 +192,8 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "automation.rule-builder.phone": { crumbs: ["Rule builder", "Phone preview"], files: ["src/components/automations/rule-phone-preview.tsx", "src/components/automations/automation-builder.tsx"] },
   "automation.rule-logs": { crumbs: ["Rule logs"], files: ["src/components/automations/automation-logs.tsx", "src/app/(dashboard)/whatsapp/automations/[id]/logs/page.tsx", "src/app/(dashboard)/instagram/automations/[id]/logs/page.tsx"] },
   "automation.rule-logs.list": { crumbs: ["Rule logs", "Log list"], files: ["src/components/automations/automation-logs.tsx"] },
-  "automation.run-logs": { crumbs: ["Flow runs"], files: ["src/app/(dashboard)/flows/[id]/runs/page.tsx", "src/app/(dashboard)/flows/[id]/runs/run-shared.tsx"] },
-  "automation.run-logs.list": { crumbs: ["Flow runs", "Run list"], files: ["src/app/(dashboard)/flows/[id]/runs/page.tsx"] },
+  "automation.run-logs": { crumbs: ["Flow runs"], files: ["src/app/(dashboard)/flows/[id]/runs/flow-runs.tsx", "src/app/(dashboard)/flows/[id]/runs/run-shared.tsx"] },
+  "automation.run-logs.list": { crumbs: ["Flow runs", "Run list"], files: ["src/app/(dashboard)/flows/[id]/runs/flow-runs.tsx"] },
   "automation.run-logs.detail": { crumbs: ["Flow runs", "Run details"], files: ["src/app/(dashboard)/flows/[id]/runs/[runId]/page.tsx", "src/app/(dashboard)/flows/[id]/runs/run-shared.tsx"] },
   "automation.run-logs.detail.intents": { crumbs: ["Flow runs", "Run details", "Outgoing messages"], files: ["src/app/(dashboard)/flows/[id]/runs/[runId]/page.tsx"] },
   "automation.run-logs.detail.timeline": { crumbs: ["Flow runs", "Run details", "Timeline"], files: ["src/app/(dashboard)/flows/[id]/runs/[runId]/page.tsx", "src/app/(dashboard)/flows/[id]/runs/run-shared.tsx"] },
@@ -266,6 +267,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "forms.builder.responses": { crumbs: ["Form builder", "Responses"], files: ["src/components/forms/form-responses.tsx", "src/components/forms/form-builder.tsx"] },
 
   // Appointments
+  "tasks": { crumbs: ["Tasks"], files: ["src/components/tasks/my-tasks.tsx", "src/components/tasks/task-form.tsx", "src/app/(dashboard)/tasks/page.tsx"] },
   "appointments": { crumbs: [], files: ["src/app/(dashboard)/appointments/page.tsx"] },
   "appointments.schedule": { crumbs: ["Schedule"], files: ["src/components/appointments/schedule-view.tsx", "src/components/appointments/week-grid.tsx", "src/app/(dashboard)/appointments/page.tsx"] },
   "appointments.services": { crumbs: ["Services"], files: ["src/components/appointments/services-panel.tsx", "src/app/(dashboard)/appointments/page.tsx"] },

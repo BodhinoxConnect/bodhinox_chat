@@ -33,6 +33,7 @@ const EXPECTED: Record<string, string> = {
   '/dashboard': 'home',
   '/pipelines': 'sales',
   '/appointments': 'sales',
+  '/tasks': 'sales',
   '/commerce/orders': 'sales',
   '/commerce/orders/x1': 'sales',
   '/commerce/orders/counter': 'sales',
@@ -60,7 +61,7 @@ const EXPECTED: Record<string, string> = {
 describe('navigation sections', () => {
   it('link only to pages that exist', () => {
     for (const enabled of [['whatsapp'], ['instagram'], ['whatsapp', 'instagram']] as const) {
-      for (const section of buildSections([...enabled])) {
+      for (const section of buildSections([...enabled], { tasks: true })) {
         for (const href of [section.href, ...section.tabs.map((tab) => tab.href)])
           expect(hasPage(href), `${section.id}: ${href}`).toBe(true);
       }
@@ -68,7 +69,7 @@ describe('navigation sections', () => {
   });
 
   it('place every page in a section (and a tab, when the section has tabs)', () => {
-    const sections = buildSections(['whatsapp', 'instagram']);
+    const sections = buildSections(['whatsapp', 'instagram'], { tasks: true });
     const routes = allRoutes();
     expect(routes.length).toBeGreaterThan(50);
     for (const route of routes) {

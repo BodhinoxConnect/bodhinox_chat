@@ -6,16 +6,18 @@
  * settings card, so nothing the app could do before is lost. Old links keep
  * working: ?tab=connections and ?tab=payments open this section at Zoom and
  * Razorpay. Webhooks and API keys open API & webhooks; Meta ads opens Ads.
+ * Automation tools (v1.2-f) shows only while its route answers.
  */
 import { useEffect, useState, type ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
-import { CreditCard, FileSpreadsheet, KeyRound, Link2, Megaphone, ShoppingBag, Store, Truck, Video, Webhook } from 'lucide-react';
+import { CreditCard, FileSpreadsheet, KeyRound, Link2, Megaphone, ShoppingBag, Store, Truck, Video, Webhook, Workflow } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { authFetch } from '@/lib/auth/client';
 import { cn } from '@/lib/utils';
 import type { HealthState, IntegrationHealthRow, IntegrationKind } from '@/lib/platform/health';
+import { AutomationToolsCard, useAutomationTools } from './automation-tools-card';
 import { IncomingHooksCard } from './incoming-hooks-card';
 import { GoogleSheetsCard } from './integrations/google-sheets-card';
 import { IntegrationHealthCard } from './integrations/health-card';
@@ -30,7 +32,7 @@ import { ShopifyCard } from './shopify-card';
 import { WooCommerceCard } from './woocommerce-card';
 import { ZoomCard } from './zoom-card';
 
-type AppId = 'shopify' | 'woocommerce' | 'razorpay' | 'zoom' | 'shiprocket' | 'sheets' | 'metaAds' | 'webhooks' | 'apiKeys' | 'incomingHooks';
+type AppId = 'shopify' | 'woocommerce' | 'razorpay' | 'zoom' | 'shiprocket' | 'sheets' | 'metaAds' | 'webhooks' | 'apiKeys' | 'incomingHooks' | 'automationTools';
 /** Where a card's button goes: its settings card below, or another Settings section. */
 export type IntegrationTarget = 'card' | 'webhooks' | 'api' | 'ads';
 
@@ -44,6 +46,8 @@ const APPS: { id: AppId; icon: ComponentType<{ className?: string }>; kind: Inte
   { id: 'metaAds', icon: Megaphone, kind: 'meta_ads', target: 'ads' },
   // Only while NEXT_PUBLIC_INCOMING_HOOKS_ENABLED is "true" (filtered below).
   { id: 'incomingHooks', icon: Link2, kind: null, target: 'card' },
+  // Only while AUTOMATION_TOOLS_ENABLED is "true" on the server (filtered below).
+  { id: 'automationTools', icon: Workflow, kind: null, target: 'card' },
   { id: 'webhooks', icon: Webhook, kind: null, target: 'webhooks' },
   { id: 'apiKeys', icon: KeyRound, kind: null, target: 'api' },
 ];
@@ -80,6 +84,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
   const t = useTranslations('SettingsRedesign.integrations');
   const { accountId, canEditSettings } = useAuth();
   const [rows, setRows] = useState<IntegrationHealthRow[] | null>(null);
+  const automationTools = useAutomationTools();
 
   useEffect(() => {
     let live = true;
@@ -116,7 +121,7 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
         <SettingsPanelHead title={t('title')} description={t('description')} />
         {/* The app grid: each card's button opens its settings below (or its own section). */}
         <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" aria-label={t('title')}>
-          {APPS.filter(({ id }) => id !== 'incomingHooks' || incomingHooksUiEnabled()).map(({ id, icon: Icon, kind, target }) => {
+          {APPS.filter(({ id }) => (id !== 'incomingHooks' || incomingHooksUiEnabled()) && (id !== 'automationTools' || automationTools !== null)).map(({ id, icon: Icon, kind, target }) => {
             const state = stateFor(rows, kind);
             const name = t(`apps.${id}.name`);
             const action = cardAction(kind, state);
@@ -154,6 +159,11 @@ export function IntegrationsSection({ focus, onOpenApi, onOpenSection }: {
       <div id="integration-shopify" tabIndex={-1} className="scroll-mt-4 outline-none"><ShopifyCard /></div>
       <div id="integration-woocommerce" tabIndex={-1} className="scroll-mt-4 outline-none"><WooCommerceCard /></div>
       {incomingHooksUiEnabled() && <div id="integration-incomingHooks" tabIndex={-1} className="scroll-mt-4 outline-none"><IncomingHooksCard /></div>}
+      {automationTools && (
+        <div id="integration-automationTools" tabIndex={-1} className="scroll-mt-4 outline-none">
+          <AutomationToolsCard data={automationTools} onOpenApiKeys={() => onOpenSection?.('api')} />
+        </div>
+      )}
       <div id="integration-razorpay" tabIndex={-1} className="scroll-mt-4 outline-none"><PaymentsCard /></div>
       {whatsappPayUiEnabled() && <div id="integration-whatsapp-pay" className="scroll-mt-4"><WhatsAppPayCard /></div>}
       <div id="integration-zoom" tabIndex={-1} className="scroll-mt-4 outline-none"><ZoomCard /></div>

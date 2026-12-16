@@ -2,12 +2,16 @@
 //
 // GET /api/flows/[id]/node-stats/[nodeKey] answers "which runs stopped at this
 // step, and why" over a date range: counts by status and end reason, plus the
-// ids of the newest stopped runs (the runs page opens each one). Counts and
+// ids of the newest stopped runs (the runs page opens each one). While
+// FLOW_SEND_FAILURE_PATH_ENABLED is on (v1.3-f) it also counts, by reason code,
+// how often the step's send failed and the run took its Failed path. Counts and
 // run ids only: no contact, conversation, message or variable data. Every read
 // runs inside withTenant and filters on account_id, so another workspace's flow
 // reads as missing.
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { flowSendFailurePathEnabled } from './send-failure-flag';
+import { SEND_FAILURE_PATH_REASON } from './send-failure-port';
 import { STOPPED_RUN_STATUSES, isUuid } from './versions';
 
 /** Node keys as the builder writes them (validate.ts / dry-run.ts). */
@@ -53,6 +57,8 @@ export interface NodeStops {
   stopped: number;
   reasons: Array<{ status: string; reason: string; count: number }>;
   runs: Array<{ id: string; status: string; reason: string; ended_at: string }>;
+  /** v1.3-f, only while the switch is on: sends that took the Failed path, by reason code. */
+  failure_path?: Array<{ code: string; count: number }>;
 }
 
 const safeReason = (reason: string | null): string => (reason && REASON.test(reason) ? reason : 'other');
@@ -84,6 +90,7 @@ export async function readNodeStops(tx: TenantTransaction, accountId: string, fl
     merged.set(key, entry);
   }
   const reasons = [...merged.values()].sort((a, b) => b.count - a.count);
+  const failurePath = flowSendFailurePathEnabled() ? await readFailurePath(tx, accountId, flowId, nodeKey, range) : undefined;
   return {
     node_key: nodeKey,
     from: range.from.toISOString(),
@@ -91,5 +98,19 @@ export async function readNodeStops(tx: TenantTransaction, accountId: string, fl
     stopped: reasons.reduce((sum, r) => sum + r.count, 0),
     reasons,
     runs: runs.map((r) => ({ id: r.id, status: r.status, reason: safeReason(r.end_reason), ended_at: new Date(r.ended_at).toISOString() })),
+    ...(failurePath ? { failure_path: failurePath } : {}),
   };
+}
+
+/** How often the step's send was refused and the run went on at its Failed path, by reason code. */
+async function readFailurePath(tx: TenantTransaction, accountId: string, flowId: string, nodeKey: string,
+  range: StatsRange): Promise<Array<{ code: string; count: number }>> {
+  const rows = await tx.$queryRaw<{ code: string | null; n: number }[]>(Prisma.sql`
+    SELECT e.payload->>'code' AS code, count(*)::int AS n
+    FROM flow_run_events e JOIN flow_runs r ON r.account_id=e.account_id AND r.id=e.flow_run_id
+    WHERE e.account_id=${accountId}::uuid AND r.account_id=${accountId}::uuid AND r.flow_id=${flowId}::uuid
+      AND e.node_key=${nodeKey} AND e.event_type='error' AND e.payload->>'reason'=${SEND_FAILURE_PATH_REASON}
+      AND e.created_at >= ${range.from} AND e.created_at < ${range.to}
+    GROUP BY 1 ORDER BY n DESC, code LIMIT 20`);
+  return rows.map((row) => ({ code: safeReason(row.code), count: row.n }));
 }

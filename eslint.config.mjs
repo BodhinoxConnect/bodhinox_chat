@@ -46,6 +46,8 @@ const eslintConfig = defineConfig([
     ".claude/**",
     ".certs/**",
     "mcp-server/dist/**",
+    // Packages for Zapier, Make and n8n, checked by their own workflow (.github/workflows/integrations.yml).
+    "integrations/**",
     "out/**",
     "build/**",
     "next-env.d.ts",

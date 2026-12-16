@@ -37,6 +37,7 @@ const protectedPaths = [
   '/commerce',
   '/agents',
   '/appointments',
+  '/tasks',
   '/notifications',
   '/workspaces',
   '/reports',

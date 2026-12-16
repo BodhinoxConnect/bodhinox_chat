@@ -41,6 +41,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { MessageTemplate, TemplateButton, TemplateKind } from '@/types';
+import { TEMPLATE_TTL_PRESETS, templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
+import { formatTtl } from './template-ttl-note';
 import { TemplateLanguageSelect } from './template-language-select';
 import { TemplatePhonePreview } from './template-phone-preview';
 import { usePublishedForms } from '@/components/flows/forms/use-pickers';
@@ -84,6 +86,8 @@ export interface TemplateEditorDialogProps {
   editingId: string | null;
   /** A local draft row that Save draft updates and Submit submits by id. */
   draftId: string | null;
+  /** The edited template's status: an approved one is asked about before it goes back to review. */
+  editingStatus?: MessageTemplate['status'];
   /** Refetch the list; resolves to the fresh rows. */
   onRefresh: () => Promise<MessageTemplate[]>;
   /** The number (and so the WABA) a new template is submitted to; absent or null is the default number. */
@@ -103,6 +107,7 @@ export function TemplateEditorDialog({
   initial,
   editingId,
   draftId: initialDraftId,
+  editingStatus,
   onRefresh,
   whatsappConfigId = null,
 }: TemplateEditorDialogProps) {
@@ -114,6 +119,7 @@ export function TemplateEditorDialog({
   // What was last saved (or opened); closing with anything else asks first.
   const [savedForm, setSavedForm] = useState<TemplateFormData>(initial);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmApproved, setConfirmApproved] = useState(false);
   const dirty = templateFormChanged(savedForm, form);
   const [draftId, setDraftId] = useState<string | null>(initialDraftId);
   const [busy, setBusy] = useState<'submit' | 'draft' | null>(null);
@@ -391,7 +397,7 @@ export function TemplateEditorDialog({
                 <Select
                   value={form.category}
                   onValueChange={(val) => {
-                    if (val) patch({ category: val as MessageTemplate['category'] });
+                    if (val) patch({ category: val as MessageTemplate['category'], ttl_seconds: null });
                   }}
                   disabled={categories.length < 2}
                 >
@@ -429,6 +435,15 @@ export function TemplateEditorDialog({
                 {isEdit && <p className="text-[11px] text-muted-foreground">{t('langFixed')}</p>}
               </div>
             </div>
+
+            {templateTtlUiEnabled() && (
+              <TtlField
+                // An edit does not move a marketing template to another category at Meta.
+                category={isEdit && initial.category === 'Marketing' ? 'Marketing' : form.category}
+                value={form.ttl_seconds}
+                onChange={(ttl_seconds) => patch({ ttl_seconds })}
+              />
+            )}
 
             {kind === 'authentication' ? (
               <AuthFields form={form} patch={patch} />
@@ -689,7 +704,11 @@ export function TemplateEditorDialog({
             </Button>
           )}
           <Button
-            onClick={submit}
+            onClick={() =>
+              isEdit && editingStatus === 'APPROVED' && templateTtlUiEnabled()
+                ? setConfirmApproved(true)
+                : submit()
+            }
             disabled={busy !== null || uploading !== null}
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
           >
@@ -707,6 +726,15 @@ export function TemplateEditorDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <ConfirmDialog
+      open={confirmApproved}
+      onOpenChange={setConfirmApproved}
+      title={t('editApproved.title')}
+      body={t('editApproved.body')}
+      confirmLabel={t('editApproved.confirm')}
+      onConfirm={submit}
+    />
 
     {/* Closing with unsaved changes: the risky choice is red; Keep editing is the default. */}
     <ConfirmDialog
@@ -1240,6 +1268,57 @@ function CarouselFields({
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** "Stop trying to deliver after": Meta's default or a preset; marketing templates always keep the default. */
+export function TtlField({
+  category,
+  value,
+  onChange,
+}: {
+  category: MessageTemplate['category'];
+  value: number | null;
+  onChange: (value: number | null) => void;
+}) {
+  const t = useTranslations('Settings.templates');
+  const presets = TEMPLATE_TTL_PRESETS[category];
+  // A limit set elsewhere (WhatsApp Manager) that is not a preset stays selectable.
+  const options = value !== null && !presets.includes(value) ? [value, ...presets] : presets;
+  const label = (seconds: number | null) =>
+    seconds !== null
+      ? formatTtl(seconds, t)
+      : t(category === 'Authentication' ? 'ttl.defaultAuth' : 'ttl.defaultOther');
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="template-ttl" className="text-muted-foreground">
+        {t('ttl.label')}
+      </Label>
+      <Select
+        value={value === null ? 'default' : String(value)}
+        onValueChange={(val) => onChange(!val || val === 'default' ? null : Number(val))}
+        disabled={category === 'Marketing'}
+      >
+        <SelectTrigger id="template-ttl" className="w-full bg-muted border-border text-foreground">
+          <SelectValue>{label(value)}</SelectValue>
+        </SelectTrigger>
+        <SelectContent className="bg-popover border-border">
+          <SelectItem value="default" className={itemCls}>
+            {label(null)}
+          </SelectItem>
+          {options.map((seconds) => (
+            <SelectItem key={seconds} value={String(seconds)} className={itemCls}>
+              {label(seconds)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <p className="text-[11px] text-muted-foreground">
+        {category === 'Marketing'
+          ? t('ttl.marketingNote')
+          : t(category === 'Authentication' ? 'ttl.helpAuth' : 'ttl.helpUtility')}
+      </p>
     </div>
   );
 }

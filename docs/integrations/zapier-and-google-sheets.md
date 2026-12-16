@@ -1,5 +1,7 @@
 # Zapier and Google Sheets
 
+> Ready-made apps for Zapier, Make and n8n, and the same for other tools: [automation-tools.md](automation-tools.md).
+
 Bodhinox connects to Zapier and Google Sheets in two directions:
 
 - **Out of Bodhinox:** outbound webhooks. Bodhinox POSTs a signed JSON event to a

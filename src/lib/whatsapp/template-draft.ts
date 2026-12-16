@@ -20,6 +20,7 @@ import {
   validateTemplateName,
   type TemplatePayload,
 } from './template-validators'
+import { ttlFromMeta } from './template-ttl'
 
 const t = getT('Api.templates.draft')
 
@@ -128,6 +129,10 @@ export function parseTemplateDraft(body: unknown): TemplateDraftParseResult {
     if (!isPlainObject(v)) return bad(field)
     ;(payload as unknown as Record<string, unknown>)[field] = v
   }
+
+  const ttl = body.message_send_ttl_seconds ?? null
+  if (ttl !== null && ttlFromMeta(ttl) === null) return bad('message_send_ttl_seconds')
+  if (body.message_send_ttl_seconds !== undefined) payload.message_send_ttl_seconds = ttl as number | null
 
   return { ok: true, id, payload }
 }

@@ -97,6 +97,7 @@
     "analytics": "数据分析",
     "ads": "广告",
     "appointments": "预约",
+    "tasks": "任务",
     "catalogue": "商品目录",
     "storeSettings": "店铺设置",
     "groups": {
@@ -2775,7 +2776,9 @@
       "new_message_any": "新消息",
       "new_lead": "新建线索",
       "ai_key_failing": "AI 密钥失效",
-      "template_approved": "模板已通过"
+      "automation_summary": "失败自动化汇总",
+      "template_approved": "模板已通过",
+      "task_due": "任务提醒"
     },
     "loadFailed": "无法加载通知。"
   },
@@ -3016,9 +3019,17 @@
       "label": "AI 密钥失效",
       "description": "您自己的 AI 服务商密钥持续失败，因此 AI 无法回复。"
     },
+    "automation_summary": {
+      "label": "失败自动化汇总",
+      "description": "每天或每周统计失败的流程、自动化和序列步骤。"
+    },
     "template_approved": {
       "label": "模板已通过",
       "description": "Meta 批准了消息模板，等待该模板的群发活动随即开始。"
+    },
+    "task_due": {
+      "label": "任务提醒",
+      "description": "您或团队成员为任务设置的提醒已到时间。"
     }
   },
   "TimeZonePicker": {
@@ -3238,6 +3249,10 @@
         "incomingHooks": {
           "name": "传入 Webhook 链接",
           "text": "从其他工具添加联系人。"
+        },
+        "automationTools": {
+          "name": "自动化工具",
+          "text": "Zapier、Make、n8n 等"
         },
         "razorpay": {
           "name": "Razorpay",
@@ -3582,5 +3597,15 @@
       "spendBody": "Meta 的数据显示，本月至今的 WhatsApp 费用约为 {amount}。这是估算金额，准确金额请查看 Meta 的账单页面。",
       "spendBodyLastMonth": "Meta 的数据显示，上个月的 WhatsApp 费用约为 {amount}。这是估算金额，准确金额请查看 Meta 的账单页面。"
     }
+  },
+  "FailureSummary": {
+    "groupTitle": "失败自动化汇总",
+    "hint": "所有者和管理员会在工作区时区的 9:00 收到一条通知（每周汇总在星期一）。没有失败时不会发送。",
+    "rowTitle": "发送汇总",
+    "off": "关闭",
+    "daily": "每天",
+    "weekly": "每周",
+    "saved": "汇总设置已保存。",
+    "failed": "无法保存汇总设置。请重试。"
   }
 }

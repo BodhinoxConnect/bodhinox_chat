@@ -219,6 +219,8 @@ export interface TemplateFormData {
   auth_button_text: string;
   lto_text: string;
   lto_has_expiration: boolean;
+  /** Delivery time limit; null = Meta's default. */
+  ttl_seconds: number | null;
 }
 
 /** Whether the editor holds anything not yet saved (closing it would lose that). */
@@ -271,6 +273,7 @@ export function emptyTemplateForm(language = 'en_US'): TemplateFormData {
     auth_button_text: '',
     lto_text: '',
     lto_has_expiration: false,
+    ttl_seconds: null,
   };
 }
 
@@ -289,6 +292,8 @@ export function withTemplateKind(form: TemplateFormData, kind: TemplateKind): Te
     header_format: HEADER_FORMATS_BY_KIND[kind].includes(form.header_format)
       ? form.header_format
       : 'none',
+    // Each category has its own range.
+    ttl_seconds: null,
   };
   // A limited-time offer starts with a URL button, the usual call to action.
   if (kind === 'limited_time_offer' && next.buttons.length === 0) {
@@ -310,7 +315,7 @@ export function resizeSamples(samples: readonly string[], count: number): string
   return next;
 }
 
-type TemplateSource = TemplateDraftInput | Partial<MessageTemplate>;
+type TemplateSource = (TemplateDraftInput & { message_send_ttl_seconds?: number | null }) | Partial<MessageTemplate>;
 
 /** Editor state for a stored row, a library entry or an AI draft. */
 export function formFromTemplate(src: TemplateSource): TemplateFormData {
@@ -351,6 +356,7 @@ export function formFromTemplate(src: TemplateSource): TemplateFormData {
     auth_button_text: auth?.button_text ?? '',
     lto_text: src.lto?.text ?? '',
     lto_has_expiration: src.lto?.has_expiration ?? false,
+    ttl_seconds: src.message_send_ttl_seconds ?? null,
   };
 }
 
@@ -369,6 +375,14 @@ function trimmedSamples(samples: readonly string[], text: string): string[] | un
  * server's "field not allowed for this kind" check.
  */
 export function templatePayloadFromForm(form: TemplateFormData): TemplatePayload {
+  return {
+    ...contentPayloadFromForm(form),
+    // A marketing template's limit is never set here; one set elsewhere stays as Meta has it.
+    message_send_ttl_seconds: form.category === 'Marketing' ? null : form.ttl_seconds,
+  };
+}
+
+function contentPayloadFromForm(form: TemplateFormData): TemplatePayload {
   const kind = form.template_kind;
   const base: TemplatePayload = {
     name: form.name.trim(),

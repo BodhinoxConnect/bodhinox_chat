@@ -15,6 +15,7 @@ import { Prisma } from '@prisma/client';
 import { getEntitlements } from '@/lib/billing/entitlements';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { instagramEnabled } from '@/lib/instagram/config';
+import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { webchatEnabled } from '@/lib/webchat/config';
 import type { Channel } from '@/types';
 import { CHANNELS, isChannel } from './capabilities';
@@ -53,6 +54,8 @@ export interface WorkspaceChannels {
     /** v1.2-w3: the workspace has (or had) a widget, so web chats are listed in the All view. */
     inUse: boolean;
   };
+  /** v1.3-h: present only while TASKS_ON_LEADS_ENABLED is on; Sales then has the Tasks tab. */
+  tasks?: true;
 }
 
 /** The raw inputs the effective state is computed from. */
@@ -150,7 +153,7 @@ export async function readChannelFacts(tx: TenantTransaction, accountId: string,
 export async function getWorkspaceChannels(tx: TenantTransaction, accountId: string,
   env: Record<string, string | undefined> = process.env): Promise<WorkspaceChannels> {
   const facts = await readChannelFacts(tx, accountId, env);
-  const state = effectiveChannels(facts);
+  const state: WorkspaceChannels = { ...effectiveChannels(facts), ...(tasksOnLeadsEnabled(env) ? { tasks: true } : {}) };
   if (!webchatEnabled(env)) return state;
   const available = facts.webchatPlan === true;
   // v1.2-w3: any widget ever made (deleted ones too, their chats stay) puts web chats in the All view.

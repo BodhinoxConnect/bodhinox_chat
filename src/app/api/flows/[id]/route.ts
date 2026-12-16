@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/data/server';
 import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { consentStatusV2Enabled } from '@/lib/contacts/consent-status-flag';
+import { flowSendFailurePathEnabled } from '@/lib/flows/send-failure-flag';
 import { parseChannelScope, validateFlowForActivation } from '@/lib/flows/validate';
 import { CANVAS_NOTE_LIMITS, FLOW_TRIGGER_LIMITS, IG_TEST_USERNAME, type CanvasNote, type FlowRow, type FlowNodeRow, type FlowTriggerConfig, type FlowTriggerType } from '@/lib/flows/types';
 import { getT } from '@/lib/i18n/translate';
@@ -76,6 +77,9 @@ function parseTestNumbers(raw: unknown): string[] | null {
   return numbers.length <= MAX_TEST_NUMBERS && numbers.every((n) => n.length >= 8 && n.length <= 15) ? numbers : null;
 }
 
+/** Deployment switches the builder reads at run time; nothing is added while they are off. */
+const builderSwitches = () => (flowSendFailurePathEnabled() ? { send_failure_path: true } : {});
+
 /**
  * GET   /api/flows/[id]  — fetch one flow with its draft nodes, plus
  *                          { published_version, draft_hash,
@@ -98,6 +102,9 @@ function parseTestNumbers(raw: unknown): string[] | null {
  * `base_updated_at` (the draft the editor last saw: when the stored draft is
  * newer the save is refused with 409 draft_changed and nothing is written;
  * omitted, the save goes through as before).
+ *
+ * v1.3-f: GET and PUT add `send_failure_path: true` while
+ * FLOW_SEND_FAILURE_PATH_ENABLED is on, so the builder offers the Failed path.
  *
  * All three require a signed-in caller who owns the flow. Flows is in
  * soft-GA — the beta gate that previously 404'd non-beta accounts is
@@ -159,7 +166,7 @@ export async function GET(
   try {
     const ctx = await requireRole('viewer');
     const state = await withTenant(tenantOf(ctx), (tx) => readPublishState(tx, ctx.accountId, id));
-    return NextResponse.json({ flow, nodes: nodes ?? [], ...state });
+    return NextResponse.json({ flow, nodes: nodes ?? [], ...state, ...builderSwitches() });
   } catch (err) {
     return flowVersionErrorResponse(err);
   }
@@ -316,7 +323,7 @@ export async function PUT(
       fallback_policy: body.fallback_policy ?? flow.fallback_policy,
       channel_scope: channelScope ?? flow.channel_scope,
       id,
-    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled() });
+    }, (existing.data ?? []) as FlowNodeRow[], { consentV2: consentStatusV2Enabled(), sendFailurePath: flowSendFailurePathEnabled() });
     if (issues.some((issue) => issue.severity === 'error')) {
       return NextResponse.json({ error: t('flows.cannotSaveActive'), issues }, { status: 422 });
     }
@@ -378,7 +385,7 @@ export async function PUT(
       .eq('flow_id', id)
       .order('created_at', { ascending: true }),
   ]);
-  return NextResponse.json({ flow, nodes: nodes ?? [], ...state });
+  return NextResponse.json({ flow, nodes: nodes ?? [], ...state, ...builderSwitches() });
 }
 
 export async function DELETE(

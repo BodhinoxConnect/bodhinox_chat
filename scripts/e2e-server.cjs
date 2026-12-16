@@ -45,6 +45,8 @@ process.env.PWA_INSTALL_ENABLED = 'true';
 process.env.APP_EXTRA_LOCALES = 'hi,de,fr,zh';
 // v1.1-q region formats are off by default; e2e/region-format.spec.ts needs them on. Without a chosen region nothing changes.
 process.env.REGION_FORMAT_ENABLED = 'true';
+// v1.3-h tasks on leads is off by default; e2e/tasks.spec.ts needs it on.
+process.env.TASKS_ON_LEADS_ENABLED = 'true';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.

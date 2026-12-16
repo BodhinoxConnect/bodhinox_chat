@@ -228,6 +228,15 @@ describe('website chat state (V1.2, WEBCHAT_ENABLED)', () => {
     }
   });
 
+  it('adds tasks: true only while TASKS_ON_LEADS_ENABLED is exactly "true" (v1.3-h)', async () => {
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: '1' })).not.toHaveProperty('tasks');
+    const on = await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: 'true' });
+    expect(on.tasks).toBe(true);
+    expect(on).not.toHaveProperty('webchat');
+    expect(await getWorkspaceChannels(fakeTx().tx, ACCOUNT, { TASKS_ON_LEADS_ENABLED: 'true', WEBCHAT_ENABLED: 'true' }))
+      .toMatchObject({ tasks: true, webchat: { inUse: false } });
+  });
+
   it('reports availability by plan while the switch is on', async () => {
     const env = { WEBCHAT_ENABLED: 'true' };
     h.webchatFeature = true;

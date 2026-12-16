@@ -50,9 +50,9 @@ const under = (pathname: string, href: string) =>
 /**
  * The sections for a workspace's enabled channels, in sidebar order (Settings last). `webchat`
  * (v1.2-w3, the workspace has a website chat widget): web chats are listed only in the All view, so
- * Inbox links there even with one channel enabled.
+ * Inbox links there even with one channel enabled. `tasks` (v1.3-h, its switch is on): Sales has a Tasks tab.
  */
-export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean }): Section[] {
+export function buildSections(enabled: readonly Channel[] | null | undefined, opts?: { webchat?: boolean; tasks?: boolean }): Section[] {
   const channels = navChannels(enabled);
   const both = channels.length > 1 || opts?.webchat === true;
   const sections: Section[] = [
@@ -105,6 +105,7 @@ export function buildSections(enabled: readonly Channel[] | null | undefined, op
         { href: '/appointments', labelKey: 'appointments' },
         { href: '/commerce/orders', labelKey: 'orders' },
         { href: '/commerce/payments', labelKey: 'payments' },
+        ...(opts?.tasks ? [{ href: '/tasks', labelKey: 'tasks' }] : []),
       ],
     },
     {

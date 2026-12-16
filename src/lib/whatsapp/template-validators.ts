@@ -25,6 +25,7 @@ import type {
   TemplateSampleValues,
 } from '@/types';
 import { getT } from '@/lib/i18n/translate';
+import { TEMPLATE_TTL_RANGES, ttlProblem } from './template-ttl';
 import { LIBRARY_PHONE_PLACEHOLDER, LIBRARY_URL_PLACEHOLDER } from './template-library';
 
 const t = getT('Validation.templates');
@@ -78,6 +79,8 @@ export interface TemplatePayload {
   cards?: CarouselCard[] | null;
   auth_options?: AuthTemplateOptions | null;
   lto?: LimitedTimeOffer | null;
+  /** Delivery time limit in seconds; null or absent = Meta's default. */
+  message_send_ttl_seconds?: number | null;
 }
 
 export function validateTemplateName(name: string): void {
@@ -680,6 +683,16 @@ function validateLimitedTimeOffer(payload: TemplatePayload) {
   return { bodyVarCount: bodyVars.length, headerVarCount: headerResult.variableCount };
 }
 
+/** The delivery time limit for the template's category; marketing templates keep Meta's default. */
+export function validateTemplateTtl(category: MessageTemplate['category'], value: unknown): void {
+  const problem = ttlProblem(category, value);
+  if (problem === 'marketing') throw new Error(t('ttlMarketing'));
+  if (problem === 'invalid') throw new Error(t('ttlInvalid'));
+  if (problem === 'range') {
+    throw new Error(t('ttlRange', TEMPLATE_TTL_RANGES[category as Exclude<typeof category, 'Marketing'>]));
+  }
+}
+
 /**
  * Run every validator for the payload's kind. Throws on the first
  * failure with a specific, field-level message. Returns the variable
@@ -690,6 +703,7 @@ export function validateTemplatePayload(payload: TemplatePayload): {
   bodyVarCount: number;
   headerVarCount: number;
 } {
+  validateTemplateTtl(payload.category, payload.message_send_ttl_seconds);
   validateTemplateName(payload.name);
   if (!payload.language?.trim()) {
     throw new Error(t('languageRequired'));

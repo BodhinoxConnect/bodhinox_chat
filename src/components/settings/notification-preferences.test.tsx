@@ -39,7 +39,7 @@ describe('names and messages in alerts', () => {
 
   it('is part of the draft: changing it needs a save, which sends it only while available', () => {
     const quiet = { enabled: false, start: '22:00', end: '07:00', time_zone: 'UTC', allow_mentions: true };
-    const loaded = { preferences: [], quiet, preview: view, email_available: true, push_available: true, instant_alerts: false };
+    const loaded = { preferences: [], quiet, preview: view, email_available: true, push_available: true, instant_alerts: false, failure_summary: false };
     const draft = { preferences: [], quiet, push_preview: false };
     expect(preferencesDirty(draft, loaded)).toBe(false);
     expect(preferencesDirty({ ...draft, push_preview: true }, loaded)).toBe(true);

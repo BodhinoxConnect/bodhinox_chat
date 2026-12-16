@@ -97,6 +97,7 @@
     "analytics": "분석",
     "ads": "광고",
     "appointments": "예약",
+    "tasks": "할 일",
     "catalogue": "카탈로그",
     "storeSettings": "스토어 설정",
     "groups": {
@@ -3000,7 +3001,10 @@
         "failed": "실패"
       },
       "back": "뒤로",
-      "backAria": "뒤로"
+      "backAria": "뒤로",
+      "failedOnly": "실패한 실행만",
+      "showAll": "모든 실행 보기",
+      "emptyFailed": "실패한 실행이 없습니다."
     },
     "relative": {
       "never": "없음",
@@ -3817,6 +3821,8 @@
         "timeoutLabel": "답장 대기 중단(분)",
         "timeoutHelp": "최대 7일. 비워 두면 플로우의 비활성 한도까지 기다립니다.",
         "afterTimeoutLabel": "시간 초과 시 이동",
+        "failurePath": "실패 경로로 계속 진행",
+        "failurePathHint": "보낼 때 WhatsApp 또는 Instagram이 이 메시지를 거부하거나 24시간 창이 닫혀 있으면 플로우가 멈추지 않고 실패 포트에서 계속됩니다. 메시지가 전송되었는지 불분명하거나 나중에 전달에 실패한 경우에는 사용되지 않습니다.",
         "templateLabel": "템플릿",
         "pickTemplate": "승인된 템플릿 선택",
         "templateHelp": "승인된 템플릿만 표시됩니다. 템플릿은 24시간 창 밖에서도 보낼 수 있습니다.",
@@ -4197,6 +4203,7 @@
           "condition_true": "이 연락처에 대해 조건이 참입니다",
           "condition_false": "이 연락처에 대해 조건이 거짓입니다",
           "api_port": "선택한 API 결과: {port}",
+          "send_failed": "전송 실패(시뮬레이션)",
           "actions": "이 단계의 작업을 실행합니다",
           "randomizer": "경로 하나를 무작위로 고릅니다",
           "smart_delay": "기다린 다음 계속합니다",
@@ -4585,6 +4592,10 @@
       "apiPorts": "API 결과",
       "apiPortFor": "{node}의 API 결과",
       "apiPortAsk": "그 단계에서 묻기",
+      "failNodes": "전송 실패 시뮬레이션",
+      "failNodeFor": "{node}의 결과",
+      "failSends": "전송됨",
+      "failFails": "실패",
       "start": "시험 실행 시작",
       "restart": "다시 시작",
       "back": "마지막 단계 취소",
@@ -5821,7 +5832,25 @@
       "discardBody": "이 템플릿에 저장하지 않은 변경 사항이 있습니다. 닫으면 사라집니다.",
       "keepEditing": "계속 편집",
       "discardChanges": "버리기",
-      "browseLibrary": "기본 템플릿 둘러보기"
+      "browseLibrary": "기본 템플릿 둘러보기",
+      "ttl": {
+        "label": "전송 시도 중단 시간",
+        "defaultAuth": "Meta 기본값(보통 10분)",
+        "defaultOther": "Meta 기본값(30일)",
+        "helpAuth": "이 시간 안에 메시지를 전달하지 못하면(휴대폰 꺼짐, 인터넷 없음) WhatsApp이 메시지를 폐기합니다. 코드 유효 시간보다 길게 설정하지 마세요. 일부 오래된 인증 템플릿은 기본값이 30일이며, 기본값으로 되돌리면 10분으로 설정됩니다.",
+        "helpUtility": "이 시간 안에 메시지를 전달하지 못하면(휴대폰 꺼짐, 인터넷 없음) WhatsApp이 메시지를 폐기합니다. 늦게 도착하면 쓸모없는 메시지에 사용하세요.",
+        "marketingNote": "마케팅 템플릿은 현재 Meta 기본값을 사용합니다.",
+        "note": "{duration} 후 전송 시도를 중단합니다",
+        "seconds": "{n, plural, other {#초}}",
+        "minutes": "{n, plural, other {#분}}",
+        "hours": "{n, plural, other {#시간}}",
+        "days": "{n, plural, other {#일}}"
+      },
+      "editApproved": {
+        "title": "승인된 템플릿을 수정할까요?",
+        "body": "템플릿이 다시 Meta 검토로 넘어가며, 다시 승인될 때까지 보낼 수 없습니다. Meta는 승인된 템플릿의 수정을 24시간에 1회, 30일에 10회까지 허용합니다.",
+        "confirm": "저장 후 재제출"
+      }
     },
     "roles": {
       "admin": "관리자",
@@ -7708,7 +7737,9 @@
       "new_message_any": "새 메시지",
       "new_lead": "새 리드",
       "ai_key_failing": "AI 키 오류",
-      "template_approved": "템플릿 승인됨"
+      "automation_summary": "실패한 자동화 요약",
+      "template_approved": "템플릿 승인됨",
+      "task_due": "할 일 알림"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -9070,6 +9101,8 @@
       "timeoutAfterRunTimeout": "이 시간 제한이 플로우의 {hours}시간 비활성 한도보다 길어 실행이 먼저 종료됩니다.",
       "timeoutNeedsNext": "시간 초과 경로의 노드를 선택하세요.",
       "timeoutMissingNext": "시간 초과 경로가 더 이상 없는 단계로 연결됩니다.",
+      "failureMissingNext": "실패 경로가 더 이상 없는 단계로 연결됩니다: {key}",
+      "failurePathOff": "이 배포에서는 실패 경로가 꺼져 있습니다. 전송에 실패하면 이전처럼 실행이 중단됩니다.",
       "templateNeedsName": "템플릿을 선택하세요.",
       "templateParamEmpty": "템플릿 값 {n}이(가) 비어 있습니다.",
       "templateBadReplyId": "템플릿 버튼마다 qr_로 시작하지 않는 고유한 응답 ID가 필요합니다.",
@@ -9312,7 +9345,10 @@
       "tooManyFlowButtons": "템플릿에는 양식 버튼을 최대 {max}개까지 넣을 수 있습니다(현재 {got}개).",
       "flowButtonMissingForm": "버튼 {n}: 게시된 양식을 선택하세요.",
       "flowButtonBadScreen": "버튼 {n}: 양식의 첫 화면이 올바르지 않습니다. 양식을 다시 선택하세요.",
-      "flowButtonBadAction": "버튼 {n}: 지원하지 않는 양식 버튼 유형입니다."
+      "flowButtonBadAction": "버튼 {n}: 지원하지 않는 양식 버튼 유형입니다.",
+      "ttlInvalid": "전송 시간 제한은 초 단위의 정수여야 합니다.",
+      "ttlRange": "이 카테고리의 전송 시간 제한은 {min}초에서 {max}초 사이여야 합니다.",
+      "ttlMarketing": "마케팅 템플릿은 Meta의 기본 전송 시간 제한을 사용합니다. 제한을 제거하고 다시 시도하세요."
     },
     "interactive": {
       "buttonCount": "인터랙티브 버튼 메시지에는 버튼이 1-{max}개 필요합니다(현재 {got}개).",
@@ -14645,9 +14681,17 @@
       "label": "AI 키 오류",
       "description": "자체 AI 공급자 키에 계속 오류가 발생하여 AI가 답변할 수 없습니다."
     },
+    "automation_summary": {
+      "label": "실패한 자동화 요약",
+      "description": "실패한 플로우, 자동화, 시퀀스 단계의 일간 또는 주간 집계입니다."
+    },
     "template_approved": {
       "label": "템플릿 승인",
       "description": "Meta가 메시지 템플릿을 승인하고, 승인을 기다리던 캠페인이 시작됩니다."
+    },
+    "task_due": {
+      "label": "할 일 알림",
+      "description": "나 또는 팀원이 할 일에 설정한 알림 시간이 되었습니다."
     }
   },
   "TimeZonePicker": {
@@ -17540,7 +17584,8 @@
         "rebook": "재예약",
         "manual": "할 일",
         "meeting_sync": "회의 링크",
-        "meeting_outcome": "결과 기록"
+        "meeting_outcome": "결과 기록",
+        "deal_closing": "거래 마감"
       },
       "statuses": {
         "open": "열림",
@@ -22575,6 +22620,10 @@
           "name": "수신 웹훅 링크",
           "text": "다른 도구에서 연락처 추가"
         },
+        "automationTools": {
+          "name": "자동화 도구",
+          "text": "Zapier, Make, n8n 등"
+        },
         "razorpay": {
           "name": "Razorpay",
           "text": "결제 링크를 보내고 결제를 추적합니다."
@@ -24414,6 +24463,16 @@
     "saved": "알림 설정을 저장했습니다.",
     "failed": "알림 설정을 저장하지 못했습니다. 다시 시도하세요."
   },
+  "FailureSummary": {
+    "groupTitle": "실패한 자동화 요약",
+    "hint": "소유자와 관리자는 워크스페이스 시간대 기준 오전 9시에 알림을 한 번 받습니다(주간은 월요일). 실패가 없으면 아무것도 보내지 않습니다.",
+    "rowTitle": "요약 보내기",
+    "off": "끔",
+    "daily": "매일",
+    "weekly": "매주",
+    "saved": "요약 설정을 저장했습니다.",
+    "failed": "요약 설정을 저장하지 못했습니다. 다시 시도하세요."
+  },
   "IncomingHooks": {
     "title": "수신 웹훅 링크",
     "description": "Zapier, Pabbly, Make, n8n 또는 내 웹사이트에서 연락처를 추가하고, 템플릿을 보내거나 플로우를 시작할 수 있습니다.",
@@ -24548,6 +24607,52 @@
       "hook_limit": "링크 한도 20개에 도달했습니다. 먼저 하나를 삭제하세요."
     }
   },
+  "AutomationTools": {
+    "title": "자동화 도구",
+    "description": "이미 사용 중인 도구로 Bodhinox Connect를 수천 개의 다른 앱과 연결하세요.",
+    "stepKey": "도구에 사용할 API 키를 다음 권한 범위만 선택해 만드세요.",
+    "stepOpen": "아래에서 도구를 열고 워크플로에 Bodhinox Connect를 추가하세요.",
+    "stepPaste": "도구에서 요청하면 API 키를 붙여넣으세요. 도구마다 별도의 키를 사용하면 다른 도구를 멈추지 않고 하나만 취소할 수 있습니다.",
+    "scopesLabel": "권한 범위",
+    "apiAddress": "API 주소",
+    "copy": "API 주소 복사",
+    "copied": "API 주소를 복사했습니다",
+    "copyFailed": "복사하지 못했습니다. 주소를 선택해 직접 복사하세요.",
+    "createKey": "API 키 만들기",
+    "open": "{tool} 열기",
+    "comingSoon": "전용 앱 출시 예정",
+    "worksWithWebhooks": "지금 웹훅 링크와 API 키로 사용할 수 있습니다",
+    "tools": {
+      "zapier": {
+        "name": "Zapier",
+        "text": "메시지, 주문, 예약으로 Zap을 시작하고 다른 앱에서 메시지를 보내세요."
+      },
+      "make": {
+        "name": "Make",
+        "text": "Make 시나리오에서 Bodhinox Connect를 단계로 사용하세요."
+      },
+      "n8n": {
+        "name": "n8n",
+        "text": "직접 운영하거나 호스팅된 n8n에서 쓰는 노드와 트리거입니다."
+      },
+      "pabbly": {
+        "name": "Pabbly Connect",
+        "text": "웹훅 단계에서 이벤트를 받고 워크플로에서 API를 호출하세요."
+      },
+      "viasocket": {
+        "name": "viaSocket",
+        "text": "웹훅 단계에서 이벤트를 받고 플로에서 API를 호출하세요."
+      },
+      "integrately": {
+        "name": "Integrately",
+        "text": "웹훅 단계에서 이벤트를 받고 자동화에서 API를 호출하세요."
+      },
+      "zohoFlow": {
+        "name": "Zoho Flow",
+        "text": "웹훅 트리거로 이벤트를 받고 플로에서 API를 호출하세요."
+      }
+    }
+  },
   "UsageAlerts": {
     "title": "사용량 알림",
     "thresholdsLabel": "요금제 한도가 다음에 도달하면 알림",
@@ -24574,6 +24679,66 @@
       "spendTitle": "예상 WhatsApp 요금이 {limit}을(를) 넘었습니다",
       "spendBody": "Meta 수치에 따르면 이번 달 현재까지 WhatsApp 요금은 약 {amount}입니다. 예상 금액이므로 정확한 금액은 Meta 결제 페이지에서 확인하세요.",
       "spendBodyLastMonth": "Meta 수치에 따르면 지난달 WhatsApp 요금은 약 {amount}입니다. 예상 금액이므로 정확한 금액은 Meta 결제 페이지에서 확인하세요."
+    }
+  },
+  "Tasks": {
+    "title": "할 일",
+    "scope": {
+      "label": "누구의 할 일",
+      "mine": "내 할 일",
+      "all": "전체"
+    },
+    "statuses": {
+      "label": "상태",
+      "open": "열림",
+      "done": "완료",
+      "cancelled": "취소됨"
+    },
+    "groups": {
+      "overdue": "기한 지남",
+      "today": "오늘",
+      "upcoming": "예정",
+      "noDate": "날짜 없음"
+    },
+    "empty": "여기에는 할 일이 없습니다.",
+    "add": "새 할 일",
+    "edit": "할 일 편집",
+    "markDone": "완료로 표시",
+    "cancel": "할 일 취소",
+    "reopen": "다시 열기",
+    "reminder": "알림 시간",
+    "errors": {
+      "gone": "이 할 일은 더 이상 볼 수 없습니다.",
+      "readOnly": "할 일을 볼 수는 있지만 변경할 수는 없습니다.",
+      "tooMany": "한 번에 너무 많이 변경했습니다. 잠시 후 다시 시도하세요.",
+      "failed": "할 일을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도하세요."
+    },
+    "form": {
+      "title": "제목",
+      "note": "메모",
+      "due": "기한",
+      "remindDate": "알림 날짜",
+      "remindTime": "알림 시각",
+      "assignee": "담당",
+      "unassigned": "미지정",
+      "save": "저장"
+    },
+    "links": {
+      "chat": "채팅",
+      "deal": "거래",
+      "contact": "연락처",
+      "appointment": "예약"
+    },
+    "kinds": {
+      "manual": "할 일",
+      "next_step": "다음 단계",
+      "rebook": "재예약",
+      "meeting_sync": "회의 링크",
+      "meeting_outcome": "결과 기록",
+      "deal_closing": "거래 마감"
+    },
+    "notification": {
+      "title": "할 일 알림"
     }
   }
 }

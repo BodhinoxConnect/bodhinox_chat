@@ -97,6 +97,7 @@
     "analytics": "Análises",
     "ads": "Anúncios",
     "appointments": "Agendamentos",
+    "tasks": "Tarefas",
     "catalogue": "Catálogo",
     "storeSettings": "Configurações da loja",
     "groups": {
@@ -3000,7 +3001,10 @@
         "failed": "Falhou"
       },
       "back": "Voltar",
-      "backAria": "Voltar"
+      "backAria": "Voltar",
+      "failedOnly": "Somente execuções com falha",
+      "showAll": "Mostrar todas as execuções",
+      "emptyFailed": "Nenhuma execução com falha."
     },
     "relative": {
       "never": "nunca",
@@ -3817,6 +3821,8 @@
         "timeoutLabel": "Parar de esperar resposta após (minutos)",
         "timeoutHelp": "Até 7 dias. Deixe vazio para esperar até o limite de inatividade do fluxo.",
         "afterTimeoutLabel": "Ao esgotar o tempo, ir para",
+        "failurePath": "Continuar por um caminho de falha",
+        "failurePathHint": "Se o WhatsApp ou o Instagram recusar esta mensagem no envio, ou a janela de 24 horas estiver fechada, o fluxo segue pela porta Falhou em vez de parar. Não é usado quando não está claro se a mensagem saiu nem quando a entrega falha depois.",
         "templateLabel": "Modelo",
         "pickTemplate": "Escolha um modelo aprovado",
         "templateHelp": "Só aparecem modelos aprovados. Um modelo pode ser enviado fora da janela de 24 horas.",
@@ -4197,6 +4203,7 @@
           "condition_true": "A condição é verdadeira para este contato",
           "condition_false": "A condição é falsa para este contato",
           "api_port": "O resultado de API que você escolheu: {port}",
+          "send_failed": "Falha no envio (simulada)",
           "actions": "Executa as ações desta etapa",
           "randomizer": "Escolhe um caminho ao acaso",
           "smart_delay": "Espera e depois continua",
@@ -4585,6 +4592,10 @@
       "apiPorts": "Resultados de API",
       "apiPortFor": "Resultado de API para {node}",
       "apiPortAsk": "Perguntar nessa etapa",
+      "failNodes": "Simular uma falha no envio",
+      "failNodeFor": "Resultado de {node}",
+      "failSends": "Envia",
+      "failFails": "Falha",
       "start": "Iniciar teste",
       "restart": "Reiniciar",
       "back": "Desfazer a última etapa",
@@ -5821,7 +5832,25 @@
       "discardBody": "Este modelo tem alterações não salvas. Ao fechar, elas serão perdidas.",
       "keepEditing": "Continuar editando",
       "discardChanges": "Descartar",
-      "browseLibrary": "Ver modelos prontos"
+      "browseLibrary": "Ver modelos prontos",
+      "ttl": {
+        "label": "Parar de tentar entregar após",
+        "defaultAuth": "Padrão da Meta (geralmente 10 minutos)",
+        "defaultOther": "Padrão da Meta (30 dias)",
+        "helpAuth": "Se a mensagem não puder ser entregue nesse tempo (celular desligado, sem internet), o WhatsApp a descarta. Não use um tempo maior que a validade do código. Alguns modelos de autenticação antigos têm padrão de 30 dias; voltar ao padrão define 10 minutos.",
+        "helpUtility": "Se a mensagem não puder ser entregue nesse tempo (celular desligado, sem internet), o WhatsApp a descarta. Use para mensagens que não servem mais se chegarem tarde.",
+        "marketingNote": "Por enquanto, os modelos de marketing usam o padrão da Meta.",
+        "note": "Para de tentar entregar após {duration}",
+        "seconds": "{n, plural, one {# segundo} other {# segundos}}",
+        "minutes": "{n, plural, one {# minuto} other {# minutos}}",
+        "hours": "{n, plural, one {# hora} other {# horas}}",
+        "days": "{n, plural, one {# dia} other {# dias}}"
+      },
+      "editApproved": {
+        "title": "Editar um modelo aprovado?",
+        "body": "O modelo volta para a análise da Meta e não pode ser enviado até ser aprovado de novo. A Meta permite uma edição de um modelo aprovado a cada 24 horas e dez a cada 30 dias.",
+        "confirm": "Salvar e reenviar"
+      }
     },
     "roles": {
       "admin": "Administrador",
@@ -7708,7 +7737,9 @@
       "new_message_any": "Nova mensagem",
       "new_lead": "Novo lead",
       "ai_key_failing": "Chave de IA falhando",
-      "template_approved": "Modelo aprovado"
+      "automation_summary": "Resumo de automações com falha",
+      "template_approved": "Modelo aprovado",
+      "task_due": "Lembrete de tarefa"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -9070,6 +9101,8 @@
       "timeoutAfterRunTimeout": "Este tempo limite é maior que o limite de inatividade de {hours} horas do fluxo, então a execução termina antes.",
       "timeoutNeedsNext": "Escolha um nó para o caminho de tempo esgotado.",
       "timeoutMissingNext": "O caminho de tempo esgotado leva a uma etapa que não existe mais.",
+      "failureMissingNext": "O caminho de falha leva a uma etapa que não existe mais: {key}",
+      "failurePathOff": "O caminho de falha está desativado nesta instalação. Uma falha no envio interrompe a execução como antes.",
       "templateNeedsName": "Escolha um modelo.",
       "templateParamEmpty": "O valor {n} do modelo está vazio.",
       "templateBadReplyId": "Cada botão do modelo precisa do próprio id de resposta, sem começar com qr_.",
@@ -9312,7 +9345,10 @@
       "tooManyFlowButtons": "Os modelos podem ter no máximo {max} botão de formulário (encontrados {got}).",
       "flowButtonMissingForm": "Botão {n}: escolha um formulário publicado.",
       "flowButtonBadScreen": "Botão {n}: a primeira tela do formulário não é válida. Escolha o formulário de novo.",
-      "flowButtonBadAction": "Botão {n}: este tipo de botão de formulário não é compatível."
+      "flowButtonBadAction": "Botão {n}: este tipo de botão de formulário não é compatível.",
+      "ttlInvalid": "O limite de tempo de entrega deve ser um número inteiro de segundos.",
+      "ttlRange": "O limite de tempo de entrega desta categoria deve ficar entre {min} e {max} segundos.",
+      "ttlMarketing": "Os modelos de marketing usam o limite de tempo de entrega padrão da Meta. Remova o limite e tente de novo."
     },
     "interactive": {
       "buttonCount": "A mensagem interativa com botões exige de 1 a {max} botões (tem {got}).",
@@ -14645,9 +14681,17 @@
       "label": "Chave de IA falhando",
       "description": "A chave do seu próprio provedor de IA continua falhando, então a IA não consegue responder."
     },
+    "automation_summary": {
+      "label": "Resumo de automações com falha",
+      "description": "Uma contagem diária ou semanal de fluxos, automações e etapas de sequências que falharam."
+    },
     "template_approved": {
       "label": "Modelos aprovados",
       "description": "A Meta aprova um modelo de mensagem e as campanhas que esperavam por ele começam."
+    },
+    "task_due": {
+      "label": "Lembretes de tarefas",
+      "description": "Chegou a hora de um lembrete que você ou um colega definiu em uma tarefa."
     }
   },
   "TimeZonePicker": {
@@ -17540,7 +17584,8 @@
         "rebook": "Reagendar",
         "manual": "Tarefa",
         "meeting_sync": "Link da reunião",
-        "meeting_outcome": "Registrar resultado"
+        "meeting_outcome": "Registrar resultado",
+        "deal_closing": "Fechamento do negócio"
       },
       "statuses": {
         "open": "Aberta",
@@ -22575,6 +22620,10 @@
           "name": "Links de webhook de entrada",
           "text": "Adicione contatos de outras ferramentas"
         },
+        "automationTools": {
+          "name": "Ferramentas de automação",
+          "text": "Zapier, Make, n8n e outras"
+        },
         "razorpay": {
           "name": "Razorpay",
           "text": "Envie links de pagamento e acompanhe os pagamentos."
@@ -24414,6 +24463,16 @@
     "saved": "Configurações de alertas salvas.",
     "failed": "Não foi possível salvar as configurações de alertas. Tente novamente."
   },
+  "FailureSummary": {
+    "groupTitle": "Resumo de automações com falha",
+    "hint": "Proprietários e administradores recebem uma notificação às 9:00 no fuso horário do espaço de trabalho (às segundas-feiras, se for semanal). Nada é enviado quando nada falhou.",
+    "rowTitle": "Enviar um resumo",
+    "off": "Desativado",
+    "daily": "Diário",
+    "weekly": "Semanal",
+    "saved": "Configuração do resumo salva.",
+    "failed": "Não foi possível salvar a configuração do resumo. Tente novamente."
+  },
   "IncomingHooks": {
     "title": "Links de webhook de entrada",
     "description": "Permita que Zapier, Pabbly, Make, n8n ou o seu próprio site adicionem contatos aqui, enviem um modelo ou iniciem um fluxo.",
@@ -24548,6 +24607,52 @@
       "hook_limit": "Você atingiu o limite de 20 links. Exclua um primeiro."
     }
   },
+  "AutomationTools": {
+    "title": "Ferramentas de automação",
+    "description": "Conecte o Bodhinox Connect a milhares de outros aplicativos com uma ferramenta que você já usa.",
+    "stepKey": "Crie uma chave de API para a ferramenta, só com estes escopos:",
+    "stepOpen": "Abra a ferramenta abaixo e adicione o Bodhinox Connect ao seu fluxo de trabalho.",
+    "stepPaste": "Cole a chave de API quando a ferramenta pedir. Use uma chave diferente para cada ferramenta; assim você pode revogar uma sem parar as outras.",
+    "scopesLabel": "Escopos",
+    "apiAddress": "Endereço da API",
+    "copy": "Copiar o endereço da API",
+    "copied": "Endereço da API copiado",
+    "copyFailed": "Não foi possível copiar. Selecione o endereço e copie manualmente.",
+    "createKey": "Criar uma chave de API",
+    "open": "Abrir {tool}",
+    "comingSoon": "Aplicativo pronto em breve",
+    "worksWithWebhooks": "Já funciona com um link de webhook e uma chave de API",
+    "tools": {
+      "zapier": {
+        "name": "Zapier",
+        "text": "Inicie um Zap com uma mensagem, um pedido ou um agendamento e envie mensagens de outros aplicativos."
+      },
+      "make": {
+        "name": "Make",
+        "text": "Use o Bodhinox Connect como uma etapa nos seus cenários do Make."
+      },
+      "n8n": {
+        "name": "n8n",
+        "text": "Um nó e um gatilho para o seu n8n próprio ou hospedado."
+      },
+      "pabbly": {
+        "name": "Pabbly Connect",
+        "text": "Receba eventos em uma etapa de webhook e chame a API em um fluxo de trabalho."
+      },
+      "viasocket": {
+        "name": "viaSocket",
+        "text": "Receba eventos em uma etapa de webhook e chame a API em um fluxo."
+      },
+      "integrately": {
+        "name": "Integrately",
+        "text": "Receba eventos em uma etapa de webhook e chame a API em uma automação."
+      },
+      "zohoFlow": {
+        "name": "Zoho Flow",
+        "text": "Receba eventos em um gatilho de webhook e chame a API em um fluxo."
+      }
+    }
+  },
   "UsageAlerts": {
     "title": "Alertas de uso",
     "thresholdsLabel": "Avisar quando um limite do plano atingir",
@@ -24574,6 +24679,66 @@
       "spendTitle": "As cobranças estimadas do WhatsApp passaram de {limit}",
       "spendBody": "Os números da Meta mostram cerca de {amount} em cobranças do WhatsApp neste mês até agora. É uma estimativa; veja o valor exato na página de cobrança da Meta.",
       "spendBodyLastMonth": "Os números da Meta mostram cerca de {amount} em cobranças do WhatsApp no mês passado. É uma estimativa; veja o valor exato na página de cobrança da Meta."
+    }
+  },
+  "Tasks": {
+    "title": "Tarefas",
+    "scope": {
+      "label": "De quem são as tarefas",
+      "mine": "Minhas",
+      "all": "Todas"
+    },
+    "statuses": {
+      "label": "Status",
+      "open": "Abertas",
+      "done": "Feitas",
+      "cancelled": "Canceladas"
+    },
+    "groups": {
+      "overdue": "Atrasadas",
+      "today": "Hoje",
+      "upcoming": "Próximas",
+      "noDate": "Sem data"
+    },
+    "empty": "Nenhuma tarefa aqui.",
+    "add": "Nova tarefa",
+    "edit": "Editar tarefa",
+    "markDone": "Marcar como feita",
+    "cancel": "Cancelar tarefa",
+    "reopen": "Reabrir",
+    "reminder": "Lembrete",
+    "errors": {
+      "gone": "Esta tarefa não está mais disponível.",
+      "readOnly": "Você pode ver as tarefas, mas não alterá-las.",
+      "tooMany": "Muitas alterações de uma vez. Aguarde um momento e tente de novo.",
+      "failed": "Não foi possível salvar a tarefa. Verifique os dados e tente de novo."
+    },
+    "form": {
+      "title": "Título",
+      "note": "Nota",
+      "due": "Prazo",
+      "remindDate": "Lembrar em",
+      "remindTime": "Horário do lembrete",
+      "assignee": "Responsável",
+      "unassigned": "Sem responsável",
+      "save": "Salvar"
+    },
+    "links": {
+      "chat": "Chat",
+      "deal": "Negócio",
+      "contact": "Contato",
+      "appointment": "Agendamento"
+    },
+    "kinds": {
+      "manual": "Tarefa",
+      "next_step": "Próximo passo",
+      "rebook": "Reagendar",
+      "meeting_sync": "Link da reunião",
+      "meeting_outcome": "Registrar resultado",
+      "deal_closing": "Fechamento do negócio"
+    },
+    "notification": {
+      "title": "Lembrete de tarefa"
     }
   }
 }

@@ -927,6 +927,8 @@ export interface EditMessageTemplateArgs {
   components: MetaTemplateSubmitPayload['components']
   /** Optional — only certain category transitions are allowed by Meta. */
   category?: MetaTemplateSubmitPayload['category']
+  /** Delivery time limit; absent leaves Meta's as it is. */
+  messageSendTtlSeconds?: number
 }
 
 export interface EditMessageTemplateResult {
@@ -946,9 +948,10 @@ export interface EditMessageTemplateResult {
 export async function editMessageTemplate(
   args: EditMessageTemplateArgs
 ): Promise<EditMessageTemplateResult> {
-  const { metaTemplateId, accessToken, components, category } = args
+  const { metaTemplateId, accessToken, components, category, messageSendTtlSeconds } = args
   const body: Record<string, unknown> = { components }
   if (category) body.category = category
+  if (typeof messageSendTtlSeconds === 'number') body.message_send_ttl_seconds = messageSendTtlSeconds
   const response = await fetch(`${META_API_BASE}/${metaTemplateId}`, {
     method: 'POST',
     headers: {

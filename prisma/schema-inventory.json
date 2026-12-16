@@ -1722,6 +1722,14 @@
         "nullable": true,
         "default": null,
         "definition": "waba_id TEXT"
+      },
+      {
+        "reference": null,
+        "name": "message_send_ttl_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "definition": "message_send_ttl_seconds integer CONSTRAINT message_templates_send_ttl_check CHECK (message_send_ttl_seconds IS NULL OR message_send_ttl_seconds = -1 OR message_send_ttl_seconds BETWEEN 30 AND 2592000)"
       }
     ],
     "pipelines": [
@@ -11672,6 +11680,74 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "deal_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "deals",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "deal_id uuid"
+      },
+      {
+        "name": "conversation_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "conversations",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "conversation_id uuid"
+      },
+      {
+        "name": "message_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": {
+          "table": "messages",
+          "column": "id",
+          "onDelete": "SET NULL"
+        },
+        "definition": "message_id uuid"
+      },
+      {
+        "name": "note",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "note text"
+      },
+      {
+        "name": "remind_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "remind_at timestamptz"
+      },
+      {
+        "name": "reminded_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reminded_at timestamptz"
+      },
+      {
+        "name": "about_chat",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "about_chat boolean NOT NULL DEFAULT false"
       }
     ],
     "commerce_settings": [
