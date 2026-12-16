@@ -38,10 +38,19 @@ describe('staff email language', () => {
 describe('an extra language', () => {
   it('shows English, never a key path, for what it does not translate', () => {
     expect(getLocaleT('hi', 'Pwa')('shortcutInbox')).toBe('इनबॉक्स');
-    expect(getLocaleT('hi', 'AuthEmails')('resetSubject')).toBe('Reset your Bodhinox password');
+    expect(getLocaleT('hi', 'AuthEmails')('resetSubject')).toBe('अपना Bodhinox पासवर्ड रीसेट करें');
+    expect(getLocaleT('hi', 'AiHolding')('default')).toBe(getLocaleT('en', 'AiHolding')('default'));
     expect([getLocaleT('de', 'Pwa')('shortcutInbox'), getLocaleT('fr', 'Pwa')('shortcutInbox'), getLocaleT('zh', 'Pwa')('shortcutInbox')])
       .toEqual(['Posteingang', 'Boîte de réception', '收件箱']);
     for (const code of ['de', 'fr', 'zh', 'ar'] as const) expect(getLocaleT(code, 'AuthEmails')('resetSubject'), code).toBe('Reset your Bodhinox password');
+  });
+
+  it('writes the phone-app warning in Hindi with its label and days', () => {
+    const t = getLocaleT('hi', 'whatsappNumbers.phoneAppInactivity');
+    const mail = `${t('emailSubject', { label: 'Shop', days: 12, daysLeft: 2 })} ${t('emailBody', { label: 'Shop', days: 12, daysLeft: 2 })}`;
+    expect(mail).toMatch(/[\u0900-\u097f]/);
+    for (const value of ['Shop', '12', '2 दिन']) expect(mail).toContain(value);
+    expect(mail).not.toMatch(/[{}]|whatsappNumbers/);
   });
 
   it('is used for emails only while the switch lists it', () => {

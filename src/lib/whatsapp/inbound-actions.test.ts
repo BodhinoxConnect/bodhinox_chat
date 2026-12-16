@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 const h = vi.hoisted(() => ({ waSettings: vi.fn(), resolveConsent: vi.fn(), recordConsent: vi.fn(), replyConsent: vi.fn(), lifecycle: vi.fn(), alerts: vi.fn(), away: vi.fn(), explicit: vi.fn(), flow: vi.fn(), resume: vi.fn(), automations: vi.fn(), ai: vi.fn(), mediaSkip: vi.fn(), webhook: vi.fn(), stages: new Map<string, unknown>(),
   contact: { blocked_at: null as string | null }, consentUpdates: [] as Record<string, unknown>[], runUpdates: [] as Record<string, unknown>[], message: null as Record<string, unknown> | null, conversation: null as Record<string, unknown> | null, recipients: [] as unknown[], messageError: false }));
 vi.mock('@/lib/data/admin', () => ({ createAdminClient: () => ({ from: (table: string) => {
@@ -89,6 +90,14 @@ it.each(['started', 'unavailable', 'conflict'])('consumes an explicit CTA with o
   expect(h.flow).not.toHaveBeenCalled(); expect(h.resume).not.toHaveBeenCalled(); expect(h.automations).not.toHaveBeenCalled(); expect(h.ai).not.toHaveBeenCalled();
   expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'message.received', expect.anything());
   expect(h.webhook).toHaveBeenCalledWith(expect.anything(), id, 'conversation.created', expect.anything());
+});
+it('sends the fields the API samples show (v1.2-e)', async () => {
+  await processInboundActions(input);
+  await processInboundActions({ kind: 'status', accountId: id, conversationId: id, messageId: id, metaMessageId: 'wamid.x', status: 'read' });
+  for (const event of ['message.received', 'conversation.created', 'message.status_updated'] as const) {
+    const sent = h.webhook.mock.calls.find((call) => call[2] === event)?.[3] as Record<string, unknown>;
+    expect(Object.keys(sent).sort(), event).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA[event]).sort());
+  }
 });
 it('retains default automations for an unbound interactive reply', async () => {
   h.explicit.mockResolvedValue({ handled: false });

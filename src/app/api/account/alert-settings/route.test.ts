@@ -33,7 +33,7 @@ import { GET, PUT } from './route';
 import { proxy } from '@/proxy';
 import { ForbiddenError } from '@/lib/auth/errors';
 
-const selectable = ['number_quality', 'flow_failed', 'webhook_disabled', 'usage_limit', 'sla_breach', 'handoff_unassigned'];
+const selectable = ['number_quality', 'flow_failed', 'webhook_disabled', 'usage_limit', 'ai_key_failing', 'sla_breach', 'handoff_unassigned'];
 const put = (body: unknown) => PUT(new Request('http://x/api/account/alert-settings', { method: 'PUT', body: JSON.stringify(body) }));
 const tenant = (role: string) => ({ accountId: ACCOUNT, userId: USER, role });
 
@@ -43,8 +43,8 @@ beforeEach(() => {
   vi.stubEnv('SMTP_URL', '');
   h.role = 'admin';
   h.session.mockImplementation(async () => ({ userId: USER, accountId: ACCOUNT, role: h.role, sessionId: 's' }));
-  h.load.mockResolvedValue([...selectable, 'ai_key_failing']);
-  h.save.mockImplementation(async (_tenant: unknown, chosen: string[]) => [...chosen, 'ai_key_failing']);
+  h.load.mockResolvedValue([...selectable]);
+  h.save.mockImplementation(async (_tenant: unknown, chosen: string[]) => chosen);
   h.mutation.mockResolvedValue(undefined);
   h.resolve.mockResolvedValue(null);
   h.limit.mockResolvedValue({ success: true, limit: 30, remaining: 29, reset: 0 });
@@ -65,7 +65,7 @@ describe('/api/account/alert-settings', () => {
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    // ai_key_failing is stored but cannot be chosen yet, so it is not shown.
+    // ai_key_failing can be chosen since v1.3-c.
     expect(await res.json()).toEqual({ settings: { instant_events: selectable }, urgent_events: selectable, can_manage, email_available: false, limits: { per_hour: 6 } });
     expect(h.load).toHaveBeenCalledWith(tenant(role));
   });
@@ -84,7 +84,7 @@ describe('/api/account/alert-settings', () => {
     expect(h.save).toHaveBeenCalledWith(tenant('admin'), ['flow_failed', 'sla_breach'], selectable);
   });
 
-  it.each([{}, { instant_events: ['mention'] }, { instant_events: ['ai_key_failing'] }, { instant_events: [], extra: 1 }])('refuses %j', async (body) => {
+  it.each([{}, { instant_events: ['mention'] }, { instant_events: ['template_approved'] }, { instant_events: [], extra: 1 }])('refuses %j', async (body) => {
     const res = await put(body);
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: 'invalid_events' });

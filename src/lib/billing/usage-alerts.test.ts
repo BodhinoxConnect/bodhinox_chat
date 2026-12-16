@@ -32,6 +32,13 @@ describe('alertThresholds', () => {
   it('skips the 80% mark for a small cap, as the write-path notice does', () => {
     expect(alertThresholds(3, 4)).toEqual([]);
     expect(alertThresholds(4, 4)).toEqual([100]);
+    expect(alertThresholds(4, 4, [50, 90, 100])).toEqual([100]);
+  });
+
+  it('uses the levels it is given (v1.3-e)', () => {
+    expect(alertThresholds(49, 100, [50, 90, 100])).toEqual([]);
+    expect(alertThresholds(90, 100, [50, 90, 100])).toEqual([50, 90]);
+    expect(alertThresholds(100, 100, [50, 90, 100])).toEqual([50, 90, 100]);
   });
 });
 

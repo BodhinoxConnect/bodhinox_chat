@@ -52,6 +52,8 @@ it. Grant the minimum.
 | `webhooks:manage`    | Register and manage outbound webhooks    |
 | `calls:read`         | Read WhatsApp calls and call permissions |
 | `calls:write`        | Ask a contact for permission to call     |
+| `templates:read`     | List template names and their status     |
+| `flows:read`         | List flows and their status              |
 
 A key with **no scopes** still authenticates and can call
 `GET /api/v1/me` — useful for verifying a key works.
@@ -218,6 +220,69 @@ Both also carry `custom_fields`, an object keyed by custom field name.
 and a key may also be the field's id. An unknown or ambiguous key is a
 `400` and nothing is written.
 
+### `POST` / `DELETE /api/v1/contacts/{id}/tags`
+
+Add or remove tags by name and keep the contact's other tags. Scope:
+`contacts:write`. Body for both: `{ "tags": ["VIP", "Lead"] }`, 1 to 50
+names of at most 100 characters, matched whatever the case.
+
+- `POST` creates a missing tag. Each tag that is really added starts the
+  tag's rules and flows and sends `contact.tag_added`, as in the app.
+- `DELETE` ignores a name the contact does not carry.
+
+Both answer `200` with the contact. `404` for a contact outside your
+account; `400` for an unusable list, and then nothing is written.
+
+### `POST /api/v1/contacts/lookup`
+
+Find a contact by phone number. Scope: `contacts:read`. Body:
+`{ "phone": "+14155550123" }` (leading `+` and country code required). It
+is a `POST` so the number stays out of URLs and access logs. Answers `200`
+with the contact as `GET /api/v1/contacts/{id}` returns it, or `404` when
+there is none. It never creates a contact.
+
+### `GET /api/v1/tags` and `GET /api/v1/custom-fields`
+
+The workspace's tags and contact custom fields. Scope: `contacts:read`.
+[Paginated](#pagination), newest first. Archived tags are left out.
+
+```jsonc
+// tags
+{ "id": "…", "name": "VIP", "color": "#3b82f6", "category": null, "created_at": "…" }
+// custom-fields; options is null unless the field has choices
+{ "id": "…", "name": "City", "type": "text", "options": null, "created_at": "…" }
+```
+
+### `GET /api/v1/flows`
+
+The workspace's flows, without their steps. Scope: `flows:read`.
+[Paginated](#pagination). Optional `?status=` (`draft`, `active` or
+`paused`); only an active flow can be started. Archived flows are left out.
+
+```json
+{ "id": "…", "name": "Welcome", "status": "active", "channel_scope": "whatsapp", "trigger_type": "keyword", "created_at": "…", "updated_at": "…" }
+```
+
+### `GET /api/v1/templates`
+
+The workspace's message templates: name, language, category and status,
+never the text. Scope: `templates:read`. [Paginated](#pagination).
+Optional `?status=`, for example `APPROVED` (the only ones that can be
+sent). With several WhatsApp accounts the same name can appear twice.
+
+```json
+{ "id": "…", "name": "order_update", "language": "en_US", "category": "Utility", "status": "APPROVED", "created_at": "…" }
+```
+
+### `GET /api/v1/numbers`
+
+The workspace's WhatsApp numbers. Scope: `messages:send` or
+`messages:read`. [Paginated](#pagination). Never a token or Meta's ids.
+
+```json
+{ "id": "…", "display_phone_number": "15550100000", "display_name": "Example Store", "status": "connected", "is_default": true, "quality_rating": "GREEN", "created_at": "…" }
+```
+
 ### `POST /api/v1/contacts/{id}/flows`
 
 Start an active flow for a contact. Scope: `messages:send` (the flow
@@ -229,7 +294,9 @@ send, and a contact who unsubscribed from Instagram automation gets
 nothing there).
 
 Optional `Idempotency-Key` header (1-200 printable characters): a
-repeated request with the same key queues once. Errors: `404` for a
+repeated request with the same key queues once. A key is used up for
+good: sent again later, even after the flow has ended, it starts nothing
+new, so use a new key for each start you want. Errors: `404` for a
 contact or flow outside your account, `409 flow_not_active` (draft,
 paused or archived), `409 no_conversation`, `409 idempotency_mismatch`
 (the same key with another contact or flow).
@@ -487,6 +554,7 @@ webhooks**. Through the API, all under scope `webhooks:manage`:
 - `GET /api/v1/webhooks/{id}` — read one.
 - `PATCH /api/v1/webhooks/{id}` — update `url`, `events`, `channels`, or `is_active` (re-enabling clears the failure counter).
 - `DELETE /api/v1/webhooks/{id}` — remove one.
+- `GET /api/v1/webhooks/samples/{event}`: an example delivery of that event under `data`, with fixed fake values and your account id. Nothing is sent. `404` for an unknown event, and for the contact, tag, assignment, closing and new-deal events while they cannot be subscribed to.
 
 **Channels.** Each endpoint lists the channels whose events it receives:
 `"channels": ["whatsapp"]` (the default, and the value of every endpoint
@@ -603,6 +671,13 @@ notified (in-app, or by email digest if they opt in) and see a delivery log in S
 exhaust their retries are not replayed, so reconcile with the read
 endpoints when it matters.
 
+**Unsubscribing with 410.** An endpoint that answers `410 Gone` is
+switched off at once, after that one attempt: `is_active: false` with
+`disabled_reason: "receiver_gone"`. The delivery is not retried, events
+still waiting for it are dropped, and owners and admins are notified. No
+other status does this, and a 410 from a `url` you replaced during that
+request does not either. Re-enable it the same way.
+
 **Target restrictions (SSRF).** The `url` must be `https://` and must
 resolve to a public address — requests to `localhost`, private/RFC1918
 ranges, link-local (incl. cloud metadata `169.254.169.254`), and similar
@@ -653,10 +728,27 @@ when a send needs review, so **Send again** works for 7 days only); the log keep
 In Zapier, Pabbly, Make or n8n use the step that sends a POST request to a URL, with JSON or form data (the steps'
 names differ between tools and were not checked against their documentation).
 
+## Building an automation-tool integration
+
+What a Zapier, Make or n8n style app needs, in order:
+
+1. **Check the key** with `GET /api/v1/me`. Ask for a key with only the
+   scopes your actions use.
+2. **Fill the dropdowns** from `/tags`, `/custom-fields`,
+   `/flows?status=active`, `/templates?status=APPROVED` and `/numbers`.
+   Follow `meta.next_cursor` until it is `null`.
+3. **Subscribe** when a user turns a trigger on: `POST /api/v1/webhooks`
+   with your URL and one event. Keep the `id` and the `secret`.
+4. **Show a sample** while the user sets the trigger up:
+   `GET /api/v1/webhooks/samples/{event}` (the delivery is under `data`).
+5. **Verify** each delivery's signature and dedupe on its `id`.
+6. **Unsubscribe** with `DELETE /api/v1/webhooks/{id}`. If your side has
+   already forgotten the subscription, answer `410` and it is switched off.
+7. **Find before you write:** `POST /contacts/lookup`, then
+   `POST /contacts/{id}/tags`, `PATCH /contacts/{id}` or
+   `POST /contacts/{id}/flows` (send an `Idempotency-Key` there).
+
 ## Roadmap
 
-The public API now covers messaging, contacts, conversations,
-broadcasts, and outbound webhooks — the full scope of
-[#245](https://github.com/ArnasDon/wacrm/issues/245). Future ideas
-(deals/pipelines, templates, flows, a delivery queue for webhooks) are
-not yet scheduled.
+Deals and pipelines, and creating tags, custom fields, templates or flows,
+are not in the public API and not scheduled.

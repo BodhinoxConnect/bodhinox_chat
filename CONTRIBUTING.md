@@ -10,4 +10,10 @@ Preserve fixed resource/query/RPC contracts; never expose arbitrary tables, raw 
 
 Queue background tasks before acknowledging them. Outbound intents and inbound stage checkpoints prevent blind re-sends after ambiguous outcomes; surface reconciliation instead of automatically clearing those records. Keep customer content and secrets out of logs.
 
+## Translations
+
+Interface text lives in messages/*.json, never in components. A new English key needs its text in en, es, ko, pt and hi in the same pull request; src/i18n/messages.test.ts fails without them. A text that customers receive, or that is saved into something they receive, stays in English: add its key to HI_KEEP_ENGLISH in src/lib/i18n/coverage.ts instead of translating it into Hindi. Check with `npm run i18n:coverage -- hi --check` and use the words of docs/i18n/hi-glossary.md. More in docs/i18n/README.md.
+
+## Checks
+
 Validate with npm run typecheck, npm run lint, npm test -- --maxWorkers=1, and npm run build. Add meaningful security, durability and tenancy tests for behavior changes. Update the feature inventory and deployment runbook as behavior changes.

@@ -219,10 +219,7 @@ export function WebhooksSettings() {
                       {w.failure_count > 0 ? ` · ${t('failures', { count: w.failure_count })}` : ''}
                     </p>
                     {!w.is_active && w.disabled_at && (
-                      <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-500">
-                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                        {t('disabledNotice', { date: fmtDate(w.disabled_at), hours: DISABLE_AFTER_HOURS })}
-                      </p>
+                      <WebhookDisabledNotice date={fmtDate(w.disabled_at)} reason={w.disabled_reason} />
                     )}
                   </div>
 
@@ -387,6 +384,17 @@ function ChannelChecks({
       </p>
       {value.includes(WEBCHAT_WEBHOOK_CHANNEL) && <p className="text-muted-foreground text-xs">{t('webchatNote')}</p>}
     </fieldset>
+  );
+}
+
+/** When and why delivery switched an endpoint off. */
+export function WebhookDisabledNotice({ date, reason }: { date: string; reason: string | null }) {
+  const t = useTranslations('Settings.webhooks');
+  return (
+    <p role="status" className="mt-1.5 flex items-start gap-1.5 text-xs text-amber-500">
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+      {reason === 'receiver_gone' ? t('disabledGoneNotice', { date }) : t('disabledNotice', { date, hours: DISABLE_AFTER_HOURS })}
+    </p>
   );
 }
 

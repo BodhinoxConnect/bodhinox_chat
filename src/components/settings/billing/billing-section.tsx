@@ -28,6 +28,7 @@ import type { PlanTermsView } from '@/lib/billing/entitlements-catalogue';
 import { openCheckout, type CheckoutSession } from './razorpay-checkout';
 import { SubscriptionCard } from './subscription-card';
 import type { BillingOverview, BillingProfileView, Interval, InvoiceRow, PlanPrice } from './types';
+import { UsageAlertsCard } from './usage-alerts-card';
 import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
 
 const POLL_MS = 3_000;
@@ -247,6 +248,7 @@ export function BillingSection() {
       <PlanPicker prices={prices} plans={plans} subscription={overview.subscription} canManage={overview.can_manage} busyPlan={busyPlan} onChoose={choose} />
       {overview.can_manage && (
         <>
+          <UsageAlertsCard />
           <AddOnsCard onChanged={() => { invalidatePlan(); void load(); }} />
           <div id="billing-profile"><BillingProfileForm profile={profile} onSaved={setProfile} /></div>
           <InvoicesTable invoices={invoices} />

@@ -10,6 +10,7 @@ import { FileText, ArrowRight, Search, Plus, RotateCw, Clock } from 'lucide-reac
 import { useTranslations } from 'next-intl';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { useCan } from '@/hooks/use-can';
 import { templateStatusConfig } from '@/lib/template-status';
 import { templateLanguageForAppLocale } from '@/lib/whatsapp/template-languages';
@@ -31,7 +32,10 @@ interface Step1Props {
   onBack: () => void;
 }
 
-const sendable = campaignSelectable;
+// With the switch on, a template in review can be picked too: the campaign sends once Meta approves it.
+const autosend = templateApprovalAutosendPublicEnabled();
+const sendable = (tpl: MessageTemplate) => campaignSelectable(tpl, { allowPending: autosend });
+const listed = (tpl: MessageTemplate) => tpl.status === 'APPROVED' || (autosend && tpl.status === 'PENDING');
 
 export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack }: Step1Props) {
   const t = useTranslations('Broadcasts.wizard');
@@ -71,10 +75,10 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Only APPROVED templates can be sent via Meta; anything else would 400 at broadcast time.
-  const templates = useMemo(() => rows.filter((tpl) => tpl.status === 'APPROVED'), [rows]);
+  // Only APPROVED templates can be sent via Meta; anything else would 400 at broadcast time (in review: see `listed`).
+  const templates = useMemo(() => rows.filter(listed), [rows]);
   const waiting = useMemo(
-    () => rows.filter((tpl) => createdIds.includes(tpl.id) && tpl.status !== 'APPROVED'),
+    () => rows.filter((tpl) => createdIds.includes(tpl.id) && !listed(tpl)),
     [rows, createdIds],
   );
 
@@ -251,10 +255,16 @@ export function Step1ChooseTemplate({ selectedTemplate, onSelect, onNext, onBack
                 )}
                 <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                   <span>{template.language ?? 'en_US'}</span>
-                  {/* Status is omitted on purpose: every template
-                      in this grid is already filtered to APPROVED,
-                      so the chip carried no information. */}
+                  {/* Approved templates carry no chip; one in review says so. */}
+                  {template.status === 'PENDING' && (
+                    <span className={cn('rounded-full border px-2 py-0.5 text-[11px] font-medium', templateStatusConfig.PENDING.classes)}>
+                      {templateStatusConfig.PENDING.label}
+                    </span>
+                  )}
                 </div>
+                {template.status === 'PENDING' && (
+                  <p className="text-[11px] text-muted-foreground">{t('chooseTemplate.pendingSendsOnApproval')}</p>
+                )}
               </button>
             );
           })}

@@ -30,9 +30,9 @@ export interface ApiWebhookEndpoint {
   last_delivery_at: string | null;
   failure_count: number;
   created_at: string;
-  /** When delivery switched the endpoint off after sustained failure (null if never, or re-enabled). */
+  /** When delivery switched the endpoint off (null if never, or re-enabled). */
   disabled_at: string | null;
-  /** Why it was switched off ('sustained_failure'), or null. */
+  /** Why it was switched off: 'sustained_failure', 'receiver_gone' (it answered HTTP 410), or null. */
   disabled_reason: string | null;
 }
 

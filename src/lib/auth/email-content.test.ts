@@ -62,4 +62,26 @@ describe('account emails', () => {
     expect(notice.subject).not.toBe('Bodhinox email change requested');
     expect(mail.deliveryTestEmail().subject).not.toBe('Bodhinox Connect email verification delivery test');
   });
+
+  it('are written in Hindi for a Hindi reader, with every link and value (v1.1-o)', async () => {
+    const mail = await loadFor('en', en);
+    vi.stubEnv('APP_EXTRA_LOCALES', 'hi');
+    const join = 'https://app.example.test/join/tok';
+    const emails = [
+      [mail.verificationEmail('verify', LINK, 'hi'), [LINK]],
+      [mail.verificationEmail('reset', LINK, 'hi'), [LINK]],
+      [mail.existingAccountEmail('https://app.example.test/login', join, 'hi'), ['https://app.example.test/login', join]],
+      [mail.emailChangeConfirmEmail(LINK, 'hi'), [LINK]],
+      [mail.emailChangeNoticeEmail('new@example.test', 'hi'), ['new@example.test']],
+      [mail.workspaceReadyEmail('Acme', LINK, 'hi'), ['Acme', LINK]],
+      [mail.deliveryTestEmail('hi'), []],
+    ] as const;
+    for (const [{ subject, text }, values] of emails) {
+      expect(subject).toMatch(/[\u0900-\u097f]/);
+      expect(text).toMatch(/[\u0900-\u097f]/);
+      for (const value of values) expect(text).toContain(value);
+      expect(subject + text).not.toMatch(/[{}]|AuthEmails/);
+    }
+    vi.unstubAllEnvs();
+  });
 });

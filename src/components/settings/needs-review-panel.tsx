@@ -18,6 +18,7 @@ import { GroupedList, GroupedListRow } from '@/components/ui/grouped-list';
 import { InlineError } from '@/components/ui/inline-error';
 import { PageLoading } from '@/components/ui/page-loading';
 import { authFetch } from '@/lib/auth/client';
+import { channelPath } from '@/lib/channels/routes';
 import { formatDate } from '@/lib/format/date';
 import type { NeedsReviewItem, NeedsReviewPage } from '@/lib/needs-review/review';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -62,7 +63,7 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
     if (action === 'send_again') {
       const ok = await confirm(item.can_send_again
         ? { title: t('confirmSendTitle'), body: t('confirmSendBody'), confirmLabel: t('sendAgain'), destructive: true }
-        : { title: t('confirmNotSentTitle'), body: t('confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
+        : { title: t('confirmNotSentTitle'), body: t(item.kind === 'instagram_comment' ? 'confirmNotSentCommentBody' : 'confirmNotSentBody'), confirmLabel: t('markNotSent'), destructive: true });
       if (!ok) return;
     }
     setBusy(item.id);
@@ -118,6 +119,14 @@ export function NeedsReviewPanel({ onCountChange }: { onCountChange?: (count: nu
                     <span aria-hidden>·</span>
                     <Link className="text-primary hover:underline" href={`/contacts/${encodeURIComponent(item.contact.id)}`}>
                       {item.contact.name || t('unnamed')}
+                    </Link>
+                  </>
+                ) : null}
+                {item.kind === 'instagram_comment' ? (
+                  <>
+                    <span aria-hidden>·</span>
+                    <Link className="text-primary hover:underline" href={channelPath('instagram', 'comments')}>
+                      {t('openComments')}
                     </Link>
                   </>
                 ) : null}

@@ -12,8 +12,10 @@ import {
   CalendarOff,
   CircleAlert,
   CreditCard,
+  FileCheck,
   FileX,
   Headset,
+  KeyRound,
   LifeBuoy,
   Megaphone,
   MessageSquare,
@@ -53,6 +55,8 @@ export const TYPE_ICON: Partial<Record<Type, typeof Bell>> = {
   missed_call: PhoneMissed,
   new_message_any: MessageSquare,
   new_lead: UserPlus,
+  template_approved: FileCheck,
+  ai_key_failing: KeyRound,
 };
 
 // A colour per kind: assignments blue, mentions violet, health amber, money green,
@@ -81,6 +85,8 @@ export const TYPE_TONE: Partial<Record<Type, string>> = {
   missed_call: "bg-red-500/10 text-red-600 dark:text-red-400",
   new_message_any: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
   new_lead: "bg-blue-500/12 text-blue-600 dark:text-blue-400",
+  template_approved: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
+  ai_key_failing: "bg-amber-500/14 text-amber-600 dark:text-amber-400",
 };
 
 /** The filter chips: All, Unread, then one per kind of notification. */

@@ -2773,7 +2773,9 @@
       "incoming_call": "来电",
       "missed_call": "未接来电",
       "new_message_any": "新消息",
-      "new_lead": "新建线索"
+      "new_lead": "新建线索",
+      "ai_key_failing": "AI 密钥失效",
+      "template_approved": "模板已通过"
     },
     "loadFailed": "无法加载通知。"
   },
@@ -3009,6 +3011,14 @@
     "new_lead": {
       "label": "新线索",
       "description": "有人首次给您的企业发消息。"
+    },
+    "ai_key_failing": {
+      "label": "AI 密钥失效",
+      "description": "您自己的 AI 服务商密钥持续失败，因此 AI 无法回复。"
+    },
+    "template_approved": {
+      "label": "模板已通过",
+      "description": "Meta 批准了消息模板，等待该模板的群发活动随即开始。"
     }
   },
   "TimeZonePicker": {
@@ -3350,6 +3360,7 @@
     "loadMore": "显示更多",
     "unnamed": "未命名联系人",
     "openChat": "打开对话",
+    "openComments": "打开评论",
     "wasSent": "已发送",
     "sendAgain": "再次发送",
     "markNotSent": "标为未发送",
@@ -3357,6 +3368,7 @@
     "confirmSendBody": "请仅在检查对话后执行此操作。如果第一条消息已送达，客户会收到两次。",
     "confirmNotSentTitle": "标为未发送？",
     "confirmNotSentBody": "它会从此列表中移除。如仍有需要，请在对话中重新发送。",
+    "confirmNotSentCommentBody": "它会从此列表中移除。如仍有需要，请在 Instagram 评论中重新操作。",
     "doneSent": "已标为已发送",
     "doneQueued": "已排队等待重新发送",
     "doneCampaign": "已标为未发送。请在营销活动中使用“重试失败项”来发送。",
@@ -3371,6 +3383,7 @@
       "rule": "规则消息",
       "campaign": "营销活动消息",
       "scheduled_reply": "定时回复",
+      "instagram_comment": "Instagram 评论操作",
       "other": "消息"
     },
     "reasons": {
@@ -3540,6 +3553,34 @@
       "location": "发来一个位置",
       "contact": "发来一个联系人",
       "other": "发来一条消息"
+    }
+  },
+  "UsageAlerts": {
+    "title": "用量提醒",
+    "thresholdsLabel": "套餐限额达到以下比例时提醒",
+    "thresholdsHint": "最多可设 3 个提醒级别，范围为 10% 到 99%。达到 100% 时始终会提醒。",
+    "always": "100%",
+    "addThreshold": "添加级别",
+    "removeThreshold": "移除 {percent}%",
+    "recipientsLabel": "谁会收到这些提醒",
+    "recipientsAll": "所有所有者和管理员",
+    "recipientsChosen": "仅限这些人",
+    "recipientsHint": "只能选择所有者和管理员。离开工作区的人将不再收到提醒。",
+    "spendLabel": "本月预估 WhatsApp 费用超过以下金额时提醒",
+    "spendHint": "这是根据 Meta 每日数据得出的估算，并非您的余额或账单。Meta 直接向您收费，数据可能会延迟一天。每月提醒一次。",
+    "spendSoFar": "本月至今：约 {amount}",
+    "spendUnavailable": "Meta 报告您的 WhatsApp 账户产生费用后即可使用。",
+    "save": "保存",
+    "saved": "用量提醒已保存",
+    "failed": "无法保存用量提醒",
+    "invalidThresholds": "请使用 10 到 99 之间的整数，且不要重复。",
+    "invalidRecipients": "请选择此工作区的所有者或管理员。",
+    "invalidAmount": "请输入大于 0 的金额。",
+    "notice": {
+      "thresholdTitle": "已使用套餐限额的 {percent}%",
+      "spendTitle": "预估 WhatsApp 费用已超过 {limit}",
+      "spendBody": "Meta 的数据显示，本月至今的 WhatsApp 费用约为 {amount}。这是估算金额，准确金额请查看 Meta 的账单页面。",
+      "spendBodyLastMonth": "Meta 的数据显示，上个月的 WhatsApp 费用约为 {amount}。这是估算金额，准确金额请查看 Meta 的账单页面。"
     }
   }
 }

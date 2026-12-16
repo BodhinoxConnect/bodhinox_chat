@@ -10,6 +10,8 @@ export const INSTAGRAM_RESUBSCRIBE_JOB = 'instagram.resubscribe';
 export const INSTAGRAM_AI_COMMENTS_JOB = 'instagram.ai_comments';
 /** Phase 2 parity: pause automated replies after a person replies from the Instagram app (echo-pause.ts). */
 export const INSTAGRAM_ECHO_PAUSE_JOB = 'instagram.echo_pause';
+/** igp-d: one comment moderation action an admin asked for (comment-moderation.ts). */
+export const INSTAGRAM_COMMENT_ACTION_JOB = 'instagram.comment_action';
 
 /** Pre-scope: one verified webhook delivery; each entry is resolved to its workspace by entry[].id. */
 export async function handleInstagramWebhookJob(payload: Record<string, unknown>, assertLease: () => void = () => {}): Promise<void> {
@@ -35,6 +37,8 @@ export async function handleInstagramJob(accountId: string, type: string, payloa
     case INSTAGRAM_AI_COMMENTS_JOB:
       await (await import('./ai-comments')).runAiCommentJob(accountId);
       return;
+    case INSTAGRAM_COMMENT_ACTION_JOB:
+      return (await import('./comment-moderation')).handleCommentActionJob(accountId, payload);
     default:
       throw new Error('Unknown Instagram job');
   }

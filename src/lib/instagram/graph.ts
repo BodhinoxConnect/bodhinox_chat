@@ -612,6 +612,93 @@ export async function getComment(commentId: string, token: string): Promise<Inst
   };
 }
 
+// ---------------------------------------------------------------- comment moderation (igp-d)
+
+export const MODERATION_PAGE_SIZE = 25;
+export const MODERATION_REPLIES_MAX = 25;
+
+/** A comment or reply as Meta has it now. `text` is customer content: shown to admins, never stored or logged. */
+export interface ModerationReply {
+  id: string;
+  text: string | null;
+  username: string | null;
+  fromId: string | null;
+  hidden: boolean | null;
+  timestamp: string | null;
+}
+export interface ModerationComment extends ModerationReply { likeCount: number | null; replies: ModerationReply[] }
+export interface ModerationCommentPage { comments: ModerationComment[]; next: string | null }
+
+function moderationReply(raw: unknown): ModerationReply | null {
+  const row = (raw ?? {}) as Record<string, unknown>;
+  const id = igId(row.id);
+  if (!id) return null;
+  return {
+    id,
+    text: typeof row.text === 'string' ? row.text.slice(0, 2200) : null,
+    username: str(row.username, 64),
+    fromId: igId((row.from as { id?: unknown } | null | undefined)?.id),
+    hidden: bool(row.hidden),
+    timestamp: typeof row.timestamp === 'string' && !Number.isNaN(Date.parse(row.timestamp))
+      ? new Date(row.timestamp).toISOString() : null,
+  };
+}
+
+/** One page of a post's top-level comments with their first replies (GET /{ig-media-id}/comments). */
+export async function listMediaComments(mediaId: string, token: string, after?: string): Promise<ModerationCommentPage> {
+  if (after !== undefined && !MEDIA_CURSOR.test(after)) throw new InstagramGraphInputError('Invalid comment cursor');
+  const result = await call<{ data?: unknown; paging?: { cursors?: { after?: unknown }; next?: unknown } }>('GET', graph(`${assertId(mediaId)}/comments`, {
+    fields: 'id,text,timestamp,username,hidden,like_count,from,replies{id,text,timestamp,username,hidden,from}', limit: MODERATION_PAGE_SIZE, after,
+  }), token);
+  const comments: ModerationComment[] = [];
+  for (const raw of Array.isArray(result.data) ? result.data.slice(0, MODERATION_PAGE_SIZE) : []) {
+    const comment = moderationReply(raw);
+    if (!comment) continue;
+    const { like_count: likes, replies } = raw as { like_count?: unknown; replies?: { data?: unknown } | null };
+    comments.push({
+      ...comment,
+      likeCount: count(likes),
+      replies: (Array.isArray(replies?.data) ? replies.data.slice(0, MODERATION_REPLIES_MAX) : [])
+        .map(moderationReply).filter((r): r is ModerationReply => r !== null),
+    });
+  }
+  const cursor = result.paging?.cursors?.after;
+  const next = typeof result.paging?.next === 'string' && typeof cursor === 'string' && MEDIA_CURSOR.test(cursor) ? cursor : null;
+  return { comments, next };
+}
+
+/** Staging may touch comments only with `ig:comments`, like a comment reply. */
+const assertStagingComments = () => { if (isStaging()) assertStagingRecipient('instagram_comment', 'comments'); };
+
+/** Meta answers { success: true }; anything else is ambiguous, so a 5xx (dispatchOnce records 'unknown'). */
+function assertModerated(result: { success?: unknown } | null): void {
+  if (result?.success !== true) throw new MetaApiError('Meta API error: comment moderation', { httpStatus: 502 });
+}
+
+/** Hide or show a comment (POST /{ig-comment-id}?hide=). Meta keeps showing the account's own comments whatever is asked. */
+export async function setCommentHidden(commentId: string, token: string, hide: boolean): Promise<void> {
+  assertStagingComments();
+  assertModerated(await call('POST', graph(assertId(commentId), { hide: String(hide) }), token));
+}
+
+/** Delete a comment under the account's own post (DELETE /{ig-comment-id}); it cannot be brought back. */
+export async function deleteComment(commentId: string, token: string): Promise<void> {
+  assertStagingComments();
+  assertModerated(await call('DELETE', graph(assertId(commentId)), token));
+}
+
+/** Turn the comments of a post off or on (POST /{ig-media-id}?comment_enabled=, on both hosts; Meta refuses live videos). */
+export async function setMediaCommentsEnabled(mediaId: string, token: string, enabled: boolean): Promise<void> {
+  assertStagingComments();
+  assertModerated(await call('POST', graph(assertId(mediaId), { comment_enabled: String(enabled) }), token));
+}
+
+/** Whether a post takes comments, or null when Meta does not say (it leaves the field out for album children). */
+export async function getMediaCommentsEnabled(mediaId: string, token: string): Promise<boolean | null> {
+  const row = await call<Record<string, unknown>>('GET', graph(assertId(mediaId), { fields: 'id,is_comment_enabled' }), token);
+  return bool(row.is_comment_enabled);
+}
+
 // ---------------------------------------------------------------- messenger profile
 
 /**

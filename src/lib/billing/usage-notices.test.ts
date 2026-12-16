@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TenantTransaction } from '@/lib/db/tenant';
 
 const h = vi.hoisted(() => ({
@@ -15,12 +15,14 @@ import { notifyLimitRefused, reachedThresholds, recordUsageNotices } from './usa
 
 const ACCOUNT = '11111111-1111-4111-8111-111111111111';
 
-function fakeTx(newRows: boolean) {
+function fakeTx(newRows: boolean, reads: unknown[][] = []) {
   const inserts: unknown[][] = [];
+  const queryRaw = vi.fn(async () => reads.shift() ?? []);
   const tx = {
+    $queryRaw: queryRaw,
     $executeRaw: vi.fn(async (_s: TemplateStringsArray, ...values: unknown[]) => { inserts.push(values); return newRows ? 1 : 0; }),
   } as unknown as TenantTransaction;
-  return { tx, inserts };
+  return { tx, inserts, queryRaw };
 }
 
 beforeEach(() => {
@@ -65,6 +67,50 @@ describe('recordUsageNotices', () => {
     await recordUsageNotices(tx, ACCOUNT, { key: 'ai_messages', used: 10, limit: 100, planName: 'Free' });
     expect(inserts).toHaveLength(0);
     expect(h.recordBillingNotice).not.toHaveBeenCalled();
+  });
+});
+
+describe('recordUsageNotices with the workspace\u2019s own settings (v1.3-e)', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const use = { key: 'contacts' as const, limit: 1000, planName: 'Basic', at: new Date('2026-11-05T10:00:00Z') };
+  const saved = (thresholds: number[] | null, recipients: string[] | null) => [{ usage_thresholds: thresholds, usage_recipients: recipients }];
+
+  it('reads no settings while the switch is off', async () => {
+    vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', '');
+    const { tx, queryRaw } = fakeTx(true, [saved([100], [ACCOUNT])]);
+    expect(await recordUsageNotices(tx, ACCOUNT, { ...use, used: 850 })).toEqual([80]);
+    expect(queryRaw).not.toHaveBeenCalled();
+    expect(h.recordBillingNotice.mock.calls[0]).toHaveLength(5);
+  });
+
+  it('skips 80% when the workspace removed it, never 100%', async () => {
+    vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', 'true');
+    const at85 = fakeTx(true, [saved([90, 100], null)]);
+    expect(await recordUsageNotices(at85.tx, ACCOUNT, { ...use, used: 850 })).toEqual([]);
+    expect(at85.inserts).toHaveLength(0);
+    expect(h.recordBillingNotice).not.toHaveBeenCalled();
+    expect(await recordUsageNotices(fakeTx(true, [saved([90, 100], null)]).tx, ACCOUNT, { ...use, used: 1000 })).toEqual([100]);
+    expect(h.recordBillingNotice).toHaveBeenCalledWith(expect.anything(), ACCOUNT, 'usage_reached', 'usage:contacts:2026-11:100', expect.any(Object));
+  });
+
+  it('tells only the chosen people', async () => {
+    vi.stubEnv('USAGE_ALERT_SETTINGS_ENABLED', 'true');
+    const { tx } = fakeTx(true, [saved(null, ['u2', 'gone']), [{ user_id: 'u1' }, { user_id: 'u2' }]]);
+    await recordUsageNotices(tx, ACCOUNT, { ...use, used: 850 });
+    expect(h.recordBillingNotice).toHaveBeenCalledWith(tx, ACCOUNT, 'usage_warning', 'usage:contacts:2026-11:80', expect.any(Object), ['u2']);
+  });
+
+  it('recordBillingNotice writes in-app rows for those people only; the email job stays', async () => {
+    const { recordBillingNotice } = await vi.importActual<typeof import('./billing-notify')>('./billing-notify');
+    const admins = [{ user_id: 'u1' }, { user_id: 'u2' }];
+    const chosen = fakeTx(true, [admins]);
+    await recordBillingNotice(chosen.tx, ACCOUNT, 'usage_warning', 'k', {}, ['u2', 'agent']);
+    expect(chosen.inserts.slice(0, -1).map((v) => v[2])).toEqual(['u2']);
+    expect(chosen.inserts.at(-1)![0]).toBe('billing.email');
+    const all = fakeTx(true, [admins]);
+    await recordBillingNotice(all.tx, ACCOUNT, 'usage_warning', 'k');
+    expect(all.inserts.slice(0, -1).map((v) => v[2])).toEqual(['u1', 'u2']);
+    expect(all.inserts.at(-1)![0]).toBe('billing.email');
   });
 });
 

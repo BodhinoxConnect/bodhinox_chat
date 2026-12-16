@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 import type { DataClient } from '@/lib/data/types';
 import {
   handleTemplateWebhookChange,
@@ -8,6 +9,8 @@ import {
 const webhook = vi.hoisted(() => ({ dispatch: vi.fn(async () => {}) }));
 vi.mock('@/lib/webhooks/deliver', () => ({ dispatchWebhookEvent: webhook.dispatch }));
 const history = vi.hoisted(() => ({ record: vi.fn<(...args: unknown[]) => Promise<number>>(async () => 1) }));
+const approvals = vi.hoisted(() => ({ handle: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}) }));
+vi.mock('@/lib/notifications/template-approved', () => ({ handleTemplatesApproved: approvals.handle }));
 const halts = vi.hoisted(() => ({ calls: [] as unknown[][] }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (scope: unknown, fn: (tx: unknown) => unknown) => fn({ scope }) }));
@@ -168,6 +171,14 @@ describe('handleTemplateWebhookChange — status update', () => {
     });
   });
 
+  it.each([['MARKETING', { category: 'Marketing' }], ['utility', { category: 'Utility' }], ['SOMETHING_NEW', {}], [undefined, {}]])(
+    'stores the category Meta reviewed it as: %s', async (message_template_category, stored) => {
+      const { stub, calls } = makeDbStub();
+      await handleTemplateWebhookChange(
+        { field: 'message_template_status_update', value: { event: 'APPROVED', message_template_id: 12345, message_template_category } }, stub);
+      expect(calls[0].update).toEqual({ status: 'APPROVED', rejection_reason: null, submission_error: null, ...stored });
+    });
+
   it('emits template.status_updated for each matched template', async () => {
     webhook.dispatch.mockClear();
     const row = { id: 'row-1', account_id: 'acc-1', name: 'order_confirmation', language: 'en_US', status: 'REJECTED', rejection_reason: 'Spam' };
@@ -186,6 +197,19 @@ describe('handleTemplateWebhookChange — status update', () => {
       status: 'REJECTED',
       rejection_reason: 'Spam',
     });
+    // The API sample shows the same fields (v1.2-e).
+    expect(Object.keys((webhook.dispatch.mock.calls as unknown as object[][])[0][3]).sort()).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA['template.status_updated']).sort());
+  });
+
+  it.each([['APPROVED', 1], ['REJECTED', 0], ['PAUSED', 0], ['PENDING', 0]])('hands an %s template to the approval step %d time(s)', async (event, times) => {
+    approvals.handle.mockClear();
+    const row = { id: 'row-1', account_id: 'acc-1', name: 'order_confirmation', language: 'en_US', status: event, rejection_reason: null };
+    await handleTemplateWebhookChange(
+      { field: 'message_template_status_update', value: { event, message_template_id: 12345 } },
+      makeDbStub({ data: [row], error: null }).stub,
+    );
+    expect(approvals.handle).toHaveBeenCalledTimes(times);
+    if (times) expect(approvals.handle).toHaveBeenCalledWith('acc-1', ['row-1']);
   });
 
   it('persists the reason field on REJECTED', async () => {
@@ -280,6 +304,7 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
   });
 
   it('inserts a stub row for a 0-row status update when exactly one config matches the WABA', async () => {
+    approvals.handle.mockClear();
     const { stub, calls } = makeDbStub(
       { data: [], error: null },
       { configRows: [CONFIG] },
@@ -298,6 +323,8 @@ describe('handleTemplateWebhookChange — unknown template stub (#534)', () => {
       stub,
     );
 
+    // A template nobody had here has no campaigns waiting for it.
+    expect(approvals.handle).not.toHaveBeenCalled();
     expect(calls.map((c) => c.table)).toEqual([
       'message_templates', // the original UPDATE (0 rows)
       'whatsapp_config', // resolve the tenant

@@ -4,8 +4,8 @@
 // the "when" line, the sent percentage, and the phone-style message preview
 // used by the wizard and the campaign report.
 
-import type { ReactNode } from 'react';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { cn } from '@/lib/utils';
 import type { Broadcast, BroadcastStatus } from '@/types';
 
@@ -25,7 +25,7 @@ export function sentPercent(b: Pick<Broadcast, 'sent_count' | 'failed_count' | '
 const whenIn = (timeZone: string) => (iso: string | null | undefined) =>
   (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone }) : '');
 
-type WhenFields = Pick<Broadcast, 'status' | 'scheduled_at' | 'created_at'> & Partial<Pick<Broadcast, 'started_at' | 'finished_at'>>;
+type WhenFields = Pick<Broadcast, 'status' | 'scheduled_at' | 'created_at'> & Partial<Pick<Broadcast, 'started_at' | 'finished_at' | 'pause_reason'>>;
 
 /**
  * "Sends 14 Nov, 9:00", "Started ...", "Paused", "Not sent yet", "Sent ...", "Failed ...". `t` is the Campaigns
@@ -39,12 +39,16 @@ export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DE
     case 'draft': return t('when.draft');
     case 'scheduled': return t('when.scheduled', { when: when(b.scheduled_at) });
     case 'sending': return t('when.sending', { when: when(started) });
-    case 'paused': return t('when.paused');
+    case 'paused': return t(b.pause_reason === 'awaiting_template' ? 'when.awaitingTemplate' : 'when.paused');
     case 'cancelled': return t('when.cancelled');
     case 'failed': return t('when.failed', { when: when(b.finished_at ?? started) });
     default: return t('when.sent', { when: when(b.finished_at ?? started) });
   }
 }
+
+/** The pauseReason text: with the approval switch off a waiting campaign does not start by itself. */
+export const pauseReasonKey = (reason: NonNullable<Broadcast['pause_reason']>) =>
+  reason === 'awaiting_template' && !templateApprovalAutosendPublicEnabled() ? 'awaiting_template_manual' : reason;
 
 export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
 
