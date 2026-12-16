@@ -132,6 +132,15 @@ describe('colors of the palette and see-through ones', () => {
   });
 });
 
+describe('the photos of the product page', () => {
+  it('take the ready choices alone, and nothing while they are as usual', () => {
+    expect(readDesign({ photos: { show: 'grid', fit: 'whole' } })).toEqual({ photos: { show: 'grid', fit: 'whole' } });
+    for (const photos of [{}, { show: '', fit: null }]) expect(parseThemeSettings({ design: { photos } })).not.toHaveProperty('design');
+    expect(() => parseThemeSettings({ design: { photos: { show: 'under' } } })).toThrow(new ShopThemeError('design.photos.show'));
+    expect(readThemeSettings({ design: { photos: { show: 'zigzag', fit: 'whole' } } }).design).toEqual({ photos: { fit: 'whole' } });
+  });
+});
+
 describe('options, fields, windows, panels and the rest', () => {
   const vars = (design: ShopDesign) => themeCssVars(resolveTheme('wellness', { design }));
 

@@ -97,6 +97,12 @@ export const SHOP_DESIGN = {
   },
   /** The product page's color circles (and squares and small photos). What is pressed around one stays 44px or more. */
   circles: { size: px(24, 64), corners: px(0, 32), border: px(0, 6), borderColor: color },
+  /** The photos of the product page. Left open: one large photo that fills its frame, with small ones under it. On phones a product's photos are always swiped. */
+  photos: {
+    /** Small photos at the side, none, or all photos large: under each other or two in a row. Of wide screens, but for "none". */
+    show: pick('side', 'none', 'column', 'grid'),
+    fit: pick('whole'),
+  },
   /** Fields of the shop itself: search, sorting and filters, pincode and discount code. Never those of sign-in, account and checkout. */
   fields: { fill: color, text: color, border: px(0, 4), borderColor: color, corners: px(0, 40) },
   /** Pop-ups, the age check and the size guide; the full-screen photo takes the colors. */

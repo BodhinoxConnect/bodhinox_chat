@@ -30,6 +30,7 @@ const PHOTOS_RIGHT: Partial<Record<ShopLayout['product'], { grid?: string; galle
   compact: { grid: 'grid gap-4 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @2xl:gap-6', gallery: 'min-w-0 @2xl:order-last @3xl:ml-auto @3xl:w-full @3xl:max-w-sm' },
 };
 
-/** The arrangement's classes, with the photos on the side the page asks for. */
-export const productArrangement = (layout: ShopLayout['product'], side?: 'right') =>
-  ({ ...PRODUCT_LAYOUT_CLASSES[layout], ...(side === 'right' && PHOTOS_RIGHT[layout]) });
+/** The arrangement's classes, with the photos on the side the page asks for. `tall`: all photos are shown, so the details stay in view beside them. */
+export const productArrangement = (layout: ShopLayout['product'], side?: 'right', tall = false) => ({
+  ...PRODUCT_LAYOUT_CLASSES[layout], ...(side === 'right' && PHOTOS_RIGHT[layout]), ...(tall && layout !== 'stacked' && { details: PRODUCT_LAYOUT_CLASSES.sticky.details }),
+});

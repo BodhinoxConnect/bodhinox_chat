@@ -12609,7 +12609,8 @@
         "redirect_duplicate": "Este endereço antigo já tem um redirecionamento.",
         "redirect_limit": "Você pode ter no máximo 200 redirecionamentos.",
         "signed_out": "Entre novamente.",
-        "address_limit": "Você pode salvar até 5 endereços. Exclua um para adicionar outro."
+        "address_limit": "Você pode salvar até 5 endereços. Exclua um para adicionar outro.",
+        "other_shop": "Este navegador mudou para outra loja. Nada foi alterado."
       },
       "title": "Configurações da loja",
       "subtitle": "Moeda, impostos, checkout, dados do vendedor, frete e cupons da sua loja online.",
@@ -14760,7 +14761,8 @@
           "cart": "Carrinho",
           "icons": "Ícones",
           "prices": "Preços",
-          "tab": "Aba do navegador"
+          "tab": "Aba do navegador",
+          "photos": "Fotos do produto"
         },
         "reset": "Redefinir",
         "weak": "Este texto é difícil de ler sobre o fundo. Escolha uma cor mais escura ou mais clara.",
@@ -14859,6 +14861,50 @@
         "all": "Visíveis",
         "logo": "Só o logo",
         "none": "Nenhum"
+      },
+      "photoLook": {
+        "show": "Mostrar as fotos",
+        "shows": {
+          "under": "Fotos pequenas embaixo da grande",
+          "side": "Fotos pequenas ao lado",
+          "none": "Uma foto, sem pequenas",
+          "column": "Todas as fotos, uma embaixo da outra",
+          "grid": "Todas as fotos, duas por linha"
+        },
+        "hint": "Para computadores. No celular, o comprador desliza de uma foto para outra.",
+        "fit": "Foto na moldura",
+        "fits": {
+          "fill": "Preencher",
+          "whole": "Inteira"
+        },
+        "wholeShop": "As fotos aparecem do mesmo jeito em toda a loja, não só neste design."
+      },
+      "otherShop": "Este navegador mudou para outra loja, por isso paramos de salvar aqui. Nada foi substituído e suas alterações foram mantidas. Volte para esta loja e tente de novo.",
+      "heldNote": "Esta é a sua versão de antes do rascunho mais novo. Ela não é salva sozinha, então o rascunho mais novo continua como está. Clique em Salvar rascunho para colocar a sua no lugar dele.",
+      "blockMenu": {
+        "name": "Nome deste bloco",
+        "hide": "Ocultar",
+        "show": "Mostrar",
+        "copy": "Copiar",
+        "paste": "Colar",
+        "pasteAfter": "Colar depois",
+        "copied": "Bloco copiado. Cole em qualquer seção em branco.",
+        "pasteWhere": "Escolha primeiro uma seção em branco ou um dos blocos dela e depois cole.",
+        "noPaste": "Não cabe aqui. Uma seção pode ter no máximo {max} blocos.",
+        "into": "Mover para um grupo",
+        "out": "Tirar do grupo",
+        "wrap": "Colocar em um novo grupo",
+        "toSection": "Mover para outra seção",
+        "around": "Selecionar o grupo em volta",
+        "addInside": "Adicionar um bloco a {name}"
+      },
+      "groupLook": {
+        "inRow": "Lugar na linha",
+        "side": "Lado dos blocos",
+        "upDown": "Lugar na vertical",
+        "sameHeight": "Mesma altura",
+        "likeGroup": "Como o grupo",
+        "linkOff": "Este link não funciona agora: um bloco do grupo já é um link ou um botão. Tire esse bloco para usar este link."
       }
     },
     "reviews": {

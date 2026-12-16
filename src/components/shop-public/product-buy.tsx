@@ -20,7 +20,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, t
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2, ZoomIn } from 'lucide-react';
+import { Bell, Check, Heart, Loader2, MessageCircle, Minus, Plus, Share2 } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
 import { moduleOf, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
@@ -32,6 +32,7 @@ import { useDesignExtras } from './design-context';
 import { PincodeCheck } from './pincode-check';
 import { PhotoZoom } from './photo-zoom';
 import { priceText } from './price-text';
+import { ProductGallery, showsAllPhotos } from './product-gallery';
 import { productArrangement } from './product-layout';
 import { clampQty, pickValue, qtyCap, valueState, variantFor } from './product-options';
 import { imageSrcSet, themeImageUrl } from '@/lib/commerce/shop-images';
@@ -80,7 +81,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // "Save for later": kept in this browser until the visitor comes in through a shop session, which saves it to their contact.
   const savedIds = useSyncExternalStore(subscribeWishlist, wishlistSnapshot, () => '');
   const saved = variant ? savedIds.split(',').includes(variant.id) : false;
-  const { code } = useDesignExtras();
+  const { code, photos = {} } = useDesignExtras();
   const money = (minor: number) => priceText(minor, currency, locale, code);
 
   // The phone's buy bar: shown once the main button has scrolled up out of view (no scroll polling).
@@ -132,7 +133,9 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
     if (preview || !variant || !canAdd) return;
     router.push(`/s/${handle}/cart?buy=${variant.id}&qty=${qty}`);
   };
-  const arrangement = productArrangement(layout.product, main?.side);
+  const allPhotos = showsAllPhotos(photos.show) && product.images.length > 1;
+  const arrangement = productArrangement(layout.product, main?.side, allPhotos);
+  const atSide = photos.show === 'side';
   const valuesOf = (name: string) => [...new Set(product.variants.map((v) => v.options[name]).filter(Boolean))];
   /** What a value is drawn as instead of its word: the photo of a variant that has it, or its color. Null keeps the word. */
   const faceOf = (name: string, value: string): ColorFace | null => {
@@ -298,35 +301,26 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // "Added to your cart" keeps its usual place; in an order of the owner's own it stays with the button.
   const addedAfter: ProductPart = main?.order || isOff('alert') ? 'buy' : 'alert';
 
-  const frame = `${layout.image === 'portrait' ? 'aspect-[3/4]' : 'aspect-square'} overflow-hidden rounded-[var(--shop-radius)] bg-black/5`;
-  const photo = product.images[image]
-    // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
-    ? <img src={product.images[image]} srcSet={imageSrcSet(product.images[image])} sizes={layout.product === 'stacked' ? '(min-width: 896px) 896px, 100vw' : '(min-width: 768px) 50vw, 100vw'} alt={product.name} className="size-full object-cover" />
-    : <div className="grid size-full place-items-center text-6xl opacity-30" aria-hidden>{product.name.slice(0, 1)}</div>;
+  const smallPhotos = !allPhotos && photos.show !== 'none' && product.images.length > 1 && (
+    <div className={atSide ? 'flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none] @3xl:absolute @3xl:inset-0 @3xl:flex-col @3xl:overflow-x-hidden @3xl:overflow-y-auto' : 'flex gap-2 overflow-x-auto pb-1'}>
+      {product.images.map((src, i) => (
+        <button key={src} type="button" onClick={() => setImage(i)} aria-label={t('imageN', { n: i + 1 })} aria-pressed={i === image}
+          className={`size-16 shrink-0 overflow-hidden rounded-[var(--shop-radius)] ring-2 ${i === image ? 'ring-[var(--shop-primary)]' : 'ring-transparent'}`}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL */}
+          <img src={imageSrcSet(src) ? `${src}?w=320` : src} alt="" loading="lazy" className="size-full object-cover" />
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className={arrangement.grid} data-product-layout={layout.product}>
-      <div className={`flex flex-col gap-3 ${arrangement.gallery}`}>
-        {zoom && product.images[image] ? (
-          <button type="button" onClick={() => { if (!preview) setZoomed(true); }} aria-label={t('zoom.open', { n: image + 1, total: product.images.length })}
-            className={`relative block w-full cursor-zoom-in ${frame}`}>
-            {photo}
-            <span data-module="photo_zoom" className="absolute bottom-3 right-3 grid size-9 place-items-center rounded-full bg-[var(--shop-surface)] text-[var(--shop-text)] shadow-sm">
-              <ZoomIn className="size-4" aria-hidden />
-            </span>
-          </button>
-        ) : <div className={frame}>{photo}</div>}
-        {product.images.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {product.images.map((src, i) => (
-              <button key={src} type="button" onClick={() => setImage(i)} aria-label={t('imageN', { n: i + 1 })} aria-pressed={i === image}
-                className={`size-16 shrink-0 overflow-hidden rounded-[var(--shop-radius)] ring-2 ${i === image ? 'ring-[var(--shop-primary)]' : 'ring-transparent'}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- see above */}
-                <img src={imageSrcSet(src) ? `${src}?w=320` : src} alt="" loading="lazy" className="size-full object-cover" />
-              </button>
-            ))}
-          </div>
-        )}
+      <div className={`${atSide && smallPhotos ? 'grid grid-cols-[minmax(0,1fr)] gap-3 @3xl:grid-cols-[4.25rem_minmax(0,1fr)]' : 'flex flex-col gap-3'} ${arrangement.gallery}`}>
+        <ProductGallery images={product.images} name={product.name} index={image} onIndex={setImage} lead={variant?.imageIndex ?? 0} show={photos.show} whole={photos.fit === 'whole'}
+          portrait={layout.image === 'portrait'} sizes={layout.product === 'stacked' ? '(min-width: 896px) 896px, 100vw' : '(min-width: 768px) 50vw, 100vw'}
+          onZoom={zoom ? (i) => { if (!preview) { setImage(i); setZoomed(true); } } : undefined} />
+        {/* Beside the large photo they are as high as it is, and scroll when there are more. */}
+        {atSide && smallPhotos ? <div className="relative min-w-0 @3xl:order-first">{smallPhotos}</div> : smallPhotos}
       </div>
 
       <div className={`flex flex-col gap-5 ${arrangement.details}`}>

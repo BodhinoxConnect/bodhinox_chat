@@ -12609,7 +12609,8 @@
         "redirect_duplicate": "Esta dirección antigua ya tiene una redirección.",
         "redirect_limit": "Puedes tener como máximo 200 redirecciones.",
         "signed_out": "Inicia sesión de nuevo.",
-        "address_limit": "Puedes guardar hasta 5 direcciones. Elimina una para añadir otra."
+        "address_limit": "Puedes guardar hasta 5 direcciones. Elimina una para añadir otra.",
+        "other_shop": "Este navegador cambió a otra tienda. No se modificó nada."
       },
       "title": "Ajustes de la tienda",
       "subtitle": "Moneda, impuestos, pago, datos del vendedor, envío y cupones de tu tienda en línea.",
@@ -14760,7 +14761,8 @@
           "cart": "Carrito",
           "icons": "Iconos",
           "prices": "Precios",
-          "tab": "Pestaña del navegador"
+          "tab": "Pestaña del navegador",
+          "photos": "Fotos del producto"
         },
         "reset": "Restablecer",
         "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
@@ -14859,6 +14861,50 @@
         "all": "Visibles",
         "logo": "Solo el logo",
         "none": "Ninguno"
+      },
+      "photoLook": {
+        "show": "Mostrar las fotos",
+        "shows": {
+          "under": "Fotos pequeñas debajo de la grande",
+          "side": "Fotos pequeñas al lado",
+          "none": "Una foto, sin pequeñas",
+          "column": "Todas las fotos, una debajo de otra",
+          "grid": "Todas las fotos, dos por fila"
+        },
+        "hint": "Para ordenadores. En el móvil, el comprador desliza de una foto a otra.",
+        "fit": "Foto en su marco",
+        "fits": {
+          "fill": "Llenar",
+          "whole": "Entera"
+        },
+        "wholeShop": "Las fotos se muestran igual en toda la tienda, no solo en este diseño."
+      },
+      "otherShop": "Este navegador cambió a otra tienda, así que aquí dejamos de guardar. No se sobrescribió nada y tus cambios se conservan. Vuelve a esta tienda e inténtalo de nuevo.",
+      "heldNote": "Esta es tu versión de antes del borrador más nuevo. No se guarda sola, así que el borrador más nuevo sigue igual. Pulsa Guardar borrador para poner la tuya en su lugar.",
+      "blockMenu": {
+        "name": "Nombre de este bloque",
+        "hide": "Ocultar",
+        "show": "Mostrar",
+        "copy": "Copiar",
+        "paste": "Pegar",
+        "pasteAfter": "Pegar después",
+        "copied": "Bloque copiado. Pégalo en cualquier sección en blanco.",
+        "pasteWhere": "Elige primero una sección en blanco o uno de sus bloques y luego pega.",
+        "noPaste": "No cabe aquí. Una sección puede tener como máximo {max} bloques.",
+        "into": "Mover a un grupo",
+        "out": "Sacar del grupo",
+        "wrap": "Poner en un grupo nuevo",
+        "toSection": "Mover a otra sección",
+        "around": "Seleccionar el grupo que lo contiene",
+        "addInside": "Añadir un bloque a {name}"
+      },
+      "groupLook": {
+        "inRow": "Lugar en la fila",
+        "side": "Lado de sus bloques",
+        "upDown": "Lugar en vertical",
+        "sameHeight": "Misma altura",
+        "likeGroup": "Como su grupo",
+        "linkOff": "Este enlace no funciona ahora: un bloque del grupo ya es un enlace o un botón. Quita ese bloque para usar este enlace."
       }
     },
     "reviews": {

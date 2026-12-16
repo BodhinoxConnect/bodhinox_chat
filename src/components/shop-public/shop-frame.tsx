@@ -344,7 +344,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
   const searchRow = !searchFirst && !searchIcon;
 
   return (
-    <DesignExtrasProvider code={shop.theme.design?.prices?.code} emptyLink={shop.theme.design?.cart?.emptyLink}>
+    <DesignExtrasProvider code={shop.theme.design?.prices?.code} emptyLink={shop.theme.design?.cart?.emptyLink} photos={shop.theme.design?.photos}>
     <div style={style} className={`shop-a11y @container ${preview ? 'relative' : ''} min-h-screen bg-[var(--shop-bg)] text-[var(--shop-text)] ${SHOP_FONT_CLASSES}${cardHover === 'lift' || cardHover === 'zoom' ? ` ${frame[cardHover]}` : ''}${designClasses(shop.theme.design)}`}
       data-template={shop.theme.template} data-header={layout.header} data-card={layout.card} data-product={layout.product} data-footer={layout.footer}
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>

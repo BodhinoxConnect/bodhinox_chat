@@ -314,6 +314,25 @@ export function SmallDesigns() {
   );
 }
 
+/** The photos of the product page, in the settings of its main part. */
+export function PhotoDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, setTheme } = useBuilder();
+  const own = doc.theme.design?.photos;
+  const set = (patch: DesignOf<"photos">) => setTheme({ design: withDesign(doc.theme.design, "photos", patch) });
+  return (
+    <>
+      <div className="space-y-1.5">
+        <ChoiceField label={t("photoLook.show")} value={own?.show ?? "under"} onChange={(v) => set({ show: v === "under" ? undefined : v })}
+          options={(["under", ...SHOP_DESIGN.photos.show.options] as const).map((v) => ({ value: v, label: t(`photoLook.shows.${v}`) }))} />
+        <p className="text-xs text-muted-foreground">{t("photoLook.hint")}</p>
+      </div>
+      <ChoiceField label={t("photoLook.fit")} value={own?.fit ?? "fill"} onChange={(v) => set({ fit: v === "whole" ? v : undefined })}
+        options={(["fill", "whole"] as const).map((v) => ({ value: v, label: t(`photoLook.fits.${v}`) }))} />
+    </>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Product cards
 

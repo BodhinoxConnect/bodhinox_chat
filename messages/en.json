@@ -12609,7 +12609,8 @@
         "redirect_duplicate": "This old address already has a redirect.",
         "redirect_limit": "You can have at most 200 redirects.",
         "signed_out": "Please sign in again.",
-        "address_limit": "You can save up to 5 addresses. Delete one to add another."
+        "address_limit": "You can save up to 5 addresses. Delete one to add another.",
+        "other_shop": "This browser switched to another shop. Nothing was changed."
       },
       "title": "Store settings",
       "subtitle": "Currency, tax, checkout, seller details, shipping and coupons for your storefront.",
@@ -14760,7 +14761,8 @@
           "cart": "Cart",
           "icons": "Icons",
           "prices": "Prices",
-          "tab": "Browser tab"
+          "tab": "Browser tab",
+          "photos": "Product photos"
         },
         "reset": "Reset",
         "weak": "This text is hard to read on its background. Pick a darker or a lighter color.",
@@ -14859,6 +14861,50 @@
         "all": "Shown",
         "logo": "Only the logo",
         "none": "None"
+      },
+      "photoLook": {
+        "show": "Show photos",
+        "shows": {
+          "under": "Small photos under the large one",
+          "side": "Small photos at the side",
+          "none": "One photo, no small ones",
+          "column": "All photos, under each other",
+          "grid": "All photos, two in a row"
+        },
+        "hint": "For computers. On phones buyers swipe from photo to photo.",
+        "fit": "Photo in its frame",
+        "fits": {
+          "fill": "Fill",
+          "whole": "Whole"
+        },
+        "wholeShop": "The photos are shown the same way in the whole shop, not only in this design."
+      },
+      "otherShop": "This browser switched to another shop, so saving stopped here. Nothing was overwritten, and your changes are kept. Switch back to this shop, then try again.",
+      "heldNote": "This is your version from before the newer draft. It does not save by itself, so the newer draft stays as it is. Press Save draft to put yours in its place.",
+      "blockMenu": {
+        "name": "Name of this block",
+        "hide": "Hide",
+        "show": "Show",
+        "copy": "Copy",
+        "paste": "Paste",
+        "pasteAfter": "Paste after",
+        "copied": "Block copied. Paste it in any blank section.",
+        "pasteWhere": "Pick a blank section or one of its blocks first, then paste.",
+        "noPaste": "It does not fit here. A section can have at most {max} blocks.",
+        "into": "Move into group",
+        "out": "Move out of the group",
+        "wrap": "Put in a new group",
+        "toSection": "Move to another section",
+        "around": "Select the group around it",
+        "addInside": "Add a block to {name}"
+      },
+      "groupLook": {
+        "inRow": "Place in the row",
+        "side": "Side of its blocks",
+        "upDown": "Place up and down",
+        "sameHeight": "Same height",
+        "likeGroup": "Like its group",
+        "linkOff": "This link does nothing now: a block in the group is a link or a button itself. Take that one out to use this link."
       }
     },
     "reviews": {

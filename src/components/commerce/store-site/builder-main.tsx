@@ -15,7 +15,7 @@ import {
 } from "@/lib/commerce/shop-sections";
 import { Draggable, Row } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
-import { CardDesign } from "./builder-design";
+import { CardDesign, PhotoDesign } from "./builder-design";
 import { ChoiceField, Field, FieldGroup, PartRow, ProductInput, SwitchRow } from "./builder-fields";
 import { MODULE_ICON } from "./builder-icons";
 import { addDesign, designOf, listPageOf, mainPageOf, partOfModule, productPageOf, removeDesign, setDesign, withListPage, withProductPage } from "./builder-pages";
@@ -51,6 +51,10 @@ export function ProductMainInspector({ onBack }: { onBack?: () => void }) {
             <p className="text-xs text-muted-foreground">{t("main.sideHint")}</p>
           </div>
         )}
+      </FieldGroup>
+      <FieldGroup title={t("ownDesign.groups.photos")}>
+        {designOf(doc, page) && <p className="text-xs text-muted-foreground">{t("photoLook.wholeShop")}</p>}
+        <PhotoDesign />
       </FieldGroup>
       <FieldGroup title={t("main.order")}>
         <PartList page={page} set={set} />
