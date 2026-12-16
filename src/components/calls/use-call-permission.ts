@@ -2,7 +2,7 @@
 
 // v2.0-c the call permission of the open chat. One small cache per page: the Call button, the contact panel and the
 // thread's lines share one GET /api/calls/permissions?conversation_id=. Read again when a chat is opened, on window
-// focus, after the member's own actions, and every 20 s while a request is waiting for its reply. Does nothing while the
+// focus, after the member's own actions, and every 20 s while a request of the last 24 hours is waiting for its reply. Does nothing while the
 // build switch is off or for other channels; a 403 or 404 stops it for that chat.
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 
@@ -13,6 +13,7 @@ import type { ConversationCallState } from '@/lib/whatsapp/calling/permissions';
 export type CallPermissionState = ConversationCallState & { ice_servers?: RTCIceServer[] };
 
 const PENDING_POLL_MS = 20_000;
+const PENDING_POLL_FOR_MS = 24 * 60 * 60 * 1000;
 
 interface Entry {
   state: CallPermissionState | null;
@@ -35,7 +36,9 @@ export function createCallPermissionStore(fetcher: (url: string, init?: RequestI
     const entry = entryOf(id);
     entry.state = state;
     if (entry.timer) clearTimeout(entry.timer);
-    entry.timer = state?.status === 'pending' && entry.listeners.size
+    const asked = state?.last_request_at;
+    const waiting = state?.status === 'pending' && (!asked || Date.now() - Date.parse(asked) < PENDING_POLL_FOR_MS);
+    entry.timer = waiting && entry.listeners.size
       ? setTimeout(() => { void load(id); }, PENDING_POLL_MS) : null;
     for (const listener of entry.listeners) listener();
   }

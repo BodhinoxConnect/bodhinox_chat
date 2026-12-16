@@ -16,6 +16,7 @@
 import { Prisma } from '@prisma/client';
 import type { AccountRole } from '@/lib/auth/roles';
 import { CallError, type CallErrorCode } from '@/lib/calls/errors';
+import { isSuspended } from '@/lib/billing/suspension';
 import { callReturnedSql, MISSED_MARK_HOURS } from '@/lib/calls/call-list';
 import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -216,6 +217,8 @@ export async function requestCallPermission(
     const loaded = await loadPermissionContext(tx, accountId, conversationId);
     // As every manual send: never from the demo workspace or one whose replies a platform admin blocked.
     if (await manualReplyBlockIn(tx, accountId)) throw refuse('workspace_blocked');
+    // As every automatic send: nothing while the workspace is suspended or closing.
+    if (automatic && await isSuspended(tx, accountId)) throw refuse('workspace_blocked');
     return loaded;
   }, prisma);
   const refusal = requestRefusal(ctx.facts, body.length);
@@ -309,6 +312,23 @@ export async function requestCallPermission(
   return { messageId, via };
 }
 
+/**
+ * Meta accepted a request and later reported it failed, so the customer never got it: the attempt is given back and
+ * 'pending' ends. Runs after the message itself was marked failed; does nothing for any other message or a replay.
+ */
+export async function failPermissionRequest(accountId: string, wamid: string, code: unknown): Promise<void> {
+  const errorCode = Number.isInteger(code) && Math.abs(code as number) < 2 ** 31 ? code as number : null;
+  await asWorker(accountId, (tx) => tx.$executeRaw`
+    WITH failed AS (
+      UPDATE whatsapp_call_permission_events e SET outcome = 'refused', meta_error_code = ${errorCode}::int
+      WHERE e.account_id = ${accountId}::uuid AND e.wamid = ${wamid} AND e.kind = 'requested' AND e.outcome = 'sent'
+        AND EXISTS (SELECT 1 FROM messages m WHERE m.account_id = e.account_id AND m.message_id = e.wamid AND m.status = 'failed')
+      RETURNING e.whatsapp_config_id, e.contact_id, e.occurred_at)
+    UPDATE whatsapp_call_permissions p SET status = 'none', updated_at = now() FROM failed f
+    WHERE p.account_id = ${accountId}::uuid AND p.whatsapp_config_id = f.whatsapp_config_id AND p.contact_id = f.contact_id
+      AND p.status = 'pending' AND p.last_request_at <= f.occurred_at`);
+}
+
 // ---- replies -------------------------------------------------------------------------------------------------
 
 export interface ParsedPermissionReply {
@@ -336,14 +356,17 @@ export function parsePermissionReply(message: { id?: unknown; timestamp?: unknow
   };
 }
 
-/** Records a reply once. A malformed one is dropped: it never becomes customer text. */
+/**
+ * Records a reply once. A malformed one is dropped: it never becomes customer text. Meta also sends replies on its own,
+ * so the contact's conversation on the number is noted when there is one and never created.
+ */
 export async function applyCallPermissionReply(args: {
-  accountId: string; whatsappConfigId: string; contactId: string; conversationId: string;
+  accountId: string; whatsappConfigId: string; contactId: string;
   message: { id?: unknown; timestamp?: unknown; interactive?: unknown };
 }): Promise<'applied' | 'replayed' | 'malformed'> {
   const reply = parsePermissionReply(args.message);
   if (!reply) {
-    log('reply', { conversation: args.conversationId }, 'malformed');
+    log('reply', { contact: args.contactId }, 'malformed');
     return 'malformed';
   }
   const { accountId, whatsappConfigId, contactId } = args;
@@ -352,7 +375,10 @@ export async function applyCallPermissionReply(args: {
     const inserted = await tx.$executeRaw`
       INSERT INTO whatsapp_call_permission_events
         (account_id, whatsapp_config_id, contact_id, conversation_id, kind, source, is_permanent, expires_at, wamid, occurred_at)
-      VALUES (${accountId}::uuid, ${whatsappConfigId}::uuid, ${contactId}::uuid, ${args.conversationId}::uuid, ${kind}, ${reply.source},
+      VALUES (${accountId}::uuid, ${whatsappConfigId}::uuid, ${contactId}::uuid,
+        (SELECT c.id FROM conversations c WHERE c.account_id = ${accountId}::uuid AND c.contact_id = ${contactId}::uuid AND c.channel = 'whatsapp'
+          AND (c.whatsapp_config_id = ${whatsappConfigId}::uuid OR c.whatsapp_config_id IS NULL)
+          ORDER BY c.whatsapp_config_id NULLS LAST, c.created_at, c.id LIMIT 1), ${kind}, ${reply.source},
         ${reply.permanent}, ${reply.expiresAt}::timestamptz, ${reply.wamid}, ${reply.at}::timestamptz)
       ON CONFLICT DO NOTHING`;
     if (inserted === 0) return 'replayed';

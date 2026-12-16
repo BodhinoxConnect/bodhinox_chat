@@ -21,6 +21,7 @@ import { hasUsableIdentity } from '../wa-identity';
 import type { CoexistenceContactResolver } from '../coexistence-webhooks';
 import { callingOutboundEnabled, CALLS_WEBHOOK_FIELD } from './flag';
 import { notifyCall, type CallForNotice } from './notify-call';
+import { queueOrphanTerminate } from './orphan-call';
 import { parseCallsChange, type ParsedCall, type ParsedCallStatus } from './parse';
 import { nextCallState, type CallEvent, type CallPatch, type CallStateRow, type CallStatus } from './state';
 
@@ -95,7 +96,13 @@ export async function advanceCall(tx: TenantTransaction, accountId: string, meta
     direction: row.direction, status: row.status as CallStatus, accepted_at: row.accepted_at, last_event_at: row.last_event_at,
     started_at: row.started_at, accept_dispatched: row.accept_dispatched, closed_on_hangup: row.closed_on_hangup,
   }, event);
-  if (!transition) return true;
+  if (!transition) {
+    // v2.0-c: Meta reports a call we placed as going on after it was closed here with no end seen (an unclear dial, or
+    // a dial the sweep closed): nobody is on it, so end it.
+    if (row.direction === 'outbound' && row.status === 'unknown' && (row.closed_on_hangup || !row.accepted_at)
+      && (event.type === 'answer_sdp' || event.type === 'accepted')) await queueOrphanTerminate(tx, accountId, row.id);
+    return true;
+  }
   await applyCallPatch(tx, row.id, transition.patch);
   const notice: CallForNotice = {
     id: row.id, accountId, whatsappConfigId: row.whatsapp_config_id, contactId: row.contact_id, conversationId: row.conversation_id,

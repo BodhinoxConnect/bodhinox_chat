@@ -5,7 +5,9 @@
  * Outbound intent (never redialled): the 'dialing' row commits first, then Meta is asked once through dispatchOnce.
  * The browser makes the row's id, so a repeated request finds the row and dials nothing. Until Meta answers,
  * meta_call_id is 'pending/<id>', which no webhook can name. A 4xx marks the call failed; anything unclear marks it
- * 'unknown' with ended_by NULL, so a late terminate webhook can still settle it.
+ * 'unknown' with ended_by NULL, so a late terminate webhook can still settle it; if a webhook shows instead that Meta did
+ * place it, the call nobody is on is ended once (lib/whatsapp/calling/orphan-call). A webhook that arrived before the
+ * unclear result proves the call was placed, so it simply goes on.
  * answered_by is the member who placed the call. The SDP offer is not stored; Meta's answer is returned to the
  * caller only. Logs carry the call id and an outcome.
  */
@@ -73,11 +75,17 @@ export async function placeCall(
       client.initiateCall({ ...number, to: ctx.target!, sdpOffer, opaque: callId })));
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
-      log(callId, 'uncertain');
-      await asWorker(member, (tx) => tx.$executeRaw`
-        UPDATE whatsapp_calls SET status = 'unknown', ended_at = now(), sdp_answer = NULL, updated_at = now()
-        WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid AND status = 'dialing' AND meta_call_id = 'pending/' || id::text`);
-      return { id: callId, status: 'uncertain' };
+      const placed = await asWorker(member, async (tx) => {
+        const closed = await tx.$executeRaw`
+          UPDATE whatsapp_calls SET status = 'unknown', ended_at = now(), sdp_answer = NULL, updated_at = now()
+          WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid AND status = 'dialing' AND meta_call_id = 'pending/' || id::text`;
+        if (closed) return false;
+        const [row] = await tx.$queryRaw<{ placed: boolean }[]>`
+          SELECT meta_call_id NOT LIKE 'pending/%' AS placed FROM whatsapp_calls WHERE account_id = ${accountId}::uuid AND id = ${callId}::uuid`;
+        return row?.placed === true;
+      });
+      log(callId, placed ? 'ok_by_webhook' : 'uncertain');
+      return { id: callId, status: placed ? 'dialing' : 'uncertain' };
     }
     // dispatchOnce hands back any other error only when nothing was placed.
     log(callId, 'refused');

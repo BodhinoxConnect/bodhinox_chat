@@ -17,7 +17,7 @@
  * i.e. sdp_answer set) is never swept as missed: it is closed as 'unknown' after ACCEPTED_CAP_SECONDS, without an alert.
  *
  * v2.0-c (calling the customer): a row with direction 'outbound' is created by placeCall as 'dialing', never by a
- * webhook. It stores Meta's SDP answer once while dialing, is never 'missed' (unanswered or cancelled = 'failed',
+ * webhook. It stores Meta's SDP answer once while open (the ACCEPTED status may be delivered first), is never 'missed' (unanswered or cancelled = 'failed',
  * declined = 'rejected') and keeps answered_by, the member who placed it. A dial with no outcome after
  * DIAL_TIMEOUT_SECONDS is closed as 'unknown'.
  */
@@ -115,8 +115,8 @@ function nextOutboundState(current: CallStateRow, event: CallEvent): CallTransit
   switch (event.type) {
     case 'answer_sdp':
       // The one patch that keeps the status; accept_dispatched means an answer is already stored.
-      if (dialing && event.sdpAnswer && !current.accept_dispatched) {
-        patch = { status: 'dialing', sdp_answer: event.sdpAnswer, last_event_at: lastEventAt };
+      if ((dialing || current.status === 'accepted') && event.sdpAnswer && !current.accept_dispatched) {
+        patch = { status: current.status, sdp_answer: event.sdpAnswer, last_event_at: lastEventAt };
       }
       break;
     case 'accepted':

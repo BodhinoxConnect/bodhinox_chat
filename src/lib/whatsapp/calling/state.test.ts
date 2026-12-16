@@ -208,6 +208,12 @@ describe('nextCallState for a call we placed (v2.0-c)', () => {
     expect(nextCallState(out('accepted', { accepted_at: at(5) }), terminate(40, 'FAILED'))?.patch.status).toBe('failed');
   });
 
+  it('keeps an SDP answer that is delivered after the accepted status, once', () => {
+    expect(nextCallState(out('accepted', { accepted_at: at(5) }), answerSdp(6))?.patch)
+      .toEqual({ status: 'accepted', sdp_answer: 'v=0 answer', last_event_at: at(6) });
+    expect(nextCallState(out('accepted', { accepted_at: at(5), accept_dispatched: true }), answerSdp(7))).toBeNull();
+  });
+
   it('declined is rejected, unanswered is failed, never missed, and the caller is kept', () => {
     const declined = nextCallState(out('dialing'), { type: 'rejected', at: at(4) });
     expect(declined?.patch).toMatchObject({ status: 'rejected', sdp_answer: null, ended_by: 'webhook' });
@@ -235,7 +241,6 @@ describe('nextCallState for a call we placed (v2.0-c)', () => {
         expect(nextCallState(out(status), event)).toBeNull();
       }
     }
-    expect(nextCallState(out('accepted'), answerSdp())).toBeNull();
     expect(nextCallState(out('dialing'), connect())).toBeNull();
   });
 

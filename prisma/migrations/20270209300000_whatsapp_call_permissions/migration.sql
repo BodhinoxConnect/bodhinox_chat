@@ -16,6 +16,7 @@
 -- whatsapp_calls: one live outbound call per contact, an index for the dialing sweep, and
 -- crm_accounts_for_call_sweep() re-created as a superset of 20270205300000_whatsapp_calling ('dialing' for more
 -- than 3 minutes).
+BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 CREATE TABLE whatsapp_call_permissions (
@@ -117,3 +118,4 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
 $$;
 REVOKE ALL ON FUNCTION crm_accounts_for_call_sweep() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm_accounts_for_call_sweep() TO bodhinox_worker;
+COMMIT;

@@ -8,6 +8,8 @@ import { disconnectDatabases } from '@/lib/db/prisma';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import type { CallMember } from '@/lib/whatsapp/calling/permissions';
+import { processWebhook } from '@/lib/whatsapp/process-webhook';
+import { ORPHAN_CALL_JOB, runOrphanTerminate } from '@/lib/whatsapp/calling/orphan-call';
 import { hangupCall, listActiveCalls } from './call-actions';
 import { CallError } from './errors';
 import { getOutboundSession, placeCall, type OutboundMetaClient } from './outbound';
@@ -150,6 +152,63 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Calling the customer on Pos
     expect(await row(request.callId)).toMatchObject({ status: 'unknown', ended_by: null, meta_call_id: `pending/${request.callId}` });
     expect(await codeOf(placeCall(asAgent, request, client))).toBe('busy');
     expect(fn).toHaveBeenCalledTimes(1);
+  });
+
+  const webhook = (value: Record<string, unknown>) => processWebhook({ entry: [{ id: 'WABA', changes: [{ field: 'calls', value: {
+    messaging_product: 'whatsapp', metadata: { phone_number_id: `51${seed}` }, ...value } }] }] } as unknown as Parameters<typeof processWebhook>[0]);
+  const now = () => String(Math.floor(Date.now() / 1000));
+  const connected = (id: string, metaId: string) => webhook({ calls: [{ id: metaId, from: '1555', to: '1556', event: 'connect', timestamp: now(),
+    direction: 'BUSINESS_INITIATED', session: { sdp_type: 'answer', sdp: OFFER }, biz_opaque_callback_data: id }] });
+  const orphanJobs = (id: string) => all('SELECT type, payload FROM jobs WHERE tenant_id=$1 AND dedupe_key=$2', [A, `call-orphan-terminate:${id}`]);
+
+  it('a call that turns out to be placed after an unclear dial is ended once, whatever is replayed', async () => {
+    const c = await chat();
+    await grant(c);
+    const request = input(c), metaId = `wacid.ghost.${seed}`;
+    await placeCall(asAgent, request, meta(async () => { throw new Error('socket hang up'); }).client);
+    const callAction = vi.fn(async () => {});
+    // Nothing to name yet.
+    expect(await runOrphanTerminate(A, request.callId, { callAction })).toBe('skipped');
+    expect(await orphanJobs(request.callId)).toEqual([]);
+
+    await connected(request.callId, metaId);
+    await connected(request.callId, metaId);
+    await webhook({ statuses: [{ id: metaId, status: 'ACCEPTED', timestamp: now() }] });
+    expect(await row(request.callId)).toMatchObject({ status: 'unknown', meta_call_id: metaId, sdp_answer: null });
+    expect(await orphanJobs(request.callId)).toEqual([{ type: ORPHAN_CALL_JOB, payload: { callId: request.callId } }]);
+    expect(await runOrphanTerminate(B, request.callId, { callAction })).toBe('skipped');
+    expect(await runOrphanTerminate(A, request.callId, { callAction })).toBe('ended');
+    expect(await runOrphanTerminate(A, request.callId, { callAction })).toBe('ended');
+    expect(callAction).toHaveBeenCalledTimes(1);
+    expect(callAction.mock.calls[0]).toMatchObject([{ action: 'terminate', callId: metaId, phoneNumberId: `51${seed}`, accessToken: 'test-only-token' }]);
+
+    await webhook({ calls: [{ id: metaId, from: '1555', to: '1556', event: 'terminate', timestamp: now(), direction: 'BUSINESS_INITIATED', status: 'Completed' }] });
+    expect(await row(request.callId)).toMatchObject({ status: 'failed', ended_by: 'webhook' });
+    expect(await runOrphanTerminate(A, request.callId, { callAction })).toBe('skipped');
+  });
+
+  it('an unclear or refused end of such a call is never sent again', async () => {
+    for (const [error, outcome, again] of [[new Error('timeout'), 'uncertain', 'uncertain'], [metaError(138000), 'refused', 'uncertain']] as const) {
+      const c = await chat();
+      await grant(c);
+      const request = input(c);
+      await placeCall(asAgent, request, meta(async () => { throw new Error('socket hang up'); }).client);
+      await connected(request.callId, `wacid.ghost2.${request.callId}`);
+      const callAction = vi.fn(async () => { throw error; });
+      expect(await runOrphanTerminate(A, request.callId, { callAction })).toBe(outcome);
+      expect(await runOrphanTerminate(A, request.callId, { callAction })).toBe(again);
+      expect(callAction).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('when the webhook proves the call was placed before our unclear result, the call goes on', async () => {
+    const c = await chat();
+    await grant(c);
+    const request = input(c), metaId = `wacid.early.${seed}`;
+    const { client } = meta(async () => { await connected(request.callId, metaId); throw new Error('socket hang up'); });
+    expect(await placeCall(asAgent, request, client)).toEqual({ id: request.callId, status: 'dialing' });
+    expect(await getOutboundSession(asAgent, request.callId)).toEqual({ status: 'dialing', sdp_answer: OFFER });
+    expect(await orphanJobs(request.callId)).toEqual([]);
   });
 
   it('the same id, a second call of the same member, and a second caller of the same contact are refused', async () => {

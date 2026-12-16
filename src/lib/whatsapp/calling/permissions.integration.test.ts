@@ -230,6 +230,37 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Call permissions on Postgre
     expect(state.events.map((e) => [e.kind, e.source])).toEqual([['declined', 'automatic'], ['granted', 'user_action']]);
   });
 
+  it('an automatic reply for someone with no chat records the permission and starts no conversation', async () => {
+    const phone = `91${String(8_000_000_000 + Number(seed.slice(-6)))}`;
+    const started = async () => (await one("SELECT count(*)::int AS n FROM webhook_deliveries WHERE account_id=$1", [A])).n;
+    await owner.query(`INSERT INTO webhook_endpoints(account_id,url,secret,events,is_active)
+      VALUES($1,'https://example.invalid/hook',$2,ARRAY['conversation.created'],true)`, [A, encrypt('test-only-secret')]);
+    const before = await started();
+    await reply({ phone } as Chat, `wamid.stranger.${seed}`, { ...accept, response_source: 'automatic' });
+    const contact = (await one('SELECT id FROM contacts WHERE account_id=$1 AND phone LIKE $2', [A, `%${phone}`])).id;
+    expect(await one('SELECT status, response_source FROM whatsapp_call_permissions WHERE contact_id=$1', [contact])).toEqual({ status: 'granted', response_source: 'automatic' });
+    expect(await all('SELECT conversation_id FROM whatsapp_call_permission_events WHERE contact_id=$1', [contact])).toEqual([{ conversation_id: null }]);
+    expect(await all('SELECT id FROM conversations WHERE contact_id=$1', [contact])).toEqual([]);
+    expect(await started()).toBe(before);
+  });
+
+  it('a request Meta later reports as failed is given back; any other failed message changes nothing', async () => {
+    const c = await chat();
+    const failed = (id: string) => processWebhook({ entry: [{ id: 'WABA', changes: [{ field: 'messages', value: {
+      messaging_product: 'whatsapp', metadata: { phone_number_id: `41${seed}` },
+      statuses: [{ id, status: 'failed', timestamp: String(T + 5), recipient_id: c.phone, errors: [{ code: 131047, title: 'Re-engagement message' }] }],
+    } }] }] } as unknown as Body);
+    await ask(c, meta({ sendCallPermissionRequest: async () => ({ messageId: `wamid.async.${seed}` }) }));
+    await owner.query(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,message_id,status)
+      VALUES($1,$2,'agent','text','hi',$3,'sent')`, [A, c.conversation, `wamid.plain.${seed}`]);
+    await failed(`wamid.plain.${seed}`);
+    expect((await permission(c)).status).toBe('pending');
+    for (let i = 0; i < 2; i++) await failed(`wamid.async.${seed}`);
+    expect((await permission(c)).status).toBe('none');
+    expect(await events(c)).toMatchObject([{ kind: 'requested', outcome: 'refused', meta_error_code: 131047 }]);
+    expect(await codeOf(ask(c))).toBe('ok');
+  });
+
   it('with the outbound switch off a reply takes the old path', async () => {
     delete process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED;
     const c = await chat();
@@ -361,6 +392,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Call permissions on Postgre
       expect(client.sendCallPermissionRequest).toHaveBeenCalledTimes(1);
     });
 
+    it('sends nothing while the workspace is suspended or closing, as every automatic send', async () => {
+      const c = await chat();
+      const id = await missed(c);
+      const client = meta();
+      for (const status of ['admin_suspended', 'closing']) {
+        await owner.query(`INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,deletion_requested_at,purge_after)
+          VALUES($1,$2,now(),'Test',now(),now() + interval '30 days')
+          ON CONFLICT (account_id) DO UPDATE SET status=EXCLUDED.status`, [A, status]);
+        expect(await runAutoPermissionRequest(A, id, client), status).toBe('refused');
+      }
+      await owner.query('DELETE FROM account_lifecycle WHERE account_id=$1', [A]);
+      const plan = (await one('SELECT id FROM plans LIMIT 1')).id;
+      await owner.query(`INSERT INTO account_subscriptions(account_id,plan_id,status) VALUES($1,$2,'suspended')
+        ON CONFLICT (account_id) DO UPDATE SET status='suspended'`, [A, plan]);
+      expect(await runAutoPermissionRequest(A, id, client), 'billing').toBe('refused');
+      await owner.query('DELETE FROM account_subscriptions WHERE account_id=$1', [A]);
+      expect(await events(c)).toEqual([]);
+      expect(client.sendCallPermissionRequest).not.toHaveBeenCalled();
+      expect(client.sendCallPermissionTemplate).not.toHaveBeenCalled();
+      expect(await runAutoPermissionRequest(A, id, client)).toBe('sent');
+    });
+
     it('an unclear send finishes the job and is never sent again', async () => {
       const c = await chat();
       const id = await missed(c);
@@ -394,6 +447,17 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Call permissions on Postgre
     expect((await getConversationCallState(asAgent, c.conversation)).call_back).toBe(false);
     await owner.query(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,started_at,last_event_at,ended_at)
       VALUES($1,$2,$3,'inbound','missed',$4,now() - interval '1 hour',now(),now())`, [A, c.config, `wacid.cb.${seed}`, c.contact]);
-    expect((await getConversationCallState(asAgent, c.conversation)).call_back).toBe(true);
+    const callBack = async () => (await getConversationCallState(asAgent, c.conversation)).call_back;
+    expect(await callBack()).toBe(true);
+    // A refused or unclear dial never reached the customer; one that rang out did.
+    const dialled = (metaId: string | null, status: string, code: number | null, endedBy: string | null) => owner.query(`
+      INSERT INTO whatsapp_calls(id,account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,answered_by,error_code,ended_by,started_at,last_event_at,ended_at)
+      SELECT x, $1, $2, COALESCE($3, 'pending/' || x::text), 'outbound', $4, $5, $6, $7, $8, now(), now(), now() FROM gen_random_uuid() x`,
+    [A, c.config, metaId, status, c.contact, agentA, code, endedBy]);
+    await dialled(null, 'failed', 138006, null);
+    await dialled(null, 'unknown', null, null);
+    expect(await callBack()).toBe(true);
+    await dialled(`wacid.cb.out.${seed}`, 'failed', null, 'webhook');
+    expect(await callBack()).toBe(false);
   });
 });
