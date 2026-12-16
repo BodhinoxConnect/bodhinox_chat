@@ -68,6 +68,12 @@ cents). `total` is the same amount formatted for people. Fields Bodhinox does
 not know are `null`; `order_id` is null when the order is not stored in Bodhinox
 (for example a WooCommerce order).
 
+When Bodhinox saves Shopify and WooCommerce orders as orders (a switch that is
+off today), the body keeps this shape with `order_id` filled in, and
+`order.shipped` and `order.delivered` can also arrive for store orders. An order
+that was already open when the switch is turned on sends `order.created` once
+more (and `order.paid`, if it was paid): ignore an `external_id` you have handled.
+
 ### `payment_link.paid`
 
 ```json

@@ -12,9 +12,9 @@ import type { EventTriggerType } from './types';
 export const EVENT_ORDER_SOURCES = ['whatsapp', 'shopify', 'woocommerce', 'manual', 'storefront'] as const;
 
 /**
- * Order sources no order event carries yet: these stores' orders are recorded as commerce_events
- * only, never as orders rows, so a `source` filter naming one never matches (saving them as
- * orders is V1.2). They stay valid in EVENT_ORDER_SOURCES so saved rules and flows keep saving.
+ * Order sources no rule or flow fires for yet. Their orders are saved as orders rows only while
+ * EXTERNAL_ORDERS_ENABLED is on, and even then the dispatcher runs no rule or flow for them (v1.2-b
+ * turns that into a source filter), so a `source` filter naming one never matches. They stay valid in EVENT_ORDER_SOURCES so saved rules and flows keep saving.
  */
 export const DORMANT_ORDER_SOURCES = ['shopify', 'woocommerce'] as const;
 

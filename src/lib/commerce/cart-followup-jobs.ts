@@ -12,6 +12,7 @@
  * (abandoned_cart: MARKETING, cod_confirm: UTILITY); none set -> not sent.
  * Logs carry ids and codes only: no phone numbers, message text or carts.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { emitDomainEvent } from '@/lib/events/emit';
 import { createAdminClient } from '@/lib/data/admin';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
@@ -221,12 +222,12 @@ async function planCodConfirm(accountId: string, orderId: string, now: Date): Pr
   return worker(accountId, async (tx): Promise<CodPlan> => {
     const [order] = await tx.$queryRaw<{ id: string; external_id: string | null; status: string; payment_method: string;
       cod_confirmation: string | null; contact_id: string | null; conversation_id: string | null; whatsapp_config_id: string | null;
-      created_at: Date }[]>`
-      SELECT id::text AS id, external_id, status, payment_method, cod_confirmation, contact_id::text AS contact_id,
+      created_at: Date; source: string }[]>`
+      SELECT id::text AS id, source, external_id, status, payment_method, cod_confirmation, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, created_at
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-    // Answered, cancelled or not a COD order any more: nothing to ask.
-    if (!order || order.payment_method !== 'cod' || order.cod_confirmation !== 'pending' || !['new', 'confirmed'].includes(order.status))
+    // A connected store's order, or one answered, cancelled or not COD any more: nothing to ask.
+    if (!order || isExternalOrderSource(order.source) || order.payment_method !== 'cod' || order.cod_confirmation !== 'pending' || !['new', 'confirmed'].includes(order.status))
       return { kind: 'done' };
     const [existing] = await tx.$queryRaw<{ status: string; resolved_at: Date | null }[]>`
       SELECT status, resolved_at FROM order_messages WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='cod_confirm'`;

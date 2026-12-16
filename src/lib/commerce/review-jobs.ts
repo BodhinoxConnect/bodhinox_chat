@@ -17,6 +17,7 @@
  * becomes the review text. Replays find their own work again through the message id
  * stored with the rating and the text. Logs carry ids and codes only.
  */
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createAdminClient } from '@/lib/data/admin';
 import { resolveAuditUserId } from '@/lib/api/v1/contacts';
 import { isSuspended } from '@/lib/billing/suspension';
@@ -87,11 +88,11 @@ async function settleRequest(accountId: string, orderId: string, outcome: Outcom
 async function planRequest(accountId: string, orderId: string, now: Date): Promise<RequestPlan> {
   return worker(accountId, async (tx): Promise<RequestPlan> => {
     const [order] = await tx.$queryRaw<{ id: string; external_id: string | null; status: string; refund_state: string; contact_id: string | null;
-      conversation_id: string | null; whatsapp_config_id: string | null }[]>`
-      SELECT id::text AS id, external_id, status, refund_state, contact_id::text AS contact_id, conversation_id::text AS conversation_id,
+      conversation_id: string | null; whatsapp_config_id: string | null; source: string }[]>`
+      SELECT id::text AS id, source, external_id, status, refund_state, contact_id::text AS contact_id, conversation_id::text AS conversation_id,
         whatsapp_config_id::text AS whatsapp_config_id
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
-    if (!order) return { kind: 'done' };
+    if (!order || isExternalOrderSource(order.source)) return { kind: 'done' };
     const [existing] = await tx.$queryRaw<{ status: string; resolved_at: Date | null }[]>`
       SELECT status, resolved_at FROM order_messages WHERE account_id=${accountId}::uuid AND order_id=${orderId}::uuid AND kind='review_request'`;
     if (existing?.resolved_at || existing?.status === 'sent') return { kind: 'done' };

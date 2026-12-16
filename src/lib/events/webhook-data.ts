@@ -4,6 +4,7 @@ import { getAppointment } from '@/lib/appointments/booking';
 import { eventSnapshot } from '@/lib/appointments/events';
 import type { AppointmentEventKind } from '@/lib/appointments/types';
 import { appointmentWebhookData } from '@/lib/webhooks/appointment-events';
+import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import type { DomainEventRow } from './store';
 
 /**
@@ -21,20 +22,26 @@ export async function webhookDataForEvent(tx: TenantTransaction, event: DomainEv
       id: string; source: string; external_id: string | null; status: string; total_minor: bigint | null;
       currency: string; contact_id: string | null; conversation_id: string | null; item_count: number;
       customer_name: string | null; customer_phone: string | null;
+      external_number: string | null; external_status: string | null; external_store_id: string | null;
     }[]>`
       SELECT o.id::text AS id, o.source, o.external_id, o.status, COALESCE(o.total_minor, o.subtotal_minor) AS total_minor,
         o.currency, o.contact_id::text AS contact_id, o.conversation_id::text AS conversation_id,
         (SELECT COALESCE(sum(i.quantity),0)::int FROM order_items i WHERE i.account_id=o.account_id AND i.order_id=o.id) AS item_count,
-        c.name AS customer_name, c.phone AS customer_phone
+        c.name AS customer_name, c.phone AS customer_phone, o.external_number, o.external_status, o.external_store_id
       FROM orders o LEFT JOIN contacts c ON c.account_id=o.account_id AND c.id=o.contact_id
       WHERE o.account_id=${event.account_id}::uuid AND o.id=${event.subject_id}::uuid`;
     if (!order) return null;
+    // A store order keeps what receivers got before it was saved: the store's own number, status word and id.
+    const store = isExternalOrderSource(order.source);
+    const storePrefix = `${order.external_store_id}:`;
     return {
       ...orderWebhookData({
         orderId: order.id,
         // The vocabulary receivers saw before the feed: a WhatsApp cart order was 'whatsapp_cart'.
         source: order.source === 'whatsapp' ? 'whatsapp_cart' : order.source,
-        externalId: order.external_id, status: String(event.data.status ?? order.status),
+        externalId: store && order.external_id?.startsWith(storePrefix) ? order.external_id.slice(storePrefix.length) : order.external_id,
+        ...(store ? { orderNumber: order.external_number } : {}),
+        status: String((store ? order.external_status : null) ?? event.data.status ?? order.status),
         totalMinor: order.total_minor === null ? null : Number(order.total_minor), currency: order.currency,
         itemCount: order.item_count, contactId: order.contact_id, conversationId: order.conversation_id,
         customerName: order.customer_name, customerPhone: order.customer_phone, occurredAt: event.occurred_at,

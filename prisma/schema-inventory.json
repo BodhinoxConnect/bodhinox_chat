@@ -6228,6 +6228,38 @@
         "default": "0",
         "reference": null,
         "definition": "cod_fee_minor bigint NOT NULL DEFAULT 0 CHECK (cod_fee_minor >= 0)"
+      },
+      {
+        "name": "external_number",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "external_number text"
+      },
+      {
+        "name": "external_store_id",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "external_store_id text"
+      },
+      {
+        "name": "external_status",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "external_status text"
+      },
+      {
+        "name": "external_updated_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "external_updated_at timestamptz"
       }
     ],
     "order_items": [
