@@ -9,6 +9,7 @@ import { formatShipDate } from '@/lib/commerce/selling-rules';
 import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
 import type { ShopModule } from '@/lib/commerce/shop-sections';
 import { ColorCircle, type ColorFace } from './color-circle';
+import { useDesignExtras } from './design-context';
 import { pickValue, valueState } from './product-options';
 import { str } from './section-kit';
 
@@ -63,12 +64,16 @@ export function OptionPickers({ product, names, picked, onPick, circles }: {
 }
 
 export function PriceLine({ variant, money, space = '' }: { variant: Variant; money: (minor: number) => string; space?: string }) {
+  const t = useTranslations('ShopPublic');
+  const { compareAtMinor: before, priceMinor: now } = variant;
+  const percent = useDesignExtras().prices?.percent && before !== null && before > now ? Math.round((1 - now / before) * 100) : 0;
   return (
     <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
       <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
       {variant.compareAtMinor !== null && variant.compareAtMinor > variant.priceMinor && (
         <s className="opacity-60">{money(variant.compareAtMinor)}</s>
       )}
+      {percent > 0 && <span className="self-center rounded-full bg-[var(--shop-accent)] px-2 py-0.5 text-sm font-semibold text-[var(--shop-on-accent)]">{t('buy.percentOff', { percent })}</span>}
     </p>
   );
 }
@@ -76,10 +81,11 @@ export function PriceLine({ variant, money, space = '' }: { variant: Variant; mo
 /** Whether what is chosen can be bought; `null` is a choice that names no variant. */
 export function StockLine({ variant }: { variant: Variant | null }) {
   const t = useTranslations('ShopPublic');
+  const low = useDesignExtras().prices?.lowStock ?? 5;
   return (
     <p className="text-sm" role="status">
       {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
-        : variant.available !== null && variant.available <= 5 ? t('onlyLeft', { count: variant.available }) : t('inStock')}
+        : variant.available !== null && variant.available <= low ? t('onlyLeft', { count: variant.available }) : t('inStock')}
     </p>
   );
 }

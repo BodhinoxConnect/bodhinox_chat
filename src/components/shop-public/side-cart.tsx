@@ -69,7 +69,7 @@ export function SideCart({ handle, note, preview = false }: { handle: string; no
   });
   const count = preview ? lines.length : cartCount(held);
   const currency = cart.preview?.currency;
-  const { code } = useDesignExtras();
+  const code = useDesignExtras().prices?.code;
   const money = (minor: number) => (preview ? formatMoney(minor, null, { locale }) : priceText(minor, currency, locale, code));
   const subtotal = preview ? 20000 : cart.loading || cart.failed ? null : cart.preview?.estimate?.subtotalMinor ?? cart.preview?.subtotalMinor ?? null;
   const setQty = (variantId: string, qty: number) => {

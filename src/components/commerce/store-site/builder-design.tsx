@@ -333,6 +333,27 @@ export function PhotoDesign() {
   );
 }
 
+/** What stands at the price of the product page, in the settings of its main part. */
+export function PriceDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, view, setTheme } = useBuilder();
+  const id = useId();
+  const low = doc.theme.design?.prices?.lowStock;
+  const { min, max } = SHOP_DESIGN.prices.lowStock;
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">{t("atPrice.hint")}</p>
+      <DesignField group="prices" name="percent" hint={t("atPrice.percentHint")} />
+      <DesignField group="prices" name="tax" hint={t(view.preview.pricesIncludeTax === false ? "atPrice.taxOff" : "atPrice.taxHint")} />
+      <DesignField group="prices" name="stars" hint={t("atPrice.starsHint")} />
+      <Field id={id} row label={t("ownDesign.fields.lowStock")} hint={t("atPrice.lowHint")}>
+        <NumberInput id={id} auto first={min} value={low ?? min - 1} min={min} max={max}
+          onChange={(n) => setTheme({ design: withDesign(doc.theme.design, "prices", { lowStock: n < min ? undefined : n }) }, "design-prices-lowStock")} />
+      </Field>
+    </>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Product cards
 

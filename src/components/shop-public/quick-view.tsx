@@ -59,7 +59,7 @@ export function QuickView({ label, round, ...shown }: Shown & { label: string; r
 export function QuickViewBody({ handle, product, currency, href, portrait, title, onClose }: Shown & { title: string; onClose: () => void }) {
   const t = useTranslations('ShopPublic');
   const locale = useLocale();
-  const { code, circles } = useDesignExtras();
+  const { prices = {}, circles } = useDesignExtras();
   const names = optionNamesOf(product.variants);
   const first = product.variants.find((v) => v.inStock) ?? product.variants[0];
   const [picked, setPicked] = useState<Record<string, string>>(first?.options ?? {});
@@ -80,7 +80,7 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
     if (!sideCart) setAdded(true);
   };
   return (
-    <div data-product-layout="quick" className="grid gap-4 p-4 md:grid-cols-2 md:gap-6 md:p-6 [overflow-wrap:anywhere]">
+    <div data-product-layout="quick" className="grid grid-cols-1 gap-4 p-4 md:grid-cols-2 md:gap-6 md:p-6 [overflow-wrap:anywhere]">
       {/* On phones the photo leaves room for what is chosen. */}
       <div className={`mx-auto w-full md:max-w-none ${portrait ? 'max-w-[30dvh]' : 'max-w-[38dvh]'}`}>
         <ProductGallery images={product.images} name={product.name} index={image} onIndex={setImage} show="none" portrait={portrait} sizes="(min-width: 768px) 28rem, 100vw" />
@@ -88,7 +88,7 @@ export function QuickViewBody({ handle, product, currency, href, portrait, title
       <div className="flex min-w-0 flex-col gap-4">
         <div>
           <h2 id={title} className={`text-xl font-semibold md:pr-10 ${css.heading}`}>{product.name}</h2>
-          {variant && <PriceLine variant={variant} money={(minor) => priceText(minor, currency, locale, code)} space="mt-2 " />}
+          {variant && <PriceLine variant={variant} money={(minor) => priceText(minor, currency, locale, prices.code)} space="mt-2 " />}
         </div>
         <OptionPickers product={product} names={names} picked={picked} circles={circles} onPick={(next) => {
           setPicked(next);

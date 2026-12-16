@@ -141,6 +141,13 @@ describe('the photos of the product page', () => {
   });
 });
 
+describe('what stands at the price', () => {
+  it('keeps 0 pieces, which is never, and refuses half a piece', () => {
+    expect(readDesign({ prices: { lowStock: 0, tax: true } })).toEqual({ prices: { lowStock: 0, tax: true } });
+    expect(() => parseThemeSettings({ design: { prices: { lowStock: 2.5 } } })).toThrow(new ShopThemeError('design.prices.lowStock'));
+  });
+});
+
 describe('options, fields, windows, panels and the rest', () => {
   const vars = (design: ShopDesign) => themeCssVars(resolveTheme('wellness', { design }));
 

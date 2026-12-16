@@ -49,6 +49,7 @@ export interface ThemeEditorView {
     handle: string;
     name: string;
     currency: string | null;
+    pricesIncludeTax: boolean;
     whatsappPhone: string | null;
     products: PublicProduct[];
     /** Categories with products (the categories section). */
@@ -126,8 +127,8 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       SELECT v.number, v.created_at, (SELECT p.full_name FROM profiles p WHERE p.user_id=v.published_by AND p.account_id=v.account_id LIMIT 1) AS full_name
       FROM shop_theme_versions v
       WHERE v.account_id=${ctx.accountId}::uuid ORDER BY v.number DESC LIMIT ${THEME_VERSIONS_KEPT}` : [];
-    const [account] = await tx.$queryRaw<{ name: string; title: string | null; currency: string | null }[]>`
-      SELECT a.name, s.storefront_title AS title, s.currency FROM accounts a
+    const [account] = await tx.$queryRaw<{ name: string; title: string | null; currency: string | null; prices_include_tax: boolean | null }[]>`
+      SELECT a.name, s.storefront_title AS title, s.currency, s.prices_include_tax FROM accounts a
       LEFT JOIN commerce_settings s ON s.account_id=a.id WHERE a.id=${ctx.accountId}::uuid`;
     const [products, categories, tree, names, facts] = await Promise.all([
       loadProductsWith(tx, ctx.accountId, { limit: PREVIEW_PRODUCTS }, previewImage),
@@ -162,7 +163,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
       versions: versions.map((v) => ({ number: v.number, createdAt: v.created_at.toISOString(), publishedBy: v.full_name })),
       mediaUrls: Object.fromEntries(media.map((m) => [m.id, mediaObjectUrl(m.bucket, m.object_key)])),
       preview: {
-        handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null,
+        handle: row?.handle ?? 'preview', name: account?.title || account?.name || '', currency: account?.currency ?? null, pricesIncludeTax: account?.prices_include_tax ?? true,
         whatsappPhone: row?.whatsapp_phone ?? null, otp: !!row?.otp, products, categories,
         tree: tree.map((c) => ({ ...c, name: nameOf.get(c.id) ?? '' })), collections, facts,
         newest: await newestFirst(tx, ctx.accountId, products.map((p) => p.id)),

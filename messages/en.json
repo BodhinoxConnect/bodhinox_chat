@@ -14825,7 +14825,11 @@
           "picture": "Picture for the browser tab",
           "logoPhone": "Logo size on phones",
           "lightLogo": "Light logo",
-          "view": "Choose options in a window"
+          "view": "Choose options in a window",
+          "percent": "Discount in percent",
+          "tax": "\"Inclusive of all taxes\"",
+          "stars": "Stars of the reviews",
+          "lowStock": "\"Only N left\" from"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -14907,6 +14911,15 @@
         "sameHeight": "Same height",
         "likeGroup": "Like its group",
         "linkOff": "This link does nothing now: a block in the group is a link or a button itself. Take that one out to use this link."
+      },
+      "atPrice": {
+        "title": "At the price",
+        "hint": "For the product pages of the whole shop.",
+        "percentHint": "When the product had a higher price before.",
+        "taxHint": "Under the price of every product.",
+        "taxOff": "Not shown: in your store settings, prices do not include tax.",
+        "starsHint": "For products with reviews. Pressing them leads to the reviews.",
+        "lowHint": "Shown when this many pieces or fewer are left. Without a number it is 5, and 0 never shows it."
       }
     },
     "reviews": {
@@ -23999,7 +24012,9 @@
       "soldOutOption": "{value}, sold out",
       "maxReached": "Only {count} left",
       "buyBar": "Buy",
-      "buyNow": "Buy now"
+      "buyNow": "Buy now",
+      "percentOff": "{percent}% off",
+      "taxIncluded": "Inclusive of all taxes"
     },
     "home": "Home",
     "allProducts": "All products",

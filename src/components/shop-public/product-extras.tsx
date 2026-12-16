@@ -11,7 +11,7 @@ import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 
 /** Nothing without reviews; `preview` shows where they will be, without making any up. */
-export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false }: { reviews: ProductReviews | null; locale: string; timeZone: string; t: ShopT; preview?: boolean }) {
+export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, linked = false }: { reviews: ProductReviews | null; locale: string; timeZone: string; t: ShopT; preview?: boolean; /** The stars at the price lead here: it then stops below the header. */ linked?: boolean }) {
   const summary = reviews?.summary;
   if (!reviews || !summary) return preview ? (
     <section data-module="reviews" className="flex flex-col gap-4">
@@ -20,7 +20,7 @@ export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false }: 
     </section>
   ) : null;
   return (
-    <div data-module="reviews">
+    <div data-module="reviews" className={linked ? '[&>section]:scroll-mt-36' : undefined}>
       <ProductReviewsSection reviews={reviews} locale={locale} timeZone={timeZone} labels={{
         title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
         average: t('reviews.average', { average: summary.average }), count: t('reviews.count', { count: summary.count }),

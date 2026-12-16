@@ -9,8 +9,8 @@ import type { DesignOf } from '@/lib/commerce/shop-design';
 import type { ShopModule } from '@/lib/commerce/shop-sections';
 
 export interface DesignExtras {
-  /** The currency's letters after prices. */
-  code?: boolean;
+  /** The currency's letters after prices, and what else stands at them. */
+  prices?: DesignOf<'prices'>;
   /** Where the button of an empty cart leads. */
   emptyLink?: string;
   /** How the photos of the product page are shown. */
@@ -21,6 +21,6 @@ export interface DesignExtras {
 const Extras = createContext<DesignExtras>({});
 export const useDesignExtras = (): DesignExtras => use(Extras);
 
-export function DesignExtrasProvider({ code, emptyLink, photos, circles, children }: DesignExtras & { children: ReactNode }) {
-  return <Extras value={{ code, emptyLink, photos, circles }}>{children}</Extras>;
+export function DesignExtrasProvider({ prices, emptyLink, photos, circles, children }: DesignExtras & { children: ReactNode }) {
+  return <Extras value={{ prices, emptyLink, photos, circles }}>{children}</Extras>;
 }

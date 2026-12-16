@@ -28,6 +28,7 @@ import { useDesignExtras } from './design-context';
 import { PincodeCheck } from './pincode-check';
 import { PhotoZoom } from './photo-zoom';
 import { priceText } from './price-text';
+import { Stars } from './product-reviews';
 import { ProductGallery, showsAllPhotos } from './product-gallery';
 import { productArrangement } from './product-layout';
 import { clampQty, qtyCap, variantFor } from './product-options';
@@ -39,7 +40,7 @@ import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-store';
 
-export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, preview = false }: {
+export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, taxIncluded = false, preview = false }: {
   handle: string; product: PublicProduct; currency: string | null; canNotify: boolean;
   /** The template's layout: the page arrangement (layout.product) and the image shape (layout.image). */
   layout: Pick<ShopLayout, 'product' | 'image'>;
@@ -49,6 +50,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   modules?: ShopModules;
   /** The order of the details, what is left out and the side of the photos; left out, the usual page. */
   main?: ProductPage;
+  /** The shop's prices include tax: "Inclusive of all taxes" is said only then. */
+  taxIncluded?: boolean;
   /** The builder's preview: the page can be tried out, but nothing is stored, sent or opened. */
   preview?: boolean;
 }) {
@@ -77,8 +80,8 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   // "Save for later": kept in this browser until the visitor comes in through a shop session, which saves it to their contact.
   const savedIds = useSyncExternalStore(subscribeWishlist, wishlistSnapshot, () => '');
   const saved = variant ? savedIds.split(',').includes(variant.id) : false;
-  const { code, photos = {} } = useDesignExtras();
-  const money = (minor: number) => priceText(minor, currency, locale, code);
+  const { prices = {}, photos = {} } = useDesignExtras();
+  const money = (minor: number) => priceText(minor, currency, locale, prices.code);
 
   // The phone's buy bar: shown once the main button has scrolled up out of view (no scroll polling).
   const buyButton = useRef<HTMLButtonElement>(null);
@@ -133,7 +136,21 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
   const arrangement = productArrangement(layout.product, main?.side, allPhotos);
   const atSide = photos.show === 'side';
 
-  const price = (space = '') => variant && <PriceLine variant={variant} money={money} space={space} />;
+  const stars = prices.stars && product.rating && (
+    <>
+      <Stars value={product.rating.average} label={t('reviews.average', { average: product.rating.average })} />
+      <span className="underline underline-offset-4">{t('reviews.count', { count: product.rating.count })}</span>
+    </>
+  );
+  const taxNote = prices.tax && taxIncluded && <p className="text-sm opacity-70">{t('buy.taxIncluded')}</p>;
+  const price = (space = '') => variant && (taxNote || (stars && on('reviews')) ? (
+    <div className={`${space}flex flex-col items-start gap-1`}>
+      <PriceLine variant={variant} money={money} />
+      {taxNote}
+      {/* The reviews are further down this page (product-extras.tsx), unless the shop switched them off. */}
+      {stars && on('reviews') && <a href="#reviews" className="inline-flex min-h-11 items-center gap-2 text-sm">{stars}</a>}
+    </div>
+  ) : <PriceLine variant={variant} money={money} space={space} />);
   const addedLine = added && <AddedLine handle={handle} />;
   const isOff = (part: ProductPart) => !!main?.off?.includes(part);
 

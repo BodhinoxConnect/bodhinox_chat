@@ -400,7 +400,7 @@ function PreviewPage() {
     const searched = preview.products[0]?.categoryName ?? preview.products[0]?.name ?? "";
     const products = kind === "search" ? listed.filter((p) => (p.categoryName ?? p.name) === searched) : listed;
     const main = kind === "product" && product
-      ? <ProductBuy key={product.id} handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} main={productPageOf(doc, page)} preview />
+      ? <ProductBuy key={product.id} handle={preview.handle} product={product} currency={preview.currency} canNotify={false} layout={theme.layout} whatsappPhone={preview.whatsappPhone} modules={doc.modules} main={productPageOf(doc, page)} taxIncluded={preview.pricesIncludeTax} preview />
       : kind === "cart" ? (
         <div className="flex flex-col gap-4">
           <h1 className={`text-2xl font-semibold ${shopCss.heading}`}>{tShop("cart")}</h1>

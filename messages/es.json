@@ -14825,7 +14825,11 @@
           "picture": "Imagen para la pestaña del navegador",
           "logoPhone": "Tamaño del logotipo en el teléfono",
           "lightLogo": "Logotipo claro",
-          "view": "Elegir opciones en una ventana"
+          "view": "Elegir opciones en una ventana",
+          "percent": "Descuento en porcentaje",
+          "tax": "\"Todos los impuestos incluidos\"",
+          "stars": "Estrellas de las reseñas",
+          "lowStock": "\"Solo quedan N\" desde"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
@@ -14907,6 +14911,15 @@
         "sameHeight": "Misma altura",
         "likeGroup": "Como su grupo",
         "linkOff": "Este enlace no funciona ahora: un bloque del grupo ya es un enlace o un botón. Quita ese bloque para usar este enlace."
+      },
+      "atPrice": {
+        "title": "Junto al precio",
+        "hint": "Para las páginas de producto de toda la tienda.",
+        "percentHint": "Cuando el producto tenía antes un precio más alto.",
+        "taxHint": "Debajo del precio de cada producto.",
+        "taxOff": "No se muestra: según los ajustes de tu tienda, los precios no incluyen impuestos.",
+        "starsHint": "Para productos con reseñas. Al pulsarlas se va a las reseñas.",
+        "lowHint": "Se muestra cuando quedan estas unidades o menos. Sin número son 5, y con 0 no se muestra nunca."
       }
     },
     "reviews": {
@@ -23999,7 +24012,9 @@
       "soldOutOption": "{value}, sold out",
       "maxReached": "Only {count} left",
       "buyBar": "Buy",
-      "buyNow": "Comprar ahora"
+      "buyNow": "Comprar ahora",
+      "percentOff": "{percent}% de descuento",
+      "taxIncluded": "Todos los impuestos incluidos"
     },
     "home": "Inicio",
     "allProducts": "Todos los productos",

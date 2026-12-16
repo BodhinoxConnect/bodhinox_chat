@@ -121,8 +121,14 @@ export const SHOP_DESIGN = {
     emptyLink: { kind: 'link' },
   },
   icons: { weight: pick('thin', 'bold') },
-  /** The currency's letters after the price, on cards, the product page and in the cart. */
-  prices: { code: on },
+  prices: {
+    /** The currency's letters after the price, on cards, the product page and in the cart. */
+    code: on,
+    /** At the price of the product page: the discount in percent, that taxes are in it (only when they are), and stars that lead to the reviews. */
+    percent: on, tax: on, stars: on,
+    /** Pieces, not pixels: from how many left "Only N left" shows; 5 without it, and never with 0. */
+    lowStock: px(0, 99),
+  },
   /** The picture in the browser's tab; the logo without it. */
   tab: { picture: image },
 } as const satisfies Record<string, Record<string, DesignField>>;

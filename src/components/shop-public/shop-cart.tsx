@@ -79,8 +79,8 @@ function CartPage({ shop, buyer = null, one }: { shop: CartShopInfo; buyer?: Car
 
   const { lines, preview, loading, refresh, setQty } = useCartPreview(shop.handle, { one, onFail: setError });
 
-  const { code: withCode, emptyLink } = useDesignExtras();
-  const money = (minor: number) => priceText(minor, preview?.currency, locale, withCode);
+  const { prices, emptyLink } = useDesignExtras();
+  const money = (minor: number) => priceText(minor, preview?.currency, locale, prices?.code);
   const message = (c: string) => t(shopErrorKey(c));
   const cart = (lines ?? []).map((l) => ({ variantId: l.variantId, qty: l.qty }));
   const estimate: CartEstimate | null = preview?.estimate ?? null;
