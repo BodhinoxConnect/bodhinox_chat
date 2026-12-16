@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { Copy, FlaskConical, List, Loader2, Pencil, Plus, Power, RefreshCw, Trash2 } from 'lucide-react';
-import { useFormatter, useTranslations } from 'next-intl';
+import { useTranslations } from 'next-intl';
 
 import { RequireRole } from '@/components/auth/require-role';
 import { Badge } from '@/components/ui/badge';
@@ -27,6 +27,7 @@ import { createClient } from '@/lib/data/client';
 import { DEFAULT_HOURLY_CAP, HOOK_ACTIONS, RECEIPTS_PAGE_SIZE, type HookAction } from '@/lib/integrations/incoming-hooks/config';
 import type { HookMapping } from '@/lib/integrations/incoming-hooks/mapping';
 import type { HookCounts, HookReceipt, HookRow } from '@/lib/integrations/incoming-hooks/store';
+import { useFormatter } from '@/lib/format/use-formatter';
 import { cn } from '@/lib/utils';
 import { templateVariableCount } from './commerce-rules-editor';
 import { NumberSelect } from './numbers/number-select';
