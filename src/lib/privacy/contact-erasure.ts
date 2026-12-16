@@ -152,6 +152,8 @@ export async function runContactErasure(accountId: string, payload: Record<strin
     c.automationSteps = await tx.$executeRaw`UPDATE automation_pending_executions SET context='{}'::jsonb WHERE ${where}`;
     c.adLeads = await tx.$executeRaw`UPDATE meta_leads SET status='erased', field_data='[]'::jsonb, contact_id=NULL, ad_name=NULL,
       campaign_name=NULL, lead_created_at=NULL, fetched_at=NULL, fetch_error_code=NULL WHERE ${where}`;
+    // Mapped values of an incoming webhook post whose send still waits for review (v1.2-d).
+    c.incomingHookFields = await tx.$executeRaw`UPDATE incoming_hook_receipts SET fields=NULL WHERE ${where} AND fields IS NOT NULL`;
     c.aiQuestions = await tx.$executeRaw`DELETE FROM ai_unanswered_questions WHERE ${where}`;
     c.formAnswers = await tx.$executeRaw`DELETE FROM whatsapp_form_responses WHERE ${where}`;
     c.formSessions = await tx.$executeRaw`DELETE FROM whatsapp_form_sessions WHERE ${where}`;

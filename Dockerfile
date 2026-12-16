@@ -39,6 +39,9 @@ ARG NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED
 # "true" lets the browser post render errors to /api/ops/client-error (the server switch
 # ERROR_TRACKING_ENABLED must be "true" too, with ERROR_TRACKING_DSN). Unset: the browser sends nothing, as before.
 ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED
+# "true" shows incoming webhook links in Settings > Integrations; the server switch
+# INCOMING_HOOKS_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_INCOMING_HOOKS_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

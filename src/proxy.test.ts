@@ -149,6 +149,30 @@ describe('public booking exemption', () => {
     expect(response.status).toBe(401);
   });
 });
+describe('incoming webhook link exemption (v1.2-d)', () => {
+  const post = (url: string) =>
+    proxy(new NextRequest(`https://crm.test${url}`, { method: 'POST', headers: { cookie: 'bnx_access=jwt' } }));
+  const path = `/api/hooks/in/bhk_${'a'.repeat(43)}`;
+  afterEach(() => vi.unstubAllEnvs());
+  it('passes a POST with a staff session cookie and no CSRF header to the route while the switch is on', async () => {
+    vi.stubEnv('INCOMING_HOOKS_ENABLED', 'true');
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    expect((await post(path)).status).toBe(200);
+    expect(mocks.resolve).not.toHaveBeenCalled();
+    expect(mocks.mutation).not.toHaveBeenCalled();
+    // Only the public address: the settings API and look-alikes keep the session and CSRF checks.
+    expect((await post('/api/account/incoming-hooks')).status).toBe(403);
+    expect((await post('/api/hooks/inner')).status).toBe(403);
+  });
+  it('handles the same request exactly as before while the switch is off', async () => {
+    vi.stubEnv('INCOMING_HOOKS_ENABLED', '');
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    mocks.mutation.mockRejectedValue(new ForbiddenError('Invalid CSRF token'));
+    expect((await post(path)).status).toBe(403);
+  });
+});
+
 describe('website chat visitor API exemption (v1.2-w2)', () => {
   const path = '/api/public/webchat/wk_abcdefghijklmnopqrstuvwx/messages';
   const post = (url: string, cookie = 'bnx_access=jwt') =>

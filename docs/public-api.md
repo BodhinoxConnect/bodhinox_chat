@@ -608,6 +608,51 @@ resolve to a public address — requests to `localhost`, private/RFC1918
 ranges, link-local (incl. cloud metadata `169.254.169.254`), and similar
 internal targets are refused at delivery time.
 
+## Incoming webhook links
+
+For tools that can send a webhook but cannot call the API with a key (form tools, Zapier, Pabbly, Make, n8n).
+An admin makes a link in **Settings > Integrations > Incoming webhook links**; its address is shown once and is the
+only credential. Needs `INCOMING_HOOKS_ENABLED=true` on the installation; without it, every address answers 404.
+
+```bash
+curl -X POST "https://<your-host>/api/hooks/in/bhk_..." \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: lead-1042" \
+  -d '{"lead":{"phone":"+919876543210","name":"Asha"},"whatsapp_opt_in":"yes"}'
+```
+
+The body is a JSON object or an HTML form body (`application/x-www-form-urlencoded`), at most 64 KB. The link's
+settings name the field for each value with dots between levels (`lead.phone`, `items.0.name`). A phone number is
+required: with `+` and country code, or without one when the link has a default country code.
+
+| Status | Meaning |
+| --- | --- |
+| 202 | Accepted: `{"received":true,"id":"..."}`. The work runs a moment later; its result is in the link's log. A repeat answers `{"received":true,"duplicate":true}`. |
+| 400 | `invalid_body` (not a JSON object) or `invalid_idempotency_key` |
+| 404 | Unknown or turned-off link |
+| 413 | Body over 64 KB |
+| 415 | Another content type |
+| 422 | `phone_missing`: no usable phone number in the mapped field |
+| 429 | Over 300 posts a minute, or over the link's hourly limit; see `Retry-After` |
+| 503 | Not stored; post again |
+
+**Repeats.** Posts with the same `Idempotency-Key`, or the same value in the link's duplicate-check field, count once
+for as long as the receipt is kept (30 days). Without either, every post counts, so set one if your tool retries. A
+post that ended as failed or skipped in the link's log before any message was tried (a deleted template, a
+disconnected number, a full plan) can be posted again with the same key once that is fixed: it is taken again and
+answers with its `id`. Once a message was tried, also when WhatsApp refused it, a repeat does nothing.
+
+**Consent.** A marketing template is sent only when the mapped consent field says yes or the contact opted in before.
+A yes adds an opt-in; it never undoes an opt-out, and nothing is sent to a contact who opted out or is blocked.
+
+**What is kept.** The posted body is never stored. The mapped values are kept until the post is handled (up to 7 days
+when a send needs review, so **Send again** works for 7 days only); the log keeps the status, reason, time and contact for 30 days, longer only while a send still needs review.
+
+**Keep the address secret.** Anyone who has it can post. If it leaks, make a new address: the old one stops at once.
+
+In Zapier, Pabbly, Make or n8n use the step that sends a POST request to a URL, with JSON or form data (the steps'
+names differ between tools and were not checked against their documentation).
+
 ## Roadmap
 
 The public API now covers messaging, contacts, conversations,
