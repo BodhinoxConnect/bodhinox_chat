@@ -4923,6 +4923,46 @@ model whatsapp_calls {
   @@index([account_id, whatsapp_config_id, started_at(sort: Desc)])
 }
 
+/// v2.0-e (20270210500000_call_recordings): the workspace's call recording settings, written by admins. 'mode' is 'off' | 'all' |
+/// 'ask' and cannot leave 'off' without consent_confirmed_at (CHECK).
+model whatsapp_call_recording_settings {
+  account_id String @id @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  mode String @default("off")
+  retention_days Int @default(90)
+  consent_confirmed_at DateTime? @db.Timestamptz(6)
+  consent_confirmed_by String? @db.Uuid
+  notice_enabled Boolean @default(false)
+  notice_text String?
+  updated_by String? @db.Uuid
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+}
+
+/// v2.0-e (20270210500000_call_recordings): one row per recorded call, written by the worker only. The audio is in private object
+/// storage under keys derived from the ids; call_id is nulled when the call goes and the hourly sweep then removes the rest.
+model whatsapp_call_recordings {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  call_id String? @db.Uuid
+  recorded_by String @db.Uuid
+  /// 'recording' | 'processing' | 'ready' | 'failed'
+  status String @default("recording")
+  mime_type String
+  next_chunk Int @default(0)
+  byte_size BigInt @default(0)
+  partial Boolean @default(false)
+  duration_seconds Int?
+  /// 'none' | 'queued' | 'sent' | 'skipped' | 'failed' | 'uncertain'
+  notice_state String @default("none")
+  chunks_purged_at DateTime? @db.Timestamptz(6)
+  started_at DateTime @db.Timestamptz(6) @default(now())
+  ended_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@index([account_id, status, started_at])
+}
+
 /// Khaga Support (20270122000000): a member's support thread. Khaga answers while 'bot'; the SOP support app after hand-off (support link).
 model support_conversations {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid

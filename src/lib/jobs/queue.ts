@@ -36,7 +36,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // Batch 8: the daily per-workspace message cost sync from Meta (lib/whatsapp/message-cost-sync).
   'whatsapp.message_cost_sync',
   // v2.0-a: the one-minute sweep that closes WhatsApp calls left ringing (lib/whatsapp/calling/sweep).
-  'whatsapp.calls_sweep']);
+  'whatsapp.calls_sweep',
+  // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
+  'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

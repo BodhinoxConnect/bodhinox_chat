@@ -24,6 +24,9 @@ ARG NEXT_PUBLIC_WHATSAPP_PAY_ENABLED
 # "true" shows the per-number WhatsApp calls switch in Settings; the server switch
 # WHATSAPP_CALLING_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED
+# "true" shows call recording (settings, the Recording dot, the player); the server switch
+# WHATSAPP_CALL_RECORDING_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED
 # "true" lets the browser post render errors to /api/ops/client-error (the server switch
 # ERROR_TRACKING_ENABLED must be "true" too, with ERROR_TRACKING_DSN). Unset: the browser sends nothing, as before.
 ARG NEXT_PUBLIC_ERROR_TRACKING_ENABLED

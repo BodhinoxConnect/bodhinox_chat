@@ -15,6 +15,7 @@ import { createWorkerTimers, type WorkerLike } from '@/lib/calls/worker-timers';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { CallBar } from './call-bar';
 import { IncomingCallBanner } from './incoming-call-banner';
+import { useCallRecording } from './use-call-recording';
 
 export interface CallsApi {
   ringing: CallsSnapshot['ringing'];
@@ -83,6 +84,7 @@ function CallProviderOn({ children, createDeps }: { children: React.ReactNode; c
     controller?.getSnapshot ?? (() => EMPTY),
     () => EMPTY,
   );
+  useCallRecording(controller, snapshot.sessions);
 
   const api = useMemo<CallsApi>(() => ({
     ringing: snapshot.ringing,

@@ -10,6 +10,7 @@ import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import type { CallListItem } from '@/lib/calls/call-list';
 import { CallIcon } from './call-line';
 import { callLineKind, formatCallDuration } from './format';
+import { RecordingPlayer } from './recording-player';
 
 export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: string | null }) {
   const t = useTranslations('Calls.history');
@@ -28,6 +29,7 @@ export function CallRow({ call, chatHref }: { call: CallListItem; chatHref: stri
             <span className="text-foreground block truncate text-sm font-medium">{name}</span>
             <span className="text-muted-foreground block truncate text-xs">{call.number.label}</span>
             <span className="text-muted-foreground block text-xs sm:hidden">{started}</span>
+            <RecordingPlayer call={call} />
           </span>
         </span>
       </TableCell>
