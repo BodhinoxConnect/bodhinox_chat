@@ -28,6 +28,7 @@ import { getT } from '@/lib/i18n/translate';
 import { minorFromDb, parseMoney } from '@/lib/commerce/money';
 import { reverseEarnTx } from '@/lib/commerce/customer-ledger';
 import { restockTx, type StockLine } from '@/lib/commerce/stock';
+import { isStoreOrderSource } from '@/lib/commerce/store-order';
 import { loadRazorpaySecrets, PaymentProviderError } from './providers';
 import { createRefund, listRefunds, type RazorpayRefund, type RazorpayRefundStatus } from './razorpay';
 
@@ -71,12 +72,12 @@ export interface RefundJobPayload {
 export type RefundErrorCode =
   | 'not_found' | 'invalid_amount' | 'invalid_reason' | 'invalid_note' | 'not_refundable' | 'offline_payment'
   | 'amount_exceeds' | 'return_mismatch' | 'not_retryable' | 'not_reconcilable' | 'not_connected' | 'provider_unreachable'
-  | 'shipment_live';
+  | 'shipment_live' | 'external_readonly';
 
 const ERROR_STATUS: Record<RefundErrorCode, number> = {
   not_found: 404, invalid_amount: 400, invalid_reason: 400, invalid_note: 400, not_refundable: 409, offline_payment: 409,
   amount_exceeds: 409, return_mismatch: 400, not_retryable: 409, not_reconcilable: 409, not_connected: 409, provider_unreachable: 502,
-  shipment_live: 409,
+  shipment_live: 409, external_readonly: 409,
 };
 
 export class RefundError extends Error {
@@ -89,6 +90,13 @@ export class RefundError extends Error {
 }
 
 const worker = <T>(ctx: TenantContext, op: (tx: TenantTransaction) => Promise<T>) => withTenant(ctx, op, getWorkerPrisma());
+
+/** Money of a connected store's order is refunded in that store, never here. */
+export async function refuseStoreOrderRefundTx(tx: TenantTransaction, accountId: string, orderId: string | null): Promise<void> {
+  if (!orderId) return;
+  const [order] = await tx.$queryRaw<{ source: string }[]>`SELECT source FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
+  if (isStoreOrderSource(order?.source)) throw new RefundError('external_readonly');
+}
 
 interface LockedPayment {
   id: string;
@@ -166,6 +174,7 @@ export async function requestRefund(ctx: TenantContext & { userId: string }, inp
       const replay = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM customer_refunds WHERE account_id=${ctx.accountId}::uuid AND id=${refundId}::uuid`;
       if (replay[0]) return { refundId: replay[0].id };
     }
+    await refuseStoreOrderRefundTx(tx, ctx.accountId, payment.order_id);
     if (payment.source !== 'razorpay' || !payment.provider_payment_id) throw new RefundError('offline_payment');
     if (payment.status !== 'captured') throw new RefundError('not_refundable');
     if (input.amountMinor > (await refundableTx(tx, ctx.accountId, payment))) throw new RefundError('amount_exceeds');

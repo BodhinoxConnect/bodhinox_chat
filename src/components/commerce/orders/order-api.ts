@@ -12,6 +12,8 @@ export interface OrderListItem {
   id: string;
   source: OrderSource;
   external_id: string | null;
+  /** A connected store's own order number; absent from older responses. */
+  external_number?: string | null;
   status: OrderStatus;
   currency: string;
   subtotal_minor: number;
@@ -37,6 +39,10 @@ export interface OrderListItem {
 }
 
 export interface OrderDetail extends OrderListItem {
+  /** An order of a connected store: shown, never changed here. With the store's own status word and its admin page. */
+  read_only?: boolean;
+  external_status?: string | null;
+  store_url?: string | null;
   catalog_id: string | null;
   whatsapp_config_id: string | null;
   note: string | null;

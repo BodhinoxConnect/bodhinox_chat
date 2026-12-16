@@ -3367,7 +3367,8 @@
         "woocommerce": "WooCommerce",
         "manual": "Manual",
         "storefront": "Loja"
-      }
+      },
+      "storeSourceHint": "Executa somente para pedidos salvos da sua loja {source}. As mensagens de pedido definidas em Configurações para essa loja também continuam sendo enviadas."
     },
     "copyToFlow": {
       "action": "Copiar para um fluxo",
@@ -6661,7 +6662,9 @@
         "template_not_found": "Escolha um modelo aprovado.",
         "template_not_on_number": "Este modelo não pertence ao número de WhatsApp escolhido.",
         "number_not_found": "Esse número de WhatsApp não foi encontrado."
-      }
+      },
+      "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
+      "ordersLink": "Ver pedidos"
     },
     "workingHours": {
       "title": "Horário de atendimento e mensagem de ausência",
@@ -9471,7 +9474,9 @@
       "wp_status_completed": "Seu pedido foi concluído. Obrigado.",
       "wp_status_canceled": "Esta solicitação de pagamento foi cancelada.",
       "wp_instrument_exists": "Este pedido ou agendamento já tem uma solicitação ou um link de pagamento aberto. Cancele ou verifique primeiro.",
-      "wp_flow_default_body": "Revise e pague aqui no chat."
+      "wp_flow_default_body": "Revise e pague aqui no chat.",
+      "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá.",
+      "wp_external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
     },
     "commerceEvents": {
       "resolution": "Indique se o cliente recebeu a mensagem.",
@@ -9621,7 +9626,8 @@
       "not_implemented": "Esta ação ainda não está disponível.",
       "order_refunded": "Este pedido foi reembolsado integralmente, então não pode ser enviado.",
       "pickup_order": "Este pedido é retirado na loja, por isso não tem envio por transportadora.",
-      "over_shipped": "É mais do que resta para enviar deste item."
+      "over_shipped": "É mais do que resta para enviar deste item.",
+      "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
     },
     "demo": {
       "noConnect": "Este é o espaço de demonstração, então nenhum número de WhatsApp, conta do Instagram ou conta do Meta Ads pode ser conectado.",
@@ -11842,6 +11848,11 @@
         "cancelAmount": "Total do pedido: {amount}. Nada foi pago.",
         "refundTitle": "Cancelar e reembolsar {ref}?",
         "refundAmount": "{amount} volta para o cliente e depois o pedido é cancelado. O estoque volta quando o reembolso for processado."
+      },
+      "store": {
+        "readOnly": "Este pedido vem de {source}. Altere, envie ou reembolse em {source}.",
+        "open": "Abrir em {source}",
+        "status": "Status em {source}"
       }
     },
     "attention": {
@@ -14205,7 +14216,8 @@
         "not_reconcilable": "Não há nada a verificar neste reembolso: ele já está resolvido.",
         "not_connected": "A Razorpay não está conectada.",
         "provider_unreachable": "Não foi possível contatar a Razorpay. Tente novamente em breve.",
-        "shipment_live": "Este pedido tem um envio com transportadora. Cancele o envio antes de repor o estoque, ou reembolse sem repor e use Devoluções para os produtos que voltarem."
+        "shipment_live": "Este pedido tem um envio com transportadora. Cancele o envio antes de repor o estoque, ou reembolse sem repor e use Devoluções para os produtos que voltarem.",
+        "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
       },
       "toStoreCredit": "Reembolsar como crédito da loja",
       "toStoreCreditHelp": "Nenhum dinheiro é devolvido. O valor é adicionado na hora ao crédito da loja do cliente, para usar em um pedido futuro.",
@@ -14240,7 +14252,8 @@
         "currency_mismatch": "O pagamento deve estar na moeda do pedido.",
         "link_pending": "Um link de pagamento deste pedido ainda está sendo criado ou verificado. Verifique-o primeiro na página Pagamentos.",
         "link_paid": "O cliente acabou de pagar online, então nada foi registrado.",
-        "shipment_live": "Um envio com pagamento na entrega vai cobrar este pedido. Cancele esse envio primeiro ou registre o dinheiro quando o pedido for despachado."
+        "shipment_live": "Um envio com pagamento na entrega vai cobrar este pedido. Cancele esse envio primeiro ou registre o dinheiro quando o pedido for despachado.",
+        "external_readonly": "Este pedido é gerenciado na loja Shopify ou WooCommerce. Altere-o lá."
       }
     },
     "exceptions": {
@@ -14398,7 +14411,9 @@
         "consent_key_invalid": "O campo de consentimento pode usar letras, números, _ . : e - (até 100 caracteres).",
         "store_exists": "Esta loja já está conectada.",
         "store_limit": "Você atingiu o limite de lojas conectadas."
-      }
+      },
+      "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
+      "ordersLink": "Ver pedidos"
     },
     "commerceRules": {
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",

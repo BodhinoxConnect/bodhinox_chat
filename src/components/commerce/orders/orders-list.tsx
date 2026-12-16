@@ -11,6 +11,7 @@ import {
 import { useCan } from "@/hooks/use-can";
 import { useWorkspaceTime } from "@/hooks/use-workspace-time";
 import { useMatchMedia } from "@/hooks/use-match-media";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -33,6 +34,7 @@ import { OrderSettingsDialog } from "./order-settings-dialog";
 import {
   canCancelUnpaid, canTakeLinkPayment, COD_CONFIRM_TONE, FULFILMENT_TONE, fulfilmentState, orderRef, PAYMENT_TONE, paymentState,
 } from "@/lib/commerce/order-state";
+import { isStoreOrderSource } from "@/lib/commerce/store-order";
 import { StateBadge } from "./state-badge";
 import { BulkDispatchSheet, type BulkOrder } from "./bulk-dispatch-sheet";
 import { RowPlaceholders } from "./list-states";
@@ -50,6 +52,7 @@ type Tab = "orders" | "returns" | "quotes";
 
 /** The step a list row can offer without the order's detail (the drawer re-checks it with the full order). */
 function listStep(o: OrderListItem): "ship" | "deliver" | "confirm" | null {
+  if (isStoreOrderSource(o.source)) return null;
   if (o.refund_state === "full" && o.status !== "dispatched" && o.status !== "fulfilled") return null;
   if (o.status === "paid") return "ship";
   if (o.status === "dispatched") return "deliver";
@@ -229,7 +232,9 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
 
   const filtered = Boolean(q || status || source || tag || codConfirmation || payment || range.from || range.to);
   const selectable = canAdmin;
-  const allSelected = orders.length > 0 && orders.every((o) => selected.has(o.id));
+  // A connected store ships its own orders, so they take no checkbox.
+  const ownOrders = orders.filter((o) => !isStoreOrderSource(o.source));
+  const allSelected = ownOrders.length > 0 && ownOrders.every((o) => selected.has(o.id));
   const toggle = (id: string, on: boolean) => setSelected((prev) => {
     const next = new Set(prev);
     if (on) next.add(id); else next.delete(id);
@@ -346,7 +351,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
           header={selectable ? (
             <label className="-ml-1 flex min-h-11 items-center gap-2">
               <Checkbox checked={allSelected} indeterminate={!allSelected && selected.size > 0}
-                onCheckedChange={(on) => setSelected(on ? new Set(orders.map((o) => o.id)) : new Set())} />
+                onCheckedChange={(on) => setSelected(on ? new Set(ownOrders.map((o) => o.id)) : new Set())} />
               {tl("selectAll")}
             </label>
           ) : undefined}
@@ -361,7 +366,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 key={order.id}
                 className="hover:bg-muted/60"
                 chevron
-                leading={selectable ? (
+                leading={selectable && isStoreOrderSource(order.source) ? <span className="size-11" aria-hidden /> : selectable ? (
                   <label className="relative z-10 flex size-11 items-center justify-center">
                     <Checkbox checked={selected.has(order.id)} aria-label={tl("select", { ref })} onCheckedChange={(on) => toggle(order.id, on)} />
                   </label>
@@ -376,6 +381,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 }
                 subtitle={
                   <span className="inline-flex items-center gap-1.5">
+                    {isStoreOrderSource(order.source) && <Badge variant="outline">{tSource(order.source)}</Badge>}
                     <span className="font-medium tabular-nums text-foreground">{money(order.total_minor ?? order.subtotal_minor, order.currency)}</span>
                     <StateBadge tone={FULFILMENT_TONE[ful]}>{ts(`ful.${ful}`)}</StateBadge>
                     <StateBadge tone={PAYMENT_TONE[pay]}>{ts(`pay.${pay}`)}</StateBadge>
@@ -398,7 +404,7 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                 {selectable && (
                   <TableHead className="w-px">
                     <Checkbox checked={allSelected} indeterminate={!allSelected && selected.size > 0} aria-label={tl("selectAll")}
-                      onCheckedChange={(on) => setSelected(on ? new Set(orders.map((o) => o.id)) : new Set())} />
+                      onCheckedChange={(on) => setSelected(on ? new Set(ownOrders.map((o) => o.id)) : new Set())} />
                   </TableHead>
                 )}
                 <TableHead>{t("colOrder")}</TableHead>
@@ -424,15 +430,18 @@ function OrdersTab({ reloadKey, onOpenOrder, onNewOrder, onQueryChange }: {
                     onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) onOpenOrder(order.id); }}>
                     {selectable && (
                       <TableCell className="w-px" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-                        <label className="-m-3 flex size-11 items-center justify-center sm:-m-2 sm:size-8">
-                          <Checkbox checked={selected.has(order.id)} aria-label={tl("select", { ref })} onCheckedChange={(on) => toggle(order.id, on)} />
-                        </label>
+                        {!isStoreOrderSource(order.source) && (
+                          <label className="-m-3 flex size-11 items-center justify-center sm:-m-2 sm:size-8">
+                            <Checkbox checked={selected.has(order.id)} aria-label={tl("select", { ref })} onCheckedChange={(on) => toggle(order.id, on)} />
+                          </label>
+                        )}
                       </TableCell>
                     )}
                     <TableCell className="whitespace-nowrap">
                       <span className="font-medium tabular-nums text-foreground">{ref}</span>
+                      {isStoreOrderSource(order.source) && <Badge variant="outline" className="ml-2">{tSource(order.source)}</Badge>}
                       <div className="text-xs text-muted-foreground">
-                        {format.dateTime(new Date(order.created_at), { dateStyle: "medium" })} · {tSource(order.source)}
+                        {format.dateTime(new Date(order.created_at), { dateStyle: "medium" })}{!isStoreOrderSource(order.source) && <> · {tSource(order.source)}</>}
                       </div>
                       {order.tags && order.tags.length > 0 && <div className="mt-0.5 text-xs text-muted-foreground">{order.tags.map((x) => `#${x}`).join(" ")}</div>}
                     </TableCell>
@@ -498,6 +507,8 @@ function OrderRowMenu({ order, step, onOpenOrder }: {
   const canAct = useCan("send-messages");
   const canAdmin = useCan("edit-settings");
   const ref = orderRef(order);
+  // A connected store's order is only opened here: everything else happens in the store.
+  const own = !isStoreOrderSource(order.source);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={ts("orderActions", { ref })}
@@ -513,11 +524,11 @@ function OrderRowMenu({ order, step, onOpenOrder }: {
         {canAdmin && canCancelUnpaid(order) && (
           <DropdownMenuItem onClick={() => onOpenOrder(order.id, "pay")}><Banknote className="h-4 w-4" /> {ts("recordPayment")}</DropdownMenuItem>
         )}
-        {canAct && order.conversation_id && (
+        {own && canAct && order.conversation_id && (
           <DropdownMenuItem onClick={() => onOpenOrder(order.id, "update")}><Send className="h-4 w-4" /> {ts("sendUpdate")}</DropdownMenuItem>
         )}
-        {((canAdmin && order.status === "paid") || (canAct && canCancelUnpaid(order))) && <DropdownMenuSeparator />}
-        {canAdmin && order.status === "paid" && (
+        {((own && canAdmin && order.status === "paid") || (canAct && canCancelUnpaid(order))) && <DropdownMenuSeparator />}
+        {own && canAdmin && order.status === "paid" && (
           <DropdownMenuItem variant="destructive" onClick={() => onOpenOrder(order.id, "refund")}><Undo2 className="h-4 w-4" /> {ts("refund")}</DropdownMenuItem>
         )}
         {canAct && canCancelUnpaid(order) && (

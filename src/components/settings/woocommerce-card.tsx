@@ -6,6 +6,7 @@
 // together with the delivery URL to paste into WooCommerce.
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { toast } from 'sonner';
 import { Copy, Loader2, ShoppingBag, Trash2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -18,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RequireRole } from '@/components/auth/require-role';
 import { authFetch } from '@/lib/auth/client';
+import { storeOrderTriggersOn } from '@/lib/commerce/store-order';
 import type { CommerceEventName } from '@/lib/commerce/event-rules';
 import { CommerceRulesEditor } from './commerce-rules-editor';
 import { SettingsPanelHead } from './settings-panel-head';
@@ -162,6 +164,13 @@ function WooCommerceCardInner() {
                   </p>
                 </div>
               ))}
+              {storeOrderTriggersOn() && (
+                <SettingsBlock>
+                  <p className="text-muted-foreground text-xs">
+                    {t('ordersSaved')} <Link href="/commerce/orders" className="text-primary hover:underline">{t('ordersLink')}</Link>
+                  </p>
+                </SettingsBlock>
+              )}
             </SettingsGroup>
           )}
 

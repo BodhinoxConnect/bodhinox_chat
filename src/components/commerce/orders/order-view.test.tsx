@@ -1,0 +1,69 @@
+// The order screen of a connected store's order (v1.2-b): a notice and a link to the store, and nothing that changes it.
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ order: null as unknown }));
+// A static render runs no effect, so the loaded state is put in place of the first two pieces of state (order, "loading").
+vi.mock('react', async (original) => {
+  const react = await original<typeof import('react')>();
+  const useState = (initial: unknown) => {
+    if (h.order && initial === null) {
+      const order = h.order;
+      h.order = null;
+      return react.useState(order);
+    }
+    return react.useState(initial === 'loading' ? 'ready' : initial);
+  };
+  return { ...react, useState };
+});
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock('@/hooks/use-can', () => ({ useCan: () => true }));
+vi.mock('@/components/ui/confirm-dialog', () => ({ useConfirm: () => async () => true }));
+vi.mock('@/components/commerce/payments/customer-payments-table', () => ({ OrderPaymentsPanel: () => <i>payments-panel</i> }));
+vi.mock('@/components/commerce/payments/offline-payment-dialog', () => ({ OfflinePaymentDialog: () => null }));
+vi.mock('./order-fulfilment-panel', () => ({ OrderFulfilmentPanel: () => <i>shipment-panel</i> }));
+vi.mock('./order-edit-panel', () => ({ OrderEditPanel: () => <i>edit-panel</i> }));
+
+import en from '../../../../messages/en.json';
+import { OrderView } from './order-view';
+
+const base = {
+  id: '33333333-3333-4333-8333-333333333333', external_id: '450789469', external_number: '#1001', status: 'paid', currency: 'INR', subtotal_minor: 50000,
+  total_minor: 50000, discount_minor: 0, shipping_minor: 0, tax_minor: 0, cod_fee_minor: 0, amount_paid_minor: 50000, amount_refunded_minor: 0, refund_state: 'none',
+  payment_method: 'online', paid_at: '2026-12-16T10:00:00Z', created_at: '2026-12-16T10:00:00Z', updated_at: '2026-12-16T10:00:00Z', item_count: 1,
+  contact: null, conversation_id: null, tags: [], note: null, risk: { level: 'low', reasons: [] }, shipping_address: null, extras: null, customer_note: null,
+  items: [{ id: 'i1', name: 'Neem soap', retailer_id: null, quantity: 2, unit_price_minor: 25000, line_total_minor: null, currency: 'INR' }],
+};
+const render = (over: object) => {
+  h.order = { ...base, ...over };
+  return renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" messages={en} timeZone="UTC" now={new Date('2026-12-16T10:00:00Z')}><OrderView orderId={base.id} /></NextIntlClientProvider>,
+  );
+};
+const PANELS = ['payments-panel', 'shipment-panel', 'edit-panel'];
+
+describe('OrderView', () => {
+  it('shows a store order read-only, with its status there and a safe link to it', () => {
+    const url = 'https://demo.myshopify.com/admin/orders/450789469';
+    const html = render({ source: 'shopify', priced_at: null, read_only: true, external_status: 'partially_paid', store_url: url });
+    expect(html).toContain('#1001');
+    expect(html).toContain('This order comes from Shopify. Change, ship or refund it in Shopify.');
+    expect(html).toContain('partially_paid');
+    expect(html).toContain('Neem soap');
+    expect(html.match(/<a [^>]*myshopify[^>]*>/)?.[0]).toMatch(/(?=.*target="_blank")(?=.*rel="noopener noreferrer")/);
+    for (const text of [...PANELS, 'Tax invoice', 'aria-haspopup']) expect(html, text).not.toContain(text);
+  });
+
+  it('shows no link when the store is gone', () => {
+    const html = render({ source: 'woocommerce', priced_at: null, read_only: true, external_status: null, store_url: null });
+    expect(html).toContain('This order comes from WooCommerce.');
+    expect(html).not.toContain('Open in WooCommerce');
+  });
+
+  it('keeps every control of an order of the Bodhinox shop', () => {
+    const html = render({ source: 'storefront', external_id: null, external_number: null, priced_at: '2026-12-16T10:00:00Z', read_only: false, store_url: null });
+    for (const text of [...PANELS, 'aria-haspopup']) expect(html, text).toContain(text);
+    expect(html).not.toContain('This order comes from');
+  });
+});

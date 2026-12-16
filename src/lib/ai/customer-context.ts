@@ -64,7 +64,7 @@ const PAYMENT_WORDS: Record<PaymentState, string> = {
 interface ShopRow { handle: string | null; currency: string | null }
 interface ProductRow { id: string; name: string; min_minor: bigint; max_minor: bigint; in_stock: boolean }
 interface OrderRow {
-  id: string; external_id: string | null; status: OrderStatus; refund_state: RefundState | null; payment_method: string | null;
+  id: string; external_id: string | null; source: string; external_number: string | null; status: OrderStatus; refund_state: RefundState | null; payment_method: string | null;
   paid_at: Date | null; currency: string; total_minor: bigint | null; courier_name: string | null; tracking_status: string | null;
 }
 
@@ -103,7 +103,7 @@ async function productLines(tx: TenantTransaction, accountId: string, shop: Shop
 async function orderLines(tx: TenantTransaction, accountId: string, contactId: string, handle: string | null): Promise<string[]> {
   // The newest live parcel per order in the same query (split shipments: the newest one's courier is shown).
   const rows = await tx.$queryRaw<OrderRow[]>`
-    SELECT o.id::text AS id, o.external_id, o.status, o.refund_state, o.payment_method, o.paid_at, o.currency, o.total_minor,
+    SELECT o.id::text AS id, o.external_id, o.source, o.external_number, o.status, o.refund_state, o.payment_method, o.paid_at, o.currency, o.total_minor,
       s.courier_name, s.tracking_status
     FROM orders o
     LEFT JOIN LATERAL (

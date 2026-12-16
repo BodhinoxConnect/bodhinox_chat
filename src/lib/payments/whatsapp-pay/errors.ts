@@ -29,6 +29,7 @@ const STATUS = {
   needs_shipping_address: 409,
   reference_conflict: 409,
   instrument_exists: 409,
+  external_readonly: 409,
   config_not_found: 422,
   not_found: 404,
   not_cancellable: 409,

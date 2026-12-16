@@ -21,6 +21,9 @@ ARG NEXT_PUBLIC_WHATSAPP_COEXISTENCE_ENABLED
 # "true" shows WhatsApp Pay ("Pay in chat" and its settings); the server switch
 # WHATSAPP_PAY_ENABLED must be "true" too. Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_PAY_ENABLED
+# "true" offers Shopify and WooCommerce in the order triggers of rules and flows; the server switch
+# EXTERNAL_ORDERS_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_EXTERNAL_ORDERS_ENABLED
 # "true" shows the per-number WhatsApp calls switch in Settings; the server switch
 # WHATSAPP_CALLING_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED
