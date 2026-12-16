@@ -271,7 +271,7 @@
 /* ---- Product slider ---- */
 .slider {
   display: flex;
-  gap: 0.75rem;
+  gap: var(--between-low, 0.75rem);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-snap-type: x mandatory;
@@ -281,8 +281,8 @@
 .slider > * { flex: 0 0 44%; min-width: 0; scroll-snap-align: start; }
 [data-card='row'] .slider > * { flex-basis: 85%; }
 @container (min-width: 48rem) {
-  .slider { gap: 1rem; }
-  .slider > *, [data-card='row'] .slider > * { flex-basis: calc((100% - (var(--cols) - 1) * 1rem) / var(--cols)); }
+  .slider { gap: var(--between, 1rem); }
+  .slider > *, [data-card='row'] .slider > * { flex-basis: calc((100% - (var(--cols) - 1) * var(--between, 1rem)) / var(--cols)); }
 }
 
 /* ---- Running line of text ---- */

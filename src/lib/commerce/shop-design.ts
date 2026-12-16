@@ -65,6 +65,14 @@ export const SHOP_DESIGN = {
     photoPad: px(0, 24), photoCorners: px(0, 40),
     /** On phones the photos of a product are swiped on its card; for the looks with the photo above the words. */
     swipe: on,
+    /** The same on wide screens, with arrows under the mouse. Only together with `swipe`. */
+    swipeWide: on,
+    /** The button on the card, apart from the other main buttons, and whether phones have it. */
+    buttonFill: color, buttonText: color, buttonPhone: pick('hide'),
+    /** The colors of a product: like the circles of its page (`circles`), or as small photos where the variants have one. */
+    dots: pick('same', 'photo'),
+    /** Between the cards of a list, and around a whole page of them. Less of it on phones. */
+    across: px(0, 48), down: px(0, 80), around: px(0, 100),
     nameSize: px(12, 28), nameWeight: pick('normal', 'medium', 'bold'), priceSize: px(12, 28), priceColor: color,
   },
   main: button,
@@ -172,10 +180,16 @@ export const SHOP_DESIGN = {
   buyBar: { phone: pick('hide'), wide: on },
   /** The products under the product (TogetherBlock). At most 4 are loaded, so there can be fewer but not more. The heading is one of our own phrases. */
   together: { count: pick('1', '2', '3'), columns: pick('2', '3', '4'), title: pick('like', 'with', 'more') },
-  /** The stars of reviews, and whether the number of reviews stands beside them. */
-  stars: { color, count: pick('hide') },
+  /** The stars of reviews, and whether the number of reviews stands beside them. "single" is one star with the rating in numbers. */
+  stars: { color, count: pick('hide'), look: pick('outline', 'single') },
+  /** The link of a list of products in a section to all of them: its words, as one of the shop's buttons, and under the products instead of above them. */
+  viewAll: { label: { kind: 'words', max: 30 }, look: pick('main', 'second'), place: pick('under') },
   /** Fields of the shop itself: search, sorting and filters, pincode and discount code. Never those of sign-in, account and checkout. */
-  fields: { fill: color, text: color, border: px(0, 4), borderColor: color, corners: px(0, 40) },
+  fields: {
+    fill: color, text: color, border: px(0, 4), borderColor: color, corners: px(0, 40),
+    /** The filters in use stand above the products as small links that take them away. */
+    chips: on,
+  },
   /** Pop-ups, the age check and the size guide; the full-screen photo takes the colors. */
   window: over,
   /** The side cart, the filters and the menus of the header. */
@@ -212,6 +226,10 @@ export const SHOP_DESIGN = {
     percent: on, tax: on, stars: on,
     /** Pieces, not pixels: from how many left "Only N left" shows; 5 without it, and never with 0. */
     lowStock: px(0, 99),
+    /** "Only a few left", without the number. */
+    few: on,
+    /** The old price before the new one, on cards and the product page. */
+    oldFirst: on,
   },
   /** The picture in the browser's tab; the logo without it. */
   tab: { picture: image },
@@ -304,7 +322,7 @@ export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined
 
 /** What is the shop's and not a look, so it stays when the shop takes another theme. */
 export function keptDesign(design: ShopDesign | undefined): ShopDesign | undefined {
-  const { card, header, news, cart, prices, tab, buyBar, together, stars, photos } = design ?? {};
-  return readDesign({ card: { view: card?.view, swipe: card?.swipe }, header: { lightLogo: header?.lightLogo }, news: { seconds: news?.seconds },
-    cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon, title: cart?.title, added: cart?.added }, prices, tab, buyBar, together, stars: { count: stars?.count }, photos: { own: photos?.own } });
+  const { card, header, news, cart, prices, tab, buyBar, together, stars, photos, viewAll, fields } = design ?? {};
+  return readDesign({ card: { view: card?.view, swipe: card?.swipe, swipeWide: card?.swipeWide, buttonPhone: card?.buttonPhone }, header: { lightLogo: header?.lightLogo }, news: { seconds: news?.seconds },
+    cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon, title: cart?.title, added: cart?.added }, prices, tab, buyBar, together, stars: { count: stars?.count }, photos: { own: photos?.own }, viewAll: { label: viewAll?.label }, fields: { chips: fields?.chips } });
 }

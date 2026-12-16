@@ -51,7 +51,7 @@ export default async function ShopLinksPage({ params }: Props) {
       {page.products.length > 0 && (
         <section className="w-full text-left" aria-labelledby="featured-heading">
           <h2 id="featured-heading" className={`mb-3 text-lg font-semibold ${css.heading}`}>{t('featured')}</h2>
-          <ProductGrid columns={3}>
+          <ProductGrid columns={3} look={shop.theme.layout.look}>
             {page.products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={shop.currency}
               layout={shop.theme.layout} locale={locale} labels={{ soldOut: ts('soldOut'), from: ts('from'), ...buttonLabels(ts as unknown as ShopT, shop.theme.layout) }} />)}
           </ProductGrid>

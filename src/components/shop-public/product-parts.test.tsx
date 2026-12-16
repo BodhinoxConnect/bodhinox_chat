@@ -74,3 +74,16 @@ describe('what stands at the price', () => {
     expect([line(undefined, 5), line(undefined, 6), line({ lowStock: 8 }, 8), line({ lowStock: 0 }, 1)].map((html) => /Only/.test(html))).toEqual([true, false, true, false]);
   });
 });
+
+describe('words the shop chose at the price', () => {
+  it('say that little is left without the number', () => {
+    const few = draw({ few: true }, <><StockLine variant={variant({ available: 3 })} /><MostLine variant={variant({ available: 3 })} qty={3} cap={3} /></>);
+    expect(few).toContain('Only a few left');
+    expect(few).not.toContain('3');
+  });
+  it('put the old price first', () => {
+    const line = (oldFirst?: true) => draw({ oldFirst }, <PriceLine variant={variant({ priceMinor: 100, compareAtMinor: 200 })} money={String} />);
+    expect(line()).toMatch(/>100<[^]*>200</);
+    expect(line(true)).toMatch(/>200<[^]*>100</);
+  });
+});

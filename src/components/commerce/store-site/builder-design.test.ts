@@ -77,6 +77,11 @@ describe("hardToRead", () => {
     const words = (text: string, footer: ShopLayout["footer"]) => hardToRead("footer", themeWith({ footer: { text } }, { footer }));
     expect([words("#eeeeee", "columns"), words("#eeeeee", "dark"), words("#222222", "dark")]).toEqual([true, false, true]);
   });
+  it("reads the button of a card on its own color, while cards have one", () => {
+    expect(hardToRead("card", themeWith({ card: { buttonFill: "#ffee00", buttonText: "#ffffff" } }))).toBe(true);
+    expect(hardToRead("card", themeWith({ card: { button: "hide", buttonFill: "#ffee00", buttonText: "#ffffff" } }))).toBe(false);
+  });
+
   it("asks less of stars, which are not words", () => {
     expect(hardToRead("stars", themeWith({ stars: { color: "#ffdd00" } }))).toBe(true);
     expect(hardToRead("stars", themeWith({ stars: { color: "#c27c00" } }))).toBe(false);
@@ -100,6 +105,8 @@ describe("the words of the settings", () => {
       ...DESIGN_GROUPS.map((group) => `ownDesign.groups.${group}`), ...["like", "with", "more", "auto"].map((v) => `together.titles.${v}`),
       ...Object.entries({ shows: SHOP_DESIGN.photos.show.options, phones: SHOP_DESIGN.photos.phone.options, shares: SHOP_DESIGN.photos.details.options, signs: ["thin", ...SHOP_DESIGN.photos.arrow.options], boxes: ["circle", ...SHOP_DESIGN.photos.arrowBox.options] }).flatMap(([name, options]) => options.map((v) => `photoLook.${name}.${v}`)),
       ...["phone", "small", "low", "own", "between", "details", "arrow", "arrowBox"].map((v) => `ownDesign.fields.${v}`), "photoLook.ownHint", "photoLook.lowHint", "photoLook.arrowHint",
+      ...["filled", ...SHOP_DESIGN.stars.look.options, ...SHOP_DESIGN.viewAll.look.options].map((v) => `ownDesign.looks.${v}`), ...["above", ...SHOP_DESIGN.viewAll.place.options].map((v) => `ownDesign.places.${v}`), ...["circles", ...card.dots.options].map((v) => `ownDesign.dotLooks.${v}`),
+      ...["label", "swipeWide", "buttonFill", "buttonText", "buttonPhone", "dots", "across", "down", "around", "few", "oldFirst", "chips"].map((v) => `ownDesign.fields.${v}`), ...["buttonMore", "viewAllHint", "chipsHint", "fewHint", "oldFirstHint"].map((v) => `ownDesign.${v}`),
       ...["buttons", ...options.look.options].map((v) => `ownDesign.looks.${v}`), ...["open", ...cart.coupon.options].map((v) => `ownDesign.coupons.${v}`),
       ...["look", "swipe", "coupon", "wide"].map((v) => `ownDesign.fields.${v}`), ...SHOP_DESIGN.main.font.options.map((v) => `choices.font.${v}`),
       ...Object.keys(header).filter((name) => !["fill", "text", "border", "borderColor"].includes(name)).map((v) => `ownDesign.fields.${v}`), ...["icons", ...header.tools.options].map((v) => `ownDesign.toolLooks.${v}`), ...["number", ...header.cartCount.options].map((v) => `ownDesign.counts.${v}`),

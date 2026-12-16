@@ -47,7 +47,8 @@ export function hardToRead(group: DesignGroup, { design, colors, layout }: Pick<
   switch (group) {
     // The words of this look are white on the picture.
     case "card": {
-      const { fill, text, priceColor } = design?.card ?? {};
+      const { fill, text, priceColor, button, buttonFill, buttonText } = design?.card ?? {};
+      if (button !== "hide" && weak(buttonText, buttonFill ?? design?.main?.fill ?? colors.primary)) return true;
       if (layout.card === "overlay") return weak(priceColor, "#1c1c1c");
       // A plain card has no color of its own: it stands on the page.
       const back = fill ?? (layout.card === "plain" ? colors.background : colors.surface);
@@ -89,11 +90,12 @@ const OPTION_WORDS: Record<string, string> = {
   nameWeight: "choices.weight", place: "ownDesign.places", button: "ownDesign", leading: "choices.leading", weight: "ownDesign.weights", look: "ownDesign.looks", coupon: "ownDesign.coupons",
   phoneMenu: "choices.align", tools: "ownDesign.toolLooks", cartCount: "ownDesign.counts",
   phoneLinks: "ownDesign.phoneLinks", lineWidth: "ownDesign.lineWidths", logoHome: "ownDesign", searchSide: "choices.align", shotShape: "ownDesign.shapes", itemCount: "ownDesign", added: "ownDesign.addedLooks",
+  buttonPhone: "ownDesign", dots: "ownDesign.dotLooks",
   phone: "photoLook.phones", details: "photoLook.shares", arrow: "photoLook.signs", arrowBox: "photoLook.boxes",
 };
 /** What a choice is called while it is left as it is, where "Automatic" would not say what that looks like. */
 const USUAL_WORDS: Record<string, string> = { tools: "ownDesign.toolLooks.icons", cartCount: "ownDesign.counts.number", phoneLinks: "ownDesign.phoneLinks.closed", lineWidth: "ownDesign.lineWidths.full", logoHome: "ownDesign.show",
-  arrow: "photoLook.signs.thin", arrowBox: "photoLook.boxes.circle", itemCount: "ownDesign.sideOnly", added: "ownDesign.addedLooks.open" };
+  buttonPhone: "ownDesign.show", dots: "ownDesign.dotLooks.circles", arrow: "photoLook.signs.thin", arrowBox: "photoLook.boxes.circle", itemCount: "ownDesign.sideOnly", added: "ownDesign.addedLooks.open" };
 /** "titleSpacing" has the words of "spacing". */
 const ENDINGS = { Leading: "leading", Spacing: "spacing", Font: "font", Case: "letterCase" } as const;
 
@@ -308,7 +310,7 @@ export function FieldDesigns() {
           <h4 className="text-[13px] font-semibold">{t("ownDesign.groups.fields")}</h4>
           <p className="text-xs text-muted-foreground">{t("ownDesign.fieldsHint")}</p>
         </div>
-        <DesignFields group="fields" first={["fill", "text", "corners"]} more={[...edgeOf(own?.border, true)]} />
+        <DesignFields group="fields" first={["fill", "text", "corners"]} more={[...edgeOf(own?.border, true), "chips"]} />
       </section>
       <Part title={t("ownDesign.groups.find")}><DesignFields group="find" first={["corners", "letterCase"]} more={[]} /></Part>
       <Part title={t("ownDesign.groups.pill")} hint={t("ownDesign.pillHint")}>
@@ -442,9 +444,25 @@ export function StarDesign() {
       </div>
       <SwitchRow label={t("stars.count")} hint={t("stars.countHint")} checked={doc.theme.design?.stars?.count !== "hide"}
         onChange={(on) => setTheme({ design: withDesign(doc.theme.design, "stars", { count: on ? undefined : "hide" }) })} />
+      <MoreOptions inUse={!!doc.theme.design?.stars?.look}><DesignField group="stars" name="look" label={t("fields.look")} auto={t("ownDesign.looks.filled")} /></MoreOptions>
       <WeakNote group="stars" />
       <DesignReset group="stars" />
     </>
+  );
+}
+
+/** The link from a section's products to all of them, in the whole shop. */
+export function ViewAllDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { theme } = useBuilder();
+  return (
+    <MoreOptions label={t("ownDesign.groups.viewAll")} inUse={!!theme.design?.viewAll}>
+      <p className="text-xs text-muted-foreground">{t("ownDesign.viewAllHint")}</p>
+      <DesignField group="viewAll" name="label" />
+      <DesignField group="viewAll" name="look" label={t("fields.look")} auto={t("fields.link")} />
+      <DesignField group="viewAll" name="place" label={t("list.place")} auto={t("ownDesign.places.above")} />
+      <DesignReset group="viewAll" />
+    </MoreOptions>
   );
 }
 
@@ -465,6 +483,10 @@ export function PriceDesign() {
         <NumberInput id={id} auto first={min} value={low ?? min - 1} min={min} max={max}
           onChange={(n) => setTheme({ design: withDesign(doc.theme.design, "prices", { lowStock: n < min ? undefined : n }) }, "design-prices-lowStock")} />
       </Field>
+      <MoreOptions inUse={!!doc.theme.design?.prices?.oldFirst || !!doc.theme.design?.prices?.few}>
+        {low !== 0 && <DesignField group="prices" name="few" hint={t("ownDesign.fewHint")} />}
+        <DesignField group="prices" name="oldFirst" hint={t("ownDesign.oldFirstHint")} />
+      </MoreOptions>
     </>
   );
 }
@@ -532,7 +554,9 @@ export function CardDesign() {
       {/* The edge a look has by itself has no color to choose: only one of the shop's own does. */}
       <DesignFields group="card" first={["align", ...(onPicture ? [] : ["fill", "text"] as const), "corners"]}
         more={["gap", "pad", "border", ...(own?.border ? ["borderColor"] as const : []), "shadow", ...(onPicture || look === "row" ? [] : ["photoPad"] as const), ...(onPicture || bare ? [] : ["photoCorners"] as const),
-          "nameSize", "nameWeight", "priceSize", "priceColor"]} />
+          "nameSize", "nameWeight", "priceSize", "priceColor", ...(shownParts(look, own?.parts).includes("colors") ? ["dots"] as const : []),
+          ...(own?.swipe && (look === "plain" || look === "bordered") ? ["swipeWide"] as const : []), "across", "down", "around"]}
+        folded={own?.button === "hide" ? undefined : { label: t("ownDesign.buttonMore"), names: ["buttonFill", "buttonText", "buttonPhone"] }} />
     </>
   );
 }

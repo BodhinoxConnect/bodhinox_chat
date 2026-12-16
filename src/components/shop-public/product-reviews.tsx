@@ -1,11 +1,19 @@
 import type { ProductReviews } from '@/lib/commerce/review-data';
+import type { DesignOf } from '@/lib/commerce/shop-design';
 import css from './shop.module.css';
 
-/** Five stars filled to `value` (0 to 5); the text label is for screen readers. */
-export function Stars({ value, label }: { value: number; label: string }) {
+export type StarLook = DesignOf<'stars'>['look'];
+
+/** Five stars filled to `value` (0 to 5); the text label is for screen readers. "outline" draws the edges of those that are not filled, "single" one star and the number. */
+export function Stars({ value, label, look }: { value: number; label: string; look?: StarLook }) {
+  if (look === 'single') return (
+    <span role="img" aria-label={label} className="inline-flex items-baseline gap-1 whitespace-nowrap leading-none">
+      <span aria-hidden className="text-[var(--shop-primary)]">★</span><span aria-hidden className="font-medium tabular-nums">{value}</span>
+    </span>
+  );
   return (
     <span role="img" aria-label={label} className="relative inline-block whitespace-nowrap leading-none">
-      <span aria-hidden className="opacity-25">★★★★★</span>
+      {look === 'outline' ? <span aria-hidden className="text-[var(--shop-primary)]">☆☆☆☆☆</span> : <span aria-hidden className="opacity-25">★★★★★</span>}
       <span aria-hidden className="absolute inset-y-0 left-0 overflow-hidden whitespace-nowrap text-[var(--shop-primary)]"
         style={{ width: `${Math.max(0, Math.min(5, value)) * 20}%` }}>★★★★★</span>
     </span>
@@ -24,7 +32,7 @@ export interface ReviewLabels {
 }
 
 /** The product page's reviews: average and count, then the latest published ones. Shows nothing when there are none. */
-export function ProductReviewsSection({ reviews, locale, timeZone, labels }: { reviews: ProductReviews; locale: string; timeZone: string; labels: ReviewLabels }) {
+export function ProductReviewsSection({ reviews, locale, timeZone, labels, look }: { reviews: ProductReviews; locale: string; timeZone: string; labels: ReviewLabels; look?: StarLook }) {
   if (!reviews.summary) return null;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone });
   return (
@@ -32,7 +40,8 @@ export function ProductReviewsSection({ reviews, locale, timeZone, labels }: { r
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 id="reviews-title" className={`text-xl font-semibold ${css.heading}`}>{labels.title}</h2>
         <p className="flex items-center gap-2 text-sm">
-          <Stars value={reviews.summary.average} label={labels.average} />
+          {/* The rating in numbers stands beside them anyway. */}
+          <Stars value={reviews.summary.average} label={labels.average} look={look === 'outline' ? look : undefined} />
           {labels.count === null ? <span>{labels.average}</span> : <span>{labels.average} · {labels.count}</span>}
         </p>
       </div>
@@ -40,7 +49,7 @@ export function ProductReviewsSection({ reviews, locale, timeZone, labels }: { r
         {reviews.latest.map((r, i) => (
           <li key={i} className="flex flex-col gap-1 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-4 shadow-sm ring-1 ring-black/5">
             <div className="flex items-center justify-between gap-2 text-sm">
-              <Stars value={r.rating} label={labels.stars(r.rating)} />
+              <Stars value={r.rating} label={labels.stars(r.rating)} look={look} />
               <span className="text-xs opacity-60">{date.format(new Date(r.date))}</span>
             </div>
             {r.body && <p className="whitespace-pre-line break-words text-sm">{r.body}</p>}

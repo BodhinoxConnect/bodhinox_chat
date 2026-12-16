@@ -24,7 +24,7 @@ import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ShopCod, ShopOffer } from '@/lib/commerce/shop-offers';
 import { isColorOption } from '@/lib/commerce/shop-colors';
 import { moduleOf, partIsOn, partsInOrder, type ProductPage, type ProductPart, type ShopModuleId, type ShopModules } from '@/lib/commerce/shop-sections';
-import type { ShopLayout } from '@/lib/commerce/shop-templates';
+import type { DrawnLayout } from '@/lib/commerce/shop-templates';
 import { addToCart } from './cart-store';
 import { useDesignExtras } from './design-context';
 import { PincodeCheck } from './pincode-check';
@@ -46,7 +46,7 @@ import { subscribeWishlist, toggleWishlist, wishlistSnapshot } from './wishlist-
 export function ProductBuy({ handle, product, currency, canNotify, layout, whatsappPhone = null, modules, main, offers = [], cod, taxIncluded = false, preview = false }: {
   handle: string; product: PublicProduct; currency: string | null; canNotify: boolean;
   /** The template's layout: the page arrangement (layout.product) and the image shape (layout.image). */
-  layout: Pick<ShopLayout, 'product' | 'image'>;
+  layout: Pick<DrawnLayout, 'product' | 'image' | 'look'>;
   /** The shop's WhatsApp number (wa.me digits) for "Ask about this product"; null hides it. */
   whatsappPhone?: string | null;
   /** Which parts are switched on (pincode check, save, ask, share, stock alert, buy notes, size guide); left out, the defaults. */
@@ -167,7 +167,7 @@ export function ProductBuy({ handle, product, currency, canNotify, layout, whats
 
   const stars = prices.stars && product.rating && (
     <>
-      <Stars value={product.rating.average} label={t('reviews.average', { average: product.rating.average })} />
+      <Stars value={product.rating.average} label={t('reviews.average', { average: product.rating.average })} look={layout.look?.stars} />
       {starCount !== 'hide' && <span className="underline underline-offset-4">{t('reviews.count', { count: product.rating.count })}</span>}
     </>
   );

@@ -14907,7 +14907,8 @@
           "footer": "Footer look",
           "news": "Announcement",
           "find": "Search suggestions",
-          "summary": "Total on the cart page"
+          "summary": "Total on the cart page",
+          "viewAll": "Link to all products"
         },
         "reset": "Reset",
         "weak": "This text is hard to read on its background. Pick a darker or a lighter color.",
@@ -14935,7 +14936,9 @@
           "top-left": "Top left",
           "top-right": "Top right",
           "bottom-left": "Bottom left",
-          "bottom-right": "Bottom right"
+          "bottom-right": "Bottom right",
+          "under": "Under the products",
+          "above": "Above the products"
         },
         "fields": {
           "button": "Button on the card",
@@ -15014,7 +15017,19 @@
           "between": "Space between photos and details",
           "details": "Width of the details",
           "arrow": "Arrows",
-          "arrowBox": "Behind the arrows"
+          "arrowBox": "Behind the arrows",
+          "label": "Words of the link",
+          "swipeWide": "Photos on computers too",
+          "buttonFill": "Color behind the button",
+          "buttonText": "Text color of the button",
+          "buttonPhone": "Button on phones",
+          "dots": "Colors on the card",
+          "across": "Space between products, across",
+          "down": "Space between rows",
+          "around": "Space around the list",
+          "few": "Low stock without the number",
+          "oldFirst": "Old price before the new one",
+          "chips": "Chosen filters as labels"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -15036,7 +15051,12 @@
         "viewHint": "The button opens a window with the photos, the options and Add to cart, so buyers stay on the list. For the cards of the whole shop.",
         "looks": {
           "buttons": "Buttons",
-          "list": "Dropdown list"
+          "list": "Dropdown list",
+          "main": "Main button",
+          "second": "Second button",
+          "outline": "Filled, the rest with an outline",
+          "single": "One star with the number",
+          "filled": "Filled, the rest pale"
         },
         "lookHint": "Colors stay circles where those are turned on.",
         "swipeHint": "Buyers swipe through the photos of a product on its card. Not in rows of products that are swiped themselves.",
@@ -15078,7 +15098,17 @@
         "addedLooks": {
           "open": "The side cart opens",
           "count": "Only the number changes"
-        }
+        },
+        "dotLooks": {
+          "circles": "Small circles",
+          "same": "Like on the product page",
+          "photo": "Photos of the colors"
+        },
+        "buttonMore": "Color and phones",
+        "viewAllHint": "For every section that shows products. Without words of your own it says View all.",
+        "chipsHint": "Minimum price, maximum price and option stand above the products. Buyers press one to remove it.",
+        "fewHint": "Says Only a few left.",
+        "oldFirstHint": "On product cards and the product page."
       },
       "statusSaving": "Saving",
       "statusRetry": "Not saved. Trying again soon.",
@@ -24908,6 +24938,10 @@
       "save": "Pay online and save {value}",
       "saveOver": "Pay online and save {value} on orders of {min} or more",
       "address": "Confirmed at checkout for your address."
+    },
+    "fewLeft": "Only a few left",
+    "filters": {
+      "remove": "Remove {name}"
     }
   },
   "ShopMarketing": {

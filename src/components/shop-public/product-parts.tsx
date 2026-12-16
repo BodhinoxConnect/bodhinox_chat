@@ -106,13 +106,13 @@ function OptionList({ name, picked, values, onPick }: { name: string; picked: st
 export function PriceLine({ variant, money, space = '' }: { variant: Variant; money: (minor: number) => string; space?: string }) {
   const t = useTranslations('ShopPublic');
   const { compareAtMinor: before, priceMinor: now } = variant;
-  const percent = useDesignExtras().prices?.percent ? percentOff(now, before) : 0;
+  const prices = useDesignExtras().prices, percent = prices?.percent ? percentOff(now, before) : 0;
+  const old = before !== null && before > now && <s className="opacity-60">{money(before)}</s>;
   return (
     <p className={`${space}flex flex-wrap items-baseline gap-x-3`}>
-      <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(variant.priceMinor)}</span>
-      {variant.compareAtMinor !== null && variant.compareAtMinor > variant.priceMinor && (
-        <s className="opacity-60">{money(variant.compareAtMinor)}</s>
-      )}
+      {prices?.oldFirst && old}
+      <span className="text-xl font-semibold text-[var(--shop-primary)]">{money(now)}</span>
+      {!prices?.oldFirst && old}
       {percent > 0 && <span className="self-center rounded-full bg-[var(--shop-accent)] px-2 py-0.5 text-sm font-semibold text-[var(--shop-on-accent)]">{t('buy.percentOff', { percent })}</span>}
     </p>
   );
@@ -121,11 +121,11 @@ export function PriceLine({ variant, money, space = '' }: { variant: Variant; mo
 /** Whether what is chosen can be bought; `null` is a choice that names no variant. */
 export function StockLine({ variant }: { variant: Variant | null }) {
   const t = useTranslations('ShopPublic');
-  const low = useDesignExtras().prices?.lowStock ?? 5;
+  const { lowStock: low = 5, few } = useDesignExtras().prices ?? {};
   return (
     <p className="text-sm" role="status">
       {!variant ? t('pickOptions') : !variant.inStock ? t('soldOut')
-        : variant.available !== null && variant.available <= low ? t('onlyLeft', { count: variant.available }) : t('inStock')}
+        : variant.available !== null && variant.available <= low ? few ? t('fewLeft') : t('onlyLeft', { count: variant.available }) : t('inStock')}
     </p>
   );
 }
@@ -161,12 +161,12 @@ export function QuantityPicker({ qty, cap, onQty }: { qty: number; /** The most 
   );
 }
 
-/** Under the quantity once it is all that can be bought. A shop that chose from when "Only N left" shows is not told a higher number here. */
+/** Under the quantity once it is all that can be bought. A shop that chose from when "Only N left" shows is not told a higher number here, and one that leaves out the number is told none. */
 export function MostLine({ variant, qty, cap }: { variant: Variant | null; qty: number; cap: number }) {
   const t = useTranslations('ShopPublic');
-  const low = useDesignExtras().prices?.lowStock;
+  const { lowStock: low, few } = useDesignExtras().prices ?? {};
   if (!variant?.inStock || cap <= 0 || qty < cap || cap >= LINE_MAX) return null;
-  return <p className="text-xs opacity-70">{low !== undefined && cap > low ? t('buy.noMore') : t('buy.maxReached', { count: cap })}</p>;
+  return <p className="text-xs opacity-70">{few || (low !== undefined && cap > low) ? t('buy.noMore') : t('buy.maxReached', { count: cap })}</p>;
 }
 
 /** What pressing "Add to cart" did. */

@@ -64,7 +64,7 @@ export function RecentlyViewed({ handle, limit, layout, currency, locale, labels
   return (
     <section className="flex flex-col gap-3">
       {title}
-      <ProductGrid columns={layout.columns}>
+      <ProductGrid columns={layout.columns} look={layout.look}>
         {products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={cardLabels} />)}
       </ProductGrid>
     </section>

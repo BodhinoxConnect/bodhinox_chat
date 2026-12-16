@@ -22,7 +22,7 @@ export function useArrows() {
  * A row of cards that scrolls sideways: swiped on phones (the next card peeks in), with arrow buttons on wide screens. It is a
  * plain scroller, so it works without JavaScript and by keyboard; the arrows only appear when there is more to see.
  */
-export function ShopSlider({ columns, label, labels, children }: { columns: number; label: string; labels: { previous: string; next: string }; children: ReactNode }) {
+export function ShopSlider({ columns, label, labels, gap, children }: { columns: number; /** Between the cards, in pixels; left out, the usual room. */ gap?: number; label: string; labels: { previous: string; next: string }; children: ReactNode }) {
   const track = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState({ back: false, on: false });
   useEffect(() => {
@@ -47,7 +47,7 @@ export function ShopSlider({ columns, label, labels, children }: { columns: numb
   const arrow = `absolute top-[38%] z-10 hidden size-11 place-items-center ${box} disabled:pointer-events-none disabled:opacity-0 @3xl:grid`;
   return (
     <div className="relative">
-      <div ref={track} role="group" aria-label={label} tabIndex={more.back || more.on ? 0 : undefined} className={`${css.slider} -mx-4 scroll-px-4 px-4 @3xl:mx-0 @3xl:scroll-px-0 @3xl:px-0`} style={{ '--cols': columns } as CSSProperties}>
+      <div ref={track} role="group" aria-label={label} tabIndex={more.back || more.on ? 0 : undefined} className={`${css.slider} -mx-4 scroll-px-4 px-4 @3xl:mx-0 @3xl:scroll-px-0 @3xl:px-0`} style={{ '--cols': columns, ...(gap !== undefined && { '--between': `${gap}px`, '--between-low': `min(${gap}px, 5cqw)` }) } as CSSProperties}>
         {children}
       </div>
       {(more.back || more.on) && (

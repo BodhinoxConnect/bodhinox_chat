@@ -13,6 +13,6 @@ export function ProductCards({ values, ctx, products, label }: { values: FieldVa
   const layout = values.view === 'slider' && card?.swipe ? { ...usual, look: { ...usual.look, card: { ...card, swipe: undefined } } } : usual;
   const cards = products.map((p) => <ProductCard key={p.id} handle={ctx.handle} product={p} currency={ctx.currency} layout={layout} locale={ctx.locale} labels={cardLabels(ctx.t)} />);
   return values.view === 'slider'
-    ? <ShopSlider columns={columns} label={label} labels={{ previous: ctx.t('slider.previous'), next: ctx.t('slider.next') }}>{cards}</ShopSlider>
-    : <ProductGrid columns={columns}>{cards}</ProductGrid>;
+    ? <ShopSlider columns={columns} label={label} labels={{ previous: ctx.t('slider.previous'), next: ctx.t('slider.next') }} gap={card?.across}>{cards}</ShopSlider>
+    : <ProductGrid columns={columns} look={usual.look}>{cards}</ProductGrid>;
 }

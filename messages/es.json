@@ -14907,7 +14907,8 @@
           "footer": "Aspecto del pie de página",
           "news": "Anuncio",
           "find": "Sugerencias de búsqueda",
-          "summary": "Total en la página del carrito"
+          "summary": "Total en la página del carrito",
+          "viewAll": "Enlace a todos los productos"
         },
         "reset": "Restablecer",
         "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
@@ -14935,7 +14936,9 @@
           "top-left": "Arriba, izquierda",
           "top-right": "Arriba, derecha",
           "bottom-left": "Abajo, izquierda",
-          "bottom-right": "Abajo, derecha"
+          "bottom-right": "Abajo, derecha",
+          "under": "Debajo de los productos",
+          "above": "Encima de los productos"
         },
         "fields": {
           "button": "Botón en la tarjeta",
@@ -15014,7 +15017,19 @@
           "between": "Espacio entre fotos y detalles",
           "details": "Ancho de los detalles",
           "arrow": "Flechas",
-          "arrowBox": "Detrás de las flechas"
+          "arrowBox": "Detrás de las flechas",
+          "label": "Texto del enlace",
+          "swipeWide": "Fotos también en ordenadores",
+          "buttonFill": "Color detrás del botón",
+          "buttonText": "Color del texto del botón",
+          "buttonPhone": "Botón en móviles",
+          "dots": "Colores en la tarjeta",
+          "across": "Espacio entre productos, a lo ancho",
+          "down": "Espacio entre filas",
+          "around": "Espacio alrededor de la lista",
+          "few": "Pocas unidades sin el número",
+          "oldFirst": "Precio anterior antes del nuevo",
+          "chips": "Filtros elegidos como etiquetas"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
@@ -15036,7 +15051,12 @@
         "viewHint": "El botón abre una ventana con las fotos, las opciones y Añadir al carrito, así el comprador sigue en la lista. Para las tarjetas de toda la tienda.",
         "looks": {
           "buttons": "Botones",
-          "list": "Lista desplegable"
+          "list": "Lista desplegable",
+          "main": "Botón principal",
+          "second": "Segundo botón",
+          "outline": "Rellenas, las demás con borde",
+          "single": "Una estrella con el número",
+          "filled": "Rellenas, las demás pálidas"
         },
         "lookHint": "Los colores siguen siendo círculos donde estén activados.",
         "swipeHint": "El comprador desliza las fotos de un producto en su tarjeta. No en las filas de productos que ya se deslizan.",
@@ -15078,7 +15098,17 @@
         "addedLooks": {
           "open": "Se abre el carrito lateral",
           "count": "Solo cambia el número"
-        }
+        },
+        "dotLooks": {
+          "circles": "Círculos pequeños",
+          "same": "Como en la página del producto",
+          "photo": "Fotos de los colores"
+        },
+        "buttonMore": "Color y móviles",
+        "viewAllHint": "Para todas las secciones que muestran productos. Sin texto propio dice Ver todo.",
+        "chipsHint": "El precio mínimo, el máximo y la opción aparecen encima de los productos. El comprador pulsa uno para quitarlo.",
+        "fewHint": "Dice Quedan pocos.",
+        "oldFirstHint": "En las tarjetas y en la página del producto."
       },
       "statusSaving": "Guardando",
       "statusRetry": "Sin guardar. Lo intentaremos de nuevo pronto.",
@@ -24908,6 +24938,10 @@
       "save": "Paga en línea y ahorra {value}",
       "saveOver": "Paga en línea y ahorra {value} en pedidos de {min} o más",
       "address": "Se confirma al finalizar la compra con tu dirección."
+    },
+    "fewLeft": "Quedan pocos",
+    "filters": {
+      "remove": "Quitar {name}"
     }
   },
   "ShopMarketing": {

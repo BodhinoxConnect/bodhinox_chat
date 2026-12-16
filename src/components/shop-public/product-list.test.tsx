@@ -227,3 +227,52 @@ describe('the not-found page of a shop', () => {
     expect(renderToStaticMarkup(<ShopMissingView base={null} t={t} />)).not.toContain('<a');
   });
 });
+
+describe('the finer design of cards and lists', () => {
+  type Look = NonNullable<Parameters<typeof ProductList>[0]['layout']['look']>;
+  const withLook = (look: Look, card: ShopLayout['card'] = 'plain', list: ListPage = {}, filters?: ListFilters) => renderToStaticMarkup(
+    <NextIntlClientProvider locale="en" timeZone="UTC" messages={{ ShopPublic: { buy: { allInCart: 'x' } } }}><ProductList {...common} layout={{ ...base, card, look }} list={list} filters={filters} /></NextIntlClientProvider>);
+  it.each(CARDS)('gives the button of %s cards its own colors, and takes it from phones', (card) => {
+    const html = withLook({ card: { button: 'show', buttonFill: '#ffee00', buttonPhone: 'hide' } }, card, { quick: true });
+    expect(count(html, '--shop-main-fill:#ffee00')).toBe(2);
+    expect(count(html, '--shop-on-primary:#000000')).toBe(2);
+    expect(html).toContain('@2xl:contents @max-2xl:hidden');
+  });
+  it('puts the old price first when asked to', () => {
+    expect(withLook({})).toMatch(/100[^<]*<\/span><s/);
+    expect(withLook({ oldFirst: true })).toMatch(/200[^<]*<\/s><span/);
+  });
+  it('sets the room between the cards and around them', () => {
+    const html = withLook({ card: { across: 24, down: 0, around: 40 } });
+    expect(html).toContain('column-gap:min(24px, 5cqw);row-gap:min(0px, 10cqw)');
+    expect(html).toContain('padding:min(40px, 12cqw) min(40px, 3cqw)');
+  });
+  it('shows each filter in use as a link to the list without it', () => {
+    const html = withLook({ chips: true }, 'plain', {}, { ...category, hidden: { q: 'a b' } });
+    expect(html).toContain('aria-label="filters.remove minPrice: 5"');
+    expect(html).toContain('href="/s/demo/c/soap?q=a+b&amp;sort=name&amp;option=Size%3AS"');
+    expect(html).toContain('href="/s/demo/c/soap?q=a+b&amp;sort=name&amp;min=5"');
+    // A filter the shop hides is not in use, and without the setting there are none.
+    expect(count(withLook({ chips: true }, 'plain', { off: ['price'] }, category), 'filters.remove')).toBe(1);
+    expect(withLook({}, 'plain', {}, category)).not.toContain('filters.remove');
+  });
+  it('draws the colors as on the page, or as the photos of the variants', () => {
+    const red = { ...one, variants: [{ ...variant('a', 1), options: { Color: 'Red' }, imageIndex: 0 }, { ...variant('b', 1), options: { Color: 'Blue' } }] };
+    const colors = (dots?: 'same' | 'photo') => renderToStaticMarkup(<ProductCard handle="demo" product={red} currency="INR" layout={{ ...base, card: 'plain', look: { card: { parts: ['name', 'colors'], dots } } }} locale="en" labels={{ soldOut: 'soldOut', from: 'from' }} />);
+    expect(count(colors(), 'size-4 rounded-full')).toBe(2);
+    expect(count(colors('same'), '--shop-circle-corners')).toBe(2);
+    expect(count(colors('photo'), '<img')).toBe(2);
+  });
+  it('lets a mouse go through the photos too, without a button in the link', () => {
+    const html = renderToStaticMarkup(<ProductCard handle="demo" product={{ ...one, images: ['https://a.example/1.jpg', 'https://a.example/2.jpg'] }} currency="INR" layout={{ ...base, card: 'plain', look: { card: { swipe: true, swipeWide: true } } }} locale="en" labels={{ soldOut: 'soldOut', from: 'from' }} />);
+    expect(html).not.toContain('@2xl:hidden');
+    expect(count(html, '<span aria-hidden="true" class="absolute top-1/2')).toBe(2);
+    expect(html).not.toContain('<button');
+  });
+  it('draws stars with edges, or one with the number', () => {
+    const rated = { ...one, rating: { average: 4.5, count: 12 } };
+    const stars = (look: 'outline' | 'single') => renderToStaticMarkup(<ProductCard handle="demo" product={rated} currency="INR" layout={{ ...base, look: { stars: look } }} locale="en" labels={{ soldOut: 'soldOut', from: 'from' }} />);
+    expect(stars('outline')).toContain('☆☆☆☆☆');
+    expect(stars('single')).toMatch(/aria-label="4.5\/5"[^]*>★<[^]*>4.5</);
+  });
+});

@@ -5,9 +5,9 @@ import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
 import { productPath } from '@/lib/commerce/shop-paths';
 import { isColorOption, swatchOf } from '@/lib/commerce/shop-colors';
-import { USUAL_PARTS, type CardPart } from '@/lib/commerce/shop-design';
+import { USUAL_PARTS, type CardDesign, type CardPart } from '@/lib/commerce/shop-design';
 import { SHADOWS } from '@/lib/commerce/shop-design-css';
-import { readableOn, type DrawnLayout } from '@/lib/commerce/shop-templates';
+import { readableOn, type CardLook, type DrawnLayout } from '@/lib/commerce/shop-templates';
 import { SecondPicture } from './card-second';
 import { SwipePhotos } from './product-swipe';
 import { Stars } from './product-reviews';
@@ -41,20 +41,27 @@ const styled = (style: CSSProperties): CSSProperties | undefined => {
   return set.length ? Object.fromEntries(set) : undefined;
 };
 
-/** The product's colors as small circles, for those with a name we know the color of. */
-function Colors({ product, className }: { product: PublicProduct; className: string }) {
+/** The product's colors as small circles, for those with a name we know the color of. `like`: as the circles of its page are, or the photos of the variants. */
+function Colors({ product, className, like }: { product: PublicProduct; className: string; like?: CardDesign['dots'] }) {
   const option = [...new Set(product.variants.flatMap((v) => Object.keys(v.options)))].find((name) => isColorOption(name));
   const names = option ? [...new Set(product.variants.map((v) => v.options[option]).filter(Boolean))] : [];
-  const faces = names.flatMap((name) => { const face = swatchOf(name, []); return face ? [{ name, face }] : []; });
+  const photoOf = (name: string) => (like === 'photo' && product.variants.filter((v) => v.options[option!] === name && v.imageIndex !== null).map((v) => product.images[v.imageIndex!]).find(Boolean)) || null;
+  const faces = names.flatMap((name) => { const photo = photoOf(name), face = swatchOf(name, []); return photo || face ? [{ name, face, photo }] : []; });
   if (!faces.length) return null;
   const shown = faces.slice(0, 5);
   return (
     <p className={`flex flex-wrap items-center gap-1 text-xs ${className}`}>
       <span className="sr-only">{names.join(', ')}</span>
-      {shown.map(({ name, face }) => (
-        <span key={name} aria-hidden title={name} className="size-4 rounded-full border border-current/30"
-          style={{ background: face.color2 ? `linear-gradient(90deg, ${face.color} 50%, ${face.color2} 50%)` : face.color }} />
-      ))}
+      {shown.map(({ name, face, photo }) => {
+        const paint = face && { background: face.color2 ? `linear-gradient(90deg, ${face.color} 50%, ${face.color2} 50%)` : face.color };
+        if (!like) return <span key={name} aria-hidden title={name} className="size-4 rounded-full border border-current/30" style={paint ?? undefined} />;
+        // Smaller than on the product's page, and its corners and edge with it.
+        const look = { borderRadius: `calc(var(--shop-circle-corners, ${photo ? '8px' : '40px'}) * 0.65)`, borderWidth: 'min(var(--shop-circle-border, 1px), 2px)', borderColor: 'var(--shop-circle-line, color-mix(in srgb, currentColor 30%, transparent))' };
+        return photo
+          // eslint-disable-next-line @next/next/no-img-element -- shop images come from our own route or the shop's https URL
+          ? <img key={name} src={imageSrcSet(photo) ? `${photo}?w=320` : photo} alt="" title={name} loading="lazy" className="size-7 object-cover" style={look} />
+          : <span key={name} aria-hidden title={name} className={like === 'photo' ? 'size-7' : 'size-5'} style={{ ...paint, ...look }} />;
+      })}
       {names.length > shown.length && <span aria-hidden>+{names.length - shown.length}</span>}
     </p>
   );
@@ -100,7 +107,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const href = productHref(handle, product);
   const card = layout.card;
   // The link looks like QuickAdd, which is client code and so cannot lend its classes.
-  const button = (round: boolean, note?: 'left' | 'right' | 'before') => (quick
+  const press = (round: boolean, note?: 'left' | 'right' | 'before') => (quick
     ? <QuickAdd handle={handle} variantId={quick.variantId} available={quick.available} label={round ? `${quick.label}: ${product.name}` : quick.label} addedLabel={quick.added} round={round} note={note} />
     : pick && (own.view ? (
       <QuickView handle={handle} product={{ name: product.name, images: product.images, variants: product.variants, digital: product.digital }} currency={currency}
@@ -112,6 +119,14 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
         {round ? <ChevronRight className="size-4" aria-hidden /> : pick}
       </Link>
     )));
+  // The button's own colors take the place of the main color and of the shop's main button, for it alone.
+  const buttonText = own.buttonText ?? (own.buttonFill && readableOn(own.buttonFill));
+  const buttonStyle = styled({ ...(own.buttonFill && { '--shop-primary': own.buttonFill, '--shop-main-fill': own.buttonFill }), ...(buttonText && { '--shop-on-primary': buttonText, '--shop-main-text': buttonText }) } as CSSProperties);
+  const onPhones = own.buttonPhone === 'hide' ? ' @max-2xl:hidden' : '';
+  const button = (round: boolean, note?: 'left' | 'right' | 'before') => {
+    const it = press(round, note);
+    return it && (buttonStyle || onPhones) ? <div style={buttonStyle} className={`@2xl:contents${onPhones || ' contents'}`}>{it}</div> : it;
+  };
 
   // Over the photo the words take its lower part, so a badge for the bottom goes to the top there.
   const corner = badge.place ?? 'top-left';
@@ -133,13 +148,13 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const swiped = own.swipe && (card === 'plain' || card === 'bordered') && product.images.length > 1;
   const picture = (className: string) => (swiped ? (
     <>
-      <SwipePhotos total={product.images.length} left={badge.place === 'bottom-right'}>
+      <SwipePhotos total={product.images.length} wide={own.swipeWide} left={badge.place === 'bottom-right'}>
         {product.images.map((src, i) => (
           // eslint-disable-next-line @next/next/no-img-element -- as below
-          <img key={i} src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={i ? '' : product.name} loading="lazy" className={`${className} shrink-0 snap-center snap-always ${i ? '@2xl:hidden' : ''}`} />
+          <img key={i} src={src} srcSet={imageSrcSet(src)} sizes={sizes} alt={i ? '' : product.name} loading="lazy" className={`${className} shrink-0 snap-center snap-always ${i && !own.swipeWide ? '@2xl:hidden' : ''}`} />
         ))}
       </SwipePhotos>
-      <span className="hidden @2xl:contents"><SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} /></span>
+      {!own.swipeWide && <span className="hidden @2xl:contents"><SecondPicture src={product.images[1]} srcSet={imageSrcSet(product.images[1])} sizes={sizes} /></span>}
     </>
   ) : product.images[0]
     ? (
@@ -155,15 +170,17 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   const bare = card === 'plain' && !own.fill;
   const [aligned, lined] = own.align ? ALIGN[own.align] : [];
   const lineUp = lined ? ` ${lined}` : '';
+  const before = onSale && <s className="text-xs opacity-70">{money(cheapest.compareAtMinor!)}</s>, oldFirst = layout.look?.oldFirst;
   const price = (tone: string) => cheapest && (
     <p style={styled({ fontSize: letters(own.priceSize) })} className={`flex flex-wrap items-baseline gap-x-2 text-sm${lineUp}`}>
+      {oldFirst && before}
       <span style={styled({ color: own.priceColor && (!own.fill && card !== 'overlay' ? 'var(--shop-card-price, var(--shop-primary))' : own.priceColor) })} className={`font-semibold ${tone}`}>{varied ? `${labels.from} ` : ''}{money(cheapest.priceMinor)}</span>
-      {onSale && <s className="text-xs opacity-70">{money(cheapest.compareAtMinor!)}</s>}
+      {!oldFirst && before}
     </p>
   );
   const rating = product.rating && (
     <p className={`flex items-center gap-1 text-xs @2xl:text-sm${lineUp}`}>
-      <Stars value={product.rating.average} label={`${product.rating.average}/5`} />
+      <Stars value={product.rating.average} label={`${product.rating.average}/5`} look={layout.look?.stars} />
       {!layout.look?.noCount && <span className="opacity-70">({product.rating.count})</span>}
     </p>
   );
@@ -174,7 +191,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
   /** The words in the shop's own order, or the look's. */
   const parts: readonly CardPart[] = own.parts ?? USUAL_PARTS[card];
   const other = (part: CardPart) => (part === 'category' ? product.categoryName && <p className="text-xs opacity-70">{product.categoryName}</p>
-    : part === 'rating' ? rating : <Colors product={product} className={lined ?? ''} />);
+    : part === 'rating' ? rating : <Colors product={product} className={lined ?? ''} like={own.dots} />);
   const words = (draw: Partial<Record<CardPart, ReactNode>>) => parts.map((part) => (
     // On a phone there is room on the photo for the name and the price alone.
     part in draw ? <Fragment key={part}>{draw[part]}</Fragment> : card === 'overlay' ? <div key={part} className="hidden @2xl:block">{other(part)}</div> : <Fragment key={part}>{other(part)}</Fragment>
@@ -247,7 +264,7 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
           })}
         </div>
       </Link>
-      {(withButton || (bordered && own.button !== 'hide')) && (quick || pick) && <div style={styled({ padding: own.pad === undefined || !boxed ? undefined : `0 ${own.pad}px ${own.pad}px` })} className={boxed ? 'px-3 pb-3' : 'px-1 pb-1 pt-2'}>{button(false)}</div>}
+      {(withButton || (bordered && own.button !== 'hide')) && (quick || pick) && <div style={styled({ padding: own.pad === undefined || !boxed ? undefined : `0 ${own.pad}px ${own.pad}px` })} className={`${boxed ? 'px-3 pb-3' : 'px-1 pb-1 pt-2'}${onPhones}`}>{button(false)}</div>}
     </div>
   );
 }
@@ -255,17 +272,18 @@ export function ProductCard({ handle, product, currency, layout, locale, labels,
 /**
  * The product grid. Phones show two cards a row; a `row` card template (data-card on the shop frame) shows
  * one row a line on phones, two on tablets and three on wide screens.
- * `phone`: one card a row on phones. `beside`: a column of filters stands next to the grid, so each step comes later.
+ * `look`: the shop's own room between the cards. `phone`: one card a row on phones. `beside`: a column of filters stands next to the grid, so each step comes later.
  */
-export function ProductGrid({ children, columns, phone, beside = false }: { children: React.ReactNode; columns: 2 | 3 | 4 | 5; phone?: 1; beside?: boolean }) {
+export function ProductGrid({ children, columns, look, phone, beside = false }: { children: React.ReactNode; columns: 2 | 3 | 4 | 5; look?: CardLook; phone?: 1; beside?: boolean }) {
   const wide = beside
     ? { 2: '', 3: '@4xl:grid-cols-3', 4: '@4xl:grid-cols-3 @5xl:grid-cols-4', 5: '@4xl:grid-cols-3 @5xl:grid-cols-4 @6xl:grid-cols-5' }[columns]
     : { 2: '', 3: '@3xl:grid-cols-3', 4: '@3xl:grid-cols-3 @5xl:grid-cols-4', 5: '@3xl:grid-cols-4 @5xl:grid-cols-5' }[columns];
   const rows = beside
     ? '@2xl:[[data-card=row]_&]:grid-cols-2 @3xl:[[data-card=row]_&]:grid-cols-1 @4xl:[[data-card=row]_&]:grid-cols-2 @6xl:[[data-card=row]_&]:grid-cols-3'
     : '@2xl:[[data-card=row]_&]:grid-cols-2 @3xl:[[data-card=row]_&]:grid-cols-2 @5xl:[[data-card=row]_&]:grid-cols-3';
+  const { across, down } = look?.card ?? {};
   return (
-    <div className={`grid ${phone ? 'grid-cols-1 @lg:grid-cols-2' : 'grid-cols-2'} gap-3 @2xl:gap-4 ${wide}
+    <div style={styled({ columnGap: across === undefined ? undefined : `min(${across}px, 5cqw)`, rowGap: down === undefined ? undefined : `min(${down}px, 10cqw)` })} className={`grid ${phone ? 'grid-cols-1 @lg:grid-cols-2' : 'grid-cols-2'} gap-3 @2xl:gap-4 ${wide}
       [[data-card=row]_&]:grid-cols-1 ${rows}`}>
       {children}
     </div>

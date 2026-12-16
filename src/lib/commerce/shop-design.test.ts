@@ -285,3 +285,15 @@ describe('the photos of the product page', () => {
     expect(keptDesign({ photos: { own: true, corners: 4 } })).toEqual({ photos: { own: true } });
   });
 });
+
+describe('cards, prices and lists', () => {
+  const look = (design: ShopDesign) => resolveTheme('wellness', { design }).layout.look;
+  it('are told what the card alone does not know', () => {
+    expect(look({ prices: { oldFirst: true }, stars: { look: 'single' }, fields: { chips: true } })).toEqual({ oldFirst: true, stars: 'single', chips: true });
+    expect(look({ prices: { few: true }, viewAll: { label: 'See more' } })).toBeUndefined();
+  });
+  it('keep their words and what buyers can do through another theme', () => {
+    expect(keptDesign({ card: { swipe: true, swipeWide: true, buttonPhone: 'hide', across: 4 }, viewAll: { label: 'See more', look: 'main' }, fields: { chips: true, corners: 2 } }))
+      .toEqual({ card: { swipe: true, swipeWide: true, buttonPhone: 'hide' }, viewAll: { label: 'See more' }, fields: { chips: true } });
+  });
+});

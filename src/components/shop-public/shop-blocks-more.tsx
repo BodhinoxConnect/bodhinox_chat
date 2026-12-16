@@ -77,7 +77,7 @@ export function QuoteBlock({ item, ctx }: BlockProps) {
   const name = textOr(str(item, 'name'), ctx, 'name');
   return (
     <figure style={look?.style} className={join('flex flex-col gap-3 [overflow-wrap:anywhere]', num(item, 'width', 100) < 100 ? '' : 'max-w-[min(100%,65ch)]', look?.className)}>
-      {stars > 0 && <p className="text-lg"><Stars value={stars} label={ctx.t('reviews.stars', { rating: stars })} /></p>}
+      {stars > 0 && <p className="text-lg"><Stars value={stars} label={ctx.t('reviews.stars', { rating: stars })} look={ctx.theme.layout.look?.stars} /></p>}
       <blockquote data-field="quote" style={words?.style} className={join("whitespace-pre-line text-lg leading-snug before:content-['“'] after:content-['”'] @3xl:text-xl", words?.className)}>{textOr(str(item, 'quote'), ctx, 'quote')}</blockquote>
       {name && <figcaption data-field="name" className="text-sm font-semibold">{name}</figcaption>}
     </figure>

@@ -162,6 +162,7 @@ export function ListMainInspector({ onBack }: { onBack?: () => void }) {
           <SwitchRow key={part} label={t(`list.parts.${part}`)} hint={part === "price" || part === "option" ? t("list.partHint") : undefined} checked={!off.includes(part)}
             onChange={(on) => set({ off: on ? off.filter((p) => p !== part) : [...off, part] })} />
         ))}
+        <DesignField group="fields" name="chips" hint={t("ownDesign.chipsHint")} />
         {!design && <SwitchRow label={t("list.all")} checked={!!own?.all} onChange={(on) => set({ all: on || undefined })} />}
       </FieldGroup>
     </Shell>

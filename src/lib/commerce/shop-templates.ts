@@ -223,8 +223,8 @@ export interface ShopThemeSettings {
   design?: ShopDesign;
 }
 
-/** How product cards look beyond the layout: the shop's own design, the color variables of a card with a background of its own, the currency's letters after its prices, and stars without the number of reviews. `together` is for the block of suggested products, which is given the layout alone. */
-export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string>; code?: true; noCount?: true; together?: DesignOf<'together'> }
+/** How product cards look beyond the layout: the shop's own design, the color variables of a card with a background of its own, the currency's letters after its prices, and the old price before the new one, stars without the number of reviews or of another look, and the filters in use as links. `together` is for the block of suggested products, which is given the layout alone. */
+export interface CardLook { card?: CardDesign; badge?: BadgeDesign; paint?: Record<string, string>; code?: true; oldFirst?: true; noCount?: true; stars?: DesignOf<'stars'>['look']; chips?: true; together?: DesignOf<'together'> }
 /** The layout as drawn. Whatever draws product cards is given it, so the cards' own design goes along. */
 export type DrawnLayout = ShopLayout & { look?: CardLook };
 
@@ -443,9 +443,9 @@ export function resolveTheme(template: unknown, stored: unknown): ResolvedShopTh
   const colors = { ...base.colors, ...settings.colors };
   const design = settings.design && drawnDesign(settings.design, colors);
   const paint = design && cardPaint(design, colors, colors.background);
-  const look: CardLook | undefined = design?.card || design?.badge || design?.prices?.code || design?.stars?.count || design?.together ? {
+  const look: CardLook | undefined = design?.card || design?.badge || design?.prices?.code || design?.prices?.oldFirst || design?.stars?.count || design?.stars?.look || design?.fields?.chips || design?.together ? {
     ...(design.card && { card: design.card }), ...(design.badge && { badge: drawnBadge(design.badge, colors.background) }), ...(paint && { paint }),
-    ...(design.prices?.code && { code: true }), ...(design.stars?.count && { noCount: true }), ...(design.together && { together: design.together }),
+    ...(design.prices?.code && { code: true }), ...(design.prices?.oldFirst && { oldFirst: true }), ...(design.stars?.count && { noCount: true }), ...(design.stars?.look && { stars: design.stars.look }), ...(design.fields?.chips && { chips: true }), ...(design.together && { together: design.together }),
   } : undefined;
   return {
     template: base.id,

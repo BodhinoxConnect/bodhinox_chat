@@ -15,7 +15,7 @@ import {
 } from "@/lib/commerce/shop-templates";
 import { SHOP_THEMES } from "@/lib/commerce/shop-theme-library";
 import { useBuilder } from "./builder-context";
-import { BadgeDesign, ButtonDesigns, CardDesign, CartDesign, FieldDesigns, OptionDesigns, SmallDesigns, StarDesign, TextDesign, WindowDesigns } from "./builder-design";
+import { BadgeDesign, ButtonDesigns, CardDesign, CartDesign, FieldDesigns, OptionDesigns, SmallDesigns, StarDesign, TextDesign, ViewAllDesign, WindowDesigns } from "./builder-design";
 import { ChoiceField, ColorInput, Field, ImageInput, MoreOptions } from "./builder-fields";
 import { PanelHeader } from "./builder-panels";
 import { LayoutSketch, type LayoutSketchId } from "./builder-sketch";
@@ -179,6 +179,7 @@ export function ThemePanel({ themeName, onBrowse }: { themeName: string; onBrows
               options={SHOP_LAYOUT_OPTIONS.columns.map((c) => ({ value: String(c), label: String(c) }))} />
             <ChoiceField label={t("look.image.label")} value={layout.image} onChange={(v) => setLayout("image", v)}
               options={SHOP_LAYOUT_OPTIONS.image.map((o) => ({ value: o, label: t(`look.image.${o}`) }))} />
+            <ViewAllDesign />
             <LayoutChoice part="product" />
             <LayoutChoice part="categories" />
           </Group>

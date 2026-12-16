@@ -6,12 +6,12 @@ import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ProductReviews } from '@/lib/commerce/review-data';
 import type { DrawnLayout } from '@/lib/commerce/shop-templates';
 import { buttonLabels, ProductCard, ProductGrid } from './product-card';
-import { ProductReviewsSection, Stars } from './product-reviews';
+import { ProductReviewsSection, Stars, type StarLook } from './product-reviews';
 import type { ShopT } from './shop-link';
 import css from './shop.module.css';
 
 /** Nothing without reviews; `preview` shows where they will be, without making any up. */
-export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, linked = false, noCount = false }: { reviews: ProductReviews | null; locale: string; timeZone: string; t: ShopT; preview?: boolean; /** The stars at the price lead here: it then stops below the header. */ linked?: boolean; /** The number of reviews is left out. */ noCount?: boolean }) {
+export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, linked = false, noCount = false, look }: { look?: StarLook; reviews: ProductReviews | null; locale: string; timeZone: string; t: ShopT; preview?: boolean; /** The stars at the price lead here: it then stops below the header. */ linked?: boolean; /** The number of reviews is left out. */ noCount?: boolean }) {
   const summary = reviews?.summary;
   if (!reviews || !summary) return preview ? (
     <section data-module="reviews" className="flex flex-col gap-4">
@@ -21,7 +21,7 @@ export function ReviewsBlock({ reviews, locale, timeZone, t, preview = false, li
   ) : null;
   return (
     <div data-module="reviews" className={linked ? '[&>section]:scroll-mt-36' : undefined}>
-      <ProductReviewsSection reviews={reviews} locale={locale} timeZone={timeZone} labels={{
+      <ProductReviewsSection reviews={reviews} look={look} locale={locale} timeZone={timeZone} labels={{
         title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
         average: t('reviews.average', { average: summary.average }), count: noCount ? null : t('reviews.count', { count: summary.count }),
       }} />
@@ -39,7 +39,7 @@ export function TogetherBlock({ products, related, handle, currency, layout, loc
   return (
     <section data-module="bought_together" className="flex flex-col gap-4">
       <h2 className={`text-xl font-semibold ${css.heading}`}>{t(title)}</h2>
-      <ProductGrid columns={own?.columns ? Number(own.columns) as 2 | 3 | 4 : layout.columns}>
+      <ProductGrid columns={own?.columns ? Number(own.columns) as 2 | 3 | 4 : layout.columns} look={layout.look}>
         {(own?.count ? products.slice(0, Number(own.count)) : products).map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={{ soldOut: t('soldOut'), from: t('from'), ...buttonLabels(t, layout) }} />)}
       </ProductGrid>
     </section>

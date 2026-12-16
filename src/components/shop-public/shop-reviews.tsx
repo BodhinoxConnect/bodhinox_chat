@@ -21,7 +21,7 @@ function Review({ review, values, ctx, large = false }: { review: PublicReview &
   return (
     <figure className={large ? 'mx-auto flex max-w-3xl flex-col items-center gap-3 text-center'
       : 'flex flex-col gap-2 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 text-[var(--shop-text)] ring-1 ring-black/5'}>
-      <p className={large ? 'text-2xl' : 'text-lg'}><Stars value={rating} label={t('reviews.stars', { rating })} /></p>
+      <p className={large ? 'text-2xl' : 'text-lg'}><Stars value={rating} label={t('reviews.stars', { rating })} look={ctx.theme.layout.look?.stars} /></p>
       {body && <blockquote className={`whitespace-pre-line [overflow-wrap:anywhere] before:content-['“'] after:content-['”'] ${large ? 'text-xl leading-snug @3xl:text-3xl' : ''}`}>{body}</blockquote>}
       <figcaption className="mt-auto flex max-w-full flex-col text-sm">
         <span>{reviewer ?? t('reviews.customer')}{date && <span className="opacity-70"> · {new Intl.DateTimeFormat(ctx.locale, { dateStyle: 'medium', timeZone: ctx.timeZone ?? 'UTC' }).format(new Date(date))}</span>}</span>
@@ -50,7 +50,7 @@ function Average({ values, ctx }: { values: FieldValues; ctx: SectionContext }) 
   const summary = reviewsOf(values, ctx)?.summary;
   if (!summary || str(values, 'reviewAverage') === 'no') return null;
   const average = ctx.t('reviews.average', { average: summary.average });
-  return <p className="flex flex-wrap items-center gap-x-2 text-sm"><Stars value={summary.average} label={average} /><span>{average} · {ctx.t('reviews.count', { count: summary.count })}</span></p>;
+  return <p className="flex flex-wrap items-center gap-x-2 text-sm"><Stars value={summary.average} label={average} look={ctx.theme.layout.look?.stars === 'outline' ? 'outline' : undefined} /><span>{average} · {ctx.t('reviews.count', { count: summary.count })}</span></p>;
 }
 
 export function ShopReviewsSection({ s, ctx }: SectionProps) {

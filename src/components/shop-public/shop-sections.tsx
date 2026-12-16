@@ -215,6 +215,13 @@ function Categories({ s, ctx }: SectionProps) {
 /** A section's product cards, laid out as its own settings say. */
 const Cards = ({ s, ctx, products, label }: SectionProps & { products: PublicProduct[]; label: string }) => <ProductCards values={s.settings} ctx={ctx} products={products} label={label} />;
 
+/** The link of a list to all of its products, as the shop has it (design.viewAll). */
+const VIEW_ALL = {
+  link: 'text-sm font-medium underline',
+  main: 'inline-flex min-h-11 items-center rounded-[var(--shop-button-radius)] bg-[var(--shop-primary)] px-5 py-2 text-sm font-semibold text-[var(--shop-on-primary)]',
+  second: 'inline-flex min-h-11 items-center rounded-[var(--shop-button-radius)] border border-[var(--shop-primary)] px-5 py-2 text-sm font-semibold text-[var(--shop-primary)]',
+};
+
 function Products({ s, ctx }: SectionProps) {
   const collectionId = str(s.settings, 'collection');
   const collection = collectionId ? ctx.collections?.[collectionId] ?? null : null;
@@ -227,14 +234,16 @@ function Products({ s, ctx }: SectionProps) {
   const categoryName = category ? ctx.tree.find((c) => c.id === category)?.name ?? ctx.categories.find((c) => c.id === category)?.name : null;
   const title = str(s.settings, 'title') ?? collection?.title ?? categoryName ?? ctx.t('featured');
   const viewAll = collection ? `${ctx.base}/collections/${collection.slug}` : category ? categoryPath(ctx.handle, ctx.tree.find((c) => c.id === category) ?? ctx.categories.find((c) => c.id === category) ?? { id: category }) : `${ctx.base}/all`;
-  const id = `shop-${s.id}`;
+  const id = `shop-${s.id}`, all = ctx.theme.design?.viewAll ?? {};
+  const link = <Link href={viewAll} className={`${VIEW_ALL[all.look ?? 'link']}${all.look || !all.place ? '' : ' inline-flex min-h-11 items-center'}`}>{all.label ?? ctx.t('viewAll')}</Link>;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className={`flex ${all.look && !all.place ? 'flex-wrap items-center' : 'items-baseline'} justify-between gap-3`}>
         <Title id={id} field="title">{title}</Title>
-        <Link href={viewAll} className="text-sm font-medium underline">{ctx.t('viewAll')}</Link>
+        {all.place !== 'under' && link}
       </div>
       {products.length === 0 ? <p className="opacity-70">{ctx.t('noProducts')}</p> : <Cards s={s} ctx={ctx} products={products} label={title} />}
+      {all.place === 'under' && <div className="mt-2 flex justify-center">{link}</div>}
     </section>
   );
 }
@@ -275,7 +284,7 @@ function Testimonials({ s, ctx }: SectionProps) {
           const face = ctx.image(str(item, 'image'));
           return (
             <figure key={i} {...itemAttr(index)} className="flex flex-col gap-3 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5">
-              {stars > 0 && <p className="text-lg"><Stars value={stars} label={ctx.t('reviews.stars', { rating: stars })} /></p>}
+              {stars > 0 && <p className="text-lg"><Stars value={stars} label={ctx.t('reviews.stars', { rating: stars })} look={ctx.theme.layout.look?.stars} /></p>}
               <blockquote className="whitespace-pre-line before:content-['“'] after:content-['”']">{textOr(str(item, 'quote'), ctx, 'quote')}</blockquote>
               {face
                 ? <figcaption className="mt-auto flex items-center gap-3 text-sm font-semibold text-[var(--shop-primary)]"><Img src={face} sizes="48px" className="size-12 shrink-0 rounded-full object-cover" />{name && <span>{name}</span>}</figcaption>

@@ -3,7 +3,8 @@
  * address), how many match, and the cards. All products, a category, a collection and the search results draw it, and the builder's
  * canvas. `list` is what the shop changed (ListPage); without it the page looks as it always did.
  */
-import { SlidersHorizontal } from 'lucide-react';
+import Link from 'next/link';
+import { SlidersHorizontal, X } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import type { ListPage, ListPart } from '@/lib/commerce/shop-sections';
 import type { DrawnLayout } from '@/lib/commerce/shop-templates';
@@ -84,17 +85,42 @@ export function ProductList({ handle, products, currency, layout, locale, t, lis
     </form>
   );
 
-  const found = (
+  // The filters in use, each as a link to the same list without it.
+  const used = layout.look?.chips && filters ? [
+    ...(price?.min ? [{ name: 'min', words: `${t('minPrice')}: ${price.min}` }] : []), ...(price?.max ? [{ name: 'max', words: `${t('maxPrice')}: ${price.max}` }] : []),
+    ...(options.length && filters.option ? [{ name: 'option', words: filters.option.replace(':', ': ') }] : []),
+  ] : [];
+  const without = (name: string) => {
+    const all = { ...filters?.hidden, sort: filters?.sort, min: price?.min, max: price?.max, option: options.length ? filters?.option : undefined, [name]: undefined };
+    return `${filters?.action}?${new URLSearchParams(Object.entries(all).filter((entry): entry is [string, string] => !!entry[1]))}`;
+  };
+  const around = layout.look?.card?.around;
+
+  const content = (
     <>
+      {used.length > 0 && (
+        <ul className="flex flex-wrap gap-2">
+          {used.map(({ name, words }) => (
+            <li key={name} className="min-w-0">
+              <Link href={without(name)} aria-label={t('filters.remove', { name: words })} className="flex min-h-11 items-center gap-2 rounded-full border border-black/15 px-4 text-sm [overflow-wrap:anywhere]">
+                {words}<X className="size-4 shrink-0" aria-hidden />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
       {total !== undefined && on('count') && <p className="text-sm opacity-70" role="status">{t('resultCount', { count: total })}</p>}
       {products.length === 0 ? <p className="opacity-70">{empty}</p> : (
-        <ProductGrid columns={list.columns ?? layout.columns} phone={list.phone} beside={side}>
+        <ProductGrid columns={list.columns ?? layout.columns} look={layout.look} phone={list.phone} beside={side}>
           {products.map((p) => <ProductCard key={p.id} handle={handle} product={p} currency={currency} layout={layout} locale={locale} labels={labels}
             choose={list.quick && t('card.choose')} phone={list.phone} />)}
         </ProductGrid>
       )}
     </>
   );
+
+  // Its sides stay small on phones, where two cards need the width.
+  const found = around ? <div style={{ padding: `min(${around}px, 12cqw) min(${around}px, 3cqw)` }} className="flex flex-col gap-5">{content}</div> : content;
 
   if (!side) return <>{form('flex flex-wrap items-end gap-2')}{found}</>;
   const filtered = !!(price?.min || price?.max || (options.length && filters?.option));
