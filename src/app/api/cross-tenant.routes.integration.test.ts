@@ -333,6 +333,7 @@ export const CASES: Case[] = [
   { route: 'webchat/widgets/[id]', method: 'PATCH', params: extra('webWidget'), body: () => ({ enabled: false }), env: WEBCHAT_ON },
   { route: 'webchat/widgets/[id]', method: 'DELETE', params: extra('webWidget'), env: WEBCHAT_ON },
   // V1.2 wave 3: the install check of a widget (w4) and the Website visit facts of a web chat (w3).
+  { route: 'webchat/widgets/[id]/duplicate', method: 'POST', params: extra('webWidget'), env: WEBCHAT_ON },
   { route: 'webchat/widgets/[id]/install-check', method: 'GET', params: extra('webWidget'), env: WEBCHAT_ON },
   { route: 'webchat/conversations/[id]/visit', method: 'GET', params: extra('webConversation'), env: WEBCHAT_ON, as: 'viewer' },
   // v2.0-b: claim (the only route that returns a call's SDP offer) and its release; no Meta call.

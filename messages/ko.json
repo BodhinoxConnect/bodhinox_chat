@@ -6699,7 +6699,10 @@
       "channelAny": "모든 채널",
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
-      "channelWebchat": "웹사이트 채팅"
+      "channelWebchat": "웹사이트 채팅",
+      "widget": "웹사이트 위젯",
+      "anyWidget": "모든 위젯",
+      "deletedWidget": "삭제된 위젯"
     },
     "teams": {
       "title": "팀",
@@ -9435,7 +9438,8 @@
       "unknown_number": "해당 WhatsApp 번호는 이 워크스페이스에 속하지 않습니다.",
       "limit": "워크스페이스당 배정 규칙은 최대 50개입니다.",
       "not_found": "해당 규칙이 더 이상 존재하지 않습니다.",
-      "unknown_team": "해당 팀이 더 이상 존재하지 않습니다."
+      "unknown_team": "해당 팀이 더 이상 존재하지 않습니다.",
+      "unknown_widget": "해당 웹사이트 위젯이 더 이상 존재하지 않습니다."
     },
     "notes": {
       "invalidRequest": "메모를 JSON 객체로 보내 주세요.",
@@ -23513,7 +23517,68 @@
         "invalid": "색상과 문구를 확인한 후 다시 시도하세요.",
         "previewTitle": "미리보기",
         "previewHint": "저장하기 전의 변경 사항을 위에서 선택한 언어의 문구로 보여 줍니다. 기본 문구는 내 언어로 표시됩니다. 저장한 변경 사항은 약 1분 후 사이트에 반영됩니다."
-      }
+      },
+      "rules": {
+        "pagesTitle": "페이지",
+        "pagesHint": "페이지 경로만 확인합니다. ? 또는 # 뒤의 내용은 무시하며 대소문자를 구분합니다.",
+        "pagesLabel": "위젯을 표시할 페이지",
+        "pageMode": {
+          "all": "모든 페이지",
+          "only": "이 페이지만",
+          "except": "이 페이지를 제외한 모든 페이지"
+        },
+        "patterns": "페이지(한 줄에 하나씩)",
+        "patternsHint": "최대 {max}개까지 추가할 수 있습니다. *는 모든 텍스트를 뜻합니다. 예: /pricing, /blog/*, */checkout",
+        "patternInvalid": "페이지 경로가 아닙니다: {pattern}",
+        "patternsFull": "페이지는 최대 {max}개까지 추가할 수 있습니다.",
+        "test": "페이지 주소로 확인하기",
+        "testShown": "이 페이지에 위젯이 표시됩니다.",
+        "testHidden": "이 페이지에서는 위젯이 숨겨집니다.",
+        "testInvalid": "페이지 주소나 /pricing 같은 경로를 입력하세요.",
+        "placeTitle": "기기 및 위치",
+        "placeHint": "휴대전화에서는 열린 채팅이 항상 전체 화면으로 표시됩니다.",
+        "devices": "표시할 기기",
+        "device": {
+          "all": "모든 기기",
+          "desktop": "컴퓨터만",
+          "mobile": "휴대전화만"
+        },
+        "side": "화면 위치",
+        "sideOption": {
+          "right": "오른쪽",
+          "left": "왼쪽"
+        },
+        "offsetX": "옆면과의 거리(px)",
+        "offsetY": "아래쪽과의 거리(px)",
+        "launcherTitle": "채팅 버튼",
+        "launcherHint": "한 페이지에는 위젯이 하나만 표시됩니다. 같은 페이지에 설치 코드가 두 개 있으면 첫 번째 코드가 사용됩니다.",
+        "launcherShow": "둥근 채팅 버튼 표시",
+        "launcherShowHint": "끄면 직접 만든 버튼으로만 채팅을 열 수 있습니다.",
+        "ownButton": "직접 만든 버튼",
+        "ownButtonHint": "사이트의 버튼이나 링크에 data-bodhinox-chat을 추가하면 채팅이 열립니다. 마지막 줄은 채팅이 열릴 때 직접 작성한 코드에 알려 줍니다.",
+        "autoTitle": "자동으로 열기",
+        "autoHint": "방문자마다 하루에 한 번만 열리며 휴대전화에서는 열리지 않습니다.",
+        "autoSeconds": "다음 시간(초) 후",
+        "autoScroll": "페이지를 다음만큼 스크롤한 후(%)",
+        "blankOff": "꺼짐",
+        "teaserTitle": "안내 말풍선",
+        "teaserHint": "채팅 버튼 위에 표시되는 짧은 메시지입니다. 닫거나 채팅을 연 방문자에게는 그날 다시 표시되지 않습니다.",
+        "teaserOn": "안내 말풍선 표시",
+        "teaserText": "말풍선 문구",
+        "teaserDelay": "다음 시간(초) 후 표시",
+        "teaserNeedsLauncher": "말풍선을 표시하려면 채팅 버튼이 필요하지만 현재 꺼져 있습니다.",
+        "scheduleTitle": "일정",
+        "scheduleHint": "설정 > 받은 편지함의 운영 시간을 사용합니다. 이미 채팅이 있는 방문자에게는 항상 위젯이 표시됩니다.",
+        "scheduleLabel": "위젯 표시 시간",
+        "schedule": {
+          "always": "항상",
+          "working_hours": "운영 시간에만"
+        },
+        "invalid": "페이지와 숫자를 확인한 후 다시 시도하세요.",
+        "delayNote": "저장한 변경 사항은 약 1분 후 사이트에 반영됩니다."
+      },
+      "duplicate": "위젯 복제",
+      "duplicated": "위젯을 복제했습니다. 복제본은 꺼져 있습니다."
     },
     "errors": {
       "invalid_request": "이름을 확인하고 다시 시도하세요.",
@@ -23782,7 +23847,9 @@
     "fileType": "사진(PNG, JPEG, WEBP, GIF)과 PDF 파일만 보낼 수 있습니다.",
     "fileTooLarge": "파일이 너무 큽니다. 최대 5MB까지 보낼 수 있습니다.",
     "filesOff": "지금은 이 채팅에서 파일을 보낼 수 없습니다.",
-    "greeting": "안녕하세요! 무엇을 도와드릴까요?"
+    "greeting": "안녕하세요! 무엇을 도와드릴까요?",
+    "teaser": "궁금한 점이 있으신가요? 채팅으로 문의하세요.",
+    "teaserDismiss": "메시지 닫기"
   },
   "Calls": {
     "incomingTitle": "WhatsApp 수신 전화",

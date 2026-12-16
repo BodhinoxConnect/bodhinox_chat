@@ -35,6 +35,7 @@ import { DELETE, GET, PATCH } from './route';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { PlanLimitError } from '@/lib/billing/entitlements';
 import { WebchatError } from '@/lib/webchat/widgets';
+import { DEFAULT_DISPLAY_RULES } from '@/lib/webchat/display-rules';
 
 const detail = { id: WIDGET, name: 'Main', public_key: 'wk_abcdefghijklmnopqrstuvwx', enabled: true, allowed_domains: [],
   created_at: '2026-12-15T00:00:00.000Z', updated_at: '2026-12-15T00:00:00.000Z', settings: {}, appearance: {}, display_rules: {}, prechat_form: {} };
@@ -125,6 +126,13 @@ describe('PATCH /api/webchat/widgets/[id]', () => {
     expect(h.update).toHaveBeenCalledWith({ tx: true }, { accountId: ACCOUNT, userId: USER }, WIDGET, { visitor_uploads: true });
   });
 
+  it('passes the whole display rules on, normalised (v1.2-w7)', async () => {
+    const display_rules = { ...DEFAULT_DISPLAY_RULES, pages: { mode: 'only', patterns: ['https://shop.example.com/pricing/'] } };
+    expect((await patch({ display_rules })).status).toBe(200);
+    expect(h.update).toHaveBeenCalledWith({ tx: true }, { accountId: ACCOUNT, userId: USER }, WIDGET,
+      { display_rules: { ...DEFAULT_DISPLAY_RULES, pages: { mode: 'only', patterns: ['/pricing'] } } });
+  });
+
   it('updates and returns the widget', async () => {
     const res = await patch({ enabled: false });
     expect(res.status).toBe(200);
@@ -139,6 +147,10 @@ describe('PATCH /api/webchat/widgets/[id]', () => {
     ['unknown keys', { public_key: 'wk_x' }, 'invalid_request'],
     ['a non-boolean enabled', { enabled: 'yes' }, 'invalid_request'],
     ['a non-boolean visitor_uploads', { visitor_uploads: 'true' }, 'invalid_request'],
+    ['part of the display rules', { display_rules: { devices: 'mobile' } }, 'invalid_request'],
+    ['a bad page pattern', { display_rules: { ...DEFAULT_DISPLAY_RULES, pages: { mode: 'only', patterns: ['pricing'] } } }, 'invalid_request'],
+    ['patterns too large to store', { display_rules: { ...DEFAULT_DISPLAY_RULES, pages: { mode: 'only',
+      patterns: Array.from({ length: 30 }, (_, i) => `/${i}${'가'.repeat(190)}`) } } }, 'invalid_request'],
     ['a long name', { name: 'x'.repeat(81) }, 'invalid_request'],
     ['a path in a domain', { allowed_domains: ['example.com/shop'] }, 'invalid_domain'],
   ])('refuses %s with 400', async (_label, body, code) => {

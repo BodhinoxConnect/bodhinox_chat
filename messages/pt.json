@@ -6699,7 +6699,10 @@
       "channelAny": "Qualquer canal",
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
-      "channelWebchat": "Chat do site"
+      "channelWebchat": "Chat do site",
+      "widget": "Widget do site",
+      "anyWidget": "Qualquer widget",
+      "deletedWidget": "widget excluído"
     },
     "teams": {
       "title": "Equipes",
@@ -9435,7 +9438,8 @@
       "unknown_number": "Esse número do WhatsApp não faz parte deste espaço de trabalho.",
       "limit": "Um espaço de trabalho pode ter no máximo 50 regras de distribuição.",
       "not_found": "Essa regra não existe mais.",
-      "unknown_team": "Essa equipe não existe mais."
+      "unknown_team": "Essa equipe não existe mais.",
+      "unknown_widget": "Esse widget do site não existe mais."
     },
     "notes": {
       "invalidRequest": "Envie a nota como um objeto JSON.",
@@ -23513,7 +23517,68 @@
         "invalid": "Verifique a cor e os textos e tente novamente.",
         "previewTitle": "Prévia",
         "previewHint": "Mostra suas alterações antes de salvar, com os textos do idioma escolhido acima. Os textos padrão aparecem no seu próprio idioma. Seu site mostra as alterações salvas em cerca de um minuto."
-      }
+      },
+      "rules": {
+        "pagesTitle": "Páginas",
+        "pagesHint": "Só o caminho da página conta. O que vem depois de ? ou # é ignorado, e maiúsculas fazem diferença.",
+        "pagesLabel": "Mostrar o widget em",
+        "pageMode": {
+          "all": "Todas as páginas",
+          "only": "Somente estas páginas",
+          "except": "Todas as páginas, exceto estas"
+        },
+        "patterns": "Páginas, uma por linha",
+        "patternsHint": "Até {max} páginas. * vale por qualquer texto, por exemplo /precos, /blog/* ou */checkout.",
+        "patternInvalid": "Não é um caminho de página: {pattern}",
+        "patternsFull": "Você pode adicionar até {max} páginas.",
+        "test": "Teste um endereço",
+        "testShown": "O widget aparece nesta página.",
+        "testHidden": "O widget fica oculto nesta página.",
+        "testInvalid": "Digite o endereço de uma página ou um caminho como /precos.",
+        "placeTitle": "Dispositivos e posição",
+        "placeHint": "Em celulares, o chat aberto sempre ocupa a tela inteira.",
+        "devices": "Mostrar em",
+        "device": {
+          "all": "Todos os dispositivos",
+          "desktop": "Somente computadores",
+          "mobile": "Somente celulares"
+        },
+        "side": "Lado da tela",
+        "sideOption": {
+          "right": "Direita",
+          "left": "Esquerda"
+        },
+        "offsetX": "Distância da lateral (px)",
+        "offsetY": "Distância da parte inferior (px)",
+        "launcherTitle": "Botão do chat",
+        "launcherHint": "Cada página mostra um único widget. Se houver dois códigos de instalação na mesma página, o primeiro é usado.",
+        "launcherShow": "Mostrar o botão redondo do chat",
+        "launcherShowHint": "Desative para abrir o chat somente pelos seus próprios botões.",
+        "ownButton": "Seus próprios botões",
+        "ownButtonHint": "Adicione data-bodhinox-chat a qualquer botão ou link do seu site para abrir o chat. A última linha avisa o seu próprio código quando o chat é aberto.",
+        "autoTitle": "Abre sozinho",
+        "autoHint": "No máximo uma vez por dia para cada visitante e nunca em celulares.",
+        "autoSeconds": "Depois destes segundos",
+        "autoScroll": "Depois de rolar esta parte da página (%)",
+        "blankOff": "Desativado",
+        "teaserTitle": "Mensagem de convite",
+        "teaserHint": "Uma mensagem curta acima do botão do chat. Quem a fecha ou abre o chat não a vê de novo naquele dia.",
+        "teaserOn": "Mostrar uma mensagem de convite",
+        "teaserText": "Texto do convite",
+        "teaserDelay": "Mostrar depois destes segundos",
+        "teaserNeedsLauncher": "O convite precisa do botão do chat, que está desativado.",
+        "scheduleTitle": "Horário",
+        "scheduleHint": "Usa o horário de atendimento em Configurações > Caixa de entrada. Visitantes que já têm um chat sempre veem o widget.",
+        "scheduleLabel": "Mostrar o widget",
+        "schedule": {
+          "always": "Sempre",
+          "working_hours": "Somente no horário de atendimento"
+        },
+        "invalid": "Verifique as páginas e os números e tente novamente.",
+        "delayNote": "Seu site mostra as alterações salvas em cerca de um minuto."
+      },
+      "duplicate": "Duplicar widget",
+      "duplicated": "Widget duplicado. A cópia está desativada."
     },
     "errors": {
       "invalid_request": "Verifique o nome e tente novamente.",
@@ -23782,7 +23847,9 @@
     "fileType": "Só é possível enviar fotos (PNG, JPEG, WEBP, GIF) e arquivos PDF.",
     "fileTooLarge": "O arquivo é muito grande. O limite é 5 MB.",
     "filesOff": "No momento não é possível enviar arquivos nesta conversa.",
-    "greeting": "Olá! Como podemos ajudar você hoje?"
+    "greeting": "Olá! Como podemos ajudar você hoje?",
+    "teaser": "Dúvidas? Fale conosco pelo chat.",
+    "teaserDismiss": "Fechar mensagem"
   },
   "Calls": {
     "incomingTitle": "Chamada de WhatsApp recebida",

@@ -6699,7 +6699,10 @@
       "channelAny": "Any channel",
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
-      "channelWebchat": "Website chat"
+      "channelWebchat": "Website chat",
+      "widget": "Website widget",
+      "anyWidget": "Any widget",
+      "deletedWidget": "deleted widget"
     },
     "teams": {
       "title": "Teams",
@@ -9435,7 +9438,8 @@
       "unknown_number": "That WhatsApp number is not part of this workspace.",
       "limit": "A workspace can have at most 50 routing rules.",
       "not_found": "That rule no longer exists.",
-      "unknown_team": "That team no longer exists."
+      "unknown_team": "That team no longer exists.",
+      "unknown_widget": "That website widget no longer exists."
     },
     "notes": {
       "invalidRequest": "Send the note as a JSON object.",
@@ -23513,7 +23517,68 @@
         "invalid": "Check the colour and the texts, then try again.",
         "previewTitle": "Preview",
         "previewHint": "Shows your changes before you save, with the texts of the language chosen above. Built-in wording appears in your own language. Your site shows saved changes after about a minute."
-      }
+      },
+      "rules": {
+        "pagesTitle": "Pages",
+        "pagesHint": "Only the page path counts. Anything after ? or # is ignored, and capital letters matter.",
+        "pagesLabel": "Show the widget on",
+        "pageMode": {
+          "all": "All pages",
+          "only": "Only these pages",
+          "except": "All pages except these"
+        },
+        "patterns": "Pages, one per line",
+        "patternsHint": "Up to {max} pages. * stands for anything, for example /pricing, /blog/* or */checkout.",
+        "patternInvalid": "Not a page path: {pattern}",
+        "patternsFull": "You can add up to {max} pages.",
+        "test": "Try a page address",
+        "testShown": "The widget shows on this page.",
+        "testHidden": "The widget is hidden on this page.",
+        "testInvalid": "Enter a page address or a path like /pricing.",
+        "placeTitle": "Devices and position",
+        "placeHint": "On phones the open chat always fills the screen.",
+        "devices": "Show on",
+        "device": {
+          "all": "All devices",
+          "desktop": "Computers only",
+          "mobile": "Phones only"
+        },
+        "side": "Side of the screen",
+        "sideOption": {
+          "right": "Right",
+          "left": "Left"
+        },
+        "offsetX": "Distance from the side (px)",
+        "offsetY": "Distance from the bottom (px)",
+        "launcherTitle": "Chat button",
+        "launcherHint": "A page shows one widget. If two install codes are on the same page, the first one is used.",
+        "launcherShow": "Show the round chat button",
+        "launcherShowHint": "Turn it off to open the chat only from your own buttons.",
+        "ownButton": "Your own buttons",
+        "ownButtonHint": "Add data-bodhinox-chat to any button or link on your site and it opens the chat. The last line tells your own code when the chat is opened.",
+        "autoTitle": "Opens by itself",
+        "autoHint": "At most once a day for each visitor, and never on phones.",
+        "autoSeconds": "After this many seconds",
+        "autoScroll": "After scrolling this much of the page (%)",
+        "blankOff": "Off",
+        "teaserTitle": "Teaser",
+        "teaserHint": "A small message above the chat button. A visitor who closes it or opens the chat does not see it again that day.",
+        "teaserOn": "Show a teaser",
+        "teaserText": "Teaser text",
+        "teaserDelay": "Show after this many seconds",
+        "teaserNeedsLauncher": "The teaser needs the chat button, which is off.",
+        "scheduleTitle": "Schedule",
+        "scheduleHint": "Uses the working hours in Settings > Inbox. Visitors who already have a chat always see the widget.",
+        "scheduleLabel": "Show the widget",
+        "schedule": {
+          "always": "Always",
+          "working_hours": "Only during working hours"
+        },
+        "invalid": "Check the pages and the numbers, then try again.",
+        "delayNote": "Your site shows saved changes after about a minute."
+      },
+      "duplicate": "Duplicate widget",
+      "duplicated": "Widget duplicated. The copy is off."
     },
     "errors": {
       "invalid_request": "Check the name and try again.",
@@ -23782,7 +23847,9 @@
     "fileType": "Only photos (PNG, JPEG, WEBP, GIF) and PDF files can be sent.",
     "fileTooLarge": "The file is too large. The limit is 5 MB.",
     "filesOff": "Files cannot be sent in this chat right now.",
-    "greeting": "Hi! How can we help you today?"
+    "greeting": "Hi! How can we help you today?",
+    "teaser": "Questions? Chat with us.",
+    "teaserDismiss": "Dismiss message"
   },
   "Calls": {
     "incomingTitle": "Incoming WhatsApp call",

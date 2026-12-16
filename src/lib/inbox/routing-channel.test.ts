@@ -55,3 +55,27 @@ describe('routing webchat channel condition (v1.2-w2)', () => {
     expect(ruleMatches({ whatsapp_config_id: NUMBER }, web)).toBe(false);
   });
 });
+
+describe('routing by website widget (v1.2-w7)', () => {
+  const WIDGET = 'ABCDEF12-3456-4789-8ABC-DEF123456789';
+  const web = { ...base, whatsappConfigId: null, channel: 'webchat' as const };
+  it('is accepted only with the website chat channel, while website chat is on', () => {
+    expect(parseConditions({ channel: 'webchat', web_widget_id: WIDGET }, true)).toEqual({ channel: 'webchat', web_widget_id: WIDGET.toLowerCase() });
+    expect(parseConditions({ channel: 'webchat', web_widget_id: null }, true)).toEqual({ channel: 'webchat' });
+    for (const conditions of [{ web_widget_id: WIDGET }, { channel: 'whatsapp', web_widget_id: WIDGET }, { channel: 'webchat', web_widget_id: 'nope' }, { channel: 'webchat', web_widget_id: [WIDGET] }])
+      expect(parseConditions(conditions, true), JSON.stringify(conditions)).toBeNull();
+    expect(parseConditions({ channel: 'webchat', web_widget_id: WIDGET })).toBeNull();
+  });
+  it('a stored one is kept after the switch is turned off', () => {
+    expect(readRule({ conditions: { channel: 'webchat', web_widget_id: WIDGET }, assign_to: { mode: 'member', user_id: NUMBER } })?.conditions)
+      .toEqual({ channel: 'webchat', web_widget_id: WIDGET.toLowerCase() });
+  });
+  it('matches only that widget, never a conversation without one', () => {
+    const conditions = { channel: 'webchat' as const, web_widget_id: WIDGET.toLowerCase() };
+    expect(ruleMatches(conditions, { ...web, webWidgetId: WIDGET })).toBe(true);
+    expect(ruleMatches(conditions, { ...web, webWidgetId: NUMBER })).toBe(false);
+    expect(ruleMatches(conditions, { ...web, webWidgetId: null })).toBe(false);
+    expect(ruleMatches(conditions, web)).toBe(false);
+    expect(ruleMatches({ channel: 'webchat' }, { ...web, webWidgetId: WIDGET })).toBe(true);
+  });
+});

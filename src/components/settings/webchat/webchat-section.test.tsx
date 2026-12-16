@@ -25,7 +25,7 @@ vi.mock('@/lib/billing/entitlements', () => ({ getEntitlements: vi.fn() }));
 import { ConfirmProvider } from '@/components/ui/confirm-dialog';
 import { ChannelsSection } from '../channels-section';
 import { GeneralTab } from './general-tab';
-import { copyText, createBody, createWidgetRequest, deleteWithConfirm, installCheckRequest, openableDomains, savePrechatForm, widgetPatch } from './webchat-actions';
+import { copyText, createBody, createWidgetRequest, deleteWithConfirm, duplicateWidgetRequest, installCheckRequest, openableDomains, savePrechatForm, widgetPatch } from './webchat-actions';
 import { InstallCheckView } from './install-check';
 import { WebchatAdmin, WebchatSection, type WebchatListState } from './webchat-section';
 import { FormTab, formToSave } from './form-tab';
@@ -117,13 +117,15 @@ describe('GeneralTab', () => {
 
   it('offers Save and Delete only to admins', () => {
     expect(tab()).toContain('Delete widget');
+    expect(tab()).toContain('data-testid="webchat-duplicate"');
     const readOnly = tab({}, false);
     expect(readOnly).not.toContain('Delete widget');
+    expect(readOnly).not.toContain('webchat-duplicate');
     expect(readOnly).not.toContain('>Save<');
   });
 
   it('shares the tab bar with the pre-chat form (v1.2-w5)', () => {
-    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general', 'appearance', 'form']);
+    expect(WIDGET_TABS.map((t) => t.id)).toEqual(['general', 'appearance', 'rules', 'form']);
     const html = render(<WidgetTabs widget={widget()} canEdit onSaved={() => {}} onDeleted={() => {}} embedOrigin="https://app.example.com" />);
     expect(html).toContain('role="tablist"');
     expect(html).toContain(en.Webchat.settings.tab.form);
@@ -146,6 +148,15 @@ describe('webchat-actions', () => {
     expect(await createWidgetRequest(send, { name: 'Main', allowed_domains: [] })).toEqual({ ok: false, key: 'plan_limit' });
     expect(await createWidgetRequest(send, { name: 'Main', allowed_domains: [] })).toEqual({ ok: false, key: 'saveFailed' });
     expect(await createWidgetRequest(send, { name: 'Main', allowed_domains: [] })).toEqual({ ok: false, key: 'saveFailed' });
+  });
+
+  it('[v1.2-w7] duplicates with one POST, and maps the plan limit to its message', async () => {
+    const copy = widget({ id: '55555555-5555-4555-8555-555555555555', name: 'Main site (2)', enabled: false });
+    const send = vi.fn().mockResolvedValueOnce(json(201, { widget: copy })).mockResolvedValueOnce(json(402, { error: 'plan_limit' })).mockRejectedValueOnce(new Error('offline'));
+    expect(await duplicateWidgetRequest(send, 'w1')).toEqual({ ok: true, value: copy });
+    expect(send).toHaveBeenCalledWith('/api/webchat/widgets/w1/duplicate', { method: 'POST' });
+    expect(await duplicateWidgetRequest(send, 'w1')).toEqual({ ok: false, key: 'plan_limit' });
+    expect(await duplicateWidgetRequest(send, 'w1')).toEqual({ ok: false, key: 'saveFailed' });
   });
 
   it('asks for confirmation before deleting, and sends nothing when the person cancels', async () => {

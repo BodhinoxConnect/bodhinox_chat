@@ -326,6 +326,66 @@ test.describe('website chat widget (v1.2-w4)', () => {
     }
   });
 
+  test('[v1.2-w7] rules saved in Settings: own button, hidden launcher, excluded pages and the teaser', async ({ page }) => {
+    const { webchat, outsider } = fixtures();
+    const key = await ownWidget({}, {});
+    const { name } = await withDb(async (db) => (await db.query<{ name: string }>('SELECT name FROM web_widgets WHERE public_key=$1', [key])).rows[0]);
+    const host = page.locator('div[data-bodhinox-chat]');
+    const own = page.locator('#own');
+    try {
+      await login(page, outsider);
+      await page.goto('/settings?tab=webchat');
+      await page.locator('[data-testid="webchat-widget-row"]', { hasText: name }).click();
+      await page.locator('#webchat-widget-tab-rules').click();
+      await page.locator('#webchat-rules-mode').click();
+      await page.getByRole('option', { name: 'All pages except these' }).click();
+      await page.locator('#webchat-rules-patterns').fill('/hidden*');
+      await page.locator('#webchat-rules-test').fill(`http://${webchat.host}/hidden/page`);
+      await expect(page.locator('[data-testid="webchat-rules-test-result"]')).toHaveText('The widget is hidden on this page.');
+      await page.locator('[data-testid="webchat-rules-launcher"]').click();
+      const saved = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/api/webchat/widgets/'));
+      await page.locator('[data-testid="webchat-rules-save"]').click();
+      expect((await saved).status()).toBe(200);
+
+      await serve(page, webchat.host, '<button id="own" data-bodhinox-chat="toggle">Chat with us</button>', key);
+      // The preview on the General tab just filled the 15 s gate cache, so the saved rules may take that long.
+      await expect(async () => {
+        await page.goto(`http://${webchat.host}/hidden/page`);
+        await expect(host).toHaveCount(1);
+        await expect(host).toHaveCSS('display', 'none', { timeout: 1_000 });
+      }).toPass({ timeout: 45_000 });
+      await own.click();
+      await expect(frameEl(page)).toHaveCount(0);
+      // A single-page navigation to an allowed page: the widget exists again, still without its launcher.
+      await page.evaluate(() => history.pushState({}, '', '/shop'));
+      await expect(host).not.toHaveCSS('display', 'none');
+      await expect(host.locator('button')).toBeHidden();
+      await own.click();
+      await expect(frameEl(page)).toBeVisible();
+      await own.click();
+      await expect(frameEl(page)).toBeHidden();
+
+      // The left side, offsets and the teaser; a launcher click reaches the page as a click on the host and toggles once.
+      await withDb((db) => db.query(`UPDATE web_widgets SET display_rules='{"position":{"side":"left","offset_x":40,"offset_y":60},"teaser":{"enabled":true,"after_seconds":0}}' WHERE public_key=$1`, [key]));
+      // Opening the chat above already used up today's teaser.
+      await page.evaluate(() => localStorage.clear());
+      const teaser = host.getByRole('button', { name: 'Questions? Chat with us.' });
+      await expect(async () => {
+        await page.goto(`http://${webchat.host}/`);
+        await expect(teaser).toBeVisible({ timeout: 2_000 });
+      }).toPass({ timeout: 45_000 });
+      const round = host.locator('button.l');
+      const box = (await round.boundingBox())!;
+      expect([box.x, page.viewportSize()!.height - box.y - box.height]).toEqual([40, 60]);
+      await round.click();
+      await expect(frameEl(page)).toBeVisible();
+      await expect(teaser).toHaveCount(0);
+      await expect(round).toHaveAttribute('aria-expanded', 'true');
+    } finally {
+      await removeWidget(key);
+    }
+  });
+
   test('BodhinoxChat.open, close and toggle drive the widget', async ({ page }) => {
     const { webchat } = fixtures();
     await serve(page, webchat.host);

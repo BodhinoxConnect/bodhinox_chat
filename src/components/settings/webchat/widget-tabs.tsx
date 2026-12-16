@@ -1,8 +1,7 @@
 'use client';
 
 /**
- * One website chat widget's settings, as tabs. Later batches add one file and one registry line each
- * (v1.2-w7 display rules); the tab bar shows only while more than one tab is registered.
+ * One website chat widget's settings, as tabs (one file and one registry line each); the tab bar shows only while more than one tab is registered.
  */
 import { useState, type ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
@@ -12,12 +11,15 @@ import { SectionTabsBar } from '../section-tabs-bar';
 import { GeneralTab } from './general-tab';
 import { AppearanceTab } from './appearance-tab';
 import { FormTab } from './form-tab';
+import { RulesTab } from './rules-tab';
 
 export interface WidgetTabProps {
   widget: WebWidgetDetail;
   canEdit: boolean;
   onSaved(widget: WebWidgetDetail): void;
   onDeleted(): void;
+  /** v1.2-w7: the copy made by "Duplicate widget". */
+  onDuplicated?(widget: WebWidgetDetail): void;
   embedOrigin: string;
   /** The plan includes website chat (the preview needs it); defaults to true. */
   available?: boolean;
@@ -30,6 +32,7 @@ export type WidgetTabId = 'general' | 'appearance' | 'rules' | 'form';
 export const WIDGET_TABS: { id: WidgetTabId; Component: ComponentType<WidgetTabProps> }[] = [
   { id: 'general', Component: GeneralTab },
   { id: 'appearance', Component: AppearanceTab },
+  { id: 'rules', Component: RulesTab },
   { id: 'form', Component: FormTab },
 ];
 
