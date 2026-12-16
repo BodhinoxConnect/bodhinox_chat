@@ -48,6 +48,7 @@ interface Loaded extends Omit<Draft, 'push_preview'> {
   email_available: boolean;
   push_available: boolean;
   preview: PreviewView;
+  instant_alerts: boolean;
 }
 interface Answer {
   preferences: NotificationPreference[];
@@ -55,12 +56,13 @@ interface Answer {
   push_available: boolean;
   quiet_hours: QuietView;
   push_preview: PreviewView;
+  instant_alerts?: boolean;
 }
 
 const NO_PREVIEW: PreviewView = { available: false, enabled: false, forbidden: false, can_manage: false };
 const toLoaded = (data: Answer): Loaded => ({
   preferences: data.preferences, quiet: data.quiet_hours, preview: data.push_preview ?? NO_PREVIEW,
-  email_available: data.email_available, push_available: data.push_available,
+  email_available: data.email_available, push_available: data.push_available, instant_alerts: data.instant_alerts === true,
 });
 const toDraft = (loaded: Loaded): Draft => ({ preferences: loaded.preferences, quiet: loaded.quiet, push_preview: loaded.preview.enabled });
 
@@ -359,7 +361,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
           <PushPreviewGroup preview={loaded.preview} checked={draft.push_preview} saving={saving} policyBusy={policyBusy}
             onChange={(push_preview) => setDraft((d) => (d ? { ...d, push_preview } : d))} onForbid={(value) => void setForbidden(value)} />
 
-          <InstantAlertsCard />
+          {loaded.instant_alerts && <InstantAlertsCard />}
 
           <SettingsGroup title={tr('deviceTitle')}>
               <SettingsSwitchRow

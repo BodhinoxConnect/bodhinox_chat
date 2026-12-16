@@ -383,6 +383,38 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('phone-app inactivity warnin
       await sendPhoneAppInactivityEmail(acc, job.payload);
       expect(mail.sendMail).toHaveBeenCalledTimes(1);
     });
+
+    it('turned on after the direct email was queued, forces no second email on an admin with in-app and email off', async () => {
+      const acc = await workspace();
+      const seen = ago(20 * DAY);
+      await number(acc, { seen });
+      await q("INSERT INTO notification_preferences(account_id,user_id,event,in_app,email) VALUES($1,$2,'number_quality',false,false)", [acc, adminA]);
+      await runPhoneAppInactivity(acc, after(seen, 12));
+      expect(await emailJobs(acc)).toHaveLength(1);
+      vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+      await runPhoneAppInactivity(acc, after(seen, 12.5));
+      expect(await entries(acc)).toEqual([]);
+      expect(await instantJobs(acc)).toEqual([]);
+      // The next stage is a new email, and reaches that admin.
+      await runPhoneAppInactivity(acc, after(seen, 13));
+      expect(await entries(acc)).toEqual([ownerA, adminA].sort().map((user_id) => ({ user_id, instant: true })));
+      expect(await emailJobs(acc)).toHaveLength(1);
+    });
+
+    it.each(['list', 'switch'])('the %s turned off after the instant email queues no direct one for that stage', async (off) => {
+      vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', 'true');
+      const acc = await workspace();
+      const seen = ago(20 * DAY);
+      await number(acc, { seen });
+      await runPhoneAppInactivity(acc, after(seen, 12));
+      expect(await entries(acc)).toHaveLength(2);
+      if (off === 'switch') vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', '');
+      else await q("INSERT INTO workspace_alert_settings(account_id,instant_events) VALUES($1,ARRAY['flow_failed'])", [acc]);
+      await runPhoneAppInactivity(acc, after(seen, 12.5));
+      expect(await emailJobs(acc)).toEqual([]);
+      await runPhoneAppInactivity(acc, after(seen, 13));
+      expect((await emailJobs(acc)).map((job) => job.payload.stage)).toEqual([13]);
+    });
   });
 
   it('listNumbers carries the activity only for a live coexistence number', async () => {

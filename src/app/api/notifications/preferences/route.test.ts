@@ -150,3 +150,12 @@ it.each([['owner', true], ['admin', true], ['agent', false], ['viewer', false]])
   mocks.getCurrentAccount.mockResolvedValue({ ...ctx, role });
   expect((await (await GET()).json()).push_preview).toEqual({ available: true, enabled: true, forbidden: true, can_manage });
 });
+
+it('names the instant alerts card only while INSTANT_ALERT_EMAIL_ENABLED is exactly true', async () => {
+  for (const [value, expected] of [['', undefined], ['1', undefined], ['true', true]] as const) {
+    vi.stubEnv('INSTANT_ALERT_EMAIL_ENABLED', value);
+    for (const response of [await GET(), await PUT(put({ preferences: [{ event: 'mention', in_app: true, email: false }] }))])
+      expect((await response.json()).instant_alerts).toBe(expected);
+  }
+  vi.unstubAllEnvs();
+});

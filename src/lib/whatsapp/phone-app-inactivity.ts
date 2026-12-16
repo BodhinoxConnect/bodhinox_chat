@@ -20,8 +20,9 @@
  * v1.3-a: while INSTANT_ALERT_EMAIL_ENABLED is on and the workspace emails
  * number_quality alerts at once, the day 12 and 13 email is that instant alert
  * email, sent to every owner and admin whatever their email choice, and no direct
- * email is queued (one queued before the switch still goes: its alert is already
- * recorded, so no instant email would replace it). Delete sendPhoneAppInactivityEmail
+ * email is queued. A stage gets one of the two, also when the switch or the list
+ * changes in between: a queued direct email still goes and forces no instant one, and
+ * after an instant one no direct email is queued. Delete sendPhoneAppInactivityEmail
  * and its job type once that switch is on in production.
  */
 import { authEmailTransport } from '@/lib/auth/email';
@@ -125,19 +126,28 @@ export async function runPhoneAppInactivity(accountId: string, now: Date = new D
       const days = inactiveDays(number.anchor, now);
       const stage = inactivityStage(days);
       if (!stage) continue;
+      const alertKey = inactivityKey(number.id, number.anchor, stage);
+      const emailKey = inactivityEmailKey(number.id, number.anchor, stage);
+      let forceEmail = false;
+      if (instant && stage !== 10) {
+        const [direct] = await tx.$queryRaw<{ id: string }[]>`
+          SELECT id::text AS id FROM jobs WHERE tenant_id=${accountId}::uuid AND dedupe_key=${emailKey}`;
+        forceEmail = !direct;
+      }
       const { title, body } = describeInactivity(number.display_name?.trim() || DEFAULT_LABEL, days);
       // Each admin's number_quality preference decides in-app, push and digest; an instant day 12 or 13 email goes to all of them.
       const result = await createNotification(tx, {
         accountId, userIds: admins.map(({ user_id }) => user_id), event: 'number_quality', title, body, link: LINK,
-        dedupeKey: inactivityKey(number.id, number.anchor, stage), whatsappConfigId: number.id,
-        forceEmail: instant && stage !== 10,
+        dedupeKey: alertKey, whatsappConfigId: number.id, forceEmail,
       });
       alerted += result.inApp.length;
       if (stage === 10 || instant) continue;
       await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,max_attempts)
-        VALUES(${PHONE_APP_EMAIL_JOB},${accountId}::uuid,
+        SELECT ${PHONE_APP_EMAIL_JOB},${accountId}::uuid,
           ${JSON.stringify({ configId: number.id, stage, anchor: number.anchor.toISOString() })}::jsonb,
-          ${inactivityEmailKey(number.id, number.anchor, stage)},3)
+          ${emailKey},3
+        WHERE NOT EXISTS (SELECT 1 FROM notification_email_queue
+          WHERE account_id=${accountId}::uuid AND dedupe_key=${alertKey} AND instant)
         ON CONFLICT(dedupe_key) DO NOTHING`;
     }
     return { alerted };

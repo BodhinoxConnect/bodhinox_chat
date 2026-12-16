@@ -7605,7 +7605,7 @@
       "intro": "{count, plural, one {Esto necesita tu atención ahora:} other {Estas # alertas necesitan tu atención ahora:}}",
       "more": "{count, plural, one {...y # alerta anterior.} other {...y # alertas anteriores.}}",
       "seeAll": "Verlas todas: {link}",
-      "footer": "Recibes este correo de inmediato porque tu espacio de trabajo envía las alertas urgentes al instante y tienes activado el correo para esta alerta en tus preferencias de notificación."
+      "footer": "Recibes este correo de inmediato porque tu espacio de trabajo envía las alertas urgentes al instante."
     },
     "workspaceReadySubject": "Tu espacio de trabajo de Bodhinox Connect está listo",
     "workspaceReadyBody": "Tu espacio de trabajo \"{name}\" está listo.\nÁbrelo cuando quieras en: {link}\n\nPróximos pasos:\n1. Conecta tu número de WhatsApp (Configuración → WhatsApp).\n2. Consigue la aprobación de una plantilla de mensaje (WhatsApp → Plantillas).\n3. Invita a tu equipo (Configuración → Miembros).\n\nEste enlace lleva al inicio de sesión; solo los miembros del espacio de trabajo pueden abrirlo."

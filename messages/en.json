@@ -7605,7 +7605,7 @@
       "intro": "{count, plural, one {This needs your attention now:} other {These # alerts need your attention now:}}",
       "more": "{count, plural, one {...and # earlier alert.} other {...and # earlier alerts.}}",
       "seeAll": "See them all: {link}",
-      "footer": "You get this email straight away because your workspace sends urgent alerts instantly and email is on for this alert in your notification preferences."
+      "footer": "You get this email straight away because your workspace sends urgent alerts instantly."
     },
     "workspaceReadySubject": "Your Bodhinox Connect workspace is ready",
     "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
