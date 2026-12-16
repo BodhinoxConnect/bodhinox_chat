@@ -35,6 +35,9 @@ describe('a menu entry with more than words and a link', () => {
     const content = (wide: boolean) => parseShopContent({ menu: [link({ wide, picture: { image: MEDIA } })] });
     expect(contentMediaIds(EMPTY_THEME, content(true))).toEqual([MEDIA.slice(6)]);
     expect(contentMediaIds(EMPTY_THEME, content(false))).toEqual([]);
+    // An entry that leads to a closed page is not in the menu.
+    const closed = parseShopContent({ customPages: [{ id: 'page01', slug: 'sale', title: 'Sale', hidden: true, sections: [] }], menu: [link({ link: '/pages/sale', wide: true, picture: { image: MEDIA } })] });
+    expect(contentMediaIds(EMPTY_THEME, closed)).toEqual([]);
     const entry = menuOf({ wide: true, picture: { title: 'Hi', link: '/pages/sale#top' } });
     expect(shownLinks([entry], [{ slug: 'sale', hidden: true }])[0].picture?.link).toBeNull();
     expect(shownLinks([entry], [{ slug: 'sale', hidden: false }])[0]).toBe(entry);

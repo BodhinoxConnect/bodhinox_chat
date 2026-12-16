@@ -1268,7 +1268,7 @@ export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent):
     const entry = content.modules?.[id];
     if (entry?.on) collect(MODULE_SPECS[id], entry);
   }
-  return [...new Set([...refs.map((r) => mediaIdOf(r ?? null)), ...menuMediaIds(content.menu)].filter((id): id is string => !!id))];
+  return [...new Set([...refs.map((r) => mediaIdOf(r ?? null)), ...menuMediaIds(shownLinks(content.menu, content.customPages))].filter((id): id is string => !!id))];
 }
 
 /** Whether the shop has an About, Contact or FAQ page to link to. */
