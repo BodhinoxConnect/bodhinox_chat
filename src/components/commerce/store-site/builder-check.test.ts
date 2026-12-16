@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from "vitest";
+import { emptyContent, parseSection, parseShopDocument, type ShopDocument } from "@/lib/commerce/shop-sections";
+import { EMPTY_THEME, resolveTheme } from "@/lib/commerce/shop-templates";
+import { checkDraft, lookThrough, weakWords } from "./builder-check";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({}), usePathname: () => "", useSearchParams: () => new URLSearchParams() }));
+
+const ID = "11111111-1111-4111-8111-111111111111", GONE = "22222222-2222-4222-8222-222222222222";
+const known = {
+  name: "Demo", whatsappPhone: "911234567890", products: [{ id: ID }], tree: [{ id: ID, name: "Cat", parentId: null }],
+  collections: [{ id: ID, slug: "new", title: "New", published: true, productIds: [] }, { id: GONE.replace(/2/g, "3"), slug: "soon", title: "Soon", published: false, productIds: [] }],
+  facts: { shippingRates: [{ name: "India", feeMinor: 0, minSubtotalMinor: 0 }], legalName: "Demo Ltd", address: null },
+} as unknown as Parameters<typeof checkDraft>[2];
+const contact = { phone: "+911234567890", email: null, address: null, hours: null };
+const doc = (patch: Record<string, unknown>): ShopDocument => parseShopDocument({ template: "wellness", theme: EMPTY_THEME, ...emptyContent(), sections: [], footer: { contact }, ...patch });
+const text = (words: string, more = {}) => ({ id: "txt001", type: "text", settings: { text: words }, items: [], ...more });
+const blocks = (items: Record<string, unknown>[], more = {}) => ({ id: "blk001", type: "blocks", settings: {}, items, ...more });
+const button = (buttonLink: string) => blocks([{ kind: "button", buttonLabel: "Go", buttonLink }]);
+const look = (patch: Record<string, unknown>, facts = known) => lookThrough(doc(patch), resolveTheme("wellness", {}), facts);
+const said = (patch: Record<string, unknown>) => look(patch).map((f) => (f.why ? `${f.group} ${f.why}` : f.group));
+
+describe("the check before publishing", () => {
+  it("finds nothing in a shop that is in order, so publishing has no extra step", () => {
+    expect(said({ sections: [text("Hello"), { ...button("/all"), id: "blk002" }], menu: [{ label: "All", link: "/all" }, { label: "Contact", link: "/pages/contact" }] })).toEqual([]);
+  });
+
+  it("finds links that lead nowhere, and says what is gone", () => {
+    expect(said({ sections: [button("/pages/sale")] })).toEqual(["link page"]);
+    expect(said({ sections: [button("/pages/about")] })).toEqual(["link page"]);
+    expect(said({ sections: [button("/#offers")] })).toEqual(["link section"]);
+    expect(said({ sections: [button(`/c/${GONE}`)] })).toEqual(["link category"]);
+    expect(said({ sections: [button("/collections/old")] })).toEqual(["link collection"]);
+    expect(said({ sections: [text("See [this](/pages/sale)")] })).toEqual(["link page"]);
+    expect(said({ sections: [blocks([{ kind: "product", product: GONE }, { kind: "line" }])] })).toEqual(["link product"]);
+    expect(said({ menu: [{ label: "A", link: "/all", under: [{ label: "B", link: "/collections/old" }] }], footer: { contact, links: [{ label: "C", link: "/#x" }] } })).toEqual(["link collection", "link section"]);
+  });
+  it("says nothing about what it cannot know or what is not drawn", () => {
+    expect(said({ sections: [button(`/p/${GONE}`)] })).toEqual([]);
+    expect(said({ sections: [button("https://elsewhere.example/x")] })).toEqual([]);
+    expect(said({ sections: [blocks([{ kind: "text", text: "Hi" }, { kind: "button", buttonLink: "/pages/sale" }])] })).toEqual([]);
+    expect(said({ sections: [text("Hi"), { ...button("/pages/sale"), id: "blk002", hidden: true }] })).toEqual([]);
+    expect(said({ sections: [blocks([{ kind: "text", text: "Hi" }, { kind: "button", buttonLabel: "Go", buttonLink: "/pages/sale", hide: "yes" }])] })).toEqual([]);
+  });
+
+  it("finds a menu that leads to a hidden section, but not to a hidden page, which the menu leaves out by itself", () => {
+    const hidden = text("Offers", { hidden: true, style: { anchor: "offers" } });
+    const [found] = look({ sections: [hidden], menu: [{ label: "Offers", link: "/#offers" }] });
+    expect(found).toMatchObject({ group: "hidden", why: "hiddenSection", selection: { kind: "header" } });
+    const customPages = [{ id: "page01", slug: "sale", title: "Sale", hidden: true, sections: [] }];
+    expect(said({ customPages, menu: [{ label: "Sale", link: "/pages/sale" }] })).toEqual([]);
+    expect(said({ customPages, sections: [button("/pages/sale")] })).toEqual(["hidden hiddenPage"]);
+    expect(said({ sections: [button("/collections/soon")] })).toEqual(["hidden hiddenCollection"]);
+  });
+
+  it("finds empty sections and opens the right one on its page", () => {
+    const empty = { id: "gal001", type: "gallery", settings: {}, items: [{}] };
+    expect(look({ pageSections: { cart: [empty] } })).toMatchObject([{ group: "empty", page: "cart", workspace: "sections", selection: { kind: "section", id: "gal001" } }]);
+    expect(said({ sections: [blocks([]), { ...blocks([{ kind: "heading" }]), id: "blk002" }, { id: "sign01", type: "signup", settings: {}, items: [] }] })).toEqual(["empty", "empty"]);
+  });
+  it("names a linked section once", () => {
+    const linked = { linked: "labcd1" };
+    expect(said({ sections: [{ ...button("/pages/sale"), ...linked }], pageSections: { cart: [{ ...button("/pages/sale"), ...linked, id: "blk002" }] } })).toEqual(["link page"]);
+  });
+
+  it("finds pictures without a description, only where one can be written", () => {
+    const image = "https://a.example/a.png";
+    expect(look({ sections: [blocks([{ kind: "line" }, { kind: "image", image }])] })).toMatchObject([{ group: "picture", selection: { item: 1 } }]);
+    expect(said({ sections: [blocks([{ kind: "image", image, alt: "A cup" }]), { ...blocks([{ kind: "text", text: "Hi" }], { settings: { image } }), id: "blk002" }] })).toEqual([]);
+  });
+
+  it("finds missing contact and policy details", () => {
+    expect(said({ footer: {} })).toEqual(["missing contact"]);
+    const bare = { ...known, facts: { shippingRates: [], legalName: null, address: null } } as unknown as typeof known;
+    expect(look({}, bare)).toMatchObject([{ why: "shipping", page: "shipping", workspace: "pages" }, { why: "terms" }]);
+    expect(look({ policies: { shipping: "We ship on Mondays.", terms: "Our terms." } }, bare)).toEqual([]);
+  });
+
+  it("never stands in the way when it fails itself", () => {
+    expect(checkDraft(doc({}), resolveTheme("wellness", {}), {} as never)).toEqual([]);
+  });
+});
+
+describe("words that are hard to read", () => {
+  const theme = resolveTheme("wellness", { colors: { background: "#ffffff", surface: "#f4f4f4", text: "#111111" } });
+  const weak = (raw: Record<string, unknown>) => weakWords(parseSection(raw, "s"), theme);
+  it("are found on the section's color, the block's own and that of the group around it", () => {
+    expect(weak(text("Hi", { style: { back: "color", backColor: "#eeeeee", textColor: "#dddddd" } }))).toEqual([null]);
+    expect(weak(text("Hi", { style: { back: "color", backColor: "#111111", textColor: "#dddddd" } }))).toEqual([]);
+    expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "#eeeeee" }, { kind: "text", text: "Hi", textColor: "#eeeeee", fill: "#222222" }]))).toEqual([0]);
+    expect(weak(blocks([{ kind: "group", groupId: "g1", fill: "#222222" }, { kind: "text", text: "Hi", textColor: "#eeeeee", inGroup: "g1" }, { kind: "text", text: "Hi", textColor: "#333333", inGroup: "g1" }]))).toEqual([2]);
+  });
+  it("need less when they are large, and nobody knows over a picture", () => {
+    const grey = "#8a8a8a";
+    expect(weak(blocks([{ kind: "heading", text: "Hi", textColor: grey }, { kind: "text", text: "Hi", textColor: grey }]))).toEqual([1]);
+    expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "#ffffff" }], { settings: { image: "https://a.example/a.png" } }))).toEqual([]);
+    expect(weak(text("Hi", { style: { back: "picture", backImage: "https://a.example/a.png", textColor: "#ffffff" } }))).toEqual([]);
+  });
+  it("count with the palette's color of now", () => {
+    expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "@background" }]))).toEqual([0]);
+    expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "@text" }]))).toEqual([]);
+  });
+});

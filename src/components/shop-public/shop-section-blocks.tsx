@@ -59,7 +59,7 @@ export const isMainHeading = (item: FieldValues, index: number, items: FieldValu
   && [index, ...groupsOver(items, index)].every((i) => pick(items[i], 'show', 'all') === 'all');
 
 /** Whether a block has something to show on the shop; a group, whether a block in it has. */
-function filled(item: FieldValues, ctx: SectionContext, items: FieldValues[]): boolean {
+export function filled(item: FieldValues, ctx: SectionContext, items: FieldValues[]): boolean {
   switch (kindOf(item)) {
     case 'heading': case 'text': return !!str(item, 'text');
     case 'image': return !!ctx.image(str(item, 'image'));

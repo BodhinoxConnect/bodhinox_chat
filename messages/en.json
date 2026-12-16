@@ -15131,6 +15131,34 @@
           "policies": "Policies",
           "contact": "Contact details"
         }
+      },
+      "check": {
+        "title": "Before you publish",
+        "hint": "This is worth a look. Each line opens its place. You can publish anyway.",
+        "clear": "Nothing left to look at.",
+        "anyway": "Publish anyway",
+        "groups": {
+          "link": "Links that lead nowhere",
+          "hidden": "Links to something hidden",
+          "picture": "Pictures without a description",
+          "contrast": "Words that are hard to read",
+          "empty": "Empty sections, which buyers do not see",
+          "missing": "Missing details"
+        },
+        "why": {
+          "page": "The page is gone or still empty",
+          "section": "The section is gone",
+          "product": "The product is gone",
+          "category": "The category is gone",
+          "collection": "The collection is gone",
+          "hiddenPage": "The page is hidden",
+          "hiddenSection": "The section is hidden",
+          "hiddenCollection": "The collection is not published",
+          "contact": "No phone, email or address for buyers",
+          "shipping": "No delivery prices and no words of yours",
+          "terms": "No business name or address, and no words of yours",
+          "palette": "Text on the background or on cards"
+        }
       }
     },
     "reviews": {

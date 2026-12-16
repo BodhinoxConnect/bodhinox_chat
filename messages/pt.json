@@ -15131,6 +15131,34 @@
           "policies": "Políticas",
           "contact": "Dados de contato"
         }
+      },
+      "check": {
+        "title": "Antes de publicar",
+        "hint": "Vale a pena olhar isto. Cada linha abre o seu lugar. Você pode publicar mesmo assim.",
+        "clear": "Não há mais nada para olhar.",
+        "anyway": "Publicar mesmo assim",
+        "groups": {
+          "link": "Links que não levam a lugar nenhum",
+          "hidden": "Links para algo oculto",
+          "picture": "Imagens sem descrição",
+          "contrast": "Palavras difíceis de ler",
+          "empty": "Seções vazias, que os compradores não veem",
+          "missing": "Dados que faltam"
+        },
+        "why": {
+          "page": "A página não existe mais ou ainda está vazia",
+          "section": "A seção não existe mais",
+          "product": "O produto não existe mais",
+          "category": "A categoria não existe mais",
+          "collection": "A coleção não existe mais",
+          "hiddenPage": "A página está oculta",
+          "hiddenSection": "A seção está oculta",
+          "hiddenCollection": "A coleção não está publicada",
+          "contact": "Sem telefone, e-mail ou endereço para os compradores",
+          "shipping": "Sem preços de entrega e sem texto seu",
+          "terms": "Sem nome ou endereço da empresa e sem texto seu",
+          "palette": "Texto sobre o fundo ou sobre os cartões"
+        }
       }
     },
     "reviews": {

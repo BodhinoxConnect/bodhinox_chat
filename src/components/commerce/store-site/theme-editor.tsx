@@ -8,7 +8,7 @@
  * to. Admins edit; agents look (the API and RLS enforce the same rule). Every value is validated again on the server
  * (shop-sections.ts).
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -32,6 +32,8 @@ import { currentTheme } from "@/lib/commerce/shop-theme-library";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { BuilderProvider, useBuilder, type Device, type PreviewPage, type Workspace } from "./builder-context";
 import { Canvas } from "./builder-canvas";
+import { checkDraft, type Finding } from "./builder-check";
+import { CheckPanel } from "./builder-check-panel";
 import { Inspector } from "./builder-inspector";
 import { SaveNotice } from "./builder-notice";
 import { HistoryPanel, ModulesPanel, PagesPanel, SectionsPanel, type OpenSections } from "./builder-panels";
@@ -109,6 +111,8 @@ function Builder() {
   const shown = device ?? (phone ? "phone" : "desktop");
   const [adding, setAdding] = useState<{ at: number; above?: boolean } | null>(null);
   const [open, setOpen] = useState<OpenSections>({});
+  /** "Publish" found something worth a look: its list is in the panel. */
+  const [checking, setChecking] = useState(false);
   const [browsing, setBrowsing] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [writing, setWriting] = useState(false);
@@ -121,7 +125,7 @@ function Builder() {
   const list = useRef<HTMLDivElement>(null);
   const full = alone && !phone;
 
-  const add = useCallback((at: number, above?: boolean) => { setWorkspace("sections"); setAdding({ at, above }); setPreviewing(false); setAlone(false); }, [setWorkspace]);
+  const add = useCallback((at: number, above?: boolean) => { setWorkspace("sections"); setAdding({ at, above }); setChecking(false); setPreviewing(false); setAlone(false); }, [setWorkspace]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -181,10 +185,27 @@ function Builder() {
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, canEdit, copied, copiedPart, copyPart, copySection, dirty, duplicateSection, pasteSection, redo, removeSection, save, sections, select, selection, setSection, t, trouble, undo]);
 
-  const openWorkspace = (id: Workspace) => { setWorkspace(id); setAdding(null); setBrowsing(false); setPreviewing(false); setAlone(false); select(null); };
+  const openWorkspace = (id: Workspace) => { setWorkspace(id); setAdding(null); setChecking(false); setBrowsing(false); setPreviewing(false); setAlone(false); select(null); };
   // The one that is open already puts the panels away, and brings them back.
-  const pickWorkspace = (id: Workspace) => (!phone && !full && id === workspace && !selection && adding === null ? setAlone(true) : openWorkspace(id));
+  const pickWorkspace = (id: Workspace) => (!phone && !full && id === workspace && !selection && adding === null && !checking ? setAlone(true) : openWorkspace(id));
   const nav = <Nav open={full ? null : workspace} onPick={pickWorkspace} />;
+
+  const { theme, view, publish, setTab, setPage } = b, { preview } = view;
+  const found = useMemo(() => (checking ? checkDraft(doc, theme, preview) : []), [checking, doc, theme, preview]);
+  const publishNow = () => { setChecking(false); void publish(); };
+  // Only what is found makes a step of it; pressed again while the list is there, it publishes.
+  const askPublish = () => {
+    if (checking || !checkDraft(doc, theme, preview).length) { publishNow(); return; }
+    select(null); setChecking(true); setAdding(null); setBrowsing(false); setPreviewing(false); setAlone(false);
+  };
+  const openFinding = ({ workspace: at, page, selection: part, tab }: Finding) => {
+    setWorkspace(at);
+    if (page) setPage(page);
+    if (tab && part?.kind === "section") setTab(part.item === undefined ? "section" : "block", tab);
+    // The whole shop's colors have no settings of one part: their panel takes the place of the list.
+    if (!part) setChecking(false);
+    select(part);
+  };
 
   const preset = currentTheme(doc);
   const themeName = preset ? themes(`themes.${preset.id}.name` as never) : ts(`templates.${doc.template}.name`);
@@ -202,6 +223,7 @@ function Builder() {
   };
   // On a phone or in a low window the settings take the list's place; a module switched on or a row tapped opens them there.
   const panel = settingsInPanel && !below ? <Inspector onBack={() => select(null)} />
+    : checking ? <CheckPanel found={found} onOpen={openFinding} onPublish={publishNow} onClose={() => setChecking(false)} />
     : adding !== null ? <SectionPicker {...adding} onClose={() => setAdding(null)} />
     : workspace === "sections" ? <SectionsPanel onAdd={add} onWrite={() => setWriting(true)} open={open} onOpen={setOpen} />
     : workspace === "theme" ? <ThemePanel themeName={themeName} onBrowse={() => { setBrowsing(true); setPreviewing(true); }} />
@@ -211,7 +233,7 @@ function Builder() {
   return (
     <>
       <TopBar device={shown} onDevice={setDevice} phone={phone} previewing={previewing} onPreview={setPreviewing} full={full} onFull={setAlone} zoom={zoom} onZoom={setZoom}
-        nav={phone ? null : nav} onOpen={openWorkspace} />
+        nav={phone ? null : nav} onOpen={openWorkspace} onPublish={askPublish} />
       <SaveNotice />
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         {phone && nav}
@@ -220,7 +242,7 @@ function Builder() {
           {stacked && (
             <>
               <Splitter label={t("resizeList")} size={listShare} usual={LIST_SHARE[0]} min={LIST_SHARE[1]} max={LIST_SHARE[2]} per={(line) => 100 / (line.parentElement?.clientHeight || 1)} onSize={setListShare} />
-              <div className="flex min-h-0 flex-1 flex-col"><Inspector outlined={workspace === "sections"} /></div>
+              <div className="flex min-h-0 flex-1 flex-col"><Inspector outlined={workspace === "sections" && !checking} /></div>
             </>
           )}
         </div>
@@ -239,7 +261,7 @@ function Builder() {
         {wide && !full && (
           <>
             <Splitter label={t("resizePanel")} upright side="after" size={asideWidth} usual={ASIDE[0]} min={ASIDE[1]} max={ASIDE[2]} onSize={setAsideWidth} />
-            <aside style={{ width: asideWidth }} className="flex shrink-0 flex-col bg-card"><Inspector outlined={workspace === "sections" && adding === null} /></aside>
+            <aside style={{ width: asideWidth }} className="flex shrink-0 flex-col bg-card"><Inspector outlined={workspace === "sections" && adding === null && !checking} /></aside>
           </>
         )}
       </div>
@@ -269,15 +291,15 @@ function Nav({ open, onPick }: { open: Workspace | null; onPick: (id: Workspace)
   );
 }
 
-function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, zoom, onZoom, nav, onOpen }: {
-  device: Device; onDevice: (d: Device) => void; phone: boolean; previewing: boolean; onPreview: (on: boolean) => void; nav: React.ReactNode; onOpen: (id: Workspace) => void;
+function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, zoom, onZoom, nav, onOpen, onPublish }: {
+  device: Device; onDevice: (d: Device) => void; phone: boolean; previewing: boolean; onPreview: (on: boolean) => void; nav: React.ReactNode; onOpen: (id: Workspace) => void; onPublish: () => void;
   /** The panels are hidden. */ full: boolean; onFull: (on: boolean) => void; zoom: number; onZoom: (zoom: number) => void;
 }) {
   const t = useTranslations("Commerce.storeEditor");
   const tp = useTranslations("ShopPublic");
   const router = useRouter();
   const confirm = useConfirm();
-  const { view, doc, dirty, busy, saving, trouble, leaveUnsaved, canEdit, undo, redo, canUndo, canRedo, save, publish, discard, page, setPage, selection, select } = useBuilder();
+  const { view, doc, dirty, busy, saving, trouble, leaveUnsaved, canEdit, undo, redo, canUndo, canRedo, save, discard, page, setPage, selection, select } = useBuilder();
   const status = saving || busy === "save" ? t("statusSaving")
     : dirty ? (trouble?.kind === "refused" ? `${t("statusUnsaved")}. ${trouble.text}` : trouble?.kind === "retry" ? t("statusRetry") : t("statusUnsaved"))
     : view.hasDraft ? t("statusDraft") : t("statusLive");
@@ -369,7 +391,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
             <Button type="button" variant="outline" disabled={!!busy || !dirty || conflict} onClick={save}>
               {busy === "save" && <Loader2 className="animate-spin" />}<span className="sm:hidden">{t("saveShort")}</span><span className="max-sm:hidden">{t("saveDraft")}</span>
             </Button>
-            <Button type="button" disabled={!!busy || conflict || (!dirty && !view.hasDraft)} onClick={publish}>{busy === "publish" && <Loader2 className="animate-spin" />}{t("publish")}</Button>
+            <Button type="button" disabled={!!busy || conflict || (!dirty && !view.hasDraft)} onClick={onPublish}>{busy === "publish" && <Loader2 className="animate-spin" />}{t("publish")}</Button>
           </>
         )}
       </div>
