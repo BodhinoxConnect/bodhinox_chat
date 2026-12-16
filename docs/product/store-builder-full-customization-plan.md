@@ -1,6 +1,6 @@
 # Store builder: plan for full customization
 
-Written 2026-12-16. Nothing here is built yet.
+Written 2026-12-16. The order is now decided in [the final plan](store-builder-final-plan.md); this file holds the details.
 
 How it was made: 139 abilities were read from the official guides of Shopify, Wix Studio, Squarespace, Webflow, Framer and Elementor, merged into 97 and compared with our code. 20 we have fully, 77 partly or not at all. A second reading corrected 5 of those and found 28 more. A few findings were checked again by hand (photo swiping, automatic saving, offers, saved products, ad codes, size limit).
 
