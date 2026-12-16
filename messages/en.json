@@ -3000,7 +3000,10 @@
         "failed": "Failed"
       },
       "back": "Back",
-      "backAria": "Back"
+      "backAria": "Back",
+      "failedOnly": "Failed runs only",
+      "showAll": "Show all runs",
+      "emptyFailed": "No failed runs."
     },
     "relative": {
       "never": "never",
@@ -7708,6 +7711,7 @@
       "new_message_any": "New message",
       "new_lead": "New lead",
       "ai_key_failing": "AI key failing",
+      "automation_summary": "Failed automations summary",
       "template_approved": "Template approved"
     },
     "loadFailed": "Couldn't load notifications."
@@ -14644,6 +14648,10 @@
     "ai_key_failing": {
       "label": "AI key failing",
       "description": "Your own AI provider key keeps failing, so the AI cannot answer."
+    },
+    "automation_summary": {
+      "label": "Failed automations summary",
+      "description": "A daily or weekly count of failed flows, automations and sequence steps."
     },
     "template_approved": {
       "label": "Templates approved",
@@ -24413,6 +24421,16 @@
     "emailUnavailable": "Email delivery is not set up, so nothing is sent yet.",
     "saved": "Alert settings saved.",
     "failed": "Could not save the alert settings. Try again."
+  },
+  "FailureSummary": {
+    "groupTitle": "Failed automations summary",
+    "hint": "Owners and admins get one notification at 9:00 in the workspace time zone (weekly on Mondays). Nothing is sent when nothing failed.",
+    "rowTitle": "Send a summary",
+    "off": "Off",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "saved": "Summary setting saved.",
+    "failed": "Could not save the summary setting. Try again."
   },
   "IncomingHooks": {
     "title": "Incoming webhook links",

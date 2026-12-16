@@ -2775,6 +2775,7 @@
       "new_message_any": "Neue Nachricht",
       "new_lead": "Neuer Lead",
       "ai_key_failing": "KI-Schlüssel funktioniert nicht",
+      "automation_summary": "Übersicht fehlgeschlagener Automatisierungen",
       "template_approved": "Vorlage genehmigt"
     },
     "loadFailed": "Benachrichtigungen konnten nicht geladen werden."
@@ -3015,6 +3016,10 @@
     "ai_key_failing": {
       "label": "KI-Schlüssel funktioniert nicht",
       "description": "Der Schlüssel Ihres eigenen KI-Anbieters schlägt immer wieder fehl, daher kann die KI nicht antworten."
+    },
+    "automation_summary": {
+      "label": "Übersicht fehlgeschlagener Automatisierungen",
+      "description": "Eine tägliche oder wöchentliche Anzahl fehlgeschlagener Flows, Automatisierungen und Sequenzschritte."
     },
     "template_approved": {
       "label": "Genehmigte Vorlagen",
@@ -3582,5 +3587,15 @@
       "spendBody": "Die Werte von Meta zeigen bisher etwa {amount} an WhatsApp-Kosten in diesem Monat. Dies ist eine Schätzung; den genauen Betrag finden Sie auf der Abrechnungsseite von Meta.",
       "spendBodyLastMonth": "Die Werte von Meta zeigen etwa {amount} an WhatsApp-Kosten im letzten Monat. Dies ist eine Schätzung; den genauen Betrag finden Sie auf der Abrechnungsseite von Meta."
     }
+  },
+  "FailureSummary": {
+    "groupTitle": "Übersicht fehlgeschlagener Automatisierungen",
+    "hint": "Inhaber und Admins erhalten eine Benachrichtigung um 9:00 Uhr in der Zeitzone des Workspace (wöchentlich montags). Wenn nichts fehlgeschlagen ist, wird nichts gesendet.",
+    "rowTitle": "Übersicht senden",
+    "off": "Aus",
+    "daily": "Täglich",
+    "weekly": "Wöchentlich",
+    "saved": "Einstellung für die Übersicht gespeichert.",
+    "failed": "Die Einstellung für die Übersicht konnte nicht gespeichert werden. Versuchen Sie es erneut."
   }
 }

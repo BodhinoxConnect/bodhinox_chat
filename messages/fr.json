@@ -2775,6 +2775,7 @@
       "new_message_any": "Nouveau message",
       "new_lead": "Nouveau lead",
       "ai_key_failing": "Clé d’IA en échec",
+      "automation_summary": "Résumé des automatisations en échec",
       "template_approved": "Modèle approuvé"
     },
     "loadFailed": "Impossible de charger les notifications."
@@ -3015,6 +3016,10 @@
     "ai_key_failing": {
       "label": "Clé d’IA en échec",
       "description": "La clé de votre propre fournisseur d’IA échoue sans cesse : l’IA ne peut donc pas répondre."
+    },
+    "automation_summary": {
+      "label": "Résumé des automatisations en échec",
+      "description": "Un décompte quotidien ou hebdomadaire des flux, automatisations et étapes de séquence en échec."
     },
     "template_approved": {
       "label": "Modèles approuvés",
@@ -3582,5 +3587,15 @@
       "spendBody": "Les chiffres de Meta indiquent environ {amount} de frais WhatsApp ce mois-ci jusqu’à présent. C’est une estimation ; consultez la page de facturation de Meta pour le montant exact.",
       "spendBodyLastMonth": "Les chiffres de Meta indiquent environ {amount} de frais WhatsApp pour le mois dernier. C’est une estimation ; consultez la page de facturation de Meta pour le montant exact."
     }
+  },
+  "FailureSummary": {
+    "groupTitle": "Résumé des automatisations en échec",
+    "hint": "Les propriétaires et administrateurs reçoivent une notification à 9 h 00 dans le fuseau horaire de l’espace de travail (le lundi si hebdomadaire). Rien n’est envoyé si rien n’a échoué.",
+    "rowTitle": "Envoyer un résumé",
+    "off": "Désactivé",
+    "daily": "Quotidien",
+    "weekly": "Hebdomadaire",
+    "saved": "Réglage du résumé enregistré.",
+    "failed": "Impossible d’enregistrer le réglage du résumé. Réessayez."
   }
 }

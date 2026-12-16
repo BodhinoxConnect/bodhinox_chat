@@ -19,6 +19,7 @@ import type {
   AutomationLog,
   AutomationLogStepResult,
 } from "@/types"
+import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { InlineError } from "@/components/ui/inline-error"
 import { PageHeader } from "@/components/ui/page-header"
@@ -32,11 +33,23 @@ import type { Channel } from "@/types"
 const channelOf = (row: { channel?: unknown } | null | undefined): Channel =>
   row?.channel === "instagram" ? "instagram" : "whatsapp"
 
+/** The newest 100 runs, or the newest 100 failed ones. */
+export function runLogQuery(db: ReturnType<typeof createClient>, id: string, onlyFailed: boolean) {
+  const runs = db
+    .from("automation_logs")
+    .select("*, contact:contacts(id, name, phone)")
+    .eq("automation_id", id)
+  return (onlyFailed ? runs.eq("status", "failed") : runs)
+    .order("created_at", { ascending: false })
+    .limit(100)
+}
+
 /**
  * One automation's run log in its channel's section. An automation of the
- * other channel is sent to its own section's log.
+ * other channel is sent to its own section's log. With `failedOnly` (the failure
+ * summary's link) it starts on failed runs, with a button to show them all.
  */
-export function AutomationLogs({ id, channel }: { id: string; channel: Channel }) {
+export function AutomationLogs({ id, channel, failedOnly = false }: { id: string; channel: Channel; failedOnly?: boolean }) {
   const router = useRouter()
   const t = useTranslations("Automations.logs")
   const tRelative = useTranslations("Automations.relative")
@@ -50,8 +63,10 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
   const [error, setError] = useState<string | null>(null)
   const [openLogId, setOpenLogId] = useState<string | null>(null)
   const [retryToken, setRetryToken] = useState(0)
+  const [onlyFailed, setOnlyFailed] = useState(failedOnly)
 
   useEffect(() => {
+    let stale = false
     async function load() {
       setError(null)
       try {
@@ -62,13 +77,10 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
             .select("*")
             .eq("id", id)
             .maybeSingle(),
-          db
-            .from("automation_logs")
-            .select("*, contact:contacts(id, name, phone)")
-            .eq("automation_id", id)
-            .order("created_at", { ascending: false })
-            .limit(100),
+          runLogQuery(db, id, onlyFailed),
         ])
+        // The filter changed while this was loading.
+        if (stale) return
         if (autRes.error) throw autRes.error
         if (logRes.error) throw logRes.error
         const row = autRes.data as Automation | null
@@ -79,11 +91,13 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
         setAutomation(row)
         setLogs((logRes.data ?? []) as AutomationLog[])
       } catch (err) {
+        if (stale) return
         setError(err instanceof Error ? err.message : t("loadError"))
       }
     }
     load()
-  }, [id, channel, retryToken])
+    return () => { stale = true }
+  }, [id, channel, retryToken, onlyFailed])
 
   if (error) {
     return <InlineError message={t("loadError")} onRetry={() => setRetryToken((n) => n + 1)} />
@@ -105,10 +119,15 @@ export function AutomationLogs({ id, channel }: { id: string; channel: Channel }
           <ArrowLeft className="h-4 w-4" />
         </button>
         <PageHeader className="mb-0" title={automation.name} subtitle={t("title")} />
+        {failedOnly && (
+          <Button variant="outline" size="sm" className="mt-3" onClick={() => setOnlyFailed((on) => !on)}>
+            {t(onlyFailed ? "showAll" : "failedOnly")}
+          </Button>
+        )}
       </div>
 
       {logs.length === 0 ? (
-        <EmptyState icon={History} title={t("emptyTitle")} body={t("emptyDesc")} />
+        <EmptyState icon={History} title={t(onlyFailed ? "emptyFailed" : "emptyTitle")} body={onlyFailed ? undefined : t("emptyDesc")} />
       ) : (
         // Soft rows, as the Inbox lists them: an initial, the person, what started it, then when.
         <ul data-support-area="automation.rule-logs.list" className="-mx-2 space-y-px">

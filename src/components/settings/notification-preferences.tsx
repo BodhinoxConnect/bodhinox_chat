@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { BrowserNotificationsCard } from './browser-notifications-card';
+import { FailureSummaryCard } from './failure-summary-card';
 import { InstantAlertsCard } from './instant-alerts-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSwitchRow } from './settings-row';
@@ -49,6 +50,7 @@ interface Loaded extends Omit<Draft, 'push_preview'> {
   push_available: boolean;
   preview: PreviewView;
   instant_alerts: boolean;
+  failure_summary: boolean;
 }
 interface Answer {
   preferences: NotificationPreference[];
@@ -57,12 +59,14 @@ interface Answer {
   quiet_hours: QuietView;
   push_preview: PreviewView;
   instant_alerts?: boolean;
+  failure_summary?: boolean;
 }
 
 const NO_PREVIEW: PreviewView = { available: false, enabled: false, forbidden: false, can_manage: false };
 const toLoaded = (data: Answer): Loaded => ({
   preferences: data.preferences, quiet: data.quiet_hours, preview: data.push_preview ?? NO_PREVIEW,
   email_available: data.email_available, push_available: data.push_available, instant_alerts: data.instant_alerts === true,
+  failure_summary: data.failure_summary === true,
 });
 const toDraft = (loaded: Loaded): Draft => ({ preferences: loaded.preferences, quiet: loaded.quiet, push_preview: loaded.preview.enabled });
 
@@ -362,6 +366,7 @@ export function NotificationPreferences({ className }: { className?: string }) {
             onChange={(push_preview) => setDraft((d) => (d ? { ...d, push_preview } : d))} onForbid={(value) => void setForbidden(value)} />
 
           {loaded.instant_alerts && <InstantAlertsCard />}
+          {loaded.failure_summary && <FailureSummaryCard />}
 
           <SettingsGroup title={tr('deviceTitle')}>
               <SettingsSwitchRow

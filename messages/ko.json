@@ -3000,7 +3000,10 @@
         "failed": "실패"
       },
       "back": "뒤로",
-      "backAria": "뒤로"
+      "backAria": "뒤로",
+      "failedOnly": "실패한 실행만",
+      "showAll": "모든 실행 보기",
+      "emptyFailed": "실패한 실행이 없습니다."
     },
     "relative": {
       "never": "없음",
@@ -7708,6 +7711,7 @@
       "new_message_any": "새 메시지",
       "new_lead": "새 리드",
       "ai_key_failing": "AI 키 오류",
+      "automation_summary": "실패한 자동화 요약",
       "template_approved": "템플릿 승인됨"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
@@ -14644,6 +14648,10 @@
     "ai_key_failing": {
       "label": "AI 키 오류",
       "description": "자체 AI 공급자 키에 계속 오류가 발생하여 AI가 답변할 수 없습니다."
+    },
+    "automation_summary": {
+      "label": "실패한 자동화 요약",
+      "description": "실패한 플로우, 자동화, 시퀀스 단계의 일간 또는 주간 집계입니다."
     },
     "template_approved": {
       "label": "템플릿 승인",
@@ -24413,6 +24421,16 @@
     "emailUnavailable": "이메일 발송이 설정되어 있지 않아 아직 아무것도 발송되지 않습니다.",
     "saved": "알림 설정을 저장했습니다.",
     "failed": "알림 설정을 저장하지 못했습니다. 다시 시도하세요."
+  },
+  "FailureSummary": {
+    "groupTitle": "실패한 자동화 요약",
+    "hint": "소유자와 관리자는 워크스페이스 시간대 기준 오전 9시에 알림을 한 번 받습니다(주간은 월요일). 실패가 없으면 아무것도 보내지 않습니다.",
+    "rowTitle": "요약 보내기",
+    "off": "끔",
+    "daily": "매일",
+    "weekly": "매주",
+    "saved": "요약 설정을 저장했습니다.",
+    "failed": "요약 설정을 저장하지 못했습니다. 다시 시도하세요."
   },
   "IncomingHooks": {
     "title": "수신 웹훅 링크",

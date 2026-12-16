@@ -3000,7 +3000,10 @@
         "failed": "Falhou"
       },
       "back": "Voltar",
-      "backAria": "Voltar"
+      "backAria": "Voltar",
+      "failedOnly": "Somente execuções com falha",
+      "showAll": "Mostrar todas as execuções",
+      "emptyFailed": "Nenhuma execução com falha."
     },
     "relative": {
       "never": "nunca",
@@ -7708,6 +7711,7 @@
       "new_message_any": "Nova mensagem",
       "new_lead": "Novo lead",
       "ai_key_failing": "Chave de IA falhando",
+      "automation_summary": "Resumo de automações com falha",
       "template_approved": "Modelo aprovado"
     },
     "loadFailed": "Não foi possível carregar as notificações."
@@ -14644,6 +14648,10 @@
     "ai_key_failing": {
       "label": "Chave de IA falhando",
       "description": "A chave do seu próprio provedor de IA continua falhando, então a IA não consegue responder."
+    },
+    "automation_summary": {
+      "label": "Resumo de automações com falha",
+      "description": "Uma contagem diária ou semanal de fluxos, automações e etapas de sequências que falharam."
     },
     "template_approved": {
       "label": "Modelos aprovados",
@@ -24413,6 +24421,16 @@
     "emailUnavailable": "O envio de e-mail não está configurado, então nada é enviado ainda.",
     "saved": "Configurações de alertas salvas.",
     "failed": "Não foi possível salvar as configurações de alertas. Tente novamente."
+  },
+  "FailureSummary": {
+    "groupTitle": "Resumo de automações com falha",
+    "hint": "Proprietários e administradores recebem uma notificação às 9:00 no fuso horário do espaço de trabalho (às segundas-feiras, se for semanal). Nada é enviado quando nada falhou.",
+    "rowTitle": "Enviar um resumo",
+    "off": "Desativado",
+    "daily": "Diário",
+    "weekly": "Semanal",
+    "saved": "Configuração do resumo salva.",
+    "failed": "Não foi possível salvar a configuração do resumo. Tente novamente."
   },
   "IncomingHooks": {
     "title": "Links de webhook de entrada",

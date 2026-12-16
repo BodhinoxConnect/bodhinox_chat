@@ -51,7 +51,9 @@ vi.mock('@/lib/billing/usage-alerts', () => ({ scheduleUsageAlerts: vi.fn(async 
 vi.mock('@/lib/jobs/workspace-export', () => ({ scheduleWorkspaceExportSweeps: vi.fn(async () => {}) }));
 vi.mock('@/lib/sequences/jobs', () => ({ SEQUENCES_DUE_JOB: 'sequences.due', scheduleSequenceSweeps: vi.fn(async () => 0), handleSequenceJob: vi.fn() }));
 vi.mock('@/lib/whatsapp/phone-app-inactivity', () => ({ schedulePhoneAppInactivity: vi.fn(async () => 0) }));
+vi.mock('@/lib/automations/failure-summary', () => ({ scheduleFailureSummaries: vi.fn(async () => 0), runFailureSummary: vi.fn() }));
 
+import { scheduleFailureSummaries } from '@/lib/automations/failure-summary';
 import { scheduleWork } from './handlers';
 import { schedulePhoneAppInactivity } from '@/lib/whatsapp/phone-app-inactivity';
 import { scheduleSequenceSweeps } from '@/lib/sequences/jobs';
@@ -95,6 +97,17 @@ describe('[audit-50/56] scheduleWork catch-up', () => {
     expect(console.error).toHaveBeenCalledWith('[worker] phone app inactivity scheduling failed');
     expect(scheduleSequenceSweeps).toHaveBeenCalled();
     expect(h.enqueued).toHaveLength(2);
+  });
+
+  it('offers the summary of failed automations on every pass, and keeps scheduling when it fails (v1.3-d)', async () => {
+    await scheduleWork();
+    expect(scheduleFailureSummaries).toHaveBeenCalledTimes(1);
+    expect(console.error).not.toHaveBeenCalledWith('[worker] failure summary scheduling failed');
+    vi.mocked(scheduleFailureSummaries).mockRejectedValueOnce(new Error('database unavailable'));
+    vi.mocked(scheduleSequenceSweeps).mockClear();
+    await scheduleWork();
+    expect(console.error).toHaveBeenCalledWith('[worker] failure summary scheduling failed');
+    expect(scheduleSequenceSweeps).toHaveBeenCalledTimes(1);
   });
 
   it('offers due sequence messages on every pass (Stage 5)', async () => {
