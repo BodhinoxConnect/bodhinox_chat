@@ -97,6 +97,7 @@
     "analytics": "Análises",
     "ads": "Anúncios",
     "appointments": "Agendamentos",
+    "tasks": "Tarefas",
     "catalogue": "Catálogo",
     "storeSettings": "Configurações da loja",
     "groups": {
@@ -7712,7 +7713,8 @@
       "new_lead": "Novo lead",
       "ai_key_failing": "Chave de IA falhando",
       "automation_summary": "Resumo de automações com falha",
-      "template_approved": "Modelo aprovado"
+      "template_approved": "Modelo aprovado",
+      "task_due": "Lembrete de tarefa"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -14656,6 +14658,10 @@
     "template_approved": {
       "label": "Modelos aprovados",
       "description": "A Meta aprova um modelo de mensagem e as campanhas que esperavam por ele começam."
+    },
+    "task_due": {
+      "label": "Lembretes de tarefas",
+      "description": "Chegou a hora de um lembrete que você ou um colega definiu em uma tarefa."
     }
   },
   "TimeZonePicker": {
@@ -17548,7 +17554,8 @@
         "rebook": "Reagendar",
         "manual": "Tarefa",
         "meeting_sync": "Link da reunião",
-        "meeting_outcome": "Registrar resultado"
+        "meeting_outcome": "Registrar resultado",
+        "deal_closing": "Fechamento do negócio"
       },
       "statuses": {
         "open": "Aberta",
@@ -24592,6 +24599,66 @@
       "spendTitle": "As cobranças estimadas do WhatsApp passaram de {limit}",
       "spendBody": "Os números da Meta mostram cerca de {amount} em cobranças do WhatsApp neste mês até agora. É uma estimativa; veja o valor exato na página de cobrança da Meta.",
       "spendBodyLastMonth": "Os números da Meta mostram cerca de {amount} em cobranças do WhatsApp no mês passado. É uma estimativa; veja o valor exato na página de cobrança da Meta."
+    }
+  },
+  "Tasks": {
+    "title": "Tarefas",
+    "scope": {
+      "label": "De quem são as tarefas",
+      "mine": "Minhas",
+      "all": "Todas"
+    },
+    "statuses": {
+      "label": "Status",
+      "open": "Abertas",
+      "done": "Feitas",
+      "cancelled": "Canceladas"
+    },
+    "groups": {
+      "overdue": "Atrasadas",
+      "today": "Hoje",
+      "upcoming": "Próximas",
+      "noDate": "Sem data"
+    },
+    "empty": "Nenhuma tarefa aqui.",
+    "add": "Nova tarefa",
+    "edit": "Editar tarefa",
+    "markDone": "Marcar como feita",
+    "cancel": "Cancelar tarefa",
+    "reopen": "Reabrir",
+    "reminder": "Lembrete",
+    "errors": {
+      "gone": "Esta tarefa não está mais disponível.",
+      "readOnly": "Você pode ver as tarefas, mas não alterá-las.",
+      "tooMany": "Muitas alterações de uma vez. Aguarde um momento e tente de novo.",
+      "failed": "Não foi possível salvar a tarefa. Verifique os dados e tente de novo."
+    },
+    "form": {
+      "title": "Título",
+      "note": "Nota",
+      "due": "Prazo",
+      "remindDate": "Lembrar em",
+      "remindTime": "Horário do lembrete",
+      "assignee": "Responsável",
+      "unassigned": "Sem responsável",
+      "save": "Salvar"
+    },
+    "links": {
+      "chat": "Chat",
+      "deal": "Negócio",
+      "contact": "Contato",
+      "appointment": "Agendamento"
+    },
+    "kinds": {
+      "manual": "Tarefa",
+      "next_step": "Próximo passo",
+      "rebook": "Reagendar",
+      "meeting_sync": "Link da reunião",
+      "meeting_outcome": "Registrar resultado",
+      "deal_closing": "Fechamento do negócio"
+    },
+    "notification": {
+      "title": "Lembrete de tarefa"
     }
   }
 }

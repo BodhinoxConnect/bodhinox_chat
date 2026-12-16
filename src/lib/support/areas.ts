@@ -32,6 +32,7 @@ const ROUTE_MODULES: Record<string, string> = {
   instagram: "Instagram",
   whatsapp: "WhatsApp",
   appointments: "Appointments",
+  tasks: "Sales",
   forms: "Forms",
   ads: "Ads",
   workspaces: "Workspaces",
@@ -266,6 +267,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "forms.builder.responses": { crumbs: ["Form builder", "Responses"], files: ["src/components/forms/form-responses.tsx", "src/components/forms/form-builder.tsx"] },
 
   // Appointments
+  "tasks": { crumbs: ["Tasks"], files: ["src/components/tasks/my-tasks.tsx", "src/components/tasks/task-form.tsx", "src/app/(dashboard)/tasks/page.tsx"] },
   "appointments": { crumbs: [], files: ["src/app/(dashboard)/appointments/page.tsx"] },
   "appointments.schedule": { crumbs: ["Schedule"], files: ["src/components/appointments/schedule-view.tsx", "src/components/appointments/week-grid.tsx", "src/app/(dashboard)/appointments/page.tsx"] },
   "appointments.services": { crumbs: ["Services"], files: ["src/components/appointments/services-panel.tsx", "src/app/(dashboard)/appointments/page.tsx"] },

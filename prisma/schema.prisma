@@ -2453,9 +2453,21 @@ model tasks {
   created_by String? @db.Uuid
   created_at DateTime @db.Timestamptz(6) @default(now())
   updated_at DateTime @db.Timestamptz(6) @default(now())
+  /// v1.3-h tasks on leads: what the task is about (composite keys in SQL), staff note and one reminder.
+  deal_id String? @db.Uuid
+  conversation_id String? @db.Uuid
+  message_id String? @db.Uuid
+  note String?
+  remind_at DateTime? @db.Timestamptz(6)
+  reminded_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
   @@index([account_id, status, due_at], map: "tasks_open_idx")
   @@index([account_id, appointment_id], map: "tasks_appointment_idx")
+  // Partial indexes (WHERE in SQL).
+  @@index([remind_at], map: "tasks_remind_due_idx")
+  @@index([account_id, deal_id], map: "tasks_deal_idx")
+  @@index([account_id, conversation_id], map: "tasks_conversation_idx")
+  @@index([account_id, message_id], map: "tasks_message_idx")
 }
 
 // Phase 8: commerce, customer payments and the product journey (prisma/migrations/20261107*).

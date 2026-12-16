@@ -103,6 +103,8 @@ describe('[SEC-01] contact erasure', () => {
     const order = h.sql.map((s) => s.sql).filter((q) => /^(UPDATE|DELETE|INSERT)/.test(q.trim())).map((q) => q.trim().split(/\s+/).slice(0, 3).join(' '));
     expect(order.indexOf('DELETE FROM contacts')).toBeGreaterThan(order.indexOf('UPDATE broadcast_recipients SET'));
     expect(order.indexOf('DELETE FROM outbox_events')).toBeGreaterThan(order.indexOf('DELETE FROM contacts'));
+    expect(order.indexOf('DELETE FROM tasks')).toBeLessThan(order.indexOf('DELETE FROM contacts'));
+    expect(order).toContain('UPDATE tasks SET');
     expect(order.at(-1)).toBe('INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)');
     expect(counts).toMatchObject({ mediaFiles: 1, webhookReceipts: 1, consentEvents: 2, contacts: 1 });
     expect(h.contexts.every((c) => (c as { accountId: string }).accountId === A)).toBe(true);

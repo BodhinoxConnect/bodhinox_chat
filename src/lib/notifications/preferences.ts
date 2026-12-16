@@ -16,6 +16,7 @@ import {
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
 import { failureSummaryEnabled } from '@/lib/automations/failure-summary-flag';
 import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag';
+import { tasksOnLeadsEnabled } from '@/lib/tasks/flag';
 import { notifyAllChatsEnabled } from './all-chats';
 
 export interface NotificationPreference {
@@ -39,13 +40,14 @@ export function emailDigestAvailable(): boolean {
   return Boolean(process.env.SMTP_URL && process.env.AUTH_EMAIL_FROM && (process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL));
 }
 
-/** The events a member can set: the calling, "all chats", template approved and failure summary ones only while their own switch is on. */
+/** The events a member can set: the calling, "all chats", template approved, failure summary and task ones only while their own switch is on. */
 export function visibleNotificationEvents(env: Record<string, string | undefined> = process.env): readonly NotificationEvent[] {
   const hidden: readonly string[] = [
     ...(callingEnabled(env) ? [] : CALL_NOTIFICATION_EVENTS),
     ...(notifyAllChatsEnabled(env) ? [] : ALL_CHATS_NOTIFICATION_EVENTS),
     ...(templateApprovalAutosendEnabled(env) ? [] : ['template_approved']),
     ...(failureSummaryEnabled(env) ? [] : ['automation_summary']),
+    ...(tasksOnLeadsEnabled(env) ? [] : ['task_due']),
   ];
   return NOTIFICATION_EVENTS.filter((event) => !hidden.includes(event));
 }

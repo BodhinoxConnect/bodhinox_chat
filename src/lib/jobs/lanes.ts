@@ -68,6 +68,8 @@ export const TIMER_JOB_TYPES = [
   'whatsapp.phone_app_inactivity',
   // v1.3-d: the summary of failed automations (only queued while AUTOMATION_FAILURE_SUMMARY_ENABLED is on).
   'automations.failure_summary',
+  // v1.3-h: due task reminders (only queued while TASKS_ON_LEADS_ENABLED is on).
+  'tasks.reminders_due',
 ] as const;
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */

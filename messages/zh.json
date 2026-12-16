@@ -97,6 +97,7 @@
     "analytics": "数据分析",
     "ads": "广告",
     "appointments": "预约",
+    "tasks": "任务",
     "catalogue": "商品目录",
     "storeSettings": "店铺设置",
     "groups": {
@@ -2776,7 +2777,8 @@
       "new_lead": "新建线索",
       "ai_key_failing": "AI 密钥失效",
       "automation_summary": "失败自动化汇总",
-      "template_approved": "模板已通过"
+      "template_approved": "模板已通过",
+      "task_due": "任务提醒"
     },
     "loadFailed": "无法加载通知。"
   },
@@ -3024,6 +3026,10 @@
     "template_approved": {
       "label": "模板已通过",
       "description": "Meta 批准了消息模板，等待该模板的群发活动随即开始。"
+    },
+    "task_due": {
+      "label": "任务提醒",
+      "description": "您或团队成员为任务设置的提醒已到时间。"
     }
   },
   "TimeZonePicker": {

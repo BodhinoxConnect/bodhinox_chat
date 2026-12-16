@@ -445,6 +445,7 @@ export const NOTIFICATION_TYPES = [
   'template_approved',
   'ai_key_failing',
   'automation_summary',
+  'task_due',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

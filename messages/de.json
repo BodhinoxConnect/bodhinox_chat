@@ -97,6 +97,7 @@
     "analytics": "Analysen",
     "ads": "Anzeigen",
     "appointments": "Termine",
+    "tasks": "Aufgaben",
     "catalogue": "Katalog",
     "storeSettings": "Shop-Einstellungen",
     "groups": {
@@ -2776,7 +2777,8 @@
       "new_lead": "Neuer Lead",
       "ai_key_failing": "KI-Schlüssel funktioniert nicht",
       "automation_summary": "Übersicht fehlgeschlagener Automatisierungen",
-      "template_approved": "Vorlage genehmigt"
+      "template_approved": "Vorlage genehmigt",
+      "task_due": "Aufgabenerinnerung"
     },
     "loadFailed": "Benachrichtigungen konnten nicht geladen werden."
   },
@@ -3024,6 +3026,10 @@
     "template_approved": {
       "label": "Genehmigte Vorlagen",
       "description": "Meta genehmigt eine Nachrichtenvorlage, und Kampagnen, die darauf warten, starten."
+    },
+    "task_due": {
+      "label": "Aufgabenerinnerungen",
+      "description": "Eine Erinnerung, die Sie oder ein Teammitglied für eine Aufgabe festgelegt haben, ist fällig."
     }
   },
   "TimeZonePicker": {

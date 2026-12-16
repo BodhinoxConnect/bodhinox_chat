@@ -63,6 +63,8 @@ export const NOTIFICATION_EVENTS = [
   'ai_key_failing',
   // v1.3-d: the daily or weekly count of failed automations (src/lib/automations/failure-summary.ts). Hidden while its switch is off.
   'automation_summary',
+  // v1.3-h: a reminder set on a task is due (src/lib/tasks/reminders.ts). Hidden and never raised while TASKS_ON_LEADS_ENABLED is off.
+  'task_due',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -91,6 +93,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   template_approved: 'template_approved',
   ai_key_failing: 'ai_key_failing',
   automation_summary: 'automation_summary',
+  task_due: 'task_due',
 };
 
 export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
