@@ -20,6 +20,7 @@ vi.mock('react', async (original) => {
   return { ...actual, default: { ...actual, useState }, useState };
 });
 
+import { buttonTexts as buttons } from '@/test/html-text';
 import { MyTasks } from './my-tasks';
 
 const task = (over: Record<string, unknown>) => ({
@@ -31,7 +32,6 @@ const render = (tasks: unknown[]) => {
   return renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC"><MyTasks /></NextIntlClientProvider>);
 };
 const rows = (html: string) => [...html.matchAll(/<li[^>]*data-testid="task-row"[\s\S]*?<\/li>/g)].map((m) => m[0]);
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
 
 beforeEach(() => { h.role = 'agent'; h.query = ''; });
 
@@ -46,7 +46,7 @@ describe('MyTasks', () => {
 
   it('a task of an appointment has no Edit', () => {
     const [lead, appointment] = rows(render([task({}), task({ id: 't2', kind: 'rebook', appointment_id: 'a1' })])).map(buttons);
-    expect(lead).toHaveLength(3);
+    expect(lead).toEqual(['Mark done', 'Edit task', 'Cancel task']);
     expect(appointment).toEqual([lead[0], lead[2]]);
   });
 

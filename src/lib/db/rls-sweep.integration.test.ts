@@ -248,6 +248,20 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
   });
 
+  it("[TEN-01] covers tasks (v1.3-h): forced RLS, a tenant policy, and no role rewrites what a task is about or that it was about a chat", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE')) AS app_columns,
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'UPDATE')) AS worker_columns
+      FROM pg_class c WHERE c.oid = 'public.tasks'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, app_deletes: false,
+      app_columns: ["assigned_to", "due_at", "note", "remind_at", "reminded_at", "status", "title", "updated_at"], worker_columns: ["note", "reminded_at"] }]);
+  });
+
   it("[TEN-01] covers the alert settings (v1.3-a, v1.3-e): forced RLS, a tenant policy, the worker marks the spend month only", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,

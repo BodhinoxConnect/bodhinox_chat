@@ -6,6 +6,9 @@ import type {
 import { call, choices, dataOf, type ApiAnswer } from './api';
 
 const answerData = { postReceive: [{ type: 'rootProperty' as const, properties: { property: 'data' } }] };
+/** A field as text: an expression such as {{ $json.phone }} can give a number, and the API takes text only. */
+const asText = (name: string) => `={{String($parameter["${name}"] ?? "")}}`;
+const optionalText = (name: string) => `={{String($parameter["${name}"] ?? "") || undefined}}`;
 const contactUrl = (rest: string) => `=/contacts/{{encodeURIComponent($parameter["contactId"])}}${rest}`;
 
 /** POST /contacts answers 200 with the contact unchanged when the number was already there; then the details are saved. */
@@ -13,7 +16,7 @@ export async function updateExisting(this: IExecuteSingleFunctions, _items: INod
   const contact = dataOf(response as unknown as ApiAnswer);
   const details: IDataObject = {};
   for (const key of ['name', 'email', 'company']) {
-    const value = this.getNodeParameter(key, '') as string;
+    const value = String(this.getNodeParameter(key, '') ?? '');
     if (value) details[key] = value;
   }
   if (response.statusCode !== 200 || !Object.keys(details).length) return [{ json: contact }];
@@ -28,6 +31,16 @@ export async function foundContact(this: IExecuteSingleFunctions, _items: INodeE
 export async function addIdempotencyKey(this: IExecuteSingleFunctions, request: IHttpRequestOptions): Promise<IHttpRequestOptions> {
   const key = this.getNodeParameter('idempotencyKey', '') as string;
   return key ? { ...request, headers: { ...request.headers, 'Idempotency-Key': key } } : request;
+}
+
+/**
+ * The template's values as text. `$parameter["templateValues"]` in a routing expression resolves an expression only when it
+ * is the whole field, so an expression in one item of the list would be sent as written; getNodeParameter resolves each.
+ */
+export async function addTemplateValues(this: IExecuteSingleFunctions, request: IHttpRequestOptions): Promise<IHttpRequestOptions> {
+  const values = ([] as unknown[]).concat(this.getNodeParameter('templateValues', []) ?? []);
+  const body = request.body as IDataObject;
+  return { ...request, body: { ...body, template: { ...(body.template as IDataObject), params: values.map((value) => String(value ?? '')) } } };
 }
 
 const operations = (resource: string, options: INodePropertyOptions[]): INodeProperties => ({
@@ -77,7 +90,7 @@ export class BodhinoxConnect implements INodeType {
           name: 'Send WhatsApp Message', value: 'send_message', action: 'Send WhatsApp message',
           description: 'Send a text to a contact who wrote to you in the last 24 hours',
           routing: {
-            request: { method: 'POST', url: '/messages', body: { to: '={{$parameter["to"]}}', type: 'text', text: '={{$parameter["text"]}}' } },
+            request: { method: 'POST', url: '/messages', body: { to: asText('to'), type: 'text', text: asText('text') } },
             output: answerData,
           },
         },
@@ -89,15 +102,15 @@ export class BodhinoxConnect implements INodeType {
               method: 'POST',
               url: '/messages',
               body: {
-                to: '={{$parameter["to"]}}',
+                to: asText('to'),
                 type: 'template',
                 template: {
                   name: '={{$parameter["template"].split("|")[0]}}',
                   language: '={{$parameter["template"].split("|")[1] || undefined}}',
-                  params: '={{$parameter["templateValues"]}}',
                 },
               },
             },
+            send: { preSend: [addTemplateValues] },
             output: answerData,
           },
         },
@@ -111,10 +124,10 @@ export class BodhinoxConnect implements INodeType {
               method: 'POST',
               url: '/contacts',
               body: {
-                phone: '={{$parameter["phone"]}}',
-                name: '={{$parameter["name"] || undefined}}',
-                email: '={{$parameter["email"] || undefined}}',
-                company: '={{$parameter["company"] || undefined}}',
+                phone: asText('phone'),
+                name: optionalText('name'),
+                email: optionalText('email'),
+                company: optionalText('company'),
               },
             },
             output: { postReceive: [updateExisting] },
@@ -123,18 +136,18 @@ export class BodhinoxConnect implements INodeType {
         {
           name: 'Add Tags to Contact', value: 'add_tags', action: 'Add tags to contact',
           description: 'Add tags and keep the other tags; a missing tag is created',
-          routing: { request: { method: 'POST', url: contactUrl('/tags'), body: { tags: '={{[].concat($parameter["tags"])}}' } }, output: answerData },
+          routing: { request: { method: 'POST', url: contactUrl('/tags'), body: { tags: '={{[].concat($parameter["tags"]).map(String)}}' } }, output: answerData },
         },
         {
           name: 'Remove Tags From Contact', value: 'remove_tags', action: 'Remove tags from contact',
           description: 'Remove tags and keep the other tags',
-          routing: { request: { method: 'DELETE', url: contactUrl('/tags'), body: { tags: '={{[].concat($parameter["tags"])}}' } }, output: answerData },
+          routing: { request: { method: 'DELETE', url: contactUrl('/tags'), body: { tags: '={{[].concat($parameter["tags"]).map(String)}}' } }, output: answerData },
         },
         {
           name: 'Find Contact by Phone', value: 'find_contact', action: 'Find contact by phone',
           description: 'Find a contact by exact phone number',
           routing: {
-            request: { method: 'POST', url: '/contacts/lookup', body: { phone: '={{$parameter["phone"]}}' }, ignoreHttpStatusErrors: true },
+            request: { method: 'POST', url: '/contacts/lookup', body: { phone: asText('phone') }, ignoreHttpStatusErrors: true },
             output: { postReceive: [foundContact] },
           },
         },

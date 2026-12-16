@@ -168,6 +168,19 @@ describe.skipIf(!ownerUrl || !workerUrl)('Failed path of a message step (Postgre
       expect(await runRow(run)).toMatchObject({ status: 'failed', end_reason: 'send_text_failed', vars: {} });
     });
 
+  it('a person who takes the chat over while the send is retried gets no backup on top', async () => {
+    const run = await addRun(await flow());
+    h.text.mockImplementationOnce(async () => {
+      await q('UPDATE conversations SET bot_paused=true WHERE id=(SELECT conversation_id FROM flow_runs WHERE id=$1)', [run]);
+      throw refuse(131026);
+    });
+    await fire(run);
+    expect(await entered(run)).not.toContain('backup');
+    expect(await paths(run)).toEqual([]);
+    expect(await intents(run)).toEqual([['first', 'failed']]);
+    expect(await runRow(run)).toMatchObject({ status: 'failed', end_reason: 'send_text_failed', vars: {} });
+  });
+
   it('an opted-out contact gets no backup either', async () => {
     h.text.mockRejectedValueOnce(new ConsentSuppressedError());
     const run = await addRun(await flow());

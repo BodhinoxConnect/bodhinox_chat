@@ -2462,6 +2462,8 @@ model tasks {
   note String?
   remind_at DateTime? @db.Timestamptz(6)
   reminded_at DateTime? @db.Timestamptz(6)
+  /// Made about a chat; stays true after the chat is deleted (src/lib/tasks/core.ts).
+  about_chat Boolean @default(false)
   @@unique([account_id, id])
   @@index([account_id, status, due_at], map: "tasks_open_idx")
   @@index([account_id, appointment_id], map: "tasks_appointment_idx")

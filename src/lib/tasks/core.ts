@@ -5,11 +5,12 @@
  * v1.3-h: a task can also be about a deal, a chat or one message, with a note and a reminder
  * (reminders.ts). Those fields are read and written only through the lead functions and options
  * (/api/tasks); the appointment routes keep their own shape. Everywhere, a task on a chat exists only
- * for members who can see that chat. Titles and notes are staff text: stored, never logged.
+ * for members who can see that chat, and once the chat is deleted (about_chat stays true) only for its assignee, its
+ * creator, owners and admins. Titles and notes are staff text: stored, never logged.
  */
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { AppointmentFieldError, isUuid } from '@/lib/appointments/config';
-import { conversationIdVisibleSql, conversationVisibleSql } from '@/lib/inbox/inbox-scope';
+import { conversationIdVisibleSql, conversationVisibleSql, SESSION_ROLE_SQL, SESSION_USER_SQL } from '@/lib/inbox/inbox-scope';
 import { PHONE_LIKE } from '@/lib/inbox/masking-apply';
 import {
   AppointmentError, SYSTEM_TASK_KINDS, TASK_KINDS, TASK_STATUSES, type SystemTaskKind, type TaskKind, type TaskStatus,
@@ -47,8 +48,16 @@ export interface LeadTaskListRow extends LeadTaskRow {
 
 const COLUMNS = 'id, contact_id, appointment_id, kind, title, due_at, assigned_to, status, created_by, created_at, updated_at';
 const LEAD_COLUMNS = `${COLUMNS}, deal_id, conversation_id, message_id, note, remind_at, reminded_at`;
-/** The member may see the task: it is not about a chat, or they can see that chat (always true for admins and the worker). */
-const VISIBLE = `(tasks.conversation_id IS NULL OR ${conversationIdVisibleSql('tasks.conversation_id')})`;
+/**
+ * SQL boolean over `tasks`: this member may see the task. It is not about a chat, or they can see that chat, or the chat
+ * is deleted and the task is theirs (assigned or made). Always true for owners, admins and the worker. Trusted SQL only.
+ */
+export const taskVisibleSql = (userSql: string, roleSql: string) => `(CASE
+    WHEN tasks.conversation_id IS NOT NULL THEN ${conversationIdVisibleSql('tasks.conversation_id', userSql, roleSql)}
+    WHEN tasks.about_chat THEN ${roleSql} NOT IN ('agent','viewer')
+      OR COALESCE(tasks.assigned_to = ${userSql}, false) OR COALESCE(tasks.created_by = ${userSql}, false)
+    ELSE true END)`;
+const VISIBLE = taskVisibleSql(SESSION_USER_SQL, SESSION_ROLE_SQL);
 export const MAX_TASKS_PAGE = 200;
 export const MAX_TASK_NOTE = 2000;
 
@@ -182,8 +191,8 @@ export async function createLeadTask(tx: TenantTransaction, accountId: string, u
     b.remind_at === undefined ? null : optDate(b, 'remind_at'), optId(b, 'assigned_to'), userId];
   const links = await leadLinks(tx, accountId, b);
   const [row] = await tx.$queryRawUnsafe<LeadTaskRow[]>(`INSERT INTO tasks(kind,title,note,due_at,remind_at,assigned_to,created_by,
-      contact_id,deal_id,conversation_id,message_id)
-    VALUES('manual',$1,$2,$3,$4,$5::uuid,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid) RETURNING ${LEAD_COLUMNS}`,
+      contact_id,deal_id,conversation_id,message_id,about_chat)
+    VALUES('manual',$1,$2,$3,$4,$5::uuid,$6::uuid,$7::uuid,$8::uuid,$9::uuid,$10::uuid,$9::uuid IS NOT NULL) RETURNING ${LEAD_COLUMNS}`,
     ...values, links.contactId, links.dealId, links.conversationId, links.messageId)
     .catch((e) => dbError(e, 'assigned_to'));
   return row;

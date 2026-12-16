@@ -260,7 +260,7 @@ describe('POST /api/whatsapp/templates/sync — delivery time limit (TEMPLATE_TT
   const urls = () => (fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]))
   beforeEach(() => {
     vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true')
-    state.existing = { id: 'row-1', template_kind: 'standard', waba_id: 'WABA-1' }
+    state.existing = { id: 'row-1', template_kind: 'standard', waba_id: 'WABA-1', category: 'Utility' }
   })
   afterEach(() => vi.unstubAllEnvs())
 
@@ -282,13 +282,24 @@ describe('POST /api/whatsapp/templates/sync — delivery time limit (TEMPLATE_TT
 
   it('leaves stored limits alone when no template of that WABA names the field', async () => {
     state.numbers.push({ id: NUMBER_2, account_id: 'acct-1', waba_id: 'WABA-2', access_token: 'enc', status: 'connected', is_default: false, created_at: '2026-02-01T00:00:00Z' })
-    state.existing = { id: 'row-1', template_kind: 'standard' }
+    state.existing = { id: 'row-1', template_kind: 'standard', category: 'Utility' }
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify({
       data: url.includes('/WABA-2/') ? [template({ message_send_ttl_seconds: 300 }), template()] : [template(), template()],
     }), { status: 200 })))
     expect((await POST(syncRequest())).status).toBe(200)
     expect(state.updates.map((u) => [u.waba_id, 'message_send_ttl_seconds' in u ? u.message_send_ttl_seconds : 'untouched']))
       .toEqual([['WABA-1', 'untouched'], ['WABA-1', 'untouched'], ['WABA-2', 300], ['WABA-2', null]])
+  })
+
+  it('clears the stored limit of a template Meta moved to another category when the limit was not read', async () => {
+    metaReturns([template(), template({ category: 'MARKETING' })])
+    expect((await POST(syncRequest())).status).toBe(200)
+    expect(state.updates[0]).not.toHaveProperty('message_send_ttl_seconds')
+    expect(state.updates[1]).toMatchObject({ category: 'Marketing', message_send_ttl_seconds: null })
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
+    metaReturns([template({ category: 'MARKETING' })])
+    await POST(syncRequest())
+    expect(state.updates[2]).not.toHaveProperty('message_send_ttl_seconds')
   })
 
   it('retries a 400 only once', async () => {

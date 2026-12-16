@@ -11740,6 +11740,14 @@
         "default": null,
         "reference": null,
         "definition": "reminded_at timestamptz"
+      },
+      {
+        "name": "about_chat",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "about_chat boolean NOT NULL DEFAULT false"
       }
     ],
     "commerce_settings": [

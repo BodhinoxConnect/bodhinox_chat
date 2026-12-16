@@ -1,4 +1,4 @@
-import type { IAuthenticateGeneric, ICredentialTestRequest, ICredentialType, INodeProperties } from 'n8n-workflow';
+import type { IAuthenticate, ICredentialTestRequest, ICredentialType, INodeProperties } from 'n8n-workflow';
 
 export class BodhinoxConnectApi implements ICredentialType {
   name = 'bodhinoxConnectApi';
@@ -22,13 +22,14 @@ export class BodhinoxConnectApi implements ICredentialType {
       type: 'string',
       default: 'https://app.bodhinoxconnect.in',
       required: true,
-      description: 'Where you sign in to Bodhinox Connect. The key is sent to this address.',
+      description: 'Where you sign in to Bodhinox Connect. It must start with https://, because the key is sent to this address.',
     },
   ];
 
-  authenticate: IAuthenticateGeneric = {
-    type: 'generic',
-    properties: { headers: { Authorization: '=Bearer {{$credentials.apiKey}}' } },
+  /** Every request of the nodes and the credential's own test come through here, so the key never leaves over http. */
+  authenticate: IAuthenticate = async ({ apiKey, baseUrl }, request) => {
+    if (!/^https:\/\//i.test(String(baseUrl))) throw new Error('The address of Bodhinox Connect must start with https://');
+    return { ...request, headers: { ...request.headers, Authorization: `Bearer ${String(apiKey)}` } };
   };
 
   test: ICredentialTestRequest = {

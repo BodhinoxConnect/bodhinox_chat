@@ -394,7 +394,7 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
 
     const { data: existing, error: lookupErr } = await db
       .from('message_templates')
-      .select('id,template_kind,cards,waba_id')
+      .select('id,template_kind,cards,waba_id,category')
       .eq('account_id', accountId)
       .eq('name', t.name)
       .eq('language', t.language)
@@ -421,10 +421,12 @@ export async function syncTemplatesFromMeta(args: SyncTemplatesArgs): Promise<Te
     }
 
     if (existing?.id) {
-      const update =
-        row.template_kind === 'carousel' && existing.template_kind === 'carousel'
-          ? { ...row, cards: keepCardMedia(row.cards, existing.cards) }
-          : row
+      const update = {
+        ...row,
+        ...(row.template_kind === 'carousel' && existing.template_kind === 'carousel' ? { cards: keepCardMedia(row.cards, existing.cards) } : {}),
+        // Meta drops the limit when it moves the template to another category, and this answer could not say so.
+        ...(templateTtlEnabled() && !t.ttl_read && existing.category !== row.category ? { message_send_ttl_seconds: null } : {}),
+      }
       const { error: updErr } = await db
         .from('message_templates')
         .update(update)

@@ -10,7 +10,8 @@ and **Bodhinox Connect Trigger** (14 events).
    `contacts:write`, `messages:send`, `webhooks:manage`, `templates:read` and `flows:read`.
 3. Add a **Bodhinox Connect API** credential in n8n with that key.
 
-The trigger needs an n8n address that is public and starts with `https://`.
+The credential's address must start with `https://`: the key is never sent to any other. The trigger needs an n8n address
+that is public and starts with `https://`.
 
 **Leave "Retry On Fail" off for the send operations and Start Flow without an idempotency key.** If the answer to a send
 was lost, the message may have gone out, and trying again can send it twice.

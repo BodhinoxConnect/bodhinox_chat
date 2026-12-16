@@ -132,14 +132,19 @@ export function visibilityRestricted(role: string | null | undefined): boolean {
   return (VISIBILITY_RESTRICTED_ROLES as readonly string[]).includes(role ?? '');
 }
 
+/** SQL: the member and role of the current tenant transaction (no role, as on the worker, is an owner). */
+export const SESSION_USER_SQL = 'app_user_id()';
+export const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
+
 /**
  * SQL boolean: the conversation row aliased `alias` is visible to the member
- * of the current tenant transaction. Pure text over fixed identifiers; `alias`
- * must be a trusted SQL alias (letters, digits, underscore).
+ * of the current tenant transaction, or to the member `userSql` with the role
+ * `roleSql`. Pure text over fixed identifiers; every argument must be trusted
+ * SQL (`alias`: letters, digits, underscore).
  */
-export function conversationVisibleSql(alias: string): string {
+export function conversationVisibleSql(alias: string, userSql = SESSION_USER_SQL, roleSql = SESSION_ROLE_SQL): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(alias)) throw new Error('Invalid SQL alias');
-  return `(${agentVisibilitySql(alias)} AND ${channelAccessSql(alias)})`;
+  return `(${agentVisibilitySql(alias, userSql, roleSql)} AND ${memberChannelAllowsSql(alias, userSql, roleSql)})`;
 }
 
 // ---------------------------------------------------------------- per-channel team access
@@ -154,7 +159,6 @@ export function conversationVisibleSql(alias: string): string {
 // Website chat (v1.2-w3): a limited member sees web chats only when their scope
 // row has webchat = true (every widget together).
 
-const SESSION_ROLE_SQL = `COALESCE(NULLIF(current_setting('app.account_role', true), ''), 'owner')`;
 const SQL_EXPR = /^[a-z_][a-z0-9_.()]*$/i;
 
 /**
@@ -175,29 +179,29 @@ export function memberChannelAllowsSql(alias: string, userSql: string, roleSql: 
 
 /** SQL boolean: the member of the current tenant transaction may work on the channel of row `alias`. */
 export function channelAccessSql(alias: string): string {
-  return memberChannelAllowsSql(alias, 'app_user_id()', SESSION_ROLE_SQL);
+  return memberChannelAllowsSql(alias, SESSION_USER_SQL, SESSION_ROLE_SQL);
 }
 
 /** The Stage 5 agent_visibility rule alone (assigned, team or unassigned). */
-function agentVisibilitySql(alias: string): string {
-  return `(${SESSION_ROLE_SQL} NOT IN ('agent','viewer')
+function agentVisibilitySql(alias: string, userSql: string, roleSql: string): string {
+  return `(${roleSql} NOT IN ('agent','viewer')
     OR ${alias}.assigned_agent_id IS NULL
-    OR ${alias}.assigned_agent_id = app_user_id()
+    OR ${alias}.assigned_agent_id = ${userSql}
     OR NOT EXISTS (SELECT 1 FROM workspace_inbox_settings vis
       WHERE vis.account_id = app_account_id() AND vis.agent_visibility = 'assigned_or_team')
     OR EXISTS (SELECT 1 FROM team_members mine
       JOIN team_members theirs ON theirs.account_id = mine.account_id AND theirs.team_id = mine.team_id
-      WHERE mine.account_id = app_account_id() AND mine.user_id = app_user_id()
+      WHERE mine.account_id = app_account_id() AND mine.user_id = ${userSql}
         AND theirs.user_id = ${alias}.assigned_agent_id))`;
 }
 
 /**
  * SQL boolean: the conversation `idSql` (an expression of its id, in the
- * current workspace) exists and is visible to the member.
+ * current workspace) exists and is visible to the member (as conversationVisibleSql).
  */
-export function conversationIdVisibleSql(idSql: string): string {
+export function conversationIdVisibleSql(idSql: string, userSql = SESSION_USER_SQL, roleSql = SESSION_ROLE_SQL): string {
   return `EXISTS (SELECT 1 FROM conversations vis_c WHERE vis_c.account_id = app_account_id() AND vis_c.id = ${idSql}
-    AND ${conversationVisibleSql('vis_c')})`;
+    AND ${conversationVisibleSql('vis_c', userSql, roleSql)})`;
 }
 
 /** Next's page searchParams as URLSearchParams (repeated keys kept in order). */

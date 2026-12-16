@@ -15,6 +15,13 @@ const operations = json('integrations/operations.json') as {
   dropdowns: { path: string; scope: string }[];
 };
 
+// Railway's Wait for CI skips the production deploy when any workflow on main's commit fails.
+it('the packages\' checks run on pull requests, never on a push to main', () => {
+  const workflow = readFileSync('.github/workflows/integrations.yml', 'utf8');
+  expect(workflow).toMatch(/^  pull_request:/m);
+  expect(workflow).not.toMatch(/^\s*push:/m);
+});
+
 it('offers only events that exist, with a channel choice for exactly the conversation events', () => {
   for (const { event, channels } of operations.triggers) {
     expect(WEBHOOK_EVENTS).toContain(event);

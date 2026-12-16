@@ -10,6 +10,8 @@
 //  3. The step's own outbound intents are checked again first: an 'unknown' or 'dispatching' one, or an
 //     'accepted' one for this very send (a job re-run after a crash), means the message may have gone
 //     out, so the path is not taken. A failing check never diverts either.
+//     Nor is it taken when a person paused the bot, the workspace was suspended or the contact opted out
+//     meanwhile (automatedSendStopReason), for example during the retry wait: the run ends as without the path.
 //  4. The failed step is never sent again. Backup messages are ordinary steps on the failure branch and
 //     use their own intent keys.
 //  5. The event is the record of the decision (with the step's transition and attempt). A job re-run after a
@@ -20,6 +22,7 @@
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import type { Channel } from '@/lib/channels/capabilities';
+import { automatedSendStopReason } from '@/lib/whatsapp/bot-pause';
 import { windowOpenUntil } from '../conditions/system';
 import { flowSendFailurePathEnabled } from '../send-failure-flag';
 import { likePrefix } from '../replay';
@@ -93,6 +96,7 @@ async function mayHaveBeenSent(run: FlowRunRow, node: FlowNodeRow): Promise<bool
 export async function takeSendFailurePath(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, code: string): Promise<string | null> {
   const next = sendFailureNext(node);
   if (!next || !flowSendFailurePathEnabled()) return null;
+  if (run.conversation_id && await automatedSendStopReason(run.account_id, run.conversation_id)) return null;
   if (await mayHaveBeenSent(run, node)) return null;
   try {
     await logEvent(db, run.id, 'error', node.node_key, {

@@ -1,6 +1,6 @@
 // v1.3-h on PostgreSQL: tasks on deals, chats and messages stay inside their workspace (code and composite keys) and
 // inside the chats a member may see, on the new and the old routes' functions; links clear with their record; a due
-// reminder is notified once under two workers, to the right member, with fixed text only; a customer's erasure takes
+// reminder is notified once under two workers, to a member who can see the task, with fixed text only; a customer's erasure takes
 // the tasks about them, their chats and their deals. Runs against the disposable test database only.
 import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
@@ -100,7 +100,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
     expect((await owner.query('SELECT count(*)::int AS n FROM tasks WHERE account_id=$1', [B])).rows[0].n).toBe(0);
     // The composite keys refuse it even without the code's check.
     for (const [column, value] of [['deal_id', ids.dealA], ['conversation_id', chatA.id], ['message_id', chatA.messageId]])
-      await expect(withTenant(b, (tx) => tx.$executeRawUnsafe(`INSERT INTO tasks(kind,title,${column}) VALUES('manual','x',$1::uuid)`, value)), column)
+      await expect(withTenant(b, (tx) => tx.$executeRawUnsafe(`INSERT INTO tasks(kind,title,about_chat,${column}) VALUES('manual','x',true,$1::uuid)`, value)), column)
         .rejects.toThrow(`tasks_${column.slice(0, -3)}_fkey`);
   });
 
@@ -119,6 +119,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
     for (const id of [c.id, randomUUID()]) await expect(create(outsider, { conversation_id: id })).rejects.toMatchObject({ field: 'conversation_id' });
     for (const id of [c.messageId, randomUUID()]) await expect(create(outsider, { message_id: id })).rejects.toMatchObject({ field: 'message_id' });
     expect((await patch(as(adminA, 'admin'), task.id, { status: 'done' })).status).toBe('done');
+  });
+
+  it('once the chat is deleted, shows its task only to the assignee, the creator, owners and admins', async () => {
+    const c = await chat(A, ownerA, await contact(A, ownerA), agentA);
+    const task = await create(as(agentA, 'agent'), { message_id: c.messageId, note: 'private', assigned_to: mateA });
+    const plain = await create(as(agentA, 'agent'), { contact_id: ids.contactA });
+    await owner.query('DELETE FROM conversations WHERE id=$1', [c.id]);
+    expect(await stored(task.id)).toMatchObject({ conversation_id: null, message_id: null, about_chat: true });
+    const outsider = as(outsiderA, 'agent');
+    for (const who of [outsider, as(outsiderA, 'viewer')]) expect(await listed(who, task.id)).toEqual({ lead: 0, old: 0 });
+    expect(await withTenant(outsider, (tx) => listLeadTasks(tx, A, { contactId: task.contact_id! }))).toEqual([]);
+    await expect(patch(outsider, task.id, { status: 'done' })).rejects.toMatchObject({ code: 'not_found' });
+    await expect(withTenant(outsider, (tx) => updateTask(tx, A, task.id, { status: 'done' }))).rejects.toMatchObject({ code: 'not_found' });
+    for (const who of [as(agentA, 'agent'), as(mateA, 'agent'), as(adminA, 'admin'), as(ownerA, 'owner')]) {
+      expect(await listed(who, task.id)).toEqual({ lead: 1, old: 1 });
+      expect((await patch(who, task.id, { note: who.userId })).note).toBe(who.userId);
+    }
+    // A task that was never about a chat stays open to everyone, and nobody can store a chat without the mark.
+    expect(await listed(outsider, plain.id)).toEqual({ lead: 1, old: 1 });
+    const open = await chat(A, ownerA, await contact(A, ownerA));
+    await expect(withTenant(outsider, (tx) => tx.$executeRaw`INSERT INTO tasks(kind,title,conversation_id) VALUES('manual','x',${open.id}::uuid)`))
+      .rejects.toThrow(/tasks_about_chat_check|23514/);
   });
 
   it('a message brings its chat; a pair that does not match is refused', async () => {
@@ -159,7 +181,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
     expect((await patch(who, task.id, { title: 'Renamed', remind_at: task.remind_at!.toISOString() })).reminded_at).not.toBeNull();
     expect((await patch(who, task.id, { remind_at: ago(5_000), note: '' }))).toMatchObject({ reminded_at: null, note: null });
     expect((await patch(who, task.id, { deal_id: ids.dealA })).deal_id).toBeNull();
-    for (const column of ['deal_id', 'conversation_id', 'message_id'])
+    for (const column of ['deal_id', 'conversation_id', 'message_id', 'about_chat'])
       await expect(withTenant(who, (tx) => tx.$executeRawUnsafe(`UPDATE tasks SET ${column}=NULL WHERE id=$1::uuid`, task.id)), column).rejects.toThrow(/permission denied|42501/i);
     // No appointment is needed to check the rule: this connection alone skips the key while it inserts the row.
     await owner.query("SET session_replication_role='replica'");
@@ -227,13 +249,35 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('tasks on leads on PostgreSQ
       expect(await notices(task.id)).toHaveLength(3);
     });
 
-    it('falls back to the creator, and stamps a task nobody can be told about', async () => {
+    it('tells the first of assignee, creator, owners and admins who can see the task, once', async () => {
+      const told = async (id: string) => (await notices(id)).map((n) => n.user_id).sort();
+      const hidden = await chat(A, ownerA, await contact(A, ownerA), agentA);
       const own = await create(as(agentA, 'agent'), { remind_at: ago() });
-      const nobody = await one("INSERT INTO tasks(account_id,kind,title,remind_at) VALUES($1,'manual','x',now())", [A]);
-      expect(await runTaskReminders(A)).toBe(2);
-      expect((await notices(own.id)).map((n) => n.user_id)).toEqual([agentA]);
-      expect(await notices(nobody)).toEqual([]);
-      expect((await stored(nobody)).reminded_at).not.toBeNull();
+      const unseen = await create(as(agentA, 'agent'), { conversation_id: hidden.id, note: 'secret note', assigned_to: outsiderA, remind_at: ago() });
+      const neither = await one(`INSERT INTO tasks(account_id,kind,title,remind_at,conversation_id,about_chat,assigned_to,created_by)
+        VALUES($1,'manual','x',now(),$2,true,$3,$3)`, [A, hidden.id, outsiderA]);
+      // Made by someone who has left; nobody is assigned.
+      const left = await one("INSERT INTO tasks(account_id,kind,title,remind_at,created_by) VALUES($1,'manual','x',now(),$2)", [A, randomUUID()]);
+      const fired = await Promise.all([runTaskReminders(A), runTaskReminders(A)]);
+      expect(fired[0] + fired[1]).toBe(4);
+      expect(await told(own.id)).toEqual([agentA]);
+      expect(await told(unseen.id)).toEqual([agentA]);
+      for (const id of [neither, left]) expect(await told(id)).toEqual([ownerA, adminA].sort());
+      for (const id of [unseen.id, neither]) for (const notice of await notices(id))
+        expect(notice).toMatchObject({ title: 'Task reminder', body: null, conversation_id: null, contact_id: null });
+      expect(await runTaskReminders(A)).toBe(0);
+    });
+
+    it('an assignee limited to other numbers is not told either', async () => {
+      const c = await chat(A, ownerA, await contact(A, ownerA));
+      await owner.query('INSERT INTO member_channel_scopes(account_id,user_id) VALUES($1,$2)', [A, outsiderA]);
+      try {
+        const task = await create(as(mateA, 'agent'), { conversation_id: c.id, assigned_to: outsiderA, remind_at: ago() });
+        expect(await runTaskReminders(A)).toBe(1);
+        expect((await notices(task.id)).map((n) => n.user_id)).toEqual([mateA]);
+      } finally {
+        await owner.query('DELETE FROM member_channel_scopes WHERE account_id=$1', [A]);
+      }
     });
 
     it('a failed notification leaves the reminder due', async () => {

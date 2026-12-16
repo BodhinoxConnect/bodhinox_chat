@@ -1,12 +1,11 @@
 name: Integration packages
 # The Zapier, Make and n8n packages in integrations/. They are not part of the app, so they have their own checks, which
-# run only when a package changes and never block or publish anything.
+# run only on a pull request that changes a package (or by hand) and publish nothing. Never on a push to main: Railway's
+# Wait for CI skips the production deploy when any workflow on the commit fails.
 on:
   pull_request:
     paths: ['integrations/**', '.github/workflows/integrations.yml']
-  push:
-    branches: [main]
-    paths: ['integrations/**', '.github/workflows/integrations.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

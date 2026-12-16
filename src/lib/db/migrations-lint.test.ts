@@ -237,6 +237,11 @@ describe("[OPS-03][OPS-01] migration safety lint", () => {
     expect(lint(`BEGIN;\n${set}CREATE INDEX i ON messages (c);\nCOMMIT;`)).toContainEqual(expect.stringMatching(/CREATE INDEX without CONCURRENTLY/));
   });
 
+  it("adds the wave 10 task keys one per transaction, so none can hold locks on two busy tables", () => {
+    const keys = names.filter((name) => name.startsWith("20270216")).map((name) => statements(read(name)).filter((s) => /\bFOREIGN\s+KEY\b/i.test(s)).length);
+    expect(keys.filter(Boolean)).toEqual([1, 1, 1]);
+  });
+
   it("splits statements without breaking $$ bodies or strings", () => {
     expect(statements("SELECT ';'; CREATE FUNCTION f() AS $$ SELECT 1; SELECT 2; $$; -- x;\n/* y; */SELECT 3;")).toHaveLength(3);
     expect(statements("-- only a comment;\n")).toEqual([]);

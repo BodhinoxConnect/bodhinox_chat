@@ -16,7 +16,9 @@ const h = vi.hoisted(() => ({
   channel: 'whatsapp',
   instagramOpen: true,
   send: vi.fn(),
+  stop: vi.fn(),
 }));
+vi.mock('@/lib/whatsapp/bot-pause', async (load) => ({ ...(await load<typeof import('@/lib/whatsapp/bot-pause')>()), automatedSendStopReason: h.stop }));
 vi.mock('@/lib/db/prisma', async (load) => ({ ...(await load<typeof import('@/lib/db/prisma')>()), getWorkerPrisma: () => ({}) }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({
@@ -102,6 +104,7 @@ beforeEach(() => {
   Object.assign(h, { queries: [], intents: [], recorded: [], logFails: false, lastCustomerAt: new Date(), queryFails: false, events: [], ended: [], channel: 'whatsapp', instagramOpen: true });
   h.vars.mockReset().mockResolvedValue(undefined);
   h.send.mockReset().mockResolvedValue('wamid.1');
+  h.stop.mockReset().mockResolvedValue(null);
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -170,6 +173,16 @@ describe('takeSendFailurePath', () => {
     h.queryFails = true;
     expect(await takeSendFailurePath(db, run(), wired, 'meta_1')).toBeNull();
     expect(h.events).toEqual([]);
+  });
+
+  it.each(['bot_paused', 'workspace_suspended', 'opted_out', 'recheck_failed'])('is not taken once automated sends are stopped (%s), also for a closed window', async (reason) => {
+    h.stop.mockResolvedValue(reason);
+    expect(await divertSendFailure(db, run(), wired, meta(429, 130429))).toBeNull();
+    h.lastCustomerAt = null;
+    expect(await windowClosedFailurePath(db, run(), wired, 'whatsapp')).toBeNull();
+    expect(h.stop.mock.calls).toEqual([['acc1', 'conv1'], ['acc1', 'conv1']]);
+    expect(h.events).toEqual([]);
+    expect(h.vars).not.toHaveBeenCalled();
   });
 
   it('logs one event with the code and stores last_error_code', async () => {

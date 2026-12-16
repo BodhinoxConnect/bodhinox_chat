@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { existsSync } = require('node:fs');
 const { join } = require('node:path');
+const { Workflow } = require('n8n-workflow');
 const { context } = require('./helpers');
 const manifest = require('../package.json');
 const shared = require('../../operations.json');
@@ -32,13 +33,18 @@ test('package.json points at files that are built', () => {
   assert.ok(manifest.keywords.includes('n8n-community-node-package'));
 });
 
-test('the credential hides the key, sends it as a Bearer token and checks it with /me', () => {
+test('the credential hides the key, sends it as a Bearer token and checks it with /me', async () => {
   const credential = new BodhinoxConnectApi();
   assert.equal(credential.properties.find((p) => p.name === 'apiKey').typeOptions.password, true);
   const $credentials = { apiKey: 'k', baseUrl: 'https://crm.test//' };
-  assert.equal(evaluate(credential.authenticate.properties.headers.Authorization, { $credentials }), 'Bearer k');
+  assert.deepEqual((await credential.authenticate($credentials, { url: '/me', headers: { a: '1' } })).headers, { a: '1', Authorization: 'Bearer k' });
   assert.equal(evaluate(credential.test.request.baseURL, { $credentials }) + credential.test.request.url, 'https://crm.test/api/v1/me');
   assert.equal(evaluate(node.description.requestDefaults.baseURL, { $credentials }), 'https://crm.test/api/v1');
+});
+
+test('never sends the key to an address that is not https', async () => {
+  for (const baseUrl of ['http://crm.test', 'crm.test', '', undefined, ' http://x/?https://'])
+    await assert.rejects(new BodhinoxConnectApi().authenticate({ apiKey: 'k', baseUrl }, { url: '/me' }), /must start with https/, String(baseUrl));
 });
 
 test('offers exactly the shared actions, with their method and path', () => {
@@ -57,9 +63,8 @@ test('offers exactly the shared events, with channels where they apply', () => {
 
 test('builds the bodies the API expects', () => {
   assert.deepEqual(bodyOf('send_message', { to: '+1', text: 'Hi' }), { to: '+1', type: 'text', text: 'Hi' });
-  assert.deepEqual(bodyOf('send_template', { to: '+1', template: 'order|en_US', templateValues: ['A'] }),
-    { to: '+1', type: 'template', template: { name: 'order', language: 'en_US', params: ['A'] } });
-  assert.deepEqual(bodyOf('send_template', { to: '+1', template: 'order|', templateValues: [] }).template, { name: 'order', params: [] });
+  assert.deepEqual(bodyOf('send_template', { to: '+1', template: 'order|en_US' }), { to: '+1', type: 'template', template: { name: 'order', language: 'en_US' } });
+  assert.deepEqual(bodyOf('send_template', { to: '+1', template: 'order|' }).template, { name: 'order' });
   assert.deepEqual(bodyOf('create_contact', { phone: '+1', name: 'Asha', email: '', company: '' }), { phone: '+1', name: 'Asha' });
   for (const key of ['add_tags', 'remove_tags']) {
     assert.deepEqual(bodyOf(key, { tags: ['VIP', 'Lead'] }), { tags: ['VIP', 'Lead'] });
@@ -67,6 +72,38 @@ test('builds the bodies the API expects', () => {
   }
   assert.deepEqual(bodyOf('start_flow', { flowId: 'f1' }), { flow_id: 'f1' });
   assert.deepEqual(bodyOf('find_contact', { phone: '+1' }), { phone: '+1' });
+});
+
+test('sends numbers from an expression as text', async () => {
+  assert.deepEqual(bodyOf('send_message', { to: 15550100000, text: 42 }), { to: '15550100000', type: 'text', text: '42' });
+  assert.equal(bodyOf('send_template', { to: 15550100000, template: 'order|' }).to, '15550100000');
+  assert.deepEqual(bodyOf('create_contact', { phone: 15550100000, name: 7 }), { phone: '15550100000', name: '7' });
+  assert.deepEqual(bodyOf('find_contact', { phone: 15550100000 }), { phone: '15550100000' });
+  assert.deepEqual(bodyOf('add_tags', { tags: [2027] }), { tags: ['2027'] });
+  const there = context({ parameters: { company: 7 }, answers: [[200, { data: { id: 'c1' } }]] });
+  await module_.updateExisting.call(there, [], { statusCode: 200, body: { data: { id: 'c1' } } });
+  assert.deepEqual(there.requests[0][3], { company: '7' });
+});
+
+test('fills the template values as text, with an expression in one item worked out by n8n itself', async () => {
+  const sendTemplate = options.find((o) => o.value === 'send_template').routing;
+  assert.deepEqual(sendTemplate.send.preSend, [module_.addTemplateValues]);
+  const fill = async (templateValues) => {
+    const parameters = { templateValues };
+    const workflow = new Workflow({
+      nodes: [{ id: '1', name: 'Send', type: 'x', typeVersion: 1, position: [0, 0], parameters }], connections: {}, active: false,
+      nodeTypes: { getByNameAndVersion: () => ({ description: { properties: [] } }) },
+    });
+    // As getNodeParameter does in n8n: the expression engine is given the stored value, so it reads every item.
+    const resolve = (value) => workflow.expression.getParameterValue(value, null, 0, 0, 'Send', [{ json: { order: 1042 } }], 'manual', {});
+    const request = { url: '/messages', body: { to: '+1', type: 'template', template: { name: 'order' } } };
+    const sent = await module_.addTemplateValues.call({ getNodeParameter: (name) => resolve(parameters[name]) }, request);
+    assert.deepEqual([sent.url, sent.body.to, sent.body.template.name], ['/messages', '+1', 'order']);
+    return sent.body.template.params;
+  };
+  assert.deepEqual(await fill(['Asha', 12.5, '={{ $json.order }}', 'No. {{ 1 }}']), ['Asha', '12.5', '1042', 'No. {{ 1 }}']);
+  assert.deepEqual(await fill('={{ [$json.order, null] }}'), ['1042', '']);
+  assert.deepEqual(await fill([]), []);
 });
 
 test('updates a contact that was there, and only then', async () => {

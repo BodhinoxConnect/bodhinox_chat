@@ -93,6 +93,12 @@ describe('channel access SQL', () => {
     expect(sql).toContain('mcg.user_id = m.user_id');
   });
 
+  it('checks the whole rule, agent visibility included, for another member', () => {
+    const sql = conversationVisibleSql('v', 'm.user_id', 'm.role');
+    expect(sql).toContain(memberChannelAllowsSql('v', 'm.user_id', 'm.role'));
+    expect(sql).not.toMatch(/app_user_id|account_role/);
+  });
+
   it('refuses untrusted identifiers', () => {
     expect(() => channelAccessSql('c; DROP TABLE x')).toThrow();
     expect(() => memberChannelAllowsSql('c', "x' OR 1=1", 'm.role')).toThrow();
