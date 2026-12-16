@@ -244,6 +244,16 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
   });
 
+  it("[TEN-01] covers the alert settings (v1.3-a): forced RLS, a tenant policy, read only for the worker", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,
+        (SELECT bool_and(coalesce(pg_get_expr(p.polqual, p.polrelid), '') LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
+        has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes
+      FROM pg_class c WHERE c.oid = 'public.workspace_alert_settings'::regclass`);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false }]);
+  });
+
   it("[TEN-01] covers the consent history (v1.1-i): forced RLS, tenant policies, append-only for app and worker", async () => {
     const { rows } = await pool.query(`
       SELECT c.relrowsecurity AS rls, c.relforcerowsecurity AS forced,

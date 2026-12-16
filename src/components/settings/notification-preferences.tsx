@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
 import { BrowserNotificationsCard } from './browser-notifications-card';
+import { InstantAlertsCard } from './instant-alerts-card';
 import { SettingsPanelHead } from './settings-panel-head';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsSwitchRow } from './settings-row';
 import { useSettingsDraft } from './settings-draft';
@@ -357,6 +358,8 @@ export function NotificationPreferences({ className }: { className?: string }) {
 
           <PushPreviewGroup preview={loaded.preview} checked={draft.push_preview} saving={saving} policyBusy={policyBusy}
             onChange={(push_preview) => setDraft((d) => (d ? { ...d, push_preview } : d))} onForbid={(value) => void setForbidden(value)} />
+
+          <InstantAlertsCard />
 
           <SettingsGroup title={tr('deviceTitle')}>
               <SettingsSwitchRow

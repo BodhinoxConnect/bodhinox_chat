@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { instantEmailApplies, NOTIFICATION_INSTANT_EMAIL_JOB } from '@/lib/notifications/alert-settings';
 
 /**
  * In-app notifications and email digest entries for inbox events, respecting
@@ -16,6 +17,10 @@ import type { TenantTransaction } from '@/lib/db/tenant';
  * without a stored choice (ALL_CHATS_NOTIFICATION_EVENTS). With a dedupe
  * key, a repeated call is a no-op per recipient (unique per account, user and
  * key), for both the in-app row and the email entry.
+ *
+ * Urgent alerts the workspace sends at once (v1.3-a, notifications/alert-settings.ts) mark the email entry
+ * `instant` and queue one inbox.notification_instant_email job in the same transaction; the digest takes
+ * whatever that job could not send.
  *
  * Titles and bodies are stored, never logged.
  */
@@ -111,6 +116,8 @@ export interface CreateNotificationInput {
   whatsappConfigId?: string | null;
   /** Recipients who get no in-app row for this one (email and push still follow their choices). */
   skipInAppUserIds?: string[];
+  /** Email recipients whose email choice is off too. Honoured only when the instant email applies (phone-app disconnect warning). */
+  forceEmail?: boolean;
 }
 
 export interface CreateNotificationResult {
@@ -172,6 +179,8 @@ export async function createNotification(
           AND member_channel_allows(c.account_id, m.user_id, m.role, c.channel, c.whatsapp_config_id, c.instagram_account_id)))
     ORDER BY m.user_id`;
 
+  const instant = recipients.some((r) => r.email || input.forceEmail) && await instantEmailApplies(tx, input.accountId, input.event);
+  let instantQueued = false;
   const type = NOTIFICATION_TYPE_BY_EVENT[input.event];
   for (const recipient of recipients) {
     let notificationId: string | null = null;
@@ -190,13 +199,14 @@ export async function createNotification(
       notificationId = id;
       result.inApp.push(recipient.user_id);
     }
-    if (recipient.email) {
+    if (recipient.email || (instant && input.forceEmail)) {
       const queued = await tx.$executeRaw`
-        INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key)
+        INSERT INTO notification_email_queue(account_id,user_id,event,notification_id,title,body,link,dedupe_key,instant)
         VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,
-          ${title},${body},${link},${dedupeKey})
+          ${title},${body},${link},${dedupeKey},${instant})
         ON CONFLICT DO NOTHING`;
       if (queued) result.emailQueued.push(recipient.user_id);
+      if (queued && instant) instantQueued = true;
     }
     // Browser push, sent by the worker (push-delivery.ts), which applies quiet hours and, for members who
     // opted in, builds the alert's text at send time. Nothing here leaves the database.
@@ -208,5 +218,9 @@ export async function createNotification(
         ON CONFLICT DO NOTHING`;
     }
   }
+  // No dedupe key: one could attach these entries to a job that already ran. A job with nothing to claim is a no-op.
+  if (instantQueued)
+    await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,max_attempts)
+      VALUES(${NOTIFICATION_INSTANT_EMAIL_JOB},${input.accountId}::uuid,'{}'::jsonb,3)`;
   return result;
 }

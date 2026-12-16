@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   versions: [] as { id: string; fallback_policy: unknown }[],
   timedOut: [] as string[],
   versionQueries: [] as unknown[][],
+  instant: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -52,6 +53,7 @@ vi.mock('@/lib/analytics/report-schedules', () => ({
   runReportSchedules: async (accountId: string) => { h.schedules.push(accountId); return []; },
   scheduleReportSchedules: vi.fn(),
 }));
+vi.mock('@/lib/notifications/instant-email', () => ({ sendInstantAlertEmails: h.instant }));
 vi.mock('@/lib/webhooks/deliver', () => ({ deliverQueuedWebhook: vi.fn() }));
 vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health_sync', scheduleHealthSync: vi.fn(), syncNumberHealth: vi.fn() }));
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
@@ -66,6 +68,13 @@ const job = (type: string, payload: Record<string, unknown> = {}) =>
 
 beforeEach(() => {
   Object.assign(h, { replays: [], schedules: [], runs: [], versions: [], timedOut: [], versionQueries: [] });
+});
+
+describe('inbox.notification_instant_email', () => {
+  it('sends for the job tenant only (v1.3-a)', async () => {
+    await handleJob(job('inbox.notification_instant_email'));
+    expect(h.instant).toHaveBeenCalledExactlyOnceWith(ACCOUNT);
+  });
 });
 
 describe('flow.replay', () => {
