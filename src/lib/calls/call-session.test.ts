@@ -126,6 +126,21 @@ describe('CallSession for a call we place (v2.0-c)', () => {
     expect(pc.setRemoteDescription).toHaveBeenCalledWith({ type: 'answer', sdp: 'v=0 meta' });
   });
 
+  it('gives the recorder both sides of a call in either direction (v2.0-e)', async () => {
+    const remote = { id: 'customer' } as unknown as MediaStream;
+    for (const start of ['start', 'startOutbound'] as const) {
+      const { pc, session } = make();
+      const mic = new FakeTrack();
+      if (start === 'start') await session.start('v=0', [], mic as unknown as MediaStreamTrack);
+      else await session.startOutbound([], mic as unknown as MediaStreamTrack);
+      expect(session.recordingSources()).toEqual({ local: mic.clones[0], remote: null });
+      (pc.ontrack as unknown as (event: unknown) => void)({ streams: [remote], track: {} });
+      expect(session.recordingSources().remote).toBe(remote);
+      session.close();
+      expect(session.recordingSources().remote).toBeNull();
+    }
+  });
+
   it('closes the peer when the offer or the answer fails', async () => {
     const first = make();
     first.pc.createOffer.mockRejectedValueOnce(new Error('no'));

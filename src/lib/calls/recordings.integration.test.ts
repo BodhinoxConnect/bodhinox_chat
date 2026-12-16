@@ -34,9 +34,12 @@ vi.mock('@/lib/whatsapp/send-message', async (original) => ({
 import { disconnectDatabases, getPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { callRecordingChunkKey, callRecordingKey } from '@/lib/storage/policy';
+import { encrypt } from '@/lib/whatsapp/encryption';
+import { processWebhook } from '@/lib/whatsapp/process-webhook';
 import { SendMessageError } from '@/lib/whatsapp/send-message';
 import type { Member } from './call-actions';
 import { listCalls, parseCallFilter } from './call-list';
+import { placeCall } from './outbound';
 import { MAX_CHUNKS, MAX_RECORDING_BYTES } from './recording-limits';
 import {
   auditPlayback, completeRecording, deleteRecording, finalizeRecording, getRecordingSettings, openRecording, RecordingError,
@@ -64,7 +67,7 @@ const all = async (sql: string, params: unknown[] = []) => (await db.query(sql, 
 const one = async (sql: string, params: unknown[] = []) => (await all(sql, params))[0];
 const rec = (id: string) => one('SELECT * FROM whatsapp_call_recordings WHERE id=$1', [id]);
 const jobs = (type: string) => all('SELECT payload, dedupe_key FROM jobs WHERE tenant_id=$1 AND type=$2 ORDER BY created_at', [A, type]);
-const audits = (action: string) => all('SELECT user_id, resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action=$2', [A, action]);
+const audits = (action: string) => all('SELECT user_id, resource_id, metadata FROM audit_logs WHERE account_id=$1 AND action=$2 ORDER BY created_at', [A, action]);
 const codeOf = (promise: Promise<unknown>) => promise.then(() => 'ok', (error) => (error instanceof RecordingError ? error.code : String(error)));
 const bytes = (text: string) => new TextEncoder().encode(text);
 const text = (key: string) => new TextDecoder().decode(store.objects.get(key));
@@ -187,6 +190,44 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
       expect(await startRecording(agent, call.id, webm)).toMatchObject({ recording: true, chunk_ms: 5000, bitrate: 32000 });
       expect(await startRecording(agent, call.id, webm)).toEqual({ recording: false, reason: 'exists' });
       expect(await audits('calls.recording.started')).toMatchObject([{ user_id: agentA, resource_id: call.id }]);
+    });
+
+    it('records a call the member placed, only once the customer accepted it, under the same rules (v2.0-c)', async () => {
+      process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
+      try {
+        const c = await chat(), callId = randomUUID(), metaId = `wacid.rec.out.${seed}`;
+        const sdp = 'v=0\r\no=- 3 4 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
+        const phoneNumberId = (await one('UPDATE whatsapp_config SET access_token=$2 WHERE id=$1 RETURNING phone_number_id', [numberA, encrypt('test-only-token')])).phone_number_id;
+        await db.query(`INSERT INTO whatsapp_call_settings(account_id,whatsapp_config_id,calling_enabled,sync_state) VALUES($1,$2,true,'applied')`, [A, numberA]);
+        await db.query(`INSERT INTO whatsapp_call_permissions(account_id,whatsapp_config_id,contact_id,status,is_permanent) VALUES($1,$2,$3,'granted',true)`, [A, numberA, c.contact]);
+        await setMode('all', { notice_enabled: true, notice_text: 'This call is recorded' });
+        await placeCall(agent, { callId, conversationId: c.conversation, sdpOffer: sdp }, { initiateCall: async () => ({ callId: metaId }) });
+        const webhook = (value: Record<string, unknown>) => processWebhook({ entry: [{ id: 'WABA', changes: [{ field: 'calls', value: {
+          messaging_product: 'whatsapp', metadata: { phone_number_id: phoneNumberId }, ...value } }] }] } as unknown as Parameters<typeof processWebhook>[0]);
+        const timestamp = String(Math.floor(Date.now() / 1000));
+        const event = { id: metaId, from: '1555', to: '1556', timestamp, direction: 'BUSINESS_INITIATED' };
+        await webhook({ calls: [{ ...event, event: 'connect', session: { sdp_type: 'answer', sdp }, biz_opaque_callback_data: callId }] });
+
+        // Still ringing at the customer: nothing is recorded and no notice goes out.
+        expect(await codeOf(startRecording(agent, callId, webm))).toBe('not_found');
+        expect(await jobs('whatsapp.call_recording_notice')).toEqual([]);
+        await webhook({ statuses: [{ id: metaId, status: 'ACCEPTED', timestamp }] });
+        for (const member of [mate, owner, other]) expect(await codeOf(startRecording(member, callId, webm))).toBe('not_found');
+        const id = await started(callId);
+        expect(await rec(id)).toMatchObject({ recorded_by: agentA, notice_state: 'queued' });
+        expect((await jobs('whatsapp.call_recording_notice')).map((job) => job.payload)).toEqual([{ recordingId: id }]);
+        expect(await storeChunk(agent, callId, 0, bytes('both sides'))).toEqual({ stored: true, next: 1 });
+
+        await webhook({ calls: [{ ...event, event: 'terminate', status: 'Completed', start_time: timestamp, end_time: timestamp, duration: 1 }] });
+        expect(await completeRecording(agent, callId, { partial: false })).toEqual({ status: 'processing' });
+        await finalizeRecording(A, id);
+        expect(text(callRecordingKey(A, id))).toBe('both sides');
+        const outgoing = (await listCalls(owner, parseCallFilter(new URLSearchParams('tab=outgoing')))).calls;
+        expect(outgoing).toMatchObject([{ id: callId, direction: 'outbound', recording: { status: 'ready', partial: false } }]);
+      } finally {
+        delete process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED;
+        await db.query('DELETE FROM whatsapp_call_settings WHERE account_id=$1', [A]);
+      }
     });
 
     it('follows the workspace mode: off and "agent chooses" create nothing until asked', async () => {

@@ -266,6 +266,10 @@ export class CallRecordings {
     const show = (state: RecordingState) => { if (!entry.gone) recordingStore.set(id, state); };
     if (manual) show('idle');
     try {
+      if (!await this.customerHeard(id, entry)) {
+        show('failed');
+        return;
+      }
       const response = await this.requestStart(id, entry, mime.base, manual);
       if (!response) return;
       const body = response.ok ? await response.json().catch(() => null) as { recording?: boolean; reason?: string } | null : null;
@@ -297,6 +301,20 @@ export class CallRecordings {
       if (entry.uploader) await this.close(id, entry);
     } finally {
       entry.starting = false;
+    }
+  }
+
+  /**
+   * A call we place (v2.0-c) can be accepted before Meta's answer is applied in this tab; until then the customer's side
+   * is missing and only ours would be recorded. False when it never comes; nothing was started on the server then.
+   */
+  private async customerHeard(id: string, entry: Entry): Promise<boolean> {
+    for (let attempt = 1; ; attempt++) {
+      const sources = this.deps.sources(id);
+      if (!sources || sources.remote) return true;
+      if (attempt >= START_ATTEMPTS) return false;
+      await this.deps.sleep(START_RETRY_MS);
+      if (entry.gone) return false;
     }
   }
 

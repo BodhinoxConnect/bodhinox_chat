@@ -1,6 +1,7 @@
 /**
- * Call recordings (v2.0-e), server only. The answering member's browser mixes both sides of the call and uploads
- * it in 5-second chunks; a job joins the chunks into one private object; playback streams through the app.
+ * Call recordings (v2.0-e), server only. The browser of the member on the call mixes both sides and
+ * uploads them in 5-second chunks; a job joins the chunks into one private object; playback streams through the app.
+ * That member is answered_by: who answered an incoming call, or who placed an outgoing one (v2.0-c).
  *
  * Roles: whatsapp_call_recordings is written only by the worker role (the app role can only read it), settings by
  * the app role of an admin. Every query runs in withTenant with account_id pinned. The routes have already checked
@@ -124,7 +125,7 @@ export type StartResult =
   | { recording: true; recording_id: string; chunk_ms: number; bitrate: number }
   | { recording: false; reason: NotStarted };
 
-/** Starts the recording of a call this member is on now, when the workspace records calls. One recording per call. */
+/** Starts the recording of a call this member answered or placed and is on now, when the workspace records calls. One recording per call. */
 export async function startRecording(member: Member, callId: string,
   input: { mimeType: 'audio/webm' | 'audio/mp4'; manual: boolean }): Promise<StartResult> {
   const { accountId, userId } = member;

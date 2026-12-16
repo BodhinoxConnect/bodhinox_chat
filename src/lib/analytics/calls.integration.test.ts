@@ -90,15 +90,20 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call reports on PostgreSQL'
 
     // (b) November: missed calls and their call backs.
     await call(A, n1, 'inbound', 'missed', '2026-11-10T10:00:00Z', { end: 30, contact: k1, endedBy: 'webhook' });
-    await call(A, n1, 'outbound', 'failed', at('2026-11-10T10:00:30Z', 59 * 60), { contact: k1 }); // 59 min later: returned
+    await call(A, n1, 'outbound', 'failed', at('2026-11-10T10:00:30Z', 59 * 60), { contact: k1, endedBy: 'webhook' }); // 59 min later: returned
     await call(A, n1, 'inbound', 'missed', '2026-11-11T10:00:00Z', { end: 30, contact: k2, endedBy: 'webhook' });
-    await call(A, n1, 'outbound', 'failed', at('2026-11-11T10:00:30Z', 61 * 60), { contact: k2 }); // 61 min: too late
+    await call(A, n1, 'outbound', 'failed', at('2026-11-11T10:00:30Z', 61 * 60), { contact: k2, endedBy: 'webhook' }); // 61 min: too late
     await call(A, n1, 'inbound', 'missed', '2026-11-12T10:00:00Z', { end: 30, contact: k3, endedBy: 'webhook' });
-    await call(A, n2, 'outbound', 'failed', at('2026-11-12T10:00:30Z', 10 * 60), { contact: k3 }); // another number
+    await call(A, n2, 'outbound', 'failed', at('2026-11-12T10:00:30Z', 10 * 60), { contact: k3, endedBy: 'webhook' }); // another number
+    // Dials Meta never placed (v2.0-c): one unclear, one refused.
+    const dial = `INSERT INTO whatsapp_calls(id,account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,error_code,started_at,last_event_at)
+      SELECT x,$1,$2,'pending/'||x::text,'outbound',$3,$4,$5,$6,$6 FROM gen_random_uuid() x`;
+    await q(dial, [A, n1, 'unknown', k3, null, at('2026-11-12T10:00:30Z', 5 * 60)]);
+    await q(dial, [A, n1, 'failed', k3, 138006, at('2026-11-12T10:00:30Z', 6 * 60)]);
     await call(A, n1, 'inbound', 'missed', '2026-11-13T10:00:00Z', { end: 30, contact: k1, endedBy: 'sweep' });
-    await call(A, n1, 'outbound', 'failed', at('2026-11-13T10:00:30Z', 10 * 60), { contact: k2 }); // another contact
+    await call(A, n1, 'outbound', 'failed', at('2026-11-13T10:00:30Z', 10 * 60), { contact: k2, endedBy: 'webhook' }); // another contact
     await call(A, n1, 'inbound', 'missed', '2026-11-14T10:00:00Z', { end: 30, contact: null, endedBy: 'webhook' });
-    await call(A, n1, 'outbound', 'failed', at('2026-11-14T10:00:30Z', 5 * 60), { contact: null }); // no contact to match
+    await call(A, n1, 'outbound', 'failed', at('2026-11-14T10:00:30Z', 5 * 60), { contact: null, endedBy: 'webhook' }); // no contact to match
   });
 
   afterAll(async () => {

@@ -12,6 +12,7 @@ import { processWebhook } from '@/lib/whatsapp/process-webhook';
 import { ORPHAN_CALL_JOB, runOrphanTerminate } from '@/lib/whatsapp/calling/orphan-call';
 import { hangupCall, listActiveCalls } from './call-actions';
 import { CallError } from './errors';
+import { listCalls, missedConversationIds, parseCallFilter } from './call-list';
 import { getOutboundSession, placeCall, type OutboundMetaClient } from './outbound';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -141,6 +142,23 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Calling the customer on Pos
     expect(await codeOf(placeCall(asAgent, second, meta(async () => { throw metaError(138006); }).client))).toBe('no_permission');
     expect((await row(second.callId)).status).toBe('failed');
     expect(await permission(c)).toMatchObject({ status: 'none', expires_at: null });
+  });
+
+  it('calling back clears the missed call\'s "Not returned" mark; a refused or unclear dial does not', async () => {
+    const c = await chat();
+    await grant(c, null);
+    const missed = (await one(`INSERT INTO whatsapp_calls(account_id,whatsapp_config_id,meta_call_id,direction,status,contact_id,conversation_id,started_at,last_event_at,ended_at)
+      VALUES($1,$2,$3,'inbound','missed',$4,$5,now() - interval '1 hour',now(),now()) RETURNING id`, [A, c.config, `wacid.back.${seed}`, c.contact, c.conversation])).id;
+    const mark = async () => ({
+      list: (await listCalls(asAgent, parseCallFilter(new URLSearchParams(`contact_id=${c.contact}`)))).calls.find((call) => call.id === missed)?.returned,
+      chat: (await missedConversationIds(asAgent)).includes(c.conversation),
+    });
+    expect(await mark()).toEqual({ list: false, chat: true });
+    await codeOf(placeCall(asAgent, input(c), meta(async () => { throw metaError(138001); }).client));
+    await placeCall(asAgent, input(c), meta(async () => { throw new Error('socket hang up'); }).client);
+    expect(await mark()).toEqual({ list: false, chat: true });
+    await placeCall(asAgent, input(c), meta().client);
+    expect(await mark()).toEqual({ list: true, chat: false });
   });
 
   it('an unclear dial is unknown, is never dialled again, and may still be settled by a terminate webhook', async () => {

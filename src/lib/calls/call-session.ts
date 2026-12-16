@@ -42,8 +42,8 @@ export class CallSession {
   get muted(): boolean { return this._muted; }
   get held(): boolean { return this._held; }
 
-  /** Applies the offer, attaches a clone of the microphone track and returns the complete local answer SDP. */
-  async start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
+  /** The peer of either direction: plays the other side, keeps its stream for the recorder and reports its state. */
+  private openPeer(iceServers: RTCIceServer[]): RTCPeerConnection {
     const pc = this.options.createPeer({ iceServers });
     this.pc = pc;
     pc.ontrack = (event) => {
@@ -57,6 +57,12 @@ export class CallSession {
     pc.onconnectionstatechange = () => {
       for (const listener of this.listeners) listener(pc.connectionState);
     };
+    return pc;
+  }
+
+  /** Applies the offer, attaches a clone of the microphone track and returns the complete local answer SDP. */
+  async start(offerSdp: string, iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
+    const pc = this.openPeer(iceServers);
     try {
       await pc.setRemoteDescription({ type: 'offer', sdp: offerSdp });
       this.track = micTrack.clone();
@@ -76,18 +82,7 @@ export class CallSession {
 
   /** v2.0-c: attaches a clone of the microphone track and returns the complete local offer SDP. */
   async startOutbound(iceServers: RTCIceServer[], micTrack: MediaStreamTrack): Promise<string> {
-    const pc = this.options.createPeer({ iceServers });
-    this.pc = pc;
-    pc.ontrack = (event) => {
-      if (!this.audio) return;
-      this.audio.srcObject = event.streams[0] ?? new MediaStream([event.track]);
-      this.audio.autoplay = true;
-      this.audio.muted = this._held;
-      void Promise.resolve(this.audio.play()).catch(() => {});
-    };
-    pc.onconnectionstatechange = () => {
-      for (const listener of this.listeners) listener(pc.connectionState);
-    };
+    const pc = this.openPeer(iceServers);
     try {
       this.track = micTrack.clone();
       this.applyTrack();
@@ -143,7 +138,7 @@ export class CallSession {
     if (this.audio) this.audio.muted = held;
   }
 
-  /** Both sides of the call for the recorder (v2.0-e): our microphone clone (silent while muted or held) and the caller. */
+  /** Both sides of the call for the recorder (v2.0-e): our microphone clone (silent while muted or held) and the customer. */
   recordingSources(): { local: MediaStreamTrack | null; remote: MediaStream | null } {
     return { local: this.track, remote: this.remoteStream };
   }

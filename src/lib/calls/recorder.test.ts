@@ -1,7 +1,7 @@
 // v2.0-e the browser side of call recording with every browser API faked: mixing, ordered upload with retries, and one
 // recording per live call.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CallRecordings, ChunkUploader, createCallRecorder, openAudioContext, pickRecordingMime, recordingStore, type RecorderApis } from './recorder';
+import { CallRecordings, ChunkUploader, createCallRecorder, openAudioContext, pickRecordingMime, recordingStore, type RecorderApis, type RecordingSources } from './recorder';
 import { UPLOAD_BACKLOG_MAX } from './recording-limits';
 
 const blob = (text: string) => new Blob([text]);
@@ -151,11 +151,11 @@ describe('ChunkUploader', () => {
 
 describe('CallRecordings', () => {
   const live = { id: 'c1', status: 'live' as const, held: false };
-  function setup(start: (body: { manual?: boolean }, attempt: number) => Response, options: { chunk?: () => Response; types?: string[]; context?: () => AudioContext } = {}) {
+  function setup(start: (body: { manual?: boolean }, attempt: number) => Response, options: { chunk?: () => Response; types?: string[]; context?: () => AudioContext; sources?: () => RecordingSources } = {}) {
     const calls: { path: string; body: unknown; keepalive?: boolean }[] = [];
     let starts = 0;
     const recordings = new CallRecordings({
-      ...apis(options.types), ...(options.context ? { createContext: options.context } : {}), sleep: async () => undefined, sources: () => sources,
+      ...apis(options.types), ...(options.context ? { createContext: options.context } : {}), sleep: async () => undefined, sources: options.sources ?? (() => sources),
       fetch: async (url, init) => {
         const path = url.replace('/api/calls/c1/recording', '') || '/';
         const body = typeof init?.body === 'string' ? JSON.parse(init.body) : await (init?.body as Blob).text();
@@ -218,6 +218,27 @@ describe('CallRecordings', () => {
     expect([state(), t.calls.length]).toEqual(['recording', 3]);
     t.recordings.stop();
     await flush();
+  });
+  it('a call we place waits for the customer\'s side, so both are recorded; without it nothing is started', async () => {
+    let asked = 0;
+    const late = setup(yes, { sources: () => (++asked < 3 ? { ...sources, remote: null } : sources) });
+    connected.length = 0;
+    late.recordings.sync([live]);
+    await flush();
+    expect([state(), late.paths(), connected]).toEqual(['recording', ['/'], ['stream of mic', 'caller']]);
+    late.recordings.sync([]);
+    await flush();
+    const never = setup(yes, { sources: () => ({ ...sources, remote: null }) });
+    never.recordings.sync([live]);
+    await flush();
+    expect([state(), never.calls]).toEqual(['failed', []]);
+    never.recordings.sync([]);
+    // Ended while waiting: nothing is asked of the server.
+    const ended = setup(yes, { sources: () => ({ ...sources, remote: null }) });
+    ended.recordings.sync([live]);
+    ended.recordings.sync([]);
+    await flush();
+    expect([state(), ended.calls]).toEqual(['idle', []]);
   });
   it('shows "not recording" when storage is off or a piece is refused, and closes that recording as partial', async () => {
     const off = setup(() => json({ code: 'storage_unavailable' }, 503));

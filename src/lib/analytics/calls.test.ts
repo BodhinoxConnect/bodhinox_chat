@@ -71,6 +71,8 @@ describe('SQL fragments', () => {
     expect(sql).toContain('rc.whatsapp_config_id = m.whatsapp_config_id');
     expect(sql).toContain("rc.direction = 'outbound'");
     expect(sql).toContain("interval '60 minutes'");
+    // v2.0-c: a refused or unclear dial never reached the customer.
+    expect(sql).toContain("NOT (rc.status IN ('failed', 'unknown') AND rc.ended_by IS NULL)");
   });
 });
 

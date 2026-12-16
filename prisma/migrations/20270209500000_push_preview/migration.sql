@@ -12,6 +12,7 @@
 --
 -- Additive: two nullable columns and two constant defaults (no table rewrite). The tables' forced RLS
 -- policies and table-level grants (20261102120000, 20261123013000) already cover the new columns.
+BEGIN;
 SET LOCAL lock_timeout = '5s';
 
 ALTER TABLE notification_push_queue ADD COLUMN conversation_id uuid;
@@ -53,3 +54,5 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public,pg_temp AS $$
 $$;
 REVOKE ALL ON FUNCTION crm_push_live_devices(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION crm_push_live_devices(uuid) TO bodhinox_app, bodhinox_worker;
+
+COMMIT;
