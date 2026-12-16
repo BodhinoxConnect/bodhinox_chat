@@ -175,6 +175,9 @@ const immutable = new Set([
   'phone_app_reply_at',
   'phone_app_paused_until',
   'coexistence_origin',
+  // Written only by message-revoke.ts (v1.1-r): no caller may set or clear a message's deleted mark.
+  'deleted_by_customer_at',
+  'deleted_in_phone_app_at',
 ]);
 const metadata = inventory.tables as unknown as Record<
   string,

@@ -8,7 +8,7 @@
 // endpoint's response vocabulary.
 // ============================================================
 
-import { isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
+import { DELETED_PREVIEW, isDeletedMessage, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import type { Conversation, Message } from '@/types';
 
 export interface ApiConversation {
@@ -61,7 +61,8 @@ export function serializeConversation(conv: Conversation): ApiConversation {
     contact_id: conv.contact_id,
     status: conv.status,
     assigned_agent_id: conv.assigned_agent_id ?? null,
-    last_message_text: conv.last_message_text ?? null,
+    // v1.1-r: the newest message was deleted; the stored marker is for the inbox only.
+    last_message_text: conv.last_message_text === DELETED_PREVIEW ? null : conv.last_message_text ?? null,
     last_message_at: conv.last_message_at ?? null,
     unread_count: conv.unread_count ?? 0,
     created_at: conv.created_at,

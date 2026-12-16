@@ -24,7 +24,7 @@ vi.mock('@/lib/webhooks/deliver', async (importOriginal) => ({
 
 import { processWebhook } from './process-webhook';
 import { handleCoexistenceChange } from './coexistence-webhooks';
-import { applyCustomerRevoke, applyPhoneAppRevoke, handleRevokedMediaJob } from './message-revoke';
+import { applyCustomerRevoke, applyPhoneAppRevoke, handleRevokedMediaJob, handleRevokeRetryJob, sweepRevokedMedia } from './message-revoke';
 import { resolveInboundIdentity } from './wa-identity';
 import { buildConversationContext } from '@/lib/ai/context';
 import { readTranscript } from '@/lib/ai/context-providers/conversation';
@@ -106,6 +106,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
   beforeEach(async () => {
     vi.stubEnv('WHATSAPP_MESSAGE_DELETE_ENABLED', 'true');
     for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) vi.stubEnv(name, 'https://storage.invalid');
+    await q("DELETE FROM whatsapp_unroutable_webhooks WHERE event='REVOKE_NOT_MATCHED'");
     h.s3.mockReset().mockResolvedValue({});
     h.hook.mockReset().mockResolvedValue(undefined);
     await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[A, B]]);
@@ -271,7 +272,6 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
     const noRecipient = await message(A, c.id, 'bot');
     expect(await phoneAppDelete(n.phoneNumberId, m.wamid, c.phone)).toMatchObject({ handled: true, messages: 0 });
     expect(await phoneAppDelete(n.phoneNumberId, noRecipient.wamid)).toMatchObject({ handled: true, messages: 0 });
-    expect(await phoneAppDelete(n.phoneNumberId, 'wamid.unknown', c.phone)).toMatchObject({ handled: true, messages: 0 });
     for (const id of [m.id, noRecipient.id]) {
       const row = await messageRow(id);
       expect(row).toMatchObject({ content_text: null, media_url: null, deleted_by_customer_at: null });
@@ -287,6 +287,113 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deleted messages on Postgre
     const before = await messageRow(m.id);
     await phoneAppDelete(n.phoneNumberId, m.wamid, c.phone, 'history').catch(() => undefined);
     expect(await messageRow(m.id)).toEqual(before);
+  });
+
+  it('a history media chunk never puts the content back on a deleted message', async () => {
+    const c = await chat(A, userA, n.id);
+    const wamid = `wamid.hist${seed}`;
+    const history = (over: object) => handleCoexistenceChange({ accountId: A, phoneNumberId: n.phoneNumberId, field: 'history', value: {
+      messaging_product: 'whatsapp', metadata: { display_phone_number: businessDisplay },
+      message_echoes: [{ from: c.phone, to: businessDisplay, id: wamid, timestamp: second(-3_600_000), ...over }],
+    } }, async () => (await one('SELECT contact_id FROM conversations WHERE id=$1', [c.id])).contact_id as string);
+    const placeholder = await message(A, c.id, 'customer', { message_id: wamid, content_type: 'document', content_text: 'caption' });
+    const control = await message(A, c.id, 'customer', { content_type: 'document', content_text: null });
+    await q("UPDATE messages SET coexistence_origin='history' WHERE id=ANY($1::uuid[])", [[placeholder.id, control.id]]);
+    await processWebhook(customerDelete(n.phoneNumberId, c.phone, wamid));
+    const image = { type: 'image', image: { id: '7001', mime_type: 'image/jpeg', caption: 'secret' } };
+    await history(image);
+    await history({ ...image, id: control.wamid });
+    const row = await messageRow(placeholder.id);
+    expect(row).toMatchObject({ content_type: 'document', content_text: null, media_url: null, media_type: null });
+    expect(row.deleted_by_customer_at).toBeInstanceOf(Date);
+    expect(await messageRow(control.id)).toMatchObject({ content_type: 'image', media_url: '/api/whatsapp/media/7001' });
+  });
+
+  const unmatched = async (field: string) =>
+    (await one("SELECT COALESCE(sum(hits),0)::int AS hits FROM whatsapp_unroutable_webhooks WHERE event='REVOKE_NOT_MATCHED' AND field=$1", [field])).hits;
+
+  it('a notice that comes before its message is tried again and clears it then', async () => {
+    const c = await chat(A, userA, n.id);
+    const theirs = `wamid.early${seed}`, ours = `wamid.earlyecho${seed}`;
+    const notice = customerDelete(n.phoneNumberId, c.phone, theirs);
+    await processWebhook(notice);
+    await processWebhook(notice);
+    await phoneAppDelete(n.phoneNumberId, ours, c.phone);
+    const queued = await all('SELECT type, payload, dedupe_key, max_attempts, run_at > now() AS later FROM jobs WHERE tenant_id=$1 ORDER BY dedupe_key', [A]);
+    expect(queued).toHaveLength(2);
+    expect(queued).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'whatsapp.message_revoke_retry', max_attempts: 8, later: true, dedupe_key: `revoke-retry:${A}:${n.id}:customer:${theirs}` }),
+      expect.objectContaining({ type: 'whatsapp.message_revoke_retry', dedupe_key: `revoke-retry:${A}:${n.id}:business:${ours}` })]));
+    for (const job of queued) await expect(handleRevokeRetryJob(A, job.payload, false)).rejects.toThrow('not stored yet');
+
+    const photo = await message(A, c.id, 'customer', { message_id: theirs, content_type: 'image', media_url: '/api/whatsapp/media/1' });
+    const reply = await message(A, c.id, 'agent', { message_id: ours });
+    // Another workspace's job, and the switch off, change nothing.
+    for (const job of queued) await handleRevokeRetryJob(B, job.payload, true);
+    vi.stubEnv('WHATSAPP_MESSAGE_DELETE_ENABLED', '');
+    for (const job of queued) await handleRevokeRetryJob(A, job.payload, false);
+    expect((await messageRow(photo.id)).deleted_by_customer_at).toBeNull();
+    vi.stubEnv('WHATSAPP_MESSAGE_DELETE_ENABLED', 'true');
+    for (const job of queued) await handleRevokeRetryJob(A, job.payload, false);
+    const cleared = await messageRow(photo.id);
+    expect(cleared).toMatchObject({ content_text: null, media_url: null });
+    // The time of the notice, not of the retry.
+    expect(Math.abs(cleared.deleted_by_customer_at.getTime() - (Date.now() - 60_000))).toBeLessThan(20_000);
+    expect((await messageRow(reply.id)).deleted_in_phone_app_at).toBeInstanceOf(Date);
+  });
+
+  it('counts a notice that never matches: after the last attempt, or at once when it is old or names no usable message', async () => {
+    const c = await chat(A, userA, n.id);
+    const input = { accountId: A, whatsappConfigId: n.id, identity: person(c.phone), at: new Date() };
+    await applyCustomerRevoke({ ...input, originalMessageId: `wamid.never${seed}` });
+    expect(await unmatched('messages')).toBe(0);
+    const [job] = await jobs(A);
+    await handleRevokeRetryJob(A, job.payload, true);
+    expect(await unmatched('messages')).toBe(1);
+    await applyCustomerRevoke({ ...input, originalMessageId: undefined });
+    await applyCustomerRevoke({ ...input, originalMessageId: `wamid.old${seed}`, at: new Date(Date.now() - 25 * 3_600_000) });
+    await applyPhoneAppRevoke({ ...input, originalMessageId: undefined });
+    expect([await unmatched('messages'), await unmatched('smb_message_echoes')]).toEqual([3, 1]);
+    expect(await jobs(A)).toHaveLength(1);
+  });
+
+  it('handles a notice for a number that is not on the phone app the same way', async () => {
+    const plain = await number(A, userA);
+    await q('UPDATE whatsapp_config SET coexistence_onboarded_at=NULL WHERE id=$1', [plain.id]);
+    const c = await chat(A, userA, plain.id);
+    const m = await message(A, c.id, 'customer');
+    await processWebhook(customerDelete(plain.phoneNumberId, c.phone, m.wamid));
+    expect((await messageRow(m.id)).deleted_by_customer_at).toBeInstanceOf(Date);
+  });
+
+  it('marks the stored file with the message, and the hourly sweep removes one its job missed', async () => {
+    const c = await chat(A, userA, n.id);
+    const file = async (name: string, inLibrary = false) => {
+      const key = `account-${A}/inbound/${name}${seed}.jpg`;
+      await q("INSERT INTO media_objects(account_id,bucket,object_key,content_type,byte_size,in_library) VALUES($1,'chat-media',$2,'image/jpeg',10,$3)", [A, key, inLibrary]);
+      return key;
+    };
+    const stored = async (key: string) => one('SELECT deleted_at FROM media_objects WHERE account_id=$1 AND object_key=$2', [A, key]);
+    const missed = await file('missed'), library = await file('kept-library', true), shared = await file('shared');
+    const sent = [];
+    for (const key of [missed, library, shared]) sent.push(await message(A, c.id, 'customer', { content_type: 'image', media_url: mediaObjectUrl('chat-media', key) }));
+    await message(A, c.id, 'customer', { content_type: 'image', media_url: mediaObjectUrl('chat-media', shared) });
+    for (const m of sent) await processWebhook(customerDelete(n.phoneNumberId, c.phone, m.wamid));
+    expect((await stored(missed)).deleted_at).toBeInstanceOf(Date);
+    expect([await stored(library), await stored(shared)]).toEqual([{ deleted_at: null }, { deleted_at: null }]);
+
+    expect(await sweepRevokedMedia(A)).toBe(0); // its own job goes first
+    await q("UPDATE media_objects SET deleted_at=now() - interval '2 hours' WHERE account_id=$1 AND object_key=$2", [A, missed]);
+    vi.stubEnv('WHATSAPP_MESSAGE_DELETE_ENABLED', '');
+    expect(await sweepRevokedMedia(A)).toBe(0);
+    vi.stubEnv('WHATSAPP_MESSAGE_DELETE_ENABLED', 'true');
+    expect(await sweepRevokedMedia(B)).toBe(0);
+    h.s3.mockRejectedValueOnce(new Error('storage down'));
+    await expect(sweepRevokedMedia(A)).rejects.toThrow();
+    expect(await stored(missed)).toBeDefined();
+    expect(await sweepRevokedMedia(A)).toBe(1);
+    expect(await stored(missed)).toBeUndefined();
+    expect(await stored(library)).toBeDefined();
   });
 
   it('leaves deleted messages out of what the AI reads, without using up a slot', async () => {

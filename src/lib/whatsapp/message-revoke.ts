@@ -6,18 +6,34 @@
  * and only on an exact match: the same workspace, number, WhatsApp message id, side of the chat and person.
  * Anything else changes nothing. No message, unread count, notification, rule, AI run or webhook comes from a delete.
  * Nothing here logs ids or content.
+ *
+ * A notice can be handled before its message is stored (that delivery failed and is waiting to retry), so one that
+ * matches nothing is tried again by the whatsapp.message_revoke_retry job. One that never matches is only counted
+ * (platform Health console, event REVOKE_NOT_MATCHED): if Meta's fields differ from its reference, that count grows.
  */
+import { Prisma } from '@prisma/client';
 import { withTenant } from '@/lib/db/tenant';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { DELETED_PREVIEW, messageDeleteEnabled } from '@/lib/inbox/deleted-message';
 import { mediaObjectUrl } from '@/lib/storage/client';
+import { enqueueJob } from '@/lib/jobs/queue';
+import { LONG_RETRY_ATTEMPTS } from '@/lib/jobs/retry';
+import { recordUnroutableWebhook } from '@/lib/repositories/routing';
 import { removeMedia, storageConfigured } from '@/lib/storage/server';
 import { phonesMatch } from './phone-utils';
 import type { WaIdentity } from './wa-identity';
 
 export type RevokeOutcome = 'tombstoned' | 'already' | 'not_found';
 export const REVOKED_MEDIA_JOB = 'whatsapp.revoked_media_delete';
+export const REVOKE_RETRY_JOB = 'whatsapp.message_revoke_retry';
+/** Just after the original delivery's own retries, which use the same backoff and attempt count. */
+const RETRY_DELAY_MS = 15_000;
+/** An older notice that matches nothing is counted at once: its message is not on its way. */
+const RETRY_FRESH_MS = 24 * 60 * 60 * 1000;
 const MESSAGE_ID = /^[A-Za-z0-9._=:+/-]{1,256}$/;
+
+type Person = Pick<WaIdentity, 'phone' | 'waUserId'>;
+type Side = 'customer' | 'business';
 
 export interface RevokeInput<Identity> {
   accountId: string;
@@ -39,21 +55,57 @@ interface Target {
 
 /** The customer deleted a message they had sent. Its stored file is queued for deletion too. */
 export function applyCustomerRevoke(input: RevokeInput<WaIdentity>): Promise<RevokeOutcome> {
-  return tombstone(input, 'customer');
+  return applyRevoke(input, 'customer');
 }
 
 /** The business deleted its own message in the phone app. An echo may not name the recipient; when it does it must match. */
 export function applyPhoneAppRevoke(input: RevokeInput<WaIdentity | null>): Promise<RevokeOutcome> {
-  return tombstone(input, 'business');
+  return applyRevoke(input, 'business');
+}
+
+const countUnmatched = (side: Side) =>
+  recordUnroutableWebhook({ field: side === 'customer' ? 'messages' : 'smb_message_echoes', event: 'REVOKE_NOT_MATCHED', reason: 'unhandled' });
+
+/** Queues the retry before the webhook's job finishes; a redelivered notice reuses the same retry. */
+async function applyRevoke(input: RevokeInput<WaIdentity | null>, side: Side): Promise<RevokeOutcome> {
+  const { accountId, whatsappConfigId, originalMessageId, identity, at } = input;
+  const outcome = await tombstone(input, side);
+  if (outcome !== 'not_found') return outcome;
+  if (typeof originalMessageId !== 'string' || !MESSAGE_ID.test(originalMessageId) || (at && Date.now() - at.getTime() > RETRY_FRESH_MS)) {
+    await countUnmatched(side);
+    return outcome;
+  }
+  await enqueueJob(REVOKE_RETRY_JOB, {
+    side, whatsappConfigId, originalMessageId, at: (at ?? new Date()).toISOString(),
+    identity: identity && { phone: identity.phone, waUserId: identity.waUserId },
+  }, {
+    tenantId: accountId, runAt: new Date(Date.now() + RETRY_DELAY_MS), maxAttempts: LONG_RETRY_ATTEMPTS,
+    dedupeKey: `revoke-retry:${accountId}:${whatsappConfigId}:${side}:${originalMessageId}`,
+  });
+  return outcome;
+}
+
+/**
+ * Tries a notice again. Throws while its message is still missing, so the queue retries; the last attempt only counts
+ * it. While the switch is off the notice is dropped, as any other one is.
+ */
+export async function handleRevokeRetryJob(accountId: string, payload: Record<string, unknown>, lastAttempt: boolean): Promise<void> {
+  if (!messageDeleteEnabled()) return;
+  const { side, whatsappConfigId, originalMessageId, identity, at } = payload as Record<string, unknown> & { identity: Person | null };
+  if ((side !== 'customer' && side !== 'business') || typeof whatsappConfigId !== 'string' || typeof at !== 'string')
+    throw new Error('Invalid delete notice retry payload');
+  if (await tombstone({ accountId, whatsappConfigId, originalMessageId, identity, at: new Date(at) }, side) !== 'not_found') return;
+  if (!lastAttempt) throw new Error('The deleted message is not stored yet');
+  await countUnmatched(side);
 }
 
 /** Two blank phone numbers are not a match (a customer with a username may have none). */
-function samePerson(target: Target, identity: WaIdentity): boolean {
+function samePerson(target: Target, identity: Person): boolean {
   if (identity.waUserId && identity.waUserId === target.wa_user_id) return true;
   return !!identity.phone && !!target.phone && phonesMatch(target.phone, identity.phone);
 }
 
-async function tombstone(input: RevokeInput<WaIdentity | null>, side: 'customer' | 'business'): Promise<RevokeOutcome> {
+async function tombstone(input: RevokeInput<Person | null>, side: Side): Promise<RevokeOutcome> {
   const { accountId, whatsappConfigId, originalMessageId, identity, at } = input;
   if (typeof originalMessageId !== 'string' || !MESSAGE_ID.test(originalMessageId)) return 'not_found';
   const customer = side === 'customer';
@@ -84,11 +136,16 @@ async function tombstone(input: RevokeInput<WaIdentity | null>, side: 'customer'
           AND (n.created_at, n.arrival_sequence) > (d.created_at, d.arrival_sequence)
         WHERE d.account_id=${accountId}::uuid AND d.id=${target.id}::uuid)`;
 
-    // The business's own file stays; a customer's stored copy goes, queued in this transaction.
+    // The business's own file stays; a customer's stored copy goes, queued in this transaction. Its media_objects row is
+    // marked too: the message no longer names the file, so the mark is how the hourly sweep finds one the job missed.
     const key = customer ? storedChatMediaKey(target.media_url) : null;
-    if (key) await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts)
+    if (key) {
+      await tx.$executeRaw`UPDATE media_objects o SET deleted_at=now()
+        WHERE o.account_id=${accountId}::uuid AND o.bucket='chat-media' AND o.object_key=${key} AND o.deleted_at IS NULL AND ${unused('chat-media', key)}`;
+      await tx.$executeRaw`INSERT INTO jobs(type, tenant_id, payload, dedupe_key, max_attempts)
       VALUES(${REVOKED_MEDIA_JOB}, ${accountId}::uuid, ${JSON.stringify({ bucket: 'chat-media', key })}::jsonb,
         ${`revoked-media:${accountId}:${target.id}`}, 5) ON CONFLICT (dedupe_key) DO NOTHING`;
+    }
     return 'tombstoned';
   }, getWorkerPrisma());
 }
@@ -100,18 +157,38 @@ function storedChatMediaKey(mediaUrl: string | null): string | null {
   return params.get('bucket') === 'chat-media' ? params.get('key') || null : null;
 }
 
+/** SQL on media_objects `o`: not in the media library, and no message carries the file. */
+function unused(bucket: string, key: string): Prisma.Sql {
+  const url = mediaObjectUrl(bucket, key);
+  return Prisma.sql`NOT o.in_library AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=o.account_id
+    AND m.media_url LIKE '/api/media/object?%' AND md5(m.media_url)=md5(${url}) AND m.media_url=${url})`;
+}
+
 /**
  * Deletes the stored copy of a file whose message the customer deleted, unless something still uses it. Safe to run
- * twice; a storage error lets the job retry. While the switch is off it erases nothing.
+ * twice; a storage error lets the job retry. While the switch is off, or without storage, it erases nothing and
+ * sweepRevokedMedia finishes the work later.
  */
 export async function handleRevokedMediaJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   const { bucket, key } = payload;
   if (!messageDeleteEnabled() || bucket !== 'chat-media' || typeof key !== 'string' || !key || key.length > 1024 || !storageConfigured()) return;
-  const url = mediaObjectUrl(bucket, key);
-  const unused = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
+  const found = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
     SELECT 1 FROM media_objects o
-    WHERE o.account_id=${accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${key} AND NOT o.in_library
-      AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.account_id=o.account_id AND m.media_url LIKE '/api/media/object?%'
-        AND md5(m.media_url)=md5(${url}) AND m.media_url=${url})`, getWorkerPrisma());
-  if (unused.length) await removeMedia({ accountId, role: 'owner' }, bucket, key, true);
+    WHERE o.account_id=${accountId}::uuid AND o.bucket=${bucket} AND o.object_key=${key} AND ${unused(bucket, key)}`, getWorkerPrisma());
+  if (found.length) await removeMedia({ accountId, role: 'owner' }, bucket, key, true);
+}
+
+/**
+ * One workspace's part of the hourly data.retention_sweep: files of deleted customer messages whose job did not remove
+ * them (storage was down or not set up, or the switch was off for a while). Returns files removed.
+ */
+export async function sweepRevokedMedia(accountId: string): Promise<number> {
+  if (!messageDeleteEnabled() || !storageConfigured()) return 0;
+  const rows = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ object_key: string }[]>`
+    SELECT object_key FROM media_objects
+    WHERE account_id=${accountId}::uuid AND bucket='chat-media' AND deleted_at < now() - interval '1 hour' AND NOT in_library
+      AND starts_with(object_key, ${`account-${accountId}/inbound/`})
+    ORDER BY deleted_at LIMIT 200`, getWorkerPrisma());
+  for (const row of rows) await handleRevokedMediaJob(accountId, { bucket: 'chat-media', key: row.object_key });
+  return rows.length;
 }

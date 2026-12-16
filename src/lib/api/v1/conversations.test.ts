@@ -1,8 +1,14 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import type { Conversation, Message } from '@/types';
+import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
 import { serializeConversation, serializeMessage } from './conversations';
 
 describe('serializeConversation', () => {
+  it('gives no preview when the newest message was deleted (v1.1-r)', () => {
+    expect(serializeConversation({ id: 'c', last_message_text: DELETED_PREVIEW } as unknown as Conversation).last_message_text).toBeNull();
+    expect(serializeConversation({ id: 'c', last_message_text: '[deleted]' } as unknown as Conversation).last_message_text).toBe('[deleted]');
+  });
+
   it('projects public fields + nested contact/tags and drops internals', () => {
     const conv = {
       id: 'conv1',
