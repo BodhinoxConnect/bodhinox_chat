@@ -1,11 +1,11 @@
 'use client';
 
 /**
- * A website chat widget's General tab: name, on/off, allowed domains, the install code and delete.
+ * A website chat widget's General tab: name, on/off, allowed domains, the install code, duplicate and delete.
  * Domains are pre-checked here with the server's parser (parseAllowedDomain); the server checks again.
  */
 import { useState } from 'react';
-import { Copy, Loader2, Trash2, X } from 'lucide-react';
+import { Copy, CopyPlus, Loader2, Trash2, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 
@@ -18,12 +18,12 @@ import { embedSnippet, MAX_ALLOWED_DOMAINS, parseAllowedDomain, WIDGET_NAME_MAX 
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup } from '../settings-row';
 import type { WidgetTabProps } from './widget-tabs';
-import { copyText, deleteWithConfirm, saveWidgetRequest, widgetPatch } from './webchat-actions';
+import { copyText, deleteWithConfirm, duplicateWidgetRequest, saveWidgetRequest, widgetPatch } from './webchat-actions';
 import { VisitorUploadsSetting } from './visitor-uploads-setting';
 import { InstallCheck } from './install-check';
 import { WidgetPreview } from './widget-preview';
 
-export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin, available = true }: WidgetTabProps) {
+export function GeneralTab({ widget, canEdit, onSaved, onDeleted, onDuplicated, embedOrigin, available = true }: WidgetTabProps) {
   const t = useTranslations('Webchat.settings');
   const tErrors = useTranslations('Webchat.errors');
   const confirm = useConfirm();
@@ -34,6 +34,7 @@ export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin, a
   const [domainError, setDomainError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   const trimmed = name.trim();
   const patch = widgetPatch(widget, { name, enabled, allowed_domains: domains });
@@ -62,6 +63,15 @@ export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin, a
   const copy = async () => {
     if (await copyText(typeof navigator === 'undefined' ? undefined : navigator.clipboard, snippet)) toast.success(t('copied'));
     else toast.error(t('copyFailed'));
+  };
+
+  const duplicate = async () => {
+    setDuplicating(true);
+    const result = await duplicateWidgetRequest(authFetch, widget.id);
+    setDuplicating(false);
+    if (!result.ok) { toast.error(tErrors(result.key)); return; }
+    toast.success(t('duplicated'));
+    onDuplicated?.(result.value);
   };
 
   const remove = async () => {
@@ -148,8 +158,13 @@ export function GeneralTab({ widget, canEdit, onSaved, onDeleted, embedOrigin, a
       <InstallCheck widgetId={widget.id} domains={widget.allowed_domains} />
 
       {canEdit && (
-        <div className="flex justify-start">
-          <Button type="button" variant="destructive" onClick={() => void remove()} disabled={deleting}>
+        <div className="flex flex-wrap justify-start gap-3">
+          <Button type="button" variant="outline" onClick={() => void duplicate()} disabled={duplicating || deleting || !available}
+            data-testid="webchat-duplicate">
+            {duplicating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <CopyPlus className="size-4" aria-hidden />}
+            {t('duplicate')}
+          </Button>
+          <Button type="button" variant="destructive" onClick={() => void remove()} disabled={deleting || duplicating}>
             {deleting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
             {t('delete')}
           </Button>

@@ -6,13 +6,14 @@ const KEY = 'wk_abcdefghijklmnopqrstuvwx';
 const APP = 'https://app.test';
 const h = vi.hoisted(() => ({ frame: { contentWindow: { postMessage: vi.fn() }, focus() {} } }));
 vi.mock('./dom', () => ({
-  createDom: () => ({ launcher: { focus() {} }, setUnread() {}, setLabel() {}, ensureFrame: () => h.frame, frame: () => h.frame, show() {}, isMobile: () => false, remove() {} }),
+  createDom: () => ({ launcher: { focus() {} }, setUnread() {}, setLabel() {}, ensureFrame: () => h.frame, frame: () => h.frame, show() {}, isMobile: () => false, remove() {},
+    host: {}, place() {}, setHidden() {}, hideLauncher() {}, teaser() {} }),
 }));
 afterEach(() => vi.unstubAllGlobals());
 
 it('delivers identify after ready, bounded, and again on later calls', async () => {
   const listeners: ((event: unknown) => void)[] = [];
-  const win = { addEventListener: (_: string, fn: (event: unknown) => void) => { listeners.push(fn); }, removeEventListener() {} } as Record<string, unknown>;
+  const win = { addEventListener: (name: string, fn: (event: unknown) => void) => { if (name === 'message') listeners.push(fn); }, removeEventListener() {} } as Record<string, unknown>;
   vi.stubGlobal('window', win);
   vi.stubGlobal('document', { currentScript: { getAttribute: () => KEY, src: `${APP}/widget/v1.js` }, addEventListener() {}, referrer: '' });
   vi.stubGlobal('location', { search: '', hash: '', pathname: '/', origin: 'https://shop.example.com' });

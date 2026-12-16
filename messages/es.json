@@ -6699,7 +6699,10 @@
       "channelAny": "Cualquier canal",
       "channelWhatsapp": "WhatsApp",
       "channelInstagram": "Instagram",
-      "channelWebchat": "Chat del sitio web"
+      "channelWebchat": "Chat del sitio web",
+      "widget": "Widget del sitio web",
+      "anyWidget": "Cualquier widget",
+      "deletedWidget": "widget eliminado"
     },
     "teams": {
       "title": "Equipos",
@@ -9435,7 +9438,8 @@
       "unknown_number": "Ese número de WhatsApp no pertenece a este espacio de trabajo.",
       "limit": "Un espacio de trabajo puede tener como máximo 50 reglas de asignación.",
       "not_found": "Esa regla ya no existe.",
-      "unknown_team": "Ese equipo ya no existe."
+      "unknown_team": "Ese equipo ya no existe.",
+      "unknown_widget": "Ese widget del sitio web ya no existe."
     },
     "notes": {
       "invalidRequest": "Envía la nota como un objeto JSON.",
@@ -23513,7 +23517,68 @@
         "invalid": "Revisa el color y los textos e inténtalo de nuevo.",
         "previewTitle": "Vista previa",
         "previewHint": "Muestra tus cambios antes de guardar, con los textos del idioma elegido arriba. Los textos predeterminados aparecen en tu propio idioma. Tu sitio muestra los cambios guardados en aproximadamente un minuto."
-      }
+      },
+      "rules": {
+        "pagesTitle": "Páginas",
+        "pagesHint": "Solo cuenta la ruta de la página. Se ignora lo que va después de ? o #, y las mayúsculas importan. El navegador de los visitantes recibe esta lista, así que no incluyas páginas privadas.",
+        "pagesLabel": "Mostrar el widget en",
+        "pageMode": {
+          "all": "Todas las páginas",
+          "only": "Solo estas páginas",
+          "except": "Todas las páginas excepto estas"
+        },
+        "patterns": "Páginas, una por línea",
+        "patternsHint": "Hasta {max} páginas. * equivale a cualquier texto, por ejemplo /precios, /blog/* o */checkout.",
+        "patternInvalid": "No es una ruta de página: {pattern}",
+        "patternsFull": "Puedes añadir hasta {max} páginas.",
+        "test": "Prueba una dirección",
+        "testShown": "El widget se muestra en esta página.",
+        "testHidden": "El widget está oculto en esta página.",
+        "testInvalid": "Escribe la dirección de una página o una ruta como /precios.",
+        "placeTitle": "Dispositivos y posición",
+        "placeHint": "En los teléfonos, el chat abierto siempre ocupa toda la pantalla.",
+        "devices": "Mostrar en",
+        "device": {
+          "all": "Todos los dispositivos",
+          "desktop": "Solo ordenadores",
+          "mobile": "Solo teléfonos"
+        },
+        "side": "Lado de la pantalla",
+        "sideOption": {
+          "right": "Derecha",
+          "left": "Izquierda"
+        },
+        "offsetX": "Distancia desde el lado (px)",
+        "offsetY": "Distancia desde abajo (px)",
+        "launcherTitle": "Botón de chat",
+        "launcherHint": "Cada página muestra un solo widget. Si hay dos códigos de instalación en la misma página, se usa el primero.",
+        "launcherShow": "Mostrar el botón de chat redondo",
+        "launcherShowHint": "Desactívalo para abrir el chat solo desde tus propios botones.",
+        "ownButton": "Tus propios botones",
+        "ownButtonHint": "Añade data-bodhinox-chat a cualquier botón o enlace de tu sitio y abrirá el chat. La última línea avisa a tu propio código cuando se abre el chat. Un enlace con su propia dirección abre esa dirección si se pulsa antes de que cargue el chat.",
+        "autoTitle": "Se abre solo",
+        "autoHint": "Como máximo una vez al día por visitante y nunca en teléfonos.",
+        "autoSeconds": "Después de estos segundos",
+        "autoScroll": "Después de recorrer esta parte de la página (%)",
+        "blankOff": "Desactivado",
+        "teaserTitle": "Mensaje de invitación",
+        "teaserHint": "Un mensaje breve sobre el botón de chat. Quien lo cierra o abre el chat no vuelve a verlo ese día.",
+        "teaserOn": "Mostrar un mensaje de invitación",
+        "teaserText": "Texto de la invitación",
+        "teaserDelay": "Mostrar después de estos segundos",
+        "teaserNeedsLauncher": "La invitación necesita el botón de chat, que está desactivado.",
+        "scheduleTitle": "Horario",
+        "scheduleHint": "Usa el horario de atención de Ajustes > Bandeja de entrada. Los visitantes que ya tienen un chat siempre ven el widget.",
+        "scheduleLabel": "Mostrar el widget",
+        "schedule": {
+          "always": "Siempre",
+          "working_hours": "Solo en el horario de atención"
+        },
+        "invalid": "Revisa las páginas y los números e inténtalo de nuevo.",
+        "delayNote": "Tu sitio muestra los cambios guardados en aproximadamente un minuto."
+      },
+      "duplicate": "Duplicar widget",
+      "duplicated": "Widget duplicado. La copia está desactivada."
     },
     "errors": {
       "invalid_request": "Revisa el nombre e inténtalo de nuevo.",
@@ -23782,7 +23847,9 @@
     "fileType": "Solo se pueden enviar fotos (PNG, JPEG, WEBP, GIF) y archivos PDF.",
     "fileTooLarge": "El archivo es demasiado grande. El límite es 5 MB.",
     "filesOff": "Ahora mismo no se pueden enviar archivos en este chat.",
-    "greeting": "¡Hola! ¿En qué podemos ayudarte hoy?"
+    "greeting": "¡Hola! ¿En qué podemos ayudarte hoy?",
+    "teaser": "¿Tienes preguntas? Chatea con nosotros.",
+    "teaserDismiss": "Cerrar mensaje"
   },
   "Calls": {
     "incomingTitle": "Llamada de WhatsApp entrante",

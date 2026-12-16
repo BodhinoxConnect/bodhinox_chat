@@ -2,7 +2,9 @@
 // Anything that fails here makes the loader render nothing (that is also the switch-off path: the
 // config route answers 404 while WEBCHAT_ENABLED is off).
 
-export interface LoaderLabels { open: string; close: string; unread: string; title: string }
+import { parsePublicDisplay, type PublicDisplay } from '../lib/webchat/display-rules';
+
+export interface LoaderLabels { open: string; close: string; unread: string; title: string; dismiss: string }
 /** v1.2-w6: the launcher's look; color null = the built-in colours, image = a path on the app's origin. */
 export interface LauncherLook { color: string | null; onColor: string | null; icon: 'chat' | 'message' | 'help'; image: string | null }
 export interface LoaderConfig {
@@ -12,6 +14,8 @@ export interface LoaderConfig {
   away: boolean;
   labels: LoaderLabels;
   launcher: LauncherLook;
+  /** v1.2-w7: where, when and how the widget appears; a config without it is the widget as before. */
+  display: PublicDisplay;
 }
 
 const KEY = /^wk_[A-Za-z0-9_-]{24}$/;
@@ -69,8 +73,10 @@ export function parseConfig(body: unknown, key: string): LoaderConfig | null {
     maxMessageLength: b.max_message_length,
     poll: { openMs: poll.open_ms, closedMs: poll.closed_ms },
     away: b.away === true,
-    labels: { open: labels.open, close: labels.close, unread: labels.unread, title: labels.title },
+    labels: { open: labels.open, close: labels.close, unread: labels.unread, title: labels.title,
+      dismiss: isLabel(labels.dismiss) ? labels.dismiss : labels.close },
     launcher: parseLauncher(b.launcher, key),
+    display: parsePublicDisplay(b.display),
   };
 }
 

@@ -11,6 +11,7 @@ import { dataError } from '@/lib/data/errors';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { APPEARANCE_IMAGE_MAX, mediaIdsOf, parseAppearance, parseAppearanceInput, type WidgetAppearance } from './appearance';
 import { normalizeAllowedDomains, WIDGET_NAME_MAX } from './config';
+import { parseDisplayRules, parseDisplayRulesInput, type DisplayRules } from './display-rules';
 import { fieldType } from '@/lib/contacts/custom-field-types';
 import { MAX_CONSENT_HISTORY, parsePrechatForm, parsePrechatInput, type PrechatForm, type PrechatInput } from './prechat';
 
@@ -49,15 +50,18 @@ export interface WebWidgetDetail extends WebWidgetSummary {
 
 export interface WidgetCreate { name: string; allowed_domains: string[] }
 export interface WidgetPatch { name?: string; enabled?: boolean; allowed_domains?: string[]; visitor_uploads?: boolean;
-  prechat_form?: PrechatInput; appearance?: WidgetAppearance }
+  prechat_form?: PrechatInput; appearance?: WidgetAppearance; display_rules?: DisplayRules }
 
 // Control characters (NUL makes PostgreSQL refuse the text with 22021) answer 400, not 500.
 const Name = z.string().trim().min(1).max(WIDGET_NAME_MAX).regex(/^[^\u0000-\u001f\u007f]+$/);
 const Domains = z.array(z.string().max(300)).max(100);
 const CreateBody = z.object({ name: Name, allowed_domains: Domains.optional() }).strict();
 const PatchBody = z.object({ name: Name.optional(), enabled: z.boolean().optional(), allowed_domains: Domains.optional(),
-  visitor_uploads: z.boolean().optional(), prechat_form: z.unknown().optional(), appearance: z.unknown().optional() })
+  visitor_uploads: z.boolean().optional(), prechat_form: z.unknown().optional(), appearance: z.unknown().optional(),
+  display_rules: z.unknown().optional() })
   .strict().refine((value) => Object.keys(value).length > 0);
+
+const DISPLAY_RULES_BYTES = 14_000;
 
 function domainsOf(input: string[] | undefined): string[] | undefined {
   if (input === undefined) return undefined;
@@ -73,7 +77,7 @@ export function parseWidgetCreate(body: unknown): WidgetCreate {
   return { name: parsed.data.name, allowed_domains: domainsOf(parsed.data.allowed_domains) ?? [] };
 }
 
-/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads, prechat_form, appearance }`, at least one. */
+/** PATCH body: any of `{ name, enabled, allowed_domains, visitor_uploads, prechat_form, appearance, display_rules }`, at least one. */
 export function parseWidgetPatch(body: unknown): WidgetPatch {
   const parsed = PatchBody.safeParse(body);
   if (!parsed.success) throw new WebchatError('invalid_request');
@@ -91,6 +95,12 @@ export function parseWidgetPatch(body: unknown): WidgetPatch {
     const appearance = parseAppearanceInput(parsed.data.appearance);
     if (!appearance) throw new WebchatError('invalid_request');
     patch.appearance = appearance;
+  }
+  if (parsed.data.display_rules !== undefined) {
+    const rules = parseDisplayRulesInput(parsed.data.display_rules);
+    // The column check is 16 KB of text, which 30 long patterns in a non-Latin script can pass.
+    if (!rules || Buffer.byteLength(JSON.stringify(rules), 'utf8') > DISPLAY_RULES_BYTES) throw new WebchatError('invalid_request');
+    patch.display_rules = rules;
   }
   return patch;
 }
@@ -166,6 +176,35 @@ export async function createWidget(tx: TenantTransaction, ctx: { accountId: stri
     RETURNING ${DETAIL}`).catch(rethrow);
   const widget = detail(rows[0]);
   await audit(tx, ctx, 'webchat.widget_created', widget.id, { fields: ['name', 'allowed_domains'], enabled: widget.enabled });
+  return widget;
+}
+
+/**
+ * v1.2-w7: a copy of one widget (domains, files setting, look, display rules, pre-chat form) under a new
+ * public key, switched off, named 'X (2)', 'X (3)' ... Same plan checks as a new widget.
+ */
+export async function duplicateWidget(tx: TenantTransaction, ctx: { accountId: string; userId: string }, id: string): Promise<WebWidgetDetail> {
+  const source = await selectWidget(tx, ctx.accountId, id);
+  if (!source) throw new WebchatError('not_found');
+  assertFeature(await getEntitlements(tx, ctx.accountId), 'web_chat');
+  await requireItemRoom(tx, ctx.accountId, 'web_widgets');
+  const names = new Set((await listWidgets(tx, ctx.accountId)).map((widget) => widget.name.toLowerCase()));
+  // Cut by character, so an emoji at the edge is never halved.
+  let base = '';
+  for (const char of source.name) {
+    if (base.length + char.length > WIDGET_NAME_MAX - 5) break;
+    base += char;
+  }
+  const name = Array.from({ length: 19 }, (_, i) => `${base.trim()} (${i + 2})`).find((option) => !names.has(option.toLowerCase()));
+  if (!name) throw new WebchatError('duplicate_name');
+  const rows = await tx.$queryRaw<Row[]>(Prisma.sql`INSERT INTO web_widgets(account_id, name, public_key, enabled, allowed_domains,
+      settings, appearance, display_rules, prechat_form, created_by_user_id)
+    SELECT account_id, ${name}, ${newPublicKey()}, false, allowed_domains, settings, appearance, display_rules, prechat_form, ${ctx.userId}::uuid
+      FROM web_widgets WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid AND deleted_at IS NULL
+    RETURNING ${DETAIL}`).catch(rethrow);
+  if (!rows[0]) throw new WebchatError('not_found');
+  const widget = detail(rows[0]);
+  await audit(tx, ctx, 'webchat.widget_duplicated', widget.id, { source_id: source.id, fields: [] });
   return widget;
 }
 
@@ -269,6 +308,14 @@ export async function updateWidget(tx: TenantTransaction, ctx: { accountId: stri
       await assertImages(tx, ctx.accountId, mediaIdsOf(patch.appearance), mediaIdsOf(stored));
       sets.push(Prisma.sql`appearance=${JSON.stringify(patch.appearance)}::jsonb`);
       fields.push('appearance');
+    }
+  }
+  // v1.2-w7: where, when and how the widget appears; audited as the field name only.
+  if (patch.display_rules !== undefined) {
+    const next = JSON.stringify(patch.display_rules);
+    if (next !== JSON.stringify(parseDisplayRules(current.display_rules))) {
+      sets.push(Prisma.sql`display_rules=${next}::jsonb`);
+      fields.push('display_rules');
     }
   }
   if (!sets.length) return detail(current);

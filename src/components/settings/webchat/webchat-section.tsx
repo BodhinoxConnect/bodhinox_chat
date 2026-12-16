@@ -112,7 +112,8 @@ export function WebchatAdmin({ available, initial = null }: { available: boolean
         <WidgetTabs key={selected.id} widget={selected} canEdit embedOrigin={list.embedOrigin} available={available}
           canUnbrand={list.unbranded === true}
           onSaved={(widget) => { setSelected(widget); void load(); }}
-          onDeleted={() => { setSelected(null); void load(); }} />
+          onDeleted={() => { setSelected(null); void load(); }}
+          onDuplicated={(copy) => { setSelected(copy); void load(); }} />
       </div>
     );
   }

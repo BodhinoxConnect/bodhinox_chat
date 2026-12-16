@@ -37,8 +37,10 @@ describe('[SEC-01] GET /api/public/webchat/[key]/config', () => {
     await expectNoLeak(allowed);
     expect(await allowed.json()).toEqual({ key: KEY, max_message_length: 4000, poll: { open_ms: 3000, closed_ms: 20000 },
       uploads: { enabled: false, max_bytes: 5242880, types: ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf'] },
-      away: false, labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us' },
-      launcher: { color: null, on_color: null, icon: 'chat', image: null } });
+      away: false, labels: { open: 'Open chat', close: 'Close chat', unread: 'Open chat, {count} unread', title: 'Chat with us', dismiss: 'Dismiss message' },
+      launcher: { color: null, on_color: null, icon: 'chat', image: null },
+      display: { pages: { mode: 'all', patterns: [] }, devices: 'all', side: 'right', x: 20, y: 20, launcher: 'show',
+        auto: { seconds: null, scroll: null }, teaser: null, off_hours: false } });
     expect(allowed.headers.get('access-control-allow-origin')).toBe('https://shop.example.com');
     expect(allowed.headers.get('vary')).toBe('Origin, Accept-Language');
     expect(allowed.headers.get('cache-control')).toBe('public, max-age=60');
