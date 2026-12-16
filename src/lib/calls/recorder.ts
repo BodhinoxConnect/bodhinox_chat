@@ -11,7 +11,7 @@
  *   the hourly sweep then keeps what had arrived, marked partial.
  */
 import type { SessionView } from './call-controller';
-import { RECORDING_BITRATE, RECORDING_CHUNK_MS, UPLOAD_BACKLOG_MAX } from './recording-limits';
+import { AUDIO_START_MS, RECORDING_BITRATE, RECORDING_CHUNK_MS, UPLOAD_BACKLOG_MAX } from './recording-limits';
 
 export type RecordingMime = 'audio/webm' | 'audio/mp4';
 
@@ -38,9 +38,22 @@ export interface CallRecorder {
   stop(): Promise<void>;
 }
 
-/** Mixes both sides and records at once. Throws when the browser refuses. */
-export function createCallRecorder(apis: RecorderApis, sources: RecordingSources, mime: string, onChunk: (chunk: Blob) => void): CallRecorder {
+/**
+ * An audio context that is running. A browser may hold sound back until the member clicks in the tab; a suspended
+ * context records silence, so this throws instead when it has not started after AUDIO_START_MS.
+ */
+export async function openAudioContext(apis: Pick<RecorderApis, 'createContext'>, sleep: (ms: number) => Promise<void>): Promise<AudioContext> {
   const context = apis.createContext();
+  if (context.state !== 'running') await Promise.race([context.resume().catch(() => undefined), sleep(AUDIO_START_MS)]);
+  // Read again after the wait (TypeScript keeps the narrowed type).
+  if ((context.state as AudioContextState) === 'running') return context;
+  void context.close().catch(() => undefined);
+  throw new Error('audio context not running');
+}
+
+/** Mixes both sides and records at once; closes the context when it stops. Throws when the browser refuses. */
+export function createCallRecorder(apis: Pick<RecorderApis, 'createRecorder' | 'createStream'>, context: AudioContext,
+  sources: RecordingSources, mime: string, onChunk: (chunk: Blob) => void): CallRecorder {
   let recorder: MediaRecorder;
   try {
     const mixed = context.createMediaStreamDestination();
@@ -267,8 +280,11 @@ export class CallRecordings {
         void this.close(id, entry);
       });
       entry.uploader = uploader;
+      const context = entry.gone ? null : await openAudioContext(this.deps, this.deps.sleep);
+      // The call may have ended while the browser started the sound.
       const sources = entry.gone ? undefined : this.deps.sources(id);
-      if (sources) entry.recorder = createCallRecorder(this.deps, sources, mime.type, (chunk) => uploader.push(chunk));
+      if (context && sources) entry.recorder = createCallRecorder(this.deps, context, sources, mime.type, (chunk) => uploader.push(chunk));
+      else void context?.close().catch(() => undefined);
       if (!entry.recorder) {
         show('failed');
         await this.close(id, entry);

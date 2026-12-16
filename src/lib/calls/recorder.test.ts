@@ -1,7 +1,7 @@
 // v2.0-e the browser side of call recording with every browser API faked: mixing, ordered upload with retries, and one
 // recording per live call.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CallRecordings, ChunkUploader, createCallRecorder, pickRecordingMime, recordingStore, type RecorderApis } from './recorder';
+import { CallRecordings, ChunkUploader, createCallRecorder, openAudioContext, pickRecordingMime, recordingStore, type RecorderApis } from './recorder';
 import { UPLOAD_BACKLOG_MAX } from './recording-limits';
 
 const blob = (text: string) => new Blob([text]);
@@ -23,13 +23,17 @@ class FakeRecorder {
 }
 const connected: unknown[] = [];
 const close = vi.fn(async () => undefined);
-const apis = (types = ['audio/webm;codecs=opus', 'audio/mp4']): RecorderApis => ({
-  isTypeSupported: (type) => types.includes(type),
-  createContext: () => ({
+const context = (state = 'running', resume: (self: { state: string }) => Promise<void> = async () => undefined) => {
+  const self = {
+    state, resume: () => resume(self), close,
     createMediaStreamDestination: () => ({ stream: 'mixed' }),
     createMediaStreamSource: (stream: unknown) => ({ connect: () => connected.push(stream) }),
-    close,
-  }) as unknown as AudioContext,
+  };
+  return self as unknown as AudioContext;
+};
+const apis = (types = ['audio/webm;codecs=opus', 'audio/mp4']): RecorderApis => ({
+  isTypeSupported: (type) => types.includes(type),
+  createContext: () => context(),
   createRecorder: (stream, options) => new FakeRecorder(stream, options) as unknown as MediaRecorder,
   createStream: (track) => `stream of ${String(track)}` as unknown as MediaStream,
 });
@@ -45,7 +49,7 @@ describe('createCallRecorder', () => {
   });
   it('mixes both sides, hands over 5-second pieces, pauses, and closes the audio context after the last piece', async () => {
     const chunks: Blob[] = [];
-    const recorder = createCallRecorder(apis(), sources, 'audio/webm;codecs=opus', (chunk) => chunks.push(chunk));
+    const recorder = createCallRecorder(apis(), context(), sources, 'audio/webm;codecs=opus', (chunk) => chunks.push(chunk));
     const fake = FakeRecorder.all[0];
     expect(connected).toEqual(['stream of mic', 'caller']);
     expect([fake.stream, fake.timeslice, fake.options]).toEqual(['mixed', 5000, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 }]);
@@ -61,8 +65,17 @@ describe('createCallRecorder', () => {
   });
   it('closes the audio context when the browser refuses to record', () => {
     const refusing = { ...apis(), createRecorder: () => { throw new Error('NotSupported'); } };
-    expect(() => createCallRecorder(refusing, sources, 'audio/mp4', () => undefined)).toThrow('NotSupported');
+    expect(() => createCallRecorder(refusing, context(), sources, 'audio/mp4', () => undefined)).toThrow('NotSupported');
     expect(close).toHaveBeenCalledTimes(1);
+  });
+  it('starts a suspended audio context, and refuses one the browser keeps suspended', async () => {
+    const never = () => new Promise<void>(() => undefined);
+    const wakes = context('suspended', async (self) => { self.state = 'running'; });
+    expect(await openAudioContext({ createContext: () => wakes }, never)).toBe(wakes);
+    expect(close).not.toHaveBeenCalled();
+    const waits: number[] = [];
+    await expect(openAudioContext({ createContext: () => context('suspended', never) }, async (ms) => { waits.push(ms); })).rejects.toThrow('not running');
+    expect([waits, close.mock.calls.length]).toEqual([[3000], 1]);
   });
 });
 
@@ -138,11 +151,11 @@ describe('ChunkUploader', () => {
 
 describe('CallRecordings', () => {
   const live = { id: 'c1', status: 'live' as const, held: false };
-  function setup(start: (body: { manual?: boolean }, attempt: number) => Response, options: { chunk?: () => Response; types?: string[] } = {}) {
+  function setup(start: (body: { manual?: boolean }, attempt: number) => Response, options: { chunk?: () => Response; types?: string[]; context?: () => AudioContext } = {}) {
     const calls: { path: string; body: unknown; keepalive?: boolean }[] = [];
     let starts = 0;
     const recordings = new CallRecordings({
-      ...apis(options.types), sleep: async () => undefined, sources: () => sources,
+      ...apis(options.types), ...(options.context ? { createContext: options.context } : {}), sleep: async () => undefined, sources: () => sources,
       fetch: async (url, init) => {
         const path = url.replace('/api/calls/c1/recording', '') || '/';
         const body = typeof init?.body === 'string' ? JSON.parse(init.body) : await (init?.body as Blob).text();
@@ -225,6 +238,30 @@ describe('CallRecordings', () => {
     full.recordings.sync([]);
     await flush();
     expect(full.paths().filter((p) => p === '/complete')).toHaveLength(1);
+  });
+  it('shows "not recording" and closes the empty recording when the browser holds the sound back', async () => {
+    const t = setup(yes, { context: () => context('suspended', () => new Promise(() => undefined)) });
+    t.recordings.sync([live]);
+    await flush();
+    expect([state(), FakeRecorder.all.length, t.paths()]).toEqual(['failed', 0, ['/', '/complete']]);
+    t.recordings.sync([]);
+    await flush();
+    expect(t.paths()).toEqual(['/', '/complete']);
+  });
+  it('records nothing, and closes the sound, when the call ends while the browser is starting it', async () => {
+    let wake = () => undefined as void;
+    const slow = new CallRecordings({
+      ...apis(), sleep: () => new Promise(() => undefined), sources: () => sources,
+      createContext: () => context('suspended', (self) => new Promise((resolve) => { wake = () => { self.state = 'running'; resolve(); }; })),
+      fetch: async (url) => (url.endsWith('/complete') ? json({ status: 'empty' }) : yes()),
+    });
+    slow.sync([live]);
+    await flush();
+    expect(state()).toBe('idle');
+    slow.sync([]);
+    wake();
+    await flush();
+    expect([FakeRecorder.all.length, close.mock.calls.length, state()]).toEqual([0, 1, 'idle']);
   });
   it('does nothing in a browser that cannot record, and closes a recording whose call ended while it was starting', async () => {
     const none = setup(yes, { types: [] });

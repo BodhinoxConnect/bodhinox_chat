@@ -21,6 +21,11 @@ export const STALE_PROCESSING_MINUTES = 30;
 export const FAILED_AFTER_HOURS = 24;
 export const RECORDING_SWEEP_BATCH = 200;
 
+/** The recording is given up when the browser has not let the sound through after this long. */
+export const AUDIO_START_MS = 3_000;
+/** One play asks for the first byte several times (and again on a jump back to the start): audited once in this time. */
+export const PLAY_AUDIT_MINUTES = 5;
+
 export const DEFAULT_RETENTION_DAYS = 90;
 export const MIN_RETENTION_DAYS = 7;
 export const MAX_RETENTION_DAYS = 365;

@@ -3,7 +3,8 @@
 //        recording_id, chunk_ms, bitrate } | 200 { recording: false, reason: 'off' | 'ask' | 'exists' } | 404 |
 //        503 { code: 'storage_unavailable' }.
 // GET    plays a finished recording: agent and up with calls.use who can see the call's conversation; one byte range at
-//        a time; private, no-store; never a storage URL. Audited once per play (the request that starts at byte 0).
+//        a time; private, no-store; never a storage URL. Audited when a request starts at byte 0, once per
+//        member and call in 5 minutes (one play sends several).
 // DELETE admin with calls.settings: the audio, then the row; audited. Cannot be undone.
 import { z } from 'zod';
 

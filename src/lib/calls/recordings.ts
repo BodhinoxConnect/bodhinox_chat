@@ -32,7 +32,7 @@ import { callVisibleSql } from './call-list';
 import { callRecordingEnabled } from './recording-flag';
 import {
   DEFAULT_RETENTION_DAYS, FAILED_AFTER_HOURS, MAX_CHUNKS, MAX_RECORDING_BYTES, MAX_RETENTION_DAYS, MIN_RETENTION_DAYS,
-  NOTICE_TEXT_MAX, RECORDING_BITRATE, RECORDING_CHUNK_MS, RECORDING_MODES, RECORDING_SWEEP_BATCH,
+  NOTICE_TEXT_MAX, PLAY_AUDIT_MINUTES, RECORDING_BITRATE, RECORDING_CHUNK_MS, RECORDING_MODES, RECORDING_SWEEP_BATCH,
   STALE_PROCESSING_MINUTES, STALE_RECORDING_HOURS, STALE_RECORDING_MINUTES, UPLOAD_GRACE_SECONDS, type RecordingMode,
 } from './recording-limits';
 
@@ -202,7 +202,10 @@ const queueFinalize = (accountId: string, recordingId: string, suffix = '') =>
 
 type CompleteStatus = 'processing' | 'ready' | 'empty';
 
-/** The browser has sent everything it will: the job that joins the chunks is queued before this answers. */
+/**
+ * The browser has sent everything it will: the job that joins the chunks is queued before this answers. With nothing
+ * counted the row goes, after the first chunk's object: it may be stored although its count was never written.
+ */
 export async function completeRecording(member: Member, callId: string, input: { partial: boolean }): Promise<{ status: CompleteStatus }> {
   const { accountId, userId } = member;
   const row = await worker(accountId, async (tx): Promise<{ id: string; status: CompleteStatus }> => {
@@ -211,14 +214,19 @@ export async function completeRecording(member: Member, callId: string, input: {
       WHERE account_id = ${accountId}::uuid AND call_id = ${callId}::uuid AND recorded_by = ${userId}::uuid FOR UPDATE`;
     if (!found || found.status === 'failed') throw notFound();
     if (found.status !== 'recording') return { id: found.id, status: found.status as CompleteStatus };
-    if (found.next_chunk === 0) {
-      await tx.$executeRaw`DELETE FROM whatsapp_call_recordings WHERE account_id = ${accountId}::uuid AND id = ${found.id}::uuid`;
-      return { id: found.id, status: 'empty' };
-    }
     await tx.$executeRaw`UPDATE whatsapp_call_recordings SET status = 'processing', ended_at = now(),
       partial = partial OR ${input.partial}::boolean, updated_at = now() WHERE account_id = ${accountId}::uuid AND id = ${found.id}::uuid`;
-    return { id: found.id, status: 'processing' };
+    return { id: found.id, status: found.next_chunk === 0 ? 'empty' : 'processing' };
   });
+  if (row.status === 'empty') {
+    try {
+      await deleteKeys(chunkKeys(accountId, { id: row.id, next_chunk: 0 }));
+      await worker(accountId, (tx) => tx.$executeRaw`DELETE FROM whatsapp_call_recordings WHERE account_id = ${accountId}::uuid AND id = ${row.id}::uuid`);
+    } catch {
+      // The row is closed and still there: the hourly sweep settles it and deletes the object.
+      console.error('[call-recording] empty recording not removed', { recordingId: row.id });
+    }
+  }
   if (row.status === 'processing') await queueFinalize(accountId, row.id);
   return { status: row.status };
 }
@@ -355,8 +363,8 @@ export async function sendRecordingNotice(accountId: string, recordingId: string
 
 /**
  * The hourly clean-up of one workspace (data-retention.ts), whether the switch is on or off: finishes recordings whose
- * tab went away, retries or gives up on stuck ones, and deletes (objects first, then rows) what is past the workspace's
- * retention or lost its call. Returns rows removed.
+ * tab went away, retries or gives up on stuck ones, deletes the audio of failed ones (nobody can play it), and deletes
+ * (objects first, then rows) what is past the workspace's retention or lost its call. Returns rows removed.
  */
 export async function sweepCallRecordings(accountId: string): Promise<number> {
   const stale = await worker(accountId, (tx) => tx.$queryRaw<{ id: string }[]>`UPDATE whatsapp_call_recordings r
@@ -376,6 +384,15 @@ export async function sweepCallRecordings(accountId: string): Promise<number> {
     LIMIT ${RECORDING_SWEEP_BATCH}`);
   const hour = new Date().toISOString().slice(0, 13);
   for (const { id } of stuck) await queueFinalize(accountId, id, `:${hour}`);
+
+  const failed = await worker(accountId, (tx) => tx.$queryRaw<{ id: string; next_chunk: number }[]>`SELECT id::text AS id, next_chunk
+    FROM whatsapp_call_recordings WHERE account_id = ${accountId}::uuid AND status = 'failed' AND chunks_purged_at IS NULL
+    ORDER BY started_at LIMIT ${RECORDING_SWEEP_BATCH}`);
+  if (failed.length) {
+    await deleteKeys(failed.flatMap((row) => [callRecordingKey(accountId, row.id), ...chunkKeys(accountId, row)]));
+    await worker(accountId, (tx) => tx.$executeRaw`UPDATE whatsapp_call_recordings SET chunks_purged_at = now(), updated_at = now()
+      WHERE account_id = ${accountId}::uuid AND id = ANY(${failed.map((row) => row.id)}::uuid[])`);
+  }
 
   let removed = 0;
   // Settled rows only: one still being joined settles within a day and goes then, so a job never writes audio back.
@@ -416,8 +433,17 @@ export async function openRecording(ctx: TenantContext, callId: string): Promise
   return { id, mime_type, byte_size };
 }
 
+/**
+ * Audits a play once per member and call in PLAY_AUDIT_MINUTES. Through the worker role, because row level security
+ * shows audit rows to admins only: an agent's own check would never find the earlier one.
+ */
 export async function auditPlayback(ctx: TenantContext & { userId: string }, callId: string): Promise<void> {
-  await withTenant(ctx, (tx) => audit(tx, ctx.accountId, ctx.userId, 'calls.recording.played', callId));
+  await worker(ctx.accountId, async (tx) => {
+    const seen = await tx.$queryRaw<unknown[]>`SELECT 1 FROM audit_logs WHERE account_id = ${ctx.accountId}::uuid
+      AND created_at > now() - make_interval(mins => ${PLAY_AUDIT_MINUTES}::int) AND action = 'calls.recording.played'
+      AND user_id = ${ctx.userId}::uuid AND resource_id = ${callId} LIMIT 1`;
+    if (!seen.length) await audit(tx, ctx.accountId, ctx.userId, 'calls.recording.played', callId);
+  });
 }
 
 /** An admin deletes a settled recording for good: the audio first, then the row. The call itself stays. */

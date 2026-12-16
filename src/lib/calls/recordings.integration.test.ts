@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 const store = vi.hoisted(() => ({
   objects: new Map<string, Uint8Array>(), configured: true, log: [] as string[],
-  onPut: null as null | ((key: string) => Promise<void>),
+  onPut: null as null | ((key: string) => Promise<void>), deleteFails: false,
 }));
 vi.mock('@/lib/storage/server', async (original) => ({
   ...await original<typeof import('@/lib/storage/server')>(),
@@ -24,7 +24,7 @@ vi.mock('@/lib/storage/server', async (original) => ({
     if (!body) throw Object.assign(new Error('missing'), { name: 'NoSuchKey' });
     return { body: new Response(body as Uint8Array<ArrayBuffer>).body!, size: body.byteLength };
   },
-  deletePrivateObjects: async (keys: string[]) => { for (const key of keys) if (store.objects.delete(key)) store.log.push(key); },
+  deletePrivateObjects: async (keys: string[]) => { if (store.deleteFails) throw new Error('storage down'); for (const key of keys) if (store.objects.delete(key)) store.log.push(key); },
 }));
 const send = vi.hoisted(() => ({ fn: vi.fn() }));
 vi.mock('@/lib/whatsapp/send-message', async (original) => ({
@@ -140,7 +140,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
   beforeEach(() => {
     process.env.WHATSAPP_CALLING_ENABLED = 'true';
     process.env.WHATSAPP_CALL_RECORDING_ENABLED = 'true';
-    store.objects.clear(); store.log = []; store.configured = true; store.onPut = null;
+    store.objects.clear(); store.log = []; store.configured = true; store.onPut = null; store.deleteFails = false;
     send.fn.mockReset().mockResolvedValue({ messageId: 'm', whatsappMessageId: 'w' });
     vi.spyOn(console, 'info').mockImplementation(() => undefined);
   });
@@ -248,6 +248,26 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
       expect(await completeRecording(agent, empty.id, { partial: false })).toEqual({ status: 'empty' });
       expect(await rec(id)).toBeUndefined();
     });
+
+    it('nothing counted: removes a first chunk that was stored but never counted; on a storage error the sweep does', async () => {
+      await setMode('all');
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      for (const down of [false, true]) {
+        const call = await liveCall();
+        const id = await started(call.id);
+        const key = callRecordingChunkKey(A, id, 0);
+        store.objects.set(key, bytes('uncounted'));
+        store.deleteFails = down;
+        expect(await completeRecording(agent, call.id, { partial: true })).toEqual({ status: 'empty' });
+        store.deleteFails = false;
+        expect([store.objects.has(key), (await rec(id))?.status]).toEqual(down ? [true, 'processing'] : [false, undefined]);
+        if (!down) continue;
+        await finalizeRecording(A, id);
+        await sweepCallRecordings(A);
+        expect([store.objects.has(key), (await rec(id)).status]).toEqual([false, 'failed']);
+      }
+      error.mockRestore();
+    });
   });
 
   describe('finalize', () => {
@@ -296,7 +316,9 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
       expect(await sweepCallRecordings(A)).toBe(0);
       expect((await rec(fresh.id)).status).toBe('recording');
       expect(await rec(stale.id)).toMatchObject({ status: 'processing', partial: true });
-      expect((await rec(old.id)).status).toBe('failed');
+      // Given up: its audio goes at once, not at the end of the retention.
+      expect(await rec(old.id)).toMatchObject({ status: 'failed', chunks_purged_at: expect.any(Date) });
+      expect([...store.objects.keys()].sort()).toEqual([fresh, stale, stuck].map((r) => callRecordingChunkKey(A, r.id, 0)).sort());
       const queued = await jobs('whatsapp.call_recording_finalize');
       expect(queued.map((j) => j.payload.recordingId).sort()).toEqual([stale.id, stuck.id].sort());
     });
@@ -325,8 +347,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('call recordings on PostgreS
       for (const member of [scoped, other]) expect(await codeOf(openRecording(member, r.call))).toBe('not_found');
       const unready = await recorded();
       expect(await codeOf(openRecording(owner, unready.call))).toBe('not_found');
+      // One play sends several requests for the first byte; another member, or a later play, counts again.
+      const plays = async () => (await audits('calls.recording.played')).map((row) => [row.user_id, row.resource_id]);
       await auditPlayback(agent, r.call);
-      expect(await audits('calls.recording.played')).toMatchObject([{ user_id: agentA, resource_id: r.call }]);
+      await auditPlayback(agent, r.call);
+      expect(await plays()).toEqual([[agentA, r.call]]);
+      await auditPlayback(mate, r.call);
+      expect(await plays()).toHaveLength(2);
+      await db.query("UPDATE audit_logs SET created_at = now() - interval '6 minutes' WHERE account_id=$1", [A]);
+      await auditPlayback(agent, r.call);
+      expect(await plays()).toHaveLength(3);
     });
 
     it('deletes audio and row with an audit row; another workspace and an unsettled recording are not found', async () => {
