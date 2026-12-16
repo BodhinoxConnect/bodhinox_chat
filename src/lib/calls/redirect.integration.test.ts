@@ -34,7 +34,7 @@ const codeOf = async (promise: Promise<unknown>) => promise.then(() => 'ok', (er
 const online = (userId: string) => owner.query(`INSERT INTO member_presence(account_id,user_id,status,last_seen_at) VALUES($1,$2,'online',now())
   ON CONFLICT (account_id,user_id) DO UPDATE SET status='online', last_seen_at=now()`, [A, userId]);
 const offline = (userId: string) => owner.query("UPDATE member_presence SET last_seen_at=now() - interval '5 minutes' WHERE account_id=$1 AND user_id=$2", [A, userId]);
-const audits = (callId: string, action: string) => all('SELECT user_id, metadata FROM audit_logs WHERE account_id=$1 AND resource_id=$2 AND action=$3', [A, callId, action]);
+const audits = (callId: string, action: string) => all('SELECT user_id, metadata FROM audit_logs WHERE account_id=$1 AND resource_id=$2 AND action=$3 ORDER BY created_at, id', [A, callId, action]);
 
 let calls = 0;
 async function addCall(status: 'ringing' | 'accepted', answeredBy: string | null = null, account = A, conversation: string | null = null): Promise<string> {
