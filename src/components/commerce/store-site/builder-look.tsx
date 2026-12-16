@@ -86,7 +86,7 @@ export function GroupFields({ values, idPrefix, linkOff, onChange }: { values: F
   const sides: [string, string][] = [["start", t("choices.align.left")], ["middle", t("choices.align.center")], ["end", t("choices.align.right")]];
   const heights: [string, string][] = [["start", t("choices.valign.top")], ["middle", t("choices.valign.middle")], ["end", t("choices.valign.bottom")]];
   const spread: [string, string] = ["spread", t("choices.along.spread")];
-  const rare = fields.filter((f) => ["minTall", "image", "link", ...(beside ? ["wrap"] : ["along"])].includes(f.key));
+  const rare = fields.filter((f) => ["minTall", "image", "shadeColor", "shadeLook", "fit", "focus", "link", ...(beside ? ["wrap"] : ["along"])].includes(f.key));
   return (
     <>
       {field("flow")}
@@ -97,7 +97,7 @@ export function GroupFields({ values, idPrefix, linkOff, onChange }: { values: F
         {field("minTall")}
         {!beside && choice("along", t("groupLook.upDown"), [...heights, spread])}
         {field("image", "background")}
-        {!!values.image && field("overlay")}
+        {!!values.image && ["overlay", "shadeColor", "shadeLook", "fit", "focus"].map((key) => field(key))}
         {field("link")}
         {linkOff && <p className="text-xs text-muted-foreground">{t("groupLook.linkOff")}</p>}
       </MoreOptions>
@@ -242,7 +242,7 @@ export function SectionLook({ section }: { section: ShopSection }) {
         {choice("back")}
         {back === "color" && <>{field("backColor")}{field("textColor")}</>}
         {back === "blend" && <>{field("backColor")}{field("backColor2")}<MoreOptions inUse={changed("angle", "textColor")}>{field("angle")}{field("textColor")}</MoreOptions></>}
-        {back === "picture" && <>{field("backImage")}{field("overlay")}<MoreOptions inUse={changed("textColor", "backMove")}>{field("textColor")}{choice("backMove")}</MoreOptions></>}
+        {back === "picture" && <>{field("backImage")}{field("overlay")}<MoreOptions inUse={changed("textColor", "backMove", "shadeColor", "shadeLook", "backFit", "backFocus")}>{field("shadeColor")}{choice("shadeLook")}{choice("backFit")}{choice("backFocus")}{field("textColor")}{choice("backMove")}</MoreOptions></>}
       </FieldGroup>
 
       <FieldGroup title={t("lookGroups.space")}>

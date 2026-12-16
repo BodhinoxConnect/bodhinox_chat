@@ -9,13 +9,14 @@ import { BLOCK_SPLITS, blockOrder, blocksUnder, childrenOf, groupsOver, isHidden
 import { solidOn } from '@/lib/commerce/shop-color-value';
 import { buttonFit } from '@/lib/commerce/shop-design-css';
 import { parseRichText } from '@/lib/commerce/shop-rich-text';
-import { both, boxOf, join, lettersOf, phoneShareOf, phoneWidthOf, pick, placeOf, widthOf, type Vars } from './design';
+import { both, boxOf, inkOver, join, layerOf, lettersOf, phoneShareOf, phoneWidthOf, pick, placeOf, widthOf, type Vars } from './design';
 import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-templates';
 import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
-import { behind, Button, buttonTone, Empty, Film, filmRoom, Img, itemAttr, MoreLink, NoCover, num, Picture, rows, standingOn, str, textOr, type Row, type SectionContext, type SectionProps } from './section-kit';
+import { behind, Button, buttonTone, Empty, Film, filmRoom, fitClass, Img, itemAttr, MoreLink, NoCover, num, Picture, playerOf, rows, standingOn, str, textOr, videoFit, type Row, type SectionContext, type SectionProps } from './section-kit';
 import { CountdownBlock, FoldBlock, hasSocial, isOver, LabelBlock, ListBlock, ProductsBlock, productsOf, QuoteBlock, SocialBlock, TabsBlock, tabsIn, TONE } from './shop-blocks-more';
 import { CopyrightBlock, DetailsBlock, detailsOf, hasSearch, HoursBlock, PayBlock, RAISED, SearchBlock } from './shop-blocks-shop';
+import { focusClass } from './section-options';
 import { ShopLink } from './shop-link';
 import { ReviewsBlock, reviewsOf } from './shop-reviews';
 import { TRUST_ICON } from './trust-icons';
@@ -119,7 +120,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
         <Box className={join('max-w-full', onPhone?.className)} style={{ width: `${num(item, 'width', 100)}%`, ...onPhone?.style }}>
           <ShopLink link={str(item, 'link')} base={ctx.base} className="block">
             <Picture src={src} preview={ctx.preview} alt={str(item, 'alt') ?? ''} sizes="(min-width: 768px) 50vw, 100vw" style={look?.style}
-              className={join(`w-full rounded-[var(--shop-radius)] ${!src && shape === 'auto' ? 'aspect-[4/3]' : SHAPE[shape]}`, look?.className)} />
+              className={join(`w-full rounded-[var(--shop-radius)] ${!src && shape === 'auto' ? 'aspect-[4/3]' : SHAPE[shape]}`, src && str(item, 'fit') === 'whole' && 'object-contain!', look?.className)} />
           </ShopLink>
           {caption && <Caption item={item}>{caption}</Caption>}
         </Box>
@@ -211,7 +212,7 @@ function Caption({ item, children }: { item: FieldValues; children: string }) {
 function VideoBlock({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
   const url = str(item, 'video');
   const caption = str(item, 'caption');
-  const id = url && youtubeId(url);
+  const id = url && youtubeId(url), words = str(item, 'videoWords');
   // The picture has the design; on one that opens YouTube the sign to play moves with it.
   const moves = boxOf({ hover: item.hover }), look = boxOf({ ...item, hover: null }), file = boxOf(item);
   const color = str(item, 'textColor');
@@ -221,10 +222,10 @@ function VideoBlock({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
     <figure className={join('flex w-full flex-col gap-2', width?.className)} style={width?.style}>
       {!url ? <span className={join('relative block', moves?.className)}><Picture src={null} preview className={join(shape, look?.className)} style={look?.style} />{play}</span>
         : id ? (
-          <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer" aria-label={caption ?? ctx.t('playOnYouTube')} className={join('relative block', moves?.className)}>
-            <Img src={`https://i.ytimg.com/vi/${id}/hqdefault.jpg`} className={join(`${shape} object-cover`, look?.className)} style={look?.style} />{play}
+          <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer" aria-label={words ? `${words}. ${ctx.t('playOnYouTube')}` : caption ?? ctx.t('playOnYouTube')} className={join('relative block', moves?.className)}>
+            <Img src={ctx.image(str(item, 'cover')) ?? `https://i.ytimg.com/vi/${id}/hqdefault.jpg`} className={join(`${shape} object-cover`, look?.className)} style={look?.style} />{play}
           </a>
-        ) : <video src={url} controls preload="metadata" playsInline className={join(`${shape} bg-black`, file?.className)} style={file?.style} />}
+        ) : <video src={url} controls preload="metadata" playsInline {...playerOf(item, ctx)} className={join(`${shape} bg-black${videoFit(item)}`, file?.className)} style={file?.style} />}
       {caption && <figcaption data-field="caption" style={color ? { color } : undefined} className={color ? 'text-sm' : 'text-sm opacity-70'}>{caption}</figcaption>}
     </figure>
   );
@@ -321,7 +322,8 @@ function Placed({ index, tree, ctx, onPicture, row, side = 'left' }: PlacedProps
 /** Blocks in a box of their own, under each other or side by side, over a color or a picture. */
 function Group({ item, index, tree, ctx, onPicture }: { item: FieldValues; index: number; tree: Tree; ctx: SectionContext; onPicture?: CSSProperties }) {
   const { colors, design } = ctx.theme;
-  const src = ctx.image(str(item, 'image')), fill = str(item, 'fill'), words = str(item, 'textColor');
+  const src = ctx.image(str(item, 'image')), fill = str(item, 'fill'), layer = layerOf(item, 'even');
+  const words = str(item, 'textColor') ?? (src ? inkOver(item) : null);
   const back = src ? underWords(words) : fill && solidOn(fill, behind(ctx));
   // What is in it is drawn in colors that can be seen on it, and a see-through one lies on it.
   const set = back ? paintedColors(colors, [back], src ? words ?? '#ffffff' : words) : null;
@@ -346,8 +348,8 @@ function Group({ item, index, tree, ctx, onPicture }: { item: FieldValues; index
       {src && (
         <div aria-hidden className={css.backing}>
           {/* Behind the page's main heading, it is what the page opens with. */}
-          <Img src={src} eager={groupsOver(tree.items, tree.main).includes(index)} className="absolute inset-0 size-full object-cover" />
-          <div className="absolute inset-0 bg-black" style={{ opacity: num(item, 'overlay', 40) / 100 }} />
+          <Img src={src} eager={groupsOver(tree.items, tree.main).includes(index)} className={join('absolute inset-0 size-full', fitClass(item), focusClass(item))} />
+          {layer ? <div className="absolute inset-0" style={layer} /> : <div className="absolute inset-0 bg-black" style={{ opacity: num(item, 'overlay', 40) / 100 }} />}
         </div>
       )}
       {children.map((i) => <Placed key={i} index={i} tree={tree} ctx={inside} onPicture={set ? undefined : onPicture} row={row} side={beside ? undefined : SIDE_OF[across]} />)}
@@ -380,7 +382,7 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   const drawn = new Set(all.map(({ index }) => index!));
   const tree: Tree = { items: s.items, drawn, main: first ? blockOrder(s).find((i) => drawn.has(i) && isMainHeading(s.items[i], i, s.items)) ?? -1 : -1 };
   // What the newer blocks draw in the shop's colors has to be seen on the section's own picture too.
-  const words = s.style?.textColor ?? null, under = underWords(words), box = pick(settings, 'box', 'none');
+  const ink = pictured && !s.style?.textColor ? inkOver(settings) : null, words = s.style?.textColor ?? ink, under = underWords(words), box = pick(settings, 'box', 'none');
   const onPicture = pictured && box === 'none'
     ? colorCssVars(paintedColors(ctx.theme.colors, [under], words ?? '#ffffff')) as CSSProperties : undefined;
   // A see-through block lies on its column's card, on the section's own picture, or on the section.
@@ -399,14 +401,15 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   );
   const height = HEIGHT[pick(settings, 'height', 'auto')];
   if (!pictured) return height ? <section className={`grid items-center ${height}`}>{body}</section> : <section>{all.length || ctx.preview ? body : <Empty ctx={ctx} />}</section>;
-  const shade = { opacity: num(settings, 'overlay', 40) / 100 };
-  const film = <Film values={settings} ctx={ctx} shade={{ ...shade, background: '#000000' }} />;
+  const layer = layerOf(settings, 'even'), shade = layer ?? { opacity: num(settings, 'overlay', 40) / 100 }, black = layer ? '' : ' bg-black';
+  const film = <Film values={settings} ctx={ctx} shade={{ background: '#000000', ...shade }} />;
+  const lies = join(fitClass(settings), focusClass(settings)), tint = ink ? { color: ink } : undefined;
   // The suggestions of a search field can be longer than the section: only the picture is cut off.
   if (hasSearch(s.items)) return (
-    <section className={join(`isolate grid items-center rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, RAISED)}>
+    <section style={tint} className={join(`isolate grid items-center rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, RAISED)}>
       <div aria-hidden className={css.backing}>
-        {image ? <Img src={image} eager={first} className="absolute inset-0 size-full object-cover" /> : <NoCover />}
-        <div className="absolute inset-0 bg-black" style={shade} />
+        {image ? <Img src={image} eager={first} className={`absolute inset-0 size-full ${lies}`} /> : <NoCover />}
+        <div className={`absolute inset-0${black}`} style={shade} />
       </div>
       {film}
       <div className={`p-6 @3xl:p-10 ${css.inset}${filmRoom(settings)}`}>{body}</div>
@@ -414,9 +417,9 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   );
   return (
     // Blocks that come into view look for what scrolls around them: a box that only cuts off must not count as that.
-    <section className={join(`relative isolate grid items-center overflow-hidden rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, all.some(({ item }) => pick(item, 'enter', 'none') !== 'none') && css.clipped)}>
-      {image ? <Img src={image} eager={first} className="absolute inset-0 -z-10 size-full object-cover" /> : <NoCover />}
-      <div aria-hidden className="absolute inset-0 -z-10 bg-black" style={shade} />
+    <section style={tint} className={join(`relative isolate grid items-center overflow-hidden rounded-[var(--shop-radius)] text-white ${height} ${css.round}`, all.some(({ item }) => pick(item, 'enter', 'none') !== 'none') && css.clipped)}>
+      {image ? <Img src={image} eager={first} className={`absolute inset-0 -z-10 size-full ${lies}`} /> : <NoCover />}
+      <div aria-hidden className={`absolute inset-0 -z-10${black}`} style={shade} />
       {film}
       <div className={`p-6 @3xl:p-10 ${css.inset}${filmRoom(settings)}`}>{body}</div>
     </section>

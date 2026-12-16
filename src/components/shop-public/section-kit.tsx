@@ -138,6 +138,19 @@ export function Picture({ src, preview, className, style, alt, sizes }: { src: s
   );
 }
 
+/** How a picture behind words lies there (the field `fit`). */
+export const fitClass = (values: FieldValues): string => (str(values, 'fit') === 'whole' ? 'object-contain' : 'object-cover');
+
+/** What the owner chose for a video file that buyers start themselves: its picture before, what it shows in words, and whether it starts again. */
+export const playerOf = (values: FieldValues, ctx: SectionContext) => {
+  const cover = ctx.image(str(values, 'cover'));
+  return {
+    poster: cover ? (imageSrcSet(cover) ? `${cover}?w=1080` : cover) : undefined, 'aria-label': str(values, 'videoWords') ?? undefined, loop: str(values, 'loops') === 'yes' || undefined,
+  };
+};
+/** A video file that fills its place instead of standing whole in it. */
+export const videoFit = (values: FieldValues): string => (str(values, 'videoFit') === 'cover' ? ' object-cover' : '');
+
 /** The owner's video behind a section (the fields `backVideo` and `videoPhone`), over its picture and under its words; `shade` is the section's own dark layer. */
 export function Film({ values, ctx, shade }: { values: FieldValues; ctx: SectionContext; shade: CSSProperties }) {
   const src = str(values, 'backVideo');

@@ -11,15 +11,15 @@ import Link from 'next/link';
 import { MessageCircle, Play } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryPath } from '@/lib/commerce/shop-paths';
-import { anchorId, categoryTree, pickCollectionProducts, pickProducts, showsAt, takesOwnCss, youtubeId, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
-import { join, sectionLook } from './design';
+import { anchorId, categoryTree, pickCollectionProducts, pickProducts, reachesEdge, showsAt, takesOwnCss, youtubeId, type FieldValues, type ShopSection, type ShopSectionType, type TrustIcon } from '@/lib/commerce/shop-sections';
+import { inkOver, join, layerOf, sectionLook } from './design';
 import { OfferCountdown } from './offer-countdown';
 import { cardLabels } from './product-card';
 import { ProductCards } from './product-cards';
 import { Stars } from './product-reviews';
 import { RichText } from './rich-text';
 import { RecentlyViewed } from './recently-viewed';
-import { Button, Empty, Film, filmRoom, Img, itemAttr, NoCover, num, Picture, rows, standingOn, str, textOr, Title, type SectionContext, type SectionProps } from './section-kit';
+import { Button, Empty, Film, filmRoom, Img, itemAttr, NoCover, num, Picture, playerOf, rows, standingOn, str, textOr, Title, videoFit, type SectionContext, type SectionProps } from './section-kit';
 import { BeforeAfterSection, Collage, CollectionList, Columns, Contact, Divider, FeaturedProduct, LookbookSection, Marquee, Quote, Stats, Steps } from './shop-sections-more';
 import { drawOwnCss, ownCssClass } from '@/lib/commerce/shop-css';
 import { CardRows, focusClass, shapeClass, TwoPictures } from './section-options';
@@ -80,14 +80,15 @@ function Banner({ s, ctx, first }: SectionProps) {
   const side = center ? 'items-center text-center' : '';
   const place = PLACE[str(s.settings, 'textPlace') ?? ''];
   const alt = str(s.settings, 'alt') ?? '';
-  const dark = { background: shade(num(s.settings, 'overlay', 40), center || (!!place && place !== PLACE.bottom)) };
+  const even = center || (!!place && place !== PLACE.bottom), strength = num(s.settings, 'overlay', 40);
+  const dark = layerOf(s.settings, even ? 'even' : 'below', { even: strength * 1.25 }) ?? { background: shade(strength, even) };
   // A video is behind the words whatever the style says.
   if ((style === 'full' && image) || str(s.settings, 'backVideo')) return (
     <section className={`relative isolate overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
       {image ? <TwoPictures values={s.settings} ctx={ctx} src={image} alt={alt} eager={first} className="absolute inset-0 -z-10 size-full object-cover" /> : <NoCover />}
       <div className="absolute inset-0 -z-10" style={dark} />
       <Film values={s.settings} ctx={ctx} shade={dark} />
-      <div className={`flex ${PICTURE_HEIGHT[height]} flex-col gap-4 p-6 text-white @2xl:p-10 ${place ?? (center ? 'justify-center' : 'justify-end')} ${side} ${css.inset}${filmRoom(s.settings)}`}>{text}{buttons('primary')}</div>
+      <div style={inkStyle(s)} className={`flex ${PICTURE_HEIGHT[height]} flex-col gap-4 p-6 text-white @2xl:p-10 ${place ?? (center ? 'justify-center' : 'justify-end')} ${side} ${css.inset}${filmRoom(s.settings)}`}>{text}{buttons('primary')}</div>
     </section>
   );
   if (style === 'split' && image) return (
@@ -104,10 +105,30 @@ function Banner({ s, ctx, first }: SectionProps) {
   );
 }
 
+/** Dark words on a light layer, unless the section's words have a color of their own. */
+const inkStyle = (s: ShopSection) => {
+  const ink = s.style?.textColor ? null : inkOver(s.settings);
+  return ink ? { color: ink } : undefined;
+};
+
+/** What a slide says, on its picture or under it. */
+function SlideWords({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
+  const title = textOr(str(item, 'heading'), ctx, 'heading');
+  return (
+    <>
+      {title && <h2 className={`text-2xl font-semibold @2xl:text-4xl ${css.heading}`}>{title}</h2>}
+      {str(item, 'text') && <p className="max-w-xl opacity-90">{str(item, 'text')}</p>}
+      {str(item, 'buttonLabel') && <div><Button link={str(item, 'buttonLink') ?? '/all'} base={ctx.base} label={str(item, 'buttonLabel')!} tone="accent" /></div>}
+    </>
+  );
+}
+const wordsBelow = (s: ShopSection): boolean => s.type === 'slideshow' && str(s.settings, 'wordsAt') === 'below';
+const SLIDE_GAP: Record<string, string> = { none: 'gap-0!', small: 'gap-1.5!', large: 'gap-6!' };
+
 function Slideshow({ s, ctx }: SectionProps) {
   const slides = rows(s, ctx, (i) => ctx.image(str(i, 'image')) || str(i, 'heading'), 1).map((r) => ({ ...r, src: ctx.image(str(r.item, 'image')) }));
   if (!slides.length) return null;
-  const row = `-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 ${css.strip}`;
+  const row = join(`-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 ${css.strip}`, SLIDE_GAP[str(s.settings, 'gap') ?? '']);
   const tall = SLIDE_HEIGHT[str(s.settings, 'height') ?? 'medium'];
   const place = PLACE[str(s.settings, 'textPlace') ?? ''] ?? 'justify-end';
   const side = SLIDE_SIDE[str(s.settings, 'align') ?? ''] ?? '';
@@ -116,16 +137,26 @@ function Slideshow({ s, ctx }: SectionProps) {
   const moves = slides.length > 1 && (plays || arrows || mark);
   // The buttons lie on the slides' bottom: words that stand there end above them.
   const clear = moves && place === 'justify-end' ? '!pb-[4.5rem]' : '';
-  const all = (
+  const layer = layerOf(s.settings, place === 'justify-end' ? 'below' : 'even', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true });
+  const all = wordsBelow(s) ? (
     <>
       {slides.map(({ item, index, src }, i) => (
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
-          className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}`}>
+          className={join('flex shrink-0 snap-center flex-col gap-4', s.style?.width === 'full' ? 'w-full' : 'w-[88%] @2xl:w-full', moves && 'pb-[4.5rem]')}>
+          {src ? <span className={`relative block ${tall} overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}><TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 size-full object-cover" /></span>
+            : <Picture src={null} preview={ctx.preview} className={`w-full rounded-[var(--shop-radius)] ${tall} ${css.round}`} />}
+          <div className={join('flex flex-col gap-3', css.inset, side)}><SlideWords item={item} ctx={ctx} /></div>
+        </div>
+      ))}
+    </>
+  ) : (
+    <>
+      {slides.map(({ item, index, src }, i) => (
+        <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
+          className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}`} style={src ? inkStyle(s) : undefined}>
           {src && <TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" />}
-          {src && <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />}
-          {textOr(str(item, 'heading'), ctx, 'heading') && <h2 className={`text-2xl font-semibold @2xl:text-4xl ${css.heading}`}>{textOr(str(item, 'heading'), ctx, 'heading')}</h2>}
-          {str(item, 'text') && <p className="max-w-xl opacity-90">{str(item, 'text')}</p>}
-          {str(item, 'buttonLabel') && <div><Button link={str(item, 'buttonLink') ?? '/all'} base={ctx.base} label={str(item, 'buttonLabel')!} tone="accent" /></div>}
+          {src && (layer ? <div className="absolute inset-0 -z-10" style={layer} /> : <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />)}
+          <SlideWords item={item} ctx={ctx} />
         </div>
       ))}
     </>
@@ -148,6 +179,7 @@ function OwnCategories({ s, ctx, look }: SectionProps & { look: string }) {
   if (!items.length) return null;
   const title = str(s.settings, 'title') ?? ctx.t('categories');
   const chips = look === 'chips', round = look === 'round';
+  const layer = layerOf(s.settings, 'below', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true });
   const cards = items.map(({ item, index }, i) => {
     const category = ctx.tree.find((c) => c.id === str(item, 'category'));
     const name = category?.name ?? ctx.categories.find((c) => c.id === category?.id)?.name ?? ctx.t('sample.collection');
@@ -158,7 +190,7 @@ function OwnCategories({ s, ctx, look }: SectionProps & { look: string }) {
     ) : (
       <>
         {src && <Img src={src} sizes="(min-width: 768px) 25vw, 50vw" className="absolute inset-0 -z-10 size-full object-cover transition duration-500 group-hover:scale-[1.03]" />}
-        {src && <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />}
+        {src && (layer ? <span aria-hidden className="absolute inset-0 -z-10" style={layer} /> : <span aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />)}
         {words}
       </>
     );
@@ -167,7 +199,7 @@ function OwnCategories({ s, ctx, look }: SectionProps & { look: string }) {
         : `group relative isolate flex aspect-[4/3] items-end overflow-hidden rounded-[var(--shop-radius)] ${src ? 'text-white' : 'bg-[var(--shop-accent)] text-[var(--shop-on-accent)]'}`;
     return (
       <div key={i} {...itemAttr(index)} className={chips ? 'shrink-0' : undefined}>
-        {category ? <Link href={categoryPath(ctx.handle, category)} className={className}>{inside}</Link> : <span className={className}>{inside}</span>}
+        {category ? <Link href={categoryPath(ctx.handle, category)} className={className} style={src && !chips && !round ? inkStyle(s) : undefined}>{inside}</Link> : <span className={className}>{inside}</span>}
       </div>
     );
   });
@@ -253,15 +285,25 @@ const SHARE: Record<string, string> = {
   'small left': '@3xl:grid-cols-[2fr_3fr]', 'small right': '@3xl:grid-cols-[3fr_2fr]', 'large left': '@3xl:grid-cols-[3fr_2fr]', 'large right': '@3xl:grid-cols-[2fr_3fr]',
 };
 
+/** The picture's height, when that is chosen instead of its shape. */
+const PICTURE_TALL: Record<string, string> = {
+  small: 'h-[220px] @3xl:h-[300px]', medium: 'h-[300px] @3xl:h-[460px]', large: 'h-[420px] @3xl:h-[620px]', screen: 'h-[min(calc(100svh-8rem),860px)]',
+};
+/** A picture that runs to the screen's edge: on its own side, and on both where it stands above the words. `--edge` is the room there. */
+const EDGE = { full: '[--edge:var(--inset)]', page: '[--edge:max(1rem,calc(50cqw-var(--shop-width,72rem)/2+1rem))]' } as const;
+const AT_EDGE = 'rounded-none! max-w-none! @max-3xl:mx-[calc(-1*var(--edge))] @max-3xl:w-[calc(100%+2*var(--edge))]! @3xl:w-[calc(100%+var(--edge))]!';
+
 function ImageText({ s, ctx }: SectionProps) {
   const src = ctx.image(str(s.settings, 'image'));
   const title = textOr(str(s.settings, 'heading'), ctx, 'heading');
   const body = textOr(str(s.settings, 'text'), ctx, 'text');
   if (!src && !title && !body) return null;
   const right = s.settings.imageSide === 'right';
+  const edge = str(s.settings, 'toEdge') === 'yes' && reachesEdge(s.style);
   return (
-    <section className={`grid items-center gap-6 ${SHARE[`${str(s.settings, 'imageShare') ?? 'half'} ${right ? 'right' : 'left'}`] ?? '@3xl:grid-cols-2'}`}>
-      <Picture src={src} alt={str(s.settings, 'alt') ?? ''} preview={ctx.preview} className={`${shapeClass(s.settings, 'aspect-[4/3]', !src)} w-full rounded-[var(--shop-radius)] ${right ? '@3xl:order-2' : ''} ${focusClass(s.settings)}`.trimEnd()} />
+    <section className={join(`grid items-center gap-6 ${SHARE[`${str(s.settings, 'imageShare') ?? 'half'} ${right ? 'right' : 'left'}`] ?? '@3xl:grid-cols-2'}`, edge && EDGE[s.style?.width === 'full' ? 'full' : 'page'])}>
+      <Picture src={src} alt={str(s.settings, 'alt') ?? ''} preview={ctx.preview} className={join(`${PICTURE_TALL[str(s.settings, 'pictureTall') ?? ''] ?? shapeClass(s.settings, 'aspect-[4/3]', !src)} w-full rounded-[var(--shop-radius)] ${right ? '@3xl:order-2' : ''} ${focusClass(s.settings)}`.trimEnd(),
+        edge && `${AT_EDGE} ${right ? '@3xl:mr-[calc(-1*var(--edge))]' : '@3xl:ml-[calc(-1*var(--edge))]'}`)} />
       <div className="flex flex-col gap-3">
         {title && <Title>{title}</Title>}
         {body && <RichText text={body} base={ctx.base} className="opacity-80" />}
@@ -327,15 +369,15 @@ function Faq({ s, ctx }: SectionProps) {
 function Video({ s, ctx }: SectionProps) {
   const url = str(s.settings, 'video');
   if (!url) return <Empty ctx={ctx} blocks={1} />;
-  const yt = youtubeId(url);
+  const yt = youtubeId(url), words = str(s.settings, 'videoWords');
   return (
     <section className="flex flex-col gap-3">
       {str(s.settings, 'title') && <div className={`${css.inset} ${css.above}`}><Title>{str(s.settings, 'title')}</Title></div>}
       {yt ? (
         // YouTube cannot be embedded (the app's CSP allows no outside frames): a poster that opens the video.
         <a href={`https://www.youtube.com/watch?v=${yt}`} target="_blank" rel="noopener noreferrer"
-          className={`relative block aspect-video overflow-hidden rounded-[var(--shop-radius)] bg-black ${css.round}`} aria-label={ctx.t('playOnYouTube')}>
-          <Img src={`https://i.ytimg.com/vi/${yt}/hqdefault.jpg`} className="size-full object-cover opacity-90" />
+          className={`relative block aspect-video overflow-hidden rounded-[var(--shop-radius)] bg-black ${css.round}`} aria-label={`${words ? `${words}. ` : ''}${ctx.t('playOnYouTube')}`}>
+          <Img src={ctx.image(str(s.settings, 'cover')) ?? `https://i.ytimg.com/vi/${yt}/hqdefault.jpg`} className="size-full object-cover opacity-90" />
           <span className="absolute inset-0 grid place-items-center">
             <span className="flex h-14 items-center gap-2 rounded-full bg-black/75 px-5 text-sm font-semibold text-white">
               <Play className="size-5" aria-hidden />{ctx.t('playOnYouTube')}
@@ -343,7 +385,7 @@ function Video({ s, ctx }: SectionProps) {
           </span>
         </a>
       ) : (
-        <video src={url} controls preload="metadata" playsInline className={`aspect-video w-full rounded-[var(--shop-radius)] bg-black ${css.round}`} />
+        <video src={url} controls preload="metadata" playsInline {...playerOf(s.settings, ctx)} className={`aspect-video w-full rounded-[var(--shop-radius)] bg-black ${css.round}${videoFit(s.settings)}`} />
       )}
       {str(s.settings, 'caption') && <p className={`text-sm opacity-70 ${css.inset} ${css.below}`}>{str(s.settings, 'caption')}</p>}
     </section>
@@ -577,8 +619,8 @@ function SectionBox({ s, ctx, first }: SectionProps) {
   const bleed = full && box;
   const shown = SHOWN_ON[style?.show ?? 'all'][ctx.preview ? 'preview' : 'shop'];
   const picture = style?.back === 'picture' ? ctx.image(style.backImage ?? null) : null;
-  const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type), design: ctx.theme.design });
-  const height = style?.minHeight ? HEIGHT[style.minHeight] : '';
+  const look = sectionLook(style, ctx.theme.colors, { picture, preview: ctx.preview, full, box, inside: bleed && ROOM_INSIDE.has(s.type) && !wordsBelow(s), design: ctx.theme.design });
+  const height = style?.minHeight ? HEIGHT[style.minHeight] : '', layer = look.pictured ? layerOf((style ?? {}) as FieldValues, 'even') : null;
   const body = <Render s={s} ctx={standingOn(ctx, look.on)} first={first} />;
   const search = opens(s), own = cssOf(s, ctx), corner = look.classes.includes(css.cornered);
   const cut = look.classes.includes(css.hug) || (bleed && corner);
@@ -591,8 +633,8 @@ function SectionBox({ s, ctx, first }: SectionProps) {
         own && `${ownCssClass(s.id, own)} isolate overflow-clip!`)}>
       {look.pictured && (
         <div aria-hidden className={css.backing}>
-          <Picture src={picture} preview={ctx.preview} className={join('absolute inset-0 size-full', picture && style?.backMove === 'zoom' && css.closer)} />
-          {picture && <div className="absolute inset-0 bg-black" style={{ opacity: (style?.overlay ?? 40) / 100 }} />}
+          <Picture src={picture} preview={ctx.preview} className={join('absolute inset-0 size-full', picture && style?.backMove === 'zoom' && css.closer, picture && style?.backFit === 'whole' && 'object-contain!', focusClass({ focus: style?.backFocus ?? null }))} />
+          {picture && (layer ? <div className="absolute inset-0" style={layer} /> : <div className="absolute inset-0 bg-black" style={{ opacity: (style?.overlay ?? 40) / 100 }} />)}
         </div>
       )}
       {height || look.pictured || (style?.inner && !full)

@@ -195,7 +195,7 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
     const section = sections[index];
     if (!section || selection?.kind !== "section") return null;
     const item = selection.item !== undefined && section.items[selection.item] ? selection.item : undefined;
-    const keys = partFields(section, item).filter((f) => f.kind === "image" && f.key !== "phoneImage").map((f) => f.key);
+    const keys = partFields(section, item).filter((f) => f.kind === "image" && f.key !== "phoneImage" && f.key !== "cover").map((f) => f.key);
     if (keys.length !== 1) return null;
     // A group is a place for blocks first: a picture behind them is added in its settings.
     if (item !== undefined && section.items[item].kind === "group" && !section.items[item].image) return null;

@@ -13702,7 +13702,18 @@
         "reviewLook": "Mostrar como",
         "reviewCount": "Quantas avaliações",
         "reviewAverage": "Média e quantidade",
-        "reviewProduct": "Nome do produto"
+        "reviewProduct": "Nome do produto",
+        "shadeColor": "Cor da sombra",
+        "shadeLook": "Como fica a sombra",
+        "fit": "Como a imagem aparece",
+        "cover": "Imagem antes de tocar",
+        "videoWords": "O vídeo em palavras",
+        "videoFit": "Como o vídeo aparece",
+        "loops": "Recomeça no fim",
+        "wordsAt": "Texto do slide",
+        "slideGap": "Espaço entre slides",
+        "pictureTall": "Altura da imagem",
+        "toEdge": "Imagem até a borda da tela"
       },
       "choices": {
         "style": {
@@ -14104,6 +14115,39 @@
         "reviewProduct": {
           "yes": "Sim",
           "no": "Não"
+        },
+        "shadeLook": {
+          "auto": "Automático",
+          "even": "Igual em toda parte",
+          "below": "Forte embaixo",
+          "above": "Forte em cima"
+        },
+        "fit": {
+          "cover": "Preenche o espaço",
+          "whole": "Imagem inteira"
+        },
+        "videoFit": {
+          "whole": "Vídeo inteiro",
+          "cover": "Preenche o espaço"
+        },
+        "loops": {
+          "no": "Não",
+          "yes": "Sim"
+        },
+        "wordsAt": {
+          "on": "Sobre a imagem",
+          "below": "Abaixo da imagem"
+        },
+        "pictureTall": {
+          "auto": "Conforme o formato",
+          "small": "Pequena",
+          "medium": "Média",
+          "large": "Grande",
+          "screen": "Tela inteira"
+        },
+        "toEdge": {
+          "no": "Não",
+          "yes": "Sim"
         }
       },
       "items": {
@@ -14539,6 +14583,25 @@
           "label": "A imagem se move",
           "none": "Não",
           "zoom": "Aproxima devagar"
+        },
+        "backFit": {
+          "label": "Como a imagem aparece",
+          "cover": "Preenche a seção",
+          "whole": "Imagem inteira"
+        },
+        "backFocus": {
+          "label": "Parte que fica visível",
+          "center": "Meio",
+          "top": "Em cima",
+          "bottom": "Embaixo",
+          "left": "Esquerda",
+          "right": "Direita"
+        },
+        "shadeLook": {
+          "label": "Como fica a sombra",
+          "even": "Igual em toda parte",
+          "below": "Forte embaixo",
+          "above": "Forte em cima"
         }
       },
       "addAbove": "Adicionar uma seção acima",

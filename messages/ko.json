@@ -13702,7 +13702,18 @@
         "reviewLook": "보기 방식",
         "reviewCount": "리뷰 수",
         "reviewAverage": "평균과 개수",
-        "reviewProduct": "상품 이름"
+        "reviewProduct": "상품 이름",
+        "shadeColor": "음영 색상",
+        "shadeLook": "음영 모양",
+        "fit": "사진 표시 방식",
+        "cover": "재생 전 사진",
+        "videoWords": "동영상 설명",
+        "videoFit": "동영상 표시 방식",
+        "loops": "끝나면 다시 재생",
+        "wordsAt": "슬라이드 글 위치",
+        "slideGap": "슬라이드 간격",
+        "pictureTall": "사진 높이",
+        "toEdge": "화면 끝까지 사진 넓히기"
       },
       "choices": {
         "style": {
@@ -14104,6 +14115,39 @@
         "reviewProduct": {
           "yes": "예",
           "no": "아니요"
+        },
+        "shadeLook": {
+          "auto": "자동",
+          "even": "전체에 고르게",
+          "below": "아래쪽이 진하게",
+          "above": "위쪽이 진하게"
+        },
+        "fit": {
+          "cover": "자리를 꽉 채움",
+          "whole": "사진 전체"
+        },
+        "videoFit": {
+          "whole": "동영상 전체",
+          "cover": "자리를 꽉 채움"
+        },
+        "loops": {
+          "no": "아니요",
+          "yes": "예"
+        },
+        "wordsAt": {
+          "on": "사진 위에",
+          "below": "사진 아래에"
+        },
+        "pictureTall": {
+          "auto": "모양에 따라",
+          "small": "작게",
+          "medium": "보통",
+          "large": "크게",
+          "screen": "화면 전체"
+        },
+        "toEdge": {
+          "no": "아니요",
+          "yes": "예"
         }
       },
       "items": {
@@ -14539,6 +14583,25 @@
           "label": "사진 움직임",
           "none": "없음",
           "zoom": "천천히 다가옴"
+        },
+        "backFit": {
+          "label": "사진 표시 방식",
+          "cover": "섹션을 꽉 채움",
+          "whole": "사진 전체"
+        },
+        "backFocus": {
+          "label": "항상 보이는 부분",
+          "center": "가운데",
+          "top": "위",
+          "bottom": "아래",
+          "left": "왼쪽",
+          "right": "오른쪽"
+        },
+        "shadeLook": {
+          "label": "음영 모양",
+          "even": "전체에 고르게",
+          "below": "아래쪽이 진하게",
+          "above": "위쪽이 진하게"
         }
       },
       "addAbove": "위에 섹션 추가",

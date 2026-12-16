@@ -18,7 +18,7 @@ import { OptionSelect } from "@/components/ui/option-select";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { allSections, BLOCK_SPLITS, SHOP_PAGE_SLUGS, videoFile, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
+import { allSections, BLOCK_SPLITS, SHOP_PAGE_SLUGS, videoFile, youtubeId, type BlockSplit, type FieldValues, type ShopField, type ShopSection, type TrustIcon } from "@/lib/commerce/shop-sections";
 import { inUse, isExtra } from "./builder-blocks";
 import { ColorPicker, HexInput, swatchStyle } from "./builder-color-picker";
 import { keepUnfinished, unfinishedKey, unfinishedOf, useUnfinished } from "./builder-unfinished";
@@ -527,7 +527,9 @@ export function MoreOptions({ label, inUse = false, children }: { label?: string
 /** The finer settings of a blank section and its blocks. */
 const TUCKED = new Set(["gap", "valign", "box", "phone", "height", "focusX", "focusY", "buttonSize", "buttonWide", "buttonIcon"]);
 /** Fields that say how a picture is cut or drawn. */
-const OF_PICTURE = new Set(["alt", "phoneImage", "focus", "focusX", "focusY"]);
+const OF_PICTURE = new Set(["alt", "phoneImage", "focus", "focusX", "focusY", "fit"]);
+/** The layer over the picture behind the blocks of a blank section or a group. */
+const SHADE = new Set(["overlay", "shadeColor", "shadeLook"]);
 
 /** Whether a field does something now: not before there is a picture, or while another choice leaves it out. */
 export function matters(field: ShopField, values: FieldValues): boolean {
@@ -536,6 +538,11 @@ export function matters(field: ShopField, values: FieldValues): boolean {
   if (field.key === "sort" && values.collection) return false;
   switch (field.key) {
     // A picture in its own shape is not cut.
+    case "fit": return values.kind !== "image" || (values.shape ?? "auto") !== "auto";
+    case "cover": case "videoWords": return !!values.video;
+    case "videoFit": case "loops": return !!values.video && !youtubeId(values.video as string);
+    // A height of its own comes before the shape.
+    case "shape": return (values.pictureTall ?? "auto") === "auto";
     case "focusX": case "focusY": return (values.shape ?? "auto") !== "auto";
     // One large review is one.
     case "reviewCount": return values.reviewLook !== "large";
@@ -556,7 +563,7 @@ export function matters(field: ShopField, values: FieldValues): boolean {
 export function SpecFields({ fields, values, onChange, idPrefix, tucked = false, names }: {
   fields: ShopField[]; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string; tucked?: boolean; /** Fields with the words of another one. */ names?: Record<string, string>;
 }) {
-  const shown = fields.filter((f) => matters(f, values) && (values.image || values.backVideo || !(tucked && f.key === "overlay")));
+  const shown = fields.filter((f) => matters(f, values) && (values.image || values.backVideo || !(tucked && SHADE.has(f.key))));
   // The picture of a blank section lies behind its blocks; that of a block is the block itself.
   const behind = tucked && fields.some((f) => f.key === "split");
   const draw = (list: ShopField[]) => list.map((f) => <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={behind && f.key === "image" ? "background" : names?.[f.key]} />);

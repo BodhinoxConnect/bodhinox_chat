@@ -12,7 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { REWRITTEN_SECTIONS } from "@/lib/ai/section-writer-limits";
 import {
-  allSections, childrenOf, fieldsOf, groupsOver, MODULE_SPECS, moduleOf, SECTION_SPECS, SHOP_CONTENT_LIMITS,
+  allSections, childrenOf, fieldsOf, groupsOver, MODULE_SPECS, moduleOf, reachesEdge, SECTION_SPECS, SHOP_CONTENT_LIMITS,
   type BlockKind, type FieldValues, type ShopModuleId, type ShopPageSlug, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { SHOP_TEXT_LIMITS, SOCIAL_KEYS, type ShopSocial } from "@/lib/commerce/shop-templates";
@@ -94,8 +94,12 @@ export const needsNumber = ({ type, items }: ShopSection): boolean => type === "
 
 /** Fields that need other words in one type of section. */
 const SECTION_NAMES: Partial<Record<ShopSection["type"], Record<string, string>>> = {
-  gallery: { shape: "pictureShape", gap: "pictureGap" }, image_text: { shape: "pictureShape" }, columns: { shape: "pictureShape" }, collection_list: { shape: "pictureShape" },
+  slideshow: { gap: "slideGap" }, gallery: { shape: "pictureShape", gap: "pictureGap" }, image_text: { shape: "pictureShape" }, columns: { shape: "pictureShape" }, collection_list: { shape: "pictureShape" },
 };
+
+/** The settings that do something in a section as it is now: tiles need pictures for a layer over them, and a panel keeps its picture inside. */
+const usedFields = ({ type, settings, items, style }: ShopSection) => SECTION_SPECS[type].fields.filter(({ key }) => (type === "categories" && ["overlay", "shadeColor", "shadeLook"].includes(key)
+  ? items.some((item) => item.image) && settings.categoryLook !== "chips" && settings.categoryLook !== "round" : key !== "toEdge" || reachesEdge(style)));
 
 /** The lines of the section menu that put a section on other pages too, and make this copy a section of its own again. */
 function LinkMenuItems({ section }: { section: ShopSection }) {
@@ -179,7 +183,7 @@ function SectionInspector({ section, item, listed, onBack }: { section: ShopSect
       {spec.fields.length > 0 && (
         <FieldGroup>
           {section.type === "banner" && <p className="text-xs text-muted-foreground">{t("bannerHint")}</p>}
-          <SpecFields fields={spec.fields} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} names={SECTION_NAMES[section.type]}
+          <SpecFields fields={usedFields(section)} values={section.settings} idPrefix={section.id} tucked={section.type === "blocks"} names={SECTION_NAMES[section.type]}
             onChange={(settings, key) => setSection(section.id, { settings: withoutDefaults(spec.fields, settings) }, key)} />
           {section.type === "categories" && !section.items.length && <p className="text-xs text-muted-foreground">{t("categoriesHint")}</p>}
         </FieldGroup>

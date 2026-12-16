@@ -13702,7 +13702,18 @@
         "reviewLook": "Show as",
         "reviewCount": "How many reviews",
         "reviewAverage": "Average and number",
-        "reviewProduct": "Name of the product"
+        "reviewProduct": "Name of the product",
+        "shadeColor": "Color of the shade",
+        "shadeLook": "How the shade lies",
+        "fit": "How the picture is shown",
+        "cover": "Picture before it plays",
+        "videoWords": "Video in words",
+        "videoFit": "How the video is shown",
+        "loops": "Starts again at the end",
+        "wordsAt": "Words of a slide",
+        "slideGap": "Space between slides",
+        "pictureTall": "Height of the picture",
+        "toEdge": "Picture up to the edge of the screen"
       },
       "choices": {
         "style": {
@@ -14104,6 +14115,39 @@
         "reviewProduct": {
           "yes": "Yes",
           "no": "No"
+        },
+        "shadeLook": {
+          "auto": "Automatic",
+          "even": "The same everywhere",
+          "below": "Strong at the bottom",
+          "above": "Strong at the top"
+        },
+        "fit": {
+          "cover": "Fills its place",
+          "whole": "Whole picture"
+        },
+        "videoFit": {
+          "whole": "Whole video",
+          "cover": "Fills its place"
+        },
+        "loops": {
+          "no": "No",
+          "yes": "Yes"
+        },
+        "wordsAt": {
+          "on": "On the picture",
+          "below": "Below the picture"
+        },
+        "pictureTall": {
+          "auto": "From its shape",
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "screen": "Whole screen"
+        },
+        "toEdge": {
+          "no": "No",
+          "yes": "Yes"
         }
       },
       "items": {
@@ -14539,6 +14583,25 @@
           "label": "Picture moves",
           "none": "No",
           "zoom": "Slowly closer"
+        },
+        "backFit": {
+          "label": "How the picture is shown",
+          "cover": "Fills the section",
+          "whole": "Whole picture"
+        },
+        "backFocus": {
+          "label": "Part that stays in view",
+          "center": "Middle",
+          "top": "Top",
+          "bottom": "Bottom",
+          "left": "Left",
+          "right": "Right"
+        },
+        "shadeLook": {
+          "label": "How the shade lies",
+          "even": "The same everywhere",
+          "below": "Strong at the bottom",
+          "above": "Strong at the top"
         }
       },
       "addAbove": "Add a section above",

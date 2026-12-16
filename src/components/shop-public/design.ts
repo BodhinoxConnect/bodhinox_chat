@@ -32,6 +32,27 @@ function edgeStyle(border: number, borderColor: string | null, shadow: string | 
 }
 
 // ---------------------------------------------------------------------------
+// The layer over a picture (the fields `overlay`, `shadeColor` and `shadeLook`)
+
+/**
+ * The layer as the owner chose it, or null while it is the section's usual one, which the section draws itself. `even`: how many percent
+ * of the color an even one has. `fixed`: the section had no strength to choose, so one that was chosen counts too.
+ */
+export function layerOf(values: FieldValues, usual: 'even' | 'below', { even = num(values, 'overlay', 40), fixed = false } = {}): { background: string } | null {
+  const color = str(values, 'shadeColor'), chosen = str(values, 'shadeLook'), look = chosen && chosen !== 'auto' ? chosen : null;
+  if (!color && !look && !(fixed && typeof values.overlay === 'number')) return null;
+  const at = (percent: number) => `color-mix(in srgb, ${color ?? '#000000'} ${Math.round(Math.min(92, Math.max(0, percent)))}%, transparent)`;
+  const way = look ?? usual;
+  if (way === 'even') return { background: at(even) };
+  return { background: `linear-gradient(to ${way === 'above' ? 'bottom' : 'top'}, ${at(even * 1.4)}, ${at(even * 0.6)}, ${at(num(values, 'overlay', 40) - 40)})` };
+}
+/** The color of words on a light layer; null where the usual white ones can be read. */
+export const inkOver = (values: FieldValues): string | null => {
+  const color = str(values, 'shadeColor');
+  return color && num(values, 'overlay', 40) >= 20 && readableOn(solidOn(color, '#ffffff')) === '#000000' ? '#000000' : null;
+};
+
+// ---------------------------------------------------------------------------
 // Blocks
 
 /**
@@ -170,9 +191,11 @@ export function sectionLook(style: SectionStyle | undefined, colors: ShopColors,
   const backs = style?.back === 'color' ? [first] : style?.back === 'blend' ? [first, solidOn(style.backColor2 ?? mixHex(first, readableOn(first), 0.25), colors.background)] : null;
   const pictured = style?.back === 'picture' && (!!picture || !!preview);
   const backed = !!backs || (pictured && !!picture);
+  // Dark words on a light layer over the picture.
+  const onPicture = words ?? (backed && !backs ? inkOver((style ?? {}) as FieldValues) : null);
   const set = backs ? paintedColors(colors, backs, words)
     // Nobody knows the picture's colors, so what is drawn on it counts with a dark one under light words, and the other way round.
-    : backed ? paintedColors(colors, [words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c'], words ?? '#ffffff')
+    : backed ? paintedColors(colors, [onPicture && readableOn(onPicture) === '#ffffff' ? '#ededed' : '#1c1c1c'], onPicture ?? '#ffffff')
       : words ? { ...usual, text: words, surface: contrastRatio(words, usual.surface) >= 4.5 ? usual.surface : mixHex(usual.background, words, 0.08) }
         : scheme ? usual : null;
   const painted = !!scheme || !!backs || pictured;

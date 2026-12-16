@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { Clock, Mail, MapPin, MessageCircle, Pause, Phone, Play, Quote as QuoteIcon } from 'lucide-react';
 import { productPath } from '@/lib/commerce/shop-paths';
 import { BeforeAfter } from './before-after';
+import { inkOver, layerOf } from './design';
 import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
 import { RichText } from './rich-text';
@@ -58,6 +59,7 @@ export function Collage({ s, ctx }: SectionProps) {
   const title = str(s.settings, 'title');
   const right = s.settings.imageSide === 'right';
   const three = items.length === 3;
+  const layer = layerOf(s.settings, 'below', { even: num(s.settings, 'overlay', 40) * 1.25, fixed: true }), ink = s.style?.textColor ? null : inkOver(s.settings);
   return (
     <section className="flex flex-col gap-4">
       {title && <Title>{title}</Title>}
@@ -74,8 +76,8 @@ export function Collage({ s, ctx }: SectionProps) {
                   className="absolute inset-0 size-full transition duration-500 group-hover:scale-[1.03]" />
                 {head && (
                   <>
-                    <span aria-hidden className={FADE} />
-                    <div className="absolute inset-x-0 bottom-0 p-4 text-white @2xl:p-6"><BlockHeading under={title} className={`font-semibold ${large ? 'text-2xl' : 'text-lg'}`}>{head}</BlockHeading></div>
+                    {layer ? <span aria-hidden className="absolute inset-0" style={layer} /> : <span aria-hidden className={FADE} />}
+                    <div style={ink ? { color: ink } : undefined} className="absolute inset-x-0 bottom-0 p-4 text-white @2xl:p-6"><BlockHeading under={title} className={`font-semibold ${large ? 'text-2xl' : 'text-lg'}`}>{head}</BlockHeading></div>
                   </>
                 )}
               </ShopLink>

@@ -190,7 +190,7 @@ export function weakCss(given: ShopSection, { colors, design, banner, layout }: 
     const ground = type === "whatsapp" ? (look.painted ? page : panel)
       : type === "blocks" ? (settings.box === "card" ? panel : settings.image || settings.backVideo ? hidden : page)
         : type === "banner" ? (settings.backVideo || (picture && hero === "full") ? hidden : picture && hero === "split" ? panel : look.backed ? page : filled(on.primary))
-          : type === "slideshow" ? (items.every((item) => item.image) ? hidden : filled(on.primary))
+          : type === "slideshow" && settings.wordsAt === "below" ? page : type === "slideshow" ? (items.every((item) => item.image) ? hidden : filled(on.primary))
             : look.backed ? page : type === "announcement" ? filled(on.accent) : type === "offer" ? filled(on.primary) : page;
     if ((section.color || section.backs) && ground.ink === ink && low(ink, ground.backs)) return true;
     return (["h1", "h2", "h3", "text", "link", "button"] as const).some((name) => {
