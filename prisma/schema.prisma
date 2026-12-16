@@ -424,7 +424,11 @@ model broadcasts {
   csv_consent_user_id String? @db.Uuid
   csv_consent_at DateTime? @db.Timestamptz(6)
   /// 20270128120000: why the system paused it (spam_limit, payment_issue, template_unavailable); NULL otherwise.
+  /// 20270215200000 adds awaiting_template and template_changed (lib/broadcasts/awaiting-template).
   pause_reason String?
+  /// 20270215200000: the template's category when the campaign was set up, and the header media its first job carries; cleared on release.
+  awaiting_template_category String?
+  awaiting_header_media_url String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }

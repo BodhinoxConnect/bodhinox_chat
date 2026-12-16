@@ -2696,7 +2696,9 @@
         "spam_limit": "Paused by Meta's spam rate limit (131048): too many recent messages from this number were not engaged with. Wait for its quality to recover before resuming, and send to fewer people per day.",
         "payment_issue": "Paused because of a payment problem on your WhatsApp Business Account (131042). Meta bills you directly: fix the payment method in WhatsApp Manager, then resume.",
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
-        "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume."
+        "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
+        "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
+        "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
       },
       "recipientReason": {
         "131026": "Not delivered: this number cannot receive WhatsApp messages (not on WhatsApp or an outdated app).",
@@ -2738,7 +2740,8 @@
         "newTemplate": "New template",
         "waitingTitle": "Waiting for approval",
         "checkStatus": "Check status",
-        "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick."
+        "waitingHint": "Meta reviews new templates, usually within minutes. Once approved, it appears below to pick.",
+        "pendingSendsOnApproval": "In review. You can set the campaign up now; it sends when Meta approves the template."
       },
       "selectAudience": {
         "title": "Select Audience",
@@ -2894,7 +2897,11 @@
         "testNotSent": "Not sent to {phone}: {error}",
         "confirmSendFrom": "It will be sent from {number}.",
         "reachFailed": "Couldn't count",
-        "dailyLimitWarning": "This campaign reaches {reach} people, but this number can start conversations with about {room} more today (limit {limit} per day). Meta refuses the rest: split the audience or send it over several days."
+        "dailyLimitWarning": "This campaign reaches {reach} people, but this number can start conversations with about {room} more today (limit {limit} per day). Meta refuses the rest: split the audience or send it over several days.",
+        "sendWhenApproved": "Send when approved",
+        "awaitingNote": "Meta is still reviewing this template. The campaign is saved now and starts by itself the moment it is approved. You will get an alert.",
+        "awaitingNoTest": "A test can be sent once the template is approved.",
+        "confirmAwaiting": "This campaign will wait for Meta to approve the template and then send to {count, number} {count, plural, =1 {contact} other {contacts}} without asking again."
       }
     },
     "sending": {
@@ -7687,7 +7694,8 @@
       "incoming_call": "Incoming call",
       "missed_call": "Missed call",
       "new_message_any": "New message",
-      "new_lead": "New lead"
+      "new_lead": "New lead",
+      "template_approved": "Template approved"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -14619,6 +14627,10 @@
     "new_lead": {
       "label": "New leads",
       "description": "Someone writes to your business for the first time."
+    },
+    "template_approved": {
+      "label": "Templates approved",
+      "description": "Meta approves a message template, and campaigns waiting for it start."
     }
   },
   "TimeZonePicker": {
@@ -21227,7 +21239,8 @@
       "paused": "Paused",
       "cancelled": "Cancelled",
       "sent": "Sent {when}",
-      "failed": "Failed {when}"
+      "failed": "Failed {when}",
+      "awaitingTemplate": "Waiting for template approval"
     },
     "channels": {
       "whatsapp": "WhatsApp",
@@ -21348,7 +21361,8 @@
       "category": "Category",
       "allCategories": "All categories",
       "counts": "{variables, plural, one {# variable} other {# variables}} · {buttons, plural, one {# button} other {# buttons}}",
-      "use": "Use"
+      "use": "Use",
+      "sendWhenApproved": "Send when approved"
     },
     "forms": {
       "summary": "{count, plural, one {# form} other {# forms}} · {published} published",

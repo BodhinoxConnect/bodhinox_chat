@@ -503,7 +503,10 @@ export default function BroadcastDetailPage() {
             {broadcast.pause_reason && (
               <p className="font-medium text-foreground">{t(`pauseReason.${broadcast.pause_reason}`)}</p>
             )}
-            <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+            {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
+            {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
+              <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+            )}
           </div>
         </div>
       )}

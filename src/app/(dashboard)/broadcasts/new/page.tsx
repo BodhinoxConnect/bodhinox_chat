@@ -26,12 +26,17 @@ import { PhoneFrame, TextBubble } from '@/components/broadcasts/broadcast-displa
 import { useSampleContact } from '@/components/broadcasts/use-sample-contact';
 import { previewTemplate } from '@/components/broadcasts/wizard-preview';
 import { campaignSelectable } from '@/components/broadcasts/template-selectable';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { TemplatePhonePreview } from '@/components/templates/template-phone-preview';
 import { Check, Users } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLocale, useTranslations } from 'next-intl';
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
+
+// With its switch on, a template still in review can be used too: the campaign sends once Meta approves it.
+const allowPending = templateApprovalAutosendPublicEnabled();
+const USABLE_STATUSES = allowPending ? ['APPROVED', 'PENDING'] : ['APPROVED'];
 
 type StepKey = 'details' | 'template' | 'audience' | 'personalize' | 'send' | 'message' | 'review';
 // Details (the channel) comes first only when the workspace has two channels to choose from.
@@ -145,7 +150,7 @@ function NewBroadcastWizard() {
     createClient().from('message_templates').select('*').eq('id', presetTemplateId).maybeSingle()
       .then(({ data }: { data: MessageTemplate | null }) => {
         if (cancelled || !data) return;
-        if (!campaignSelectable(data)) { toast.error(tc('wizard.templateNotApproved')); return; }
+        if (!campaignSelectable(data, { allowPending })) { toast.error(tc('wizard.templateNotApproved')); return; }
         setChannel('whatsapp');
         setTemplate(data);
       }, () => undefined);
@@ -173,9 +178,9 @@ function NewBroadcastWizard() {
       setFromNumberId(draft.whatsappConfigId ?? null);
       setSendWindow(draft.sendWindow ?? null);
       if (draft.channel === 'whatsapp' && draft.templateId) {
-        const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).eq('status', 'APPROVED').maybeSingle();
+        const { data } = await createClient().from('message_templates').select('*').eq('id', draft.templateId).in('status', USABLE_STATUSES).maybeSingle();
         if (cancelled) return;
-        if (data && campaignSelectable(data as MessageTemplate)) setTemplate(data as MessageTemplate);
+        if (data && campaignSelectable(data as MessageTemplate, { allowPending })) setTemplate(data as MessageTemplate);
         else toast.error(tc('wizard.templateGone'));
       }
     })().catch(() => toast.error(tc('wizard.loadFailed')));
@@ -200,7 +205,7 @@ function NewBroadcastWizard() {
       setSendExtras(prefill.sendExtras);
       if (prefill.templateName) {
         const { data: rows } = await db.from('message_templates').select('*')
-          .eq('name', prefill.templateName).eq('language', prefill.templateLanguage ?? 'en_US').eq('status', 'APPROVED').limit(1);
+          .eq('name', prefill.templateName).eq('language', prefill.templateLanguage ?? 'en_US').in('status', USABLE_STATUSES).limit(1);
         if (cancelled) return;
         const found = (rows as MessageTemplate[] | null)?.[0];
         if (found) setTemplate(found);

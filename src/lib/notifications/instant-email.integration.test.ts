@@ -82,7 +82,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('instant alert email on Post
       await all('INSERT INTO notification_push_queue(account_id,user_id,event) VALUES($1,$2,$3)', [acc, ada, event]);
     };
     for (const event of NOTIFICATION_EVENTS) await insert(event, NOTIFICATION_TYPE_BY_EVENT[event]);
-    for (const event of NEW_EVENTS) await insert(event, event);
+    // The ones a later batch has not added to the code yet.
+    for (const event of NEW_EVENTS.filter((e) => !(NOTIFICATION_EVENTS as readonly string[]).includes(e))) await insert(event, event);
     for (const type of ['conversation_assigned', 'payment_received', 'low_stock', 'payment_exception', 'instagram_account_health'])
       await all("INSERT INTO notifications(account_id,user_id,type,title) VALUES($1,$2,$3,'x')", [acc, ada, type]);
     for (const sql of [

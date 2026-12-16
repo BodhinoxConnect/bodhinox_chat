@@ -2773,7 +2773,8 @@
       "incoming_call": "Appel entrant",
       "missed_call": "Appel manqué",
       "new_message_any": "Nouveau message",
-      "new_lead": "Nouveau lead"
+      "new_lead": "Nouveau lead",
+      "template_approved": "Modèle approuvé"
     },
     "loadFailed": "Impossible de charger les notifications."
   },
@@ -3009,6 +3010,10 @@
     "new_lead": {
       "label": "Nouveaux leads",
       "description": "Quelqu’un écrit à votre entreprise pour la première fois."
+    },
+    "template_approved": {
+      "label": "Modèles approuvés",
+      "description": "Meta approuve un modèle de message et les campagnes qui l’attendaient démarrent."
     }
   },
   "TimeZonePicker": {

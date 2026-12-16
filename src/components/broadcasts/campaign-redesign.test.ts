@@ -61,6 +61,7 @@ describe('campaign row display', () => {
     expect(broadcastWhen({ status: 'draft', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.draft');
     expect(broadcastWhen({ status: 'scheduled', scheduled_at: '2026-11-14T09:00:00Z', created_at: '' }, t)).toBe('when.scheduled:when');
     expect(broadcastWhen({ status: 'paused', created_at: '' }, t)).toBe('when.paused');
+    expect(broadcastWhen({ status: 'paused', created_at: '', pause_reason: 'awaiting_template' }, t)).toBe('when.awaitingTemplate');
     expect(broadcastWhen({ status: 'failed', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.failed:when');
     expect(broadcastWhen({ status: 'sent', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.sent:when');
   });

@@ -2696,7 +2696,9 @@
         "spam_limit": "Pausada pelo limite de spam da Meta (131048): muitas mensagens recentes deste número não tiveram interação. Aguarde a qualidade se recuperar antes de retomar e envie para menos pessoas por dia.",
         "payment_issue": "Pausada por um problema de pagamento na sua conta do WhatsApp Business (131042). A Meta cobra você diretamente: corrija a forma de pagamento no WhatsApp Manager e depois retome.",
         "template_unavailable": "Pausada porque a Meta pausou, desativou ou rejeitou o modelo desta campanha. Retome quando a Meta aprová-lo novamente ou duplique a campanha com um modelo aprovado.",
-        "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome."
+        "token_invalid": "Pausada porque a Meta recusou o token de acesso deste número (expirado ou revogado). Reconecte o número com o Facebook em Configurações, WhatsApp, e depois retome.",
+        "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
+        "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual."
       },
       "recipientReason": {
         "131026": "Não entregue: este número não pode receber mensagens do WhatsApp (não usa WhatsApp ou o app está desatualizado).",
@@ -2738,7 +2740,8 @@
         "newTemplate": "Novo modelo",
         "waitingTitle": "Aguardando aprovação",
         "checkStatus": "Verificar status",
-        "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher."
+        "waitingHint": "A Meta analisa modelos novos, geralmente em minutos. Depois de aprovado, ele aparece abaixo para escolher.",
+        "pendingSendsOnApproval": "Em análise. Você pode preparar a campanha agora; ela é enviada quando a Meta aprovar o modelo."
       },
       "selectAudience": {
         "title": "Selecionar público",
@@ -2894,7 +2897,11 @@
         "testNotSent": "Não enviado para {phone}: {error}",
         "confirmSendFrom": "Será enviada de {number}.",
         "reachFailed": "Não foi possível contar",
-        "dailyLimitWarning": "Esta campanha alcança {reach} pessoas, mas este número pode iniciar conversas com cerca de {room} a mais hoje (limite de {limit} por dia). A Meta recusa o restante: divida o público ou envie ao longo de vários dias."
+        "dailyLimitWarning": "Esta campanha alcança {reach} pessoas, mas este número pode iniciar conversas com cerca de {room} a mais hoje (limite de {limit} por dia). A Meta recusa o restante: divida o público ou envie ao longo de vários dias.",
+        "sendWhenApproved": "Enviar quando aprovado",
+        "awaitingNote": "A Meta ainda está analisando este modelo. A campanha é salva agora e começa sozinha assim que ele for aprovado. Você receberá um alerta.",
+        "awaitingNoTest": "Você poderá enviar um teste quando o modelo for aprovado.",
+        "confirmAwaiting": "Esta campanha vai esperar a Meta aprovar o modelo e depois será enviada para {count, number} {count, plural, =1 {contato} other {contatos}} sem perguntar de novo."
       }
     },
     "sending": {
@@ -7687,7 +7694,8 @@
       "incoming_call": "Chamada recebida",
       "missed_call": "Chamada perdida",
       "new_message_any": "Nova mensagem",
-      "new_lead": "Novo lead"
+      "new_lead": "Novo lead",
+      "template_approved": "Modelo aprovado"
     },
     "loadFailed": "Não foi possível carregar as notificações."
   },
@@ -14619,6 +14627,10 @@
     "new_lead": {
       "label": "Novos leads",
       "description": "Alguém escreve para a sua empresa pela primeira vez."
+    },
+    "template_approved": {
+      "label": "Modelos aprovados",
+      "description": "A Meta aprova um modelo de mensagem e as campanhas que esperavam por ele começam."
     }
   },
   "TimeZonePicker": {
@@ -21227,7 +21239,8 @@
       "paused": "Pausada",
       "cancelled": "Cancelada",
       "sent": "Enviada {when}",
-      "failed": "Falhou {when}"
+      "failed": "Falhou {when}",
+      "awaitingTemplate": "Aguardando a aprovação do modelo"
     },
     "channels": {
       "whatsapp": "WhatsApp",
@@ -21348,7 +21361,8 @@
       "category": "Categoria",
       "allCategories": "Todas as categorias",
       "counts": "{variables, plural, one {# variável} other {# variáveis}} · {buttons, plural, one {# botão} other {# botões}}",
-      "use": "Usar"
+      "use": "Usar",
+      "sendWhenApproved": "Enviar quando aprovado"
     },
     "forms": {
       "summary": "{count, plural, one {# formulário} other {# formulários}} · {published} publicados",

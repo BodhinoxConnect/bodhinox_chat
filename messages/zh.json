@@ -2773,7 +2773,8 @@
       "incoming_call": "来电",
       "missed_call": "未接来电",
       "new_message_any": "新消息",
-      "new_lead": "新建线索"
+      "new_lead": "新建线索",
+      "template_approved": "模板已通过"
     },
     "loadFailed": "无法加载通知。"
   },
@@ -3009,6 +3010,10 @@
     "new_lead": {
       "label": "新线索",
       "description": "有人首次给您的企业发消息。"
+    },
+    "template_approved": {
+      "label": "模板已通过",
+      "description": "Meta 批准了消息模板，等待该模板的群发活动随即开始。"
     }
   },
   "TimeZonePicker": {

@@ -56,6 +56,9 @@ export const NOTIFICATION_EVENTS = [
   // Hidden from preferences while WHATSAPP_CALLING_ENABLED is off.
   'incoming_call',
   'missed_call',
+  // v1.3-b: Meta approved a template that was in review, or campaigns waiting for it started
+  // (src/lib/notifications/template-approved.ts). Hidden and never raised while TEMPLATE_APPROVAL_AUTOSEND_ENABLED is off.
+  'template_approved',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -81,6 +84,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   handoff_unassigned: 'handoff_unassigned',
   incoming_call: 'incoming_call',
   missed_call: 'missed_call',
+  template_approved: 'template_approved',
 };
 
 export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];
