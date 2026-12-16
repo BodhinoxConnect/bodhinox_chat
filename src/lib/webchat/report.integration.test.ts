@@ -135,7 +135,7 @@ describe.skipIf(!databases)('website chat report on PostgreSQL', { timeout: 180_
 
   it("[TEN-01] never shows another workspace's visits, widgets or replies", async () => {
     const mine = await report('owner');
-    expect(mine.pages.some((p) => p.key.includes('b.example.com'))).toBe(false);
+    expect(JSON.stringify(mine.pages)).not.toContain('b.example.com');
     const foreignWidget = await report('owner', OCTOBER, { widgetId: wB });
     expect(foreignWidget.totals).toMatchObject({ sessions: 0, chats: 0, leads: 0, firstReplyAnswered: 0, firstReplyUnanswered: 0 });
     // Even a wrong account id in the query finds nothing: RLS hides B's rows from A's transaction.
