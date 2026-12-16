@@ -76,10 +76,10 @@ async function loadRow(tx: TenantTransaction, accountId: string, lock = false): 
 
 const documentOf = (row: Row): ShopDocument => readShopDocument(row.draft, { template: row.template, theme: row.theme, document: row.document });
 
-/** Every media id a draft names, hidden sections and switched-off modules included (the editor shows them). */
+/** Every media id a draft names, hidden sections and blocks and switched-off modules included (the editor shows them). */
 function draftMediaIds(doc: ShopDocument): string[] {
   const modules = doc.modules && Object.fromEntries(Object.entries(doc.modules).map(([id, entry]) => [id, { ...entry, on: true }]));
-  const sections = [...allSections(doc), ...(doc.saved ?? []).map((entry) => entry.section)].map((s) => ({ ...s, hidden: false }));
+  const sections = [...allSections(doc), ...(doc.saved ?? []).map((entry) => entry.section)].map((s) => ({ ...s, hidden: false, items: s.items.map((item) => ({ ...item, hide: null })) }));
   return contentMediaIds(doc.theme, { ...contentOf(doc), sections, pageSections: undefined, customPages: doc.customPages?.map((p) => ({ ...p, hidden: false, sections: [] })), modules });
 }
 

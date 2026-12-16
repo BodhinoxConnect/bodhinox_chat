@@ -25,7 +25,7 @@ describe('the blank section', () => {
   it('refuses an unknown kind, a bad link and too many blocks', () => {
     expect(fieldOf(() => parseShopContent(blocks([{ kind: 'iframe' }])))).toBe('sections.0.items.0.kind');
     expect(fieldOf(() => parseShopContent(blocks([{ kind: 'button', buttonLink: 'javascript:1' }])))).toBe('sections.0.items.0.buttonLink');
-    expect(fieldOf(() => parseShopContent(blocks(Array.from({ length: 31 }, () => ({ kind: 'line' })))))).toBe('sections.0.items');
+    expect(fieldOf(() => parseShopContent(blocks(Array.from({ length: 61 }, () => ({ kind: 'line' })))))).toBe('sections.0.items');
   });
 
   it('starts with something to change', () => {

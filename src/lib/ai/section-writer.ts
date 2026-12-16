@@ -39,11 +39,14 @@ const describe = (fields: ShopField[]) => fields.filter(written).map((f) => (f.k
 
 /** The block with a customer's words: never written or changed here, like the sections made of them (section-writer-limits.ts). */
 const CUSTOMER_WORDS = 'quote'
+/** Groups hold the owner's own arrangement, so one is neither built nor changed here. */
+const LEFT_ALONE: ReadonlySet<unknown> = new Set([CUSTOMER_WORDS, 'group'])
+const withoutGroup = (f: ShopField): ShopField => (f.kind === 'choice' && f.key === 'kind' ? { ...f, options: f.options.filter((kind) => kind !== 'group') } : f)
 
 function describeSection(type: ShopSectionType): string {
   const { fields, items } = SECTION_SPECS[type]
   const blocks = !items ? '' : items.kinds
-    ? `; items up to ${items.max}, each { ${describe(items.fields)} } and by kind: ${Object.entries(items.kinds).filter(([kind]) => kind !== CUSTOMER_WORDS).map(([kind, own]) => `${kind} { ${describe(own)} }`).join(', ')}`
+    ? `; items up to ${items.max}, each { ${describe(items.fields.map(withoutGroup))} } and by kind: ${Object.entries(items.kinds).filter(([kind]) => !LEFT_ALONE.has(kind)).map(([kind, own]) => `${kind} { ${describe(own)} }`).join(', ')}`
     : `; items ${items.min} to ${items.max}, each { ${describe(items.fields)} }`
   return `${type}: settings { ${describe(fields)} }${blocks}`
 }
@@ -86,14 +89,14 @@ export function fitSection(raw: unknown, own: ShopSection | null): ShopSection |
   if (!isSectionType(type) || !(own ? REWRITTEN_SECTIONS : BUILT_SECTIONS).includes(type)) return null
   const { fields, items: spec } = SECTION_SPECS[type]
   const base = own ?? { ...newSection(type, 'draft'), items: [] }
-  const given = Array.isArray(raw.items) && spec ? raw.items.filter(isObject).filter((item) => own || !spec.kinds || (typeof item.kind === 'string' && item.kind !== CUSTOMER_WORDS && Object.hasOwn(spec.kinds, item.kind))).slice(0, spec.max) : []
+  const given = Array.isArray(raw.items) && spec ? raw.items.filter(isObject).filter((item) => own || !spec.kinds || (typeof item.kind === 'string' && !LEFT_ALONE.has(item.kind) && Object.hasOwn(spec.kinds, item.kind))).slice(0, spec.max) : []
   // Changing words never removes a block, or moves one to another kind or column.
-  const count = spec ? Math.max(given.findIndex((item, i) => i >= base.items.length && item.kind === CUSTOMER_WORDS) >= 0 ? base.items.length : given.length, base.items.length) : 0
+  const count = spec ? Math.max(given.findIndex((item, i) => i >= base.items.length && LEFT_ALONE.has(item.kind)) >= 0 ? base.items.length : given.length, base.items.length) : 0
   const items = Array.from({ length: count }, (_, i) => {
     const mine = base.items[i]
     const item = given[i]
     if (!spec) return {}
-    if (!item || mine?.kind === CUSTOMER_WORDS) return mine
+    if (!item || LEFT_ALONE.has(mine?.kind)) return mine
     if (mine && spec.kinds) return fitValues(fieldsOf(spec, mine).filter((f) => f.key !== 'kind' && f.key !== 'col'), item, mine)
     return fitValues(fieldsOf(spec, item), item, mine ?? {})
   })

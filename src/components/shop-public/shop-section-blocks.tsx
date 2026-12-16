@@ -1,11 +1,14 @@
 /**
  * The blank section: one to six columns of blocks (heading, text, picture, button, product, video, icon, WhatsApp button, line, and
  * those of shop-blocks-more.tsx), each with its own place, its own place on phones and its own design (design.ts). Same rules as
- * shop-sections.tsx. "Phone" is below the width where the shop's header folds its menu (@3xl), like everywhere in the builder.
+ * shop-sections.tsx. A group is a block that holds others (shop-sections.ts, "Groups of blocks"). "Phone" is below the width where the shop's header folds its menu (@3xl), like everywhere in the builder.
  */
 import type { CSSProperties } from 'react';
 import { ArrowRight, MessageCircle, Play, ShoppingBag, Star, type LucideIcon } from 'lucide-react';
-import { BLOCK_SPLITS, youtubeId, type BlockKind, type BlockSplit, type FieldValues, type TrustIcon } from '@/lib/commerce/shop-sections';
+import { BLOCK_SPLITS, blocksUnder, childrenOf, groupsOver, isHidden, youtubeId, type BlockKind, type BlockSplit, type FieldValues, type TrustIcon } from '@/lib/commerce/shop-sections';
+import { solidOn } from '@/lib/commerce/shop-color-value';
+import { buttonFit } from '@/lib/commerce/shop-design-css';
+import { parseRichText } from '@/lib/commerce/shop-rich-text';
 import { both, boxOf, join, lettersOf, pick, placeOf, widthOf, type Vars } from './design';
 import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-templates';
 import { cardLabels, ProductCard } from './product-card';
@@ -50,11 +53,12 @@ const BUTTON_SIZE: Record<string, string> = { normal: 'min-h-12 px-6 [--pad-x:1.
 const BUTTON_ICON: Record<string, LucideIcon | undefined> = { arrow: ArrowRight, bag: ShoppingBag, star: Star };
 
 const kindOf = (item: FieldValues) => pick(item, 'kind', 'heading') as BlockKind;
-/** A heading that can be the page's h1: written, and there at every width. */
-export const isMainHeading = (item: FieldValues) => kindOf(item) === 'heading' && !!str(item, 'text') && pick(item, 'show', 'all') === 'all';
+/** A heading that can be the page's h1: written, and there at every width, like the groups it is in. Takes what `items.some()` gives. */
+export const isMainHeading = (item: FieldValues, index: number, items: FieldValues[]) => kindOf(item) === 'heading' && !!str(item, 'text') && !isHidden(items, index)
+  && [index, ...groupsOver(items, index)].every((i) => pick(items[i], 'show', 'all') === 'all');
 
-/** Whether a block has something to show on the shop. */
-function filled(item: FieldValues, ctx: SectionContext): boolean {
+/** Whether a block has something to show on the shop; a group, whether a block in it has. */
+function filled(item: FieldValues, ctx: SectionContext, items: FieldValues[]): boolean {
   switch (kindOf(item)) {
     case 'heading': case 'text': return !!str(item, 'text');
     case 'image': return !!ctx.image(str(item, 'image'));
@@ -69,6 +73,7 @@ function filled(item: FieldValues, ctx: SectionContext): boolean {
     case 'countdown': { const endsAt = str(item, 'endsAt'); return !!endsAt && !isOver(endsAt); }
     case 'products': return productsOf(item, ctx).length > 0;
     case 'social': return hasSocial(ctx);
+    case 'group': return childrenOf(items, str(item, 'groupId')).some((i) => items[i].hide !== 'yes' && filled(items[i], ctx, items));
     default: return true;
   }
 }
@@ -177,6 +182,8 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     case 'countdown': return <CountdownBlock item={item} ctx={ctx} />;
     case 'products': return <ProductsBlock item={item} ctx={ctx} textClass={surfaceText(ctx)} />;
     case 'social': return <SocialBlock item={item} ctx={ctx} />;
+    // Drawn by Group, which knows the blocks around it.
+    case 'group': return null;
   }
 }
 
@@ -211,22 +218,149 @@ function VideoBlock({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
 
 /** Blocks with marks, stars or prices in the shop's colors. */
 const PAINTED: ReadonlySet<BlockKind> = new Set(['list', 'quote', 'products']);
+/** The color something counts with on a picture nobody knows the colors of: dark under light words, and the other way round. */
+const underWords = (words: string | null): string => (words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c');
+
+// ---------------------------------------------------------------------------
+// Groups, and the place of every block in its column or group
+
+const ALONG: Record<string, string> = { start: 'justify-start', middle: 'justify-center', end: 'justify-end', spread: 'justify-between' };
+const ACROSS: Record<string, string> = { start: 'items-start', middle: 'items-center', end: 'items-end', spread: 'items-stretch' };
+const WIDE_ACROSS: Record<string, string> = { start: '@3xl:items-start', middle: '@3xl:items-center', end: '@3xl:items-end', spread: '@3xl:items-stretch' };
+/** The side of a group whose blocks are under each other, for those that choose none. */
+const SIDE_OF: Record<string, string> = { middle: 'center', end: 'right' };
+
+/**
+ * How a block shares a row with the others. Words are as wide as they need to be and go on more lines before they move to the next row; a button
+ * or an icon keeps its size; the rest share the room. `share` is a width the owner chose. `wide`: only there, as the blocks are under each other on phones.
+ */
+const IN_ROW: Record<'share' | 'words' | 'small' | 'rest', { all: string; wide: string }> = {
+  share: { all: '[flex:0_1_max(min(100%,4rem),var(--share))]', wide: '@3xl:[flex:0_1_max(min(100%,4rem),var(--share))]' },
+  words: { all: 'max-w-max [flex:1_1_min(100%,6rem)] @3xl:[flex:1_1_min(100%,8rem)]', wide: '@3xl:max-w-max @3xl:[flex:1_1_min(100%,8rem)]' },
+  small: { all: 'max-w-full [flex:0_1_auto]', wide: 'max-w-full @3xl:[flex:0_1_auto]' },
+  rest: { all: '[flex:1_1_min(100%,6rem)] @3xl:[flex:1_1_min(100%,8rem)]', wide: '@3xl:[flex:1_1_min(100%,8rem)]' },
+};
+function inRow(item: FieldValues): keyof typeof IN_ROW {
+  if (num(item, 'width', 100) < 100) return 'share';
+  switch (kindOf(item)) {
+    case 'heading': case 'text': case 'list': case 'quote': return 'words';
+    case 'button': return pick(item, 'buttonWide', 'auto') === 'full' ? 'rest' : 'small';
+    case 'label': case 'icon': case 'chat': case 'social': case 'countdown': return 'small';
+    default: return 'rest';
+  }
+}
+
+/** Whether nothing in a block can be pressed, so a link can go around it. */
+function still(item: FieldValues): boolean {
+  switch (kindOf(item)) {
+    case 'heading': case 'icon': case 'line': case 'list': case 'quote': case 'label': case 'countdown': return true;
+    case 'text': return !parseRichText(str(item, 'text') ?? '').some((part) => part.lines.some((words) => words.some((piece) => piece.link)));
+    case 'image': case 'group': return !str(item, 'link');
+    default: return false;
+  }
+}
+/** The link of a whole group; null when it has none, or when something in it is a link or a button itself. */
+export const groupLink = (items: FieldValues[], index: number): string | null =>
+  (blocksUnder(items, index).every((i) => isHidden(items, i) || still(items[i])) ? str(items[index], 'link') : null);
+
+/** The section's blocks: all of them, those that are drawn, and which is the page's main heading. */
+interface Tree { items: FieldValues[]; drawn: ReadonlySet<number>; main: number }
+interface PlacedProps {
+  index: number; tree: Tree; ctx: SectionContext;
+  /** The colors for PAINTED blocks, when they lie on the section's own picture. */
+  onPicture?: CSSProperties;
+  /** In a group with its blocks side by side: on phones too, or only on wide screens. */
+  row?: 'all' | 'wide';
+  /** Its side, when it has none of its own. */
+  side?: string;
+}
+
+/** A block at its place in a column or a group. */
+function Placed({ index, tree, ctx, onPicture, row, side = 'left' }: PlacedProps) {
+  const { items, drawn } = tree, item = items[index], kind = kindOf(item);
+  const align = pick(item, 'align', side);
+  const onPhone = pick(item, 'phoneAlign', 'same');
+  const place = placeOf(item);
+  const width = num(item, 'width', 100), shares = !!row && width < 100;
+  const style: Vars = {
+    ...(onPicture && PAINTED.has(kind) && onPicture), ...place.attributes.style,
+    // Marks take the color of a group's words, but not on a color of the block's own.
+    ...(!!item.inGroup && !!str(item, 'fill') && { '--mark': 'initial' }),
+    // The blocks of a row and the spaces between them together are the whole row.
+    ...(shares && { '--share': `calc(${width}% - ${(100 - width) / 100} * var(--between))` }),
+  };
+  // A group goes with the countdowns in it when there is nothing else there.
+  const ends = !ctx.preview && (kind === 'countdown' || (kind === 'group' && blocksUnder(items, index).every((i) => !drawn.has(i) || ['countdown', 'group'].includes(kindOf(items[i])))));
+  const own = shares ? { ...item, width: null } : item;
+  return (
+    <div {...itemAttr(index)} {...place.attributes} style={Object.keys(style).length ? style : undefined}
+      className={join(`flex flex-col ${row === 'all' ? '' : 'w-full'} ${ALIGN[onPhone === 'same' ? align : onPhone]} ${onPhone === 'same' ? '' : WIDE_ALIGN[align]} ${SHOWN[pick(item, 'show', 'all')][ctx.preview ? 'preview' : 'shop']}`,
+        row && `min-w-0 ${row === 'wide' ? '@3xl:w-auto' : ''} ${IN_ROW[inRow(item)][row]}`, place.className, ends && css.vanish)}>
+      {kind === 'group' ? <Group item={own} index={index} tree={tree} ctx={ctx} onPicture={onPicture} /> : <Block item={own} ctx={ctx} main={index === tree.main} />}
+    </div>
+  );
+}
+
+/** Blocks in a box of their own, under each other or side by side, over a color or a picture. */
+function Group({ item, index, tree, ctx, onPicture }: { item: FieldValues; index: number; tree: Tree; ctx: SectionContext; onPicture?: CSSProperties }) {
+  const { colors, design } = ctx.theme;
+  const src = ctx.image(str(item, 'image')), fill = str(item, 'fill'), words = str(item, 'textColor');
+  const back = src ? underWords(words) : fill && solidOn(fill, behind(ctx));
+  // What is in it is drawn in colors that can be seen on it, and a see-through one lies on it.
+  const set = back ? paintedColors(colors, [back], src ? words ?? '#ffffff' : words) : null;
+  const inside = set ? standingOn(ctx, { background: set.background, surface: set.surface }) : ctx;
+  const width = widthOf(item), link = groupLink(tree.items, index);
+  const look = both(boxOf(src ? { ...item, fill: null } : item, colors, behind(ctx)), link ? undefined : width);
+  const beside = pick(item, 'flow', 'down') === 'beside', row = !beside ? undefined : pick(item, 'flowPhone', 'down') === 'beside' ? 'all' : 'wide';
+  const across = pick(item, 'across', 'start');
+  const between = num(item, 'between', 16), tall = num(item, 'minTall', 0);
+  const style: Vars = {
+    ...look?.style, ...(set && { ...colorCssVars(set), ...buttonFit(design, set), '--mark': words ?? 'initial' } as Vars), ...(src && { color: words ?? '#ffffff' }),
+    // Like every size in pixels, smaller on phones; a usual space stays.
+    '--between': `${between}px`, '--between-low': `${Math.min(between, Math.round(16 + (between - 16) * 0.6))}px`,
+    ...(tall > 0 && { '--least': `${tall}px`, '--least-low': `${Math.round(tall * 0.6)}px` }),
+  };
+  const children = childrenOf(tree.items, str(item, 'groupId')).filter((i) => tree.drawn.has(i));
+  const box = (
+    <div style={style} className={join('flex w-full min-w-0 max-w-full grow gap-[var(--between-low)] @3xl:gap-[var(--between)]', ALONG[pick(item, 'along', 'start')],
+      !row ? 'flex-col' : row === 'all' ? `flex-wrap ${ACROSS[across]}` : `flex-col @3xl:flex-row ${WIDE_ACROSS[across]}`,
+      row && (pick(item, 'wrap', 'yes') === 'no' ? '@3xl:flex-nowrap' : '@3xl:flex-wrap'),
+      tall > 0 && 'min-h-[var(--least-low)] @3xl:min-h-[var(--least)]', src && `rounded-[var(--shop-radius)] ${css.pictured}`, look?.className)}>
+      {src && (
+        <div aria-hidden className={css.backing}>
+          <Img src={src} className="absolute inset-0 size-full object-cover" />
+          <div className="absolute inset-0 bg-black" style={{ opacity: num(item, 'overlay', 40) / 100 }} />
+        </div>
+      )}
+      {children.map((i) => <Placed key={i} index={i} tree={tree} ctx={inside} onPicture={set ? undefined : onPicture} row={row} side={beside ? undefined : SIDE_OF[across]} />)}
+      {!children.length && ctx.preview && <AddHere ctx={ctx} />}
+    </div>
+  );
+  return link ? <div style={width?.style} className="flex w-full grow flex-col"><ShopLink link={link} base={ctx.base} className="flex grow flex-col">{box}</ShopLink></div> : box;
+}
+
+/** The preview's place for the first block of a column or a group. */
+const AddHere = ({ ctx }: { ctx: SectionContext }) =>
+  <div className="grid min-h-24 flex-1 place-items-center rounded-[var(--shop-radius)] border border-dashed border-current/30 p-4 text-center text-sm opacity-70">{ctx.t('emptyColumn')}</div>;
 
 export function Blocks({ s, ctx, first }: SectionProps) {
   const { settings } = s;
-  const all = rows(s, ctx, (item) => filled(item, ctx), 0);
+  const all = rows(s, ctx, (item) => filled(item, ctx, s.items), 0);
   const split = pick(settings, 'split', 'one') as BlockSplit;
   const count = BLOCK_SPLITS[split].length;
   const image = ctx.image(str(settings, 'image'));
   if (!all.length && !image && !ctx.preview) return null;
-  const columns = Array.from({ length: count }, (_, c): Row[] => all.filter(({ item }) => Math.min(num(item, 'col', 1), count) - 1 === c));
+  // What is in a group stands in the group's column.
+  const inColumn = (item: FieldValues, c: number) => !item.inGroup && Math.min(num(item, 'col', 1), count) - 1 === c;
+  const columns = Array.from({ length: count }, (_, c): Row[] => all.filter(({ item }) => inColumn(item, c)));
   // On the shop a column whose blocks are all still empty (a picture not chosen yet) leaves its room to the others. One without any blocks is space left on purpose.
-  const kept = columns.map((column, c) => ({ column, c })).filter(({ column, c }) => ctx.preview || column.length || !s.items.some((item) => Math.min(num(item, 'col', 1), count) - 1 === c));
+  const kept = columns.map((column, c) => ({ column, c })).filter(({ column, c }) => ctx.preview || column.length || !s.items.some((item) => inColumn(item, c)));
   const grid: BlockSplit = kept.length === count ? split : (['one', 'one', 'two', 'three', 'four', 'five'] as const)[kept.length];
   const phone = pick(settings, 'phone', 'stack');
-  const main = first ? all.find(({ item }) => isMainHeading(item))?.item : undefined;
+  const drawn = new Set(all.map(({ index }) => index!));
+  const tree: Tree = { items: s.items, drawn, main: first ? s.items.findIndex((item, i) => drawn.has(i) && isMainHeading(item, i, s.items)) : -1 };
   // What the newer blocks draw in the shop's colors has to be seen on the section's own picture too.
-  const words = s.style?.textColor ?? null, pictured = words && readableOn(words) === '#ffffff' ? '#ededed' : '#1c1c1c', box = pick(settings, 'box', 'none');
+  const words = s.style?.textColor ?? null, pictured = underWords(words), box = pick(settings, 'box', 'none');
   const onPicture = image && box === 'none'
     ? colorCssVars(paintedColors(ctx.theme.colors, [pictured], words ?? '#ffffff')) as CSSProperties : undefined;
   // A see-through block lies on its column's card, on the section's own picture, or on the section.
@@ -237,18 +371,8 @@ export function Blocks({ s, ctx, first }: SectionProps) {
       {kept.map(({ column, c }) => (
         <div key={c} data-col={c + 1} style={phone === 'reverse' ? { order: count - c } : undefined}
           className={`flex min-w-0 flex-col gap-4 ${VALIGN[pick(settings, 'valign', 'top')]} ${phone === 'reverse' ? '@3xl:!order-none' : ''} ${column.length || ctx.preview ? BOX[pick(settings, 'box', 'none')] : 'max-@3xl:hidden'}`}>
-          {column.map(({ item, index }, i) => {
-            const align = pick(item, 'align', 'left');
-            const onPhone = pick(item, 'phoneAlign', 'same');
-            const place = placeOf(item);
-            return (
-              <div key={i} {...itemAttr(index)} {...place.attributes} style={onPicture && PAINTED.has(kindOf(item)) ? { ...onPicture, ...place.attributes?.style } : place.attributes?.style} className={join(`flex w-full flex-col ${ALIGN[onPhone === 'same' ? align : onPhone]} ${onPhone === 'same' ? '' : WIDE_ALIGN[align]} ${SHOWN[pick(item, 'show', 'all')][ctx.preview ? 'preview' : 'shop']}`,
-                place.className, kindOf(item) === 'countdown' && !ctx.preview && css.vanish)}>
-                <Block item={item} ctx={inside} main={item === main} />
-              </div>
-            );
-          })}
-          {!column.length && ctx.preview && <div className="grid min-h-24 flex-1 place-items-center rounded-[var(--shop-radius)] border border-dashed border-current/30 p-4 text-center text-sm opacity-70">{ctx.t('emptyColumn')}</div>}
+          {column.map(({ index }, i) => <Placed key={i} index={index!} tree={tree} ctx={inside} onPicture={onPicture} />)}
+          {!column.length && ctx.preview && <AddHere ctx={ctx} />}
         </div>
       ))}
     </div>

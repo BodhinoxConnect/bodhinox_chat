@@ -95,6 +95,8 @@ export type TrustIcon = (typeof TRUST_ICONS)[number];
 /** The pieces a blank section is built from. */
 export const BLOCK_KINDS = [
   'heading', 'text', 'image', 'button', 'product', 'video', 'icon', 'chat', 'line', 'list', 'fold', 'quote', 'label', 'countdown', 'products', 'social',
+  // Holds other blocks (see "Groups of blocks").
+  'group',
 ] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 /** The columns of a blank section, as shares of its width. */
@@ -155,7 +157,21 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
   products: [{ key: 'collection', kind: 'collection' }, { key: 'category', kind: 'category' }, number('limit', 1, 12, 4), choice('sort', ...PRODUCT_SORTS), ...productLayout, ...shown, ...design],
   /** The shop's own social profiles, from its footer settings. */
   social: [choice('socialLook', 'icons', 'names'), ...placed, ...design],
+  /**
+   * Other blocks, under each other or side by side. `along` is their place in the direction they follow each other in, `across` the other one:
+   * under each other, the side for those without an `align` of their own. Side by side, a block's `width` is its share of the row. `link` only
+   * counts while nothing in the group is a link or a button itself.
+   */
+  group: [
+    choice('flow', 'down', 'beside'), choice('flowPhone', 'down', 'beside'), number('between', 0, 120, 16), choice('along', 'start', 'middle', 'end', 'spread'), choice('across', 'start', 'middle', 'end', 'spread'),
+    choice('wrap', 'yes', 'no'), auto('minTall', 900), image, number('overlay', 0, 80, 40), { key: 'link', kind: 'link' }, ...placed, width, ...design,
+  ],
 };
+/**
+ * What any block of a blank section can have besides the fields of its kind (so fieldsOf() does not name them): hidden for everyone, and
+ * what the owner calls it, which buyers never see. Like `groupId` and `inGroup` they are only stored when they say something.
+ */
+export const BLOCK_EXTRAS = { hide: choice('hide', 'no', 'yes'), ownName: line('ownName', 40) } as const;
 
 export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
   announcement: { fields: [line('text', 120), { key: 'link', kind: 'link' }] },
@@ -232,7 +248,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
     fields: [choice('split', ...Object.keys(BLOCK_SPLITS)), choice('gap', 'normal', 'none', 'small', 'large'), choice('valign', 'top', 'middle', 'bottom'),
       choice('box', 'none', 'card', 'outline'), choice('phone', 'stack', 'reverse', 'side'), choice('height', 'auto', 'small', 'medium', 'large', 'screen'), image,
       { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }],
-    items: { fields: [choice('kind', ...BLOCK_KINDS), number('col', 1, 6, 1)], kinds: BLOCK_FIELDS, min: 0, max: 30 },
+    items: { fields: [choice('kind', ...BLOCK_KINDS), number('col', 1, 6, 1)], kinds: BLOCK_FIELDS, min: 0, max: 60 },
   },
 };
 
@@ -245,6 +261,92 @@ export function fieldsOf(items: SectionSpec['items'], item: unknown): ShopField[
 /** The fields of a section, or of one of its blocks. */
 export const partFields = (section: ShopSection, item?: number): ShopField[] =>
   (item === undefined ? SECTION_SPECS[section.type].fields : fieldsOf(SECTION_SPECS[section.type].items, section.items[item]));
+
+// ---------------------------------------------------------------------------
+// Groups of blocks
+
+/*
+ * The blocks of a blank section are one flat list, whatever they are in. A block of the kind "group" has a `groupId`, and a block in it
+ * names that in `inGroup`; their order in the list is their order in the group, and they stand in their group's column whatever their own
+ * `col` says. Groups go two deep. Everything that walks, copies or removes blocks does it with these, by index in that list:
+ *   childrenOf(items, id)    the blocks right in a group; with null those that are in none, the only ones that have a column
+ *   blocksUnder(items, i)    everything in a group, at any depth, in the list's order (nothing for another kind)
+ *   groupsOver(items, i)     the groups around a block, the nearest first
+ *   isHidden(items, i)       hidden itself, or in a group that is
+ *   withNewIds(blocks, beside)  blocks with ids that those `beside` do not use; what they say about each other stays true
+ *   blockCopy(items, i)      a block with everything in it, ready to be put in the same section
+ *   withoutBlock(items, i)   the list without a block and everything in it
+ */
+export const GROUP_LEVELS = 2;
+const GROUP_ID = /^g[a-z0-9]{1,8}$/;
+
+export const childrenOf = (items: readonly FieldValues[], id: string | null): number[] => items.flatMap((item, i) => ((item.inGroup ?? null) === id ? [i] : []));
+
+export function groupsOver(items: readonly FieldValues[], index: number): number[] {
+  const over: number[] = [];
+  for (let id = items[index]?.inGroup; id;) {
+    const at = items.findIndex((item) => item.kind === 'group' && item.groupId === id);
+    if (at < 0 || over.includes(at)) break;
+    over.push(at);
+    id = items[at].inGroup;
+  }
+  return over;
+}
+
+export const blocksUnder = (items: readonly FieldValues[], index: number): number[] =>
+  (items[index]?.kind === 'group' ? items.flatMap((_, i) => (i !== index && groupsOver(items, i).includes(index) ? [i] : [])) : []);
+
+export const isHidden = (items: readonly FieldValues[], index: number): boolean => [index, ...groupsOver(items, index)].some((i) => items[i].hide === 'yes');
+
+export function withNewIds(blocks: readonly FieldValues[], beside: readonly FieldValues[]): FieldValues[] {
+  const taken = new Set([...beside, ...blocks].map((item) => item.groupId));
+  const ids = new Map<FieldValue, string>();
+  let n = 1;
+  for (const { groupId } of blocks) if (groupId) {
+    while (taken.has(`g${n}`)) n++;
+    ids.set(groupId, `g${n}`);
+    taken.add(`g${n}`);
+  }
+  return blocks.map((item) => ({ ...item, ...(item.groupId && { groupId: ids.get(item.groupId)! }), ...(item.inGroup && { inGroup: ids.get(item.inGroup) ?? item.inGroup }) }));
+}
+
+export const blockCopy = (items: readonly FieldValues[], index: number): FieldValues[] => withNewIds([index, ...blocksUnder(items, index)].map((i) => items[i]), items);
+
+export function withoutBlock(items: readonly FieldValues[], index: number): FieldValues[] {
+  const gone = new Set([index, ...blocksUnder(items, index)]);
+  return items.filter((_, i) => !gone.has(i));
+}
+
+/** What a block has besides its kind's fields, checked one by one; parseGroups() checks them together. */
+function parseExtras(raw: unknown, kind: FieldValue, path: string): FieldValues {
+  if (!isObject(raw)) return {};
+  const id = (key: 'groupId' | 'inGroup'): string | null => {
+    const value = raw[key];
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value !== 'string' || !GROUP_ID.test(value)) throw new ShopThemeError(`${path}.${key}`);
+    return value;
+  };
+  const groupId = kind === 'group' ? id('groupId') : null, inGroup = id('inGroup');
+  if (kind === 'group' && !groupId) throw new ShopThemeError(`${path}.groupId`);
+  const hide = parseField(BLOCK_EXTRAS.hide, raw.hide, path), ownName = parseField(BLOCK_EXTRAS.ownName, raw.ownName, path);
+  return { ...(groupId && { groupId }), ...(inGroup && { inGroup }), ...(hide === 'yes' && { hide }), ...(ownName && { ownName }) };
+}
+
+/** Refuses two groups with one id, a block in a group that is not there, and groups in each other or too deep. */
+function parseGroups(items: FieldValues[], path: string): FieldValues[] {
+  const groups = new Map<FieldValue, FieldValues>();
+  items.forEach((item, i) => {
+    if (!item.groupId) return;
+    if (groups.has(item.groupId)) throw new ShopThemeError(`${path}.items.${i}.groupId`);
+    groups.set(item.groupId, item);
+  });
+  items.forEach((item, i) => {
+    // A circle never ends, so it is too deep as well.
+    let depth = item.groupId ? 1 : 0;
+    for (let id = item.inGroup; id; id = groups.get(id)!.inGroup) if (!groups.has(id) || ++depth > GROUP_LEVELS) throw new ShopThemeError(`${path}.items.${i}.inGroup`);
+  });
+  return items;
+}
 
 /** The section picker's groups. Every type is in exactly one. */
 export const SECTION_GROUPS = {
@@ -581,12 +683,12 @@ function parseItems(spec: SectionSpec, raw: unknown, path: string): FieldValues[
   const { items } = spec;
   if (!items.kinds) return raw.map((item, i) => parseValues(items.fields, item, `${path}.items.${i}`));
   // A piece of a blank section: only what differs from its kind's defaults is kept, so a full page stays small.
-  return raw.map((item, i) => {
+  return parseGroups(raw.map((item, i) => {
     const fields = fieldsOf(items, item), at = `${path}.items.${i}`;
     if (fields.length === items.fields.length) throw new ShopThemeError(`${at}.kind`);
     const values = parseValues(fields, item, at), empty = parseValues(fields, {}, at);
-    return Object.fromEntries(Object.entries(values).filter(([key, value]) => key === 'kind' || value !== empty[key]));
-  });
+    return { ...Object.fromEntries(Object.entries(values).filter(([key, value]) => key === 'kind' || value !== empty[key])), ...parseExtras(item, values.kind, at) };
+  }), path);
 }
 
 /** A section's style choices; defaults are left out, so a section that uses none is stored as before. */
@@ -1095,7 +1197,7 @@ export function drawnContent(content: ShopContent, palette: Palette): ShopConten
 
 /** Every media library id the content and theme name (the public media route serves only these). */
 export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent): string[] {
-  // A hidden page is not public, so its pictures are not either; nor are those of a design that is for nothing.
+  // A hidden page is not public, so its pictures are not either; nor are those of a hidden block, or of a design that is for nothing.
   const shown: ShopContent = {
     ...content, customPages: content.customPages?.filter((page) => !page.hidden),
     designs: content.designs?.filter((d) => d.categories.length + d.products.length + d.collections.length > 0),
@@ -1103,7 +1205,7 @@ export function contentMediaIds(theme: ShopThemeSettings, content: ShopContent):
   const refs: (string | null | undefined)[] = [theme.logo, theme.banner, content.pages.about.image, content.seo?.image, ...(shown.customPages ?? []).map((page) => page.seo.image)];
   const collect = (spec: SectionSpec, part: { settings: FieldValues; items: FieldValues[] }) => {
     for (const f of spec.fields) if (f.kind === 'image') refs.push(part.settings[f.key] as string | null);
-    for (const item of part.items) for (const f of fieldsOf(spec.items, item)) if (f.kind === 'image') refs.push(item[f.key] as string | null);
+    part.items.forEach((item, i) => { if (!isHidden(part.items, i)) for (const f of fieldsOf(spec.items, item)) if (f.kind === 'image') refs.push(item[f.key] as string | null); });
   };
   for (const section of allSections(shown)) if (!section.hidden) {
     collect(SECTION_SPECS[section.type], section);

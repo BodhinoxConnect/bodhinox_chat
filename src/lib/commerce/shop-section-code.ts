@@ -48,6 +48,10 @@ function sharedValue(field: ShopField, value: FieldValue): FieldValue {
 const shared = (fields: ShopField[], values: FieldValues): FieldValues =>
   Object.fromEntries(fields.filter((f) => values[f.key] !== undefined).map((f) => [f.key, sharedValue(f, values[f.key])]));
 
+/** A block without what belongs to one shop and the owner's name for it; which group it is in and whether it is hidden go with it. */
+const sharedBlock = (fields: ShopField[], item: FieldValues): FieldValues =>
+  ({ ...shared(fields, item), ...Object.fromEntries(['groupId', 'inGroup', 'hide'].filter((key) => item[key] !== undefined).map((key) => [key, item[key]])) });
+
 /** A look without its picture, and without the name links lead to it by. */
 function sharedStyle(style: SectionStyle): SectionStyle {
   const kept = Object.fromEntries(Object.entries(style).filter(([key]) => !SECTION_DESIGN_FIELDS.some((f) => f.key === key && (f.kind === 'image' || f.kind === 'anchor' || f.kind === 'datetime')))) as SectionStyle;
@@ -58,7 +62,7 @@ function sharedStyle(style: SectionStyle): SectionStyle {
 /** The section without anything that belongs to one shop. */
 export function withoutShopParts(section: ShopSection): ShopSection {
   const { fields, items } = SECTION_SPECS[section.type];
-  return { ...section, hidden: false, name: undefined, ...(section.style && { style: sharedStyle(section.style) }), settings: shared(fields, section.settings), items: section.items.map((item) => shared(fieldsOf(items, item), item)) };
+  return { ...section, hidden: false, name: undefined, ...(section.style && { style: sharedStyle(section.style) }), settings: shared(fields, section.settings), items: section.items.map((item) => sharedBlock(fieldsOf(items, item), item)) };
 }
 
 export function sectionCode(name: string, section: ShopSection): string {

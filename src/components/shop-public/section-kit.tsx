@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { ArrowRight, ImageIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { imageSrcSet } from '@/lib/commerce/shop-images';
-import type { FieldValues, ShopFooter, ShopSection } from '@/lib/commerce/shop-sections';
+import { isHidden, type FieldValues, type ShopFooter, type ShopSection } from '@/lib/commerce/shop-sections';
 import { themeOn, type ResolvedShopTheme, type ShopColors } from '@/lib/commerce/shop-templates';
 import { formatMoney } from '@/lib/format/money';
 import { ShopLink, type ShopT } from './shop-link';
@@ -65,11 +65,11 @@ export interface Row { item: FieldValues; index: number | null }
 
 /**
  * The blocks to draw: on the shop only those with content. The preview draws every block so each can be picked, and fills a section
- * nobody has written in yet up to `sample` blocks, so it already looks like something.
+ * nobody has written in yet up to `sample` blocks, so it already looks like something. A hidden block is in neither, like a hidden section.
  */
-export function rows(s: ShopSection, ctx: SectionContext, has: (item: FieldValues) => unknown, sample: number): Row[] {
-  const all: Row[] = s.items.map((item, index) => ({ item, index }));
-  const written = all.filter((r) => has(r.item));
+export function rows(s: ShopSection, ctx: SectionContext, has: (item: FieldValues, index: number) => unknown, sample: number): Row[] {
+  const all: Row[] = s.items.map((item, index) => ({ item, index })).filter(({ index }) => !isHidden(s.items, index));
+  const written = all.filter((r) => has(r.item, r.index!));
   if (!ctx.preview) return written;
   const padding = written.length ? 0 : Math.max(0, sample - all.length);
   return [...all, ...Array.from({ length: padding }, (): Row => ({ item: {}, index: null }))];

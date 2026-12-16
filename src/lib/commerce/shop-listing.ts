@@ -3,7 +3,7 @@
  * says. Pure, so the builder shows the same result before it is published.
  */
 import { plainOfRich } from './shop-rich-text';
-import { partFields, showsAt, type FieldValues, type ShopContent, type ShopSection } from './shop-sections';
+import { isHidden, partFields, showsAt, type FieldValues, type ShopContent, type ShopSection } from './shop-sections';
 import type { ResolvedShopTheme } from './shop-templates';
 
 /** `image` is a stored picture ref. `title` null: the shop's name. */
@@ -27,7 +27,7 @@ export function sectionsListing(sections: readonly ShopSection[]): { description
       }
     };
     look(section.settings);
-    section.items.forEach(look);
+    section.items.forEach((item, i) => { if (!isHidden(section.items, i)) look(item, i); });
     if (description && image) break;
   }
   return { description, image };
