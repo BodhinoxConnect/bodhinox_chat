@@ -292,3 +292,25 @@ test('call permission: ask first, then call the customer from the chat', async (
   await page.goto('/inbox/calls/permissions');
   await expect(page.locator('[data-permission-row="granted"]').filter({ hasText: name })).toHaveCount(1, { timeout: 60_000 });
 });
+
+test('an admin turns call recording on only after confirming that customers are told', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { accountA, users } = fixtures();
+  await db((client) => client.query('DELETE FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA]));
+  await login(page, users.owner);
+  await page.goto('/settings?tab=whatsapp');
+  const card = page.getByTestId('call-recording-card');
+  await expect(card).toBeVisible({ timeout: 60_000 });
+  await card.locator('[data-call-recording-mode]').click();
+  await page.getByRole('option', { name: 'Record every call' }).click();
+  await card.locator('[data-call-recording-save]').click();
+  await expect(card.getByRole('alert')).toBeVisible();
+  const mode = () => db(async (client) => (await client.query<{ mode: string }>(
+    'SELECT mode FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA])).rows[0]?.mode);
+  expect(await mode()).toBeUndefined();
+  await card.locator('[data-call-recording-consent]').click();
+  await card.locator('[data-call-recording-save]').click();
+  await expect.poll(mode, { timeout: 30_000 }).toBe('all');
+  await expect(card.locator('[data-call-recording-consent]')).toHaveCount(0);
+  await db((client) => client.query('DELETE FROM whatsapp_call_recording_settings WHERE account_id=$1', [accountA]));
+});

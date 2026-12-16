@@ -24,6 +24,7 @@ import { loadPhoneMask, maskContactIdentifier } from '@/lib/inbox/masking-apply'
 import { toZonedIso } from '@/lib/time/workspace-time';
 import type { CallStatus } from '@/lib/whatsapp/calling/state';
 import { CallError } from './errors';
+import { callRecordingEnabled } from './recording-flag';
 
 export const CALL_TABS = ['all', 'missed', 'incoming', 'outgoing'] as const;
 export type CallTab = (typeof CALL_TABS)[number];
@@ -50,6 +51,8 @@ export interface CallListItem {
   contact: { id: string; name: string | null; phone: string | null } | null;
   number: { id: string; label: string };
   answered_by: { id: string; name: string | null } | null;
+  /** v2.0-e: the call's recording once it is being prepared or ready. Absent while recording is switched off. */
+  recording?: { status: 'processing' | 'ready'; duration_seconds: number | null; partial: boolean } | null;
 }
 
 /**
@@ -170,9 +173,12 @@ interface CallRow {
   duration_seconds: number | null; ring_seconds: number | null; returned: boolean | null;
   conversation_id: string | null; contact_id: string | null; contact_name: string | null; contact_phone: string | null;
   number_id: string; number_label: string | null; answered_by: string | null; answered_by_name: string | null;
+  // Only while call recording is on (callSelect).
+  recording_status?: 'processing' | 'ready' | null; recording_seconds?: number | null; recording_partial?: boolean | null;
 }
 
-const CALL_SELECT = Prisma.sql`
+/** The rows of toItem; the recording columns and join exist only while call recording is switched on. */
+const callSelect = (recording = callRecordingEnabled()) => Prisma.sql`
   SELECT c.id::text AS id, c.direction, c.status, c.started_at, ${CURSOR_AT} AS cursor_at, c.accepted_at, c.ended_at,
     CASE WHEN c.accepted_at IS NOT NULL AND c.status IN ('completed', 'failed')
       THEN COALESCE(c.duration_seconds, GREATEST(0, round(EXTRACT(EPOCH FROM c.ended_at - c.accepted_at)))::int) END AS duration_seconds,
@@ -183,9 +189,12 @@ const CALL_SELECT = Prisma.sql`
     w.id::text AS number_id, COALESCE(NULLIF(w.display_name, ''), w.display_phone_number, w.phone_number_id) AS number_label,
     c.answered_by::text AS answered_by,
     (SELECT p.full_name FROM profiles p WHERE p.user_id = c.answered_by LIMIT 1) AS answered_by_name
+    ${recording ? Prisma.sql`, rec.status AS recording_status, rec.duration_seconds AS recording_seconds, rec.partial AS recording_partial` : Prisma.empty}
   FROM whatsapp_calls c
   JOIN whatsapp_config w ON w.account_id = c.account_id AND w.id = c.whatsapp_config_id
-  LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id`;
+  LEFT JOIN contacts ct ON ct.account_id = c.account_id AND ct.id = c.contact_id
+  ${recording ? Prisma.sql`LEFT JOIN whatsapp_call_recordings rec ON rec.account_id = c.account_id AND rec.call_id = c.id
+    AND rec.status IN ('processing', 'ready')` : Prisma.empty}`;
 
 function toItem(row: CallRow, mask: boolean): CallListItem {
   return {
@@ -202,6 +211,10 @@ function toItem(row: CallRow, mask: boolean): CallListItem {
     } : null,
     number: { id: row.number_id, label: row.number_label ?? '' },
     answered_by: row.answered_by ? { id: row.answered_by, name: row.answered_by_name?.trim() || null } : null,
+    ...(row.recording_status === undefined ? {} : {
+      recording: row.recording_status
+        ? { status: row.recording_status, duration_seconds: row.recording_seconds ?? null, partial: row.recording_partial ?? false } : null,
+    }),
   };
 }
 
@@ -245,7 +258,7 @@ export async function listCalls(ctx: TenantContext, filter: CallFilter): Promise
   if (cursor?.at && cursor.id) parts.push(Prisma.sql`(c.started_at, c.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`);
   return withTenant(ctx, async (tx) => {
     await withoutJit(tx);
-    const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${CALL_SELECT}
+    const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${callSelect()}
       WHERE ${Prisma.join(parts, ' AND ')} ORDER BY c.started_at DESC, c.id DESC LIMIT ${limit + 1}`);
     const mask = await loadPhoneMask(tx, ctx);
     const page = rows.slice(0, limit);
@@ -276,7 +289,7 @@ export async function listContactCallsBetween(tx: TenantTransaction, ctx: Tenant
   const where = whereFor(ctx.accountId, {
     tab: 'all', numberId: null, agentId: null, contactId, conversationId: null, from: range.after, to: range.before,
   });
-  const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${CALL_SELECT}
+  const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${callSelect()}
     WHERE ${where} ORDER BY c.started_at DESC, c.id DESC LIMIT ${CALL_PAGE_MAX}`);
   if (!rows.length) return [];
   const mask = await loadPhoneMask(tx, ctx);
@@ -323,7 +336,7 @@ export async function exportCallsCsv(ctx: TenantContext & { userId: string }, fi
     const where = whereFor(ctx.accountId, filter);
     const [{ count }] = await tx.$queryRaw<{ count: number }[]>(Prisma.sql`SELECT count(*)::int AS count FROM whatsapp_calls c WHERE ${where}`);
     if (count > maxRows) throw new CallError('too_many', 400);
-    const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${CALL_SELECT} WHERE ${where} ORDER BY c.started_at DESC, c.id DESC`);
+    const rows = await tx.$queryRaw<CallRow[]>(Prisma.sql`${callSelect()} WHERE ${where} ORDER BY c.started_at DESC, c.id DESC`);
     const mask = await loadPhoneMask(tx, ctx);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,metadata)
       VALUES(${ctx.accountId}::uuid,${ctx.userId}::uuid,'calls.export',${JSON.stringify({ rows: rows.length, tab: filter.tab })}::jsonb)`;

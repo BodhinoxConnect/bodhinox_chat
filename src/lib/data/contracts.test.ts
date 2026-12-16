@@ -380,6 +380,13 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
         .toThrow(/server-managed|permission/);
   });
+  it('keeps call recordings and their settings off the generic API (v2.0-e)', () => {
+    for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings']) {
+      expect(() => getResource(table, true), table).toThrow();
+      expect(() => getResource(table), table).toThrow();
+      expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();
+    }
+  });
   it('keeps the Stage 4 reminders, scheduled replies and Page connection off the generic API', () => {
     // Reminders and scheduled replies are written through /api/inbox routes (role, CSRF, queue before acknowledgement,
     // outbound intent); the connection kind and Page id belong to instagram_accounts, which is not a resource either.

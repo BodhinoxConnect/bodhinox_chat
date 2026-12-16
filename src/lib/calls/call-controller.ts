@@ -46,6 +46,8 @@ export interface SessionLike {
   setHeld(held: boolean): void;
   onState(listener: (state: RTCPeerConnectionState) => void): () => void;
   sampleQuality(): Promise<QualitySample | null>;
+  /** v2.0-e: both sides of the call, for the recorder. */
+  recordingSources?(): { local: MediaStreamTrack | null; remote: MediaStream | null };
   close(): void;
 }
 
@@ -710,5 +712,10 @@ export class CallController {
     for (const id of new Set([...this.live.keys(), ...this.busy])) {
       void this.deps.fetch(`/api/calls/${id}/hangup`, { method: 'POST', keepalive: true }).catch(() => null);
     }
+  }
+
+  /** The session of a call this tab holds (v2.0-e, the recorder). */
+  sessionFor(id: string): SessionLike | undefined {
+    return this.live.get(id)?.session;
   }
 }

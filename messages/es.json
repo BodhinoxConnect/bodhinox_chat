@@ -23798,6 +23798,46 @@
       "missedGlyph": "Llamada perdida sin devolver",
       "noAnswer": "Sin respuesta"
     },
+    "recording": {
+      "recording": "Grabando",
+      "paused": "Grabación en pausa",
+      "record": "Grabar",
+      "notRecording": "Sin grabar",
+      "player": "Grabación de la llamada",
+      "play": "Reproducir grabación",
+      "playFailed": "No se pudo reproducir la grabación.",
+      "preparing": "Preparando la grabación",
+      "partial": "Parcial",
+      "delete": "Eliminar grabación",
+      "deleteTitle": "¿Eliminar esta grabación?",
+      "deleteConfirm": "El audio se elimina para todos y no se puede recuperar. La llamada sigue en el historial.",
+      "deleted": "Grabación eliminada",
+      "deleteFailed": "No se pudo eliminar la grabación.",
+      "settings": {
+        "title": "Grabación de llamadas",
+        "help": "Las grabaciones son privadas de tu espacio de trabajo. Los miembros que ven el chat pueden reproducirlas; solo los administradores pueden eliminarlas.",
+        "mode": "Grabar llamadas",
+        "retention": "Conservar las grabaciones (días)",
+        "retentionHint": "Las grabaciones más antiguas se eliminan.",
+        "retentionInvalid": "Escribe un número de días entre {min} y {max}.",
+        "consent": "Confirmo que se informa a los clientes de que las llamadas pueden grabarse",
+        "consentRequired": "Confirma que se informa a los clientes antes de activar la grabación.",
+        "notice": "Enviar un aviso por WhatsApp",
+        "noticeHint": "Se envía al empezar a grabar, si el cliente escribió en las últimas 24 horas. Como cualquier mensaje que envías, puede pausar las respuestas automáticas en ese chat.",
+        "noticeText": "Texto del aviso",
+        "noticeTextRequired": "Escribe el texto del aviso.",
+        "noticeDefault": "Esta llamada se está grabando para atenderte mejor.",
+        "partialNote": "Si se cierra la pestaña durante una llamada, solo se conserva lo grabado hasta ese momento. En espera no se graba nada.",
+        "save": "Guardar",
+        "saved": "Ajustes de grabación guardados",
+        "saveFailed": "No se pudieron guardar los ajustes.",
+        "modes": {
+          "off": "Desactivado",
+          "all": "Grabar todas las llamadas",
+          "ask": "El agente decide"
+        }
+      }
+    },
     "outbound": {
       "call": "Llamar",
       "callBack": "Devolver la llamada",

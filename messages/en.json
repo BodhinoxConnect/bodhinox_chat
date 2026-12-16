@@ -23798,6 +23798,46 @@
       "missedGlyph": "Missed call not returned",
       "noAnswer": "No answer"
     },
+    "recording": {
+      "recording": "Recording",
+      "paused": "Recording paused",
+      "record": "Record",
+      "notRecording": "Not recording",
+      "player": "Call recording",
+      "play": "Play recording",
+      "playFailed": "Could not play the recording.",
+      "preparing": "Preparing recording",
+      "partial": "Partial",
+      "delete": "Delete recording",
+      "deleteTitle": "Delete this recording?",
+      "deleteConfirm": "The audio is deleted for everyone and cannot be brought back. The call stays in the history.",
+      "deleted": "Recording deleted",
+      "deleteFailed": "Could not delete the recording.",
+      "settings": {
+        "title": "Call recording",
+        "help": "Recordings are private to your workspace. Members who can see the chat can play them; only admins can delete them.",
+        "mode": "Record calls",
+        "retention": "Keep recordings for (days)",
+        "retentionHint": "Older recordings are deleted.",
+        "retentionInvalid": "Enter a number of days from {min} to {max}.",
+        "consent": "I confirm customers are told calls may be recorded",
+        "consentRequired": "Confirm that customers are told before you turn recording on.",
+        "notice": "Send a WhatsApp notice",
+        "noticeHint": "Sent when a recording starts, if the customer wrote in the last 24 hours. Like any message you send, it can pause automatic replies in that chat.",
+        "noticeText": "Notice text",
+        "noticeTextRequired": "Write the notice text.",
+        "noticeDefault": "This call is being recorded to help us serve you better.",
+        "partialNote": "If the tab is closed during a call, only the part recorded until then is kept. On hold, nothing is recorded.",
+        "save": "Save",
+        "saved": "Call recording settings saved",
+        "saveFailed": "Could not save the settings.",
+        "modes": {
+          "off": "Off",
+          "all": "Record every call",
+          "ask": "Agent chooses"
+        }
+      }
+    },
     "outbound": {
       "call": "Call",
       "callBack": "Call back",

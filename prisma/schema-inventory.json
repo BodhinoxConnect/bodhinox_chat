@@ -22628,6 +22628,226 @@
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
       }
     ],
+    "whatsapp_call_recording_settings": [
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid PRIMARY KEY DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "mode",
+        "type": "text",
+        "nullable": false,
+        "default": "'off'",
+        "reference": null,
+        "definition": "mode text NOT NULL DEFAULT 'off' CHECK (mode IN ('off', 'all', 'ask'))"
+      },
+      {
+        "name": "retention_days",
+        "type": "integer",
+        "nullable": false,
+        "default": "90",
+        "reference": null,
+        "definition": "retention_days integer NOT NULL DEFAULT 90 CHECK (retention_days BETWEEN 7 AND 365)"
+      },
+      {
+        "name": "consent_confirmed_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "consent_confirmed_at timestamptz"
+      },
+      {
+        "name": "consent_confirmed_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "consent_confirmed_by uuid"
+      },
+      {
+        "name": "notice_enabled",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "notice_enabled boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "notice_text",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "notice_text text CHECK (notice_text IS NULL OR char_length(notice_text) BETWEEN 1 AND 500)"
+      },
+      {
+        "name": "updated_by",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "updated_by uuid"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
+    "whatsapp_call_recordings": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "gen_random_uuid()",
+        "reference": null,
+        "definition": "id uuid PRIMARY KEY DEFAULT gen_random_uuid()"
+      },
+      {
+        "name": "account_id",
+        "type": "uuid",
+        "nullable": false,
+        "default": "NULLIF(current_setting('app.account_id', true),'')::uuid",
+        "reference": {
+          "table": "accounts",
+          "column": "id",
+          "onDelete": "CASCADE"
+        },
+        "definition": "account_id uuid NOT NULL DEFAULT NULLIF(current_setting('app.account_id', true),'')::uuid REFERENCES accounts(id) ON DELETE CASCADE"
+      },
+      {
+        "name": "call_id",
+        "type": "uuid",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "call_id uuid"
+      },
+      {
+        "name": "recorded_by",
+        "type": "uuid",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "recorded_by uuid NOT NULL"
+      },
+      {
+        "name": "status",
+        "type": "text",
+        "nullable": false,
+        "default": "'recording'",
+        "reference": null,
+        "definition": "status text NOT NULL DEFAULT 'recording' CHECK (status IN ('recording', 'processing', 'ready', 'failed'))"
+      },
+      {
+        "name": "mime_type",
+        "type": "text",
+        "nullable": false,
+        "default": null,
+        "reference": null,
+        "definition": "mime_type text NOT NULL CHECK (mime_type IN ('audio/webm', 'audio/mp4'))"
+      },
+      {
+        "name": "next_chunk",
+        "type": "integer",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "next_chunk integer NOT NULL DEFAULT 0 CHECK (next_chunk BETWEEN 0 AND 1500)"
+      },
+      {
+        "name": "byte_size",
+        "type": "bigint",
+        "nullable": false,
+        "default": "0",
+        "reference": null,
+        "definition": "byte_size bigint NOT NULL DEFAULT 0 CHECK (byte_size BETWEEN 0 AND 33554432)"
+      },
+      {
+        "name": "partial",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "partial boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "duration_seconds",
+        "type": "integer",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "duration_seconds integer CHECK (duration_seconds IS NULL OR duration_seconds BETWEEN 0 AND 86400)"
+      },
+      {
+        "name": "notice_state",
+        "type": "text",
+        "nullable": false,
+        "default": "'none'",
+        "reference": null,
+        "definition": "notice_state text NOT NULL DEFAULT 'none' CHECK (notice_state IN ('none', 'queued', 'sent', 'skipped', 'failed', 'uncertain'))"
+      },
+      {
+        "name": "chunks_purged_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "chunks_purged_at timestamptz"
+      },
+      {
+        "name": "started_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "started_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "ended_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "ended_at timestamptz"
+      },
+      {
+        "name": "created_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "created_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "updated_at",
+        "type": "timestamptz",
+        "nullable": false,
+        "default": "now()",
+        "reference": null,
+        "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      }
+    ],
     "whatsapp_call_permissions": [
       {
         "name": "id",

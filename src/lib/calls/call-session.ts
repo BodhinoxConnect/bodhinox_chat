@@ -33,6 +33,7 @@ export class CallSession {
   private closed = false;
   private _muted = false;
   private _held = false;
+  private remoteStream: MediaStream | null = null;
 
   constructor(private readonly options: CallSessionOptions) {
     this.audio = options.createAudio ? options.createAudio() : null;
@@ -46,8 +47,9 @@ export class CallSession {
     const pc = this.options.createPeer({ iceServers });
     this.pc = pc;
     pc.ontrack = (event) => {
+      this.remoteStream = event.streams[0] ?? new MediaStream([event.track]);
       if (!this.audio) return;
-      this.audio.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+      this.audio.srcObject = this.remoteStream;
       this.audio.autoplay = true;
       this.audio.muted = this._held;
       void Promise.resolve(this.audio.play()).catch(() => {});
@@ -141,6 +143,11 @@ export class CallSession {
     if (this.audio) this.audio.muted = held;
   }
 
+  /** Both sides of the call for the recorder (v2.0-e): our microphone clone (silent while muted or held) and the caller. */
+  recordingSources(): { local: MediaStreamTrack | null; remote: MediaStream | null } {
+    return { local: this.track, remote: this.remoteStream };
+  }
+
   onState(listener: (state: PeerState) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
@@ -164,6 +171,7 @@ export class CallSession {
     this.closed = true;
     this.listeners.clear();
     this.track?.stop();
+    this.remoteStream = null;
     if (this.audio) {
       this.audio.pause();
       this.audio.srcObject = null;

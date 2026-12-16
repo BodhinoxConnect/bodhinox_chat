@@ -52,6 +52,9 @@ process.env.NEXT_PUBLIC_WHATSAPP_CALLING_ENABLED = 'true';
 // v2.0-c call permissions and calling the customer: the spec intercepts every request that would reach Meta.
 process.env.WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
 process.env.NEXT_PUBLIC_WHATSAPP_CALLING_OUTBOUND_ENABLED = 'true';
+// v2.0-e call recording settings. No file storage here, so starting a recording would answer storage_unavailable.
+process.env.WHATSAPP_CALL_RECORDING_ENABLED = 'true';
+process.env.NEXT_PUBLIC_WHATSAPP_CALL_RECORDING_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

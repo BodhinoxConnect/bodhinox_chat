@@ -43,3 +43,26 @@ export function supportStorageKey(accountId: string, path: string): string {
     || path.split('/').some((p) => !p || p === '.' || p === '..') || /[%\\\x00-\x1f]/.test(path)) throw new Error('Invalid support object path');
   return `${accountId}/${SUPPORT_FILES_BUCKET}/${path}`;
 }
+
+/**
+ * Call recordings (v2.0-e): customer audio, a logical bucket of its own, deliberately NOT in `buckets` above, so
+ * the generic media routes can neither read nor write it and no signed URL is ever made for it. Objects live under
+ * the workspace prefix, so deleteWorkspaceObjects removes them with the workspace. Keys come from the ids only.
+ * Only src/lib/calls/recordings.ts stores and reads them.
+ */
+export const CALL_RECORDINGS_BUCKET = 'call-recordings';
+const MAX_RECORDING_CHUNK_INDEX = 1499;
+function callRecordingPrefix(accountId: string, recordingId: string): string {
+  if (!uuid.test(accountId) || !uuid.test(recordingId)) throw new Error('Invalid recording identity');
+  return `${accountId}/${CALL_RECORDINGS_BUCKET}/account-${accountId}/rec/${recordingId.toLowerCase()}`;
+}
+/** The storage key of a finished recording. */
+export function callRecordingKey(accountId: string, recordingId: string): string {
+  return `${callRecordingPrefix(accountId, recordingId)}/audio`;
+}
+/** The storage key of one uploaded chunk. */
+export function callRecordingChunkKey(accountId: string, recordingId: string, index: number): string {
+  const prefix = callRecordingPrefix(accountId, recordingId);
+  if (!Number.isInteger(index) || index < 0 || index > MAX_RECORDING_CHUNK_INDEX) throw new Error('Invalid recording chunk');
+  return `${prefix}/chunks/${String(index).padStart(5, '0')}`;
+}
