@@ -720,7 +720,11 @@ export function designFor(designs: readonly PageDesign[] | undefined, page: Page
 /** What a search engine or a shared link shows for a page. Empty parts use the page's own words. */
 export interface ShopSeo { title: string | null; description: string | null; image: string | null }
 /** A page the shop built itself, at /pages/<slug>. Hidden pages answer "not found". */
-export interface ShopCustomPage { id: string; slug: string; title: string; hidden: boolean; seo: ShopSeo; sections: ShopSection[] }
+export interface ShopCustomPage {
+  id: string; slug: string; title: string; hidden: boolean; seo: ShopSeo; sections: ShopSection[];
+  /** Only the logo, or nothing, instead of the shop's header and footer. Absent: the usual ones. */
+  frame?: 'logo' | 'none';
+}
 /** A section kept to use again; using it makes a copy. */
 export interface SavedSection { id: string; name: string; section: ShopSection }
 
@@ -904,7 +908,8 @@ function parseCustomPage(raw: unknown, path: string): ShopCustomPage {
   if (!isCustomPageSlug(raw.slug)) throw new ShopThemeError(`${path}.slug`);
   const title = plainText(raw.title, 80, `${path}.title`);
   if (!title) throw new ShopThemeError(`${path}.title`);
-  return { id: raw.id, slug: raw.slug, title, hidden: raw.hidden === true, seo: parseSeo(raw.seo, `${path}.seo`), sections: parseSections(raw.sections ?? [], SHOP_CONTENT_LIMITS.sections, `${path}.sections`) };
+  return { id: raw.id, slug: raw.slug, title, hidden: raw.hidden === true, seo: parseSeo(raw.seo, `${path}.seo`), sections: parseSections(raw.sections ?? [], SHOP_CONTENT_LIMITS.sections, `${path}.sections`),
+    ...((raw.frame === 'logo' || raw.frame === 'none') && { frame: raw.frame }) };
 }
 
 function parseCustomPages(raw: unknown): ShopCustomPage[] | undefined {

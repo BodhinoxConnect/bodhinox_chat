@@ -7,11 +7,12 @@ import { Copy, Layers, ListPlus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
+import { OptionSelect } from "@/components/ui/option-select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { slugify } from "@/lib/commerce/catalogue/collection-rules";
 import { homeListing, sectionsListing, type Listing } from "@/lib/commerce/shop-listing";
-import { isCustomPageSlug, SHOP_CONTENT_LIMITS, type ShopSeo } from "@/lib/commerce/shop-sections";
+import { isCustomPageSlug, SHOP_CONTENT_LIMITS, type ShopCustomPage, type ShopSeo } from "@/lib/commerce/shop-sections";
 import { useBuilder } from "./builder-context";
 import { Field, FieldGroup, ImageInput } from "./builder-fields";
 import { copyOwnPage, freeSlug, moveOwnPage, ownPageOf, removeOwnPage, setOwnPage } from "./builder-pages";
@@ -98,6 +99,11 @@ export function OwnPageInspector({ id, onBack }: { id: string; onBack?: () => vo
           {t("pageShown")}
           <Switch checked={!page.hidden} disabled={!canEdit} onCheckedChange={(on) => update(setOwnPage(doc, id, { hidden: !on }))} />
         </label>
+        <Field id="own-frame" label={t("pageFrame")} hint={t("pageFrameHint")}>
+          <OptionSelect id="own-frame" disabled={!canEdit} value={page.frame ?? "all"}
+            onValueChange={(frame) => update(setOwnPage(doc, id, { frame: frame === "all" ? undefined : frame as ShopCustomPage["frame"] }))}
+            options={(["all", "logo", "none"] as const).map((value) => ({ value, label: t(`pageFrames.${value}`) }))} />
+        </Field>
         {canEdit && !inMenu && doc.menu.length < SHOP_CONTENT_LIMITS.menu && (
           <Button type="button" variant="outline" size="sm" onClick={() => update({ menu: [...doc.menu, { label: page.title.slice(0, 40), link }] })}><ListPlus />{t("addToMenu")}</Button>
         )}

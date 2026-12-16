@@ -14852,7 +14852,14 @@
       "foundCopy": "저장되지 않은 변경 사항을 찾았습니다.",
       "foundCopyNewer": "저장되지 않은 변경 사항을 찾았습니다. 그 뒤에 초안이 바뀌었습니다. 복원하면 초안 대신 이 변경 사항이 들어가고, 실행 취소를 누르면 초안이 돌아옵니다.",
       "restoreCopy": "복원",
-      "discardCopy": "버리기"
+      "discardCopy": "버리기",
+      "pageFrame": "헤더와 푸터",
+      "pageFrameHint": "숨겨도 정책 링크는 페이지 끝에 한 줄로 남습니다.",
+      "pageFrames": {
+        "all": "표시",
+        "logo": "로고만",
+        "none": "없음"
+      }
     },
     "reviews": {
       "title": "리뷰",

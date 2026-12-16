@@ -1,6 +1,7 @@
 import type { Metadata, ResolvingMetadata } from 'next';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { ShopT } from '@/components/shop-public/shop-link';
+import { LandingPage } from '@/components/shop-public/landing-page';
 import { sectionContext } from '@/components/shop-public/page-sections';
 import { leadAttributes } from '@/components/shop-public/shop-frame';
 import { ShopPageView } from '@/components/shop-public/shop-page';
@@ -38,8 +39,10 @@ export default async function ShopStorePage({ params }: Props) {
     // A page the shop built itself comes before its redirect rules.
     const own = await loadShopCustomPage(handle, slug);
     if (!own) return notFoundOrRedirect(handle, `/pages/${slug}`);
-    const ctx = await sectionContext(own), lead = leadAttributes(own.page.sections, ctx);
+    const ctx = await sectionContext(own), { frame } = own.page;
     const sections = <ShopSectionsView sections={own.page.sections} ctx={ctx} title={own.page.title} />;
+    if (frame) return <LandingPage frame={frame} shop={own.shop} t={(await getTranslations('ShopPublic')) as unknown as ShopT}>{sections}</LandingPage>;
+    const lead = leadAttributes(own.page.sections, ctx);
     return lead ? <div {...lead}>{sections}</div> : sections;
   }
   const data = await loadShopPage(handle);

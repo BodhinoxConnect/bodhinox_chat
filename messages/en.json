@@ -14852,7 +14852,14 @@
       "foundCopy": "We found changes that were not saved.",
       "foundCopyNewer": "We found changes that were not saved. The draft was changed after them. Restore puts them in its place, and Undo brings the draft back.",
       "restoreCopy": "Restore",
-      "discardCopy": "Discard"
+      "discardCopy": "Discard",
+      "pageFrame": "Header and footer",
+      "pageFrameHint": "Without them, your policies stay linked in one line at the end of the page.",
+      "pageFrames": {
+        "all": "Shown",
+        "logo": "Only the logo",
+        "none": "None"
+      }
     },
     "reviews": {
       "title": "Reviews",

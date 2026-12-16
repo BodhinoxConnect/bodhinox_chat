@@ -14852,7 +14852,14 @@
       "foundCopy": "Encontramos alterações que não foram salvas.",
       "foundCopyNewer": "Encontramos alterações que não foram salvas. O rascunho mudou depois delas. Restaurar coloca as alterações no lugar dele, e Desfazer traz o rascunho de volta.",
       "restoreCopy": "Restaurar",
-      "discardCopy": "Descartar"
+      "discardCopy": "Descartar",
+      "pageFrame": "Cabeçalho e rodapé",
+      "pageFrameHint": "Sem eles, suas políticas continuam com links em uma linha no fim da página.",
+      "pageFrames": {
+        "all": "Visíveis",
+        "logo": "Só o logo",
+        "none": "Nenhum"
+      }
     },
     "reviews": {
       "title": "Avaliações",

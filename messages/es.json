@@ -14852,7 +14852,14 @@
       "foundCopy": "Encontramos cambios que no se guardaron.",
       "foundCopyNewer": "Encontramos cambios que no se guardaron. El borrador cambió después. Restaurar los pone en su lugar, y Deshacer recupera el borrador.",
       "restoreCopy": "Restaurar",
-      "discardCopy": "Descartar"
+      "discardCopy": "Descartar",
+      "pageFrame": "Encabezado y pie de página",
+      "pageFrameHint": "Sin ellos, tus políticas siguen enlazadas en una línea al final de la página.",
+      "pageFrames": {
+        "all": "Visibles",
+        "logo": "Solo el logo",
+        "none": "Ninguno"
+      }
     },
     "reviews": {
       "title": "Reseñas",

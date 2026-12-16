@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { ProductBuy } from "@/components/shop-public/product-buy";
 import { ReviewsBlock, TogetherBlock } from "@/components/shop-public/product-extras";
 import { AccountSignIn } from "@/components/shop-public/account-sign-in";
+import { LandingPage } from "@/components/shop-public/landing-page";
 import { ProductList } from "@/components/shop-public/product-list";
 import { leadAttributes, ShopFrameView, type FrameShop } from "@/components/shop-public/shop-frame";
 import type { ShopT } from "@/components/shop-public/shop-link";
@@ -108,6 +109,8 @@ export function Canvas({ device, zoom = 1, onAdd, onPick, onSettings }: {
     const root = outer.current;
     if (!el || !root) return null;
     const a = el.getBoundingClientRect();
+    // Not shown on this page, like the header of a page without one.
+    if (!a.width && !a.height) return null;
     const b = root.getBoundingClientRect();
     return { left: a.left - b.left, top: a.top - b.top, width: a.width, height: a.height };
   }, []);
@@ -385,10 +388,12 @@ function PreviewPage() {
     whatsappPhone: preview.whatsappPhone, image, t: tShop, preview: true, contact: doc.footer.contact, newest: preview.newest,
   };
   const kind = mainPageOf(doc, page);
+  const ownPage = ownPageOf(doc, page);
   const { contact } = doc.footer;
   let body: React.ReactNode;
   if (page === "home") body = <ShopSectionsView key={page} sections={sections} ctx={ctx} />;
-  else if (ownPageOf(doc, page)) body = <div {...leadAttributes(sections, ctx)}><ShopSectionsView key={page} sections={sections} ctx={ctx} /></div>;
+  else if (ownPage?.frame) body = <LandingPage frame={ownPage.frame} shop={shop} t={tShop} preview><ShopSectionsView key={page} sections={sections} ctx={ctx} /></LandingPage>;
+  else if (ownPage) body = <div {...leadAttributes(sections, ctx)}><ShopSectionsView key={page} sections={sections} ctx={ctx} /></div>;
   else if (kind) {
     const { product, title, products: listed, ofCollection } = exampleOf(doc, page, preview);
     // The results of a search for the first product's category.
