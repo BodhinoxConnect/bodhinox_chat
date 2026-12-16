@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last updated: 14 December 2026*
+*Last updated: 17 December 2026*
 
 This policy explains what personal data Bodhinox Connect, operated by Bodhinox ("Bodhinox", "we", "us"), collects, why, who it is shared with, how long it is kept, and the choices and rights you have. It applies to the Bodhinox Connect website, the web application and its public pages (booking and shop links), and to the messages the service sends and receives for its customers.
 
@@ -16,7 +16,7 @@ Bodhinox Connect is a customer messaging and CRM service for businesses: a share
 **Account data**
 
 - Your name, email address, password (stored only as a one-way hash), language, two-step verification settings, and Google sign-in identity if you use it.
-- Your workspaces, your role in each, invitations you send or accept, and an audit record of important actions (for example sign-ins, changes to numbers, roles and billing). Sign-in sessions record your browser's user agent.
+- Your workspaces, your role in each, invitations you send or accept, and an audit record of important actions (for example sign-ins, changes to numbers, roles and billing). Sign-in sessions record your browser's user agent. Sign-ins and the actions of signed-in members are recorded with the IP address they came from, which the workspace's owners and admins can see.
 - Billing details: plan, invoices, GST number and billing address. Card, UPI and bank details are entered with our payment provider (Razorpay) and are not stored by us.
 - Messages you send to us for support.
 
@@ -78,6 +78,7 @@ Some of these providers store or process data outside India. Where they do, we r
 - **Exports:** a workspace export file is available for 7 days and then removed.
 - **Reports:** generated report files are removed after 30 days.
 - **Billing, invoice and tax records:** for as long as Indian tax and accounting law requires.
+- **IP addresses in a workspace's audit log:** removed after 180 days; the record of the action stays.
 - **Logs and security records:** for as long as needed to secure the service and investigate incidents, then deleted.
 
 A workspace can delete individual contacts and their conversations at any time. Disconnecting a WhatsApp number (or Meta removing our access to it) does not delete its messages: they stay in the workspace until the workspace deletes them or the workspace is deleted.

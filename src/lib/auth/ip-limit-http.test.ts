@@ -19,7 +19,7 @@ import { randomToken } from './csrf';
 import { AUTH_IP_LIMITS, handleAuthPost } from './http';
 
 const origin = 'https://ip-limit.test.invalid';
-function request(action: string, body: object, ip: string): Request {
+function request(action: string, body: object, ip: string, realIp?: string): Request {
   const csrf = randomToken();
   return new Request(`${origin}/api/auth/${action}`, {
     method: 'POST',
@@ -30,6 +30,7 @@ function request(action: string, body: object, ip: string): Request {
       'x-csrf-token': csrf,
       // The leftmost hop is client-controlled and changes every time; only the edge's hop counts.
       'x-forwarded-for': `${randomToken().slice(0, 8)}, ${ip}`,
+      ...(realIp ? { 'x-real-ip': realIp } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -59,6 +60,14 @@ describe('per-IP auth limits', () => {
       expect((await handleAuthPost(request(action, bodies[action](0), '203.0.113.9'), action)).status).toBe(allowed);
     }
   );
+  it('counts on X-Real-IP: a forged X-Forwarded-For buys no new budget, and two visitors behind one edge hop do not share one', async () => {
+    const { maximum } = AUTH_IP_LIMITS.login;
+    const attempt = async (n: number, forwarded: string, realIp: string) =>
+      (await handleAuthPost(request('login', bodies.login(n), forwarded, realIp), 'login')).status;
+    for (let n = 0; n < maximum; n++) expect(await attempt(n, `192.0.2.${n + 1}`, '198.51.100.7')).toBe(401);
+    expect(await attempt(maximum, '192.0.2.200', '198.51.100.7')).toBe(429);
+    expect(await attempt(0, '192.0.2.200', '203.0.113.9')).toBe(401);
+  });
   it('login over the browser and the token client share one per-IP budget', () => {
     expect(AUTH_IP_LIMITS['token-login']).toEqual(AUTH_IP_LIMITS.login);
   });

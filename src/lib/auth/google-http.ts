@@ -5,6 +5,7 @@ import { authError } from './http';
 import { appOrigin, assertCsrf, assertOrigin, hashToken } from './csrf';
 import { cookieNames, readCookie, setSessionCookies } from './cookies';
 import { postLoginPath } from './callback';
+import { requestIp } from './request-ip';
 import { assertMutation, requireSession, resolveSession } from './session';
 import { enforceAuthRateLimit } from './service';
 import {
@@ -70,7 +71,7 @@ export async function handleGoogleUnlink(request: Request): Promise<NextResponse
     await assertMutation(request, context);
     const input = z.object({ currentPassword: password }).strict().parse(await smallJson(request));
     await enforceAuthRateLimit('password', context.userId);
-    return json({ unlinked: await unlinkGoogleIdentity(context, input.currentPassword) });
+    return json({ unlinked: await unlinkGoogleIdentity(context, input.currentPassword, requestIp(request)) });
   } catch (error) {
     return authError(error);
   }
@@ -142,11 +143,12 @@ export async function handleGoogleCallback(request: Request): Promise<NextRespon
       const context = await requireSession(request);
       if (context.userId !== flow!.userId || context.sessionId !== flow!.sessionId)
         return back('google_failed');
-      await linkGoogleIdentity(context, identity);
+      await linkGoogleIdentity(context, identity, requestIp(request));
       return back('linked');
     }
     const result = await signInWithGoogle(identity, userAgent(request), flow!.invite, {
       termsVersion: flow!.termsVersion ?? null,
+      ip: requestIp(request),
     });
     if (result.kind === 'mfa') {
       const response = redirect('/login?google=mfa');
@@ -183,7 +185,7 @@ export async function handleGoogleMfa(request: Request): Promise<NextResponse> {
     const input = z.object({ mfaCode: z.string().min(1).max(100) }).strict().parse(await smallJson(request));
     const names = googleCookieNames();
     const pending = openCookie<PendingMfa & { jti?: unknown }>('mfa', readCookie(request, names.mfa), config);
-    const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request));
+    const session = await completeGooglePendingMfa(pending, input.mfaCode, userAgent(request), requestIp(request));
     const response = json({ ok: true, redirect: postLoginPath(pending!.invite, pending!.next) });
     setSessionCookies(response, session);
     clearCookie(response, names.mfa);

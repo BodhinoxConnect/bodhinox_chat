@@ -1090,9 +1090,13 @@ model audit_logs {
   resource_id String?
   metadata Json @db.JsonB @default("{}")
   created_at DateTime @db.Timestamptz(6) @default(now())
+  // Filled from the transaction-local app.client_ip; cleared after 180 days (20270217600000_audit_log_ip).
+  ip String? @db.Inet @default(dbgenerated("app_client_ip()"))
   @@unique([account_id, id])
   // 20261102132100_audit_logs_created_index (built CONCURRENTLY by the SQL).
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)], map: "audit_logs_account_created_idx")
+  // 20270217600100_audit_logs_account_ip_idx (built CONCURRENTLY by the SQL, WHERE ip IS NOT NULL).
+  @@index([account_id, ip, created_at(sort: Desc), id(sort: Desc)], map: "audit_logs_account_ip_idx")
 }
 
 model media_objects {

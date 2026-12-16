@@ -22563,6 +22563,7 @@
       "exportedTruncated": "Os primeiros {count} eventos foram exportados. Refine os filtros para exportar o restante.",
       "exportFailed": "Não foi possível exportar o registro de auditoria.",
       "search": "Buscar eventos",
+      "ip": "Endereço IP",
       "person": "Filtrar por pessoa",
       "everyone": "Todos",
       "categories": "Categorias",

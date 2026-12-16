@@ -17,6 +17,7 @@
 // guard makes brute-force retries pointless past a few attempts.
 // ============================================================
 
+import { requestIpKey } from '@/lib/auth/request-ip';
 import { NextResponse } from 'next/server';
 import type { DataError } from '@/lib/data/types';
 
@@ -31,14 +32,6 @@ import { resolveSession, assertMutation } from '@/lib/auth/session';
 import { getT } from '@/lib/i18n/translate';
 
 const t = getT('Api');
-
-function getClientIp(request: Request): string {
-  const xff = request.headers.get('x-forwarded-for');
-  if (xff) return xff.split(',')[0].trim();
-  const xri = request.headers.get('x-real-ip');
-  if (xri) return xri.trim();
-  return 'unknown';
-}
 
 function rpcErrorToResponse(err: DataError): NextResponse {
   if (err.code === '42501') {
@@ -61,7 +54,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ token: string }> }
 ) {
-  const ip = getClientIp(request);
+  const ip = requestIpKey(request);
   const limit = await checkRateLimit(`redeem:${ip}`, RATE_LIMITS.invitationRedeem);
   if (!limit.success) return rateLimitResponse(limit);
 

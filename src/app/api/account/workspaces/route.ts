@@ -19,6 +19,7 @@ import { z } from 'zod';
 
 import { assertMutation, requireSession } from '@/lib/auth/session';
 import { switchTenant } from '@/lib/auth/service';
+import { requestIp } from '@/lib/auth/request-ip';
 import { setAccessCookie } from '@/lib/auth/cookies';
 import { AccountActionError, accountActionResponse } from '@/lib/account/deletion';
 import { createWorkspace, listWorkspaces, resolveWorkspaceLink } from '@/lib/account/workspaces';
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json({ ok: true, accountId: created.accountId, name: created.name, slug: created.slug }, { status: 201 });
     // A bearer client switches through /api/auth/switch itself; a cookie session moves now.
     if (!request.headers.get('authorization')) {
-      const switched = await switchTenant(session, created.accountId);
+      const switched = await switchTenant(session, created.accountId, requestIp(request));
       setAccessCookie(response, switched.accessToken);
     }
     return response;

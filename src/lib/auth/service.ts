@@ -23,6 +23,7 @@ import { forgetCachedSessions } from './session-cache';
 import { checkMfa } from './mfa';
 import { safeNextPath } from './callback';
 import { storableUserAgent } from './user-agent';
+import { requestIp, setAuditIp } from './request-ip';
 import { hashInviteToken, INVITE_TOKEN_PATTERN } from './invitations';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
 import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
@@ -280,7 +281,7 @@ export async function login(input: {
   password: string;
   mfaCode?: string;
   accountId?: string;
-}, options: { userAgent?: string | null } = {}): Promise<NewSession> {
+}, options: { userAgent?: string | null; ip?: string | null } = {}): Promise<NewSession> {
   const email = normalizeEmail(input.email);
   await enforceAuthRateLimit('login', email);
   const users = await getAuthPrisma().$queryRaw<
@@ -305,6 +306,8 @@ export async function login(input: {
     accountId: input.accountId,
     mfaCode: input.mfaCode,
     userAgent: options.userAgent,
+    ip: options.ip,
+    auditAction: 'auth.sign_in',
     expectedPasswordHash: user.password_hash,
   });
 }
@@ -313,6 +316,8 @@ export interface IssueSessionOptions {
   method: SignInMethod;
   mfaCode?: string;
   userAgent?: string | null;
+  /** The caller's address, for the audit rows. */
+  ip?: string | null;
   /** Pick this membership instead of the last-used (else oldest) one. */
   accountId?: string;
   /** Password sign-in: refuse when the password changed after it was verified. */
@@ -323,6 +328,24 @@ export interface IssueSessionOptions {
   refuseUser?: () => Error;
   refuseWorkspace?: () => Error;
 }
+/**
+ * Best effort: one row per person and workspace every 15 minutes, so guessing cannot flood the log.
+ * Never replaces the caller's error.
+ */
+async function recordMfaFailure(userId: string, accountId: string, ip: string | null | undefined): Promise<void> {
+  try {
+    // The identity role cannot read audit_logs, so the durable limiter is the throttle (it throws past 1).
+    await enforceAuthRateLimit('mfa-failed-audit', `${userId}:${accountId}`, 1, 900);
+    await getAuthPrisma().$transaction(async (tx) => {
+      await setAuditIp(tx, ip);
+      await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+        VALUES(${accountId}::uuid,${userId}::uuid,'auth.mfa_failed',${userId},'{}'::jsonb)`;
+    });
+  } catch (error) {
+    if (!(error instanceof AuthError))
+      console.error('[auth] failed second step not recorded', error instanceof Error ? error.name : 'unknown');
+  }
+}
 /** Locks the user, picks the membership, enforces MFA and creates the session (password and Google sign-in). */
 export async function issueSession(
   userId: string,
@@ -332,6 +355,7 @@ export async function issueSession(
     refreshToken = randomToken(),
     csrfToken = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);
+  let chosenAccountId: string | undefined;
   const accountId = await getAuthPrisma().$transaction(async (tx) => {
     const locked = await tx.$queryRaw<
       Identity[]
@@ -367,14 +391,21 @@ export async function issueSession(
       : memberships[0];
     if (!membership)
       throw options.refuseWorkspace?.() ?? new AuthError('No workspace membership', 403);
+    chosenAccountId = membership.account_id;
     const mfaVerified = await checkMfa(tx, userId, options.mfaCode);
     await tx.$executeRaw`INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at,mfa_verified_at,user_agent,sign_in_method)
       VALUES(${sessionId}::uuid,${userId}::uuid,${membership.account_id}::uuid,${hashToken(csrfToken)},${expiresAt},${mfaVerified ? new Date() : null},${storableUserAgent(options.userAgent)},${options.method})`;
     await tx.$executeRaw`INSERT INTO auth_refresh_tokens(id,session_id,token_hash,expires_at) VALUES(${randomUUID()}::uuid,${sessionId}::uuid,${hashToken(refreshToken)},${expiresAt})`;
-    if (options.auditAction)
+    if (options.auditAction) {
+      await setAuditIp(tx, options.ip);
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${membership.account_id}::uuid,${userId}::uuid,${options.auditAction},${sessionId},'{}'::jsonb)`;
+    }
     return membership.account_id;
+  }).catch(async (error: unknown) => {
+    if (chosenAccountId && error instanceof AuthError && error.code === 'mfa_invalid')
+      await recordMfaFailure(userId, chosenAccountId, options.ip);
+    throw error;
   });
   return {
     accessToken: await signAccessToken({ userId, accountId, sessionId }),
@@ -416,6 +447,7 @@ export async function rotateRefreshToken(
       // Return the failure after commit: throwing here would roll back this revocation.
       await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE id=${row.session_id}::uuid`;
       forgetCachedSessions({ sessionId: row.session_id });
+      await setAuditIp(tx, requestIp(request));
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${row.account_id}::uuid,${row.user_id}::uuid,'auth.refresh_reuse',${row.session_id},'{}'::jsonb)`;
       return null;
@@ -450,7 +482,8 @@ export async function rotateRefreshToken(
 }
 export async function switchTenant(
   context: AuthContext,
-  accountId: string
+  accountId: string,
+  ip?: string | null
 ): Promise<{ accessToken: string; expiresAt: Date }> {
   const expiresAt = await getAuthPrisma().$transaction(async (tx) => {
     const sessions = await tx.$queryRaw<
@@ -465,6 +498,7 @@ export async function switchTenant(
       throw new AuthError('No membership in the selected workspace', 403);
     await tx.$executeRaw`UPDATE auth_sessions SET account_id=${accountId}::uuid WHERE id=${context.sessionId}::uuid`;
     forgetCachedSessions({ sessionId: context.sessionId });
+    await setAuditIp(tx, ip);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${context.userId}::uuid,'auth.tenant_switch',${context.sessionId},'{}'::jsonb)`;
     return sessions[0].expires_at;
@@ -480,14 +514,20 @@ export async function switchTenant(
 }
 export async function revokeSessions(
   context: AuthContext,
-  all = false
+  all = false,
+  ip?: string | null
 ): Promise<void> {
-  if (all)
-    await getAuthPrisma()
-      .$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=${context.userId}::uuid`;
-  else
-    await getAuthPrisma()
-      .$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE id=${context.sessionId}::uuid AND user_id=${context.userId}::uuid`;
+  await getAuthPrisma().$transaction(async (tx) => {
+    // Only sessions still open, so the count in the audit row is what this call ended.
+    const count = all
+      ? await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=${context.userId}::uuid AND revoked_at IS NULL`
+      : await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=NOW() WHERE id=${context.sessionId}::uuid AND user_id=${context.userId}::uuid AND revoked_at IS NULL`;
+    if (!count) return;
+    await setAuditIp(tx, ip);
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      VALUES(${context.accountId}::uuid,${context.userId}::uuid,${all ? 'auth.sessions_revoked' : 'auth.sign_out'},${context.sessionId},
+        ${JSON.stringify(all ? { count } : {})}::jsonb)`;
+  });
   forgetCachedSessions(all ? { userId: context.userId } : { sessionId: context.sessionId });
 }
 export async function requestEmail(input: {
@@ -639,7 +679,7 @@ export async function isVerifyTokenValid(token: string): Promise<boolean> {
  * password, and a stranger's later signup cannot replace the owner's either. The chosen signup's
  * password, name and terms become the account's; every other pending link dies with it.
  */
-export async function verifyEmailToken(token: string, password: string): Promise<void> {
+export async function verifyEmailToken(token: string, password: string, ip?: string | null): Promise<void> {
   let welcome = null as { userId: string; accountId: string } | null;
   const result = await getAuthPrisma().$transaction(async (tx) => {
     const rows = await tx.$queryRaw<
@@ -691,13 +731,14 @@ export async function verifyEmailToken(token: string, password: string): Promise
       typeof inviteHash === 'string'
         ? await lockInvitationByHash(tx, inviteHash)
         : null;
-    if (invite)
+    if (invite) {
+      await setAuditIp(tx, ip);
       await joinInvitedWorkspace(tx, invite, {
         id: row.user_id,
         fullName,
         email: row.email,
       });
-    else {
+    } else {
       // The personal workspace signup created becomes usable now: welcome its owner once.
       const owned = await tx.$queryRaw<{ id: string }[]>`
         SELECT id FROM accounts WHERE owner_user_id=${row.user_id}::uuid ORDER BY created_at LIMIT 1`;
@@ -724,7 +765,8 @@ export async function isRecoveryTokenValid(token: string): Promise<boolean> {
 export async function resetPassword(
   token: string,
   password: string,
-  mfaCode?: string
+  mfaCode?: string,
+  ip?: string | null
 ): Promise<void> {
   const passwordHash = await hashPassword(password);
   const result = await getAuthPrisma().$transaction(async (tx) => {
@@ -737,6 +779,11 @@ export async function resetPassword(
     await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=NOW() WHERE user_id=${rows[0].user_id}::uuid AND purpose IN ('reset','change_email') AND consumed_at IS NULL`;
     await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=${rows[0].user_id}::uuid`;
     forgetCachedSessions({ userId: rows[0].user_id });
+    // One row per workspace the person belongs to, so the admins of each see it.
+    await setAuditIp(tx, ip);
+    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      SELECT m.account_id,m.user_id,'auth.password_reset',m.user_id::text,'{}'::jsonb
+      FROM account_memberships m WHERE m.user_id=${rows[0].user_id}::uuid`;
     return true;
   });
   if (!result)

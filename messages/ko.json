@@ -22563,6 +22563,7 @@
       "exportedTruncated": "처음 {count}개 이벤트를 내보냈습니다. 나머지를 내보내려면 필터를 좁히세요.",
       "exportFailed": "감사 로그를 내보내지 못했습니다.",
       "search": "이벤트 검색",
+      "ip": "IP 주소",
       "person": "사람별 필터",
       "everyone": "모든 사람",
       "categories": "카테고리",

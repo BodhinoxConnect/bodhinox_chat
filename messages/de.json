@@ -3193,6 +3193,7 @@
       "exportedTruncated": "Die ersten {count} Ereignisse wurden exportiert. Grenzen Sie die Filter ein, um den Rest zu exportieren.",
       "exportFailed": "Das Audit-Protokoll konnte nicht exportiert werden.",
       "search": "Ereignisse suchen",
+      "ip": "IP-Adresse",
       "person": "Nach Person filtern",
       "everyone": "Alle Personen",
       "categories": "Kategorien",

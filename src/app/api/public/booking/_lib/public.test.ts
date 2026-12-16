@@ -9,6 +9,7 @@ describe('clientIp', () => {
     expect(clientIp(req({ 'x-forwarded-for': 'spoofed-1, 9.9.9.9' }))).toBe(clientIp(req({ 'x-forwarded-for': 'spoofed-2, 9.9.9.9' })));
     expect(clientIp(req({ 'x-forwarded-for': '9.9.9.9 , ' }))).toBe('9.9.9.9');
     expect(clientIp(req({ 'x-real-ip': '8.8.8.8' }))).toBe('8.8.8.8');
+    expect(clientIp(req({ 'x-real-ip': '8.8.8.8', 'x-forwarded-for': '1.2.3.4, 9.9.9.9' }))).toBe('8.8.8.8');
     expect(clientIp(req({}))).toBe('unknown');
   });
 });

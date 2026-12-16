@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   failObjects: false,
 }));
 
-const KINDS: [string, string][] = [['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
+const KINDS: [string, string][] = [['UPDATE audit_logs', 'auditIps'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
   ['support_link_receipts', 'supportReceipts'], ['outbox_events', 'outbox'], ['outbound_intents', 'intents'], ['domain_events', 'events'],
   ['auth_sessions', 'sessions'], ['auth_rate_limits', 'rateLimits'], ['webhook_receipts', 'receipts'], ['type = ANY', 'scheduleJobs'],
   ["status='failed'", 'failed'], ["status='done'", 'done']];
@@ -97,7 +97,7 @@ describe('[SEC-01] data retention sweep', () => {
     const result = await runDataRetentionSweep();
     expect(result).toEqual({ doneJobs: DATA_RETENTION.batchSize + 7, scheduleJobs: 0, failedJobs: 3, webhookReceipts: 2 * DATA_RETENTION.batchSize,
       outboxEvents: 14, outboundIntents: 0, domainEvents: 0, supportFiles: 0, supportDrafts: 0, supportReceipts: 0,
-      authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0 });
+      authSessions: 0, rateLimits: 0, webchatOrphans: 0, callRecordings: 0, revokedMedia: 0, incomingHookReceipts: 0, instagramCommentActions: 0, auditIps: 0 });
     const sql = h.statements.map((s) => s.sql);
     expect(sql.filter((q) => q.includes('FROM jobs')).every((q) => /status='(done|failed)'/.test(q))).toBe(true);
     expect(sql.some((q) => /pending|running/.test(q))).toBe(false);
@@ -106,7 +106,7 @@ describe('[SEC-01] data retention sweep', () => {
     const a = { accountId: A, role: 'owner' }, b = { accountId: B, role: 'owner' };
     // outbox, send records, event feed, Khaga Support files (one empty look), Khaga Support drafts, website chat orphans,
     // incoming webhook receipts, Instagram comment actions
-    expect(h.contexts).toEqual([a, a, a, a, a, a, a, a, b, b, b, b, b, b, b, b]);
+    expect(h.contexts).toEqual([a, a, a, a, a, a, a, a, a, b, b, b, b, b, b, b, b, b]);
     const outbox = h.statements.filter((s) => s.sql.includes('outbox_events'));
     expect(outbox.map((s) => s.values[0])).toEqual([A, B]);
   });
@@ -129,7 +129,7 @@ describe('[SEC-01] data retention sweep', () => {
       expect(values).toContain(DATA_RETENTION.outboundIntentDays);
     }
     expect(of('events').map((s) => s.values)).toEqual([[A, 400, DATA_RETENTION.batchSize], [B, 400, DATA_RETENTION.batchSize]]);
-    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(8);
+    expect(h.contexts.filter((c) => (c as { accountId: string }).accountId === A)).toHaveLength(9);
     expect(of('scheduleJobs')[0].values[0]).toEqual(expect.arrayContaining(['automation.schedule', 'inbox.notification_push']));
     expect(of('scheduleJobs')[0].values[1]).toBe(2);
     expect(of('scheduleJobs')[0].sql).toContain("status='done'");
@@ -185,6 +185,15 @@ describe('[SEC-01] data retention sweep', () => {
     const steps = h.statements.filter((s) => kind(s.sql) === 'commentActions');
     expect(steps.map((s) => s.values)).toEqual([[A, 90, DATA_RETENTION.batchSize], [B, 90, DATA_RETENTION.batchSize]]);
     for (const { sql } of steps) expect(sql).toContain("status <> 'queued'");
+  });
+
+  it('clears the IP address of audit rows after 180 days, per workspace, and deletes no row (v1.4-o)', async () => {
+    h.accounts = [{ account_id: A }, { account_id: B }];
+    h.results.set('auditIps', [2, 1]);
+    expect((await runDataRetentionSweep()).auditIps).toBe(3);
+    const steps = h.statements.filter((s) => kind(s.sql) === 'auditIps');
+    expect(steps.map((s) => s.values)).toEqual([[A, 180, DATA_RETENTION.batchSize], [B, 180, DATA_RETENTION.batchSize]]);
+    expect(h.statements.some((s) => s.sql.includes('DELETE FROM audit_logs'))).toBe(false);
   });
 
   it('stops after the per-run batch cap', async () => {
