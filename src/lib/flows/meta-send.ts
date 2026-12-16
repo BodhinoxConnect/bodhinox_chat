@@ -1,4 +1,5 @@
 import { assertBotRepliesEnabled } from '@/lib/whatsapp/bot-pause'
+import { assertOutboundAllowed } from '@/lib/billing/suspension'
 import { providerMediaUrl } from '@/lib/storage/server'
 import {
   MetaApiError,
@@ -397,6 +398,9 @@ interface SendInteractiveButtonsEngineArgs {
   headerText?: string
   footerText?: string
   media?: InteractiveMedia
+  /** Answers the customer's own request (an opt-out confirmation): an agent taking over the chat does not hold
+   *  it back, a suspended workspace still does. Same as automations/meta-send.ts. */
+  serviceMessage?: true
 }
 
 interface SendInteractiveListEngineArgs {
@@ -446,7 +450,10 @@ type SendInput =
 async function sendInteractiveViaMeta(
   input: SendInput,
 ): Promise<{ whatsapp_message_id: string }> {
-  await assertBotRepliesEnabled(input.accountId, input.conversationId)
+  const assertMaySend = () => input.kind === 'buttons' && input.serviceMessage
+    ? assertOutboundAllowed(input.accountId)
+    : assertBotRepliesEnabled(input.accountId, input.conversationId)
+  await assertMaySend()
   const db = databaseAdmin()
   const sourcePayload: InteractiveMessagePayload = input.kind === 'buttons'
     ? { kind: 'buttons', body: input.bodyText, header: input.headerText, footer: input.footerText, buttons: input.buttons, ...(input.media ? { media: input.media } : {}) }
@@ -492,7 +499,7 @@ async function sendInteractiveViaMeta(
 
   const delivery = createInteractiveDelivery({ db, accountId: input.accountId,
     conversationId: input.conversationId, senderType: 'bot', phoneNumberId, accessToken,
-    payload: interactivePayload, beforeSend: () => assertBotRepliesEnabled(input.accountId, input.conversationId) })
+    payload: interactivePayload, beforeSend: assertMaySend })
   const attempt = (phone: string) => delivery.send(phone)
 
   // Same phone-variant retry as automations/meta-send.ts. Numbers

@@ -1307,3 +1307,10 @@ Phone-app inactivity warning (v1.1-e, `feat/v1-1-e`): no migration, dependency o
 - **Check before turning it on:** on a real number that is also on the phone app, Settings shows the day count; send a message from the phone app and the line goes back to today. Edit a contact in the phone app and check the same.
 - **Check after turning it on:** within the hour `SELECT status, count(*) FROM jobs WHERE type='whatsapp.phone_app_inactivity' GROUP BY 1;` shows `done` rows, one per workspace with a connected number. An email whose SMTP result is unclear stays in the "needs review" list and is not sent again.
 - **Rollback:** unset the variable (queued jobs then send nothing), or redeploy the previous release.
+
+WhatsApp opt-out settings (v1.1-h, `feat/v1-1-h`): one additive migration, `20270211400000_consent_settings` (new table `consent_settings`, FORCE RLS, `SET LOCAL lock_timeout = '5s'`), applied by the normal CI `migrate` job. No job type, dependency or Meta permission.
+- **Variable:** `WHATSAPP_CONSENT_SETTINGS_ENABLED` on Bodhinox-Web **and** Bodhinox-Worker, unset in production. Set both together: with web only, admins can save settings that the worker does not use yet.
+- **Behaviour change:** none while the variable is unset.
+- **Deploy order:** migrate, then web and worker in any order. Turn the variable on only after both run this release.
+- **Check after turning it on:** on a test workspace save an opt-out reply with the Resubscribe button, send STOP from a phone: one reply arrives and the contact shows Opted out; tap the button: the contact shows Opted in. `SELECT status, count(*) FROM outbound_intents WHERE idempotency_key LIKE '%:consent:%' GROUP BY 1;` shows `accepted`; an `unknown` row is an unclear send in the "needs review" list and is not sent again.
+- **Rollback:** unset the variable on both services (saved settings stay and do nothing; recorded consent stays), or redeploy the previous release. The table may stay.
