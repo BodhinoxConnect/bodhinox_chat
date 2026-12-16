@@ -176,6 +176,30 @@ describe('sendMessageToConversation — enriched interactive persistence', () =>
     expect(captured.message?.interactive_payload).toEqual(payload);
   });
 
+  it("marks an API send with sent_via in the stored row only; every other send is stored as before", async () => {
+    const meta = await import('./meta-api');
+    const buttons = { kind: 'buttons' as const, body: 'Pick', buttons: [{ id: 'a', title: 'A' }] };
+    const before = structuredClone(buttons);
+    const location = { latitude: 19.1, longitude: 72.2, name: 'Office' };
+    const sends = [
+      { params: { messageType: 'text', contentText: 'Hi' }, stored: null },
+      { params: { messageType: 'template', templateName: 'order_update', templateParams: ['A1', 'Fri'] }, stored: null },
+      { params: { messageType: 'interactive', interactivePayload: buttons }, stored: buttons },
+      { params: { messageType: 'location', location }, stored: { location } },
+    ];
+    for (const { params, stored } of sends) {
+      const api: CapturedWrites = {}, member: CapturedWrites = {};
+      await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], api), 'acct-1', { conversationId: 'cv-1', ...params, source: 'api' });
+      await sendMessageToConversation(sendPathDb([TEMPLATE_ROW], member), 'acct-1', { conversationId: 'cv-1', ...params });
+      expect(api.message?.interactive_payload, params.messageType).toEqual({ ...stored, sent_via: 'api' });
+      expect(member.message?.interactive_payload, params.messageType).toEqual(stored);
+    }
+    expect(buttons).toEqual(before);
+    const toMeta = [meta.sendTextMessage, meta.sendInteractiveButtons, meta.sendLocationMessage, sendTemplateMessage].map((fn) => vi.mocked(fn as never as ReturnType<typeof vi.fn>).mock.calls);
+    expect(toMeta.every((calls) => calls.length > 0)).toBe(true);
+    expect(JSON.stringify(toMeta)).not.toContain('sent_via');
+  });
+
   it('pauses automated replies for this conversation before the send (Stage 5: the workspace setting decides how long)', async () => {
     agentPause.calls.length = 0;
     await sendMessageToConversation(sendPathDb([], {}), 'acct-1', { conversationId: 'cv-1', messageType: 'text', contentText: 'Hi' });
@@ -191,6 +215,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (importOriginal) => ({
   sendTemplateMessage: (...args: unknown[]) =>
     (sendTemplateMessage as unknown as (...a: unknown[]) => unknown)(...args),
   sendMediaMessage: vi.fn(async () => ({ messageId: 'wamid.media' })),
+  sendLocationMessage: vi.fn(async () => ({ messageId: 'wamid.loc' })),
   sendInteractiveButtons: vi.fn(async () => ({ messageId: 'wamid.btn' })),
   sendInteractiveList: vi.fn(async () => ({ messageId: 'wamid.list' })),
 }));

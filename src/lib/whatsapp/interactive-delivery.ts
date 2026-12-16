@@ -18,6 +18,8 @@ export function createInteractiveDelivery(args: {
   contextMessageId?: string
   replyToMessageId?: string
   beforeSend?: () => Promise<void>
+  /** Set by the public API only: marks the preceding media row for the message log. */
+  source?: 'api'
 }) {
   let preludeSent = false
   let persistenceFailure: Error | undefined
@@ -52,6 +54,7 @@ export function createInteractiveDelivery(args: {
           message_id: result.messageId,
           status: 'sent',
           reply_to_message_id: args.replyToMessageId || null,
+          ...(args.source === 'api' ? { interactive_payload: { sent_via: 'api' } } : {}),
           })
           if (error) throw new Error(error.message)
         } catch (error) {

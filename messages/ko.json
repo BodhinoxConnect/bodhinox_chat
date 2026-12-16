@@ -15518,7 +15518,8 @@
         "commerce_daily": "일별 수금",
         "ads_summary": "Meta 광고 요약",
         "call_summary": "일별 WhatsApp 통화",
-        "saved_report": "저장된 보고서"
+        "saved_report": "저장된 보고서",
+        "message_log": "메시지 기록"
       },
       "range": "기간",
       "presets": {
@@ -15639,7 +15640,8 @@
         "failed": "보고서를 다운로드하지 못했습니다. 다시 시도하세요.",
         "privacy": "모든 다운로드는 기록됩니다. 공유 보고서에는 메시지 내용 없이 집계와 이름만 들어 있습니다.",
         "details": "{kind} ({format}). {expires}까지 열 수 있습니다."
-      }
+      },
+      "truncatedLog": "크기 또는 시간 제한으로 일부만 포함"
     },
     "templates": {
       "action": "분석",
@@ -15825,6 +15827,10 @@
         "webchat": {
           "title": "웹사이트 채팅",
           "description": "웹사이트 채팅의 방문, 채팅, 잠재 고객입니다."
+        },
+        "messageLog": {
+          "title": "메시지 기록",
+          "description": "고객에게 보낸 모든 메시지를 하나씩 확인합니다."
         }
       },
       "overview": {
@@ -15879,7 +15885,8 @@
           "sub": "이전에 실행되었지만 지금은 꺼져 있습니다"
         },
         "failureReportLink": "메시지가 실패한 이유 보기",
-        "callReportLink": "통화 보고서 보기"
+        "callReportLink": "통화 보고서 보기",
+        "messageLogLink": "메시지 기록 열기"
       },
       "conversations": {
         "stats": {
@@ -16325,6 +16332,92 @@
         "visits": "방문",
         "chats": "시작된 채팅",
         "leads": "잠재 고객"
+      }
+    },
+    "messageLog": {
+      "title": "보낸 메시지",
+      "cols": {
+        "time": "시간",
+        "customer": "고객",
+        "channel": "채널",
+        "number": "번호",
+        "source": "보낸 주체",
+        "type": "유형",
+        "status": "상태",
+        "reason": "실패 이유",
+        "price": "요금 카테고리"
+      },
+      "sources": {
+        "campaign": "캠페인",
+        "ai": "AI",
+        "automation": "자동화",
+        "api": "API",
+        "team": "팀원",
+        "phone_app": "휴대폰 앱",
+        "system": "기타"
+      },
+      "statuses": {
+        "sending": "보내는 중",
+        "sent": "보냄",
+        "delivered": "전달됨",
+        "read": "읽음",
+        "failed": "실패",
+        "unknown": "확인되지 않음"
+      },
+      "types": {
+        "text": "텍스트",
+        "image": "이미지",
+        "document": "문서",
+        "audio": "오디오",
+        "video": "동영상",
+        "location": "위치",
+        "template": "템플릿",
+        "interactive": "버튼 또는 목록",
+        "other": "기타"
+      },
+      "price": {
+        "marketing": "마케팅",
+        "utility": "유틸리티",
+        "authentication": "인증",
+        "service": "서비스",
+        "free": "무료",
+        "none": "–"
+      },
+      "filters": {
+        "source": "보낸 주체",
+        "allSources": "모든 주체",
+        "status": "상태",
+        "allStatuses": "모든 상태",
+        "phone": "고객 전화번호",
+        "phoneHint": "국가 코드를 포함한 전체 번호를 입력하세요.",
+        "search": "검색"
+      },
+      "openChat": "채팅 열기",
+      "loadMore": "더 보기",
+      "empty": "메시지가 없습니다",
+      "emptyHint": "기간을 늘리거나 필터를 해제해 보세요.",
+      "loadFailed": "메시지를 더 불러오지 못했습니다. 다시 시도하세요.",
+      "rangeTooLong": "메시지 기록은 최대 90일까지 다룹니다. 더 짧은 기간을 선택하세요.",
+      "campaignNote": "Meta가 바로 거부한 캠페인 메시지는 해당 캠페인 보고서에만 있습니다.",
+      "export": {
+        "button": "CSV 내보내기",
+        "title": "메시지 기록 내보내기",
+        "description": "파일에는 표시된 기간과 필터의 메시지가 고객 이름과 전화번호와 함께 최대 500,000행까지 담깁니다.",
+        "includeText": "메시지 내용 포함",
+        "includeTextHint": "파일을 가진 사람은 누구나 내용을 읽을 수 있습니다. 필요하지 않으면 꺼 두세요.",
+        "start": "파일 만들기",
+        "startFailed": "내보내기를 시작하지 못했습니다. 다시 시도하세요.",
+        "cancel": "취소",
+        "yourExports": "메시지 내보내기",
+        "none": "아직 내보낸 파일이 없습니다. 파일은 7일 동안 보관됩니다.",
+        "download": "다운로드",
+        "preparing": "준비 중",
+        "failed": "실패",
+        "expired": "만료됨",
+        "rows": "{count, plural, other {#행}}",
+        "truncated": "일부 메시지는 포함되지 않음",
+        "withText": "메시지 내용 포함",
+        "expires": "{date}까지 이용 가능"
       }
     }
   },

@@ -120,7 +120,7 @@ export async function sendApiConversationText(args: {
       replayed = false;
       if (target) return { fingerprint, sent: await sendInstagram(accountId, target, text, ctx) };
       try {
-        const result = await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text });
+        const result = await sendMessageToConversation(db, accountId, { conversationId, messageType: 'text', contentText: text, source: 'api' });
         return { fingerprint, sent: { message_id: result.messageId, provider_message_id: result.whatsappMessageId, conversation_id: conversationId, channel } };
       } catch (error) {
         // Refused before Meta (window, number, contact): stored as the outcome. A Meta failure may have been delivered.
@@ -157,8 +157,8 @@ async function priorIntent(accountId: string, key: string): Promise<{ status: st
 async function sendInstagram(accountId: string, target: InstagramTarget, text: string, ctx: InstagramSendContext): Promise<ApiSent> {
   const messageId = await worker(accountId, async (tx) => {
     const [inserted] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,
-        content_type,content_text,status)
-      VALUES(${accountId}::uuid,${target.conversationId}::uuid,'agent','text',${text},'sending') RETURNING id::text AS id`;
+        content_type,content_text,interactive_payload,status)
+      VALUES(${accountId}::uuid,${target.conversationId}::uuid,'agent','text',${text},'{"sent_via":"api"}'::jsonb,'sending') RETURNING id::text AS id`;
     return inserted.id;
   });
   const settle = (status: 'failed' | 'unknown') => worker(accountId, (tx) => tx.$executeRaw`UPDATE messages SET status=${status}

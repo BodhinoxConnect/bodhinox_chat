@@ -160,6 +160,8 @@ export interface SendMessageParams {
    * member), so those messages stay unattributed.
    */
   senderId?: string | null;
+  /** Set by the public API only: stored as interactive_payload.sent_via, never sent to Meta (the message log's source). */
+  source?: 'api';
 }
 
 export interface SendMessageResult {
@@ -509,7 +511,7 @@ export async function sendMessageToConversation(
 
   const interactiveDelivery = messageType === 'interactive' ? createInteractiveDelivery({
     db, accountId, conversationId, senderType: 'agent', senderId, phoneNumberId: config.phone_number_id,
-    accessToken, payload: interactivePayload!, contextMessageId, replyToMessageId: replyToMessageId || undefined,
+    accessToken, payload: interactivePayload!, contextMessageId, replyToMessageId: replyToMessageId || undefined, source: params.source,
   }) : null;
 
   // A template's FLOW buttons each get a fresh form session for this send
@@ -645,6 +647,15 @@ export async function sendMessageToConversation(
           )
         : (contentText ?? null);
 
+  // A location keeps the same shape an inbound one has (interactive_payload.location).
+  const storedPayload =
+    messageType === 'interactive'
+      ? interactivePayload
+      : location
+        ? { location: { latitude: location.latitude, longitude: location.longitude,
+            name: location.name ?? undefined, address: location.address ?? undefined } }
+        : null;
+
   const { data: messageRecord, error: msgError } = await db
     .from('messages')
     .insert({
@@ -655,14 +666,7 @@ export async function sendMessageToConversation(
       content_text: persistedText,
       media_url: mediaUrl || null,
       template_name: templateName || null,
-      // A location keeps the same shape an inbound one has (interactive_payload.location).
-      interactive_payload:
-        messageType === 'interactive'
-          ? interactivePayload
-          : location
-            ? { location: { latitude: location.latitude, longitude: location.longitude,
-                name: location.name ?? undefined, address: location.address ?? undefined } }
-            : null,
+      interactive_payload: params.source === 'api' ? { ...storedPayload, sent_via: 'api' } : storedPayload,
       message_id: waMessageId,
       status: 'sent',
       reply_to_message_id: replyToMessageId || null,

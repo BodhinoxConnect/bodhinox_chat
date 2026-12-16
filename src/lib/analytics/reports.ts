@@ -14,7 +14,9 @@
 // the row expired, and fails requests stuck for six hours.
 //
 // Contents are counts, durations, campaign/template names and member names
-// only: never message text, contact names or phone numbers. Files are capped at
+// only: never message text, contact names or phone numbers. The one exception is
+// the message log export (kind 'message_log', src/lib/reports), which has its own
+// request route, limits and 7-day life and shares this queue, job and download. Files are capped at
 // MAX_REPORT_ROWS rows (the row is flagged `truncated`). Cells are
 // formula-safe and the file starts with a UTF-8 BOM so Excel reads it as UTF-8.
 //
@@ -41,6 +43,7 @@ import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { getLocaleT, staffEmailLocale } from '@/lib/i18n/email-locale';
 import { appointmentStats, bookingRevenue } from '@/lib/appointments/stats';
+import { buildMessageLogExport, parseMessageLogExportParams, type MessageLogExportParams } from '@/lib/reports/message-log-export';
 import { minorToDecimalString } from '@/lib/commerce/money';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { callingEnabled } from '@/lib/whatsapp/calling/flag';
@@ -54,7 +57,8 @@ import { parseRange, workspaceTimezone, type AnalyticsRange, type RangeInput } f
 import { PDF_MAX_ROWS, toPdf } from './report-pdf';
 import { deleteReportFile, putReportFile, reportObjectKey } from './report-storage';
 
-import { isReportFormat, isReportKind, isRunKind, kindAvailable, SAVED_REPORT_KIND, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
+import { isReportFormat, isReportKind, isRunKind, kindAvailable, MESSAGE_LOG_KIND, SAVED_REPORT_KIND, type ReportFormat, type ReportKind, type RunKind } from './report-kinds';
+import { runKindAvailable } from './report-switches';
 import { fileStem, parseSnapshot, type SavedReportSnapshot } from './saved-report-shape';
 import { savedReportColumns, savedReportData } from './saved-report-table';
 
@@ -89,6 +93,8 @@ export interface ReportParams {
   timezone: string;
   /** A saved report's definition, snapshotted when its schedule queued the run (kind 'saved_report' only). */
   report?: SavedReportSnapshot;
+  /** A message log export's filters (kind 'message_log' only). */
+  log?: MessageLogExportParams;
 }
 
 export interface ReportRun {
@@ -620,7 +626,7 @@ export async function listReports(actor: ReportActor, limit = REPORT_LIST_LIMIT)
 
 export function reportFilename(kind: RunKind, params: ReportParams, format: ReportFormat = 'csv'): string {
   const day = (d: string) => (DAY.test(d) ? d : 'range');
-  const stem = kind === SAVED_REPORT_KIND && params.report ? fileStem(params.report.name) : kind;
+  const stem = kind === SAVED_REPORT_KIND && params.report ? fileStem(params.report.name) : kind === MESSAGE_LOG_KIND ? 'message-log' : kind;
   return `${stem}_${day(params.from)}_${day(params.to)}.${format === 'pdf' ? 'pdf' : 'csv'}`;
 }
 
@@ -637,8 +643,8 @@ export async function openReportDownload(actor: ReportActor, reportId: string): 
       SELECT kind, format, status, params, object_key, row_count, expires_at > now() AS live FROM report_runs
       WHERE account_id=${actor.accountId}::uuid AND id=${reportId}::uuid`;
     const row = rows[0];
-    // A call summary built while calling was on is not served once the switch is off.
-    if (!row || !kindAvailable(row.kind, callingEnabled())) throw new ReportError('not_found', 404);
+    // A call summary or message log built while its switch was on is not served once the switch is off.
+    if (!row || !runKindAvailable(row.kind)) throw new ReportError('not_found', 404);
     if (row.status !== 'ready' || !row.object_key || !row.live) throw new ReportError('not_ready', 409);
     const format: ReportFormat = row.format === 'pdf' ? 'pdf' : 'csv';
     await audit(tx, actor, 'analytics.report_downloaded', reportId, { kind: row.kind, format, rows: row.row_count ?? 0 });
@@ -656,12 +662,32 @@ export function validParams(value: unknown): ReportParams | null {
     && typeof p.timezone === 'string')) return null;
   const report = p.report === undefined ? undefined : parseSnapshot(p.report);
   if (report === null) return null;
+  if (p.log !== undefined) {
+    const log = parseMessageLogExportParams(p.log);
+    return log && !report ? { from: p.from, to: p.to, timezone: p.timezone, log } : null;
+  }
   return report ? { from: p.from, to: p.to, timezone: p.timezone, report } : { from: p.from, to: p.to, timezone: p.timezone };
 }
 
 async function markFailed(accountId: string, reportId: string, error: string): Promise<void> {
   await withTenant(worker(accountId), (tx) => tx.$executeRaw`UPDATE report_runs SET status='failed',error=${error},finished_at=now()
     WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid AND status IN ('queued','running')`, getWorkerPrisma());
+}
+
+/** Marks the stored file's run ready; false when the row left 'running' meanwhile. */
+async function markReady(accountId: string, reportId: string, key: string,
+  built: { rowCount: number; truncated: boolean; byteSize: number }): Promise<boolean> {
+  const marked = await withTenant(worker(accountId), (tx) => tx.$executeRaw`UPDATE report_runs SET status='ready',object_key=${key},
+    row_count=${built.rowCount},truncated=${built.truncated},byte_size=${built.byteSize},error=NULL,finished_at=now()
+    WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid AND status='running'`, getWorkerPrisma());
+  if (marked !== 0) return true;
+  // The row timed out by the sweep, expired or is gone. Remove the file just written unless a concurrent
+  // run of this job already made the same file ready; the sweep also deletes it by its deterministic key
+  // at expiry.
+  const now = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ status: string }[]>`
+    SELECT status FROM report_runs WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid`, getWorkerPrisma());
+  if (now[0]?.status !== 'ready') await deleteReportFile(accountId, key).catch(() => undefined);
+  return false;
 }
 
 /**
@@ -674,20 +700,26 @@ export async function runReportJob(accountId: string, payload: Record<string, un
   const reportId = typeof payload.reportId === 'string' && UUID.test(payload.reportId) ? payload.reportId : null;
   if (!reportId) throw new Error('Invalid report job');
   const claimed = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ kind: RunKind; format?: string | null; params: unknown;
-    email_requested: boolean; requested_by: string | null; schedule_id?: string | null }[]>`
+    email_requested: boolean; requested_by: string | null; schedule_id?: string | null; created_at: Date }[]>`
     UPDATE report_runs SET status='running' WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid
       AND status IN ('queued','running') AND expires_at > now()
-    RETURNING kind, format, params, email_requested, requested_by::text AS requested_by, schedule_id::text AS schedule_id`, getWorkerPrisma());
+    RETURNING kind, format, params, email_requested, requested_by::text AS requested_by, schedule_id::text AS schedule_id, created_at`, getWorkerPrisma());
   const run = claimed[0];
   if (!run) return; // Already finished, failed, expired or gone.
   const params = validParams(run.params);
   const format: ReportFormat | null = run.format == null ? 'csv' : isReportFormat(run.format) ? run.format : null;
-  // A call_summary run queued before WHATSAPP_CALLING_ENABLED was turned off is failed, not built.
+  // A call_summary or message_log run queued before its switch was turned off is failed, not built.
   if (!isRunKind(run.kind) || !params || !format || (run.kind === SAVED_REPORT_KIND) !== Boolean(params.report)
-    || !kindAvailable(run.kind, callingEnabled()))
+    || (run.kind === MESSAGE_LOG_KIND) !== Boolean(params.log) || !runKindAvailable(run.kind))
     return markFailed(accountId, reportId, 'invalid_request');
   const kind = run.kind;
   try {
+    if (params.log) {
+      // Streamed into storage in chunks; never emailed.
+      const { key, ...built } = await buildMessageLogExport(accountId, reportId, { ...params, log: params.log }, run.created_at);
+      await markReady(accountId, reportId, key, built);
+      return;
+    }
     // The query runs inside the transaction; rendering (PDF) happens after it commits.
     const table = await withTenant(worker(accountId), async (tx) => {
       await tx.$queryRaw`SELECT set_config('statement_timeout', ${String(REPORT_STATEMENT_TIMEOUT_MS)}, true)`;
@@ -701,19 +733,7 @@ export async function runReportJob(accountId: string, payload: Record<string, un
     const built = await renderReport(table, format, { kind, params });
     const key = reportObjectKey(accountId, reportId, format);
     await putReportFile(accountId, key, built.bytes);
-    const marked = await withTenant(worker(accountId), (tx) => tx.$executeRaw`UPDATE report_runs SET status='ready',object_key=${key},
-      row_count=${built.rowCount},truncated=${built.truncated},byte_size=${built.bytes.byteLength},error=NULL,finished_at=now()
-      WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid AND status='running'`, getWorkerPrisma());
-    if (marked === 0) {
-      // The row left 'running' meanwhile (timed out by the sweep, expired or
-      // gone). Remove the file just written unless a concurrent run of this
-      // job already made the same file ready; the sweep also deletes it by
-      // its deterministic key at expiry.
-      const now = await withTenant(worker(accountId), (tx) => tx.$queryRaw<{ status: string }[]>`
-        SELECT status FROM report_runs WHERE account_id=${accountId}::uuid AND id=${reportId}::uuid`, getWorkerPrisma());
-      if (now[0]?.status !== 'ready') await deleteReportFile(accountId, key).catch(() => undefined);
-      return;
-    }
+    if (!(await markReady(accountId, reportId, key, { rowCount: built.rowCount, truncated: built.truncated, byteSize: built.bytes.byteLength }))) return;
   } catch (error) {
     // Only the category is kept; errors can carry SQL or provider details.
     console.error('[reports] build failed', { kind: run.kind, attempt: attempt.attempts });

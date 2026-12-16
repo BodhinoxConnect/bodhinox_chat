@@ -250,7 +250,7 @@ export function ReportsTab({ canManage }: { canManage: boolean }) {
                         </span>
                         {r.status === "ready" && r.rowCount !== null && (
                           <span className="block text-xs text-muted-foreground">
-                            {t("rows", { count: r.rowCount })}{r.truncated ? ` · ${r.format === "pdf" ? t("truncatedPdf") : t("truncated")}` : ""}
+                            {t("rows", { count: r.rowCount })}{r.truncated ? ` · ${r.kind === "message_log" ? t("truncatedLog") : r.format === "pdf" ? t("truncatedPdf") : t("truncated")}` : ""}
                           </span>
                         )}
                         {r.status === "ready" && (
