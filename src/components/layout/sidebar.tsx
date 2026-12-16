@@ -14,6 +14,7 @@ import { useEffect } from 'react';
 import { cn } from '@/lib/utils';
 import { RailTip } from '@/components/ui/rail-tip';
 import { useCan } from '@/hooks/use-can';
+import { useAppBadge } from '@/components/pwa/use-app-badge';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import { useUnreadBookingNotifications } from '@/hooks/use-unread-notifications';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
@@ -72,6 +73,7 @@ export function Sidebar({ open = false, onClose, compact = false, onToggleCompac
   const t = useTranslations('Sidebar');
   const pathname = usePathname();
   const unread = useTotalUnread();
+  useAppBadge(unread.all);
   const bookingAlerts = useUnreadBookingNotifications();
   const { data: channels } = useWorkspaceChannels();
   const isAdmin = useCan('edit-settings');

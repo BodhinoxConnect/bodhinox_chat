@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ resolveCalls: 0, hit: true, feature: true, uploads: false as boolean | null, hours: null as unknown }));
+const h = vi.hoisted(() => ({ resolveCalls: 0, hit: true, feature: true, uploads: false as boolean | null, prechat: {} as unknown, hours: null as unknown }));
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({
     $queryRaw: async () => {
@@ -10,7 +10,7 @@ vi.mock('@/lib/db/prisma', () => ({
   }),
 }));
 vi.mock('@/lib/db/tenant', () => ({
-  withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [{ allowed_domains: ['shop.example.com'], visitor_uploads: h.uploads }] }),
+  withTenant: async (_ctx: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => [{ allowed_domains: ['shop.example.com'], visitor_uploads: h.uploads, prechat_form: h.prechat }] }),
 }));
 vi.mock('@/lib/billing/entitlements', async () => {
   class PlanLimitError extends Error {}
@@ -21,7 +21,8 @@ vi.mock('@/lib/inbox/inbox-settings', () => ({
   readInboxSettings: async () => ({ timezone: 'UTC', working_hours: h.hours ?? {} }),
 }));
 
-import { clearWidgetGateCache, corsOrigin, publicConfig, widgetGate } from './public-config';
+import { offForm, publicPrechat } from './prechat';
+import { clearWidgetGateCache, corsOrigin, forgetWidgetGate, publicConfig, widgetGate } from './public-config';
 
 const KEY = 'wk_abcdefghijklmnopqrstuvwx';
 
@@ -68,7 +69,7 @@ describe('website chat public config', () => {
     const now = 1_000_000;
     const gate = await widgetGate(KEY, now);
     expect(gate).toEqual({ accountId: '11111111-1111-4111-8111-111111111111', widgetId: '22222222-2222-4222-8222-222222222222',
-      allowedDomains: ['shop.example.com'], visitorUploads: false, away: false });
+      allowedDomains: ['shop.example.com'], visitorUploads: false, away: false, prechat: publicPrechat(offForm()) });
     await widgetGate(KEY, now + 14_999);
     expect(h.resolveCalls).toBe(1);
     await widgetGate(KEY, now + 15_000);
@@ -97,4 +98,18 @@ describe('website chat public config', () => {
     expect(corsOrigin(req('null'), ['shop.example.com'])).toBeNull();
     expect(corsOrigin(req(), ['shop.example.com'])).toBeNull();
   });
+});
+
+it('[v1.2-w5] the gate carries the public form only, GET config does not, and forgetWidgetGate drops one key', async () => {
+  const field_id = '77777777-7777-4777-8777-777777777777';
+  h.prechat = { mode: 'before', questions: [{ id: 'q1', label: 'Which?', field_id, required: true }] };
+  const gate = await widgetGate(KEY, 1);
+  expect(gate?.prechat).toMatchObject({ mode: 'before', questions: [{ id: 'q1', label: 'Which?', required: true }] });
+  expect(JSON.stringify(gate)).not.toContain(field_id);
+  expect(JSON.stringify(publicConfig(KEY, gate!))).not.toContain('prechat');
+  h.prechat = { mode: 'nonsense' };
+  expect((await widgetGate(KEY, 2))?.prechat.mode).toBe('before');
+  forgetWidgetGate(KEY);
+  expect((await widgetGate(KEY, 3))?.prechat.mode).toBe('off');
+  h.prechat = {};
 });

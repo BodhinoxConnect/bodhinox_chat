@@ -26,3 +26,6 @@ export const CALL_ACTION_LIMIT = { limit: 30, windowMs: 60_000 };
 
 /** GET /api/calls/active, per member (several tabs at one request per 4 s fit comfortably). */
 export const CALL_ACTIVE_LIMIT = { limit: 120, windowMs: 60_000 };
+
+/** GET /api/calls and /api/calls/missed (v2.0-d), per member: the list, open chats and the once-a-minute missed marks. */
+export const CALL_LIST_LIMIT = { limit: 120, windowMs: 60_000 };

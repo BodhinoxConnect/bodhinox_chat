@@ -4,7 +4,8 @@
  * called by settlePaymentTx under the payment and appointment row locks and
  * re-checks capacity when the hold's time ran out. The payment-link job
  * creates the link (reference ap_..., appointment_id set at insert, expireBy at least
- * the hold's end) and sends it once.
+ * the hold's end) and sends it once. Where WhatsApp Pay can be used it asks for the
+ * payment inside the chat instead (v2.1-c); every refusal falls back to the link.
  *
  * Sending: every refusal is decided before the send and recorded in
  * appointment_messages (kind payment_link) for this hold version; the send
@@ -24,6 +25,7 @@ import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import {
   createPaymentLinkRecord, MIN_EXPIRE_MINUTES, PaymentLinkError, sendPaymentLinkMessage, type PaymentLinkView,
 } from '@/lib/payments/links';
+import { appointmentPayInChatReference, requestPayInChat } from '@/lib/payments/whatsapp-pay/system';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
 import { confirmPaidHold, getAppointment, type ConfirmPaidHoldOutcome } from './booking';
 import { formatAppointmentTime, settleMessage } from './customer-send';
@@ -156,6 +158,22 @@ export async function handleAppointmentPaymentLinkJob(
   // Razorpay needs at least 15 minutes; a hold ending sooner keeps its own end,
   // and a capture after it takes the late-payment path (confirmPaidHold).
   const expireBy = new Date(Math.max((row.hold_expires_at as Date).getTime(), now.getTime() + MIN_EXPIRE_MINUTES * MINUTE));
+  const t = getT('AppointmentNotices');
+  const texts = {
+    service: row.service_name,
+    time: formatAppointmentTime(row.start_at, row.timezone),
+    amount: formatMoney(amountMinor, currency, { locale: 'en' }),
+  };
+  const inChat = await requestPayInChat({
+    accountId, conversationId: p.conversationId, referenceId: appointmentPayInChatReference(row.id, payload.version), appointmentId: row.id,
+    currency, bill: { amountMinor, description: row.service_name }, message: t('payInChat', texts).slice(0, 900), expireBy,
+  });
+  if (inChat.kind === 'sent' || inChat.kind === 'settled') return settle(accountId, payload, { status: 'sent', reason: null });
+  if (inChat.kind === 'uncertain') {
+    // The request may be in the chat: no link beside it, and never asked again.
+    await settle(accountId, payload, { status: 'outcome_unknown', reason: 'uncertain' });
+    throw new UncertainDispatchError();
+  }
   let link: PaymentLinkView;
   try {
     const created = await createPaymentLinkRecord({
@@ -187,12 +205,7 @@ export async function handleAppointmentPaymentLinkJob(
       : { status: 'failed', reason: 'link_not_ready' });
   }
 
-  const t = getT('AppointmentNotices');
-  const message = t('paymentLink', {
-    service: row.service_name,
-    time: formatAppointmentTime(row.start_at, row.timezone),
-    amount: formatMoney(amountMinor, currency, { locale: 'en' }),
-  });
+  const message = t('paymentLink', texts);
   try {
     const userId = await resolveAuditUserId(createAdminClient({ accountId, role: 'owner' }), accountId);
     await sendPaymentLinkMessage({

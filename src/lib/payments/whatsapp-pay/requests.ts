@@ -10,15 +10,20 @@
  *  - Only the worker role changes a row after the claim (sent, rejected,
  *    unknown here; paid and the rest from v2.1-b's verified settlement). The
  *    app role cannot UPDATE whatsapp_pay_requests at all.
+ *  - A request made by a flow, booking or shop order (v2.1-c, system.ts) is
+ *    claimed by the worker under its own reference, bound to its subject, and
+ *    an order or appointment never holds two live payment instruments (links.ts
+ *    assertNoLiveLink is the other half of that rule, under the same row lock).
  *  - Logs carry the request id and a code only: no customer text, phone or token.
  */
 
-import { getWorkerPrisma } from '@/lib/db/prisma';
+import { getPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { getT } from '@/lib/i18n/translate';
 import { conversationVisibleSql } from '@/lib/inbox/inbox-scope';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import type { SendResult } from '@/lib/payments/http';
+import { LIVE_LINK_STATUSES } from '@/lib/payments/links';
 import { manualReplyBlockIn } from '@/lib/platform/lifecycle';
 import { agentSenderId } from '@/lib/whatsapp/agent-attribution';
 import { decrypt } from '@/lib/whatsapp/encryption';
@@ -29,7 +34,7 @@ import { whatsappPayEnabled } from './enabled';
 import { WhatsAppPayError } from './errors';
 import {
   bubblePayload, buildOrderDetailsInteractive, fromStoredItems, normalizeBody, normalizeOrder, requestReference,
-  toStoredItems, validateExpiry, type PayBubbleStatus, type WaPayBeneficiary, type WaPayItem,
+  toStoredItems, validateExpiry, WA_PAY_REFERENCE, type PayBubbleStatus, type WaPayBeneficiary, type WaPayItem,
 } from './payload';
 
 /** A claimed row older than this is treated as interrupted (the Meta call times out at 15 s). */
@@ -37,6 +42,9 @@ export const STALE_CLAIMED_MS = 2 * 60_000;
 
 export const WA_PAY_REQUEST_STATUSES = ['claimed', 'sent', 'paid', 'failed', 'cancelled', 'expired', 'rejected', 'unknown'] as const;
 export type WaPayRequestStatus = (typeof WA_PAY_REQUEST_STATUSES)[number];
+
+/** Statuses of a request that may still take the customer's money (until expires_at); links.ts assertNoLiveLink uses the same list. */
+export const LIVE_PAY_REQUEST_STATUSES = ['claimed', 'sent', 'unknown'] as const;
 
 export interface WaPayRequestRow {
   id: string;
@@ -88,6 +96,9 @@ export interface WaPayRequestView {
   conversation_id: string | null;
   contact_id: string | null;
   order_id: string | null;
+  appointment_id: string | null;
+  /** Who asked: an agent from the inbox, or a flow step, shop order or booking. */
+  origin: 'agent' | 'flow' | 'order' | 'booking';
   sent_at: string | null;
   paid_at: string | null;
   expires_at: string | null;
@@ -114,6 +125,8 @@ export function toView(row: WaPayRequestRow): WaPayRequestView {
     conversation_id: row.conversation_id,
     contact_id: row.contact_id,
     order_id: row.order_id,
+    appointment_id: row.appointment_id,
+    origin: row.flow_run_id ? 'flow' : row.appointment_id ? 'booking' : row.order_id ? 'order' : 'agent',
     sent_at: iso(row.sent_at),
     paid_at: iso(row.paid_at),
     expires_at: iso(row.expires_at),
@@ -177,12 +190,66 @@ export async function getPayRequestView(tx: TenantTransaction, accountId: string
   return rows[0] ? toView(rows[0]) : null;
 }
 
-export interface CreatePayRequestInput {
+/** A page cursor: the last row's created_at (UTC, microseconds) and id. */
+export const PAY_REQUEST_CURSOR = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+export interface ListPayRequestsFilter {
+  status?: WaPayRequestStatus;
+  /** The previous page's nextBefore (PAY_REQUEST_CURSOR). */
+  before?: string;
+  limit?: number;
+}
+
+/**
+ * Newest first, as the caller's own role may see them (the same conversation
+ * visibility as getPayRequestView). `nextBefore` is set while older rows remain.
+ */
+export async function listPayRequests(tx: TenantTransaction, accountId: string, filter: ListPayRequestsFilter = {}): Promise<{ requests: WaPayRequestView[]; nextBefore: string | null }> {
+  const limit = Math.min(Math.max(Math.trunc(filter.limit ?? 50), 1), 100);
+  const [beforeAt, beforeId] = filter.before?.split('|') ?? [null, null];
+  const rows = await tx.$queryRawUnsafe<(WaPayRequestRow & { cursor_at: string })[]>(
+    `SELECT ${ROW_COLUMNS.split(',').map((c) => `w.${c.trim()}`).join(',')},
+       to_char(w.created_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at FROM whatsapp_pay_requests w
+     WHERE w.account_id=$1::uuid AND ($2::text IS NULL OR w.status=$2::text) AND ($3::text IS NULL OR (w.created_at,w.id)<($3::text::timestamptz,$4::uuid))
+       AND (w.conversation_id IS NULL OR EXISTS (SELECT 1 FROM conversations c
+         WHERE c.account_id=w.account_id AND c.id=w.conversation_id AND ${conversationVisibleSql('c')}))
+     ORDER BY w.created_at DESC, w.id DESC LIMIT $5`, accountId, filter.status ?? null, beforeAt, beforeId, limit + 1);
+  const page = rows.slice(0, limit);
+  const last = page[page.length - 1];
+  return { requests: page.map(toView), nextBefore: rows.length > limit ? `${last.cursor_at}|${last.id}` : null };
+}
+
+/** The job that cancels one sent request whose order or booking has closed (system.ts handlePayCancelJob). */
+export const PAY_CANCEL_JOB = 'payments.whatsapp_pay_cancel';
+
+/** Queues a cancel for the subject's sent requests, in the transaction that closes it (the counterpart of payments.cancel_link). */
+export async function queueCancelLivePayRequestsTx(tx: TenantTransaction, accountId: string, subject: { orderId: string } | { appointmentId: string }): Promise<void> {
+  const orderId = 'orderId' in subject ? subject.orderId : null;
+  const appointmentId = 'appointmentId' in subject ? subject.appointmentId : null;
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
+    SELECT ${PAY_CANCEL_JOB}, w.account_id, jsonb_build_object('requestId', w.id::text), 'wapay-cancel:' || w.id::text
+    FROM whatsapp_pay_requests w WHERE w.account_id=${accountId}::uuid AND w.status='sent'
+      AND (w.order_id=${orderId}::uuid OR w.appointment_id=${appointmentId}::uuid)
+    ON CONFLICT (dedupe_key) DO NOTHING`;
+}
+
+/**
+ * Queues the flow step waiting on a request that just became paid, cancelled or
+ * expired, in the transaction that stores it: the caller resumes the flow itself
+ * right after, and this job (idempotent, a minute later) covers a process that
+ * stopped in between. Call it after the status update.
+ */
+export async function queuePayRequestResumeTx(tx: TenantTransaction, accountId: string, requestId: string): Promise<void> {
+  await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
+    SELECT 'payments.whatsapp_pay_event', w.account_id, jsonb_build_object('referenceId', w.reference_id, 'hint', 'other'),
+      'wapay-resume:' || w.id::text || ':' || w.status, now() + interval '1 minute'
+    FROM whatsapp_pay_requests w WHERE w.account_id=${accountId}::uuid AND w.id=${requestId}::uuid AND w.flow_run_id IS NOT NULL
+    ON CONFLICT (dedupe_key) DO NOTHING`;
+}
+
+interface PayRequestContent {
   accountId: string;
-  userId: string;
-  role: NonNullable<TenantContext['role']>;
   conversationId: string;
-  clientRequestId: string;
   amountMinor?: number | null;
   items?: WaPayItem[] | null;
   taxMinor?: number | null;
@@ -192,9 +259,30 @@ export interface CreatePayRequestInput {
   message: string;
   expireBy?: Date | null;
   beneficiary?: WaPayBeneficiary | null;
-  /** A member sent it from the inbox (refused while a platform admin blocks manual replies). */
-  manual: true;
 }
+
+/** A member sent it from the inbox (refused while a platform admin blocks manual replies). */
+export interface ManualPayRequestInput extends PayRequestContent {
+  manual: true;
+  userId: string;
+  role: NonNullable<TenantContext['role']>;
+  clientRequestId: string;
+}
+
+/** A flow step, booking or shop order asks for it, as the worker. Only system.ts requestPayInChat builds this. */
+export interface SystemPayRequestInput extends PayRequestContent {
+  manual: false;
+  system: {
+    /** 'wp_' + 32 characters, one per step, hold or checkout attempt: a replay finds the same row. */
+    referenceId: string;
+    orderId?: string | null;
+    appointmentId?: string | null;
+    flowRunId?: string | null;
+    nodeKey?: string | null;
+  };
+}
+
+export type CreatePayRequestInput = ManualPayRequestInput | SystemPayRequestInput;
 
 export interface CreatePayRequestResult {
   request: WaPayRequestView;
@@ -211,6 +299,34 @@ const sendResultOf = (status: string): SendResult => {
 };
 
 /**
+ * The order or appointment a system request pays for: it must be this
+ * workspace's and the conversation's own customer's, and hold no other live
+ * payment instrument. Its row is locked, so a link and a request created at the
+ * same moment cannot both pass.
+ */
+async function claimSubject(tx: TenantTransaction, accountId: string, system: SystemPayRequestInput['system'], contactId: string): Promise<void> {
+  const orderId = system.orderId ?? null;
+  const appointmentId = system.appointmentId ?? null;
+  if (orderId && appointmentId) throw new WhatsAppPayError('invalid_request');
+  if (!orderId && !appointmentId) return;
+  const [subject] = orderId
+    ? await tx.$queryRaw<{ contact_id: string | null; cod: boolean }[]>`SELECT contact_id::text AS contact_id,(payment_method='cod' AND paid_at IS NULL) AS cod
+        FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid FOR UPDATE`
+    : await tx.$queryRaw<{ contact_id: string | null; cod: boolean }[]>`SELECT contact_id::text AS contact_id,false AS cod
+        FROM appointments WHERE account_id=${accountId}::uuid AND id=${appointmentId}::uuid FOR UPDATE`;
+  if (!subject || subject.contact_id !== contactId) throw new WhatsAppPayError('conversation_not_found');
+  if (subject.cod) throw new WhatsAppPayError('instrument_exists');
+  const live = await tx.$queryRaw<{ one: number }[]>`
+    SELECT 1 AS one FROM payment_links WHERE account_id=${accountId}::uuid AND (order_id=${orderId}::uuid OR appointment_id=${appointmentId}::uuid)
+      AND status = ANY(${[...LIVE_LINK_STATUSES]}::text[])
+    UNION ALL
+    SELECT 1 AS one FROM whatsapp_pay_requests WHERE account_id=${accountId}::uuid AND (order_id=${orderId}::uuid OR appointment_id=${appointmentId}::uuid)
+      AND reference_id<>${system.referenceId} AND status = ANY(${[...LIVE_PAY_REQUEST_STATUSES]}::text[]) AND (expires_at IS NULL OR expires_at>now())
+    LIMIT 1`;
+  if (live[0]) throw new WhatsAppPayError('instrument_exists');
+}
+
+/**
  * Claims a request and sends its order_details bubble into the conversation.
  * Refusals before anything is written throw WhatsAppPayError; the send's own
  * outcome is reported in `send` (sent / rejected / uncertain), never thrown.
@@ -224,8 +340,11 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
   });
   const body = normalizeBody(input.message);
   validateExpiry(input.expireBy);
-  const referenceId = requestReference(input.accountId, input.userId, input.clientRequestId);
-  const context: TenantContext = { accountId: input.accountId, userId: input.userId, role: input.role };
+  const system = input.manual ? null : input.system;
+  const userId = input.manual ? input.userId : null;
+  const referenceId = input.manual ? requestReference(input.accountId, input.userId, input.clientRequestId) : input.system.referenceId;
+  if (!WA_PAY_REFERENCE.test(referenceId)) throw new WhatsAppPayError('invalid_request');
+  const context: TenantContext = input.manual ? { accountId: input.accountId, userId: input.userId, role: input.role } : { accountId: input.accountId, role: 'owner' };
 
   const claimed = await withTenant(context, async (tx) => {
     const block = input.manual ? await manualReplyBlockIn(tx, input.accountId) : null;
@@ -233,25 +352,33 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
     const loaded = await loadPayInChatFacts(tx, input.accountId, input.conversationId);
     if (!loaded) throw new WhatsAppPayError('conversation_not_found');
     const existing = await selectPayRequestByReference(tx, input.accountId, referenceId);
-    if (existing) return { row: existing, created: false, redrive: redriveOf(existing, input.conversationId, loaded) };
+    if (existing) {
+      // A system reference stands for one amount: the same step or attempt never asks for two.
+      if (system && Number(existing.amount_minor) !== totals.amountMinor) throw new WhatsAppPayError('reference_conflict');
+      return { row: existing, created: false, redrive: redriveOf(existing, input.conversationId, loaded) };
+    }
     const decision = decidePayInChat({ ...loaded.facts, currency: 'INR', amountMinor: totals.amountMinor, hasBeneficiary: Boolean(input.beneficiary) });
     if (decision.mode === 'link') throw new WhatsAppPayError(decision.reason);
     const send = loaded.send!;
     const config = loaded.config!;
+    if (system) await claimSubject(tx, input.accountId, system, send.contactId);
     const inserted = await tx.$queryRawUnsafe<WaPayRequestRow[]>(
       `INSERT INTO whatsapp_pay_requests(account_id,reference_id,whatsapp_config_id,configuration_name,goods_type,currency,amount_minor,
-        subtotal_minor,tax_minor,shipping_minor,discount_minor,items,body_text,beneficiary,contact_id,conversation_id,status,expires_at,created_by)
-       VALUES($1::uuid,$2,$3::uuid,$4,$5,'INR',$6,$7,$8,$9,$10,$11::jsonb,$12,$17::jsonb,$13::uuid,$14::uuid,'claimed',$15::timestamptz,$16::uuid)
+        subtotal_minor,tax_minor,shipping_minor,discount_minor,items,body_text,beneficiary,contact_id,conversation_id,status,expires_at,created_by,
+        order_id,appointment_id,flow_run_id,node_key)
+       VALUES($1::uuid,$2,$3::uuid,$4,$5,'INR',$6,$7,$8,$9,$10,$11::jsonb,$12,$17::jsonb,$13::uuid,$14::uuid,'claimed',$15::timestamptz,$16::uuid,
+        $18::uuid,$19::uuid,$20::uuid,$21)
        ON CONFLICT (reference_id) DO NOTHING RETURNING ${ROW_COLUMNS}`,
       input.accountId, referenceId, send.configId, config.configuration_name, config.goods_type, totals.amountMinor,
       totals.subtotalMinor, totals.taxMinor, totals.shippingMinor, totals.discountMinor, JSON.stringify(toStoredItems(items)), body,
-      send.contactId, input.conversationId, input.expireBy ?? null, input.userId, input.beneficiary ? JSON.stringify(input.beneficiary) : null);
+      send.contactId, input.conversationId, input.expireBy ?? null, userId, input.beneficiary ? JSON.stringify(input.beneficiary) : null,
+      system?.orderId ?? null, system?.appointmentId ?? null, system?.flowRunId ?? null, system?.nodeKey ?? null);
     if (inserted[0]) return { row: inserted[0], created: true, redrive: { kind: 'go' as const, send, config } };
     const raced = await selectPayRequestByReference(tx, input.accountId, referenceId);
     if (!raced) throw new WhatsAppPayError('reference_conflict');
     // Another attempt claimed it a moment ago and is sending it now.
     return { row: raced, created: false, redrive: { kind: 'stored' as const } };
-  });
+  }, input.manual ? getPrisma() : getWorkerPrisma());
 
   const outcome = claimed.created ? 'created' as const : 'existing' as const;
   let row = claimed.row;
@@ -259,7 +386,7 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
   // Not claimed, claimed and fresh (another attempt is sending it right now), or replayed for another conversation: the stored outcome.
   if (redrive.kind === 'stored') return { request: toView(row), outcome, send: sendResultOf(row.status) };
   // Claimed, stale and no longer sendable as claimed: never call Meta. Settle from the earlier attempt's intent.
-  if (redrive.kind === 'blocked') return settleWithoutSending(input.accountId, input.userId, row, outcome);
+  if (redrive.kind === 'blocked') return settleWithoutSending(input.accountId, userId, row, outcome);
   // Claimed and stale but still eligible: an attempt was interrupted. dispatchOnce returns its stored accepted
   // result, or refuses (uncertain) when the earlier call's outcome is unknown: Meta is never called twice.
   const { send, config } = redrive;
@@ -296,7 +423,7 @@ export async function createWhatsAppPayRequest(input: CreatePayRequestInput): Pr
     return { request: toView(row), outcome, send: sendResultOf('unknown') };
   }
 
-  return finalizeOrUncertain(input.accountId, input.userId, row, sent.messageId, outcome);
+  return finalizeOrUncertain(input.accountId, userId, row, sent.messageId, outcome);
 }
 
 type Redrive =
@@ -329,7 +456,7 @@ async function acceptedSend(accountId: string, id: string): Promise<MetaSendResu
 }
 
 /** A stale claim that may not be sent now: finalize it if Meta already accepted it, otherwise leave it for review. */
-async function settleWithoutSending(accountId: string, userId: string, row: WaPayRequestRow, outcome: CreatePayRequestResult['outcome']): Promise<CreatePayRequestResult> {
+async function settleWithoutSending(accountId: string, userId: string | null, row: WaPayRequestRow, outcome: CreatePayRequestResult['outcome']): Promise<CreatePayRequestResult> {
   const accepted = await acceptedSend(accountId, row.id);
   if (accepted) return finalizeOrUncertain(accountId, userId, row, accepted.messageId, outcome);
   const updated = (await markFailedSend(accountId, row.id, 'unknown', null)) ?? row;
@@ -342,7 +469,7 @@ async function settleWithoutSending(accountId: string, userId: string, row: WaPa
  * uncertain (never "failed"), so nobody sends a second bubble; a later replay of the same id
  * finalizes it from the accepted intent without calling Meta.
  */
-async function finalizeOrUncertain(accountId: string, userId: string, row: WaPayRequestRow, wamid: string, outcome: CreatePayRequestResult['outcome']): Promise<CreatePayRequestResult> {
+async function finalizeOrUncertain(accountId: string, userId: string | null, row: WaPayRequestRow, wamid: string, outcome: CreatePayRequestResult['outcome']): Promise<CreatePayRequestResult> {
   try {
     const finalized = await finalizeSent(accountId, userId, row, wamid);
     return { request: toView(finalized.row), outcome, send: { status: 'sent', message_id: finalized.messageId } };
@@ -379,21 +506,22 @@ async function markFailedSend(accountId: string, id: string, status: 'rejected' 
   });
 }
 
-/** One worker transaction: the row becomes 'sent', the bubble is stored in the thread and the bot pauses. */
-async function finalizeSent(accountId: string, userId: string, row: WaPayRequestRow, wamid: string): Promise<{ row: WaPayRequestRow; messageId: string | null }> {
+/** One worker transaction: the row becomes 'sent', the bubble is stored in the thread and, for an agent's send only, the bot pauses. */
+async function finalizeSent(accountId: string, userId: string | null, row: WaPayRequestRow, wamid: string): Promise<{ row: WaPayRequestRow; messageId: string | null }> {
   return worker(accountId, async (tx) => {
     await tx.$executeRaw`UPDATE whatsapp_pay_requests SET status='sent',wa_message_id=${wamid},sent_at=NOW(),failure_code=NULL
       WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status IN ('claimed','unknown')`;
     let messageId: string | null = null;
+    const sender = userId ? 'agent' as const : 'bot' as const;
     if (row.conversation_id) {
       const inserted = await tx.$queryRaw<{ id: string }[]>`INSERT INTO messages(account_id,conversation_id,sender_type,sender_id,content_type,
           content_text,interactive_payload,message_id,status)
-        VALUES(${accountId}::uuid,${row.conversation_id}::uuid,'agent',${agentSenderId('agent', userId)}::uuid,'interactive',
+        VALUES(${accountId}::uuid,${row.conversation_id}::uuid,${sender},${agentSenderId(sender, userId)}::uuid,'interactive',
           ${row.body_text},${JSON.stringify(bubblePayload(row))}::jsonb,${wamid},'sent')
         ON CONFLICT(conversation_id,message_id) DO NOTHING RETURNING id::text AS id`;
       messageId = inserted[0]?.id ?? null;
-      // An agent stepping in pauses the bot, as every inbox send does.
-      await tx.$executeRaw`UPDATE conversations SET last_message_text=${row.body_text},last_message_at=NOW(),updated_at=NOW(),bot_paused=true
+      // An agent stepping in pauses the bot, as every inbox send does; a flow, booking or order does not.
+      await tx.$executeRaw`UPDATE conversations SET last_message_text=${row.body_text},last_message_at=NOW(),updated_at=NOW(),bot_paused=(bot_paused OR ${userId !== null})
         WHERE account_id=${accountId}::uuid AND id=${row.conversation_id}::uuid`;
     }
     return { row: (await selectPayRequestById(tx, accountId, row.id)) ?? row, messageId };

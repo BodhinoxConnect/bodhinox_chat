@@ -14,11 +14,12 @@ import { ingestInboundMessageTx } from '@/lib/whatsapp/ingest';
 import { cleanChatText } from './config';
 import { webchatMediaUrl } from './media-url';
 import { hostAllowed, type ParsedPage } from './page-url';
+import { consentCovers, parsePrechatForm, requirementsOf } from './prechat';
 import { newVisitorToken, visitorTokenHash } from './visitor-token';
 import { withWebchatWriteSlot } from './write-gate';
 
 export type WebchatPublicCode = 'not_found' | 'unauthorized' | 'invalid' | 'domain_not_allowed'
-  | 'uploads_off' | 'unsupported_type';
+  | 'uploads_off' | 'unsupported_type' | 'consent_required' | 'details_required';
 
 export class WebchatPublicError extends Error {
   constructor(readonly code: WebchatPublicCode) {
@@ -43,30 +44,31 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Visitor text (config.ts cleanChatText): the same rule the team's replies use. */
 export const normalizeVisitorText = cleanChatText;
 
-interface WidgetRef { accountId: string; widgetId: string }
+export interface WidgetRef { accountId: string; widgetId: string }
 
 function inWorkspace<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
   return withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
 }
 
-/** Write transactions (session, message) take a per-process slot first (write-gate.ts). */
-function writeInWorkspace<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
+/** Write transactions (session, details, message) take a per-process slot first (write-gate.ts). */
+export function writeInWorkspace<T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> {
   return withWebchatWriteSlot(() => inWorkspace(accountId, work));
 }
 
-/** The widget still serves visitors (enabled, not deleted, plan feature, not suspended); returns its owner, domains and upload setting. */
-export async function recheckWidget(tx: TenantTransaction, ref: WidgetRef): Promise<{ ownerUserId: string; allowedDomains: string[]; visitorUploads: boolean }> {
-  const [row] = await tx.$queryRaw<{ owner_user_id: string | null; allowed_domains: string[]; visitor_uploads: boolean | null }[]>`
-    SELECT a.owner_user_id::text AS owner_user_id, w.allowed_domains,
+/** The widget still serves visitors (enabled, not deleted, plan feature, not suspended); returns its owner, domains, upload setting and raw pre-chat form. */
+export async function recheckWidget(tx: TenantTransaction, ref: WidgetRef): Promise<{ ownerUserId: string; allowedDomains: string[]; visitorUploads: boolean; prechatForm: unknown }> {
+  const [row] = await tx.$queryRaw<{ owner_user_id: string | null; allowed_domains: string[]; visitor_uploads: boolean | null; prechat_form: unknown }[]>`
+    SELECT a.owner_user_id::text AS owner_user_id, w.allowed_domains, w.prechat_form,
       (w.settings->>'visitor_uploads')='true' AS visitor_uploads FROM web_widgets w JOIN accounts a ON a.id=w.account_id
     WHERE w.account_id=${ref.accountId}::uuid AND w.id=${ref.widgetId}::uuid AND w.enabled AND w.deleted_at IS NULL`;
   if (!row?.owner_user_id) throw new WebchatPublicError('not_found');
   await requireFeature(tx, ref.accountId, 'web_chat');
   await requireSendingAllowed(tx, ref.accountId);
-  return { ownerUserId: row.owner_user_id, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true };
+  return { ownerUserId: row.owner_user_id, allowedDomains: row.allowed_domains ?? [], visitorUploads: row.visitor_uploads === true,
+    prechatForm: row.prechat_form };
 }
 
-interface VisitorRow { id: string; contact_id: string | null }
+export interface VisitorRow { id: string; contact_id: string | null }
 
 export async function findVisitor(tx: TenantTransaction, ref: WidgetRef, tokenHash: string, lock: boolean): Promise<VisitorRow | null> {
   const rows = await tx.$queryRaw<VisitorRow[]>`SELECT id::text AS id, contact_id::text AS contact_id FROM web_visitors
@@ -82,6 +84,41 @@ async function visitorConversation(tx: TenantTransaction, ref: WidgetRef, contac
     WHERE account_id=${ref.accountId}::uuid AND contact_id=${contactId}::uuid AND channel='webchat'
       AND web_widget_id=${ref.widgetId}::uuid`;
   return rows[0]?.id ?? null;
+}
+
+/**
+ * v1.2-w5: the visitor's contact, created on first need (its first message or its details) and linked
+ * to the visitor and its visits. Phone-less like an Instagram contact; never matched to an existing
+ * contact by anything typed. Needs the locked visitor row and app.user_id set to the owner.
+ */
+export async function ensureVisitorContact(tx: TenantTransaction, ref: WidgetRef, visitor: VisitorRow, ownerUserId: string):
+  Promise<{ contactId: string; created: boolean }> {
+  if (visitor.contact_id) return { contactId: visitor.contact_id, created: false };
+  const [contact] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO contacts(account_id,user_id,phone,name)
+    VALUES(${ref.accountId}::uuid,${ownerUserId}::uuid,'',NULL) RETURNING id::text AS id`;
+  await tx.$executeRaw`UPDATE web_visitors SET contact_id=${contact.id}::uuid
+    WHERE account_id=${ref.accountId}::uuid AND id=${visitor.id}::uuid`;
+  await tx.$executeRaw`UPDATE web_chat_sessions SET contact_id=${contact.id}::uuid
+    WHERE account_id=${ref.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid AND contact_id IS NULL`;
+  return { contactId: contact.id, created: true };
+}
+
+/**
+ * v1.2-w5: with the form set to "before", a visitor without a chat must have sent what it requires
+ * (consent, and the required details) before anything is stored. A chat that exists is never blocked.
+ * Consent must cover the wording the form has now; details sent earlier stay accepted even when the
+ * form has since come to require another field.
+ */
+export async function requireDetails(tx: TenantTransaction, ref: WidgetRef, visitor: VisitorRow, prechatForm: unknown): Promise<void> {
+  const form = parsePrechatForm(prechatForm);
+  const need = requirementsOf(form);
+  if (!need.consent && !need.lead) return;
+  if (await visitorConversation(tx, ref, visitor.contact_id)) return;
+  const given = await tx.$queryRaw<{ consent_at: Date | null; consent_version: string | null; lead_at: Date | null }[]>`
+    SELECT consent_at, consent_version, lead_at FROM web_chat_sessions
+    WHERE account_id=${ref.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid AND (consent_at IS NOT NULL OR lead_at IS NOT NULL)`;
+  const consented = given.some((row) => row.consent_at !== null && consentCovers(form, row.consent_version, row.consent_at));
+  if ((need.consent && !consented) || (need.lead && !given.some((row) => row.lead_at !== null))) throw new WebchatPublicError('details_required');
 }
 
 export interface OpenSessionInput extends WidgetRef {
@@ -155,7 +192,7 @@ export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{
   if (!content) throw new WebchatPublicError('invalid');
   const metaMessageId = `wc_${input.clientMessageId.toLowerCase()}`;
   return writeInWorkspace(input.accountId, async (tx) => {
-    const { ownerUserId, visitorUploads } = await recheckWidget(tx, input);
+    const { ownerUserId, visitorUploads, prechatForm } = await recheckWidget(tx, input);
     if (input.requireUploads && !visitorUploads) throw new WebchatPublicError('uploads_off');
     // contacts.user_id / conversations.user_id: the workspace owner (historical audit identity).
     await tx.$queryRaw`SELECT set_config('app.user_id', ${ownerUserId}, true)`;
@@ -163,19 +200,8 @@ export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{
     if (!visitor) throw new WebchatPublicError('unauthorized');
     const limited = input.limit ? await input.limit() : null;
     if (limited) throw new WebchatRateLimited(limited);
-    let contactId = visitor.contact_id;
-    let contactCreated = false;
-    if (!contactId) {
-      // Phone-less like an Instagram contact; never matched to an existing contact by anything typed.
-      const [contact] = await tx.$queryRaw<{ id: string }[]>`INSERT INTO contacts(account_id,user_id,phone,name)
-        VALUES(${input.accountId}::uuid,${ownerUserId}::uuid,'',NULL) RETURNING id::text AS id`;
-      contactId = contact.id;
-      contactCreated = true;
-      await tx.$executeRaw`UPDATE web_visitors SET contact_id=${contactId}::uuid
-        WHERE account_id=${input.accountId}::uuid AND id=${visitor.id}::uuid`;
-      await tx.$executeRaw`UPDATE web_chat_sessions SET contact_id=${contactId}::uuid
-        WHERE account_id=${input.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid AND contact_id IS NULL`;
-    }
+    await requireDetails(tx, input, visitor, prechatForm);
+    const { contactId, created: contactCreated } = await ensureVisitorContact(tx, input, visitor, ownerUserId);
     let conversationId = await visitorConversation(tx, input, contactId);
     let conversationCreated = false;
     if (!conversationId) {
@@ -194,7 +220,9 @@ export async function ingestWebchatMessage(input: IngestWebchatInput): Promise<{
         : { contentType: content.contentType, contentText: content.contentType === 'document' ? content.name : null,
             mediaUrl: content.mediaUrl, mediaType: content.mediaType }),
       interactiveReplyId: null,
-      replyToMessageId: null, createdAt, wasContactCreated: contactCreated, wasConversationCreated: conversationCreated,
+      replyToMessageId: null, createdAt,
+      // A contact the pre-chat form created moments ago still counts as new on its first message.
+      wasContactCreated: contactCreated || conversationCreated, wasConversationCreated: conversationCreated,
     });
     await tx.$executeRaw`UPDATE web_chat_sessions SET conversation_id=${conversationId}::uuid, last_seen_at=now() WHERE id=(
       SELECT id FROM web_chat_sessions WHERE account_id=${input.accountId}::uuid AND web_visitor_id=${visitor.id}::uuid

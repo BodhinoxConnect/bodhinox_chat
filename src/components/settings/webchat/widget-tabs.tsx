@@ -2,8 +2,7 @@
 
 /**
  * One website chat widget's settings, as tabs. Later batches add one file and one registry line each
- * (v1.2-w6 appearance, w7 display rules, w5 pre-chat form); the tab bar shows only once a second tab
- * is registered.
+ * (v1.2-w6 appearance, w7 display rules); the tab bar shows only while more than one tab is registered.
  */
 import { useState, type ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
@@ -11,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import type { WebWidgetDetail } from '@/lib/webchat/widgets';
 import { SectionTabsBar } from '../section-tabs-bar';
 import { GeneralTab } from './general-tab';
+import { FormTab } from './form-tab';
 
 export interface WidgetTabProps {
   widget: WebWidgetDetail;
@@ -26,6 +26,7 @@ export type WidgetTabId = 'general' | 'appearance' | 'rules' | 'form';
 
 export const WIDGET_TABS: { id: WidgetTabId; Component: ComponentType<WidgetTabProps> }[] = [
   { id: 'general', Component: GeneralTab },
+  { id: 'form', Component: FormTab },
 ];
 
 export function WidgetTabs(props: WidgetTabProps) {

@@ -72,3 +72,10 @@ describe('parseParentMessage', () => {
     expect(parsed).not.toHaveProperty('token');
   });
 });
+
+it('[v1.2-w5] identify: bounded strings or null, extra fields dropped', () => {
+  const identify = (over: Record<string, unknown>) => parseParentMessage({ source: 'bodhinox-chat', v: 1, type: 'identify', ...over });
+  expect(identify({ name: 'Asha', email: null, user_id: 7 })).toEqual({ source: 'bodhinox-chat', v: 1, type: 'identify', name: 'Asha', email: null, phone: null });
+  for (const bad of [{ name: 5 }, { name: 'x'.repeat(121) }, { email: 'x'.repeat(255) }, { phone: '1'.repeat(33) }, { phone: {} }]) expect(identify(bad)).toBeNull();
+  expect(parseFrameMessage({ source: 'bodhinox-chat', v: 1, type: 'identify', name: 'A' })).toBeNull();
+});

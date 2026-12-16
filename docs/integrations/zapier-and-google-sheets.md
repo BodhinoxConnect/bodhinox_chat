@@ -27,6 +27,7 @@ Add webhook**:
 | `order.created` | A store order is received (Shopify, WooCommerce or a WhatsApp cart) |
 | `order.paid` | A store order is paid |
 | `payment_link.paid` | A payment link sent from Bodhinox is paid in full |
+| `whatsapp_pay.paid` | A payment request sent inside a WhatsApp chat is paid (offered only where WhatsApp Pay is on) |
 
 Every delivery has the same envelope. `id` is unique per delivery: use it to
 ignore a delivery you have already handled.
@@ -85,6 +86,25 @@ not know are `null`; `order_id` is null when the order is not stored in Bodhinox
   "paid_at": "2026-11-02T10:05:00.000Z"
 }
 ```
+
+### `whatsapp_pay.paid`
+
+```json
+{
+  "whatsapp_pay_request_id": "7d3c…",
+  "reference_id": "wp_…",
+  "amount_minor": 49900,
+  "currency": "INR",
+  "order_id": null,
+  "appointment_id": null,
+  "contact_id": "4f2a…",
+  "conversation_id": "9a0b…",
+  "paid_at": "2026-12-16T10:05:00.000Z"
+}
+```
+
+Sent once per request, when the payment is verified. An order paid this way also
+sends `order.paid`.
 
 Deliveries are best effort and can, rarely, arrive twice or out of order. Always
 skip an `id` you have already seen, and check the source system when an exact

@@ -93,3 +93,16 @@ describe("next.config security headers (v1.2-w4 website chat frame)", () => {
     expect(headers.get("x-frame-options")).toBe("DENY");
   });
 });
+
+describe("next.config headers for the installable app (v1.1-j)", () => {
+  it.each(["/sw.js", "/manifest.webmanifest"])("keeps %s out of caches, sniffing and frames", async (pathname) => {
+    const headers = await headersFor(pathname);
+    expect(headers.get("cache-control")).toBe("private, no-store");
+    expect(headers.get("x-content-type-options")).toBe("nosniff");
+    expect(headers.get("x-frame-options")).toBe("DENY");
+  });
+
+  it("keeps nosniff on the icons", async () => {
+    expect((await headersFor("/brand/pwa/icon-512.png")).get("x-content-type-options")).toBe("nosniff");
+  });
+});

@@ -39,7 +39,7 @@ vi.mock('@/lib/support/objects', () => ({
   },
 }));
 
-import { DATA_RETENTION, resetDataRetentionScheduleForTests, runDataRetentionSweep, scheduleDataRetention } from './data-retention';
+import { DATA_RETENTION, SCHEDULE_JOB_TYPES, resetDataRetentionScheduleForTests, runDataRetentionSweep, scheduleDataRetention } from './data-retention';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
@@ -68,6 +68,11 @@ describe('[SEC-01] data retention sweep', () => {
     expect(h.statements.some((st) => st.sql.includes('auth_rate_limits'))).toBe(true);
     expect(errors).toHaveBeenCalledWith('[data-retention] step failed', { step: 'auth_sessions', category: 'Error', code: '42501' });
     expect(JSON.stringify(errors.mock.calls)).not.toContain('permission denied');
+  });
+
+  it('prunes the hourly phone-app check as a scheduler job, not its email (v1.1-e)', () => {
+    expect(SCHEDULE_JOB_TYPES).toContain('whatsapp.phone_app_inactivity');
+    expect(SCHEDULE_JOB_TYPES).not.toContain('whatsapp.phone_app_email');
   });
 
   it('queues one tenantless sweep per hour', async () => {

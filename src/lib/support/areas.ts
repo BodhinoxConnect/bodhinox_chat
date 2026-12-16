@@ -64,6 +64,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
 
   // Inbox
   "inbox.page": { crumbs: [], files: ["src/components/inbox/inbox-view.tsx", "src/app/(dashboard)/inbox/page.tsx", "src/app/(dashboard)/whatsapp/inbox/page.tsx", "src/app/(dashboard)/instagram/inbox/page.tsx"] },
+  "inbox.calls": { crumbs: ["Call history"], files: ["src/components/calls/call-history/call-history.tsx", "src/components/calls/call-history/call-row.tsx", "src/app/(dashboard)/inbox/calls/page.tsx"] },
   "inbox.search": { crumbs: ["Message search"], files: ["src/components/inbox/inbox-view.tsx"] },
   "inbox.folder-rail": { crumbs: ["Folders"], files: ["src/components/inbox/inbox-folder-rail.tsx", "src/components/inbox/use-inbox-folders.ts"] },
   "inbox.folder-bar": { crumbs: ["Folder bar"], files: ["src/components/inbox/inbox-folder-bar.tsx", "src/components/inbox/use-inbox-folders.ts"] },

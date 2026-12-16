@@ -110,6 +110,9 @@ export async function scheduleWork() {
   // v2.0-a: WhatsApp calls left ringing (returns 0 without a query while the calling switch is off).
   await import('@/lib/whatsapp/calling/sweep').then((m) => m.scheduleCallSweeps())
     .catch(() => console.error('[worker] call sweep scheduling failed'));
+  // v1.1-e: numbers whose phone app has been silent for days (returns 0 without a query while its switch is off).
+  await import('@/lib/whatsapp/phone-app-inactivity').then((m) => m.schedulePhoneAppInactivity())
+    .catch(() => console.error('[worker] phone app inactivity scheduling failed'));
   // Due reminders and scheduled replies (Stage 4): one job per workspace with something due.
   await import('@/lib/inbox/follow-up-jobs').then((m) => m.scheduleFollowUpSweeps())
     .catch(() => console.error('[worker] inbox follow-up scheduling failed'));
@@ -516,6 +519,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.calls_sweep')
       // v2.0-a: ringing calls older than 90 s become missed (idempotent).
       await (await import('@/lib/whatsapp/calling/sweep')).runCallsSweep(accountId);
+    else if (job.type === 'whatsapp.phone_app_inactivity')
+      // v1.1-e: day 10, 12 and 13 alerts, once per silent period (dedupe keys).
+      await (await import('@/lib/whatsapp/phone-app-inactivity')).runPhoneAppInactivity(accountId);
+    else if (job.type === 'whatsapp.phone_app_email')
+      // v1.1-e: sent once through an outbound intent; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/phone-app-inactivity')).sendPhoneAppInactivityEmail(accountId, job.payload);
     else if (job.type === COMMERCE_EVENT_JOB)
       // One template send per store event; an ambiguous outcome waits for reconciliation.
       await handleCommerceEventJob(accountId, job.payload);
@@ -573,7 +582,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.create_checkout_link')
       // The placed order's payment link (skipped unless still awaiting payment without a live link).
       await (await import('@/lib/commerce/checkout')).createCheckoutLinkJob(accountId,
-        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt) });
+        { orderId: uuid(job.payload.orderId), attempt: counter(job.payload.attempt), ...(job.payload.replacesPayInChat === true ? { replacesPayInChat: true } : {}) });
     else if (job.type === 'commerce.reservation_expiry')
       // Release the stock and coupon of an unpaid order whose hold ended, then cancel its link.
       await (await import('@/lib/commerce/checkout')).expireReservation(accountId,
@@ -656,6 +665,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/payments/whatsapp-pay/events')).handleWaPayEventJob(accountId, job.payload);
     else if (job.type === 'payments.whatsapp_pay_order_status')
       await (await import('@/lib/payments/whatsapp-pay/order-status')).handlePayOrderStatusJob(accountId, job.payload);
+    else if (job.type === 'payments.whatsapp_pay_cancel')
+      await (await import('@/lib/payments/whatsapp-pay/system')).handlePayCancelJob(accountId, job.payload);
     else if (job.type === 'appointments.payment_link')
       // A paid public hold's payment link (created and sent once); confirmation waits for settlement.
       await (await import('@/lib/appointments/paid')).handleAppointmentPaymentLinkJob(accountId,

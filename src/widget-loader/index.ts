@@ -5,12 +5,12 @@
 // source window and schema. No cookies, no third-party requests, no fingerprinting; only the page path
 // and its utm_* values are sent, never the full URL. Any failure renders nothing and never throws into
 // the host page.
-import { parseFrameMessage, PATH_MAX, protocolMessage, UTM_KEYS, UTM_VALUE_MAX, type WidgetUtm } from '../lib/webchat/widget-protocol';
+import { IDENTITY_MAX, parseFrameMessage, PATH_MAX, protocolMessage, UTM_KEYS, UTM_VALUE_MAX, type WidgetIdentity, type WidgetUtm } from '../lib/webchat/widget-protocol';
 import { isWidgetKey, parseConfig, scriptOrigin, unreadLabel, type LoaderConfig } from './config';
 import { createDom, type WidgetDom } from './dom';
 
 type Intent = 'open' | 'close' | 'toggle';
-interface Api { open(): void; close(): void; toggle(): void; __v: 1 }
+interface Api { open(): void; close(): void; toggle(): void; identify(visitor: Partial<WidgetIdentity>): void; __v: 1 }
 
 const OPEN_HASH = '#bodhinox-chat=open';
 
@@ -31,6 +31,7 @@ const OPEN_HASH = '#bodhinox-chat=open';
     let isOpen = false;
     let unread = 0;
     let gone = false;
+    let identity: object | null = null;
     // Until the frame says ready its window is still about:blank on the host's origin; init then carries the state.
     let frameReady = false;
     const flagKey = `bodhinox-chat:${key}`;
@@ -67,7 +68,18 @@ const OPEN_HASH = '#bodhinox-chat=open';
       setOpen(intent === 'toggle' ? !isOpen : intent === 'open');
     };
 
-    win.BodhinoxChat = { open: () => apply('open'), close: () => apply('close'), toggle: () => apply('toggle'), __v: 1 };
+    win.BodhinoxChat = { open: () => apply('open'), close: () => apply('close'), toggle: () => apply('toggle'),
+      // Prefills the pre-chat form; nothing is stored until the visitor sends it. Values too long or not text are left out.
+      identify: (visitor) => {
+        try {
+          const pick = (name: keyof WidgetIdentity) => {
+            const value = visitor[name];
+            return typeof value === 'string' && value.length <= IDENTITY_MAX[name] ? value : null;
+          };
+          identity = protocolMessage({ type: 'identify', name: pick('name'), email: pick('email'), phone: pick('phone') });
+          post(identity);
+        } catch { /* never throw into the host page */ }
+      }, __v: 1 };
 
     const utm = (): WidgetUtm => {
       const out: Record<string, string | null> = {};
@@ -100,6 +112,7 @@ const OPEN_HASH = '#bodhinox-chat=open';
           frameReady = true;
           post(protocolMessage({ type: 'init', path: (location.pathname || '/').slice(0, PATH_MAX), utm: utm(),
             referrer: referrerOrigin(), mobile: dom.isMobile() }));
+          if (identity) post(identity);
           post(protocolMessage({ type: 'visibility', open: isOpen }));
         } else if (message.type === 'unread') {
           unread = isOpen ? 0 : message.count;

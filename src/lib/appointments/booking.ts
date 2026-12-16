@@ -26,6 +26,7 @@ import { applyAttribution, resolveAttribution, whatsappConversationFor } from '.
 import { lockKeys, lockOrder } from './keys';
 import { enqueueEvent, enqueueFollowup, enqueueHoldExpiry, enqueueNotice, scheduleReminders } from './schedule-jobs';
 import { enqueueMeetingSync } from '@/lib/meetings/sync';
+import { queueCancelLivePayRequestsTx } from '@/lib/payments/whatsapp-pay/requests';
 import { localParts } from './time';
 import { deriveManageToken, manageTokenHash } from './tokens';
 import {
@@ -203,12 +204,13 @@ async function enqueuePaymentLink(tx: TenantTransaction, accountId: string, appo
     ON CONFLICT(dedupe_key) DO NOTHING`;
 }
 
-/** Cancel this appointment's unpaid links at Razorpay (the existing payments.cancel_link job). */
+/** Cancel this appointment's unpaid links at Razorpay (the existing payments.cancel_link job) and its open WhatsApp Pay request. */
 async function enqueueLinkCancels(tx: TenantTransaction, accountId: string, appointmentId: string): Promise<void> {
   await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
     SELECT 'payments.cancel_link', l.account_id, jsonb_build_object('linkId', l.id::text), 'payment-link-cancel:' || l.id::text
     FROM payment_links l WHERE l.account_id=${accountId}::uuid AND l.appointment_id=${appointmentId}::uuid AND l.status='created'
     ON CONFLICT(dedupe_key) DO NOTHING`;
+  await queueCancelLivePayRequestsTx(tx, accountId, { appointmentId });
 }
 
 // ------------------------------------------------------------ book

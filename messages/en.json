@@ -1457,7 +1457,22 @@
       "browser": "Browser",
       "country": "Country",
       "firstSeen": "First seen",
-      "visits": "Visits"
+      "visits": "Visits",
+      "consent": "Consent given",
+      "consentVersion": "version {version}",
+      "whatsappOffers": "WhatsApp offers",
+      "typedPhone": "Phone typed on the website",
+      "notVerified": "{phone} (not verified)",
+      "phoneMatch": "This number belongs to {name}.",
+      "phoneMatchUnnamed": "This number belongs to another contact.",
+      "link": "Link to existing contact",
+      "linkConfirmTitle": "Link this visitor to the existing contact?",
+      "linkConfirmBody": "Anyone can type any number on your website. Link them only if you are sure it is the same person. This chat moves to the existing contact, the visitor’s contact is removed, and this cannot be undone.",
+      "linked": "Linked to the existing contact",
+      "linkConflict": "These contacts cannot be linked: both have their own number or website chat.",
+      "linkBusy": "One of the contacts is busy. Try again in a moment.",
+      "linkForbidden": "Only admins and owners can link contacts.",
+      "linkFailed": "Could not link the contacts. Try again."
     }
   },
   "Contacts": {
@@ -3871,7 +3886,11 @@
         "endHere": "Choose what happens next",
         "newMessage": "New message",
         "newQuestion": "Ask a question",
-        "exhaustedDefault": "Use the flow's setting"
+        "exhaustedDefault": "Use the flow's setting",
+        "paymentMethod": "How the customer pays",
+        "paymentMethodLink": "Payment link",
+        "paymentMethodPayInChat": "Pay in chat on WhatsApp",
+        "paymentMethodHelp": "The customer pays inside the WhatsApp chat, in INR. If that is not possible, the payment link is sent instead."
       },
       "categories": {
         "messaging": "Messaging",
@@ -9029,7 +9048,9 @@
       "triggerScheduleInvalid": "Enter a schedule as five cron fields, for example 0 9 * * 1.",
       "triggerScheduleTimezoneInvalid": "Choose a valid time zone.",
       "triggerScheduleAudienceInvalid": "Choose who this scheduled flow messages.",
-      "eventFlowScheduleNeedsTemplate": "A scheduled flow messages people outside the 24-hour window, so it needs a template step."
+      "eventFlowScheduleNeedsTemplate": "A scheduled flow messages people outside the 24-hour window, so it needs a template step.",
+      "paymentInvalidMethod": "“How the customer pays” must be a payment link or pay in chat.",
+      "paymentPayInChatInrOnly": "Pay in chat works in INR only. This step will send a payment link instead."
     },
     "automations": {
       "needsStep": "active automations need at least one step",
@@ -9382,7 +9403,9 @@
       "wp_status_processing": "We have received your payment. Thank you.",
       "wp_status_shipped": "Your order is on its way.",
       "wp_status_completed": "Your order is complete. Thank you.",
-      "wp_status_canceled": "This payment request was cancelled."
+      "wp_status_canceled": "This payment request was cancelled.",
+      "wp_instrument_exists": "This order or booking already has an open payment request or link. Cancel or check that one first.",
+      "wp_flow_default_body": "Please review and pay here in the chat."
     },
     "commerceEvents": {
       "resolution": "Choose whether the customer got the message.",
@@ -10997,7 +11020,14 @@
       "historyProblem": "Chats from the app could not be requested. Reconnect the number to try again.",
       "contactsProblem": "Contacts from the app could not be requested. Reconnect the number to try again.",
       "keepOpen": "Open the WhatsApp Business app on your phone at least every 14 days, or Meta disconnects the number.",
-      "disconnectHint": "Numbers also used in the WhatsApp Business app are disconnected when the app is not opened for 14 days: open the WhatsApp Business app on your phone at least every 14 days, then connect the number again."
+      "disconnectHint": "Numbers also used in the WhatsApp Business app are disconnected when the app is not opened for 14 days: open the WhatsApp Business app on your phone at least every 14 days, then connect the number again.",
+      "lastActivity": "Last activity from the phone app: {days, plural, =0 {today} one {# day ago} other {# days ago}}",
+      "noActivity": "No activity from the phone app seen since this number was connected {days, plural, =0 {today} one {# day ago} other {# days ago}}",
+      "activityNote": "We can only see messages you send and contacts you change in the WhatsApp Business app. We cannot see when the app is simply opened, so this can show more days than Meta counts."
+    },
+    "phoneAppInactivity": {
+      "emailSubject": "{label}: open the WhatsApp Business app on your phone",
+      "emailBody": "We have seen no activity from the WhatsApp Business app on {label} for {days} days. Meta disconnects a number when its app is not opened for 14 days, so open the app on that phone within {daysLeft, plural, one {# day} other {# days}}. We can only see messages sent and contacts changed in the app; if you opened it recently, you can ignore this email."
     },
     "link": {
       "title": "Chat link and QR code",
@@ -14017,7 +14047,8 @@
       "links": "Links",
       "payments": "Customer payments",
       "exceptions": "Exceptions",
-      "reconciliation": "Reconciliation"
+      "reconciliation": "Reconciliation",
+      "payInChat": "In chat"
     },
     "customer": {
       "loadFailed": "Could not load payments.",
@@ -14224,6 +14255,38 @@
       "colExternal": "Of which in Razorpay dashboard",
       "colNet": "Net",
       "timezone": "Days are in the workspace timezone ({timezone})."
+    },
+    "payInChat": {
+      "colCreated": "Created",
+      "colAmount": "Amount",
+      "colItem": "Item",
+      "colStatus": "Status",
+      "colSource": "From",
+      "colActions": "Actions",
+      "recheck": "Check status now",
+      "cancel": "Cancel request",
+      "cancelConfirmTitle": "Cancel this payment request?",
+      "cancelConfirmBody": "The customer will no longer be able to pay with it. If it was already paid, the payment is recorded instead.",
+      "empty": "No payment requests in chats yet.",
+      "loadFailed": "Could not load payment requests.",
+      "rechecked": "Status: {status}.",
+      "unchanged": "No change. The payment has not been made yet.",
+      "cancelled": "Request cancelled.",
+      "foundPaid": "This request was already paid, so it was not cancelled.",
+      "sourceOrder": "Order",
+      "sourceBooking": "Booking",
+      "sourceFlow": "Automation",
+      "sourceChat": "Chat",
+      "statuses": {
+        "claimed": "Sending",
+        "sent": "Awaiting payment",
+        "paid": "Paid",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "expired": "Expired",
+        "rejected": "Not sent",
+        "unknown": "Needs check"
+      }
     }
   },
   "Integrations": {
@@ -17598,7 +17661,8 @@
     "actionStale": "This reminder is out of date. You can see your booking here: {link}",
     "intakeBody": "Please fill in this short form before your {service} appointment on {time}.",
     "intakeCta": "Fill in form",
-    "staffNoShow": "No-show: {service} at {time}"
+    "staffNoShow": "No-show: {service} at {time}",
+    "payInChat": "To confirm your {service} appointment on {time}, please pay {amount} here in the chat. Your booking is confirmed once we receive the payment."
   },
   "Storefront": {
     "retry": "Retry",
@@ -17657,7 +17721,9 @@
     "backToOrder": "Back to your order",
     "payment": {
       "linkDescription": "Order {reference}",
-      "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:"
+      "checkoutMessage": "Thanks for your order {reference}. Add your address and pay securely here:",
+      "payInChatMessage": "Thanks for your order {reference}. Review it and pay here in the chat:",
+      "payInChatReplaced": "Thanks for your order {reference}. You can pay securely with this link instead:"
     },
     "orderStatus": {
       "new": "Received",
@@ -17816,7 +17882,8 @@
       "gstin": "Business GSTIN",
       "legalName": "Business legal name (optional)",
       "invalid": "Check the GSTIN: it must be 15 characters and valid."
-    }
+    },
+    "payInChatSent": "We sent a payment request to your WhatsApp chat. Open WhatsApp on your phone and tap “Review and pay”. This page updates when you have paid. If you cannot pay there, a payment link can follow here and in the chat after a few minutes."
   },
   "OrderNotices": {
     "dispatched": "Your order {ref} is on its way.",
@@ -23272,7 +23339,61 @@
       "installOff": "The widget is off. Turn it on to check the installation.",
       "installNoDomains": "Add at least one allowed domain first.",
       "installOpenSite": "Open {domain} with the chat open",
-      "installFailed": "Could not check the installation. Try again."
+      "installFailed": "Could not check the installation. Try again.",
+      "form": {
+        "whenTitle": "When to ask",
+        "whenHint": "Before: visitors fill in the form to start chatting. After: the form appears once they send their first message.",
+        "whenLabel": "Show the form",
+        "mode": {
+          "off": "Off",
+          "before": "Before the first message",
+          "after": "After the first message"
+        },
+        "detailsTitle": "Contact details",
+        "detailsHint": "Answers fill empty fields of the visitor’s contact. A phone number typed here is not verified: it shows beside the chat and is not saved on the contact.",
+        "field": {
+          "name": "Name",
+          "email": "Email",
+          "phone": "Phone"
+        },
+        "fieldMode": {
+          "off": "Don’t ask",
+          "optional": "Optional",
+          "required": "Required"
+        },
+        "questionsTitle": "Questions",
+        "questionsHint": "Up to {max} questions. Each answer is saved in a text custom field of the contact.",
+        "addQuestion": "Add question",
+        "noQuestions": "No questions yet.",
+        "noTextFields": "Create a text custom field under Contacts first, then add a question here.",
+        "questionLabel": "Question {number}",
+        "questionPlaceholder": "What are you looking for?",
+        "questionField": "Contact field for question {number}",
+        "questionRequired": "Question {number} is required",
+        "chooseField": "Choose a contact field",
+        "removeQuestion": "Remove question {number}",
+        "consentTitle": "Consent",
+        "consentHint": "Visitors must tick the box to send the form. The exact wording they agreed to is kept with their visit.",
+        "consentEnabled": "Ask for consent",
+        "consentText": "Consent text",
+        "consentDefault": "I agree that my details are stored and used to reply to my enquiry.",
+        "policyUrl": "Link to your privacy policy",
+        "consentVersion": "Current version: {version}",
+        "optInTitle": "WhatsApp offers",
+        "optInHint": "An optional box. It is recorded on the visit only; it does not opt the contact in to campaigns, because the number is not verified.",
+        "optInEnabled": "Offer WhatsApp updates",
+        "optInNeedsPhone": "Ask for the phone number first.",
+        "optInText": "Text beside the box",
+        "whatsappOptInDefault": "Send me offers and updates on WhatsApp.",
+        "startersTitle": "Starter questions",
+        "startersHint": "Up to {max} buttons on an empty chat. A tap sends the question.",
+        "addStarter": "Add starter question",
+        "noStarters": "No starter questions yet.",
+        "starterLabel": "Starter question {number}",
+        "starterPlaceholder": "Where is my order?",
+        "removeStarter": "Remove starter question {number}",
+        "invalid": "Check the form: ask for at least one thing, give every question a text and a contact field, fill in the consent text, and start the policy link with https://."
+      }
     },
     "errors": {
       "invalid_request": "Check the name and try again.",
@@ -23514,7 +23635,32 @@
     "team": "Team",
     "poweredBy": "Powered by Bodhinox Connect",
     "previewSample1": "Hi! Do you ship to Pune?",
-    "previewSample2": "Yes, we do. Delivery takes 2–3 days. See https://example.com/shipping"
+    "previewSample2": "Yes, we do. Delivery takes 2–3 days. See https://example.com/shipping",
+    "formTitle": "Your details",
+    "formIntro": "Tell us a little about you before we start.",
+    "field": {
+      "name": "Name",
+      "email": "Email",
+      "phone": "Phone"
+    },
+    "phoneHint": "Include your country code, for example +91 98765 43210.",
+    "fieldRequired": "Please fill this in.",
+    "emailInvalid": "Enter an email address like name@example.com.",
+    "phoneInvalid": "Enter a phone number with its country code, starting with +.",
+    "consentRequired": "Please tick this box to continue.",
+    "consentChanged": "The consent text has changed. Refresh this page and try again.",
+    "detailsInvalid": "Some details could not be accepted. Check them and try again.",
+    "detailsFailed": "Your details could not be sent. Try again in a moment.",
+    "policyLink": "Privacy policy",
+    "startChat": "Start chat",
+    "sendDetails": "Send details",
+    "notNow": "Not now",
+    "startersLabel": "Suggested questions",
+    "attach": "Attach a photo or PDF",
+    "photo": "Photo",
+    "fileType": "Only photos (PNG, JPEG, WEBP, GIF) and PDF files can be sent.",
+    "fileTooLarge": "The file is too large. The limit is 5 MB.",
+    "filesOff": "Files cannot be sent in this chat right now."
   },
   "Calls": {
     "incomingTitle": "Incoming WhatsApp call",
@@ -23545,6 +23691,85 @@
     "lostCallTitle": "This call is still open on WhatsApp but not in this tab",
     "lostCallEnd": "End call",
     "hangupUncertain": "The call may still be open on WhatsApp. Press End again if it stays.",
-    "declineFailed": "The call could not be declined"
+    "declineFailed": "The call could not be declined",
+    "history": {
+      "title": "Call history",
+      "headerLink": "Call history",
+      "back": "Inbox",
+      "tabs": {
+        "all": "All",
+        "missed": "Missed",
+        "incoming": "Incoming",
+        "outgoing": "Outgoing"
+      },
+      "number": "WhatsApp number",
+      "allNumbers": "All numbers",
+      "answeredBy": "Answered by",
+      "allMembers": "Everyone",
+      "from": "From",
+      "to": "To",
+      "badDates": "Choose a start date before the end date, at most 366 days apart.",
+      "contact": "Contact",
+      "status": "Status",
+      "duration": "Duration",
+      "time": "Time",
+      "statuses": {
+        "answered": "Answered",
+        "missed": "Missed",
+        "declined": "Declined",
+        "notConnected": "Not connected",
+        "ringing": "Ringing",
+        "inCall": "In call"
+      },
+      "notReturned": "Not returned",
+      "formerMember": "Former teammate",
+      "openChat": "Open chat",
+      "export": "Export CSV",
+      "exporting": "Preparing…",
+      "exportTooMany": "Too many calls to export at once. Choose a shorter period.",
+      "exportForbidden": "Your role or plan does not allow exporting calls.",
+      "exportFailed": "The calls could not be exported. Try again in a few minutes.",
+      "empty": "No calls here yet",
+      "emptyMissed": "No missed calls",
+      "failed": "Calls could not be loaded",
+      "loadMore": "Load more"
+    },
+    "line": {
+      "missed": "Missed call",
+      "incoming": "Incoming call",
+      "outgoing": "Outgoing call",
+      "declined": "Call declined",
+      "notConnected": "Call did not connect",
+      "ringing": "Ringing",
+      "inCall": "In call",
+      "answeredBy": "answered by {name}",
+      "durationSeconds": "{s} s",
+      "durationMinutes": "{m} min {s} s",
+      "durationHours": "{h} h {m} min",
+      "missedGlyph": "Missed call not returned"
+    }
+  },
+  "Pwa": {
+    "description": "Reply to your WhatsApp and Instagram customers from one inbox.",
+    "shortcutInbox": "Inbox",
+    "shortcutContacts": "Contacts",
+    "shortcutNotifications": "Notifications",
+    "offlineTitle": "You are offline",
+    "offlineBody": "Bodhinox Connect needs the internet. Check your connection and try again.",
+    "offlineRetry": "Try again",
+    "installTitle": "Install Bodhinox Connect",
+    "installBody": "Open your chats from the home screen, like an app.",
+    "installAction": "Install",
+    "notNow": "Not now",
+    "installed": "Bodhinox Connect is installed",
+    "iosTitle": "Add to Home Screen",
+    "iosStep1": "Tap the Share button in your browser.",
+    "iosStep2": "Choose Add to Home Screen.",
+    "iosStep3": "Tap Add.",
+    "iosNote": "On iPhone and iPad, alerts work only when you open the app from the Home Screen.",
+    "settingsTitle": "Install the app",
+    "settingsDescPrompt": "Open it on this device like an app.",
+    "settingsDescIos": "Add it to your Home Screen.",
+    "settingsInstalled": "Installed on this device"
   }
 }

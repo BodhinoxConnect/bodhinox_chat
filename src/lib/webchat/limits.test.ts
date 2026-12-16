@@ -15,7 +15,7 @@ vi.mock('@/lib/rate-limit', async (importOriginal) => {
 
 import { __resetRateLimitForTests, RATE_LIMITS } from '@/lib/rate-limit';
 import {
-  limitBurst, limitConfig, limitMessageIp, limitMessageVisitor, limitPoll, limitRead, limitSessionIp, limitSessionVisitor,
+  limitBurst, limitConfig, limitDetailsIp, limitDetailsVisitor, limitMessageIp, limitMessageVisitor, limitPoll, limitRead, limitSessionIp, limitSessionVisitor,
 } from './limits';
 
 const W = '22222222-2222-4222-8222-222222222222';
@@ -68,4 +68,15 @@ describe('website chat rate limits', () => {
     ]);
     expect(h.keys.join(' ')).not.toContain(token);
   });
+});
+
+it('[v1.2-w5] details: 20/min per IP, then 10/hour per visitor, and a budget per widget', async () => {
+  __resetRateLimitForTests();
+  h.keys.length = 0;
+  for (let i = 0; i < RATE_LIMITS.webchatDetailsIp.limit; i += 1) expect(await limitDetailsIp(req(), W)).toBeNull();
+  expect((await limitDetailsIp(req(), W))?.success).toBe(false);
+  expect(await limitDetailsIp(req('203.0.113.10'), W)).toBeNull();
+  for (let i = 0; i < RATE_LIMITS.webchatDetailsVisitor.limit; i += 1) expect(await limitDetailsVisitor(W, TOKEN_HASH)).toBeNull();
+  expect((await limitDetailsVisitor(W, TOKEN_HASH))?.success).toBe(false);
+  expect(await limitDetailsVisitor(W, 'b'.repeat(64))).toBeNull();
 });

@@ -91,5 +91,6 @@ export async function handleWaPayEventJob(accountId: string, payload: Record<str
     return;
   }
   const { verifyAndSettleWaPay } = await import('./verify');
-  await verifyAndSettleWaPay(accountId, rows[0].id, { hint });
+  // Every step is idempotent, so a flow that could not be resumed is tried again by the queue.
+  await verifyAndSettleWaPay(accountId, rows[0].id, { hint, throwOnResumeFailure: true });
 }

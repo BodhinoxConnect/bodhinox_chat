@@ -111,3 +111,16 @@ export function limitUploadVisitor(widgetId: string, tokenHash: string): Promise
     [key('upload-widget-day', widgetId, 'widget'), RATE_LIMITS.webchatUploadWidgetDay],
   ]);
 }
+
+/** v1.2-w5 POST details, in the route before any transaction: 20/min per IP. */
+export function limitDetailsIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
+  return firstShared([[key('details-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatDetailsIp]]);
+}
+
+/** v1.2-w5 POST details, only once the token matched a visitor: 10/hour per visitor, 600/hour per widget. */
+export function limitDetailsVisitor(widgetId: string, tokenHash: string): Promise<RateLimitResult | null> {
+  return firstShared([
+    [key('details-visitor', widgetId, tokenHash), RATE_LIMITS.webchatDetailsVisitor],
+    [key('details-widget', widgetId, 'widget'), RATE_LIMITS.webchatDetailsWidget],
+  ]);
+}

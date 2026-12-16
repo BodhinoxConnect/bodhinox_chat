@@ -60,6 +60,9 @@ export function OrderSummary({ order, locale, token, onOrder }: { order: Storefr
             <Loader2 className="size-4 animate-spin" aria-hidden /> {t('preparingLink')}
           </p>
         )}
+        {order.status === 'awaiting_payment' && order.paymentInChat && (
+          <p className="text-sm text-muted-foreground" role="status">{t('payInChatSent')}</p>
+        )}
         {order.status === 'awaiting_payment' && order.reservationExpiresAt && (
           <p className="text-xs text-muted-foreground">
             {t('holdUntil', { time: holdTime(order.reservationExpiresAt, locale, order.timeZone) })}

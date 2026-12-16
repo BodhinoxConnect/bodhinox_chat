@@ -4,17 +4,24 @@
 // POST returned), so the same message never shows twice. Unread = team rows newer than the read
 // marker while the chat is closed.
 import type { ServerMessage } from './api-client';
+import type { ItemFile } from './file-link';
 
 export type SendState = 'sending' | 'sent' | 'failed';
-export interface ChatItem { id: string | null; clientId: string | null; from: 'visitor' | 'team'; text: string; at: string; state: SendState }
+export interface ChatItem {
+  id: string | null; clientId: string | null; from: 'visitor' | 'team'; text: string; at: string; state: SendState;
+  /** v1.2-w5: a photo or PDF. */
+  file?: ItemFile;
+}
 export interface ChatState { items: ChatItem[]; held: ServerMessage[]; open: boolean; readAt: string | null; cursor: string | null }
 
 export type ChatAction =
-  | { type: 'queued'; clientId: string; text: string; at: string }
+  | { type: 'queued'; clientId: string; text: string; at: string; file?: ItemFile }
   | { type: 'sendOk'; clientId: string; id: string; at: string }
   | { type: 'sendFailed'; clientId: string }
   | { type: 'retry'; clientId: string }
   | { type: 'polled'; rows: ServerMessage[] }
+  /** Rows listed again only for their fresh file links. */
+  | { type: 'refreshed'; rows: ServerMessage[] }
   | { type: 'cursorLost' }
   | { type: 'opened' }
   | { type: 'closed' };
@@ -23,7 +30,8 @@ export const initialChat = (readAt: string | null = null): ChatState => ({ items
 
 const inFlight = (items: ChatItem[]) => items.some((item) => item.state === 'sending');
 const hasId = (items: ChatItem[], id: string) => items.some((item) => item.id === id);
-const fromServer = (row: ServerMessage): ChatItem => ({ id: row.id, clientId: null, from: row.from, text: row.text, at: row.at, state: 'sent' });
+const fromServer = (row: ServerMessage): ChatItem => ({ id: row.id, clientId: null, from: row.from, text: row.text, at: row.at, state: 'sent',
+  ...(row.file ? { file: row.file } : {}) });
 
 // How much older than the local copy a stored row may look (clock difference) and still be that send.
 const ADOPT_SKEW_MS = 5000;
@@ -39,7 +47,7 @@ function insertServer(current: ChatItem[], incoming: ServerMessage[]): ChatItem[
   const rows: ServerMessage[] = [];
   for (const row of incoming) {
     const match = row.from !== 'visitor' ? undefined : items.find((item) => item.state === 'failed' && item.id === null
-      && item.text === row.text && Date.parse(row.at) >= Date.parse(item.at) - ADOPT_SKEW_MS);
+      && !item.file && !row.file && item.text === row.text && Date.parse(row.at) >= Date.parse(item.at) - ADOPT_SKEW_MS);
     if (match) items = items.map((item) => item === match ? { ...item, id: row.id, at: row.at, state: 'sent' as const } : item);
     else rows.push(row);
   }
@@ -69,7 +77,8 @@ function markRead(state: ChatState): ChatState {
 export function chatReducer(state: ChatState, action: ChatAction): ChatState {
   switch (action.type) {
     case 'queued':
-      return { ...state, items: [...state.items, { id: null, clientId: action.clientId, from: 'visitor', text: action.text, at: action.at, state: 'sending' }] };
+      return { ...state, items: [...state.items, { id: null, clientId: action.clientId, from: 'visitor', text: action.text, at: action.at, state: 'sending',
+        ...(action.file ? { file: action.file } : {}) }] };
     case 'sendOk': {
       const items = hasId(state.items, action.id)
         ? state.items.filter((item) => item.clientId !== action.clientId || item.id === action.id)
@@ -92,6 +101,13 @@ export function chatReducer(state: ChatState, action: ChatAction): ChatState {
       const cursor = action.rows[action.rows.length - 1]?.id ?? state.cursor;
       const next = release({ ...state, cursor, held, items: insertServer(state.items, fresh) });
       return next.open ? markRead(next) : next;
+    }
+    case 'refreshed': {
+      const listed = new Map(action.rows.map((row) => [row.id, row] as const));
+      return { ...state, items: state.items.map((item) => {
+        const row = item.id ? listed.get(item.id) : undefined;
+        return row?.file && row.file.url !== item.file?.url ? { ...item, file: row.file, text: row.text } : item;
+      }) };
     }
     case 'cursorLost':
       return { ...state, cursor: null };

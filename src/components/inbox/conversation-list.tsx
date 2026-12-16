@@ -71,6 +71,8 @@ import { CHANNELS_SETTINGS_PATH } from '@/lib/channels/routes';
 import type { Conversation, Tag } from '@/types';
 import { authFetch } from '@/lib/auth/client';
 import { splitSnippet } from '@/lib/inbox/search-snippet';
+import { useMissedCallConversations } from '@/components/calls/call-history/use-missed-call-conversations';
+import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import {
   Search,
   SquarePen,
@@ -94,6 +96,7 @@ import {
   Tag as TagIcon,
   Building2,
   Phone,
+  PhoneMissed,
   ShieldCheck,
   BellOff,
   CheckCheck,
@@ -286,6 +289,9 @@ export function ConversationList({
   const tl = useTranslations('InboxLifecycle');
   const tn = useTranslations('whatsappNumbers');
   const tci = useTranslations('Inbox.channelInbox');
+  // WhatsApp calls (v2.0-d): the mark on chats with an unreturned missed call, and the link to the call history.
+  const tCalls = useTranslations('Calls');
+  const missedCalls = useMissedCallConversations(scope !== 'instagram');
   // With two or more numbers each WhatsApp row names its number and a filter
   // appears; Instagram conversations have no number, so the Instagram inbox has neither.
   const { numbers } = useWhatsAppNumbers();
@@ -1544,6 +1550,18 @@ export function ConversationList({
     </button>
   );
 
+  const callsLink = scope !== 'instagram' && callingPublicEnabled() && (
+    <Link
+      href="/inbox/calls"
+      aria-label={tCalls('history.headerLink')}
+      title={tCalls('history.headerLink')}
+      data-calls-link
+      className={cn(pill, 'px-2')}
+    >
+      <Phone className="size-4" aria-hidden />
+    </Link>
+  );
+
   const headerPills = (
     <>
       {selectAll}
@@ -1553,6 +1571,7 @@ export function ConversationList({
       {filterPicker}
       {resetButton}
       {viewsMenu}
+      {callsLink}
     </>
   );
 
@@ -1567,6 +1586,7 @@ export function ConversationList({
       {filterPicker}
       {withReset && resetButton}
       {viewsMenu}
+      {callsLink}
       {headerAction}
     </>
   );
@@ -1966,6 +1986,8 @@ export function ConversationList({
                 labels={labelsFor(folderContext?.labelsByConversation?.get(conv.id), labelsById)}
                 favouriteLabel={tFolders('favourites')}
                 optedOutLabel={tConsent('optedOut')}
+                missedCall={missedCalls.has(conv.id)}
+                missedCallLabel={tCalls('line.missedGlyph')}
                 snippet={
                   search.trim() && !(conv.contact?.name ?? '').toLowerCase().includes(search.trim().toLowerCase())
                     ? (searchHits?.get(conv.id) ?? null)
@@ -2262,6 +2284,9 @@ interface ConversationItemProps {
   favouriteLabel?: string;
   /** Accessible name of the opted-out mark. */
   optedOutLabel?: string;
+  /** v2.0-d: a WhatsApp call was missed in the last 48 hours and nobody called back. */
+  missedCall?: boolean;
+  missedCallLabel?: string;
   /** A search hit inside an older message, its matches marked (search-snippet.ts). */
   snippet?: string | null;
   /** The member's next follow-up reminder on this chat (ISO), shown as a bell tag. */
@@ -2305,6 +2330,8 @@ function ConversationItem({
   labels = NO_LABELS,
   favouriteLabel,
   optedOutLabel,
+  missedCall = false,
+  missedCallLabel,
   snippet = null,
   reminderAt = null,
   onContextMenu,
@@ -2403,6 +2430,9 @@ function ConversationItem({
             )}
             {channel === 'whatsapp' && contact?.opted_out_at && (
               <BellOff className="h-3 w-3 shrink-0 text-red-500" aria-label={optedOutLabel} data-row-opted-out />
+            )}
+            {missedCall && (
+              <PhoneMissed className="h-3 w-3 shrink-0 text-red-500" aria-label={missedCallLabel} data-row-missed-call />
             )}
           </span>
           <span className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs tabular-nums">
