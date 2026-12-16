@@ -52,7 +52,7 @@ describe('template_category_update', () => {
       value: { message_template_id: 278077987957091, message_template_name: 'welcome_template', message_template_language: 'en-US',
         previous_category: 'UTILITY', new_category: 'MARKETING' },
     }, client);
-    expect(calls).toEqual([expect.objectContaining({ op: 'update', payload: { category: 'Marketing', waba_id: WABA },
+    expect(calls).toEqual([expect.objectContaining({ op: 'update', payload: { category: 'Marketing', message_send_ttl_seconds: null, waba_id: WABA },
       eq: ['meta_template_id', '278077987957091'], or: `waba_id.eq.${WABA},waba_id.is.null` })]);
     expect(h.notifyCategory).toHaveBeenCalledWith(ROW, { from: 'Utility', to: 'Marketing', effectiveAt: null, eventKey: '1746169200' });
   });

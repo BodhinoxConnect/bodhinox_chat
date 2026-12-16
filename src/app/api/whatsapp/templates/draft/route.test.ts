@@ -1,5 +1,5 @@
 vi.mock('@/lib/auth/session', () => ({ requireSession: async () => ({ userId: 'user-1', accountId: ACCOUNT, role: callerRole, sessionId: 'session-1' }) }));
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // Draft save never reaches Meta: these tests pin the role gate, the
 // "submitted templates are not drafts" rule, the name clash guard, the
@@ -163,5 +163,27 @@ describe('POST /api/whatsapp/templates/draft', () => {
     const res = await save(DRAFT)
     expect(res.status).toBe(409)
     expect(history.record).not.toHaveBeenCalled()
+  })
+})
+
+describe('delivery time limit (TEMPLATE_TTL_ENABLED)', () => {
+  const UTILITY = { name: 'order_ready', language: 'en_US', category: 'Utility', body_text: 'Ready', message_send_ttl_seconds: 300 }
+  const stored = () => ops.find((o) => o.kind === 'insert')!.values!
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('is stored only with the switch on, never on a marketing draft', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', 'true')
+    expect((await save(UTILITY)).status).toBe(200)
+    expect(stored().message_send_ttl_seconds).toBe(300)
+    ops.length = 0
+    await save({ ...UTILITY, category: 'Marketing' })
+    expect(stored().message_send_ttl_seconds).toBeNull()
+    expect((await save({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(400)
+  })
+
+  it('is ignored with the switch off, whatever it is', async () => {
+    vi.stubEnv('TEMPLATE_TTL_ENABLED', '')
+    expect((await save({ ...UTILITY, message_send_ttl_seconds: 'x' })).status).toBe(200)
+    expect(stored()).not.toHaveProperty('message_send_ttl_seconds')
   })
 })

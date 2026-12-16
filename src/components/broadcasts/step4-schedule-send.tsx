@@ -21,6 +21,8 @@ import {
 import { ArrowLeft, CalendarClock, Clock, FlaskConical, Send, Loader2, Users, Save, RotateCw } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { timeZoneShortLabel } from '@/lib/time/workspace-time';
+import { templateTtlUiEnabled } from '@/lib/whatsapp/template-ttl';
+import { formatTtl } from '@/components/templates/template-ttl-note';
 import type { CampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
@@ -94,6 +96,7 @@ export function Step4ScheduleSend({
   const tUi = useTranslations('UiPrimitives');
   const tc = useTranslations('Campaigns.sendControls');
   const tn = useTranslations('whatsappNumbers');
+  const tt = useTranslations('Settings.templates');
   const { numbers: allNumbers } = useWhatsAppNumbers();
   // A template is approved per WhatsApp Business Account, so only numbers in
   // the template's WABA (or with no WABA on file) can send it.
@@ -279,6 +282,12 @@ export function Step4ScheduleSend({
             <p className="text-xs text-muted-foreground">{t('scheduleSend.language')}</p>
             <p className="text-foreground">{template.language ?? 'en_US'}</p>
           </div>
+          {templateTtlUiEnabled() && template.message_send_ttl_seconds != null && (
+            <div>
+              <p className="text-xs text-muted-foreground">{tt('ttl.label')}</p>
+              <p className="text-foreground">{formatTtl(template.message_send_ttl_seconds, tt)}</p>
+            </div>
+          )}
           {sendFromLabel && (
             <div>
               <p className="text-xs text-muted-foreground">{tn('picker.sendFrom')}</p>

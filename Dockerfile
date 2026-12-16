@@ -45,6 +45,9 @@ ARG NEXT_PUBLIC_INCOMING_HOOKS_ENABLED
 # "true" lets a campaign be set up on a template still in review (it sends once Meta approves it); the server switch
 # TEMPLATE_APPROVAL_AUTOSEND_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_TEMPLATE_APPROVAL_AUTOSEND_ENABLED
+# "true" shows the delivery time limit on templates; the server switch
+# TEMPLATE_TTL_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_TEMPLATE_TTL_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

@@ -322,6 +322,8 @@ model message_templates {
   auth_options Json? @db.JsonB
   lto Json? @db.JsonB
   waba_id String?
+  /// 20270216500000_template_send_ttl: seconds Meta keeps trying to deliver (src/lib/whatsapp/template-ttl.ts); NULL = Meta's default, -1 = 30 days.
+  message_send_ttl_seconds Int?
   @@unique([account_id, id])
 }
 

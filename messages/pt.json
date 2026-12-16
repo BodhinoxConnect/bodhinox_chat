@@ -5821,7 +5821,25 @@
       "discardBody": "Este modelo tem alterações não salvas. Ao fechar, elas serão perdidas.",
       "keepEditing": "Continuar editando",
       "discardChanges": "Descartar",
-      "browseLibrary": "Ver modelos prontos"
+      "browseLibrary": "Ver modelos prontos",
+      "ttl": {
+        "label": "Parar de tentar entregar após",
+        "defaultAuth": "Padrão da Meta (10 minutos)",
+        "defaultOther": "Padrão da Meta (30 dias)",
+        "helpAuth": "Se a mensagem não puder ser entregue nesse tempo (celular desligado, sem internet), o WhatsApp a descarta. Não use um tempo maior que a validade do código.",
+        "helpUtility": "Se a mensagem não puder ser entregue nesse tempo (celular desligado, sem internet), o WhatsApp a descarta. Use para mensagens que não servem mais se chegarem tarde.",
+        "marketingNote": "Por enquanto, os modelos de marketing usam o padrão da Meta.",
+        "note": "Para de tentar entregar após {duration}",
+        "seconds": "{n, plural, one {# segundo} other {# segundos}}",
+        "minutes": "{n, plural, one {# minuto} other {# minutos}}",
+        "hours": "{n, plural, one {# hora} other {# horas}}",
+        "days": "{n, plural, one {# dia} other {# dias}}"
+      },
+      "editApproved": {
+        "title": "Editar um modelo aprovado?",
+        "body": "O modelo volta para a análise da Meta e não pode ser enviado até ser aprovado de novo. A Meta permite uma edição de um modelo aprovado a cada 24 horas e dez a cada 30 dias.",
+        "confirm": "Salvar e reenviar"
+      }
     },
     "roles": {
       "admin": "Administrador",
@@ -9312,7 +9330,10 @@
       "tooManyFlowButtons": "Os modelos podem ter no máximo {max} botão de formulário (encontrados {got}).",
       "flowButtonMissingForm": "Botão {n}: escolha um formulário publicado.",
       "flowButtonBadScreen": "Botão {n}: a primeira tela do formulário não é válida. Escolha o formulário de novo.",
-      "flowButtonBadAction": "Botão {n}: este tipo de botão de formulário não é compatível."
+      "flowButtonBadAction": "Botão {n}: este tipo de botão de formulário não é compatível.",
+      "ttlInvalid": "O limite de tempo de entrega deve ser um número inteiro de segundos.",
+      "ttlRange": "O limite de tempo de entrega desta categoria deve ficar entre {min} e {max} segundos.",
+      "ttlMarketing": "Os modelos de marketing usam o limite de tempo de entrega padrão da Meta. Remova o limite e tente de novo."
     },
     "interactive": {
       "buttonCount": "A mensagem interativa com botões exige de 1 a {max} botões (tem {got}).",

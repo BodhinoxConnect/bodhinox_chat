@@ -271,7 +271,8 @@ async function handleCategoryUpdate(
       await notifyTemplateCategory(row, { from: current, to: upcoming, effectiveAt: when, eventKey })
     return
   }
-  const { data, error } = await updateTemplates(db, { category: current }, metaTemplateId, wabaId, 'id,account_id,name')
+  // Meta drops a template's delivery time limit when it moves the template to another category.
+  const { data, error } = await updateTemplates(db, { category: current, message_send_ttl_seconds: null }, metaTemplateId, wabaId, 'id,account_id,name')
   if (error) {
     console.error('[template-webhook] category update failed for meta_template_id', metaTemplateId, error.message)
     return
