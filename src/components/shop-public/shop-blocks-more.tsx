@@ -58,12 +58,11 @@ export function FoldBlock({ item, ctx }: BlockProps) {
 }
 
 export function QuoteBlock({ item, ctx }: BlockProps) {
-  const width = widthOf(item);
-  const look = both(boxOf(item, ctx.theme.colors, behind(ctx)), width), words = lettersOf(item);
+  const look = both(boxOf(item, ctx.theme.colors, behind(ctx)), widthOf(item)), words = lettersOf(item);
   const stars = num(item, 'stars', 0);
   const name = textOr(str(item, 'name'), ctx, 'name');
   return (
-    <figure style={look?.style} className={join('flex flex-col gap-3 [overflow-wrap:anywhere]', width ? '' : 'max-w-[min(100%,65ch)]', look?.className)}>
+    <figure style={look?.style} className={join('flex flex-col gap-3 [overflow-wrap:anywhere]', num(item, 'width', 100) < 100 ? '' : 'max-w-[min(100%,65ch)]', look?.className)}>
       {stars > 0 && <p className="text-lg"><Stars value={stars} label={ctx.t('reviews.stars', { rating: stars })} /></p>}
       <blockquote data-field="quote" style={words?.style} className={join("whitespace-pre-line text-lg leading-snug before:content-['“'] after:content-['”'] @3xl:text-xl", words?.className)}>{textOr(str(item, 'quote'), ctx, 'quote')}</blockquote>
       {name && <figcaption data-field="name" className="text-sm font-semibold">{name}</figcaption>}
@@ -143,7 +142,7 @@ export function SocialBlock({ item, ctx }: BlockProps) {
   const own = SOCIAL_KEYS.filter((key) => ctx.theme.social[key]);
   const names = pick(item, 'socialLook', 'icons') === 'names';
   // Each profile is a button of its own and has the colors and the edge; the room inside is around all of them.
-  const look = boxOf({ ...item, pad: null }, undefined, behind(ctx)), room = boxOf({ pad: num(item, 'pad', 0) });
+  const look = boxOf({ ...item, pad: null, phonePad: null }, undefined, behind(ctx)), room = boxOf({ pad: num(item, 'pad', 0), phonePad: item.phonePad });
   const className = join(`border border-current/20 hover:bg-black/5 rounded-full [--grow:1.05] ${names ? 'inline-flex min-h-11 items-center px-4 text-sm font-medium' : 'grid size-11 place-items-center'}`, look?.className);
   return (
     <div style={room?.style} className={join('flex max-w-full flex-wrap gap-2', room?.className)}>

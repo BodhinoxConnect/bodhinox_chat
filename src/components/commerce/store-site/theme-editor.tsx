@@ -97,7 +97,7 @@ function Builder() {
   const ts = useTranslations("Commerce.storeSite");
   const themes = useTranslations("Commerce.storeThemes");
   const b = useBuilder();
-  const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, trouble, canEdit, doc, sections, setSection, copied, copySection, copiedPart, copyPart, duplicateSection, pasteSection, removeSection } = b;
+  const { workspace, setWorkspace, device, setDevice, selection, select, undo, redo, save, dirty, busy, trouble, canEdit, doc, sections, setSection, copied, copySection, copiedPart, copyPart, duplicateSection, pasteSection, removeSection } = b;
   // The settings have a side of their own only where the shop keeps its computer width next to both panels. They stay there, so a click never resizes the shop.
   const wide = useMatchMedia("(min-width: 1680px)");
   const phone = !useMatchMedia("(min-width: 1024px)");
@@ -106,7 +106,6 @@ function Builder() {
   const [panelWidth, setPanelWidth] = useKeptSize("bodhinox-builder-panel", ...PANEL);
   const [asideWidth, setAsideWidth] = useKeptSize("bodhinox-builder-settings", ...ASIDE);
   const [listShare, setListShare] = useKeptSize("bodhinox-builder-list", ...LIST_SHARE);
-  const [device, setDevice] = useState<Device | null>(null);
   const shown = device ?? (phone ? "phone" : "desktop");
   const [adding, setAdding] = useState<{ at: number; above?: boolean } | null>(null);
   const [open, setOpen] = useState<OpenSections>({});

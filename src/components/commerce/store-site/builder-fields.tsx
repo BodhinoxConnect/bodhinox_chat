@@ -3,7 +3,7 @@
 /** The builder's form controls: one look for every field of a section, a module, the theme and the store pages. */
 import { useDeferredValue, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { ChevronDown, ImageIcon, Link2, Loader2, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ChevronDown, ImageIcon, Link2, Loader2, RotateCcw, Search, Smartphone, Trash2 } from "lucide-react";
 import { authFetch } from "@/lib/auth/client";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
 import { colorParts, resolveColor } from "@/lib/commerce/shop-color-value";
@@ -409,6 +409,35 @@ export function SpecField({ field, values, onChange, idPrefix, name, hint }: {
   }
 }
 
+/**
+ * The control of a setting while the phone is looked at: it shows what a phone shows, and what is picked is kept for phones alone (`own`). The sign says so, and
+ * the arrow goes back to the computer's value.
+ */
+export function PhoneField({ field, own, usual, values, onChange, idPrefix, name }: {
+  field: ShopField; own: ShopField; /** What a phone shows without a value of its own. */ usual: string | number | null | undefined; values: FieldValues; onChange: (next: FieldValues, key: string) => void; idPrefix: string; name?: string;
+}) {
+  const t = useTranslations("Commerce.storeEditor");
+  const { canEdit } = useBuilder();
+  const id = `${idPrefix}-${own.key}`, label = t(`fields.${name ?? field.key}` as never), set = inUse([own], values);
+  const change = (v: string | number | null) => onChange({ ...values, [own.key]: v }, id);
+  const value = set ? values[own.key] : usual;
+  // Letters in pixels can be left to the shop, so theirs starts at "automatic".
+  const auto = own.kind === "number" && own.key === "phonePx";
+  return (
+    <div className="flex items-start gap-2">
+      <span role="img" aria-label={t("phoneLook.sign")} title={t("phoneLook.sign")} className="grid h-8 shrink-0 place-items-center text-primary"><Smartphone className="size-3.5" aria-hidden /></span>
+      <div className="min-w-0 flex-1">
+        {field.kind === "number" ? (
+          <Field id={id} row label={label}><NumberInput id={id} value={(value as number | null | undefined) ?? field.default} min={field.min} max={own.kind === "number" ? own.max : field.max} auto={auto} onChange={change} unit={unitOf(field.key)} /></Field>
+        ) : field.kind === "choice" && (
+          <ChoiceField id={id} label={label} value={(value as string | null | undefined) ?? field.options[0]} onChange={change} options={field.options.map((o) => ({ value: o, label: t(`choices.${field.key}.${o}` as never) }))} />
+        )}
+      </div>
+      {set && canEdit && <Button type="button" size="icon-sm" variant="ghost" className="shrink-0" aria-label={t("phoneLook.back", { name: label })} title={t("phoneLook.back", { name: label })} onClick={() => change(null)}><RotateCcw /></Button>}
+    </div>
+  );
+}
+
 /** The column layouts most shops use; the others are behind "More options". */
 const FIRST_SPLITS = 6;
 
@@ -466,7 +495,7 @@ export function matters(field: ShopField, values: FieldValues): boolean {
     // An outline button has an edge without one set here.
     case "borderColor": return !!values.border || values.tone === "outline";
     // A group as wide as its place has no side to be on.
-    case "align": case "phoneAlign": return values.kind !== "group" || !!values.align || ((values.width as number | null | undefined) ?? 100) < 100;
+    case "align": case "phoneAlign": return values.kind !== "group" || !!values.align || ((values.width as number | null | undefined) ?? 100) < 100 || (!!values.phoneWidth && (values.phoneWidth as number) < 100);
     case "tall": return values.look === "space";
     case "thick": return values.look !== "space";
     case "width": case "textColor": return !(values.kind === "line" && values.look === "space");

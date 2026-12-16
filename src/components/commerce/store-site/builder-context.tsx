@@ -203,6 +203,11 @@ export interface Builder {
   setTab: (of: "section" | "block", tab: SettingsTab) => void;
   workspace: Workspace;
   setWorkspace: (workspace: Workspace) => void;
+  /** The size the owner chose for the page; null until then. */
+  device: Device | null;
+  setDevice: (device: Device) => void;
+  /** The phone was chosen: the look of a block is set for phones alone. On a small window the page is as wide as a phone by itself, and that is not a choice. */
+  phoneView: boolean;
   /** The page whose sections the outline lists: the page on the canvas, or Home while a text page is shown. */
   sectionPage: SectionPage;
   /** The sections of that page. */
@@ -256,6 +261,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const startOn = useSearchParams().get("workspace") === "history" ? "history" : "sections";
   const [workspace, setWorkspace] = useState<Workspace>(startOn);
   const [page, setPage] = useState<PreviewPage>("home");
+  const [device, setDevice] = useState<Device | null>(null);
   const [mediaUrls, setMediaUrls] = useState<Record<string, string>>(initial.mediaUrls);
   // With the pictures chosen since the last save, for the small pictures of the shop.
   const shownView = useMemo(() => ({ ...view, mediaUrls }), [view, mediaUrls]);
@@ -653,7 +659,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       save, publish,
       discard: () => reset({ action: "discard" }, "discard", t("discarded")),
       restore: (number) => reset({ action: "restore", number }, "restore", t("restored", { number })),
-      selection: picked, select, workspace, setWorkspace, sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,
+      selection: picked, select, workspace, setWorkspace, device, setDevice, phoneView: device === "phone", sectionPage, sections: sectionsOf(doc, sectionPage), page: shown, setPage, image,
       pickImage: (target) => setPicking(() => target), picking, closePicker: () => setPicking(null),
       addMedia: (id, url) => setMediaUrls((m) => ({ ...m, [id]: url })),
       addProducts: (found) => setView((v) => {

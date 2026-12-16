@@ -9,7 +9,7 @@ import { BLOCK_SPLITS, blockOrder, blocksUnder, childrenOf, groupsOver, isHidden
 import { solidOn } from '@/lib/commerce/shop-color-value';
 import { buttonFit } from '@/lib/commerce/shop-design-css';
 import { parseRichText } from '@/lib/commerce/shop-rich-text';
-import { both, boxOf, join, lettersOf, pick, placeOf, widthOf, type Vars } from './design';
+import { both, boxOf, join, lettersOf, phoneShareOf, phoneWidthOf, pick, placeOf, widthOf, type Vars } from './design';
 import { colorCssVars, paintedColors, readableOn } from '@/lib/commerce/shop-templates';
 import { cardLabels, ProductCard } from './product-card';
 import { RichText } from './rich-text';
@@ -92,7 +92,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
     }
     case 'text': {
       const words = textOr(str(item, 'text'), ctx, 'text')!, size = TEXT_SIZE[pick(item, 'textSize', 'normal')];
-      const width = widthOf(item), look = both(boxOf(item, colors, behind(ctx)), lettersOf(item), width);
+      const width = num(item, 'width', 100) < 100, look = both(boxOf(item, colors, behind(ctx)), lettersOf(item), widthOf(item));
       if (!look) return <RichText text={words} base={ctx.base} className={`max-w-prose opacity-80 ${size}`} />;
       // A chosen color is drawn as it was chosen, not paler.
       return (
@@ -107,9 +107,9 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
       const x = num(item, 'focusX', 50), y = num(item, 'focusY', 50);
       const look = both(boxOf(item), x !== 50 || y !== 50 ? { className: '', style: { objectPosition: `${x}% ${y}%` } } : undefined);
       const caption = str(item, 'caption');
-      const Box = caption ? 'figure' : 'div';
+      const Box = caption ? 'figure' : 'div', onPhone = phoneWidthOf(item);
       return (
-        <Box className="max-w-full" style={{ width: `${num(item, 'width', 100)}%` }}>
+        <Box className={join('max-w-full', onPhone?.className)} style={{ width: `${num(item, 'width', 100)}%`, ...onPhone?.style }}>
           <ShopLink link={str(item, 'link')} base={ctx.base} className="block">
             <Picture src={src} preview={ctx.preview} alt={str(item, 'alt') ?? ''} sizes="(min-width: 768px) 50vw, 100vw" style={look?.style}
               className={join(`w-full rounded-[var(--shop-radius)] ${!src && shape === 'auto' ? 'aspect-[4/3]' : SHAPE[shape]}`, look?.className)} />
@@ -143,7 +143,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
       const product = ctx.products.find((p) => p.id === str(item, 'product')) ?? null;
       const look = boxOf(item, colors, behind(ctx));
       return product
-        ? <div style={look?.style} className={join(`w-full text-left ${surfaceText(ctx)}`, str(item, 'corners') && css.clipped, look?.className)}><ProductCard handle={ctx.handle} product={product} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} /></div>
+        ? <div style={look?.style} className={join(`w-full text-left ${surfaceText(ctx)}`, str(item, 'corners') && css.clipped, str(item, 'phoneCorners') && '@max-3xl:overflow-clip', look?.className)}><ProductCard handle={ctx.handle} product={product} currency={ctx.currency} layout={ctx.theme.layout} locale={ctx.locale} labels={cardLabels(ctx.t)} /></div>
         : <Picture src={null} preview style={look?.style} className={join('aspect-square w-full rounded-[var(--shop-radius)]', look?.className)} />;
     }
     case 'video': return <VideoBlock item={item} ctx={ctx} />;
@@ -173,7 +173,7 @@ function Block({ item, ctx, main }: { item: FieldValues; ctx: SectionContext; ma
       const tall = num(item, 'tall', 0), thick = num(item, 'thick', 1), borderColor = str(item, 'textColor'), width = widthOf(item);
       if (pick(item, 'look', 'line') === 'space') return tall > 0 ? <div aria-hidden className={`w-full ${css.tall}`} style={{ '--tall': `${tall}px` } as Vars} /> : <div aria-hidden className="h-6 w-full @3xl:h-10" />;
       // A line has no place of its own to choose, so a shorter one is in the middle.
-      return <hr className="w-full border-t border-current/15" style={thick > 1 || borderColor || width ? { ...(thick > 1 && { borderTopWidth: thick }), ...(borderColor && { borderColor }), ...(width && { ...width.style, marginInline: 'auto' }) } : undefined} />;
+      return <hr className={join('w-full border-t border-current/15', width?.className)} style={thick > 1 || borderColor || width ? { ...(thick > 1 && { borderTopWidth: thick }), ...(borderColor && { borderColor }), ...(width && { ...width.style, marginInline: 'auto' }) } : undefined} />;
     }
     case 'list': return <ListBlock item={item} ctx={ctx} />;
     case 'fold': return <FoldBlock item={item} ctx={ctx} />;
@@ -201,10 +201,10 @@ function VideoBlock({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
   // The picture has the design; on one that opens YouTube the sign to play moves with it.
   const moves = boxOf({ hover: item.hover }), look = boxOf({ ...item, hover: null }), file = boxOf(item);
   const color = str(item, 'textColor');
-  const shape = 'aspect-video w-full rounded-[var(--shop-radius)]';
+  const shape = 'aspect-video w-full rounded-[var(--shop-radius)]', width = widthOf(item);
   const play = <span className="absolute inset-0 grid place-items-center"><span className="grid size-14 place-items-center rounded-full bg-black/70 text-white"><Play className="size-6 fill-current" aria-hidden /></span></span>;
   return (
-    <figure className="flex w-full flex-col gap-2" style={widthOf(item)?.style}>
+    <figure className={join('flex w-full flex-col gap-2', width?.className)} style={width?.style}>
       {!url ? <span className={join('relative block', moves?.className)}><Picture src={null} preview className={join(shape, look?.className)} style={look?.style} />{play}</span>
         : id ? (
           <a href={`https://www.youtube.com/watch?v=${id}`} target="_blank" rel="noopener noreferrer" aria-label={caption ?? ctx.t('playOnYouTube')} className={join('relative block', moves?.className)}>
@@ -282,20 +282,22 @@ function Placed({ index, tree, ctx, onPicture, row, side = 'left' }: PlacedProps
   const onPhone = pick(item, 'phoneAlign', 'same');
   const place = placeOf(item);
   const width = num(item, 'width', 100), shares = !!row && width < 100;
+  const onPhones = row === 'all' ? phoneShareOf(item) : undefined;
   const style: Vars = {
     ...(onPicture && PAINTED.has(kind) && onPicture), ...place.attributes.style,
     // Marks take the color of a group's words, but not on a color of the block's own.
     ...(!!item.inGroup && !!str(item, 'fill') && { '--mark': 'initial' }),
     // The blocks of a row and the spaces between them together are the whole row.
     ...(shares && { '--share': `calc(${width}% - ${(100 - width) / 100} * var(--between))` }),
+    ...onPhones?.style,
   };
   // A group goes with the countdowns in it when there is nothing else there.
   const ends = !ctx.preview && (kind === 'countdown' || (kind === 'group' && blocksUnder(items, index).every((i) => !drawn.has(i) || ['countdown', 'group'].includes(kindOf(items[i])))));
-  const own = shares ? { ...item, width: null } : item;
+  const own = shares || onPhones ? { ...item, ...(shares && { width: null }), ...(onPhones && { phoneWidth: null }) } : item;
   return (
     <div {...itemAttr(index)} {...place.attributes} style={Object.keys(style).length ? style : undefined}
       className={join(`flex flex-col ${row === 'all' ? '' : 'w-full'} ${ALIGN[onPhone === 'same' ? align : onPhone]} ${onPhone === 'same' ? '' : WIDE_ALIGN[align]} ${SHOWN[pick(item, 'show', 'all')][ctx.preview ? 'preview' : 'shop']}`,
-        row && `min-w-0 ${row === 'wide' ? '@3xl:w-auto' : ''} ${IN_ROW[inRow(item)][row]}`, place.className, ends && css.vanish)}>
+        row && `min-w-0 ${row === 'wide' ? '@3xl:w-auto' : ''} ${IN_ROW[inRow(item)][row]}`, onPhones?.className, place.className, ends && css.vanish)}>
       {kind === 'group' ? <Group item={own} index={index} tree={tree} ctx={ctx} onPicture={onPicture} /> : <Block item={own} ctx={ctx} main={index === tree.main} />}
     </div>
   );
@@ -337,7 +339,7 @@ function Group({ item, index, tree, ctx, onPicture }: { item: FieldValues; index
       {!children.length && ctx.preview && <AddHere ctx={ctx} />}
     </div>
   );
-  return link ? <div style={width?.style} className="flex w-full grow flex-col"><ShopLink link={link} base={ctx.base} className="flex grow flex-col">{box}</ShopLink></div> : box;
+  return link ? <div style={width?.style} className={join('flex w-full grow flex-col', width?.className)}><ShopLink link={link} base={ctx.base} className="flex grow flex-col">{box}</ShopLink></div> : box;
 }
 
 /** The preview's place for the first block of a column or a group. */

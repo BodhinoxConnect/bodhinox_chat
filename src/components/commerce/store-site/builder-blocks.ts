@@ -56,6 +56,22 @@ export const pasteStyle = (to: ShopSection, look: SectionStyle): SectionStyle | 
 const DESIGN_KEYS: ReadonlySet<string> = new Set(Object.values(BLOCK_DESIGN_GROUPS).flat());
 /** Whether a field is how a block looks; every other one is what it says or shows. */
 export const isDesign = (field: ShopField): boolean => DESIGN_KEYS.has(field.key);
+/** The settings of a block that can be other ones on phones, and the field each is kept in there. */
+export const ON_PHONE: Readonly<Record<string, string>> = {
+  align: "phoneAlign", width: "phoneWidth", above: "phoneAbove", pad: "phonePad", size: "phoneSize", textSize: "phoneTextSize", px: "phonePx", corners: "phoneCorners",
+};
+/** What a phone shows while a block has no value of its own there, as the shop draws it (design.ts). `side`: where its group puts it; `stacked`: its row is a column on phones. */
+export function usualOnPhone(key: string, values: FieldValues, { side, stacked }: { side: string; stacked: boolean }): FieldValue | undefined {
+  const value = values[key] ?? undefined, size = typeof value === "number" ? value : 0;
+  switch (key) {
+    case "align": return values.left === "yes" ? "left" : value ?? side;
+    case "width": return stacked ? 100 : value;
+    case "above": case "pad": return Math.round(size * 0.6);
+    case "px": return size <= 20 ? size : Math.round(20 + (size - 20) * 0.45);
+    default: return value;
+  }
+}
+
 /** `left` goes with the alignment: on the left in a group that puts its blocks elsewhere. */
 export const withoutLook = (item: FieldValues): FieldValues => Object.fromEntries(Object.entries(item).filter(([key]) => !DESIGN_KEYS.has(key) && key !== "left"));
 

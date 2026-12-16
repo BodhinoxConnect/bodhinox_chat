@@ -34,6 +34,16 @@ function edgeStyle(border: number, borderColor: string | null, shadow: string | 
 // ---------------------------------------------------------------------------
 // Blocks
 
+/**
+ * A value of its own on phones: a variable and a class that only counts there (below 48rem, like .phonePx in shop.module.css). The class wins over the
+ * computer's value in the style attribute and over the module's rules, so a computer is drawn as if it were not set.
+ */
+const ON_PHONE = {
+  width: '@max-3xl:w-[var(--phone-width)]! @max-3xl:max-w-full!', above: '@max-3xl:mt-[var(--phone-above)]!', room: '@max-3xl:[--room:var(--phone-room)]!',
+  corners: '@max-3xl:rounded-[var(--phone-corners)]!', text: '@max-3xl:text-[length:var(--phone-text)]!',
+  share: '@max-3xl:[flex:0_1_max(min(100%,4rem),var(--share-low))]! @max-3xl:max-w-none!',
+} as const;
+
 export interface Look { className: string; style?: Vars }
 const look = (names: Names, style: Vars): Look | undefined => {
   const className = join(...names), any = Object.keys(style).length > 0;
@@ -43,6 +53,19 @@ const look = (names: Names, style: Vars): Look | undefined => {
 export const both = (...looks: (Look | undefined)[]): Look | undefined => look(looks.map((l) => l?.className), Object.assign({}, ...looks.map((l) => l?.style)) as Vars);
 
 const HOVER: Record<string, string> = { lift: css.lift, grow: css.grow, fade: css.dim };
+
+/** The shop's own corners of a block that has others than a card. */
+const USUAL_CORNERS: Record<string, string> = { button: 'var(--shop-button-radius)', chat: 'var(--shop-button-radius)', label: 'var(--shop-button-radius)', social: '999px' };
+/** A block's room inside and corners on phones, when they are not the computer's. */
+function phoneBoxOf(item: FieldValues): Look | undefined {
+  const pad = num(item, 'phonePad', -1), corners = str(item, 'phoneCorners');
+  const radius = corners && corners !== 'same' ? CORNERS[corners] ?? USUAL_CORNERS[str(item, 'kind') ?? ''] ?? 'var(--shop-radius)' : null;
+  // Without room inside on a computer, the block still needs what gives it some.
+  const first = pad > 0 && !num(item, 'pad', 0);
+  return look([first && css.pad, pad >= 0 && ON_PHONE.room, radius && ON_PHONE.corners], {
+    ...(first && { '--pad': '0px' }), ...(pad >= 0 && { '--phone-room': `${pad}px` }), ...(radius && { '--phone-corners': radius }),
+  });
+}
 
 /**
  * A block's colors, edge, room inside and what it does under the pointer. `colors` (the shop's own) is given for what has no shape of its
@@ -63,7 +86,7 @@ export function boxOf(item: FieldValues, colors?: ShopColors, behind = colors?.b
     ...edgeStyle(border, str(item, 'borderColor'), shadow),
     ...(radius && { borderRadius: radius }),
   });
-  return set && { ...set, className: join(css.box, set.className) };
+  return both(set && { ...set, className: join(css.box, set.className) }, phoneBoxOf(item));
 }
 
 const FONTS: Record<string, string> = { heading: 'var(--shop-font-heading)', body: 'var(--shop-font-body)' };
@@ -75,12 +98,17 @@ const CASES: Record<string, 'uppercase' | 'none'> = { upper: 'uppercase', normal
 /** Letters of `px` on a phone, when the owner gave no size for it: small ones as they are, large ones much smaller and never wider than a part of the screen. */
 const phoneSize = (px: number): string => (px <= 20 ? `${px}px` : `min(${Math.round(20 + (px - 20) * 0.45)}px, 17cqw)`);
 
+/** The named text sizes on phones; "normal" is that of the words around it. */
+const PHONE_TEXT: Record<string, string> = { normal: '1em', small: '0.875rem', large: '1.125rem' };
+
 /** How a block's letters look. */
 export function lettersOf(item: FieldValues): Look | undefined {
+  const size = num(item, 'phonePx', 0) ? undefined : PHONE_TEXT[str(item, 'phoneTextSize') ?? ''];
   const px = num(item, 'px', 0), phone = num(item, 'phonePx', 0);
   const font = FONTS[str(item, 'font') ?? ''], weight = WEIGHTS[str(item, 'weight') ?? ''], spacing = SPACING[str(item, 'spacing') ?? ''];
   const leading = LEADING[str(item, 'leading') ?? ''], textTransform = CASES[str(item, 'letterCase') ?? ''];
-  return look([px > 0 && css.px, (px > 0 || phone > 0) && css.phonePx], {
+  return look([px > 0 && css.px, (px > 0 || phone > 0) && css.phonePx, size && ON_PHONE.text], {
+    ...(size && { '--phone-text': size }),
     ...(px > 0 && { '--px': `${px}px` }), ...((px > 0 || phone > 0) && { '--phone-px': phone > 0 ? `${phone}px` : phoneSize(px) }),
     ...(font && { fontFamily: font }), ...(weight && { fontWeight: weight }), ...(spacing && { letterSpacing: spacing }),
     ...(leading && { lineHeight: leading }), ...(textTransform && { textTransform }),
@@ -90,14 +118,26 @@ export function lettersOf(item: FieldValues): Look | undefined {
 /** A block's share of its column; nothing for the whole of it. */
 export function widthOf(item: FieldValues): Look | undefined {
   const width = num(item, 'width', 100);
-  return look([], width < 100 ? { width: `${width}%`, maxWidth: '100%' } : {});
+  return both(look([], width < 100 ? { width: `${width}%`, maxWidth: '100%' } : {}), phoneWidthOf(item));
+}
+export function phoneWidthOf(item: FieldValues): Look | undefined {
+  const width = num(item, 'phoneWidth', 0);
+  return look([width > 0 && ON_PHONE.width], width > 0 ? { '--phone-width': `${width}%` } : {});
+}
+/** The share of a row a block takes on phones, where the row stays a row. */
+export function phoneShareOf(item: FieldValues): Look | undefined {
+  const width = num(item, 'phoneWidth', 0);
+  return look([width > 0 && ON_PHONE.share], width > 0 ? { '--share-low': `calc(${width}% - ${(100 - width) / 100} * var(--between-low))` } : {});
 }
 
 /** A block's place in its column: the extra room above it, and how it comes into view. */
 export function placeOf(item: FieldValues): { className: string; attributes: { 'data-enter'?: string; style?: Vars } } {
-  const above = num(item, 'above', 0), enter = str(item, 'enter');
+  const above = num(item, 'above', 0), phone = num(item, 'phoneAbove', -1), enter = str(item, 'enter');
   const comes = !!enter && enter !== 'none';
-  return { className: join(above > 0 && css.lower, comes && css.enter), attributes: { ...(comes && { 'data-enter': enter }), ...(above > 0 && { style: { '--above': `${above}px` } }) } };
+  return {
+    className: join(above > 0 && css.lower, phone >= 0 && ON_PHONE.above, comes && css.enter),
+    attributes: { ...(comes && { 'data-enter': enter }), ...((above > 0 || phone >= 0) && { style: { ...(above > 0 && { '--above': `${above}px` }), ...(phone >= 0 && { '--phone-above': `${phone}px` }) } }) },
+  };
 }
 
 // ---------------------------------------------------------------------------

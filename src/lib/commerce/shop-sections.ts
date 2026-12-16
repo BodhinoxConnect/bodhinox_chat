@@ -127,31 +127,36 @@ const letters: ShopField[] = [
 const design: ShopField[] = [
   number('above', 0, 200, 0), number('pad', 0, 80, 0), color('textColor'), color('fill'), ...edge,
   choice('hover', 'none', 'lift', 'grow', 'fade'), choice('enter', 'none', 'fade', 'up', 'zoom', 'left', 'right'),
+  number('phoneAbove', -1, 200, -1), number('phonePad', -1, 80, -1), choice('phoneCorners', 'same', 'theme', 'none', 'small', 'medium', 'large', 'round'),
 ];
-const width = number('width', 10, 100, 100);
+/**
+ * Values of its own on phones. Not set (`same`, 0 for a width, -1 for room, where 0 is a size), a phone follows the computer's value as it always did.
+ */
+const wide: ShopField[] = [number('width', 10, 100, 100), auto('phoneWidth', 100)];
+const textSize: ShopField[] = [choice('textSize', 'normal', 'small', 'large'), choice('phoneTextSize', 'same', 'normal', 'small', 'large')];
 /** How a block looks, as the builder groups it. Every other field is what the block says or shows. */
 export const BLOCK_DESIGN_GROUPS = {
-  place: ['align', 'phoneAlign', 'width', 'above', 'pad', 'show'],
-  letters: ['size', 'phoneSize', 'textSize', 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase'],
-  paint: ['textColor', 'fill', 'border', 'borderColor', 'corners', 'shadow'],
+  place: ['align', 'phoneAlign', 'width', 'phoneWidth', 'above', 'phoneAbove', 'pad', 'phonePad', 'show'],
+  letters: ['size', 'phoneSize', 'textSize', 'phoneTextSize', 'px', 'phonePx', 'font', 'weight', 'spacing', 'leading', 'letterCase'],
+  paint: ['textColor', 'fill', 'border', 'borderColor', 'corners', 'phoneCorners', 'shadow'],
   effects: ['hover', 'enter'],
 } as const;
 export type BlockDesignGroup = keyof typeof BLOCK_DESIGN_GROUPS;
 const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
-  heading: [line('text', 120), choice('size', 'large', 'small', 'medium', 'huge'), choice('phoneSize', 'same', 'small', 'medium', 'large', 'huge'), ...placed, ...letters, width, ...design],
-  text: [rich('text', 1500), choice('textSize', 'normal', 'small', 'large'), ...placed, ...letters, width, ...design],
-  image: [...picture, { key: 'link', kind: 'link' }, choice('shape', 'auto', 'square', 'portrait', 'wide', 'round'), width, ...placed, line('caption', 200), number('focusX', 0, 100, 50), number('focusY', 0, 100, 50), ...design],
+  heading: [line('text', 120), choice('size', 'large', 'small', 'medium', 'huge'), choice('phoneSize', 'same', 'small', 'medium', 'large', 'huge'), ...placed, ...letters, ...wide, ...design],
+  text: [rich('text', 1500), ...textSize, ...placed, ...letters, ...wide, ...design],
+  image: [...picture, { key: 'link', kind: 'link' }, choice('shape', 'auto', 'square', 'portrait', 'wide', 'round'), ...wide, ...placed, line('caption', 200), number('focusX', 0, 100, 50), number('focusY', 0, 100, 50), ...design],
   button: [...button, choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed, choice('buttonSize', 'normal', 'small', 'large'), choice('buttonWide', 'auto', 'full'), choice('buttonIcon', 'none', 'arrow', 'bag', 'star'), ...design],
   product: [product(), ...shown, ...design],
-  video: [{ key: 'video', kind: 'video' }, line('caption', 200), ...shown, width, ...design],
+  video: [{ key: 'video', kind: 'video' }, line('caption', 200), ...shown, ...wide, ...design],
   icon: [{ key: 'icon', kind: 'choice', options: TRUST_ICONS }, line('text', 80), ...placed, auto('iconPx', 120), ...design],
   chat: [line('buttonLabel', 30), line('message', 200), ...placed, ...design],
-  line: [choice('look', 'line', 'space'), ...shown, auto('tall', 240), number('thick', 1, 12, 1), width, color('textColor')],
+  line: [choice('look', 'line', 'space'), ...shown, auto('tall', 240), number('thick', 1, 12, 1), ...wide, color('textColor')],
   /** One point on each line of `points`. */
-  list: [text('points', 800), choice('mark', 'check', 'dot', 'arrow', 'star', 'number'), choice('textSize', 'normal', 'small', 'large'), ...placed, ...letters, width, ...design],
+  list: [text('points', 800), choice('mark', 'check', 'dot', 'arrow', 'star', 'number'), ...textSize, ...placed, ...letters, ...wide, ...design],
   /** A question that opens its answer. */
   fold: [line('question', 160), rich('answer', 1000), choice('folded', 'closed', 'open'), ...shown, ...design],
-  quote: [text('quote', 400), line('name', 60), number('stars', 0, 5, 0), ...placed, ...letters, width, ...design],
+  quote: [text('quote', 400), line('name', 60), number('stars', 0, 5, 0), ...placed, ...letters, ...wide, ...design],
   label: [line('text', 40), choice('tone', 'filled', 'accent', 'outline', 'plain'), ...placed, ...design],
   /** Counts down to a moment; after it the block is gone from the shop. */
   countdown: [{ key: 'endsAt', kind: 'datetime' }, ...placed, ...design],
@@ -165,7 +170,7 @@ const BLOCK_FIELDS: Record<BlockKind, ShopField[]> = {
    */
   group: [
     choice('flow', 'down', 'beside'), choice('flowPhone', 'down', 'beside'), number('between', 0, 120, 16), choice('along', 'start', 'middle', 'end', 'spread'), choice('across', 'start', 'middle', 'end', 'spread'),
-    choice('wrap', 'yes', 'no'), auto('minTall', 900), image, number('overlay', 0, 80, 40), { key: 'link', kind: 'link' }, ...placed, width, ...design,
+    choice('wrap', 'yes', 'no'), auto('minTall', 900), image, number('overlay', 0, 80, 40), { key: 'link', kind: 'link' }, ...placed, ...wide, ...design,
   ],
 };
 /**

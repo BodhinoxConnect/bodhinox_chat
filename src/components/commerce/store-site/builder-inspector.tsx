@@ -218,6 +218,8 @@ function BlockInspector({ blocks, index, owner, listed = false, closes, note }: 
   const content = spec.kinds ? fields.filter((f) => !isDesign(f)) : fields;
   const designed = content.length < fields.length;
   const set = (next: FieldValues, key?: string) => onChange(items.map((it, i) => (i === index ? withoutDefaults(fields, next, !!spec.kinds) : it)), key);
+  // Side by side on a computer, under each other on phones: there it has the whole width.
+  const row = items[groupsOver(items, index)[0] ?? -1], stacked = row?.flow === "beside" && row.flowPhone !== "beside";
   const isGroup = item.kind === "group", copy = duplicateItem(held, index), rest = removeItem(held, index);
   return (
     <Shell title={spec.kinds && !item.ownName ? t(`choices.kind.${item.kind as BlockKind}`) : title} hint={item.hide === "yes" ? `${owner}. ${t("choices.hide.yes")}` : owner} closes={closes}
@@ -239,7 +241,7 @@ function BlockInspector({ blocks, index, owner, listed = false, closes, note }: 
       footer={canEdit && <RemoveButton label={t("removeItem")} disabled={!rest} onClick={() => putBlocks(blocks, rest)} />}>
       {designed && content.length > 0 && <SettingsTabs of="block" />}
       {note}
-      {designed && (tabs.block === "design" || !content.length) ? <BlockLook fields={fields} values={item} side={sideOfGroup(items, index)} idPrefix={idPrefix} onChange={set} /> : isGroup ? (
+      {designed && (tabs.block === "design" || !content.length) ? <BlockLook fields={fields} values={item} side={sideOfGroup(items, index)} stacked={stacked} idPrefix={idPrefix} onChange={set} /> : isGroup ? (
         <>
           {!listed && canEdit && <FieldGroup title={t("blocks")}><AddToGroup blocks={blocks} index={index} /></FieldGroup>}
           <FieldGroup><GroupFields values={item} idPrefix={idPrefix} linkOff={!!item.link && groupLink(items, index) === null} onChange={set} /></FieldGroup>

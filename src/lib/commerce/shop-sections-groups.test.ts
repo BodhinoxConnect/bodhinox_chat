@@ -42,6 +42,23 @@ describe('groups of blocks', () => {
   });
 });
 
+describe('own values on phones', () => {
+  it('are stored only when they say something, 0 included', () => {
+    expect(itemsOf([{ kind: 'text', phoneWidth: 0, phoneAbove: -1, phonePad: -1, phoneCorners: 'same', phoneTextSize: 'same' }])).toEqual([{ kind: 'text' }]);
+    const own = { kind: 'text', above: 40, phoneAbove: 0, phonePad: 12, phoneWidth: 80, phoneCorners: 'theme', phoneTextSize: 'small' };
+    expect(itemsOf([own])).toEqual([own]);
+    expect(itemsOf([group('g1', { phoneWidth: 50, phonePad: 0 })])).toEqual([group('g1', { phoneWidth: 50, phonePad: 0 })]);
+  });
+  it.each(['phoneWidth', 'phoneAbove', 'phonePad'])('refuse a size out of range in %s', (key) => {
+    expect(refused([{ kind: 'text', [key]: 900 }])).toBe(`s.items.0.${key}`);
+    expect(refused([{ kind: 'text', [key]: -2 }])).toBe(`s.items.0.${key}`);
+  });
+  it('are there where the block has the value', () => {
+    expect(itemsOf([{ kind: 'line', phoneWidth: 40, phoneAbove: 10 }])).toEqual([{ kind: 'line', phoneWidth: 40 }]);
+    expect(refused([{ kind: 'button', phoneCorners: 'oval' }])).toBe('s.items.0.phoneCorners');
+  });
+});
+
 describe('walking the blocks', () => {
   it('finds what is in a group and around a block', () => {
     expect(childrenOf(tree, null)).toEqual([0, 2]);

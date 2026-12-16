@@ -5,7 +5,7 @@
  * and one that does nothing right now is not shown. A default is never stored.
  */
 import { useTranslations } from "next-intl";
-import { RotateCcw } from "lucide-react";
+import { RotateCcw, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -14,9 +14,9 @@ import {
   BLOCK_DESIGN_GROUPS, fieldsOf, SECTION_DESIGN_FIELDS, SECTION_SPECS, SECTION_STYLE_OPTIONS, type BlockDesignGroup, type BlockKind, type FieldValues, type SectionStyle, type ShopField, type ShopSection,
 } from "@/lib/commerce/shop-sections";
 import { schemeColors, SHOP_SCHEMES } from "@/lib/commerce/shop-templates";
-import { inUse, isDesign, OWN_HEIGHT, styleOf, withoutLook } from "./builder-blocks";
+import { inUse, isDesign, ON_PHONE, OWN_HEIGHT, styleOf, usualOnPhone, withoutLook } from "./builder-blocks";
 import { useBuilder, type SettingsTab } from "./builder-context";
-import { ChoiceField, Field, FieldGroup, matters, MoreOptions, SpecField } from "./builder-fields";
+import { ChoiceField, Field, FieldGroup, matters, MoreOptions, PhoneField, SpecField } from "./builder-fields";
 import { linkPathOf, linksFit, pageOfSection, setAnchor } from "./builder-pages";
 
 /** Content and Design, at the top of the settings of a section or block. It stays in view while the settings scroll. */
@@ -100,27 +100,36 @@ export function GroupFields({ values, idPrefix, linkOff, onChange }: { values: F
   );
 }
 
-/** `side`: where the group around the block puts those without a side of their own. */
-export function BlockLook({ fields, values, side = "left", idPrefix, onChange }: { fields: ShopField[]; values: FieldValues; side?: string; idPrefix: string; onChange: (next: FieldValues, key?: string) => void }) {
+/** The values for phones that have a control only while the phone is looked at; the older ones also stand beside the computer's. */
+const PHONE_VIEW: ReadonlySet<string> = new Set(["phoneWidth", "phoneAbove", "phonePad", "phoneTextSize", "phoneCorners"]);
+const PHONE_KEYS: ReadonlySet<string> = new Set(Object.values(ON_PHONE));
+
+/** `side`: where the group around the block puts those without a side of their own. `stacked`: the row it is in is a column on phones. */
+export function BlockLook({ fields, values, side = "left", stacked = false, idPrefix, onChange }: { fields: ShopField[]; values: FieldValues; side?: string; stacked?: boolean; idPrefix: string; onChange: (next: FieldValues, key?: string) => void }) {
   const t = useTranslations("Commerce.storeEditor");
-  const { canEdit } = useBuilder();
+  const { canEdit, phoneView } = useBuilder();
   const design = fields.filter(isDesign);
+  const phoneOf = (f: ShopField) => (phoneView ? design.find((own) => own.key === ON_PHONE[f.key]) : undefined);
   // Letters without a named size are set by their pixels.
   const sized = design.some((f) => f.key === "size" || f.key === "textSize");
   const first = (f: ShopField) => FIRST.has(f.key) || (!sized && (f.key === "px" || f.key === "phonePx"));
-  const draw = (list: ShopField[]) => list.map((f) => (f.key === "align" ? <AlignField key={f.key} values={values} side={side} idPrefix={idPrefix} onChange={onChange} /> :
+  const draw = (list: ShopField[]) => list.map((f) => {
+    const own = phoneOf(f);
+    if (own) return <PhoneField key={own.key} field={f} own={own} usual={usualOnPhone(f.key, values, { side, stacked })} values={values} idPrefix={idPrefix} onChange={onChange} name={KIND_NAMES[values.kind as BlockKind]?.[f.key]} />;
+    return f.key === "align" ? <AlignField key={f.key} values={values} side={side} idPrefix={idPrefix} onChange={onChange} /> :
     <SpecField key={f.key} field={f} values={values} idPrefix={idPrefix} onChange={onChange} name={KIND_NAMES[values.kind as BlockKind]?.[f.key]}
-      hint={f.key === "px" && sized && values.px ? t("pxHint") : undefined} />
-  ));
+      hint={f.key === "px" && sized && values.px ? t("pxHint") : undefined} />;
+  });
   return (
     <>
+      {phoneView && <p className="flex gap-2 border-b border-border px-4 py-3 text-xs text-muted-foreground"><Smartphone className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden /><span className="min-w-0">{t("phoneLook.note")}</span></p>}
       {GROUPS.map((group) => {
-        const mine = (BLOCK_DESIGN_GROUPS[group] as readonly string[]).flatMap((key) => design.filter((f) => f.key === key && matters(f, values)));
+        const mine = (BLOCK_DESIGN_GROUPS[group] as readonly string[]).flatMap((key) => design.filter((f) => f.key === key && matters(f, values) && !(phoneView ? PHONE_KEYS : PHONE_VIEW).has(key)));
         const more = mine.filter((f) => !first(f));
         return mine.length > 0 && (
-          <FieldGroup key={group} title={t(`lookGroups.${group}`)}>
+          <FieldGroup key={`${group}${phoneView}`} title={t(`lookGroups.${group}`)}>
             {draw(mine.filter(first))}
-            {more.length > 0 && <MoreOptions inUse={inUse(more, values)}>{draw(more)}</MoreOptions>}
+            {more.length > 0 && <MoreOptions inUse={inUse([...more, ...more.flatMap((f) => phoneOf(f) ?? [])], values)}>{draw(more)}</MoreOptions>}
           </FieldGroup>
         );
       })}
