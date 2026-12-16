@@ -55,13 +55,6 @@ function shade(strength: number, centered: boolean): string {
 /** Where the words of a banner or slide stand, when the owner chose it. */
 const PLACE: Record<string, string> = { top: 'justify-start', middle: 'justify-center', bottom: 'justify-end' };
 
-/**
- * The one link of a whole banner or slide: it lies over the words and under the buttons that stop a video or move the slides. The preview has
- * none, as there the words are pressed to write in them.
- */
-const WholeLink = ({ link, ctx, name }: { link: string | null; ctx: SectionContext; name: string }) => (ctx.preview ? null
-  : <ShopLink link={link ?? '/all'} base={ctx.base} className="absolute inset-0 z-[1] rounded-[inherit] focus-visible:!-outline-offset-4"><span className="sr-only">{name}</span></ShopLink>);
-
 function Banner({ s, ctx, first }: SectionProps) {
   const { theme, t, base } = ctx;
   const image = ctx.image(str(s.settings, 'image') ?? theme.banner);
@@ -70,7 +63,7 @@ function Banner({ s, ctx, first }: SectionProps) {
   const sub = str(s.settings, 'text') ?? theme.subheadline ?? t(`templates.${theme.template}.subheadline`);
   const label = str(s.settings, 'buttonLabel') ?? t('shopNow');
   const link = str(s.settings, 'buttonLink') ?? '/all';
-  const whole = s.settings.press === 'all', second = whole ? null : str(s.settings, 'button2Label');
+  const second = str(s.settings, 'button2Label');
   const height = str(s.settings, 'height') ?? 'medium';
   const center = s.settings.align === 'center';
   const Heading = first ? 'h1' : 'h2';
@@ -82,7 +75,7 @@ function Banner({ s, ctx, first }: SectionProps) {
   );
   const buttons = (tone: 'primary' | 'accent') => (
     <div className={`flex flex-wrap gap-3 ${center ? 'justify-center' : ''}`}>
-      <Button link={whole ? null : link} base={base} label={label} field="buttonLabel" tone={tone} />
+      <Button link={link} base={base} label={label} field="buttonLabel" tone={tone} />
       {second && <Button link={str(s.settings, 'button2Link') ?? '/all'} base={base} label={second} tone="outline" />}
     </div>
   );
@@ -91,16 +84,6 @@ function Banner({ s, ctx, first }: SectionProps) {
   const alt = str(s.settings, 'alt') ?? '';
   const even = center || (!!place && place !== PLACE.bottom), strength = num(s.settings, 'overlay', 40);
   const dark = layerOf(s.settings, even ? 'even' : 'below', { even: evenOf(s.settings) }) ?? { background: shade(strength, even) };
-  const over = whole && <WholeLink link={link} ctx={ctx} name={title} />;
-  if (s.settings.press === 'picture' && image && !str(s.settings, 'backVideo')) {
-    const name = alt || title;
-    return (
-      <section className={`overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
-        {first && <h1 className="sr-only">{name}</h1>}
-        <ShopLink link={link} base={base} className="block focus-visible:!-outline-offset-4"><TwoPictures values={s.settings} ctx={ctx} src={image} alt={name} eager={first} className="block h-auto w-full" /></ShopLink>
-      </section>
-    );
-  }
   // A video is behind the words whatever the style says.
   if ((style === 'full' && image) || str(s.settings, 'backVideo')) return (
     <section className={`relative isolate overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}>
@@ -108,21 +91,18 @@ function Banner({ s, ctx, first }: SectionProps) {
       <div className="absolute inset-0 -z-10" style={dark} />
       <Film values={s.settings} ctx={ctx} shade={dark} />
       <div style={inkStyle(s)} className={`flex ${PICTURE_HEIGHT[height]} flex-col gap-4 p-6 text-white @2xl:p-10 ${place ?? (center ? 'justify-center' : 'justify-end')} ${side} ${css.inset}${filmRoom(s.settings)}`}>{text}{buttons('primary')}</div>
-      {over}
     </section>
   );
   if (style === 'split' && image) return (
-    <section className={`${whole ? 'relative ' : ''}grid items-center gap-6 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:p-8 @3xl:grid-cols-2 ${BAND_HEIGHT[height]} ${css.round} ${css.inset}`}>
+    <section className={`grid items-center gap-6 rounded-[var(--shop-radius)] bg-[var(--shop-surface)] p-5 ring-1 ring-black/5 @2xl:p-8 @3xl:grid-cols-2 ${BAND_HEIGHT[height]} ${css.round} ${css.inset}`}>
       <div className={`order-2 flex flex-col gap-4 @3xl:order-1 ${side}`}>{text}{buttons('primary')}</div>
       <TwoPictures values={s.settings} ctx={ctx} src={image} alt={alt} eager={first} className={`order-1 w-full rounded-[var(--shop-radius)] object-cover @3xl:order-2 ${height === 'small' ? 'aspect-[16/9]' : 'aspect-[4/3]'}`} />
-      {over}
     </section>
   );
   return (
-    <section className={`${whole ? 'relative ' : ''}flex flex-col justify-center gap-4 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 text-[var(--shop-on-primary)] ${height === 'small' ? '@2xl:p-8' : '@2xl:p-10'} ${BAND_HEIGHT[height]} ${side} ${css.round} ${css.inset}`}>
+    <section className={`flex flex-col justify-center gap-4 rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 text-[var(--shop-on-primary)] ${height === 'small' ? '@2xl:p-8' : '@2xl:p-10'} ${BAND_HEIGHT[height]} ${side} ${css.round} ${css.inset}`}>
       {text}
       {buttons('accent')}
-      {over}
     </section>
   );
 }
@@ -134,14 +114,13 @@ const inkStyle = (s: ShopSection, even = evenOf(s.settings)) => {
 };
 
 /** What a slide says, on its picture or under it. */
-function SlideWords({ item, ctx, whole }: { item: FieldValues; ctx: SectionContext; /** All of the slide is the link. */ whole: boolean }) {
+function SlideWords({ item, ctx }: { item: FieldValues; ctx: SectionContext }) {
   const title = textOr(str(item, 'heading'), ctx, 'heading');
   return (
     <>
       {title && <h2 className={`text-2xl font-semibold @2xl:text-4xl ${css.heading}`}>{title}</h2>}
       {str(item, 'text') && <p className="max-w-xl opacity-90">{str(item, 'text')}</p>}
-      {str(item, 'buttonLabel') && <div><Button link={whole ? null : str(item, 'buttonLink') ?? '/all'} base={ctx.base} label={str(item, 'buttonLabel')!} tone="accent" /></div>}
-      {whole && <WholeLink link={str(item, 'buttonLink')} ctx={ctx} name={str(item, 'heading') ?? str(item, 'alt') ?? str(item, 'buttonLabel') ?? ctx.t('shopNow')} />}
+      {str(item, 'buttonLabel') && <div><Button link={str(item, 'buttonLink') ?? '/all'} base={ctx.base} label={str(item, 'buttonLabel')!} tone="accent" /></div>}
     </>
   );
 }
@@ -164,17 +143,14 @@ function Slideshow({ s, ctx }: SectionProps) {
   const twoLines = mark === 'dots' && plays && slides.length > 4 && (wordsBelow(s) || place === 'justify-end') && '@max-sm:!pb-[7.25rem]';
   const even = evenOf(s.settings, place === 'justify-end' ? 'tile' : 'slide');
   const layer = layerOf(s.settings, place === 'justify-end' ? 'below' : 'even', { even, fixed: true });
-  const whole = s.settings.press === 'all';
-  // A picture that says everything itself is the link as it is, without a layer over it.
-  const bare = (item: FieldValues) => whole && !ctx.preview && !str(item, 'heading') && !str(item, 'text') && !str(item, 'buttonLabel');
   const all = wordsBelow(s) ? (
     <>
       {slides.map(({ item, index, src }, i) => (
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
-          className={join('flex shrink-0 snap-center flex-col gap-4', s.style?.width === 'full' ? 'w-full' : 'w-[88%] @2xl:w-full', moves && 'pb-[4.5rem]', twoLines, whole && 'relative')}>
+          className={join('flex shrink-0 snap-center flex-col gap-4', s.style?.width === 'full' ? 'w-full' : 'w-[88%] @2xl:w-full', moves && 'pb-[4.5rem]', twoLines)}>
           {src ? <span className={`relative block ${tall} overflow-hidden rounded-[var(--shop-radius)] ${css.round}`}><TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 size-full object-cover" /></span>
             : <Picture src={null} preview={ctx.preview} className={`w-full rounded-[var(--shop-radius)] ${tall} ${css.round}`} />}
-          <div className={join('flex flex-col gap-3', css.inset, side)}><SlideWords item={item} ctx={ctx} whole={whole} /></div>
+          <div className={join('flex flex-col gap-3', css.inset, side)}><SlideWords item={item} ctx={ctx} /></div>
         </div>
       ))}
     </>
@@ -184,8 +160,8 @@ function Slideshow({ s, ctx }: SectionProps) {
         <div key={i} {...itemAttr(index)} role="group" aria-roledescription="slide" aria-label={`${i + 1} / ${slides.length}`}
           className={`relative isolate flex ${tall} w-[88%] shrink-0 snap-center flex-col ${place} gap-3 overflow-hidden rounded-[var(--shop-radius)] bg-[var(--shop-primary)] p-6 @2xl:w-full @2xl:p-10 ${src ? 'text-white' : 'text-[var(--shop-on-primary)]'} ${css.round} ${css.slide} ${side} ${clear}${twoLines ? ` ${twoLines}` : ''}`} style={src ? inkStyle(s, even) : undefined}>
           {src && <TwoPictures values={item} ctx={ctx} src={src} alt={str(item, 'alt') ?? ''} className="absolute inset-0 -z-10 size-full object-cover" />}
-          {src && !bare(item) && (layer ? <div className="absolute inset-0 -z-10" style={layer} /> : <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />)}
-          <SlideWords item={item} ctx={ctx} whole={whole} />
+          {src && (layer ? <div className="absolute inset-0 -z-10" style={layer} /> : <div className={`absolute inset-0 -z-10 ${place === 'justify-end' ? 'bg-gradient-to-t from-black/70 via-black/25 to-transparent' : 'bg-black/60'}`} />)}
+          <SlideWords item={item} ctx={ctx} />
         </div>
       ))}
     </>
@@ -658,7 +634,7 @@ function SectionBox({ s, ctx, first }: SectionProps) {
     // The header lies over a page's first [data-section] (shop-frame.module.css), which one for some visitors never is. The builder needs the id.
     <div id={style?.anchor ? anchorId(style.anchor) : undefined} data-section={s.visitors && !ctx.preview ? undefined : s.id} data-space={style?.space} data-phone-space={style?.phoneSpace} data-motion={style?.motion}
       data-inner={style?.inner} data-headings={style?.headings} style={look.style}
-      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, style?.breaks === 'balance' && '[&_:is(h1,h2,h3)]:text-balance', style?.titles === 'center' && finer.centered, ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
+      className={join(css.section, look.painted && css.painted, full && css.full, bleed && css.bleed, full && (look.painted || bleed) && css.flush, shown, style?.breaks === 'balance' && '[&_:is(h1,h2,h3)]:text-balance', ...look.classes, search && RAISED, search && cut && UNCUT[corner ? 'own' : 'shop'],
         // Nothing the owner's CSS does reaches over what is around the section.
         own && `${ownCssClass(s.id, own)} isolate overflow-clip!`)}>
       {look.pictured && (

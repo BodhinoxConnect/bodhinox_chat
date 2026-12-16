@@ -213,8 +213,6 @@ export function SectionLook({ section }: { section: ShopSection }) {
   const field = (key: string) => <SpecField key={key} field={designField(key)} values={values} idPrefix={idPrefix} onChange={set} />;
   const changed = (...keys: (keyof SectionStyle)[]) => keys.some((key) => style[key] !== undefined);
   const ownHeight = OWN_HEIGHT.has(section.type);
-  // Its title is over it, and not in the middle already.
-  const hasTitle = SECTION_SPECS[section.type].fields.some((f) => f.key === "title") && section.type !== "logo_strip" && section.type !== "contact" && section.settings.align !== "center";
 
   return (
     <>
@@ -238,7 +236,6 @@ export function SectionLook({ section }: { section: ShopSection }) {
           <p className="text-xs text-muted-foreground">{t(`sectionStyle.scheme.${scheme}`)}</p>
         </Field>
         {choice("headings")}
-        {hasTitle && choice("titles")}
       </FieldGroup>
 
       <FieldGroup title={t("lookGroups.back")}>

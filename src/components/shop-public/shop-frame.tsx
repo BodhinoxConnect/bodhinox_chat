@@ -96,16 +96,12 @@ function headerOver(s: ShopSection | null | undefined, theme: ResolvedShopTheme,
   if (s.type === 'banner') {
     const style = s.settings.style === 'auto' || !s.settings.style ? theme.layout.hero : s.settings.style;
     const src = image(str(s.settings, 'image') ?? theme.banner);
-    // A picture alone has no layer that the header's words could be read on.
-    if (src && s.settings.press === 'picture' && !str(s.settings, 'backVideo')) return box;
     if ((src && style === 'full') || str(s.settings, 'backVideo')) return { text: onPicture, picture: true, room: 'inside' };
     // Beside its picture a banner stands on a card; otherwise it has the main color, unless the section has a color behind it.
     if (!look.backed && !(src && style === 'split')) return { text: onPrimary, picture: false, room: 'inside' };
   } else if (s.type === 'slideshow') {
     // With their words under the pictures the slides have no box for the header to lie on.
     if (s.settings.wordsAt === 'below') return null;
-    // Nor does a slide that is a picture alone.
-    if (s.settings.press === 'all' && s.items.some((i) => !str(i, 'heading') && !str(i, 'text') && !str(i, 'buttonLabel'))) return box;
     const slides = s.items.filter((i) => preview || image(str(i, 'image')) || str(i, 'heading'));
     const pictures = slides.filter((i) => image(str(i, 'image'))).length;
     if (!pictures) return { text: onPrimary, picture: false, room: 'slides' };

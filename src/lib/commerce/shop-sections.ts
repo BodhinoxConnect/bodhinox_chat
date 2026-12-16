@@ -64,7 +64,6 @@ const product = (key = 'product'): ShopField => ({ key, kind: 'product' });
 /** How a product section lays its cards out. "auto" is the theme's own number of columns. */
 const productLayout: ShopField[] = [
   { key: 'view', kind: 'choice', options: ['grid', 'slider'] }, { key: 'columns', kind: 'choice', options: ['auto', '2', '3', '4', '5'] },
-  { ...choice('onPhones', 'two', 'one'), extra: true },
 ];
 const button: ShopField[] = [line('buttonLabel', 30), { key: 'buttonLink', kind: 'link' }];
 const extra = (...fields: ShopField[]): ShopField[] => fields.map((field) => ({ ...field, extra: true }));
@@ -248,12 +247,10 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
     fields: [{ key: 'style', kind: 'choice', options: ['auto', 'split', 'full', 'band'] }, ...picture, line('heading', 80), line('text', 200), ...button,
       line('button2Label', 30), { key: 'button2Link', kind: 'link' },
       { key: 'height', kind: 'choice', options: ['medium', 'small', 'large', 'screen'] }, { key: 'align', kind: 'choice', options: ['left', 'center'] },
-      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }, ...cut, ...extra(choice('textPlace', 'auto', 'top', 'middle', 'bottom')), ...layer, ...film,
-      // What is pressed: its buttons, all of it, or a picture that stands alone, as a finished poster does.
-      ...extra(choice('press', 'button', 'all', 'picture'))],
+      { key: 'overlay', kind: 'number', min: 0, max: 80, default: 40 }, ...cut, ...extra(choice('textPlace', 'auto', 'top', 'middle', 'bottom')), ...layer, ...film],
   },
   slideshow: {
-    fields: [...extra(choice('play', 'off', 'on'), number('seconds', 3, 10, 5), choice('height', 'medium', 'small', 'large', 'screen'), choice('align', 'left', 'center', 'right'), choice('textPlace', 'auto', 'top', 'middle', 'bottom'), choice('arrows', 'no', 'yes'), choice('slideMark', 'none', 'dots', 'count'), choice('wordsAt', 'on', 'below'), choice('gap', 'normal', 'none', 'small', 'large'), choice('press', 'button', 'all')), ...strength, ...layer],
+    fields: [...extra(choice('play', 'off', 'on'), number('seconds', 3, 10, 5), choice('height', 'medium', 'small', 'large', 'screen'), choice('align', 'left', 'center', 'right'), choice('textPlace', 'auto', 'top', 'middle', 'bottom'), choice('arrows', 'no', 'yes'), choice('slideMark', 'none', 'dots', 'count'), choice('wordsAt', 'on', 'below'), choice('gap', 'normal', 'none', 'small', 'large')), ...strength, ...layer],
     items: { fields: [...picture, line('heading', 80), line('text', 200), ...button, ...cut], min: 1, max: 6 },
   },
   /** Without pictures of its own it shows the shop's categories the way the theme says. */
@@ -301,7 +298,7 @@ export const SECTION_SPECS: Record<ShopSectionType, SectionSpec> = {
     fields: [line('title', 60), ...cards, ...cardGaps, ...extra(choice('shape', 'usual', 'auto', 'square', 'portrait', 'wide', 'round'), choice('nameAt', 'below', 'on')), ...strength, ...layer],
     items: { fields: [{ key: 'collection', kind: 'collection' }, image, line('heading', 80)], min: 1, max: 16 },
   },
-  featured_product: { fields: [product(), line('heading', 80), rich('text', 600), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }, ...extra(choice('photos', 'one', 'all'))] },
+  featured_product: { fields: [product(), line('heading', 80), rich('text', 600), { key: 'imageSide', kind: 'choice', options: ['left', 'right'] }] },
   /** The shop's own numbers ("12 years", "400 weavers"), typed by the shop. */
   stats: { fields: [line('title', 60)], items: { fields: [line('value', 16), line('text', 60)], min: 1, max: 4 } },
   /** One line of text running across the page. */
@@ -481,8 +478,6 @@ export const SECTION_STYLE_OPTIONS = {
   shadeLook: ['even', 'below', 'above'],
   /** Headings on several lines: the lines about equally long. */
   breaks: ['auto', 'balance'],
-  /** Where the title over the section stands. */
-  titles: ['left', 'center'],
 } as const;
 /** The rest of a section's look, stored with its style: only what differs from the default. Pixels, degrees and percent. */
 export const SECTION_DESIGN_FIELDS: readonly ShopField[] = [
@@ -509,7 +504,6 @@ export interface SectionStyle {
   backFocus?: (typeof SECTION_STYLE_OPTIONS)['backFocus'][number];
   shadeLook?: (typeof SECTION_STYLE_OPTIONS)['shadeLook'][number];
   breaks?: (typeof SECTION_STYLE_OPTIONS)['breaks'][number];
-  titles?: (typeof SECTION_STYLE_OPTIONS)['titles'][number];
   top?: number;
   bottom?: number;
   roomLeft?: number;

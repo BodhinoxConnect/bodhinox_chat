@@ -105,11 +105,6 @@ describe("the check before publishing", () => {
     expect(one({ kind: "icon", text: "Hand made", image: "https://a.example/a.png" })).toEqual([]);
     expect(one({ kind: "icon", image: "https://a.example/a.png" })).toMatchObject([{ group: "picture" }]);
   });
-  it("looks at the link of a whole slide, also without words on a button", () => {
-    const slides = (press?: string) => look({ sections: [{ id: "sli001", type: "slideshow", settings: press ? { press } : {}, items: [{ heading: "Hi", buttonLink: "/collections/nowhere" }] }] });
-    expect(slides()).toEqual([]);
-    expect(slides("all")).toMatchObject([{ group: "link", why: "collection", selection: { item: 0 } }]);
-  });
   it("names what waits in a field, and own CSS only where it is drawn", () => {
     const there = (patch: Record<string, unknown>) => lookThrough(doc(patch), resolveTheme("wellness", {}), known, () => true).map((f) => [f.why, f.tab]);
     expect(there({ sections: [text("Hi")] })).toEqual([["video", "content"], ["css", "design"]]);
