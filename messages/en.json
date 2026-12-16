@@ -15197,7 +15197,7 @@
       },
       "ownCss": {
         "title": "Own CSS",
-        "hint": "For people who know CSS. It changes this section only. Use these names: section, heading, text, button, picture, link, each also with :hover.",
+        "hint": "For people who know CSS. It changes this section only. Use these names: section, heading, text, button, picture, link. button, picture and link also work with :hover. Product cards and prices stay as they are.",
         "unused": "Not used yet. Your shop keeps what it had until this is right.",
         "back": "Go back to what is used",
         "why": {

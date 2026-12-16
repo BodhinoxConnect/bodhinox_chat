@@ -612,7 +612,7 @@ export function youtubeId(url: string | null): string | null {
 }
 
 /** Any address of YouTube's, also one without a video: no file can be played from there. */
-export const isYoutube = (url: string): boolean => /^https:\/\/([a-z0-9-]+\.)*(youtube\.com|youtu\.be|youtube-nocookie\.com)(?::\d+)?\//.test(url);
+export const isYoutube = (url: string): boolean => { try { return /^(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(new URL(url).hostname.replace(/\.$/, '')); } catch { return false; } };
 
 /** The address of a video file for behind a section: on a public website, by its name and the usual port. */
 export function videoFile(value: unknown): string | null {
@@ -620,7 +620,7 @@ export function videoFile(value: unknown): string | null {
   if (!url || isYoutube(url)) return null;
   const { hostname, port } = new URL(url), host = hostname.replace(/\.$/, '');
   // The last part of a name starts with a letter; that of an IP address does not.
-  return !port && /^(?:[a-z0-9_-]+\.)+[a-z][a-z0-9-]*$/.test(host) && !/\.(?:localhost|local|internal|lan|home|test|invalid)$/.test(host) ? url : null;
+  return !port && /^(?:[a-z0-9_-]+\.)+[a-z][a-z0-9-]*$/.test(host) && !/(?:^|\.)(?:localhost|local|internal|lan|home|home\.arpa|test|invalid)$/.test(host) ? url : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1207,7 +1207,7 @@ export function readShopContent(raw: unknown): ShopContent {
 }
 
 /** Own CSS, or a video behind a section, that today's rules refuse goes by itself: not its section, and not the whole draft. */
-function withoutRefused(stored: unknown): unknown {
+export function withoutRefused(stored: unknown): unknown {
   if (Array.isArray(stored)) return stored.map(withoutRefused);
   if (!isObject(stored)) return stored;
   return Object.fromEntries(Object.entries(stored).flatMap(([key, value]) => ((key === 'css' && typeof value === 'string' && parseOwnCss(value).problems.length) || (key === 'backVideo' && value && !videoFile(value)) ? [] : [[key, withoutRefused(value)]])));

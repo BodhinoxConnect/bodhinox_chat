@@ -158,28 +158,44 @@ function halfTab(item: FieldValues): "tabTitle" | "tabWords" | null {
   return null;
 }
 
-/** Whether the owner's own CSS makes words hard to read, where both colors are known: not over pictures and blends, nor in product cards. */
-export function weakCss(given: ShopSection, { colors, design }: Pick<ResolvedShopTheme, "colors" | "design">): boolean {
-  const { type, style, settings } = drawnSection(given, colors);
+/** Sections whose smaller words are on their pictures: there only their title is on the section itself. */
+const ON_PICTURES: ReadonlySet<ShopSection["type"]> = new Set(["video", "collage", "lookbook"]);
+/** What words of their own lie on: several colors for a blend, null where nobody knows. */
+interface Ground { backs: string[] | null; ink: string }
+
+/** Whether the owner's own CSS makes words hard to read, where both colors are known: not over pictures, nor in product cards. Every color of a blend counts, and so does the one under the pointer. */
+export function weakCss(given: ShopSection, { colors, design, banner, layout }: ResolvedShopTheme): boolean {
+  const { type, style, settings, items } = drawnSection(given, colors);
   if (!style?.css) return false;
-  const look = sectionLook(style, colors, { picture: "x", full: false, box: false, inside: false, design }), { on } = look;
-  const own = {
-    "var(--shop-primary)": on.primary, "var(--shop-on-primary)": readableOn(on.primary), "var(--shop-accent)": on.accent, "var(--shop-on-accent)": readableOn(on.accent),
-    "var(--shop-bg)": on.background, "var(--shop-surface)": on.surface, "var(--shop-text)": on.text,
-  };
-  const pictured = look.pictured || (type === "blocks" && !!(settings.image || settings.backVideo));
-  const under = (fill: string | null | undefined, behind: string | null): string | null =>
-    (fill === undefined ? behind : fill === null ? null : !isSeeThrough(fill) ? fill : behind && solidOn(fill, behind));
+  // As it is drawn (shop-sections.tsx): the shop's colors may have been chosen again for the background in the CSS.
+  const look = sectionLook(style, colors, { picture: "x", full: false, box: false, inside: false, design, ownCss: style.css }), { on, own } = look;
+  const laid = (fills: string[], under: string[] | null) => fills.flatMap((fill) => (isSeeThrough(fill) ? under?.map((back) => solidOn(fill, back)) ?? [] : [fill]));
+  const low = (ink: string, backs: string[] | null, least = 4.5) => !!backs?.some((back) => contrastRatio(ink, back) < least);
+  const picture = settings.image ?? banner, hero = !settings.style || settings.style === "auto" ? layout.hero : settings.style;
+  const tiles = !settings.categoryLook || settings.categoryLook === "theme" ? layout.categories : settings.categoryLook;
   return (["phone", "wide"] as const).some((width) => {
-    const { section = {}, ...parts } = ownCssColors(style.css!, own, width);
-    // Words of a banner and the like can lie on a box of their own.
-    const back = OWN_BOX.has(type) && !look.backed ? null : under(section.background, pictured ? null : on.background), ink = section.color === undefined ? on.text : section.color;
-    if ((section.color || section.background) && ink && back && contrastRatio(ink, back) < 4.5) return true;
+    const paints = ownCssColors(style.css!, own!.colors!, width), { section = {} } = paints;
+    const backs = look.pictured ? null : section.backs && look.backs.length < 2 ? laid(section.backs, [colors.background]) : look.backs;
+    // The color of the section's own field is in its style, where no rule reaches.
+    const ink = style.textColor ?? section.color ?? on.text, page: Ground = { backs, ink };
+    const filled = (color: string): Ground => ({ backs: [color], ink: readableOn(color) }), hidden: Ground = { backs: null, ink };
+    const panel: Ground = { backs: [on.surface], ink };
+    const ground = type === "signup" || type === "whatsapp" ? (look.painted ? page : panel)
+      : type === "blocks" ? (settings.box === "card" ? panel : settings.image || settings.backVideo ? hidden : page)
+        : type === "banner" ? (settings.backVideo || (picture && hero === "full") ? hidden : picture && hero === "split" ? panel : look.backed ? page : filled(on.primary))
+          : type === "slideshow" ? (items.every((item) => item.image) ? hidden : filled(on.primary))
+            : look.backed ? page : type === "announcement" ? filled(on.accent) : type === "offer" ? filled(on.primary) : page;
+    if ((section.color || section.backs) && ground.ink === ink && low(ink, ground.backs)) return true;
     return (["h1", "h2", "h3", "text", "link", "button"] as const).some((name) => {
-      const part = parts[name];
-      if (!part) return false;
-      const button = name === "button", color = part.color === undefined ? (button ? null : ink) : part.color, behind = button && part.background === undefined ? null : under(part.background, back);
-      return !!color && !!behind && contrastRatio(color, behind) < (name.startsWith("h") ? 3 : 4.5);
+      const button = name === "button", around = name !== "h1" && name !== "h2" && !button && ON_PICTURES.has(type) ? hidden : ground;
+      return [paints[name], paints[`${name}:hover`] && { ...paints[name], ...paints[`${name}:hover`] }].some((part) => {
+        if (!part) return false;
+        // The categories are links on tiles of their own.
+        const behind = name !== "link" || type !== "categories" || tiles === "round" ? around.backs : tiles === "chips" ? [on.surface] : items.some((item) => item.image) ? null : [on.accent];
+        // Nobody knows which button it is, so only both colors together count.
+        const color = part.color ?? (button ? null : around.ink), under = part.backs ? laid(part.backs, behind) : button ? null : behind;
+        return !!color && low(color, under, name.startsWith("h") ? 3 : 4.5);
+      });
     });
   });
 }

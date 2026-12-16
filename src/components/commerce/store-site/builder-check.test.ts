@@ -132,10 +132,20 @@ describe("words that are hard to read", () => {
     expect(weak(text("Hi", { style: { back: "picture", backImage: "https://a.example/a.png", textColor: "#ffffff" } }))).toEqual([]);
   });
   it("are found in own CSS where both colors are known", () => {
-    const css = (text: string, more = {}) => weakCss(parseSection({ id: "txt001", type: "text", settings: { text: "Hi" }, items: [], style: { css: text, ...more } }, "s"), theme);
-    for (const bad of ["section{color:#fff}", "section{background:#111}", "text{color:white;background:white}", "section{background:#111;color:#fff} text{color:#222}", "link{color:var(--shop-bg)}", "@media(max-width:767px){p{color:#eee}}", "button{color:red;background:red}"]) expect(css(bad)).toBe(true);
-    for (const good of ["section{background:#111;color:#fff}", "text{color:#222}", "text:hover{color:#fff}", "section{background:linear-gradient(red,blue);color:#fff}", "button{color:#fff}", "text{padding:4px}"]) expect(css(good)).toBe(false);
+    const of = (type: string, text: string, more = {}, settings = {}, items: object[] = []) => weakCss(parseSection({ id: "txt001", type, settings, items, style: { css: text, ...more } }, "s"), theme);
+    const css = (text: string, more = {}) => of("text", text, more, { text: "Hi" });
+    for (const bad of ["section{color:#fff}", "section{background:#111;color:#222}", "link{color:white;background-color:white}", "section{background:#111;color:#fff} text{color:#222}", "link{color:var(--shop-bg)}", "@media(max-width:767px){p{color:#eee}}", "button{color:red;background:red}",
+      "link:hover{color:#fff}", "button{color:#fff;background:#000} button:hover{background:#fff}", "section{background:linear-gradient(#fff,#000);color:#fff}", "section { background-image: linear-gradient(#000,#000); background-color: #fff; color: #fff }", "button{color:#000;background:linear-gradient(#fff,#111)}"]) expect(css(bad)).toBe(true);
+    // Without a color of their own, words get one that can be read on the new background.
+    for (const good of ["section{background:#111;color:#fff}", "section{background:#111}", "section{background:var(--shop-primary)}", "text{color:#222}", "section{background:linear-gradient(#300,#003);color:#fff}", "button{color:#fff}", "text{text-align:center}"]) expect(css(good)).toBe(false);
     expect(css("text{color:#fff}", { back: "picture", backImage: "https://a.example/a.png" })).toBe(false);
+    expect(of("signup", "p { color: #ffffff }")).toBe(true);
+    expect(of("signup", "section { color: #ffffff }")).toBe(true);
+    expect(of("signup", "p { color: #222222 }")).toBe(false);
+    expect(of("offer", "p { color: var(--shop-primary) }", {}, { heading: "Hi" })).toBe(true);
+    expect(of("announcement", "a { color: var(--shop-accent) }", {}, { text: "Hi" })).toBe(true);
+    expect(of("banner", "p { color: #ffffff }", {}, { heading: "Hi", style: "full", image: "https://a.example/a.png" })).toBe(false);
+    expect(of("banner", "p { color: #ffffff }", {}, { heading: "Hi", style: "split", image: "https://a.example/a.png" })).toBe(true);
   });
   it("count with the palette's color of now", () => {
     expect(weak(blocks([{ kind: "text", text: "Hi", textColor: "@background" }]))).toEqual([0]);

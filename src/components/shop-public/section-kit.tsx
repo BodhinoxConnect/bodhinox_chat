@@ -52,6 +52,8 @@ export interface SectionContext {
 
 /** The context for what is drawn on other colors. */
 export const standingOn = (ctx: SectionContext, on: NonNullable<SectionContext['on']>): SectionContext => ({ ...ctx, on, theme: themeOn(ctx.theme, on.background) });
+/** Marks a line that the owner's own CSS never changes: a price, or the shop's own small print (shop-css.ts). */
+export const shopLine = (s: ShopSection, ctx: SectionContext) => (ctx.ownCss && s.style?.css ? { 'data-shop-line': true } : undefined);
 /** The color that a block lies on. */
 export const behind = (ctx: SectionContext): string => (ctx.on ?? ctx.theme.colors).background;
 

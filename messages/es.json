@@ -15197,7 +15197,7 @@
       },
       "ownCss": {
         "title": "CSS propio",
-        "hint": "Para quienes saben CSS. Solo cambia esta sección. Usa estos nombres: section, heading, text, button, picture, link, cada uno también con :hover.",
+        "hint": "Para quienes saben CSS. Solo cambia esta sección. Usa estos nombres: section, heading, text, button, picture, link. button, picture y link también funcionan con :hover. Las tarjetas de producto y los precios no cambian.",
         "unused": "Aún no se usa. Tu tienda sigue como estaba hasta que esto sea correcto.",
         "back": "Volver a lo que se usa",
         "why": {

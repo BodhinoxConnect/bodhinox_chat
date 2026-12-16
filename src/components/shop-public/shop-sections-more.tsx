@@ -15,7 +15,7 @@ import { Lookbook, type LookPoint } from './lookbook';
 import { QuickAdd } from './quick-add';
 import { RichText } from './rich-text';
 import { CardRows, shapeClass } from './section-options';
-import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, str, textOr, Title, type SectionProps } from './section-kit';
+import { BlockHeading, Button, Empty, itemAttr, MoreLink, num, Picture, priceOf, rows, shopLine, str, textOr, Title, type SectionProps } from './section-kit';
 import { ShopLink } from './shop-link';
 import css from './shop.module.css';
 
@@ -137,7 +137,7 @@ export function FeaturedProduct({ s, ctx }: SectionProps) {
         {kicker && <p className="text-sm font-semibold opacity-80">{kicker}</p>}
         <h2 className={`text-2xl font-semibold @2xl:text-3xl ${css.heading}`}>{product?.name ?? t('sample.product')}</h2>
         {price && (
-          <p className="flex flex-wrap items-baseline gap-x-3 text-lg">
+          <p {...shopLine(s, ctx)} className="flex flex-wrap items-baseline gap-x-3 text-lg">
             <span className="font-semibold text-[var(--shop-primary)]">{price.now}</span>
             {price.before && <s className="text-base opacity-60">{price.before}</s>}
             {price.soldOut && <span className="text-sm font-medium">{t('soldOut')}</span>}

@@ -21,7 +21,7 @@ import { loadCategoryTree, loadPolicyFacts, newestFirst, type PublicProduct, typ
 import { UUID_PART } from './shop-paths';
 import { loadProductsWith, pageProductIds, type ImageUrlStrategy } from './shop-products';
 import {
-  allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, SHOP_CONTENT_LIMITS, storedBytes, type ShopDocument,
+  allSections, contentMediaIds, contentOf, parseShopDocument, readShopDocument, SHOP_CONTENT_LIMITS, storedBytes, withoutRefused, type ShopDocument,
 } from './shop-sections';
 import { ShopThemeError } from './shop-templates';
 import { loadCatalogueCategories } from './storefront';
@@ -279,7 +279,7 @@ export async function runThemeAction(ctx: TenantContext & { userId: string }, in
     // Validated again: a draft stored by an older build must still fit today's shapes.
     let doc: ShopDocument;
     try {
-      doc = parseShopDocument(row.draft);
+      doc = parseShopDocument(withoutRefused(row.draft));
     } catch (error) {
       if (error instanceof ShopThemeError) throw new StoreError('invalid', { field: error.field });
       throw error;

@@ -1,22 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { drawOwnCss, OWN_CSS_MAX, ownCssClass, ownCssColors, parseOwnCss } from './shop-css';
+import { drawOwnCss, OWN_CSS_LISTS, OWN_CSS_MAX, ownCssClass, ownCssColors, parseOwnCss, type OwnCssLook } from './shop-css';
 import { readSectionCode, sectionCode } from './shop-section-code';
-import { emptyContent, parseSection, readShopContent, readShopDocument } from './shop-sections';
+import { contentOf, emptyContent, parseSection, parseShopDocument, readShopContent, readShopDocument, videoFile, withoutRefused } from './shop-sections';
 import { EMPTY_THEME, ShopThemeError } from './shop-templates';
 
-const draw = (css: string) => drawOwnCss('abc1', css).split(`.${ownCssClass('abc1', css)}`).join('$');
-const OUT = ':not([data-product-card] *)';
+const KEPT = ':is([data-product-card],[data-shop-line],[role=search],[class*=shadow-xl])';
+const OUT = `:not(${KEPT},${KEPT} *)`;
+const short = (css: string, look?: OwnCssLook) => drawOwnCss('abc1', css, look).split(`.${ownCssClass('abc1', css)}`).join('$');
+/** The rules of the owner alone: without the one that keeps the shop's own lines as they are. */
+const draw = (css: string) => short(css).split('\n').filter((line) => !line.startsWith(`$$ ${KEPT}{`)).join('\n');
 const codes = (css: string) => parseOwnCss(css).problems.map(({ line, code }) => `${line} ${code}`);
 
 describe('own CSS that can be used', () => {
   it('is put together from its parts, under the section\'s own class', () => {
     expect(draw('Section { BACKGROUND: linear-gradient(to right, #FFF 0%, rgba(0,0,0,.5) 100%); padding: 10px 2rem }'))
-      .toBe('$${background:linear-gradient(to right,#fff 0%,rgb(0 0 0 / 0.5) 100%);padding:10px 2rem}');
-    expect(draw('h2, p:hover { color: var(--shop-primary) }')).toBe(`$$ h2${OUT},$$ :is(p,[data-rich] li,[data-field] li)${OUT}:hover{color:var(--shop-primary)}`);
-    expect(draw('link { transition: all .3s ease; }')).toBe(`$$ a:not([class*=shop-button-radius])${OUT}{transition:0.3s all ease}`);
+      .toBe('$${background:linear-gradient(to right,#fff 0%,rgb(0 0 0 / 0.5) 100%);padding:10px min(2rem,6cqw)}');
+    expect(draw('h2, a:hover { color: var(--shop-primary) }')).toBe(`$$ h2${OUT}{color:var(--shop-primary)}\n$$ a:not([class*=shop-button-radius])${OUT}:hover{color:var(--shop-primary)}`);
+    expect(draw('p, li-x { color: red }')).toBe('');
+    expect(draw('p { color: red }')).toBe(`$$ :is(p,[data-rich] li,[data-field] li)${OUT}{color:red}`);
+    expect(draw('picture { transition: all .3s ease; }')).toBe(`$$ img${OUT}{transition:0.3s all ease}`);
   });
   it('follows the width of the shop\'s own frame', () => {
-    expect(draw('@media (max-width: 767px) { h1 { font-size: 2rem } }')).toBe(`@container (max-width:47.99rem){$$ h1${OUT}{font-size:clamp(12px,2rem,120px)}}`);
+    expect(draw('@media (max-width: 767px) { h1 { font-size: 2rem } }')).toBe(`@container (max-width:47.99rem){$$ h1${OUT}{font-size:max(12px,min(2rem,12cqw))}}`);
     expect(draw('@media (min-width:768px){h1{font-size:4rem}}')).toContain('@container (min-width:48rem){');
   });
   it('may have comments in any language', () => expect(codes('/* 제목 "x" */ h1 { color: red } /* it\'s */')).toEqual([]));
@@ -45,7 +50,7 @@ describe('own CSS that is refused', () => {
     for (const part of ['{', '(', 'a{', 'a{color:(', '@media (max-width:767px){', '}']) expect(draw(part.repeat(100_000))).toBe('');
   });
   it('says the line and why, and draws the rest', () => {
-    const css = 'a {\n  color: red;\n  z-index: 3;\n}\n@import x;\nb { color: red }\np { padding: 999px }';
+    const css = 'a {\n  color: red;\n  z-index: 3;\n}\n@import x;\nb { color: red }\np { font-size: 999px }';
     expect(codes(css)).toEqual(['3 property', '5 at', '6 selector', '7 value']);
     expect(draw(css)).toBe(`$$ a:not([class*=shop-button-radius])${OUT}{color:red}`);
   });
@@ -53,31 +58,47 @@ describe('own CSS that is refused', () => {
 
 describe('own CSS stays inside its section and readable', () => {
   it.each([
-    'section{transform:translatey(-60px) scaley(1.2);background:#fff;box-shadow:0 -60px 0 40px #fff}', 'section{transform:scale(1.05)}', 'section{box-shadow:0 0 4px red}', 'section,button{box-shadow:inset 0 0 4px red,0 0 4px red}',
+    'section{transform:scale(1.05)}', 'section{box-shadow:inset 0 0 4px red}', 'section,button{box-shadow:inset 0 0 4px red}', 'section{opacity:.5}', 'section{text-shadow:0 0 2px red}', 'section{font-size:20px}', 'section{text-decoration:underline}',
     'picture{transform:translate(3em,-3em)}', 'picture{transform:translate(5%)}', 'button{transform:translatey(-11px)}', 'button{transform:scale(1.11)}', 'text{transform:translatey(-2px)}', 'link{transform:scale(1.05)}', 'heading{transform:rotate(2deg)}',
-    'section,link,text{opacity:.3}', 'link{opacity:.9}', 'button{opacity:.5}', 'text{color:#000000fe}', 'text{color:rgb(0 0 0 / 99%)}', 'text{font-size:10px;letter-spacing:-3px}', 'text{font-size:11px}', 'text{letter-spacing:-1px}',
-    'text{line-height:10px}', 'text{line-height:.5}', 'text{line-height:1em}', 'text{padding:2em}', 'text{text-decoration:line-through}', 'text{text-decoration:underline 10px white}', 'text{text-underline-offset:1em}', 'text{word-spacing:-1px}',
+    'link{opacity:.9}', 'button{opacity:.5}', 'text{color:#000000fe}', 'text{color:rgb(0 0 0 / 99%)}', 'text{color:currentcolor}', 'button{background:currentcolor}', 'text{font-size:11px}', 'text{font-size:1em}', 'heading{font-size:200%}',
+    'text{line-height:10px}', 'text{line-height:.5}', 'text{line-height:1em}', 'link{text-decoration:line-through}', 'link{text-decoration:underline 10px white}', 'link{text-underline-offset:1em}',
+    'button{box-shadow:0 -20px 0 10px #fff}', 'button{padding:41px}', 'picture{padding:41px}', 'section{background-image:none}',
+    // Found by attacking it: words that were pushed out of sight, or a link that lay over the price.
+    'link { padding: 200px; background: #fff }', 'link{border:20px solid #fff}', 'link{box-shadow:0 0 4px #fff}', 'link{font-size:40px}', 'link{background-color:#fff8}', 'section { padding-left: 200px }', 'section{padding:81px}', 'p { padding-left: 200px }', 'text{margin-top:1px}', 'heading{padding:1px}',
+    'p { font-size: 120px }', 'heading{font-size:121px}', 'section { letter-spacing: 20px }', 'section{letter-spacing:5.1px}', 'section{word-spacing:10.1px}', 'text{letter-spacing:1px}', 'section:hover { color: var(--shop-bg) }', 'p:hover { color: #ffffff }', 'h1:hover{color:red}',
+    'section { border-radius: 50%; padding: 0 }', 'section{border-radius:41px}', 'section{border-radius:1rem}', 'section{border-radius:var(--shop-radius)}',
   ])('%s', (css) => expect(codes(css).length).toBeGreaterThan(0));
-  it('has sizes in em that do not add up past the limits', () => {
-    const css = 'section{font-size:120px} link{font-size:4em} picture{font-size:400%} text{letter-spacing:-.1em;word-spacing:1em}';
-    expect(codes(css)).toEqual([]);
-    expect(draw(css)).toContain('font-size:clamp(12px,4em,120px)');
-    expect(draw(css)).toContain('font-size:clamp(12px,400%,120px)');
-    expect(draw(css)).toContain('letter-spacing:clamp(-0.5px,-0.1em,20px);word-spacing:clamp(-0.5px,1em,20px)');
+  it('has a short list for each name', () => {
+    expect(OWN_CSS_LISTS.get('link')).toEqual(['color', 'font-weight', 'font-style', 'background-color', 'text-decoration', 'text-underline-offset']);
+    expect(OWN_CSS_LISTS.get('p')).toEqual(['color', 'font-weight', 'font-style', 'text-transform', 'text-align', 'line-height', 'font-size']);
+    for (const [name, list] of OWN_CSS_LISTS) if (!['section', 'button', 'picture', 'img'].includes(name)) expect(list.some((one) => /^(padding|margin|border|box|background$)/.test(one))).toBe(false);
   });
+  it('gets smaller on a phone', () => {
+    expect(draw('heading{font-size:120px}')).toContain('{font-size:max(12px,min(120px,12cqw))}');
+    expect(draw('section{padding:10px 80px 200px;padding-left:0}')).toBe('$${padding:10px min(80px,6cqw) 200px;padding-left:0}');
+    expect(draw('section{padding:40px}')).toBe('$${padding:40px min(40px,6cqw)}');
+  });
+  it('keeps the shop\'s own lines as they are, and draws the one background that counts', () => {
+    const css = 'section { background-image: linear-gradient(#000,#000); letter-spacing: 5px; background-color: #fff }';
+    expect(short(css)).toBe(`$$ ${KEPT}{color:var(--shop-text);letter-spacing:var(--shop-body-spacing,normal);word-spacing:normal;text-shadow:none;text-transform:none;line-height:var(--shop-body-leading,1.5)}\n$\${letter-spacing:5px;background:#fff}`);
+    expect(short(css, { on: 'fitted' }).startsWith('$${color:var(--shop-text)}\n')).toBe(true);
+    expect(short(css, { on: 'mixed' })).toContain('$$ :is([data-product-card],[data-shop-line]){background:var(--shop-surface)}');
+  });
+  it('has the shop\'s colors from before its own background', () =>
+    expect(short('section{background:var(--shop-primary)}button{border-radius:var(--shop-radius)}', { colors: { '--shop-primary': '#123456' } })).toMatch(/\{background:#123456\}\n.*\{border-radius:var\(--shop-radius\)\}$/));
   it('leaves out what reaches outside where the section is not cut off', () => {
-    const css = 'button{color:red;transform:scale(1.05);box-shadow:0 2px 4px red;text-shadow:0 0 2px red}picture{transform:none;box-shadow:inset 0 0 2px red}img{transform:rotate(2deg)}';
-    const open = drawOwnCss('abc1', css, true);
+    const css = 'button{color:red;transform:scale(1.05);box-shadow:0 2px 4px red}heading{text-shadow:0 0 2px red}picture{transform:none;box-shadow:inset 0 0 2px red}img{transform:rotate(2deg)}';
+    const open = drawOwnCss('abc1', css, { open: true }).replace('text-shadow:none', '');
     expect(open).toContain('{color:red}');
     expect(open).toContain('{transform:none;box-shadow:inset 0 0 2px red}');
     expect(open).not.toMatch(/scale|rotate|text-shadow|0 2px 4px/);
   });
   it('tells its colors to the check before publishing', () => {
-    const css = 'heading{color:#ABC}h2{color:hsl(120,100%,25%)}p{background:rgb(255,0,0,.5);color:var(--shop-text)}section{background:linear-gradient(red,blue)}a:hover{color:red}@media(max-width:767px){p{color:white}}';
-    expect(ownCssColors(css, { 'var(--shop-text)': '#111111' }, 'wide')).toEqual({
-      h1: { color: '#aabbcc' }, h2: { color: '#008000' }, h3: { color: '#aabbcc' }, text: { background: '#ff000080', color: '#111111' }, section: { background: null },
+    const css = 'heading{color:#ABC}h2{color:hsl(120,100%,25%)}button{background:rgb(255,0,0,.5);color:var(--shop-text)}section{background:linear-gradient(to top left,red 10%,rgb(0 0 255 / .5),var(--shop-text) 0)}a:hover{color:red}@media(max-width:767px){button{color:white}}';
+    expect(ownCssColors(css, { '--shop-text': '#111111' }, 'wide')).toEqual({
+      h1: { color: '#aabbcc' }, h2: { color: '#008000' }, h3: { color: '#aabbcc' }, button: { backs: ['#ff000080'], color: '#111111' }, section: { backs: ['#ff0000', '#0000ff80', '#111111'] }, 'link:hover': { color: '#ff0000' },
     });
-    expect(ownCssColors(css, {}, 'phone').text?.color).toBe('#ffffff');
+    expect(ownCssColors(css, {}, 'phone').button?.color).toBe('#ffffff');
   });
 });
 
@@ -93,6 +114,21 @@ describe('own CSS of a section', () => {
     const stored = { ...emptyContent(), sections: [section('a{z-index:1}')] };
     expect(readShopContent(stored).sections[0].style).toEqual({ top: 24 });
     expect(readShopDocument({ template: 'wellness', theme: EMPTY_THEME, ...stored }, { template: 'wellness', theme: {}, document: {} }).sections[0].style).toEqual({ top: 24 });
+  });
+  it('does not keep an old draft from being published', () => {
+    const draft = (style: object) => ({ template: 'wellness', theme: EMPTY_THEME, ...emptyContent(), sections: [{ ...section(null), style }, { id: 'ban001', type: 'banner', settings: { heading: 'Hi', backVideo: 'https://www.youtube.com./watch?v=x' }, items: [] }] });
+    const old = draft({ top: 24, css: 'section{opacity:.5}' });
+    expect(() => parseShopDocument(old)).toThrow(ShopThemeError);
+    const [text, banner] = contentOf(parseShopDocument(withoutRefused(old))).sections;
+    expect(text.style).toEqual({ top: 24 });
+    expect(banner.settings.heading).toBe('Hi');
+    expect(banner.settings.backVideo ?? null).toBe(null);
+    // What is wrong in any other way is still refused.
+    expect(() => parseShopDocument(withoutRefused(draft({ top: 'x' })))).toThrow(ShopThemeError);
+  });
+  it('has no video file from YouTube or a name of a home network', () => {
+    for (const url of ['https://www.youtube.com./watch?v=x', 'https://youtu.be./x', 'https://x.home.arpa/a', 'https://x.home.arpa./a', 'https://home.arpa/a']) expect(videoFile(url)).toBe(null);
+    expect(videoFile('https://cdn.example.com/a.mp4')).toBe('https://cdn.example.com/a.mp4');
   });
   it('stays behind when a section goes to another shop', () =>
     expect(readSectionCode(sectionCode('One', parseSection(section('a{color:red}'), 's')))?.section.style).toEqual({ top: 24 }));
