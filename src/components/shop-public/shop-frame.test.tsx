@@ -122,6 +122,20 @@ describe('the footer', () => {
       expect(places.every((at, i) => at > (places[i - 1] ?? 0)), template).toBe(true);
     }
   });
+  it('folds its columns on phones alone, and sizes the policies and ways to pay apart', () => {
+    for (const template of ['wellness', 'fashion', 'food']) {
+      const draws = (design?: object) => part(draw({ template, content: { footer: { ...footer, columns: [...footer.columns, { links: [{ label: 'Bare', link: '/all' }] }] } }, theme: { design: { footer: design } } }), 'footer');
+      expect(draws()).not.toMatch(/<details|footSmall/);
+      const html = draws({ fold: true, smallSize: 12 });
+      // A column without a title has nothing to fold under.
+      expect(html.split('<details')).toHaveLength(2);
+      expect(html.split('>Bare<')).toHaveLength(2);
+      expect(html).toMatch(/<details class="[^"]*@2xl:hidden">[\s\S]*<div class="hidden @2xl:block">/);
+      expect(html).toMatch(/footSmall[^>]*><a[^>]*>pages\.terms/);
+      expect(html).toMatch(/footSmall[^>]*><span[^>]*>UPI/);
+      expect(html).not.toMatch(/footSmall[^>]*><a[^>]*>Bare/);
+    }
+  });
   it('leaves nothing outside the parts a page without header and footer takes away', () => {
     const before = (raw: Raw) => draw(raw).replace(/<header[\s\S]*<\/header>/, '').replace(/<footer[\s\S]*<\/footer>/, '').replace(/ style="[^"]*"/, '').replace(/<style[\s\S]*?<\/style>|<link[^>]*>/g, '').replace(/ shop[-_a-zA-Z0-9]*|_[-_a-zA-Z0-9]*/g, '');
     expect(before({ content: { menu, footer }, theme: { design: { header: { tools: 'words', cartCount: 'dot', phoneMenu: 'right', phoneRow: true, rowFill: '#112233', logoHome: 'hide' } } } })).toBe(before({}));

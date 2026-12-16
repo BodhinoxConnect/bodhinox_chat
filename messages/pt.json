@@ -14893,7 +14893,8 @@
           "buyBar": "Barra de compra sempre à vista",
           "together": "Produtos sugeridos",
           "stars": "Estrelas",
-          "footer": "Aparência do rodapé"
+          "footer": "Aparência do rodapé",
+          "news": "Anúncio"
         },
         "reset": "Redefinir",
         "weak": "Este texto é difícil de ler sobre o fundo. Escolha uma cor mais escura ou mais clara.",
@@ -14982,7 +14983,10 @@
           "countFill": "Número do carrinho: cor de fundo",
           "countText": "Número do carrinho: cor do texto",
           "shotShape": "Formato da imagem do menu",
-          "shotCorners": "Cantos da imagem do menu"
+          "shotCorners": "Cantos da imagem do menu",
+          "seconds": "Segundos por texto",
+          "smallSize": "Tamanho das políticas e formas de pagamento",
+          "fold": "Recolher as colunas em celulares"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
         "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
@@ -15037,7 +15041,11 @@
           "square": "Quadrada",
           "tall": "Alta",
           "wide": "Larga"
-        }
+        },
+        "newsMore": "Letras e tempo",
+        "secondsHint": "Quanto tempo cada texto da barra de ofertas fica. Os compradores podem pausar.",
+        "foldHint": "Colunas com título se recolhem sob ele. Os compradores tocam no título para abrir.",
+        "footLine": "Linha acima do rodapé"
       },
       "statusSaving": "Salvando",
       "statusRetry": "Não salvo. Vamos tentar de novo em breve.",

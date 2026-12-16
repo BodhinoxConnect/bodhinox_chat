@@ -41,12 +41,24 @@
 /* A header that goes away while the page scrolls down (HeaderBar says when), but never with the keyboard or an open menu in it. */
 .comesBack[data-gone]:not(:has(:focus-visible, nav > details[open], nav > div > details[open])) { translate: 0 -100%; }
 
-/* ---- The shop's own footer (design.footer): colors, the space above and below, and the size of its words ---- */
+/* ---- The shop's own letters above the header (design.news): the announcement, and the lines of the offer bar ---- */
+.ownNews :is([data-part='announcement'], [data-module='promo_bar'] div[class~='font-medium']) {
+  font-size: var(--shop-news-size, revert-layer);
+  text-transform: var(--shop-news-case, revert-layer);
+  letter-spacing: var(--shop-news-spacing, revert-layer);
+}
+
+/* ---- The shop's own footer (design.footer): colors, lines, the space above and below, and the size of its words ---- */
 .ownFooter > [data-part='footer'] {
   background-color: var(--shop-footer-fill, revert-layer);
   color: var(--shop-footer-text, revert-layer);
+  border-top-width: var(--shop-footer-border, revert-layer);
+  border-top-color: var(--shop-footer-line, revert-layer);
 }
-.ownFooter > [data-part='footer'] :is(a, button):focus-visible { outline-color: currentColor; }
+/* Columns that fold on phones have a line under each of them. */
+.ownFooter > [data-part='footer'] details { border-bottom-width: var(--shop-footer-border, revert-layer); border-bottom-color: var(--shop-footer-line, revert-layer); }
+.footSmall { font-size: var(--shop-footer-small); }
+.ownFooter > [data-part='footer'] :is(a, button, summary):focus-visible { outline-color: currentColor; }
 .ownFooter > [data-part='footer'] > div {
   padding-block: var(--shop-footer-pad, revert-layer);
   font-size: var(--shop-footer-size, revert-layer);

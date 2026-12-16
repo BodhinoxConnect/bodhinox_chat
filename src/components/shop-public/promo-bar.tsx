@@ -11,13 +11,13 @@ const subscribe = (onChange: () => void) => {
   query.addEventListener('change', onChange);
   return () => query.removeEventListener('change', onChange);
 };
-const EVERY_MS = 5000;
+const EVERY_SECONDS = 5;
 
 /**
  * One to five short lines above the header, one at a time. They change every few seconds until the visitor pauses them, points
- * at them or tabs into them; with reduced motion they only change when asked. Every line keeps its place, so nothing jumps. `arrows`: buttons to the line before and after.
+ * at them or tabs into them; with reduced motion they only change when asked. Every line keeps its place, so nothing jumps. `arrows`: buttons to the line before and after. `seconds`: how long each line stays.
  */
-export function PromoBar({ lines, base, arrows = false }: { lines: Array<{ index: number; text: string; link: string | null }>; base: string; arrows?: boolean }) {
+export function PromoBar({ lines, base, arrows = false, seconds = EVERY_SECONDS }: { lines: Array<{ index: number; text: string; link: string | null }>; base: string; arrows?: boolean; seconds?: number }) {
   const t = useTranslations('ShopPublic');
   const reduced = useSyncExternalStore(subscribe, () => window.matchMedia(REDUCED).matches, () => false);
   const [at, setAt] = useState(0);
@@ -29,9 +29,9 @@ export function PromoBar({ lines, base, arrows = false }: { lines: Array<{ index
   const running = many && !paused && !pointed && !focused && !reduced;
   useEffect(() => {
     if (!running) return;
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') setAt((n) => n + 1); }, EVERY_MS);
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') setAt((n) => n + 1); }, seconds * 1000);
     return () => window.clearInterval(timer);
-  }, [running]);
+  }, [running, seconds]);
   const shown = ((at % lines.length) + lines.length) % lines.length;
   const Icon = reduced ? ChevronRight : paused ? Play : Pause;
   const steps = many && arrows;

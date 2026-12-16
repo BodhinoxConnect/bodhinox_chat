@@ -17,7 +17,7 @@ describe('the shop\'s own design', () => {
     const theme = resolveTheme('fashion', {});
     expect(theme).not.toHaveProperty('design');
     expect(theme.layout).toEqual(SHOP_TEMPLATES.fashion.layout);
-    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size/.test(name))).toEqual([]);
+    expect(Object.keys(themeCssVars(theme)).filter((name) => /main-|second-|header-|-low$|^--text|option-|chosen-|circle-|field-|window-|panel-|pill-|cart-|-icon$|-star$|font-sub|font-accent|footer-|menu-|row-|count-|shot-|open-size|tool-size|news-/.test(name))).toEqual([]);
   });
 
   it('takes every field of the table, and drops keys that are not in it', () => {
@@ -71,6 +71,16 @@ describe('the shop\'s own design', () => {
     expect(vars).toMatchObject({ '--shop-footer-fill': '#101010', '--shop-footer-text': '#ffffff', '--shop-footer-size': '16px', '--shop-menu-size': '18px', '--shop-menu-case': 'none' });
     expect(vars['--shop-footer-pad']).toContain('100px');
     expect(themeCssVars(resolveTheme('wellness', { design: { footer: { size: 16 } } }))).not.toHaveProperty('--shop-footer-text');
+  });
+
+  it('gives the lines of the footer a color when only their thickness is set, and keeps seconds out of the style sheet', () => {
+    const vars = (design: ShopDesign) => themeCssVars(resolveTheme('wellness', { design }));
+    expect(vars({ footer: { border: 3, smallSize: 12 } })).toMatchObject({ '--shop-footer-border': '3px', '--shop-footer-small': '12px' });
+    expect(vars({ footer: { border: 3 } })['--shop-footer-line']).toContain('currentColor');
+    expect(vars({ footer: { border: 0 } })).not.toHaveProperty('--shop-footer-line');
+    expect(vars({ news: { seconds: 2, size: 12, letterCase: 'upper' } })).toMatchObject({ '--shop-news-size': '12px', '--shop-news-case': 'uppercase' });
+    expect(vars({ news: { seconds: 2 } })).toEqual(vars({}));
+    expect(keptDesign({ news: { seconds: 8, size: 12 } })).toEqual({ news: { seconds: 8 } });
   });
 
   it('gives the row of the menu and the number on the cart words that can be read', () => {

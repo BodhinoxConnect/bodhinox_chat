@@ -119,8 +119,23 @@ export const SHOP_DESIGN = {
     /** The picture in a wide panel of the menu. */
     shotShape: pick('square', 'tall', 'wide'), shotCorners: px(0, 40),
   },
-  /** Space above and below what the footer says, and the size of its words. */
-  footer: { fill: color, text: color, pad: px(16, 160), size: px(14, 20) },
+  /** The announcement and the offer bar above the header. */
+  news: {
+    /** Not pixels: how long each text of the offer bar stays; 5 without it. */
+    seconds: px(2, 10),
+    size: px(12, 20), letterCase: pick(...CASES), spacing: pick(...SPACING),
+  },
+  footer: {
+    fill: color, text: color,
+    /** Space above and below what the footer says, and the size of its words. */
+    pad: px(16, 160), size: px(14, 20),
+    /** The policies and the ways to pay, apart from the rest. */
+    smallSize: px(12, 18),
+    /** On phones the shop's own columns with a title are folded under it. */
+    fold: on,
+    /** The line above the footer, and those between folded columns. */
+    border: px(0, 5), borderColor: color,
+  },
   /** The buttons of the product page's options that show words; "chosen" is the one the buyer picked. */
   options: {
     fill: color, text: color, border: px(0, 6), borderColor: color, corners: px(0, 40),
@@ -257,7 +272,7 @@ export function withDesign<G extends DesignGroup>(design: ShopDesign | undefined
 
 /** What is the shop's and not a look, so it stays when the shop takes another theme. */
 export function keptDesign(design: ShopDesign | undefined): ShopDesign | undefined {
-  const { card, header, cart, prices, tab, buyBar, together, stars } = design ?? {};
-  return readDesign({ card: { view: card?.view, swipe: card?.swipe }, header: { lightLogo: header?.lightLogo },
+  const { card, header, news, cart, prices, tab, buyBar, together, stars } = design ?? {};
+  return readDesign({ card: { view: card?.view, swipe: card?.swipe }, header: { lightLogo: header?.lightLogo }, news: { seconds: news?.seconds },
     cart: { emptyLink: cart?.emptyLink, coupon: cart?.coupon }, prices, tab, buyBar, together, stars: { count: stars?.count } });
 }

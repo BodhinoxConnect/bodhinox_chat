@@ -14893,7 +14893,8 @@
           "buyBar": "Buy bar that stays in view",
           "together": "Suggested products",
           "stars": "Stars",
-          "footer": "Footer look"
+          "footer": "Footer look",
+          "news": "Announcement"
         },
         "reset": "Reset",
         "weak": "This text is hard to read on its background. Pick a darker or a lighter color.",
@@ -14982,7 +14983,10 @@
           "countFill": "Cart number: color behind",
           "countText": "Cart number: text color",
           "shotShape": "Shape of the menu picture",
-          "shotCorners": "Corners of the menu picture"
+          "shotCorners": "Corners of the menu picture",
+          "seconds": "Seconds for each text",
+          "smallSize": "Size of policies and ways to pay",
+          "fold": "Fold the columns on phones"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
@@ -15037,7 +15041,11 @@
           "square": "Square",
           "tall": "Tall",
           "wide": "Wide"
-        }
+        },
+        "newsMore": "Letters and time",
+        "secondsHint": "How long each text of the offer bar stays. Buyers can pause it.",
+        "foldHint": "Columns with a title fold under it. Buyers press the title to open them.",
+        "footLine": "Line above the footer"
       },
       "statusSaving": "Saving",
       "statusRetry": "Not saved. Trying again soon.",

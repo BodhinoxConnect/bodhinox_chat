@@ -89,6 +89,7 @@ describe("the words of the settings", () => {
     const word = (path: string) => path.split(".").reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], storeEditor);
     const { together, options, cart, card, header } = SHOP_DESIGN;
     for (const path of [
+      ...["fields.smallSize", "fields.fold", "fields.seconds", "secondsHint", "foldHint", "footLine", "newsMore"].map((v) => `ownDesign.${v}`), "fields.textSize", "fields.lineColor",
       ...DESIGN_GROUPS.map((group) => `ownDesign.groups.${group}`), ...["like", "with", "more", "auto"].map((v) => `together.titles.${v}`),
       ...["buttons", ...options.look.options].map((v) => `ownDesign.looks.${v}`), ...["open", ...cart.coupon.options].map((v) => `ownDesign.coupons.${v}`),
       ...["look", "swipe", "coupon", "wide"].map((v) => `ownDesign.fields.${v}`), ...SHOP_DESIGN.main.font.options.map((v) => `choices.font.${v}`),

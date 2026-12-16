@@ -117,13 +117,13 @@ export function leadAttributes(sections: ShopSection[], { theme, image, preview 
 /** The classes that turn on the rules of the shop's own design (shop-frame.module.css, shop.module.css), each only for what is set. */
 function designClasses(design: ShopDesign | undefined): string {
   if (!design) return '';
-  const { text = {}, header, window: windows, panel, pill, cart } = design;
+  const { text = {}, header, news, window: windows, panel, pill, cart } = design;
   const names = [design.main && frame.ownMain, design.second && frame.ownSecond, design.second && !design.second.fill && frame.bareSecond, header && (header.height || header.logoSize || header.logoPhone || header.logo || header.menu) && `${frame.ownBar} ${css.ownBar}`,
     design.options && frame.ownOptions, design.circles && frame.ownCircles, design.fields && frame.ownFields,
     windows && frame.ownWindow, (windows?.fill || windows?.text) && frame.paintWindow, panel && frame.ownPanel, (panel?.fill || panel?.text) && frame.paintPanel,
     (header?.shotShape || header?.shotCorners !== undefined) && frame.ownShot,
     pill && frame.ownPill, (pill?.fill || pill?.text) && frame.paintPill,
-    cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons, design.stars?.color && frame.ownStars, design.footer && frame.ownFooter,
+    cart?.nameCaps && frame.cartCaps, (cart?.pictureCorners !== undefined || cart?.pictureBorder !== undefined) && frame.ownCart, design.icons && frame.ownIcons, design.stars?.color && frame.ownStars, design.footer && frame.ownFooter, (news?.size || news?.letterCase || news?.spacing) && frame.ownNews,
     ...TEXT_LEVELS.map((level) => (text[`${level}Size`] || text[`${level}Leading`] || text[`${level}Spacing`] || HEADING_LEVELS.some((l) => l === level && (text[`${l}Font`] || text[`${l}Case`]))) && css[`${level}Text`])].filter(Boolean);
   return names.length ? ` ${names.join(' ')}` : '';
 }
@@ -327,7 +327,7 @@ export function ShopFrameView({ shop, t, children, preview = false, openModule =
       data-preview={preview || undefined} onClickCapture={preview ? stayHere : undefined}>
       <a href="#shop-main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[var(--shop-radius)] focus:bg-[var(--shop-surface)] focus:px-4 focus:py-3 focus:text-sm focus:font-medium">{t('skipToContent')}</a>
       {/* One bar above the header: the rotating lines when they are on, else the announcement. */}
-      {promo ? <PromoBar lines={promo} base={base} arrows={shop.modules?.promo_bar?.settings.arrows === 'yes'} /> : shop.theme.announcement && (
+      {promo ? <PromoBar lines={promo} base={base} arrows={shop.modules?.promo_bar?.settings.arrows === 'yes'} seconds={design?.news?.seconds} /> : shop.theme.announcement && (
         <p data-part="announcement" className={`px-4 py-2 text-center text-xs font-medium @2xl:text-sm ${layout.header === 'band'
           ? 'bg-[var(--shop-accent)] text-[var(--shop-on-accent)]' : 'bg-[var(--shop-primary)] text-[var(--shop-on-primary)]'}`}>
           {shop.theme.announcement}

@@ -14893,7 +14893,8 @@
           "buyBar": "Barra de compra siempre visible",
           "together": "Productos sugeridos",
           "stars": "Estrellas",
-          "footer": "Aspecto del pie de página"
+          "footer": "Aspecto del pie de página",
+          "news": "Anuncio"
         },
         "reset": "Restablecer",
         "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
@@ -14982,7 +14983,10 @@
           "countFill": "Número del carrito: color de fondo",
           "countText": "Número del carrito: color del texto",
           "shotShape": "Forma de la imagen del menú",
-          "shotCorners": "Esquinas de la imagen del menú"
+          "shotCorners": "Esquinas de la imagen del menú",
+          "seconds": "Segundos por texto",
+          "smallSize": "Tamaño de políticas y formas de pago",
+          "fold": "Plegar las columnas en teléfonos"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
@@ -15037,7 +15041,11 @@
           "square": "Cuadrada",
           "tall": "Alta",
           "wide": "Ancha"
-        }
+        },
+        "newsMore": "Letras y tiempo",
+        "secondsHint": "Cuánto dura cada texto de la barra de ofertas. Los compradores pueden pausarla.",
+        "foldHint": "Las columnas con título se pliegan debajo de él. Los compradores pulsan el título para abrirlas.",
+        "footLine": "Línea sobre el pie de página"
       },
       "statusSaving": "Guardando",
       "statusRetry": "Sin guardar. Lo intentaremos de nuevo pronto.",

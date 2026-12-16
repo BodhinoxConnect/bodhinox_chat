@@ -542,15 +542,46 @@ export function HeaderDesign() {
   );
 }
 
-/** The footer's colors, space and text size, in its settings. */
+/** The letters of the announcement and the offer bar, and how long each line of the offer bar stays. In the settings of the header. */
+export function AnnouncementDesign() {
+  const t = useTranslations("Commerce.storeEditor");
+  const { doc, setTheme } = useBuilder();
+  const id = useId();
+  const own = doc.theme.design?.news;
+  const { min, max } = SHOP_DESIGN.news.seconds;
+  return (
+    <MoreOptions label={t("ownDesign.newsMore")} inUse={!!own}>
+      <DesignField group="news" name="size" label={t("fields.textSize")} />
+      <DesignField group="news" name="letterCase" />
+      <DesignField group="news" name="spacing" />
+      <Field id={id} row label={t("ownDesign.fields.seconds")} hint={t("ownDesign.secondsHint")}>
+        <NumberInput id={id} auto first={min} value={own?.seconds ?? min - 1} min={min} max={max}
+          onChange={(n) => setTheme({ design: withDesign(doc.theme.design, "news", { seconds: n < min ? undefined : n }) }, "design-news-seconds")} />
+      </Field>
+      <DesignReset group="news" />
+    </MoreOptions>
+  );
+}
+
+/** The footer's colors, lines, space and text sizes, in its settings. */
 export function FooterDesign() {
   const t = useTranslations("Commerce.storeEditor");
+  const { doc, theme } = useBuilder();
+  const own = theme.design?.footer, more = ["size", "smallSize", "fold", "border", "borderColor"] as const;
+  // The dark band has no line until it is given one.
+  const line = own?.border ?? (theme.layout.footer === "dark" ? 0 : 1);
   return (
     <>
       <DesignField group="footer" name="fill" />
       <DesignField group="footer" name="text" />
       <DesignField group="footer" name="pad" />
-      <DesignField group="footer" name="size" label={t("fields.textSize")} />
+      <MoreOptions inUse={more.some((name) => own?.[name] !== undefined)}>
+        <DesignField group="footer" name="size" label={t("fields.textSize")} />
+        <DesignField group="footer" name="smallSize" />
+        {!!doc.footer.columns?.length && <DesignField group="footer" name="fold" hint={t("ownDesign.foldHint")} />}
+        <DesignField group="footer" name="border" label={t("ownDesign.footLine")} />
+        {line > 0 && <DesignField group="footer" name="borderColor" label={t("fields.lineColor")} />}
+      </MoreOptions>
       <WeakNote group="footer" />
       <DesignReset group="footer" />
     </>

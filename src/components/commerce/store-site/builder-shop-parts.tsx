@@ -13,7 +13,7 @@ import { FOOTER_LIMITS, footerOrder, MENU_LIMITS, withFooter, withMenuExtras, ty
 import { MODULE_SPECS, type FieldValues, type ShopMenuLink } from "@/lib/commerce/shop-sections";
 import { Draggable } from "./builder-block-list";
 import { useBuilder } from "./builder-context";
-import { FooterDesign } from "./builder-design";
+import { AnnouncementDesign, FooterDesign } from "./builder-design";
 import { ChoiceField, Field, FieldGroup, ImageInput, LinkInput, MoreOptions, SpecField } from "./builder-fields";
 import { MenuLinks } from "./builder-menu";
 
@@ -60,15 +60,18 @@ export function LinkMore({ link, top, id, onChange }: { link: ShopMenuLink; top:
 // ---------------------------------------------------------------------------
 // The header
 
-/** Where several announcements are set: the offer bar takes the place of the one line. */
+/** Where several announcements are set: the offer bar takes the place of the one line. Then the letters of both. */
 export function SeveralTexts() {
   const t = useTranslations("Commerce.storeEditor");
   const { select } = useBuilder();
   return (
+    <>
     <div className="space-y-1.5">
       <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal" onClick={() => select({ kind: "module", id: "promo_bar" })}><PanelTop />{t("shopParts.several")}</Button>
       <p className="text-xs text-muted-foreground">{t("shopParts.severalHint")}</p>
     </div>
+    <AnnouncementDesign />
+    </>
   );
 }
 
