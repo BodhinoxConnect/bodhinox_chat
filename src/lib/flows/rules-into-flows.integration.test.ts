@@ -22,6 +22,7 @@ vi.mock('@/lib/webhooks/deliver', async (importOriginal) => ({
   dispatchWebhookEvent: vi.fn(async () => {}),
 }));
 
+import { addContactTagAndDispatch } from '@/lib/contacts/tag-events';
 import { removeContactTag } from '@/lib/contacts/tag-write';
 import { writeContactField } from '@/lib/contacts/field-write';
 import { bulkContactAction } from '@/lib/contacts/bulk';
@@ -201,6 +202,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Rules into Flows (P3 row 10
     expect(result.changed).toBe(1000);
     expect((await q('SELECT count(*)::int AS n FROM jobs WHERE type=$1 AND tenant_id=$2', [FLOW_CONTACT_EVENT_JOB, A])).rows[0].n).toBe(before);
     expect(await runsOf(flow)).toHaveLength(0);
+  });
+
+  it('a tag added in a web request (no job scope) runs its tag_added flow to the end', async () => {
+    const [t, marker] = [await tag(), await tag()];
+    const flow = await liveFlow(A, ownerA, 'tag_added', { tag_id: t }, tagStep('add', marker));
+    const c = await contact();
+    await addContactTagAndDispatch({ db: databaseAdmin({ accountId: A, role: 'owner' }), accountId: A, contactId: c.id, tagId: t });
+    expect(await runsOf(flow)).toMatchObject([{ status: 'completed' }]);
+    expect(await hasTag(c.id, marker)).toBe(true);
   });
 
   it('a two-flow tag loop (removed: add it back; added: remove it) stops after one round', async () => {
