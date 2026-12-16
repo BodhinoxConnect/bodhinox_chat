@@ -3,7 +3,9 @@
 import { templateMessageView } from '@/lib/whatsapp/template-message-view';
 import { cn } from '@/lib/utils';
 import type { ConversationChannel, Message, MessageReaction, MessageTemplate } from '@/types';
+import { isDeletedMessage } from '@/lib/inbox/deleted-message';
 import {
+  Ban,
   Clock,
   Check,
   CheckCheck,
@@ -264,6 +266,16 @@ function MessageContent({
   onOpenMedia?: (messageId: string) => void;
   channel?: ConversationChannel;
 }) {
+  // v1.1-r: deleted for everyone; the content is gone. Takes the bubble's own text colour.
+  if (isDeletedMessage(message)) {
+    return (
+      <span data-message-deleted className="inline-flex items-center gap-1 italic opacity-80">
+        <Ban className="size-3.5 shrink-0" aria-hidden />
+        {t(message.deleted_by_customer_at ? 'deletedByCustomer' : 'deletedInPhoneApp')}
+      </span>
+    );
+  }
+
   // Passed to the media bubbles as a no-arg callback; `undefined` when the
   // parent wired up no viewer, which is what makes them non-clickable.
   const openMedia = onOpenMedia ? () => onOpenMedia(message.id) : undefined;

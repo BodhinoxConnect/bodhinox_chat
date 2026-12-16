@@ -3,6 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { NextIntlClientProvider } from 'next-intl';
 import { expect, it } from 'vitest';
 import { instagramReceipt, MessageBubble, messageRetryFromLog } from './message-bubble';
+import { buildReplyPreview } from './reply-quote';
+import { MessageActions } from './message-actions';
+import en from '../../../messages/en.json';
 import type { Message, MessageTemplate } from '@/types';
 const message: Message = {
   id: 'm',
@@ -145,4 +148,29 @@ it('maps retry-log rows to info lines: uncertain shows none, a different refusal
   expect(messageRetryFromLog({ attempts: 2, outcome: 'stopped', reason_code: 'refused' })).toEqual({ attempts: 2, outcome: 'gave_up' });
   expect(messageRetryFromLog({ attempts: 1, outcome: 'stopped', reason_code: 'bot_paused' })).toEqual({ attempts: 1, outcome: 'stopped' });
   expect(messageRetryFromLog({ attempts: 1, outcome: 'sent', reason_code: 'meta_130429' })).toEqual({ attempts: 1, outcome: 'sent' });
+});
+
+it('shows a deleted message as a notice only, with no media, text, buttons or toolbar (v1.1-r)', () => {
+  const show = (patch: Partial<Message>, actions = false) => {
+    const value = { ...message, ...patch } as Message;
+    return renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={en}>
+        {actions ? <MessageActions message={value} onReply={() => {}} onReact={() => {}}>child</MessageActions> : <MessageBubble message={value} template={template} />}
+      </NextIntlClientProvider>
+    );
+  };
+  const customer = show({ sender_type: 'customer', content_type: 'image', deleted_by_customer_at: message.created_at });
+  expect(customer).toContain('data-message-deleted');
+  expect(customer).toContain('The customer deleted this message');
+  expect(customer).not.toContain('sent.jpg');
+  const phone = show({ deleted_in_phone_app_at: message.created_at });
+  expect(phone).toContain('This message was deleted in the WhatsApp Business app');
+  for (const text of ['Order 10 ready', 'Track order', 'sent.jpg']) expect(phone).not.toContain(text);
+  expect(show({})).not.toContain('data-message-deleted');
+
+  expect(show({ deleted_in_phone_app_at: message.created_at }, true)).not.toContain('<button');
+  expect(show({}, true)).toContain('<button');
+  const t = ((key: string) => key) as unknown as Parameters<typeof buildReplyPreview>[1];
+  expect(buildReplyPreview({ ...message, deleted_by_customer_at: message.created_at }, t)).toBe('deleted');
+  expect(buildReplyPreview(message, t)).toBe('Order 10 ready');
 });

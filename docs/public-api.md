@@ -257,6 +257,13 @@ Paginated. Each message includes its `direction` (`inbound` /
 `content_*`. The conversation is verified to belong to your account
 first (`404` otherwise).
 
+Where deleted-message handling is turned on, each message also has
+`deleted_by_customer_at` and `deleted_in_phone_app_at` (a time, or
+`null`). A deleted message keeps its `content_type`, but its
+`content_text` and `media_url` are `null`. When it was the newest message of
+its conversation, the conversation's `last_message_text` is `null` until the
+next message.
+
 ### `POST /api/v1/conversations/{id}/messages`
 
 Send text to a conversation on its own channel, WhatsApp or Instagram.

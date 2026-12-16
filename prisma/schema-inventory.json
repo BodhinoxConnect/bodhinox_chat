@@ -1214,6 +1214,22 @@
         "default": null,
         "reference": null,
         "definition": "coexistence_origin text"
+      },
+      {
+        "name": "deleted_by_customer_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "deleted_by_customer_at timestamptz"
+      },
+      {
+        "name": "deleted_in_phone_app_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "deleted_in_phone_app_at timestamptz"
       }
     ],
     "whatsapp_config": [

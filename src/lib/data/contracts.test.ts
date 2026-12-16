@@ -282,6 +282,15 @@ describe('fixed CRM resource authorization', () => {
     expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, true, 'update')).toThrow();
     expect(() => validateWrite('ai_configs', { phone_app_pause_minutes: 60 }, admin, false, 'update')).not.toThrow();
   });
+  it('v1.1-r: shows the deleted marks of a message but lets no caller set or clear them', () => {
+    const admin = { ...tenant, role: 'admin' as const };
+    for (const field of ['deleted_by_customer_at', 'deleted_in_phone_app_at']) {
+      expect(getResource('messages', true).read).toContain(field);
+      for (const browser of [true, false])
+        for (const operation of ['insert', 'update'] as const)
+          expect(() => validateWrite('messages', { [field]: null }, admin, browser, operation, true)).toThrow();
+    }
+  });
   it('lets no browser claim or move who resolved a conversation, but shows it', () => {
     for (const operation of ['insert', 'update'] as const)
       expect(() => validateWrite('conversations', { resolved_by: tenant.userId }, tenant, true, operation)).toThrow(/server-managed/);

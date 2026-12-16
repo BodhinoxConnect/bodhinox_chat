@@ -527,6 +527,9 @@
       "bulkResolve": "Resolver",
       "bulkLabel": "Etiquetar",
       "bulkMarkRead": "Marcar como leído",
+      "bulkMark": "Marcar",
+      "bulkMarkUnread": "Marcar como no leído",
+      "deletedMessage": "Mensaje eliminado",
       "bulkDone": "{count, plural, =0 {Nada que cambiar} one {# conversación actualizada} other {# conversaciones actualizadas}}",
       "bulkRefused": "{count, plural, one {Se omitió # conversación porque no puedes cambiarla} other {Se omitieron # conversaciones porque no puedes cambiarlas}}",
       "bulkFailed": "No se pudieron actualizar las conversaciones. Inténtalo de nuevo.",
@@ -726,6 +729,8 @@
     },
     "bubble": {
       "photo": "Foto",
+      "deletedByCustomer": "El cliente eliminó este mensaje",
+      "deletedInPhoneApp": "Este mensaje se eliminó en la app WhatsApp Business",
       "video": "Video",
       "audio": "Audio",
       "unavailable": "{label} no disponible",
@@ -786,6 +791,7 @@
     },
     "replyQuote": {
       "photo": "[Foto]",
+      "deleted": "Mensaje eliminado",
       "video": "[Video]",
       "document": "[Documento]",
       "audio": "[Audio]",

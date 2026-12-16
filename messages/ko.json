@@ -527,6 +527,9 @@
       "bulkResolve": "해결",
       "bulkLabel": "라벨",
       "bulkMarkRead": "읽음으로 표시",
+      "bulkMark": "표시",
+      "bulkMarkUnread": "읽지 않음으로 표시",
+      "deletedMessage": "삭제된 메시지",
       "bulkDone": "{count, plural, =0 {변경할 항목 없음} other {대화 #개 업데이트됨}}",
       "bulkRefused": "{count, plural, other {변경 권한이 없어 대화 #개를 건너뛰었습니다}}",
       "bulkFailed": "대화를 업데이트하지 못했습니다. 다시 시도하세요.",
@@ -726,6 +729,8 @@
     },
     "bubble": {
       "photo": "사진",
+      "deletedByCustomer": "고객이 이 메시지를 삭제했습니다",
+      "deletedInPhoneApp": "WhatsApp Business 앱에서 삭제된 메시지입니다",
       "video": "동영상",
       "audio": "오디오",
       "unavailable": "{label}을(를) 사용할 수 없습니다",
@@ -786,6 +791,7 @@
     },
     "replyQuote": {
       "photo": "[사진]",
+      "deleted": "삭제된 메시지",
       "video": "[동영상]",
       "document": "[문서]",
       "audio": "[오디오]",

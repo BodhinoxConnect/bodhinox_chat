@@ -9,6 +9,7 @@ function fakeDb(rows: unknown[]): DataClient {
     from: () => chain,
     select: () => chain,
     eq: () => chain,
+    is: () => chain,
     order: () => chain,
     limit: () => Promise.resolve({ data: rows, error: null }),
   }

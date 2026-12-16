@@ -42,7 +42,11 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v2.0-c: ends a call we placed that nobody is on (lib/whatsapp/calling/orphan-call).
   'whatsapp.call_orphan_terminate',
   // v2.0-e: joins a call recording's chunks, and the optional "this call is recorded" text (payloads hold ids only).
-  'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice']);
+  'whatsapp.call_recording_finalize', 'whatsapp.call_recording_notice',
+  // v1.1-r: deletes the stored file of a message the customer deleted (queued in SQL by message-revoke.ts).
+  'whatsapp.revoked_media_delete',
+  // v1.1-r: a delete notice handled before its message was stored, tried again.
+  'whatsapp.message_revoke_retry']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');
