@@ -8,6 +8,9 @@
  * Each call is one worker-role transaction: insert-on-conflict-do-nothing for a first sighting, otherwise
  * SELECT ... FOR UPDATE, the pure state machine, UPDATE, and the call alert in the same transaction, so a
  * replayed or out-of-order delivery changes nothing and alerts at most once per target.
+ * v2.0-c: while outbound calling is on, our own calls (BUSINESS_INITIATED) advance the row placeCall wrote. Their first
+ * event may arrive before Meta's call id was stored, so the row is also found by our id in biz_opaque_callback_data.
+ * An unknown one creates nothing.
  * Logs carry ids and enums only: never the payload, SDP, phone number or name.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -16,7 +19,7 @@ import { recordUnroutableWebhook } from '@/lib/repositories/routing';
 import { isNumberDisconnected } from '../numbers';
 import { hasUsableIdentity } from '../wa-identity';
 import type { CoexistenceContactResolver } from '../coexistence-webhooks';
-import { CALLS_WEBHOOK_FIELD } from './flag';
+import { callingOutboundEnabled, CALLS_WEBHOOK_FIELD } from './flag';
 import { notifyCall, type CallForNotice } from './notify-call';
 import { parseCallsChange, type ParsedCall, type ParsedCallStatus } from './parse';
 import { nextCallState, type CallEvent, type CallPatch, type CallStateRow, type CallStatus } from './state';
@@ -54,6 +57,9 @@ async function callingNumber(accountId: string, phoneNumberId: string): Promise<
 }
 
 function callEvent(call: ParsedCall): CallEvent {
+  if (call.direction === 'outbound' && call.event === 'connect') {
+    return { type: 'answer_sdp', at: call.at, sdpAnswer: call.sdpAnswer ?? null };
+  }
   return call.event === 'connect'
     ? { type: 'connect', at: call.at, sdpOffer: call.sdpOffer }
     : {
@@ -78,7 +84,7 @@ export async function applyCallPatch(tx: TenantTransaction, id: string, patch: C
 /** Lock and advance an existing call; alerts on missed. Returns false when the call is unknown. */
 export async function advanceCall(tx: TenantTransaction, accountId: string, metaCallId: string, event: CallEvent): Promise<boolean> {
   const rows = await tx.$queryRaw<LockedCall[]>`
-    SELECT id::text AS id, status, accepted_at, last_event_at, started_at, (sdp_answer IS NOT NULL) AS accept_dispatched,
+    SELECT id::text AS id, direction, status, accepted_at, last_event_at, started_at, (sdp_answer IS NOT NULL) AS accept_dispatched,
       (status = 'unknown' AND ended_by IS NULL) AS closed_on_hangup,
       contact_id::text AS contact_id,
       conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id
@@ -86,7 +92,7 @@ export async function advanceCall(tx: TenantTransaction, accountId: string, meta
   const row = rows[0];
   if (!row) return false;
   const transition = nextCallState({
-    status: row.status as CallStatus, accepted_at: row.accepted_at, last_event_at: row.last_event_at,
+    direction: row.direction, status: row.status as CallStatus, accepted_at: row.accepted_at, last_event_at: row.last_event_at,
     started_at: row.started_at, accept_dispatched: row.accept_dispatched, closed_on_hangup: row.closed_on_hangup,
   }, event);
   if (!transition) return true;
@@ -96,6 +102,23 @@ export async function advanceCall(tx: TenantTransaction, accountId: string, meta
   };
   if (transition.becameMissed) await notifyCall(tx, { kind: 'missed', call: notice });
   return true;
+}
+
+/**
+ * v2.0-c: advance one of our own calls. Meta's id is attached here when its webhook beats (or replaces, after an
+ * unclear dial) the answer to our request. Returns false when the call is unknown.
+ */
+async function advanceOutbound(accountId: string, call: ParsedCall): Promise<boolean> {
+  return withTenant({ accountId, role: 'owner' }, async (tx) => {
+    if (call.opaque) {
+      await tx.$executeRaw`
+        UPDATE whatsapp_calls SET meta_call_id = ${call.id}, updated_at = now()
+        WHERE account_id = ${accountId}::uuid AND id = ${call.opaque}::uuid AND direction = 'outbound'
+          AND meta_call_id = 'pending/' || id::text
+          AND NOT EXISTS (SELECT 1 FROM whatsapp_calls o WHERE o.account_id = ${accountId}::uuid AND o.meta_call_id = ${call.id})`;
+    }
+    return advanceCall(tx, accountId, call.id, callEvent(call));
+  }, getWorkerPrisma());
 }
 
 async function existingConversation(tx: TenantTransaction, accountId: string, contactId: string, configId: string): Promise<string | null> {
@@ -158,11 +181,19 @@ export async function handleCallsChange(
   assertLease: () => void = () => {},
 ): Promise<CallsOutcome> {
   const number = await callingNumber(change.accountId, change.phoneNumberId);
-  const parsed = parseCallsChange(change.value);
+  const parsed = parseCallsChange(change.value, { outbound: callingOutboundEnabled() });
   if (!number) {
     // Calling off or number unusable: never create a call, but still end the ones already stored.
-    const ends = parsed.calls.filter((call) => call.event === 'terminate').map((call) => ({ id: call.id, event: callEvent(call) }));
-    const matched = await advanceKnownCalls(change.accountId, [...ends, ...statusEvents(parsed.statuses)], assertLease);
+    const ends = parsed.calls.filter((call) => call.event === 'terminate');
+    let matched = false;
+    for (const call of ends.filter((end) => end.direction === 'outbound')) {
+      assertLease();
+      matched = (await advanceOutbound(change.accountId, call)) || matched;
+    }
+    matched = (await advanceKnownCalls(change.accountId, [
+      ...ends.filter((end) => end.direction === 'inbound').map((call) => ({ id: call.id, event: callEvent(call) })),
+      ...statusEvents(parsed.statuses),
+    ], assertLease)) || matched;
     return matched ? { handled: true, event: null } : { handled: false, event: 'CALL_NOT_ENABLED' };
   }
   const unroutable = (event: string) =>
@@ -171,6 +202,10 @@ export async function handleCallsChange(
   for (let i = 0; i < parsed.outbound; i++) await unroutable('CALL_OUTBOUND_UNSUPPORTED');
   for (const call of parsed.calls) {
     assertLease();
+    if (call.direction === 'outbound') {
+      if (!(await advanceOutbound(change.accountId, call))) await unroutable('CALL_OUTBOUND_UNKNOWN');
+      continue;
+    }
     let contactId: string | null = null;
     if (hasUsableIdentity(call.identity)) {
       contactId = await resolveContact(number.user_id, call.identity, `call:${call.id}`);

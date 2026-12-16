@@ -519,6 +519,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.calls_sweep')
       // v2.0-a: ringing calls older than 90 s become missed (idempotent).
       await (await import('@/lib/whatsapp/calling/sweep')).runCallsSweep(accountId);
+    else if (job.type === 'whatsapp.call_permission_request')
+      // v2.0-c: asks once per missed call; an unclear result is never sent again.
+      await (await import('@/lib/whatsapp/calling/permission-job')).runAutoPermissionRequest(accountId, uuid(job.payload.callId));
     else if (job.type === 'whatsapp.phone_app_inactivity')
       // v1.1-e: day 10, 12 and 13 alerts, once per silent period (dedupe keys).
       await (await import('@/lib/whatsapp/phone-app-inactivity')).runPhoneAppInactivity(accountId);

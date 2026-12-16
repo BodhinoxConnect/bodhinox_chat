@@ -32,6 +32,10 @@ import { handlingSentence } from './handling-history';
 import type { HandlingEvent } from '@/lib/inbox/handling-history';
 import type { CallListItem } from '@/lib/calls/call-list';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import type { PermissionEventView } from '@/lib/whatsapp/calling/permissions';
+import { CallButton } from '@/components/calls/call-button';
+import { CallPermissionLine } from '@/components/calls/call-permission-line';
+import { useCallPermission } from '@/components/calls/use-call-permission';
 import { CallLine } from '@/components/calls/call-history/call-line';
 import type { InboxFolders } from './use-inbox-folders';
 import { LabelDot } from './label-picker';
@@ -234,7 +238,9 @@ export type TimelineItem =
   | { kind: 'message'; at: string; message: Message }
   | { kind: 'note'; at: string; note: ConversationNoteView }
   | { kind: 'event'; at: string; event: HandlingEvent }
-  | { kind: 'call'; at: string; call: CallListItem };
+  | { kind: 'call'; at: string; call: CallListItem }
+  /** v2.0-c: the customer's reply about being called. */
+  | { kind: 'call_permission'; at: string; event: PermissionEventView };
 
 /**
  * Messages in their order with the notes, system events and calls merged in by time.
@@ -246,13 +252,15 @@ export function buildTimeline(
   notes: ConversationNoteView[],
   hasOlder: boolean,
   events: readonly HandlingEvent[] = [],
-  calls: readonly CallListItem[] = []
+  calls: readonly CallListItem[] = [],
+  permissionEvents: readonly PermissionEventView[] = []
 ): TimelineItem[] {
   const firstAt = hasOlder && messages[0] ? Date.parse(messages[0].created_at) : Number.NEGATIVE_INFINITY;
   const pending: TimelineItem[] = [
     ...notes.map((note): TimelineItem => ({ kind: 'note', at: note.created_at, note })),
     ...events.map((event): TimelineItem => ({ kind: 'event', at: event.at, event })),
     ...calls.map((call): TimelineItem => ({ kind: 'call', at: call.started_at, call })),
+    ...permissionEvents.map((event): TimelineItem => ({ kind: 'call_permission', at: event.at, event })),
   ]
     .filter((item) => Date.parse(item.at) >= firstAt)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -469,6 +477,8 @@ export function MessageThread({
       cancelled = true;
     };
   }, [handlingFor, mayHaveCalls, resyncToken]);
+  // v2.0-c: nothing while outbound calling is off.
+  const { state: callPermission } = useCallPermission(handlingFor, mayHaveCalls ? 'whatsapp' : null);
   // Automatic retries of rate-limited sends (Batch D), keyed by our message id and by Meta's id.
   const [sendRetries, setSendRetries] = useState<{ conversationId: string; map: Map<string, MessageRetry> } | null>(null);
   useEffect(() => {
@@ -1564,7 +1574,8 @@ export function MessageThread({
   const steppedIn = steppedInMessages(messages, handlingEvents);
   const messageGroups = groupTimelineByDate(
     buildTimeline(messages, threadNotes.notes, history?.conversationId === conversationId && !!history?.hasOlder, systemEvents,
-      threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : []),
+      threadCalls && threadCalls.conversationId === conversationId ? threadCalls.calls : [],
+      callPermission?.events),
     workspaceZone
   );
   const conversationLabels = folders?.context.labelsByConversation?.get(conversation.id);
@@ -1807,6 +1818,7 @@ export function MessageThread({
             </TooltipContent>
             </Tooltip>
           )}
+          {canSendMessages && <CallButton conversationId={conversation.id} channel={conversationChannel(conversation)} contact={contact} />}
           {canSendMessages && (
             <button
               type="button"
@@ -2137,6 +2149,7 @@ export function MessageThread({
                       );
                     }
                     if (item.kind === 'call') return <CallLine key={`call-${item.call.id}`} call={item.call} />;
+                    if (item.kind === 'call_permission') return <CallPermissionLine key={`call-permission-${item.event.id}`} event={item.event} />;
                     if (item.kind === 'note') {
                       const note = item.note;
                       return (

@@ -28,6 +28,9 @@ describe('callLineKind', () => {
     expect(kind({ status: 'rejected', accepted_at: null })).toBe('declined');
     expect(kind({ status: 'failed', accepted_at: null })).toBe('notConnected');
     expect(kind({ status: 'unknown', accepted_at: null })).toBe('notConnected');
+    expect(kind({ status: 'failed', accepted_at: null, direction: 'outbound' })).toBe('noAnswer');
+    expect(kind({ status: 'failed', direction: 'outbound' })).toBe('outgoing');
+    expect(kind({ status: 'unknown', accepted_at: null, direction: 'outbound' })).toBe('notConnected');
     // Answered, then failed or never seen to end: still an answered call.
     expect(kind({ status: 'failed' })).toBe('incoming');
     expect(kind({ status: 'unknown', direction: 'outbound' })).toBe('outgoing');

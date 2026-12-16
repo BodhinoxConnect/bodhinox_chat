@@ -21,6 +21,7 @@ function fakePeer(opts: { gathering?: 'complete' | 'gathering'; failRemote?: boo
       if (opts.failRemote) throw new Error('bad offer');
     }),
     addTrack: vi.fn((track: unknown) => { calls.push('addTrack'); return track; }),
+    createOffer: vi.fn(async () => { calls.push('createOffer'); return { type: 'offer', sdp: 'v=0 draft' }; }),
     createAnswer: vi.fn(async () => { calls.push('createAnswer'); return { type: 'answer', sdp: 'v=0 draft' }; }),
     setLocalDescription: vi.fn(async () => { calls.push('setLocal'); pc.localDescription = { sdp: 'v=0 gathered' }; }),
     addEventListener: (name: string, fn: () => void) => { (listeners[name] ??= []).push(fn); },
@@ -107,5 +108,32 @@ describe('CallSession', () => {
     await expect(session.start('v=0', [], new FakeTrack() as unknown as MediaStreamTrack)).rejects.toThrow('bad offer');
     expect(pc.closed).toBe(true);
     expect(pc.addTrack).not.toHaveBeenCalled();
+  });
+});
+
+describe('CallSession for a call we place (v2.0-c)', () => {
+  const make = (opts = {}) => {
+    const pc = fakePeer(opts);
+    return { pc, session: new CallSession({ createPeer: () => pc as unknown as RTCPeerConnection }) };
+  };
+  it('returns the gathered offer, then applies the answer', async () => {
+    const { pc, session } = make();
+    const mic = new FakeTrack();
+    expect(await session.startOutbound([], mic as unknown as MediaStreamTrack)).toBe('v=0 gathered');
+    expect(pc.calls).toEqual(['addTrack', 'createOffer', 'setLocal']);
+    expect(pc.addTrack.mock.calls[0][0]).toBe(mic.clones[0]);
+    await session.applyAnswer('v=0 meta');
+    expect(pc.setRemoteDescription).toHaveBeenCalledWith({ type: 'answer', sdp: 'v=0 meta' });
+  });
+
+  it('closes the peer when the offer or the answer fails', async () => {
+    const first = make();
+    first.pc.createOffer.mockRejectedValueOnce(new Error('no'));
+    await expect(first.session.startOutbound([], new FakeTrack() as unknown as MediaStreamTrack)).rejects.toThrow('no');
+    expect(first.pc.closed).toBe(true);
+    const second = make({ failRemote: true });
+    await second.session.startOutbound([], new FakeTrack() as unknown as MediaStreamTrack);
+    await expect(second.session.applyAnswer('bad')).rejects.toThrow('bad offer');
+    expect(second.pc.closed).toBe(true);
   });
 });

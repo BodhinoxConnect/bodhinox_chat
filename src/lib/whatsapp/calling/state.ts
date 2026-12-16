@@ -15,6 +15,11 @@
  * terminal row a terminate may still settle, so a late webhook fills in the real end. Every missed or rejected patch clears answered_by (a claimer who
  * never connected is not "who answered"). A ringing row whose accept was dispatched to Meta (accept_dispatched,
  * i.e. sdp_answer set) is never swept as missed: it is closed as 'unknown' after ACCEPTED_CAP_SECONDS, without an alert.
+ *
+ * v2.0-c (calling the customer): a row with direction 'outbound' is created by placeCall as 'dialing', never by a
+ * webhook. It stores Meta's SDP answer once while dialing, is never 'missed' (unanswered or cancelled = 'failed',
+ * declined = 'rejected') and keeps answered_by, the member who placed it. A dial with no outcome after
+ * DIAL_TIMEOUT_SECONDS is closed as 'unknown'.
  */
 export type CallStatus = 'ringing' | 'accepted' | 'completed' | 'missed' | 'rejected' | 'failed' | 'dialing' | 'unknown';
 
@@ -28,6 +33,9 @@ export const RING_TIMEOUT_SECONDS = 90;
 /** An accepted call whose end never arrived is closed as 'unknown' by the sweep after this long. */
 export const ACCEPTED_CAP_SECONDS = 4 * 60 * 60;
 
+/** v2.0-c: an outbound call still dialing after this long is closed as 'unknown' by the sweep. */
+export const DIAL_TIMEOUT_SECONDS = 180;
+
 export type CallEvent =
   | { type: 'connect'; at: Date; sdpOffer: string | null }
   | { type: 'accepted'; at: Date }
@@ -36,10 +44,14 @@ export type CallEvent =
       type: 'terminate'; at: Date; metaStatus: 'COMPLETED' | 'FAILED' | null;
       startTime: Date | null; endTime: Date | null; durationSeconds: number | null; errorCode: number | null;
     }
-  | { type: 'sweep_timeout'; at: Date };
+  | { type: 'sweep_timeout'; at: Date }
+  /** v2.0-c: the customer's side of an outbound call answered the offer (their phone may still be ringing). */
+  | { type: 'answer_sdp'; at: Date; sdpAnswer: string | null };
 
 /** The fields of an existing row the machine reads. */
 export interface CallStateRow {
+  /** v2.0-c: absent means inbound. */
+  direction?: 'inbound' | 'outbound';
   status: CallStatus;
   accepted_at: Date | null;
   last_event_at: Date;
@@ -92,6 +104,46 @@ function result(patch: CallPatch, wasRinging: boolean, wasMissed: boolean): Call
   return { patch, becameRinging: !wasRinging && patch.status === 'ringing', becameMissed: !wasMissed && patch.status === 'missed' };
 }
 
+/** v2.0-c: the same for an existing outbound row. */
+function nextOutboundState(current: CallStateRow, event: CallEvent): CallTransition | null {
+  const reopened = current.status === 'unknown' && current.closed_on_hangup === true && event.type === 'terminate';
+  if (CALL_STATUS_RANK[current.status] >= 2 && !reopened) return null;
+  const lastEventAt = later(current.last_event_at, event.at);
+  const ended = { ended_at: event.at, sdp_offer: null, sdp_answer: null, last_event_at: lastEventAt };
+  const dialing = current.status === 'dialing';
+  let patch: CallPatch | null = null;
+  switch (event.type) {
+    case 'answer_sdp':
+      // The one patch that keeps the status; accept_dispatched means an answer is already stored.
+      if (dialing && event.sdpAnswer && !current.accept_dispatched) {
+        patch = { status: 'dialing', sdp_answer: event.sdpAnswer, last_event_at: lastEventAt };
+      }
+      break;
+    case 'accepted':
+      if (dialing) patch = { status: 'accepted', accepted_at: event.at, last_event_at: lastEventAt };
+      break;
+    case 'rejected':
+      if (dialing) patch = { ...ended, status: 'rejected', ended_by: 'webhook' };
+      break;
+    case 'terminate': {
+      const answered = current.status === 'accepted' || current.accepted_at !== null
+        || event.startTime !== null || (event.durationSeconds ?? 0) > 0;
+      patch = terminatePatch(event, answered && event.metaStatus !== 'FAILED' ? 'completed' : 'failed', lastEventAt);
+      if (answered && current.accepted_at === null) patch.accepted_at = event.startTime ?? event.at;
+      break;
+    }
+    case 'sweep_timeout': {
+      const since = dialing ? current.started_at : current.accepted_at ?? current.started_at;
+      const cap = dialing ? DIAL_TIMEOUT_SECONDS : ACCEPTED_CAP_SECONDS;
+      if (since && event.at.getTime() - since.getTime() >= cap * 1000) patch = { ...ended, status: 'unknown', ended_by: 'sweep' };
+      break;
+    }
+    case 'connect':
+      break;
+  }
+  return patch && { patch, becameRinging: false, becameMissed: false };
+}
+
 /**
  * The change an event makes to a call, or null when it changes nothing. `now` is the clock when the event
  * is applied; it only matters for a first-sighting connect.
@@ -116,6 +168,7 @@ export function nextCallState(current: CallStateRow | null, event: CallEvent, no
     }
     return null;
   }
+  if (current.direction === 'outbound') return nextOutboundState(current, event);
   const rank = CALL_STATUS_RANK[current.status];
   const reopened = current.status === 'unknown' && current.closed_on_hangup === true && event.type === 'terminate';
   if (rank >= 2 && !reopened) return null;

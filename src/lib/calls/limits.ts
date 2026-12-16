@@ -29,3 +29,21 @@ export const CALL_ACTIVE_LIMIT = { limit: 120, windowMs: 60_000 };
 
 /** GET /api/calls and /api/calls/missed (v2.0-d), per member: the list, open chats and the once-a-minute missed marks. */
 export const CALL_LIST_LIMIT = { limit: 120, windowMs: 60_000 };
+
+/** POST /api/calls (v2.0-c), per member, on top of CALL_ACTION_LIMIT. */
+export const CALL_PLACE_LIMIT = { limit: 10, windowMs: 60_000 };
+
+/** POST /api/calls/permissions, per member (Meta's and our own per-contact limits come on top). */
+export const CALL_PERMISSION_REQUEST_LIMIT = { limit: 20, windowMs: 60_000 };
+
+/** POST /api/calls/permissions/check, per member: each one asks Meta. */
+export const CALL_PERMISSION_CHECK_LIMIT = { limit: 10, windowMs: 60_000 };
+
+/** GET /api/calls/permissions, per member. */
+export const CALL_PERMISSION_READ_LIMIT = { limit: 120, windowMs: 60_000 };
+
+/** How often the caller's tab asks for Meta's SDP answer while dialing. */
+export const CALL_SESSION_POLL_MS = 1_000;
+
+/** GET /api/calls/[id]/session, per member. */
+export const CALL_SESSION_LIMIT = { limit: 180, windowMs: 60_000 };

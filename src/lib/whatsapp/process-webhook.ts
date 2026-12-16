@@ -22,6 +22,8 @@ import { handleWabaWebhookChange, isWabaWebhookField, metaEnum } from '@/lib/wha
 import { handleCoexistenceChange, isCoexistenceWebhookField, type CoexistenceContactResolver } from '@/lib/whatsapp/coexistence-webhooks'
 import { CALLS_WEBHOOK_FIELD, callingEnabled } from '@/lib/whatsapp/calling/flag'
 import { handleCallsChange } from '@/lib/whatsapp/calling/call-webhook'
+import { callingOutboundEnabled } from '@/lib/whatsapp/calling/flag'
+import { applyCallPermissionReply } from '@/lib/whatsapp/calling/permissions'
 
 import { createAdminClient } from '@/lib/data/admin';
 import { currentJobScope, withJobScope } from '@/lib/jobs/scope';
@@ -69,7 +71,7 @@ interface WhatsAppMessage {
    * to advance the per-contact run.
    */
   interactive?: {
-    type: 'button_reply' | 'list_reply'
+    type?: 'button_reply' | 'list_reply' | 'call_permission_reply'
     button_reply?: { id: string; title: string }
     list_reply?: { id: string; title: string; description?: string }
     /**
@@ -77,6 +79,8 @@ interface WhatsAppMessage {
      * or a submitted WhatsApp form (`name: 'flow'`, answers plus our flow_token).
      */
     nfm_reply?: { name?: string; response_json?: string }
+    /** v2.0-c: the customer's (or WhatsApp's own) answer to a request to call; read by calling/permissions.ts. */
+    call_permission_reply?: unknown
   }
   /**
    * Set when the customer taps a QUICK_REPLY button on a *template*
@@ -491,6 +495,14 @@ async function processMessage(
   if (message.type === 'reaction') {
     if(convResult.created) await dispatchWebhookEvent(databaseAdmin(),accountId,'conversation.created',{conversation_id:conversation.id,contact_id:contactRecord.id});
     await handleReaction(message, conversation.id, contactRecord.id)
+    return
+  }
+
+  // v2.0-c: a reply about permission to call is a system event, never customer text (no message,
+  // unread count, AI, flow or rule). Meta may omit the top-level type, so the object decides.
+  if (message.interactive?.call_permission_reply && callingOutboundEnabled()) {
+    if(convResult.created) await dispatchWebhookEvent(databaseAdmin(),accountId,'conversation.created',{conversation_id:conversation.id,contact_id:contactRecord.id});
+    await applyCallPermissionReply({ accountId, whatsappConfigId, contactId: contactRecord.id, conversationId: conversation.id, message })
     return
   }
 

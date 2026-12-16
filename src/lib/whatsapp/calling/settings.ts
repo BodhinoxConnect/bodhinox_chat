@@ -13,6 +13,7 @@ import { decrypt } from '../encryption';
 import { getPhoneNumberCoexistence, MetaApiError } from '../meta-api';
 import { explainMetaError } from '../meta-error-explain';
 import { assertNumberConnected, getNumberConfig, isNumberDisconnected } from '../numbers';
+import { callingOutboundEnabled } from './flag';
 import { getCallSettings, metaOutcome, updateCallSettings } from './meta-calls';
 
 export type CallingSyncState = 'idle' | 'dispatching' | 'applied' | 'failed' | 'uncertain';
@@ -25,6 +26,10 @@ export interface CallingState {
   reason: null | 'coexistence' | 'disconnected';
   last_error_code: number | null;
   last_synced_at: string | null;
+  /** v2.0-c: only while outbound calling is on. */
+  auto_permission_request?: boolean;
+  permission_template_name?: string | null;
+  permission_template_language?: string | null;
 }
 
 /** A claim older than this is no longer "in progress": GET shows it as uncertain and a new change may claim. */
@@ -48,6 +53,7 @@ type Member = TenantContext & { userId: string };
 type SettingsRow = {
   calling_enabled: boolean; sync_state: string; sync_started_at: Date | null; meta_status: string | null;
   last_error_code: number | null; last_synced_at: Date | null;
+  auto_permission_request: boolean; permission_template_name: string | null; permission_template_language: string | null;
 };
 
 const t = getT('whatsappNumbers.calling');
@@ -56,7 +62,10 @@ export async function getCallingState(tx: TenantTransaction, accountId: string, 
   const number = await getNumberConfig(tx, accountId, configId);
   const row: SettingsRow | null = await tx.whatsapp_call_settings.findUnique({
     where: { account_id_whatsapp_config_id: { account_id: accountId, whatsapp_config_id: number.id } },
-    select: { calling_enabled: true, sync_state: true, sync_started_at: true, meta_status: true, last_error_code: true, last_synced_at: true },
+    select: {
+      calling_enabled: true, sync_state: true, sync_started_at: true, meta_status: true, last_error_code: true, last_synced_at: true,
+      auto_permission_request: true, permission_template_name: true, permission_template_language: true,
+    },
   });
   const reason = isNumberDisconnected(number) ? 'disconnected' : number.coexistence_onboarded_at ? 'coexistence' : null;
   let state = (row?.sync_state ?? 'idle') as CallingSyncState;
@@ -71,6 +80,11 @@ export async function getCallingState(tx: TenantTransaction, accountId: string, 
     reason,
     last_error_code: row?.last_error_code ?? null,
     last_synced_at: row?.last_synced_at?.toISOString() ?? null,
+    ...(callingOutboundEnabled() ? {
+      auto_permission_request: row?.auto_permission_request ?? false,
+      permission_template_name: row?.permission_template_name ?? null,
+      permission_template_language: row?.permission_template_language ?? null,
+    } : {}),
   };
 }
 

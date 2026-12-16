@@ -30,6 +30,7 @@ import { authFetch } from '@/lib/auth/client';
 import { hasMinRole } from '@/lib/auth/roles';
 import type { CallListItem, CallTab } from '@/lib/calls/call-list';
 import { ALL_INBOXES_PATH } from '@/lib/channels/routes';
+import { callingOutboundPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { conversationInboxPath } from '@/lib/inbox/inbox-scope';
 import { dayInZone } from '@/lib/time/workspace-time';
 import { appendCalls, callsQuery, datesValid, fetchCallPage, fetchCallsExport, NO_FILTERS, type CallFilters } from './call-api';
@@ -162,6 +163,9 @@ export function CallHistoryView({
           </Button>
         )}
       />
+      {callingOutboundPublicEnabled() && (
+        <Link href="/inbox/calls/permissions" data-call-permissions-link className="text-primary mb-3 inline-block text-sm hover:underline">{t('permissionsLink')}</Link>
+      )}
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <Tabs value={filters.tab} onValueChange={(tab) => onFilters({ tab: tab as CallTab })}>
           <TabsList aria-label={t('title')}>

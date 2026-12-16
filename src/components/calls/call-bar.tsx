@@ -46,7 +46,7 @@ export function CallBar({ sessions, lost, ending, now: fixedNow, onEnd, onMute, 
   const active = sessions.find((s) => !s.held) ?? sessions[0];
   const held = sessions.filter((s) => s !== active);
   const status = (s: SessionView) => s.held ? t('onHold')
-    : s.status === 'live' && s.acceptedAt !== null ? formatDuration(now - s.acceptedAt) : t('connecting');
+    : s.status === 'live' && s.acceptedAt !== null ? formatDuration(now - s.acceptedAt) : t(s.call.direction === 'outbound' ? 'outbound.calling' : 'connecting');
   return (
     <div
       data-testid="call-bar"

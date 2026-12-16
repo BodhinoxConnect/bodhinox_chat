@@ -9,9 +9,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { authFetch } from '@/lib/auth/client';
-import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
+import { callingOutboundPublicEnabled, callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import { Button } from '@/components/ui/button';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import type { WhatsAppNumberDto } from './use-whatsapp-numbers';
 
@@ -23,6 +24,10 @@ export interface CallingView {
   reason: null | 'coexistence' | 'disconnected';
   last_error_code: number | null;
   last_synced_at: string | null;
+  /** v2.0-c: only while outbound calling is on. */
+  auto_permission_request?: boolean;
+  permission_template_name?: string | null;
+  permission_template_language?: string | null;
 }
 
 interface Props {
@@ -82,7 +87,12 @@ function CallingRow({ number, canEdit, onChanged }: Props) {
   }
 
   if (!view) return null;
-  return <CallingRowView view={view} canEdit={canEdit} busy={busy} onToggle={(next) => void toggle(next)} onCheck={() => void send('POST')} />;
+  return (
+    <>
+      <CallingRowView view={view} canEdit={canEdit} busy={busy} onToggle={(next) => void toggle(next)} onCheck={() => void send('POST')} />
+      {showPermissionSettings(view) && <PermissionSettings key={`${view.permission_template_name}-${view.auto_permission_request}`} url={`${url}/permissions`} view={view} canEdit={canEdit} onSaved={setView} />}
+    </>
+  );
 }
 
 /** The line itself, from a loaded state (no fetching). */
@@ -118,6 +128,57 @@ export function CallingRowView({ view, canEdit, busy, onToggle, onCheck }: {
         )}
       </div>
       {view.reason === 'coexistence' && <p>{t('coexistenceHint')}</p>}
+    </div>
+  );
+}
+
+/** v2.0-c: the call permission settings show while outbound calling is on and calling is on for the number. */
+export function showPermissionSettings(view: CallingView): boolean {
+  return callingOutboundPublicEnabled() && view.enabled && view.auto_permission_request !== undefined;
+}
+
+/** Ask for permission after a missed call, and the approved template used when the 24-hour window is closed. */
+export function PermissionSettings({ url, view, canEdit, onSaved }: {
+  url: string; view: CallingView; canEdit: boolean; onSaved: (view: CallingView) => void;
+}) {
+  const t = useTranslations('Calls.permission.settings');
+  const [auto, setAuto] = useState(view.auto_permission_request ?? false);
+  const [name, setName] = useState(view.permission_template_name ?? '');
+  const [language, setLanguage] = useState(view.permission_template_language ?? '');
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    setBusy(true);
+    const response = await authFetch(url, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_request: auto, template_name: name.trim() || null, template_language: language.trim() || null }),
+    }).catch(() => null);
+    const data = (await response?.json().catch(() => null)) as { calling?: CallingView; code?: string } | null | undefined;
+    setBusy(false);
+    if (response?.ok && data?.calling) {
+      toast.success(t('saved'));
+      onSaved(data.calling);
+    } else toast.error(t(data?.code === 'invalid_template' ? 'invalidTemplate' : 'saveFailed'));
+  }
+
+  return (
+    <div data-testid="whatsapp-number-call-permission" className="text-muted-foreground mt-2 space-y-2 text-xs">
+      <label className="flex items-center gap-2">
+        <Switch aria-label={t('auto')} checked={auto} disabled={!canEdit || busy} onCheckedChange={setAuto} />
+        <span className="text-foreground">{t('auto')}</span>
+      </label>
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="space-y-1">
+          <span className="block">{t('templateName')}</span>
+          <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!canEdit || busy} maxLength={512} className="h-8 w-52" />
+        </label>
+        <label className="space-y-1">
+          <span className="block">{t('templateLanguage')}</span>
+          <Input value={language} onChange={(e) => setLanguage(e.target.value)} disabled={!canEdit || busy} maxLength={10} placeholder="en_US" className="h-8 w-24" />
+        </label>
+        {canEdit && <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={() => void save()}>{t('save')}</Button>}
+      </div>
+      <p>{t('templateHint')}</p>
     </div>
   );
 }
