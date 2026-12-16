@@ -6,6 +6,18 @@ How it was made: 139 abilities were read from the official guides of Shopify, Wi
 
 Rules for every step: a saved shop looks the same until the owner changes something; new settings are optional fields with a fixed type and limit, never customer code; nothing reaches buyers before Publish; every screen works at 320 pixels, in dark and in four languages; rare options stay behind "More options".
 
+## Step 0. The settings Shopify has and we do not (screen work)
+
+Found by comparing all 470 settings of Shopify's Horizon theme ([the full list](shopify-horizon-checklist.md)). These come first, as later steps use them.
+
+1. Colors: linked to the palette, see-through, dropper, last used colors, extra palette colors.
+2. Own design of option buttons, color circles, pills, input fields, windows, side panels, the cart and the search window.
+3. Icons thin or bold, currency code at prices, separate tab icon, light logo, logo size on phones.
+4. Two more fonts (subheading, accent), and font and capitals for each heading level.
+5. Photo slides on cards, movement when something is added to the cart.
+6. Groups: blocks inside a block, with direction, space, place, size, background, border and overlay. Hide, name, copy and move single blocks.
+7. Missing blocks: quantity, SKU, note, payment icons, copyright, cart parts.
+
 ## Step 1. Pages that sell (screen work)
 
 1. Draft saves by itself.
@@ -37,7 +49,7 @@ Items 3 (brand), 4 and 8 (reviews) need the shop pages to read a little more fro
 
 ## Step 3. Free design (screen work)
 
-1. Groups: blocks inside a block, with its own direction, space, color and border. First, because it changes how the design is stored.
+1. Groups: moved to step 0.
 2. Linked sections: change once, changes on every page.
 3. Blocks: hide, name, copy to another section, drag to another section.
 4. Own values per screen: order, width and space on phones, slider on phones and grid on computers.
