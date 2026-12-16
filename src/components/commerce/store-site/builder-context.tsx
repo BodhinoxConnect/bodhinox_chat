@@ -162,8 +162,8 @@ export interface Builder {
   /** The block that was copied, with everything in it, to paste in any blank section. */
   copiedPart: FieldValues[] | null;
   copyPart: (section: string, item: number) => void;
-  /** Moves a block, with everything in it, to the end of another blank section of the same page. */
-  moveToSection: (section: string, item: number, to: string) => void;
+  /** Moves a block, with everything in it, to the end of another blank section of the same page. Where it is there; null when it did not go. */
+  moveToSection: (section: string, item: number, to: string) => number | null;
   /** The look of a section that was copied, to give to another one. */
   copiedLook: SectionStyle | null;
   copyLook: (style: SectionStyle | undefined) => void;
@@ -333,10 +333,11 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const on = pageOfSection(latest.current, id), list = sectionsOf(latest.current, on);
     const from = list.find((s) => s.id === id), target = list.find((s) => s.id === to);
     const next = from?.items[item] && target && insertBlocks(target, familyOf(from.items, item), { col: 1 });
-    if (!from || !next) return;
+    if (!from || !next) return null;
     // Both sections at once, so it is one step to undo.
     commit(withSections(latest.current, on, list.map((s) => (s === from ? { ...s, items: withoutBlock(s.items, item) } : s === target ? { ...s, items: next.items } : s))));
     select({ kind: "section", id: to, item: next.at });
+    return next.at;
   }, [commit]);
   const copyLook = useCallback((style: SectionStyle | undefined) => { setCopiedLook(style ?? {}); toast.success(t("lookCopied")); }, [t]);
   const pasteLook = useCallback((id: string) => { if (copiedLook) setSection(id, (now) => ({ style: pasteStyle(now, copiedLook) })); }, [copiedLook, setSection]);

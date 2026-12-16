@@ -14920,6 +14920,18 @@
         "taxOff": "Não aparece: nas configurações da sua loja, os preços não incluem impostos.",
         "starsHint": "Para produtos com avaliações. Ao tocar nelas, o comprador vai para as avaliações.",
         "lowHint": "Aparece quando restam estas unidades ou menos. Sem número são 5, e com 0 nunca aparece."
+      },
+      "blockDrag": {
+        "help": "Para mover este bloco, pressione Espaço ou Enter. Escolha um lugar com as setas e pressione Espaço ou Enter para soltar, ou Esc para deixar onde estava.",
+        "start": "{name}: pronto para mover.",
+        "stays": "{name} fica onde estava.",
+        "before": "{name}: antes de {other}.",
+        "after": "{name}: depois de {other}.",
+        "end": "{name}: no fim ({place}).",
+        "list": "lista",
+        "enters": "Entra em {group}.",
+        "leaves": "Sai de {group}.",
+        "put": "Você soltou {name}."
       }
     },
     "reviews": {

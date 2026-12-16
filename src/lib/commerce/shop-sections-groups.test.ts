@@ -3,7 +3,7 @@ import { fitSection } from '@/lib/ai/section-writer';
 import { sectionsListing } from './shop-listing';
 import { readSectionCode, sectionCode } from './shop-section-code';
 import {
-  blockCopy, blocksUnder, childrenOf, contentMediaIds, emptyContent, groupsOver, isHidden, parseSection, withNewIds, withoutBlock, type FieldValues,
+  blockCopy, blockOrder, blocksUnder, childrenOf, contentMediaIds, emptyContent, groupsOver, isHidden, parseSection, shownBlocks, withNewIds, withoutBlock, type FieldValues,
 } from './shop-sections';
 import { EMPTY_THEME, ShopThemeError } from './shop-templates';
 
@@ -66,6 +66,20 @@ describe('walking the blocks', () => {
   it('takes a group away with everything in it', () => expect(withoutBlock(tree, 0)).toEqual([tree[2]]));
 });
 
+describe('the order blocks are drawn in', () => {
+  const words = 'These words are long enough to be a summary.';
+  it('is that of the list without groups', () => {
+    const flat = parseSection({ ...section([line({ col: 2 }), { kind: 'text', text: words, col: 2 }, { kind: 'text', text: `Others. ${words}` }]), settings: { split: 'two' } }, 's');
+    expect(blockOrder(flat)).toEqual([0, 1, 2]);
+    expect(sectionsListing([flat]).description).toBe(words);
+  });
+  it('goes by column, and into each group where it stands', () => {
+    const late = parseSection({ ...section([{ kind: 'text', text: `Second. ${words}`, col: 2 }, { kind: 'text', text: words, inGroup: 'g1' }, line(), group('g1'), group('g2', { inGroup: 'g1' }), line({ inGroup: 'g2' })]), settings: { split: 'two' } }, 's');
+    expect(blockOrder(late)).toEqual([2, 3, 1, 4, 5, 0]);
+    expect(sectionsListing([late]).description).toBe(words);
+  });
+});
+
 describe('hidden and named blocks', () => {
   const items: FieldValues[] = [
     group('g1', { hide: 'yes', image: M1 }), { kind: 'image', image: M1, inGroup: 'g1' }, { kind: 'text', text: 'These words are long enough to be a summary.', inGroup: 'g1' }, { kind: 'heading', text: 'Hi', ownName: 'Top line' },
@@ -73,6 +87,9 @@ describe('hidden and named blocks', () => {
   it('are kept, and what is in a hidden group is hidden', () => {
     expect(itemsOf(items)).toEqual(items);
     expect(items.map((_, i) => isHidden(items, i))).toEqual([true, true, true, false]);
+    // What products, collections and categories are read for.
+    expect(shownBlocks(items)).toEqual([items[3]]);
+    expect(itemsOf(shownBlocks([...tree, line({ hide: 'yes', inGroup: 'g1' })]))).toEqual(tree);
   });
   it('show no picture and no words outside the builder', () => {
     const hidden = parseSection(section(items), 's'), shown = parseSection(section(items.map((item) => ({ ...item, hide: null }))), 's');

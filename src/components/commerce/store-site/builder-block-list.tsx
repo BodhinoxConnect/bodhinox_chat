@@ -8,14 +8,14 @@
  */
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { closestCenter, DndContext, KeyboardSensor, MeasuringStrategy, PointerSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { closestCenter, DndContext, KeyboardSensor, MeasuringStrategy, PointerSensor, useSensor, useSensors, type Announcements, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ChevronRight, CirclePlus, GripVertical, RectangleHorizontal, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import { childrenOf, groupsOver, isHidden, newSection, SECTION_SPECS, type BlockKind, type FieldValues, type ShopSection } from "@/lib/commerce/shop-sections";
-import { BlockMenu, heldBy, putBlocks, useBlockMenu, useBlockName, wordsIn, type Blocks } from "./builder-block-menu";
+import { childrenOf, groupsOver, isHidden, newSection, SECTION_SPECS, type BlockKind, type FieldValue, type FieldValues, type ShopSection } from "@/lib/commerce/shop-sections";
+import { BlockMenu, focusLine, heldBy, putBlocks, useBlockMenu, useBlockName, wordsIn, type Blocks } from "./builder-block-menu";
 import { columnsOf, defaultOf, isExtra, STEADY_MS } from "./builder-blocks";
 import { useBuilder } from "./builder-context";
 import { canHoldGroup, columnBlocks, dropPlace, hasRoom, insertBlocks, lineKey, linesOf, moveItem, type Line, type Place } from "./builder-groups";
@@ -107,7 +107,7 @@ export function Row({ icon: Icon, picture, label, detail, active, muted, lead, n
   return (
     <div ref={row} className={cn("group/row flex min-h-9 items-center rounded-lg pr-1 transition-colors", active ? "bg-primary-soft text-primary" : "hover:bg-muted")}>
       {lead}
-      {naming ?? <button ref={button} type="button" aria-current={active || undefined} onClick={onClick} onDoubleClick={onDoubleClick}
+      {naming ?? <button ref={button} type="button" data-name aria-current={active || undefined} onClick={onClick} onDoubleClick={onDoubleClick}
         className="flex min-h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 text-left text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11">
         {picture
           // eslint-disable-next-line @next/next/no-img-element -- the shop's own picture
@@ -133,15 +133,15 @@ export const ROW_TOOL = "w-0 overflow-hidden opacity-0 group-focus-within/row:w-
 const STEP = 14;
 
 /** A line of an outline that can be dragged to another place. `children` gets its handle, to put among the line's tools. `level`: how many groups it is in. */
-export function Draggable({ id, name, level = 0, onContextMenu, children }: { id: string; name: string; level?: number; onContextMenu?: (e: React.MouseEvent) => void; children: (handle: ReactNode) => ReactNode }) {
+export function Draggable({ id, name, level = 0, line = id, onContextMenu, children }: { id: string; name: string; level?: number; /** What focusLine() finds it by. */ line?: string; onContextMenu?: (e: React.MouseEvent) => void; children: (handle: ReactNode) => ReactNode }) {
   const t = useTranslations("Commerce.storeEditor");
   const { canEdit } = useBuilder();
   const { setNodeRef, setActivatorNodeRef, listeners, attributes, transform, transition, isDragging } = useSortable({ id, disabled: !canEdit });
   return (
-    <li ref={setNodeRef} aria-level={level ? level + 1 : undefined} onContextMenu={onContextMenu} style={{ transform: CSS.Translate.toString(transform), transition, marginLeft: level * STEP || undefined }}
+    <li ref={setNodeRef} data-line={line} aria-level={level ? level + 1 : undefined} onContextMenu={onContextMenu} style={{ transform: CSS.Translate.toString(transform), transition, marginLeft: level * STEP || undefined }}
       className={cn("relative", isDragging && "z-10 rounded-lg bg-card shadow-lg")}>
       {children(canEdit && (
-        <button ref={setActivatorNodeRef} type="button" {...attributes} {...listeners} aria-label={t("dragSection", { name })}
+        <button ref={setActivatorNodeRef} type="button" data-handle {...attributes} {...listeners} aria-label={t("dragSection", { name })}
           className={cn("inline-grid h-7 w-7 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing pointer-coarse:h-11 pointer-coarse:w-11", !isDragging && ROW_TOOL)}>
           <GripVertical className="size-4" aria-hidden />
         </button>
@@ -226,16 +226,21 @@ export function BlockOutline({ blocks }: { blocks: Blocks }) {
   const [drag, setDrag] = useState<{ from: number; over: string | null } | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
   const held = heldBy(blocks);
+  // The id of a group that is gone can be given to a new one, which starts open and without the kinds to add.
+  const gone = (id: string) => !items.some((item) => item.groupId === id);
+  if (folded.some(gone)) setFolded(folded.filter((id) => !gone(id)));
+  if (adding?.startsWith("g") && gone(adding)) setAdding(null);
   const columns = section ? columnsOf(section) : 1;
   const over = active === null ? [] : groupsOver(items, active);
-  // A dragged group is one line: what is in it goes along.
-  const open = (i: number) => i !== drag?.from && (over.includes(i) || !folded.includes(items[i].groupId as string));
+  const childless = (i: number) => !childrenOf(items, items[i].groupId as string).length;
+  // A dragged group is one line: what is in it goes along. A picked one without blocks shows what can be put in it.
+  const open = (i: number) => i !== drag?.from && (over.includes(i) || (i === active && childless(i)) || !folded.includes(items[i].groupId as string));
   const lines = Array.from({ length: columns }, (_, c) => linesOf(held, c + 1, open));
   const order = lines.flatMap((list, c) => [...(columns > 1 ? [`c${c + 1}`] : []), ...list.map(lineKey), `e${c + 1}`]);
   const full = !hasRoom(held);
   // An empty column or group that was picked on the canvas is there to be filled.
   const picked = active !== null ? items[active] : null;
-  const empty = picked?.kind === "group" && !childrenOf(items, picked.groupId as string).length ? picked.groupId : addTo && !columnBlocks(held, addTo).length ? `e${addTo}` : null;
+  const empty = active !== null && picked?.kind === "group" && childless(active) ? picked.groupId : addTo && !columnBlocks(held, addTo).length ? `e${addTo}` : null;
 
   const landing = (from: number, key: string) => dropPlace(held, order, from, key, open);
   const end = ({ active: dragged, over: at }: DragEndEvent) => {
@@ -248,10 +253,29 @@ export function BlockOutline({ blocks }: { blocks: Blocks }) {
     blocks.onChange(next.items);
     // The open block stays open where it is now.
     if (active !== null) onPick(active === from ? next.at : next.items.indexOf(items[active]));
+    focusLine(id, next.at, true);
   };
   // The group a dragged block would go into.
   const to = drag?.over && drag.over !== `b${drag.from}` ? landing(drag.from, drag.over) : null;
   const into = !to ? null : "group" in to ? to.group : "item" in to ? items[to.item].inGroup : null;
+
+  /** Where a dragged block would go, for screen readers. */
+  const told = (from: number, key: string | undefined): string => {
+    const name = nameOf(blocks, from), place = key === undefined || key === `b${from}` ? null : landing(from, key);
+    if (!place || moveItem(held, from, place).items === items) return t("blockDrag.stays", { name });
+    const groupName = (id: FieldValue) => nameOf(blocks, items.findIndex((item) => item.groupId === id));
+    const was = items[from].inGroup ?? null, goes = "group" in place ? place.group : "item" in place ? items[place.item].inGroup ?? null : null;
+    const where = "item" in place ? t(place.after ? "blockDrag.after" : "blockDrag.before", { name, other: nameOf(blocks, place.item) })
+      : t("blockDrag.end", { name, place: "group" in place ? groupName(place.group) : columns > 1 ? t("columnN", { n: place.col }) : t("blockDrag.list") });
+    return [where, ...(was !== goes ? [...(was ? [t("blockDrag.leaves", { group: groupName(was) })] : []), ...(goes ? [t("blockDrag.enters", { group: groupName(goes) })] : [])] : [])].join(" ");
+  };
+  const indexOf = (dragged: { id: string | number }) => Number(String(dragged.id).slice(1));
+  const announcements: Announcements = {
+    onDragStart: ({ active: dragged }) => t("blockDrag.start", { name: nameOf(blocks, indexOf(dragged)) }),
+    onDragOver: ({ active: dragged, over: at }) => told(indexOf(dragged), at ? String(at.id) : undefined),
+    onDragEnd: ({ active: dragged, over: at }) => `${t("blockDrag.put", { name: nameOf(blocks, indexOf(dragged)) })} ${told(indexOf(dragged), at ? String(at.id) : undefined)}`,
+    onDragCancel: ({ active: dragged }) => t("blockDrag.stays", { name: nameOf(blocks, indexOf(dragged)) }),
+  };
 
   const fold = (i: number) => {
     const key = items[i].groupId as string, shut = !open(i);
@@ -275,6 +299,8 @@ export function BlockOutline({ blocks }: { blocks: Blocks }) {
   );
   return (
     <DndContext id={`blocks-${id}`} sensors={sensors} collisionDetection={closestCenter} measuring={{ droppable: { strategy: MeasuringStrategy.Always } }}
+      // The focus goes with the block (focusLine), not back to the place it was dragged from.
+      accessibility={{ announcements, screenReaderInstructions: { draggable: t("blockDrag.help") }, restoreFocus: false }}
       onDragStart={({ active: dragged }) => setDrag({ from: Number(String(dragged.id).slice(1)), over: null })} onDragOver={({ over: at }) => setDrag((now) => now && { ...now, over: at ? String(at.id) : null })}
       onDragCancel={() => setDrag(null)} onDragEnd={end}>
       <SortableContext items={order} strategy={verticalListSortingStrategy}>
@@ -298,7 +324,7 @@ function BlockLine({ blocks, line: { index: i, level }, open, onFold, target }: 
   const field = useRef<HTMLInputElement>(null);
   const rename = canEdit && spec.kinds ? () => setNaming(true) : undefined;
   return (
-    <Draggable id={`b${i}`} name={name} level={level} onContextMenu={canEdit ? onContextMenu : undefined}>
+    <Draggable id={`b${i}`} line={`${blocks.id}:${i}`} name={name} level={level} onContextMenu={canEdit ? onContextMenu : undefined}>
       {(handle) => (
         <div className={cn("rounded-lg", target && "bg-primary-soft")}>
           <Row icon={spec.kinds ? BLOCK_ICON[item.kind as BlockKind] : RectangleHorizontal} picture={item.image ? image(item.image as string) : null} label={name}

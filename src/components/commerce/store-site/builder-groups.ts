@@ -109,6 +109,13 @@ export function pasteAfter(held: Held, blocks: readonly FieldValues[], index: nu
   return null;
 }
 
+/** Copied blocks where the owner is: in the picked empty group or column, else after the picked block. */
+export function pasteAt(held: Held, blocks: readonly FieldValues[], item: number | undefined, col: number | undefined): Change | null {
+  const group = item === undefined ? undefined : held.items[item]?.groupId as string | undefined;
+  if (group && !childrenOf(held.items, group).length) return insertBlocks(held, blocks, { group }) ?? pasteAfter(held, blocks, item);
+  return item === undefined && col !== undefined ? insertBlocks(held, blocks, { col }) : pasteAfter(held, blocks, item);
+}
+
 /** The items without a block and everything in it, and the group it was in (null for none). Null when the section needs it. */
 export function removeItem(held: Held, index: number): { items: FieldValues[]; at: number | null } | null {
   const items = withoutBlock(held.items, index), over = groupsOver(held.items, index)[0];
@@ -159,7 +166,7 @@ export const lineKey = ({ index, end }: Line): string => `${end ? "g" : "b"}${in
 /**
  * Where a dragged block lands. `keys` are the lines in order, as they were before: "c2" the name of column 2, "e2" its end, "b5" block 5 and
  * "g5" the end of group 5. A block dropped on another takes its place, in the same group; a group stays at its own level, unless it
- * is dropped on the end of another group.
+ * is dropped on the end of another group. The last block of a group leaves it at the group's end: it is at that place already.
  */
 export function dropPlace(held: Held, keys: readonly string[], from: number, over: string, open: (index: number) => boolean): Place | null {
   const { items } = held, n = Number(over.slice(1)), down = keys.indexOf(`b${from}`) < keys.indexOf(over), isGroup = items[from].kind === "group";
@@ -171,6 +178,7 @@ export function dropPlace(held: Held, keys: readonly string[], from: number, ove
   }
   const around = [n, ...groupsOver(items, n)];
   const group = items[n].groupId as string | undefined;
+  if (over[0] === "g" && group && childrenOf(items, group).at(-1) === from) return { item: n, after: true };
   if (over[0] === "g" && group && canMove(held, from, { group })) return { group };
   if (over[0] === "b" && group && down && open(n) && !isGroup) {
     const [first] = childrenOf(items, group);

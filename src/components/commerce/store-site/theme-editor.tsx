@@ -40,7 +40,8 @@ import { Splitter, useKeptSize } from "./builder-splitter";
 import { ThemePanel } from "./builder-theme";
 import { StoreWriterDialog } from "./builder-writer";
 import { STEADY_MS } from "./builder-blocks";
-import { duplicateItem, pasteAfter, removeItem } from "./builder-groups";
+import { focusLine } from "./builder-block-menu";
+import { duplicateItem, pasteAt, removeItem } from "./builder-groups";
 import { ThemeGallery } from "./theme-gallery";
 
 const WORKSPACES: { id: Workspace; icon: LucideIcon }[] = [{ id: "sections", icon: Layers }, { id: "theme", icon: Palette }, { id: "modules", icon: Blocks }];
@@ -137,7 +138,7 @@ function Builder() {
       // An open dialog or menu takes the keys; the shop's own ones inside the preview do not count.
       if ([...document.querySelectorAll("[role=dialog], [role=alertdialog], [role=menu], [role=listbox]")].some((el) => !el.closest("[data-canvas]"))) return;
       const at = selection?.kind === "section" ? sections.findIndex((s) => s.id === selection.id) : -1;
-      const item = selection?.kind === "section" ? selection.item : undefined;
+      const item = selection?.kind === "section" ? selection.item : undefined, col = selection?.kind === "section" ? selection.col : undefined;
       // Escape steps out: from a block to the group around it, then to its section, then to nothing.
       if (key === "escape") {
         select(at >= 0 && item !== undefined ? { kind: "section", id: sections[at].id, item: groupsOver(sections[at].items, item)[0] } : selection?.kind === "module" && selection.item !== undefined ? { kind: "module", id: selection.id } : null);
@@ -149,6 +150,8 @@ function Builder() {
         if (!next) return;
         setSection(id, { items: next.items });
         select({ kind: "section", id, item: next.at ?? undefined });
+        // In the outline, the focus goes with the block.
+        if (document.activeElement?.closest("[data-line]")) focusLine(id, next.at);
       };
       if (plain && key === "d" && at >= 0) {
         e.preventDefault();
@@ -164,7 +167,7 @@ function Builder() {
       else if (plain && key === "v" && copiedPart) {
         e.preventDefault();
         const section = at >= 0 && sections[at].type === "blocks" ? sections[at] : null;
-        const next = section && pasteAfter(section, copiedPart, item);
+        const next = section && pasteAt(section, copiedPart, item, col);
         if (section && next) put(section.id, next);
         else toast.error(section ? t("blockMenu.noPaste", { max: SECTION_SPECS.blocks.items!.max }) : t("blockMenu.pasteWhere"));
       }

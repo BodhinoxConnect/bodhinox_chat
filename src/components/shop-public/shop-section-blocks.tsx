@@ -5,7 +5,7 @@
  */
 import type { CSSProperties } from 'react';
 import { ArrowRight, MessageCircle, Play, ShoppingBag, Star, type LucideIcon } from 'lucide-react';
-import { BLOCK_SPLITS, blocksUnder, childrenOf, groupsOver, isHidden, youtubeId, type BlockKind, type BlockSplit, type FieldValues, type TrustIcon } from '@/lib/commerce/shop-sections';
+import { BLOCK_SPLITS, blockOrder, blocksUnder, childrenOf, groupsOver, isHidden, youtubeId, type BlockKind, type BlockSplit, type FieldValues, type TrustIcon } from '@/lib/commerce/shop-sections';
 import { solidOn } from '@/lib/commerce/shop-color-value';
 import { buttonFit } from '@/lib/commerce/shop-design-css';
 import { parseRichText } from '@/lib/commerce/shop-rich-text';
@@ -328,7 +328,8 @@ function Group({ item, index, tree, ctx, onPicture }: { item: FieldValues; index
       tall > 0 && 'min-h-[var(--least-low)] @3xl:min-h-[var(--least)]', src && `rounded-[var(--shop-radius)] ${css.pictured}`, look?.className)}>
       {src && (
         <div aria-hidden className={css.backing}>
-          <Img src={src} className="absolute inset-0 size-full object-cover" />
+          {/* Behind the page's main heading, it is what the page opens with. */}
+          <Img src={src} eager={groupsOver(tree.items, tree.main).includes(index)} className="absolute inset-0 size-full object-cover" />
           <div className="absolute inset-0 bg-black" style={{ opacity: num(item, 'overlay', 40) / 100 }} />
         </div>
       )}
@@ -358,7 +359,7 @@ export function Blocks({ s, ctx, first }: SectionProps) {
   const grid: BlockSplit = kept.length === count ? split : (['one', 'one', 'two', 'three', 'four', 'five'] as const)[kept.length];
   const phone = pick(settings, 'phone', 'stack');
   const drawn = new Set(all.map(({ index }) => index!));
-  const tree: Tree = { items: s.items, drawn, main: first ? s.items.findIndex((item, i) => drawn.has(i) && isMainHeading(item, i, s.items)) : -1 };
+  const tree: Tree = { items: s.items, drawn, main: first ? blockOrder(s).find((i) => drawn.has(i) && isMainHeading(s.items[i], i, s.items)) ?? -1 : -1 };
   // What the newer blocks draw in the shop's colors has to be seen on the section's own picture too.
   const words = s.style?.textColor ?? null, pictured = underWords(words), box = pick(settings, 'box', 'none');
   const onPicture = image && box === 'none'

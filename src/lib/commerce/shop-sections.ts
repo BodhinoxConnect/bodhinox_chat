@@ -276,6 +276,8 @@ export const partFields = (section: ShopSection, item?: number): ShopField[] =>
  *   blocksUnder(items, i)    everything in a group, at any depth, in the list's order (nothing for another kind)
  *   groupsOver(items, i)     the groups around a block, the nearest first
  *   isHidden(items, i)       hidden itself, or in a group that is
+ *   shownBlocks(items)       the list without what is hidden
+ *   blockOrder(section)      the places in the list, in the order the blocks are drawn
  *   withNewIds(blocks, beside)  blocks with ids that those `beside` do not use; what they say about each other stays true
  *   blockCopy(items, i)      a block with everything in it, ready to be put in the same section
  *   withoutBlock(items, i)   the list without a block and everything in it
@@ -300,6 +302,21 @@ export const blocksUnder = (items: readonly FieldValues[], index: number): numbe
   (items[index]?.kind === 'group' ? items.flatMap((_, i) => (i !== index && groupsOver(items, i).includes(index) ? [i] : [])) : []);
 
 export const isHidden = (items: readonly FieldValues[], index: number): boolean => [index, ...groupsOver(items, index)].some((i) => items[i].hide === 'yes');
+
+/** The blocks buyers can see, without those in a hidden group. The groups of every one that is left are left too. */
+export const shownBlocks = (items: readonly FieldValues[]): FieldValues[] => items.filter((_, i) => !isHidden(items, i));
+
+/**
+ * The blocks of a section in the order they are drawn: column by column, and what is in a group where the group is. Without groups that is
+ * the order they are stored in, as it always was.
+ */
+export function blockOrder({ type, settings, items }: Pick<ShopSection, 'type' | 'settings' | 'items'>): number[] {
+  if (type !== 'blocks' || !items.some((item) => item.kind === 'group')) return items.map((_, i) => i);
+  const last = BLOCK_SPLITS[(settings.split as BlockSplit | null | undefined) ?? 'one'].length;
+  const column = (i: number) => Math.min((items[i].col as number | null | undefined) ?? 1, last);
+  const within = (i: number): number[] => [i, ...(items[i].kind === 'group' ? childrenOf(items, items[i].groupId as string).flatMap(within) : [])];
+  return childrenOf(items, null).sort((a, b) => column(a) - column(b) || a - b).flatMap(within);
+}
 
 export function withNewIds(blocks: readonly FieldValues[], beside: readonly FieldValues[]): FieldValues[] {
   const taken = new Set([...beside, ...blocks].map((item) => item.groupId));

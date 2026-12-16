@@ -14920,6 +14920,18 @@
         "taxOff": "Not shown: in your store settings, prices do not include tax.",
         "starsHint": "For products with reviews. Pressing them leads to the reviews.",
         "lowHint": "Shown when this many pieces or fewer are left. Without a number it is 5, and 0 never shows it."
+      },
+      "blockDrag": {
+        "help": "To move this block, press Space or Enter. Pick a place with the arrow keys, then press Space or Enter to put it down, or Escape to leave it where it was.",
+        "start": "{name} is picked up.",
+        "stays": "{name} stays where it was.",
+        "before": "{name}: before {other}.",
+        "after": "{name}: after {other}.",
+        "end": "{name}: at the end of {place}.",
+        "list": "the list",
+        "enters": "It goes into {group}.",
+        "leaves": "It leaves {group}.",
+        "put": "{name} is put down."
       }
     },
     "reviews": {

@@ -39,7 +39,7 @@ export function PanelHeader({ title, naming, hint, onBack, backLabel, children }
     <header className="shrink-0 border-b border-border px-4 py-3">
       <div className="flex min-h-8 items-center gap-2">
         {onBack && <Button type="button" size="icon-sm" variant="ghost" className="-ml-1.5" aria-label={backLabel} onClick={onBack}><ArrowLeft /></Button>}
-        {naming ?? <h2 ref={name} tabIndex={-1} title={title} className="min-w-0 flex-1 truncate text-[15px] font-semibold outline-none">{title}</h2>}
+        {naming ?? <h2 ref={name} tabIndex={-1} data-panel-title title={title} className="min-w-0 flex-1 truncate text-[15px] font-semibold outline-none">{title}</h2>}
         {children}
       </div>
       {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}

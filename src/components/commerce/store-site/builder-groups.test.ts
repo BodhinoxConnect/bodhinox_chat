@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { blocksUnder, parseSection, type FieldValues, type ShopSection } from "@/lib/commerce/shop-sections";
 import { pasteLook, withoutLook } from "./builder-blocks";
 import {
-  canHoldGroup, canMove, columnBlocks, dropPlace, duplicateItem, familyOf, groupsFor, hasRoom, insertBlocks, lineKey, linesOf, moveItem, moveOut, pasteAfter, removeItem, sideOfGroup, stepItem, wrapItem, type Held,
+  canHoldGroup, canMove, columnBlocks, dropPlace, duplicateItem, familyOf, groupsFor, hasRoom, insertBlocks, lineKey, linesOf, moveItem, moveOut, pasteAfter, pasteAt, removeItem, sideOfGroup, stepItem, wrapItem, type Held,
 } from "./builder-groups";
 
 const group = (groupId: string, more: FieldValues = {}): FieldValues => ({ kind: "group", groupId, ...more });
@@ -73,6 +73,18 @@ describe("the blocks of a section with groups", () => {
     expect(pasteAfter(section([]), familyOf(tree.items, 4), undefined)!.items).toEqual([text("C")]);
   });
 
+  it("are pasted where the owner is: in an empty group or column that was picked", () => {
+    const two = section([text("A"), group("g1")], "two");
+    expect(pasteAt(two, [text("X")], 1, undefined)!.items[2]).toEqual(text("X", { inGroup: "g1" }));
+    expect(pasteAt(two, [text("X")], undefined, 2)!.items[2]).toEqual(text("X", { col: 2 }));
+    expect(pasteAt(two, [text("X")], 0, undefined)!.at).toBe(1);
+    // Too deep for it: after it.
+    const deep = pasteAt(two, [group("g1"), group("g2", { inGroup: "g1" })], 1, undefined)!;
+    expect(deep.items[deep.at].inGroup).toBeUndefined();
+    // A group with blocks in it is a block like the others.
+    expect(pasteAt(tree, [text("X")], 1, undefined)!.items[2]).toEqual(text("X"));
+  });
+
   it("are never more than the section can hold, with those in groups", () => {
     const almost = section([group("g1"), ...Array.from({ length: 58 }, (_, i) => text(`${i}`, { inGroup: "g1" }))]);
     expect(hasRoom(almost)).toBe(true);
@@ -106,6 +118,10 @@ describe("dragging in the outline", () => {
     expect(dropped(5, "g1")).toBe("A0 g10 B1 g21 C2 D1");
     expect(dropped(4, "b1")).toBe("A0 C0 g10 B1 g21 D0");
     expect(dropped(2, "e1")).toBe("A0 g10 g21 C2 D0 B0");
+    // The last one leaves its group at the group's end, the others become the last one there.
+    expect(dropped(4, "g3")).toBe("A0 g10 B1 g21 C1 D0");
+    expect(dropped(2, "g1")).toBe("A0 g10 g21 C2 B1 D0");
+    expect(dropped(3, "g1", ["b0", "b1", "b2", "b3", "g1", "b5", "e1"])).toBe("A0 g10 B1 g20 C1 D0");
     // A closed group is passed, not entered.
     expect(dropped(0, "b1", ["b0", "b1", "b5", "e1"], () => false)).toBe("g10 B1 g21 C2 A0 D0");
   });

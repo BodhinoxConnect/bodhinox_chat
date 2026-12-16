@@ -1,7 +1,7 @@
 "use client";
 
 /** What a block of a section or module is called, and the menu with everything that can be done to it: behind "..." in the outline (or a right click on its line) and in its settings. */
-import { useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslations } from "next-intl";
 import { ClipboardCopy, ClipboardPaste, Copy, Ellipsis, Eye, EyeOff, FolderInput, Group, PencilLine, SquareArrowRight, Trash2, Ungroup } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -48,6 +48,17 @@ export const putBlocks = ({ items, onChange, onPick }: Blocks, next: { items: Fi
   onPick(next.at);
 };
 
+/**
+ * Puts the focus on the line of a block once the outline is drawn again: its lines go by their place, so the one that had the focus is another
+ * block's now. Without the block (null), the line of its section; without an outline, the title of the settings. `handle`: what it is dragged by.
+ */
+export function focusLine(id: string, index: number | null, handle = false): void {
+  requestAnimationFrame(() => {
+    const at = (line: string) => document.querySelector<HTMLElement>(`[data-line="${line}"]`)?.querySelector<HTMLElement>(handle ? "[data-handle]" : "[data-name]");
+    ((index !== null && at(`${id}:${index}`)) || at(id) || document.querySelector<HTMLElement>("[data-panel-title]"))?.focus();
+  });
+}
+
 /** What a block is called: the owner's name for it, else its own words, else its kind or number. */
 export function useBlockName() {
   const t = useTranslations("Commerce.storeEditor");
@@ -56,13 +67,14 @@ export function useBlockName() {
 /** The words in a group without a name, which tell it from the others. */
 export const wordsIn = (items: FieldValues[], i: number): string | null => (items[i].ownName ? null : partText(...blocksUnder(items, i).map((k) => items[k])));
 
-/** The lines of the menu. `children`: what only one place has, before "Remove". */
-export function BlockMenuItems({ blocks, index, onRename, children }: { blocks: Blocks; index: number; onRename: () => void; children?: ReactNode }) {
+/** The lines of the menu. `children`: what only one place has, before "Remove". `onMoved`: the block went to this place of a section or module, or is gone (null). */
+export function BlockMenuItems({ blocks, index, onRename, onMoved, children }: { blocks: Blocks; index: number; onRename: () => void; onMoved?: (id: string, at: number | null) => void; children?: ReactNode }) {
   const t = useTranslations("Commerce.storeEditor");
   const { doc, copiedPart, copyPart, moveToSection } = useBuilder();
   const nameOf = useBlockName(), sectionName = useSectionName();
   const { items, section, onChange } = blocks, held = heldBy(blocks), hidden = items[index].hide === "yes";
-  const put = (next: Parameters<typeof putBlocks>[1]) => putBlocks(blocks, next);
+  const put = (next: Parameters<typeof putBlocks>[1]) => { putBlocks(blocks, next); if (next) onMoved?.(blocks.id, next.at); };
+  const send = (to: string) => { const at = moveToSection(blocks.id, index, to); if (at !== null) onMoved?.(to, at); };
   const copy = duplicateItem(held, index), rest = removeItem(held, index);
   const duplicate = <DropdownMenuItem disabled={!copy} onClick={() => put(copy)}><Copy />{t("duplicate")}</DropdownMenuItem>;
   const remove = <><DropdownMenuSeparator /><DropdownMenuItem variant="destructive" disabled={!rest} onClick={() => put(rest)}><Trash2 />{t("removeItem")}</DropdownMenuItem></>;
@@ -102,7 +114,7 @@ export function BlockMenuItems({ blocks, index, onRename, children }: { blocks: 
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><SquareArrowRight />{t("blockMenu.toSection")}</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="max-w-64">
-            {others.map((s) => <DropdownMenuItem key={s.id} disabled={!hasRoom(s, size)} onClick={() => moveToSection(section.id, index, s.id)}>{choice(sectionName(s), partText(...s.items))}</DropdownMenuItem>)}
+            {others.map((s) => <DropdownMenuItem key={s.id} disabled={!hasRoom(s, size)} onClick={() => send(s.id)}>{choice(sectionName(s), partText(...s.items))}</DropdownMenuItem>)}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       )}
@@ -132,12 +144,15 @@ export function BlockMenu({ blocks, index, name, menu, onMenu, onRename, field, 
 }) {
   const t = useTranslations("Commerce.storeEditor");
   const { at } = menu;
+  // After a change the focus follows the block, not this button, which is another block's by then.
+  const moved = useRef(false);
+  useEffect(() => { if (menu.open) moved.current = false; }, [menu.open]);
   return (
     <DropdownMenu open={menu.open} onOpenChange={(open) => onMenu({ open, at: open ? null : at })}>
       <DropdownMenuTrigger aria-label={`${t("more")}: ${name}`} title={t("more")}
         className={cn("inline-grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:h-11 pointer-coarse:w-11 [&_svg]:size-4", !menu.open && className)}><Ellipsis aria-hidden /></DropdownMenuTrigger>
-      <DropdownMenuContent align={at ? "start" : "end"} className="w-60" anchor={at ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) } : undefined} finalFocus={() => field.current ?? true}>
-        <BlockMenuItems blocks={blocks} index={index} onRename={onRename} />
+      <DropdownMenuContent align={at ? "start" : "end"} className="w-60" anchor={at ? { getBoundingClientRect: () => new DOMRect(at.x, at.y, 0, 0) } : undefined} finalFocus={() => (moved.current ? false : field.current ?? true)}>
+        <BlockMenuItems blocks={blocks} index={index} onRename={onRename} onMoved={(id, to) => { moved.current = true; focusLine(id, to); }} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

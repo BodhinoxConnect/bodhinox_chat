@@ -55,7 +55,7 @@ import { CART_LIMITS, normaliseCart, type CartLine } from './pricing';
 import { pickSuggestions } from './bought-together';
 import { readShopKey } from './shop-paths';
 import { PUBLIC_SHOP_PATH, resolveTheme, SHOP_HANDLE, type ResolvedShopTheme } from './shop-templates';
-import { designFor, drawnContent, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
+import { designFor, drawnContent, isCustomPageSlug, pagesOn, PRODUCT_SORTS, readShopContent, shownBlocks, shownLinks, showsAt, type ShopCustomPage, type ShopContent, type DesignedPage, type ListPage, type ListPart, type ProductPage, type ShopFooter, type ShopMenuLink, type ShopModules, type ShopSection } from './shop-sections';
 import { shopCached } from './shop-cache';
 import { shopImageUrl, themeImageUrl } from './shop-images';
 import {
@@ -330,7 +330,8 @@ export async function newestFirst(tx: TenantTransaction, accountId: string, ids:
 async function sectionsDataTx(tx: TenantTransaction, accountId: string, handle: string, sections: ShopContent['sections']): Promise<Omit<ShopHome, 'shop' | 'content'>> {
   const now = Date.now();
   // With those still to come: the data is kept for a while (shop-cache.ts), and the page itself shows them on time.
-  const visible = sections.filter((s) => !s.hidden && !(s.style?.until && Date.parse(s.style.until) <= now));
+  // A hidden block is not drawn, so nothing is read for it.
+  const visible = sections.filter((s) => !s.hidden && !(s.style?.until && Date.parse(s.style.until) <= now)).map((s) => (s.type === 'blocks' ? { ...s, items: shownBlocks(s.items) } : s));
   const { products, collections, newest } = await homeProductsTx(tx, accountId, handle, visible);
   const categories = visible.some((s) => s.type === 'categories') ? await loadCatalogueCategories(tx, accountId) : [];
   const byCategory = visible.some((s) => s.type === 'featured_collection' || (s.type === 'blocks' && s.items.some((item) => item.kind === 'products' && item.category)));
