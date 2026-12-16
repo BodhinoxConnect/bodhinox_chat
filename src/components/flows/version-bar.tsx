@@ -152,6 +152,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
 }) {
   const t = useTranslations('Flows.versions');
   const tCanvas = useTranslations('Flows.canvas');
+  const tSummary = useTranslations('Flows.summary');
   const { formatDate } = useWorkspaceTime();
   const askConfirm = useConfirm();
   const { flow, state, setState, dirty, canActivate, publish: publishDraft, revealNextIssue, channelScope } = useFlowEditor();
@@ -406,7 +407,7 @@ export function VersionBar({ toolbarExtra, menuTop, menuBottom, statusEl = null 
             <div className="flex flex-col gap-2 px-4 pb-4">
               <Button variant="ghost" size="sm" className="self-start" onClick={() => setViewing(null)}>{t('back')}</Button>
               {viewing.nodes.map((node) => {
-                const summary = summarizeNode(node as BuilderNode);
+                const summary = summarizeNode(node as BuilderNode, tSummary);
                 return (
                   <div key={node.node_key} className="rounded-lg border border-border bg-card p-2.5 text-sm">
                     <div className="flex items-center gap-2">

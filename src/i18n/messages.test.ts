@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createTranslator } from 'next-intl';
 
-import { coverage, PART1_HI } from '@/lib/i18n/coverage';
+import enMessages from '../../messages/en.json';
+import { coverage, HI_KEEP_ENGLISH, keysUnder, PART1_HI, PART2_HI } from '@/lib/i18n/coverage';
+import { mergeMessages } from '@/lib/i18n/fallback';
 import { APP_LOCALES } from '@/lib/i18n/locales';
 
 // Locale dictionaries are hand-maintained. English is the source of
@@ -353,4 +355,30 @@ describe('message placeholder parity', () => {
       expect(mismatches, `${locale}.json placeholder mismatches`).toEqual([]);
     },
   );
+});
+
+describe('Hindi part 2', () => {
+  const en = loadCatalogue(SOURCE_LOCALE);
+  const hi = loadCatalogue('hi');
+
+  it('hi.json covers at least 97% of campaigns, automation, AI, pipelines and appointments', () => {
+    const parts = coverage(en, hi, PART2_HI, HI_KEEP_ENGLISH);
+    const done = parts.reduce((n, part) => n + part.done, 0);
+    const total = parts.reduce((n, part) => n + part.total, 0);
+    expect(done / total, parts.flatMap((part) => part.missing).join('\n')).toBeGreaterThanOrEqual(0.97);
+  });
+
+  it('hi.json leaves text that is sent to customers or saved alone', () => {
+    expect(keysUnder(hi, HI_KEEP_ENGLISH)).toEqual([]);
+  });
+
+  it('a Hindi screen still hands customers the English defaults', () => {
+    const merged = mergeMessages(en, hi) as typeof enMessages;
+    const defaults = (m: typeof enMessages) => [
+      m.Interactive.defaultListButton, m.Flows.editorState.defaultYes, m.Flows.editorState.defaultListButton,
+      m.Flows.builder.appointment.noSlots, m.AiHolding.default, m.AgentSetup.business.types.healthcare,
+      m.StarterAutomations,
+    ];
+    expect(defaults(merged)).toEqual(defaults(enMessages));
+  });
 });

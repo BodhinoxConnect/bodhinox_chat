@@ -1446,7 +1446,7 @@ function TriggerCard({
   );
 }
 
-function ScheduledRecipients({
+export function ScheduledRecipients({
   config,
   onChange,
 }: {
@@ -1461,7 +1461,7 @@ function ScheduledRecipients({
   return (
     <div className="space-y-2">
       <div className="text-muted-foreground block space-y-1 text-xs">
-        <span id="scheduled-recipients-label">Scheduled recipients</span>
+        <span id="scheduled-recipients-label">{t('title')}</span>
         <OptionSelect
           aria-labelledby="scheduled-recipients-label"
           value={audience?.type ?? 'none'}
@@ -1482,10 +1482,10 @@ function ScheduledRecipients({
             );
           }}
           options={[
-            { value: 'none', label: 'No contacts (webhook only)' },
-            { value: 'all', label: 'All contacts' },
-            { value: 'tags', label: 'Contacts with selected tags' },
-            { value: 'custom_field', label: 'Contacts matching a custom field' },
+            { value: 'none', label: t('none') },
+            { value: 'all', label: t('all') },
+            { value: 'tags', label: t('tags') },
+            { value: 'custom_field', label: t('customField') },
             { value: 'segment', label: t('segment') },
           ]}
         />
@@ -1528,8 +1528,8 @@ function ScheduledRecipients({
       )}
       {audience?.type === 'tags' && (
         <fieldset className="max-h-40 space-y-1 overflow-auto rounded border p-2 text-xs">
-          <legend className="px-1">Match any selected tag</legend>
-          {!tags.length && <p>Create a contact tag in Settings first.</p>}
+          <legend className="px-1">{t('tagsLegend')}</legend>
+          {!tags.length && <p>{t('tagsNone')}</p>}
           {tags.map((tag) => (
             <label key={tag.id} className="flex items-center gap-2">
               <Checkbox
@@ -1551,7 +1551,7 @@ function ScheduledRecipients({
       {audience?.type === 'custom_field' && (
         <div className="space-y-2">
           <OptionSelect
-            aria-label="Recipient custom field"
+            aria-label={t('fieldLabel')}
             value={audience.customField?.fieldId ?? ''}
             onValueChange={(fieldId) =>
               update({
@@ -1564,12 +1564,12 @@ function ScheduledRecipients({
               })
             }
             options={[
-              { value: '', label: 'Choose a custom field' },
+              { value: '', label: t('fieldChoose') },
               ...customFields.map((field) => ({ value: field.id, label: field.field_name })),
             ]}
           />
           <SegmentedControl
-            aria-label="Recipient comparison"
+            aria-label={t('comparisonLabel')}
             size="sm"
             value={audience.customField?.operator ?? 'is'}
             onValueChange={(operator) =>
@@ -1583,14 +1583,14 @@ function ScheduledRecipients({
               })
             }
             options={[
-              { value: 'is', label: 'Equals' },
-              { value: 'is_not', label: 'Does not equal' },
-              { value: 'contains', label: 'Contains' },
+              { value: 'is', label: t('opIs') },
+              { value: 'is_not', label: t('opIsNot') },
+              { value: 'contains', label: t('opContains') },
             ]}
           />
           <Input
-            aria-label="Recipient field value"
-            placeholder="Value to match"
+            aria-label={t('valueLabel')}
+            placeholder={t('valuePlaceholder')}
             value={audience.customField?.value ?? ''}
             onChange={(event) =>
               update({
@@ -1606,9 +1606,7 @@ function ScheduledRecipients({
         </div>
       )}
       <p className="text-muted-foreground text-[11px]">
-        Choose recipients for messages, tags, contact updates and deals. Each
-        occurrence supports up to 10,000 contacts; narrow larger selections with
-        a filter.
+        {t('limitHint')}
       </p>
     </div>
   );

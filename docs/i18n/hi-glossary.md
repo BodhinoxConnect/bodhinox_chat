@@ -1,6 +1,6 @@
 # Hindi glossary
 
-Status: **pending native review** (v1.1-m, part 1: the daily screens). `APP_EXTRA_LOCALES` stays unset in production until a native speaker has reviewed `messages/hi.json` and this list.
+Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, part 2: campaigns, templates, automation, AI agents, pipelines, appointments). `APP_EXTRA_LOCALES` stays unset in production until a native speaker has reviewed `messages/hi.json` and this list.
 
 ## Rules
 
@@ -12,7 +12,9 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens). `APP_EXTR
 - Something that failed: "… नहीं हो सका / नहीं जा सका। दोबारा कोशिश करें।" Never blame the reader.
 - "This cannot be undone": इसे वापस नहीं लाया जा सकता (deletes) or वापस नहीं लिया जा सकता (actions).
 - Copy ICU arguments (`{count}`), tags (`<strong>`) and template tokens (`{{1}}`) exactly. A plural keeps `one` and `other`, even when both read the same.
-- Text sent to customers stays in English until reviewed: the AI holding message, the suggested opt-out and opt-in replies (`SettingsRedesign.consentKeywords.suggested*`) and the payment-link message (`Inbox.sendPaymentLink.defaultMessage`).
+- Text sent to customers stays in English until reviewed: the suggested opt-out and opt-in replies (`SettingsRedesign.consentKeywords.suggested*`) and the payment-link message (`Inbox.sendPaymentLink.defaultMessage`) carry the English text in `hi.json`.
+- Text that is sent to customers or saved into a flow, rule, template or agent is left out of `hi.json` altogether, so a Hindi screen gives the same English default as an English one. The list is `HI_KEEP_ENGLISH` in `src/lib/i18n/coverage.ts`: starter flows and rules, the template library, appointment and order notices, the AI holding message, the Instagram quick-automation flows, default button and option labels, the Book appointment step's prompts, the date calendar form, the one-sentence agent instructions and the suggested business types (saved as text; the health safety check reads them in English).
+- The customer booking pages (`BookingPublic`, `BookingManage`) are translated: they follow the visitor's own language.
 
 ## Terms
 
@@ -123,3 +125,65 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens). `APP_EXTR
 | Webhook | वेबहुक |
 | Working hours | काम के घंटे |
 | Workspace | वर्कस्पेस |
+
+## Terms added in part 2
+
+| English | Hindi |
+| --- | --- |
+| Action (noun) | कार्रवाई |
+| Approved (template) | मंज़ूर |
+| Archive | आर्काइव करें |
+| Assessment | आकलन |
+| Audience | ऑडियंस |
+| Body (of a template) | मुख्य टेक्स्ट |
+| Booking page | बुकिंग पेज |
+| Broadcast / Campaign | ब्रॉडकास्ट / कैंपेन |
+| Category (of a template) | कैटेगरी |
+| Condition | शर्त |
+| Confidence | भरोसा |
+| Dismiss | खारिज करें |
+| Dry run | ड्राई रन |
+| Expiry | समय-सीमा |
+| Fallback | फ़ॉलबैक |
+| Footer / Header | फ़ुटर / हेडर |
+| Free times / Slot | खाली समय / समय |
+| Goal | लक्ष्य |
+| Hand over (to a person) | (किसी व्यक्ति को) सौंपें |
+| Hold (of a slot) | रोका गया समय |
+| In person / Online | आमने-सामने / ऑनलाइन |
+| Index / Reindex | इंडेक्स करें / दोबारा इंडेक्स करें |
+| Insights | इनसाइट्स |
+| Interactive message | इंटरैक्टिव मैसेज |
+| Key (API key) | की (API की) |
+| Knowledge / Knowledge base / Knowledge source | नॉलेज / नॉलेज बेस / नॉलेज सोर्स |
+| Learnings | सीख |
+| Location | लोकेशन |
+| Marketing / Utility / Authentication | मार्केटिंग / यूटिलिटी / ऑथेंटिकेशन |
+| Node | नोड |
+| No-show | नो-शो |
+| Open (action) | खोलें |
+| Outcome | नतीजा |
+| Pipeline / Stage | पाइपलाइन / चरण |
+| Playground | प्लेग्राउंड |
+| Practitioner | विशेषज्ञ |
+| Publish | पब्लिश करें |
+| Recipients | पाने वाले |
+| Review (by Meta) | समीक्षा |
+| Rule | नियम |
+| Run (of a flow) | रन |
+| Schedule (noun) | शेड्यूल |
+| Service | सेवा |
+| Set live / Live | लाइव करें / लाइव |
+| Step | चरण |
+| Subscriber | सब्सक्राइबर |
+| Summary | सारांश |
+| Timeout | टाइमआउट |
+| Tone | लहजा |
+| Trash | ट्रैश |
+| Trigger | ट्रिगर |
+| Undo / Redo | पहले जैसा करें / दोबारा करें |
+| Variable | वेरिएबल |
+| Version | वर्शन |
+| Won / Lost | जीती / हारी |
+
+An AI agent is "AI एजेंट" where a team agent could be meant; on the Khaga AI screens plain "एजेंट" is the AI one. "Step" and "stage" are both चरण: the first in automation, the second in pipelines.
