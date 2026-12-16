@@ -171,6 +171,14 @@ describe('handleTemplateWebhookChange — status update', () => {
     });
   });
 
+  it.each([['MARKETING', { category: 'Marketing' }], ['utility', { category: 'Utility' }], ['SOMETHING_NEW', {}], [undefined, {}]])(
+    'stores the category Meta reviewed it as: %s', async (message_template_category, stored) => {
+      const { stub, calls } = makeDbStub();
+      await handleTemplateWebhookChange(
+        { field: 'message_template_status_update', value: { event: 'APPROVED', message_template_id: 12345, message_template_category } }, stub);
+      expect(calls[0].update).toEqual({ status: 'APPROVED', rejection_reason: null, submission_error: null, ...stored });
+    });
+
   it('emits template.status_updated for each matched template', async () => {
     webhook.dispatch.mockClear();
     const row = { id: 'row-1', account_id: 'acc-1', name: 'order_confirmation', language: 'en_US', status: 'REJECTED', rejection_reason: 'Spam' };

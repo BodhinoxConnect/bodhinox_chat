@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { availableActions, primaryAction } from './broadcast-actions';
 import { bodySamples } from './broadcast-message-card';
-import { COUNTS_REFRESH_MS, broadcastStarted, broadcastWhen, sentPercent, shouldRefreshCounts, statusSignature } from './broadcast-display';
+import { COUNTS_REFRESH_MS, broadcastStarted, broadcastWhen, pauseReasonKey, sentPercent, shouldRefreshCounts, statusSignature } from './broadcast-display';
 import { defaultCampaignName, prefillFromBroadcast } from './wizard-prefill';
 import type { Broadcast } from '@/types';
 
@@ -64,6 +64,14 @@ describe('campaign row display', () => {
     expect(broadcastWhen({ status: 'paused', created_at: '', pause_reason: 'awaiting_template' }, t)).toBe('when.awaitingTemplate');
     expect(broadcastWhen({ status: 'failed', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.failed:when');
     expect(broadcastWhen({ status: 'sent', created_at: '2026-11-01T10:00:00Z' }, t)).toBe('when.sent:when');
+  });
+
+  it('says a waiting campaign starts by itself only with the approval switch on', () => {
+    expect(pauseReasonKey('awaiting_template')).toBe('awaiting_template_manual');
+    vi.stubEnv('NEXT_PUBLIC_TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    expect(pauseReasonKey('awaiting_template')).toBe('awaiting_template');
+    vi.unstubAllEnvs();
+    expect(pauseReasonKey('spam_limit')).toBe('spam_limit');
   });
 
   it('dates sending and finished campaigns by the send, not by when the row was made', () => {

@@ -48,6 +48,15 @@ it.each(CODES)('has fixed text for %s', (code) => {
   expect(body).toMatch(/^The provider [^{}$]+\.$/)
 })
 
+it('gives an answered error and the OpenRouter codes advice that fits', () => {
+  expect(keyFailureNotice('provider_error').body).toContain('or answered with an error')
+  expect(workspaceKeyFailureCode(failure('access_denied'))).toBe('access_denied')
+  expect(workspaceKeyFailureCode(failure('provider_unavailable'))).toBe('provider_unavailable')
+  expect(keyFailureNotice('access_denied')).toEqual(keyFailureNotice('invalid_key'))
+  expect(keyFailureNotice('provider_unavailable')).toEqual(keyFailureNotice('provider_error'))
+  expect([shouldAlertKeyFailure('access_denied', 3, 3), shouldAlertKeyFailure('provider_unavailable', 3, 3)]).toEqual([true, false])
+})
+
 it('shares a dedupe key exactly between the codes that share a text', () => {
   for (const a of CODES) for (const b of CODES) {
     expect(keyFailureDedupeKey(a, '2027-02-15') === keyFailureDedupeKey(b, '2027-02-15'), `${a} / ${b}`)

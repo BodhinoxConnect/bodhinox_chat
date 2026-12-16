@@ -291,6 +291,14 @@ describe('POST resume for a campaign set up on a template in review', () => {
     expect(h.releases).toEqual([[{ accountId: 'acct', userId: 'u-1', role: 'agent' }, 'b-1']]);
   });
 
+  it('promises an automatic start only with the approval switch on', async () => {
+    h.release = result('PENDING');
+    expect((await (await resume()).json()).error).toContain('Press Resume again once it is approved');
+    vi.stubEnv('TEMPLATE_APPROVAL_AUTOSEND_ENABLED', 'true');
+    expect((await (await resume()).json()).error).toContain('sends by itself once it is approved');
+    vi.unstubAllEnvs();
+  });
+
   it('answers 202 with the waiting recipients once the release started it', async () => {
     h.release = result('APPROVED', { released: one });
     const res = await resume();

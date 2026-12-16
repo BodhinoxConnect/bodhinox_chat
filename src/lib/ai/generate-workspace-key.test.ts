@@ -5,6 +5,7 @@ const h = vi.hoisted(() => ({ workspace: vi.fn(async () => {}), platform: vi.fn(
 vi.mock('./workspace-key-alert', () => ({ recordWorkspaceKeyFailure: h.workspace }))
 vi.mock('./platform-alert', () => ({ recordPlatformChatFailure: h.platform }))
 
+import { aiRequestTimeoutMs } from './defaults'
 import { generateReply, setAiTransportForTests } from './generate'
 import { AiError, type AiConfig } from './types'
 
@@ -50,4 +51,18 @@ it('leaves a Bodhinox AI failure to the platform alert', async () => {
   await expect(reply({ ...own, keyMode: 'managed', keySource: 'platform' })).rejects.toBe(refused)
   expect(h.platform).toHaveBeenCalledTimes(1)
   expect(h.workspace).not.toHaveBeenCalled()
+})
+
+it('counts a timeout of the normal limit, never one of a caller with a shorter limit', async () => {
+  const slow = new AiError('timeout', { code: 'timeout', status: 504 })
+  const call = (timeoutMs?: number) => generateReply({ config: own, systemPrompt: 'Be brief.', messages: [{ role: 'user', content: 'Hi' }], timeoutMs })
+  transport(async () => { throw slow })
+  for (const limit of [4_000, 8_000]) await expect(call(limit)).rejects.toBe(slow)
+  expect(h.workspace).not.toHaveBeenCalled()
+  for (const limit of [undefined, 0, aiRequestTimeoutMs(), aiRequestTimeoutMs() + 1]) await expect(call(limit)).rejects.toBe(slow)
+  expect(h.workspace).toHaveBeenCalledTimes(4)
+  // Any other failure still counts, whatever the limit.
+  transport(async () => { throw refused })
+  await expect(call(4_000)).rejects.toBe(refused)
+  expect(h.workspace).toHaveBeenLastCalledWith(ACCOUNT, refused)
 })

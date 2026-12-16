@@ -22,6 +22,8 @@ const tenant = vi.hoisted(() => ({
   sql: [] as string[],
   params: [] as unknown[][],
   fail: false,
+  /** Rows the 410 switch-off changes: 0 when the endpoint's URL was changed meanwhile. */
+  switched: 1,
   recipients: [] as { user_id: string; in_app: boolean; email: boolean }[],
 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => 'worker-prisma' }));
@@ -44,7 +46,7 @@ vi.mock('@/lib/db/tenant', () => ({
       },
       $executeRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
         record(strings, ...values);
-        return 2;
+        return strings.join('?').includes("disabled_reason='receiver_gone'") ? tenant.switched : 2;
       },
     });
   },
@@ -123,6 +125,7 @@ beforeEach(() => {
   tenant.sql = [];
   tenant.params = [];
   tenant.fail = false;
+  tenant.switched = 1;
   tenant.recipients = [];
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -278,26 +281,27 @@ describe('deliverQueuedWebhook', () => {
     it('switches the endpoint off at once, says why, sends one notice and is not retried', async () => {
       tenant.recipients = [{ user_id: '33333333-3333-4333-8333-333333333333', in_app: true, email: false }];
       const calls = emptyCalls();
-      await expect(gone(calls, true)).resolves.toBeUndefined();
+      await expect(gone(calls, false)).resolves.toBeUndefined();
       expect(calls.rpcs).toHaveLength(1);
-      expect(calls.rpcs[0].args).toMatchObject({ p_http_status: 410, p_delivered: false, p_min_failures: 1, p_disable_after_minutes: 0 });
-      const marks = tenant.sql.filter((sql) => sql.includes("SET disabled_reason='receiver_gone'"));
+      expect(calls.rpcs[0].args).toMatchObject({ p_http_status: 410, p_delivered: false, p_min_failures: MIN_FAILURES_BEFORE_DISABLE, p_disable_after_minutes: DISABLE_AFTER_FAILING_MINUTES });
+      const marks = tenant.sql.filter((sql) => sql.includes("disabled_reason='receiver_gone'"));
       expect(marks).toHaveLength(1);
-      expect(marks[0]).toContain("is_active=false AND disabled_reason='sustained_failure'");
+      expect(marks[0]).toContain('AND url=?');
       const notices = tenant.sql.flatMap((sql, i) => (sql.includes('INSERT INTO notifications(') ? [tenant.params[i].map(String)] : []));
       expect(notices).toHaveLength(1);
       expect(notices[0].some((v) => v.includes('no longer wants these events'))).toBe(true);
     });
 
-    it('is retried when this attempt did not switch it off', async () => {
+    it('is an ordinary, retried failure when the endpoint no longer has that URL', async () => {
+      tenant.switched = 0;
       await expect(gone(emptyCalls(), false)).rejects.toThrow('Webhook delivery failed');
-      expect(tenant.sql).toEqual([]);
+      expect(tenant.sql.some((sql) => sql.includes('INSERT INTO notifications('))).toBe(false);
     });
 
-    it('still ends without a retry when the reason and the notice cannot be saved', async () => {
+    it('is retried when switching it off fails, and logs no URL', async () => {
       tenant.fail = true;
       const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
-      await expect(gone(emptyCalls(), true)).resolves.toBeUndefined();
+      await expect(gone(emptyCalls(), false)).rejects.toThrow('Webhook delivery failed');
       expect(errors.mock.calls.flat().join(' ')).not.toContain('g.test');
       errors.mockRestore();
     });

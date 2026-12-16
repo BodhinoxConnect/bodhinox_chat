@@ -426,9 +426,11 @@ model broadcasts {
   /// 20270128120000: why the system paused it (spam_limit, payment_issue, template_unavailable); NULL otherwise.
   /// 20270215200000 adds awaiting_template and template_changed (lib/broadcasts/awaiting-template).
   pause_reason String?
-  /// 20270215200000: the template's category when the campaign was set up, and the header media its first job carries; cleared on release.
+  /// 20270215200000: the template's category when the campaign was set up, and header media the member chose instead of the template's own; cleared on release.
   awaiting_template_category String?
   awaiting_header_media_url String?
+  /// 20270215700000: the template's header type at that time ('none' without one); cleared on release.
+  awaiting_header_type String?
   @@unique([account_id, id])
   @@unique([account_id, client_request_id], map: "broadcasts_account_client_request_id_key")
 }
@@ -3667,6 +3669,8 @@ model workspace_alert_settings {
   spend_alert_currency String?
   /// 'YYYY-MM' (IST) last alerted
   spend_alert_notified_period String?
+  /// 20270215700000: the month before, once alerted (checked on the first two days of a month)
+  spend_alert_prior_period String?
   updated_by String? @db.Uuid
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }

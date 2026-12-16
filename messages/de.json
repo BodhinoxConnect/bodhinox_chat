@@ -3579,7 +3579,8 @@
     "notice": {
       "thresholdTitle": "{percent} % eines Tariflimits genutzt",
       "spendTitle": "Geschätzte WhatsApp-Kosten über {limit}",
-      "spendBody": "Die Werte von Meta zeigen bisher etwa {amount} an WhatsApp-Kosten in diesem Monat. Dies ist eine Schätzung; den genauen Betrag finden Sie auf der Abrechnungsseite von Meta."
+      "spendBody": "Die Werte von Meta zeigen bisher etwa {amount} an WhatsApp-Kosten in diesem Monat. Dies ist eine Schätzung; den genauen Betrag finden Sie auf der Abrechnungsseite von Meta.",
+      "spendBodyLastMonth": "Die Werte von Meta zeigen etwa {amount} an WhatsApp-Kosten im letzten Monat. Dies ist eine Schätzung; den genauen Betrag finden Sie auf der Abrechnungsseite von Meta."
     }
   }
 }

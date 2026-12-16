@@ -44,7 +44,7 @@ import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
-import { ChannelDot, broadcastStarted, campaignFunnel } from '@/components/broadcasts/broadcast-display';
+import { ChannelDot, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
 import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
@@ -501,7 +501,7 @@ export default function BroadcastDetailPage() {
           <div>
             {/* Paused by the system after a Meta refusal: why, and what to do before resuming. */}
             {broadcast.pause_reason && (
-              <p className="font-medium text-foreground">{t(`pauseReason.${broadcast.pause_reason}`)}</p>
+              <p className="font-medium text-foreground">{t(`pauseReason.${pauseReasonKey(broadcast.pause_reason)}`)}</p>
             )}
             {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
             {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (

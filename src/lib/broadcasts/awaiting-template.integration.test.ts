@@ -11,6 +11,7 @@ import { handleTemplatesApproved } from '@/lib/notifications/template-approved';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
 import type { SenderConfigRow } from '@/lib/whatsapp/sender-config';
+import { handleTemplateWebhookChange } from '@/lib/whatsapp/template-webhook';
 import { syncTemplatesFromMeta } from '@/lib/whatsapp/template-sync';
 import { releaseAwaitingCampaignNow, releaseAwaitingCampaigns } from './awaiting-template';
 import { createCampaign } from './create-campaign';
@@ -44,7 +45,7 @@ const input = (templateId: string, extra: Record<string, unknown> = {}) => ({
 });
 const waiting = async (templateId: string, scope: TenantContext = a) => (await createCampaign(scope, input(templateId))).id;
 const setStatus = (id: string, status: string) => q('UPDATE message_templates SET status=$2 WHERE id=$1', [id, status]);
-const campaign = async (id: string) => (await q(`SELECT status, paused_at, pause_reason, awaiting_template_category, awaiting_header_media_url, total_recipients
+const campaign = async (id: string) => (await q(`SELECT status, paused_at, pause_reason, awaiting_template_category, awaiting_header_media_url, awaiting_header_type, total_recipients
   FROM broadcasts WHERE id=$1`, [id]))[0];
 const jobs = (id: string) => q("SELECT type, tenant_id::text, payload, dedupe_key, status FROM jobs WHERE payload->>'broadcastId'=$1", [id]);
 const audits = (id: string) => q('SELECT action, user_id::text, metadata FROM audit_logs WHERE resource_id=$1 ORDER BY created_at, action', [id]);
@@ -83,7 +84,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaigns waiting for templ
       const id = await waiting(t.id);
       expect(await campaign(id)).toEqual({
         status: 'paused', paused_at: expect.any(Date), pause_reason: 'awaiting_template', awaiting_template_category: 'Marketing',
-        awaiting_header_media_url: MEDIA, total_recipients: 2,
+        awaiting_header_media_url: null, awaiting_header_type: 'image', total_recipients: 2,
       });
       expect(await q('SELECT status, template_params FROM broadcast_recipients WHERE broadcast_id=$1 ORDER BY template_params::text', [id]))
         .toEqual([{ status: 'pending', template_params: ['Contact 1'] }, { status: 'pending', template_params: ['Contact 2'] }]);
@@ -143,7 +144,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaigns waiting for templ
     // Approved after a resubmission.
     await setStatus(t.id, 'APPROVED');
     expect((await release(t.id)).released).toEqual([{ id, name: 'Waiting campaign', userId: userA }]);
-    expect(await campaign(id)).toEqual({ status: 'sending', paused_at: null, pause_reason: null, awaiting_template_category: null, awaiting_header_media_url: null, total_recipients: 2 });
+    expect(await campaign(id)).toEqual({ status: 'sending', paused_at: null, pause_reason: null, awaiting_template_category: null, awaiting_header_media_url: null, awaiting_header_type: null, total_recipients: 2 });
     expect(await jobs(id)).toEqual([{ type: 'broadcast.dispatch', tenant_id: A, payload: { broadcastId: id, scope: 'pending', headerMediaUrl: MEDIA }, dedupe_key: `broadcast:${id}:initial`, status: 'pending' }]);
     expect((await audits(id)).filter((r) => r.action === 'campaigns.released_on_approval')).toEqual([
       { action: 'campaigns.released_on_approval', user_id: null, metadata: { broadcast_id: id, template_id: t.id } }]);
@@ -234,6 +235,50 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('campaigns waiting for templ
     expect(await release(t.id)).toMatchObject({ released: [], refused: [{ id }], held: [] });
     expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'template_changed' });
     expect(await jobs(id)).toEqual([]);
+  });
+
+  it.each([
+    ['the approved template’s new image when the wizard only copied the old one', MEDIA, 'https://example.invalid/fixed.png'],
+    ['the link the member chose, whatever the template has now', 'https://example.invalid/mine.png', 'https://example.invalid/mine.png'],
+  ])('sends %s', async (_what, headerMediaUrl, sent) => {
+    const t = await template(A, 'PENDING', undefined, { image: true });
+    const { id } = await createCampaign(a, input(t.id, { headerMediaUrl }));
+    await q("UPDATE message_templates SET status='APPROVED', header_media_url='https://example.invalid/fixed.png' WHERE id=$1", [t.id]);
+    expect((await release(t.id)).released).toHaveLength(1);
+    expect((await jobs(id))[0].payload).toEqual({ broadcastId: id, scope: 'pending', headerMediaUrl: sent });
+  });
+
+  it('refuses a campaign whose template came back with another header type, also with a chosen link', async () => {
+    const t = await template(A, 'PENDING', undefined, { image: true });
+    const own = await waiting(t.id);
+    const { id: chosen } = await createCampaign(a, input(t.id, { headerMediaUrl: 'https://example.invalid/mine.png' }));
+    await q("UPDATE message_templates SET status='APPROVED', header_type='video', header_media_url='https://example.invalid/clip.mp4' WHERE id=$1", [t.id]);
+    expect((await release(t.id)).refused.map((c) => c.id).sort()).toEqual([own, chosen].sort());
+    for (const id of [own, chosen]) {
+      expect(await campaign(id)).toMatchObject({ status: 'paused', pause_reason: 'template_changed' });
+      expect(await jobs(id)).toEqual([]);
+    }
+  });
+
+  it('the approval webhook stores the category Meta chose before it decides about a waiting campaign', async () => {
+    const approve = async (message_template_category: string) => {
+      const t = await template();
+      const metaId = String(Date.now()) + Math.floor(Math.random() * 1e6);
+      await q("UPDATE message_templates SET category='Utility', meta_template_id=$2 WHERE id=$1", [t.id, metaId]);
+      const id = await waiting(t.id);
+      await handleTemplateWebhookChange({ field: 'message_template_status_update',
+        value: { event: 'APPROVED', message_template_id: metaId, message_template_name: t.name, message_template_language: 'en_US', message_template_category } },
+        createAdminClient({ accountId: A, role: 'owner' }));
+      return { id, stored: (await q('SELECT status, category FROM message_templates WHERE id=$1', [t.id]))[0] };
+    };
+    const moved = await approve('MARKETING');
+    expect(moved.stored).toEqual({ status: 'APPROVED', category: 'Marketing' });
+    expect(await campaign(moved.id)).toMatchObject({ status: 'paused', pause_reason: 'template_changed' });
+    expect(await jobs(moved.id)).toEqual([]);
+    const kept = await approve('UTILITY');
+    expect(kept.stored).toEqual({ status: 'APPROVED', category: 'Utility' });
+    expect(await campaign(kept.id)).toMatchObject({ status: 'sending' });
+    expect(await jobs(kept.id)).toHaveLength(1);
   });
 
   it('the sync releases what a missed webhook left waiting, only with the switch on', async () => {

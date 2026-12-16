@@ -2322,6 +2322,14 @@
         "default": null,
         "reference": null,
         "definition": "awaiting_header_media_url text CONSTRAINT broadcasts_awaiting_header_media_url_check CHECK (awaiting_header_media_url IS NULL OR length(awaiting_header_media_url) <= 2048)"
+      },
+      {
+        "name": "awaiting_header_type",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "awaiting_header_type text"
       }
     ],
     "broadcast_recipients": [

@@ -5,6 +5,7 @@ import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { loadAlertSettings, saveAlertSettings, URGENT_ALERT_EVENTS } from '@/lib/notifications/alert-settings';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
+import { usagePeriod } from './usage';
 import { loadUsageAlertSettings, saveUsageAlertSettings, type UsageAlertSettingsInput } from './usage-alert-settings';
 
 const databases = fixtureDatabaseUrls();
@@ -96,6 +97,10 @@ describe.skipIf(!databases)('usage alert settings on PostgreSQL (v1.3-e)', { tim
     expect((await row(a.accountId)).period).toBe('2026-12');
     await saveUsageAlertSettings(a.users.admin.context, input({ spend_alert_amount: 60 }));
     expect((await row(a.accountId)).period).toBeNull();
+    // A new amount is never compared with the month before it was set.
+    const now = usagePeriod();
+    const prior = now.endsWith('-01') ? `${Number(now.slice(0, 4)) - 1}-12` : `${now.slice(0, 5)}${String(Number(now.slice(5)) - 1).padStart(2, '0')}`;
+    expect((await q('SELECT spend_alert_prior_period AS p FROM workspace_alert_settings WHERE account_id=$1', [a.accountId]))[0].p).toBe(prior);
   });
 
   it('never overwrites the instant alert list, nor the reverse', async () => {

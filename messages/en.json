@@ -2698,6 +2698,7 @@
         "template_unavailable": "Paused because Meta paused, disabled or rejected this campaign's template. Resume once Meta approves it again, or duplicate the campaign with an approved template.",
         "token_invalid": "Paused because Meta refused this number's access token (expired or revoked). Reconnect the number with Facebook in Settings, WhatsApp, then resume.",
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
+        "awaiting_template_manual": "Waiting for Meta to approve this campaign's template. Once it is approved, press Resume to send. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
       },
       "recipientReason": {
@@ -6179,7 +6180,7 @@
           "unsupported_model": "The provider does not offer this model on your key. Pick another model.",
           "invalid_base_url": "The provider address is not valid or not allowed. Check it below.",
           "rate_limited": "The provider keeps limiting requests on this key.",
-          "unreachable": "The provider did not answer several times today. Check its status page, then test the key."
+          "unreachable": "The provider did not answer, or answered with an error, several times today. Check your account and model with the provider and its status page, then test the key."
         }
       },
       "behaviourDesc": "Tell the assistant about your business — products, tone, what it may and may not promise. This context feeds both drafts and auto-replies.",
@@ -24571,7 +24572,8 @@
     "notice": {
       "thresholdTitle": "{percent}% of a plan limit used",
       "spendTitle": "Estimated WhatsApp charges passed {limit}",
-      "spendBody": "Meta's figures show about {amount} in WhatsApp charges so far this month. This is an estimate; check Meta's billing page for the exact amount."
+      "spendBody": "Meta's figures show about {amount} in WhatsApp charges so far this month. This is an estimate; check Meta's billing page for the exact amount.",
+      "spendBodyLastMonth": "Meta's figures show about {amount} in WhatsApp charges for last month. This is an estimate; check Meta's billing page for the exact amount."
     }
   }
 }

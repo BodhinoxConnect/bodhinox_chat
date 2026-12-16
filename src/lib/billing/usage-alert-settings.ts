@@ -107,6 +107,9 @@ export function parseUsageAlertSettingsInput(body: unknown): UsageAlertSettingsI
   return { thresholds, recipients, spend_alert_amount: amount };
 }
 
+/** The month before 'YYYY-MM'. */
+const monthBefore = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 2, 1)).toISOString().slice(0, 7);
+
 /** The currency Meta charged this workspace most in, over the last 35 days; null without any charge. */
 async function costCurrency(tx: TenantTransaction, accountId: string): Promise<string | null> {
   const [row] = await tx.$queryRaw<{ currency: string }[]>`
@@ -161,7 +164,8 @@ export function loadUsageAlertSettings(tenant: TenantContext): Promise<UsageAler
 
 /**
  * Saves the settings as the admin (RLS admin write) with one audit row: levels, a count of people and whether a
- * spend alert is set, never who or how much. A changed amount can alert again this month.
+ * spend alert is set, never who or how much. A changed amount can alert again this month,
+ * never about the month before it.
  */
 export function saveUsageAlertSettings(tenant: TenantContext, input: UsageAlertSettingsInput): Promise<UsageAlertSettings> {
   const { accountId } = tenant;
@@ -182,13 +186,16 @@ export function saveUsageAlertSettings(tenant: TenantContext, input: UsageAlertS
       if (!currency) throw new UsageAlertSettingsError('no_cost_data');
     }
     await tx.$executeRaw`
-      INSERT INTO workspace_alert_settings AS s (account_id, usage_thresholds, usage_recipients, spend_alert_amount, spend_alert_currency, updated_by)
+      INSERT INTO workspace_alert_settings AS s (account_id, usage_thresholds, usage_recipients, spend_alert_amount, spend_alert_currency, updated_by, spend_alert_prior_period)
       VALUES (${accountId}::uuid, ${input.thresholds}::smallint[], ${input.recipients}::uuid[],
-        ${input.spend_alert_amount}::float8::numeric(14,2), ${currency}::text, ${userId}::uuid)
+        ${input.spend_alert_amount}::float8::numeric(14,2), ${currency}::text, ${userId}::uuid, ${monthBefore(usagePeriod())})
       ON CONFLICT (account_id) DO UPDATE SET usage_thresholds=EXCLUDED.usage_thresholds, usage_recipients=EXCLUDED.usage_recipients,
         spend_alert_amount=EXCLUDED.spend_alert_amount, spend_alert_currency=EXCLUDED.spend_alert_currency, updated_by=EXCLUDED.updated_by,
         spend_alert_notified_period=CASE WHEN s.spend_alert_amount IS NOT DISTINCT FROM EXCLUDED.spend_alert_amount
-          AND s.spend_alert_currency IS NOT DISTINCT FROM EXCLUDED.spend_alert_currency THEN s.spend_alert_notified_period END`;
+          AND s.spend_alert_currency IS NOT DISTINCT FROM EXCLUDED.spend_alert_currency THEN s.spend_alert_notified_period END,
+        spend_alert_prior_period=CASE WHEN s.spend_alert_amount IS NOT DISTINCT FROM EXCLUDED.spend_alert_amount
+          AND s.spend_alert_currency IS NOT DISTINCT FROM EXCLUDED.spend_alert_currency THEN s.spend_alert_prior_period
+          ELSE EXCLUDED.spend_alert_prior_period END`;
     const audit = { thresholds: input.thresholds, recipients: input.recipients?.length ?? null, spend_alert: input.spend_alert_amount !== null };
     await tx.$executeRaw`INSERT INTO audit_logs(account_id, user_id, action, resource_id, metadata)
       VALUES(${accountId}::uuid, ${userId}::uuid, 'usage_alert_settings.updated', ${accountId}, ${JSON.stringify(audit)}::jsonb)`;
@@ -198,24 +205,37 @@ export function saveUsageAlertSettings(tenant: TenantContext, input: UsageAlertS
 
 /**
  * Tells the chosen owners and admins, once a month, that Meta's figures for this month reached the workspace's
- * amount. Runs on the worker after the daily cost sync, the only time the figures change. The month's mark and
- * the notifications commit together, so a retry or a second run tells nobody twice. Returns whether it alerted.
+ * amount. Runs on the worker after the daily cost sync, the only time the figures change. On the first two days of
+ * a month (India time) the month before is checked too: the figures for its last day arrive then. Each month's mark
+ * and its notifications commit together, so a retry or a second run tells nobody twice. Returns whether it alerted.
  */
 export async function runSpendAlert(accountId: string, at: Date = new Date()): Promise<boolean> {
   if (!UUID.test(accountId)) throw new Error('Invalid spend alert job');
   if (!usageAlertSettingsEnabled()) return false;
   const month = usagePeriod(at);
+  const before = monthBefore(month);
+  const late = usagePeriod(new Date(at.getTime() - 2 * 86_400_000)) === before && await alertForMonth(accountId, before, true);
+  return (await alertForMonth(accountId, month, false)) || late;
+}
+
+/** One month's check. `ended`: the month before the current one, marked in spend_alert_prior_period. */
+function alertForMonth(accountId: string, month: string, ended: boolean): Promise<boolean> {
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
-    const [row] = await tx.$queryRaw<{ amount: number | null; amount_key: string; currency: string | null; period: string | null; recipients: string[] | null }[]>`
+    const [row] = await tx.$queryRaw<{ amount: number | null; amount_key: string; currency: string | null; period: string | null; prior: string | null; recipients: string[] | null }[]>`
       SELECT spend_alert_amount::float8 AS amount, spend_alert_amount::text AS amount_key, spend_alert_currency AS currency,
-        spend_alert_notified_period AS period, usage_recipients::text[] AS recipients
+        spend_alert_notified_period AS period, spend_alert_prior_period AS prior, usage_recipients::text[] AS recipients
       FROM workspace_alert_settings WHERE account_id=${accountId}::uuid`;
-    if (!row || row.amount === null || !row.currency || row.period === month) return false;
+    if (!row || row.amount === null || !row.currency || row.period === month || (ended && row.prior === month)) return false;
     const spend = await monthSpend(tx, accountId, row.currency, month);
     if (spend < row.amount) return false;
     // Nothing is marked when another run got here first or an admin just changed the amount.
-    const marked = await tx.$executeRaw`UPDATE workspace_alert_settings SET spend_alert_notified_period=${month}
+    // Marking a new month keeps the mark of the one before it.
+    const marked = await tx.$executeRaw`UPDATE workspace_alert_settings SET
+        spend_alert_prior_period=CASE WHEN ${ended}::boolean THEN ${month} WHEN spend_alert_notified_period=${monthBefore(month)}
+          THEN spend_alert_notified_period ELSE spend_alert_prior_period END,
+        spend_alert_notified_period=CASE WHEN ${ended}::boolean THEN spend_alert_notified_period ELSE ${month} END
       WHERE account_id=${accountId}::uuid AND spend_alert_notified_period IS DISTINCT FROM ${month}
+        AND (NOT ${ended}::boolean OR spend_alert_prior_period IS DISTINCT FROM ${month})
         AND spend_alert_amount=${row.amount_key}::numeric AND spend_alert_currency=${row.currency}`;
     if (!marked) return false;
     const t = getT('UsageAlerts');
@@ -224,7 +244,7 @@ export async function runSpendAlert(accountId: string, at: Date = new Date()): P
       userIds: await usageAlertRecipients(tx, accountId, row.recipients),
       event: 'usage_limit',
       title: t('notice.spendTitle', { limit: formatMajor(row.amount, row.currency) }),
-      body: t('notice.spendBody', { amount: formatMajor(Math.round(spend * 100) / 100, row.currency) }),
+      body: t(ended ? 'notice.spendBodyLastMonth' : 'notice.spendBody', { amount: formatMajor(Math.round(spend * 100) / 100, row.currency) }),
       link: BILLING_LINK,
       // The amount is part of the key: a changed amount is a new alert in the same month.
       dedupeKey: `usage-spend:${month}:${row.currency}:${row.amount_key}`,

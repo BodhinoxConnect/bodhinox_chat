@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 
 const REASONS: Record<string, string> = {
   invalid_key: 'invalid_key',
+  access_denied: 'invalid_key',
   quota_exceeded: 'quota_exceeded',
   unsupported_model: 'unsupported_model',
   invalid_base_url: 'invalid_base_url',

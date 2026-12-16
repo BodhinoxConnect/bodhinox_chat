@@ -24,7 +24,9 @@ describe('AiKeyAlert (v1.3-c)', () => {
 
   it('groups address and outage codes, and treats an unknown code as an outage', () => {
     expect(render('en', 'blocked_url')).toBe(render('en', 'invalid_base_url'));
-    expect(render('en', 'timeout')).toContain('did not answer several times today');
+    expect(render('en', 'timeout')).toContain('did not answer, or answered with an error, several times today');
+    expect(render('en', 'access_denied')).toBe(render('en', 'invalid_key'));
+    expect(render('en', 'provider_unavailable')).toBe(render('en', 'provider_error'));
     expect(render('en', 'brand_new')).toBe(render('en', 'provider_error'));
   });
 });

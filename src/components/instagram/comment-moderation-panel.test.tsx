@@ -38,7 +38,9 @@ const noop = () => {};
 const comment = { id: '17', text: 'Nice <b>shoes</b>', username: 'fan', hidden: false, timestamp: null, own: false, likeCount: 2 };
 const row = (over: Partial<React.ComponentProps<typeof CommentRow>> = {}) => render(
   <CommentRow comment={comment} busy={false} check={false} permalink="https://www.instagram.com/p/x/" when="2h ago" onAct={noop} onReply={noop} onRefresh={noop} {...over} />);
-const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, ''));
+/** The text between tags, collected rather than stripped. */
+const text = (html: string) => [...html.matchAll(/(?:^|>)([^<>]+)/g)].map((m) => m[1]).join('');
+const buttons = (html: string) => [...html.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((m) => text(m[1]));
 
 describe('a comment', () => {
   it('offers Reply, Hide and Delete, or Unhide once hidden', () => {

@@ -675,7 +675,8 @@ endpoints when it matters.
 switched off at once, after that one attempt: `is_active: false` with
 `disabled_reason: "receiver_gone"`. The delivery is not retried, events
 still waiting for it are dropped, and owners and admins are notified. No
-other status does this. Re-enable it the same way.
+other status does this, and a 410 from a `url` you replaced during that
+request does not either. Re-enable it the same way.
 
 **Target restrictions (SSRF).** The `url` must be `https://` and must
 resolve to a public address — requests to `localhost`, private/RFC1918

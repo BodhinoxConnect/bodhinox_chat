@@ -65,7 +65,7 @@ function makeDb() {
 vi.mock('@/lib/data/server', () => ({ createClient: vi.fn(async () => makeDb()) }))
 vi.mock('@/lib/whatsapp/encryption', () => ({ decrypt: vi.fn(() => 'plaintext-token') }))
 
-const meta = vi.hoisted(() => ({ submit: vi.fn<(...args: unknown[]) => Promise<{ id: string; status: string }>>(async () => ({ id: 'meta-9', status: 'PENDING' })) }))
+const meta = vi.hoisted(() => ({ submit: vi.fn<(...args: unknown[]) => Promise<{ id: string; status: string; category?: string }>>(async () => ({ id: 'meta-9', status: 'PENDING' })) }))
 vi.mock('@/lib/whatsapp/meta-api', () => ({ submitMessageTemplate: meta.submit }))
 
 const media = vi.hoisted(() => ({
@@ -153,6 +153,15 @@ describe('POST /api/whatsapp/templates/submit', () => {
     const legacy = await submit({ ...AUTH, template_kind: 'standard', auth_options: null, body_text: 'Code {{1}}' })
     expect(legacy.status).toBe(400)
     expect(meta.submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores the category Meta answered with, and keeps the requested one without a known answer', async () => {
+    for (const [category, stored] of [['UTILITY', 'Utility'], ['SOMETHING_NEW', 'Marketing'], [undefined, 'Marketing']] as const) {
+      ops.length = 0
+      meta.submit.mockResolvedValueOnce({ id: 'meta-9', status: 'PENDING', category })
+      expect((await submit(CAROUSEL)).status).toBe(200)
+      expect(ops.find((o) => o.kind === 'insert')!.values).toMatchObject({ category: stored })
+    }
   })
 
   it('submits a saved draft in place by id', async () => {

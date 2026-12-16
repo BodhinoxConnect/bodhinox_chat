@@ -305,12 +305,14 @@ estimate that can be a day late, and Meta bills the workspace directly.
 - Checked on the worker right after the daily `whatsapp.message_cost_sync`, for every plan (also unlimited ones).
 - One `usage_limit` notification per month and amount, to the same recipients. The month is marked in
   `spend_alert_notified_period` in the same transaction, so a retried job or two runs at once alert once. Changing
-  the amount can alert again in the same month.
+  the amount can alert again in the same month, never about the month before.
 - The server stamps the currency: the one with the largest total in Meta's figures over the last 35
   days (amounts are not converted). It stays until the amount is removed and set again, and only charges in that
   currency are counted. Before Meta has reported any
   charge an amount cannot be saved (`no_cost_data`).
-- Charges that Meta reports only after the month has ended are not checked against that month.
+- On the first two days of a month (India time) the month before is checked too, because Meta reports its last day
+  after it ended. That month has its own mark (`spend_alert_prior_period`), so each month alerts at most once and
+  neither blocks the other. Charges that arrive later than that are not checked.
 
 The console **Overview** shows "Near a limit" (`GET /api/platform/near-limits`, every console role,
 `crm_platform_near_limits`): workspace, limit, used and cap from the latest sweep, highest

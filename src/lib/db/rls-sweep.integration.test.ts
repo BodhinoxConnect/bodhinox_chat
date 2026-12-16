@@ -257,7 +257,7 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         (SELECT array_agg(a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
           AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'INSERT,UPDATE')) AS worker_columns
       FROM pg_class c WHERE c.oid = 'public.workspace_alert_settings'::regclass`);
-    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false, worker_columns: ["spend_alert_notified_period"] }]);
+    expect(rows).toEqual([{ rls: true, forced: true, scoped: true, worker_writes: false, app_deletes: false, worker_columns: ["spend_alert_notified_period", "spend_alert_prior_period"] }]);
   });
 
   it("[TEN-01] covers the own AI key failures (v1.3-c): forced RLS, tenant policies, read only for the app", async () => {

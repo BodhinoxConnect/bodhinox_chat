@@ -3579,7 +3579,8 @@
     "notice": {
       "thresholdTitle": "{percent} % d’une limite du forfait utilisés",
       "spendTitle": "Les frais WhatsApp estimés ont dépassé {limit}",
-      "spendBody": "Les chiffres de Meta indiquent environ {amount} de frais WhatsApp ce mois-ci jusqu’à présent. C’est une estimation ; consultez la page de facturation de Meta pour le montant exact."
+      "spendBody": "Les chiffres de Meta indiquent environ {amount} de frais WhatsApp ce mois-ci jusqu’à présent. C’est une estimation ; consultez la page de facturation de Meta pour le montant exact.",
+      "spendBodyLastMonth": "Les chiffres de Meta indiquent environ {amount} de frais WhatsApp pour le mois dernier. C’est une estimation ; consultez la page de facturation de Meta pour le montant exact."
     }
   }
 }

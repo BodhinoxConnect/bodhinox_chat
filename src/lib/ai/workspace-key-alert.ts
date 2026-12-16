@@ -13,9 +13,9 @@ import { logAiEvent } from './log'
 import { AiError } from './types'
 
 /** Failures an admin can fix in AI setup or with the provider. */
-export const FIXABLE_KEY_CODES = ['invalid_key', 'quota_exceeded', 'unsupported_model', 'invalid_base_url', 'blocked_url'] as const
+export const FIXABLE_KEY_CODES = ['invalid_key', 'quota_exceeded', 'unsupported_model', 'invalid_base_url', 'blocked_url', 'access_denied'] as const
 /** Failures that often pass on their own: only the daily count alerts. */
-export const TRANSIENT_KEY_CODES = ['rate_limited', 'timeout', 'network_error', 'provider_error'] as const
+export const TRANSIENT_KEY_CODES = ['rate_limited', 'timeout', 'network_error', 'provider_error', 'provider_unavailable'] as const
 type KeyFailureCode = (typeof FIXABLE_KEY_CODES)[number] | (typeof TRANSIENT_KEY_CODES)[number]
 
 export const KEY_FAILURE_WINDOW_MINUTES = 30
@@ -39,10 +39,13 @@ export function shouldAlertKeyFailure(code: string, count: number, windowCount: 
     || count >= KEY_FAILURE_DAY_THRESHOLD
 }
 
-const UNREACHABLE = 'The provider did not answer several times today. Check its status page, then test the key in AI setup.'
+// Also an answered error: adapters report a 400 (low credit) or 404 (retired model) as provider_error.
+const UNREACHABLE = 'The provider did not answer, or answered with an error, several times today. Check your account and model with the provider and its status page, then test the key in AI setup.'
 const BAD_ADDRESS = 'The provider address is not valid or not allowed. Check it in AI setup.'
+const REFUSED = 'The provider refused the API key, so chats are being handed to your team. Enter a working key in AI setup.'
 const NOTICE_BODY: Record<KeyFailureCode, string> = {
-  invalid_key: 'The provider refused the API key, so chats are being handed to your team. Enter a working key in AI setup.',
+  invalid_key: REFUSED,
+  access_denied: REFUSED,
   quota_exceeded: 'The provider account is out of credit or over its quota. Top it up or use another key.',
   unsupported_model: 'The provider does not offer the chosen model on this key. Pick another model in AI setup.',
   invalid_base_url: BAD_ADDRESS,
@@ -51,12 +54,14 @@ const NOTICE_BODY: Record<KeyFailureCode, string> = {
   timeout: UNREACHABLE,
   network_error: UNREACHABLE,
   provider_error: UNREACHABLE,
+  provider_unavailable: UNREACHABLE,
 }
 
 /** Codes that give the same advice count as one problem: one alert a day between them. */
 const NOTICE_GROUP: Partial<Record<KeyFailureCode, string>> = {
+  access_denied: 'invalid_key',
   invalid_base_url: 'bad_address', blocked_url: 'bad_address',
-  timeout: 'unreachable', network_error: 'unreachable', provider_error: 'unreachable',
+  timeout: 'unreachable', network_error: 'unreachable', provider_error: 'unreachable', provider_unavailable: 'unreachable',
 }
 
 /** One alert per problem and UTC day, also when the failures were cleared in between (the banner does come back). */

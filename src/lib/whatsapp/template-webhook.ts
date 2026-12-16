@@ -54,7 +54,7 @@
  */
 
 import type { DataClient } from '@/lib/data/types'
-import { normalizeStatus } from './template-status-normalize'
+import { normalizeMetaCategory, normalizeStatus } from './template-status-normalize'
 import { normalizeRejectionReason, recordTemplateEvents } from './template-events'
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver'
 import { notifyTemplateCategory, notifyTemplateRejected } from '@/lib/notifications/emit'
@@ -80,6 +80,8 @@ interface TemplateStatusUpdateValue {
   message_template_name?: string
   message_template_language?: string
   reason?: string
+  /** The category Meta reviewed it as; it can differ from the one submitted. */
+  message_template_category?: string
 }
 
 interface TemplateQualityUpdateValue {
@@ -119,14 +121,6 @@ interface TemplateCategoryUpdateValue {
   /** Only on the advance notice: when it will (Unix seconds). */
   category_update_timestamp?: number
 }
-
-const CATEGORIES: Record<string, 'Marketing' | 'Utility' | 'Authentication'> = {
-  MARKETING: 'Marketing',
-  UTILITY: 'Utility',
-  AUTHENTICATION: 'Authentication',
-}
-/** Meta's category enum as stored (message_templates.category); anything else is absent. */
-const categoryOf = (v: unknown) => (typeof v === 'string' ? CATEGORIES[v.trim().toUpperCase()] ?? null : null)
 
 /** `body_text` is NOT NULL; the sync route uses '' for a body-less template too. */
 const STUB_BODY_TEXT = ''
@@ -257,8 +251,8 @@ async function handleCategoryUpdate(
   entryTime: number | null,
 ): Promise<void> {
   const metaTemplateId = value.message_template_id !== undefined ? String(value.message_template_id) : null
-  const upcoming = categoryOf(value.correct_category)
-  const current = categoryOf(value.new_category)
+  const upcoming = normalizeMetaCategory(value.correct_category)
+  const current = normalizeMetaCategory(value.new_category)
   if (!metaTemplateId || !(upcoming ?? current)) {
     console.warn('[template-webhook] category update missing message_template_id or category')
     return
@@ -287,7 +281,7 @@ async function handleCategoryUpdate(
     return
   }
   for (const row of data as Record<string, unknown>[])
-    await notifyTemplateCategory(row, { from: categoryOf(value.previous_category), to: current!, effectiveAt: null, eventKey })
+    await notifyTemplateCategory(row, { from: normalizeMetaCategory(value.previous_category), to: current!, effectiveAt: null, eventKey })
 }
 
 async function handleStatusUpdate(
@@ -308,6 +302,7 @@ async function handleStatusUpdate(
   }
 
   const status = normalizeStatus(value.event)
+  const category = normalizeMetaCategory(value.message_template_category)
 
   // Persist the rejection reason on REJECTED — that's the only event
   // where Meta sends a human-readable explanation. Clear it on any
@@ -318,6 +313,8 @@ async function handleStatusUpdate(
     status,
     rejection_reason: normalizeRejectionReason(status, value.reason),
     submission_error: null,
+    // Stored before the approval step below, which compares it with the category a waiting campaign was set up on.
+    ...(category ? { category } : {}),
   }
 
   const { data, error } = await updateTemplates(db, update, metaTemplateId, wabaId, `${EVENT_COLUMNS},name,language`)

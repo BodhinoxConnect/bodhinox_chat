@@ -54,20 +54,26 @@ export function templateStillMatches(
   return mapped.length === keys.size && mapped.every((key) => keys.has(key));
 }
 
+/** The header media a released campaign sends: the link the member chose, else the approved template's own. */
+const releaseHeaderMedia = (template: MessageTemplate, campaign: { awaiting_header_media_url: string | null }): string | undefined =>
+  campaign.awaiting_header_media_url ?? (template.header_media_url?.trim() || undefined);
+
 /**
  * createCampaign's structural checks, repeated: the template may have been edited and resubmitted while the campaign
  * waited (a media header, a link button), and a limited-time offer may have ended. False: every send would fail.
  */
 export function campaignStillSendable(
   template: MessageTemplate,
-  campaign: { template_variables: unknown; tracked_url: string | null; awaiting_header_media_url: string | null },
+  campaign: { template_variables: unknown; tracked_url: string | null; awaiting_header_media_url: string | null; awaiting_header_type: string | null },
   now = Date.now(),
 ): boolean {
+  // The link a member chose, and what they saw, fit the header type they set the campaign up with.
+  if (campaign.awaiting_header_type !== null && campaign.awaiting_header_type !== (template.header_type || 'none')) return false;
   if ((trackedButtonIndex(template) >= 0) !== (campaign.tracked_url !== null)) return false;
   const extras = parseCampaignSendExtras((campaign.template_variables as Record<string, unknown> | null)?.[CAMPAIGN_SEND_EXTRAS_KEY], now);
   if (!extras.ok) return false;
   try {
-    assertCampaignSample(template, extras.value, campaign.awaiting_header_media_url ?? template.header_media_url?.trim() ?? undefined);
+    assertCampaignSample(template, extras.value, releaseHeaderMedia(template, campaign));
     return true;
   } catch {
     return false;
@@ -101,10 +107,10 @@ export async function releaseAwaitingCampaigns(
   const waiting = await tx.$queryRaw<{
     id: string; name: string | null; user_id: string | null; template_variables: unknown;
     awaiting_template_category: string | null; awaiting_header_media_url: string | null; whatsapp_config_id: string | null;
-    tracked_url: string | null;
+    tracked_url: string | null; awaiting_header_type: string | null;
   }[]>`
     SELECT id::text AS id, name, user_id::text AS user_id, template_variables, awaiting_template_category,
-      awaiting_header_media_url, whatsapp_config_id::text AS whatsapp_config_id, tracked_url
+      awaiting_header_media_url, whatsapp_config_id::text AS whatsapp_config_id, tracked_url, awaiting_header_type
     FROM broadcasts
     WHERE account_id=${accountId}::uuid AND status='paused' AND pause_reason='awaiting_template'
       AND channel='whatsapp' AND kind<>'api' AND template_name=${template.name}
@@ -147,15 +153,13 @@ export async function releaseAwaitingCampaigns(
     }
     const started = await tx.$queryRaw<{ id: string }[]>`
       UPDATE broadcasts SET status='sending', paused_at=NULL, pause_reason=NULL, awaiting_template_category=NULL,
-        awaiting_header_media_url=NULL, updated_at=now()
+        awaiting_header_media_url=NULL, awaiting_header_type=NULL, updated_at=now()
       WHERE account_id=${accountId}::uuid AND id=${campaign.id}::uuid AND status='paused' AND pause_reason='awaiting_template'
       RETURNING id`;
     if (!started.length) continue;
     // The same initial job createCampaign writes for a campaign that starts now.
-    const payload = {
-      broadcastId: campaign.id, scope: 'pending',
-      ...(campaign.awaiting_header_media_url ? { headerMediaUrl: campaign.awaiting_header_media_url } : {}),
-    };
+    const headerMediaUrl = releaseHeaderMedia(template, campaign);
+    const payload = { broadcastId: campaign.id, scope: 'pending', ...(headerMediaUrl ? { headerMediaUrl } : {}) };
     await tx.$executeRaw`INSERT INTO jobs(type,tenant_id,payload,dedupe_key,run_at)
       VALUES('broadcast.dispatch',${accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`broadcast:${campaign.id}:initial`},now())`;
     await audit(tx, accountId, actor, 'campaigns.released_on_approval', campaign.id, { template_id: templateId });

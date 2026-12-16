@@ -8,6 +8,7 @@ import { flagLegacyUncertain, RESUME_MAX_PER_REQUEST, scopeStatuses } from '@/li
 import { randomUUID } from 'node:crypto'
 import { unpauseBroadcast } from '@/lib/broadcasts/pause'
 import { releaseAwaitingCampaignNow } from '@/lib/broadcasts/awaiting-template'
+import { templateApprovalAutosendEnabled } from '@/lib/broadcasts/template-autosend-flag'
 import type { TenantContext } from '@/lib/db/tenant'
 import { requirePlanFeature } from '@/lib/billing/feature-gate'
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body'
@@ -84,7 +85,8 @@ async function resumeAwaiting(scope: TenantContext, id: string, reason: 'awaitin
   if (templateStatus === null)
     return refused('template_missing', 'This campaign\'s template no longer exists. Cancel the campaign, or duplicate it with another template.')
   if (templateStatus !== 'APPROVED')
-    return refused('template_pending', 'Meta has not approved this template yet. The campaign sends by itself once it is approved.')
+    return refused('template_pending', `Meta has not approved this template yet. ${templateApprovalAutosendEnabled()
+      ? 'The campaign sends by itself once it is approved.' : 'Press Resume again once it is approved.'}`)
   if (outcome.refused.length) return changed()
   if (outcome.held.length)
     return refused('campaign_held', 'This campaign cannot start yet: the workspace is on hold, the plan has no campaigns, or its number is not connected.')

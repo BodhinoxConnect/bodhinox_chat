@@ -20,7 +20,8 @@ import { planIncludes } from '@/lib/billing/feature-gate';
 //
 // One answer switches an endpoint off at once: HTTP 410 (Gone), how a
 // receiver such as an automation tool says "unsubscribed" (disabled_reason
-// receiver_gone). That delivery is not retried.
+// receiver_gone). That delivery is not retried. A 410 from a URL that was changed
+// meanwhile is an ordinary failure.
 // ============================================================
 
 import { randomUUID } from 'node:crypto';
@@ -219,8 +220,7 @@ async function recordAttempt(
   event: WebhookEvent,
   deliveryId: string | null,
   attempt: number,
-  result: Attempt,
-  policy = { minFailures: MIN_FAILURES_BEFORE_DISABLE, afterMinutes: DISABLE_AFTER_FAILING_MINUTES }
+  result: Attempt
 ): Promise<boolean> {
   const { data, error } = await db.rpc('record_webhook_attempt', {
     p_endpoint_id: row.id,
@@ -230,8 +230,8 @@ async function recordAttempt(
     p_delivered: result.delivered,
     p_http_status: result.httpStatus ?? 0, // 0 = no HTTP reply; stored as NULL
     p_error: result.error,
-    p_min_failures: policy.minFailures,
-    p_disable_after_minutes: policy.afterMinutes,
+    p_min_failures: MIN_FAILURES_BEFORE_DISABLE,
+    p_disable_after_minutes: DISABLE_AFTER_FAILING_MINUTES,
   });
   if (error) {
     // Ids only: the endpoint URL and payload stay out of logs.
@@ -241,15 +241,20 @@ async function recordAttempt(
   return data === true;
 }
 
-/** Says why a 410 switched the endpoint off. Never throws: without it the endpoint stays off with the general reason. */
-async function markReceiverGone(accountId: string, endpointId: string): Promise<void> {
+/**
+ * A 410 switches the endpoint off, but only while it still has the URL that answered: an admin may have
+ * changed it during the request. `alreadyOff`: this attempt also ended a day of failures. Returns whether
+ * it switched it off; never throws (a database error leaves the job to retry).
+ */
+async function switchOffGone(accountId: string, row: EndpointRow, alreadyOff: boolean): Promise<boolean> {
   try {
-    await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
-      UPDATE webhook_endpoints SET disabled_reason='receiver_gone'
-      WHERE account_id=${accountId}::uuid AND id=${endpointId}::uuid AND is_active=false AND disabled_reason='sustained_failure'`,
-    getWorkerPrisma());
+    return (await withTenant({ accountId, role: 'owner' }, (tx) => tx.$executeRaw`
+      UPDATE webhook_endpoints SET is_active=false, disabled_at=now(), disabled_reason='receiver_gone'
+      WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND url=${row.url} AND (is_active OR ${alreadyOff}::boolean)`,
+    getWorkerPrisma())) > 0;
   } catch {
-    console.error('[webhooks] disable reason not saved for', endpointId);
+    console.error('[webhooks] switching off after a 410 failed for', row.id);
+    return false;
   }
 }
 
@@ -304,12 +309,10 @@ export async function deliverQueuedWebhook(db: DataClient, accountId: string, jo
   const row = data as EndpointRow;
   const event = job.event as WebhookEvent;
   const result = await attemptOne(row, event, job.payload, Math.floor(Date.now() / 1000));
+  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(job.payload), Math.max(1, attempt), result);
   // 410 Gone: the receiver asks to be unsubscribed.
-  const gone = result.httpStatus === 410;
-  const disabledNow = await recordAttempt(db, row, event, deliveryIdOf(job.payload), Math.max(1, attempt), result,
-    gone ? { minFailures: 1, afterMinutes: 0 } : undefined);
-  if (disabledNow) {
-    if (gone) await markReceiverGone(accountId, row.id);
+  const gone = result.httpStatus === 410 && await switchOffGone(accountId, row, disabledNow);
+  if (disabledNow || gone) {
     try {
       await notifyDisabled(accountId, row, gone);
     } catch {

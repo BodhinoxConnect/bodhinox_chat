@@ -2698,6 +2698,7 @@
         "template_unavailable": "Pausada porque Meta pausó, desactivó o rechazó la plantilla de esta campaña. Reanuda cuando Meta la apruebe de nuevo, o duplica la campaña con una plantilla aprobada.",
         "token_invalid": "En pausa porque Meta rechazó el token de acceso de este número (caducado o revocado). Reconecta el número con Facebook en Ajustes, WhatsApp, y después reanuda.",
         "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
+        "awaiting_template_manual": "Esperando a que Meta apruebe la plantilla de esta campaña. Cuando se apruebe, pulsa Reanudar para enviarla. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
         "template_changed": "No enviada: esta plantilla cambió durante la revisión o su oferta ya terminó, así que la campaña ya no coincide con ella. Duplica la campaña para enviarla con la plantilla actual."
       },
       "recipientReason": {
@@ -6179,7 +6180,7 @@
           "unsupported_model": "El proveedor no ofrece este modelo con tu clave. Elige otro modelo.",
           "invalid_base_url": "La dirección del proveedor no es válida o no está permitida. Revísala más abajo.",
           "rate_limited": "El proveedor limita continuamente las solicitudes de esta clave.",
-          "unreachable": "El proveedor no respondió varias veces hoy. Revisa su página de estado y luego prueba la clave."
+          "unreachable": "El proveedor no respondió, o respondió con un error, varias veces hoy. Revisa tu cuenta y el modelo con el proveedor y su página de estado, y luego prueba la clave."
         }
       },
       "behaviourDesc": "Cuéntale al asistente sobre tu negocio: productos, tono, qué puede y qué no puede prometer. Este contexto alimenta tanto los borradores como las respuestas automáticas.",
@@ -24571,7 +24572,8 @@
     "notice": {
       "thresholdTitle": "Se ha usado el {percent} % de un límite del plan",
       "spendTitle": "Los cargos estimados de WhatsApp superaron {limit}",
-      "spendBody": "Las cifras de Meta muestran unos {amount} en cargos de WhatsApp en lo que va de mes. Es una estimación; consulta el importe exacto en la página de facturación de Meta."
+      "spendBody": "Las cifras de Meta muestran unos {amount} en cargos de WhatsApp en lo que va de mes. Es una estimación; consulta el importe exacto en la página de facturación de Meta.",
+      "spendBodyLastMonth": "Las cifras de Meta muestran unos {amount} en cargos de WhatsApp el mes pasado. Es una estimación; consulta el importe exacto en la página de facturación de Meta."
     }
   }
 }

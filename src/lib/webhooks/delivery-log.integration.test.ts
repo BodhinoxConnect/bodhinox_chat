@@ -7,14 +7,14 @@ import { withTenant } from '@/lib/db/tenant';
 import { createAdminClient } from '@/lib/data/admin';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
 
-const reply = vi.hoisted(() => ({ result: { ok: false, error: 'timeout' } as Record<string, unknown> }));
+const reply = vi.hoisted(() => ({ result: { ok: false, error: 'timeout' } as Record<string, unknown>, during: null as null | (() => Promise<unknown>) }));
 vi.mock('@/lib/webhooks/ssrf', async (original) => ({
   ...(await original<typeof import('@/lib/webhooks/ssrf')>()),
   isDeliverableUrl: async () => true,
 }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({
   ...(await original<typeof import('@/lib/webhooks/safe-fetch')>()),
-  safeFetch: async () => reply.result,
+  safeFetch: async () => { await reply.during?.(); return reply.result; },
 }));
 
 const databases = fixtureDatabaseUrls();
@@ -29,6 +29,7 @@ describe.skipIf(!databases)('[SEC-03] outbound webhook failure policy and delive
   }, 60000);
   beforeEach(async () => {
     reply.result = { ok: false, error: 'timeout' };
+    reply.during = null;
     await fixtureOwnerPool().query(
       `UPDATE webhook_endpoints SET is_active=true, failure_count=0, failing_since=NULL, disabled_at=NULL, disabled_reason=NULL
        WHERE id = ANY($1::uuid[])`, [[pair.a.webhookEndpointId, pair.b.webhookEndpointId]]);
@@ -110,6 +111,21 @@ describe.skipIf(!databases)('[SEC-03] outbound webhook failure policy and delive
     const { updateWebhook } = await import('./manage');
     expect(await updateWebhook(createAdminClient({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }),
       a.accountId, a.webhookEndpointId, { is_active: true })).toMatchObject({ is_active: true, disabled_at: null, disabled_reason: null });
+  }, 60000);
+
+  it('keeps an endpoint on when its URL was changed while the old one answered 410', async () => {
+    const { a } = pair;
+    const { updateWebhook } = await import('./manage');
+    reply.result = { ok: true, status: 410 };
+    reply.during = () => updateWebhook(createAdminClient({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }),
+      a.accountId, a.webhookEndpointId, { url: 'https://new-receiver.example.test/hook' });
+    await expect(attempt(1)).rejects.toThrow('Webhook delivery failed');
+    expect(await endpoint(a.webhookEndpointId)).toMatchObject({ is_active: true, failure_count: 1, disabled: false, disabled_reason: null });
+    expect((await fixtureOwnerPool().query("SELECT count(*)::int AS n FROM notifications WHERE account_id=$1 AND type='webhook_disabled'", [a.accountId])).rows[0].n).toBe(0);
+    // The new URL answers 410 itself: switched off.
+    reply.during = null;
+    await attempt(2);
+    expect(await endpoint(a.webhookEndpointId)).toMatchObject({ is_active: false, disabled_reason: 'receiver_gone' });
   }, 60000);
 
   it('trims the log to the newest 100 attempts per endpoint and drops attempts older than 30 days', async () => {

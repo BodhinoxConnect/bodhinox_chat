@@ -36,7 +36,8 @@ export interface GenerateArgs {
  * of the raw text. Throws `AiError` on any provider/network failure, and
  * `AiError` ai_disabled (503) before any request while the deployment kill
  * switch AI_ENABLED is off (see gate.ts). A failure on the workspace's own key
- * is counted for its admins (workspace-key-alert.ts) and thrown unchanged.
+ * is counted for its admins (workspace-key-alert.ts) and thrown unchanged, except
+ * a timeout of the caller's own shorter limit: a healthy, slower model does that too.
  */
 export async function generateReply(args: GenerateArgs): Promise<GenerateResult> {
   assertProviderCallAllowed()
@@ -45,7 +46,7 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
       return await generateOnce(args)
     } catch (error) {
       // Not Gemini's server key, nor the bare config of a key check (no keySource).
-      if (args.config.keySource === 'workspace') await recordWorkspaceKeyFailure(args.config.accountId ?? null, error)
+      if (args.config.keySource === 'workspace' && !hitShorterLimit(args, error)) await recordWorkspaceKeyFailure(args.config.accountId ?? null, error)
       throw error
     }
   }
@@ -68,6 +69,10 @@ export async function generateReply(args: GenerateArgs): Promise<GenerateResult>
     throw error
   }
 }
+
+/** The call ran out of a limit the caller set below the normal one, so the timeout says nothing about the key. */
+const hitShorterLimit = ({ timeoutMs }: GenerateArgs, error: unknown) =>
+  error instanceof AiError && error.code === 'timeout' && !!timeoutMs && timeoutMs > 0 && timeoutMs < aiRequestTimeoutMs()
 
 async function generateOnce(args: GenerateArgs): Promise<GenerateResult> {
   const { config, systemPrompt, messages, maxOutputTokens } = args

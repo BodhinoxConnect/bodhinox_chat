@@ -5,6 +5,7 @@
 // used by the wizard and the campaign report.
 
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
+import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { cn } from '@/lib/utils';
 import type { Broadcast, BroadcastStatus } from '@/types';
 
@@ -44,6 +45,10 @@ export function broadcastWhen(b: WhenFields, t: Translate, timeZone: string = DE
     default: return t('when.sent', { when: when(b.finished_at ?? started) });
   }
 }
+
+/** The pauseReason text: with the approval switch off a waiting campaign does not start by itself. */
+export const pauseReasonKey = (reason: NonNullable<Broadcast['pause_reason']>) =>
+  reason === 'awaiting_template' && !templateApprovalAutosendPublicEnabled() ? 'awaiting_template_manual' : reason;
 
 export type FunnelKey = 'sent' | 'delivered' | 'read' | 'replied' | 'failed';
 

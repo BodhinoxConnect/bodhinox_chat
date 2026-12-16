@@ -54,6 +54,34 @@ describe.skipIf(!databases)('estimated WhatsApp charges alert on PostgreSQL (v1.
     expect(await alerts(a.accountId)).toHaveLength(4);
   });
 
+  it('checks the month before on the first two days of a month, India time, each month once and apart', async () => {
+    const JAN1 = new Date('2026-12-31T19:00:00Z'), JAN2 = new Date('2027-01-02T06:00:00Z'), JAN3 = new Date('2027-01-02T19:00:00Z');
+    await settings(a.accountId, 1000);
+    await cost(a.accountId, '2026-12-31', 1000);
+    // January passes its own amount on day one: both months are told, and neither again.
+    await cost(a.accountId, '2027-01-01', 2000);
+    expect(await runSpendAlert(a.accountId, JAN1)).toBe(true);
+    const bodies = async () => (await alerts(a.accountId)).map((n) => n.body as string);
+    expect((await bodies()).filter((body) => body.includes('₹1,000') && body.includes('for last month'))).toHaveLength(2);
+    expect((await bodies()).filter((body) => body.includes('₹2,000') && body.includes('so far this month'))).toHaveLength(2);
+    expect(await runSpendAlert(a.accountId, JAN2)).toBe(false);
+    expect(await alerts(a.accountId)).toHaveLength(4);
+
+    // Told in December already: January's own mark does not make it say December again.
+    await cost(b.accountId, '2026-12-19', 1000);
+    await settings(b.accountId, 1000);
+    expect(await runSpendAlert(b.accountId, DEC)).toBe(true);
+    await cost(b.accountId, '2027-01-01', 1000);
+    expect(await runSpendAlert(b.accountId, JAN1)).toBe(true);
+    expect(await runSpendAlert(b.accountId, JAN2)).toBe(false);
+    expect(await alerts(b.accountId)).toHaveLength(4);
+
+    // From the third day the month before is closed.
+    await q('DELETE FROM whatsapp_message_costs WHERE account_id=$1 AND day >= $2', [a.accountId, '2027-01-01']);
+    await q('UPDATE workspace_alert_settings SET spend_alert_notified_period=NULL, spend_alert_prior_period=NULL WHERE account_id=$1', [a.accountId]);
+    expect(await runSpendAlert(a.accountId, JAN3)).toBe(false);
+  });
+
   it('alerts once when two runs race', async () => {
     await settings(a.accountId, 100);
     await cost(a.accountId, '2026-12-02', 100);
