@@ -61,6 +61,8 @@ export const NOTIFICATION_EVENTS = [
   'template_approved',
   // The workspace's own AI key keeps failing (src/lib/ai/workspace-key-alert.ts).
   'ai_key_failing',
+  // v1.3-h: a reminder set on a task is due (src/lib/tasks/reminders.ts). Hidden and never raised while TASKS_ON_LEADS_ENABLED is off.
+  'task_due',
 ] as const;
 export type NotificationEvent = (typeof NOTIFICATION_EVENTS)[number];
 
@@ -88,6 +90,7 @@ export const NOTIFICATION_TYPE_BY_EVENT: Record<NotificationEvent, string> = {
   missed_call: 'missed_call',
   template_approved: 'template_approved',
   ai_key_failing: 'ai_key_failing',
+  task_due: 'task_due',
 };
 
 export const CALL_NOTIFICATION_EVENTS = ['incoming_call', 'missed_call'] as const satisfies readonly NotificationEvent[];

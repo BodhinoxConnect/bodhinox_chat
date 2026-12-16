@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { TenantTransaction } from '@/lib/db/tenant';
+import { createLeadTask, createTask, listLeadTasks, MAX_TASK_NOTE } from './core';
+
+const A = '11111111-1111-4111-8111-111111111111';
+const U = '22222222-2222-4222-8222-222222222222';
+const fake = (rows: unknown[] = [{ id: 't' }]) => {
+  const run = vi.fn(async (sql: string, ...values: unknown[]) => { void sql; void values; return rows; });
+  return { tx: { $queryRawUnsafe: run, $queryRaw: async () => rows } as unknown as TenantTransaction, run };
+};
+
+describe('createLeadTask', () => {
+  it('trims the note, reads the reminder and always makes a manual task', async () => {
+    const { tx, run } = fake();
+    await createLeadTask(tx, A, U, { title: ' Call ', kind: 'deal_closing', note: '  ', remind_at: '2026-12-20T09:00:00+05:30' });
+    const [sql, title, note, due, remind] = run.mock.calls[0];
+    expect(sql).toContain("VALUES('manual'");
+    expect([title, note, due, remind]).toEqual(['Call', null, null, new Date('2026-12-20T03:30:00Z')]);
+  });
+  it.each([
+    [{ title: 'x', note: 'n'.repeat(MAX_TASK_NOTE + 1) }, 'note'],
+    [{ title: 'x', note: 5 }, 'note'],
+    [{ title: 'x', remind_at: 'soon' }, 'remind_at'],
+    [{ title: 'x', appointment_id: A }, 'appointment_id'],
+    [{ title: 'x', deal_id: 'nope' }, 'deal_id'],
+    [{ title: ' ' }, 'title'],
+  ])('refuses %o', async (body, field) => {
+    const { tx, run } = fake();
+    await expect(createLeadTask(tx, A, U, body)).rejects.toMatchObject({ field });
+    expect(run).not.toHaveBeenCalled();
+  });
+});
+
+it('the appointment route\'s createTask ignores the lead fields', async () => {
+  const { tx, run } = fake();
+  await createTask(tx, A, U, { title: 'x', note: 5, remind_at: 'soon', conversation_id: 'nope' });
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run.mock.calls[0][0]).not.toMatch(/note|remind_at|conversation_id/);
+});
+
+describe('listLeadTasks', () => {
+  it('never shows a number as a contact\'s or deal\'s name', async () => {
+    const { tx } = fake([{ id: 't', contact_name: '+91 98765 43210', deal_title: 'Villa 12' }]);
+    expect((await listLeadTasks(tx, A))[0]).toMatchObject({ contact_name: null, deal_title: 'Villa 12' });
+  });
+  it('a malformed id matches nothing', async () => {
+    const { tx, run } = fake();
+    expect(await listLeadTasks(tx, A, { dealId: 'nope' })).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+});

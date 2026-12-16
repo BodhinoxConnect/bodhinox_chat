@@ -197,3 +197,14 @@ describe('inbox link with website chat (v1.2-w3)', () => {
     expect(strip(buildSections(['whatsapp'], { webchat: true }))).toEqual(strip(buildSections(['whatsapp'])));
   });
 });
+
+describe('Tasks tab (v1.3-h)', () => {
+  it('is in Sales only while the switch is on, within the tab limit', () => {
+    const sales = (opts?: { tasks?: boolean }) => buildSections(['whatsapp'], opts).find((s) => s.id === 'sales')!.tabs.map((tab) => tab.href);
+    expect(sales()).not.toContain('/tasks');
+    expect(sales({ tasks: false })).toEqual(sales());
+    expect(sales({ tasks: true })).toEqual([...sales(), '/tasks']);
+    expect(sales({ tasks: true }).length).toBeLessThanOrEqual(MAX_TABS);
+    expect(breadcrumbFor('/tasks', buildSections(['whatsapp'], { tasks: true })).map((c) => c.labelKey)).toEqual(['sales', 'tasks']);
+  });
+});

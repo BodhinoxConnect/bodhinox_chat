@@ -97,6 +97,7 @@
     "analytics": "Analytics",
     "ads": "Ads",
     "appointments": "Appointments",
+    "tasks": "Tasks",
     "catalogue": "Catalogue",
     "storeSettings": "Store settings",
     "groups": {
@@ -7707,7 +7708,8 @@
       "new_message_any": "New message",
       "new_lead": "New lead",
       "ai_key_failing": "AI key failing",
-      "template_approved": "Template approved"
+      "template_approved": "Template approved",
+      "task_due": "Task reminder"
     },
     "loadFailed": "Couldn't load notifications."
   },
@@ -14647,6 +14649,10 @@
     "template_approved": {
       "label": "Templates approved",
       "description": "Meta approves a message template, and campaigns waiting for it start."
+    },
+    "task_due": {
+      "label": "Task reminders",
+      "description": "A reminder you or a teammate set on a task is due."
     }
   },
   "TimeZonePicker": {
@@ -17539,7 +17545,8 @@
         "rebook": "Rebook",
         "manual": "Task",
         "meeting_sync": "Meeting link",
-        "meeting_outcome": "Record outcome"
+        "meeting_outcome": "Record outcome",
+        "deal_closing": "Deal closing"
       },
       "statuses": {
         "open": "Open",
@@ -24572,6 +24579,66 @@
       "thresholdTitle": "{percent}% of a plan limit used",
       "spendTitle": "Estimated WhatsApp charges passed {limit}",
       "spendBody": "Meta's figures show about {amount} in WhatsApp charges so far this month. This is an estimate; check Meta's billing page for the exact amount."
+    }
+  },
+  "Tasks": {
+    "title": "Tasks",
+    "scope": {
+      "label": "Whose tasks",
+      "mine": "Mine",
+      "all": "Everyone"
+    },
+    "statuses": {
+      "label": "Status",
+      "open": "Open",
+      "done": "Done",
+      "cancelled": "Cancelled"
+    },
+    "groups": {
+      "overdue": "Overdue",
+      "today": "Today",
+      "upcoming": "Upcoming",
+      "noDate": "No date"
+    },
+    "empty": "No tasks here.",
+    "add": "New task",
+    "edit": "Edit task",
+    "markDone": "Mark done",
+    "cancel": "Cancel task",
+    "reopen": "Reopen",
+    "reminder": "Reminder",
+    "errors": {
+      "gone": "This task is no longer available.",
+      "readOnly": "You can view tasks but not change them.",
+      "tooMany": "Too many changes at once. Wait a moment and try again.",
+      "failed": "Could not save the task. Check the details and try again."
+    },
+    "form": {
+      "title": "Title",
+      "note": "Note",
+      "due": "Due date",
+      "remindDate": "Remind me on",
+      "remindTime": "Reminder time",
+      "assignee": "Assigned to",
+      "unassigned": "Unassigned",
+      "save": "Save"
+    },
+    "links": {
+      "chat": "Chat",
+      "deal": "Deal",
+      "contact": "Contact",
+      "appointment": "Appointment"
+    },
+    "kinds": {
+      "manual": "Task",
+      "next_step": "Next step",
+      "rebook": "Rebook",
+      "meeting_sync": "Meeting link",
+      "meeting_outcome": "Record outcome",
+      "deal_closing": "Deal closing"
+    },
+    "notification": {
+      "title": "Task reminder"
     }
   }
 }

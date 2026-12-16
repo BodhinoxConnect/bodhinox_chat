@@ -97,6 +97,7 @@
     "analytics": "분석",
     "ads": "광고",
     "appointments": "예약",
+    "tasks": "할 일",
     "catalogue": "카탈로그",
     "storeSettings": "스토어 설정",
     "groups": {
@@ -7707,7 +7708,8 @@
       "new_message_any": "새 메시지",
       "new_lead": "새 리드",
       "ai_key_failing": "AI 키 오류",
-      "template_approved": "템플릿 승인됨"
+      "template_approved": "템플릿 승인됨",
+      "task_due": "할 일 알림"
     },
     "loadFailed": "알림을 불러오지 못했습니다."
   },
@@ -14647,6 +14649,10 @@
     "template_approved": {
       "label": "템플릿 승인",
       "description": "Meta가 메시지 템플릿을 승인하고, 승인을 기다리던 캠페인이 시작됩니다."
+    },
+    "task_due": {
+      "label": "할 일 알림",
+      "description": "나 또는 팀원이 할 일에 설정한 알림 시간이 되었습니다."
     }
   },
   "TimeZonePicker": {
@@ -17539,7 +17545,8 @@
         "rebook": "재예약",
         "manual": "할 일",
         "meeting_sync": "회의 링크",
-        "meeting_outcome": "결과 기록"
+        "meeting_outcome": "결과 기록",
+        "deal_closing": "거래 마감"
       },
       "statuses": {
         "open": "열림",
@@ -24572,6 +24579,66 @@
       "thresholdTitle": "요금제 한도의 {percent}% 사용",
       "spendTitle": "예상 WhatsApp 요금이 {limit}을(를) 넘었습니다",
       "spendBody": "Meta 수치에 따르면 이번 달 현재까지 WhatsApp 요금은 약 {amount}입니다. 예상 금액이므로 정확한 금액은 Meta 결제 페이지에서 확인하세요."
+    }
+  },
+  "Tasks": {
+    "title": "할 일",
+    "scope": {
+      "label": "누구의 할 일",
+      "mine": "내 할 일",
+      "all": "전체"
+    },
+    "statuses": {
+      "label": "상태",
+      "open": "열림",
+      "done": "완료",
+      "cancelled": "취소됨"
+    },
+    "groups": {
+      "overdue": "기한 지남",
+      "today": "오늘",
+      "upcoming": "예정",
+      "noDate": "날짜 없음"
+    },
+    "empty": "여기에는 할 일이 없습니다.",
+    "add": "새 할 일",
+    "edit": "할 일 편집",
+    "markDone": "완료로 표시",
+    "cancel": "할 일 취소",
+    "reopen": "다시 열기",
+    "reminder": "알림 시간",
+    "errors": {
+      "gone": "이 할 일은 더 이상 볼 수 없습니다.",
+      "readOnly": "할 일을 볼 수는 있지만 변경할 수는 없습니다.",
+      "tooMany": "한 번에 너무 많이 변경했습니다. 잠시 후 다시 시도하세요.",
+      "failed": "할 일을 저장하지 못했습니다. 입력 내용을 확인하고 다시 시도하세요."
+    },
+    "form": {
+      "title": "제목",
+      "note": "메모",
+      "due": "기한",
+      "remindDate": "알림 날짜",
+      "remindTime": "알림 시각",
+      "assignee": "담당",
+      "unassigned": "미지정",
+      "save": "저장"
+    },
+    "links": {
+      "chat": "채팅",
+      "deal": "거래",
+      "contact": "연락처",
+      "appointment": "예약"
+    },
+    "kinds": {
+      "manual": "할 일",
+      "next_step": "다음 단계",
+      "rebook": "재예약",
+      "meeting_sync": "회의 링크",
+      "meeting_outcome": "결과 기록",
+      "deal_closing": "거래 마감"
+    },
+    "notification": {
+      "title": "할 일 알림"
     }
   }
 }

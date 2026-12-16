@@ -633,3 +633,8 @@ describe('fixed CRM resource authorization', () => {
     ).toThrow();
   });
 });
+
+it('keeps tasks off the generic API: their chat visibility and reminders are checked only by /api/tasks (v1.3-h)', () => {
+  expect(() => getResource('tasks', true)).toThrow();
+  expect(() => resourceBySlug('tasks')).toThrow();
+});

@@ -35,7 +35,7 @@ vi.mock('@/lib/whatsapp/meta-api', async (original) => ({
 const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
-type Extra = Record<'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
+type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
   | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
@@ -84,6 +84,8 @@ const BRIDGE_ON = {
 };
 // Incoming webhook links (v1.2-d): every settings route answers 404 while the switch is off, before any lookup.
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
+// Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
+const TASKS_ON = { TASKS_ON_LEADS_ENABLED: 'true' };
 const BRIDGE_SDP = 'v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\ns=-\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=fingerprint:sha-256 AA:BB\r\n';
 
 const id = (key: keyof TenantFixture) => (b: Ids) => ({ id: b[key] as string });
@@ -225,6 +227,7 @@ export const CASES: Case[] = [
   { route: 'appointments/[id]', method: 'GET', params: id('appointmentId') },
   // Batch 3: another workspace's booking has no deal options; another workspace's contact has no bookings card.
   { route: 'appointments/[id]/deals', method: 'GET', params: id('appointmentId') },
+  { route: 'tasks/[id]', method: 'PATCH', params: extra('task'), body: () => ({ title: 'p15 taken over', status: 'done' }), env: TASKS_ON },
   { route: 'appointments/contact/[contactId]', method: 'GET', params: (b) => ({ contactId: b.contactId }) },
   { route: 'appointments/[id]', method: 'PATCH', params: id('appointmentId'), body: () => ({ action: 'cancel', reason: 'staff', expected_version: 1 }) },
   { route: 'appointments/services/[id]', method: 'PATCH', params: rid('appointment_services'), body: () => ({ name: 'p15 tamper' }) },
@@ -615,6 +618,7 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const webWidget = await one('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',
     [a, `p15 widget ${tag}`, `wk_${randomUUID().replace(/-/g, '').slice(0, 24)}`]);
   return {
+    task: await one("INSERT INTO tasks(account_id,kind,title,conversation_id,created_by) VALUES($1,'manual',$2,$3,$4)", [a, `p15 task ${tag}`, t.conversationId, u]),
     list: await one('INSERT INTO contact_lists(account_id,user_id,name) VALUES($1,$2,$3)', [a, u, `p15 list ${tag}`]),
     segment: await one('INSERT INTO segments(account_id,user_id,name,filter) VALUES($1,$2,$3,$4::jsonb)', [a, u, `p15 segment ${tag}`,
       JSON.stringify({ conditions: [{ field: 'tags', op: 'has_any', tagIds: [t.ids.tags] }] })]),

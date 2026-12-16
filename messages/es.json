@@ -97,6 +97,7 @@
     "analytics": "Analíticas",
     "ads": "Anuncios",
     "appointments": "Citas",
+    "tasks": "Tareas",
     "catalogue": "Catálogo",
     "storeSettings": "Ajustes de la tienda",
     "groups": {
@@ -7707,7 +7708,8 @@
       "new_message_any": "Mensaje nuevo",
       "new_lead": "Nuevo lead",
       "ai_key_failing": "La clave de IA falla",
-      "template_approved": "Plantilla aprobada"
+      "template_approved": "Plantilla aprobada",
+      "task_due": "Recordatorio de tarea"
     },
     "loadFailed": "No se pudieron cargar las notificaciones."
   },
@@ -14647,6 +14649,10 @@
     "template_approved": {
       "label": "Plantillas aprobadas",
       "description": "Meta aprueba una plantilla de mensaje y empiezan las campañas que la esperaban."
+    },
+    "task_due": {
+      "label": "Recordatorios de tareas",
+      "description": "Llegó la hora de un recordatorio que tú o un compañero pusieron en una tarea."
     }
   },
   "TimeZonePicker": {
@@ -17539,7 +17545,8 @@
         "rebook": "Volver a reservar",
         "manual": "Tarea",
         "meeting_sync": "Enlace de la reunión",
-        "meeting_outcome": "Registrar resultado"
+        "meeting_outcome": "Registrar resultado",
+        "deal_closing": "Cierre del negocio"
       },
       "statuses": {
         "open": "Abierta",
@@ -24572,6 +24579,66 @@
       "thresholdTitle": "Se ha usado el {percent} % de un límite del plan",
       "spendTitle": "Los cargos estimados de WhatsApp superaron {limit}",
       "spendBody": "Las cifras de Meta muestran unos {amount} en cargos de WhatsApp en lo que va de mes. Es una estimación; consulta el importe exacto en la página de facturación de Meta."
+    }
+  },
+  "Tasks": {
+    "title": "Tareas",
+    "scope": {
+      "label": "De quién son las tareas",
+      "mine": "Mías",
+      "all": "Todas"
+    },
+    "statuses": {
+      "label": "Estado",
+      "open": "Abiertas",
+      "done": "Hechas",
+      "cancelled": "Canceladas"
+    },
+    "groups": {
+      "overdue": "Vencidas",
+      "today": "Hoy",
+      "upcoming": "Próximas",
+      "noDate": "Sin fecha"
+    },
+    "empty": "No hay tareas aquí.",
+    "add": "Nueva tarea",
+    "edit": "Editar tarea",
+    "markDone": "Marcar como hecha",
+    "cancel": "Cancelar tarea",
+    "reopen": "Reabrir",
+    "reminder": "Recordatorio",
+    "errors": {
+      "gone": "Esta tarea ya no está disponible.",
+      "readOnly": "Puedes ver las tareas, pero no cambiarlas.",
+      "tooMany": "Demasiados cambios a la vez. Espera un momento e inténtalo de nuevo.",
+      "failed": "No se pudo guardar la tarea. Revisa los datos e inténtalo de nuevo."
+    },
+    "form": {
+      "title": "Título",
+      "note": "Nota",
+      "due": "Fecha de vencimiento",
+      "remindDate": "Recordar el",
+      "remindTime": "Hora del recordatorio",
+      "assignee": "Asignada a",
+      "unassigned": "Sin asignar",
+      "save": "Guardar"
+    },
+    "links": {
+      "chat": "Chat",
+      "deal": "Negocio",
+      "contact": "Contacto",
+      "appointment": "Cita"
+    },
+    "kinds": {
+      "manual": "Tarea",
+      "next_step": "Siguiente paso",
+      "rebook": "Volver a reservar",
+      "meeting_sync": "Enlace de la reunión",
+      "meeting_outcome": "Registrar resultado",
+      "deal_closing": "Cierre del negocio"
+    },
+    "notification": {
+      "title": "Recordatorio de tarea"
     }
   }
 }
