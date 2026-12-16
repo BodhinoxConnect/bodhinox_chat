@@ -185,12 +185,13 @@ export async function createNotification(
         ON CONFLICT DO NOTHING`;
       if (queued) result.emailQueued.push(recipient.user_id);
     }
-    // Browser push: a payload-free wake-up sent by the worker (push-delivery.ts),
-    // which applies quiet hours at send time. Nothing here leaves the database.
+    // Browser push, sent by the worker (push-delivery.ts), which applies quiet hours and, for members who
+    // opted in, builds the alert's text at send time. Nothing here leaves the database.
     if (recipient.push) {
       await tx.$executeRaw`
-        INSERT INTO notification_push_queue(account_id,user_id,event,notification_id,dedupe_key)
-        VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,${dedupeKey})
+        INSERT INTO notification_push_queue(account_id,user_id,event,notification_id,dedupe_key,conversation_id)
+        VALUES(${input.accountId}::uuid,${recipient.user_id}::uuid,${input.event},${notificationId}::uuid,${dedupeKey},
+          ${conversationId}::uuid)
         ON CONFLICT DO NOTHING`;
     }
   }

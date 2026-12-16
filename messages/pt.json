@@ -23771,5 +23771,30 @@
     "settingsDescPrompt": "Abra neste dispositivo como um app.",
     "settingsDescIos": "Adicione à Tela de Início.",
     "settingsInstalled": "Instalado neste dispositivo"
+  },
+  "PushPreview": {
+    "groupTitle": "O que os alertas mostram",
+    "memberTitle": "Mostrar nome e mensagem nos alertas",
+    "memberHint": "Aparece na tela de bloqueio. Enviado criptografado ao seu dispositivo.",
+    "forbiddenHint": "Seu espaço de trabalho não permite isso.",
+    "workspaceTitle": "Não permitir nomes e mensagens nos alertas deste espaço de trabalho",
+    "workspaceHint": "Vale para todos os membros.",
+    "policySaved": "Regra do espaço de trabalho salva.",
+    "policyFailed": "Não foi possível salvar a regra do espaço de trabalho. Tente novamente.",
+    "someone": "Um cliente",
+    "newMessage": "Nova mensagem",
+    "summary": "{count} novas notificações",
+    "testTitle": "Alerta de teste",
+    "testBody": "Nomes e mensagens aparecerão aqui.",
+    "media": {
+      "image": "Enviou uma foto",
+      "video": "Enviou um vídeo",
+      "audio": "Enviou uma mensagem de voz",
+      "document": "Enviou um documento",
+      "sticker": "Enviou uma figurinha",
+      "location": "Enviou uma localização",
+      "contact": "Enviou um contato",
+      "other": "Enviou uma mensagem"
+    }
   }
 }

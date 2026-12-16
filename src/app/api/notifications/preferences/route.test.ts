@@ -7,12 +7,17 @@ const mocks = vi.hoisted(() => ({
   rate: vi.fn(() => ({ success: true })),
   member: vi.fn(),
   writeQuiet: vi.fn(),
+  writePreview: vi.fn(),
+  policy: vi.fn(),
+  push: { on: false, available: false },
 }));
 vi.mock('@/lib/settings/member-preferences', () => ({
   getMemberPreferences: mocks.member,
   writeQuietHours: mocks.writeQuiet,
+  writePushPreview: mocks.writePreview,
 }));
-vi.mock('@/lib/notifications/web-push', () => ({ webPushAvailable: () => false }));
+vi.mock('@/lib/notifications/push-preview', () => ({ pushPreviewEnabled: () => mocks.push.on, getPushPreviewPolicy: mocks.policy }));
+vi.mock('@/lib/notifications/web-push', () => ({ webPushAvailable: () => mocks.push.available }));
 vi.mock('@/lib/auth/account', () => ({
   getCurrentAccount: mocks.getCurrentAccount,
   toErrorResponse: (error: { status?: number }) => Response.json({ error: 'Denied' }, { status: error.status ?? 500 }),
@@ -39,14 +44,19 @@ beforeEach(() => {
   mocks.get.mockResolvedValue(prefs);
   mocks.save.mockResolvedValue(prefs);
   mocks.rate.mockReturnValue({ success: true });
-  mocks.member.mockResolvedValue({ language: null, quiet_hours: { enabled: true, start: 1320, end: 420, time_zone: 'Asia/Kolkata', allow_mentions: true } });
+  mocks.member.mockResolvedValue({ language: null, quiet_hours: { enabled: true, start: 1320, end: 420, time_zone: 'Asia/Kolkata', allow_mentions: true }, push_preview: true });
+  mocks.policy.mockResolvedValue(false);
+  mocks.push.on = false;
+  mocks.push.available = false;
 });
+const NO_PREVIEW = { available: false, enabled: false, forbidden: false, can_manage: false };
 const QUIET_VIEW = { enabled: true, start: '22:00', end: '07:00', time_zone: 'Asia/Kolkata', allow_mentions: true };
 const put = (body: unknown) => new Request('http://local.test/api/notifications/preferences', { method: 'PUT', body: JSON.stringify(body) });
 
 it('returns the caller’s own preferences, privately, with email availability', async () => {
   const response = await GET();
-  expect(await response.json()).toEqual({ preferences: prefs, email_available: false, push_available: false, quiet_hours: QUIET_VIEW });
+  expect(await response.json()).toEqual({ preferences: prefs, email_available: false, push_available: false, quiet_hours: QUIET_VIEW, push_preview: NO_PREVIEW });
+  expect(mocks.policy).not.toHaveBeenCalled();
   expect(response.headers.get('Cache-Control')).toContain('private');
   expect(mocks.get).toHaveBeenCalledWith({ accountId: 'tenant-a', userId: 'user-a', role: 'viewer' });
 });
@@ -99,4 +109,33 @@ it('rate-limits saves', async () => {
   mocks.rate.mockReturnValue({ success: false });
   expect((await PUT(put({ preferences: prefs }))).status).toBe(429);
   expect(mocks.save).not.toHaveBeenCalled();
+});
+
+it('ignores the push preview choice while the switch is off', async () => {
+  for (const push_preview of [true, 'yes']) {
+    const response = await PUT(put({ preferences: prefs, push_preview }));
+    expect(response.status).toBe(200);
+    expect((await response.json()).push_preview).toEqual(NO_PREVIEW);
+  }
+  expect(mocks.save.mock.calls.map((call) => call[2])).toEqual([undefined, undefined]);
+});
+
+it('saves the push preview choice with quiet hours in one transaction, for the session member only', async () => {
+  mocks.push.on = mocks.push.available = true;
+  const tx = {};
+  mocks.save.mockImplementation(async (_ctx: unknown, _updates: unknown, extra?: (t: unknown) => Promise<void>) => { await extra?.(tx); return prefs; });
+  const response = await PUT(put({ preferences: prefs, push_preview: true,
+    quiet_hours: { enabled: true, start: '22:30', end: '06:00', time_zone: 'UTC', allow_mentions: false } }));
+  expect(response.status).toBe(200);
+  expect(mocks.writePreview).toHaveBeenCalledWith(tx, 'tenant-a', 'user-a', true);
+  expect(mocks.writeQuiet).toHaveBeenCalledWith(tx, 'tenant-a', 'user-a', expect.anything());
+  expect((await PUT(put({ preferences: prefs, push_preview: 'yes' }))).status).toBe(400);
+  expect(mocks.save).toHaveBeenCalledTimes(1);
+});
+
+it.each([['owner', true], ['admin', true], ['agent', false], ['viewer', false]])('shows the workspace rule to %s (can manage: %s)', async (role, can_manage) => {
+  mocks.push.on = mocks.push.available = true;
+  mocks.policy.mockResolvedValue(true);
+  mocks.getCurrentAccount.mockResolvedValue({ ...ctx, role });
+  expect((await (await GET()).json()).push_preview).toEqual({ available: true, enabled: true, forbidden: true, can_manage });
 });

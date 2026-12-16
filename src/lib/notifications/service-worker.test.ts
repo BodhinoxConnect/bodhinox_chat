@@ -86,6 +86,41 @@ describe('service worker', () => {
     expect(html).toContain('You are offline');
   });
 
+  const CHAT = { v: 1, title: 'Asha', body: 'Is my order ready?', link: '/inbox?c=abc', tag: 'conv-abc', count: 1 };
+  /** What the alert showed, and where a click on it went. */
+  async function push(data?: { json: () => unknown }) {
+    const { handlers, scope } = load('title=T&body=B');
+    const waits: Promise<unknown>[] = [];
+    const waitUntil = (promise: Promise<unknown>) => { waits.push(promise); };
+    handlers.get('push')!({ waitUntil, data });
+    expect(scope.registration.showNotification).toHaveBeenCalledTimes(1);
+    const [title, options] = scope.registration.showNotification.mock.calls[0] as unknown as [string, { body: string; tag: string; data: { link: string } }];
+    handlers.get('notificationclick')!({ waitUntil, notification: { close: vi.fn(), data: options.data } });
+    await Promise.all(waits);
+    return { title, body: options.body, tag: options.tag, opened: (scope.clients.openWindow.mock.calls as unknown as [string][])[0][0] };
+  }
+
+  it('shows a payload and opens its chat', async () => {
+    expect(await push({ json: () => CHAT })).toEqual({ title: 'Asha', body: 'Is my order ready?', tag: 'conv-abc', opened: `${ORIGIN}/inbox?c=abc` });
+    const long = await push({ json: () => ({ ...CHAT, title: 'x'.repeat(300), body: 'y'.repeat(900), tag: 'a b' }) });
+    expect([long.title.length, long.body.length, long.tag]).toEqual([80, 200, 'bodhinox-notification']);
+  });
+
+  it.each([
+    ['no data', undefined],
+    ['text that is not JSON', { json: () => { throw new SyntaxError('x'); } }],
+    ['another version', { json: () => ({ ...CHAT, v: 2 }) }],
+    ['an empty title', { json: () => ({ ...CHAT, title: '' }) }],
+    ['null', { json: () => null }],
+  ])('still shows the generic alert for %s', async (_name, data) => {
+    expect(await push(data)).toEqual({ title: 'T', body: 'B', tag: 'bodhinox-notification', opened: `${ORIGIN}/notifications` });
+  });
+
+  it.each(['//evil.example', 'https://evil.example/x', '/\\evil.example', '/\tx', 'javascript:alert(1)', `/${'x'.repeat(600)}`, 42, undefined])(
+    'never opens %j', async (link) => {
+      expect((await push({ json: () => ({ ...CHAT, link }) })).opened).toBe(`${ORIGIN}/notifications`);
+    });
+
   it('stores nothing and loads no other script', () => {
     expect(SOURCE).not.toMatch(/\bcaches\b|importScripts|indexedDB/);
   });

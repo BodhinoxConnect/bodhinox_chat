@@ -23771,5 +23771,30 @@
     "settingsDescPrompt": "Open it on this device like an app.",
     "settingsDescIos": "Add it to your Home Screen.",
     "settingsInstalled": "Installed on this device"
+  },
+  "PushPreview": {
+    "groupTitle": "What alerts show",
+    "memberTitle": "Show name and message in alerts",
+    "memberHint": "Visible on your lock screen. Sent encrypted to your device.",
+    "forbiddenHint": "Your workspace does not allow this.",
+    "workspaceTitle": "Do not allow names and messages in alerts for this workspace",
+    "workspaceHint": "Applies to every member.",
+    "policySaved": "Workspace rule saved.",
+    "policyFailed": "Could not save the workspace rule. Try again.",
+    "someone": "A customer",
+    "newMessage": "New message",
+    "summary": "{count} new notifications",
+    "testTitle": "Test alert",
+    "testBody": "Names and messages will show here.",
+    "media": {
+      "image": "Sent a photo",
+      "video": "Sent a video",
+      "audio": "Sent a voice message",
+      "document": "Sent a document",
+      "sticker": "Sent a sticker",
+      "location": "Sent a location",
+      "contact": "Sent a contact",
+      "other": "Sent a message"
+    }
   }
 }

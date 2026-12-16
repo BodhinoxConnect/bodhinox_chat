@@ -2,10 +2,12 @@
  * Bodhinox service worker: browser push, and the installed app's offline page. It stores nothing: no
  * copies of pages, API answers or files.
  *
- * Pushes carry no payload, so nothing about a conversation passes through the
- * browser vendor's push service. The alert text is the translated label the
- * app passed in this script's URL when it registered (?title=&body=), and a
- * click opens the in-app notification list, which needs a signed-in session.
+ * Most pushes carry no payload: the alert text is the translated label the app
+ * passed in this script's URL when it registered (?title=&body=), and a click
+ * opens the in-app notification list, which needs a signed-in session. For a
+ * member who turned previews on, the push carries the contact's name and
+ * message, encrypted to this device (the browser vendor's push service cannot
+ * read it), and a click opens that chat. Only paths of this app are opened.
  *
  * The offline page exists only when the app registered this script with pwa=1 (PWA_INSTALL_ENABLED on);
  * without it there is no fetch handler at all. Its translated text also comes from this URL.
@@ -17,19 +19,44 @@ const BODY = (params.get('body') || '').slice(0, 160);
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
 
+/** A path of this app, else the notification list. */
+function safeLink(value) {
+  if (typeof value !== 'string' || value.length > 500 || !value.startsWith('/') || value.startsWith('//')
+    || /[\\\u0000-\u001f\u007f]/.test(value)) return '/notifications';
+  try {
+    const url = new URL(value, self.location.origin);
+    return url.origin === self.location.origin ? url.pathname + url.search : '/notifications';
+  } catch {
+    return '/notifications';
+  }
+}
+
+/** The push's payload, or null for the generic alert. */
+function readPayload(event) {
+  try {
+    const data = event.data ? event.data.json() : null;
+    return data && data.v === 1 && typeof data.title === 'string' && data.title && typeof data.body === 'string' ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+// Every push shows an alert: iOS ends the subscription of an app that stays silent.
 self.addEventListener('push', (event) => {
-  event.waitUntil(self.registration.showNotification(TITLE, {
-    body: BODY,
-    tag: 'bodhinox-notification',
+  const payload = readPayload(event);
+  event.waitUntil(self.registration.showNotification(payload ? payload.title.slice(0, 80) : TITLE, {
+    body: payload ? payload.body.slice(0, 200) : BODY,
+    tag: payload && typeof payload.tag === 'string' && /^[a-z0-9-]{1,80}$/i.test(payload.tag) ? payload.tag : 'bodhinox-notification',
     renotify: true,
     icon: '/brand/khaga-mark-sun-orange.webp',
+    data: { link: payload ? safeLink(payload.link) : '/notifications' },
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil((async () => {
-    const target = new URL('/notifications', self.location.origin).href;
+    const target = new URL(safeLink(event.notification.data && event.notification.data.link), self.location.origin).href;
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const client of windows) {
       if (new URL(client.url).origin !== self.location.origin) continue;
