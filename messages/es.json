@@ -3818,7 +3818,7 @@
         "timeoutHelp": "Hasta 7 días. Déjalo vacío para esperar hasta el límite de inactividad del flujo.",
         "afterTimeoutLabel": "Al agotarse el tiempo, ir a",
         "failurePath": "Continuar por una ruta de fallo",
-        "failurePathHint": "Si este mensaje no se puede enviar, el flujo sigue desde el puerto Fallido en lugar de detenerse. No se usa cuando no está claro si el mensaje salió.",
+        "failurePathHint": "Si WhatsApp o Instagram rechaza este mensaje al enviarlo, o la ventana de 24 horas está cerrada, el flujo sigue desde el puerto Fallido en lugar de detenerse. No se usa cuando no está claro si el mensaje salió ni cuando la entrega falla más tarde.",
         "templateLabel": "Plantilla",
         "pickTemplate": "Elige una plantilla aprobada",
         "templateHelp": "Solo aparecen plantillas aprobadas. Una plantilla puede enviarse fuera de la ventana de 24 horas.",

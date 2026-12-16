@@ -1464,6 +1464,6 @@ Usage alert settings and estimated WhatsApp charges alert (v1.3-e, `feat/v1-3-e`
 
 Failed path on flow message steps (v1.3-f, `feat/v1-3-f`): no migration, job type, table, dependency or Meta permission. One new variable, `FLOW_SEND_FAILURE_PATH_ENABLED` (off).
 - **Behaviour change:** none while the variable is unset.
-- **Variable:** `FLOW_SEND_FAILURE_PATH_ENABLED=true` (exactly) on Bodhinox-Web **and** Bodhinox-Worker; read at run time, so a restart is enough. Set the worker first: with web only, authors can connect a path but runs still fail as before.
+- **Variable:** `FLOW_SEND_FAILURE_PATH_ENABLED=true` (exactly) on Bodhinox-Web **and** Bodhinox-Worker; read at run time, so a restart is enough. Set the worker first: with web only, authors can connect a path but runs still fail as before, and nothing warns about the mismatch.
 - **Check after turning it on:** in a test flow, turn on **Continue on a Failed path** on a text step, connect it to an approved template, and run it for a test contact whose last message is over 24 hours old: only the template arrives, the run ends completed, and `SELECT payload FROM flow_run_events WHERE payload->>'reason'='send_failed_path_taken' ORDER BY created_at DESC LIMIT 5;` shows `window_closed`.
 - **Rollback:** unset the variable on both services. Published flows keep the connection, which is ignored: a refused send ends the run as before. Redeploying the previous release is also safe.

@@ -108,4 +108,10 @@ describe('AI drafts', () => {
   });
 
   it('never fails a draft over an unusable value', () => { expect(draft(7).errors).toEqual([]); });
+
+  it('drops paths that would make the draft a loop', () => {
+    on();
+    expect(draft('a').errors).toEqual([]);
+    expect(paths('a')).toEqual(['', '', '', '']);
+  });
 });

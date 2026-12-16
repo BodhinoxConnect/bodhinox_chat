@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
   queries: [] as { sql: string; values: unknown[] }[],
   intents: [] as unknown[],
+  recorded: [] as { code: string | null }[],
+  logFails: false,
   lastCustomerAt: new Date() as Date | null,
   queryFails: false,
   events: [] as { type: string; key: string | null; payload: Record<string, unknown> }[],
@@ -21,13 +23,14 @@ vi.mock('@/lib/db/tenant', () => ({
     $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
       h.queries.push({ sql: strings.join('?'), values });
       if (h.queryFails) throw new Error('db down');
+      if (strings.join('?').includes('flow_run_events')) return h.recorded;
       return strings.join('?').includes('outbound_intents') ? h.intents : [{ last_customer_at: h.lastCustomerAt }];
     },
   }),
 }));
 vi.mock('./run', async (load) => ({
   ...(await load<typeof import('./run')>()),
-  logEvent: async (_db: unknown, _run: string, type: string, key: string | null, payload: Record<string, unknown> = {}) => { h.events.push({ type, key, payload }); },
+  logEvent: async (_db: unknown, _run: string, type: string, key: string | null, payload: Record<string, unknown> = {}) => { if (h.logFails) throw new Error('db down'); h.events.push({ type, key, payload }); },
 }));
 vi.mock('./commerce', async (load) => ({ ...(await load<typeof import('./commerce')>()), setRunVars: h.vars }));
 vi.mock('./control', async (load) => ({
@@ -81,7 +84,7 @@ import { NoNumberError } from '@/lib/whatsapp/numbers';
 import { StagingSendRefusedError } from '@/lib/runtime/staging-guard';
 import { advanceFromNodeKey } from '../engine';
 import type { FlowNodeRow, FlowRunRow } from '../types';
-import { divertSendFailure, sendFailureCode, takeSendFailurePath, windowClosedFailurePath } from './send-failure';
+import { divertSendFailure, recordedFailurePath, sendFailureCode, takeSendFailurePath, windowClosedFailurePath } from './send-failure';
 
 const meta = (httpStatus: number, code?: number) => new MetaApiError('Private text from Meta', { httpStatus, code });
 const run = (): FlowRunRow => ({
@@ -96,7 +99,7 @@ const db = { from: () => chain } as never;
 
 beforeEach(() => {
   vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', 'true');
-  Object.assign(h, { queries: [], intents: [], lastCustomerAt: new Date(), queryFails: false, events: [], ended: [], channel: 'whatsapp', instagramOpen: true });
+  Object.assign(h, { queries: [], intents: [], recorded: [], logFails: false, lastCustomerAt: new Date(), queryFails: false, events: [], ended: [], channel: 'whatsapp', instagramOpen: true });
   h.vars.mockReset().mockResolvedValue(undefined);
   h.send.mockReset().mockResolvedValue('wamid.1');
 });
@@ -162,7 +165,7 @@ describe('takeSendFailurePath', () => {
   it('is not taken when a message of the step may have gone out, or when that cannot be checked', async () => {
     h.intents = [{ '?column?': 1 }];
     expect(await takeSendFailurePath(db, run(), wired, 'meta_1')).toBeNull();
-    expect(h.queries[0].values).toEqual(['acc1', 'acc1:flow:run1:a_b:', 'acc1:flow:run1:a_b:4:0']);
+    expect(h.queries[0].values).toEqual(['acc1', 'acc1:flow:run1:a\\_b:%', 'acc1:flow:run1:a_b:4:0']);
     h.intents = [];
     h.queryFails = true;
     expect(await takeSendFailurePath(db, run(), wired, 'meta_1')).toBeNull();
@@ -171,7 +174,7 @@ describe('takeSendFailurePath', () => {
 
   it('logs one event with the code and stores last_error_code', async () => {
     expect(await divertSendFailure(db, run(), wired, meta(400, 131026))).toBe('backup');
-    expect(h.events).toEqual([{ type: 'error', key: 'a_b', payload: { reason: 'send_failed_path_taken', code: 'meta_131026', node_type: 'send_message', to: 'backup' } }]);
+    expect(h.events).toEqual([{ type: 'error', key: 'a_b', payload: { reason: 'send_failed_path_taken', code: 'meta_131026', node_type: 'send_message', to: 'backup', transition_seq: 4, reprompt_count: 0 } }]);
     expect(h.vars.mock.calls[0][2]).toEqual({ last_error_code: 'meta_131026' });
   });
 
@@ -179,6 +182,36 @@ describe('takeSendFailurePath', () => {
     h.vars.mockRejectedValue(new Error('db down'));
     expect(await takeSendFailurePath(db, run(), wired, 'no_number')).toBe('backup');
     expect(h.events.map((e) => e.payload.reason)).toEqual(['send_failed_path_taken', 'send_failure_var_failed']);
+  });
+});
+
+describe('a re-run after the path was taken', () => {
+  const wired = step('send_message', { failure_next: 'backup' }, 'a_b');
+
+  it('follows the recorded path of this visit and stores the code again, without a second event', async () => {
+    h.recorded = [{ code: 'meta_131026' }];
+    expect(await recordedFailurePath(db, run(), wired)).toBe('backup');
+    expect(h.queries[0].values).toEqual(['acc1', 'run1', 'a_b', 'send_failed_path_taken', '4', '0']);
+    expect(h.vars.mock.calls[0][2]).toEqual({ last_error_code: 'meta_131026' });
+    expect(h.events).toEqual([]);
+  });
+
+  it('is nothing without a record, on a failed read, unconnected (no query) or switched off (no query)', async () => {
+    expect(await recordedFailurePath(db, run(), wired)).toBeNull();
+    h.recorded = [{ code: 'meta_131026' }];
+    h.queryFails = true;
+    expect(await recordedFailurePath(db, run(), wired)).toBeNull();
+    Object.assign(h, { queryFails: false, queries: [] });
+    expect(await recordedFailurePath(db, run(), step('send_message'))).toBeNull();
+    vi.stubEnv('FLOW_SEND_FAILURE_PATH_ENABLED', '');
+    expect(await recordedFailurePath(db, run(), wired)).toBeNull();
+    expect(h.queries).toEqual([]);
+  });
+
+  it('never throws: a path that cannot be recorded is not taken', async () => {
+    h.logFails = true;
+    expect(await takeSendFailurePath(db, run(), wired, 'meta_1')).toBeNull();
+    expect(h.vars).not.toHaveBeenCalled();
   });
 });
 

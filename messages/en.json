@@ -3818,7 +3818,7 @@
         "timeoutHelp": "Up to 7 days. Leave empty to wait until the flow's inactivity limit.",
         "afterTimeoutLabel": "On timeout, go to",
         "failurePath": "Continue on a Failed path",
-        "failurePathHint": "If this message cannot be sent, the flow carries on from the Failed port instead of stopping. It is not used when it is unclear whether the message went out.",
+        "failurePathHint": "If WhatsApp or Instagram refuses this message when it is sent, or the 24-hour window is closed, the flow carries on from the Failed port instead of stopping. It is not used when it is unclear whether the message went out, or when delivery fails later.",
         "templateLabel": "Template",
         "pickTemplate": "Pick an approved template",
         "templateHelp": "Only approved templates are listed. A template can be sent outside the 24-hour window.",

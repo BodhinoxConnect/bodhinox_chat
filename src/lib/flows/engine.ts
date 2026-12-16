@@ -40,7 +40,7 @@ import { holdCommentRun, startIceBreakerFlow } from "./engine/start";
 import { contactEventOptions } from "./contact-event-origin";
 import { queueFlowMessageEvent } from "./contact-event-start";
 import { aiReplyHasGoals } from "./ai-reply-node";
-import { divertSendFailure, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
+import { divertSendFailure, recordedFailurePath, takeSendFailurePath, windowClosedFailurePath } from "./engine/send-failure";
 import { dateReplyFor, isOwnCalendarSubmission, sendDatePicker } from "./engine/date-step";
 
 // ============================================================
@@ -94,6 +94,13 @@ export async function advanceFromNodeKey(
     await logEvent(db, run.id, "node_entered", node.node_key, {
       node_type: node.node_type,
     });
+
+    // v1.3-f: a job re-run after a crash follows the Failed path this visit already took.
+    const taken = await recordedFailurePath(db, run, node);
+    if (taken) {
+      currentKey = taken;
+      continue;
+    }
 
     const channel = node.node_type === "start" ? null : await runChannel(run);
     // Each channel runs only its own steps (Stage 2: the Instagram-only steps never run on WhatsApp).

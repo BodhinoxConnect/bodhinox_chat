@@ -69,6 +69,8 @@ async function addRun(flowId: string, o: { lastCustomerAgo?: number; channel?: '
 }
 const fire = (run: string, account = A) => withJobScope({ accountId: account, role: 'owner' }, () =>
   handleFlowTimer({ accountId: account, runId: run, nodeKey: 'first', seq: 1, kind: 'delay' }));
+/** The state a worker that died mid-advance leaves: claimed by the timer, not ended, nothing else stored. */
+const died = (run: string) => q("UPDATE flow_runs SET status='active',current_node_key='first',transition_seq=2,reprompt_count=0,delay_until=NULL,ended_at=NULL,end_reason=NULL,vars='{}' WHERE id=$1", [run]);
 const runRow = async (id: string) => (await q('SELECT status,end_reason,vars FROM flow_runs WHERE id=$1', [id]))[0];
 /** The run's customer sends, as [step, status]. */
 const intents = async (run: string) => (await q("SELECT idempotency_key AS k,status FROM outbound_intents WHERE idempotency_key LIKE $1 ORDER BY created_at,k", [`%:flow:${run}:%`]))
@@ -115,7 +117,7 @@ describe.skipIf(!ownerUrl || !workerUrl)('Failed path of a message step (Postgre
     expect(h.template).toHaveBeenCalledOnce();
     expect(h.text).not.toHaveBeenCalled();
     expect(await runRow(run)).toMatchObject({ status: 'completed', vars: { last_error_code: 'window_closed' } });
-    expect(await paths(run)).toEqual([{ node_key: 'first', payload: { reason: 'send_failed_path_taken', code: 'window_closed', node_type: 'send_message', to: 'backup' } }]);
+    expect(await paths(run)).toEqual([{ node_key: 'first', payload: { reason: 'send_failed_path_taken', code: 'window_closed', node_type: 'send_message', to: 'backup', transition_seq: 2, reprompt_count: 0 } }]);
     // The timer again (a re-run job) changes nothing.
     expect(await fire(run)).toBe('stale');
     expect(h.template).toHaveBeenCalledOnce();
@@ -128,6 +130,31 @@ describe.skipIf(!ownerUrl || !workerUrl)('Failed path of a message step (Postgre
     expect(await intents(run)).toEqual([['first', 'failed'], ['backup', 'accepted']]);
     expect(texts()).toEqual(['First', 'Backup']);
     expect(await runRow(run)).toMatchObject({ status: 'completed', vars: { last_error_code: 'meta_131026' } });
+  });
+
+  it('a worker that dies after the backup went out: the re-run neither sends again nor fails the run', async () => {
+    h.text.mockRejectedValueOnce(refuse(131026));
+    const run = await addRun(await flow());
+    await fire(run);
+    await died(run);
+    expect(await fire(run)).toBe('fired');
+    expect(texts()).toEqual(['First', 'Backup']);
+    expect(await intents(run)).toEqual([['first', 'failed'], ['backup', 'accepted']]);
+    expect(await paths(run)).toHaveLength(1);
+    expect(await runRow(run)).toMatchObject({ status: 'completed', vars: { last_error_code: 'meta_131026' } });
+    expect(await q("SELECT 1 FROM flow_run_events WHERE flow_run_id=$1 AND event_type='handoff'", [run])).toEqual([]);
+  });
+
+  it('the same after a closed window, even when the customer has written since', async () => {
+    const run = await addRun(await flow({ backup: 'send_template' }), { lastCustomerAgo: 25 * HOUR });
+    await fire(run);
+    await died(run);
+    await q("UPDATE messages SET created_at=now() WHERE sender_type='customer' AND conversation_id=(SELECT conversation_id FROM flow_runs WHERE id=$1)", [run]);
+    expect(await fire(run)).toBe('fired');
+    expect(h.template).toHaveBeenCalledOnce();
+    expect(h.text).not.toHaveBeenCalled();
+    expect(await paths(run)).toHaveLength(1);
+    expect(await runRow(run)).toMatchObject({ status: 'completed', vars: { last_error_code: 'window_closed' } });
   });
 
   it.each([['a network error', () => new Error('socket hang up')], ['a Meta 500', () => refuse(131026, 500)], ['a paused bot', () => new BotRepliesPausedError()]])(

@@ -3818,7 +3818,7 @@
         "timeoutHelp": "Até 7 dias. Deixe vazio para esperar até o limite de inatividade do fluxo.",
         "afterTimeoutLabel": "Ao esgotar o tempo, ir para",
         "failurePath": "Continuar por um caminho de falha",
-        "failurePathHint": "Se esta mensagem não puder ser enviada, o fluxo segue pela porta Falhou em vez de parar. Não é usado quando não está claro se a mensagem saiu.",
+        "failurePathHint": "Se o WhatsApp ou o Instagram recusar esta mensagem no envio, ou a janela de 24 horas estiver fechada, o fluxo segue pela porta Falhou em vez de parar. Não é usado quando não está claro se a mensagem saiu nem quando a entrega falha depois.",
         "templateLabel": "Modelo",
         "pickTemplate": "Escolha um modelo aprovado",
         "templateHelp": "Só aparecem modelos aprovados. Um modelo pode ser enviado fora da janela de 24 horas.",

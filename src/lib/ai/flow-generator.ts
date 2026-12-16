@@ -611,7 +611,16 @@ export function normalizeGeneratedFlow(input: unknown, ctx: FlowGeneratorContext
     nodes,
     channel_scope: channel,
   }
-  for (const issue of activationErrors(flow)) errors.push(issue)
+  let activation = activationErrors(flow)
+  if (activation.length && nodes.some((n) => n.config.failure_next)) {
+    // A Failed path that breaks the flow (a loop back, for example) is dropped, never a reason to fail the draft.
+    const kept = flow.nodes
+    flow.nodes = kept.map((n) => (n.config.failure_next ? { ...n, config: { ...n.config, failure_next: '' } } : n))
+    const without = activationErrors(flow)
+    if (without.length < activation.length) activation = without
+    else flow.nodes = kept
+  }
+  errors.push(...activation)
   return { value: flow, errors: [...new Set(errors)] }
 }
 

@@ -19,6 +19,9 @@ export const WINDOW_PRECHECK_NODE_TYPES: ReadonlySet<string> = new Set([
 /** payload.reason of the run's 'error' event when the path was taken: a completed run that carries it recovered from a failed send. */
 export const SEND_FAILURE_PATH_REASON = 'send_failed_path_taken';
 
+/** payload.reason when last_error_code could not be stored; the run continues all the same. */
+export const SEND_FAILURE_VAR_REASON = 'send_failure_var_failed';
+
 /** Run variable holding the reason code of the latest send that took the path. */
 export const SEND_FAILURE_VAR = 'last_error_code';
 

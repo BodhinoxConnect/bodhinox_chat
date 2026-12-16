@@ -12,6 +12,9 @@
 //     out, so the path is not taken. A failing check never diverts either.
 //  4. The failed step is never sent again. Backup messages are ordinary steps on the failure branch and
 //     use their own intent keys.
+//  5. The event is the record of the decision (with the step's transition and attempt). A job re-run after a
+//     crash reads it before the step (recordedFailurePath) and goes the same way: the step is not tried
+//     again, the event is not repeated and the backup's own intent key stops a second backup.
 // Events and the variable carry reason codes and ids only, never Meta's text.
 // Never throws. Must not be imported by ./failure or ./control (they run after a run has ended).
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -19,7 +22,8 @@ import { withTenant } from '@/lib/db/tenant';
 import type { Channel } from '@/lib/channels/capabilities';
 import { windowOpenUntil } from '../conditions/system';
 import { flowSendFailurePathEnabled } from '../send-failure-flag';
-import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR, WINDOW_PRECHECK_NODE_TYPES, sendFailureNext } from '../send-failure-port';
+import { likePrefix } from '../replay';
+import { SEND_FAILURE_PATH_REASON, SEND_FAILURE_VAR, SEND_FAILURE_VAR_REASON, WINDOW_PRECHECK_NODE_TYPES, sendFailureNext } from '../send-failure-port';
 import type { FlowNodeRow, FlowRunRow } from '../types';
 import { setRunVars } from './commerce';
 import { type AdminClient, logEvent } from './run';
@@ -71,13 +75,13 @@ export function sendFailureCode(err: unknown): string | null {
 
 /** Whether a message of this step may have gone out (rule 3). True when the check itself fails. */
 async function mayHaveBeenSent(run: FlowRunRow, node: FlowNodeRow): Promise<boolean> {
-  // starts_with, not LIKE: node keys contain "_", which LIKE treats as a wildcard.
+  // LIKE with an escaped prefix, as the other intent lookups: both arms are served by an index.
   const prefix = `${run.account_id}:flow:${run.id}:${node.node_key}:`;
   const thisSend = `${prefix}${run.transition_seq ?? 0}:${run.reprompt_count}`;
   try {
     const rows = await withTenant({ accountId: run.account_id, role: 'owner' }, (tx) => tx.$queryRaw<unknown[]>`
       SELECT 1 FROM outbound_intents WHERE account_id=${run.account_id}::uuid
-        AND ((status IN ('unknown','dispatching') AND starts_with(idempotency_key, ${prefix}))
+        AND ((status IN ('unknown','dispatching') AND idempotency_key LIKE ${likePrefix(prefix)})
           OR (status='accepted' AND idempotency_key=${thisSend})) LIMIT 1`, getWorkerPrisma());
     return rows.length > 0;
   } catch {
@@ -90,12 +94,47 @@ export async function takeSendFailurePath(db: AdminClient, run: FlowRunRow, node
   const next = sendFailureNext(node);
   if (!next || !flowSendFailurePathEnabled()) return null;
   if (await mayHaveBeenSent(run, node)) return null;
-  await logEvent(db, run.id, 'error', node.node_key, { reason: SEND_FAILURE_PATH_REASON, code, node_type: node.node_type, to: next });
+  try {
+    await logEvent(db, run.id, 'error', node.node_key, {
+      reason: SEND_FAILURE_PATH_REASON, code, node_type: node.node_type, to: next,
+      transition_seq: run.transition_seq ?? 0, reprompt_count: run.reprompt_count,
+    });
+  } catch {
+    return null;
+  }
+  await storeCode(db, run, node, code);
+  return next;
+}
+
+async function storeCode(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, code: string): Promise<void> {
   try {
     await setRunVars(db, run, { [SEND_FAILURE_VAR]: code });
   } catch {
-    await logEvent(db, run.id, 'error', node.node_key, { reason: 'send_failure_var_failed' });
+    await logEvent(db, run.id, 'error', node.node_key, { reason: SEND_FAILURE_VAR_REASON }).catch(() => undefined);
   }
+}
+
+/**
+ * Where the run continues when this very visit of the step already took its Failed path before the
+ * worker died (rule 5), else null. Checked before the step does anything. A failed read is null: the
+ * step's own intent then refuses a second send, as without the path.
+ */
+export async function recordedFailurePath(db: AdminClient, run: FlowRunRow, node: FlowNodeRow): Promise<string | null> {
+  const next = sendFailureNext(node);
+  if (!next || !flowSendFailurePathEnabled()) return null;
+  let code: string | null;
+  try {
+    const [row] = await withTenant({ accountId: run.account_id, role: 'owner' }, (tx) => tx.$queryRaw<{ code: string | null }[]>`
+      SELECT payload->>'code' AS code FROM flow_run_events
+      WHERE account_id=${run.account_id}::uuid AND flow_run_id=${run.id}::uuid AND event_type='error' AND node_key=${node.node_key}
+        AND payload->>'reason'=${SEND_FAILURE_PATH_REASON} AND payload->>'transition_seq'=${String(run.transition_seq ?? 0)}
+        AND payload->>'reprompt_count'=${String(run.reprompt_count)} LIMIT 1`, getWorkerPrisma());
+    if (!row) return null;
+    code = row.code;
+  } catch {
+    return null;
+  }
+  if (code) await storeCode(db, run, node, code);
   return next;
 }
 
