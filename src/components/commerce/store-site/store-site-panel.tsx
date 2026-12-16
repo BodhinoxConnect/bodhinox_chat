@@ -117,7 +117,7 @@ export function StoreSitePanel() {
   const saveTheme = async (document: ShopDocument) => {
     if (!theme || theme === "error") return;
     const res = await authFetch(THEME_API, {
-      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedDraftVersion: theme.draftVersion, document }),
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ account: theme.accountId, expectedDraftVersion: theme.draftVersion, document }),
     }).catch(() => null);
     if (!res?.ok) {
       const data = (await res?.json().catch(() => ({}))) as { code?: string } | undefined;

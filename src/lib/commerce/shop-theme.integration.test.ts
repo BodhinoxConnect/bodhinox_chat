@@ -126,6 +126,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('shop theme editor on Postgr
     expect((await getThemeEditor({ accountId: other, userId: owner, role: 'admin' })).versions).toEqual([]);
   });
 
+  it('refuses an editor that is open on another shop, and changes neither', async () => {
+    const there = { accountId: other, userId: owner, role: 'admin' as const };
+    const [mine, theirs] = [await getThemeEditor(admin), await getThemeEditor(there)];
+    expect([mine.accountId, mine.userId, theirs.accountId]).toEqual([account, owner, other]);
+    // The version fits the shop of the session, so only the account tells them apart.
+    await expect(saveThemeDraft(there, parseDraftInput({ account, expectedDraftVersion: theirs.draftVersion, document: doc() }))).rejects.toMatchObject({ code: 'other_shop', status: 409 });
+    for (const action of [{ action: 'publish' }, { action: 'discard' }, { action: 'restore', number: 1 }]) {
+      await expect(runThemeAction(there, parseThemeAction({ ...action, account, expectedDraftVersion: theirs.draftVersion }))).rejects.toMatchObject({ code: 'other_shop' });
+    }
+    expect((await getThemeEditor(there)).draftVersion).toBe(theirs.draftVersion);
+    expect((await getThemeEditor(admin)).draftVersion).toBe(mine.draftVersion);
+    for (const wrong of [null, '', 7]) expect(() => parseDraftInput({ account: wrong, expectedDraftVersion: 0, document: doc() })).toThrow();
+    // Its own shop is accepted, and so is an editor from before the account was sent (the tests around this one).
+    expect((await saveThemeDraft(admin, parseDraftInput({ account, expectedDraftVersion: mine.draftVersion, document: doc() }))).draftVersion).toBe(mine.draftVersion + 1);
+  });
+
   it('brings a version back into the draft and throws a draft away', async () => {
     let view = await getThemeEditor(admin);
     const saved = [{ id: 'kept01', name: 'Care steps', section: { id: 'care01', type: 'text', settings: { heading: 'Care' } } }];

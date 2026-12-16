@@ -34,6 +34,9 @@ export const PREVIEW_PRODUCTS = 60;
 export interface ThemeEditorView {
   /** False until the shop's address is saved (Commerce → Online store). */
   ready: boolean;
+  /** Whose shop this is and who asked: a browser session can move to another shop while the editor is open. */
+  accountId: string;
+  userId: string | null;
   draft: ShopDocument;
   draftVersion: number;
   /** The draft differs from the live shop. */
@@ -154,7 +157,7 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
     const named = [...new Set([...draftProductIds(draft, collections), ...latest.ids, ...shownWith])].filter((id) => !products.some((p) => p.id === id));
     if (named.length) products.push(...await loadProductsWith(tx, ctx.accountId, { productIds: named, limit: named.length }, previewImage));
     return {
-      ready: !!row, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
+      ready: !!row, accountId: ctx.accountId, userId: ctx.userId ?? null, draft, draftVersion: row?.draft_version ?? 0, hasDraft: !!row?.draft,
       publishedAt: row?.published_at?.toISOString() ?? null,
       versions: versions.map((v) => ({ number: v.number, createdAt: v.created_at.toISOString(), publishedBy: v.full_name })),
       mediaUrls: Object.fromEntries(media.map((m) => [m.id, mediaObjectUrl(m.bucket, m.object_key)])),
@@ -169,12 +172,12 @@ export async function getThemeEditor(ctx: TenantContext): Promise<ThemeEditorVie
 }
 
 /** Validate the editor's draft. Throws StoreError('invalid', { field }). */
-export function parseDraftInput(body: unknown): { expectedDraftVersion: number; document: ShopDocument } {
+export function parseDraftInput(body: unknown): { expectedDraftVersion: number; account?: string; document: ShopDocument } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new StoreError('invalid');
   const b = body as Record<string, unknown>;
   const expectedDraftVersion = parseVersion(b.expectedDraftVersion);
   try {
-    return { expectedDraftVersion, document: parseShopDocument(b.document) };
+    return { expectedDraftVersion, ...parseAccount(b.account), document: parseShopDocument(b.document) };
   } catch (error) {
     if (error instanceof ShopThemeError) throw new StoreError('invalid', { field: error.field });
     throw error;
@@ -186,25 +189,37 @@ function parseVersion(value: unknown): number {
   return value as number;
 }
 
-export type ThemeAction =
-  | { action: 'publish'; expectedDraftVersion: number }
-  | { action: 'discard'; expectedDraftVersion: number }
-  | { action: 'restore'; expectedDraftVersion: number; number: number };
+/**
+ * The shop the editor was opened on. It never chooses the shop, the session does; it is only compared with it (lockForDraft). An editor
+ * that was open before this was sent leaves it out.
+ */
+function parseAccount(value: unknown): { account?: string } {
+  if (value === undefined) return {};
+  if (typeof value !== 'string' || !value) throw new StoreError('invalid', { field: 'account' });
+  return { account: value };
+}
+
+export type ThemeAction = { expectedDraftVersion: number; account?: string } & (
+  | { action: 'publish' }
+  | { action: 'discard' }
+  | { action: 'restore'; number: number });
 
 export function parseThemeAction(body: unknown): ThemeAction {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw new StoreError('invalid');
   const b = body as Record<string, unknown>;
   const expectedDraftVersion = parseVersion(b.expectedDraftVersion);
-  if (b.action === 'publish' || b.action === 'discard') return { action: b.action, expectedDraftVersion };
+  const sent = { expectedDraftVersion, ...parseAccount(b.account) };
+  if (b.action === 'publish' || b.action === 'discard') return { action: b.action, ...sent };
   if (b.action === 'restore') {
     if (!Number.isInteger(b.number) || (b.number as number) < 1) throw new StoreError('invalid', { field: 'number' });
-    return { action: 'restore', expectedDraftVersion, number: b.number as number };
+    return { action: 'restore', ...sent, number: b.number as number };
   }
   throw new StoreError('invalid', { field: 'action' });
 }
 
-/** Lock the shop row and check the editor saw the latest draft. */
-async function lockForDraft(tx: TenantTransaction, accountId: string, expected: number): Promise<Row> {
+/** Lock the shop row and check the editor is open on this shop and saw its latest draft. */
+async function lockForDraft(tx: TenantTransaction, accountId: string, { account, expectedDraftVersion: expected }: { account?: string; expectedDraftVersion: number }): Promise<Row> {
+  if (account !== undefined && account !== accountId) throw new StoreError('other_shop');
   await requireFeature(tx, accountId, 'storefront');
   const row = await loadRow(tx, accountId, true);
   if (!row) throw new StoreError('shop_not_set_up');
@@ -218,9 +233,9 @@ async function audit(tx: TenantTransaction, ctx: TenantContext & { userId: strin
 }
 
 /** Save the draft (admins). The live shop does not change. */
-export async function saveThemeDraft(ctx: TenantContext & { userId: string }, input: { expectedDraftVersion: number; document: ShopDocument }) {
+export async function saveThemeDraft(ctx: TenantContext & { userId: string }, input: { expectedDraftVersion: number; account?: string; document: ShopDocument }) {
   await withTenant(ctx, async (tx) => {
-    await lockForDraft(tx, ctx.accountId, input.expectedDraftVersion);
+    await lockForDraft(tx, ctx.accountId, input);
     await tx.$executeRaw`UPDATE shop_storefronts SET draft=${JSON.stringify(input.document)}::jsonb, draft_version=draft_version+1
       WHERE account_id=${ctx.accountId}::uuid`;
   });
@@ -230,7 +245,7 @@ export async function saveThemeDraft(ctx: TenantContext & { userId: string }, in
 /** Publish, discard the draft, or bring an older version back into the draft (admins). */
 export async function runThemeAction(ctx: TenantContext & { userId: string }, input: ThemeAction) {
   await withTenant(ctx, async (tx) => {
-    const row = await lockForDraft(tx, ctx.accountId, input.expectedDraftVersion);
+    const row = await lockForDraft(tx, ctx.accountId, input);
     if (input.action === 'discard') {
       await tx.$executeRaw`UPDATE shop_storefronts SET draft=NULL, draft_version=draft_version+1 WHERE account_id=${ctx.accountId}::uuid`;
       return;

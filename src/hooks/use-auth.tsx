@@ -13,7 +13,6 @@ import {
 import { createClient } from '@/lib/data/client';
 import type { User } from '@/lib/auth/client';
 import { DEFAULT_CURRENCY } from '@/lib/currency';
-import { forgetDraftCopies } from '@/lib/commerce/store-draft-copy';
 import {
   canEditSettings as canEditSettingsFor,
   canManageMembers as canManageMembersFor,
@@ -404,7 +403,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const db = createClient();
     const result = await db.auth.signOut();
     if (result.error) throw new Error(result.error.message);
-    forgetDraftCopies();
     setUser(null);
     setProfile(null);
     setAccount(null);

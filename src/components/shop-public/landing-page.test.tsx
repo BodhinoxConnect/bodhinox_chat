@@ -15,10 +15,14 @@ describe('a page without the header and footer', () => {
     expect(html).toContain('/s/asha/cart');
     expect(html).not.toContain('Asha Foods');
   });
+  it('brings the round buttons down to where the tab bar was, as weakly as the rule it answers', () => {
+    expect(draw('none')).toContain(':where([data-template]) > [data-tabs][data-tabs]{--lift:1rem}');
+    expect(draw('none', true)).toContain(':where([data-canvas] [data-template]) > [data-tabs][data-tabs]{--lift:1rem}');
+  });
   it('can show the logo, or the name when there is none', () => expect(draw('logo')).toContain('Asha Foods'));
   it('in the builder only changes the shop on the canvas', () => {
     const css = draw('none', true).match(/<style>(.*?)<\/style>/)![1];
-    expect(css.replace('{display:none}', '').split(/,(?=\[data-canvas\])/).every((rule) => rule.startsWith('[data-canvas] [data-template]'))).toBe(true);
+    expect(css.split('{display:none}')[0].split(/,(?=\[data-canvas\])/).every((rule) => rule.startsWith('[data-canvas] [data-template]'))).toBe(true);
   });
   it('is a choice of the page that is only stored when it is made', () => {
     const page = (frame?: unknown) => {

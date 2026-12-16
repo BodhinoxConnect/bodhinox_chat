@@ -127,7 +127,7 @@ function Builder() {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       const typing = e.target instanceof HTMLElement && !!e.target.closest("input, textarea, select, [contenteditable]");
-      if ((e.ctrlKey || e.metaKey) && key === "s") { e.preventDefault(); if (canEdit && dirty && !busy && trouble?.kind !== "conflict") void save(); return; }
+      if ((e.ctrlKey || e.metaKey) && key === "s") { e.preventDefault(); if (canEdit && dirty && !busy && trouble?.kind !== "conflict" && trouble?.kind !== "other") void save(); return; }
       if ((e.ctrlKey || e.metaKey) && key === "\\") { e.preventDefault(); setAlone((on) => !on); return; }
       // In a field the browser's own undo works on the words being typed.
       if (typing) return;
@@ -266,7 +266,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
   const status = saving || busy === "save" ? t("statusSaving")
     : dirty ? (trouble?.kind === "refused" ? `${t("statusUnsaved")}. ${trouble.text}` : trouble?.kind === "retry" ? t("statusRetry") : t("statusUnsaved"))
     : view.hasDraft ? t("statusDraft") : t("statusLive");
-  const conflict = trouble?.kind === "conflict";
+  const conflict = trouble?.kind === "conflict" || trouble?.kind === "other";
 
   const leave = async () => {
     if (dirty && !(await confirm({ title: t("leaveTitle"), body: t("leaveBody"), confirmLabel: t("leave"), destructive: true }))) return;

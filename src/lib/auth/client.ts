@@ -1,4 +1,5 @@
 'use client';
+import { forgetDraftCopies } from '@/lib/commerce/store-draft-copy';
 import type { AccountRole } from './roles';
 
 export interface User {
@@ -250,8 +251,10 @@ const auth = {
     const result = await authRequest(
       options?.scope === 'global' ? 'logout-all' : 'logout'
     );
-    if (!result.error || result.error.code === 'unauthorized')
+    if (!result.error || result.error.code === 'unauthorized') {
+      forgetDraftCopies();
       notify('SIGNED_OUT', null);
+    }
     return {
       error: result.error?.code === 'unauthorized' ? null : result.error,
     };

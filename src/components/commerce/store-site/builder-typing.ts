@@ -99,6 +99,8 @@ export function startTyping({ el, field }: Found, value: string | null, point: {
     el.removeEventListener("focusout", onBlur);
     el.removeEventListener("paste", pastePlain);
     document.removeEventListener("pointerdown", onAway, true);
+    document.removeEventListener("visibilitychange", onHide, true);
+    window.removeEventListener("pagehide", onGone, true);
     el.removeAttribute("contenteditable");
     el.style.outline = "";
     el.style.cursor = "";
@@ -106,6 +108,9 @@ export function startTyping({ el, field }: Found, value: string | null, point: {
     end(keep && next !== before ? next || null : undefined);
   };
   const onAway = (e: Event) => { if (e.target instanceof Element && !el.contains(e.target) && !e.target.closest(TOOLS)) finish(true); };
+  // The tab goes to the back or closes: the words go into the draft before it is kept (builder-context.tsx listens after this).
+  const onGone = () => finish(true);
+  const onHide = () => { if (document.visibilityState === "hidden") finish(true); };
   const onBlur = (e: FocusEvent) => { if (!field.rich || !(e.relatedTarget === null || (e.relatedTarget instanceof Element && e.relatedTarget.closest(TOOLS)))) finish(true); };
   const onInput = (e: InputEvent) => {
     if (e.inputType === "insertFromDrop") { e.preventDefault(); return; }
@@ -124,5 +129,7 @@ export function startTyping({ el, field }: Found, value: string | null, point: {
   el.addEventListener("focusout", onBlur);
   el.addEventListener("paste", pastePlain);
   document.addEventListener("pointerdown", onAway, true);
+  document.addEventListener("visibilitychange", onHide, true);
+  window.addEventListener("pagehide", onGone, true);
   return true;
 }

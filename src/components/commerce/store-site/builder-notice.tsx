@@ -1,15 +1,18 @@
 "use client";
 
-/** What the owner should know about saving, under the top bar: a newer draft from someone else, saving that stopped, or changes found from last time. One at a time. */
+/** What the owner should know about saving, under the top bar: a newer draft from someone else, another shop, an old version, saving that stopped, or changes found from last time. One at a time. */
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useBuilder } from "./builder-context";
 
 export function SaveNotice() {
   const t = useTranslations("Commerce.storeEditor");
-  const { trouble, busy, found, openNewer, tryAgain, restoreCopy, dropCopy } = useBuilder();
+  const { trouble, held, busy, found, openNewer, tryAgain, restoreCopy, dropCopy } = useBuilder();
   const notice = trouble?.kind === "conflict" ? { text: t("conflictNote"), actions: <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => void openNewer()}>{t("openNewer")}</Button> }
-    : trouble?.kind === "stopped" ? { text: t("saveStopped"), actions: <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={tryAgain}>{t("tryAgain")}</Button> }
+    : trouble?.kind === "other" || trouble?.kind === "stopped" ? {
+      text: t(trouble.kind === "other" ? "otherShop" : "saveStopped"), actions: <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={tryAgain}>{t("tryAgain")}</Button>,
+    }
+    : held ? { text: t("heldNote"), actions: null }
     : found ? {
       text: t(found.newer ? "foundCopyNewer" : "foundCopy"),
       actions: <>

@@ -16,11 +16,11 @@ import { authFetch } from "@/lib/auth/client";
 import { useCan } from "@/hooks/use-can";
 import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import type { PublicProduct } from "@/lib/commerce/public-shop";
-import { readDraftCopy, removeDraftCopy, writeDraftCopy, type DraftCopy } from "@/lib/commerce/store-draft-copy";
 import { allSections, DESIGNED_PAGES, moduleOf, parseSection, parseShopDocument, SHOP_CONTENT_LIMITS, type FieldValues, type SectionStyle, type ShopDocument, type ShopModuleId, type ShopPageSlug, type ShopSection } from "@/lib/commerce/shop-sections";
 import { resolveTheme, ShopThemeError, SOCIAL_NAMES, type ResolvedShopTheme, type ShopSocial, type ShopThemeSettings } from "@/lib/commerce/shop-templates";
 import { pasteStyle } from "./builder-blocks";
-import { IDLE_MS, outcomeOf, RETRY_MS, sameDocument, saveDue, type SaveTimes } from "./builder-saving";
+import { useDraftCopies } from "./builder-copies";
+import { IDLE_MS, OldVersions, outcomeOf, RETRY_MS, sameDocument, saveDue, type SaveTimes } from "./builder-saving";
 import {
   designOf, hasMainSettings, mainPageOf, newId, ownPageOf, pageOfSection, placePart, putSection, sectionLimit, sectionPageOf, sectionsOf, stepPart, withOwnAnchor, withSections, type PreviewPage, type SectionPage,
 } from "./builder-pages";
@@ -43,8 +43,8 @@ export type Selection =
 /** The two sides of the settings of a section or block: what it says, and how it looks. */
 export type SettingsTab = "content" | "design";
 export type Busy = null | "save" | "publish" | "discard" | "restore";
-/** Why the draft is not saved: it would be refused as it is (`doc`), it is tried again, that stopped, or someone saved a newer one. */
-export type Trouble = { kind: "refused"; doc: ShopDocument; text: string } | { kind: "retry" } | { kind: "stopped" } | { kind: "conflict" };
+/** Why the draft is not saved: it would be refused as it is (`doc`), it is tried again, that stopped, someone saved a newer one, or the browser is in another shop now. */
+export type Trouble = { kind: "refused"; doc: ShopDocument; text: string } | { kind: "retry" } | { kind: "stopped" } | { kind: "conflict" } | { kind: "other" };
 
 /** Steps kept for undo. */
 const HISTORY = 60;
@@ -60,6 +60,8 @@ const NO_STEPS: Steps = { past: [], future: [], key: null, at: 0 };
 const named = (links: ShopDocument["menu"]): ShopDocument["menu"] =>
   links.filter((l) => l.label.trim()).map((l) => (l.under ? { ...l, under: l.under.filter((u) => u.label.trim()) } : l));
 const ready = (d: ShopDocument): ShopDocument => ({ ...d, menu: named(d.menu), footer: { ...d.footer, links: named(d.footer.links) } });
+/** As it would be saved. A value that was half typed stays as it was: it is checked again before it is saved. */
+const tidy = (d: ShopDocument): ShopDocument => { try { return parseShopDocument(ready(d), false); } catch { return d; } };
 /** A menu link without a name would take the finished links under it along. */
 const namelessParent = (d: ShopDocument): boolean => d.menu.some((l) => !l.label.trim() && !!l.under?.some((u) => u.label.trim()));
 const tooManyLists = (d: ShopDocument): boolean =>
@@ -67,13 +69,14 @@ const tooManyLists = (d: ShopDocument): boolean =>
     .some((list) => list.flatMap((s) => (s.type === "blocks" ? s.items : [])).filter((item) => item.kind === "products").length > SHOP_CONTENT_LIMITS.productBlocks);
 
 type Answer = { ok: true; status: number; data: ThemeEditorView } | { ok: false; status: number; code?: string; field?: string; wait?: number };
-/** `status` 0: no answer came, or not a whole one. Reading and saving the draft do not wait for ever. */
-async function request(method: "GET" | "PUT" | "POST", body?: unknown): Promise<Answer> {
+/** `status` 0: no answer came, or not a whole one. Reading and saving the draft do not wait for ever. Only the shop `account` is read or changed. */
+async function request(method: "GET" | "PUT" | "POST", account: string, body?: Record<string, unknown>): Promise<Answer> {
   const res = await authFetch("/api/commerce/store-site/theme", {
-    method, ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    method, ...(body !== undefined && { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, account }) }),
     ...(method === "GET" && { cache: "no-store" as const }), ...(method !== "POST" && { signal: AbortSignal.timeout(30_000) }),
   }).catch(() => null);
   const data = (await res?.json().catch(() => null)) as (ThemeEditorView & { code?: unknown; field?: unknown; retry_after_seconds?: unknown }) | null | undefined;
+  if (res?.ok && data && data.accountId !== account) return { ok: false, status: 409, code: "other_shop" };
   if (res?.ok && data) return { ok: true, status: res.status, data };
   return {
     ok: false, status: !res || res.ok ? 0 : res.status, code: typeof data?.code === "string" ? data.code : undefined,
@@ -90,7 +93,9 @@ interface Keeper extends SaveTimes {
   busy: Busy;
   /** The automatic save that is under way; everything else waits for it. */
   running: Promise<void> | null;
-  conflict: boolean;
+  /** Saving stopped: a newer draft, or another shop. */
+  conflict: null | "conflict" | "other";
+  old: OldVersions;
   refused: ShopDocument | null;
   /** Sent, but no answer came: one of them may have been saved. */
   lost: ShopDocument[];
@@ -126,6 +131,8 @@ export interface Builder {
   /** The draft is being saved by itself. */
   saving: boolean;
   trouble: Trouble | null;
+  /** On screen is a version from before a newer draft was opened: it only saves when the owner asks for it. */
+  held: boolean;
   /** Tries to save again now. */
   tryAgain: () => void;
   /** After a conflict: the draft someone else saved. What was here is one undo away. */
@@ -217,22 +224,14 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const [saving, setSaving] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const keeper = useRef<Keeper>({
-    version: initial.draftVersion, saved: initial.draft, unsaved: false, busy: null, running: null, conflict: false, refused: null, lost: [], left: false, editedAt: 0, triedAt: 0, failures: 0, wait: 0,
+    version: initial.draftVersion, saved: initial.draft, unsaved: false, busy: null, running: null, conflict: null, old: new OldVersions(), refused: null, lost: [], left: false, editedAt: 0, triedAt: 0, failures: 0, wait: 0,
   });
+  const [held, setHeld] = useState(false);
+  const stop = useCallback((kind: "conflict" | "other") => { keeper.current.conflict = kind; setTrouble({ kind }); }, []);
   const mark = useCallback((unsaved: boolean) => { keeper.current.unsaved = unsaved; setDirty(unsaved); }, []);
   const setBusy = useCallback((next: Busy) => { keeper.current.busy = next; drawBusy(next); }, []);
-  const shopKey = initial.preview.handle;
-  // Until the owner has answered, the copy of last time is neither written over nor removed.
-  const [copy, setCopy] = useState<DraftCopy | null>(() => {
-    const kept = readDraftCopy(shopKey);
-    if (!kept) return null;
-    let doc = kept.doc;
-    // A value that was half typed stays as it was: it is checked again before it is saved.
-    try { doc = parseShopDocument(ready(doc), false); } catch { /* as it was */ }
-    if (!sameDocument(doc, initial.draft)) return { ...kept, doc };
-    removeDraftCopy(shopKey);
-    return null;
-  });
+  const account = initial.accountId;
+  const { found, keep: keepOwn, forget: forgetOwn, answer: answerFound } = useDraftCopies({ user: initial.userId, account, start: initial.draft, tidy });
   const [selection, select] = useState<Selection>(null);
   // The Online store page links straight to the saved versions.
   const startOn = useSearchParams().get("workspace") === "history" ? "history" : "sections";
@@ -272,6 +271,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       ? { ...s, future: [], at: now }
       : { past: [...s.past, before].slice(-HISTORY), future: [], key: key ?? null, at: now });
     setDoc(next);
+    keeper.current.old.changed(next);
     keeper.current.editedAt = now;
     mark(true);
   }, [canEdit, mark, setSteps]);
@@ -351,6 +351,8 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     const before = latest.current;
     latest.current = target;
     setDoc(target);
+    keeper.current.old.stepped(target);
+    setHeld(keeper.current.old.held);
     keeper.current.editedAt = Date.now();
     mark(true);
     select((current) => stillSelected(current, before, target));
@@ -358,16 +360,19 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   /** Takes the server's answer. Changes made since `sent` left stay in the draft, still unsaved. `quiet`: the document on screen stays as it is. */
   const apply = useCallback((data: ThemeEditorView, sent: ShopDocument | null, quiet = false) => {
+    // Someone saved right after us: what was changed here meanwhile is not based on that draft.
+    if (sent && latest.current !== sent && data.draftVersion !== keeper.current.version + 1) return stop("conflict");
     // Products the picker found stay known.
     setView((v) => ({ ...data, preview: { ...data.preview, products: [...data.preview.products, ...v.preview.products.filter((p) => !data.preview.products.some((q) => q.id === p.id))] } }));
     setMediaUrls((m) => ({ ...m, ...data.mediaUrls }));
-    Object.assign(keeper.current, { version: data.draftVersion, saved: data.draft, conflict: false, refused: null, lost: [], failures: 0, wait: 0 });
+    Object.assign(keeper.current, { version: data.draftVersion, saved: data.draft, conflict: null, refused: null, lost: [], failures: 0, wait: 0 });
     setTrouble(null);
+    if (!quiet) { keeper.current.old.settled(); setHeld(false); }
     if (sent && latest.current !== sent) return;
     if (!quiet) { latest.current = data.draft; setDoc(data.draft); }
     mark(false);
-    if (!copy) removeDraftCopy(shopKey);
-  }, [copy, mark, shopKey]);
+    forgetOwn();
+  }, [forgetOwn, mark, stop]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -380,11 +385,11 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   const put = useCallback(async (sent: ShopDocument): Promise<Answer> => {
     const k = keeper.current;
     const document = ready(sent);
-    const send = () => request("PUT", { expectedDraftVersion: k.version, document });
+    const send = () => request("PUT", account, { expectedDraftVersion: k.version, document });
     let answer = await send();
     if (!answer.ok && outcomeOf(answer) === "conflict" && k.lost.length) {
       // The newer draft may be our own: saved, but its answer was lost on the way.
-      const now = await request("GET");
+      const now = await request("GET", account);
       if (!now.ok) answer = now;
       else if (now.data.draftVersion === k.version + 1 && k.lost.some((doc) => sameDocument(doc, now.data.draft))) {
         k.version = now.data.draftVersion;
@@ -392,10 +397,12 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
         answer = await send();
       }
     }
+    // Saved, and then someone saved over it before the answer was read: that draft is not the one on screen.
+    if (answer.ok && answer.data.draftVersion !== k.version + 1) answer = { ok: false, status: 409, code: "conflict" };
     k.triedAt = Date.now();
     if (answer.ok) return answer;
     const outcome = outcomeOf(answer);
-    if (outcome === "conflict") { k.conflict = true; setTrouble({ kind: "conflict" }); }
+    if (outcome === "conflict" || outcome === "other") stop(outcome);
     else if (outcome === "refused") { k.refused = sent; setTrouble({ kind: "refused", doc: sent, text: refused(answer.code ?? "invalid", answer.field) }); }
     else {
       let stored = document;
@@ -406,12 +413,12 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       setTrouble({ kind: k.failures > RETRY_MS.length ? "stopped" : "retry" });
     }
     return answer;
-  }, [refused]);
+  }, [account, refused, stop]);
 
   /** The quiet save: no message, and nothing on screen moves but the words in the bar. */
   const autoSave = useCallback(async () => {
     const k = keeper.current;
-    if (!canEdit || !k.unsaved || k.busy || k.running || k.conflict || k.left) return;
+    if (!canEdit || !k.unsaved || k.busy || k.running || k.conflict || k.old.held || k.left) return;
     const sent = latest.current;
     // What would be refused waits for the next change.
     const wait = (text: string) => { k.refused = sent; setTrouble({ kind: "refused", doc: sent, text }); };
@@ -423,17 +430,17 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     if (sameDocument(stored, k.saved) && !k.lost.length) {
       setTrouble(null);
       mark(false);
-      if (!copy) removeDraftCopy(shopKey);
+      forgetOwn();
       return;
     }
     setSaving(true);
     k.running = put(sent).then((answer) => { if (answer.ok) apply(answer.data, sent, true); }).finally(() => { k.running = null; setSaving(false); });
     await k.running;
-  }, [apply, canEdit, copy, mark, put, refused, shopKey, t]);
+  }, [apply, canEdit, forgetOwn, mark, put, refused, t]);
 
   useEffect(() => {
     const k = keeper.current;
-    if (!canEdit || !dirty || busy || saving || trouble?.kind === "conflict" || k.refused === doc) return;
+    if (!canEdit || !dirty || busy || saving || held || trouble?.kind === "conflict" || trouble?.kind === "other" || k.refused === doc) return;
     const due = saveDue(k);
     if (due === null) return;
     let timer = 0;
@@ -444,12 +451,13 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     };
     timer = window.setTimeout(run, Math.max(0, due - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [autoSave, busy, canEdit, dirty, doc, saving, trouble]);
+  }, [autoSave, busy, canEdit, dirty, doc, held, saving, trouble]);
 
   const keepCopy = useCallback(() => {
     const k = keeper.current;
-    if (canEdit && k.unsaved && !k.left && !copy) writeDraftCopy({ shop: shopKey, version: k.version, doc: latest.current });
-  }, [canEdit, copy, shopKey]);
+    // A held version is older than the draft it was undone from, whatever that one's number is.
+    if (canEdit && k.unsaved && !k.left) keepOwn(k.old.held ? -1 : k.version, latest.current);
+  }, [canEdit, keepOwn]);
   useEffect(() => {
     if (!dirty) return;
     const timer = window.setTimeout(keepCopy, 1000);
@@ -457,8 +465,11 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
   }, [dirty, doc, keepCopy, view.draftVersion]);
 
   const tryAgain = useCallback(() => {
-    Object.assign(keeper.current, { failures: 0, wait: 0, triedAt: 0 });
-    setTrouble((now) => (now?.kind === "retry" || now?.kind === "stopped" ? null : now));
+    const k = keeper.current;
+    Object.assign(k, { failures: 0, wait: 0, triedAt: 0 });
+    // Back in this shop, maybe: the server says so or stops it again.
+    if (k.conflict === "other") k.conflict = null;
+    setTrouble((now) => (now?.kind === "retry" || now?.kind === "stopped" || now?.kind === "other" ? null : now));
   }, []);
   useEffect(() => {
     const onHide = () => {
@@ -486,8 +497,9 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     setBusy(null);
     if (!answer.ok) {
       // The bar under the top says what to do.
-      if (outcomeOf(answer) === "conflict") { keeper.current.conflict = true; setTrouble({ kind: "conflict" }); return null; }
-      if (outcomeOf(answer) === "failed" && !answer.code) { toast.error(t("saveTrouble")); return null; }
+      const outcome = outcomeOf(answer);
+      if (outcome === "conflict" || outcome === "other") { stop(outcome); return null; }
+      if (outcome === "failed" && !answer.code) { toast.error(t("saveTrouble")); return null; }
       const { field } = answer;
       // The refused value's path names the section it is in: open it, so the mistake is in view.
       const where = field?.match(SECTION_PATH);
@@ -505,7 +517,7 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
     apply(answer.data, sent);
     toast.success(success);
     return answer.data;
-  }, [apply, refused, setBusy, setTab, t]);
+  }, [apply, refused, setBusy, setTab, stop, t]);
 
   const save = async () => {
     const k = keeper.current;
@@ -535,27 +547,32 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
       // Changes made while it was saving are not in it: they stay in the builder, unsaved.
       sent = saved.draft;
     }
-    await call(() => request("POST", { action: "publish", expectedDraftVersion: k.version }), "publish", t("published"), sent);
+    await call(() => request("POST", account, { action: "publish", expectedDraftVersion: k.version }), "publish", t("published"), sent);
   };
   const reset = async (body: Record<string, unknown>, kind: "discard" | "restore", message: string) => {
-    const done = await call(() => request("POST", { ...body, expectedDraftVersion: keeper.current.version }), kind, message);
+    const done = await call(() => request("POST", account, { ...body, expectedDraftVersion: keeper.current.version }), kind, message);
     if (done) { setSteps(NO_STEPS); select(null); }
     return done;
   };
   const openNewer = async () => {
     setBusy("restore");
-    const answer = await request("GET");
+    const answer = await request("GET", account);
     setBusy(null);
-    if (!answer.ok) { toast.error(t("saveTrouble")); return; }
+    if (!answer.ok) { if (outcomeOf(answer) === "other") stop("other"); else toast.error(t("saveTrouble")); return; }
     const mine = latest.current;
     apply(answer.data, null);
-    setSteps({ past: [...history.current.past, mine].slice(-HISTORY), future: [], key: null, at: 0 });
+    const past = [...history.current.past, mine].slice(-HISTORY);
+    setSteps({ past, future: [], key: null, at: 0 });
+    // Undo can go back to these; saving them by itself would put them over the newer draft.
+    keeper.current.old.opened(past);
     select(null);
   };
   const restoreCopy = () => {
-    if (!copy) return;
-    commit(copy.doc);
-    setCopy(null);
+    if (!found) return;
+    commit(found.doc);
+    // This tab's own copy first, so there is always one.
+    keepOwn(keeper.current.version, found.doc);
+    answerFound(true);
     select(null);
   };
 
@@ -574,9 +591,9 @@ export function BuilderProvider({ initial, children }: { initial: ThemeEditorVie
 
   return (
     <Context.Provider value={{
-      view: shownView, doc, theme, canEdit, dirty, busy, saving, trouble: trouble?.kind === "refused" && trouble.doc !== doc ? null : trouble, tryAgain, openNewer,
-      found: copy && canEdit ? { newer: copy.version !== initial.draftVersion } : null, restoreCopy, dropCopy: () => { removeDraftCopy(shopKey); setCopy(null); },
-      leaveUnsaved: () => { keeper.current.left = true; if (!copy) removeDraftCopy(shopKey); },
+      view: shownView, doc, theme, canEdit, dirty, busy, saving, trouble: trouble?.kind === "refused" && trouble.doc !== doc ? null : trouble, held, tryAgain, openNewer,
+      found: found && canEdit ? { newer: dirty || found.version !== view.draftVersion } : null, restoreCopy, dropCopy: () => answerFound(false),
+      leaveUnsaved: () => { keeper.current.left = true; forgetOwn(); },
       update, setTheme, setSection, insertSection, placeSection, stepSection, duplicateSection, removeSection, copied, copySection, pasteSection, copiedLook, copyLook, pasteLook, copiedBlock, copyBlockLook, keepSection, addSaved,
       tabs, setTab,
       undo: () => step("past"), redo: () => step("future"), canUndo: steps.past.length > 0, canRedo: steps.future.length > 0,

@@ -10,10 +10,13 @@ import { CartButton } from './cart-button';
 import { ShopLink, type ShopT } from './shop-link';
 import css from './shop.module.css';
 
-/** Everything above the page but the skip link, the footer, and the phone's tab bar with the room kept for it. */
+/**
+ * Everything above the page but the skip link, the footer, and the phone's tab bar with the room kept for it. The round buttons come down
+ * to where that bar was; `:where` keeps this as weak as the rule it answers (shop.module.css), so a product's buy bar still lifts them.
+ */
 const bare = (within: string): string => [
   ':not(#shop-main, #shop-main ~ *, [href="#shop-main"])', '[data-part="footer"]', '#shop-main ~ [aria-hidden]:empty',
-].map((part) => `${within}[data-template] > ${part}`).concat(`${within}[data-template] [data-module="tab_bar"]`).join(',') + '{display:none}';
+].map((part) => `${within}[data-template] > ${part}`).concat(`${within}[data-template] [data-module="tab_bar"]`).join(',') + `{display:none}:where(${within}[data-template]) > [data-tabs][data-tabs]{--lift:1rem}`;
 
 export function LandingPage({ frame, shop, t, preview = false, children }: {
   frame: NonNullable<ShopCustomPage['frame']>; shop: { handle: string; name: string; logoUrl: string | null }; t: ShopT;

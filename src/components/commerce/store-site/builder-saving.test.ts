@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ShopDocument } from "@/lib/commerce/shop-sections";
-import { GAP_MS, IDLE_MS, outcomeOf, RETRY_MS, sameDocument, saveDue } from "./builder-saving";
+import type { DraftCopy } from "@/lib/commerce/store-draft-copy";
+import { GAP_MS, IDLE_MS, OldVersions, outcomeOf, RETRY_MS, sameDocument, saveDue } from "./builder-saving";
 
 describe("when the draft saves by itself", () => {
   const T = 1_000_000;
@@ -32,6 +33,7 @@ describe("what an answer means", () => {
   it("only tries again when that can help", () => {
     expect(outcomeOf({ ok: true, status: 200 })).toBe("ok");
     expect(outcomeOf({ ok: false, status: 409, code: "conflict" })).toBe("conflict");
+    expect(outcomeOf({ ok: false, status: 409, code: "other_shop" })).toBe("other");
     for (const [status, code] of [[400, "invalid"], [403, "feature_unavailable"], [409, "shop_not_set_up"], [413, undefined]] as const) expect(outcomeOf({ ok: false, status, code })).toBe("refused");
     for (const status of [0, 401, 408, 429, 500, 503]) expect(outcomeOf({ ok: false, status })).toBe("failed");
   });
@@ -41,40 +43,113 @@ describe("what an answer means", () => {
   });
 });
 
-describe("the copy in this browser", () => {
+describe("a version from before a newer draft", () => {
+  it("does not save by itself, with what is changed on it, until the owner saves", () => {
+    const versions = new OldVersions();
+    const [first, mine, newer, changed, onNewer] = [{}, {}, {}, {}, {}];
+    versions.changed(mine);
+    versions.stepped(first);
+    expect(versions.held).toBe(false);
+    versions.opened([first, mine]);
+    expect(versions.held).toBe(false);
+    versions.changed(onNewer);
+    versions.stepped(newer);
+    expect(versions.held).toBe(false);
+    versions.stepped(mine);
+    expect(versions.held).toBe(true);
+    versions.changed(changed);
+    versions.stepped(first);
+    versions.stepped(changed);
+    expect(versions.held).toBe(true);
+    // Redo, back to the newer draft.
+    versions.stepped(onNewer);
+    expect(versions.held).toBe(false);
+    versions.stepped(mine);
+    versions.settled();
+    expect(versions.held).toBe(false);
+    versions.stepped(mine);
+    expect(versions.held).toBe(false);
+  });
+});
+
+describe("the copies in this browser", () => {
   const kept = new Map<string, string>();
   const doc = { template: "wellness", theme: {}, sections: [], menu: [], footer: {}, pages: {}, policies: {} } as unknown as ShopDocument;
+  const copy = (patch: Partial<DraftCopy> = {}): DraftCopy => ({ user: "u", account: "a", tab: "t1", version: 3, at: Date.now(), doc, ...patch });
+  let open: string[];
+  let heard: Array<{ onmessage: (() => void) | null }>;
   beforeEach(() => {
     kept.clear();
+    open = [];
+    heard = [];
     vi.resetModules();
-    vi.stubGlobal("localStorage", { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key) });
+    vi.stubGlobal("localStorage", {
+      get length() { return kept.size; }, key: (i: number) => [...kept.keys()][i] ?? null,
+      getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value), removeItem: (key: string) => kept.delete(key),
+    });
+    vi.stubGlobal("navigator", { locks: { query: async () => ({ held: open.map((name) => ({ name })) }) } });
+    vi.stubGlobal("BroadcastChannel", class {
+      onmessage: (() => void) | null = null;
+      constructor() { heard.push(this); }
+      postMessage() { heard.forEach((other) => { if (other !== this) other.onmessage?.(); }); }
+      close() {}
+    });
   });
   afterEach(() => vi.unstubAllGlobals());
   const load = () => import("@/lib/commerce/store-draft-copy");
 
-  it("is one, and only of its own shop", async () => {
-    const { readDraftCopy, removeDraftCopy, writeDraftCopy } = await load();
-    writeDraftCopy({ shop: "a", version: 3, doc });
-    expect(readDraftCopy("a")).toEqual({ shop: "a", version: 3, doc });
-    expect(readDraftCopy("b")).toBeNull();
-    removeDraftCopy("b");
-    expect(kept.size).toBe(1);
-    writeDraftCopy({ shop: "b", version: 1, doc });
-    expect([kept.size, readDraftCopy("a")]).toEqual([1, null]);
-    removeDraftCopy("b");
-    expect(kept.size).toBe(0);
+  it("belong to one user, one shop and one tab", async () => {
+    const { openDraftCopies, removeDraftCopy, writeDraftCopy } = await load();
+    const now = Date.now();
+    for (const [i, place] of [{}, { tab: "t2" }, { account: "b" }].entries()) writeDraftCopy(copy({ ...place, at: now + i }));
+    expect(openDraftCopies({ user: "u", account: "a" }).map((c) => c.tab)).toEqual(["t2", "t1"]);
+    removeDraftCopy(copy());
+    expect(openDraftCopies({ user: "u", account: "a" }).map((c) => c.tab)).toEqual(["t2"]);
+    expect(openDraftCopies({ user: "u", account: "b" })).toHaveLength(1);
   });
-  it("is left alone when it is not one", async () => {
-    const { readDraftCopy, writeDraftCopy } = await load();
-    writeDraftCopy({ shop: "a", version: 3, doc });
+  it("of someone else, too old or broken are removed, with those from before they had an owner", async () => {
+    const { COPY_AGE_MS, openDraftCopies, writeDraftCopy } = await load();
+    writeDraftCopy(copy());
     const [key] = kept.keys();
-    for (const broken of ["{", "3", "[]", JSON.stringify({ shop: "a", version: "3", doc }), JSON.stringify({ shop: "a", version: 3, doc: { sections: [] } })]) { kept.set(key, broken); expect(readDraftCopy("a")).toBeNull(); }
+    kept.set("bodhinox-store-unsaved", JSON.stringify({ shop: "asha", version: 1, doc }));
+    for (const broken of ["{", "3", "[]", JSON.stringify(copy({ version: "3" as never })), JSON.stringify(copy({ user: "x" })), JSON.stringify(copy({ doc: { sections: [] } as never })), JSON.stringify(copy({ at: Date.now() - COPY_AGE_MS }))]) {
+      kept.set(key, broken);
+      expect(openDraftCopies({ user: "u", account: "a" })).toEqual([]);
+      expect(kept.size).toBe(0);
+    }
+    kept.set("another-key", "stays");
+    writeDraftCopy(copy());
+    expect(openDraftCopies({ user: "someone else", account: "a" })).toEqual([]);
+    expect([...kept.keys()]).toEqual(["another-key"]);
   });
-  it("is gone after sign-out, and stays gone", async () => {
-    const { forgetDraftCopies, writeDraftCopy } = await load();
-    writeDraftCopy({ shop: "a", version: 3, doc });
-    forgetDraftCopies();
-    writeDraftCopy({ shop: "a", version: 4, doc });
+  it("are a few, the latest ones", async () => {
+    const { COPIES_KEPT, openDraftCopies, writeDraftCopy } = await load();
+    const now = Date.now();
+    for (let i = 0; i < COPIES_KEPT + 3; i++) writeDraftCopy(copy({ tab: `t${i}`, at: now + i }));
+    expect(openDraftCopies({ user: "u", account: "a" }).map((c) => c.tab)).toEqual(Array.from({ length: COPIES_KEPT }, (_, i) => `t${COPIES_KEPT + 2 - i}`));
+  });
+  it("of a tab that is still open are not offered", async () => {
+    const { abandonedCopies, writeDraftCopy } = await load();
+    for (const tab of ["me", "open", "gone"]) writeDraftCopy(copy({ tab }));
+    open = ["bodhinox-store-unsaved:open", "bodhinox-store-unsaved:me"];
+    expect((await abandonedCopies({ user: "u", account: "a" }, "me")).map((c) => c.tab)).toEqual(["gone"]);
+  });
+  it("are gone after sign-out and are not written again, here and in another tab", async () => {
+    const here = await load();
+    vi.resetModules();
+    const there = await load();
+    expect(there).not.toBe(here);
+    here.openDraftCopies({ user: "u", account: "a" });
+    there.openDraftCopies({ user: "u", account: "a" });
+    there.writeDraftCopy(copy());
+    here.forgetDraftCopies();
     expect(kept.size).toBe(0);
+    here.writeDraftCopy(copy());
+    there.writeDraftCopy(copy());
+    expect(kept.size).toBe(0);
+    // The next time the builder opens, after signing in, copies are kept again.
+    there.openDraftCopies({ user: "u", account: "a" });
+    there.writeDraftCopy(copy());
+    expect(kept.size).toBe(1);
   });
 });

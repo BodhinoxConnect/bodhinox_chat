@@ -3,10 +3,11 @@
 //   200 ThemeEditorView
 // PUT /api/commerce/store-site/theme — save the draft (admins), checked
 // against draftVersion. The live shop does not change.
-//   body { expectedDraftVersion, document }   200 ThemeEditorView
+//   body { expectedDraftVersion, account?, document }   200 ThemeEditorView
 // POST /api/commerce/store-site/theme — publish, discard the draft, or bring
 // an older version back into the draft (admins).
-//   body { action: 'publish'|'discard', expectedDraftVersion } | { action: 'restore', number, expectedDraftVersion }
+//   body { action: 'publish'|'discard', expectedDraftVersion, account? } | { action: 'restore', number, expectedDraftVersion, account? }
+// account: the shop the editor was opened on (accountId of GET). Only compared: when the session is in another shop, 409 other_shop.
 // Errors: 400/403/404/409/413 { error, code, field? }. Session CSRF by the proxy (assertMutation).
 
 import { NextResponse } from 'next/server';

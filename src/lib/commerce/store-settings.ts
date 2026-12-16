@@ -30,7 +30,7 @@ export type StoreErrorCode =
   | 'too_many_open_orders' | 'free_order_limit' | 'cod_unavailable' | 'online_unavailable' | 'delivery_unavailable'
   // Public shop (store plan Phase 1)
   | 'handle_taken' | 'invalid_handle' | 'otp_unavailable' | 'otp_invalid' | 'otp_expired' | 'otp_locked' | 'whatsapp_order_unavailable'
-  | 'shop_not_set_up' | 'no_draft'
+  | 'shop_not_set_up' | 'no_draft' | 'other_shop'
   // Automatic discounts (store plan Phase 3)
   | 'auto_discount_limit'
   // Back-in-stock alerts (store plan Phase 3)
@@ -55,7 +55,7 @@ const STATUS: Partial<Record<StoreErrorCode, number>> = {
   checkout_disabled: 409, store_not_configured: 409, feature_unavailable: 403, contact_blocked: 409, outside_window: 409,
   number_unavailable: 409, too_many_open_orders: 409, free_order_limit: 409, cod_unavailable: 409, online_unavailable: 409, delivery_unavailable: 409, send_failed: 502, send_uncertain: 502, session_expired: 410,
   handle_taken: 409, otp_unavailable: 409, otp_expired: 410, otp_locked: 429, whatsapp_order_unavailable: 409,
-  shop_not_set_up: 409, no_draft: 409, auto_discount_limit: 409, in_stock: 409, signed_out: 401, address_limit: 409,
+  shop_not_set_up: 409, no_draft: 409, other_shop: 409, auto_discount_limit: 409, in_stock: 409, signed_out: 401, address_limit: 409,
   wrong_password: 403, password_required: 400,
   price_rule_limit: 409, store_credit_insufficient: 409, points_insufficient: 409,
   returns_unavailable: 409, return_window_closed: 409, return_line_open: 409, return_quantity: 409, exchange_unavailable: 409,
