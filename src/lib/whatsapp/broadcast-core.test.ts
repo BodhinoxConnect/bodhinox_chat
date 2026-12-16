@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
+import { WEBHOOK_SAMPLE_DATA } from '@/lib/webhooks/samples';
 import type { DataClient } from '@/lib/data/types';
 import {
   createBroadcast,
@@ -364,6 +365,8 @@ describe('finalizeBroadcastStatus', () => {
     const row = { id: 'b-1', account_id: 'acc', name: 'July', status: 'sent', total_recipients: 10, sent_count: 10, delivered_count: 9, read_count: 4, replied_count: 1, failed_count: 0 };
     await finalizeBroadcastStatus(statusDb({ pending: 0 }, 10, {}, [row]), 'b-1');
     expect(webhook.dispatch).toHaveBeenCalledWith(expect.anything(), 'acc', 'broadcast.completed', expect.objectContaining({ broadcast_id: 'b-1', status: 'sent', delivered: 9 }));
+    // The API sample shows the same fields (v1.2-e).
+    expect(Object.keys((webhook.dispatch.mock.calls as unknown as object[][])[0][3]).sort()).toEqual(Object.keys(WEBHOOK_SAMPLE_DATA['broadcast.completed']).sort());
   });
 
   it('does not condemn a campaign whose resume pass sent nothing new', async () => {

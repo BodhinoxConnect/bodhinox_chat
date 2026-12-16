@@ -14,6 +14,8 @@ import {
 
 const routes = import.meta.glob('/src/app/api/v1/**/route.ts');
 const databases = fixtureDatabaseUrls();
+/** v1.2-e: the lists automation tools fill their dropdowns from. */
+const LISTS = ['tags', 'custom-fields', 'flows', 'templates', 'numbers'];
 type Handler = (r: Request, c: { params: Promise<Record<string, string>> }) => Promise<Response>;
 
 async function call(route: string, method: string, key: string, params: Record<string, string> = {}, body?: unknown,
@@ -26,7 +28,7 @@ async function call(route: string, method: string, key: string, params: Record<s
 async function rows(accountId: string): Promise<Record<string, number>> {
   const pool = fixtureOwnerPool();
   const out: Record<string, number> = {};
-  for (const table of ['contacts', 'conversations', 'messages', 'broadcasts', 'broadcast_recipients', 'webhook_endpoints', 'outbound_intents', 'jobs']) {
+  for (const table of ['tags', 'contact_tags', 'contacts', 'conversations', 'messages', 'broadcasts', 'broadcast_recipients', 'webhook_endpoints', 'outbound_intents', 'jobs']) {
     const column = table === 'jobs' ? 'tenant_id' : 'account_id';
     out[table] = (await pool.query(`SELECT count(*)::int AS n FROM ${table} WHERE ${column}=$1::uuid`, [accountId])).rows[0].n;
   }
@@ -62,12 +64,19 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     await disconnectDatabases();
   }, 60000);
 
-  it('covers all 17 v1 route files', () => {
-    // Stage 5 (5G) added contacts/[id]/flows; v2.0-g the four calls routes (their own test below).
-    expect(Object.keys(routes)).toHaveLength(17);
+  it('covers all 25 v1 route files', () => {
+    // Stage 5 (5G) added contacts/[id]/flows; v2.0-g the four calls routes (their own test below); v1.2-e five lists,
+    // contacts/[id]/tags, contacts/lookup and webhooks/samples/[event].
+    expect(Object.keys(routes)).toHaveLength(25);
   });
 
   it("tenant A's key gets 404 for every tenant B id and B is unchanged", async () => {
+    const bTag = (await fixtureOwnerPool().query('SELECT name FROM tags WHERE id=$1', [b.ids.tags])).rows[0].name as string;
+    // A number only B has, in the form the lookup takes.
+    const bPhone = `+9198${String(Date.now()).slice(-8)}`;
+    await fixtureOwnerPool().query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'p15 lookup')", [b.accountId, b.users.owner.userId, bPhone]);
+    expect((await call('contacts/lookup', 'POST', b.apiKey, {}, { phone: bPhone })).status).toBe(200);
+    const beforeA = await rows(a.accountId);
     const before = await rows(b.accountId);
     const cases: [string, string, Record<string, string>, unknown?][] = [
       ['contacts/[id]', 'GET', { id: b.contactId }],
@@ -77,6 +86,9 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
       // Stage 5 (5G): sending into, and starting a flow for, another workspace's ids.
       ['conversations/[id]/messages', 'POST', { id: b.conversationId }, { text: 'p15 foreign send' }],
       ['contacts/[id]/flows', 'POST', { id: b.contactId }, { flow_id: b.ids.flows }],
+      ['contacts/[id]/tags', 'POST', { id: b.contactId }, { tags: ['p15 foreign tag'] }],
+      ['contacts/[id]/tags', 'DELETE', { id: b.contactId }, { tags: [bTag] }],
+      ['contacts/lookup', 'POST', {}, { phone: bPhone }],
       ['broadcasts/[id]', 'GET', { id: b.broadcastId }],
       ['broadcasts/[id]/recipients', 'POST', { id: b.broadcastId }, { recipients: [{ phone: '910000000002' }] }],
       ['webhooks/[id]', 'GET', { id: b.webhookEndpointId }],
@@ -92,6 +104,8 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     }
     expect(wrong).toEqual([]);
     expect(await rows(b.accountId)).toEqual(before);
+    // The lookup created nothing in A either.
+    expect(await rows(a.accountId)).toEqual(beforeA);
     expect(fetchSpy).not.toHaveBeenCalled();
   }, 120000);
 
@@ -123,7 +137,7 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
 
   it('list routes and /me return only tenant A', async () => {
     const bIds = [...Object.values(b.ids), b.accountId];
-    for (const route of ['contacts', 'conversations', 'webhooks', 'me']) {
+    for (const route of ['contacts', 'conversations', 'webhooks', 'me', ...LISTS]) {
       const response = await call(route, 'GET', a.apiKey);
       expect(response.status, route).toBe(200);
       const text = await response.text();
@@ -137,6 +151,11 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     const revoked = await extraKey(a, ['contacts:read'], true);
     expect((await call('contacts', 'GET', revoked)).status).toBe(401);
     expect((await call('contacts', 'GET', generateApiKey().plaintext)).status).toBe(401);
+    for (const route of LISTS) expect((await call(route, 'GET', revoked)).status, route).toBe(401);
+    for (const method of ['POST', 'DELETE'])
+      expect((await call('contacts/[id]/tags', method, revoked, { id: a.contactId }, { tags: ['x'] })).status).toBe(401);
+    expect((await call('contacts/lookup', 'POST', revoked, {}, { phone: '+919800000009' })).status).toBe(401);
+    expect((await call('webhooks/samples/[event]', 'GET', revoked, { event: 'message.received' })).status).toBe(401);
   }, 30000);
 
   it('scopes are enforced: a read-only key cannot write, send or manage webhooks', async () => {
@@ -152,6 +171,124 @@ describe.skipIf(!databases)('[TEN-01][SEC-02] public v1 API tenancy', () => {
     expect((await call('conversations', 'GET', readOnly)).status).toBe(403);
     expect((await call('broadcasts', 'POST', readOnly, {}, { template_name: 'x', recipients: [] })).status).toBe(403);
     expect(await rows(a.accountId)).toEqual(before);
+  }, 60000);
+
+  it('the automation tool routes ask for their own scope, and for a plan with API access (v1.2-e)', async () => {
+    const before = await rows(a.accountId);
+    const statuses = async (key: string) => ({
+      ...Object.fromEntries(await Promise.all(LISTS.map(async (route) => [route, (await call(route, 'GET', key)).status]))),
+      add: (await call('contacts/[id]/tags', 'POST', key, { id: a.contactId }, { tags: ['p15 scope'] })).status,
+      remove: (await call('contacts/[id]/tags', 'DELETE', key, { id: a.contactId }, { tags: ['p15 scope'] })).status,
+      lookup: (await call('contacts/lookup', 'POST', key, {}, { phone: '+919800000009' })).status,
+      sample: (await call('webhooks/samples/[event]', 'GET', key, { event: 'message.received' })).status,
+    });
+    const none = { tags: 403, 'custom-fields': 403, flows: 403, templates: 403, numbers: 403, add: 403, remove: 403, lookup: 403, sample: 403 };
+    expect(await statuses(await extraKey(a, []))).toEqual(none);
+    // 404: allowed, and nobody has that number.
+    expect(await statuses(await extraKey(a, ['contacts:read']))).toEqual({ ...none, tags: 200, 'custom-fields': 200, lookup: 404 });
+    expect(await statuses(await extraKey(a, ['messages:read']))).toEqual({ ...none, numbers: 200 });
+    expect(await statuses(await extraKey(a, ['messages:send']))).toEqual({ ...none, numbers: 200 });
+    expect(await statuses(await extraKey(a, ['flows:read', 'templates:read']))).toEqual({ ...none, flows: 200, templates: 200 });
+    expect(await statuses(await extraKey(a, ['webhooks:manage']))).toEqual({ ...none, sample: 200 });
+    await fixtureOwnerPool().query(`INSERT INTO account_entitlement_overrides(account_id,features,limits,reason,set_by_email)
+      VALUES($1,'{"api_access":false}','{}','test','t@example.invalid')`, [a.accountId]);
+    try {
+      expect(new Set(Object.values(await statuses(a.apiKey)))).toEqual(new Set([402]));
+    } finally {
+      await fixtureOwnerPool().query('DELETE FROM account_entitlement_overrides WHERE account_id=$1', [a.accountId]);
+    }
+    expect(await rows(a.accountId)).toEqual(before);
+  }, 60000);
+
+  it('lists leave out what is archived, filter by status, page without loss and carry no secret or template text (v1.2-e)', async () => {
+    const pool = fixtureOwnerPool(), u = a.users.owner.userId;
+    const list = async (route: string, query = '') => (await (await call(route, 'GET', a.apiKey, {}, undefined, query)).json());
+    const names = async (route: string, query = '') => (await list(route, query)).data.map((row: { name: string }) => row.name);
+    await pool.query("INSERT INTO tags(account_id,user_id,name,archived_at) VALUES($1,$2,'e-archived',now())", [a.accountId, u]);
+    // One statement: the same instant to the microsecond, as tags made together are.
+    await pool.query("INSERT INTO tags(account_id,user_id,name) SELECT $1,$2,'e-tag-'||g FROM generate_series(1,5) g", [a.accountId, u]);
+    const seen: string[] = [];
+    let cursor = '';
+    do {
+      const page = await list('tags', `?limit=2${cursor && `&cursor=${cursor}`}`);
+      seen.push(...page.data.map((row: { name: string }) => row.name));
+      cursor = page.meta.next_cursor ?? '';
+    } while (cursor && seen.length < 50);
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen).toEqual(expect.arrayContaining([1, 2, 3, 4, 5].map((n) => `e-tag-${n}`)));
+    expect(seen).not.toContain('e-archived');
+    // A cursor nobody was given, with a time PostgreSQL refuses, starts from the top instead of failing.
+    const firstPage = (await list('tags', '?limit=2')).data;
+    for (const time of ['2020', '2026-13-45T00:00:00Z', '0000-01-01T00:00:00Z'])
+      expect((await list('tags', `?limit=2&cursor=${Buffer.from(`${time}|${randomUUID()}`).toString('base64url')}`)).data, time).toEqual(firstPage);
+
+    await pool.query(`INSERT INTO flows(account_id,user_id,name,trigger_type,status,archived_at) VALUES($1,$2,'e-live','keyword','active',NULL),
+      ($1,$2,'e-paused','keyword','paused',NULL),($1,$2,'e-filed','keyword','archived',NULL),($1,$2,'e-plan','keyword','active',now())`, [a.accountId, u]);
+    const flows = await names('flows');
+    expect(flows).toEqual(expect.arrayContaining(['e-live', 'e-paused']));
+    expect(flows).not.toContain('e-filed');
+    expect(flows).not.toContain('e-plan');
+    expect(await names('flows', '?status=active')).toEqual(['e-live']);
+    expect((await call('flows', 'GET', a.apiKey, {}, undefined, '?status=archived')).status).toBe(400);
+
+    await pool.query("INSERT INTO message_templates(account_id,user_id,name,language,body_text,status) VALUES($1,$2,'e_ok','en_US','SECRET BODY','APPROVED')", [a.accountId, u]);
+    expect(await names('templates', '?status=approved')).toEqual(['e_ok']);
+    expect(JSON.stringify(await list('templates'))).not.toMatch(/SECRET BODY|body_text/);
+    expect((await call('templates', 'GET', a.apiKey, {}, undefined, '?status=a%20b')).status).toBe(400);
+    const numbers = await list('numbers');
+    expect(numbers.data).toMatchObject([{ id: a.whatsappConfigId }]);
+    expect(JSON.stringify(numbers)).not.toMatch(/token|phone_number_id|waba/);
+  }, 60000);
+
+  it('adds and removes named tags, queues what the dashboard queues, and finds a contact by phone (v1.2-e)', async () => {
+    const pool = fixtureOwnerPool(), u = a.users.owner.userId;
+    vi.stubEnv('WEBHOOK_CRM_EVENTS_ENABLED', 'true');
+    try {
+      const phone = `+9197${String(Date.now()).slice(-8)}`;
+      const id = (await pool.query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'e-tags') RETURNING id::text AS id", [a.accountId, u, phone])).rows[0].id as string;
+      const tag = async (name: string) => (await pool.query('INSERT INTO tags(account_id,user_id,name) VALUES($1,$2,$3) RETURNING id::text AS id', [a.accountId, u, name])).rows[0].id as string;
+      const old = await tag('e-old');
+      await tag('e-Known');
+      await pool.query('INSERT INTO contact_tags(account_id,contact_id,tag_id) VALUES($1,$2,$3)', [a.accountId, id, old]);
+      await pool.query("INSERT INTO webhook_endpoints(account_id,created_by,url,secret,events) VALUES($1,$2,'https://hooks.example.com/e','x',ARRAY['contact.tag_added','contact.tag_removed'])", [a.accountId, u]);
+      const tagRows = async () => (await pool.query('SELECT count(*)::int AS n FROM tags WHERE account_id=$1', [a.accountId])).rows[0].n as number;
+      const events = async () => (await pool.query(
+        "SELECT payload->>'event' AS event FROM jobs WHERE tenant_id=$1 AND type='webhooks.record_event' AND payload->>'contactId'=$2 ORDER BY 1", [a.accountId, id])).rows.map((r) => r.event);
+      const change = async (method: string, tags: unknown) => {
+        const response = await call('contacts/[id]/tags', method, a.apiKey, { id }, { tags });
+        return { status: response.status, tags: ((await response.json()).data?.tags ?? []).map((t: { name: string }) => t.name).sort() };
+      };
+      const before = await tagRows();
+      const added = { status: 200, tags: ['e-Known', 'e-New', 'e-old'].sort() };
+      expect(await change('POST', ['e-KNOWN', 'e-New'])).toEqual(added);
+      expect(await tagRows()).toBe(before + 1);
+      expect(await events()).toEqual(['contact.tag_added', 'contact.tag_added']);
+      expect(await change('POST', ['e-known', 'e-new'])).toEqual(added);
+      expect(await events()).toHaveLength(2);
+      expect((await change('POST', [])).status).toBe(400);
+      // An archived tag and a live one with the same name: the live one, which the tag list shows, is added.
+      const twin = (await pool.query("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'e-twin') RETURNING id::text AS id", [a.accountId, u, `+9196${String(Date.now()).slice(-8)}`])).rows[0].id as string;
+      await pool.query('UPDATE tags SET archived_at=now() WHERE id=$1', [await tag('e-Twin')]);
+      const live = await tag('e-twin');
+      expect((await call('contacts/[id]/tags', 'POST', a.apiKey, { id: twin }, { tags: ['E-TWIN'] })).status).toBe(200);
+      expect((await pool.query('SELECT tag_id::text AS id FROM contact_tags WHERE contact_id=$1', [twin])).rows).toEqual([{ id: live }]);
+      expect((await change('DELETE', ['ok', 5])).status).toBe(400);
+
+      expect(await change('DELETE', ['E-NEW', 'e-nobody'])).toEqual({ status: 200, tags: ['e-Known', 'e-old'].sort() });
+      expect(await tagRows()).toBe(before + 3);
+      expect(await events()).toEqual(['contact.tag_added', 'contact.tag_added', 'contact.tag_removed']);
+
+      const found = await call('contacts/lookup', 'POST', a.apiKey, {}, { phone });
+      expect(found.status).toBe(200);
+      const { data } = await found.json();
+      expect(data).toMatchObject({ id, phone });
+      expect(data).toHaveProperty('custom_fields');
+      expect((await call('contacts/lookup', 'POST', a.apiKey, {}, { phone: phone.slice(1) })).status).toBe(400);
+      expect((await call('contacts/lookup', 'POST', a.apiKey, {}, {})).status).toBe(400);
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   }, 60000);
 
   it("calls and call permissions: only the key's own workspace, each once across pages (v2.0-g)", async () => {

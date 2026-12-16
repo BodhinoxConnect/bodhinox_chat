@@ -6307,6 +6307,7 @@
       "noDelivery": "No deliveries yet",
       "failures": "{count} failed in a row",
       "disabledNotice": "Switched off {date}: deliveries kept failing for {hours} hours. Fix the receiving server, then switch it back on.",
+      "disabledGoneNotice": "Switched off {date}: the receiving server answered that it no longer wants these events (HTTP 410). Switch it back on if that was a mistake.",
       "viewLog": "Delivery log",
       "logDesc": "The latest delivery attempts to this URL (up to 100, from the past 30 days).",
       "logEmpty": "No delivery attempts yet.",
@@ -6337,7 +6338,8 @@
       "done": "Done",
       "notifications": {
         "disabledTitle": "Webhook to {host} was switched off",
-        "disabledBody": "Deliveries to {host} failed for {hours} hours, so Bodhinox stopped sending events there. Fix the receiver, then switch the webhook back on in Settings."
+        "disabledBody": "Deliveries to {host} failed for {hours} hours, so Bodhinox stopped sending events there. Fix the receiver, then switch the webhook back on in Settings.",
+        "goneBody": "The server at {host} answered that it no longer wants these events, so Bodhinox stopped sending them. Switch the webhook back on in Settings if that was a mistake."
       },
       "channels": {
         "label": "Channels",

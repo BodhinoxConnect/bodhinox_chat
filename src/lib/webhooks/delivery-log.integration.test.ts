@@ -88,6 +88,30 @@ describe.skipIf(!databases)('[SEC-03] outbound webhook failure policy and delive
     expect(await endpoint(a.webhookEndpointId)).toMatchObject({ failing: false, disabled: false });
   }, 60000);
 
+  it('switches off at once on HTTP 410, says the receiver is gone, notifies once and stops the rest of the queue', async () => {
+    const { a, b } = pair;
+    await fixtureOwnerPool().query('UPDATE webhook_endpoints e SET url=(SELECT url FROM webhook_endpoints WHERE id=$1) WHERE e.id=$2', [a.webhookEndpointId, b.webhookEndpointId]);
+    const bBefore = await endpoint(b.webhookEndpointId);
+    reply.result = { ok: true, status: 410 };
+    // Not thrown: the job is done, not retried.
+    await attempt(1);
+    expect(await endpoint(a.webhookEndpointId)).toMatchObject({ is_active: false, failure_count: 1, disabled: true, disabled_reason: 'receiver_gone' });
+    const log = async () => (await fixtureOwnerPool().query('SELECT outcome, http_status, error FROM webhook_deliveries WHERE endpoint_id=$1', [a.webhookEndpointId])).rows;
+    expect(await log()).toEqual([{ outcome: 'failed', http_status: 410, error: 'http_status' }]);
+    const notices = async () => (await fixtureOwnerPool().query(
+      "SELECT user_id::text AS user_id, body FROM notifications WHERE account_id=$1 AND type='webhook_disabled'", [a.accountId])).rows;
+    expect((await notices()).map((n) => n.user_id).sort()).toEqual([a.users.owner.userId, a.users.admin.userId].sort());
+    expect((await notices())[0].body).toContain('no longer wants these events');
+    // A second queued job: no request (nothing new in the log) and no second notice.
+    await attempt(2);
+    expect(await log()).toHaveLength(1);
+    expect(await notices()).toHaveLength(2);
+    expect(await endpoint(b.webhookEndpointId)).toEqual(bBefore);
+    const { updateWebhook } = await import('./manage');
+    expect(await updateWebhook(createAdminClient({ accountId: a.accountId, userId: a.users.admin.userId, role: 'admin' }),
+      a.accountId, a.webhookEndpointId, { is_active: true })).toMatchObject({ is_active: true, disabled_at: null, disabled_reason: null });
+  }, 60000);
+
   it('trims the log to the newest 100 attempts per endpoint and drops attempts older than 30 days', async () => {
     const { a } = pair;
     await fixtureOwnerPool().query(

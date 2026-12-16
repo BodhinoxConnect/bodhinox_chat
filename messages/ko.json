@@ -6307,6 +6307,7 @@
       "noDelivery": "아직 전송 없음",
       "failures": "연속 {count}회 실패",
       "disabledNotice": "{date}에 꺼짐: {hours}시간 동안 전송이 계속 실패했습니다. 수신 서버를 고친 뒤 다시 켜세요.",
+      "disabledGoneNotice": "{date}에 꺼짐: 수신 서버가 이 이벤트를 더 이상 받지 않겠다고 응답했습니다(HTTP 410). 실수였다면 다시 켜세요.",
       "viewLog": "전송 기록",
       "logDesc": "이 URL로 보낸 최근 전송 시도입니다(최근 30일, 최대 100건).",
       "logEmpty": "아직 전송 시도가 없습니다.",
@@ -6337,7 +6338,8 @@
       "done": "완료",
       "notifications": {
         "disabledTitle": "{host}(으)로 가는 웹훅이 꺼졌습니다",
-        "disabledBody": "{host}(으)로의 전송이 {hours}시간 동안 실패해 Bodhinox가 이벤트 전송을 중단했습니다. 수신 서버를 고친 뒤 설정에서 웹훅을 다시 켜세요."
+        "disabledBody": "{host}(으)로의 전송이 {hours}시간 동안 실패해 Bodhinox가 이벤트 전송을 중단했습니다. 수신 서버를 고친 뒤 설정에서 웹훅을 다시 켜세요.",
+        "goneBody": "{host} 서버가 이 이벤트를 더 이상 받지 않겠다고 응답해 Bodhinox가 전송을 중단했습니다. 실수였다면 설정에서 웹훅을 다시 켜세요."
       },
       "channels": {
         "label": "채널",

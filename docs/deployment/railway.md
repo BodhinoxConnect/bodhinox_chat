@@ -834,6 +834,12 @@ Inbox AiSensy-style layout, contacts filters and logo: no migration, no new rout
 - **Check after turning it on:** on a test workspace make a link that saves the contact, post `{"phone":"+91...","name":"Test"}` to it with curl: the answer is 202, the contact appears within seconds and the link's log shows Done. Post again with the same `Idempotency-Key`: the answer says `"duplicate":true`.
 - **Rollback:** unset `INCOMING_HOOKS_ENABLED` on both services: every address answers 404 at once and queued receipts are skipped. Links and receipts stay for when it is turned on again; the hourly retention sweep keeps clearing old receipts either way.
 
+### Public API for automation tools (v1.2-e), no switch
+
+- No migration, variable, job type or dependency. New `/api/v1` routes and two API-key scopes (`templates:read`, `flows:read`); existing keys do not get them. On from the first deploy, for workspaces whose plan includes API access.
+- **Changed for existing webhooks:** a receiver that answers HTTP 410 is switched off after that one attempt and the owners and admins are told; every other answer is handled as before. The admin can switch it back on in Settings.
+- **Rollback:** redeploy the previous release. It ignores the new scopes on a key, and an endpoint a 410 switched off stays off until someone switches it on.
+
 ### Error tracking, slow queries and memory (v1.1-b)
 
 Migrations (both additive, `SET LOCAL lock_timeout = '5s'`; old code keeps working after them and the new code tolerates them being absent):

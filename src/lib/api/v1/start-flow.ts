@@ -6,8 +6,8 @@
 // queues one `api.start_flow` job before answering 202. The job's dedupe key
 // comes from the key id and the Idempotency-Key header, so a repeated request
 // queues once; the job starts the run through startFlowById with a synthetic
-// start event whose id is derived from the same key, so a retried job never
-// starts a second run. The flow's own steps then apply every channel rule
+// start event whose id is derived from the same key and looks for a run with
+// that id first, so a retried job never starts a second run. The flow's own steps then apply every channel rule
 // (the Instagram window is re-checked before each send).
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -111,12 +111,30 @@ export async function queuedFingerprint(accountId: string, jobId: string): Promi
   return rows[0]?.fingerprint ?? null;
 }
 
+/**
+ * How the run a synthetic start event already started stands, or null when it started none. Read before every start
+ * (this job and the incoming webhook job): the engine refuses a second run only while the first is active, so a retry
+ * after a short flow ended would run it again.
+ */
+export async function startedRunStatus(accountId: string, contactId: string, flowId: string, startId: string): Promise<string | null> {
+  const [run] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ status: string }[]>`
+    SELECT r.status FROM flow_runs r JOIN flow_run_events e ON e.account_id=r.account_id AND e.flow_run_id=r.id
+    WHERE r.account_id=${accountId}::uuid AND r.contact_id=${contactId}::uuid AND r.flow_id=${flowId}::uuid
+      AND e.event_type='started' AND e.payload->>'meta_message_id'=${startId} LIMIT 1`, getWorkerPrisma());
+  return run?.status ?? null;
+}
+
 /** The `api.start_flow` job. Ids are re-checked inside the job's tenant; a stale request is a no-op. */
 export async function handleApiStartFlowJob(accountId: string, payload: Record<string, unknown>): Promise<void> {
   const { contactId, conversationId, flowId, request } = payload;
   if (typeof contactId !== 'string' || !UUID.test(contactId) || typeof conversationId !== 'string' || !UUID.test(conversationId)
     || typeof flowId !== 'string' || !UUID.test(flowId) || typeof request !== 'string' || !/^[a-f0-9]{32,40}$/.test(request))
     throw new Error('Invalid api.start_flow contract');
+  const startId = `api-start:${request}`;
+  if (await startedRunStatus(accountId, contactId, flowId, startId)) {
+    console.info('[api start flow] skipped', { reason: 'already_started' });
+    return;
+  }
   const flow = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<{ user_id: string; channel: string | null }[]>`
     SELECT f.user_id::text AS user_id, c.channel FROM flows f
     JOIN conversations c ON c.account_id=f.account_id AND c.id=${conversationId}::uuid AND c.contact_id=${contactId}::uuid
@@ -134,8 +152,8 @@ export async function handleApiStartFlowJob(accountId: string, payload: Record<s
   const { startFlowById } = await import('@/lib/flows/engine');
   const result = await startFlowById({
     accountId, userId: flow[0].user_id, contactId, conversationId, flowId,
-    // The synthetic start event: its id makes a retried job a duplicate, never a second run.
-    message: { kind: 'text', text: '', meta_message_id: `api-start:${request}` },
+    // The synthetic start event, written on the run: what startedRunStatus looks for.
+    message: { kind: 'text', text: '', meta_message_id: startId },
   });
   console.info('[api start flow] done', { outcome: result.outcome });
 }
