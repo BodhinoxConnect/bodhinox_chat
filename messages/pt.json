@@ -3298,7 +3298,23 @@
         "segmentHint": "O segmento é verificado de novo a cada execução: novas correspondências entram e contatos que saíram dele ficam de fora.",
         "segmentNone": "Crie um segmento em Contatos primeiro.",
         "oncePerContact": "Executar uma vez por contato",
-        "oncePerContactHint": "Pula os contatos para os quais esta automação já foi executada."
+        "oncePerContactHint": "Pula os contatos para os quais esta automação já foi executada.",
+        "title": "Destinatários agendados",
+        "none": "Nenhum contato (somente webhook)",
+        "all": "Todos os contatos",
+        "tags": "Contatos com as tags selecionadas",
+        "customField": "Contatos que correspondem a um campo personalizado",
+        "tagsLegend": "Corresponde a qualquer tag selecionada",
+        "tagsNone": "Primeiro crie uma tag de contato em Configurações.",
+        "fieldLabel": "Campo personalizado do destinatário",
+        "fieldChoose": "Escolha um campo personalizado",
+        "comparisonLabel": "Comparação do destinatário",
+        "opIs": "É igual a",
+        "opIsNot": "Não é igual a",
+        "opContains": "Contém",
+        "valueLabel": "Valor do campo do destinatário",
+        "valuePlaceholder": "Valor a corresponder",
+        "limitHint": "Escolha destinatários para mensagens, tags, atualizações de contatos e negócios. Cada execução aceita até 10.000 contatos; reduza seleções maiores com um filtro."
       },
       "quick": {
         "when": "Quando",
@@ -21818,7 +21834,7 @@
         "placeholder": "ex.: Temos um salão e recebemos reservas pelo WhatsApp",
         "apply": "Preencher",
         "filled": "Pronto. Revise e crie.",
-        "name": "Assistente de {role}",
+        "name": "Assistente de {role, select, sales {Vendas} support {Suporte} bookings {Agendamentos} orders {Pedidos} other {Geral}}",
         "instructions": "{goal}\n\nResponda com a base de conhecimento em mensagens curtas e simpáticas. Nunca invente preços, datas ou políticas. Na dúvida, passe para um colega."
       },
       "igQuickReplies": {

@@ -45,6 +45,45 @@ test('the daily screens are in Hindi and the rest falls back to English', async 
   await noKeyPaths(page);
 });
 
+test('campaigns and the new-campaign wizard are in Hindi', async ({ page }) => {
+  test.setTimeout(240_000);
+  await login(page, fixtures().users.owner);
+  await settled(page);
+  await inHindi(page);
+
+  await page.goto('/broadcasts');
+  await settled(page);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+  await expect(page.getByRole('button', { name: 'नया ब्रॉडकास्ट' }).first()).toBeVisible();
+  await noKeyPaths(page);
+
+  await page.goto('/broadcasts/new');
+  await settled(page);
+  await expect(page.getByRole('heading', { name: 'नया ब्रॉडकास्ट' })).toBeVisible();
+  const steps = page.locator('[data-support-area="campaigns.new-broadcast.steps"]');
+  for (const title of ['टेम्पलेट', 'ऑडियंस', 'पर्सनलाइज़ करें', 'भेजें']) await expect(steps.getByText(title, { exact: true })).toBeVisible();
+  await noKeyPaths(page);
+});
+
+test('automation is in Hindi and the starter flows, which customers receive, stay in English', async ({ page }) => {
+  test.setTimeout(240_000);
+  await login(page, fixtures().users.owner);
+  await settled(page);
+  await inHindi(page);
+
+  await page.goto('/automation?channel=whatsapp');
+  await settled(page);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+  await noKeyPaths(page);
+  await page.getByRole('button', { name: 'नया ऑटोमेशन' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /शुरू से बनाएँ/ })).toBeVisible();
+  await noKeyPaths(page);
+  await dialog.getByLabel('टेम्पलेट खोजें').fill('welcome menu');
+  await expect(dialog.getByRole('button', { name: 'इसे इस्तेमाल करें: Welcome menu', exact: true })).toBeVisible();
+  await noKeyPaths(page);
+});
+
 test('both language menus offer Hindi', async ({ page }) => {
   test.setTimeout(180_000);
   await login(page, fixtures().users.owner);

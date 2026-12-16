@@ -34,6 +34,9 @@ describe('request messages', () => {
     expect(first.locale).toBe('hi');
     expect(first.messages.Sidebar.inbox).toBe(hi.Sidebar.inbox);
     expect(first.messages.Sidebar.inbox).not.toBe(en.Sidebar.inbox);
+    // Part 2: the campaign screens are Hindi, the store screens are not yet.
+    expect(first.messages.Broadcasts.page.title).toBe(hi.Broadcasts.page.title);
+    expect(first.messages.Broadcasts.page.title).not.toBe(en.Broadcasts.page.title);
     expect(first.messages.Commerce).toEqual(en.Commerce);
     expect((await load()).messages).toBe(first.messages);
     // The browser gets this same merged catalogue.
