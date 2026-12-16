@@ -13456,8 +13456,8 @@
       "removeItem": "Quitar",
       "linkLabel": "Texto",
       "addLink": "Añadir enlace",
-      "statusUnsaved": "Cambios sin guardar",
-      "statusDraft": "Borrador sin publicar",
+      "statusUnsaved": "Sin guardar",
+      "statusDraft": "Borrador guardado",
       "statusLive": "Igual que la tienda en vivo",
       "discard": "Descartar borrador",
       "saveDraft": "Guardar borrador",
@@ -13647,7 +13647,16 @@
         "until": "Mostrar hasta",
         "circleLook": "Mostrar como",
         "option": "Nombre de la opción",
-        "color": "Color"
+        "color": "Color",
+        "flow": "Posición de los bloques",
+        "flowPhone": "Bloques en el teléfono",
+        "between": "Espacio entre sus bloques",
+        "along": "Lugar a lo largo de la fila o lista",
+        "across": "Lugar a lo ancho",
+        "wrap": "Bloques que no caben",
+        "minTall": "Altura mínima",
+        "hide": "En la tienda",
+        "ownName": "Tu nombre para este bloque"
       },
       "choices": {
         "style": {
@@ -13808,7 +13817,8 @@
           "label": "Etiqueta",
           "countdown": "Cuenta atrás",
           "products": "Varios productos",
-          "social": "Redes sociales"
+          "social": "Redes sociales",
+          "group": "Grupo"
         },
         "focus": {
           "center": "Centro",
@@ -13943,6 +13953,34 @@
           "circle": "Círculo",
           "square": "Cuadrado",
           "photo": "Foto pequeña"
+        },
+        "flow": {
+          "down": "Uno debajo de otro",
+          "beside": "Uno al lado de otro"
+        },
+        "flowPhone": {
+          "down": "Uno debajo de otro",
+          "beside": "Uno al lado de otro"
+        },
+        "along": {
+          "start": "Al principio",
+          "middle": "En el centro",
+          "end": "Al final",
+          "spread": "Repartidos"
+        },
+        "across": {
+          "start": "Al principio",
+          "middle": "En el centro",
+          "end": "Al final",
+          "spread": "Todo el espacio"
+        },
+        "wrap": {
+          "yes": "Pasan a la fila siguiente",
+          "no": "Se hacen más estrechos"
+        },
+        "hide": {
+          "no": "Visible",
+          "yes": "Oculto"
         }
       },
       "items": {
@@ -14147,7 +14185,12 @@
         "banner": "Banner principal",
         "wholePage": "Página",
         "buttons": "Botones",
-        "badges": "Etiquetas"
+        "badges": "Etiquetas",
+        "options": "Opciones del producto",
+        "cart": "Carrito",
+        "fields": "Campos y botones pequeños",
+        "windows": "Ventanas y paneles laterales",
+        "small": "Iconos, precios y pestaña"
       },
       "weakContrast": "El texto se lee mal con estos colores. Elige un texto más oscuro o un fondo más claro.",
       "resetColors": "Usar los colores del tema",
@@ -14707,12 +14750,22 @@
           "second": "Segundo botón",
           "badge": "Etiquetas",
           "text": "Tamaños del texto",
-          "header": "Encabezado"
+          "header": "Encabezado",
+          "options": "Botones de opciones",
+          "circles": "Círculos de color",
+          "fields": "Campos de formulario",
+          "window": "Ventanas",
+          "panel": "Paneles laterales y menús",
+          "pill": "Botones pequeños",
+          "cart": "Carrito",
+          "icons": "Iconos",
+          "prices": "Precios",
+          "tab": "Pestaña del navegador"
         },
         "reset": "Restablecer",
         "weak": "Este texto se lee mal sobre su fondo. Elige un color más oscuro o más claro.",
         "textHint": "Los tamaños son para ordenadores. Los grandes se reducen solos en el teléfono. Una sección con títulos pequeños o grandes sale más pequeña o más grande que esto.",
-        "textMore": "Espacio entre líneas y letras",
+        "textMore": "Fuente, mayúsculas y espacio",
         "levels": {
           "banner": "Título del banner",
           "title": "Título de la página",
@@ -14755,12 +14808,51 @@
           "menu": "Lugar del menú",
           "height": "Altura del encabezado",
           "logoSize": "Tamaño del logotipo",
-          "over": "Transparente también en otras páginas"
+          "over": "Transparente también en otras páginas",
+          "chosenFill": "Elegida: color de fondo",
+          "chosenText": "Elegida: color del texto",
+          "chosenBorder": "Elegida: color del borde",
+          "stretch": "Ocupar toda la fila",
+          "size": "Tamaño",
+          "nameCaps": "Nombres de productos en mayúsculas",
+          "pictureCorners": "Esquinas de las imágenes sugeridas",
+          "pictureBorder": "Borde de las imágenes sugeridas",
+          "emptyLink": "El botón del carrito vacío lleva a",
+          "weight": "Líneas de los iconos",
+          "code": "Mostrar el código de la moneda",
+          "picture": "Imagen para la pestaña del navegador",
+          "logoPhone": "Tamaño del logotipo en el teléfono",
+          "lightLogo": "Logotipo claro"
         },
         "menuHint": "Junto a un logotipo centrado caben tres o cuatro enlaces cortos. Un menú más largo queda mejor debajo.",
         "mainHint": "Los botones sobre una franja del color principal usan el color de acento. De aquí toman las esquinas y las letras.",
-        "overlayHint": "En el teléfono, sobre la imagen solo se ven el nombre y el precio."
-      }
+        "overlayHint": "En el teléfono, sobre la imagen solo se ven el nombre y el precio.",
+        "weights": {
+          "thin": "Finas",
+          "bold": "Gruesas"
+        },
+        "optionsHint": "Los botones de talla, peso y demás en la página del producto. Su altura no cambia, para que sea fácil pulsarlos.",
+        "circlesOff": "Activa {name} en Módulos para mostrar los colores como círculos. Después podrás cambiarlos aquí.",
+        "fieldsHint": "Búsqueda, orden y filtros, código postal y código de descuento. Los campos de inicio de sesión, cuenta y pago conservan su aspecto habitual.",
+        "pillHint": "Los botones pequeños de categorías, las sugerencias de búsqueda y el código de descuento de la ventana de bienvenida.",
+        "windowHint": "Las ventanas emergentes, la comprobación de edad y la guía de tallas. La foto a pantalla completa toma los colores.",
+        "panelHint": "El carrito lateral, los filtros de las listas y los menús que se abren desde el encabezado.",
+        "emptyLinkHint": "Sin enlace lleva a la página de inicio.",
+        "codeHint": "Por ejemplo, INR después del precio, en las tarjetas, la página del producto y el carrito.",
+        "tabHint": "Funciona mejor una imagen pequeña y cuadrada. Sin ella se usa el logotipo.",
+        "lightLogoHint": "Se muestra mientras el encabezado es transparente sobre una imagen o un color oscuro."
+      },
+      "statusSaving": "Guardando",
+      "statusRetry": "Sin guardar. Lo intentaremos de nuevo pronto.",
+      "saveTrouble": "No funcionó en este momento. Tus cambios siguen aquí. Inténtalo de nuevo en un momento.",
+      "conflictNote": "Se guardó un borrador más nuevo en otro lugar, así que aquí dejamos de guardar. No se sobrescribió nada. Puedes abrir el borrador más nuevo, y Deshacer recupera lo que ves ahora.",
+      "openNewer": "Abrir el borrador más nuevo",
+      "saveStopped": "Tus cambios aún no se pudieron guardar. Siguen aquí. Revisa tu conexión a internet.",
+      "tryAgain": "Intentar de nuevo",
+      "foundCopy": "Encontramos cambios que no se guardaron.",
+      "foundCopyNewer": "Encontramos cambios que no se guardaron. El borrador cambió después. Restaurar los pone en su lugar, y Deshacer recupera el borrador.",
+      "restoreCopy": "Restaurar",
+      "discardCopy": "Descartar"
     },
     "reviews": {
       "title": "Reseñas",

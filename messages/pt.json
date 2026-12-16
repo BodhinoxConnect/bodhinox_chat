@@ -13456,8 +13456,8 @@
       "removeItem": "Remover",
       "linkLabel": "Texto",
       "addLink": "Adicionar link",
-      "statusUnsaved": "Alterações não salvas",
-      "statusDraft": "Rascunho não publicado",
+      "statusUnsaved": "Não salvo",
+      "statusDraft": "Rascunho salvo",
       "statusLive": "Igual à loja no ar",
       "discard": "Descartar rascunho",
       "saveDraft": "Salvar rascunho",
@@ -13647,7 +13647,16 @@
         "until": "Mostrar até",
         "circleLook": "Mostrar como",
         "option": "Nome da opção",
-        "color": "Cor"
+        "color": "Cor",
+        "flow": "Posição dos blocos",
+        "flowPhone": "Blocos no celular",
+        "between": "Espaço entre os blocos",
+        "along": "Lugar ao longo da linha ou lista",
+        "across": "Lugar na largura",
+        "wrap": "Blocos que não cabem",
+        "minTall": "Altura mínima",
+        "hide": "Na loja",
+        "ownName": "Seu nome para este bloco"
       },
       "choices": {
         "style": {
@@ -13808,7 +13817,8 @@
           "label": "Etiqueta",
           "countdown": "Contagem",
           "products": "Vários produtos",
-          "social": "Redes sociais"
+          "social": "Redes sociais",
+          "group": "Grupo"
         },
         "focus": {
           "center": "Meio",
@@ -13943,6 +13953,34 @@
           "circle": "Círculo",
           "square": "Quadrado",
           "photo": "Foto pequena"
+        },
+        "flow": {
+          "down": "Um abaixo do outro",
+          "beside": "Lado a lado"
+        },
+        "flowPhone": {
+          "down": "Um abaixo do outro",
+          "beside": "Lado a lado"
+        },
+        "along": {
+          "start": "No início",
+          "middle": "No meio",
+          "end": "No fim",
+          "spread": "Espalhados"
+        },
+        "across": {
+          "start": "No início",
+          "middle": "No meio",
+          "end": "No fim",
+          "spread": "Todo o espaço"
+        },
+        "wrap": {
+          "yes": "Vão para a próxima linha",
+          "no": "Ficam mais estreitos"
+        },
+        "hide": {
+          "no": "Visível",
+          "yes": "Oculto"
         }
       },
       "items": {
@@ -14147,7 +14185,12 @@
         "banner": "Banner principal",
         "wholePage": "Página",
         "buttons": "Botões",
-        "badges": "Selos"
+        "badges": "Selos",
+        "options": "Opções do produto",
+        "cart": "Carrinho",
+        "fields": "Campos e botões pequenos",
+        "windows": "Janelas e painéis laterais",
+        "small": "Ícones, preços e aba"
       },
       "weakContrast": "O texto é difícil de ler com estas cores. Escolha um texto mais escuro ou um fundo mais claro.",
       "resetColors": "Usar as cores do tema",
@@ -14707,12 +14750,22 @@
           "second": "Segundo botão",
           "badge": "Selos",
           "text": "Tamanhos do texto",
-          "header": "Cabeçalho"
+          "header": "Cabeçalho",
+          "options": "Botões de opções",
+          "circles": "Círculos de cor",
+          "fields": "Campos de formulário",
+          "window": "Janelas",
+          "panel": "Painéis laterais e menus",
+          "pill": "Botões pequenos",
+          "cart": "Carrinho",
+          "icons": "Ícones",
+          "prices": "Preços",
+          "tab": "Aba do navegador"
         },
         "reset": "Redefinir",
         "weak": "Este texto é difícil de ler sobre o fundo. Escolha uma cor mais escura ou mais clara.",
         "textHint": "Os tamanhos são para computadores. Os grandes diminuem sozinhos no telefone. Uma seção com títulos pequenos ou grandes fica menor ou maior que isto.",
-        "textMore": "Espaço entre linhas e letras",
+        "textMore": "Fonte, maiúsculas e espaço",
         "levels": {
           "banner": "Título do banner",
           "title": "Título da página",
@@ -14755,12 +14808,51 @@
           "menu": "Lugar do menu",
           "height": "Altura do cabeçalho",
           "logoSize": "Tamanho do logotipo",
-          "over": "Transparente também em outras páginas"
+          "over": "Transparente também em outras páginas",
+          "chosenFill": "Escolhida: cor de fundo",
+          "chosenText": "Escolhida: cor do texto",
+          "chosenBorder": "Escolhida: cor da borda",
+          "stretch": "Ocupar a linha toda",
+          "size": "Tamanho",
+          "nameCaps": "Nomes dos produtos em maiúsculas",
+          "pictureCorners": "Cantos das imagens sugeridas",
+          "pictureBorder": "Borda das imagens sugeridas",
+          "emptyLink": "O botão do carrinho vazio leva a",
+          "weight": "Linhas dos ícones",
+          "code": "Mostrar o código da moeda",
+          "picture": "Imagem para a aba do navegador",
+          "logoPhone": "Tamanho do logotipo no telefone",
+          "lightLogo": "Logotipo claro"
         },
         "menuHint": "Ao lado de um logotipo no meio cabem três ou quatro links curtos. Um menu maior fica melhor abaixo dele.",
         "mainHint": "Os botões sobre uma faixa da cor principal usam a cor de destaque. Daqui eles recebem os cantos e as letras.",
-        "overlayHint": "No telefone, só o nome e o preço aparecem sobre a imagem."
-      }
+        "overlayHint": "No telefone, só o nome e o preço aparecem sobre a imagem.",
+        "weights": {
+          "thin": "Finas",
+          "bold": "Grossas"
+        },
+        "optionsHint": "Os botões de tamanho, peso e outros na página do produto. A altura não muda, para que sejam fáceis de tocar.",
+        "circlesOff": "Ative {name} em Módulos para mostrar as cores como círculos. Depois você pode mudá-los aqui.",
+        "fieldsHint": "Busca, ordem e filtros, código postal e código de desconto. Os campos de login, conta e pagamento mantêm a aparência de sempre.",
+        "pillHint": "Os botões pequenos de categorias, as sugestões de busca e o código de desconto da janela de boas-vindas.",
+        "windowHint": "As janelas pop-up, a verificação de idade e o guia de tamanhos. A foto em tela cheia recebe as cores.",
+        "panelHint": "O carrinho lateral, os filtros das listas e os menus que abrem no cabeçalho.",
+        "emptyLinkHint": "Sem um link, leva à página inicial.",
+        "codeHint": "Por exemplo, INR depois do preço, nos cartões, na página do produto e no carrinho.",
+        "tabHint": "Uma imagem pequena e quadrada funciona melhor. Sem ela, o logotipo é usado.",
+        "lightLogoHint": "Aparece enquanto o cabeçalho está transparente sobre uma imagem ou uma cor escura."
+      },
+      "statusSaving": "Salvando",
+      "statusRetry": "Não salvo. Vamos tentar de novo em breve.",
+      "saveTrouble": "Não funcionou agora. Suas alterações continuam aqui. Tente de novo em instantes.",
+      "conflictNote": "Um rascunho mais novo foi salvo em outro lugar, por isso paramos de salvar aqui. Nada foi substituído. Você pode abrir o rascunho mais novo, e Desfazer traz de volta o que você vê agora.",
+      "openNewer": "Abrir o rascunho mais novo",
+      "saveStopped": "Ainda não foi possível salvar suas alterações. Elas continuam aqui. Verifique sua conexão com a internet.",
+      "tryAgain": "Tentar de novo",
+      "foundCopy": "Encontramos alterações que não foram salvas.",
+      "foundCopyNewer": "Encontramos alterações que não foram salvas. O rascunho mudou depois delas. Restaurar coloca as alterações no lugar dele, e Desfazer traz o rascunho de volta.",
+      "restoreCopy": "Restaurar",
+      "discardCopy": "Descartar"
     },
     "reviews": {
       "title": "Avaliações",

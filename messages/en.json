@@ -13456,8 +13456,8 @@
       "removeItem": "Remove",
       "linkLabel": "Label",
       "addLink": "Add link",
-      "statusUnsaved": "Unsaved changes",
-      "statusDraft": "Draft not published",
+      "statusUnsaved": "Not saved",
+      "statusDraft": "Draft saved",
       "statusLive": "Same as live shop",
       "discard": "Throw away draft",
       "saveDraft": "Save draft",
@@ -13647,7 +13647,16 @@
         "until": "Show until",
         "circleLook": "Show as",
         "option": "Option name",
-        "color": "Color"
+        "color": "Color",
+        "flow": "Blocks stand",
+        "flowPhone": "Blocks on phones",
+        "between": "Space between its blocks",
+        "along": "Place along the row or list",
+        "across": "Place across it",
+        "wrap": "Blocks that do not fit",
+        "minTall": "Smallest height",
+        "hide": "In the shop",
+        "ownName": "Your name for it"
       },
       "choices": {
         "style": {
@@ -13808,7 +13817,8 @@
           "label": "Label",
           "countdown": "Countdown",
           "products": "Product list",
-          "social": "Social accounts"
+          "social": "Social accounts",
+          "group": "Group"
         },
         "focus": {
           "center": "Middle",
@@ -13943,6 +13953,34 @@
           "circle": "Circle",
           "square": "Square",
           "photo": "Small photo"
+        },
+        "flow": {
+          "down": "One below the other",
+          "beside": "Side by side"
+        },
+        "flowPhone": {
+          "down": "One below the other",
+          "beside": "Side by side"
+        },
+        "along": {
+          "start": "Start",
+          "middle": "Middle",
+          "end": "End",
+          "spread": "Spread out"
+        },
+        "across": {
+          "start": "Start",
+          "middle": "Middle",
+          "end": "End",
+          "spread": "Fill"
+        },
+        "wrap": {
+          "yes": "Go to the next row",
+          "no": "Get narrower"
+        },
+        "hide": {
+          "no": "Shown",
+          "yes": "Hidden"
         }
       },
       "items": {
@@ -14147,7 +14185,12 @@
         "banner": "Main banner",
         "wholePage": "Page",
         "buttons": "Buttons",
-        "badges": "Badges"
+        "badges": "Badges",
+        "options": "Product options",
+        "cart": "Cart",
+        "fields": "Form fields and small buttons",
+        "windows": "Windows and side panels",
+        "small": "Icons, prices and browser tab"
       },
       "weakContrast": "Text is hard to read on these colors. Pick a darker text or a lighter background.",
       "resetColors": "Use the theme's colors",
@@ -14707,12 +14750,22 @@
           "second": "Second button",
           "badge": "Badges",
           "text": "Text sizes",
-          "header": "Header"
+          "header": "Header",
+          "options": "Option buttons",
+          "circles": "Color circles",
+          "fields": "Form fields",
+          "window": "Windows",
+          "panel": "Side panels and menus",
+          "pill": "Small buttons",
+          "cart": "Cart",
+          "icons": "Icons",
+          "prices": "Prices",
+          "tab": "Browser tab"
         },
         "reset": "Reset",
         "weak": "This text is hard to read on its background. Pick a darker or a lighter color.",
         "textHint": "Sizes are for computers. Large ones get smaller on phones by themselves. A section set to small or large headings is smaller or larger than this.",
-        "textMore": "Space between lines and letters",
+        "textMore": "Font, capital letters and spacing",
         "levels": {
           "banner": "Banner heading",
           "title": "Page title",
@@ -14755,12 +14808,51 @@
           "menu": "Place of the menu",
           "height": "Header height",
           "logoSize": "Logo size",
-          "over": "See-through on other pages too"
+          "over": "See-through on other pages too",
+          "chosenFill": "Chosen: color behind",
+          "chosenText": "Chosen: text color",
+          "chosenBorder": "Chosen: border color",
+          "stretch": "Fill the whole row",
+          "size": "Size",
+          "nameCaps": "Product names in capital letters",
+          "pictureCorners": "Corners of suggested pictures",
+          "pictureBorder": "Border of suggested pictures",
+          "emptyLink": "Button of an empty cart leads to",
+          "weight": "Icon lines",
+          "code": "Show the currency code",
+          "picture": "Picture for the browser tab",
+          "logoPhone": "Logo size on phones",
+          "lightLogo": "Light logo"
         },
         "menuHint": "Beside a logo in the middle there is room for three or four short links. A longer menu looks better below it.",
         "mainHint": "Buttons on a band of the main color use the accent color. They take the corners and letters from here.",
-        "overlayHint": "On a phone only the name and the price are shown on the picture."
-      }
+        "overlayHint": "On a phone only the name and the price are shown on the picture.",
+        "weights": {
+          "thin": "Thin",
+          "bold": "Bold"
+        },
+        "optionsHint": "The buttons for size, weight and so on, on the product page. Their height stays, so they are easy to press.",
+        "circlesOff": "Turn on {name} in Modules to show colors as circles. Then you can change them here.",
+        "fieldsHint": "Search, sorting and filters, pincode and discount code. The fields for sign-in, account and checkout keep their usual look.",
+        "pillHint": "Small category buttons, search suggestions and the discount code in the welcome popup.",
+        "windowHint": "Popups, the age check and the size guide. The full-screen photo takes the colors.",
+        "panelHint": "The side cart, the filters on lists and the menus that open from the header.",
+        "emptyLinkHint": "Without a link it leads to the home page.",
+        "codeHint": "For example INR after the price, on product cards, the product page and in the cart.",
+        "tabHint": "A small square picture works best. Without one the logo is used.",
+        "lightLogoHint": "Shown while the header is see-through over a picture or a dark color."
+      },
+      "statusSaving": "Saving",
+      "statusRetry": "Not saved. Trying again soon.",
+      "saveTrouble": "That did not work just now. Your changes are still here. Try again in a moment.",
+      "conflictNote": "A newer draft was saved somewhere else, so saving stopped here. Nothing was overwritten. You can open the newer draft, and Undo brings back what you see now.",
+      "openNewer": "Open the newer draft",
+      "saveStopped": "Your changes could not be saved yet. They are still here. Check your internet connection.",
+      "tryAgain": "Try again",
+      "foundCopy": "We found changes that were not saved.",
+      "foundCopyNewer": "We found changes that were not saved. The draft was changed after them. Restore puts them in its place, and Undo brings the draft back.",
+      "restoreCopy": "Restore",
+      "discardCopy": "Discard"
     },
     "reviews": {
       "title": "Reviews",

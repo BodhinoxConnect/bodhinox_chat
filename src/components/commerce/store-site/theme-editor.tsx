@@ -4,7 +4,7 @@
  * Commerce → Online store → Edit theme: the store builder, on the whole screen (the dashboard shell hides its sidebar and
  * header here). Sections, theme and modules are in the top bar, pages in its page menu and history in "..."; the open one is on the left, the live shop in
  * the middle and the settings of the one thing that is selected: under the list in the left panel up to 1680 pixels (in its place when the
- * window is low), beside the shop on wider screens. The panels can be hidden to give the shop the whole window. On phones the panel and the preview swap. "Save draft" never changes the live shop; "Publish" does, and keeps a version to go back
+ * window is low), beside the shop on wider screens. The panels can be hidden to give the shop the whole window. On phones the panel and the preview swap. The draft saves by itself (builder-context.tsx). "Save draft" never changes the live shop; "Publish" does, and keeps a version to go back
  * to. Admins edit; agents look (the API and RLS enforce the same rule). Every value is validated again on the server
  * (shop-sections.ts).
  */
@@ -33,6 +33,7 @@ import type { ThemeEditorView } from "@/lib/commerce/shop-theme";
 import { BuilderProvider, useBuilder, type Device, type PreviewPage, type Workspace } from "./builder-context";
 import { Canvas } from "./builder-canvas";
 import { Inspector } from "./builder-inspector";
+import { SaveNotice } from "./builder-notice";
 import { HistoryPanel, ModulesPanel, PagesPanel, SectionsPanel, type OpenSections } from "./builder-panels";
 import { SectionPicker } from "./builder-picker";
 import { Splitter, useKeptSize } from "./builder-splitter";
@@ -94,7 +95,7 @@ function Builder() {
   const ts = useTranslations("Commerce.storeSite");
   const themes = useTranslations("Commerce.storeThemes");
   const b = useBuilder();
-  const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, canEdit, doc, sections, setSection, copied, copySection, duplicateSection, pasteSection, removeSection } = b;
+  const { workspace, setWorkspace, selection, select, undo, redo, save, dirty, busy, trouble, canEdit, doc, sections, setSection, copied, copySection, duplicateSection, pasteSection, removeSection } = b;
   // The settings have a side of their own only where the shop keeps its computer width next to both panels. They stay there, so a click never resizes the shop.
   const wide = useMatchMedia("(min-width: 1680px)");
   const phone = !useMatchMedia("(min-width: 1024px)");
@@ -126,7 +127,7 @@ function Builder() {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
       const typing = e.target instanceof HTMLElement && !!e.target.closest("input, textarea, select, [contenteditable]");
-      if ((e.ctrlKey || e.metaKey) && key === "s") { e.preventDefault(); if (canEdit && dirty && !busy) void save(); return; }
+      if ((e.ctrlKey || e.metaKey) && key === "s") { e.preventDefault(); if (canEdit && dirty && !busy && trouble?.kind !== "conflict") void save(); return; }
       if ((e.ctrlKey || e.metaKey) && key === "\\") { e.preventDefault(); setAlone((on) => !on); return; }
       // In a field the browser's own undo works on the words being typed.
       if (typing) return;
@@ -163,7 +164,7 @@ function Builder() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, canEdit, copied, copySection, dirty, duplicateSection, pasteSection, redo, removeSection, save, sections, select, selection, setSection, undo]);
+  }, [busy, canEdit, copied, copySection, dirty, duplicateSection, pasteSection, redo, removeSection, save, sections, select, selection, setSection, trouble, undo]);
 
   const openWorkspace = (id: Workspace) => { setWorkspace(id); setAdding(null); setBrowsing(false); setPreviewing(false); setAlone(false); select(null); };
   // The one that is open already puts the panels away, and brings them back.
@@ -196,6 +197,7 @@ function Builder() {
     <>
       <TopBar device={shown} onDevice={setDevice} phone={phone} previewing={previewing} onPreview={setPreviewing} full={full} onFull={setAlone} zoom={zoom} onZoom={setZoom}
         nav={phone ? null : nav} onOpen={openWorkspace} />
+      <SaveNotice />
       <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
         {phone && nav}
         <div style={phone ? undefined : { width: panelWidth }} className={cn("min-h-0 w-full flex-1 flex-col bg-card lg:flex-none", full ? "lg:hidden" : "lg:flex", previewing ? "hidden" : "flex")}>
@@ -260,11 +262,15 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
   const tp = useTranslations("ShopPublic");
   const router = useRouter();
   const confirm = useConfirm();
-  const { view, doc, dirty, busy, canEdit, undo, redo, canUndo, canRedo, save, publish, discard, page, setPage, selection, select } = useBuilder();
-  const status = dirty ? t("statusUnsaved") : view.hasDraft ? t("statusDraft") : t("statusLive");
+  const { view, doc, dirty, busy, saving, trouble, leaveUnsaved, canEdit, undo, redo, canUndo, canRedo, save, publish, discard, page, setPage, selection, select } = useBuilder();
+  const status = saving || busy === "save" ? t("statusSaving")
+    : dirty ? (trouble?.kind === "refused" ? `${t("statusUnsaved")}. ${trouble.text}` : trouble?.kind === "retry" ? t("statusRetry") : t("statusUnsaved"))
+    : view.hasDraft ? t("statusDraft") : t("statusLive");
+  const conflict = trouble?.kind === "conflict";
 
   const leave = async () => {
     if (dirty && !(await confirm({ title: t("leaveTitle"), body: t("leaveBody"), confirmLabel: t("leave"), destructive: true }))) return;
+    leaveUnsaved();
     router.push(STORE);
   };
   const throwAway = async () => {
@@ -287,7 +293,7 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
         {nav}
         <div className="min-w-0 max-[359px]:sr-only lg:flex lg:items-center lg:gap-2.5">
           <h1 className="truncate text-sm font-semibold leading-tight lg:max-[1499px]:sr-only">{view.preview.name}</h1>
-          <p role="status" className="flex items-center gap-1.5 truncate text-xs text-muted-foreground lg:min-w-0 lg:rounded-full lg:bg-muted lg:px-2.5 lg:py-1">
+          <p role="status" title={status} className="flex items-center gap-1.5 truncate text-xs text-muted-foreground lg:min-w-0 lg:rounded-full lg:bg-muted lg:px-2.5 lg:py-1">
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dirty || view.hasDraft ? "bg-amber-500" : "bg-emerald-500")} /><span className="truncate">{status}</span>
           </p>
         </div>
@@ -345,10 +351,10 @@ function TopBar({ device, onDevice, phone, previewing, onPreview, full, onFull, 
         </DropdownMenu>
         {canEdit && (
           <>
-            <Button type="button" variant="outline" disabled={!!busy || !dirty} onClick={save}>
+            <Button type="button" variant="outline" disabled={!!busy || !dirty || conflict} onClick={save}>
               {busy === "save" && <Loader2 className="animate-spin" />}<span className="sm:hidden">{t("saveShort")}</span><span className="max-sm:hidden">{t("saveDraft")}</span>
             </Button>
-            <Button type="button" disabled={!!busy || (!dirty && !view.hasDraft)} onClick={publish}>{busy === "publish" && <Loader2 className="animate-spin" />}{t("publish")}</Button>
+            <Button type="button" disabled={!!busy || conflict || (!dirty && !view.hasDraft)} onClick={publish}>{busy === "publish" && <Loader2 className="animate-spin" />}{t("publish")}</Button>
           </>
         )}
       </div>
