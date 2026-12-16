@@ -56,3 +56,54 @@ test('both language menus offer Hindi', async ({ page }) => {
     await page.keyboard.press('Escape');
   }
 });
+
+test('choosing Hindi sends it, and a rename leaves the stored workspace language alone', async ({ page }) => {
+  test.setTimeout(180_000);
+  await login(page, fixtures().users.owner);
+  const save = page.getByRole('button', { name: 'Save changes' });
+
+  // Both endpoints are answered here, so nothing is stored for the shared test user or workspace.
+  const locale = { language: null as string | null, workspace_language: null, effective: 'en', changed: false, available: AVAILABLE };
+  const localeBodies: unknown[] = [];
+  await page.route('**/api/account/locale', (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      localeBodies.push(body);
+      locale.language = body.language;
+    }
+    return route.fulfill({ json: locale });
+  });
+  const workspace = { name: 'Hindi Test', default_language: null as string | null, slug: 'hindi-test' };
+  const workspaceBodies: Record<string, unknown>[] = [];
+  await page.route('**/api/account/workspace', (route) => {
+    if (route.request().method() === 'PUT') {
+      const body = route.request().postDataJSON();
+      workspaceBodies.push(body);
+      Object.assign(workspace, body);
+    }
+    return route.fulfill({ json: { workspace, can_edit: true, languages: AVAILABLE } });
+  });
+
+  await page.goto('/settings?tab=profile');
+  await settled(page);
+  await page.locator('#profile-language').click();
+  await page.getByRole('option', { name: 'Hindi (हिन्दी)' }).click();
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(localeBodies).toEqual([{ language: 'hi' }]);
+
+  await page.goto('/settings?tab=workspace');
+  await settled(page);
+  await page.locator('#workspace-language').click();
+  await page.getByRole('option', { name: 'Hindi (हिन्दी)' }).click();
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(workspaceBodies).toEqual([{ name: 'Hindi Test', default_language: 'hi' }]);
+
+  // A language the deployment stopped offering reads as null here; a rename must not write that null back.
+  await page.locator('#workspace-name').fill('Hindi Test 2');
+  await save.click();
+  await expect(save).toHaveCount(0);
+  expect(workspaceBodies[1]).toMatchObject({ name: 'Hindi Test 2' });
+  expect(workspaceBodies[1]).not.toHaveProperty('default_language');
+});

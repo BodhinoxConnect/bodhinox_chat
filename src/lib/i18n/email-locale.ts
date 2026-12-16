@@ -18,14 +18,20 @@ import { mergeMessages } from './fallback';
 import { effectiveLocale, type AppLocale } from './locales';
 import type { Translate, TranslateValues } from './translate';
 
-// One entry per language with a messages file; an extra language shows English for what it lacks.
-const CATALOGUES: Partial<Record<AppLocale, Record<string, unknown>>> = { en, es, ko, pt, hi: mergeMessages(en, hi) };
+const CATALOGUES: Partial<Record<AppLocale, Record<string, unknown>>> = { en, es, ko, pt };
+// Languages still being translated: English for what they lack. Merged on first use, so a deployment without them pays nothing.
+const PARTIAL: Partial<Record<AppLocale, Record<string, unknown>>> = { hi };
+
+function catalogue(locale: AppLocale): Record<string, unknown> {
+  const partial = PARTIAL[locale];
+  return (CATALOGUES[locale] ??= partial ? mergeMessages(en, partial) : en);
+}
 
 /** A `t(key, values)` for `namespace` in `locale` (getT, with the locale chosen per recipient). */
 export function getLocaleT(locale: AppLocale, namespace: string): Translate {
   const t = createTranslator({
     locale,
-    messages: CATALOGUES[locale] ?? en,
+    messages: catalogue(locale) as typeof en,
     namespace: namespace as never,
   }) as unknown as (key: string, values?: TranslateValues) => string;
   return (key, values) => t(key, values);

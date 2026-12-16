@@ -149,7 +149,12 @@ export function WorkspaceSection() {
         const res = await authFetch('/api/account/workspace', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: draft.name.trim(), default_language: draft.default_language, ...(slugChanged ? { slug } : {}) }),
+          body: JSON.stringify({
+            name: draft.name.trim(),
+            // Only when changed: a stored language this deployment no longer offers reads as null, and must survive a rename.
+            ...(draft.default_language !== saved.default_language ? { default_language: draft.default_language } : {}),
+            ...(slugChanged ? { slug } : {}),
+          }),
         });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
