@@ -20,7 +20,7 @@ import { formatDate } from '@/lib/format/date';
 import {
   CRM_ERROR_CODES, CRM_PROVIDER_AUTH, CRM_PROVIDER_NAMES, isCrmProvider, type CrmErrorCode, type CrmProviderDto,
 } from '@/lib/integrations/crm/providers';
-import { SettingsBlock, SettingsGroup, SettingsSwitchRow } from '../settings-row';
+import { SettingsGroup, SettingsSwitchRow } from '../settings-row';
 import { CrmFieldMapSheet } from './crm-field-map';
 import { CrmKeyForm } from './crm-key-form';
 import { CrmSalesforceOptions, salesforceOptionsOf } from './crm-salesforce-options';
@@ -150,7 +150,7 @@ function CrmProviderGroup({ entry, canEdit, onChanged }: { entry: CrmProviderDto
             : settings?.last_synced_at ? t('lastSent', { when: formatDate(settings.last_synced_at, { style: 'datetime', locale, timeZone }) }) : undefined}
         />
       )}
-      {available && canEdit && withKeys && (!connection || invalid) && <SettingsBlock><CrmKeyForm provider={entry.provider} onConnected={onChanged} /></SettingsBlock>}
+      {available && canEdit && withKeys && <CrmKeyForm provider={entry.provider} status={connection?.status ?? null} onConnected={onChanged} />}
       {canEdit && settings && (
         <>
           <SettingsSwitchRow title={t('push')} description={t('pushText')}

@@ -89,5 +89,5 @@ export interface CrmAdapter {
   addNote(session: CrmSession, object: string, id: string, note: { text: string; at: Date }): Promise<{ id: string }>;
   /** v2.1-j. */
   logCall(session: CrmSession, object: string, id: string, call: CrmCall): Promise<{ id: string }>;
-  recordUrl(connection: { externalAccountId: string; externalLabel?: string }, object: string, id: string): string | null;
+  recordUrl(connection: { externalAccountId: string; externalLabel?: string; apiBase?: string | null }, object: string, id: string): string | null;
 }

@@ -22,7 +22,7 @@ import { crmAdapter, crmAvailable } from './registry';
 import { CrmError, TOKEN_UNAVAILABLE, type CrmAdapter, type CrmGrant, type CrmSession } from './types';
 
 const STATUS: Partial<Record<CrmErrorCode, number>> = {
-  not_enabled: 503, provider_unreachable: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
+  not_enabled: 503, provider_unreachable: 502, unexpected_answer: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
 };
 /** A refusal a route answers with (a fixed code). */
 export class CrmRequestError extends Error {
@@ -110,10 +110,15 @@ export function startCrmConnect(actor: CrmActor, provider: CrmProvider, input?: 
 const SHOWN = ['missing_scopes', 'api_disabled', 'missing_permission', 'no_refresh_token', 'host_not_allowed', 'too_many_fields'] as const;
 const shownCode = (error: CrmError): CrmErrorCode | undefined => SHOWN.find((code) => code === error.code);
 
+/** Refusals of pasted keys that tell the admin what to change. */
+const KEY_REFUSALS: readonly string[] = ['invalid_host', 'invalid_keys', 'invalid_activity_code', 'activity_required_fields', 'unexpected_answer',
+  'no_permission', 'invalid_request'] satisfies CrmErrorCode[];
+
 const connectError = (error: unknown): unknown => {
   if (!(error instanceof CrmError)) return error;
   const shown = shownCode(error);
   if (shown) return new CrmRequestError(shown);
+  if (KEY_REFUSALS.includes(error.code)) return new CrmRequestError(error.code as CrmErrorCode);
   if (error.code === 'invalid_options') return new CrmRequestError('invalid_request');
   if (error.code === 'not_available') return new CrmRequestError('not_enabled');
   return new CrmRequestError(error.kind === 'auth' || error.kind === 'rejected' ? 'auth' : 'provider_unreachable');
@@ -259,7 +264,9 @@ interface TokenRow {
 function open(sealed: string): Record<string, string> {
   return JSON.parse(decrypt(sealed)) as Record<string, string>;
 }
-const sameCredentials = (a: Record<string, string>, b: Record<string, string>) => a.access_token === b.access_token && a.refresh_token === b.refresh_token;
+/** Every value: a CRM connected with keys has no access_token, and a late refusal must not spoil keys that were just replaced. */
+const sameCredentials = (a: Record<string, string>, b: Record<string, string>) =>
+  Object.keys({ ...a, ...b }).every((name) => a[name] === b[name]);
 
 /** The sign-in no longer works. Only while the row still holds the credentials that were refused. Tells each admin once per sign-in. */
 async function markInvalidTx(tx: TenantTransaction, accountId: string, connectionId: string, row: TokenRow, code: string): Promise<void> {

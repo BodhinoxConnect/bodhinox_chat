@@ -36,6 +36,8 @@ export const CRM_ERROR_CODES = [
   'not_enabled', 'signed_out', 'forbidden', 'denied', 'invalid_state', 'auth', 'missing_scopes', 'plan_limit', 'provider_unreachable',
   'save_failed', 'not_connected', 'reconnect_needed', 'invalid_request', 'not_retryable',
   'api_disabled', 'missing_permission', 'no_refresh_token', 'host_not_allowed', 'too_many_fields',
+  // Connecting with keys (v2.1-g).
+  'invalid_host', 'invalid_keys', 'invalid_activity_code', 'activity_required_fields', 'unexpected_answer', 'no_permission',
 ] as const;
 export type CrmErrorCode = (typeof CRM_ERROR_CODES)[number];
 
