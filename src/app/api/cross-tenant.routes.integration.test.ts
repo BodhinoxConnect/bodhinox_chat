@@ -36,7 +36,7 @@ const routeModules = import.meta.glob('/src/app/api/**/route.ts');
 const databases = fixtureDatabaseUrls();
 
 type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'media' | 'note' | 'attribute' | 'schedule'
-  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
+  | 'savedFilter' | 'form' | 'mediaKey' | 'igTemplate' | 'igAccount' | 'customField' | 'dealNote' | 'shopProduct' | 'aiAgent' | 'aiSource' | 'savedReport' | 'autoDiscount' | 'review' | 'collection'
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
@@ -62,6 +62,9 @@ const INSTAGRAM_ON = {
   INSTAGRAM_ENABLED: 'true', INSTAGRAM_APP_ID: '1000000001', INSTAGRAM_APP_SECRET: 'tenancy-test-secret',
   INSTAGRAM_WEBHOOK_VERIFY_TOKEN: 'tenancy-test-verify',
 };
+
+// Ignore replies under comments (igp-a): the settings route answers 503 unless this switch is on too, before any lookup.
+const THREAD_REPLIES_ON = { ...INSTAGRAM_ON, INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED: 'true' };
 
 // Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
 const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
@@ -119,6 +122,10 @@ export const CASES: Case[] = [
   { route: 'instagram/message-templates/[id]', method: 'PATCH', params: extra('igTemplate'), env: INSTAGRAM_ON,
     body: () => ({ name: 'p15 taken over', kind: 'button', payload: { text: 'x', buttons: [{ type: 'reply', title: 'Hi' }] } }) },
   { route: 'instagram/message-templates/[id]', method: 'DELETE', params: extra('igTemplate'), env: INSTAGRAM_ON },
+  // Automation settings of an Instagram account (igp-a): another workspace's account is not_found.
+  { route: 'instagram/accounts/[id]/settings', method: 'GET', params: extra('igAccount'), env: THREAD_REPLIES_ON },
+  { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: THREAD_REPLIES_ON,
+    body: () => ({ ignore_thread_replies: false }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/notes', method: 'POST', params: id('conversationId'), body: () => ({ body: 'p15 cross-tenant note' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'PATCH', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }), body: () => ({ body: 'p15 edit' }) },
@@ -586,7 +593,7 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
   'account_memberships', 'quick_replies', 'message_templates', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
-  'instagram_message_templates', 'custom_fields', 'contact_custom_values', 'contact_activity',
+  'instagram_message_templates', 'instagram_accounts', 'custom_fields', 'contact_custom_values', 'contact_activity',
   'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
@@ -641,6 +648,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     shopProduct: await one('INSERT INTO shop_products(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 product ${tag}`, u]),
     igTemplate: await one("INSERT INTO instagram_message_templates(account_id,name,kind,payload,created_by) VALUES($1,$2,'button',$3::jsonb,$4)",
       [a, `p15 template ${tag}`, JSON.stringify({ text: 'Hello', buttons: [{ type: 'postback', title: 'Hi', payload: 'reply:Hi' }] }), u]),
+    igAccount: await one(`INSERT INTO instagram_accounts(account_id,ig_user_id,username,access_token_enc,connected_by_user_id)
+      VALUES($1,$2,$3,'synthetic',$4)`, [a, randomUUID().replace(/\D/g, ''), `p15_${tag}`, u]),
     customField: await one("INSERT INTO custom_fields(account_id,user_id,field_name,field_type,field_options) VALUES($1,$2,$3,'choice',$4::jsonb)",
       [a, u, `p15 plan ${tag}`, JSON.stringify(['Starter', 'Growth'])]),
     // A non-default, switched-off agent (the default one cannot be deleted, which would be an own-row refusal).

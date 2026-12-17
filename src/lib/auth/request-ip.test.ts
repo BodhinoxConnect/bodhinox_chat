@@ -89,7 +89,7 @@ it('no other file reads the address headers', () => {
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
     .filter((file) => /['"`](x-forwarded-for|x-real-ip|cf-connecting-ip)['"`]/i.test(readFileSync(`src/${file}`, 'utf8')));
   expect(readers).toEqual(['lib/auth/request-ip.ts']);
-});
+}, 30_000); // reads every source file: slow on a busy machine
 
 describe('currentRequestIp', () => {
   const member = { 'x-real-ip': '203.0.113.9', cookie: 'a=b; __Host-bnx_access=x.y.z' };
