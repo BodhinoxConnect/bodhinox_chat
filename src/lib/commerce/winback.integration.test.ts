@@ -176,6 +176,16 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       vi.stubEnv('RFM_SEGMENTS_ENABLED', '');
       expect(await runWinbackScan(account)).toBe(0);
       vi.stubEnv('RFM_SEGMENTS_ENABLED', 'true');
+      await q('UPDATE shop_storefronts SET published=false WHERE account_id=$1', [account]);
+      expect(await runWinbackScan(account)).toBe(0);
+      await q('UPDATE shop_storefronts SET published=true WHERE account_id=$1', [account]);
+      await saveWinbackSettings(asAdmin, WITH_CODE);
+      await q('UPDATE commerce_settings SET checkout_enabled=false WHERE account_id=$1', [account]);
+      expect(await runWinbackScan(account)).toBe(0);
+      await q('UPDATE commerce_settings SET checkout_enabled=true WHERE account_id=$1', [account]);
+      await q("UPDATE whatsapp_config SET status='disconnected', access_token='', is_default=false WHERE id=$1", [number]);
+      expect(await runWinbackScan(account)).toBe(0);
+      await q("UPDATE whatsapp_config SET status='connected', access_token='test-token', is_default=true WHERE id=$1", [number]);
       expect([await rowOf(orderId), await queued()]).toEqual([undefined, []]);
       expect(await runWinbackScan(account)).toBe(1);
     });
@@ -300,7 +310,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       const { orderId } = await buyer();
       sends.template.mockRejectedValueOnce(new Error('socket hang up'));
       await run(orderId);
+      const counts = async () => {
+        const view = await getWinbackSettings(asAgent);
+        const of = (status: string) => (view.available && view.stats.find((s) => s.status === status)?.count) || 0;
+        return { sent: of('sent'), unclear: of('outcome_unknown') };
+      };
+      const before = await counts();
       await resolveNeedsReview(asAdmin, await intentOf(orderId), 'was_sent');
+      // The job is done and does not run again: the card counts it as sent all the same.
+      expect(await counts()).toEqual({ sent: before.sent + 1, unclear: before.unclear - 1 });
       await run(orderId);
       expect(sends.template).toHaveBeenCalledTimes(1);
     });
@@ -349,6 +367,22 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       logs.forEach((l) => l.mockRestore());
     });
 
+    it('makes a new code on "Send again" when the old one has under a day left, else keeps it', async () => {
+      await saveWinbackSettings(asAdmin, WITH_CODE);
+      for (const [hoursLater, kept] of [[71, false], [10, true]] as const) {
+        const { orderId } = await buyer();
+        sends.template.mockRejectedValueOnce(new Error('socket hang up'));
+        expect(await run(orderId)).toBe('uncertain');
+        const { coupon_code: first } = await rowOf(orderId);
+        await resolveNeedsReview(asAdmin, await intentOf(orderId), 'send_again');
+        expect(await run(orderId, new Date(Date.now() + hoursLater * 3_600_000))).toBe('sent');
+        const { coupon_code: second } = await rowOf(orderId);
+        const params = sends.template.mock.lastCall![0].params as string[];
+        expect([params[2], second === first]).toEqual([second, kept]);
+        expect(Number(params[3])).toBeGreaterThanOrEqual(24);
+      }
+    });
+
     it('skips a store buyer, a closed shop and an edited template without making a code', async () => {
       const codes = () => q('SELECT code FROM coupons WHERE account_id=$1', [account]);
       await saveWinbackSettings(asAdmin, WITH_CODE);
@@ -391,6 +425,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       await q('UPDATE shop_storefronts SET published=true WHERE account_id=$1', [account]);
     });
 
+    it('can always be turned off, whatever happened to the template, the shop or the checkout', async () => {
+      await q(`INSERT INTO message_templates(account_id,user_id,name,language,category,status,body_text)
+        VALUES($1,$2,'wb_gone','en','Marketing','APPROVED','Hi {{1}} {{2}} code {{3}}')`, [account, owner]);
+      const on = { ...WITH_CODE, template: { name: 'wb_gone', language: 'en' } };
+      await saveWinbackSettings(asAdmin, on);
+      await q("DELETE FROM message_templates WHERE account_id=$1 AND name='wb_gone'", [account]);
+      await q('UPDATE shop_storefronts SET published=false WHERE account_id=$1', [account]);
+      try {
+        await expect(saveWinbackSettings(asAdmin, on)).rejects.toThrow();
+        await saveWinbackSettings(asAdmin, { ...on, enabled: false, external_reorder_after_days: 45 });
+        expect(await q('SELECT winback_enabled, external_reorder_after_days FROM shop_marketing_settings WHERE account_id=$1', [account]))
+          .toEqual([{ winback_enabled: false, external_reorder_after_days: 45 }]);
+        await expect(saveWinbackSettings(asAdmin, on)).rejects.toThrow();
+      } finally {
+        await q('UPDATE shop_storefronts SET published=true WHERE account_id=$1', [account]);
+      }
+    });
+
     it('leaves the other marketing settings alone, and they leave it alone', async () => {
       const columns = async () => {
         const [row] = await q('SELECT to_jsonb(m) AS r FROM shop_marketing_settings m WHERE account_id=$1', [account]);
@@ -413,6 +465,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('win-back messages on Postgr
       const mine = await buyer(), theirs = await buyer(61, { accountId: other });
       expect(await runWinbackScan(other)).toBe(0); // it has no settings of its own
       await q("INSERT INTO shop_marketing_settings(account_id,winback_enabled,winback_template_name,winback_language) VALUES($1,true,'wb_theirs','en')", [other]);
+      await q(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,is_default)
+        VALUES($1,$2,$3,'test-token','connected',true)`, [other, owner, `pn-${other}`]);
       expect(await handleWinbackJob(other, { orderId: mine.orderId })).toBeNull();
       expect(await run(theirs.orderId)).toBeNull();
       expect(await runWinbackScan(other)).toBe(1);

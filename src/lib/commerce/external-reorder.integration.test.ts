@@ -20,9 +20,9 @@ vi.mock('@/lib/commerce/webhook-receipts', async (actual) => {
   } };
 });
 
-import { disconnectDatabases } from '@/lib/db/prisma';
+import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
-import { saveShopifyStore } from '@/lib/integrations/shopify/store';
+import { saveShopifyStore, stopShopifyStore } from '@/lib/integrations/shopify/store';
 import { processShopifyWebhook } from '@/lib/integrations/shopify/webhooks';
 import { processWooWebhook } from '@/lib/integrations/woocommerce/process';
 import { createWooStore } from '@/lib/integrations/woocommerce/stores';
@@ -206,6 +206,30 @@ describe.skipIf(!db)('reorder reminder for store orders on PostgreSQL (v1.4-j)',
       expect(reasons).toEqual(['order_placed', 'stale_status', 'no_marketing_consent', 'opted_out', 'reorder_off']
         .map((reason) => ({ kind: 'repeat_purchase', status: 'skipped', reason })));
       expect(h.template).not.toHaveBeenCalled();
+    });
+
+    it('sends nothing once the store was disconnected or the app uninstalled', async () => {
+      const connect = () => withTenant(ctx, (tx) => saveShopifyStore(tx, account, { shop, accessToken: 'test-only', scopes: ['read_orders'] }));
+      const gone = await shipped(), back = await shipped();
+      await withTenant(ctx, (tx) => stopShopifyStore(tx, account), getWorkerPrisma());
+      await run(gone.id);
+      await connect();
+      await run(back.id);
+
+      const id = nextId(), kept = store;
+      const made = await withTenant(ctx, (tx) => createWooStore(tx, account, { storeUrl: `https://gone-${seed}.example.com` }));
+      store = { id: made.store.id, secret: made.webhookSecret };
+      await woo(id, 0, { status: 'completed' });
+      store = kept;
+      const wooOrder = await orderOf(`${made.store.id}:${id}`);
+      await q('UPDATE contacts SET opted_in_at=now() WHERE id=$1', [wooOrder.contact_id]);
+      await q('DELETE FROM woocommerce_stores WHERE id=$1', [made.store.id]);
+      await run(wooOrder.id);
+
+      for (const orderId of [gone.id, wooOrder.id])
+        expect(await recorded(orderId)).toEqual([{ kind: 'repeat_purchase', status: 'skipped', reason: 'store_disconnected' }]);
+      expect(await recorded(back.id)).toEqual([{ kind: 'repeat_purchase', status: 'sent', reason: null }]);
+      expect(h.template).toHaveBeenCalledTimes(1);
     });
 
     it('never repeats an unclear send, and sends nothing with the switch off', async () => {

@@ -251,10 +251,15 @@ export async function repeatPurchaseDueAt(tx: TenantTransaction, accountId: stri
 
 /** Why a store order's reorder reminder no longer applies (a skip code), or null. */
 async function externalReorderSkipTx(tx: TenantTransaction, accountId: string,
-  order: FollowupOrderRow & { id: string; contact_id: string | null; created_at: Date }): Promise<string | null> {
+  order: FollowupOrderRow & { id: string; contact_id: string | null; created_at: Date; source: string; external_store_id: string | null }): Promise<string | null> {
   if (await externalReorderDaysTx(tx, accountId) === null) return 'reorder_off';
   if (order.status !== 'dispatched' && order.status !== 'fulfilled') return 'stale_status';
   if (order.refund_state === 'full') return 'refunded';
+  // Queued up to a year ahead. A store disconnected since then no longer reports new orders, and its merchant is done with it.
+  const [{ connected }] = await tx.$queryRaw<{ connected: boolean }[]>`SELECT CASE ${order.source}::text
+    WHEN 'shopify' THEN EXISTS (SELECT 1 FROM shopify_stores WHERE account_id=${accountId}::uuid AND shop_domain=${order.external_store_id} AND uninstalled_at IS NULL)
+    ELSE EXISTS (SELECT 1 FROM woocommerce_stores WHERE account_id=${accountId}::uuid AND id::text=lower(${order.external_store_id})) END AS connected`;
+  if (!connected) return 'store_disconnected';
   const [{ newer }] = await tx.$queryRaw<{ newer: boolean }[]>`SELECT EXISTS (SELECT 1 FROM orders WHERE account_id=${accountId}::uuid
     AND contact_id=${order.contact_id}::uuid AND id<>${order.id}::uuid AND created_at >= ${order.created_at}
     AND status NOT IN ('cancelled','expired')) AS newer`;
@@ -266,11 +271,11 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     const [order] = await tx.$queryRaw<(FollowupOrderRow & {
       id: string; external_id: string | null; external_number: string | null; contact_id: string | null; conversation_id: string | null;
       whatsapp_config_id: string | null; paid_at: Date | null; created_at: Date; tracking_note: string | null;
-      marketing_opt_in: boolean | null; source: string;
+      marketing_opt_in: boolean | null; source: string; external_store_id: string | null;
     })[]>`
       SELECT id::text AS id, external_id, external_number, status, refund_state, feedback_score, contact_id::text AS contact_id,
         conversation_id::text AS conversation_id, whatsapp_config_id::text AS whatsapp_config_id, paid_at, created_at, tracking_note,
-        marketing_opt_in, source
+        marketing_opt_in, source, external_store_id
       FROM orders WHERE account_id=${accountId}::uuid AND id=${orderId}::uuid`;
     if (!order) return { kind: 'done' };
     // A Shopify or WooCommerce order: the store writes to its own buyer, except for the reorder reminder a workspace turned on.

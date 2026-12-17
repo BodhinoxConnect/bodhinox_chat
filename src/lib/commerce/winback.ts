@@ -22,7 +22,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { externalOrdersEnabled, isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { enqueueTenantJobs } from '@/lib/jobs/queue';
-import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError } from '@/lib/whatsapp/numbers';
+import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNumberError, usableNumberWhere } from '@/lib/whatsapp/numbers';
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import type { NudgeStatus } from './browse-reminder-config';
@@ -100,6 +100,15 @@ async function shopTx(tx: TenantTransaction, accountId: string): Promise<{ handl
   return row;
 }
 
+/** Why the saved template and code cannot go out to anyone right now, or null. Pure. */
+function setupRefusal(bodyText: string | null | undefined, coupon: WinbackInput['coupon'], shop: { handle: string | null; checkout: boolean }): string | null {
+  const variables = extractVariableIndices(bodyText ?? '');
+  if ((coupon || variables.includes(2)) && !shop.handle) return 'no_shop_link';
+  if (coupon && !shop.checkout) return 'checkout_off';
+  // Edited since it was saved here: the code would be missing, or a variable would go out empty.
+  return variables.some((n) => n > (coupon ? 4 : 2)) || (coupon && !variables.includes(3)) ? 'template_refused' : null;
+}
+
 const isMarketing = (template: { category?: string | null } | null) => String(template?.category ?? '').toUpperCase() === 'MARKETING';
 const isApproved = (template: { status?: string | null } | null) => String(template?.status ?? '').toUpperCase() === 'APPROVED';
 
@@ -107,8 +116,12 @@ async function viewTx(tx: TenantTransaction, accountId: string): Promise<Winback
   const settings = await loadSettingsTx(tx, accountId);
   const template = settings.template ? await loadTemplate(tx, accountId, settings.template.name, settings.template.language) : null;
   const stats = await tx.$queryRaw<{ status: NudgeStatus; count: number }[]>`
-    SELECT status, count(*)::int AS count FROM contact_nudges
-    WHERE account_id=${accountId}::uuid AND kind=${WINBACK_NUDGE_KIND} AND created_at > now() - interval '30 days' GROUP BY status ORDER BY status`;
+    SELECT s.status, count(*)::int AS count FROM (
+      -- "It was sent" in Needs review settles only the intent: such a row counts as sent.
+      SELECT CASE WHEN n.status='outcome_unknown' AND EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=n.account_id
+        AND i.idempotency_key = n.account_id::text || ':order:' || n.subject_key || ':winback' AND i.status='accepted') THEN 'sent' ELSE n.status END AS status
+      FROM contact_nudges n WHERE n.account_id=${accountId}::uuid AND n.kind=${WINBACK_NUDGE_KIND} AND n.created_at > now() - interval '30 days') s
+    GROUP BY s.status ORDER BY s.status`;
   return {
     available: true, ...settings, template_usable: isMarketing(template) && isApproved(template),
     segments_ready: rfmSegmentsEnabled() && await rfmReady(tx, accountId),
@@ -126,14 +139,15 @@ export async function getWinbackSettings(ctx: TenantContext): Promise<WinbackVie
 /**
  * Save the settings (admins; RLS refuses anyone else). The template must exist here as a MARKETING one; {{3}} and {{4}} (the code
  * and its hours) need a code and a code needs {{3}}; {{2}} (the shop link) and a code need a published shop, and a code an open
- * checkout. All of it is checked again when a message is sent.
+ * checkout. Checked only while turning or keeping it on, so a broken template or closed shop never stops an admin from turning it
+ * off, and all of it again when a message is sent.
  */
 export async function saveWinbackSettings(ctx: TenantContext & { userId: string }, input: WinbackInput): Promise<WinbackView> {
   const { enabled, after_days, template, coupon, external_reorder_after_days } = input;
   return withTenant(ctx, async (tx) => {
     const invalid = (field: string, reason: string) => new StoreError('invalid', { field, reason });
     let usesLink = false;
-    if (template) {
+    if (enabled && template) {
       const found = await loadTemplate(tx, ctx.accountId, template.name, template.language);
       if (!isMarketing(found)) throw invalid('template', 'template');
       const variables = extractVariableIndices(found?.body_text ?? '');
@@ -141,7 +155,7 @@ export async function saveWinbackSettings(ctx: TenantContext & { userId: string 
       if (variables.some((n) => n > (coupon ? 4 : 2))) throw invalid('template', 'template_has_code');
       usesLink = variables.includes(2);
     }
-    if (coupon || usesLink) {
+    if (enabled && (coupon || usesLink)) {
       const shop = await shopTx(tx, ctx.accountId);
       if (!shop.handle || (coupon && !shop.checkout)) throw invalid(coupon ? 'coupon' : 'template', 'needs_shop');
     }
@@ -190,17 +204,19 @@ export async function scheduleWinbackScans(now: number = Date.now(), force = fal
 }
 
 /**
- * The commerce.winback_scan job: queue the buyers who passed N days within the last 7, oldest first, 500 a day. While the template
- * or the workspace cannot send, nothing is queued or recorded, so a buyer is still found later inside those 7 days. An order that
+ * The commerce.winback_scan job: queue the buyers who passed N days within the last 7, oldest first, 500 a day. While the template,
+ * the shop, the number or the workspace cannot send, nothing is queued or recorded, so a buyer is still found later inside those 7 days. An order that
  * already had its job is left out, so it cannot use up the 500 day after day. Returns how many it queued.
  */
 export async function runWinbackScan(accountId: string, now: Date = new Date()): Promise<number> {
   if (!winbackRemindersEnabled() || !rfmSegmentsEnabled()) return 0;
   return worker(accountId, async (tx) => {
-    const { enabled, after_days, template: saved } = await loadSettingsTx(tx, accountId);
+    const { enabled, after_days, template: saved, coupon } = await loadSettingsTx(tx, accountId);
     if (!enabled || !saved || await isSuspended(tx, accountId)) return 0;
     const template = await loadTemplate(tx, accountId, saved.name, saved.language);
     if (!isMarketing(template) || !isApproved(template)) return 0;
+    if (setupRefusal(template?.body_text, coupon, await shopTx(tx, accountId))) return 0;
+    if (await tx.whatsapp_config.count({ where: { account_id: accountId, ...usableNumberWhere } }) === 0) return 0;
     const crossed = daysBefore(now, after_days), oldest = daysBefore(now, after_days + LIMITS.crossingDays), capSince = daysBefore(now, LIMITS.capDays);
     return tx.$executeRaw`
       INSERT INTO jobs(type,tenant_id,payload,dedupe_key)
@@ -239,12 +255,15 @@ async function closeTx(tx: TenantTransaction, accountId: string, orderId: string
   return reason ?? status;
 }
 
-/** The message's code: the one on its row (a retry) while it has an hour left, else a new one saved there. */
+/**
+ * The message's code: the one on its row while it has an hour left, else a new one saved there. A row an admin reopened with
+ * "Send again" can be days old: there the code needs the shortest offer an admin can set (the worker cannot extend a code).
+ */
 async function winbackCouponTx(tx: TenantTransaction, accountId: string, orderId: string, coupon: NonNullable<WinbackInput['coupon']>,
-  saved: string | null, now: Date): Promise<{ code: string; hours: number }> {
+  saved: string | null, reopened: boolean, now: Date): Promise<{ code: string; hours: number }> {
   const existing = saved ? await findCouponTx(tx, accountId, saved) : null;
   const hoursLeft = existing?.ends_at ? Math.floor((existing.ends_at.getTime() - now.getTime()) / 3_600_000) : 0;
-  if (existing && hoursLeft >= 1) return { code: existing.code, hours: hoursLeft };
+  if (existing && hoursLeft >= (reopened ? LIMITS.hoursMin : 1)) return { code: existing.code, hours: hoursLeft };
   const { code } = await issueAutoCouponTx(tx, accountId, { source: 'winback', percentBps: coupon.percent_bps, hours: coupon.hours, now });
   await tx.$executeRaw`UPDATE contact_nudges SET coupon_code=${code}
     WHERE account_id=${accountId}::uuid AND kind=${WINBACK_NUDGE_KIND} AND subject_key=${orderId}`;
@@ -331,19 +350,17 @@ function planWinback(accountId: string, orderId: string, now: Date): Promise<Pla
     const refusal = orderTemplateOutcome(template, config, 'MARKETING');
     if (refusal) return skip(refusal.reason ?? 'template_refused');
     const { coupon } = settings;
-    const variables = extractVariableIndices(template?.body_text ?? '');
     const shop = await shopTx(tx, accountId);
-    if ((coupon || variables.includes(2)) && !shop.handle) return skip('no_shop_link');
-    if (coupon && !shop.checkout) return skip('checkout_off');
+    const unusable = setupRefusal(template?.body_text, coupon, shop);
+    if (unusable) return skip(unusable);
     // Our code works only at the Bodhinox checkout, where this buyer did not order.
     if (coupon && isExternalOrderSource(order.source)) return skip('coupon_not_for_store');
-    // Edited since it was saved here: the code would be missing, or a variable would go out empty.
-    if (variables.some((n) => n > (coupon ? 4 : 2)) || (coupon && !variables.includes(3))) return skip('template_refused');
 
     // Nothing can refuse it any more: claim the row (under the lock), then make its code, before anything leaves.
     await tx.$executeRaw`INSERT INTO contact_nudges(account_id,contact_id,kind,subject_key)
       VALUES(${accountId}::uuid,${contactId}::uuid,${WINBACK_NUDGE_KIND},${orderId}) ON CONFLICT (account_id,kind,subject_key) DO NOTHING`;
-    const issued = coupon ? await winbackCouponTx(tx, accountId, orderId, coupon, row?.coupon_code ?? null, now) : null;
+    const issued = coupon ? await winbackCouponTx(tx, accountId, orderId, coupon, row?.coupon_code ?? null,
+      row?.status === 'outcome_unknown', now) : null;
     return {
       kind: 'send', conversationId: conversation?.id ?? null, phone: contact.phone, configId: config.id,
       // {{1}} customer name, {{2}} the shop link, {{3}} the code, {{4}} the hours it is valid.
