@@ -26468,6 +26468,8 @@
       "unreachable": "CRM이 응답하지 않음",
       "blocked": "주소가 차단됨",
       "outcome_unknown": "도착했는지 확실하지 않음",
+      "missing_required_field": "CRM에서 보내지 않는 필드를 필수로 요구함. 해당 필드를 선택 항목으로 바꾸거나 필드 선택에서 추가하세요",
+      "invalid_value": "CRM에서 값 중 하나를 받지 않음",
       "other": "알 수 없는 이유"
     },
     "alert": {

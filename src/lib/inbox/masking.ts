@@ -20,7 +20,8 @@ const TWO_DIGIT = new Set([
   '81', '82', '84', '86', '90', '91', '92', '93', '94', '95', '98',
 ]);
 
-function callingCodeLength(digits: string): number {
+/** How many leading digits of an international number are its calling code. */
+export function callingCodeLength(digits: string): number {
   if (ONE_DIGIT.has(digits[0])) return 1;
   if (TWO_DIGIT.has(digits.slice(0, 2))) return 2;
   return 3;

@@ -26468,6 +26468,8 @@
       "unreachable": "El CRM no respondió",
       "blocked": "La dirección se bloqueó",
       "outcome_unknown": "No es seguro que llegara",
+      "missing_required_field": "El CRM exige un campo que no enviamos. Hazlo opcional allí o añádelo en Elegir campos",
+      "invalid_value": "El CRM no aceptó uno de los valores",
       "other": "Motivo desconocido"
     },
     "alert": {
