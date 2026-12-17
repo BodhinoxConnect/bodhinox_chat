@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import type { CommerceEventReason, CommerceSource } from './event-rules';
 import { isVariableMap } from './variable-map';
@@ -121,20 +122,51 @@ export async function queueConfirmedFollowupTx(tx: TenantTransaction, accountId:
   return true;
 }
 
-/** Skips the event's waiting step. An unclear send keeps its reason for review. `tx` must be a worker transaction. */
-export async function stopFollowupsTx(tx: TenantTransaction, accountId: string, eventId: string, reason: CommerceEventReason): Promise<void> {
-  await tx.$executeRaw`UPDATE commerce_event_followups SET status='skipped',reason=${reason},settled_at=now()
-    WHERE account_id=${accountId}::uuid AND event_id=${eventId}::uuid AND status='scheduled' AND reason IS NULL`;
+/**
+ * Ends the series of the abandoned checkouts `which` selects (conditions on commerce_events e). `tx` must be a worker transaction.
+ * - A waiting step is skipped.
+ * - An unclear step may have gone out, so it stays 'scheduled' for review, and its reason becomes the stop instead of
+ *   'outcome_unknown'. "It was sent" then settles it and queues nothing; "Send again" skips it.
+ * - An unclear first message (`first`) has its reason on the event, where the review needs it: the stop is kept as a skipped step 2.
+ */
+export async function stopSeriesTx(tx: TenantTransaction, accountId: string, which: Prisma.Sql, reason: CommerceEventReason, first: boolean): Promise<void> {
+  // settleSentAndQueueNext holds the event while it adds the next step. Wait for it here, so the statements below see that row.
+  await tx.$queryRaw`SELECT e.id FROM commerce_events e
+    WHERE e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND ${which} AND (e.status='scheduled' OR EXISTS (
+      SELECT 1 FROM commerce_event_followups f WHERE f.account_id=e.account_id AND f.event_id=e.id AND f.status='scheduled'))
+    ORDER BY e.id FOR UPDATE OF e`;
+  await tx.$executeRaw`UPDATE commerce_event_followups f SET reason=${reason},
+      status=CASE WHEN f.reason IS NULL THEN 'skipped' ELSE f.status END, settled_at=CASE WHEN f.reason IS NULL THEN now() END
+    FROM commerce_events e
+    WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND (f.reason IS NULL OR f.reason='outcome_unknown')
+      AND e.account_id=f.account_id AND e.id=f.event_id AND ${which}`;
+  if (first) await tx.$executeRaw`INSERT INTO commerce_event_followups(account_id,event_id,step,status,reason,scheduled_for,settled_at)
+    SELECT e.account_id,e.id,2,'skipped',${reason},now(),now() FROM commerce_events e
+    WHERE e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND ${which}
+      AND e.status='scheduled' AND e.reason='outcome_unknown' AND e.resolved_at IS NULL
+    ON CONFLICT DO NOTHING`;
+}
+
+/** Why the series was stopped while this reminder was unclear, or null. `rows` are the event's reminders 2 and 3. */
+export function stoppedWhileUnclear(rows: { step: number; status: string; reason: string | null }[], step: number): CommerceEventReason | null {
+  const row = rows.find((r) => r.step === Math.max(step, 2));
+  const stopped = step === 1 ? row?.status === 'skipped' : row?.status === 'scheduled' && row.reason !== 'outcome_unknown';
+  return stopped ? (row!.reason as CommerceEventReason | null) : null;
+}
+
+/** Ends the series of these events. */
+export async function stopFollowupsTx(tx: TenantTransaction, accountId: string, eventIds: string[], reason: CommerceEventReason): Promise<void> {
+  if (eventIds.length) await stopSeriesTx(tx, accountId, Prisma.sql`e.id = ANY(${eventIds}::uuid[])`, reason, true);
 }
 
 /**
- * Skips every waiting step of the source, so none goes out if the message is switched on again later. Call after the rule
- * is off: settleSentAndQueueNext holds the rule while it adds a row. `tx` must be a worker transaction.
+ * Ends every series of the source, so no reminder 2 or 3 goes out if the message is switched on again later. Call after the rule
+ * is off: settleSentAndQueueNext holds the rule while it adds a row. Switching the message off does not end a waiting first
+ * message, so it does not end an unclear one either; disconnecting the store does. `tx` must be a worker transaction.
  */
-export async function stopSourceFollowupsTx(tx: TenantTransaction, accountId: string, source: CommerceSource, reason: CommerceEventReason): Promise<void> {
-  await tx.$executeRaw`UPDATE commerce_event_followups f SET status='skipped',reason=${reason},settled_at=now() FROM commerce_events e
-    WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND f.reason IS NULL
-      AND e.account_id=f.account_id AND e.id=f.event_id AND e.source=${source}`;
+export async function stopSourceFollowupsTx(tx: TenantTransaction, accountId: string, source: CommerceSource,
+  reason: 'rule_disabled' | 'store_disconnected'): Promise<void> {
+  await stopSeriesTx(tx, accountId, Prisma.sql`e.source=${source}`, reason, reason === 'store_disconnected');
 }
 
 /**
@@ -143,9 +175,7 @@ export async function stopSourceFollowupsTx(tx: TenantTransaction, accountId: st
  */
 export async function keepNewestSeriesTx(tx: TenantTransaction, accountId: string, source: CommerceSource, contactId: string, eventId: string): Promise<void> {
   await lockSeriesTx(tx, accountId, contactId);
-  await tx.$executeRaw`UPDATE commerce_event_followups f SET status='skipped',reason='newer_cart',settled_at=now() FROM commerce_events e
-    WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND f.reason IS NULL AND e.account_id=f.account_id AND e.id=f.event_id
-      AND e.contact_id=${contactId}::uuid AND e.source=${source} AND e.id<>${eventId}::uuid`;
+  await stopSeriesTx(tx, accountId, Prisma.sql`e.contact_id=${contactId}::uuid AND e.source=${source} AND e.id<>${eventId}::uuid`, 'newer_cart', false);
 }
 
 /** A newer checkout and the next step of an older one wait for each other here. Take it before any row lock. */

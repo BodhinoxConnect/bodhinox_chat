@@ -46,7 +46,7 @@ async function keepNewestCart(tx: TenantTransaction, accountId: string, contactI
   await tx.$executeRaw`UPDATE commerce_events SET status='skipped',reason='newer_cart'
     WHERE account_id=${accountId}::uuid AND contact_id=${contactId}::uuid AND source='woocommerce' AND event='checkout_abandoned'
       AND id<>${eventId}::uuid AND status='scheduled' AND reason IS NULL`;
-  for (const cart of carts) if (cart.id !== eventId) await stopFollowupsTx(tx, accountId, cart.id, 'newer_cart');
+  await stopFollowupsTx(tx, accountId, carts.map((c) => c.id).filter((id) => id !== eventId), 'newer_cart');
 }
 
 /** Thrown inside the transaction to roll it back when the store is gone. */
@@ -97,7 +97,7 @@ export async function processWooCart(input: { storeId: string; rawBody: string; 
         if (known) {
           await tx.$executeRaw`UPDATE commerce_events SET status='skipped',reason=${stopReason}
             WHERE id=${known.id}::uuid AND account_id=${accountId}::uuid AND status='scheduled' AND reason IS NULL`;
-          await stopFollowupsTx(tx, accountId, known.id, stopReason!);
+          await stopFollowupsTx(tx, accountId, [known.id], stopReason!);
         }
         // Kept longer than a snapshot stays fresh. A missing phone is no withdrawal, so it is not remembered.
         if (stopReason !== 'no_phone') {

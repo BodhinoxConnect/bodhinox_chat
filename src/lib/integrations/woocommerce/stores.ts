@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { requireIntegrationRoom } from '@/lib/billing/limits';
+import { stopSeriesTx } from '@/lib/commerce/event-followups';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
@@ -130,7 +132,7 @@ export async function wooStoreExists(tx: TenantTransaction, accountId: string, i
  * After a disconnect: skips the store's WooCommerce events and reminders still
  * waiting to be sent and, when the account has no WooCommerce store left, switches every
  * WooCommerce rule off so a later store does not start sending unreviewed.
- * An event whose outcome is unknown keeps its reconciliation reason.
+ * An event whose outcome is unknown keeps its reconciliation reason; its series is stopped all the same (stopSeriesTx).
  * Does nothing while the store still exists, so it is safe to repeat (a retried
  * DELETE that finds no row still finishes an interrupted cleanup).
  * `tx` must be a worker-role tenant transaction. Returns the events skipped.
@@ -147,11 +149,7 @@ export async function stopWooStore(tx: TenantTransaction, accountId: string, id:
     UPDATE commerce_events SET status='skipped', reason='store_disconnected'
     WHERE account_id=${accountId}::uuid AND source='woocommerce' AND status='scheduled' AND reason IS NULL
       AND dedupe_key ILIKE ${prefix}`;
-  await tx.$executeRaw`
-    UPDATE commerce_event_followups f SET status='skipped', reason='store_disconnected', settled_at=now()
-    FROM commerce_events e
-    WHERE f.account_id=${accountId}::uuid AND f.status='scheduled' AND f.reason IS NULL
-      AND e.account_id=f.account_id AND e.id=f.event_id AND e.source='woocommerce' AND e.dedupe_key ILIKE ${prefix}`;
+  await stopSeriesTx(tx, accountId, Prisma.sql`e.source='woocommerce' AND e.dedupe_key ILIKE ${prefix}`, 'store_disconnected', true);
   return skipped;
 }
 

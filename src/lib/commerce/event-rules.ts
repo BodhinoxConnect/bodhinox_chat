@@ -18,7 +18,7 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { templateSendRefusal } from '@/lib/whatsapp/template-send-params';
 import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { formatMoney } from '@/lib/format/money';
-import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx } from './event-followups';
+import { commerceFollowupsEnabled, followupKey, keepNewestSeriesTx, lockSeriesTx, parseFollowups, queueFollowupTx, stoppedWhileUnclear } from './event-followups';
 import { isCurrencyCode } from './money';
 import { isVariableMap, PAYLOAD_FIELD as FIELD } from './variable-map';
 
@@ -279,15 +279,18 @@ type RuleRow = {
 
 /** Records a step's result: step 1 on the event, steps 2 and 3 on their own row. Returns the rows changed. */
 function settleTx(tx: TenantTransaction, accountId: string, eventId: string, step: number, status: CommerceEventStatus, reason: CommerceEventReason | null) {
-  // An admin's resolution is final; the job never overwrites it.
+  // An admin's resolution is final; the job never overwrites it. Nor does it overwrite a stop kept on an unclear row (stopSeriesTx).
   return step === 1
     ? tx.$executeRaw`
     UPDATE commerce_events SET status=${status},reason=${reason}
     WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL`
     : tx.$executeRaw`
-    UPDATE commerce_event_followups SET status=${status},reason=${reason},settled_at=${status === 'scheduled' ? null : new Date()}
+    UPDATE commerce_event_followups SET status=${status},reason=${status === 'scheduled' ? Prisma.sql`COALESCE(reason,${reason})` : reason},settled_at=${status === 'scheduled' ? null : new Date()}
     WHERE event_id=${eventId}::uuid AND account_id=${accountId}::uuid AND step=${step}::smallint AND status='scheduled'`;
 }
+
+const followupRows = (tx: TenantTransaction, accountId: string, eventId: string) => tx.$queryRaw<{ step: number; status: string; reason: string | null }[]>`
+  SELECT step,status,reason FROM commerce_event_followups WHERE account_id=${accountId}::uuid AND event_id=${eventId}::uuid`;
 
 /** Records a step as sent and queues the next one, when there is one, in the same transaction. */
 async function settleSentAndQueueNext(accountId: string, eventId: string, step: number): Promise<void> {
@@ -304,9 +307,11 @@ async function settleSentAndQueueNext(accountId: string, eventId: string, step: 
       JOIN commerce_event_rules r ON r.account_id=e.account_id AND r.source=e.source AND r.event=e.event
       WHERE e.id=${eventId}::uuid AND e.account_id=${accountId}::uuid AND e.event='checkout_abandoned' AND r.enabled
       FOR SHARE OF r` : [];
-    // Skipped while the first message was on its way (the cart was emptied, the store disconnected): no more reminders.
-    const stopped = series && step === 1 && (await tx.$queryRaw<{ status: string }[]>`
-      SELECT status FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid FOR UPDATE`)[0]?.status === 'skipped';
+    // Stopped while this reminder was on its way or unclear (the cart was emptied, the store disconnected): no more reminders.
+    // A stop takes the same lock on the event, so it is either seen here or finds the row added here.
+    const [event] = series ? await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM commerce_events WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid FOR UPDATE` : [];
+    const stopped = event?.status === 'skipped' || (series && stoppedWhileUnclear(await followupRows(tx, accountId, eventId), step) !== null);
     const updated = await settleTx(tx, accountId, eventId, step, 'sent', null);
     // One series per contact: the newest checkout has its own.
     if (!updated || !rule || stopped || rule.newer) return;
@@ -372,9 +377,8 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
       SELECT id,source,event,status,payload,contact_id,created_at,marketing_consent,created_contact_id FROM commerce_events
       WHERE id=${eventId}::uuid AND account_id=${accountId}::uuid AND resolved_at IS NULL`;
     if (!event || event.status !== (step === 1 ? 'scheduled' : 'sent')) return { kind: 'noop' };
+    const rows = event.event === 'checkout_abandoned' ? await followupRows(tx, accountId, eventId) : [];
     if (step > 1) {
-      const rows = await tx.$queryRaw<{ step: number; status: string }[]>`
-        SELECT step,status FROM commerce_event_followups WHERE account_id=${accountId}::uuid AND event_id=${eventId}::uuid`;
       const statusOf = (n: number) => rows.find((r) => r.step === n)?.status;
       if (statusOf(step) !== 'scheduled' || (step === 3 && statusOf(2) !== 'sent')) return { kind: 'noop' };
     }
@@ -385,6 +389,9 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     if (intent?.status === 'accepted') return { kind: 'settled', status: 'sent', reason: null };
     if (intent?.status === 'failed') return { kind: 'settled', status: 'failed', reason: 'provider_rejected' };
     if (intent) return { kind: 'settled', status: 'scheduled', reason: 'outcome_unknown' };
+    // An admin chose "Send again" for an unclear reminder, but the series was stopped meanwhile.
+    const stop = stoppedWhileUnclear(rows, step);
+    if (stop) return { kind: 'skip', reason: stop };
     // With its switch off, the order webhooks no longer say which cart became an order, so a queued cart reminder stops too.
     if ((step > 1 && !commerceFollowupsEnabled()) || (event.source === 'woocommerce' && event.event === 'checkout_abandoned' && !wooCartEnabled()))
       return { kind: 'skip', reason: 'disabled' };

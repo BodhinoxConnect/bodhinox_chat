@@ -9,9 +9,9 @@ import { UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { listNeedsReview, resolveNeedsReview } from '@/lib/needs-review/review';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { stopRemindersOfRule } from '@/lib/integrations/commerce-rules';
+import { deleteCommerceRule, stopRemindersOfRule } from '@/lib/integrations/commerce-rules';
 import { stopShopifyStore } from '@/lib/integrations/shopify/store';
-import { followupKey, getFollowups, saveFollowups, type CommerceFollowupStep } from './event-followups';
+import { followupKey, getFollowups, saveFollowups, stopFollowupsTx, type CommerceFollowupStep } from './event-followups';
 import { handleCommerceEventJob, recordCommerceEvent } from './event-rules';
 
 const meta = vi.hoisted(() => ({ send: vi.fn() }));
@@ -205,7 +205,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('reminders 2 and 3 of an aba
     await run(id, 2);
     expect(meta.send).not.toHaveBeenCalled();
     expect(await result(id)).toEqual([[2, 'skipped', 'rule_disabled']]);
-    expect(await result(unclear.id)).toEqual([[2, 'scheduled', 'outcome_unknown']]);
+    expect(await result(unclear.id)).toEqual([[2, 'scheduled', 'rule_disabled']]);
     expect(await result(other.id)).toEqual([[2, 'scheduled', null]]);
   });
 
@@ -273,6 +273,148 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('reminders 2 and 3 of an aba
     expect(meta.send).toHaveBeenCalledTimes(2);
     expect(await result(was.id)).toEqual([[2, 'sent', null], [3, 'scheduled', null]]);
     expect((await owner.query('SELECT status,resolved_at FROM commerce_events WHERE id=$1', [was.id])).rows[0]).toEqual({ status: 'sent', resolved_at: null });
+  });
+
+  describe('a series stopped while a reminder is unclear', () => {
+    const admin = as(adminA, 'admin');
+    /** Reminder `step` of a new checkout went out with an unclear outcome, and its job is finished. */
+    const unclear = async (step = 2) => {
+      const event = await checkout();
+      for (let s = 1; s < step; s++) await run(event.id, s === 1 ? undefined : s);
+      meta.send.mockRejectedValueOnce(new Error('socket hang up'));
+      await expect(run(event.id, step === 1 ? undefined : step)).rejects.toThrow(UncertainDispatchError);
+      const key = step === 1 ? `commerce:${event.id}` : followupKey(event.id, step);
+      await owner.query("UPDATE jobs SET status='failed' WHERE dedupe_key=$1", [key]);
+      const intent = (await owner.query('SELECT id FROM outbound_intents WHERE idempotency_key=$1', [`${accountA}:${key}`])).rows[0].id as string;
+      meta.send.mockClear();
+      return { ...event, intent };
+    };
+    const reviewed = async (intent: string) => handleCommerceEventJob(accountA,
+      (await owner.query('SELECT payload FROM jobs WHERE dedupe_key=$1', [`needs-review:${intent}`])).rows[0].payload);
+    const switchOn = () => owner.query(`INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language,followups)
+      VALUES($1,'shopify','checkout_abandoned',true,'cart_1','en',$2) ON CONFLICT(account_id,source,event) DO UPDATE SET enabled=true`, [accountA, JSON.stringify(STEPS)]);
+    const uninstall = async () => {
+      await owner.query(`INSERT INTO shopify_stores(account_id,shop_domain,access_token_enc,scopes) VALUES($1,$2,'x','read_orders')
+        ON CONFLICT DO NOTHING`, [accountA, `series-${seed}.myshopify.com`]);
+      await owner.query("UPDATE shopify_stores SET uninstalled_at=NULL,access_token_enc='x' WHERE account_id=$1", [accountA]);
+      expect(await withTenant(asWorker(), (tx) => stopShopifyStore(tx, accountA), getWorkerPrisma())).toBe(true);
+      await switchOn();
+    };
+    // Each stop is over again by the time the admin answers, so only the remembered stop can end the series.
+    const stops: [string, string, (event: { phone: string }) => Promise<unknown>][] = [
+      ['a newer checkout', 'newer_cart', async ({ phone }) => {
+        await owner.query("UPDATE commerce_events SET status='failed' WHERE id=$1", [(await checkout('shopify', phone)).id]);
+      }],
+      ['the message switched off', 'rule_disabled', async () => {
+        await owner.query("UPDATE commerce_event_rules SET enabled=false WHERE account_id=$1 AND source='shopify'", [accountA]);
+        await stopRemindersOfRule(accountA, 'shopify', 'checkout_abandoned');
+        await switchOn();
+      }],
+      ['the message deleted', 'rule_disabled', async () => {
+        await withTenant(admin, (tx) => deleteCommerceRule(tx, accountA, 'shopify', 'checkout_abandoned'));
+        await stopRemindersOfRule(accountA, 'shopify', 'checkout_abandoned');
+        await switchOn();
+      }],
+      ['Shopify uninstalled', 'store_disconnected', uninstall],
+    ];
+
+    it.each(stops)('%s: "It was sent" settles the step and queues nothing, "Send again" sends nothing', async (_name, reason, stop) => {
+      for (const stopFirst of [true, false]) {
+        const sent = await unclear(), again = await unclear();
+        const answer = async () => {
+          await resolveNeedsReview(admin, sent.intent, 'was_sent');
+          await resolveNeedsReview(admin, again.intent, 'send_again');
+        };
+        if (!stopFirst) await answer();
+        for (const event of [sent, again]) await stop(event);
+        for (const event of [sent, again]) expect(await result(event.id)).toEqual([[2, 'scheduled', reason]]);
+        // The first job delivered once more keeps the stop.
+        if (stopFirst) await expect(run(sent.id, 2)).rejects.toThrow(UncertainDispatchError);
+        if (stopFirst) await answer();
+        for (const event of [sent, again]) { await reviewed(event.intent); await reviewed(event.intent); }
+        expect(await result(sent.id)).toEqual([[2, 'sent', null]]);
+        expect(await result(again.id)).toEqual([[2, 'skipped', reason]]);
+        expect(await jobs(sent.id)).toHaveLength(3); // messages 1 and 2, and the review's own
+        expect(meta.send).not.toHaveBeenCalled();
+      }
+    });
+
+    it('a stop between "It was sent" and reminder 3 ends it, and an unclear reminder 3 can be stopped too', async () => {
+      const event = await unclear();
+      await resolveNeedsReview(admin, event.intent, 'was_sent');
+      await reviewed(event.intent);
+      expect(await result(event.id)).toEqual([[2, 'sent', null], [3, 'scheduled', null]]);
+      await uninstall();
+      await run(event.id, 3);
+      expect(await result(event.id)).toEqual([[2, 'sent', null], [3, 'skipped', 'store_disconnected']]);
+      expect(meta.send).not.toHaveBeenCalled();
+      const last = await unclear(3);
+      await uninstall();
+      await resolveNeedsReview(admin, last.intent, 'send_again');
+      await reviewed(last.intent);
+      expect(await result(last.id)).toEqual([[2, 'sent', null], [3, 'skipped', 'store_disconnected']]);
+      expect(meta.send).not.toHaveBeenCalled();
+    });
+
+    it('a stop while "Send again" is sending queues no reminder 3', async () => {
+      const event = await unclear();
+      await resolveNeedsReview(admin, event.intent, 'send_again');
+      meta.send.mockImplementationOnce(async () => { await uninstall(); return { whatsapp_message_id: 'wamid.x' }; });
+      await reviewed(event.intent);
+      expect(meta.send).toHaveBeenCalledTimes(1);
+      expect(await result(event.id)).toEqual([[2, 'sent', null]]);
+    });
+
+    it('an unclear first message: uninstalling ends the series, switching the message off and on does not', async () => {
+      const stopped = await unclear(1);
+      await uninstall();
+      const kept = await unclear(1);
+      await stops[1][2](kept);
+      for (const event of [stopped, kept]) {
+        await resolveNeedsReview(admin, event.intent, 'send_again');
+        await reviewed(event.intent);
+      }
+      expect(meta.send).toHaveBeenCalledTimes(1);
+      expect((await owner.query('SELECT status,reason FROM commerce_events WHERE id=$1', [stopped.id])).rows).toEqual([{ status: 'skipped', reason: 'store_disconnected' }]);
+      expect(await result(kept.id)).toEqual([[2, 'scheduled', null]]);
+    });
+
+    it('a stop and the settling of "It was sent" at the same moment wait for each other', async () => {
+      const other = new pg.Client({ connectionString: ownerUrl });
+      await other.connect();
+      const blocked = async () => {
+        for (let i = 0; i < 100; i++) {
+          if ((await other.query('SELECT 1 FROM pg_stat_activity WHERE pg_backend_pid()=ANY(pg_blocking_pids(pid))')).rowCount) return;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        throw new Error('nothing waited');
+      };
+      const hold = async (id: string) => { await other.query('BEGIN'); await other.query('SELECT 1 FROM commerce_events WHERE id=$1 FOR UPDATE', [id]); };
+      try {
+        // The settle is first: the stop finds the reminder 3 it added.
+        const settled = await unclear();
+        await hold(settled.id);
+        await other.query("UPDATE commerce_event_followups SET status='sent',reason=NULL WHERE event_id=$1", [settled.id]);
+        await other.query('INSERT INTO commerce_event_followups(account_id,event_id,step,scheduled_for) VALUES($1,$2,3,now())', [accountA, settled.id]);
+        const stopping = withTenant(asWorker(), (tx) => stopFollowupsTx(tx, accountA, [settled.id], 'cart_emptied'), getWorkerPrisma());
+        await blocked();
+        await other.query('COMMIT');
+        await stopping;
+        expect(await result(settled.id)).toEqual([[2, 'sent', null], [3, 'skipped', 'cart_emptied']]);
+        // The stop is first: the settle sees it.
+        const stopped = await unclear();
+        await resolveNeedsReview(admin, stopped.intent, 'was_sent');
+        await hold(stopped.id);
+        await other.query("UPDATE commerce_event_followups SET reason='cart_emptied' WHERE event_id=$1", [stopped.id]);
+        const settling = reviewed(stopped.intent);
+        await blocked();
+        await other.query('COMMIT');
+        await settling;
+        expect(await result(stopped.id)).toEqual([[2, 'sent', null]]);
+      } finally {
+        await other.end();
+      }
+    });
   });
 
   it('adds no more reminders when the first message was stopped while it was being sent', async () => {
