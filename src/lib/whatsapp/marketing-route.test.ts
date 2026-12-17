@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   row: null as Record<string, unknown> | null,
   reads: 0,
   refusals: [] as unknown[],
+  termsAlerts: 0,
   readFails: false,
 }));
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -15,6 +16,7 @@ vi.mock('@/lib/db/tenant', () => ({
     $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const sql = strings.join('?');
       if (sql.includes('UPDATE whatsapp_config')) { h.refusals.push(values[0]); return []; }
+      if (sql.includes('display_name')) { h.termsAlerts += 1; return []; }
       h.reads += 1;
       if (h.readFails) throw new Error('database down');
       return h.row ? [h.row] : [];
@@ -24,7 +26,7 @@ vi.mock('@/lib/db/tenant', () => ({
 
 import { MetaApiError } from './meta-api';
 import {
-  isMarketingRouteRefusal, marketingApiEnabled, sendTemplateRouted, shouldUseMarketingRoute, type MarketingNumberState, type MarketingRouteCache,
+  isMarketingRouteRefusal, isMarketingTemplateRefusal, marketingApiEnabled, sendTemplateRouted, shouldUseMarketingRoute, type MarketingNumberState, type MarketingRouteCache,
 } from './marketing-route';
 
 const NOW = new Date('2027-02-21T12:00:00Z');
@@ -88,6 +90,19 @@ describe('isMarketingRouteRefusal', () => {
   });
 });
 
+describe('isMarketingTemplateRefusal', () => {
+  it.each([131055, 134100, 134101, 134102])('%s with a 4xx is about the template, not the endpoint', (code) => {
+    expect(isMarketingTemplateRefusal(metaError(400, code))).toBe(true);
+    expect(isMarketingRouteRefusal(metaError(400, code))).toBe(false);
+    for (const status of [401, 408, 429, 500, 503]) expect(isMarketingTemplateRefusal(metaError(status, code)), String(status)).toBe(false);
+  });
+
+  it('nothing else is', () => {
+    for (const code of [null, 100, 131063, 131026, 131049, 130429]) expect(isMarketingTemplateRefusal(metaError(400, code)), String(code)).toBe(false);
+    expect(isMarketingTemplateRefusal(new DOMException('timed out', 'TimeoutError'))).toBe(false);
+  });
+});
+
 describe('sendTemplateRouted', () => {
   const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
   const args = { phoneNumberId: '106540352242922', accessToken: 'test-only-token', to: '919800000201', templateName: 'sale' };
@@ -102,7 +117,7 @@ describe('sendTemplateRouted', () => {
     vi.stubGlobal('fetch', fetchMock);
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     fetchMock.mockReset();
-    Object.assign(h, { row: { enabled: true, sharing: true, status: 'ONBOARDED', refused_at: null }, reads: 0, refusals: [], readFails: false });
+    Object.assign(h, { row: { enabled: true, sharing: true, status: 'ONBOARDED', refused_at: null }, reads: 0, refusals: [], termsAlerts: 0, readFails: false });
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -167,11 +182,32 @@ describe('sendTemplateRouted', () => {
     expect(h.refusals).toEqual([]);
   });
 
-  it('terms not accepted (131063) is recorded and not retried', async () => {
-    fetchMock.mockResolvedValueOnce(refused(400, 131063));
-    await expect(send()).rejects.toMatchObject({ code: 131063 });
+  it.each([131055, 134100, 134101, 134102])('a template refused with %s falls back once without pausing the number', async (code) => {
+    const cache: MarketingRouteCache = {};
+    fetchMock.mockResolvedValueOnce(refused(400, code)).mockResolvedValueOnce(ok()).mockResolvedValueOnce(ok('wamid.2'));
+    expect(await send('Marketing', cache)).toEqual({ messageId: 'wamid.1' });
+    expect(paths()).toEqual(['marketing_messages', 'messages']);
+    expect(await send('Marketing', cache)).toEqual({ messageId: 'wamid.2' });
+    expect(paths()).toEqual(['marketing_messages', 'messages', 'messages']);
+    expect(h.refusals).toEqual([]);
+    expect(cache.state?.refusedAt).toBeNull();
+  });
+
+  it('a template code with a 5xx is unclear: no second request', async () => {
+    fetchMock.mockResolvedValueOnce(refused(500, 134101));
+    await expect(send()).rejects.toMatchObject({ httpStatus: 500 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(h.refusals).toEqual([131063]);
+  });
+
+  it('terms not accepted (131063) alerts once per pass, without a fallback or a pause', async () => {
+    const cache: MarketingRouteCache = {};
+    fetchMock.mockImplementation(async () => refused(400, 131063));
+    await expect(send('Marketing', cache)).rejects.toMatchObject({ code: 131063 });
+    await expect(send('Marketing', cache)).rejects.toMatchObject({ code: 131063 });
+    expect(paths()).toEqual(['marketing_messages', 'marketing_messages']);
+    expect(h.refusals).toEqual([]);
+    expect(cache.state?.refusedAt).toBeNull();
+    expect(h.termsAlerts).toBe(1);
   });
 
   it('a throttle is not retried here and records nothing', async () => {

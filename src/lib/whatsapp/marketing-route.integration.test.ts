@@ -138,6 +138,37 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('optimised marketing deliver
     expect((await cfg()).marketing_api_refused_at).not.toBeNull();
   });
 
+  it('a refused template then a normal send is one accepted intent, and the number is not paused', async () => {
+    fetchMock.mockImplementationOnce(async () => refused(400, 134101));
+    const key = `route:${randomUUID()}`;
+    const result = await send(key);
+    expect(paths()).toEqual(['marketing_messages', 'messages']);
+    expect(await intent(key)).toEqual({ status: 'accepted', result: { messageId: result.messageId } });
+    expect(await send(key)).toEqual(result);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect((await cfg()).marketing_api_refused_at).toBeNull();
+    expect(await all('SELECT id FROM notifications WHERE account_id=$1', [A])).toEqual([]);
+  });
+
+  it('a campaign whose template is refused on the route reaches everyone the normal way', async () => {
+    fetchMock.mockImplementationOnce(async () => refused(400, 134102));
+    const { broadcastId, pass } = await campaign([nextPhone(), nextPhone()]);
+    expect(await pass()).toMatchObject({ sent: 2 });
+    expect(paths()).toEqual(['marketing_messages', 'messages', 'messages']);
+    expect(await campaignRoute(broadcastId)).toBeNull();
+  });
+
+  it('terms not accepted (131063): one request each, one alert a day to the owner and admin, no pause', async () => {
+    fetchMock.mockImplementation(async () => refused(400, 131063));
+    await expect(send(`route:${randomUUID()}`)).rejects.toMatchObject({ code: 131063 });
+    await expect(send(`route:${randomUUID()}`)).rejects.toMatchObject({ code: 131063 });
+    expect(paths()).toEqual(['marketing_messages', 'marketing_messages']);
+    expect(await cfg()).toMatchObject({ marketing_api_refused_at: null, marketing_api_refused_code: null });
+    const alerts = await all('SELECT user_id, title FROM notifications WHERE account_id=ANY($1::uuid[])', [[A, B]]);
+    expect(alerts.map((r) => r.user_id).sort()).toEqual([ownerA, adminA].sort());
+    expect(alerts[0].title).toBe('Marketing messages are failing');
+  });
+
   it('a refused endpoint then a timeout on the normal route is unknown, not retried', async () => {
     fetchMock.mockImplementationOnce(async () => refused(404)).mockImplementationOnce(timeout);
     const key = `route:${randomUUID()}`;
@@ -257,6 +288,14 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('optimised marketing deliver
     fetchMock.mockImplementationOnce(async () => refused(400, 100));
     await expect(recheckMarketingRoute(asAdmin, cfgA)).rejects.toMatchObject({ status: 502, code: 'marketing_check_failed' });
     expect((await cfg()).marketing_api_status).toBe('ELIGIBLE');
+  });
+
+  it('Check ends the pause when Meta answers ONBOARDED, and only then', async () => {
+    await owner.query('UPDATE whatsapp_config SET marketing_api_refused_at=now(), marketing_api_refused_code=10 WHERE id=$1', [cfgA]);
+    fetchMock.mockImplementationOnce(async () => Response.json({ marketing_messages_onboarding_status: 'ELIGIBLE' }));
+    expect(await recheckMarketingRoute(asAdmin, cfgA)).toMatchObject({ refused_code: 10, active: false });
+    fetchMock.mockImplementationOnce(async () => Response.json({ marketing_messages_onboarding_status: 'ONBOARDED' }));
+    expect(await recheckMarketingRoute(asAdmin, cfgA)).toMatchObject({ status: 'ONBOARDED', refused_at: null, refused_code: null, active: true });
   });
 
   it('the health sync stores the state with its time and keeps it when Meta did not say', async () => {

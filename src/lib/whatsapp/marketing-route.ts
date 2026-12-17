@@ -5,12 +5,13 @@
  *
  * One decision function (shouldUseMarketingRoute) and one sender (sendTemplateRouted), used by campaigns and by
  * automation and flow templates inside their existing outbound intent. A second request, on the normal route, is
- * made only after Meta definitely refused the endpoint itself (nothing was sent). A timeout, a 5xx or any other
- * unclear answer is never followed by another request: the intent stays unknown for review.
+ * made only after Meta definitely refused the endpoint itself, or this template on it (nothing was sent). A timeout,
+ * a 5xx or any other unclear answer is never followed by another request: the intent stays unknown for review.
  *
  * Switch off (default): no state read, no extra request, every template goes to `/messages` unchanged.
- * Docs: developers.facebook.com, Marketing Messages API for WhatsApp (checked 2026-12-17). Not stated there: the
- * error when the endpoint is unavailable to an app or number, so isMarketingRouteRefusal is deliberately narrow.
+ * Docs: developers.facebook.com, Marketing Messages API for WhatsApp and the Cloud API error codes (checked
+ * 2026-12-17). The refusals of one template are documented (TEMPLATE_REFUSALS). The error when the whole endpoint is
+ * unavailable to an app or number is not, so isMarketingRouteRefusal is deliberately narrow.
  */
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
@@ -25,7 +26,10 @@ export const MARKETING_ROUTE = 'marketing_api' as const;
 /** After a refusal, this number's marketing templates use the normal route for this long. */
 export const REFUSAL_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const ONBOARDED = 'ONBOARDED';
-/** The WhatsApp Business Account must accept the marketing terms; `/messages` refuses the same way. */
+/**
+ * The account has marketing on `/messages` turned off and has not accepted the Marketing Messages terms. `/messages`
+ * cannot take these templates either, so there is no fallback and no pause of the route: only an alert.
+ */
 const TERMS_NOT_ACCEPTED = 131063;
 
 /** Server switch: WHATSAPP_MARKETING_API_ENABLED is exactly 'true' (web and worker). */
@@ -79,6 +83,20 @@ export function isMarketingRouteRefusal(error: unknown): boolean {
     || (code === 100 && subcode === 33);
 }
 
+/**
+ * Meta's documented refusals of one template on this endpoint, all before sending: not a marketing template for Meta
+ * (131055, 134100), still syncing after approval (134101), not available on this API (134102).
+ */
+const TEMPLATE_REFUSALS = new Set([131055, 134100, 134101, 134102]);
+
+/** Meta definitely refused this template on the marketing route: nothing was sent, and the number itself is fine. */
+export function isMarketingTemplateRefusal(error: unknown): boolean {
+  if (!(error instanceof MetaApiError) || isTokenError(error)) return false;
+  const { httpStatus, code } = error;
+  return httpStatus >= 400 && httpStatus < 500 && httpStatus !== 408 && httpStatus !== 429
+    && code !== null && TEMPLATE_REFUSALS.has(code);
+}
+
 export async function loadMarketingNumberState(accountId: string, phoneNumberId: string): Promise<MarketingNumberState | null> {
   const [row] = await withTenant({ accountId, role: 'owner' }, (tx) => tx.$queryRaw<
     { enabled: boolean; sharing: boolean; status: string | null; refused_at: Date | null }[]
@@ -88,8 +106,14 @@ export async function loadMarketingNumberState(accountId: string, phoneNumberId:
   return row ? { enabled: row.enabled, activitySharing: row.sharing, status: row.status, refusedAt: row.refused_at } : null;
 }
 
-/** One pass's memory of the number's state, so a campaign reads it once. */
-export interface MarketingRouteCache { state?: MarketingNumberState | null }
+/** One campaign pass's memory (one number, one template), so it reads the number's state once. */
+export interface MarketingRouteCache {
+  state?: MarketingNumberState | null;
+  /** Meta refused this pass's template on the marketing route: its other recipients go straight to `/messages`. */
+  templateRefused?: boolean;
+  /** The terms alert was already tried in this pass. */
+  termsAlerted?: boolean;
+}
 
 /**
  * Send a template on the marketing route when shouldUseMarketingRoute says so, else on the normal one. Call it inside
@@ -101,6 +125,7 @@ export async function sendTemplateRouted(
 ): Promise<MetaSendResult> {
   if (!marketingApiEnabled() || !isMarketing(ctx.category) || isBusinessScopedUserId(args.to)) return sendTemplateMessage(args);
   const cache = ctx.cache ?? {};
+  if (cache.templateRefused) return sendTemplateMessage(args);
   if (cache.state === undefined) {
     try {
       cache.state = await loadMarketingNumberState(ctx.accountId, args.phoneNumberId);
@@ -117,15 +142,59 @@ export async function sendTemplateRouted(
   try {
     return await sendTemplateMessage({ ...args, marketing: { activitySharing: state.activitySharing } });
   } catch (error) {
-    const unavailable = isMarketingRouteRefusal(error);
-    if (unavailable || (error instanceof MetaApiError && error.code === TERMS_NOT_ACCEPTED)) {
+    if (isMarketingTemplateRefusal(error)) {
+      cache.templateRefused = true;
+      console.warn('[marketing-route] template refused by Meta', { code: (error as MetaApiError).code });
+    } else if (isMarketingRouteRefusal(error)) {
       state.refusedAt = new Date();
       await recordMarketingRouteRefusal(ctx.accountId, args.phoneNumberId, (error as MetaApiError).code);
+    } else {
+      if (error instanceof MetaApiError && error.code === TERMS_NOT_ACCEPTED && !cache.termsAlerted) {
+        cache.termsAlerted = true;
+        await alertMarketingTermsNeeded(ctx.accountId, args.phoneNumberId);
+      }
+      // Anything but a definite refusal (a timeout above all) may have been sent: never a second request.
+      throw error;
     }
-    // Anything but a definite refusal of the endpoint (a timeout above all) may have been sent: never a second request.
-    if (!unavailable) throw error;
   }
   return sendTemplateMessage(args);
+}
+
+/** Tell owners and admins about one number, at most once per day for each kind of alert. */
+async function alertAdmins(
+  tx: TenantTransaction, accountId: string, number: { id: string; display_name: string | null },
+  alert: { key: string; title: string; text: string },
+): Promise<void> {
+  const admins = await tx.$queryRaw<{ user_id: string }[]>`
+    SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') ORDER BY user_id`;
+  await createNotification(tx, {
+    accountId, userIds: admins.map(({ user_id }) => user_id), event: 'number_quality',
+    title: alert.title,
+    body: `${number.display_name?.trim() || 'Your WhatsApp number'}: ${alert.text}`,
+    link: '/settings?tab=whatsapp',
+    dedupeKey: `${alert.key}:${number.id}:${new Date().toISOString().slice(0, 10)}`,
+    whatsappConfigId: number.id,
+  });
+}
+
+/** Marketing messages fail until the terms are accepted (131063). The route is not paused. Best effort: never throws. */
+export async function alertMarketingTermsNeeded(accountId: string, phoneNumberId: string): Promise<void> {
+  console.warn('[marketing-route] marketing terms not accepted', { code: TERMS_NOT_ACCEPTED });
+  try {
+    await withTenant({ accountId, role: 'owner' }, async (tx) => {
+      const [row] = await tx.$queryRaw<{ id: string; display_name: string | null }[]>`
+        SELECT id::text, display_name FROM whatsapp_config
+        WHERE account_id=${accountId}::uuid AND phone_number_id=${phoneNumberId}`;
+      if (!row) return;
+      await alertAdmins(tx, accountId, row, {
+        key: 'marketing-terms-needed',
+        title: 'Marketing messages are failing',
+        text: 'Meta refuses marketing messages until the Marketing Messages terms are accepted. Accept them in WhatsApp Manager, Overview, then send again.',
+      });
+    }, getWorkerPrisma());
+  } catch {
+    console.warn('[marketing-route] terms alert not stored');
+  }
 }
 
 /** Remember a refusal and tell owners and admins once per 24 hours. Best effort: never throws. */
@@ -139,16 +208,10 @@ export async function recordMarketingRouteRefusal(accountId: string, phoneNumber
           AND (marketing_api_refused_at IS NULL OR marketing_api_refused_at < now() - interval '24 hours')
         RETURNING id::text, display_name`;
       if (!row) return;
-      const admins = await tx.$queryRaw<{ user_id: string }[]>`
-        SELECT user_id FROM account_memberships WHERE account_id=${accountId}::uuid AND role IN ('owner','admin') ORDER BY user_id`;
-      const label = row.display_name?.trim() || 'Your WhatsApp number';
-      await createNotification(tx, {
-        accountId, userIds: admins.map(({ user_id }) => user_id), event: 'number_quality',
+      await alertAdmins(tx, accountId, row, {
+        key: 'marketing-route-refused',
         title: 'Optimised marketing delivery is paused',
-        body: `${label}: Meta refused optimised marketing delivery. Marketing messages use the normal route for 24 hours. Check that the Marketing Messages terms are accepted in WhatsApp Manager, Overview.`,
-        link: '/settings?tab=whatsapp',
-        dedupeKey: `marketing-route-refused:${row.id}:${new Date().toISOString().slice(0, 10)}`,
-        whatsappConfigId: row.id,
+        text: 'Meta refused optimised marketing delivery. Marketing messages use the normal route for 24 hours. Check that the Marketing Messages terms are accepted in WhatsApp Manager, Overview.',
       });
     }, getWorkerPrisma());
   } catch {
@@ -242,7 +305,7 @@ export async function setMarketingRoute(
   });
 }
 
-/** Read Meta's onboarding state now and store it (a read: safe to repeat). */
+/** Read Meta's onboarding state now and store it. ONBOARDED also ends the 24-hour pause after a refusal. */
 export async function recheckMarketingRoute(ctx: Member, configId: string): Promise<MarketingRouteView> {
   const number = await withTenant(ctx, async (tx) => assertNumberConnected(await getNumberConfig(tx, ctx.accountId, configId)));
   // Loaded lazily: health-sync imports this module.
@@ -252,7 +315,10 @@ export async function recheckMarketingRoute(ctx: Member, configId: string): Prom
   return withTenant(ctx, async (tx) => {
     const { count } = await tx.whatsapp_config.updateMany({
       where: { account_id: ctx.accountId, id: number.id, waba_id: number.waba_id },
-      data: { marketing_api_status: status, marketing_api_status_at: new Date() },
+      data: {
+        marketing_api_status: status, marketing_api_status_at: new Date(),
+        ...(status === ONBOARDED ? { marketing_api_refused_at: null, marketing_api_refused_code: null } : {}),
+      },
     });
     if (!count) throw new MarketingRouteError('forbidden', 403, t('saveFailed'));
     return getMarketingRouteView(tx, ctx.accountId, number.id);
