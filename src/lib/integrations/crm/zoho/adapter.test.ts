@@ -121,6 +121,8 @@ describe('finding a person in Zoho', () => {
     ]);
     expect(call().url.searchParams.get('fields')).toBe('id,Phone,Mobile,Created_Time');
     expect(call(2).url.searchParams.get('fields')).toBe('id,Phone,Mobile,Home_Phone,Other_Phone,Created_Time');
+    // Zoho searches approved records only unless told: a web-form lead waiting for review would be added twice.
+    for (const n of [0, 1, 2, 3]) expect(call(n).url.searchParams.get('approved')).toBe('both');
   });
   it('leaves off a three-digit country code whole', async () => {
     answer(204); found({ id: '5', Mobile: '050 123 4567' });
@@ -132,9 +134,38 @@ describe('finding a person in Zoho', () => {
     expect(await zoho.findByPhone(SESSION, PHONE)).toEqual({ object: 'leads', id: '5' });
     expect(h.safeFetch).toHaveBeenCalledTimes(1);
   });
+  const phoneField = (api_name: string, data_type = 'phone') => ({ api_name, data_type });
   it('ignores a similar number and finds the contact', async () => {
-    found({ id: '5', Phone: '+449876543210' }, { id: '6', Phone: null }); answer(204); found({ id: '7', Other_Phone: PHONE });
+    found({ id: '5', Phone: '+449876543210' }, { id: '6', Phone: null, Mobile: '+919876543211' });
+    answer(200, { fields: [phoneField('Phone'), phoneField('Mobile'), phoneField('City', 'text')] });
+    answer(204); found({ id: '7', Other_Phone: PHONE });
     expect(await zoho.findByPhone(SESSION, PHONE)).toEqual({ object: 'contacts', id: '7' });
+    expect(call(1).url.href).toBe(`${CRM}/settings/fields?module=Leads`);
+    expect(h.safeFetch).toHaveBeenCalledTimes(4);
+  });
+  it('finds a number kept only in a custom phone field', async () => {
+    found({ id: '5', Phone: null, Mobile: null });
+    answer(200, { fields: [phoneField('Phone'), phoneField('Mobile'), phoneField('WhatsApp_Number'), phoneField('$bad'), phoneField('Notes', 'textarea')] });
+    found({ id: '5', Phone: null, Mobile: null, WhatsApp_Number: '+91 98765 43210' });
+    expect(await zoho.findByPhone(SESSION, PHONE)).toEqual({ object: 'leads', id: '5' });
+    expect(call(2).url.searchParams.get('fields')).toBe('id,Phone,Mobile,WhatsApp_Number,Created_Time');
+    expect(call(2).url.searchParams.get('approved')).toBe('both');
+  });
+  it('never adds again someone Zoho matched whose number it hides', async () => {
+    found({ id: '5', Phone: null, Mobile: '' });
+    answer(200, { fields: [phoneField('Phone'), phoneField('Mobile')] });
+    await expect(zoho.findByPhone(SESSION, PHONE)).rejects.toMatchObject({ kind: 'rejected', code: 'unverified_match' });
+    found({ id: '5', Phone: null });
+    answer(200, { fields: [phoneField('Phone'), phoneField('Mobile'), phoneField('WhatsApp_Number')] });
+    found({ id: '5', Phone: null, WhatsApp_Number: null });
+    await expect(zoho.findByPhone(SESSION, PHONE)).rejects.toMatchObject({ code: 'unverified_match' });
+  });
+  it('asks again with the phone fields the organisation has', async () => {
+    answer(204); answer(204);
+    answer(400, { code: 'INVALID_DATA' }); answer(200, { fields: [phoneField('Phone'), phoneField('Mobile')] }); found({ id: '7', Mobile: PHONE });
+    expect(await zoho.findByPhone(SESSION, PHONE)).toEqual({ object: 'contacts', id: '7' });
+    expect(call(3).url.href).toBe(`${CRM}/settings/fields?module=Contacts`);
+    expect(call(4).url.searchParams.get('fields')).toBe('id,Phone,Mobile,Created_Time');
   });
   it('takes the oldest of several', async () => {
     found({ id: '1', Phone: PHONE, Created_Time: '2026-05-01T10:00:00+05:30' }, { id: '3', Phone: PHONE, Created_Time: '2025-05-01T10:00:00+05:30' },
@@ -142,7 +173,9 @@ describe('finding a person in Zoho', () => {
     expect(await zoho.findByPhone(SESSION, PHONE)).toEqual({ object: 'leads', id: '2', several: true });
   });
   it('never reads a refused or broken search as nobody found', async () => {
-    answer(400, { code: 'INVALID_DATA' });
+    answer(400, { code: 'SOMETHING_ELSE' });
+    await expect(zoho.findByPhone(SESSION, PHONE)).rejects.toMatchObject({ kind: 'rejected' });
+    answer(400, { code: 'INVALID_DATA' }); answer(200, { fields: [phoneField('Phone')] }); answer(400, { code: 'INVALID_DATA' });
     await expect(zoho.findByPhone(SESSION, PHONE)).rejects.toMatchObject({ kind: 'rejected' });
     answer(200, '<html>');
     await expect(zoho.findByPhone(SESSION, PHONE)).rejects.toMatchObject({ kind: 'unavailable' });
@@ -153,10 +186,17 @@ describe('finding a person in Zoho', () => {
     found({ id: '5', Email: 'xa+b@shop.example' }); found({ id: '6', Secondary_Email: 'A+B@Shop.example' });
     expect(await zoho.findByEmail(SESSION, 'a+b@shop.example')).toEqual({ object: 'contacts', id: '6' });
     expect(call().url.search).toContain('email=a%2Bb%40shop.example');
-    answer(400, { code: 'INVALID_QUERY' }); answer(400, { code: 'INVALID_DATA' });
+    expect(call().url.searchParams.get('approved')).toBe('both');
+    for (let i = 0; i < 4; i += 1) answer(400, { code: i % 2 ? 'INVALID_DATA' : 'INVALID_QUERY' });
     expect(await zoho.findByEmail(SESSION, "o'b@shop.example")).toBeNull();
     answer(400, { code: 'SOMETHING_ELSE' });
     await expect(zoho.findByEmail(SESSION, 'a@b.example')).rejects.toMatchObject({ kind: 'rejected' });
+  });
+  it('still looks by Email when the organisation has no Secondary_Email', async () => {
+    h.safeFetch.mockReset();
+    answer(400, { code: 'INVALID_QUERY' }); found({ id: '5', Email: 'A@shop.example', Secondary_Email: 'a@shop.example' });
+    expect(await zoho.findByEmail(SESSION, 'a@shop.example')).toEqual({ object: 'leads', id: '5' });
+    expect(call(1).url.searchParams.get('fields')).toBe('id,Email,Created_Time');
   });
 });
 
@@ -171,7 +211,8 @@ describe('adding a lead', () => {
   it.each([[{ First_Name: 'Asha', Mobile: PHONE }, { Last_Name: 'Asha', Mobile: PHONE }], [{ Mobile: PHONE }, { Last_Name: PHONE, Mobile: PHONE }],
     [{ Last_Name: 'R', Email: 'nope' }, { Last_Name: 'R' }], [{ Last_Name: 'R', Email: `${'a'.repeat(95)}@b.example` }, { Last_Name: 'R' }],
     [{ First_Name: 'f'.repeat(50), Last_Name: '\u{1F600}'.repeat(90), Company: 'c'.repeat(300), City: 'd'.repeat(120) },
-      { First_Name: 'f'.repeat(40), Last_Name: '\u{1F600}'.repeat(80), Company: 'c'.repeat(200), City: 'd'.repeat(100) }]])(
+      { First_Name: 'f'.repeat(40), Last_Name: '\u{1F600}'.repeat(80), Company: 'c'.repeat(200), City: 'd'.repeat(100) }],
+    [{ Last_Name: 'R', Mobile: `+${'9'.repeat(300)}`, Size: 's'.repeat(300) }, { Last_Name: 'R', Mobile: `+${'9'.repeat(300)}`, Size: 's'.repeat(255) }]])(
     'makes %j fit', async (values, sent) => {
       answer(201, inserted());
       await zoho.createRecord(SESSION, values as Record<string, string>);
@@ -208,9 +249,10 @@ describe('other Zoho calls', () => {
   const AT = new Date('2026-12-01T10:20:30.456Z');
 
   it('lists the text fields of a lead that we may fill', async () => {
+    // Website, email and phone fields are not offered: Zoho checks their form and the framework sends free text.
     const row = (api_name: string, over = {}) => ({ api_name, field_label: `L ${api_name}`, data_type: 'text', visible: true, read_only: false, field_read_only: false, operation_type: { api_create: true }, ...over });
     answer(200, { fields: [row('Size'), row('Notes__c', { data_type: 'textarea' }), row('Mobile'), row('N', { data_type: 'integer' }), row('O', { data_type: 'ownerlookup' }), row('H', { visible: false }),
-      row('R', { read_only: true }), row('F', { field_read_only: true }), row('C', { operation_type: { api_create: false } }), row('$x')] });
+      row('R', { read_only: true }), row('F', { field_read_only: true }), row('C', { operation_type: { api_create: false } }), row('$x'), row('W', { data_type: 'website' }), row('E', { data_type: 'email' }), row('P', { data_type: 'phone' })] });
     expect(await zoho.listFields(SESSION)).toEqual([{ name: 'Notes__c', label: 'L Notes__c', type: 'text' }, { name: 'Size', label: 'L Size', type: 'text' }]);
     expect(call().url.href).toBe(`${CRM}/settings/fields?module=Leads`);
   });
@@ -249,6 +291,9 @@ describe('other Zoho calls', () => {
     const sent = call(2).json().data[0];
     expect(sent).toMatchObject({ Call_Type: 'Outbound', Call_Duration: '00:02' });
     expect(Date.parse(sent.Call_Start_Time) + 120_000).toBeLessThanOrEqual(Date.now());
+    // Unanswered outbound: Zoho has no status for it and refuses a zero duration, so the description says so.
+    await zoho.logCall(SESSION, 'leads', '9', { at: AT, direction: 'outbound', durationSeconds: 0, completed: false, title: 'Call', text: 'Busy' });
+    expect(call(3).json().data[0]).toMatchObject({ Call_Type: 'Outbound', Call_Duration: '00:01', Description: 'Not answered\nBusy' });
   });
   it('links to the record at its own data centre', () => {
     expect(zoho.recordUrl({ externalAccountId: 'in:60001' }, 'leads', '9')).toBe('https://crm.zoho.in/crm/org60001/tab/Leads/9');

@@ -26470,6 +26470,7 @@
       "outcome_unknown": "No es seguro que llegara",
       "missing_required_field": "El CRM exige un campo que no enviamos. Hazlo opcional allí o añádelo en Elegir campos",
       "invalid_value": "El CRM no aceptó uno de los valores",
+      "unverified_match": "Puede que un registro del CRM sea esta persona, pero no pudimos leer su teléfono. Vincúlalo o añádelo allí a mano",
       "other": "Motivo desconocido"
     },
     "alert": {

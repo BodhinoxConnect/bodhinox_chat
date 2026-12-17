@@ -7,7 +7,10 @@ import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../t
 import { host, isId, isObject, moduleOf, rowsOf, zohoAuthorizeUrl, zohoCall, zohoExchange, zohoInsert, zohoRefresh, type ZohoObject } from './api';
 import { dataCentreFromAccountsServer, requireZohoConfig, ZOHO_DATA_CENTRES, zohoStatus } from './config';
 
-/** Where a number can be. WhatsApp numbers are mobiles, so we write Mobile and look in all of them. */
+/**
+ * Where a number usually is. WhatsApp numbers are mobiles, so we write Mobile. Zoho's phone search looks in every phone field, custom ones
+ * included; when it returns someone these names cannot confirm, the module's own phone fields are read and asked for.
+ */
 const PHONES: Record<ZohoObject, readonly string[]> = {
   leads: ['Phone', 'Mobile'], contacts: ['Phone', 'Mobile', 'Home_Phone', 'Other_Phone'],
 };
@@ -21,7 +24,13 @@ const CORE = { first_name: 'First_Name', last_name: 'Last_Name', phone: 'Mobile'
 const LENGTHS: Record<string, number> = { First_Name: 40, Last_Name: 80, Company: 200, City: 100 };
 const EMAIL_MAX = 100;
 // Number fields are left out: Zoho refuses text in them, and the framework sends text.
-const TEXT_TYPES: readonly unknown[] = ['text', 'textarea', 'website', 'phone', 'email'];
+// Website, email and phone fields are left out too: Zoho checks their form, and the framework cannot.
+const TEXT_TYPES: readonly unknown[] = ['text', 'textarea'];
+/** Zoho's longest single-line text. A chosen field gets no more, so one long value cannot refuse the whole lead. */
+const CUSTOM_MAX = 255;
+/** Zoho takes at most 50 names in `fields`; two are id and Created_Time. */
+const SEARCH_FIELDS_MAX = 48;
+const NAME = /^[A-Za-z][A-Za-z0-9_]{0,99}$/;
 const FIELDS_PER_READ = 50;
 
 type Row = Record<string, unknown>;
@@ -37,12 +46,19 @@ function oldest(object: ZohoObject, rows: Row[]): CrmRecord | null {
   return found.length ? { object, id: found[0].id, ...(found.length > 1 ? { several: true } : {}) } : null;
 }
 
+/** Zoho answers a search it cannot run, such as one asking for a field the organisation does not have, this way. */
+const unsearchable = (answer: { status: number; json: Record<string, unknown> | null }) =>
+  answer.status === 400 && (answer.json?.code === 'INVALID_DATA' || answer.json?.code === 'INVALID_QUERY');
+
 /**
  * Zoho's search is a GET, so the number or address is part of the URL. It travels over https to the customer's own CRM, and crmFetch never
  * logs an address.
  */
 const search = (session: CrmSession, object: ZohoObject, by: Record<string, string>, names: readonly string[], pass: number[] = []) =>
-  zohoCall(session, 'GET', `/${moduleOf(object)}/search?${new URLSearchParams({ ...by, fields: ['id', ...names, 'Created_Time'].join(','), per_page: '50' })}`,
+  zohoCall(session, 'GET', `/${moduleOf(object)}/search?${new URLSearchParams({
+    // Zoho's default is approved records only, which leaves out a web-form lead waiting for review and would add that person twice.
+    ...by, approved: 'both', fields: ['id', ...names.slice(0, SEARCH_FIELDS_MAX), 'Created_Time'].join(','), per_page: '50',
+  })}}`,
     undefined, pass);
 
 function recordPath(object: string, id: string): string {
@@ -50,6 +66,15 @@ function recordPath(object: string, id: string): string {
   if (!zohoModule || !isId(id)) throw new CrmError('rejected', 'bad_record');
   return `/${zohoModule}/${id}`;
 }
+
+/** Every phone field of the module, custom ones included. */
+async function phoneFields(session: CrmSession, object: ZohoObject): Promise<readonly string[]> {
+  const names = rowsOf(await zohoCall(session, 'GET', `/settings/fields?module=${moduleOf(object)}`), 'fields')
+    .filter((raw) => raw.data_type === 'phone' && typeof raw.api_name === 'string' && NAME.test(raw.api_name)).map((raw) => raw.api_name as string);
+  return names.length ? names : PHONES[object];
+}
+
+const phoneOf = (row: Row, name: string) => (typeof row[name] === 'string' ? (row[name] as string).trim() : '');
 
 /** 'YYYY-MM-DDTHH:mm:ss+00:00': Zoho's form has no milliseconds. */
 const zohoTime = (at: Date) => at.toISOString().replace(/\.\d{3}Z$/, '+00:00');
@@ -77,7 +102,7 @@ export const zohoAdapter: CrmAdapter = {
       if (!TEXT_TYPES.includes(raw.data_type) || raw.visible !== true || raw.read_only === true || raw.field_read_only === true) continue;
       if (!isObject(raw.operation_type) || raw.operation_type.api_create !== true) continue;
       const name = raw.api_name;
-      if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z0-9_]{0,99}$/.test(name) || core.has(name)) continue;
+      if (typeof name !== 'string' || !NAME.test(name) || core.has(name)) continue;
       fields.push({ name, label: typeof raw.field_label === 'string' && raw.field_label ? raw.field_label.slice(0, 200) : name, type: 'text' });
     }
     return fields.sort((a, b) => a.label.localeCompare(b.label)).slice(0, 500);
@@ -88,13 +113,34 @@ export const zohoAdapter: CrmAdapter = {
     const national = digits.slice(callingCodeLength(digits));
     // People type numbers with or without the country code. Zoho only finds candidates; samePhone decides.
     const tries = national.length >= NATIONAL_MIN ? [digits, national] : [digits];
+    const known: Partial<Record<ZohoObject, readonly string[]>> = {};
+    const allPhones = async (object: ZohoObject) => (known[object] ??= await phoneFields(session, object));
+    const match = (object: ZohoObject, rows: Row[], names: readonly string[]) =>
+      oldest(object, rows.filter((row) => names.some((name) => samePhone(e164, phoneOf(row, name)))));
     for (const object of OBJECTS) for (const phone of tries) {
+      let names = PHONES[object];
       // A refused search throws. Read as "nobody found" it would add the person twice.
-      const rows = rowsOf(await search(session, object, { phone }, PHONES[object]));
-      const found = oldest(object, rows.filter((row) => PHONES[object].some((name) => {
-        const stored = row[name];
-        return typeof stored === 'string' && samePhone(e164, stored);
-      })));
+      let answer = await search(session, object, { phone }, names, [400]);
+      if (answer.status === 400) {
+        // Most likely a field this organisation does not have: ask again with the ones it has.
+        if (!unsearchable(answer)) throw new CrmError('rejected', 'rejected');
+        names = await allPhones(object);
+        answer = await search(session, object, { phone }, names);
+      }
+      let rows = rowsOf(answer);
+      let found = match(object, rows, names);
+      if (!found && rows.length) {
+        // Zoho found someone by a phone field we did not read, such as a custom "WhatsApp number".
+        const all = await allPhones(object);
+        if (all.some((name) => !names.includes(name))) {
+          names = all;
+          rows = rowsOf(await search(session, object, { phone }, names));
+          found = match(object, rows, names);
+        }
+        // Someone Zoho matched whose numbers we cannot see (hidden from the API, or past the 48 fields we may ask for): adding them again
+        // would make a second lead. An admin decides.
+        if (!found && rows.some((row) => isId(row.id) && !names.some((name) => phoneOf(row, name)))) throw new CrmError('rejected', 'unverified_match');
+      }
       if (found) return found;
     }
     return null;
@@ -103,13 +149,16 @@ export const zohoAdapter: CrmAdapter = {
   async findByEmail(session, email) {
     const wanted = email.toLowerCase();
     for (const object of OBJECTS) {
-      const answer = await search(session, object, { email }, EMAILS, [400]);
-      // Zoho refuses some characters in an address it could not hold either.
+      let names: readonly string[] = EMAILS;
+      let answer = await search(session, object, { email }, names, [400]);
+      // Perhaps the organisation has no Secondary_Email: ask again for Email alone, so that is never read as "nobody".
+      if (unsearchable(answer)) answer = await search(session, object, { email }, (names = ['Email']), [400]);
       if (answer.status === 400) {
-        if (answer.json?.code === 'INVALID_DATA' || answer.json?.code === 'INVALID_QUERY') continue;
+        // Zoho refuses some characters in an address it could not hold either.
+        if (unsearchable(answer)) continue;
         throw new CrmError('rejected', 'rejected');
       }
-      const found = oldest(object, rowsOf(answer).filter((row) => EMAILS.some((name) => {
+      const found = oldest(object, rowsOf(answer).filter((row) => names.some((name) => {
         const stored = row[name];
         return typeof stored === 'string' && stored.trim().toLowerCase() === wanted;
       })));
@@ -127,7 +176,8 @@ export const zohoAdapter: CrmAdapter = {
       lead.Last_Name = lead.First_Name || lead.Mobile;
       delete lead.First_Name;
     }
-    for (const [name, max] of Object.entries(LENGTHS)) if (lead[name]) lead[name] = cut(lead[name], max);
+    const core = new Set<string>(Object.values(CORE));
+    for (const name of Object.keys(lead)) if (lead[name]) lead[name] = cut(lead[name], LENGTHS[name] ?? (core.has(name) ? lead[name].length : CUSTOM_MAX));
     if (lead.Email && (!cleanEmail(lead.Email) || lead.Email.length > EMAIL_MAX)) delete lead.Email;
     return { object: 'leads', id: await zohoInsert(session, '/Leads', lead) };
   },
@@ -154,14 +204,17 @@ export const zohoAdapter: CrmAdapter = {
   },
 
   // The forms of What_Id, Who_Id and the hh:mm duration come from an older Zoho article: check them on a test organisation before v2.1-j.
+  // Zoho has no "not answered" for an outbound call and refuses a zero duration, so an unanswered one is sent as one minute and its
+  // description starts with "Not answered" (v2.1-j: keep this).
   async logCall(session, object, id, call) {
     recordPath(object, id);
     const missed = call.direction === 'inbound' && !call.completed;
+    const unanswered = call.direction === 'outbound' && !call.completed;
     const minutes = Math.max(1, Math.ceil(call.durationSeconds / 60));
     // Zoho refuses a call that ends in the future, which rounding up to whole minutes can cause.
     const start = missed ? call.at : new Date(Math.min(call.at.getTime(), Date.now() - minutes * 60_000));
     const two = (n: number) => String(n).padStart(2, '0');
-    const text = [call.text, call.recordingUrl].filter(Boolean).join('\n');
+    const text = [unanswered ? 'Not answered' : '', call.text, call.recordingUrl].filter(Boolean).join('\n');
     return { id: await zohoInsert(session, '/Calls', {
       Subject: cut(call.title, 255), Call_Type: missed ? 'Missed' : call.direction === 'inbound' ? 'Inbound' : 'Outbound',
       Call_Start_Time: zohoTime(start),

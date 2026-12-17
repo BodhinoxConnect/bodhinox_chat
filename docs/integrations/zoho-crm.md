@@ -19,7 +19,8 @@ United States, Europe, India, Australia, Japan, Saudi Arabia and Canada. Zoho se
 ## What is sent
 
 - Each **new contact with a phone number**, about a minute after it is created: name, phone (in Zoho's **Mobile**), email, company, city, and up to 20 custom fields the admin chose.
-- We look for the person by phone, then by email, each time in **Leads** and then in **Contacts**. Someone already in Zoho is **linked and never changed**. Otherwise one **lead** is created.
+- We look for the person by phone, then by email, each time in **Leads** and then in **Contacts**, including leads still waiting for approval (for example from a web form). Someone already in Zoho is **linked and never changed**. Otherwise one **lead** is created.
+- The phone lookup reads Phone and Mobile (and Home and Other phone on contacts). When Zoho finds someone by another phone field, such as a custom **WhatsApp number**, we read the module's phone fields and check those too. If Zoho finds someone whose numbers we cannot read (for example because the organisation hides them from the API), nothing is added: the log says **A record in the CRM may be this person** and an admin links or adds them in Zoho.
 - When several match, the oldest is linked.
 - Zoho needs a last name. A contact with one name gets it as the last name; a contact without a name gets the phone number.
 - Zoho's own workflows run for these leads, as for any new lead.
@@ -28,7 +29,7 @@ What is not sent, the log, **Try again** and **Not sure** work as for HubSpot: s
 
 ## Extra fields
 
-Only writable text, text area, website, phone and email fields of leads can be chosen. Numbers, dates, dropdowns and lookups cannot. If a lead layout has another **required** field, Zoho refuses the lead and the log says so: make the field optional in Zoho, or fill it from a custom field, then press **Try again**.
+Only writable single-line text and text area fields of leads can be chosen. Numbers, dates, dropdowns, lookups and website, email and phone fields cannot, because Zoho checks their form. A chosen field gets at most 255 characters. A text field set shorter than its value in Zoho refuses the lead, and the log says a value was not accepted. If a lead layout has another **required** field, Zoho refuses the lead and the log says so: make the field optional in Zoho, or fill it from a custom field, then press **Try again**.
 
 ## Good to know
 
