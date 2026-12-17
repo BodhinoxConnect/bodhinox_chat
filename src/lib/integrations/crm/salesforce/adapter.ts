@@ -2,7 +2,7 @@
 // SOQL or SOSL text is written anywhere here: people are found with parameterizedSearch, and what we look for is data in its JSON body.
 import { callingCodeLength } from '@/lib/inbox/masking';
 import { cleanEmail } from '../field-map';
-import { samePhone } from '../phone-match';
+import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../types';
 import { host, isObject, salesforceAuthorizeUrl, salesforceCall, salesforceToken, type Json } from './api';
@@ -15,7 +15,7 @@ const LENGTHS: Record<string, number> = { FirstName: 40, LastName: 80, Company: 
 const EMAIL_MAX = 80;
 /** What Salesforce itself writes for a lead without a company, which it requires. */
 const NO_COMPANY = '[not provided]';
-/** The shortest national number samePhone accepts. */
+/** The shortest national number phoneMatch accepts. */
 const NATIONAL_MIN = 8;
 const PHONES = ['Phone', 'MobilePhone', 'HomePhone', 'OtherPhone'] as const;
 const CONVERTED = ['IsConverted', 'ConvertedContactId'] as const;
@@ -194,18 +194,21 @@ export const salesforceAdapter: CrmAdapter = {
     const digits = e164.replace(/\D/g, '');
     const national = digits.slice(callingCodeLength(digits));
     // Salesforce looks for the number the way it was typed there: with the country code, without it, or with a 0 in front. It only finds
-    // candidates; samePhone decides.
+    // candidates; phoneMatch decides. A number typed without its country code is only 'possible': nobody is linked or added on it.
     const terms = national.length >= NATIONAL_MIN ? [digits, national, `0${national}`] : [digits];
     const left = attempts(session, true);
+    let possible = false;
     for (const q of terms) {
       const rows = await search(session, q, 'PHONE', left);
-      const found = await choose(session, rows.filter((row) => PHONES.some((name) => {
+      const having = (wanted: 'same' | 'possible') => rows.filter((row) => PHONES.some((name) => {
         const stored = row[name];
-        return typeof stored === 'string' && samePhone(e164, stored);
-      })));
+        return typeof stored === 'string' && phoneMatch(e164, stored) === wanted;
+      }));
+      const found = await choose(session, having('same'));
       if (found) return found;
+      if (having('possible').length) possible = true;
     }
-    return null;
+    return possible ? 'possible' : null;
   },
 
   async findByEmail(session, email) {

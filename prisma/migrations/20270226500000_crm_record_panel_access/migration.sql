@@ -10,6 +10,6 @@ SET LOCAL lock_timeout = '5s';
 GRANT UPDATE (display_fields) ON crm_connections TO bodhinox_app;
 
 CREATE POLICY member_push_status ON crm_sync_log FOR SELECT TO bodhinox_app
-  USING (account_id = app_account_id() AND kind = 'contact_push');
+  USING (account_id = app_account_id() AND kind = 'contact_push'); -- additive-exception: a new read policy; CREATE POLICY briefly locks crm_sync_log, bounded by lock_timeout
 
 COMMIT;

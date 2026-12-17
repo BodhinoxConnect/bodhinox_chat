@@ -138,11 +138,20 @@ describe('Salesforce search', () => {
     expect(h.safeFetch).toHaveBeenCalledTimes(1);
   });
   it('stops at the first real match; a contact wins over a lead, then the oldest', async () => {
-    found(contact(1, { Phone: '+449876543210' })); found(lead(1), contact(3, { Phone: '098765 43210' }), contact(2, { Phone: null, HomePhone: '9876543210' }));
+    found(contact(1, { Phone: '+449876543210' })); found(lead(1), contact(3, { Phone: '+91 98765 43210' }), contact(2, { Phone: null, HomePhone: '919876543210' }));
     expect(await sf.findByPhone(SESSION, PHONE)).toEqual({ object: 'contact', id: id('003', 2), several: true });
     expect(h.safeFetch).toHaveBeenCalledTimes(2);
     found(lead(4));
     expect(await sf.findByPhone(SESSION, PHONE)).toEqual({ object: 'lead', id: id('00Q', 4) });
+  });
+  // Without its country code the number may be somebody in another country (phoneMatch): nobody is linked, and nobody is added.
+  it('reads a number typed without its country code as only a possible match, after trying every form', async () => {
+    found(); found(contact(3, { Phone: '098765 43210' }), contact(2, { Phone: null, HomePhone: '9876543210' })); found();
+    expect(await sf.findByPhone(SESSION, PHONE)).toBe('possible');
+    expect(h.safeFetch).toHaveBeenCalledTimes(3);
+    h.safeFetch.mockClear();
+    found(contact(3, { Phone: '9876543210' })); found(lead(1));
+    expect(await sf.findByPhone(SESSION, PHONE)).toEqual({ object: 'lead', id: id('00Q', 1) });
   });
   it('leaves hidden fields out step by step, and never reads a refusal as "nobody"', async () => {
     refuse(400, 'INVALID_FIELD'); found(); found(); found(contact(1));

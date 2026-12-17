@@ -67,7 +67,7 @@ export function cleanDate(value: unknown): string | null {
   const text = cleanValue(value, 40);
   if (!text) return null;
   const at = /^\d{13}$/.test(text) ? new Date(Number(text))
-    : /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(text) ? new Date(`${text.replace(' ', 'T')}Z`)
+    : /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d+)?$/.test(text) ? new Date(`${text.replaceAll(' ', 'T')}Z`)
       : /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/.test(text) ? new Date(text.replace(/([+-]\d{2})(\d{2})$/, '$1:$2').replace(/(T[\d:.]+)$/, '$1Z')) : null;
   return at && Number.isFinite(at.getTime()) ? at.toISOString() : null;
 }

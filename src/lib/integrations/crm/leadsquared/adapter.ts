@@ -4,7 +4,7 @@
 // records the customer already has, and a repeat would leave a mark.
 import { z } from 'zod';
 import { callingCodeLength } from '@/lib/inbox/masking';
-import { samePhone } from '../phone-match';
+import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmGrant, type CrmSession } from '../types';
 import { host, isLeadId, isObject, lsqCall, PATHS, rowsOf, UNKNOWN_REFUSAL, writtenId, type Json } from './api';
@@ -114,9 +114,13 @@ export const leadsquaredAdapter: CrmAdapter = {
     const digits = e164.replace(/\D/g, '');
     let rows = await leadsByPhone(session, digits);
     if (!rows.length) rows = await leadsByPhone(session, digits.slice(callingCodeLength(digits)));
-    // LeadSquared returns one lead, perhaps with another country's number; samePhone decides.
-    const match = rows.find((row) => isLeadId(row.ProspectID) && (samePhone(e164, textOf(row.Phone)) || samePhone(e164, textOf(row.Mobile))));
-    return match ? { object: OBJECT, id: match.ProspectID as string } : null;
+    // LeadSquared returns one lead, perhaps with another country's number; phoneMatch decides. A number typed without its country code is
+    // only 'possible': nobody is linked or added on it.
+    const having = (wanted: 'same' | 'possible') => rows.find((row) => isLeadId(row.ProspectID)
+      && (phoneMatch(e164, textOf(row.Phone)) === wanted || phoneMatch(e164, textOf(row.Mobile)) === wanted));
+    const match = having('same');
+    if (match) return { object: OBJECT, id: match.ProspectID as string };
+    return having('possible') ? 'possible' : null;
   },
 
   async findByEmail(session, email) {
@@ -162,7 +166,7 @@ export const leadsquaredAdapter: CrmAdapter = {
     if (!code) return writeNote(session, id, text);
     return { id: writtenId(await lsqCall(session, 'POST', PATHS.createActivity, { body: {
       // UNCONFIRMED that this time is read as UTC.
-      RelatedProspectId: id, ActivityEvent: Number(code), ActivityNote: text, ActivityDateTime: call.at.toISOString().slice(0, 19).replace('T', ' '),
+      RelatedProspectId: id, ActivityEvent: Number(code), ActivityNote: text, ActivityDateTime: call.at.toISOString().slice(0, 19).replaceAll('T', ' '),
     } })) };
   },
 

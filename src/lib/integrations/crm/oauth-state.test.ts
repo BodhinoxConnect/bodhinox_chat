@@ -29,7 +29,7 @@ describe('CRM sign-in state', () => {
     const chosen = { ...state, options: { environment: 'sandbox', create_as: 'lead' } }, signed = signCrmState('secret', chosen);
     expect(check({ cookie: signed })).toEqual(chosen);
     const [body, mac] = signed.split('.');
-    const forged = Buffer.from(Buffer.from(body, 'base64url').toString().replace('sandbox', 'production')).toString('base64url');
+    const forged = Buffer.from(Buffer.from(body, 'base64url').toString().replaceAll('sandbox', 'production')).toString('base64url');
     expect(check({ cookie: `${forged}.${mac}` })).toBeNull();
     expect(check()).not.toHaveProperty('options');
   });

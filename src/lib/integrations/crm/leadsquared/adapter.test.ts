@@ -14,7 +14,7 @@ const PHONE = '+919876543210';
 const answer = (status: number, body: unknown) => h.safeFetch.mockResolvedValueOnce({ ok: true, status, body: typeof body === 'string' ? body : JSON.stringify(body) });
 const lost = (error = 'timeout') => h.safeFetch.mockResolvedValueOnce({ ok: false, error });
 const call = (n = 0) => { const [url, init, options] = h.safeFetch.mock.calls[n]; return { url: url as string, init, options, json: () => JSON.parse(init.body) }; };
-const paths = () => h.safeFetch.mock.calls.map(([url]) => new URL(url).pathname.replace('/v2/', ''));
+const paths = () => h.safeFetch.mock.calls.map(([url]) => new URL(url).pathname.replaceAll('/v2/', ''));
 const refusal = (name: string) => ({ Status: 'Error', ExceptionType: name, ExceptionMessage: `${PHONE} asha@secret.example` });
 const USER = { OrgId: '4242', OrgDisplayName: 'Asha Homes', SessionId: 'SESSION-SECRET', LSQCommonServiceURLs: { api: 'api-in21.leadsquared.com' } };
 const KEYS = { host: 'api-in21.leadsquared.com', access_key: ACCESS, secret_key: SECRET };
@@ -94,9 +94,12 @@ describe('LeadSquared lookup', () => {
     answer(200, [{ ProspectID: ID, Phone: '+91-9876543210', Mobile: null }]);
     expect(await lsq.findByPhone(session(), PHONE)).toEqual({ object: 'lead', id: ID });
     expect(call().url).toBe(`${API}LeadManagement.svc/RetrieveLeadByPhoneNumber?phone=919876543210`);
-    answer(200, []); answer(200, [{ ProspectID: ID, Phone: '', Mobile: '9876543210' }]);
+    answer(200, []); answer(200, [{ ProspectID: ID, Phone: '', Mobile: '919876543210' }]);
     expect(await lsq.findByPhone(session(), PHONE)).toEqual({ object: 'lead', id: ID });
     expect(call(2).url).toMatch(/\?phone=9876543210$/);
+    // Without its country code the number may be somebody in another country (phoneMatch): nobody is linked, and nobody is added.
+    answer(200, []); answer(200, [{ ProspectID: ID, Phone: '', Mobile: '9876543210' }]);
+    expect(await lsq.findByPhone(session(), PHONE)).toBe('possible');
   });
   it("never links another country's number, a bad id or nothing", async () => {
     answer(200, [{ ProspectID: ID, Phone: '+1-9876543210' }]);

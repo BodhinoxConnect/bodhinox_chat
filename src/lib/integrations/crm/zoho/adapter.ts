@@ -1,7 +1,7 @@
 // Zoho CRM (v2.1-e). A new person becomes a Lead; someone already there, as a Lead or a Contact, is linked and never changed.
 import { callingCodeLength } from '@/lib/inbox/masking';
 import { cleanEmail } from '../field-map';
-import { samePhone } from '../phone-match';
+import { phoneMatch } from '../phone-match';
 import type { CrmField } from '../providers';
 import { CrmError, type CrmAdapter, type CrmRecord, type CrmSession } from '../types';
 import { host, isId, isObject, moduleOf, rowsOf, zohoAuthorizeUrl, zohoCall, zohoExchange, zohoInsert, zohoRefresh, type ZohoObject } from './api';
@@ -17,7 +17,7 @@ const PHONES: Record<ZohoObject, readonly string[]> = {
 const EMAILS = ['Email', 'Secondary_Email'] as const;
 /** Leads first. Zoho leaves converted leads out of a search, so those are found as their contact. */
 const OBJECTS = ['leads', 'contacts'] as const;
-/** The shortest national number samePhone accepts. */
+/** The shortest national number phoneMatch accepts. */
 const NATIONAL_MIN = 8;
 const CORE = { first_name: 'First_Name', last_name: 'Last_Name', phone: 'Mobile', email: 'Email', company: 'Company', city: 'City' } as const;
 /** Zoho refuses the whole lead when one of these is longer. */
@@ -111,12 +111,15 @@ export const zohoAdapter: CrmAdapter = {
   async findByPhone(session, e164) {
     const digits = e164.replace(/\D/g, '');
     const national = digits.slice(callingCodeLength(digits));
-    // People type numbers with or without the country code. Zoho only finds candidates; samePhone decides.
+    // People type numbers with or without the country code. Zoho only finds candidates; phoneMatch decides. A number typed without its
+    // country code is only 'possible' (it may be somebody in another country): nobody is linked on it, but nobody is added either.
     const tries = national.length >= NATIONAL_MIN ? [digits, national] : [digits];
     const known: Partial<Record<ZohoObject, readonly string[]>> = {};
     const allPhones = async (object: ZohoObject) => (known[object] ??= await phoneFields(session, object));
-    const match = (object: ZohoObject, rows: Row[], names: readonly string[]) =>
-      oldest(object, rows.filter((row) => names.some((name) => samePhone(e164, phoneOf(row, name)))));
+    const having = (rows: Row[], names: readonly string[], wanted: 'same' | 'possible') =>
+      rows.filter((row) => names.some((name) => phoneMatch(e164, phoneOf(row, name)) === wanted));
+    const match = (object: ZohoObject, rows: Row[], names: readonly string[]) => oldest(object, having(rows, names, 'same'));
+    let possible = false;
     for (const object of OBJECTS) for (const phone of tries) {
       let names = PHONES[object];
       // A refused search throws. Read as "nobody found" it would add the person twice.
@@ -129,7 +132,8 @@ export const zohoAdapter: CrmAdapter = {
       }
       let rows = rowsOf(answer);
       let found = match(object, rows, names);
-      if (!found && rows.length) {
+      if (!found && having(rows, names, 'possible').length) possible = true;
+      else if (!found && rows.length) {
         // Zoho found someone by a phone field we did not read, such as a custom "WhatsApp number".
         const all = await allPhones(object);
         if (all.some((name) => !names.includes(name))) {
@@ -142,8 +146,9 @@ export const zohoAdapter: CrmAdapter = {
         if (!found && rows.some((row) => isId(row.id) && !names.some((name) => phoneOf(row, name)))) throw new CrmError('rejected', 'unverified_match');
       }
       if (found) return found;
+      if (having(rows, names, 'possible').length) possible = true;
     }
-    return null;
+    return possible ? 'possible' : null;
   },
 
   async findByEmail(session, email) {
@@ -198,7 +203,7 @@ export const zohoAdapter: CrmAdapter = {
 
   async addNote(session, object, id, note) {
     return { id: await zohoInsert(session, `${recordPath(object, id)}/Notes`, {
-      Note_Title: `${note.at.toISOString().slice(0, 16).replace('T', ' ')} UTC`, Note_Content: note.text,
+      Note_Title: `${note.at.toISOString().slice(0, 16).replaceAll('T', ' ')} UTC`, Note_Content: note.text,
       Parent_Id: { module: { api_name: moduleOf(object) }, id },
     }) };
   },

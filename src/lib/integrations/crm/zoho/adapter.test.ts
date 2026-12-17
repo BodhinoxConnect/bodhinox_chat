@@ -125,14 +125,24 @@ describe('finding a person in Zoho', () => {
     for (const n of [0, 1, 2, 3]) expect(call(n).url.searchParams.get('approved')).toBe('both');
   });
   it('leaves off a three-digit country code whole', async () => {
-    answer(204); found({ id: '5', Mobile: '050 123 4567' });
-    expect(await zoho.findByPhone(SESSION, '+971501234567')).toEqual({ object: 'leads', id: '5' });
+    answer(204); found({ id: '5', Mobile: '050 123 4567' }); answer(204); answer(204);
+    expect(await zoho.findByPhone(SESSION, '+971501234567')).toBe('possible');
     expect(call(1).url.searchParams.get('phone')).toBe('501234567');
   });
-  it.each(['+91 98765 43210', '9876543210', '09876543210'])('knows %s is the same number', async (Mobile) => {
+  it.each(['+91 98765 43210', '919876543210'])('knows %s is the same number', async (Mobile) => {
     found({ id: '5', Mobile });
     expect(await zoho.findByPhone(SESSION, PHONE)).toEqual({ object: 'leads', id: '5' });
     expect(h.safeFetch).toHaveBeenCalledTimes(1);
+  });
+  // Without its country code the number may be somebody in another country (phoneMatch): nobody is linked, and nobody is added.
+  it.each(['9876543210', '09876543210'])('reads %s as only a possible match and keeps looking for the same number', async (Mobile) => {
+    found({ id: '5', Mobile }); answer(204); answer(204); answer(204);
+    expect(await zoho.findByPhone(SESSION, PHONE)).toBe('possible');
+    expect(h.safeFetch).toHaveBeenCalledTimes(4);
+  });
+  it('prefers the same number in Contacts over a possible one in Leads', async () => {
+    found({ id: '5', Mobile: '9876543210' }); answer(204); found({ id: '7', Phone: PHONE });
+    expect(await zoho.findByPhone(SESSION, PHONE)).toEqual({ object: 'contacts', id: '7' });
   });
   const phoneField = (api_name: string, data_type = 'phone') => ({ api_name, data_type });
   it('ignores a similar number and finds the contact', async () => {
