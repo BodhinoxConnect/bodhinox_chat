@@ -138,7 +138,7 @@ test('an Instagram flow starts on two triggers', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Create blank flow' }).click();
   await expect(page.getByTestId('when-card')).toBeVisible();
 
-  await page.getByTestId('when-card').getByRole('button', { name: 'New trigger' }).click();
+  await page.getByTestId('when-card').getByRole('button', { name: 'Add trigger' }).click();
   await page.getByRole('dialog', { name: 'Start this automation when…' }).getByRole('button', { name: 'Someone replies to your story' }).click();
   await expect(page.getByTestId('when-card').getByText('Someone replies to your story')).toBeVisible();
   await saved(page);

@@ -289,14 +289,17 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
 
   // Khaga AI
   "khaga-ai.page": { crumbs: [], files: ["src/app/(dashboard)/agents/page.tsx"] },
+  "khaga-ai.agents.setup-card": { crumbs: ["Agents", "Set up Khaga AI"], files: ["src/app/(dashboard)/agents/page.tsx"] },
   "khaga-ai.agents": { crumbs: ["Agents"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/agents/agents-panel.tsx"] },
   "khaga-ai.knowledge": { crumbs: ["Knowledge"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/knowledge/knowledge-panel.tsx"] },
-  "khaga-ai.channels": { crumbs: ["Channels", "Where the AI answers"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/channels/where-ai-answers.tsx"] },
-  "khaga-ai.usage": { crumbs: ["Usage"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/agents/ai-usage.tsx"] },
-  "khaga-ai.setup": { crumbs: ["Setup"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/setup-wizard/setup-wizard.tsx"] },
-  "khaga-ai.setup.provider": { crumbs: ["Setup", "AI provider"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/settings/ai-config.tsx"] },
-  "khaga-ai.setup.helpers": { crumbs: ["Setup", "Helpers"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/features/features-panel.tsx"] },
-  "khaga-ai.activity": { crumbs: ["Activity"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/agents/ai-activity.tsx", "src/components/ai/quality/quality-panel.tsx", "src/components/ai/learnings/learnings.tsx"] },
+  "khaga-ai.channels": { crumbs: ["More", "Channels", "Where the AI answers"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/channels/where-ai-answers.tsx"] },
+  "khaga-ai.usage": { crumbs: ["More", "Usage"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/agents/ai-usage.tsx"] },
+  "khaga-ai.setup": { crumbs: ["More", "Setup"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/setup-wizard/setup-wizard.tsx"] },
+  "khaga-ai.setup.provider": { crumbs: ["More", "Setup", "AI provider"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/settings/ai-config.tsx"] },
+  "khaga-ai.setup.helpers": { crumbs: ["More", "Behaviour"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/features/features-panel.tsx"] },
+  "khaga-ai.activity": { crumbs: ["Activity"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/agents/ai-activity.tsx"] },
+  "khaga-ai.quality": { crumbs: ["More", "Quality"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/quality/quality-panel.tsx"] },
+  "khaga-ai.learnings": { crumbs: ["More", "Learnings"], files: ["src/app/(dashboard)/agents/page.tsx", "src/components/ai/learnings/learnings.tsx"] },
 
   // Sales
   "sales.pipelines": { crumbs: ["Pipelines"], files: ["src/app/(dashboard)/pipelines/page.tsx"] },

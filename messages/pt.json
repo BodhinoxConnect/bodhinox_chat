@@ -429,7 +429,7 @@
       "steps": {
         "whatsapp": "Conecte um número do WhatsApp",
         "contacts": "Adicione ou importe contatos",
-        "templates": "Crie um modelo de mensagem",
+        "templates": "Adicione um modelo de mensagem",
         "automation": "Crie um fluxo ou uma automação",
         "team": "Convide um colega"
       },
@@ -485,7 +485,7 @@
       "conversationStarters": "Adicionar iniciadores de conversa",
       "menu": "Configurar o menu do chat",
       "defaultReply": "Ativar uma resposta padrão",
-      "refLink": "Criar um link ref",
+      "refLink": "Adicionar um link ref",
       "aiComments": "Responder comentários com Khaga AI",
       "leadCapture": "Captar leads com uma automação",
       "open": "Abrir"
@@ -5054,7 +5054,7 @@
         "title": "Dividir o tráfego",
         "sticky": "Mesmo caminho para o mesmo contato",
         "stickyHelp": "Desativado: cada execução escolhe um caminho ao acaso.",
-        "addPath": "Nova variação",
+        "addPath": "Adicionar variação",
         "path": "Caminho {id}",
         "weight": "Parcela de contatos",
         "total": "Atribuído: {total}%",
@@ -5125,7 +5125,7 @@
     "multiTrigger": {
       "when": "Quando…",
       "then": "Então",
-      "addTrigger": "Novo gatilho",
+      "addTrigger": "Adicionar gatilho",
       "removeTrigger": "Remover gatilho",
       "primary": "Primeiro gatilho",
       "limitReached": "Um fluxo pode ter até {max} gatilhos.",
@@ -22242,7 +22242,7 @@
       "description": "Responda comentários automaticamente e envie uma mensagem privada para quem comenta.",
       "flowsTitle": "Fluxos de comentários",
       "noFlows": "Ainda não há fluxos de comentários.",
-      "newFlow": "Novo fluxo de comentários",
+      "newFlow": "Adicionar fluxo de comentários",
       "legacyBadge": "Regra",
       "convertToFlow": "Converter em fluxo",
       "convertHelp": "Transforma esta regra em um fluxo do Instagram editável. A regra é desativada.",
@@ -22280,7 +22280,7 @@
       "description": "Responda às mensagens que nenhum outro fluxo atende.",
       "flow": "Fluxo de resposta padrão",
       "noFlow": "Ainda não há resposta padrão.",
-      "create": "Criar resposta padrão",
+      "create": "Adicionar resposta padrão",
       "edit": "Editar fluxo",
       "active": "Ativada",
       "inactive": "Desativada",
@@ -22616,7 +22616,7 @@
     "live": {
       "title": "Comentários na live",
       "description": "Responda em particular a quem comenta enquanto você está ao vivo no Instagram.",
-      "newFlow": "Novo fluxo de comentários na live",
+      "newFlow": "Adicionar fluxo de comentários na live",
       "noFlows": "Ainda não há fluxos de comentários na live.",
       "reconnectNeeded": "Reconecte sua conta do Instagram para receber comentários da live.",
       "subscribed": "Os comentários da live estão ativados para esta conta."
@@ -22624,7 +22624,7 @@
     "refLinks": {
       "title": "Links ref",
       "description": "Links que abrem uma conversa com você e iniciam um fluxo. Use um link diferente para cada lugar onde compartilhar e veja o que funciona.",
-      "newLink": "Novo link ref",
+      "newLink": "Adicionar link ref",
       "empty": "Ainda não há links ref. Crie um fluxo que comece por um link ref.",
       "account": "Conta do Instagram",
       "flow": "Fluxo",

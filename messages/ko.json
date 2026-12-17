@@ -429,7 +429,7 @@
       "steps": {
         "whatsapp": "WhatsApp 번호 연결",
         "contacts": "연락처 추가 또는 가져오기",
-        "templates": "메시지 템플릿 만들기",
+        "templates": "메시지 템플릿 추가",
         "automation": "플로우 또는 자동화 만들기",
         "team": "팀원 초대"
       },
@@ -485,7 +485,7 @@
       "conversationStarters": "대화 시작 질문 추가",
       "menu": "채팅 메뉴 설정",
       "defaultReply": "기본 답장 켜기",
-      "refLink": "ref 링크 만들기",
+      "refLink": "ref 링크 추가",
       "aiComments": "Khaga AI로 댓글에 답장하기",
       "leadCapture": "자동화로 리드 수집하기",
       "open": "열기"
@@ -5054,7 +5054,7 @@
         "title": "트래픽 나누기",
         "sticky": "같은 연락처에는 같은 경로",
         "stickyHelp": "꺼짐: 실행할 때마다 경로를 무작위로 고릅니다.",
-        "addPath": "새 변형",
+        "addPath": "변형 추가",
         "path": "경로 {id}",
         "weight": "연락처 비율",
         "total": "배정됨: {total}%",
@@ -5125,7 +5125,7 @@
     "multiTrigger": {
       "when": "다음의 경우…",
       "then": "그러면",
-      "addTrigger": "새 트리거",
+      "addTrigger": "트리거 추가",
       "removeTrigger": "트리거 삭제",
       "primary": "첫 번째 트리거",
       "limitReached": "플로에는 트리거를 최대 {max}개까지 둘 수 있습니다.",
@@ -22242,7 +22242,7 @@
       "description": "댓글에 자동으로 답하고 댓글 작성자에게 비공개 메시지를 보냅니다.",
       "flowsTitle": "댓글 플로우",
       "noFlows": "아직 댓글 플로우가 없습니다.",
-      "newFlow": "새 댓글 플로우",
+      "newFlow": "댓글 플로우 추가",
       "legacyBadge": "규칙",
       "convertToFlow": "플로우로 변환",
       "convertHelp": "이 규칙을 편집할 수 있는 Instagram 플로우로 바꿉니다. 규칙은 꺼집니다.",
@@ -22280,7 +22280,7 @@
       "description": "다른 플로우가 처리하지 않는 메시지에 답합니다.",
       "flow": "기본 답장 플로우",
       "noFlow": "아직 기본 답장이 없습니다.",
-      "create": "기본 답장 만들기",
+      "create": "기본 답장 추가",
       "edit": "플로우 편집",
       "active": "켜짐",
       "inactive": "꺼짐",
@@ -22616,7 +22616,7 @@
     "live": {
       "title": "라이브 댓글",
       "description": "Instagram 라이브 중에 댓글을 남긴 사람에게 비공개로 답장합니다.",
-      "newFlow": "새 라이브 댓글 플로우",
+      "newFlow": "라이브 댓글 플로우 추가",
       "noFlows": "아직 라이브 댓글 플로우가 없습니다.",
       "reconnectNeeded": "라이브 댓글을 받으려면 Instagram 계정을 다시 연결하세요.",
       "subscribed": "이 계정의 라이브 댓글이 켜져 있습니다."
@@ -22624,7 +22624,7 @@
     "refLinks": {
       "title": "추적 링크",
       "description": "대화를 열고 플로우를 시작하는 링크입니다. 공유하는 곳마다 다른 링크를 사용해 어떤 곳이 효과적인지 확인하세요.",
-      "newLink": "새 추적 링크",
+      "newLink": "추적 링크 추가",
       "empty": "아직 추적 링크가 없습니다. 추적 링크로 시작하는 플로우를 만드세요.",
       "account": "Instagram 계정",
       "flow": "플로우",

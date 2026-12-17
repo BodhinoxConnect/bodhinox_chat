@@ -429,7 +429,7 @@
       "steps": {
         "whatsapp": "Connect a WhatsApp number",
         "contacts": "Add or import contacts",
-        "templates": "Create a message template",
+        "templates": "Add a message template",
         "automation": "Build a flow or automation",
         "team": "Invite a teammate"
       },
@@ -485,7 +485,7 @@
       "conversationStarters": "Add conversation starters",
       "menu": "Set up the chat menu",
       "defaultReply": "Turn on a default reply",
-      "refLink": "Create a ref link",
+      "refLink": "Add a ref link",
       "aiComments": "Reply to comments with Khaga AI",
       "leadCapture": "Collect leads with an automation",
       "open": "Open"
@@ -5054,7 +5054,7 @@
         "title": "Split the traffic",
         "sticky": "Same path for the same contact",
         "stickyHelp": "Off: each run picks a path at random.",
-        "addPath": "New variation",
+        "addPath": "Add variation",
         "path": "Path {id}",
         "weight": "Share of contacts",
         "total": "Assigned: {total}%",
@@ -5125,7 +5125,7 @@
     "multiTrigger": {
       "when": "When…",
       "then": "Then",
-      "addTrigger": "New trigger",
+      "addTrigger": "Add trigger",
       "removeTrigger": "Remove trigger",
       "primary": "First trigger",
       "limitReached": "A flow can have up to {max} triggers.",
@@ -22242,7 +22242,7 @@
       "description": "Reply to comments automatically and send a private message to people who comment.",
       "flowsTitle": "Comment flows",
       "noFlows": "No comment flows yet.",
-      "newFlow": "New comment flow",
+      "newFlow": "Add comment flow",
       "legacyBadge": "Rule",
       "convertToFlow": "Convert to flow",
       "convertHelp": "Turns this rule into an Instagram flow you can edit. The rule is turned off.",
@@ -22280,7 +22280,7 @@
       "description": "Answer messages that no other flow handles.",
       "flow": "Default reply flow",
       "noFlow": "No default reply yet.",
-      "create": "Create default reply",
+      "create": "Add default reply",
       "edit": "Edit flow",
       "active": "On",
       "inactive": "Off",
@@ -22616,7 +22616,7 @@
     "live": {
       "title": "Live comments",
       "description": "Reply privately to people who comment while you are live on Instagram.",
-      "newFlow": "New Live comment flow",
+      "newFlow": "Add Live comment flow",
       "noFlows": "No Live comment flows yet.",
       "reconnectNeeded": "Reconnect your Instagram account to receive Live comments.",
       "subscribed": "Live comments are on for this account."
@@ -22624,7 +22624,7 @@
     "refLinks": {
       "title": "Ref links",
       "description": "Links that open a chat with you and start a flow. Use a different link for each place you share it to see what works.",
-      "newLink": "New ref link",
+      "newLink": "Add ref link",
       "empty": "No ref links yet. Create a flow that starts from a ref link.",
       "account": "Instagram account",
       "flow": "Flow",
