@@ -49,6 +49,36 @@ describe('the WordPress plugin', () => {
     for (const key of Object.values(WOO_PLUGIN_META)) expect(source('cart.php')).toContain(`'${key}'`);
   });
 
+  it('takes no cart on a WooCommerce older than it declares, and never assumes the shop’s country', () => {
+    const main = source('bodhinox-connect.php'), declared = /WC requires at least: ([\d.]+)/.exec(main)![1];
+    expect(main).toContain(`define( 'BODHINOX_CONNECT_MIN_WC', '${declared}' )`);
+    expect(source('readme.txt')).toContain(`WC requires at least: ${declared}`);
+    expect(main.indexOf('version_compare( WC_VERSION')).toBeLessThan(main.indexOf('Bodhinox_Connect_Cart::init()'));
+    expect(source('cart.php')).not.toContain('get_base_country');
+  });
+
+  it('hears a country that the classic checkout changes through jQuery only', () => {
+    const bound: { events: string; selector: string; handler: () => void }[] = [];
+    const timers: (() => void)[] = [], posts: FormData[] = [];
+    const values: Record<string, string> = { billing_phone: '9876543210', billing_country: 'IN' };
+    const document = {
+      readyState: 'complete', body: {}, addEventListener: () => {}, querySelector: () => ({ checked: true }),
+      getElementById: (id: string) => (values[id] ? { value: values[id] } : null),
+    };
+    const window = {
+      bodhinoxConnect: { url: '/?wc-ajax=bodhinox_cart', nonce: 'n' }, FormData, clearTimeout: () => {}, setTimeout: (fn: () => void) => timers.push(fn),
+      fetch: (_url: string, init: { body: FormData }) => { posts.push(init.body); return Promise.resolve(); },
+      jQuery: () => ({ on: (events: string, selector: string, handler: () => void) => bound.push({ events, selector, handler }) }),
+    };
+    new Function('window', 'document', 'FormData', source('checkout.js'))(window, document, FormData);
+    expect(bound).toMatchObject([{ events: 'change', selector: '#billing_country, #shipping_country' }]);
+    timers.length = 0;
+    values.billing_country = 'AE';
+    bound[0].handler();
+    timers[0]();
+    expect(posts.map((p) => [p.get('optin'), p.get('country'), p.get('phone')])).toEqual([['1', 'AE', '9876543210']]);
+  });
+
   it('checks a nonce on every form and on the checkout call', () => {
     expect(source('settings.php').match(/self::guard\( '/g)).toHaveLength(3);
     expect(source('settings.php')).toContain('check_admin_referer( $action )');

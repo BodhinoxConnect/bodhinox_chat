@@ -17,6 +17,9 @@ if ( is_array( $bodhinox_connect ) && ! empty( $bodhinox_connect['webhooks'] ) &
 		}
 	}
 }
+if ( function_exists( 'as_unschedule_all_actions' ) ) {
+	as_unschedule_all_actions( 'bodhinox_connect_stop' );
+}
 delete_option( 'bodhinox_connect' );
 delete_option( 'bodhinox_connect_label' );
 

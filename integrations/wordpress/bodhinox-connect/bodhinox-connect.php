@@ -6,7 +6,7 @@
  * Requires at least: 6.4
  * Requires PHP: 7.4
  * Requires Plugins: woocommerce
- * WC requires at least: 8.9
+ * WC requires at least: 9.2
  * Author: Bodhinox
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -19,6 +19,7 @@ defined( 'ABSPATH' ) || exit;
 
 define( 'BODHINOX_CONNECT_VERSION', '1.0.0' );
 define( 'BODHINOX_CONNECT_FILE', __FILE__ );
+define( 'BODHINOX_CONNECT_MIN_WC', '9.2' );
 
 require_once __DIR__ . '/includes/class-bodhinox-connect-settings.php';
 require_once __DIR__ . '/includes/class-bodhinox-connect-cart.php';
@@ -40,6 +41,11 @@ add_action(
 			return;
 		}
 		Bodhinox_Connect_Settings::init();
+		// Before 9.2 the block checkout sends its draft as an order and its country cannot be read, so no cart is taken.
+		if ( ! defined( 'WC_VERSION' ) || version_compare( WC_VERSION, BODHINOX_CONNECT_MIN_WC, '<' ) ) {
+			add_action( 'admin_notices', array( 'Bodhinox_Connect_Settings', 'old_woocommerce' ) );
+			return;
+		}
 		Bodhinox_Connect_Cart::init();
 	}
 );

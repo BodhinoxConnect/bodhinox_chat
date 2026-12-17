@@ -11570,6 +11570,8 @@
         "store_disconnected": "A loja foi desconectada, então a mensagem não foi enviada.",
         "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada.",
         "cart_emptied": "O cliente esvaziou o carrinho, então nenhum lembrete foi enviado.",
+        "newer_cart": "O cliente começou um carrinho mais novo, então este lembrete não foi enviado.",
+        "cart_limit": "Este cliente já teve vários carrinhos hoje, então nenhum lembrete foi enviado para este.",
         "disabled": "Este recurso está desativado, então a mensagem não foi enviada."
       }
     },

@@ -19,6 +19,8 @@ class Bodhinox_Connect_Cart {
 	const SESSION = 'bodhinox_cart';
 	const FIELD   = 'bodhinox/whatsapp-optin';
 	const KEEP    = 1209600; // 14 days, in seconds.
+	const STOP    = 'bodhinox_connect_stop'; // Action Scheduler hook.
+	const CARTS   = 'bodhinox_cart_count'; // Session key: carts sent in this session.
 
 	/**
 	 * Registers the shop hooks while a store is connected.
@@ -27,6 +29,7 @@ class Bodhinox_Connect_Cart {
 		if ( '' === Bodhinox_Connect_Settings::label() ) {
 			return;
 		}
+		add_action( self::STOP, array( __CLASS__, 'confirm_stop' ), 10, 2 );
 		add_action( 'woocommerce_init', array( __CLASS__, 'register_block_field' ) );
 		add_action( 'woocommerce_after_checkout_billing_form', array( __CLASS__, 'classic_field' ) );
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'enqueue' ) );
@@ -128,14 +131,85 @@ class Bodhinox_Connect_Cart {
 	 */
 	private static function stop( array $state ) {
 		if ( $state['posted'] && ! $state['ordered'] ) {
-			Bodhinox_Connect_Settings::send(
-				array(
-					'type'       => 'emptied',
-					'cart_token' => $state['token'],
-				)
-			);
+			Bodhinox_Connect_Settings::send( self::stop_message( $state['token'] ) );
+			// That call does not wait for an answer. A withdrawn consent must not get lost, so it is sent again and checked.
+			if ( function_exists( 'as_enqueue_async_action' ) ) {
+				as_enqueue_async_action( self::STOP, array( $state['token'], 1 ), 'bodhinox-connect' );
+			}
 		}
 		delete_transient( 'bodhinox_cart_' . $state['token'] );
+	}
+
+	/**
+	 * The message that ends a cart.
+	 *
+	 * @param string $token The cart's token.
+	 * @return array{type:string,cart_token:string}
+	 */
+	private static function stop_message( $token ) {
+		return array(
+			'type'       => 'emptied',
+			'cart_token' => $token,
+		);
+	}
+
+	/**
+	 * Action Scheduler: sends a stop, waits for the answer and tries again later (five times at most).
+	 *
+	 * @param string $token   The cart's token.
+	 * @param int    $attempt Which try this is.
+	 */
+	public static function confirm_stop( $token, $attempt = 1 ) {
+		$response = Bodhinox_Connect_Settings::send( self::stop_message( (string) $token ), true );
+		if ( null === $response ) {
+			return; // Disconnected.
+		}
+		$status  = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		$attempt = (int) $attempt;
+		if ( ( 0 === $status || 429 === $status || $status >= 500 ) && $attempt < 5 ) {
+			as_schedule_single_action( time() + $attempt * $attempt * MINUTE_IN_SECONDS, self::STOP, array( (string) $token, $attempt + 1 ), 'bodhinox-connect' );
+		}
+	}
+
+	/**
+	 * Whether this visitor may send one more snapshot: five carts in a session and 60 snapshots an hour from an address.
+	 * The address is the connection's own, because a header can be forged. A shop behind a proxy that hides it can raise
+	 * the second limit with the filter bodhinox_connect_snapshots_per_hour.
+	 *
+	 * @param bool $new_cart Whether the cart was not sent before.
+	 * @return bool
+	 */
+	private static function allowed( $new_cart ) {
+		$carts = (int) WC()->session->get( self::CARTS, 0 );
+		if ( $new_cart && $carts >= 5 ) {
+			return false;
+		}
+		$address = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+		$key     = 'bodhinox_cart_ip_' . md5( wp_salt( 'nonce' ) . $address . gmdate( 'YmdH' ) );
+		$sent    = (int) get_transient( $key );
+		if ( $sent >= (int) apply_filters( 'bodhinox_connect_snapshots_per_hour', 60 ) ) {
+			return false;
+		}
+		set_transient( $key, $sent + 1, HOUR_IN_SECONDS );
+		if ( $new_cart ) {
+			WC()->session->set( self::CARTS, $carts + 1 );
+		}
+		return true;
+	}
+
+	/**
+	 * The shopper's country as the checkout shows it. Never a guess: without it Bodhinox Connect takes only a number in
+	 * international form. WooCommerce's own customer country is no help, it starts as the shop's.
+	 *
+	 * @return string Two letters, or ''.
+	 */
+	private static function country() {
+		$country = strtoupper( self::field( 'country', 2 ) );
+		if ( preg_match( '/^[A-Z]{2}$/', $country ) ) {
+			return $country;
+		}
+		$allowed = WC()->countries->get_allowed_countries();
+		return 1 === count( $allowed ) ? (string) key( $allowed ) : '';
 	}
 
 	/**
@@ -185,8 +259,7 @@ class Bodhinox_Connect_Cart {
 		if ( strlen( $digits ) < 7 ) {
 			wp_send_json_success();
 		}
-		$country = strtoupper( self::field( 'country', 2 ) );
-		$country = preg_match( '/^[A-Z]{2}$/', $country ) ? $country : WC()->countries->get_base_country();
+		$country = self::country();
 		// Bodhinox Connect keeps the number of a cart's first snapshot, so a corrected number is a new cart.
 		$number = $country . $digits;
 		if ( '' !== $state['phone'] && $state['phone'] !== $number ) {
@@ -225,7 +298,7 @@ class Bodhinox_Connect_Cart {
 			'recovery_url'      => add_query_arg( 'bodhinox_cart', $state['token'], home_url( '/' ) ),
 		);
 		$hash = md5( (string) wp_json_encode( $cart ) );
-		if ( $hash !== $state['hash'] ) {
+		if ( $hash !== $state['hash'] && self::allowed( ! $state['posted'] ) ) {
 			Bodhinox_Connect_Settings::send( $cart );
 			$state['hash']   = $hash;
 			$state['posted'] = true;

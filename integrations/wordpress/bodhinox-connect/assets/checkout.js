@@ -59,6 +59,17 @@
 			plan();
 		}
 	} );
+	// The classic country list (selectWoo) reports a choice through jQuery only. plan() waits, so hearing it twice is harmless.
+	function listen() {
+		if ( window.jQuery ) {
+			window.jQuery( document.body ).on( 'change', '#billing_country, #shipping_country', plan );
+		}
+	}
+	if ( 'loading' === document.readyState ) {
+		document.addEventListener( 'DOMContentLoaded', listen );
+	} else {
+		listen();
+	}
 	// The box may already be ticked from the shopper's account when the checkout opens.
 	window.setTimeout( plan, 2000 );
 }() );

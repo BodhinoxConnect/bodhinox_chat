@@ -4,6 +4,7 @@ Tags: whatsapp, woocommerce, abandoned cart, order notifications
 Requires at least: 6.4
 Tested up to: 6.8
 Requires PHP: 7.4
+WC requires at least: 9.2
 Stable tag: 1.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -16,7 +17,7 @@ WhatsApp order updates and abandoned cart reminders for WooCommerce, through you
 * Adds a WhatsApp box to the classic and the block checkout. It is never ticked for the shopper.
 * Tells Bodhinox Connect when a shopper who ticked the box leaves a cart behind, with a link that restores it.
 
-You need a Bodhinox Connect workspace with a WhatsApp number and approved message templates.
+You need WooCommerce 9.2 or newer, and a Bodhinox Connect workspace with a WhatsApp number and approved message templates.
 
 = What is sent, and when =
 

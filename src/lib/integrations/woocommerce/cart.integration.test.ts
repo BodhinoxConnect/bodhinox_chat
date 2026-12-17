@@ -160,6 +160,56 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('WooCommerce carts from the 
     expect(engineSendTemplate).not.toHaveBeenCalled();
   });
 
+  it('sends nothing once the customer ordered with another token', async () => {
+    const token = newToken(), phone = newPhone();
+    await send(snapshot(token, phone));
+    expect((await order(7002, newToken(), phone)).status).toBe(200);
+    const { id } = await eventOf(token);
+    await quiet(id);
+    await handleCommerceEventJob(accountA, { eventId: id });
+    expect(await eventOf(token)).toMatchObject({ status: 'skipped', reason: 'checkout_completed' });
+    expect(engineSendTemplate).not.toHaveBeenCalled();
+  });
+
+  it('reminds one phone only of its newest cart, also when two arrive together', async () => {
+    for (const together of [false, true]) {
+      vi.mocked(engineSendTemplate).mockClear();
+      const tokens = [newToken(), newToken()], phone = newPhone();
+      if (together) await Promise.all(tokens.map((token) => send(snapshot(token, phone))));
+      else for (const token of tokens) await send(snapshot(token, phone));
+      const events = await Promise.all(tokens.map(eventOf));
+      expect(events[0].contact_id).toBe(events[1].contact_id);
+      expect(events.filter((e) => e.status === 'scheduled')).toHaveLength(1);
+      expect(events.filter((e) => e.reason === 'newer_cart')).toHaveLength(1);
+      if (!together) expect(events[1].status).toBe('scheduled');
+      for (const { id } of events) {
+        await quiet(id);
+        await handleCommerceEventJob(accountA, { eventId: id });
+      }
+      expect(engineSendTemplate).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('a newer cart ends the older series, and the fourth cart in a day gets no reminder', async () => {
+    const tokens = [newToken(), newToken(), newToken(), newToken()], phone = newPhone();
+    await send(snapshot(tokens[0], phone));
+    const { id } = await eventOf(tokens[0]);
+    await owner.query("UPDATE commerce_events SET status='sent' WHERE id=$1", [id]);
+    await owner.query('INSERT INTO commerce_event_followups(account_id,event_id,step,scheduled_for) VALUES($1,$2,2,now())', [accountA, id]);
+    for (const token of tokens.slice(1)) await send(snapshot(token, phone));
+    expect((await owner.query('SELECT status,reason FROM commerce_event_followups WHERE event_id=$1', [id])).rows).toEqual([{ status: 'skipped', reason: 'newer_cart' }]);
+    const states = (await Promise.all(tokens.map(eventOf))).map((e) => [e.status, e.reason]);
+    expect(states).toEqual([['sent', null], ['skipped', 'newer_cart'], ['scheduled', null], ['skipped', 'cart_limit']]);
+  });
+
+  it('remembers a stop that arrives before its cart', async () => {
+    const token = newToken(), phone = newPhone(), late = snapshot(token, phone, { sent_at: now() - 5 });
+    expect((await send(snapshot(token, '', { type: 'emptied' }))).body).toEqual({ status: 'stopped' });
+    expect((await send(late)).body).toEqual({ status: 'stopped' });
+    expect(await eventOf(token)).toBeUndefined();
+    expect(await contactsOf(phone)).toBe(0);
+  });
+
   it('skips a waiting reminder when the switch was turned off', async () => {
     const token = newToken();
     await send(snapshot(token, newPhone()));

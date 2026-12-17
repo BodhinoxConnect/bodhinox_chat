@@ -202,7 +202,8 @@ export function wooEventPayload(order: WooOrder, storeUrl: string, pluginMeta = 
   }
   if (order.paymentMethodTitle) payload.payment_method = order.paymentMethodTitle;
   if (order.paymentUrl) payload.payment_url = order.paymentUrl;
-  const token = pluginMeta ? order.meta.find((m) => m.key === WOO_PLUGIN_META.cartToken)?.value : undefined;
+  // A draft (the block checkout was only opened) is not an order yet, so it must not close the cart.
+  const token = pluginMeta && order.status !== 'checkout-draft' ? order.meta.find((m) => m.key === WOO_PLUGIN_META.cartToken)?.value : undefined;
   if (typeof token === 'string' && CART_TOKEN.test(token)) payload.checkout_token = token;
   return payload;
 }

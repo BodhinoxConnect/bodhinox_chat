@@ -65,7 +65,7 @@ export type CommerceEventReason =
   | 'no_rule' | 'rule_disabled' | 'no_phone' | 'contact_blocked' | 'contact_opted_out' | 'no_marketing_consent'
   | 'template_not_found' | 'template_refused' | 'number_unavailable' | 'bot_paused' | 'checkout_completed'
   | 'contact_missing' | 'provider_rejected' | 'outcome_unknown'
-  | 'cart_emptied' | 'disabled' | 'store_disconnected' | 'customer_redacted';
+  | 'cart_emptied' | 'newer_cart' | 'cart_limit' | 'disabled' | 'store_disconnected' | 'customer_redacted';
 
 /** Flat, minimised event fields a rule can map into template variables. */
 export type CommerceEventPayload = Record<string, string | number | boolean | null>;
@@ -303,6 +303,24 @@ async function settleSentAndQueueNext(accountId: string, eventId: string, step: 
   }, getWorkerPrisma());
 }
 
+/**
+ * True when the customer placed an order in this store since the cart began, with any token: bought on another device, or
+ * after the session ended. An older order that is only paid or sent now does not count, nor does a draft.
+ */
+async function orderedSince(tx: TenantTransaction, accountId: string, event: EventRow): Promise<boolean> {
+  if (!event.contact_id) return false;
+  const rows = await tx.$queryRaw<{ found: number }[]>`
+    SELECT 1 AS found FROM commerce_events o
+      WHERE o.account_id=${accountId}::uuid AND o.contact_id=${event.contact_id}::uuid AND o.source=${event.source}
+        AND o.event IN ('order_created','order_paid','order_fulfilled') AND o.payload->>'order_status' IS DISTINCT FROM 'checkout-draft'
+        AND o.created_at > (SELECT created_at FROM commerce_events WHERE account_id=${accountId}::uuid AND id=${event.id}::uuid)
+        AND NOT EXISTS (SELECT 1 FROM commerce_events p WHERE p.account_id=o.account_id AND p.contact_id=o.contact_id AND p.source=o.source
+          AND p.external_id=o.external_id AND p.event LIKE 'order%' AND p.payload->>'order_status' IS DISTINCT FROM 'checkout-draft'
+          AND p.created_at <= (SELECT created_at FROM commerce_events WHERE account_id=${accountId}::uuid AND id=${event.id}::uuid))
+    LIMIT 1`;
+  return rows.length > 0;
+}
+
 /** True when the abandoned checkout has since become an order. */
 async function checkoutCompleted(tx: TenantTransaction, accountId: string, event: EventRow): Promise<boolean> {
   const token = typeof event.payload.checkout_token === 'string' ? event.payload.checkout_token : '';
@@ -365,7 +383,9 @@ export async function handleCommerceEventJob(accountId: string, payload: Record<
     const followup = step === 1 ? null : parseFollowups(saved.followups)[step - 2];
     if (followup === undefined) return { kind: 'skip', reason: 'rule_disabled' };
     const rule: RuleRow = { ...saved, ...followup };
-    if (event.event === 'checkout_abandoned' && (await checkoutCompleted(tx, accountId, event)))
+    // Shopify's first message keeps its old rule (the same checkout only).
+    if (event.event === 'checkout_abandoned' && ((await checkoutCompleted(tx, accountId, event))
+      || ((step > 1 || event.source === 'woocommerce') && (await orderedSince(tx, accountId, event)))))
       return { kind: 'skip', reason: 'checkout_completed' };
     // The shopper was still at the checkout after this job was planned: wait the full delay from then. Each wait needs a
     // newer snapshot or a longer delay, so it cannot loop.

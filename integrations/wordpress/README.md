@@ -1,6 +1,6 @@
 # WordPress plugin
 
-`bodhinox-connect/` is the one WordPress plugin of this project (PHP 7.4+, WordPress 6.4+, WooCommerce 8.9+). It creates
+`bodhinox-connect/` is the one WordPress plugin of this project (PHP 7.4+, WordPress 6.4+, WooCommerce 9.2+). It creates
 the order webhooks, adds the WhatsApp box to the checkout, and sends signed cart snapshots for abandoned cart reminders.
 
 - **Build:** `npm run build:wordpress-plugin` writes `public/downloads/bodhinox-connect.zip`, the file the WooCommerce
@@ -15,10 +15,19 @@ the order webhooks, adds the WhatsApp box to the checkout, and sends signed cart
 2. The shopper ticks the box and fills in the phone: the shop's server posts a snapshot to
    `/api/integrations/woocommerce/cart/<store id>`, signed as `base64(HMAC-SHA256("bodhinox-cart-v1\n" + body, secret))` in
    `X-Bodhinox-Signature`. A changed cart posts again; a corrected phone number starts a new cart.
-3. The box is unticked or the cart is emptied: it posts `emptied`, which stops the reminder.
+3. The box is unticked or the cart is emptied: it posts `emptied`, which stops the reminder. Action Scheduler sends it
+   again and checks the answer (five tries), and Bodhinox remembers the stop, so a snapshot that arrives later starts nothing.
 4. An order is placed: it carries `bodhinox_cart_token` and `bodhinox_whatsapp_optin`. WooCommerce's order webhook brings
    both to us, which stops the cart's reminders.
 5. The link in a reminder (`/?bodhinox_cart=<token>`) puts the products back, with the same token. It fills in no phone, name or address.
+
+Limits: five carts per shopper session and 60 snapshots an hour per address (filter `bodhinox_connect_snapshots_per_hour`,
+for a shop behind a proxy that hides the shoppers' addresses). Bodhinox keeps one series per customer: a newer cart replaces
+the older one, and from the fourth cart in 24 hours no reminder is sent. Without a country from the checkout page only a
+number in international form is used; the shop's country is never assumed unless it sells to one country.
+
+WooCommerce before 9.2 gets an admin notice and no WhatsApp box: there the block checkout sends its draft as an order, and
+its country cannot be read.
 
 ## Test checklist (a WordPress test site)
 
@@ -38,6 +47,9 @@ with the **classic** checkout (`[woocommerce_checkout]`) and once with the **blo
 - [ ] **Must pass:** without the tick nothing is sent. Tick, then untick: the event ends as "no marketing consent" or "emptied the cart".
 - [ ] Empty the cart, and in another try remove the last product: the event ends as "emptied the cart".
 - [ ] Correct the phone number after ticking: only the new number gets a reminder.
+- [ ] **Must pass (classic checkout):** change the country after ticking, with a number in national form: only the new number gets a reminder.
+- [ ] Untick while Bodhinox cannot be reached: WooCommerce > Status > Scheduled Actions shows `bodhinox_connect_stop` trying again.
+- [ ] Open the checkout in two browsers with the same phone: only the newer cart gets a reminder. An order from either stops it.
 - [ ] The link in the reminder opens the checkout with the same products, in another browser too. An order from there stops reminders 2 and 3.
 - [ ] The shop address saved in Bodhinox has the same host as the site (with or without `www`), or snapshots are refused
       with `recovery_url_invalid`.

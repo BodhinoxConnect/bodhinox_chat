@@ -139,6 +139,29 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('reminders 2 and 3 of an aba
     expect((await owner.query('SELECT status FROM commerce_events WHERE id=$1', [event.id])).rows[0].status).toBe('sent');
   });
 
+  it.each(['shopify', 'woocommerce'] as const)('stops a %s series when the customer orders with another token, but not for an older order', async (source) => {
+    const orderEvent = (contactId: string, event: string, orderId: string, at: string) => owner.query(`INSERT INTO commerce_events(account_id,source,event,external_id,dedupe_key,contact_id,payload,created_at)
+      VALUES($1,$2,$3,$4,$5,$6,$7,now()+$8::interval)`, [accountA, source, event, orderId, `${source}:${orderId}:${event}`, contactId, JSON.stringify({ checkout_token: randomUUID() }), at]);
+    const { id, contactId } = await checkout(source), old = randomUUID();
+    await run(id);
+    // Ordered before this cart, paid and sent after it.
+    await orderEvent(contactId, 'order_created', old, '-2 days');
+    await orderEvent(contactId, 'order_fulfilled', old, '0');
+    await run(id, 2);
+    expect(await result(id)).toEqual([[2, 'sent', null], [3, 'scheduled', null]]);
+    await orderEvent(contactId, 'order_created', randomUUID(), '0');
+    await run(id, 3);
+    expect(await result(id)).toEqual([[2, 'sent', null], [3, 'skipped', 'checkout_completed']]);
+    expect(sentTemplates()).toEqual(['cart_1', 'cart_2']);
+  });
+
+  it('keeps Shopify’s first message as it was: only an order of the same checkout stops it', async () => {
+    const { id, contactId } = await checkout();
+    await owner.query("INSERT INTO commerce_events(account_id,source,event,external_id,dedupe_key,contact_id) VALUES($1,'shopify','order_created',$2,$2,$3)", [accountA, randomUUID(), contactId]);
+    await run(id);
+    expect(sentTemplates()).toEqual(['cart_1']);
+  });
+
   it('ends the series when WhatsApp refuses a step', async () => {
     const { id } = await checkout();
     await run(id);

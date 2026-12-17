@@ -11570,6 +11570,8 @@
         "store_disconnected": "The store was disconnected, so the message was not sent.",
         "customer_redacted": "The customer asked the store to erase their data, so the message was not sent.",
         "cart_emptied": "The customer emptied the cart, so no reminder was sent.",
+        "newer_cart": "The customer started a newer cart, so this reminder was not sent.",
+        "cart_limit": "This customer already had several carts today, so no reminder was sent for this one.",
         "disabled": "This feature is turned off, so the message was not sent."
       }
     },

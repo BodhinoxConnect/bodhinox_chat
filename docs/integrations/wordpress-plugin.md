@@ -3,7 +3,7 @@
 The plugin (`integrations/wordpress/`) sends abandoned WooCommerce carts to Bodhinox Connect. It is off for everybody
 until these steps are done.
 
-1. **Make a WordPress test site** with WooCommerce 8.9 or newer, one product, and cash on delivery switched on.
+1. **Make a WordPress test site** with WooCommerce 9.2 or newer, one product, and cash on delivery switched on.
 2. **On a test environment of Bodhinox Connect**, set `WOOCOMMERCE_CART_ENABLED=true` (and `COMMERCE_FOLLOWUPS_ENABLED=true`
    for reminders 2 and 3) on the web **and** the worker service.
 3. **Download the plugin** in Settings > Integrations > WooCommerce and install it on the test site.

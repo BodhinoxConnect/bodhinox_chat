@@ -11570,6 +11570,8 @@
         "store_disconnected": "La tienda se desconectó, así que el mensaje no se envió.",
         "customer_redacted": "El cliente pidió a la tienda borrar sus datos, así que el mensaje no se envió.",
         "cart_emptied": "El cliente vació el carrito, así que no se envió ningún recordatorio.",
+        "newer_cart": "El cliente empezó un carrito más nuevo, así que no se envió este recordatorio.",
+        "cart_limit": "Este cliente ya tuvo varios carritos hoy, así que no se envió ningún recordatorio para este.",
         "disabled": "Esta función está desactivada, así que no se envió el mensaje."
       }
     },

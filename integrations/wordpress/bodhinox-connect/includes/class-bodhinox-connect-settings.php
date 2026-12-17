@@ -110,6 +110,18 @@ class Bodhinox_Connect_Settings {
 	}
 
 	/**
+	 * The admin notice on a WooCommerce that is too old for cart reminders.
+	 */
+	public static function old_woocommerce() {
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			return;
+		}
+		/* translators: %s: WooCommerce version. */
+		$text = sprintf( __( 'Bodhinox Connect needs WooCommerce %s or newer for the WhatsApp box and cart reminders. Please update WooCommerce. Order messages still work.', 'bodhinox-connect' ), BODHINOX_CONNECT_MIN_WC );
+		echo '<div class="notice notice-warning"><p>' . esc_html( $text ) . '</p></div>';
+	}
+
+	/**
 	 * Adds the page under the WooCommerce menu.
 	 */
 	public static function menu() {

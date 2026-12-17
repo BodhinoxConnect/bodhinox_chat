@@ -68,6 +68,16 @@ describe('wooOrderEvents', () => {
   });
 });
 
+describe('the cart token on an order', () => {
+  it('is read from a placed order with the switch on, never from a draft', () => {
+    const token = 'a'.repeat(32), meta_data = [{ key: 'bodhinox_cart_token', value: token }];
+    const payload = (status: string, on: boolean) => wooEventPayload(parseWooOrder(orderBody({ status, meta_data }))!, 'https://shop.example.com', on);
+    expect(payload('pending', true).checkout_token).toBe(token);
+    expect(payload('checkout-draft', true).checkout_token).toBeUndefined();
+    expect(payload('pending', false).checkout_token).toBeUndefined();
+  });
+});
+
 describe('wooPhoneToInternational', () => {
   it('keeps international numbers and completes national ones from the billing country', () => {
     expect(wooPhoneToInternational('+91 98765 43210', 'US')).toBe('+919876543210');
