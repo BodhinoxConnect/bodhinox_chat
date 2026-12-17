@@ -19,10 +19,11 @@ HubSpot shows a warning on the sign-in page, and limits how many accounts can in
 
 ## What is not sent
 
-- Contacts that existed before connecting, imports, bulk additions and merges.
+- Contacts that existed before connecting, imports, bulk additions and merges. Contacts that arrive one at a time from a store, a lead form or the API are new contacts and **are** sent, also when many arrive together.
 - Contacts without a phone number, such as most Instagram contacts.
 - Later changes to a contact, and deletions.
 - Contacts created while the switch is off, sending is turned off, or HubSpot needs a new sign-in. They are not sent later either.
+- Contacts created while the workspace is paused. The log shows them as skipped; press **Try again** there once the workspace is active.
 
 ## The log
 

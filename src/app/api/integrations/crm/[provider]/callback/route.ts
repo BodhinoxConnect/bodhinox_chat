@@ -1,5 +1,6 @@
 // GET /api/integrations/crm/<provider>/callback (v2.1-d): where the CRM sends the admin back. The same person must still be signed in, with
-// the same session, workspace and admin role, as when the sign-in started. Always redirects to Settings with ?crm=<provider>&crm_result=<code>.
+// the same session, workspace and admin role, as when the sign-in started. Redirects to Settings with ?crm=<provider>&crm_result=<code>; 404 while
+// the switch is off.
 // Nothing from the CRM's answer is logged.
 import { NextResponse } from 'next/server';
 import { readCookie } from '@/lib/auth/cookies';
@@ -27,8 +28,7 @@ function back(provider: CrmProvider, result: CrmErrorCode | 'connected'): NextRe
 
 export async function GET(request: Request, { params }: { params: Promise<{ provider: string }> }) {
   const provider = await crmProviderOf(params);
-  if (!provider) return crmNotFound();
-  if (!crmAvailable(provider)) return back(provider, 'not_enabled');
+  if (!provider || !crmAvailable(provider)) return crmNotFound();
   let session;
   try { session = await requireSession(request); } catch { return back(provider, 'signed_out'); }
   if (!hasMinRole(session.role, 'admin')) return back(provider, 'forbidden');

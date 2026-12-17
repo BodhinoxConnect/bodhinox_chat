@@ -42,7 +42,9 @@ type Row = {
   external_object: string | null; created_at: Date; updated_at: Date; stuck: boolean; total: number;
 };
 
-const canRetry = (row: { status: CrmLogStatus; stuck: boolean }) => row.status === 'failed' || row.status === 'unknown' || (row.status === 'working' && row.stuck);
+/** Skipped while the workspace was paused counts too: nothing else would ever send that contact. The job checks every condition again. */
+const canRetry = (row: { status: CrmLogStatus; code: string | null; stuck: boolean }) => row.status === 'failed' || row.status === 'unknown'
+  || (row.status === 'working' && row.stuck) || (row.status === 'skipped' && row.code === 'workspace_paused');
 
 /** One page, newest first. The route has checked the admin role; the table's own policy asks for it too. */
 export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: number): Promise<CrmLogPage> {
@@ -72,10 +74,10 @@ export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: n
   });
 }
 
-interface RetryRow { id: string; connection_id: string; kind: CrmSyncKind; dedupe_key: string; subject_id: string; status: CrmLogStatus; stuck: boolean; updated_at: Date; stamp: string; intent_id: string | null }
+interface RetryRow { id: string; connection_id: string; kind: CrmSyncKind; dedupe_key: string; subject_id: string; status: CrmLogStatus; code: string | null; stuck: boolean; updated_at: Date; stamp: string; intent_id: string | null }
 async function lockRow(tx: TenantTransaction, actor: CrmActor, connectionId: string, id: string): Promise<RetryRow | null> {
   const [row] = await tx.$queryRaw<RetryRow[]>`
-    SELECT g.id::text AS id, g.connection_id::text AS connection_id, g.kind, g.dedupe_key, g.subject_id::text AS subject_id, g.status, g.updated_at, g.updated_at::text AS stamp,
+    SELECT g.id::text AS id, g.connection_id::text AS connection_id, g.kind, g.dedupe_key, g.subject_id::text AS subject_id, g.status, g.code, g.updated_at, g.updated_at::text AS stamp,
       g.updated_at < now() - make_interval(hours => ${STUCK_HOURS}::int) AS stuck,
       (SELECT i.id::text FROM outbound_intents i WHERE i.account_id=g.account_id
         AND i.idempotency_key = g.account_id::text || ':crm:' || g.connection_id::text || ':' || g.subject_id::text || ':' || g.kind) AS intent_id

@@ -409,6 +409,22 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM connections (real database)', { tim
       expect((await retry(pair.a, row.id)).status).toBe(409);
     });
 
+    it('a contact skipped while the workspace was paused can be sent by hand; other skipped ones cannot', async () => {
+      await connection(pair.a);
+      const { contact, job } = await queued();
+      await run(pair.a, job);
+      const row = await log(contact.id);
+      await q('DELETE FROM crm_record_links WHERE contact_id=$1', [contact.id]);
+      await q("DELETE FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE '%:crm:%'", [pair.a.accountId]);
+      await q("UPDATE crm_sync_log SET status='skipped', code='turned_off', external_id=NULL WHERE id=$1", [row.id]);
+      expect((await retry(pair.a, row.id)).status).toBe(409);
+      await q("UPDATE crm_sync_log SET code='workspace_paused' WHERE id=$1", [row.id]);
+      expect((await retry(pair.a, row.id)).status).toBe(200);
+      await run(pair.a, (await jobs(pair.a)).find((j) => j.dedupe_key.startsWith('crm-retry:'))!);
+      expect(await log(contact.id)).toMatchObject({ status: 'done', code: 'linked' });
+      expect(hub.creates).toBe(1);
+    });
+
     it('an unclear create stops, waits under Needs review, and "It was sent" never creates', async () => {
       await connection(pair.a);
       const { contact, job } = await queued();
@@ -498,6 +514,23 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM connections (real database)', { tim
       expect(hub.creates).toBe(1);
     });
 
+    it('a refused renewal that does not name the sign-in keeps the connection and tells nobody', async () => {
+      const id = await connection(pair.a, { expires: expired() });
+      const before = await connected(pair.a);
+      await newContact(pair.a);
+      const [job] = await jobs(pair.a);
+      for (const refusal of [reply(400, { error: 'invalid_request' }), { ok: true as const, status: 403, body: '<html>Blocked</html>' }]) {
+        hub.onToken = () => refusal;
+        await expect(run(pair.a, job)).rejects.toMatchObject({ kind: 'unavailable', code: 'token_unavailable' });
+      }
+      expect(before.status).toBe('active');
+      expect(await connected(pair.a)).toEqual(before);
+      expect(await q('SELECT 1 FROM notifications WHERE account_id=$1 AND dedupe_key LIKE $2', [pair.a.accountId, `%crm-auth:${id}:%`])).toEqual([]);
+      hub.onToken = null;
+      await run(pair.a, job);
+      expect(hub.creates).toBe(1);
+    });
+
     it('never carries on with a token for another HubSpot account', async () => {
       await connection(pair.a, { expires: expired() });
       hub.hubId = '999';
@@ -563,6 +596,7 @@ describe.skipIf(!fixtureDatabaseUrls())('CRM connections (real database)', { tim
     it('off with nothing stored: no card, no connect, and contacts as before', async () => {
       expect((await LIST(await request(pair.a, 'owner', 'GET', ''))).status).toBe(404);
       expect((await CONNECT(await request(pair.a, 'owner', 'POST', '/hubspot/connect'), ctx(P))).status).toBe(503);
+      expect((await CALLBACK(new Request(`http://localhost${URL_BASE}/hubspot/callback`), ctx(P))).status).toBe(404);
       await newContact(pair.a);
       expect(await jobs(pair.a)).toEqual([]);
     });

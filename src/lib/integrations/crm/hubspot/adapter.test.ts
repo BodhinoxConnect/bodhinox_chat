@@ -46,8 +46,12 @@ describe('HubSpot sign-in', () => {
     const run = () => hub.refresh!(SESSION.credentials);
     answer(400, { error: 'invalid_grant' });
     await expect(run()).rejects.toMatchObject({ kind: 'auth' });
-    answer(400, { error: 'invalid_client' });
-    await expect(run()).rejects.toMatchObject({ kind: 'unavailable' });
+    answer(400, { status: 'BAD_REFRESH_TOKEN' });
+    await expect(run()).rejects.toMatchObject({ kind: 'auth' });
+    for (const [status, body] of [[400, { error: 'invalid_client' }], [400, { error: 'invalid_request' }], [403, '<html>Blocked</html>'], [408, '']] as const) {
+      answer(status, body);
+      await expect(run()).rejects.toMatchObject({ kind: 'unavailable' });
+    }
     answer(500, {});
     await expect(run()).rejects.toMatchObject({ kind: 'unavailable' });
     answer(429, {});

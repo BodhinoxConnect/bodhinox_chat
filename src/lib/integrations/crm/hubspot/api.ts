@@ -46,10 +46,14 @@ export async function hubspotToken(params: { grant_type: 'authorization_code'; c
   });
   const body = parseObject(answer.body);
   if (answer.status === 429) throw new CrmError('rate_limited', 'rate_limited');
-  // invalid_client is a wrong setting of our own app, not the customer's sign-in: their connection must stay.
-  if (answer.status >= 400 && answer.status < 500 && body?.error !== 'invalid_client') throw new CrmError('auth', 'invalid_grant');
-  if (answer.status < 200 || answer.status >= 300) throw new CrmError('unavailable', 'unreachable');
   const renewal = params.grant_type === 'refresh_token';
+  if (answer.status >= 400 && answer.status < 500) {
+    // A renewal disconnects the customer only when HubSpot says their sign-in is gone. Any other refusal (a wrong setting of our own app, a
+    // firewall, a timeout) leaves the connection as it is. On the first exchange a refusal only fails that one attempt.
+    const withdrawn = renewal ? body?.error === 'invalid_grant' || body?.status === 'BAD_REFRESH_TOKEN' : body?.error !== 'invalid_client';
+    if (withdrawn) throw new CrmError('auth', 'invalid_grant');
+  }
+  if (answer.status < 200 || answer.status >= 300) throw new CrmError('unavailable', 'unreachable');
   const access = body?.access_token, seconds = Number(body?.expires_in), hub = idOf(body?.hub_id);
   const refresh = typeof body?.refresh_token === 'string' && body.refresh_token ? body.refresh_token : renewal ? params.refresh_token : null;
   if (!body || typeof access !== 'string' || !access || !refresh || !Number.isFinite(seconds) || seconds <= 0)
