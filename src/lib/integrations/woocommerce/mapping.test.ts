@@ -132,6 +132,19 @@ describe('buildWooCommerceInputs', () => {
     });
     expect(input).toMatchObject({ event: 'order_paid', phone: '+919000000001', marketingConsent: null, name: null });
   });
+
+  it('reads the WordPress plugin meta only when told to, and a configured consent key wins (v1.4-c)', () => {
+    const token = 'c'.repeat(32);
+    const meta = (cartToken: unknown, optin: string) => [{ key: 'bodhinox_cart_token', value: cartToken }, { key: 'bodhinox_whatsapp_optin', value: optin }, { key: '_wa', value: 'no' }];
+    const build = (meta_data: unknown, pluginMeta: boolean | undefined, consentMetaKey: string | null = null) => buildWooCommerceInputs({
+      accountId: ACCOUNT, storeId: STORE, storeUrl: 'https://s.example', consentMetaKey, topic: 'order.updated', order: parseWooOrder(orderBody({ meta_data }))!, pluginMeta })[0];
+    expect(build(meta(token, 'yes'), true)).toMatchObject({ marketingConsent: true, payload: { checkout_token: token } });
+    expect(build(meta(token, 'no'), true).marketingConsent).toBe(false);
+    expect(build(meta(token, 'yes'), true, '_wa').marketingConsent).toBe(false);
+    for (const bad of ['short', 5, null, 'x y'.repeat(8)]) expect(build(meta(bad, 'yes'), true).payload).not.toHaveProperty('checkout_token');
+    // Off: the same output as an order without the plugin.
+    for (const off of [false, undefined]) expect(build(meta(token, 'yes'), off)).toEqual(build([], undefined));
+  });
 });
 
 describe('normalizeStoreUrl', () => {

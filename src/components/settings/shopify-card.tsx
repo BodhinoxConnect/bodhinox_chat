@@ -25,6 +25,7 @@ import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/use-auth";
 import { authFetch } from "@/lib/auth/client";
 import { storeOrderTriggersOn } from "@/lib/commerce/store-order";
+import { CommerceFollowupsEditor } from "./commerce-followups-editor";
 import { NumberSelect } from "./numbers/number-select";
 import { useWhatsAppNumbers } from "./numbers/use-whatsapp-numbers";
 import { GroupedListRow } from "@/components/ui/grouped-list";
@@ -242,6 +243,7 @@ export function ShopifyCard() {
               onSaved={(rule) => setState((s) => s && { ...s, rules: [...s.rules.filter((r) => r.event !== rule.event), rule] })}
             />
           ))}
+          <CommerceFollowupsEditor key={String(state.rules.some((r) => r.event === "checkout_abandoned"))} source="shopify" fields={state.fields} fieldLabel={(f) => t(`fields.${f}`)} />
         </section>
       )}
     </div>

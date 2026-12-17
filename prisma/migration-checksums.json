@@ -509,5 +509,9 @@
   "20270220500030_storefront_session_reminders_session_fkey": "76f14243fa0c563d085837a9d567ff845df3bbd6b41a6c370c58f4e122727ff8",
   "20270220500100_cart_reminder_series_validate": "1764a247c7d3807767dc31e832ed6b63e09c7ee2768c9c2f63162e4083cf414c",
   "20270220600000_chat_link_assignment": "edf3897ffe53b430baef45a47b0c37c535cd7964fc30dae962558f234c3a5b0a",
-  "20270220600100_chat_link_assignment_validate": "32e92a8c54e65dfd6bc567c4955a58798f548777b2db4aee2896f7a0fa52e977"
+  "20270220600100_chat_link_assignment_validate": "32e92a8c54e65dfd6bc567c4955a58798f548777b2db4aee2896f7a0fa52e977",
+  "20270221350000_commerce_rule_followups": "1ba78d61871fb9615dbd26f51bcf281a9c8489cb33b2f6544fe2b94240834ec4",
+  "20270221350010_commerce_event_followups": "1bdeed83e208b8f2ad46cb9fd1ceba66f23d13ea85f9ce0440a72123dd2ac61c",
+  "20270221350020_commerce_event_followups_event_fkey": "fc73c37f91b5931b3ef9523e02cd7cd4139a5d4117b4ba3a2074787a9ae4b1f4",
+  "20270221350100_commerce_followups_validate": "a738118c84cc06fcb543fccf9e632bb6163c6eafab47367d9c3b8c2126c8e8f7"
 }

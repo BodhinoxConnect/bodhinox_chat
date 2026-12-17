@@ -78,6 +78,7 @@ export function CommerceRulesEditor({
   source,
   events,
   fields,
+  onRulesChanged,
 }: {
   /** The settings group's header. */
   title: ReactNode;
@@ -85,6 +86,8 @@ export function CommerceRulesEditor({
   events: CommerceEventName[];
   /** Event fields a template variable can show, e.g. order_number, total. */
   fields: string[];
+  /** After a rule was saved or removed. */
+  onRulesChanged?: () => void;
 }) {
   const t = useTranslations('Integrations.commerceRules');
   const fieldLabel = (f: string) => (t.has(`fields.${f}`) ? t(`fields.${f}`) : f);
@@ -173,6 +176,7 @@ export function CommerceRulesEditor({
       setRules((prev) => ({ ...prev, [event]: payload.rule }));
       setDrafts((prev) => ({ ...prev, [event]: toDraft(payload.rule) }));
       setOpen(null);
+      onRulesChanged?.();
       toast.success(t('saved'));
     } catch {
       toast.error(t('saveFailed'));
@@ -197,6 +201,7 @@ export function CommerceRulesEditor({
         return;
       }
       setRules((prev) => ({ ...prev, [event]: undefined }));
+      onRulesChanged?.();
       setDrafts((prev) => ({ ...prev, [event]: toDraft(undefined) }));
     } catch {
       toast.error(t('saveFailed'));

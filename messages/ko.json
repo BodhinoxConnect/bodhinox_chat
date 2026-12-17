@@ -11568,7 +11568,9 @@
         "provider_rejected": "WhatsApp에서 메시지를 거부했습니다.",
         "outcome_unknown": "메시지가 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 채팅을 확인하세요.",
         "store_disconnected": "스토어 연결이 해제되어 메시지를 보내지 않았습니다.",
-        "customer_redacted": "고객이 스토어에 데이터 삭제를 요청하여 메시지를 보내지 않았습니다."
+        "customer_redacted": "고객이 스토어에 데이터 삭제를 요청하여 메시지를 보내지 않았습니다.",
+        "cart_emptied": "고객이 장바구니를 비워 알림을 보내지 않았습니다.",
+        "disabled": "이 기능이 꺼져 있어 메시지를 보내지 않았습니다."
       }
     },
     "orders": {
@@ -14697,7 +14699,14 @@
         "store_limit": "연결 가능한 스토어 수 한도에 도달했습니다."
       },
       "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
-      "ordersLink": "주문 보기"
+      "ordersLink": "주문 보기",
+      "pluginTitle": "WordPress 플러그인",
+      "pluginDesc": "플러그인이 주문 웹훅을 설정하고, 결제 페이지에 WhatsApp 체크박스를 추가하고, 장바구니가 방치되면 Bodhinox에 알립니다.",
+      "pluginDownload": "플러그인 다운로드",
+      "pluginStep1": "WordPress에서 플러그인 → 새로 추가 → 플러그인 업로드를 열고 파일을 선택한 뒤 활성화하세요.",
+      "pluginStep2": "WooCommerce → Bodhinox Connect를 열고 이 스토어의 전송 URL과 시크릿을 붙여넣으세요. 웹훅을 직접 추가했다면 삭제하세요.",
+      "pluginStep3": "Test connection을 누르세요.",
+      "cartNote": "WhatsApp 체크박스를 선택한 고객에게만 장바구니 알림이 발송됩니다. 주문하거나, 장바구니를 비우거나, 체크를 해제하면 중단됩니다. 아래 결제 이탈에서 설정하세요."
     },
     "commerceRules": {
       "loadFailed": "주문 메시지를 불러오지 못했습니다",
@@ -14733,7 +14742,9 @@
         "item_count": "상품 수",
         "payment_method": "결제 수단",
         "payment_url": "결제 링크",
-        "store_url": "스토어 URL"
+        "store_url": "스토어 URL",
+        "checkout_url": "결제 페이지 링크",
+        "first_item": "첫 번째 상품"
       },
       "errors": {
         "source_invalid": "알 수 없는 스토어 유형입니다.",
@@ -14742,7 +14753,8 @@
         "language_invalid": "템플릿 언어가 올바르지 않습니다.",
         "number_invalid": "내 WhatsApp 번호 중 하나를 선택하세요.",
         "delay_invalid": "지연 시간은 0~10080분(7일) 사이여야 합니다.",
-        "variables_invalid": "각 변수를 주문 필드에 연결하세요."
+        "variables_invalid": "각 변수를 주문 필드에 연결하세요.",
+        "delay_too_short": "아직 결제 중인 고객에게 발송되지 않도록 15분 이상 기다리세요."
       },
       "on": "켬",
       "off": "끔",
@@ -14784,6 +14796,33 @@
         "no_refresh_token": "Google에서 지속 접근 권한을 주지 않았습니다. Google 계정에서 앱을 제거한 뒤 다시 연결하세요.",
         "no_email": "Google에서 이 계정의 확인된 이메일을 제공하지 않았습니다.",
         "provider_unreachable": "Google에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+      }
+    },
+    "commerceFollowups": {
+      "title": "결제 이탈 추가 알림",
+      "description": "첫 알림 이후 최대 두 번 더 보냅니다. 주문하거나, 수신 거부하거나, 팀원이 채팅을 맡으면 중단됩니다.",
+      "step": "알림 {number}",
+      "add": "알림 추가",
+      "none": "추가 알림 없음",
+      "remove": "삭제",
+      "template": "템플릿",
+      "chooseTemplate": "템플릿 선택",
+      "delayHours": "이전 알림 후 대기 시간(1~168시간)",
+      "afterPrevious": "{hours, plural, other {이전 알림 #시간 후}}",
+      "variables": "템플릿 변수",
+      "noValue": "값 없음(- 표시)",
+      "save": "저장",
+      "saved": "알림을 저장했습니다",
+      "saveFailed": "알림을 저장하지 못했습니다",
+      "loadFailed": "알림을 불러오지 못했습니다",
+      "needsRule": "먼저 결제 이탈 메시지를 설정하세요.",
+      "errors": {
+        "steps_invalid": "알림은 최대 두 개까지 추가할 수 있습니다.",
+        "template_invalid": "승인된 템플릿을 선택하세요.",
+        "language_invalid": "템플릿 언어가 올바르지 않습니다.",
+        "delay_invalid": "대기 시간은 1~168시간 사이여야 합니다.",
+        "variables_invalid": "각 변수를 필드에 연결하세요.",
+        "rule_missing": "먼저 결제 이탈 메시지를 설정하세요."
       }
     }
   },
