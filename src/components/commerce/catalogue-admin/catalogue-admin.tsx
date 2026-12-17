@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * Commerce → Catalogue (design section 6): the products Bodhinox sells, with
- * categories, collections, stock (inventory, locations and purchase orders in
- * one tab) and the Meta catalogue link. Agents and above read;
+ * Products (design section 6): the products Bodhinox sells, with categories,
+ * collections and stock (inventory, locations and purchase orders in one tab)
+ * on one switch; the Meta catalogue link opens as a panel on Products (its
+ * "..." menu). Agents and above read;
  * admins edit (the API and RLS enforce it, the screen only hides controls).
  * Prices are integer minor units in the store currency.
  *
@@ -17,7 +18,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Archive, ArchiveRestore, ChevronLeft, ChevronRight, Copy, ExternalLink, Eye, EyeOff, LayoutGrid, Link2, List, MessageCircle, MoreHorizontal,
-  Package, Pencil, Plus, Search, Tag,
+  Package, Pencil, Plus, Search, Store, Tag,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -54,10 +55,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineError } from "@/components/ui/inline-error";
+import { FilterChips, FilterField, FiltersPanel, type FilterChip } from "@/components/commerce/filter-panel";
 
 const PAGE = 50;
-// Five tabs at most (design standard): stock on hand, locations and purchase orders share "Stock".
-const TABS = ["products", "categories", "collections", "stock", "meta"] as const;
+// Four tabs at most (design standard): stock on hand, locations and purchase orders share "Stock";
+// the Meta catalogue link is a panel on Products.
+const TABS = ["products", "categories", "collections", "stock"] as const;
 type Tab = (typeof TABS)[number];
 const STOCK_SECTIONS = ["inventory", "locations", "purchaseOrders"] as const;
 type StockSection = (typeof STOCK_SECTIONS)[number];
@@ -112,15 +115,9 @@ export function CatalogueAdmin() {
   return (
     <div className="space-y-5" data-support-area="commerce.catalogue">
       <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
-      <div role="tablist" aria-label={t("title")} className="flex flex-wrap gap-1 border-b border-border">
-        {TABS.map((key) => (
-          <button key={key} role="tab" type="button" aria-selected={tab === key} onClick={() => setTab(key)}
-            className={`-mb-px min-h-11 border-b-2 px-3 py-2 text-sm sm:min-h-0 ${tab === key ? "border-primary font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
-            {t(`tabs.${key}`)}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel">
+      <SegmentedControl aria-label={t("title")} value={tab} onValueChange={setTab}
+        options={TABS.map((key) => ({ value: key, label: t(`tabs.${key}`) }))} />
+      <div>
         {tab === "products" && <ProductsTab canManage={canManage} onOpenCategories={() => setTab("categories")} />}
         {tab === "categories" && <CategoriesPanel canManage={canManage} />}
         {tab === "collections" && <CollectionsPanel canManage={canManage} />}
@@ -133,7 +130,6 @@ export function CatalogueAdmin() {
             {stockSection === "purchaseOrders" && <PurchaseOrdersPanel canManage={canManage} />}
           </div>
         )}
-        {tab === "meta" && <MetaLinkPanel canManage={canManage} />}
       </div>
     </div>
   );
@@ -204,6 +200,10 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   const [arrivalsOpen, setArrivalsOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [platformOpen, setPlatformOpen] = useState(false);
+  // The Meta catalogue link panel: loaded only while open (it reads the whole link report).
+  const [metaOpen, setMetaOpen] = useState(false);
+  const tTabs = useTranslations("Commerce.catalogue.tabs");
+  const tMeta = useTranslations("Commerce.catalogue.meta");
   const tPlatform = useTranslations("Commerce.catalogue.platform");
   const tCsv = useTranslations("Commerce.catalogue.csv");
   const tNa = useTranslations("Commerce.catalogue.newArrivals");
@@ -372,6 +372,24 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
   const pageIds = page?.products.map((p) => p.id) ?? [];
   const allPicked = pageIds.length > 0 && pageIds.every((id) => selected.includes(id));
   const pickedProducts = page?.products.filter((p) => selected.includes(p.id)) ?? [];
+  const statusOptions = [
+    { value: "", label: t("activeStatuses") },
+    { value: "draft", label: tStatus("draft") },
+    { value: "published", label: tStatus("published") },
+    { value: "archived", label: tStatus("archived") },
+    { value: "all", label: t("allStatuses") },
+  ];
+  const stockOptions = [
+    { value: "", label: t("allStock") },
+    { value: "in_stock", label: t("stock.in_stock") },
+    { value: "low", label: t("stock.low") },
+    { value: "out", label: t("stock.out") },
+  ];
+  // What the Filters panel picked (status other than the default, a stock level), each one removable.
+  const chips: FilterChip[] = [
+    ...(filter.status ? [{ key: "status", label: statusOptions.find((o) => o.value === filter.status)?.label ?? "", clear: () => update({ status: undefined }) }] : []),
+    ...(filter.stock ? [{ key: "stock", label: stockOptions.find((o) => o.value === filter.stock)?.label ?? "", clear: () => update({ stock: undefined }) }] : []),
+  ];
   const arrivalsReady = pickedProducts.length > 0 && pickedProducts.length <= 10 && pickedProducts.every((p) => p.status === "published");
 
   return (
@@ -392,52 +410,41 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
             <Pencil className="h-3.5 w-3.5" /> {ts("categories")}
           </button>
         </div>
-        {canManage && (
-          <>
-            <DropdownMenu>
-              <DropdownMenuTrigger aria-label={tl("moreActions")}
-                className="inline-flex size-11 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted sm:size-9">
-                <MoreHorizontal className="h-4 w-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenu>
+          <DropdownMenuTrigger aria-label={tl("moreActions")}
+            className="inline-flex size-11 items-center justify-center rounded-lg border border-border text-muted-foreground hover:bg-muted sm:size-9">
+            <MoreHorizontal className="h-4 w-4" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56">
+            {canManage && (
+              <>
                 <DropdownMenuItem onClick={() => void exportCsv()}>{tCsv("export")}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setCsvOpen(true)}>{tCsv("import")}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setPlatformOpen(true)}>{tPlatform("open")}</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button>
-          </>
-        )}
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <DropdownMenuItem onClick={() => setMetaOpen(true)}><Store className="h-4 w-4" /> {tTabs("meta")}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {canManage && <Button className="min-h-11 sm:min-h-9" onClick={() => setEditing(null)}><Plus className="h-4 w-4" /> {t("create")}</Button>}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-0 flex-1 basis-48">
+        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input type="search" value={filter.q ?? ""} onChange={(e) => update({ q: e.target.value })} placeholder={t("search")} aria-label={t("search")} className="pl-8" />
+          <Input type="search" value={filter.q ?? ""} onChange={(e) => update({ q: e.target.value })} placeholder={t("search")} aria-label={t("search")} className="min-h-11 pl-8 sm:min-h-9" />
         </div>
-        <OptionSelect fit
-          aria-label={t("statusFilter")}
-          value={filter.status ?? ""}
-          onValueChange={(v) => update({ status: (v || undefined) as ProductListFilter["status"] })}
-          className="max-w-full"
-          options={[
-            { value: "", label: t("activeStatuses") },
-            { value: "draft", label: tStatus("draft") },
-            { value: "published", label: tStatus("published") },
-            { value: "archived", label: tStatus("archived") },
-            { value: "all", label: t("allStatuses") },
-          ]}
-        />
-        <SegmentedControl
-          aria-label={t("stockFilter")}
-          value={filter.stock ?? ""}
-          onValueChange={(v) => update({ stock: (v || undefined) as ProductListFilter["stock"] })}
-          options={[
-            { value: "", label: t("allStock") },
-            { value: "in_stock", label: t("stock.in_stock") },
-            { value: "low", label: t("stock.low") },
-            { value: "out", label: t("stock.out") },
-          ]}
-        />
+        <FiltersPanel count={chips.length} onClear={() => update({ status: undefined, stock: undefined })}>
+          <FilterField label={t("statusFilter")}>
+            <OptionSelect aria-label={t("statusFilter")} value={filter.status ?? ""}
+              onValueChange={(v) => update({ status: (v || undefined) as ProductListFilter["status"] })} options={statusOptions} />
+          </FilterField>
+          <FilterField label={t("stockFilter")}>
+            <OptionSelect aria-label={t("stockFilter")} value={filter.stock ?? ""}
+              onValueChange={(v) => update({ stock: (v || undefined) as ProductListFilter["stock"] })} options={stockOptions} />
+          </FilterField>
+        </FiltersPanel>
+        <span className="hidden flex-1 sm:block" />
         <SegmentedControl
           aria-label={ts("viewLabel")}
           value={view}
@@ -448,6 +455,17 @@ function ProductsTab({ canManage, onOpenCategories }: { canManage: boolean; onOp
           }))}
         />
       </div>
+      <FilterChips chips={chips} onClearAll={() => update({ status: undefined, stock: undefined })} />
+
+      {metaOpen && (
+        <section className="space-y-4 border-y border-border py-4" aria-labelledby="meta-catalogue-title">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="meta-catalogue-title" className="text-lg font-semibold tracking-tight text-foreground">{tTabs("meta")}</h2>
+            <Button variant="outline" className="min-h-11 sm:min-h-9" onClick={() => setMetaOpen(false)}>{tMeta("close")}</Button>
+          </div>
+          <MetaLinkPanel canManage={canManage} />
+        </section>
+      )}
 
       {canManage && selected.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
