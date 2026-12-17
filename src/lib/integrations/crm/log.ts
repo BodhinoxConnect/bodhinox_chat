@@ -49,6 +49,10 @@ const canRetry = (row: { status: CrmLogStatus; code: string | null; stuck: boole
 /** One page, newest first. The route has checked the admin role; the table's own policy asks for it too. */
 export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: number): Promise<CrmLogPage> {
   const safePage = Number.isSafeInteger(page) && page > 0 ? Math.min(page, 10_000) : 0;
+  // The API address (a region for LeadSquared) builds record links. The app role may not read it, so it comes through the worker; it
+  // never reaches the browser.
+  const [base] = await crmWorkerTx(actor.accountId, (tx) => tx.$queryRaw<{ api_base: string | null }[]>`
+    SELECT api_base FROM crm_connections WHERE account_id=${actor.accountId}::uuid AND provider=${provider}`);
   return withTenant(tenantOf(actor), async (tx) => {
     const connection = await crmConnectionRow(tx, actor.accountId, provider);
     if (!connection) throw new CrmRequestError('not_connected');
@@ -66,7 +70,7 @@ export async function listCrmLog(actor: CrmActor, provider: CrmProvider, page: n
         id: row.id, kind: row.kind, status: row.status, code: row.code,
         contact: row.contact_id ? { id: row.contact_id, name: row.contact_name } : null,
         record_url: row.external_id && row.external_object
-          ? adapter.recordUrl({ externalAccountId: connection.external_account_id }, row.external_object, row.external_id) : null,
+          ? adapter.recordUrl({ externalAccountId: connection.external_account_id, apiBase: base?.api_base ?? null }, row.external_object, row.external_id) : null,
         created_at: row.created_at.toISOString(), updated_at: row.updated_at.toISOString(), can_retry: canRetry(row),
       })),
       total: rows[0]?.total ?? 0, page: safePage, page_size: CRM_LOG_PAGE_SIZE,

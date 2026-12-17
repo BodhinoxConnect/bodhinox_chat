@@ -22,7 +22,7 @@ import { crmAdapter, crmAvailable } from './registry';
 import { CrmError, TOKEN_UNAVAILABLE, type CrmAdapter, type CrmGrant, type CrmSession } from './types';
 
 const STATUS: Partial<Record<CrmErrorCode, number>> = {
-  not_enabled: 503, provider_unreachable: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
+  not_enabled: 503, provider_unreachable: 502, unexpected_answer: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
 };
 /** A refusal a route answers with (a fixed code). */
 export class CrmRequestError extends Error {

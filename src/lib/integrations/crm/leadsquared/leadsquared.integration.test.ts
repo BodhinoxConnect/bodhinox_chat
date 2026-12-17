@@ -25,7 +25,7 @@ import {
 import { handleCrmSyncJob } from '../sync';
 
 const ACCESS = `access-${randomUUID()}`, SECRET = `secret-${randomUUID()}`;
-const HOST = 'api-in21.leadsquared.com';
+const HOST = 'api-in21.leadsquared.com', OTHER_HOST = 'api-us11.leadsquared.com';
 const KEYS = { host: HOST, access_key: ACCESS, secret_key: SECRET };
 type Reply = { ok: true; status: number; body: string } | { ok: false; error: string };
 const reply = (status: number, body: unknown): Reply => ({ ok: true, status, body: JSON.stringify(body) });
@@ -34,16 +34,18 @@ const reply = (status: number, body: unknown): Reply => ({ ok: true, status, bod
 const lsq = {
   leads: [] as { id: string; phone?: string; email?: string }[],
   org: '4242', creates: 0, refused: new Set<string>(), used: [] as string[], onCreate: null as null | (() => Reply),
-  reset() { Object.assign(this, { leads: [], org: '4242', creates: 0, refused: new Set(), used: [], onCreate: null }); },
+  /** The API host UserByAccessKey.Get names, or null when it names none. */
+  named: HOST as string | null,
+  reset() { Object.assign(this, { leads: [], org: '4242', creates: 0, refused: new Set(), used: [], onCreate: null, named: HOST }); },
 };
 async function answer(raw: string, init: { headers: Record<string, string>; body?: string }): Promise<Reply> {
   const url = new URL(raw), path = url.pathname;
-  if (url.hostname !== HOST) throw new Error('unexpected host');
+  if (url.hostname !== HOST && url.hostname !== OTHER_HOST) throw new Error('unexpected host');
   const key = init.headers['x-LSQ-AccessKey'];
   if (`${raw}${init.body ?? ''}`.includes(key)) throw new Error('key outside the headers');
   lsq.used.push(key);
   if (lsq.refused.has(key)) return reply(401, {});
-  if (path.endsWith('/UserByAccessKey.Get')) return reply(200, { OrgId: lsq.org, OrgDisplayName: 'Asha Homes', LSQCommonServiceURLs: { api: HOST } });
+  if (path.endsWith('/UserByAccessKey.Get')) return reply(200, { OrgId: lsq.org, OrgDisplayName: 'Asha Homes', ...(lsq.named ? { LSQCommonServiceURLs: { api: lsq.named } } : {}) });
   const row = (l: (typeof lsq.leads)[number]) => ({ ProspectID: l.id, Phone: l.phone ?? null, Mobile: null, EmailAddress: l.email ?? null, CreatedOn: '2026-01-01 00:00:00.000' });
   if (path.endsWith('/RetrieveLeadByPhoneNumber')) return reply(200, lsq.leads.filter((l) => l.phone?.replace(/\D/g, '').endsWith(url.searchParams.get('phone')!)).slice(0, 1).map(row));
   if (path.endsWith('/Leads.Get')) return reply(200, lsq.leads.filter((l) => l.email === JSON.parse(init.body!).Parameter.LookupValue).map(row));
@@ -70,8 +72,8 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
     signedRequest(t.users[role], method, `/api/integrations/crm${path}`, body, options);
   const connect = async (t: TenantFixture, over: object = {}, role: FixtureRole = 'admin', options = {}) =>
     CONNECT(await request(t, role, 'POST', '/leadsquared/connect', { ...KEYS, ...over }, options), ctx(P));
-  const stored = async (t: TenantFixture) => (await q<{ id: string; status: string; credentials_enc: string; last_error_code: string | null; external_account_id: string }>(
-    "SELECT id::text AS id, status, credentials_enc, last_error_code, external_account_id FROM crm_connections WHERE account_id=$1 AND provider='leadsquared'", [t.accountId]))[0];
+  const stored = async (t: TenantFixture) => (await q<{ id: string; status: string; credentials_enc: string; last_error_code: string | null; external_account_id: string; api_base: string }>(
+    "SELECT id::text AS id, status, credentials_enc, last_error_code, external_account_id, api_base FROM crm_connections WHERE account_id=$1 AND provider='leadsquared'", [t.accountId]))[0];
   const connected = async (t: TenantFixture, over: object = {}) => {
     expect((await connect(t, over)).status).toBe(200);
     lsq.used = [];
@@ -93,6 +95,18 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
   };
   const log = async (contactId: string) => (await q<{ id: string; status: string; code: string | null }>('SELECT id::text AS id, status, code FROM crm_sync_log WHERE subject_id=$1', [contactId]))[0];
   const links = (contactId: string) => q<{ external_id: string; origin: string }>('SELECT external_id, origin FROM crm_record_links WHERE contact_id=$1', [contactId]);
+  const intents = (t: TenantFixture, contactId: string) =>
+    q<{ status: string }>("SELECT status FROM outbound_intents WHERE account_id=$1 AND idempotency_key LIKE $2", [t.accountId, `%:crm:%:${contactId}:contact_push`]);
+  /** Collects everything written to the console until the test ends. */
+  const captureConsole = () => {
+    const lines: unknown[] = [];
+    for (const level of ['log', 'info', 'warn', 'error'] as const) vi.spyOn(console, level).mockImplementation((...args) => { lines.push(args); });
+    return lines;
+  };
+  const expectNothingPrivate = (lines: unknown[], thrown: unknown[], phones: string[]) => {
+    const text = JSON.stringify([lines, thrown.map((e) => (e instanceof Error ? `${e.name}:${e.message}:${e.stack}` : String(e)))]);
+    for (const secret of ['Secretname', 'secret.example', ACCESS, SECRET, HOST, ...phones.map((p) => p.slice(1))]) expect(text).not.toContain(secret);
+  };
   const retry = async (t: TenantFixture, id: string) => RETRY(await request(t, 'admin', 'POST', `/leadsquared/log/${id}/retry`), ctx({ ...P, id }));
 
   beforeAll(async () => { pair = await createTenantPair({ label: 'v21g' }); }, 120_000);
@@ -132,7 +146,7 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
       const response = await connect(pair.a);
       expect(await response.json()).toEqual({ connected: true });
       const row = await stored(pair.a);
-      expect(row).toMatchObject({ status: 'active', external_account_id: `${HOST}:4242` });
+      expect(row).toMatchObject({ status: 'active', external_account_id: '4242', api_base: `https://${HOST}` });
       expect(row.credentials_enc).not.toContain(SECRET);
       expect(JSON.parse(decrypt(row.credentials_enc))).toEqual({ accessKey: ACCESS, secretKey: SECRET, activityCode: '' });
       for (const role of ['viewer', 'agent', 'admin', 'owner'] as const) {
@@ -216,6 +230,21 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
     }
   });
 
+  it('the same organisation reached through another host, with no API address named, keeps its row and links', async () => {
+    const t = pair.a;
+    lsq.named = null;
+    const first = await connected(t, { host: OTHER_HOST });
+    expect(first).toMatchObject({ external_account_id: '4242', api_base: `https://${OTHER_HOST}` });
+    const { contact, job } = await queued(t);
+    await run(t, job);
+    expect(await links(contact.id)).toHaveLength(1);
+    await q("UPDATE crm_connections SET status='token_invalid', last_error_code='api_unauthorized' WHERE id=$1", [first.id]);
+    const again = await connected(t, { host: HOST });
+    expect(again).toMatchObject({ id: first.id, status: 'active', external_account_id: '4242', api_base: `https://${HOST}` });
+    expect(await links(contact.id)).toHaveLength(1);
+    expect(await log(contact.id)).toMatchObject({ status: 'done' });
+  });
+
   describe('sending a contact', () => {
     it('links a lead found by phone, also one without a country code, and creates nothing', async () => {
       await connected(pair.a);
@@ -237,6 +266,10 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
       expect(lsq.creates).toBe(1);
       expect(await links(contact.id)).toEqual([{ external_id: lsq.leads[0].id, origin: 'created' }]);
       expect(await log(contact.id)).toMatchObject({ status: 'done' });
+      // The record link uses the region's web host; the API address itself never reaches the browser.
+      const page = await (await LOG(await request(pair.a, 'admin', 'GET', '/leadsquared/log'), ctx(P))).text();
+      expect(JSON.parse(page).items[0].record_url).toBe(`https://in21.leadsquared.com/LeadManagement/LeadDetails?LeadID=${lsq.leads[0].id}`);
+      expect(page).not.toContain(HOST);
       lsq.onCreate = () => reply(500, { Status: 'Error', ExceptionType: 'MXMandatoryAttributeMissingException', ExceptionMessage: 'asha2@secret.example' });
       const missing = await queued(pair.a, 'asha2@secret.example');
       await run(pair.a, missing.job);
@@ -257,15 +290,21 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
 
     it.each([['a timeout', { ok: false, error: 'timeout' } as Reply], ['an error we do not know', reply(500, { Status: 'Error', ExceptionType: 'MXOther' })]])(
       '%s on create waits under Needs review, is never repeated, and Try again looks the person up first', async (_name, unclear) => {
+        const lines = captureConsole(), thrown: unknown[] = [];
         await connected(pair.a);
-        const { contact, job } = await queued(pair.a);
+        const { contact, job } = await queued(pair.a, 'asha@secret.example');
         const id = randomUUID();
         lsq.onCreate = () => { lsq.leads.push({ id, phone: contact.phone }); return unclear; };
-        await expect(run(pair.a, job)).rejects.toBeInstanceOf(UncertainDispatchError);
-        await expect(run(pair.a, job)).rejects.toBeInstanceOf(UncertainDispatchError);
+        for (let i = 0; i < 2; i += 1) {
+          const error = await run(pair.a, job).then(() => null, (e: unknown) => e);
+          expect(error).toBeInstanceOf(UncertainDispatchError);
+          thrown.push(error);
+        }
         expect(lsq.creates).toBe(1);
         const row = await log(contact.id);
         expect(row).toMatchObject({ status: 'unknown', code: 'outcome_unknown' });
+        expect(await intents(pair.a, contact.id)).toEqual([{ status: 'unknown' }]);
+        expectNothingPrivate(lines, thrown, [contact.phone]);
         const owner = { ...pair.a.users.owner.context, userId: pair.a.users.owner.userId };
         expect((await listNeedsReview(owner, {})).items.some((i) => i.kind === 'crm' && i.contact?.id === contact.id)).toBe(true);
         await q("UPDATE jobs SET status='failed' WHERE id=$1", [job.id]);
@@ -278,10 +317,12 @@ describe.skipIf(!fixtureDatabaseUrls())('LeadSquared connection (real database)'
 
   describe('refused keys', () => {
     it('mark the connection and tell each admin once', async () => {
+      const lines = captureConsole();
       const { id } = await connected(pair.a);
-      const waiting = [await queued(pair.a), await queued(pair.a)];
+      const waiting = [await queued(pair.a, 'asha@secret.example'), await queued(pair.a)];
       lsq.refused.add(ACCESS);
       for (const { job } of waiting) await run(pair.a, job);
+      expectNothingPrivate(lines, [], waiting.map((w) => w.contact.phone));
       // One call: keys cannot be renewed, so the refusal is final at once.
       expect(h.safeFetch).toHaveBeenCalledTimes(1);
       expect(await stored(pair.a)).toMatchObject({ status: 'token_invalid', last_error_code: 'api_unauthorized' });

@@ -7,7 +7,7 @@ import { leadsquaredAdapter as lsq } from './adapter';
 const ACCESS = 'u$rACCESSKEY01', SECRET = 'SECRETKEY0001';
 const API = 'https://api-in21.leadsquared.com/v2/';
 const session = (activityCode = '') => ({
-  connectionId: 'c', credentials: { accessKey: ACCESS, secretKey: SECRET, activityCode }, externalAccountId: 'api-in21.leadsquared.com:4242', apiBase: 'https://api-in21.leadsquared.com',
+  connectionId: 'c', credentials: { accessKey: ACCESS, secretKey: SECRET, activityCode }, externalAccountId: '4242', apiBase: 'https://api-in21.leadsquared.com',
 });
 const ID = '2aa13b0c-0731-11f1-ad41-02975fe78883', ID2 = '2aa13b0c-0731-11f1-ad41-02975fe78884';
 const PHONE = '+919876543210';
@@ -46,7 +46,7 @@ describe('LeadSquared connect', () => {
   it('tests the keys and keeps only what is needed', async () => {
     answer(200, USER);
     expect(await lsq.connectWithKeys!(KEYS)).toEqual({
-      credentials: { accessKey: ACCESS, secretKey: SECRET, activityCode: '' }, expiresAt: null, externalAccountId: 'api-in21.leadsquared.com:4242', externalLabel: 'Asha Homes',
+      credentials: { accessKey: ACCESS, secretKey: SECRET, activityCode: '' }, expiresAt: null, externalAccountId: '4242', externalLabel: 'Asha Homes',
       apiBase: 'https://api-in21.leadsquared.com', scopes: [],
     });
     expect(paths()).toEqual(['Authentication.svc/UserByAccessKey.Get']);
@@ -74,6 +74,7 @@ describe('LeadSquared connect', () => {
   it.each([
     [401, {}, 'invalid_keys'], [403, {}, 'no_permission'], [200, { ...USER, OrgId: undefined }, 'unexpected_answer'], [200, [], 'unexpected_answer'],
     [200, { ...USER, LSQCommonServiceURLs: { api: 'api.evil.test' } }, 'invalid_host'], [200, '<html>', 'bad_answer'], [502, '', 'unreachable'],
+    [400, {}, 'unexpected_answer'], [404, {}, 'unexpected_answer'],
   ])('a %i answer %j is refused as %s, with no second call', async (status, body, code) => {
     answer(status, body);
     expect(await failure(lsq.connectWithKeys!({ ...KEYS, activity_code: '205' }))).toMatchObject({ code });
@@ -182,13 +183,15 @@ describe('LeadSquared, the rest', () => {
     await lsq.logCall(session('205'), 'lead', ID, phoneCall);
     expect(call(1).json()).toEqual({ RelatedProspectId: ID, ActivityEvent: 205, ActivityNote: 'Call\nSpoke', ActivityDateTime: '2026-12-18 05:06:07' });
     answer(200, { Status: 'Success', Message: { Id: ID2 } });
-    await lsq.logCall(session(), 'lead', ID, phoneCall);
+    const { logCall } = lsq; // Works detached too.
+    await logCall(session(), 'lead', ID, phoneCall);
     expect(paths()).toEqual(['LeadManagement.svc/CreateNote', 'ProspectActivity.svc/Create', 'LeadManagement.svc/CreateNote']);
   });
   it('opens a record on the web host of its region', () => {
-    const url = (account: string, id = ID, object = 'lead') => lsq.recordUrl({ externalAccountId: account }, object, id);
-    expect(url('api-in21.leadsquared.com:4242')).toBe(`https://in21.leadsquared.com/LeadManagement/LeadDetails?LeadID=${ID}`);
-    for (const none of [url('api.leadsquared.com:4242'), url('evil.test:1'), url('api-in21.leadsquared.com:4242', '7'), url('api-in21.leadsquared.com:4242', ID, 'contact')]) expect(none).toBeNull();
+    const url = (apiBase: string | null, id = ID, object = 'lead') => lsq.recordUrl({ externalAccountId: '4242', apiBase }, object, id);
+    const IN21 = 'https://api-in21.leadsquared.com';
+    expect(url(IN21)).toBe(`https://in21.leadsquared.com/LeadManagement/LeadDetails?LeadID=${ID}`);
+    for (const none of [url('https://api.leadsquared.com'), url('https://evil.test'), url(null), url(IN21, '7'), url(IN21, ID, 'contact')]) expect(none).toBeNull();
   });
   it('has no sign-in page', () => {
     expect(() => lsq.stateSecret()).toThrow('not_available');

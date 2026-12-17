@@ -66,8 +66,12 @@ async function connect(input: unknown): Promise<CrmGrant> {
   const apiBase = `https://${apiHost}`;
   if (activityCode) await checkActivityCode({ apiBase, credentials }, activityCode);
   const label = typeof user.OrgDisplayName === 'string' ? user.OrgDisplayName.replace(/\p{Cc}/gu, ' ').trim().slice(0, 200) : '';
-  return { credentials, expiresAt: null, externalAccountId: `${apiHost}:${org}`, externalLabel: label || org, apiBase, scopes: [] };
+  // The org alone: it is unique across regions, and the host may be the one pasted. The same org through another host stays the same row.
+  return { credentials, expiresAt: null, externalAccountId: org, externalLabel: label || org, apiBase, scopes: [] };
 }
+
+const writeNote = async (session: CrmSession, id: string, text: string) =>
+  ({ id: writtenId(await lsqCall(session, 'POST', PATHS.createNote, { body: { RelatedProspectId: id, Note: text } })) });
 
 const leadsByPhone = async (session: CrmSession, phone: string) => rowsOf(await lsqCall(session, 'GET', PATHS.leadByPhone, { query: { phone } }));
 const textOf = (value: unknown): string | null => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : null);
@@ -85,7 +89,11 @@ export const leadsquaredAdapter: CrmAdapter = {
     try {
       return await connect(input);
     } catch (error) {
-      throw error instanceof CrmError && error.code === 'not_allowed' ? refuse('no_permission') : error;
+      if (!(error instanceof CrmError)) throw error;
+      if (error.code === 'not_allowed') throw refuse('no_permission');
+      // A 400 or another 4xx on the key check is not a wrong key: the request or the answer was unusable.
+      if (error.code === 'invalid_value' || error.code === 'rejected') throw refuse('unexpected_answer');
+      throw error;
     }
   },
 
@@ -143,7 +151,7 @@ export const leadsquaredAdapter: CrmAdapter = {
   // LeadSquared dates a note itself, so `at` is not used.
   async addNote(session, object, id, note) {
     requireLead(object, id);
-    return { id: writtenId(await lsqCall(session, 'POST', PATHS.createNote, { body: { RelatedProspectId: id, Note: note.text } })) };
+    return writeNote(session, id, note.text);
   },
 
   // One write either way, so one send intent covers it: the customer's own call activity, or a note when no code was given.
@@ -151,7 +159,7 @@ export const leadsquaredAdapter: CrmAdapter = {
     requireLead(object, id);
     const text = [call.title, call.text, call.recordingUrl].filter(Boolean).join('\n');
     const code = session.credentials.activityCode;
-    if (!code) return this.addNote(session, object, id, { text, at: call.at });
+    if (!code) return writeNote(session, id, text);
     return { id: writtenId(await lsqCall(session, 'POST', PATHS.createActivity, { body: {
       // UNCONFIRMED that this time is read as UTC.
       RelatedProspectId: id, ActivityEvent: Number(code), ActivityNote: text, ActivityDateTime: call.at.toISOString().slice(0, 19).replace('T', ' '),
@@ -160,7 +168,7 @@ export const leadsquaredAdapter: CrmAdapter = {
 
   // UNCONFIRMED address.
   recordUrl(connection, object, id) {
-    const web = leadSquaredWebHost(connection.externalAccountId.split(':')[0]);
+    const web = leadSquaredWebHost(parseLeadSquaredHost(connection.apiBase ?? '') ?? '');
     return web && object === OBJECT && isLeadId(id) ? `https://${web}/LeadManagement/LeadDetails?LeadID=${id}` : null;
   },
 };

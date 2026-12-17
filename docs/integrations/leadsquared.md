@@ -32,7 +32,7 @@ Press **Replace keys**. Enter the activity code again if you use one. Keys of th
 
 ## Request limits
 
-LeadSquared allows a number of API calls per five seconds and per day that depends on the plan. One contact takes at most four calls, and a workspace's contacts are sent one at a time. When LeadSquared says there were too many requests, the contact is tried again later.
+LeadSquared allows a number of API calls per five seconds and per day that depends on the plan. One contact usually takes up to four calls, five when LeadSquared reports the lead already exists (more if the keys are refused once and the work runs again), and a workspace's contacts are sent one at a time. When LeadSquared says there were too many requests, the contact is tried again later.
 
 ## Disconnecting and deleting
 
