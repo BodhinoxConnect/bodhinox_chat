@@ -54,6 +54,9 @@ export function buildHandoffSummary(args: {
   return `${base} Last customer message: “${quote}”`
 }
 
+/** The note when the worker stopped between the agent's hand-over message and the pause (v1.5-c). */
+export const HANDOFF_INTERRUPTED_SUMMARY = '🤖 AI agent handed off. It was interrupted after its hand-over message to the customer: please reply yourself.'
+
 function truncate(text: string, max: number): string {
   const collapsed = text.replace(/\s+/g, ' ')
   if (collapsed.length <= max) return collapsed

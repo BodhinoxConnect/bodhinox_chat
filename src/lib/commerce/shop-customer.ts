@@ -29,6 +29,7 @@ import {
   ACCOUNT_ORDERS_PAGE_SIZE, CUSTOMER_SESSION_DAYS, CUSTOMER_TOKEN, MAX_SAVED_ADDRESSES, maskPhone,
 } from './shop-customer-cookie';
 import { isUuid, StoreError } from './store-settings';
+import { shopBaseUrlTx } from './shop-base-url';
 import { shopCheckoutUrl } from './storefront-token';
 import {
   issueSessionTx, loadOrderView, loadVariants, orderReference, parseAddress, STOREFRONT_TTL, type StorefrontAddress, type StorefrontOrderView,
@@ -290,6 +291,6 @@ export function checkoutAsCustomer(handle: string, token: unknown, input: { cart
         WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND order_id IS NULL`;
     }
     // The shop's own themed checkout (the handle resolved to this workspace in withCustomer).
-    return { url: shopCheckoutUrl(handle, issued.token) };
+    return { url: shopCheckoutUrl(handle, issued.token, await shopBaseUrlTx(tx, accountId, handle)) };
   }, { mutate: true });
 }

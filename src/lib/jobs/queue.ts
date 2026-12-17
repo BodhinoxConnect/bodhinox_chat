@@ -21,6 +21,8 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   'ai.auto_reply_burst',
   // Auto-labelling of a new conversation (one job per conversation).
   'ai.auto_label',
+  // v1.5-a: writes out one voice note (inserted directly with its message_transcripts row by lib/ai/transcribe/enqueue.ts).
+  'ai.transcribe_audio',
   // Stage 5: public API flow starts and due sequence messages (both also inserted directly with their own dedupe keys).
   'api.start_flow', 'sequences.due',
   // Store plan Phase 4: a queued product CSV import.
@@ -58,7 +60,11 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.4-p: the "new device signed in" email, claimed on the device before it is sent.
   'auth.device_alert_email',
   // v1.4-i: best-customer groups, nightly per workspace and one buyer after a paid order changed (the second is queued by a trigger on orders).
-  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact']);
+  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
+  // v1.4-m: picks the better version of an A/B campaign (also inserted directly by lib/broadcasts/ab-winner).
+  'broadcast.ab_decide',
+  // v1.4-f: looks for a shop address's TXT record (queued by the claim, "Check now", itself until it is found, and daily once it is proven).
+  'shop.domain_verify']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

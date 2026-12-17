@@ -16,10 +16,11 @@ import { defaultCampaignName, prefillFromBroadcast } from '@/components/broadcas
 import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { AudienceConfig, CsvAudienceRow } from '@/lib/broadcast-audience';
-import type { VariableMapping } from '@/lib/broadcast-create';
+import type { AbHoldoutChoice, VariableMapping } from '@/lib/broadcast-create';
+import { trackedButtonIndex } from '@/lib/broadcasts/tracking';
 import { createInstagramCampaign, deleteCampaignDraft, loadCampaignDraft, saveCampaignDraft } from '@/lib/broadcasts/campaign-client';
 import { campaignAbTestPublicEnabled } from '@/lib/broadcasts/ab-test-flag';
-import { versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
+import { usableHoldout, versionBRefusal, whatsappSteps } from '@/components/broadcasts/ab-test-ui';
 import { InfoHint } from '@/components/ui/info-hint';
 import { Switch } from '@/components/ui/switch';
 import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
@@ -111,6 +112,11 @@ function NewBroadcastWizard() {
   const [variablesB, setVariablesB] = useState<Record<string, VariableMapping>>({});
   const [headerMediaUrlB, setHeaderMediaUrlB] = useState('');
   const [sendExtrasB, setSendExtrasB] = useState<CampaignSendExtras>({});
+  // Hold back a share of the people for the better version (v1.4-m); null = off.
+  const [holdoutChoice, setHoldout] = useState<AbHoldoutChoice | null>(null);
+  const tracksClicks = (t: MessageTemplate | null) => !!t && typeof window !== 'undefined' && trackedButtonIndex(t, window.location.origin) >= 0;
+  const clicksTracked = tracksClicks(template) && tracksClicks(templateB);
+  const holdout = usableHoldout(holdoutChoice, clicksTracked);
   const abOffered = campaignAbTestPublicEnabled() && channel === 'whatsapp';
   // A campaign that waits for its template's approval cannot run a test.
   const abTest = abOffered && abOn && template?.status !== 'PENDING';
@@ -218,6 +224,7 @@ function NewBroadcastWizard() {
       }
       if (campaignAbTestPublicEnabled() && draft.abTest) {
         setAbOn(true);
+        setHoldout(draft.abTest.holdout ?? null);
         if (!draft.abTest.templateId) return;
         const { data } = await createClient().from('message_templates').select('*').eq('id', draft.abTest.templateId).eq('status', 'APPROVED').maybeSingle();
         if (cancelled) return;
@@ -331,6 +338,7 @@ function NewBroadcastWizard() {
         ...(abTest && templateB ? { abTest: {
           templateId: templateB.id, variables: variablesB, headerMediaUrl: headerMediaUrlB,
           ...(Object.keys(sendExtrasB).length ? { sendExtras: sendExtrasB } : {}),
+          ...(holdout ? { holdout } : {}),
         } } : {}),
       });
       await retireDraft().catch(() => undefined);
@@ -382,6 +390,8 @@ function NewBroadcastWizard() {
         ...(campaignFailureTagPublicEnabled() && failedTag?.tagId ? { failedTag } : {}),
         ...(abTest ? { abTest: {
           templateId: templateB?.id ?? null, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB as Record<string, unknown>,
+          // As chosen: version B's template may still be missing here.
+          ...(holdoutChoice ? { holdout: holdoutChoice } : {}),
         } } : {}),
         audience,
       }, draftId);
@@ -567,6 +577,9 @@ function NewBroadcastWizard() {
               headerMediaUrl={headerMediaUrl}
               sendExtras={sendExtras}
               versionB={abTest && templateB ? { template: templateB, variables: variablesB, headerMediaUrl: headerMediaUrlB, sendExtras: sendExtrasB } : undefined}
+              holdout={holdout}
+              onHoldoutChange={setHoldout}
+              clicksTracked={clicksTracked}
               onSaveDraft={handleSaveDraft}
               later={later}
               onLaterChange={setLater}

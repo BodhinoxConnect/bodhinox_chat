@@ -68,6 +68,7 @@ const KNOWN_APP_READABLE_SECRETS: Record<string, string> = {
   "conversations.inbound_created_meta_id": "internalFields: provider id, stripped by contracts",
   "incoming_hooks.token_prefix": "first 8 characters of the link's secret, shown in settings to tell links apart; the hash is not app-readable",
   "jobs.lease_token": "queue fencing token, not a credential",
+  "shop_domains.token": "DNS verification value, published in the seller's public TXT record and shown to them; not a credential",
   "storefront_sessions.token_hash": "hash only; storefront session lookup",
   "webhook_endpoints.secret": "tenant webhook signing secret; read server-side to sign deliveries",
   "whatsapp_config.access_token": "encrypted at rest; read server-side to send",
@@ -390,6 +391,19 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_writes,
         has_table_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_table_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
       FROM pg_class c WHERE c.oid = 'broadcast_variants'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_write"], scoped: true, app_reads: true, app_writes: false, worker_writes: true, others_read: false }]);
+  });
+
+  it("[TEN-01] covers the A/B hold-out table (v1.4-m): forced RLS, members read, only the worker role writes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid) AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'UPDATE') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AND has_table_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_writes,
+        has_table_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_table_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = 'broadcast_ab_holdouts'::regclass`);
     expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_write"], scoped: true, app_reads: true, app_writes: false, worker_writes: true, others_read: false }]);
   });
 

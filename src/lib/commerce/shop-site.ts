@@ -9,6 +9,9 @@ import { requireFeature } from '@/lib/billing/entitlements';
 import { appOrigin } from '@/lib/auth/csrf';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { isUniqueViolation } from './returns';
+import { shopBaseUrlTx } from './shop-base-url';
+import { shopCustomDomainEnabled } from './shop-domain-config';
+import { forgetShopDomain } from './shop-domain-lookup';
 import {
   isShopTemplateId, normaliseHandle, parseThemeSettings, PUBLIC_SHOP_PATH, readThemeSettings, ShopThemeError, suggestHandle,
   type ShopTemplateId, type ShopThemeSettings,
@@ -67,8 +70,6 @@ interface Row {
   whatsapp_phone: string | null; otp_template_id: string | null; version: number;
 }
 
-const shopUrl = (handle: string) => `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`;
-
 async function loadRow(tx: TenantTransaction, accountId: string, lock = false): Promise<Row | null> {
   const rows = await tx.$queryRawUnsafe<Row[]>(`SELECT handle, published, template, theme, whatsapp_config_id::text AS whatsapp_config_id,
     whatsapp_phone, otp_template_id::text AS otp_template_id, version FROM shop_storefronts WHERE account_id=$1::uuid${lock ? ' FOR UPDATE' : ''}`,
@@ -81,13 +82,13 @@ async function siteOf(tx: TenantTransaction, accountId: string): Promise<ShopSit
   if (row) return {
     saved: true, handle: row.handle, published: row.published, template: isShopTemplateId(row.template) ? row.template : 'wellness',
     theme: readThemeSettings(row.theme), whatsappConfigId: row.whatsapp_config_id, whatsappPhone: row.whatsapp_phone,
-    otpTemplateId: row.otp_template_id, version: row.version, url: shopUrl(row.handle),
+    otpTemplateId: row.otp_template_id, version: row.version, url: await shopBaseUrlTx(tx, accountId, row.handle),
   };
   const [account] = await tx.$queryRaw<{ name: string }[]>`SELECT name FROM accounts WHERE id=${accountId}::uuid`;
   const handle = suggestHandle(account?.name ?? '');
   return {
     saved: false, handle, published: false, template: 'wellness', theme: readThemeSettings({}), whatsappConfigId: null,
-    whatsappPhone: null, otpTemplateId: null, version: 0, url: shopUrl(handle),
+    whatsappPhone: null, otpTemplateId: null, version: 0, url: `${appOrigin()}${PUBLIC_SHOP_PATH}${handle}`,
   };
 }
 
@@ -183,10 +184,16 @@ export function parseShopSiteInput(body: unknown): ShopSiteInput {
 
 /** Save (admins). Version-checked: expectedVersion 0 creates the shop. */
 export async function saveShopSite(ctx: TenantContext & { userId: string }, input: ShopSiteInput): Promise<ShopSiteView> {
+  // v1.4-f: the shop's own address and its handle until now, to forget after the save.
+  let address: { hostname: string | null; handle: string | null } | null = null;
   try {
     await withTenant(ctx, async (tx) => {
       await requireFeature(tx, ctx.accountId, 'storefront');
       const current = await loadRow(tx, ctx.accountId, true);
+      if (shopCustomDomainEnabled()) {
+        const [row] = await tx.$queryRaw<{ hostname: string }[]>`SELECT hostname FROM shop_domains WHERE account_id=${ctx.accountId}::uuid AND status='active'`;
+        address = { hostname: row?.hostname ?? null, handle: current?.handle ?? null };
+      }
       if ((current?.version ?? 0) !== input.expectedVersion) throw new StoreError('conflict');
       let wabaId: string | null = null;
       if (input.whatsappConfigId) {
@@ -228,5 +235,13 @@ export async function saveShopSite(ctx: TenantContext & { userId: string }, inpu
     if (isUniqueViolation(error)) throw new StoreError('handle_taken', { field: 'handle' });
     throw error;
   }
+  forgetAddress(address, input.handle);
   return getShopSite(ctx);
+}
+
+/** A saved handle or published state changes what an address opens: this process asks again at once, the others within 60 seconds. */
+function forgetAddress(before: { hostname: string | null; handle: string | null } | null, handle: string): void {
+  if (!before) return;
+  forgetShopDomain(before.hostname, before.handle);
+  forgetShopDomain(null, handle);
 }

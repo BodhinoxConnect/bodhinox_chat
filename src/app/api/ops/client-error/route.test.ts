@@ -42,6 +42,15 @@ describe('[v1.1-b] POST /api/ops/client-error', () => {
     expect(h.reports).toEqual([]);
   });
 
+  it('accepts a report from a shop’s own address, from that address only (v1.4-f)', async () => {
+    const shop = { 'x-shop-domain': 'shop.brand.com', origin: 'http://shop.brand.com' };
+    expect((await post(valid, shop)).status).toBe(403);
+    vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', 'true');
+    expect((await post(valid, shop)).status).toBe(204);
+    expect((await post(valid, { ...shop, origin: ORIGIN })).status).toBe(403);
+    expect((await post(valid)).status).toBe(204);
+  });
+
   it('refuses a wrong or missing Origin and a cross-site fetch', async () => {
     expect((await post(valid, { origin: 'https://evil.example' })).status).toBe(403);
     expect((await POST(new Request(`${ORIGIN}/api/ops/client-error`, { method: 'POST', body: JSON.stringify(valid) }))).status).toBe(403);

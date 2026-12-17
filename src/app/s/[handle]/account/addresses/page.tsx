@@ -1,7 +1,7 @@
 // /s/<handle>/account/addresses: the signed-in buyer's saved addresses in this
 // shop (store plan Phase 5), at most five. Signed out goes back to the sign-in page.
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';

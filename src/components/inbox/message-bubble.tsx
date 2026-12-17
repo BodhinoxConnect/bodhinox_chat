@@ -35,6 +35,7 @@ import {
   MediaVideoBubble,
 } from './message-media';
 import { InteractivePreview } from '@/components/interactive/interactive-preview';
+import { VoiceTranscript } from './transcripts/voice-transcript';
 import { cardViews, IgButtonsPreview, IgCardsPreview } from './instagram-template-preview';
 import { OrderBubble, orderFromPayload } from '@/components/commerce/orders/order-bubble';
 import { WhatsAppPayBubble, whatsAppPayFromPayload } from './whatsapp-pay-bubble';
@@ -288,7 +289,9 @@ function MessageContent({
     message.media_url &&
     ['image', 'video', 'audio', 'document'].includes(message.content_type)
   ) {
-    return <InstagramMediaBubble message={message} tc={tc} />;
+    return message.content_type === 'audio'
+      ? <><InstagramMediaBubble message={message} tc={tc} /><VoiceTranscript messageId={message.id} /></>
+      : <InstagramMediaBubble message={message} tc={tc} />;
   }
 
   switch (message.content_type) {
@@ -387,7 +390,10 @@ function MessageContent({
       return (
         <div>
           {message.media_url ? (
-            <MediaAudioBubble message={message} t={t} />
+            <>
+              <MediaAudioBubble message={message} t={t} />
+              {message.sender_type === 'customer' && <VoiceTranscript messageId={message.id} />}
+            </>
           ) : (
             <MediaUnavailable label={t('audio')} t={t} />
           )}

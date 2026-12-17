@@ -3,13 +3,13 @@
 // Sort and page are plain links, so it works without JavaScript.
 
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { notFound } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { COLLECTION_SORTS } from '@/lib/commerce/catalogue/collection-rules';
 import { loadShopCollection } from '@/lib/commerce/public-shop';
-import { absoluteUrl } from '@/lib/commerce/shop-seo';
+import { shopLinker } from '@/lib/commerce/shop-base-url';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,11 +20,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { handle, slug } = await params;
   const page = await loadShopCollection(handle, slug);
   if (!page) return { robots: { index: false, follow: false } };
+  const url = (await shopLinker(handle))(`/s/${handle}/collections/${slug}`);
   return {
     title: page.collection.title, description: page.collection.description?.slice(0, 160) ?? undefined,
     // Store Batch 6: absolute canonical and og:url.
-    alternates: { canonical: absoluteUrl(`/s/${handle}/collections/${slug}`) },
-    openGraph: { type: 'website', url: absoluteUrl(`/s/${handle}/collections/${slug}`), siteName: page.shop.name, title: page.collection.title },
+    alternates: { canonical: url },
+    openGraph: { type: 'website', url, siteName: page.shop.name, title: page.collection.title },
   };
 }
 

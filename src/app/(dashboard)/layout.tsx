@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { notFound } from "next/navigation";
 import { getLocale } from "next-intl/server";
 import { PushDeviceClaim } from "@/components/notifications/push-device-claim";
 import { PwaClient } from "@/components/pwa/pwa-client";
+import { foreignPageHost } from "@/lib/commerce/shop-page-host";
 import { pushPreviewEnabled } from "@/lib/notifications/push-preview";
 import { pwaInstallEnabled, pwaMetadata, pwaViewport } from "@/lib/pwa/config";
 import { DashboardShell } from "./dashboard-shell";
@@ -35,11 +37,13 @@ export function generateViewport(): Viewport {
   return pwaViewport(pwaInstallEnabled());
 }
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  // v1.4-f: the proxy answers 404 for the app on a shop's own address, but paths ending in .png and the like skip it.
+  if ((await foreignPageHost()) !== null) notFound();
   return (
     <>
       <DashboardShell>{children}</DashboardShell>

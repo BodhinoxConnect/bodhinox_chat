@@ -3,7 +3,7 @@
  * design §4), following the public booking helpers.
  *
  * - The proxy lets these paths through before any session handling; every
- *   mutation checks its own Origin (assertOrigin).
+ *   mutation checks its own Origin (assertShopOrigin).
  * - Tokens are format-checked before the database is touched, then resolved
  *   through the SECURITY DEFINER lookup with the worker client; only
  *   sha256(token) reaches the database. Tenant work runs in withTenant(role
@@ -17,11 +17,13 @@
  */
 import { requestIpKey } from '@/lib/auth/request-ip';
 import { NextResponse } from 'next/server';
-import { assertOrigin } from '@/lib/auth/csrf';
 import { AuthError } from '@/lib/auth/errors';
 import { enforceAuthRateLimit } from '@/lib/auth/service';
 import { PlanLimitError, requireFeature } from '@/lib/billing/entitlements';
 import { requireSendingAllowed } from '@/lib/billing/suspension';
+import { customShopHost } from '@/lib/commerce/shop-domain-config';
+import { domainShop } from '@/lib/commerce/shop-domain-lookup';
+import { assertShopOrigin } from '@/lib/commerce/shop-origin';
 import { StoreError } from '@/lib/commerce/store-settings';
 import { isStorefrontTokenFormat, storefrontTokenHash } from '@/lib/commerce/storefront-token';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -75,7 +77,7 @@ export async function burstAllowed(scope: keyof typeof SHOP_BURST, request: Requ
 export interface ShopRef { accountId: string; sessionId: string; tokenHash: string }
 
 /**
- * The session a token belongs to, or null. A token that does not resolve
+ * The session a token belongs to, or null. On a shop's own address (v1.4-f) only that shop's tokens resolve. A token that does not resolve
  * counts against the caller's IP (throws a 429 AuthError past the limit).
  */
 export async function resolveToken(token: string, request: Request): Promise<ShopRef | null> {
@@ -83,7 +85,8 @@ export async function resolveToken(token: string, request: Request): Promise<Sho
   const tokenHash = storefrontTokenHash(token);
   const [hit] = await getWorkerPrisma().$queryRaw<{ account_id: string; session_id: string }[]>`
     SELECT account_id::text, session_id::text FROM resolve_storefront_token(${tokenHash})`;
-  if (hit) return { accountId: hit.account_id, sessionId: hit.session_id, tokenHash };
+  const host = customShopHost(request.headers);
+  if (hit && (!host || (await domainShop(host))?.accountId === hit.account_id)) return { accountId: hit.account_id, sessionId: hit.session_id, tokenHash };
   const { action, maximum, windowSeconds } = SHOP_LIMITS.resolveMiss;
   await enforceAuthRateLimit(action, clientIp(request), maximum, windowSeconds);
   return null;
@@ -168,7 +171,7 @@ export async function mutateSession(
   view: (tx: TenantTransaction, ref: ShopRef) => Promise<unknown>,
 ): Promise<NextResponse> {
   try {
-    assertOrigin(request);
+    assertShopOrigin(request);
     if (!(await burstAllowed('mutate', request))) return tooMany();
     const { token } = await params;
     if (!isStorefrontTokenFormat(token)) return notFound();
@@ -198,7 +201,7 @@ export async function sessionAction(
   options: { plan?: boolean } = {},
 ): Promise<NextResponse> {
   try {
-    assertOrigin(request);
+    assertShopOrigin(request);
     if (!(await burstAllowed('mutate', request))) return tooMany();
     const { token } = await params;
     if (!isStorefrontTokenFormat(token)) return notFound();

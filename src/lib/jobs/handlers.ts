@@ -195,6 +195,9 @@ export async function scheduleWork() {
   // P3 row 10a: hourly contact_date flow sweeps per workspace; nothing while AUTOMATION_RULES_INTO_FLOWS_ENABLED is off.
   await import('@/lib/flows/contact-event-start').then((m) => m.scheduleFlowDateSweeps())
     .catch(() => console.error('[worker] flow date sweep scheduling failed'));
+  // v1.4-f: proven shop addresses are checked once a day; nothing while SHOP_CUSTOM_DOMAIN_ENABLED is off.
+  await import('@/lib/commerce/shop-domains').then((m) => m.scheduleShopDomainChecks())
+    .catch(() => console.error('[worker] shop address check scheduling failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
@@ -400,6 +403,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       } finally {
         await unlockBroadcastDelivery(accountId, broadcastId);
       }
+    } else if (job.type === 'broadcast.ab_decide') {
+      await (await import('@/lib/broadcasts/ab-winner')).decideAbWinner(accountId, uuid(job.payload.broadcastId), job.id);
     } else if (job.type === 'automation.trigger') {
       await executeScheduledOccurrence(
         db,
@@ -674,7 +679,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // The reminder (or one step of the series) for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
       const step = job.payload.step ?? 1;
       if (step !== 1 && step !== 2 && step !== 3) throw new Error('Invalid cart reminder step');
-      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId, { sessionId: uuid(job.payload.sessionId), step });
+      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId,
+        { sessionId: uuid(job.payload.sessionId), step, confirmed: job.payload.confirmed === true });
     }
     else if (job.type === 'commerce.cod_confirm')
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
@@ -709,7 +715,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       await (await import('@/lib/commerce/winback')).runWinbackScan(accountId);
     else if (job.type === 'commerce.winback')
       // One win-back message, if every check still allows it; once per last order, an uncertain send is recorded, never repeated.
-      await (await import('@/lib/commerce/winback')).handleWinbackJob(accountId, { orderId: uuid(job.payload.orderId) });
+      await (await import('@/lib/commerce/winback')).handleWinbackJob(accountId,
+        { orderId: uuid(job.payload.orderId), confirmed: job.payload.confirmed === true });
     else if (job.type === 'shop.email_send')
       // One recipient of a shop email campaign: consent re-checked, sent once through an outbound intent; an uncertain send is shown, never repeated.
       await (await import('@/lib/commerce/email-jobs')).handleEmailSendJob(accountId, { campaignId: uuid(job.payload.campaignId), contactId: uuid(job.payload.contactId) });
@@ -719,6 +726,13 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'shop.referral_reward')
       // Settle a referral once the order is paid and the hold has passed: store credit for a customer's code, a commission figure for an affiliate's.
       await (await import('@/lib/commerce/referrals')).handleReferralRewardJob(accountId, { orderId: uuid(job.payload.orderId) });
+    else if (job.type === 'shop.domain_verify') {
+      // v1.4-f: looks for the TXT record of a claimed or proven shop address (DNS only) and queues its own next check; safe to repeat, sends nothing.
+      const attempt = job.payload.attempt;
+      if (!Number.isInteger(attempt) || (attempt as number) < 0 || (attempt as number) > 200) throw new Error('Invalid job counter');
+      await (await import('@/lib/commerce/shop-domains')).handleShopDomainVerifyJob(accountId,
+        { domainId: uuid(job.payload.domainId), attempt: attempt as number, manual: job.payload.manual === true });
+    }
     else if (job.type === 'commerce.review_request')
       // Ask the buyer to rate the order's main product three days after delivery; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/review-jobs')).handleReviewRequestJob(accountId,
@@ -778,6 +792,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'ai.auto_label')
       // Adds up to two of the workspace's labels to a new conversation; never sends.
       await (await import('@/lib/ai/auto-label')).handleAutoLabelJob(accountId, job.payload);
+    else if (job.type === 'ai.transcribe_audio')
+      // Writes out one customer voice note; stores only message_transcripts, never sends.
+      await (await import('@/lib/ai/transcribe/job')).handleTranscribeAudioJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts, jobId: job.id });
     else if (job.type === 'ai.insight_run')
       // One insight run from a fixed reporting query; skipped (not failed) when AI is unavailable.
       await (await import('@/lib/ai/insights/job')).handleInsightRunJob(accountId, job.payload, { attempts: job.attempts, maxAttempts: job.max_attempts });

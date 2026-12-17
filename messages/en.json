@@ -2727,7 +2727,8 @@
       "replied": "Replied",
       "unknown": "Unknown",
       "cancelled": "Cancelled",
-      "paused": "Paused"
+      "paused": "Paused",
+      "held": "Held back"
     },
     "detail": {
       "backToBroadcasts": "Back to Broadcasts",
@@ -13111,7 +13112,11 @@
         "redirect_duplicate": "This old address already has a redirect.",
         "redirect_limit": "You can have at most 200 redirects.",
         "signed_out": "Please sign in again.",
-        "address_limit": "You can save up to 5 addresses. Delete one to add another."
+        "address_limit": "You can save up to 5 addresses. Delete one to add another.",
+        "invalid_domain": "Enter a web address such as shop.yourbrand.com, without a path.",
+        "domain_needs_subdomain": "Use an address with a name in front, such as shop.yourbrand.com. The bare domain cannot be connected.",
+        "domain_taken": "This web address is already connected to another shop.",
+        "domain_exists": "Your shop already has a web address. Remove it first."
       },
       "title": "Store settings",
       "subtitle": "Currency, tax, checkout, seller details, shipping and coupons for your storefront.",
@@ -13967,6 +13972,45 @@
         "sitemap_products": "More than {limit, number} products are live: the sitemap lists the {limit, number} changed most recently. Every product is still reachable through its category and All products.",
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
+      },
+      "domain": {
+        "title": "Your own web address",
+        "hint": "Open your shop at an address you own, such as shop.yourbrand.com. Your /s/ address keeps working.",
+        "needsShop": "Save your shop first, then add a web address.",
+        "address": "Web address",
+        "addressHint": "Use a name in front of your domain, such as shop.yourbrand.com. You need access to its DNS settings.",
+        "add": "Add address",
+        "none": "No web address has been added.",
+        "status": {
+          "pending": "Waiting for the DNS record. We check again on our own for 3 days.",
+          "verified": "You proved that the address is yours. Our team is connecting it now; new records to add may appear below.",
+          "active": "Connected. Your shop opens at this address. Carts and sign-ins from the /s/ address do not move over, so buyers start fresh here.",
+          "stopped": "Stopped. Your shop no longer opens at this address and uses its /s/ address again. To use it again, add the TXT record below and press Check now; our team then connects it."
+        },
+        "checkError": {
+          "not_found": "We did not find the TXT record yet. New records can take a few hours to appear.",
+          "mismatch": "We found a TXT record, but its value is different. Copy the value again.",
+          "dns_error": "The DNS of this domain did not answer. We will try again.",
+          "taken": "Another shop already proved this address. Remove it and use a different one."
+        },
+        "stoppedNotFound": "The TXT record was missing when we checked twice.",
+        "stoppedMismatch": "The TXT record had a different value when we checked twice.",
+        "recordMissing": "We did not find your TXT record at the last check. Add it back today, or this address stops working.",
+        "lastChecked": "Last checked {time}.",
+        "recordsHint": "Add these records in the DNS settings of your domain and keep them there. We check the TXT record every day; without it the address stops working.",
+        "recordName": "Name",
+        "recordValue": "Value",
+        "copy": "Copy {value}",
+        "copied": "Copied.",
+        "copyFailed": "Could not copy. Select the text and copy it yourself.",
+        "open": "Open shop",
+        "checkNow": "Check now",
+        "checking": "Checking. The result shows here in a moment.",
+        "remove": "Remove address",
+        "removed": "Web address removed.",
+        "removeTitle": "Remove {address}?",
+        "removeBody": "Links that use this address stop working. Your shop stays open at its /s/ address.",
+        "failed": "Something went wrong. Try again."
       }
     },
     "storeEditor": {
@@ -14440,6 +14484,48 @@
         "value": "Value",
         "truncated": "The lists are cut; the totals cover the first 5,000 items.",
         "basis": "Cost is the unit cost of the newest purchase order line that received this item."
+      },
+      "automations": {
+        "title": "Automations",
+        "description": "What each shop automation sent in this period, and the orders that followed within 7 days.",
+        "download": "Download CSV",
+        "automation": "Automation",
+        "sent": "Sent",
+        "failed": "Failed",
+        "orders": "Orders",
+        "revenue": "Revenue",
+        "cost": "Message cost (estimate)",
+        "rate": "Recovery rate",
+        "total": "Total",
+        "unclear": "{count, plural, one {# message has} other {# messages have}} an unclear result and may not have arrived.",
+        "unclearLink": "Open Needs review",
+        "costKnown": "Cost known for {known} of {sent} sent messages.",
+        "notMeasured": "Not measured",
+        "names": {
+          "cart_reminder": "Cart reminder {step}",
+          "browse_reminder": "Browse reminder",
+          "winback": "Win-back message",
+          "repeat_purchase": "Reorder reminder",
+          "review_request": "Review request",
+          "cod_confirm": "Cash on delivery confirmation",
+          "checkout_abandoned": "{store}: checkout reminder {step}",
+          "order_created": "{store}: order created",
+          "order_paid": "{store}: order paid",
+          "order_fulfilled": "{store}: order shipped",
+          "order_cancelled": "{store}: order cancelled"
+        },
+        "rulesTitle": "How orders are counted",
+        "rules": {
+          "lastTouch": "An order is counted once, for the last of these messages the customer received before ordering.",
+          "window": "The message must have arrived in the 7 days before the order.",
+          "stores": "Cart and browse reminders count your own shop and chat orders. Shopify and WooCommerce checkout reminders count only orders from that kind of store. Win-back, reorder and review messages count any order.",
+          "cod": "A cash on delivery confirmation counts its own order once the customer has confirmed it and the order is paid or shipped, unless another message already brought it in.",
+          "updates": "Order updates from a store, such as “order shipped”, do not bring in orders, so they show a dash.",
+          "refunds": "Only paid or shipped orders count. Refunds are taken off the revenue, and currencies are never added together.",
+          "recent": "Orders are followed for 7 days after a message, so the figures for recent days can still grow.",
+          "cost": "The message cost is an estimate: messages are matched by customer and time, and priced at your own average price at Meta in the last 30 days.",
+          "campaigns": "Sales shown on Broadcasts are a separate report. The same order can appear there too, so do not add the two."
+        }
       }
     },
     "counter": {
@@ -15270,6 +15356,35 @@
     "last30Days": "Last 30 days",
     "customRange": "Custom range",
     "jumpNotFound": "That message is too far back in the history to show here."
+  },
+  "InboxTranscripts": {
+    "transcribe": "Transcribe",
+    "pending": "Writing out this voice note…",
+    "label": "Transcript",
+    "empty": "No speech found in this voice note.",
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "translate": "Translate",
+    "translating": "Translating…",
+    "translation": "Translation",
+    "tryAgain": "Try again",
+    "limit": "This voice note was tried too many times.",
+    "notAvailable": "Voice note transcripts are not available right now.",
+    "requestFailed": "The voice note could not be sent for transcription. Try again.",
+    "translateFailed": "The transcript could not be translated. Try again.",
+    "reasons": {
+      "too_large": "This voice note is too large to transcribe.",
+      "too_long": "This voice note is too long to transcribe.",
+      "unsupported": "This audio format cannot be transcribed.",
+      "media_missing": "The audio file could not be found.",
+      "media_expired": "The audio file is no longer available.",
+      "not_configured": "Transcription is not set up.",
+      "switched_off": "Voice note transcripts are turned off.",
+      "quota": "This month's AI limit is used up.",
+      "timeout": "Transcribing took too long.",
+      "unavailable": "The transcription service is busy.",
+      "provider_error": "The voice note could not be transcribed."
+    }
   },
   "Billing": {
     "title": "Billing",
@@ -19491,7 +19606,8 @@
       "aiUsage": "AI usage and cost",
       "aiPrices": "AI prices",
       "tickets": "Customer tickets",
-      "whatsapp": "WhatsApp accounts"
+      "whatsapp": "WhatsApp accounts",
+      "shopDomains": "Shop web addresses"
     },
     "overview": {
       "intro": "Every action here is recorded in the platform audit trail and in the affected workspace's audit log.",
@@ -20748,6 +20864,51 @@
         "unknown_account": "That workspace does not exist.",
         "rate_limited": "Too many tries. Wait a minute and try again.",
         "failed": "Could not turn the list off. Try again."
+      }
+    },
+    "shopDomains": {
+      "title": "Shop web addresses",
+      "intro": "Addresses that sellers proved are theirs. Add each one in the hosting console, enter the records it gives, wait for the certificate, then activate it.",
+      "empty": "No shop web addresses",
+      "emptyHelp": "An address appears here once its seller added our DNS record.",
+      "loadFailed": "Could not load the shop web addresses.",
+      "status": {
+        "verified": "To connect",
+        "active": "Active",
+        "stopped": "Stopped",
+        "removing": "To remove"
+      },
+      "proven": "Proven",
+      "since": "Active since",
+      "record": {
+        "not_found": "The TXT record is missing.",
+        "mismatch": "The TXT record has a different value.",
+        "taken": "Another shop has proven this address."
+      },
+      "lastChecked": "Last checked",
+      "stoppedHelp": "This address was stopped because the seller's TXT record was gone at two checks. It may have a new owner. If the seller adds the record again and presses Check now, it moves back to To connect. If the shop was abandoned, release it.",
+      "cname": "CNAME target",
+      "txtName": "TXT name (if given)",
+      "txtValue": "TXT value (if given)",
+      "saveRecords": "Save records",
+      "saved": "Records saved. The seller sees them now.",
+      "activate": "Activate",
+      "activateHelp": "Activate only when the hosting console shows the address as connected with a certificate. Buyers see the shop there at once.",
+      "reason": "Reason (at least 10 characters)",
+      "deactivate": "Switch off",
+      "release": "Release",
+      "releaseHelp": "Release takes the address away from this shop for good, so that another shop can prove it. Use it when the address has a new owner or the shop was abandoned.",
+      "removeHelp": "This address was taken off. Delete it in the hosting console, then confirm here.",
+      "liveElsewhere": "Another shop uses this address now. Do not delete it in the hosting console; only confirm here.",
+      "purge": "Done, take off the list",
+      "errors": {
+        "invalid": "Check what you entered and try again.",
+        "reason_required": "Enter a reason of at least 10 characters.",
+        "invalid_shop_domain_records": "Enter valid records. The CNAME target is a host name, and the TXT name and value go together.",
+        "unknown_shop_domain": "This address is no longer on the list. Reload the page.",
+        "shop_domain_state": "The status of this address changed, or its records are missing. Reload the page.",
+        "rate_limited": "Too many requests. Wait a moment.",
+        "failed": "Something went wrong. Try again."
       }
     }
   },
@@ -22260,7 +22421,54 @@
       "version": "Version",
       "clicks": "Link clicks",
       "orders": "Orders",
-      "sales": "Sales"
+      "sales": "Sales",
+      "holdout": {
+        "title": "Hold back part of the audience",
+        "hint": "Send both versions to some people first. After the wait, the people held back get the version that did better.",
+        "share": "Share held back",
+        "metric": "Choose the winner by",
+        "wait": "Wait",
+        "hours": "{count, plural, one {# hour} other {# hours}}",
+        "metrics": {
+          "read": "Reads",
+          "click": "Link clicks",
+          "reply": "Replies"
+        },
+        "readHint": "Reads do not count people who turned off read receipts in WhatsApp.",
+        "clickNeedsLink": "Link clicks need a tracked link button in both versions.",
+        "split": "About {a} people get version A, {b} get version B and {held} are held back.",
+        "tooFew": "Too few people for an automatic choice. You will choose the winner yourself.",
+        "summary": "{held} people are held back for {hours, plural, one {# hour} other {# hours}}, then get the better version.",
+        "confirm": "{held} people are held back. Half of the others get {a} and half get {b}. After {hours, plural, one {# hour} other {# hours}} the people held back get the version that did better.",
+        "sampling": "The first messages are being sent. {count, plural, one {# person is} other {# people are}} held back until {hours, plural, one {# hour} other {# hours}} after that.",
+        "waiting": "{count, plural, one {# person is} other {# people are}} held back. The better version is chosen on {when}, by this measure: {metric}.",
+        "overdue": "The automatic choice did not run. Choose the version to send.",
+        "reasons": {
+          "small_sample": "Too few people got the first messages to choose automatically. Choose the version to send.",
+          "template_unavailable": "The better version cannot be sent because Meta has not approved its template. Choose the version to send.",
+          "offer_ended": "The better version cannot be sent because its offer has ended. Choose the version to send."
+        },
+        "stopped": "This campaign was stopped before the people held back got a message.",
+        "releasedAuto": "{version} did better and was chosen automatically for the people held back.",
+        "releasedTie": "Both versions did equally well, so {version} was chosen automatically for the people held back.",
+        "releasedManual": "{version} was chosen by a team member for the people held back.",
+        "decidedOn": "{metric} when it was chosen: version A {a}, version B {b}.",
+        "heldNow": "Held back now: {count}",
+        "pausedNote": "This campaign is paused, so nothing is chosen automatically. Choosing a version starts it again.",
+        "sendA": "Send A",
+        "sendB": "Send B",
+        "confirmTitle": "Send {version} to the people held back?",
+        "confirmBody": "{count, plural, one {# person gets} other {# people get}} this version. You cannot change it afterwards.",
+        "sentToast": "{count, plural, one {# person gets} other {# people get}} this version now.",
+        "errors": {
+          "sample_sending": "The first messages are still being sent. Try again once they are out.",
+          "already_released": "A version was already chosen.",
+          "not_active": "This campaign is no longer running.",
+          "template_unavailable": "Meta has not approved the template of this version. Choose the other one.",
+          "offer_ended": "The offer of this version has ended. Choose the other one.",
+          "failed": "Could not send this version. Try again."
+        }
+      }
     }
   },
   "Sales": {
@@ -22915,6 +23123,10 @@
           "name": "Polish my message",
           "desc": "Fixes or rewrites the message you typed, when you ask in the inbox: grammar, length, tone or your own prompts. You check it and send it."
         },
+        "transcribe": {
+          "name": "Voice notes as text",
+          "desc": "Writes out customers' voice notes under the audio in the inbox, so your team can read and search them. Voice notes are sent to the AI provider to be written out."
+        },
         "route": {
           "name": "Route to staff",
           "desc": "Sends health and other sensitive questions to a person instead of answering, in every conversation."
@@ -22993,6 +23205,7 @@
         "label": "Auto-labelling",
         "translate": "Translation",
         "rewrite": "Polish my message",
+        "transcribe": "Voice notes as text",
         "other": "Tests and other"
       }
     },
@@ -25756,6 +25969,37 @@
         "login_phone_changed": "Your phone number was changed meanwhile. Start again.",
         "whatsapp_unavailable": "Codes on WhatsApp are not available right now. Use another method."
       }
+    }
+  },
+  "AiHandoffOptions": {
+    "title": "When the agent hands over",
+    "messageLabel": "Message to the customer",
+    "messageHint": "Sent once, before the chat goes to a person, when the agent does not know the answer or the customer asks for a person. Not sent when a handoff keyword or the reply limit hands the chat over.",
+    "modeNone": "None",
+    "modeWorkspace": "Holding message",
+    "modeWorkspaceHint": "Uses the holding message from AI > Behaviour.",
+    "modeCustom": "Own message",
+    "customLabel": "Own message",
+    "customPlaceholder": "Thanks for your question. A colleague will reply here soon.",
+    "counter": "{count}/{max}",
+    "onSensitive": "Also send it when the AI stops for safety",
+    "onSensitiveHint": "For example after a health question, or when a safety check held back the answer.",
+    "toLabel": "Hand the chat to",
+    "toHint": "If that person cannot take the chat, it goes to the person in the AI settings, or to the team queue. Safety hand-overs always go to the person in the AI settings.",
+    "toDefault": "Same as AI settings",
+    "toPerson": "A person",
+    "toQueue": "Team queue",
+    "toLastHandler": "Last person who handled this customer",
+    "toLastHandlerHint": "The last person who replied to this customer or had the chat, if they can take it now.",
+    "personLabel": "Person",
+    "personPlaceholder": "Choose a person",
+    "formerMember": "Former member",
+    "instagramTooLong": "Too long for Instagram. Customers there get the holding message instead.",
+    "errors": {
+      "message_empty": "Write the message, or choose another option.",
+      "message_too_long": "Use {max} characters or fewer.",
+      "message_content": "Remove placeholders like '{{'name'}}' and unusual characters.",
+      "person_missing": "Choose a person."
     }
   }
 }

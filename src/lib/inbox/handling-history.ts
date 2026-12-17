@@ -9,7 +9,7 @@
 // UI calls them a former member.
 import { Prisma } from '@prisma/client';
 
-import { withTenant, type TenantContext } from '@/lib/db/tenant';
+import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { conversationVisible } from './visibility-sql';
 
 export type HandlingKind = 'assigned' | 'unassigned' | 'resolved' | 'reopened';
@@ -103,6 +103,32 @@ export function handledBySql(memberId: string): Prisma.Sql {
         AND (e.to_user_id = ${memberId}::uuid OR e.actor_user_id = ${memberId}::uuid))
     OR EXISTS (SELECT 1 FROM messages m
       WHERE m.account_id = c.account_id AND m.sender_id = ${memberId}::uuid AND m.conversation_id = c.id))`;
+}
+
+/** Conversations of one customer that lastHandlersTx looks at, newest first. */
+const LAST_HANDLER_CONVERSATIONS = 20;
+
+/**
+ * Who handled this customer, newest first: they replied, were given the chat or had it when it was resolved, in any of
+ * the customer's recent conversations. The caller checks who may still take a chat (people may have left). Not the
+ * person who made an assignment: the worker writes as the AI's configured owner.
+ */
+export async function lastHandlersTx(tx: TenantTransaction, accountId: string, contactId: string, limit = 5): Promise<string[]> {
+  const rows = await tx.$queryRaw<{ user_id: string }[]>(Prisma.sql`
+    WITH recent AS (
+      SELECT c.id FROM conversations c WHERE c.account_id = ${accountId}::uuid AND c.contact_id = ${contactId}::uuid
+      ORDER BY c.last_message_at DESC NULLS LAST, c.id LIMIT ${LAST_HANDLER_CONVERSATIONS}
+    ), handled AS (
+      SELECT e.to_user_id AS user_id, e.created_at FROM conversation_handling_events e
+      WHERE e.account_id = ${accountId}::uuid AND e.conversation_id IN (SELECT id FROM recent)
+        AND e.kind IN ('assigned', 'resolved') AND e.to_user_id IS NOT NULL
+      UNION ALL
+      SELECT m.sender_id, m.created_at FROM messages m
+      WHERE m.account_id = ${accountId}::uuid AND m.conversation_id IN (SELECT id FROM recent)
+        AND m.sender_type = 'agent' AND m.sender_id IS NOT NULL
+    )
+    SELECT user_id::text AS user_id FROM handled GROUP BY user_id ORDER BY max(created_at) DESC, user_id LIMIT ${limit}`);
+  return rows.map((r) => r.user_id.toLowerCase());
 }
 
 /** The most conversation ids one "Handled by" lookup returns. */

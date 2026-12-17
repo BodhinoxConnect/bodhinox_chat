@@ -7,7 +7,7 @@
  * are fixed shop paths or https URLs (ShopLink).
  */
 import type { ReactNode } from 'react';
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import { BadgeCheck, Banknote, Headset, Leaf, MessageCircle, Play, RotateCcw, ShieldCheck, Star, Truck, type LucideIcon } from 'lucide-react';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { categoryPath } from '@/lib/commerce/shop-paths';

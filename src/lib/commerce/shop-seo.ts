@@ -45,10 +45,14 @@ export function productListing({ product, seo }: ProductSeoInput): { title: stri
   };
 }
 
-/** schema.org Product with its offer (or price range), availability, SKU and rating, plus the page's BreadcrumbList. */
-export function productJsonLd(input: ProductSeoInput, origin = shopOrigin()): object[] {
+/**
+ * `link` makes a page path absolute (shopLinker: the shop's own address when it has one); images always stay on `origin`.
+ *
+ * schema.org Product with its offer (or price range), availability, SKU and rating, plus the page's BreadcrumbList.
+ */
+export function productJsonLd(input: ProductSeoInput, origin = shopOrigin(), link: (path: string) => string = (path) => absoluteUrl(path, origin)): object[] {
   const { handle, product, currency, seo, shopName } = input;
-  const url = absoluteUrl(productPath(handle, product), origin);
+  const url = link(productPath(handle, product));
   const listing = productListing(input);
   const prices = product.variants.map((v) => v.priceMinor);
   const low = Math.min(...prices), high = Math.max(...prices);
@@ -71,9 +75,9 @@ export function productJsonLd(input: ProductSeoInput, origin = shopOrigin()): ob
       : {}),
   };
   const crumbs = [
-    { name: shopName, url: absoluteUrl(`/s/${handle}`, origin) },
+    { name: shopName, url: link(`/s/${handle}`) },
     ...(product.categoryId && product.categoryName
-      ? [{ name: product.categoryName, url: absoluteUrl(categoryPath(handle, { id: product.categoryId, slug: product.categorySlug }), origin) }] : []),
+      ? [{ name: product.categoryName, url: link(categoryPath(handle, { id: product.categoryId, slug: product.categorySlug })) }] : []),
     { name: product.name, url },
   ];
   const breadcrumbLd = {

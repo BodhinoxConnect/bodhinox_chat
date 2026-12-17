@@ -329,7 +329,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "commerce.catalogue.product": { crumbs: ["Catalogue", "Product"], files: ["src/components/commerce/catalogue-admin/product-editor.tsx", "src/components/commerce/catalogue-admin/product-form.tsx", "src/app/(dashboard)/commerce/catalogue/[id]/page.tsx"] },
   "commerce.products": { crumbs: ["WhatsApp products"], files: ["src/components/commerce/catalog/products-view.tsx", "src/app/(dashboard)/commerce/products/page.tsx"] },
   "commerce.reviews": { crumbs: ["Reviews"], files: ["src/components/commerce/reviews/reviews-panel.tsx", "src/app/(dashboard)/commerce/reviews/page.tsx"] },
-  "commerce.insights": { crumbs: ["Shop reports"], files: ["src/components/commerce/insights/insights-panel.tsx", "src/app/(dashboard)/commerce/insights/page.tsx"] },
+  "commerce.insights": { crumbs: ["Shop reports"], files: ["src/components/commerce/insights/insights-panel.tsx", "src/components/commerce/insights/automations-panel.tsx", "src/app/(dashboard)/commerce/insights/page.tsx"] },
   "commerce.store": { crumbs: ["Online store"], files: ["src/components/commerce/store-site/store-site-panel.tsx", "src/app/(dashboard)/commerce/store/page.tsx"] },
   "commerce.store.editor": { crumbs: ["Online store", "Store editor"], files: ["src/components/commerce/store-site/theme-editor.tsx", "src/app/(dashboard)/commerce/store/editor/page.tsx"] },
   "commerce.settings": { crumbs: ["Store settings"], files: ["src/components/commerce/settings/store-settings-panel.tsx", "src/app/(dashboard)/commerce/settings/page.tsx"] },
@@ -402,6 +402,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "platform.health": { crumbs: ["Health"], files: ["src/app/(platform)/platform/health/page.tsx"] },
   "platform.support": { crumbs: ["Support access"], files: ["src/app/(platform)/platform/support/page.tsx"] },
   "platform.whatsapp": { crumbs: ["WhatsApp accounts"], files: ["src/app/(platform)/platform/whatsapp/page.tsx"] },
+  "platform.shop-domains": { crumbs: ["Shop web addresses"], files: ["src/app/(platform)/platform/shop-domains/page.tsx"] },
   "platform.team": { crumbs: ["Team"], files: ["src/app/(platform)/platform/team/page.tsx"] },
   "platform.tickets": { crumbs: ["Tickets"], files: ["src/app/(platform)/platform/tickets/page.tsx", "src/app/(platform)/_components/support-tickets-summary.tsx"] },
 };

@@ -1,8 +1,8 @@
 // Pure helpers for the AI page's Assistant features tab (unit-tested).
 
-export type FeatureKey = 'summary' | 'suggest' | 'assess' | 'insights' | 'label' | 'translate' | 'rewrite' | 'route'
+export type FeatureKey = 'summary' | 'suggest' | 'assess' | 'insights' | 'label' | 'translate' | 'rewrite' | 'transcribe' | 'route'
 export type SettingKey = 'summaries_enabled' | 'suggestions_enabled' | 'assessment_enabled' | 'insights_enabled'
-  | 'labelling_enabled' | 'translation_enabled' | 'rewrite_enabled' | 'route_to_staff_enabled'
+  | 'labelling_enabled' | 'translation_enabled' | 'rewrite_enabled' | 'transcripts_enabled' | 'route_to_staff_enabled'
 
 /** Each feature row and the workspace switch it flips, in the order shown. */
 export const FEATURES: { key: FeatureKey; setting: SettingKey }[] = [
@@ -12,12 +12,14 @@ export const FEATURES: { key: FeatureKey; setting: SettingKey }[] = [
   { key: 'label', setting: 'labelling_enabled' },
   { key: 'translate', setting: 'translation_enabled' },
   { key: 'rewrite', setting: 'rewrite_enabled' },
+  { key: 'transcribe', setting: 'transcripts_enabled' },
   { key: 'route', setting: 'route_to_staff_enabled' },
   { key: 'insights', setting: 'insights_enabled' },
 ]
 
-/** The rows to show: Polish only while the deployment offers it (AI_REWRITE_ENABLED). */
-export const visibleFeatures = (rewriteAvailable: boolean) => FEATURES.filter((f) => f.key !== 'rewrite' || rewriteAvailable)
+/** The rows to show: Polish and voice note transcripts only while the deployment offers them (AI_REWRITE_ENABLED, VOICE_TRANSCRIPTS_ENABLED). */
+export const visibleFeatures = (rewriteAvailable: boolean, transcriptsAvailable: boolean) =>
+  FEATURES.filter((f) => (f.key !== 'rewrite' || rewriteAvailable) && (f.key !== 'transcribe' || transcriptsAvailable))
 
 export const TEAM_LANGUAGES = ['en', 'hi', 'te', 'ta', 'mr', 'kn', 'ml', 'bn', 'gu', 'pa', 'es', 'pt', 'ko', 'fr', 'de', 'ar'] as const
 

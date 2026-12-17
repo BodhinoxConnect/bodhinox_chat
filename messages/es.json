@@ -2727,7 +2727,8 @@
       "replied": "Respondido",
       "unknown": "Desconocido",
       "cancelled": "Cancelada",
-      "paused": "En pausa"
+      "paused": "En pausa",
+      "held": "En espera"
     },
     "detail": {
       "backToBroadcasts": "Volver a difusiones",
@@ -13111,7 +13112,11 @@
         "redirect_duplicate": "Esta dirección antigua ya tiene una redirección.",
         "redirect_limit": "Puedes tener como máximo 200 redirecciones.",
         "signed_out": "Inicia sesión de nuevo.",
-        "address_limit": "Puedes guardar hasta 5 direcciones. Elimina una para añadir otra."
+        "address_limit": "Puedes guardar hasta 5 direcciones. Elimina una para añadir otra.",
+        "invalid_domain": "Escribe una dirección web como tienda.tumarca.com, sin ruta.",
+        "domain_needs_subdomain": "Usa una dirección con un nombre delante, como tienda.tumarca.com. El dominio solo no se puede conectar.",
+        "domain_taken": "Esta dirección web ya está conectada a otra tienda.",
+        "domain_exists": "Tu tienda ya tiene una dirección web. Quítala primero."
       },
       "title": "Ajustes de la tienda",
       "subtitle": "Moneda, impuestos, pago, datos del vendedor, envío y cupones de tu tienda en línea.",
@@ -13967,6 +13972,45 @@
         "sitemap_products": "More than {limit, number} products are live: the sitemap lists the {limit, number} changed most recently. Every product is still reachable through its category and All products.",
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
+      },
+      "domain": {
+        "title": "Tu propia dirección web",
+        "hint": "Abre tu tienda en una dirección tuya, como tienda.tumarca.com. Tu dirección /s/ sigue funcionando.",
+        "needsShop": "Guarda primero tu tienda y después añade una dirección web.",
+        "address": "Dirección web",
+        "addressHint": "Usa un nombre delante de tu dominio, como tienda.tumarca.com. Necesitas acceso a su configuración de DNS.",
+        "add": "Añadir dirección",
+        "none": "No se ha añadido ninguna dirección web.",
+        "status": {
+          "pending": "Esperando el registro DNS. Lo comprobamos automáticamente durante 3 días.",
+          "verified": "Has demostrado que la dirección es tuya. Nuestro equipo la está conectando; abajo pueden aparecer nuevos registros para añadir.",
+          "active": "Conectada. Tu tienda se abre en esta dirección. Los carritos y los inicios de sesión de la dirección /s/ no se trasladan, así que los compradores empiezan de cero aquí.",
+          "stopped": "Detenida. Tu tienda ya no se abre en esta dirección y vuelve a usar su dirección /s/. Para usarla de nuevo, añade el registro TXT de abajo y pulsa Comprobar ahora; después nuestro equipo la conecta."
+        },
+        "checkError": {
+          "not_found": "Aún no encontramos el registro TXT. Los registros nuevos pueden tardar unas horas en aparecer.",
+          "mismatch": "Encontramos un registro TXT, pero su valor es distinto. Copia el valor de nuevo.",
+          "dns_error": "El DNS de este dominio no respondió. Lo intentaremos de nuevo.",
+          "taken": "Otra tienda ya demostró que esta dirección es suya. Quítala y usa otra."
+        },
+        "stoppedNotFound": "El registro TXT no estaba en dos comprobaciones seguidas.",
+        "stoppedMismatch": "El registro TXT tenía otro valor en dos comprobaciones seguidas.",
+        "recordMissing": "No encontramos tu registro TXT en la última comprobación. Vuelve a añadirlo hoy o esta dirección dejará de funcionar.",
+        "lastChecked": "Última comprobación: {time}.",
+        "recordsHint": "Añade estos registros en la configuración de DNS de tu dominio y no los quites. Comprobamos el registro TXT todos los días; sin él, la dirección deja de funcionar.",
+        "recordName": "Nombre",
+        "recordValue": "Valor",
+        "copy": "Copiar {value}",
+        "copied": "Copiado.",
+        "copyFailed": "No se pudo copiar. Selecciona el texto y cópialo tú.",
+        "open": "Abrir tienda",
+        "checkNow": "Comprobar ahora",
+        "checking": "Comprobando. El resultado aparecerá aquí en un momento.",
+        "remove": "Quitar dirección",
+        "removed": "Dirección web quitada.",
+        "removeTitle": "¿Quitar {address}?",
+        "removeBody": "Los enlaces que usan esta dirección dejarán de funcionar. Tu tienda sigue abierta en su dirección /s/.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
       }
     },
     "storeEditor": {
@@ -14440,6 +14484,48 @@
         "value": "Valor",
         "truncated": "Las listas están recortadas; los totales cubren los primeros 5000 artículos.",
         "basis": "El costo es el costo unitario de la línea de orden de compra más reciente que recibió este artículo."
+      },
+      "automations": {
+        "title": "Automatizaciones",
+        "description": "Lo que envió cada automatización de la tienda en este periodo y los pedidos que llegaron en los 7 días siguientes.",
+        "download": "Descargar CSV",
+        "automation": "Automatización",
+        "sent": "Enviados",
+        "failed": "Fallidos",
+        "orders": "Pedidos",
+        "revenue": "Ingresos",
+        "cost": "Costo de mensajes (estimado)",
+        "rate": "Tasa de recuperación",
+        "total": "Total",
+        "unclear": "{count, plural, one {# mensaje tiene} other {# mensajes tienen}} un resultado incierto y quizá no llegó.",
+        "unclearLink": "Abrir Por revisar",
+        "costKnown": "Costo conocido de {known} de {sent} mensajes enviados.",
+        "notMeasured": "Sin medir",
+        "names": {
+          "cart_reminder": "Recordatorio de carrito {step}",
+          "browse_reminder": "Recordatorio de navegación",
+          "winback": "Mensaje para recuperar clientes",
+          "repeat_purchase": "Recordatorio de recompra",
+          "review_request": "Solicitud de reseña",
+          "cod_confirm": "Confirmación de pago contra entrega",
+          "checkout_abandoned": "{store}: recordatorio de compra {step}",
+          "order_created": "{store}: pedido creado",
+          "order_paid": "{store}: pedido pagado",
+          "order_fulfilled": "{store}: pedido enviado",
+          "order_cancelled": "{store}: pedido cancelado"
+        },
+        "rulesTitle": "Cómo se cuentan los pedidos",
+        "rules": {
+          "lastTouch": "Un pedido se cuenta una sola vez, para el último de estos mensajes que el cliente recibió antes de comprar.",
+          "window": "El mensaje debe haber llegado en los 7 días anteriores al pedido.",
+          "stores": "Los recordatorios de carrito y de navegación cuentan los pedidos de tu propia tienda y del chat. Los recordatorios de compra de Shopify y WooCommerce cuentan solo los pedidos de ese tipo de tienda. Los mensajes de recuperación, recompra y reseña cuentan cualquier pedido.",
+          "cod": "Una confirmación de pago contra entrega cuenta su propio pedido cuando el cliente lo ha confirmado y el pedido está pagado o enviado, salvo que otro mensaje ya lo haya conseguido.",
+          "updates": "Los avisos de pedido de una tienda, como «pedido enviado», no generan pedidos, por eso muestran un guion.",
+          "refunds": "Solo cuentan los pedidos pagados o enviados. Los reembolsos se restan de los ingresos y las monedas nunca se suman entre sí.",
+          "recent": "Los pedidos se siguen durante 7 días después de un mensaje, así que las cifras de los días recientes aún pueden crecer.",
+          "cost": "El costo de los mensajes es una estimación: se relacionan por cliente y hora, y se calculan con tu propio precio medio en Meta de los últimos 30 días.",
+          "campaigns": "Las ventas que se ven en Difusiones son otro informe. El mismo pedido puede aparecer también allí, así que no sumes los dos."
+        }
       }
     },
     "counter": {
@@ -15270,6 +15356,35 @@
     "last30Days": "Últimos 30 días",
     "customRange": "Rango personalizado",
     "jumpNotFound": "Ese mensaje está demasiado atrás en el historial para mostrarlo aquí."
+  },
+  "InboxTranscripts": {
+    "transcribe": "Transcribir",
+    "pending": "Transcribiendo esta nota de voz…",
+    "label": "Transcripción",
+    "empty": "No se encontró voz en esta nota de voz.",
+    "showMore": "Ver más",
+    "showLess": "Ver menos",
+    "translate": "Traducir",
+    "translating": "Traduciendo…",
+    "translation": "Traducción",
+    "tryAgain": "Intentar de nuevo",
+    "limit": "Esta nota de voz se intentó demasiadas veces.",
+    "notAvailable": "Las transcripciones de notas de voz no están disponibles ahora.",
+    "requestFailed": "No se pudo enviar la nota de voz para transcribirla. Inténtalo de nuevo.",
+    "translateFailed": "No se pudo traducir la transcripción. Inténtalo de nuevo.",
+    "reasons": {
+      "too_large": "Esta nota de voz es demasiado grande para transcribirla.",
+      "too_long": "Esta nota de voz es demasiado larga para transcribirla.",
+      "unsupported": "Este formato de audio no se puede transcribir.",
+      "media_missing": "No se encontró el archivo de audio.",
+      "media_expired": "El archivo de audio ya no está disponible.",
+      "not_configured": "La transcripción no está configurada.",
+      "switched_off": "Las transcripciones de notas de voz están desactivadas.",
+      "quota": "Se agotó el límite de IA de este mes.",
+      "timeout": "La transcripción tardó demasiado.",
+      "unavailable": "El servicio de transcripción está ocupado.",
+      "provider_error": "No se pudo transcribir la nota de voz."
+    }
   },
   "Billing": {
     "title": "Facturación",
@@ -19491,7 +19606,8 @@
       "aiUsage": "Uso y coste de IA",
       "aiPrices": "Precios de IA",
       "tickets": "Tickets de clientes",
-      "whatsapp": "Cuentas de WhatsApp"
+      "whatsapp": "Cuentas de WhatsApp",
+      "shopDomains": "Direcciones web de tiendas"
     },
     "overview": {
       "intro": "Cada acción aquí queda registrada en la auditoría de la plataforma y en el registro de auditoría del espacio de trabajo afectado.",
@@ -20748,6 +20864,51 @@
         "unknown_account": "Ese espacio de trabajo no existe.",
         "rate_limited": "Demasiados intentos. Espera un minuto e inténtalo de nuevo.",
         "failed": "No se pudo desactivar la lista. Inténtalo de nuevo."
+      }
+    },
+    "shopDomains": {
+      "title": "Direcciones web de tiendas",
+      "intro": "Direcciones que los vendedores demostraron que son suyas. Añade cada una en la consola de alojamiento, introduce los registros que da, espera el certificado y actívala.",
+      "empty": "No hay direcciones web de tiendas",
+      "emptyHelp": "Una dirección aparece aquí cuando su vendedor añade nuestro registro DNS.",
+      "loadFailed": "No se pudieron cargar las direcciones web de las tiendas.",
+      "status": {
+        "verified": "Por conectar",
+        "active": "Activa",
+        "stopped": "Detenida",
+        "removing": "Por quitar"
+      },
+      "proven": "Demostrada",
+      "since": "Activa desde",
+      "record": {
+        "not_found": "Falta el registro TXT.",
+        "mismatch": "El registro TXT tiene otro valor.",
+        "taken": "Otra tienda ha demostrado que esta dirección es suya."
+      },
+      "lastChecked": "Última comprobación",
+      "stoppedHelp": "Esta dirección se detuvo porque el registro TXT del vendedor faltaba en dos comprobaciones. Puede tener un nuevo dueño. Si el vendedor vuelve a añadir el registro y pulsa Comprobar ahora, pasa de nuevo a Por conectar. Si la tienda está abandonada, libérala.",
+      "cname": "Destino CNAME",
+      "txtName": "Nombre TXT (si lo hay)",
+      "txtValue": "Valor TXT (si lo hay)",
+      "saveRecords": "Guardar registros",
+      "saved": "Registros guardados. El vendedor ya los ve.",
+      "activate": "Activar",
+      "activateHelp": "Activa solo cuando la consola de alojamiento muestre la dirección conectada y con certificado. Los compradores verán la tienda allí de inmediato.",
+      "reason": "Motivo (al menos 10 caracteres)",
+      "deactivate": "Desactivar",
+      "release": "Liberar",
+      "releaseHelp": "Liberar quita la dirección a esta tienda de forma definitiva para que otra tienda pueda demostrar que es suya. Úsalo cuando la dirección tenga un nuevo dueño o la tienda esté abandonada.",
+      "removeHelp": "Esta dirección se ha retirado. Elimínala en la consola de alojamiento y confírmalo aquí.",
+      "liveElsewhere": "Otra tienda usa ahora esta dirección. No la elimines en la consola de alojamiento; solo confirma aquí.",
+      "purge": "Hecho, quitar de la lista",
+      "errors": {
+        "invalid": "Revisa lo que introdujiste e inténtalo de nuevo.",
+        "reason_required": "Introduce un motivo de al menos 10 caracteres.",
+        "invalid_shop_domain_records": "Introduce registros válidos. El destino CNAME es un nombre de host, y el nombre y el valor TXT van juntos.",
+        "unknown_shop_domain": "Esta dirección ya no está en la lista. Recarga la página.",
+        "shop_domain_state": "El estado de esta dirección cambió o faltan sus registros. Recarga la página.",
+        "rate_limited": "Demasiadas solicitudes. Espera un momento.",
+        "failed": "Algo salió mal. Inténtalo de nuevo."
       }
     }
   },
@@ -22260,7 +22421,54 @@
       "version": "Versión",
       "clicks": "Clics en el enlace",
       "orders": "Pedidos",
-      "sales": "Ventas"
+      "sales": "Ventas",
+      "holdout": {
+        "title": "Reservar parte de la audiencia",
+        "hint": "Envía primero las dos versiones a algunas personas. Después de la espera, las personas reservadas reciben la versión que funcionó mejor.",
+        "share": "Parte reservada",
+        "metric": "Elegir la ganadora por",
+        "wait": "Espera",
+        "hours": "{count, plural, one {# hora} other {# horas}}",
+        "metrics": {
+          "read": "Lecturas",
+          "click": "Clics en el enlace",
+          "reply": "Respuestas"
+        },
+        "readHint": "Las lecturas no cuentan a quienes desactivaron las confirmaciones de lectura en WhatsApp.",
+        "clickNeedsLink": "Para usar los clics, las dos versiones necesitan un botón con enlace rastreado.",
+        "split": "Unas {a} personas reciben la versión A, {b} la versión B y {held} quedan reservadas.",
+        "tooFew": "Hay muy pocas personas para una elección automática. Elegirás la ganadora tú.",
+        "summary": "{held} personas quedan reservadas durante {hours, plural, one {# hora} other {# horas}} y luego reciben la mejor versión.",
+        "confirm": "{held} personas quedan reservadas. La mitad de las demás recibe {a} y la otra mitad {b}. Después de {hours, plural, one {# hora} other {# horas}}, las personas reservadas reciben la versión que funcionó mejor.",
+        "sampling": "Se están enviando los primeros mensajes. {count, plural, one {# persona queda reservada} other {# personas quedan reservadas}} hasta {hours, plural, one {# hora} other {# horas}} después.",
+        "waiting": "{count, plural, one {# persona está reservada} other {# personas están reservadas}}. La mejor versión se elige el {when}, según esta medida: {metric}.",
+        "overdue": "La elección automática no se realizó. Elige la versión que se enviará.",
+        "reasons": {
+          "small_sample": "Muy pocas personas recibieron los primeros mensajes para elegir automáticamente. Elige la versión que se enviará.",
+          "template_unavailable": "La mejor versión no se puede enviar porque Meta no ha aprobado su plantilla. Elige la versión que se enviará.",
+          "offer_ended": "La mejor versión no se puede enviar porque su oferta terminó. Elige la versión que se enviará."
+        },
+        "stopped": "Esta campaña se detuvo antes de que las personas reservadas recibieran un mensaje.",
+        "releasedAuto": "{version} funcionó mejor y se eligió automáticamente para las personas reservadas.",
+        "releasedTie": "Las dos versiones funcionaron igual, así que {version} se eligió automáticamente para las personas reservadas.",
+        "releasedManual": "Un miembro del equipo eligió {version} para las personas reservadas.",
+        "decidedOn": "{metric} al elegir: versión A {a}, versión B {b}.",
+        "heldNow": "Reservadas ahora: {count}",
+        "pausedNote": "Esta campaña está en pausa, así que no se elige nada automáticamente. Al elegir una versión, se reanuda.",
+        "sendA": "Enviar A",
+        "sendB": "Enviar B",
+        "confirmTitle": "¿Enviar {version} a las personas reservadas?",
+        "confirmBody": "{count, plural, one {# persona recibe} other {# personas reciben}} esta versión. Después no podrás cambiarla.",
+        "sentToast": "{count, plural, one {# persona recibe} other {# personas reciben}} esta versión ahora.",
+        "errors": {
+          "sample_sending": "Los primeros mensajes aún se están enviando. Inténtalo de nuevo cuando terminen.",
+          "already_released": "Ya se eligió una versión.",
+          "not_active": "Esta campaña ya no está activa.",
+          "template_unavailable": "Meta no ha aprobado la plantilla de esta versión. Elige la otra.",
+          "offer_ended": "La oferta de esta versión terminó. Elige la otra.",
+          "failed": "No se pudo enviar esta versión. Inténtalo de nuevo."
+        }
+      }
     }
   },
   "Sales": {
@@ -22915,6 +23123,10 @@
           "name": "Pulir mi mensaje",
           "desc": "Corrige o reescribe el mensaje que escribiste, cuando lo pides en la bandeja: gramática, longitud, tono o tus propias instrucciones. Tú lo revisas y lo envías."
         },
+        "transcribe": {
+          "name": "Notas de voz como texto",
+          "desc": "Escribe las notas de voz de los clientes debajo del audio en la bandeja de entrada, para que tu equipo pueda leerlas y buscarlas. Las notas de voz se envían al proveedor de IA para transcribirlas."
+        },
         "route": {
           "name": "Pasar al personal",
           "desc": "Envía las preguntas de salud y otros temas delicados a una persona en lugar de responderlas, en todas las conversaciones."
@@ -22993,6 +23205,7 @@
         "label": "Etiquetado automático",
         "translate": "Traducción",
         "rewrite": "Pulir mi mensaje",
+        "transcribe": "Notas de voz como texto",
         "other": "Pruebas y otros"
       }
     },
@@ -25756,6 +25969,37 @@
         "login_phone_changed": "Tu número de teléfono cambió mientras tanto. Empieza de nuevo.",
         "whatsapp_unavailable": "Los códigos por WhatsApp no están disponibles ahora. Usa otro método."
       }
+    }
+  },
+  "AiHandoffOptions": {
+    "title": "Cuando el agente pasa el chat",
+    "messageLabel": "Mensaje para el cliente",
+    "messageHint": "Se envía una vez, antes de que el chat pase a una persona, cuando el agente no sabe la respuesta o el cliente pide hablar con una persona. No se envía cuando una palabra clave de traspaso o el límite de respuestas pasa el chat.",
+    "modeNone": "Ninguno",
+    "modeWorkspace": "Mensaje de espera",
+    "modeWorkspaceHint": "Usa el mensaje de espera de IA > Comportamiento.",
+    "modeCustom": "Mensaje propio",
+    "customLabel": "Mensaje propio",
+    "customPlaceholder": "Gracias por tu pregunta. Un compañero te responderá aquí pronto.",
+    "counter": "{count}/{max}",
+    "onSensitive": "Enviarlo también cuando la IA se detiene por seguridad",
+    "onSensitiveHint": "Por ejemplo, tras una pregunta de salud o cuando un control de seguridad retuvo la respuesta.",
+    "toLabel": "Pasar el chat a",
+    "toHint": "Si esa persona no puede atender el chat, pasa a la persona de los ajustes de IA o a la cola del equipo. Los chats detenidos por seguridad siempre pasan a la persona de los ajustes de IA.",
+    "toDefault": "Igual que en los ajustes de IA",
+    "toPerson": "Una persona",
+    "toQueue": "Cola del equipo",
+    "toLastHandler": "Última persona que atendió a este cliente",
+    "toLastHandlerHint": "La última persona que respondió a este cliente o tuvo el chat, si puede atenderlo ahora.",
+    "personLabel": "Persona",
+    "personPlaceholder": "Elige una persona",
+    "formerMember": "Antiguo miembro",
+    "instagramTooLong": "Demasiado largo para Instagram. Allí los clientes reciben el mensaje de espera.",
+    "errors": {
+      "message_empty": "Escribe el mensaje o elige otra opción.",
+      "message_too_long": "Usa {max} caracteres o menos.",
+      "message_content": "Quita los marcadores como '{{'name'}}' y los caracteres inusuales.",
+      "person_missing": "Elige una persona."
     }
   }
 }

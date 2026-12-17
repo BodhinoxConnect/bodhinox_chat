@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
 import {
   decodeSearchCursor,
@@ -126,6 +127,30 @@ describe('searchInboxMessages', () => {
     const closed = await whereOf('closed');
     expect(closed).toContain('c.status = ?');
     expect(closed).not.toContain('pending');
+  });
+
+  it('searches voice note transcripts only while VOICE_TRANSCRIPTS_ENABLED is on', async () => {
+    const sqlOf = async (query: string) => {
+      const tx = fakeTx([]) as unknown as { $queryRaw: ReturnType<typeof vi.fn> };
+      await searchInboxMessages(tx as never, ctx, { query, filters: {}, limit: 2 });
+      const [strings, ...values] = tx.$queryRaw.mock.calls.find((call) => (call[0] as string[]).join('?').includes('WITH hits'))!;
+      return Prisma.sql(strings, ...values);
+    };
+    for (const query of ['refund', 'ok', '9876543210']) {
+      vi.stubEnv('VOICE_TRANSCRIPTS_ENABLED', '');
+      const off = await sqlOf(query);
+      expect(off.sql).not.toContain('message_transcripts');
+      expect(off.sql).toContain('m.created_at, m.content_text, ct.name AS contact_name');
+      vi.stubEnv('VOICE_TRANSCRIPTS_ENABLED', 'true');
+      const on = await sqlOf(query);
+      expect(on.sql).toContain('OR m.id IN (SELECT tr.message_id FROM message_transcripts tr WHERE tr.account_id = ?::uuid');
+      // The messages keep their own condition on the outer row, so dates, cursor and limit still bound the scan.
+      expect(on.sql).not.toContain('UNION');
+      expect(on.sql).not.toContain('FROM messages s');
+      if (query === 'refund') expect(on.sql).toContain("(to_tsvector('simple'::regconfig, COALESCE(m.content_text, '')) @@ websearch_to_tsquery('simple', ?) OR");
+      expect(on.values.filter((value) => value === ACCOUNT).length).toBeGreaterThan(off.values.filter((value) => value === ACCOUNT).length);
+    }
+    vi.unstubAllEnvs();
   });
 
   it('pages with a cursor taken from the last returned row', async () => {

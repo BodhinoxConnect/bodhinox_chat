@@ -36,3 +36,11 @@ describe('parseHoldingMessage', () => {
     expect(parseHoldingMessage('Single {braces} are fine').ok).toBe(true);
   });
 });
+
+it('takes longer limits for an agent hand-over message without changing the defaults', () => {
+  const limits = { maxChars: 900, maxBytes: 3600 };
+  expect(parseHoldingMessage('a'.repeat(900), limits).ok).toBe(true);
+  expect(parseHoldingMessage('😀'.repeat(900), limits).ok).toBe(true);
+  expect(parseHoldingMessage('a'.repeat(901), limits)).toEqual({ ok: false, error: 'too_long' });
+  expect(parseHoldingMessage('a'.repeat(301))).toEqual({ ok: false, error: 'too_long' });
+});

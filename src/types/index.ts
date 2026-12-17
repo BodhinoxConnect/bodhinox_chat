@@ -750,7 +750,7 @@ export interface Deal {
 export type BroadcastStatus =
   'draft' | 'scheduled' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'paused';
 export type RecipientStatus =
-  'pending' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed' | 'cancelled';
+  'pending' | 'sent' | 'delivered' | 'read' | 'replied' | 'failed' | 'cancelled' | 'held';
 
 export interface Broadcast {
   id: string;
@@ -820,7 +820,7 @@ export interface BroadcastRecipient {
   error_message?: string;
   /** Meta's numeric error code for a failed send; 131049 and 131026 are final (never retried). */
   error_code?: number | null;
-  /** The A/B version this person gets (v1.4-l); null without a test. */
+  /** The A/B version this person gets (v1.4-l); null without a test, and while this person is held back (v1.4-m). */
   variant_id?: string | null;
   /**
    * Meta's message id, persisted when the broadcast send succeeds so

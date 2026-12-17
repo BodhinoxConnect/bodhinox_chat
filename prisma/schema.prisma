@@ -509,6 +509,26 @@ model broadcast_variants {
   @@unique([account_id, broadcast_id, id])
 }
 
+/// 20270223100000 (v1.4-m): the hold-out of an A/B campaign: who decides, when, and the version the held people get.
+/// Goes with the campaign (cascade). Written by the worker only. Its foreign keys and checks are owned by the SQL.
+model broadcast_ab_holdouts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  broadcast_id String @db.Uuid
+  hold_percent Int @db.SmallInt
+  metric String
+  wait_hours Int @db.SmallInt
+  split_at Int @db.SmallInt
+  state String @default("sampling")
+  decide_at DateTime? @db.Timestamptz(6)
+  choice_reason String?
+  winner_variant_id String? @db.Uuid
+  decided_by String?
+  result Json? @db.JsonB
+  released_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, broadcast_id])
+}
+
 model broadcast_recipients {
   id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
   broadcast_id String @db.Uuid
@@ -3481,6 +3501,8 @@ model ai_workspace_settings {
   /// 20270218100000_ai_rewrite: Polish in the composer, and its brand tone (1-300 chars); NULL = none.
   rewrite_enabled Boolean @default(false)
   rewrite_brand_tone String?
+  /// 20270223400020_ai_settings_transcripts: write out customer voice notes (VOICE_TRANSCRIPTS_ENABLED).
+  transcripts_enabled Boolean @default(false)
 }
 
 /// 20270218100020_ai_rewrite_prompts: saved Polish prompts, at most ten per workspace (position 0-9, unique).
@@ -4390,6 +4412,28 @@ model shop_storefronts {
   published_at DateTime? @db.Timestamptz(6)
   access_mode String @default("open")
   coming_soon_message String?
+}
+
+/// v1.4-f a shop's own web address. Two partial unique indexes exist only in SQL: one live row per account (status <> 'removing')
+/// and one proven row per hostname (status verified or active).
+model shop_domains {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  hostname String
+  token String @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)"))
+  status String @default("pending")
+  check_error String?
+  last_checked_at DateTime? @db.Timestamptz(6)
+  missed_at DateTime? @db.Timestamptz(6)
+  verified_at DateTime? @db.Timestamptz(6)
+  activated_at DateTime? @db.Timestamptz(6)
+  cname_target String?
+  provider_txt_name String?
+  provider_txt_value String?
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
 }
 
 model shop_reviews {
@@ -5906,4 +5950,24 @@ model commerce_rfm_state {
   mode String
   cuts Json @db.JsonB
   refreshed_at DateTime @db.Timestamptz(6)
+}
+
+/// v1.5-a (20270223400000_message_transcripts): the written text of a customer's voice note, one row per message, queued 'pending'
+/// with its job. Customer content: the app role only reads it, the worker writes it, and it is deleted with its message.
+model message_transcripts {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  message_id String @db.Uuid
+  /// 'pending' | 'ready' | 'empty' | 'failed'
+  status String @default("pending")
+  text String?
+  language String?
+  error_code String?
+  provider String?
+  model String?
+  duration_seconds Int?
+  requested_by String? @db.Uuid
+  requests Int @db.SmallInt @default(1)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@id([account_id, message_id])
 }

@@ -22,8 +22,10 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
+import { HandoffOptionsFields } from '@/components/ai/handoff-options-fields';
 import { WhereAiAnswers } from '@/components/ai/channels/where-ai-answers';
 import type { AiChannelsView } from '@/lib/ai/agent-accounts-view';
+import { optionsError } from '@/lib/ai/handoff-options';
 import {
   AGENT_CHANNELS, AGENT_ROLES, AGENT_TONES, QUICK_REPLY_TITLE_MAX, draftFromSentence, formFrom, formToBody,
   type AgentForm, type AgentFormErrors, type AgentView, type HoursMode,
@@ -33,11 +35,13 @@ const trigger = 'min-h-11 w-full sm:min-h-9';
 const HOURS_MODES: HoursMode[] = ['always', 'during', 'outside'];
 const MODE_LABEL = { always: 'editor.modeAlways', during: 'editor.modeDuring', outside: 'editor.modeOutside' } as const;
 
-export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
+export function AgentDialog({ open, agent, takenNames, fallbackAvailable = false, onOpenChange, onSaved, onChannelsChange, onOpenSetup }: {
   open: boolean;
   /** null: a new agent. */
   agent: AgentView | null;
   takenNames: readonly string[];
+  /** Show the hand-over message and "hand the chat to" (GET /api/ai/agents `fallback_available`). */
+  fallbackAvailable?: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (agent: AgentView, created: boolean) => void;
   /** Hears "Where this agent answers" changes (the cards' counts). */
@@ -52,7 +56,7 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, on
 
   const save = async () => {
     // An existing agent's channels follow "Where this agent answers", never this form.
-    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent });
+    const built = formToBody(form, { isDefault: agent?.is_default === true, takenNames: takenNames.filter((n) => n !== agent?.name), channels: !agent, fallback: fallbackAvailable });
     if (!built.ok) { setErrors(built.errors); return; }
     setErrors({});
     setBusy(true);
@@ -241,6 +245,12 @@ export function AgentDialog({ open, agent, takenNames, onOpenChange, onSaved, on
               </span>
               <Switch checked={form.noKnowledge} aria-labelledby="agent-no-knowledge-label" onCheckedChange={(v: boolean) => set('noKnowledge', v)} />
             </div>
+            {fallbackAvailable && (
+              <div className="border-t border-border pt-3">
+                <HandoffOptionsFields idPrefix="agent-handoff" value={form.handoff} onChange={(v) => set('handoff', v)}
+                  error={errors.handoff ? optionsError(form.handoff) : null} showInstagramNote={onInstagram} />
+              </div>
+            )}
           </fieldset>
 
           <fieldset className="min-w-0 space-y-3 rounded-xl border border-border p-3.5">

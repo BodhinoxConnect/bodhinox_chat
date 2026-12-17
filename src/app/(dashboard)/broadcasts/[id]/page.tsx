@@ -62,6 +62,8 @@ const RECIPIENT_STATUSES: readonly RecipientStatus[] = [
   'sent',
   'failed',
   'pending',
+  // Held back by an A/B test until a version wins (v1.4-m).
+  'held',
   // "Cancel remaining" (batch 7): never sent.
   'cancelled',
 ];
@@ -403,10 +405,12 @@ export default function BroadcastDetailPage() {
   // still pending and nothing left to move them. Name that state rather
   // than leaving a permanently pulsing "sending" badge.
   const isStalled = broadcast.status === 'sending' && pendingCount > 0;
+  // Held back people are not sent to yet either (v1.4-m); they wait on purpose, so they never read as stalled.
+  const unsentCount = pendingCount + (statusCounts.held ?? 0);
   const isPaused = broadcast.status === 'paused';
   // The worker holds a campaign the plan no longer covers (broadcastDispatchable): say so instead of "stalled".
   const heldForPlan = !planAllows(plan, 'broadcasts')
-    && ((broadcast.status === 'sending' && pendingCount > 0) || broadcast.status === 'scheduled');
+    && ((broadcast.status === 'sending' && unsentCount > 0) || broadcast.status === 'scheduled');
 
   return (
     <div data-support-area="campaigns.broadcast-detail" className="space-y-6">
@@ -533,7 +537,7 @@ export default function BroadcastDetailPage() {
             )}
             {/* "Resume to keep sending" is wrong while its template is in review, or once Meta changed it. */}
             {broadcast.pause_reason !== 'awaiting_template' && broadcast.pause_reason !== 'template_changed' && (
-              <p className="text-foreground">{tc('pausedHint', { count: pendingCount })}</p>
+              <p className="text-foreground">{tc('pausedHint', { count: unsentCount })}</p>
             )}
           </div>
         </div>
@@ -673,7 +677,7 @@ export default function BroadcastDetailPage() {
         ))}
       </section>
 
-      <AbResultsCard results={ab} />
+      <AbResultsCard results={ab} campaign={broadcast} canSend={canSend} onChanged={fetchData} />
 
       {broadcastStarted(broadcast.status) && sales && (
         <div data-support-area="campaigns.broadcast-detail.sales" className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm" data-testid="campaign-sales">

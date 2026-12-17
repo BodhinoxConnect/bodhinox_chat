@@ -15,8 +15,10 @@ vi.mock('@/lib/whatsapp/encryption', () => ({
   decrypt: (v: string) => `decrypted:${v}`,
 }));
 
-const versions = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock('@/lib/broadcasts/ab-variants', () => ({ loadBroadcastVersions: versions.load }));
+const versions = vi.hoisted(() => ({ load: vi.fn(), lost: vi.fn(async (): Promise<string | null> => null) }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ loadBroadcastVersions: versions.load, lostVersionUnavailable: versions.lost }));
+vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
+vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 
 // ============================================================
 // Claim / release — the mutex that stops a double-send.

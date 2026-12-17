@@ -62,6 +62,11 @@ process.env.TASKS_ON_LEADS_ENABLED = 'true';
 // v1.4-l A/B test of campaign messages is off by default; e2e/campaign-ab-test.spec.ts needs it on.
 process.env.CAMPAIGN_AB_TEST_ENABLED = 'true';
 process.env.NEXT_PUBLIC_CAMPAIGN_AB_TEST_ENABLED = 'true';
+// v1.5-a voice note transcripts are off by default; e2e/voice-transcripts.spec.ts needs them on. No worker runs here, so a
+// queued note stays pending and the made-up key is never used.
+process.env.VOICE_TRANSCRIPTS_ENABLED = 'true';
+process.env.AI_TRANSCRIBE_PROVIDER = 'openai';
+process.env.AI_TRANSCRIBE_API_KEY = 'e2e-only-speech-key';
 // V1.2 website chat is off by default; e2e/webchat-inbox.spec.ts and e2e/webchat.spec.ts need it on (the
 // loader, the frame and the visitor API answer 404 while it is off). A workspace without a widget keeps
 // its inbox as before.
@@ -81,6 +86,9 @@ process.env.WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.NEXT_PUBLIC_WHATSAPP_CALL_BRIDGE_ENABLED = 'true';
 process.env.WHATSAPP_CALL_TURN_URLS = 'turn:127.0.0.1:3478';
 process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
+// v1.4-f a shop's own web address is off by default; e2e/shop-custom-domain.spec.ts opens one on http://shop-e2e-<id>.localhost.
+process.env.SHOP_CUSTOM_DOMAIN_ENABLED = 'true';
+delete process.env.SHOP_APP_HOSTS;
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

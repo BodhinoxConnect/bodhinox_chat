@@ -135,6 +135,8 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { VoiceTranscriptsProvider } from './transcripts/context';
+import { useThreadTranscripts } from './transcripts/use-thread-transcripts';
 import { MessageBubble, messageRetryFromLog, type MessageRetry } from './message-bubble';
 import { MessageActions } from './message-actions';
 import { MediaLightbox } from './media-lightbox';
@@ -525,6 +527,8 @@ export function MessageThread({
     };
   }, [handlingFor, resyncToken]);
   const retryMap = sendRetries && sendRetries.conversationId === handlingFor ? sendRetries.map : null;
+  // v1.5-a: the written text of this chat's voice notes; null (nothing shown or asked for) while the switch is off.
+  const transcripts = useThreadTranscripts(features?.voice_transcripts ? handlingFor ?? null : null, messages, resyncToken);
   const [replyTo, setReplyTo] = useState<ReplyDraft | null>(null);
   // Which attachment the media viewer is showing. Lives here rather than in
   // the bubble so the viewer can page through every image/video in the
@@ -2161,6 +2165,7 @@ export function MessageThread({
                   {t(loadingOlder ? 'loadingOlder' : 'loadOlder')}
                 </button>
               )}
+            <VoiceTranscriptsProvider value={transcripts}>
             {messageGroups.map((group) => (
               <div key={group.date}>
                 {/* Date separator */}
@@ -2305,6 +2310,7 @@ export function MessageThread({
                 </div>
               </div>
             ))}
+            </VoiceTranscriptsProvider>
           </div>
         )}
       </div>

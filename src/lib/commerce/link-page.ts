@@ -5,7 +5,7 @@
  * its lock screen here too, and a page that is switched off is the plain 404.
  */
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
-import { appOrigin } from '@/lib/auth/csrf';
+import { shopBaseUrlTx } from './shop-base-url';
 import { LINK_PAGE_LIMITS, readStoredLinks, type LinkPageInput, type PageLink } from './link-page-rules';
 import { loadPublicShopTx, withPublicShop, type PublicProduct, type PublicShop } from './public-shop';
 import { shopImageUrl } from './shop-images';
@@ -31,7 +31,7 @@ export function getLinkPage(ctx: TenantContext): Promise<LinkPageView> {
     const [shop] = await tx.$queryRaw<{ handle: string; published: boolean }[]>`SELECT handle, published FROM shop_storefronts WHERE account_id=${ctx.accountId}::uuid`;
     return {
       enabled: row?.enabled ?? false, bio: row?.bio ?? null, links: readStoredLinks(row?.links), featured_product_ids: ids(row?.featured_product_ids),
-      url: shop?.published ? `${appOrigin()}/s/${shop.handle}/links` : null,
+      url: shop?.published ? `${await shopBaseUrlTx(tx, ctx.accountId, shop.handle)}/links` : null,
     };
   });
 }

@@ -27,7 +27,7 @@ import { AuthError } from '@/lib/auth/errors';
 import { databaseAdmin } from './admin-client';
 import { failAi, reserveAi, settleAi, type AiReservation } from './budget';
 import { loadAiConfig } from './config';
-import { featureBudget, maxTokensFor } from './feature-budgets';
+import { featureBudget, promptTokenBound, type FeatureBudget } from './feature-budgets';
 import { aiDeploymentEnabled } from './gate';
 import { generateReply } from './generate';
 import { logAiEvent } from './log';
@@ -83,6 +83,8 @@ export interface RunAiTaskArgs<T> {
   db?: PrismaClient;
   /** The source event this call meters (a job passes its task id); default: a fresh `task:<uuid>`. */
   sourceKey?: string;
+  /** Other sizes than the feature's budget, for an input that does not fit it (a long voice note transcript). */
+  limits?: Partial<Pick<FeatureBudget, 'maxInputChars' | 'maxOutputTokens' | 'timeoutMs'>>;
 }
 
 export type RunAiTaskResult<T> =
@@ -167,7 +169,7 @@ export async function runAiTask<T>(args: RunAiTaskArgs<T>): Promise<RunAiTaskRes
     }
     if (!config) return fail('not_configured');
 
-    const budget = featureBudget(args.feature);
+    const budget = { ...featureBudget(args.feature), ...args.limits };
     const redacted = args.untrusted.map((block) => {
       const r = redactForProvider(block.text);
       if (r.redacted) flags.add('pii_redacted');
@@ -184,7 +186,7 @@ export async function runAiTask<T>(args: RunAiTaskArgs<T>): Promise<RunAiTaskRes
     let reservation: AiReservation;
     try {
       reservation = await reserveAi(args.accountId, args.sourceKey ?? `task:${randomUUID()}`, {
-        site: 'assistant_task', tokens: maxTokensFor(args.feature, systemPrompt + delimited.text),
+        site: 'assistant_task', tokens: promptTokenBound(systemPrompt + delimited.text) + budget.maxOutputTokens,
         workspaceCap: true, keySource: config.keySource,
       }, prisma);
     } catch (error) {

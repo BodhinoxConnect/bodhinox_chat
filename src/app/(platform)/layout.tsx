@@ -10,6 +10,7 @@ import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { cookieNames } from '@/lib/auth/cookies';
+import { shopCustomDomainEnabled } from '@/lib/commerce/shop-domain-config';
 import { platformDatabaseConfigured } from '@/lib/db/prisma';
 import { getPlatformPageAccess } from '@/lib/platform/auth';
 import { platformCan, type PlatformPermission } from '@/lib/platform/permissions';
@@ -36,6 +37,7 @@ const NAV: [ConsoleNavKey, PlatformPermission][] = [
   ['aiPrices', 'ai_usage'],
   ['health', 'health'],
   ['whatsapp', 'health'],
+  ['shopDomains', 'health'],
   ['tickets', 'support'],
   ['support', 'support'],
   ['audit', 'read'],
@@ -54,7 +56,9 @@ export default async function PlatformLayout({ children }: { children: React.Rea
     notFound();
   }
   if (access.kind !== 'ok') return <PlatformGate kind={access.kind} />;
-  const allowed = NAV.filter(([, permission]) => platformCan(access.admin.role, permission)).map(([key]) => key);
+  const allowed = NAV.filter(([, permission]) => platformCan(access.admin.role, permission)).map(([key]) => key)
+    // v1.4-f: hidden while shops cannot have their own web address.
+    .filter((key) => key !== 'shopDomains' || shopCustomDomainEnabled());
   return (
     <ConsoleShell allowed={allowed} email={access.admin.email} role={access.admin.role}>
       <PlatformRoleProvider role={access.admin.role}>{children}</PlatformRoleProvider>

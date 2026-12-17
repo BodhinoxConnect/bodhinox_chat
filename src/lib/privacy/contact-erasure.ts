@@ -13,7 +13,7 @@
 //   4. in one transaction: blanks campaign parameters and errors, flow run variables,
 //      automation step logs and pending-step context; tombstones ad leads; deletes
 //      unanswered AI questions, tasks on its chats, WhatsApp form sessions and answers and its notifications;
-//      deletes the contact (conversations, messages, notes, tags, identities cascade);
+//      deletes the contact (conversations, messages with their message_transcripts, notes, tags, identities cascade);
 //      deletes the realtime outbox copies of those rows; writes an audit row (counts only);
 //   5. expires the workspace's message log exports (best effort).
 // Orders, payments, payment links, appointments and coupon redemptions are kept as

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import Link from '@/components/shop-public/shop-nav';
 import type { PublicProduct } from '@/lib/commerce/public-shop';
 import { CARD_IMAGE_SIZES, imageSrcSet } from '@/lib/commerce/shop-images';
 import { productPath } from '@/lib/commerce/shop-paths';

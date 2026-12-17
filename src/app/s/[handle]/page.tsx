@@ -1,6 +1,6 @@
 import type { Metadata, ResolvingMetadata } from 'next';
 import { notFound } from 'next/navigation';
-import { absoluteUrl } from '@/lib/commerce/shop-seo';
+import { shopLinker } from '@/lib/commerce/shop-base-url';
 import { getLocale, getTranslations } from 'next-intl/server';
 import type { ShopT } from '@/components/shop-public/shop-link';
 import { ShopSectionsView } from '@/components/shop-public/shop-sections';
@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata({ params }: { params: Promise<{ handle: string }> }, parent: ResolvingMetadata): Promise<Metadata> {
   const { handle } = await params;
   if (!isShopHandleFormat(handle)) return {};
-  const url = absoluteUrl(`/s/${handle}`);
+  const url = (await shopLinker(handle))(`/s/${handle}`);
   // openGraph replaces the layout's whole object, so the layout's title, description and image are carried over.
   const { openGraph } = await parent;
   return { alternates: { canonical: url }, openGraph: { ...(openGraph as Metadata['openGraph']), url } };
