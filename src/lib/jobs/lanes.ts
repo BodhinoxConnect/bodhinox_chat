@@ -80,6 +80,8 @@ export const TIMER_JOB_TYPES = [
   'tasks.reminders_due',
   // v1.3-i: tasks for deals closing soon (only queued while TASKS_ON_LEADS_ENABLED is on).
   'deals.closing_reminders',
+  // v1.4-m: picks the better version of an A/B campaign once its wait is over.
+  'broadcast.ab_decide',
 ] as const;
 
 /** 'all': any due job (one-lane worker and tests); otherwise the lane's own types. */

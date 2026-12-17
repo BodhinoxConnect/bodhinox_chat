@@ -28,6 +28,7 @@ vi.mock('@/lib/auth/account', () => ({
     db: {
       from(table: string) {
         const filters: Record<string, unknown> = {};
+        const excluded: Record<string, unknown> = {};
         let update: Record<string, unknown> | null = null;
         const source = () => table === 'broadcasts' ? (h.broadcast ? [h.broadcast] : []) : table === 'whatsapp_config' ? h.numbers
           : table === 'broadcast_recipients' ? h.recipients : table === 'message_templates' ? h.templates : [];
@@ -35,6 +36,7 @@ vi.mock('@/lib/auth/account', () => ({
         let finalExcluded = false;
         const rows = () => source().filter((r) => Object.entries(filters).every(([k, v]) =>
           k === 'account_id' || (Array.isArray(v) ? v.includes(r[k]) : v === null ? r[k] == null : r[k] === v))
+          && Object.entries(excluded).every(([k, v]) => r[k] !== v)
           && !(finalExcluded && (r.error_code === 131049 || r.error_code === 131026)));
         const b: Record<string, unknown> = {
           select: () => b,
@@ -42,6 +44,7 @@ vi.mock('@/lib/auth/account', () => ({
           eq: (field: string, value: unknown) => { filters[field] = value; return b; },
           in: (field: string, value: unknown[]) => { filters[field] = value; return b; },
           is: (field: string, value: unknown) => { filters[field] = value; return b; },
+          neq: (field: string, value: unknown) => { excluded[field] = value; return b; },
           or: (expr: string) => { finalExcluded = expr.includes('error_code.neq.131049'); return b; },
           single: async () => ({ data: rows()[0] ?? null, error: rows()[0] ? null : { message: 'none' } }),
           maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
@@ -65,8 +68,8 @@ vi.mock('@/lib/auth/permissions', () => ({
 }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: async (...args: unknown[]) => { h.enqueued.push(args); h.steps.push('enqueue'); return 'job-1'; } }));
 // The A/B version check reads the database (ab-test.integration.test.ts); here only its answer matters.
-const ab = vi.hoisted(() => ({ unavailable: false }));
-vi.mock('@/lib/broadcasts/ab-variants', () => ({ versionTemplateUnavailable: async () => ab.unavailable }));
+const ab = vi.hoisted(() => ({ unavailable: false, lost: null as string | null }));
+vi.mock('@/lib/broadcasts/ab-variants', () => ({ versionTemplateUnavailable: async () => ab.unavailable, lostVersionUnavailable: async () => ab.lost }));
 vi.mock('@/lib/db/tenant', () => ({ withTenant: async (_scope: unknown, fn: (tx: unknown) => unknown) => fn({}) }));
 vi.mock('@/lib/broadcasts/pause', () => ({
   unpauseBroadcast: async (...args: unknown[]) => { h.unpaused.push(args); h.steps.push('unpause'); return true; },
@@ -223,6 +226,22 @@ describe('POST /api/whatsapp/broadcast/[id]/resume confirmation count (audit fin
     expect(h.enqueued).toEqual([]);
     ab.unavailable = false;
     expect((await resume('failed')).status).toBe(202);
+  });
+
+  it('leaves out the failed people of a lost A/B version whose template is paused, and says so when nobody else is left', async () => {
+    h.broadcast = { id: 'b-1', status: 'sending', scheduled_at: null, whatsapp_config_id: A };
+    h.enqueued = [];
+    const failed = (variant_id: string) => ({ broadcast_id: 'b-1', status: 'failed', outcome_uncertain_at: null, variant_id });
+    h.recipients = [failed('lost'), failed('lost'), failed('won')];
+    ab.lost = 'lost';
+    try {
+      expect(await (await resume('failed')).json()).toMatchObject({ resuming: 1, remaining: 0 });
+      h.enqueued = [];
+      h.recipients = [failed('lost')];
+      const refused = await resume('failed');
+      expect([refused.status, (await refused.json()).code]).toEqual([409, 'template_unavailable']);
+      expect(h.enqueued).toEqual([]);
+    } finally { ab.lost = null; }
   });
 });
 

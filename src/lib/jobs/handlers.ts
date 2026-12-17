@@ -400,6 +400,8 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       } finally {
         await unlockBroadcastDelivery(accountId, broadcastId);
       }
+    } else if (job.type === 'broadcast.ab_decide') {
+      await (await import('@/lib/broadcasts/ab-winner')).decideAbWinner(accountId, uuid(job.payload.broadcastId), job.id);
     } else if (job.type === 'automation.trigger') {
       await executeScheduledOccurrence(
         db,

@@ -727,9 +727,20 @@ export async function finalizeBroadcastStatus(
     return count ?? 0;
   };
 
+  // People held back by an A/B test (v1.4-m). Read before 'pending': a release between the two reads
+  // then shows up as pending people, never as a finished campaign.
+  const held = await countWhere('held');
   // Still work outstanding (a capped resume pass) — leave it 'sending'
   // so the UI keeps offering Resume.
   if ((await countWhere('pending')) > 0) return;
+  if (held > 0) {
+    // Not finished: the wait for the better version starts, and the campaign stays 'sending'.
+    const { data, error } = await db.from('broadcasts').select('account_id').eq('id', broadcastId).maybeSingle();
+    if (error || !data) throw new Error('Broadcast workspace read failed');
+    // Loaded here: ab-winner reaches this file again through the campaign gates.
+    await (await import('@/lib/broadcasts/ab-winner')).beginAbWait(data.account_id as string, broadcastId);
+    return;
+  }
 
   const failed = await countWhere('failed');
   const { count: total, error: totalError } = await db

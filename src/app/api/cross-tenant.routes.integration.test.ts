@@ -267,6 +267,7 @@ export const CASES: Case[] = [
   // Automatic-retry summary (Batch D): another workspace's campaign is not found.
   { route: 'broadcasts/[id]/retries', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/[id]/ab-results', method: 'GET', params: id('broadcastId'), env: AB_TEST_ON },
+  { route: 'broadcasts/[id]/ab-release', method: 'POST', params: id('broadcastId'), body: () => ({ version: 'A' }), env: AB_TEST_ON },
   { route: 'broadcasts/drafts/[id]', method: 'GET', params: id('broadcastId') },
   { route: 'broadcasts/drafts/[id]', method: 'PUT', params: id('broadcastId'),
     body: () => ({ name: 'p15 taken over', channel: 'whatsapp', audience: { type: 'all' } }) },
@@ -619,7 +620,7 @@ describe('[TEN-01][SEC-03] cross-tenant route coverage', () => {
 });
 
 const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags', 'orders', 'appointments', 'appointment_services',
-  'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
+  'appointment_locations', 'broadcasts', 'broadcast_recipients', 'broadcast_variants', 'broadcast_ab_holdouts', 'broadcast_drafts', 'flows', 'flow_nodes', 'flow_runs', 'automations', 'automation_steps',
   'contact_lists', 'contact_list_members', 'segments', 'teams', 'payment_links', 'media_objects', 'conversation_notes',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
   'account_memberships', 'quick_replies', 'message_templates', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
@@ -654,6 +655,8 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
   const mediaKey = `account-${a}/library/${randomUUID()}.png`;
   // Makes the workspace's campaign an A/B campaign, so its results route has something to answer.
   await one("INSERT INTO broadcast_variants(account_id,broadcast_id,position,template_name) VALUES($1,$2,0,$3)", [a, t.broadcastId, `p15 version ${tag}`]);
+  // ... whose held back people wait for a choice (v1.4-m).
+  await pool.query("INSERT INTO broadcast_ab_holdouts(account_id,broadcast_id,hold_percent,metric,wait_hours,split_at,state) VALUES($1,$2,20,'read',4,0,'needs_choice')", [a, t.broadcastId]);
   const groupId = await one('INSERT INTO shop_customer_groups(account_id,name,created_by) VALUES($1,$2,$3)', [a, `p15 group ${tag}`, u]);
   const poId = await one("INSERT INTO purchase_orders(account_id,supplier_name,currency,created_by) VALUES($1,$2,'INR',$3)", [a, `p15 supplier ${tag}`, u]);
   const webWidget = await one('INSERT INTO web_widgets(account_id,name,public_key) VALUES($1,$2,$3)',

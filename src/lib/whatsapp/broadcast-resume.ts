@@ -23,7 +23,9 @@ import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import { recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
-import { loadBroadcastVersions } from '@/lib/broadcasts/ab-variants';
+import { loadBroadcastVersions, lostVersionUnavailable } from '@/lib/broadcasts/ab-variants';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
 import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { sendSuppression, type ConsentState } from '@/lib/contacts/consent';
 import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
@@ -179,11 +181,9 @@ export async function planBroadcastResume(
 
   const statuses = scopeStatuses(scope);
   if (scope !== 'pending') await flagLegacyUncertain(db, broadcastId);
-  const {
-    data: rawRows,
-    count: inScopeCount,
-    error: recError,
-  } = await db
+  const lostVersion = scope === 'pending' ? null
+    : await withTenant({ accountId, role: 'owner' }, (tx) => lostVersionUnavailable(tx, accountId, broadcastId), getWorkerPrisma());
+  let query = db
     .from('broadcast_recipients')
     .select('id, contact_id, template_params, click_token, variant_id, retry_generation, whatsapp_message_id, contact:contacts(phone,wa_user_id,opted_out_at,blocked_at)', { count: 'exact' })
     .eq('broadcast_id', broadcastId)
@@ -191,7 +191,13 @@ export async function planBroadcastResume(
     // An uncertain send waits for staff to reconcile it; never resent blindly.
     .is('outcome_uncertain_at', null)
     // Meta's final refusals for a person (131049 marketing limit, 131026 cannot receive) are not retried.
-    .or(RETRYABLE_RECIPIENT_FILTER)
+    .or(RETRYABLE_RECIPIENT_FILTER);
+  if (lostVersion) query = query.neq('variant_id', lostVersion);
+  const {
+    data: rawRows,
+    count: inScopeCount,
+    error: recError,
+  } = await query
     // Oldest first, so repeated capped passes chew through the backlog
     // in a stable order instead of re-picking the same slice.
     .order('created_at', { ascending: true })
@@ -284,7 +290,10 @@ export async function planBroadcastResume(
   let versions: Map<string, BroadcastContent> | undefined;
   if (slice.some((row) => row.variant_id)) {
     versions = new Map();
+    const used = new Set(slice.map((row) => row.variant_id));
     for (const stored of await loadBroadcastVersions(accountId, broadcastId)) {
+      // Only the versions this pass sends: after a hold-out test the loser's template no longer matters (v1.4-m).
+      if (!used.has(stored.id)) continue;
       const resolved = await resolveTemplateRow(db, accountId, stored.template_name, stored.template_language);
       if (resolved.malformed) throw malformedTemplate();
       try {
