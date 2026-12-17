@@ -59,6 +59,7 @@ import {
   postBulkAction,
   type BulkAction,
   type InboxListCounts,
+  type InboxFeatures,
 } from '@/components/inbox/inbox-list-api';
 import { DELETED_PREVIEW } from '@/lib/inbox/deleted-message';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -92,6 +93,7 @@ import {
   Bot,
   Clock,
   AlertTriangle,
+  ShieldAlert,
   Star,
   Pin,
   PinOff,
@@ -208,6 +210,9 @@ interface ConversationListProps {
    * remain, so realtime updates can be checked against the same filter.
    */
   onListState?: (state: { params: string; order: ListOrder; hasMore: boolean }) => void;
+  /** The optional inbox parts that are switched on (the first page reports them); null when none is. */
+  features?: InboxFeatures | null;
+  onFeatures?: (features: InboxFeatures | null) => void;
   /** Ticking rows and the bulk actions (agents and above). */
   canBulk?: boolean;
   /**
@@ -253,7 +258,7 @@ const MAX_BULK = 5000;
 /** Stages offered in the toolbar's Status menu. */
 const TAB_VIEWS: readonly string[] = ['lifecycle-requesting', 'lifecycle-assigned'];
 /** Views the toolbar shows itself (Status menu and Unread), so they need no chip. */
-const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', ...TAB_VIEWS];
+const TOOLBAR_VIEWS: readonly string[] = ['all', 'open', 'closed', 'unread', 'waiting', 'expiring-soon', 'favourites', 'failed', 'spam', ...TAB_VIEWS];
 
 // The tag colours Settings offers, so a tag made here looks like one made there (named by the label colour words).
 const TAG_COLOURS = [
@@ -285,6 +290,8 @@ export function ConversationList({
   onRowAction,
   onConversationsAppended,
   onListState,
+  features = null,
+  onFeatures,
   canBulk = false,
 }: ConversationListProps) {
   const t = useTranslations('Inbox.conversationList');
@@ -507,10 +514,12 @@ export function ConversationList({
   const loadedRef = useRef(onConversationsLoaded);
   const appendedRef = useRef(onConversationsAppended);
   const changedRef = useRef(onConversationsChanged);
+  const featuresRef = useRef(onFeatures);
   useEffect(() => {
     loadedRef.current = onConversationsLoaded;
     appendedRef.current = onConversationsAppended;
     changedRef.current = onConversationsChanged;
+    featuresRef.current = onFeatures;
   });
   const [counts, setCounts] = useState<InboxListCounts | null>(null);
   const [companies, setCompanies] = useState<string[]>([]);
@@ -537,6 +546,7 @@ export function ConversationList({
         setLoadFailed(false);
         setNextCursor(page.nextCursor);
         if (page.counts) setCounts(page.counts);
+        featuresRef.current?.(page.features ?? null);
         if (page.companies) setCompanies(page.companies);
         loadedRef.current(page.conversations);
       })
@@ -1275,7 +1285,9 @@ export function ConversationList({
     ...(folders ? [{ value: 'failed' as const, label: tFolders('failed') }] : []),
   ];
   const favouriteViews = folders ? [{ value: 'favourites' as const, label: tFolders('favourites') }] : [];
-  const moreViews = [...attentionViews, ...favouriteViews];
+  // spam-a: WhatsApp chats only, and only while the switch is on.
+  const spamViews = features?.spam && scope !== 'instagram' ? [{ value: 'spam' as const, label: tFolders('spam') }] : [];
+  const moreViews = [...attentionViews, ...favouriteViews, ...spamViews];
   const moreViewOn = moreViews.find((view) => view.value === filter);
   const statusPicked = statusChoices.find((choice) => choice.on && choice.value !== 'all');
   // Nothing narrowed: the button names what it picks ("Status"), never the rail's "All chats".
@@ -1342,7 +1354,7 @@ export function ConversationList({
               <Check className={cn('size-3.5', stage.on ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}
-          {favouriteViews.map((view) => (
+          {[...favouriteViews, ...spamViews].map((view) => (
             <DropdownMenuItem
               key={view.value}
               data-status-choice={view.value}
@@ -1351,8 +1363,9 @@ export function ConversationList({
                 selectFilter(filter === view.value ? 'all' : view.value);
               }}
             >
-              <Star />
+              {view.value === 'spam' ? <ShieldAlert /> : <Star />}
               <span className="flex-1">{view.label}</span>
+              {view.value === 'spam' && <StatusCount value={counts?.spam ?? 0} />}
               <Check className={cn('size-3.5', filter === view.value ? 'text-primary' : 'invisible')} strokeWidth={2.5} aria-hidden />
             </DropdownMenuItem>
           ))}

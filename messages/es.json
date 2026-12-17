@@ -1259,7 +1259,8 @@
       "reminders": "Recordatorios",
       "labels": "Etiquetas",
       "failed": "Fallidos",
-      "title": "Carpetas"
+      "title": "Carpetas",
+      "spam": "Spam"
     },
     "history": {
       "title": "Historial del chat",
@@ -1524,6 +1525,49 @@
       "linkBusy": "Uno de los contactos está ocupado. Inténtalo de nuevo en un momento.",
       "linkForbidden": "Solo los administradores y propietarios pueden vincular contactos.",
       "linkFailed": "No se pudieron vincular los contactos. Inténtalo de nuevo."
+    },
+    "spam": {
+      "markSpam": "Marcar como spam",
+      "notSpam": "No es spam",
+      "marked": "Movido a Spam",
+      "cleared": "Devuelto a tu bandeja de entrada",
+      "actionFailed": "No ha funcionado. Inténtalo de nuevo.",
+      "bannerHint": "En este chat no se ejecutan bots, respuestas ni alertas.",
+      "blockOnWhatsApp": "Bloquear en WhatsApp",
+      "unblockOnWhatsApp": "Desbloquear en WhatsApp",
+      "blockTitle": "¿Bloquear a {name} en WhatsApp?",
+      "blockBody": "WhatsApp detendrá sus mensajes y llamadas a este número y no podrás escribirle. Solo funciona en las 24 horas siguientes a su último mensaje.",
+      "unblockTitle": "¿Desbloquear a {name} en WhatsApp?",
+      "unblockBody": "Podrá volver a escribir a este número.",
+      "cancel": "Cancelar",
+      "reasons": {
+        "manual": "Marcado como spam.",
+        "link": "Movido a Spam: un enlace de un número desconocido.",
+        "blocked_word": "Movido a Spam: contiene una palabra bloqueada.",
+        "repeated": "Movido a Spam: se envió el mismo texto una y otra vez.",
+        "ai": "Movido a Spam: parece spam."
+      },
+      "blockStates": {
+        "blocking": "Bloqueando en WhatsApp…",
+        "blocked": "Bloqueado en WhatsApp.",
+        "unblocking": "Desbloqueando en WhatsApp…",
+        "failed": "El bloqueo de WhatsApp no ha cambiado.",
+        "unknown": "No está claro si WhatsApp hizo el cambio. Comprueba el número en el Administrador de WhatsApp y vuelve a intentarlo."
+      },
+      "blockErrors": {
+        "window_closed": "Solo puedes bloquear a alguien en las 24 horas siguientes a su último mensaje.",
+        "limit_reached": "Este número ha alcanzado el límite de personas bloqueadas de WhatsApp.",
+        "rate_limited": "Demasiadas solicitudes a WhatsApp. Inténtalo de nuevo en unos minutos.",
+        "self": "Un número no puede bloquearse a sí mismo.",
+        "not_allowed": "WhatsApp no lo permite para tu número. Comprueba su conexión en Ajustes.",
+        "not_connected": "Este número de WhatsApp no está conectado.",
+        "in_progress": "Ya hay una solicitud en curso. Espera a que termine.",
+        "no_phone": "Este contacto no tiene número de teléfono.",
+        "no_number": "Este chat no tiene número de WhatsApp.",
+        "disabled": "El bloqueo en WhatsApp está desactivado.",
+        "suspended": "Tu espacio de trabajo está suspendido, así que no se envió nada a WhatsApp.",
+        "meta_error": "WhatsApp rechazó la solicitud."
+      }
     }
   },
   "Contacts": {
@@ -9788,6 +9832,9 @@
     "demo": {
       "noConnect": "Este es el espacio de demostración, así que no se puede conectar ningún número de WhatsApp, cuenta de Instagram ni cuenta de Meta Ads.",
       "notSent": "Este es un espacio de trabajo de demostración, así que esto no se envía."
+    },
+    "spam": {
+      "invalid_settings": "Revisa las reglas de spam: hasta 100 palabras o frases bloqueadas, cada una de 2 a 40 caracteres."
     }
   },
   "Api": {
@@ -10347,6 +10394,17 @@
       "replyTime": "Tiempo de respuesta",
       "routing": "Enrutamiento",
       "assignment": "Asignación"
+    },
+    "spamProtection": {
+      "title": "Protección contra spam",
+      "description": "Estas reglas mueven solas un chat de WhatsApp a Spam. Nunca mueven a un contacto que hayas añadido o importado, al que tu equipo haya respondido o que tenga un pedido, trato, cita o pago. No se elimina nada, y STOP y START siempre funcionan.",
+      "links": "Enlaces de números desconocidos",
+      "repeats": "El mismo texto enviado 3 veces en una hora",
+      "blockedWords": "Palabras bloqueadas",
+      "blockedWordsHelp": "Una palabra o frase por línea, hasta {max}. Cada una puede tener de 2 a {length} caracteres.",
+      "blockedWordsInvalid": "Usa hasta {max} palabras o frases, cada una de 2 a {length} caracteres.",
+      "save": "Guardar",
+      "saved": "Protección contra spam guardada"
     }
   },
   "Plan": {

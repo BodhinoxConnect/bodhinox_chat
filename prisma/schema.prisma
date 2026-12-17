@@ -172,7 +172,13 @@ model conversations {
   /// 20270204200200: partial unique index idx_conversations_web_contact_widget (account_id, contact_id, web_widget_id)
   /// WHERE channel = 'webchat', built CONCURRENTLY by the SQL.
   web_widget_id String? @db.Uuid
+  /// spam-a (20270220300000): the chat is in the Spam view, why, and when a person chose "Not spam". Server-managed;
+  /// conversations_spam_reason_check is owned by the SQL.
+  spam_at DateTime? @db.Timestamptz(6)
+  spam_reason String?
+  spam_cleared_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
@@ -5648,4 +5654,33 @@ model chat_link_attributions {
   @@index([account_id, contact_id, created_at(sort: Desc)], map: "chat_link_attributions_contact_idx")
   @@index([account_id, conversation_id, created_at(sort: Desc)], map: "chat_link_attributions_conversation_idx")
   @@index([account_id, link_id, created_at(sort: Desc)], map: "chat_link_attributions_link_idx")
+}
+
+/// spam-a: the workspace's automatic spam rules; no row means every rule is off.
+model workspace_spam_settings {
+  account_id String @id @db.Uuid
+  detect_links Boolean @default(false)
+  detect_repeats Boolean @default(false)
+  blocked_words String[] @default([])
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// spam-a: the latest "Block on WhatsApp" request per contact and number, and its result.
+model whatsapp_user_blocks {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid
+  contact_id String @db.Uuid
+  whatsapp_config_id String @db.Uuid
+  action String
+  state String
+  error_code String?
+  attempt Int @default(1)
+  requested_by String? @db.Uuid
+  requested_at DateTime @default(now()) @db.Timestamptz(6)
+  called_at DateTime? @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, contact_id, whatsapp_config_id])
 }

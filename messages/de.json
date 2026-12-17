@@ -1259,7 +1259,8 @@
       "reminders": "Erinnerungen",
       "labels": "Labels",
       "failed": "Fehlgeschlagen",
-      "title": "Ordner"
+      "title": "Ordner",
+      "spam": "Spam"
     },
     "history": {
       "title": "Chatverlauf",
@@ -1524,6 +1525,49 @@
       "linkBusy": "Einer der Kontakte wird gerade bearbeitet. Versuchen Sie es gleich noch einmal.",
       "linkForbidden": "Nur Admins und Inhaber können Kontakte verknüpfen.",
       "linkFailed": "Die Kontakte konnten nicht verknüpft werden. Versuchen Sie es erneut."
+    },
+    "spam": {
+      "markSpam": "Als Spam markieren",
+      "notSpam": "Kein Spam",
+      "marked": "In Spam verschoben",
+      "cleared": "Zurück in Ihrem Posteingang",
+      "actionFailed": "Das hat nicht geklappt. Versuchen Sie es erneut.",
+      "bannerHint": "Für diesen Chat laufen keine Bots, Antworten oder Benachrichtigungen.",
+      "blockOnWhatsApp": "Auf WhatsApp blockieren",
+      "unblockOnWhatsApp": "Auf WhatsApp freigeben",
+      "blockTitle": "{name} auf WhatsApp blockieren?",
+      "blockBody": "WhatsApp stoppt Nachrichten und Anrufe dieser Person an diese Nummer, und Sie können ihr nicht schreiben. Das geht nur innerhalb von 24 Stunden nach ihrer letzten Nachricht.",
+      "unblockTitle": "{name} auf WhatsApp freigeben?",
+      "unblockBody": "Die Person kann dieser Nummer wieder schreiben.",
+      "cancel": "Abbrechen",
+      "reasons": {
+        "manual": "Als Spam markiert.",
+        "link": "In Spam verschoben: ein Link von einer unbekannten Nummer.",
+        "blocked_word": "In Spam verschoben: enthält ein blockiertes Wort.",
+        "repeated": "In Spam verschoben: derselbe Text wurde immer wieder gesendet.",
+        "ai": "In Spam verschoben: sieht nach Spam aus."
+      },
+      "blockStates": {
+        "blocking": "Wird auf WhatsApp blockiert…",
+        "blocked": "Auf WhatsApp blockiert.",
+        "unblocking": "Wird auf WhatsApp freigegeben…",
+        "failed": "Die Blockierung auf WhatsApp wurde nicht geändert.",
+        "unknown": "Es ist unklar, ob WhatsApp die Änderung übernommen hat. Prüfen Sie die Nummer im WhatsApp Manager und versuchen Sie es dann erneut."
+      },
+      "blockErrors": {
+        "window_closed": "Sie können jemanden nur innerhalb von 24 Stunden nach der letzten Nachricht blockieren.",
+        "limit_reached": "Diese Nummer hat das WhatsApp-Limit für blockierte Personen erreicht.",
+        "rate_limited": "Zu viele Anfragen an WhatsApp. Versuchen Sie es in einigen Minuten erneut.",
+        "self": "Eine Nummer kann sich nicht selbst blockieren.",
+        "not_allowed": "WhatsApp erlaubt das für Ihre Nummer nicht. Prüfen Sie die Verbindung in den Einstellungen.",
+        "not_connected": "Diese WhatsApp-Nummer ist nicht verbunden.",
+        "in_progress": "Es läuft bereits eine Anfrage. Warten Sie, bis sie fertig ist.",
+        "no_phone": "Dieser Kontakt hat keine Telefonnummer.",
+        "no_number": "Dieser Chat hat keine WhatsApp-Nummer.",
+        "disabled": "Das Blockieren auf WhatsApp ist ausgeschaltet.",
+        "suspended": "Ihr Workspace ist gesperrt, daher wurde nichts an WhatsApp gesendet.",
+        "meta_error": "WhatsApp hat die Anfrage abgelehnt."
+      }
     }
   },
   "Contacts": {
@@ -2950,6 +2994,17 @@
       "replyTime": "Antwortzeit",
       "routing": "Routing",
       "assignment": "Zuweisung"
+    },
+    "spamProtection": {
+      "title": "Spamschutz",
+      "description": "Diese Regeln verschieben einen WhatsApp-Chat automatisch in Spam. Sie verschieben nie einen Kontakt, den Sie hinzugefügt oder importiert haben, dem Ihr Team geantwortet hat oder der eine Bestellung, einen Deal, einen Termin oder eine Zahlung hat. Nichts wird gelöscht, und STOP und START funktionieren immer.",
+      "links": "Links von unbekannten Nummern",
+      "repeats": "Derselbe Text 3-mal in einer Stunde",
+      "blockedWords": "Blockierte Wörter",
+      "blockedWordsHelp": "Ein Wort oder Ausdruck pro Zeile, bis zu {max}. Jeder kann 2 bis {length} Zeichen haben.",
+      "blockedWordsInvalid": "Verwenden Sie bis zu {max} Wörter oder Ausdrücke mit je 2 bis {length} Zeichen.",
+      "save": "Speichern",
+      "saved": "Spamschutz gespeichert"
     }
   },
   "FormMessages": {

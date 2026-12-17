@@ -16,6 +16,8 @@ export type InboxFilter =
   | 'reminders'
   /** Conversations whose latest agent or bot message failed (GET /api/inbox/failed). */
   | 'failed'
+  /** spam-a: WhatsApp chats marked as spam, by a person or a rule; in no other view. Empty while the switch is off. */
+  | 'spam'
   | `label-${string}`;
 const FILTERS: InboxFilter[] = [
   'all',
@@ -34,6 +36,7 @@ const FILTERS: InboxFilter[] = [
   'favourites',
   'reminders',
   'failed',
+  'spam',
 ];
 /** Open, as the UI shows it: 'open', plus legacy rows stored as 'pending'. */
 export function isOpenStatus(status: string | null | undefined): boolean {
@@ -71,11 +74,13 @@ export interface FolderContext {
   labelsByConversation?: ReadonlyMap<string, ReadonlySet<string>>;
   /** Conversations whose latest agent or bot message failed, for 'failed'. */
   failedIds?: ReadonlySet<string>;
+  /** spam-a: the switch is on (the list reports features.spam). Off, a chat's spam_at means nothing. */
+  spamOn?: boolean;
 }
 type QueueConversation = Pick<
   Conversation,
   'status' | 'unread_count' | 'assigned_agent_id' | 'last_customer_message_at'
-> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null };
+> & { id?: string; last_reply_at?: string | null; lifecycle_state?: string | null; spam_at?: string | null };
 export function matchesInboxFilter(
   c: QueueConversation,
   filter: InboxFilter,
@@ -84,6 +89,8 @@ export function matchesInboxFilter(
   teamMemberIds?: ReadonlySet<string>,
   folders?: FolderContext
 ): boolean {
+  if (filter === 'spam') return !!folders?.spamOn && !!c.spam_at;
+  if (folders?.spamOn && c.spam_at) return false;
   if (filter === 'mine')
     return c.status !== 'closed' && !!folders?.userId && c.assigned_agent_id === folders.userId;
   if (filter === 'favourites') return !!c.id && !!folders?.favouriteIds?.has(c.id);

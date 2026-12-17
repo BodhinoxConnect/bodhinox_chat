@@ -1259,7 +1259,8 @@
       "reminders": "提醒",
       "labels": "标记",
       "failed": "失败",
-      "title": "文件夹"
+      "title": "文件夹",
+      "spam": "垃圾消息"
     },
     "history": {
       "title": "对话历史",
@@ -1524,6 +1525,49 @@
       "linkBusy": "其中一位联系人正在处理中。请稍后重试。",
       "linkForbidden": "只有管理员和所有者可以关联联系人。",
       "linkFailed": "无法关联联系人。请重试。"
+    },
+    "spam": {
+      "markSpam": "标记为垃圾消息",
+      "notSpam": "不是垃圾消息",
+      "marked": "已移至垃圾消息",
+      "cleared": "已移回收件箱",
+      "actionFailed": "操作未成功，请重试。",
+      "bannerHint": "此聊天不会运行机器人、自动回复或提醒。",
+      "blockOnWhatsApp": "在 WhatsApp 上屏蔽",
+      "unblockOnWhatsApp": "在 WhatsApp 上取消屏蔽",
+      "blockTitle": "要在 WhatsApp 上屏蔽 {name} 吗？",
+      "blockBody": "WhatsApp 将阻止对方向此号码发送消息和拨打电话，您也无法向对方发送消息。只能在对方最后一条消息后的 24 小时内操作。",
+      "unblockTitle": "要在 WhatsApp 上取消屏蔽 {name} 吗？",
+      "unblockBody": "对方可以再次向此号码发送消息。",
+      "cancel": "取消",
+      "reasons": {
+        "manual": "已标记为垃圾消息。",
+        "link": "已移至垃圾消息：来自陌生号码的链接。",
+        "blocked_word": "已移至垃圾消息：包含屏蔽词。",
+        "repeated": "已移至垃圾消息：反复发送相同的文字。",
+        "ai": "已移至垃圾消息：看起来像垃圾消息。"
+      },
+      "blockStates": {
+        "blocking": "正在 WhatsApp 上屏蔽…",
+        "blocked": "已在 WhatsApp 上屏蔽。",
+        "unblocking": "正在 WhatsApp 上取消屏蔽…",
+        "failed": "WhatsApp 屏蔽状态未更改。",
+        "unknown": "无法确定 WhatsApp 是否已完成更改。请在 WhatsApp Manager 中检查该号码，然后重试。"
+      },
+      "blockErrors": {
+        "window_closed": "只能在对方最后一条消息后的 24 小时内屏蔽对方。",
+        "limit_reached": "此号码已达到 WhatsApp 的屏蔽人数上限。",
+        "rate_limited": "向 WhatsApp 发送的请求过多，请几分钟后重试。",
+        "self": "号码不能屏蔽自己。",
+        "not_allowed": "WhatsApp 不允许您的号码执行此操作。请在设置中检查其连接。",
+        "not_connected": "此 WhatsApp 号码未连接。",
+        "in_progress": "已有请求正在进行，请等待其完成。",
+        "no_phone": "此联系人没有电话号码。",
+        "no_number": "此聊天没有 WhatsApp 号码。",
+        "disabled": "WhatsApp 屏蔽功能已关闭。",
+        "suspended": "您的工作区已被暂停，因此未向 WhatsApp 发送任何内容。",
+        "meta_error": "WhatsApp 拒绝了该请求。"
+      }
     }
   },
   "Contacts": {
@@ -2950,6 +2994,17 @@
       "replyTime": "回复时间",
       "routing": "分配规则",
       "assignment": "分配"
+    },
+    "spamProtection": {
+      "title": "垃圾消息防护",
+      "description": "这些规则会自动将 WhatsApp 聊天移至垃圾消息。它们绝不会移动您添加或导入的联系人、团队回复过的联系人，或有订单、交易、预约或付款的联系人。不会删除任何内容，STOP 和 START 始终有效。",
+      "links": "来自陌生号码的链接",
+      "repeats": "一小时内发送 3 次相同的文字",
+      "blockedWords": "屏蔽词",
+      "blockedWordsHelp": "每行一个词或短语，最多 {max} 个。每个 2 至 {length} 个字符。",
+      "blockedWordsInvalid": "最多使用 {max} 个词或短语，每个 2 至 {length} 个字符。",
+      "save": "保存",
+      "saved": "垃圾消息防护已保存"
     }
   },
   "FormMessages": {

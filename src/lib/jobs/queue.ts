@@ -52,7 +52,9 @@ const types = new Set(['whatsapp.webhook', 'inbound.actions', 'automation.trigge
   // v1.3-p: the tag change itself, for a reconciled recipient or after a tagging error (same file).
   'campaign.failed_tag_sync',
   // v1.3-q: blue ticks for one chat (inserted directly by lib/whatsapp/read-receipts.ts).
-  'whatsapp.mark_read']);
+  'whatsapp.mark_read',
+  // spam-a: blocks or unblocks one customer on WhatsApp, once (inserted directly by lib/whatsapp/user-block.ts).
+  'whatsapp.block_user']);
 export async function enqueueJob(type: string, payload: Record<string, unknown>, options: JobOptions = {}): Promise<string> {
   assertLiveEffects('job');
   if (!types.has(type) || JSON.stringify(payload).length > 2 * 1024 * 1024) throw new Error('Invalid job contract');

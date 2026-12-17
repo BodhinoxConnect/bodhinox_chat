@@ -2,6 +2,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { notifyHandoffUnassigned } from '@/lib/notifications/emit';
 import { readInboxSettings } from './inbox-settings';
+import { notSpamSql } from './spam/config';
 
 /**
  * v1.1-d: tell the team when the AI hands a chat over and nobody is assigned.
@@ -50,7 +51,7 @@ export async function alertHandoffUnassigned(input: {
       const rows = await tx.$queryRaw<{ id: string }[]>`
         SELECT id::text AS id FROM conversations
         WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid
-          AND ai_handoff_at=${handoffAt} AND assigned_agent_id IS NULL AND bot_paused AND ai_autoreply_disabled`;
+          AND ai_handoff_at=${handoffAt} AND assigned_agent_id IS NULL AND bot_paused AND ai_autoreply_disabled ${notSpamSql('conversations')}`;
       if (!rows.length) return 'skipped' as const;
       await notifyHandoffUnassigned(tx, { ...input, reminder: false });
       const settings = await readInboxSettings(tx, input.accountId);
@@ -99,7 +100,7 @@ export async function runHandoffReminder(accountId: string, raw: Record<string, 
         EXISTS(SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='agent' AND m.created_at >= ${handoffAt}) AS answered
       FROM conversations c
-      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid FOR UPDATE OF c`;
+      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid ${notSpamSql('c')} FOR UPDATE OF c`;
     const row = rows[0];
     if (!row || row.status === 'closed' || row.assigned_agent_id || row.same !== true || row.answered || !row.ai_autoreply_disabled) {
       return 'stale' as const;

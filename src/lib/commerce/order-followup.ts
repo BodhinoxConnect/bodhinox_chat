@@ -30,6 +30,7 @@
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { createAdminClient } from '@/lib/data/admin';
 import { getWorkerPrisma } from '@/lib/db/prisma';
+import { botPausedSql } from '@/lib/inbox/spam/config';
 import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { digitalDownloadUrl, orderDigitalItemsTx } from './digital-delivery';
@@ -282,7 +283,7 @@ async function plan(accountId: string, orderId: string, kind: OrderFollowupKind,
     // The order's own conversation first, else the contact's most recent one.
     const [conversation] = await tx.$queryRaw<{ id: string; whatsapp_config_id: string | null; channel: string;
       last_customer_at: Date | null; bot_paused: boolean }[]>`
-      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, c.bot_paused,
+      SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${botPausedSql('c')},
         (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='customer') AS last_customer_at
       FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contact.id}::uuid

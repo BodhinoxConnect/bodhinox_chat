@@ -924,6 +924,15 @@ The console (`/platform`) answers 404 to everyone until all of this is done.
 6. **Demo (optional):** Platform → Demo → Create demo workspace, once the worker is running (it adds the sample data). Invite salespeople from that workspace's Team members screen.
 7. **Turning it off:** unset `PLATFORM_DATABASE_URL` and, as the migration owner, run `ALTER ROLE bodhinox_platform NOLOGIN;`.
 
+## Spam protection and Block on WhatsApp (spam-a)
+
+Five additive migrations (`20270220300000` to `20270220300200`), applied by the normal CI `migrate` job before the code deploys; the last one builds `conversations_spam_idx` with `CREATE INDEX CONCURRENTLY` (if it is interrupted, follow the note in its file). Two new variables, both off, and one new job type, `whatsapp.block_user`. No dependency. Block on WhatsApp uses the `whatsapp_business_messaging` permission the numbers already have.
+
+- **Variables:** `WHATSAPP_SPAM_PROTECTION_ENABLED=true` and `WHATSAPP_BLOCK_USERS_ENABLED=true` (exactly), each on Bodhinox-Web **and** Bodhinox-Worker. Read at run time: a restart is enough, no rebuild. They are independent. Set the worker first: with the web only, a chat in Spam would still be answered by the bots.
+- **Rollback:** unset the variable on both. Chats marked as spam are back in the normal views at once and nothing is lost; a queued block ends without calling Meta. People already blocked on WhatsApp stay blocked until they are unblocked in WhatsApp Manager or with the switch on again.
+- **Owner tests, spam:** (1) with no rules chosen nothing moves; (2) mark a chat as spam, write from that phone: no bot answer, no alert, the message is in the Spam view; (3) send STOP from it: the opt-out is recorded; (4) **Not spam**, write again: the bot answers the new message only; (5) choose **Links from unknown numbers** and send a link from a phone that is not in Contacts.
+- **Owner tests, block:** (1) write from a test phone, choose **Block on WhatsApp**: the chat says "Blocked on WhatsApp." and the phone's next message does not arrive; (2) unblock and write again; (3) try a chat older than 24 hours: it is refused with a clear text; (4) repeat (1) on a number that is also used in the WhatsApp Business phone app, where Meta may refuse: the chat must say so.
+
 ## Release state and "Not live" register
 
 The recorded release state now lives in [docs/release/release-checklist.md](../release/release-checklist.md) and the per-requirement status in [docs/release/requirement-to-test.md](../release/requirement-to-test.md). Nothing is described as live without owner-supplied production evidence. The 15 October 2026 record that stood here (commit `e55c225`, first production migrations and role bootstrap) is kept in git history.

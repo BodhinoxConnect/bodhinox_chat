@@ -22,6 +22,7 @@ import { withTenant } from '@/lib/db/tenant';
 import { resolveHoldingMessage } from '@/lib/ai/holding-message';
 import { isSuspended } from '@/lib/billing/suspension';
 import { pauseActive } from '@/lib/inbox/pause-state';
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config';
 import { notifyFlowFailed } from '@/lib/notifications/failure-alerts';
 import { BotRepliesPausedError, isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { automatedConsentRefusal } from '@/lib/contacts/send-suppression';
@@ -53,8 +54,8 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
   let state: { channel: Channel; last: Date | null; ad: Date | null; uncertain: boolean; paused: boolean; suspended: boolean } | null;
   try {
     state = await withTenant({ accountId, role: 'owner' }, async (tx) => {
-      const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null }[]>`
-        SELECT channel, bot_paused, bot_paused_until FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
+      const [conversation] = await tx.$queryRaw<{ channel: string | null; bot_paused: boolean | null; bot_paused_until: Date | null; spam_at?: Date | null }[]>`
+        SELECT channel, bot_paused, bot_paused_until${spamProtectionEnabled() ? Prisma.sql`, spam_at` : Prisma.empty} FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid`;
       if (!conversation) return null;
       const [messages] = await tx.$queryRaw<{ last_customer_at: Date | null; ad_referral_at: Date | null }[]>`
         SELECT max(m.created_at) AS last_customer_at,
@@ -72,7 +73,7 @@ export async function sendHoldingOnce(run: ChatRun): Promise<HoldingOutcome> {
         uncertain: uncertain.length > 0,
         // Checked here, before any intent is claimed: the WhatsApp sender checks both inside dispatchOnce,
         // where a refusal would leave a false 'unknown' intent for a message that was never sent.
-        paused: pauseActive(conversation),
+        paused: pauseActive(conversation) || Boolean(conversation.spam_at),
         suspended: await isSuspended(tx, accountId),
       };
     }, getWorkerPrisma());

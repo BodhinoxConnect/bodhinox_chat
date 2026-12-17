@@ -27,7 +27,7 @@ import {
   upsertListRows,
   type ListOrder,
 } from '@/lib/inbox/conversations';
-import { fetchListMatches } from '@/components/inbox/inbox-list-api';
+import { fetchListMatches, type InboxFeatures } from '@/components/inbox/inbox-list-api';
 import {
   applyRealtimeInsert,
   applyMessageUpdate,
@@ -54,6 +54,7 @@ import Link from 'next/link';
 import { InboxSearch } from '@/components/inbox/search/inbox-search';
 import { useInboxFolders } from '@/components/inbox/use-inbox-folders';
 import { parseInboxFilter } from '@/lib/inbox/inbox-filters';
+import { leavesList } from '@/components/inbox/spam/use-thread-spam';
 import { panelReloadFor, type PanelChange } from '@/lib/inbox/panel-reload';
 import {
   jumpRequestFor,
@@ -273,6 +274,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const handleListState = useCallback((state: { params: string; order: ListOrder; hasMore: boolean }) => {
     listStateRef.current = state;
   }, []);
+  // spam-a: which optional parts are on, from the list's first page.
+  const [features, setFeatures] = useState<InboxFeatures | null>(null);
   const activeIdRef = useRef<string | null>(null);
   useEffect(() => {
     activeIdRef.current = activeConversation?.id ?? null;
@@ -527,8 +530,9 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             const patched = { ...loaded, ...conv, contact: loaded.contact, unread_count: isActive ? 0 : conv.unread_count };
             return upsertListRows(prev, [patched], { order: listStateRef.current.order, hasMore: listStateRef.current.hasMore, activeId: activeConversation?.id });
           });
-          // In place; a filtered list also asks whether it still matches (resolved, reassigned, read).
-          if (listFiltered()) hydrateConversation(conv.id);
+          // In place; a filtered list also asks whether it still matches (resolved, reassigned, read), and every list
+          // does for a chat that went to Spam.
+          if (listFiltered() || (features?.spam && conv.spam_at)) hydrateConversation(conv.id);
         } else {
           // UPDATE arrived before the INSERT (or after a missed INSERT)
           // — fetch the row so it surfaces with its contact joined. The
@@ -543,7 +547,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
         }
       }
     },
-    [activeConversation, hydrateConversation, belongsHere]
+    [activeConversation, hydrateConversation, belongsHere, features]
   );
 
   // Subscribe to realtime. The `isConnected` flag below feeds the
@@ -851,7 +855,11 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
   const handleConversationPatch = useCallback((conversationId: string, patch: Partial<Conversation>) => {
     setConversations((prev) => prev.map((c) => (c.id === conversationId ? { ...c, ...patch } : c)));
     setActiveConversation((prev) => (prev && prev.id === conversationId ? { ...prev, ...patch } : prev));
-  }, []);
+    if (patch.spam_at === undefined) return;
+    // Marked as spam, or taken out of it: the chat leaves the view it was in and stays open.
+    if (leavesList(Boolean(patch.spam_at), new URLSearchParams(listStateRef.current.params).get('filter'))) setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+    else hydrateConversation(conversationId);
+  }, [hydrateConversation]);
 
   // Marked unread from the thread: it shows unread in the list, and the chat
   // closes (an open chat would read itself straight away).
@@ -1037,6 +1045,8 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             onConversationsAppended={handleConversationsAppended}
             onConversationsChanged={handleConversationsChanged}
             onListState={handleListState}
+            features={features}
+            onFeatures={setFeatures}
             canBulk={canSendMessages}
             resyncToken={resyncToken}
             channel={scope}
@@ -1104,6 +1114,7 @@ function InboxViewInner({ scope, collision }: { scope: InboxScope; collision?: b
             onMarkedUnread={handleMarkedUnread}
             onContactUpdated={handleContactUpdated}
             onConversationPatch={handleConversationPatch}
+            features={features}
             onStartNew={canSendMessages ? () => setNewMessageOpen(true) : undefined}
             folders={folders}
           />

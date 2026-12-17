@@ -22,6 +22,7 @@ import { recordDailySkip, recordReplyEvent, type ReplyEventInput } from './reply
 import type { ConfidenceReason } from './confidence'
 import type { DailySkipReason, ReplyEventOutcome, ReplyEventReason } from './reply-event-codes'
 import { getSessionWindow } from '@/lib/inbox/session'
+import { spamProtectionEnabled } from '@/lib/inbox/spam/config'
 import {
   conversationNumberDisconnected,
   conversationNumberOnPhoneApp,
@@ -702,15 +703,16 @@ export async function dispatchInboundToAiReply(
 }
 
 /**
- * The conversation when the AI may answer in it: no person owns it, the bot is
- * on, the 24-hour window is open (the same window on WhatsApp and Instagram) and the
+ * The conversation when the AI may answer in it: no person owns it, it is not in
+ * Spam (spam-a: a queued reply stops before the model call), the bot is on, the 24-hour window is open (the same window on WhatsApp and Instagram) and the
  * contact did not opt out of every automated message.
  */
 async function aiOwnedConversation(db: ReturnType<typeof databaseAdmin>, accountId: string, conversationId: string, contactId: string) {
+  const columns = 'assigned_agent_id, ai_autoreply_disabled, ai_reply_count, bot_paused, last_customer_message_at, channel'
   const { data, error } = await db.from('conversations')
-    .select('assigned_agent_id, ai_autoreply_disabled, ai_reply_count, bot_paused, last_customer_message_at, channel')
+    .select(spamProtectionEnabled() ? `${columns}, spam_at` : columns)
     .eq('id', conversationId).eq('account_id', accountId).eq('contact_id', contactId).maybeSingle()
-  if (error || !data || data.assigned_agent_id || data.bot_paused || data.ai_autoreply_disabled) return null
+  if (error || !data || data.assigned_agent_id || data.bot_paused || data.ai_autoreply_disabled || (spamProtectionEnabled() && data.spam_at)) return null
   if (!getSessionWindow(data.last_customer_message_at, Date.now()).active) {
     // Reason code only: an Instagram thread past its window gets nothing automated.
     if (data.channel === 'instagram') console.info('[ai auto-reply] skipped', { reason: 'instagram_window_closed' })
