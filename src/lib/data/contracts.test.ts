@@ -412,8 +412,8 @@ describe('fixed CRM resource authorization', () => {
       expect(() => validateWrite('conversations', { web_widget_id: '33333333-3333-4333-8333-333333333333' }, owner, true, operation))
         .toThrow(/server-managed|permission/);
   });
-  it('keeps call recordings and their settings off the generic API (v2.0-e)', () => {
-    for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings']) {
+  it('keeps call recordings, their settings and transcripts off the generic API (v2.0-e, v2.0-e2)', () => {
+    for (const table of ['whatsapp_call_recordings', 'whatsapp_call_recording_settings', 'whatsapp_call_transcripts']) {
       expect(() => getResource(table, true), table).toThrow();
       expect(() => getResource(table), table).toThrow();
       expect(() => resourceBySlug(table.replaceAll('_', '-')), table).toThrow();

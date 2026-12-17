@@ -25381,6 +25381,8 @@
         "noticeText": "Notice text",
         "noticeTextRequired": "Write the notice text.",
         "noticeDefault": "This call is being recorded to help us serve you better.",
+        "transcripts": "Write out recorded calls",
+        "transcriptsHint": "The audio is sent to our AI provider, and the text appears under the call. Calls over 20 minutes are not written out. Uses AI credits.",
         "partialNote": "If the tab is closed during a call, only the part recorded until then is kept. On hold, nothing is recorded.",
         "save": "Save",
         "saved": "Call recording settings saved",
@@ -25390,6 +25392,26 @@
           "all": "Record every call",
           "ask": "Agent chooses"
         }
+      }
+    },
+    "transcript": {
+      "transcribe": "Transcribe",
+      "pending": "Writing out this call…",
+      "show": "Show transcript",
+      "hide": "Hide transcript",
+      "empty": "No speech found",
+      "tryAgain": "Try again",
+      "loadFailed": "Could not load the transcript.",
+      "requestFailed": "Could not start the transcript.",
+      "limit": "This call has been tried too many times.",
+      "notAvailable": "Transcripts are turned off.",
+      "reasons": {
+        "tooLong": "This call is too long to write out. The limit is 20 minutes.",
+        "tooLarge": "This recording is too large to write out.",
+        "unsupported": "This recording format cannot be written out.",
+        "missing": "The recording is no longer available.",
+        "quota": "The AI limit for this month is reached.",
+        "other": "The transcript could not be made."
       }
     },
     "outbound": {

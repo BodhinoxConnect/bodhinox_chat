@@ -6,6 +6,7 @@ import { useFormatter, useTranslations } from 'next-intl';
 
 import type { CallListItem } from '@/lib/calls/call-list';
 import { cn } from '@/lib/utils';
+import { CallTranscript } from './call-transcript';
 import { callLineKind, callSentence, type CallLineKind } from './format';
 
 const ICONS: Partial<Record<CallLineKind, LucideIcon>> = { missed: PhoneMissed, incoming: PhoneIncoming, outgoing: PhoneOutgoing };
@@ -19,7 +20,7 @@ export function CallIcon({ call, className }: { call: CallListItem; className?: 
 export function CallLine({ call }: { call: CallListItem }) {
   const t = useTranslations('Calls.line');
   const format = useFormatter();
-  return (
+  const line = (
     <div data-call-line={call.status} className="flex items-center gap-2 py-0.5">
       <span aria-hidden className="bg-border h-px flex-1" />
       <span className="text-muted-foreground inline-flex max-w-[75%] min-w-0 items-center gap-1 text-[11px]">
@@ -31,4 +32,6 @@ export function CallLine({ call }: { call: CallListItem }) {
       <span aria-hidden className="bg-border h-px flex-1" />
     </div>
   );
+  if (!call.recording?.transcript) return line;
+  return <>{line}<div className="mx-auto flex w-full max-w-md justify-center"><CallTranscript call={call} /></div></>;
 }

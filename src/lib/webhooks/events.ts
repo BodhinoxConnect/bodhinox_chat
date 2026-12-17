@@ -40,6 +40,7 @@ export const WEBHOOK_EVENTS = [
   'call.missed', // a WhatsApp call was not answered
   'call.permission_updated', // a contact's permission to be called changed
   'call.recording_ready', // the recording of a call can be played in the app
+  'call.transcript_ready', // a recorded call was written out (ids only, never the text)
   // CRM changes (v1.2-c): queued by row triggers, delivered by webhooks.record_event while WEBHOOK_CRM_EVENTS_ENABLED is on.
   'contact.created', // a contact was created
   'contact.updated', // a contact's name, phone, email or company changed (at most one event per contact every 10 seconds)
@@ -107,6 +108,7 @@ export const WEBHOOK_EVENT_DESCRIPTIONS: Record<WebhookEvent, string> = {
   'call.missed': 'A WhatsApp call was missed',
   'call.permission_updated': "A contact's permission to be called changed",
   'call.recording_ready': 'The recording of a WhatsApp call is ready to play in Bodhinox',
+  'call.transcript_ready': 'A recorded WhatsApp call was written out in Bodhinox (ids only, never the text)',
   'contact.created': 'A contact was created',
   'contact.updated': "A contact's name, phone, email or company changed (at most one event per contact every 10 seconds)",
   'contact.tag_added': 'A tag was added to a contact',
@@ -197,6 +199,7 @@ export const WEBHOOK_EVENT_SCOPE: Record<WebhookEvent, WebhookEventScope> = {
   'call.missed': 'whatsapp',
   'call.permission_updated': 'whatsapp',
   'call.recording_ready': 'whatsapp',
+  'call.transcript_ready': 'whatsapp',
   'contact.created': 'workspace',
   'contact.updated': 'workspace',
   'contact.tag_added': 'workspace',

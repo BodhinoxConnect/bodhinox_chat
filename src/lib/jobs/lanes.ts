@@ -36,6 +36,8 @@ export const BULK_JOB_TYPES = [
   'whatsapp.message_cost_sync',
   // v2.0-e: joins one call recording's chunks (up to 32 MiB read and written).
   'whatsapp.call_recording_finalize',
+  // v2.0-e2: one call recording written out: up to 16 MiB read and a provider call of up to 3 minutes.
+  'whatsapp.call_transcribe',
   // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
   // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
   'hooks.incoming',

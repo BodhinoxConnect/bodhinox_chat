@@ -27,7 +27,7 @@ export function metaMediaUrl(raw: string, base?: string): URL | null {
 }
 
 /** Reads a body, stopping as soon as it passes the size limit. */
-async function readCapped(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+export async function readCapped(body: ReadableStream<Uint8Array>): Promise<Uint8Array> {
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;

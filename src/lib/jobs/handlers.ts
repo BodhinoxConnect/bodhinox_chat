@@ -568,6 +568,10 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.call_recording_notice')
       // v2.0-e: sent once through an outbound intent; an unclear result is never sent again on its own.
       await (await import('@/lib/calls/recordings')).sendRecordingNotice(accountId, uuid(job.payload.recordingId));
+    else if (job.type === 'whatsapp.call_transcribe')
+      // v2.0-e2: writes out one call recording; stores only whatsapp_call_transcripts, never sends.
+      await (await import('@/lib/calls/transcripts')).handleCallTranscribeJob(accountId,
+        { recordingId: uuid(job.payload.recordingId), request: job.payload.request }, { attempts: job.attempts, maxAttempts: job.max_attempts });
     else if (job.type === 'whatsapp.revoked_media_delete')
       // v1.1-r: the stored file of a message the customer deleted.
       await (await import('@/lib/whatsapp/message-revoke')).handleRevokedMediaJob(accountId, job.payload);
