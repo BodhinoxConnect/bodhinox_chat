@@ -29,6 +29,9 @@ describe('hasBlockedWord', () => {
     expect(hasBlockedWord('a'.repeat(4096), words)).toBe(false);
     expect(hasLink('a.'.repeat(2048))).toBe(false);
     expect(hasLink('a-'.repeat(2048))).toBe(false);
+    expect(hasLink('abcd.in '.repeat(500) + 'x')).toBe(false);
+    expect(hasLink('abcd.in!!!!'.repeat(370) + 'x')).toBe(false);
+    expect(hasLink(`abcd.in${'!'.repeat(4000)}x`)).toBe(false);
     expect(performance.now() - started).toBeLessThan(2000);
   });
 });
@@ -38,6 +41,10 @@ describe('normalizeBlockedWords', () => {
     expect(normalizeBlockedWords(['  Spam ', 'SPAM', '', ' \u200B ', 'Bad   Word'])).toEqual(['spam', 'bad word']);
     expect(normalizeBlockedWords([])).toEqual([]);
     expect(normalizeBlockedWords(['a\u0000b'])).toEqual(['ab']);
+  });
+  it('takes one emoji as a word, not one letter, digit or sign', () => {
+    expect(normalizeBlockedWords(['🖕', '❤️'])).toEqual(['🖕', '❤']);
+    for (const bad of ['a', '7', '#', '가']) expect(normalizeBlockedWords([bad])).toBeNull();
   });
   it('refuses anything that is not a valid list', () => {
     for (const bad of [null, 'spam', [1], ['a'], ['x'.repeat(41)], Array.from({ length: 101 }, (_, i) => `word${i}`)])
@@ -49,7 +56,11 @@ describe('normalizeBlockedWords', () => {
 
 describe('hasLink', () => {
   it.each(['http://a.b', 'see https://example.test/x', 'www.example.test', 'bit.ly/x', 'visit shop.example.com!', 'BIT.LY/ABC',
-    'bi\u200Bt.l\u200By/x', '(example.com)', 'example．com', 'go to example.com.'])('%j has a link', (text) => expect(hasLink(text)).toBe(true));
-  it.each(['ok.thanks', 'end.Start', 'a@gmail.com', 'first.in@gmail.com', '@user', '@shop.in', '#tag', '3.5', 'v1.2', 'www', 'http://', 'so... come', ''])(
+    'bi\u200Bt.l\u200By/x', '(example.com)', 'example．com', 'go to example.com.',
+    'wa.me/9198', 't.me/x', 'visit myshop.in', 'myshop.in!! 🔥', 'see www.myshop.in now', 'shop.example.co', 'cheap.shop/x now', 'my-shop.store', 'x.co.uk now'])('%j has a link', (text) => expect(hasLink(text)).toBe(true));
+  it.each(['ok.thanks', 'end.Start', 'a@gmail.com', 'first.in@gmail.com', '@user', '@shop.in', '#tag', '3.5', 'v1.2', 'www', 'http://', 'so... come', '',
+    // A full stop without the space after it, before a word that is also a domain ending.
+    'Lindo.me manda o preço', 'Hermoso.me encanta', 'Muy bueno.es caro', 'obrigado.de nada', 'So cute.in love', '9.30pm.in the eve',
+    'rs.500.in stock', 'e.g.in', 'Great.Live now', 'price?send.link pls', 'love it.co', 'dm me.us', 'me@shop.in', '@myshop.in'])(
     '%j has none', (text) => expect(hasLink(text)).toBe(false));
 });

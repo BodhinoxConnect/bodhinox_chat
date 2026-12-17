@@ -399,13 +399,16 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
     // inbound.actions and recordComment skip automation, AI and outbound replies.
     const automate = (await getEntitlements(tx, owner.accountId)).features.instagram === true;
     const [row] = await tx.$queryRaw<{ scopes: string[] | null; connected_by_user_id: string | null; owner_user_id: string | null;
-      username: string | null; ignore_thread_replies: boolean; auto_hide_links: boolean; auto_hide_words: string[] }[]>`
-      SELECT a.scopes, a.username, a.ignore_thread_replies, a.auto_hide_links, a.auto_hide_words, a.connected_by_user_id::text AS connected_by_user_id, acc.owner_user_id::text AS owner_user_id
+      username: string | null; ignore_thread_replies: boolean; auto_hide_links: boolean; auto_hide_words: string[]; connection_kind: string | null }[]>`
+      SELECT a.scopes, a.username, a.ignore_thread_replies, a.auto_hide_links, a.auto_hide_words, a.connection_kind, a.connected_by_user_id::text AS connected_by_user_id, acc.owner_user_id::text AS owner_user_id
       FROM instagram_accounts a JOIN accounts acc ON acc.id=a.account_id
       WHERE a.account_id=${owner.accountId}::uuid AND a.id=${owner.instagramAccountId}::uuid`;
     await tx.$executeRaw`UPDATE instagram_accounts SET last_webhook_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${owner.instagramAccountId}::uuid`;
-    const autoHide = automate && row && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
+    // Unified Login may name the account by another id in its own comments. Without a stored username they could not be told
+    // apart, so nothing is hidden then.
+    const ownKnown = row?.connection_kind !== 'facebook_page' || bareUsername(row.username) !== '';
+    const autoHide = automate && row && ownKnown && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
       ? { links: row.auto_hide_links, words: row.auto_hide_words } : null;
     return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate,
       username: row?.username ?? null, ignoreThreadReplies: threadReplySwitch && row?.ignore_thread_replies === true, autoHide };
@@ -756,7 +759,8 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * `ignoreReplies` (igp-a): a reply under another comment is stored and starts nothing. It keeps the status 'none' (every
  * other comment leaves this function with another one), which still tells it apart once the setting is off.
  * `autoHide` (igp-e): a comment its rules match is hidden, starts nothing and keeps the status 'none'. Not on a Live (Meta's
- * hide is not confirmed there) and not without a post id (the action needs one): those go on as usual.
+ * hide is not confirmed there), not without a post id (the action needs one) and not while an admin's action on it is
+ * still queued: those go on as usual.
  */
 async function recordComment(owner: Owner, comment: ParsedComment, automate = true, ignoreReplies = false,
   autoHide: AutoHideSettings | null = null): Promise<void> {
@@ -776,10 +780,8 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
     if (known) await tx.$executeRaw`UPDATE instagram_comment_events SET dm_igsid=${known}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
     const hideReason = autoHide && !comment.live && comment.mediaId ? autoHideReason(comment.text, autoHide) : null;
-    if (hideReason) {
-      await queueAutoHide(tx, { ...owner, mediaId: comment.mediaId!, commentId: comment.commentId, reason: hideReason });
-      return;
-    }
+    // Not queued (an admin's action on this comment is still waiting): it goes on as any other comment.
+    if (hideReason && await queueAutoHide(tx, { ...owner, mediaId: comment.mediaId!, commentId: comment.commentId, reason: hideReason })) return;
     const person = known ?? comment.fromIgsid;
     // Legacy comment rules are for posts: a Live comment never matches one. A plan without
     // Instagram stores the comment and queues no private reply (no rule, no flow).

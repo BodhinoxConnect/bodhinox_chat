@@ -216,8 +216,11 @@ function PostComments({ accountId, post, onBack }: { accountId: string; post: Po
       }
       const loaded = json as unknown as ModerationPage;
       setPage((current) => (after && current
-        ? { ...loaded, comments: [...current.comments, ...loaded.comments], commentsEnabled: current.commentsEnabled } : loaded));
-      setCheck(uncheckedTargets(loaded.actions, post.id));
+        ? { ...loaded, comments: [...current.comments, ...loaded.comments], commentsEnabled: current.commentsEnabled,
+          // Each page brings only its own comments' actions. The new ones come first: they are the newest for the post itself.
+          actions: [...loaded.actions, ...current.actions] } : loaded));
+      const unchecked = uncheckedTargets(loaded.actions, post.id);
+      setCheck((current) => (after ? new Set([...current, ...unchecked]) : unchecked));
     } catch {
       if (!stale()) setFailed(t('errors.generic'));
     } finally {

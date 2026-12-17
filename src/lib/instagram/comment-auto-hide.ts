@@ -27,7 +27,7 @@ export const commentActionJobKey = (accountId: string, actionId: string) => `igc
 
 /**
  * Worker transaction: the hide row and its job, together. False, and nothing queued, when the comment was already hidden
- * automatically or an action on it is still queued; a clash never aborts the caller's transaction.
+ * automatically or an action on it is still queued (the webhook then treats the comment as any other); a clash never aborts the caller's transaction.
  */
 export async function queueAutoHide(tx: TenantTransaction, args: {
   accountId: string; instagramAccountId: string; mediaId: string; commentId: string; reason: AutoHideReason;

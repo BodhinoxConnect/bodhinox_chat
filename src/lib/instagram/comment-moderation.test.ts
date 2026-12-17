@@ -26,7 +26,7 @@ vi.mock('@/lib/db/tenant', () => ({
       const sql = s.join('?');
       if (sql.includes('FROM outbound_intents')) return h.intent ? [{ id: ROW }] : [];
       if (sql.includes('access_token_enc')) return h.secret ? [h.secret] : [];
-      if (sql.includes('FROM instagram_comment_actions') && sql.includes('LIMIT')) return [];
+      if (sql.includes('FROM instagram_comment_actions') && sql.includes('DISTINCT ON')) return [];
       if (sql.includes('FROM instagram_comment_actions')) return h.action ? [h.action] : [];
       return [{ status: 'active' }];
     },

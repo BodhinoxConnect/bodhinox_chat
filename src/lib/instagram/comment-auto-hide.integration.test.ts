@@ -143,6 +143,31 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
       expect(await again(id())).toBe(true);
     });
 
+    it('a comment with an admin’s action already waiting goes on as any other', async () => {
+      const value = comment('bit.ly/x');
+      await requestCommentAction(asA, igA, { action: 'reply', mediaId: value.media.id, commentId: value.id, text: 'Thanks' });
+      await deliver(value);
+      expect(await actionsOf(value.id)).toEqual([expect.objectContaining({ source: 'manual', action: 'reply' })]);
+      expect((await eventsOf(value.id))[0].status).toBe('queued');
+      expect(await dmJob(value.id)).toMatchObject({ flows: [{ flowId: flow, check: false }] });
+    });
+
+    it('hides nothing under Unified Login while the account’s username is unknown', async () => {
+      await db.query("UPDATE instagram_accounts SET connection_kind='facebook_page', facebook_page_id='18', username=NULL WHERE id=$1", [igA]);
+      const unnamed = comment('bit.ly/x');
+      try {
+        await deliver(unnamed);
+        await db.query("UPDATE instagram_accounts SET username='My.Shop' WHERE id=$1", [igA]);
+        const named = comment('bit.ly/x');
+        await deliver(named);
+        expect(await eventsOf(unnamed.id)).toHaveLength(1);
+        expect(await actionsOf(unnamed.id)).toEqual([]);
+        expect(await actionsOf(named.id)).toHaveLength(1);
+      } finally {
+        await db.query("UPDATE instagram_accounts SET connection_kind='instagram_login', facebook_page_id=NULL, username='My.Shop' WHERE id=$1", [igA]);
+      }
+    });
+
     it('a blocked word is kept out of jobs, actions, audit rows and logs; a reply under a comment is hidden too', async () => {
       await rules({ words: ['zqxword'] });
       const value = comment('you ZQXword!', { parent_id: id() });
@@ -256,9 +281,24 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
 
     it('the Moderate page gets the source and the reason', async () => {
       const row = await queued();
-      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ data: [] })));
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ data: [{ id: row.comment_id, text: 'x', hidden: true }] })));
       const page = await listModerationComments(asA, igA, row.media_id);
       expect(page.actions).toEqual([expect.objectContaining({ id: row.id, commentId: row.comment_id, action: 'hide', source: 'auto', reason: 'link' })]);
+    });
+
+    it('the Moderate page keeps an older action on a comment it shows, however many comments were hidden since', async () => {
+      const media = id('17'), old = id(), reply = id();
+      const add = (commentId: string, action: string, status: string, minutes: number, source = 'manual') => db.query(
+        `INSERT INTO instagram_comment_actions(account_id,instagram_account_id,media_id,comment_id,action,status,source,reason,created_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,now() - make_interval(mins => $9))`, [A, igA, media, commentId, action, status, source, source === 'auto' ? 'link' : null, minutes]);
+      await add(old, 'delete', 'unknown', 500);
+      await add(reply, 'hide', 'done', 400, 'auto');
+      await add(reply, 'unhide', 'failed', 300);
+      await add(reply, 'unhide', 'failed', 299);
+      for (let i = 0; i < 60; i++) await add(id(), 'hide', 'done', i, 'auto');
+      fetchMock.mockImplementation(async () => new Response(JSON.stringify({ data: [{ id: old, text: 'x', replies: { data: [{ id: reply, text: 'y', hidden: true }] } }] })));
+      const { actions } = await listModerationComments(asA, igA, media);
+      expect(actions.map((row) => [row.commentId, row.action, row.status])).toEqual([[reply, 'unhide', 'failed'], [reply, 'hide', 'done'], [old, 'delete', 'unknown']]);
     });
   });
 
@@ -271,6 +311,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Hiding Instagram comments a
       expect(view).toEqual({ instagramAccountId: igA, autoHide: { links: false, words: ['zqxword', 'bad word'], aiSpam: true, hiddenLastDay: expect.any(Number) } });
       expect(view.autoHide!.hiddenLastDay).toBeGreaterThan(0);
       expect(await audit()).toEqual({ auto_hide_links: false, auto_hide_ai_spam: true, auto_hide_words_count: 2 });
+      expect((await updateAutomationSettings(asA, igA, { autoHideWords: Array.from({ length: 120 }, (_, i) => `word${i % 80}`) })).autoHide!.words).toHaveLength(80);
       expect((await updateAutomationSettings(asA, igA, { autoHideWords: [] })).autoHide).toMatchObject({ words: [], aiSpam: true });
       expect(await audit()).toEqual({ auto_hide_words_count: 0 });
       expect((await getAutomationSettings(agent, igA)).autoHide).toBeDefined();

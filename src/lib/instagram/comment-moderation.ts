@@ -36,7 +36,6 @@ export type ModerationActionStatus = 'queued' | 'done' | 'failed' | 'unknown';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
-const ACTIONS_PAGE = 50;
 
 /** Answered as 409 with the code: an action on this comment or post is still running. */
 export class CommentModerationError extends Error {
@@ -62,6 +61,7 @@ export interface ModerationPage {
   next: string | null;
   /** Null when Meta did not say (or on a later page). */
   commentsEnabled: boolean | null;
+  /** For the comments and replies on this page and the post itself, newest first. */
   actions: ModerationActionView[];
 }
 
@@ -123,11 +123,18 @@ export async function listModerationComments(actor: InstagramActor, instagramAcc
     if (isMetaThrottle(error)) throw new InstagramError('rate_limited');
     throw new InstagramError('meta_error');
   }
+  // Only what is on screen, and one row per comment, action and "failed or not": strangers decide how many automatic hides a
+  // post has, so a "newest 50" would push out an older action that still needs a look. Both readers in the panel
+  // (uncheckedTargets, autoHideReasons) need no more than these.
+  const shown = page.comments.flatMap((row) => [row.id, ...row.replies.map((reply) => reply.id)]);
   const actions = await withTenant(actor, (tx) => tx.$queryRaw<{ id: string; comment_id: string | null; action: ModerationAction;
     status: ModerationActionStatus; error_code: string | null; created_at: Date; source: 'manual' | 'auto'; reason: AutoHideReason | null }[]>`
-    SELECT id::text AS id, comment_id, action, status, error_code, created_at, source, reason FROM instagram_comment_actions
-    WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid AND media_id=${mediaId}
-    ORDER BY created_at DESC, id DESC LIMIT ${ACTIONS_PAGE}`);
+    SELECT id::text AS id, comment_id, action, status, error_code, created_at, source, reason FROM (
+      SELECT DISTINCT ON (comment_id, action, status='failed') * FROM instagram_comment_actions
+      WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid AND media_id=${mediaId}
+        AND (comment_id IS NULL OR comment_id = ANY(${shown}::text[]))
+      ORDER BY comment_id, action, status='failed', created_at DESC, id DESC) newest
+    ORDER BY created_at DESC, id DESC`);
   const username = secret.username?.toLowerCase();
   const view = (row: ModerationReply): ModerationReplyView => ({
     id: row.id, text: row.text, username: row.username, hidden: row.hidden, timestamp: row.timestamp,

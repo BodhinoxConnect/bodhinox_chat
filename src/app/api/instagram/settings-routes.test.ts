@@ -84,7 +84,7 @@ it('opens with only the hiding rules on, and they need comment moderation (igp-e
   expect(h.calls[1]).toEqual(['update', ACCOUNT, IG, { autoHideLinks: true, autoHideWords: ['spam'], autoHideAiSpam: false }]);
   h.calls = [];
   for (const bad of [{ auto_hide_links: 'true' }, { auto_hide_words: 'spam' }, { auto_hide_words: [1] }, { auto_hide_words: ['x'.repeat(201)] },
-    { auto_hide_words: Array(101).fill('spam') }, { auto_hide_ai_spam: null }]) expect((await PATCH(req('PATCH', bad), ctx())).status).toBe(400);
+    { auto_hide_words: Array(1001).fill('spam') }, { auto_hide_ai_spam: null }]) expect((await PATCH(req('PATCH', bad), ctx())).status).toBe(400);
   h.role = 'agent';
   expect((await PATCH(req('PATCH', body), ctx())).status).toBe(403);
   h.role = 'admin';

@@ -17,7 +17,6 @@ import {
   instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, instagramOwnerLimitsEnabled,
 } from '@/lib/instagram/config';
 import { instagramErrorResponse, notEnabledResponse } from '@/lib/instagram/http';
-import { BLOCKED_WORDS_MAX } from '@/lib/moderation/text-match';
 import { OWNER_LIMIT_RANGES, type OwnerLimitKey } from '@/lib/instagram/owner-limits';
 import { actorOf, adminMutation, isUuid, NO_STORE, readJson, routeError } from '../../../_lib/route';
 
@@ -32,8 +31,8 @@ const Body = z.object({
   public_reply_post_limit: limit('publicReplyPostLimit'),
   public_reply_every_n: limit('publicReplyEveryN'),
   auto_hide_links: z.boolean().optional(),
-  // The exact length rule applies after normalising (normalizeBlockedWords).
-  auto_hide_words: z.array(z.string().max(200)).max(BLOCKED_WORDS_MAX).optional(),
+  // A transport bound only: the exact rules (100 words, their length) apply after normalising (normalizeBlockedWords).
+  auto_hide_words: z.array(z.string().max(200)).max(1000).optional(),
   auto_hide_ai_spam: z.boolean().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0);
 
