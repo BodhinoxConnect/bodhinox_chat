@@ -47,7 +47,7 @@ export interface FilterSave {
  * handler, so the picker holds no filter state of its own. With `onClear` and
  * `save` a footer clears the filters in use or saves them (a view, a segment).
  */
-export function InboxFilterPicker({ categories, activeCount, iconOnly = false, onClear, save = null, align = 'start', triggerClassName }: {
+export function InboxFilterPicker({ categories, activeCount, iconOnly = false, onClear, save = null, align = 'start', triggerClassName, label, doneLabel }: {
   categories: FilterCategory[];
   activeCount: number;
   /** A square icon button (the list header); the label stays its accessible name. */
@@ -58,6 +58,10 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
   align?: 'start' | 'end';
   /** Extra trigger classes (the inbox toolbar's square-cornered pills). */
   triggerClassName?: string;
+  /** The trigger's words in place of "+ Filter" (a list page's one "Filters" button). */
+  label?: string;
+  /** A footer button that closes the picker (picking several tags keeps it open). */
+  doneLabel?: string;
 }) {
   const t = useTranslations('Inbox.conversationList');
   const [open, setOpen] = useState(false);
@@ -125,8 +129,8 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
           triggerClassName
         )}
       >
-        {iconOnly ? <ListFilter className="size-4" aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
-        {!iconOnly && t('addFilter')}
+        {iconOnly || label ? <ListFilter className={iconOnly ? 'size-4' : 'size-3.5'} aria-hidden /> : <Plus className="size-3.5" aria-hidden />}
+        {!iconOnly && (label ?? t('addFilter'))}
         {activeCount > 0 && iconOnly && (
           <span className="bg-primary text-primary-foreground absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold tabular-nums">
             {activeCount}
@@ -207,7 +211,7 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
             ))}
           </ul>
         </div>
-        {(canClear || save) && (
+        {(canClear || save || doneLabel) && (
           <div className="border-border flex min-h-11 items-center gap-2 border-t px-2 py-1.5" data-filter-picker-footer>
             {saveName !== null && save?.onSaveNamed ? (
               <form
@@ -262,6 +266,16 @@ export function InboxFilterPicker({ categories, activeCount, iconOnly = false, o
                   >
                     <Bookmark className="size-3.5" aria-hidden />
                     {save.label}
+                  </button>
+                )}
+                {doneLabel && (
+                  <button
+                    type="button"
+                    data-filter-done
+                    onClick={() => setOpen(false)}
+                    className="bg-primary text-primary-foreground hover:bg-primary/90 inline-flex h-8 items-center rounded-lg px-3 text-[13px] font-medium transition-colors duration-150"
+                  >
+                    {doneLabel}
                   </button>
                 )}
               </>

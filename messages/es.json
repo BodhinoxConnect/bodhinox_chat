@@ -1682,7 +1682,7 @@
       "dupExact": "Ya existe un contacto con este número de teléfono.",
       "dupSimilar": "Ya existe un contacto con un número muy parecido.",
       "loadingTags": "Cargando etiquetas...",
-      "noTagsAvailable": "No hay etiquetas disponibles. Crea etiquetas en Configuración.",
+      "noTagsAvailable": "Aún no hay etiquetas. Agrégalas en Contactos, en Etiquetas.",
       "phoneRequired": "El número de teléfono es obligatorio",
       "phoneNeedsCountryCode": "Incluye el código de país — el número debe empezar con + (p. ej. +5215512345678)",
       "notAuthenticated": "No autenticado",
@@ -1716,7 +1716,7 @@
       "company": "Empresa",
       "createdAt": "Fecha de creación",
       "customFields": "Campos personalizados",
-      "noCustomFields": "No hay campos personalizados definidos. Créalos en Configuración.",
+      "noCustomFields": "Aún no hay campos personalizados. Agrégalos en Contactos, en Campos personalizados.",
       "manageFields": "Administrar campos",
       "enterCustomField": "Ingresa {name}...",
       "activityTab": {
@@ -1734,7 +1734,7 @@
       },
       "tagsTab": {
         "clickTagDesc": "Haz clic en una etiqueta para agregarla o quitarla de este contacto.",
-        "noTagsAvailable": "No hay etiquetas disponibles. Crea etiquetas en Configuración."
+        "noTagsAvailable": "Aún no hay etiquetas. Agrégalas en Contactos, en Etiquetas."
       },
       "sendTemplateBtn": "Enviar plantilla",
       "saveChangesBtn": "Guardar cambios",
@@ -1828,7 +1828,7 @@
       "title": "Campos personalizados",
       "desc": "Define campos adicionales para los contactos (p. ej. código postal, origen del lead). Aparecen en todos los contactos y en la acción de automatización “Actualizar campo del contacto”.",
       "addField": "Agregar",
-      "fieldName": "Nombre del nuevo campo…",
+      "fieldName": "Nombre del campo",
       "loading": "Cargando…",
       "empty": "Aún no hay campos personalizados.",
       "renameAria": "Renombrar {name}",
@@ -2020,7 +2020,7 @@
       "field": "Campo personalizado",
       "chooseField": "Elige un campo",
       "value": "Valor",
-      "apply": "Aplicar"
+      "apply": "Listo"
     },
     "instagramFacts": {
       "title": "Instagram",
@@ -2087,7 +2087,10 @@
         "clear": "Borrar",
         "clearAll": "Borrar búsqueda y filtros",
         "title": "Filtros",
-        "saveSegment": "Guardar como segmento"
+        "saveSegment": "Guardar como segmento",
+        "done": "Listo",
+        "openSegments": "Editar en la página Segmentos",
+        "openLists": "Abrir la página Listas"
       },
       "sort": {
         "label": "Ordenar: {order}",
@@ -5589,7 +5592,7 @@
       "tagDeleted": "Etiqueta eliminada",
       "failedToDeleteTag": "Error al eliminar la etiqueta",
       "deleteAria": "Eliminar {name}",
-      "noTags": "Aún no hay etiquetas; crea la primera abajo.",
+      "noTags": "Aún no hay etiquetas. Agrega la primera.",
       "placeholder": "p. ej. Newsletter",
       "useColor": "Usar {color}",
       "addTag": "Agregar etiqueta",
@@ -5616,7 +5619,9 @@
       "save": "Guardar",
       "tagUpdated": "Etiqueta actualizada",
       "failedToUpdateTag": "No se pudo actualizar la etiqueta",
-      "tagNameLabel": "Nombre de la etiqueta"
+      "tagNameLabel": "Nombre de la etiqueta",
+      "noTagsTitle": "Aún no hay etiquetas",
+      "actionsFor": "Acciones de {name}"
     },
     "templates": {
       "title": "Plantillas de mensaje",

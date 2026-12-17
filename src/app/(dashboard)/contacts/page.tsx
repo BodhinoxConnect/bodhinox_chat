@@ -57,8 +57,6 @@ import {
   PauseCircle,
   BellOff,
   ArrowUpDown,
-  LayoutList,
-  Table2,
   ArrowUp,
   ArrowDown,
   UserRound,
@@ -109,13 +107,34 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHIP =
   'h-8 max-w-56 shrink-0 cursor-pointer truncate rounded-full border border-border bg-card px-3 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50';
 
-/** One filter in use, shown under the bar with a way to remove it. */
-function FilterChip({ label, onRemove, removeLabel }: { label: string; onRemove: () => void; removeLabel: string }) {
+/** One filter in use, shown under the bar with a way to remove it (and, for a segment or list, a link to its page). */
+function FilterChip({ label, onRemove, removeLabel, removeAria, href, hrefLabel, dot }: {
+  label: string;
+  onRemove: () => void;
+  removeLabel: string;
+  removeAria?: string;
+  href?: string;
+  hrefLabel?: string;
+  dot?: string;
+}) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-      {label}
-      <button type="button" onClick={onRemove} aria-label={`${removeLabel}: ${label}`} className="hover:opacity-70">
-        <X className="size-3" />
+    <span className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-full bg-primary/10 pl-3 pr-1 text-[13px] font-semibold text-primary">
+      {dot && <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: dot }} aria-hidden />}
+      {href ? (
+        <Link href={href} title={hrefLabel} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">
+          {label}
+          {hrefLabel && <span className="sr-only">, {hrefLabel}</span>}
+        </Link>
+      ) : (
+        <span className="min-w-0 truncate">{label}</span>
+      )}
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={removeAria ?? `${removeLabel}: ${label}`}
+        className="flex size-6 shrink-0 items-center justify-center rounded-full transition-colors duration-150 hover:bg-primary/15 focus-visible:outline-2 focus-visible:outline-primary"
+      >
+        <X className="size-3.5" aria-hidden />
       </button>
     </span>
   );
@@ -406,18 +425,6 @@ function ContactsPeople() {
     setPage(0);
   }
 
-  async function deleteSelectedList() {
-    const name = lists.find((l) => l.id === listId)?.name ?? '';
-    if (!(await confirm({ title: t('lists.deleteConfirm', { name }), confirmLabel: t('lists.deleteList'), destructive: true }))) return;
-    const res = await authFetch(`/api/lists/${listId}`, { method: 'DELETE' }).catch(() => null);
-    if (!res?.ok) {
-      toast.error(t('lists.deleteFailed'));
-      return;
-    }
-    toast.success(t('lists.deleted'));
-    selectList('');
-    loadLists();
-  }
 
   /** The current view as a bulk scope (POST /api/contacts/bulk). */
   function viewScope() {
@@ -492,19 +499,6 @@ function ContactsPeople() {
     setEditingSegment(segment);
     setSegmentPrefill(prefill);
     setBuilderOpen(true);
-  }
-
-  async function deleteSelectedSegment() {
-    const name = segments.find((s) => s.id === segmentId)?.name ?? '';
-    if (!(await confirm({ title: t('segments.deleteConfirm', { name }), confirmLabel: t('segments.deleteSegment'), destructive: true }))) return;
-    const res = await authFetch(`/api/segments/${segmentId}`, { method: 'DELETE' }).catch(() => null);
-    if (!res?.ok) {
-      toast.error(t('segments.deleteFailed'));
-      return;
-    }
-    toast.success(t('segments.deleted'));
-    selectSegment('');
-    loadSegments();
   }
 
   async function exportCsv(query: string) {
@@ -729,7 +723,6 @@ function ContactsPeople() {
     || channelView !== '' || subscribedOnly || ownerFilter !== '' || consentFilter !== '';
   const hasActiveFilters = search.trim().length > 0 || filtersOn;
   const showChannelFilters = instagramOn || channelView !== '' || subscribedOnly;
-  const selectedSegment = segments.find((s) => s.id === segmentId) ?? null;
 
   function toggleTagFilter(tagId: string) {
     setSelectedTagIds((prev) =>
@@ -740,20 +733,12 @@ function ContactsPeople() {
     setPage(0);
   }
 
-  /** Filters in the Filters menu (segment and list sit on the bar itself). */
-  const moreFilters =
-    selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0);
+  /** Every filter in use from the Filters panel (segment and list included); each shows as a chip. */
+  const filterCount =
+    (segmentId ? 1 : 0) + (listId ? 1 : 0)
+    + selectedTagIds.length + (ownerFilter ? 1 : 0) + (consentFilter ? 1 : 0) + (channelView ? 1 : 0) + (subscribedOnly ? 1 : 0);
   // A segment or list already decides who is shown, so tags apply only to everyone.
   const tagsLocked = segmentId !== '' || listId !== '';
-
-  function clearMoreFilters() {
-    setSelectedTagIds([]);
-    setChannelView('');
-    setSubscribedOnly(false);
-    setOwnerFilter('');
-    setConsentFilter('');
-    setPage(0);
-  }
 
   function clearFilters() {
     setSelectedTagIds([]);
@@ -926,8 +911,8 @@ function ContactsPeople() {
   return (
     <div data-support-area="contacts.page" className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="contacts-people">
       <h1 className="sr-only">{t('title')}</h1>
-      {/* One line: search, the two saved views (segment and list), one Filters menu and sort.
-          The filters in use show underneath as chips, each removable on its own. */}
+      {/* One line: search, one Filters panel (segment, list, tags, owner, consent, channel) and one View menu,
+          then the ... menu and Add contact. The filters in use show underneath as chips, each removable on its own. */}
       <div data-support-area="contacts.toolbar" className="border-border shrink-0 space-y-2 border-b px-3 py-2.5 sm:px-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-full min-w-0 sm:w-auto sm:max-w-sm sm:flex-1">
@@ -949,45 +934,12 @@ function ContactsPeople() {
 
           <InboxFilterPicker
             categories={filterCategories}
-            activeCount={moreFilters + (segmentId ? 1 : 0) + (listId ? 1 : 0)}
-            onClear={() => { clearMoreFilters(); selectSegment(''); }}
+            activeCount={filterCount}
+            onClear={clearFilters}
+            label={tr('filters.title')}
+            doneLabel={tr('filters.done')}
             save={canEdit && segmentConditions ? { label: tr('filters.saveSegment'), onSave: () => void openSegmentBuilder(null, segmentConditions) } : null}
           />
-
-          {canEdit && selectedSegment && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => openSegmentBuilder(selectedSegment)}
-                aria-label={t('segments.editSegment')}
-                className="text-muted-foreground"
-              >
-                <Pencil className="size-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={deleteSelectedSegment}
-                aria-label={t('segments.deleteSegment')}
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <Trash2 className="size-4" />
-              </Button>
-            </>
-          )}
-
-          {canEdit && listId && (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={deleteSelectedList}
-              aria-label={t('lists.deleteList')}
-              className="text-muted-foreground hover:text-destructive"
-            >
-              <Trash2 className="size-4" />
-            </Button>
-          )}
 
           {/* One View menu: how the list is ordered. */}
           <DropdownMenu>
@@ -1036,27 +988,6 @@ function ContactsPeople() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {/* The layout switch: every detail in a table, or a list with the open contact beside it. */}
-          <div role="radiogroup" aria-label={tr('layout')} className="border-border bg-card hidden h-8 shrink-0 items-center rounded-full border p-0.5 sm:inline-flex">
-            {(['table', 'list'] as const).map((value) => {
-              const Icon = value === 'table' ? Table2 : LayoutList;
-              const on = layout === value;
-              return (
-                <button
-                  key={value}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  aria-label={value === 'table' ? tr('layoutTable') : tr('layoutList')}
-                  title={value === 'table' ? tr('layoutTable') : tr('layoutList')}
-                  onClick={() => setLayout(value)}
-                  className={cn('flex size-7 cursor-pointer items-center justify-center rounded-full outline-none transition-colors duration-150 focus-visible:ring-3 focus-visible:ring-ring/50', on ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground')}
-                >
-                  <Icon className="size-4" aria-hidden />
-                </button>
-              );
-            })}
-          </div>
           <ContactsHeader
             primaryAction={
               <>
@@ -1088,9 +1019,27 @@ function ContactsPeople() {
           />
         </div>
 
-        {/* The filters from the Filters menu that are in use, each removable on its own. */}
-        {moreFilters > 0 && (
+        {/* The filters in use, each removable on its own. A segment or list chip links to its own page, where it is edited. */}
+        {filterCount > 0 && (
           <div className="flex flex-wrap items-center gap-1.5" data-active-filters data-support-area="contacts.toolbar.active-filters">
+            {segmentId && (
+              <FilterChip
+                label={`${t('segments.selectLabel')}: ${segments.find((s) => s.id === segmentId)?.name ?? ''}`}
+                href="/contacts/segments"
+                hrefLabel={tr('filters.openSegments')}
+                onRemove={() => selectSegment('')}
+                removeLabel={tr('filters.clear')}
+              />
+            )}
+            {listId && (
+              <FilterChip
+                label={`${t('lists.selectLabel')}: ${lists.find((l) => l.id === listId)?.name ?? ''}`}
+                href="/contacts/lists"
+                hrefLabel={tr('filters.openLists')}
+                onRemove={() => selectList('')}
+                removeLabel={tr('filters.clear')}
+              />
+            )}
             {ownerFilter && (
               <FilterChip
                 label={`${tr('filters.owner')}: ${ownerName(ownerFilter)}`}
@@ -1119,20 +1068,18 @@ function ContactsPeople() {
               const tag = tagsMap[id];
               if (!tag) return null;
               return (
-                <span
+                <FilterChip
                   key={id}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground"
-                >
-                  <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: tag.color }} aria-hidden />
-                  {tag.name}
-                  <button type="button" onClick={() => toggleTagFilter(id)} aria-label={t('removeTagFilter', { name: tag.name })} className="hover:opacity-70">
-                    <X className="size-3" />
-                  </button>
-                </span>
+                  label={tag.name}
+                  dot={tag.color}
+                  onRemove={() => toggleTagFilter(id)}
+                  removeLabel={tr('filters.clear')}
+                  removeAria={t('removeTagFilter', { name: tag.name })}
+                />
               );
             })}
-            {moreFilters > 1 && (
-              <button type="button" onClick={clearMoreFilters} className="px-1.5 text-xs text-muted-foreground hover:text-foreground">
+            {filterCount > 1 && (
+              <button type="button" onClick={clearFilters} className="h-8 rounded-lg px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:text-foreground">
                 {t('clearAll')}
               </button>
             )}
@@ -1752,7 +1699,7 @@ function ContactsPeople() {
         onSaved={(saved) => {
           loadSegments();
           // A segment saved from the filters in use now holds them: show it on its own.
-          if (segmentPrefill) clearMoreFilters();
+          if (segmentPrefill) clearFilters();
           setSegmentPrefill(null);
           if (saved.id === segmentId) fetchContacts();
           else selectSegment(saved.id);
