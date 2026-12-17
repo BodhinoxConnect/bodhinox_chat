@@ -26,6 +26,7 @@ import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { withJobScope } from '@/lib/jobs/scope';
 import { encrypt } from '@/lib/whatsapp/encryption';
+import { listNeedsReview } from '@/lib/needs-review/review';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
 import { handleStoreCodAnswerJob, signCodAnswer } from './cod-writeback';
@@ -84,8 +85,8 @@ async function tap(contactId: string, conversationId: string, replyId: string) {
   await processInboundActions(payload);
 }
 /** An order whose buyer answered. */
-async function answered(choice: 'yes' | 'no') {
-  const { n, order } = await placed();
+async function answered(choice: 'yes' | 'no', over: Record<string, unknown> = {}) {
+  const { n, order } = await placed(over);
   const conversationId = await openChat(order.contact_id);
   await reply({ accountId: A, contactId: order.contact_id, conversationId, replyId: `codc:${order.id}:${choice}` });
   return { n, order };
@@ -227,6 +228,8 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
       await refused('skipped', 'contact_blocked', (o) => q('UPDATE contacts SET blocked_at=now() WHERE id=$1', [o.contact_id]));
       await refused('skipped', 'opted_out', (o) => q('UPDATE contacts SET opted_out_at=now() WHERE id=$1', [o.contact_id]));
       await refused('blocked', 'bot_paused', async (o) => q('UPDATE conversations SET bot_paused=true WHERE id=$1', [await openChat(o.contact_id)]));
+      await refused('blocked', 'workspace_suspended', () => q("INSERT INTO account_lifecycle(account_id,status,suspended_at,suspend_reason,suspended_by_email) VALUES($1,'admin_suspended',now(),'integration test','ops@example.invalid')", [A]));
+      await q('DELETE FROM account_lifecycle WHERE account_id=$1', [A]);
       await refused('skipped', 'disabled', () => withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: false, declinedStatus: null })));
       await withTenant(asA, (tx) => updateWooStoreCod(tx, A, stores[A].id, { enabled: true, declinedStatus: null }));
       await refused('skipped', 'store_disconnected', (o) => q('UPDATE orders SET external_store_id=$2 WHERE id=$1', [o.id, randomUUID()]));
@@ -244,6 +247,7 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
       await expect(ask(order.id)).rejects.toThrow();
       expect(metaApi.mock.calls.length).toBe(calls);
       expect(await q("SELECT status FROM outbound_intents WHERE idempotency_key=$1 AND status<>'accepted'", [`${A}:order:${order.id}:cod_confirm`])).toHaveLength(1);
+      expect((await listNeedsReview(asA, { kind: 'order' })).items).toContainEqual(expect.objectContaining({ kind: 'order', reason: 'outcome_unknown', contact: expect.objectContaining({ id: order.contact_id }) }));
     });
   });
 
@@ -293,7 +297,8 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
 
   describe('writing it to the store', () => {
     it('posts a signed answer to the stored address only, once', async () => {
-      const { n, order } = await answered('no');
+      const elsewhere = 'https://elsewhere.example.net';
+      const { n, order } = await answered('no', { payment_url: elsewhere, store_url: elsewhere, _links: { self: [{ href: elsewhere }] } });
       expect(await handleStoreCodAnswerJob(A, { orderId: order.id }, early)).toBe('saved');
       const [url, init] = h.safeFetch.mock.calls[0];
       expect(url).toBe(`${stores[A].url}/?rest_route=/bodhinox/v1/cod-answer`);
