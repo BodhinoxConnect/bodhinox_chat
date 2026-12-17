@@ -56,8 +56,8 @@ describe('DealForm', () => {
     form(deal);
     expect(h.leadTasks).toBeNull();
   });
-  it.each([[3, 1], [2, 0], [null, 0]])('closing with %s tasks listed, 2 on the card, refreshes the board %i times', (count, times) => {
-    const { onOpenChange, onSaved, close } = form({ ...deal, open_tasks: 2 });
+  it.each([[3, 2, 1], [2, 2, 0], [null, 2, 0], [50, 60, 0], [49, 60, 1]])('closing with %s tasks listed, %i on the card, refreshes the board %i times', (count, open_tasks, times) => {
+    const { onOpenChange, onSaved, close } = form({ ...deal, open_tasks });
     (h.leadTasks!.onCount as (n: number | null) => void)(count);
     expect(onSaved).not.toHaveBeenCalled();
     close();

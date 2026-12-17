@@ -24884,6 +24884,7 @@
     "notification": {
       "title": "Task reminder"
     },
+    "dealFallbackTitle": "Deal",
     "created": "Task created",
     "openCount": "{count, plural, one {# open task} other {# open tasks}}",
     "addHere": "Add task",

@@ -24884,6 +24884,7 @@
     "notification": {
       "title": "Lembrete de tarefa"
     },
+    "dealFallbackTitle": "Negócio",
     "created": "Tarefa criada",
     "openCount": "{count, plural, one {# tarefa aberta} other {# tarefas abertas}}",
     "addHere": "Adicionar tarefa",

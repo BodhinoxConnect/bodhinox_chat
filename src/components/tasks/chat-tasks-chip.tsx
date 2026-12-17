@@ -8,7 +8,7 @@ import { useTranslations } from 'next-intl';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { LeadTaskList, type TaskEditing } from './lead-tasks';
 import { TaskDialog } from './task-dialog';
-import { useLeadTasks } from './use-lead-tasks';
+import { leadTaskCount, useLeadTasks } from './use-lead-tasks';
 
 export function ChatTasksChip({ conversationId, canWrite }: { conversationId: string; canWrite: boolean }) {
   const t = useTranslations('Tasks');
@@ -22,7 +22,7 @@ export function ChatTasksChip({ conversationId, canWrite }: { conversationId: st
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger aria-label={label} title={label} data-thread-tasks
             className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full bg-muted px-2.5 text-[13px] font-semibold tabular-nums hover:bg-muted/70">
-            <ListChecks className="size-4" aria-hidden />{tasks.length}
+            <ListChecks className="size-4" aria-hidden />{leadTaskCount(tasks.length)}
           </PopoverTrigger>
           <PopoverContent align="end" className="max-h-96 w-80 overflow-y-auto">
             {/* The dialog replaces the popover: it must outlive it. */}

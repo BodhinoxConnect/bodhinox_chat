@@ -24884,6 +24884,7 @@
     "notification": {
       "title": "할 일 알림"
     },
+    "dealFallbackTitle": "거래",
     "created": "할 일을 만들었습니다",
     "openCount": "열린 할 일 {count}개",
     "addHere": "할 일 추가",

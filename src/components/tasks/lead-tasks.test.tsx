@@ -98,6 +98,8 @@ it('ChatTasksChip renders nothing at zero or while loading, else the count and t
   const html = render(<ChatTasksChip conversationId="c1" canWrite />);
   expect(html).toContain('aria-label="2 open tasks"');
   expect(html.match(/data-testid="lead-task"/g)).toHaveLength(2);
+  h.tasks = Array.from({ length: 50 }, (_, i) => task({ id: `t${i}` }));
+  expect(render(<ChatTasksChip conversationId="c1" canWrite />)).toContain('50+');
 });
 
 it('TaskForm sends what a new task is about, and never with an edit', async () => {

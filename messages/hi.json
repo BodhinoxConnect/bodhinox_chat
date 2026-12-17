@@ -23205,6 +23205,7 @@
     "notification": {
       "title": "टास्क रिमाइंडर"
     },
+    "dealFallbackTitle": "डील",
     "created": "टास्क बन गया",
     "openCount": "{count, plural, one {# खुला टास्क} other {# खुले टास्क}}",
     "addHere": "टास्क जोड़ें",

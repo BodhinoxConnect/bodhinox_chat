@@ -13,6 +13,7 @@ import { useAssistAvailability } from '@/components/inbox/ai-assist/use-ai-assis
 import { useAuth } from '@/hooks/use-auth';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import { LeadTasks } from '@/components/tasks/lead-tasks';
+import { leadTaskCount } from '@/components/tasks/use-lead-tasks';
 import { createClient } from '@/lib/data/client';
 import { addContactTag, deleteContactTag } from '@/lib/contacts/tag-api';
 import {
@@ -765,7 +766,7 @@ export function ContactSidebar({
                     <summary className={summaryClass}>
                       <PanelIcon icon={ListChecks} tone="blue" />
                       <h3>{t('tasks')}</h3>
-                      {!!openTasks && <span className={countClass}>{openTasks}</span>}
+                      {!!openTasks && <span className={countClass}>{leadTaskCount(openTasks)}</span>}
                     </summary>
                     <LeadTasks key={contact.id} filter={{ contactId: contact.id }} canWrite={canSendMessages} onCount={setOpenTasks}
                       link={conversationId ? { conversation_id: conversationId } : { contact_id: contact.id }} />

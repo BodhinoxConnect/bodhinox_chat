@@ -141,11 +141,41 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('deal closing reminders on P
     await owner.query("UPDATE deals SET status='won' WHERE id=ANY($1::uuid[])", [[won, done]]);
     await owner.query('DELETE FROM deals WHERE id=$1', [deleted]);
     expect(await run()).toBe(1);
-    expect((await tasks(moved)).map((t) => [t.closing_date, t.status]).sort()).toEqual([['2027-03-02', 'cancelled'], ['2027-03-04', 'open']]);
+    expect((await tasks(moved)).map((t) => [t.closing_date, t.status])).toEqual(expect.arrayContaining([[null, 'cancelled'], ['2027-03-04', 'open']]));
+    expect(await tasks(moved)).toHaveLength(2);
     expect((await tasks(won)).map((t) => t.status)).toEqual(['cancelled']);
     expect((await owner.query('SELECT status FROM tasks WHERE id=$1', [gone.id])).rows).toEqual([{ status: 'cancelled' }]);
     expect((await tasks(done)).map((t) => t.status)).toEqual(['done']);
     expect((await tasks(kept)).map((t) => t.status)).toEqual(['open']);
+  });
+
+  it('a deal reopened, or moved away and back, gets one open task and one new reminder; not after a member closed it', async () => {
+    const [reopened, back, done, dropped] = [await deal(), await deal(), await deal(), await deal()];
+    const all = [reopened, back, done, dropped];
+    const close = (date: string) => owner.query('UPDATE deals SET expected_close_date=$2 WHERE id=ANY($1::uuid[])', [[back, done, dropped], date]);
+    expect(await run()).toBe(4);
+    expect(await runTaskReminders(A)).toBe(4);
+    await withTenant(asAgent, async (tx) => {
+      await updateLeadTask(tx, A, (await tasks(done))[0].id, { status: 'done' });
+      await updateLeadTask(tx, A, (await tasks(dropped))[0].id, { status: 'cancelled' });
+    });
+    await owner.query("UPDATE deals SET status='won' WHERE id=$1", [reopened]);
+    await close('2027-04-20');
+    expect(await run()).toBe(0);
+    for (const id of all) expect((await tasks(id)).filter((t) => t.status === 'open')).toEqual([]);
+    await owner.query("UPDATE deals SET status='open' WHERE id=$1", [reopened]);
+    await close(TODAY);
+    const made = await Promise.all([run(), run()]);
+    expect(made[0] + made[1]).toBe(2);
+    expect(await runTaskReminders(A)).toBe(2);
+    for (const id of [reopened, back]) {
+      const open = (await tasks(id)).filter((t) => t.status === 'open');
+      expect(open).toMatchObject([{ closing_date: TODAY }]);
+      expect(await notices(open[0].id)).toHaveLength(1);
+    }
+    expect((await tasks(done)).map((t) => t.status)).toEqual(['done']);
+    expect((await tasks(dropped)).map((t) => t.status)).toEqual(['cancelled']);
+    expect(await run()).toBe(0);
   });
 
   it('notifies the deal\'s assignee, else its creator, else owners and admins, once and without the title', async () => {

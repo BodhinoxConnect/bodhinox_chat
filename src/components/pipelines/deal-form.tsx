@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useCan } from "@/hooks/use-can";
 import { useWorkspaceChannels } from "@/hooks/use-workspace-channels";
 import { LeadTasks } from "@/components/tasks/lead-tasks";
+import { LEAD_TASKS_LIMIT } from "@/components/tasks/use-lead-tasks";
 import { CURRENCIES } from "@/lib/currency";
 import { searchContacts, type ContactOption } from "@/lib/contacts/contact-search";
 import type {
@@ -457,7 +458,8 @@ export function DealForm({
   const readOnly = !canWrite;
 
   function handleOpenChange(next: boolean) {
-    const tasksChanged = !next && !!deal && openTasks.current !== null && openTasks.current !== (deal.open_tasks ?? 0);
+    // The list stops at LEAD_TASKS_LIMIT, the card's count does not.
+    const tasksChanged = !next && !!deal && openTasks.current !== null && openTasks.current !== Math.min(deal.open_tasks ?? 0, LEAD_TASKS_LIMIT);
     openTasks.current = null;
     onOpenChange(next);
     if (tasksChanged) onSaved();

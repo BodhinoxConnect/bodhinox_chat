@@ -9,10 +9,14 @@ import type { LeadTaskDto } from './task-form';
 export const TASKS_CHANGED = 'bodhinox:tasks-changed';
 export const announceTasksChanged = () => window.dispatchEvent(new Event(TASKS_CHANGED));
 
+/** Tasks one list loads; a full list may have more behind it. */
+export const LEAD_TASKS_LIMIT = 50;
+export const leadTaskCount = (count: number): string => (count >= LEAD_TASKS_LIMIT ? `${LEAD_TASKS_LIMIT}+` : String(count));
+
 export interface LeadTaskFilter { contactId?: string; dealId?: string; conversationId?: string }
 
 export function leadTasksUrl({ contactId, dealId, conversationId }: LeadTaskFilter): string {
-  const params = new URLSearchParams({ scope: 'all', status: 'open', limit: '50' });
+  const params = new URLSearchParams({ scope: 'all', status: 'open', limit: String(LEAD_TASKS_LIMIT) });
   if (contactId) params.set('contact_id', contactId);
   if (dealId) params.set('deal_id', dealId);
   if (conversationId) params.set('conversation_id', conversationId);

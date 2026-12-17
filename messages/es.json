@@ -24884,6 +24884,7 @@
     "notification": {
       "title": "Recordatorio de tarea"
     },
+    "dealFallbackTitle": "Negocio",
     "created": "Tarea creada",
     "openCount": "{count, plural, one {# tarea abierta} other {# tareas abiertas}}",
     "addHere": "Añadir tarea",
