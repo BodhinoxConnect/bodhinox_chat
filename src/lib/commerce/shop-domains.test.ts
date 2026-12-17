@@ -5,7 +5,7 @@ vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}), getPrisma: () =
 vi.mock('@/lib/db/tenant', async (orig) => ({ ...(await orig<object>()),
   withTenant: (_ctx: unknown, work: (tx: unknown) => unknown) => work({ $queryRaw: mocks.query, $executeRaw: mocks.execute }) }));
 vi.mock('@/lib/jobs/queue', () => ({ enqueueJob: mocks.enqueue }));
-import { handleShopDomainVerifyJob, verifyDelayMs, VERIFY_WINDOW_MS, type ResolveTxt } from './shop-domains';
+import { handleShopDomainVerifyJob, scheduleShopDomainChecks, verifyDelayMs, VERIFY_WINDOW_MS, type ResolveTxt } from './shop-domains';
 
 const ACCOUNT = '00000000-0000-4000-8000-000000000001', ID = '00000000-0000-4000-8000-000000000002', TOKEN = 'ab'.repeat(16);
 const T0 = new Date('2027-02-01T00:00:00Z');
@@ -18,7 +18,7 @@ const updates = () => mocks.execute.mock.calls.map(([sql, ...values]) => ({ sql:
 describe('looking for the TXT record of a shop address (v1.4-f)', () => {
   beforeEach(() => {
     vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', 'true');
-    mocks.query.mockReset().mockResolvedValue([{ hostname: 'shop.brand.com', token: TOKEN, created_at: T0 }]);
+    mocks.query.mockReset().mockResolvedValue([{ hostname: 'shop.brand.com', token: TOKEN, created_at: T0, status: 'pending' }]);
     mocks.execute.mockReset().mockResolvedValue(1);
     mocks.enqueue.mockReset().mockResolvedValue(undefined);
   });
@@ -73,6 +73,26 @@ describe('looking for the TXT record of a shop address (v1.4-f)', () => {
     expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 
+  it('asks the database about a proven address only with a definite answer', async () => {
+    const cases: [ResolveTxt, string][] = [[async () => [[`bodhinox-verify=${TOKEN}`]], 'found'], [async () => [['other']], 'mismatch'], [async () => [], 'not_found'],
+      [fails('ENOTFOUND'), 'not_found'], [fails('ENODATA'), 'not_found']];
+    for (const status of ['verified', 'active', 'stopped']) {
+      mocks.query.mockResolvedValue([{ hostname: 'shop.brand.com', token: TOKEN, created_at: T0, status, outcome: 'kept' }]);
+      for (const [resolve, answer] of cases) {
+        mocks.query.mockClear();
+        expect(await run(resolve, { manual: true })).toBe('kept');
+        expect(mocks.query.mock.calls[1].slice(1), answer).toEqual([ID, TOKEN, answer]);
+      }
+      for (const code of ['ETIMEOUT', 'ESERVFAIL', 'EREFUSED', 'ECONNREFUSED', 'ECANCELLED']) {
+        mocks.query.mockClear();
+        expect(await run(fails(code), { manual: true })).toBe('dns_error');
+        expect(mocks.query).toHaveBeenCalledTimes(1);
+      }
+    }
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(mocks.enqueue).not.toHaveBeenCalled();
+  });
+
   it('does nothing while the switch is off, and never logs the token', async () => {
     const logs = (['log', 'info', 'warn', 'error'] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
     await run(async () => [['other']]);
@@ -82,6 +102,7 @@ describe('looking for the TXT record of a shop address (v1.4-f)', () => {
     vi.stubEnv('SHOP_CUSTOM_DOMAIN_ENABLED', '');
     const resolve = vi.fn<ResolveTxt>();
     expect(await run(resolve)).toBe('off');
+    expect(await scheduleShopDomainChecks(Date.now(), true)).toBe(0);
     expect(resolve).not.toHaveBeenCalled();
     expect(mocks.query).not.toHaveBeenCalled();
   });

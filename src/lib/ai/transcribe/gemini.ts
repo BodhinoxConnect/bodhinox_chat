@@ -16,7 +16,7 @@ const INSTRUCTION = [
 ].join('\n');
 
 interface GeminiAnswer {
-  candidates?: { content?: { parts?: { text?: unknown; thought?: boolean }[] } }[];
+  candidates?: { finishReason?: unknown; content?: { parts?: { text?: unknown; thought?: boolean }[] } }[];
   usageMetadata?: { promptTokenCount?: unknown; candidatesTokenCount?: unknown; totalTokenCount?: unknown };
 }
 
@@ -30,7 +30,10 @@ export async function transcribeGemini(input: AdapterInput): Promise<AdapterResu
       generationConfig: { temperature: 0, maxOutputTokens: MAX_OUTPUT_TOKENS },
     }),
   }, input.timeoutMs) as GeminiAnswer;
-  const text = (data.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('').trim();
+  const candidate = data.candidates?.[0];
+  // Cut off at the output limit, or stopped by a filter: what is there is only a part, so it is a failure that can be tried again.
+  if (candidate && candidate.finishReason !== 'STOP') throw new TranscribeError('unavailable');
+  const text = (candidate?.content?.parts ?? []).filter((p) => !p.thought && typeof p.text === 'string').map((p) => p.text).join('').trim();
   // No words and no "no speech" answer: the model refused or stopped, which is not a silent voice note.
   if (!text) throw new TranscribeError('provider_error');
   const usage = data.usageMetadata;

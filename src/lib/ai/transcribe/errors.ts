@@ -6,7 +6,7 @@ export const TRANSCRIBE_ERROR_CODES = ['too_large', 'too_long', 'unsupported', '
 export type TranscribeErrorCode = (typeof TRANSCRIBE_ERROR_CODES)[number];
 
 export class TranscribeError extends Error {
-  /** Worth another try later (network, 429, 5xx, timeout); any other code stays the same on a retry. */
+  /** Worth another try later (network, 429, 5xx, timeout, an answer that was cut off); any other code stays the same on a retry. */
   readonly transient: boolean;
   constructor(readonly code: TranscribeErrorCode) {
     super(code);

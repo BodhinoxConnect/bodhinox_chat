@@ -310,7 +310,7 @@ export interface PlatformShopDomainRow {
   accountName: string;
   handle: string | null;
   hostname: string;
-  status: 'verified' | 'active' | 'removing';
+  status: 'verified' | 'active' | 'stopped' | 'removing';
   /** The records the hosting console gave for this address, typed in by staff. */
   cnameTarget: string | null;
   txtName: string | null;
@@ -318,6 +318,9 @@ export interface PlatformShopDomainRow {
   verifiedAt: string | null;
   activatedAt: string | null;
   updatedAt: string | null;
+  /** Why a stopped address was stopped, or a proven one's record was missed at its last check. */
+  checkError: 'not_found' | 'mismatch' | 'taken' | null;
+  lastCheckedAt: string | null;
   /** The same address is proven by another workspace too: it must stay in the hosting console. */
   liveElsewhere: boolean;
 }

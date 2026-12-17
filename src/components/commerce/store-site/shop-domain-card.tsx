@@ -103,9 +103,10 @@ export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; 
             <div className="space-y-1">
               <p className="text-sm font-medium break-all">{domain.hostname}</p>
               <p className="text-sm text-muted-foreground" role="status">{t(`status.${domain.status}`)}</p>
-              {domain.status === "pending" && domain.checkError && (
+              {domain.checkError && (
                 <p className="text-sm text-amber-700 dark:text-amber-300">
-                  {t(`checkError.${domain.checkError}`)}
+                  {domain.status === "pending" || domain.checkError === "taken" ? t(`checkError.${domain.checkError}`)
+                    : t(domain.status === "stopped" ? (domain.checkError === "mismatch" ? "stoppedMismatch" : "stoppedNotFound") : "recordMissing")}
                   {domain.lastCheckedAt && ` ${t("lastChecked", { time: format.dateTime(new Date(domain.lastCheckedAt), { dateStyle: "medium", timeStyle: "short" }) })}`}
                 </p>
               )}
@@ -131,7 +132,7 @@ export function ShopDomainCard({ canEdit, locked = false }: { canEdit: boolean; 
               {domain.url && (
                 <a href={domain.url} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}><ExternalLink className="size-4" aria-hidden />{t("open")}</a>
               )}
-              {canEdit && !locked && domain.status === "pending" && (
+              {canEdit && !locked && (domain.status === "pending" || domain.status === "stopped") && (
                 <Button type="button" onClick={() => void check()} disabled={busy}>{busy && <Loader2 className="size-4 animate-spin" />}{t("checkNow")}</Button>
               )}
               {canEdit && <Button type="button" variant="outline" disabled={busy} onClick={() => setRemoving(true)}>{t("remove")}</Button>}

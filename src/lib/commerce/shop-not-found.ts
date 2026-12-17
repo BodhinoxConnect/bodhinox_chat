@@ -1,4 +1,5 @@
 import { notFound, permanentRedirect, redirect } from 'next/navigation';
+import { shopShownHere } from './shop-page-host';
 import { resolveShopRedirect } from './shop-redirects';
 
 /**
@@ -7,7 +8,7 @@ import { resolveShopRedirect } from './shop-redirects';
  * /s/<handle>, e.g. "/p/<id>". A lookup failure is a plain 404, never an error page.
  */
 export async function notFoundOrRedirect(handle: string, path: string): Promise<never> {
-  const hit = await resolveShopRedirect(handle, path).catch(() => null);
+  const hit = await shopShownHere(handle).then((shown) => (shown ? resolveShopRedirect(handle, path) : null)).catch(() => null);
   if (hit) {
     if (hit.permanent) permanentRedirect(hit.location);
     redirect(hit.location);

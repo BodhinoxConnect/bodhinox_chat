@@ -13,7 +13,7 @@ import { ShopHostProvider } from '@/components/shop-public/shop-nav';
 import { getShopGate } from '@/components/shop-public/load';
 import { ShopLock } from '@/components/shop-public/shop-lock';
 import { shouldReportBrowse } from '@/lib/commerce/browse-reminder-config';
-import { customShopHost } from '@/lib/commerce/shop-domain-config';
+import { foreignPageHost } from '@/lib/commerce/shop-page-host';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
 
 export const dynamic = 'force-dynamic';
@@ -46,8 +46,9 @@ export default async function ShopLayout({ children, params }: Props & { childre
   const gate = await getShopGate((await params).handle);
   if (!gate) notFound();
   const requestHeaders = await headers();
-  // v1.4-f: on the shop's own address every link inside the shop is written without /s/<handle>.
-  const host = { handle: gate.shop.handle, custom: customShopHost(requestHeaders) !== null };
+  // v1.4-f: on the shop's own address every link inside the shop is written without /s/<handle>. Read from the Host, which the gate
+  // above has matched with this shop: a marker header can come from the client on a path that skips the proxy.
+  const host = { handle: gate.shop.handle, custom: (await foreignPageHost()) !== null };
   if (gate.state !== 'open') return <ShopHostProvider {...host}><ShopLock shop={gate.shop} mode={gate.state} message={gate.message} /></ShopHostProvider>;
   // v1.4-b: a signed-in buyer's cart is reported from every page, since a listing or the account page can fill it too.
   const watch = shouldReportBrowse(requestHeaders.get('cookie'));

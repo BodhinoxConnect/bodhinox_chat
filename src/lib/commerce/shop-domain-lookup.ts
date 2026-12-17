@@ -1,6 +1,6 @@
 /**
  * Which shop an address belongs to, and back (v1.4-f). Both go through a SECURITY DEFINER lookup that answers only for an ACTIVE
- * address of a PUBLISHED shop. Kept 60 seconds per process, "no" answers included, so one visitor's page view is not a database
+ * address of a PUBLISHED shop. Kept 60 seconds per process from the moment it was asked, "no" answers included, so one visitor's page view is not a database
  * call per request; a change made in another process is therefore seen within 60 seconds. Errors are never kept.
  *
  * The maps live on globalThis: the proxy and the routes are separate bundles of one process and must share them.
@@ -22,11 +22,12 @@ async function cached<T>(key: string, load: () => Promise<T>): Promise<T> {
   if (hit && hit.until > Date.now()) return hit.value as T;
   const running = loading.get(key);
   if (running) return running as Promise<T>;
+  const asked = Date.now();
   const started: Promise<T> = load().then((value) => {
     // Forgotten while it loaded: the answer may be from before the change, so it is used once and not kept.
     if (loading.get(key) === started) {
       hits.delete(key);
-      hits.set(key, { value, until: Date.now() + SHOP_DOMAIN_CACHE_MS });
+      hits.set(key, { value, until: asked + SHOP_DOMAIN_CACHE_MS });
       while (hits.size > SHOP_DOMAIN_CACHE_MAX) hits.delete(hits.keys().next().value as string);
     }
     return value;

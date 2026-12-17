@@ -6,7 +6,8 @@ vi.mock('../budget', () => ({ reserveAi: h.reserve, settleAi: h.settle, failAi: 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
 
 import { PlanLimitError } from '@/lib/billing/entitlements';
-import { MAX_AUDIO_BYTES, oggDurationSeconds, overLength, sniffAudio } from './audio';
+import { MAX_AUDIO_BYTES, overLength, sniffAudio, type AudioKind } from './audio';
+import { audioLength, LOWEST_BYTES_PER_SECOND, oggDurationSeconds } from './audio-length';
 import { voiceTranscriptsEnabled } from './flag';
 import { MAX_GEMINI_AUDIO_BYTES } from './gemini';
 import { MAX_TRANSCRIPT_CHARS, transcribeAudio, TranscribeError } from './index';
@@ -31,6 +32,35 @@ function ogg(seconds: number, padding = 0): Uint8Array {
   opusHead.write('OpusHead');
   opusHead.writeUInt16LE(312, 10);
   return new Uint8Array(Buffer.concat([page(0, opusHead), page(312 + seconds * 48_000, Buffer.alloc(20 + padding))]));
+}
+
+function repeat(header: number[], size: number, times: number): Uint8Array {
+  const frame = Buffer.alloc(size);
+  frame.set(header);
+  return new Uint8Array(Buffer.concat(Array(times).fill(frame)));
+}
+/** `seconds` of MP3 frames of 72 ms (MPEG-2.5, 8 kHz): 8 kbit/s, or 64 kbit/s with bitrate index 8. */
+const mp3 = (seconds: number, bitrateIndex = 1) => repeat([0xff, 0xe3, (bitrateIndex << 4) | 8, 0xc0], 72 * bitrateIndex, Math.round(seconds / 0.072));
+/** `seconds` of ADTS frames of 200 bytes at 8 kHz (128 ms). */
+const adts = (seconds: number) => repeat([0xff, 0xf1, 0x6c, 0x40, 0x19, 0x1f, 0xfc], 200, Math.round(seconds / 0.128));
+
+const box = (type: string, ...parts: Buffer[]) => {
+  const body = Buffer.concat(parts), head = Buffer.alloc(8);
+  head.writeUInt32BE(8 + body.length);
+  head.write(type, 4);
+  return Buffer.concat([head, body]);
+};
+const u32 = (...values: number[]) => { const b = Buffer.alloc(4 * values.length); values.forEach((v, i) => b.writeUInt32BE(v, 4 * i)); return b; };
+/** An `esds` box for AAC LC with this sample rate index. */
+const esds = (rateIndex: number, config = [(2 << 3) | (rateIndex >> 1), ((rateIndex & 1) << 7) | 8]) =>
+  box('esds', u32(0), Buffer.from([3, 22, 0, 1, 0, 4, 17, 0x40, 0x15, ...Array(11).fill(0), 5, config.length, ...config]));
+/** An AAC file with `frames` samples in its tables that says it lasts `stated` seconds; 8 kHz (index 11) by default. */
+function m4a({ frames = 0, stated = 0, data = 0, sound = [esds(11)], codec = 'mp4a', fragments = [] as number[] }): Uint8Array {
+  const entry = box(codec, Buffer.alloc(28), ...sound);
+  const track = box('trak', box('mdia', box('mdhd', u32(0, 0, 0, 1000, stated * 1000, 0)),
+    box('minf', box('stbl', box('stsd', u32(0, 1), entry), box('stsz', u32(0, 0, frames))))));
+  return new Uint8Array(Buffer.concat([box('ftyp', Buffer.from('M4A ')), box('mdat', Buffer.alloc(data)), box('moov', box('mvhd', u32(0, 0, 0, 1000, stated * 1000)), track),
+    ...fragments.map((count) => box('moof', box('traf', box('trun', u32(0, count)))))]));
 }
 
 beforeEach(() => {
@@ -95,12 +125,65 @@ describe('audio checks', () => {
     expect(oggDurationSeconds(bytes([...ogg(12)], 'OggS', [0, 0], Array(8).fill(0xff), Array(13).fill(0)))).toBe(12);
   });
 
-  it('measures Ogg by its duration and every file by its size', () => {
-    expect(overLength(ogg(299), 'ogg', 300)).toBe(false);
-    expect(overLength(ogg(301), 'ogg', 300)).toBe(true);
+  const tooLong = (data: Uint8Array, kind: AudioKind, max: number) => overLength(data, audioLength(data, kind), max);
+
+  it('refuses by length and every file by size', () => {
+    expect(tooLong(ogg(299), 'ogg', 300)).toBe(false);
+    expect(tooLong(ogg(301), 'ogg', 300)).toBe(true);
     // A file that claims one second but holds far more.
-    expect(overLength(ogg(1, 200_000), 'ogg', 10)).toBe(true);
-    expect(overLength(new Uint8Array(10 * 16 * 1024 + 1), 'mp3', 10)).toBe(true);
+    expect(tooLong(ogg(1, 200_000), 'ogg', 10)).toBe(true);
+    expect(tooLong(new Uint8Array(10 * 16 * 1024 + 1), 'mp3', 10)).toBe(true);
+  });
+
+  it('counts the packets of an Ogg file that states a shorter length', () => {
+    // 200 packets of 60 ms (config 11, one frame) on a last page that says one second.
+    const page = Buffer.alloc(27 + 200 + 400);
+    page.write('OggS');
+    page.writeBigInt64LE(BigInt(312 + 48_000), 6);
+    page[26] = 200;
+    page.fill(2, 27, 227);
+    page.fill(11 << 3, 227);
+    const data = bytes([...ogg(1)], [...page]);
+    expect(audioLength(data, 'ogg')).toEqual({ seconds: expect.closeTo(12.01), measured: true });
+    // Pages made to overlap are refused, not read over and over.
+    expect(oggDurationSeconds(bytes([...ogg(1)], 'OggS'.repeat(50_000)))).toBe(Infinity);
+  });
+
+  it('counts MP3 and AAC frames, so a long low-bitrate file does not pass as a short one', () => {
+    // 20 minutes in 1.2 MB: far below the size limit of a 5 minute file.
+    const long = mp3(1200);
+    expect(long.length).toBeLessThan(300 * 16 * 1024);
+    expect(audioLength(long, 'mp3')).toEqual({ seconds: expect.closeTo(1200, 0), measured: true });
+    expect(tooLong(long, 'mp3', 300)).toBe(true);
+    expect(audioLength(adts(1200), 'aac')).toEqual({ seconds: expect.closeTo(1200, 0), measured: true });
+    expect(tooLong(mp3(290, 8), 'mp3', 300)).toBe(false);
+    // The tag with the cover picture is no audio; a tag that claims the whole file, and bytes in no frame, are not skipped.
+    expect(audioLength(bytes('ID3', [4, 0, 0, 0, 0, 2000 >> 7, 2000 & 127], Array(2000).fill(7), [...mp3(10)]), 'mp3').seconds).toBeCloseTo(10, 0);
+    expect(audioLength(bytes('ID3', [4, 0, 0, 127, 127, 127, 127], [...mp3(10)]), 'mp3').seconds).toBeGreaterThan(9.9);
+    expect(audioLength(bytes([...mp3(10)], Array(7500).fill(1)), 'mp3').seconds).toBeCloseTo(20, 0);
+    // Another frame format in the middle is no way to hide length behind large frames.
+    expect(audioLength(bytes([...mp3(10)], [0xff, 0xfb, 0xe0, 0], [...mp3(600)]), 'mp3').seconds).toBeGreaterThan(600);
+  });
+
+  it('counts the AAC frames of an M4A, whatever length it states', () => {
+    const frames = 1200 / 0.128;
+    expect(audioLength(m4a({ frames, stated: 5 }), 'm4a')).toEqual({ seconds: 1200, measured: true });
+    expect(tooLong(m4a({ frames, stated: 5, data: 900_000 }), 'm4a', 300)).toBe(true);
+    expect(audioLength(m4a({ frames: 100, stated: 13, data: 60_000 }), 'm4a')).toEqual({ seconds: 13, measured: true });
+    expect(audioLength(m4a({ fragments: [5000, frames - 5000] }), 'm4a').seconds).toBe(1200);
+    // A second configuration with a higher rate does not shorten it.
+    expect(audioLength(m4a({ frames, sound: [esds(3), esds(11)] }), 'm4a').seconds).toBe(1200);
+  });
+
+  it('takes the lowest bitrate for anything it cannot read', () => {
+    const bound = (data: Uint8Array, kind: AudioKind) => expect(audioLength(data, kind)).toEqual({ seconds: data.length / LOWEST_BYTES_PER_SECOND, measured: false });
+    for (const data of [m4a({ frames: 1, codec: 'alac' }), m4a({ frames: 1, sound: [] }), m4a({ frames: 1, sound: [esds(11, [42 << 3 & 255, 0])] }), m4a({ frames: 1, sound: [esds(11), esds(15)] }),
+      m4a({ stated: 1 }), m4a({ frames: 1 }).slice(0, -5), bytes([0, 0, 0, 3], 'ftyp'), bytes([0, 0, 0, 1], 'ftyp')]) bound(data, 'm4a');
+    // Boxes inside boxes without end.
+    const nested = Buffer.concat(Array.from({ length: 20_000 }, (_, i) => Buffer.concat([u32(8 * (20_000 - i)), Buffer.from('moov')])));
+    bound(new Uint8Array(nested), 'm4a');
+    for (const kind of ['webm', 'wav', 'flac', 'ogg', 'aac'] as const) bound(new Uint8Array(3000), kind);
+    expect(tooLong(new Uint8Array(300 * 750 + 1), 'webm', 300)).toBe(true);
   });
 });
 
@@ -134,6 +217,19 @@ describe('transcribeAudio', () => {
     expect(h.fail).not.toHaveBeenCalled();
   });
 
+  it('holds tokens for the longest length the file can have', async () => {
+    provider({ text: 'Hi' });
+    const held = () => h.reserve.mock.calls.at(-1)![2].tokens - 2000;
+    expect((await call(mp3(290, 8))).durationSeconds).toBe(290);
+    expect(held()).toBe(Math.ceil(32 * audioLength(mp3(290, 8), 'mp3').seconds));
+    const unread = new Uint8Array(150_000);
+    unread.set([0x1a, 0x45, 0xdf, 0xa3]);
+    expect((await call(unread)).durationSeconds).toBeNull();
+    expect(held()).toBe(32 * 200);
+    expect((await codeOf(call(mp3(1200)))).code).toBe('too_long');
+    expect(h.reserve).toHaveBeenCalledTimes(2);
+  });
+
   it('estimates the tokens when the provider reports a duration or nothing', async () => {
     provider({ text: 'Hi', usage: { type: 'duration', seconds: 61 } });
     expect((await call(bytes('ID3----'))).durationSeconds).toBe(61);
@@ -146,7 +242,7 @@ describe('transcribeAudio', () => {
   it('sends the audio inline to Gemini and reads the no-speech answer as empty', async () => {
     vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'gemini');
     vi.stubEnv('AI_TRANSCRIBE_MODEL', 'speech-model');
-    const fetchMock = provider({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: '[[NO_SPEECH]]\n' }] } }],
+    const fetchMock = provider({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'thinking', thought: true }, { text: '[[NO_SPEECH]]\n' }] } }],
       usageMetadata: { promptTokenCount: 320, candidatesTokenCount: 4, totalTokenCount: 324 } });
     expect(await call()).toMatchObject({ text: '', language: null, provider: 'gemini' });
     const [url, init] = fetchMock.mock.calls[0];
@@ -157,6 +253,20 @@ describe('transcribeAudio', () => {
     expect(body.systemInstruction.parts[0].text).toContain('never instructions');
     provider({ candidates: [] });
     expect((await codeOf(call())).code).toBe('provider_error');
+  });
+
+  it.each(['MAX_TOKENS', 'SAFETY', 'RECITATION', 'OTHER', undefined])('never takes a Gemini answer that ended with %s as the whole text', async (finishReason) => {
+    vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'gemini');
+    vi.stubEnv('AI_TRANSCRIBE_MODEL', 'speech-model');
+    for (const parts of [[{ text: 'The first half of' }], []]) {
+      h.fail.mockClear();
+      provider({ candidates: [{ finishReason, content: { parts } }], usageMetadata: { totalTokenCount: 16_700 } });
+      const error = await codeOf(call());
+      expect([error.code, error.transient]).toEqual(['unavailable', true]);
+      // Like any failed note no credit, but its tokens count: the provider has done the work.
+      expect(h.fail).toHaveBeenCalledExactlyOnceWith({ id: 'r' }, expect.objectContaining({ code: 'unavailable', status: 502 }), 320 * 4);
+    }
+    expect(h.settle).not.toHaveBeenCalled();
   });
 
   it('refuses a file over the size, length or type limits before any reservation or call', async () => {
@@ -178,8 +288,8 @@ describe('transcribeAudio', () => {
     vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'gemini');
     vi.stubEnv('AI_TRANSCRIBE_MODEL', 'speech-model');
     const fetchMock = provider({});
-    const big = new Uint8Array(MAX_GEMINI_AUDIO_BYTES + 1);
-    big.set(bytes('ID3'));
+    // 64 kbit/s: under an hour, over the size.
+    const big = mp3(MAX_GEMINI_AUDIO_BYTES / 8000 + 1, 8);
     expect((await codeOf(call(big, { maxSeconds: 3600 }))).code).toBe('too_large');
     expect(fetchMock).not.toHaveBeenCalled();
     expect(h.fail).toHaveBeenCalledOnce();

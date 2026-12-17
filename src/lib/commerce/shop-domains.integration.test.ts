@@ -36,7 +36,7 @@ import { shopBaseUrlTx, shopLinker } from './shop-base-url';
 import { clearShopDomainCacheForTests, domainShop, handleDomain } from './shop-domain-lookup';
 import { shopDomainOrigin } from './shop-domain-config';
 import { getShopSite, parseShopSiteInput, saveShopSite } from './shop-site';
-import { claimShopDomain, getShopDomain, handleShopDomainVerifyJob, removeShopDomain, type ResolveTxt } from './shop-domains';
+import { claimShopDomain, getShopDomain, handleShopDomainVerifyJob, removeShopDomain, scheduleShopDomainChecks, type ResolveTxt } from './shop-domains';
 import { issueSessionTx } from './storefront';
 
 const configured = config({ path: '.env.test', quiet: true }).parsed;
@@ -67,6 +67,13 @@ const rowOf = async (accountId = account) => (await q<{ id: string; status: stri
 const found = async (accountId = account): Promise<ResolveTxt> => { const { token } = await rowOf(accountId); return async () => [[`bodhinox-verify=${token}`]]; };
 const prove = async (accountId = account) =>
   handleShopDomainVerifyJob(accountId, { domainId: (await rowOf(accountId)).id, attempt: 0, manual: true }, await found(accountId));
+const noRecord: ResolveTxt = async () => { throw Object.assign(new Error('dns'), { code: 'ENOTFOUND' }); };
+const noAnswer: ResolveTxt = async () => { throw Object.assign(new Error('dns'), { code: 'ETIMEOUT' }); };
+/** One daily (or second) check of the workspace's address. */
+const recheck = async (resolve: ResolveTxt, accountId = account) =>
+  handleShopDomainVerifyJob(accountId, { domainId: (await rowOf(accountId)).id, attempt: 0, manual: true }, resolve);
+/** As if the first miss was six hours ago. */
+const later = () => q("UPDATE shop_domains SET missed_at=missed_at - interval '6 hours' WHERE account_id=$1", [account]);
 const act = async (action: 'records' | 'activate' | 'deactivate' | 'release' | 'purge', over: object = {}, accountId = account) =>
   platformShopDomainSet({ id: (await rowOf(accountId)).id, adminEmail: STAFF, action, ...over });
 /** Claimed, proven and switched on. */
@@ -341,6 +348,170 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl || !platformUrl)('a shop’s 
     expect((await post({ action: 'activate' })).status).toBe(403);
     expect((await platformList(json('GET'))).status).toBe(403);
     expect((await rowOf()).status).toBe('verified');
+  });
+
+  describe('when the TXT record of a proven address is gone', () => {
+    it('stops an active address at the second definite miss, and lets its new owner prove it', async () => {
+      await live();
+      const { id, token } = await rowOf();
+      expect(await domainShop(HOST)).not.toBeNull();
+      expect(await handleDomain(handle)).toBe(HOST);
+      // No answer proves nothing, however often.
+      for (let i = 0; i < 3; i++) expect(await recheck(noAnswer)).toBe('dns_error');
+      expect(await rowOf()).toMatchObject({ status: 'active', check_error: null });
+
+      expect(await recheck(noRecord)).toBe('missed');
+      expect((await getShopDomain(asAdmin)).domain).toMatchObject({ status: 'active', checkError: 'not_found', url: shopDomainOrigin(HOST) });
+      const [confirm] = await q<{ hours: string; payload: object }>(
+        "SELECT extract(epoch FROM run_at-now())/3600 AS hours, payload FROM jobs WHERE tenant_id=$1 AND dedupe_key LIKE '%:confirm:%'", [account]);
+      expect(Number(confirm.hours)).toBeCloseTo(6, 1);
+      expect(confirm.payload).toEqual({ domainId: id, attempt: 0, manual: true });
+      // A repeat right away (a retried job) is no second check, and neither is an error hours later.
+      expect(await recheck(noRecord)).toBe('missed');
+      await later();
+      expect(await recheck(noAnswer)).toBe('dns_error');
+      expect((await rowOf()).status).toBe('active');
+      expect(await domainShop(HOST)).not.toBeNull();
+
+      expect(await recheck(async () => [['bodhinox-verify=somebody-else']])).toBe('stopped');
+      // This process forgets it at once, without a cache reset.
+      expect([await domainShop(HOST), await handleDomain(handle)]).toEqual([null, null]);
+      expect(await work(account, (tx) => shopBaseUrlTx(tx, account, handle))).toBe(`${ORIGIN}/s/${handle}`);
+      expect((await getShopDomain(asAdmin)).domain).toMatchObject({ status: 'stopped', checkError: 'mismatch', url: null });
+      expect((await platformShopDomains()).find((r) => r.accountId === account)).toMatchObject({ status: 'stopped', checkError: 'mismatch', activatedAt: null, lastCheckedAt: expect.any(String) });
+      const trail = await q<{ user_id: string | null; metadata: object }>("SELECT user_id, metadata FROM audit_logs WHERE resource_id=$1 AND action='shop_domain.stopped'", [id]);
+      expect(trail).toEqual([{ user_id: null, metadata: { hostname: HOST, from: 'active', to: 'stopped', txt_record: 'mismatch' } }]);
+      expect(JSON.stringify(trail)).not.toContain(token);
+
+      await claimShopDomain(asOther, HOST);
+      expect(await prove(other)).toBe('verified');
+      // The old record back as well: the address is the new owner's.
+      expect(await recheck(await found())).toBe('taken');
+      expect(await rowOf()).toMatchObject({ status: 'stopped', check_error: 'taken' });
+      // The old shop takes it off; staff see that the hosting entry is in use.
+      await removeShopDomain(asAdmin);
+      expect((await platformShopDomains()).find((r) => r.accountId === account)).toMatchObject({ status: 'removing', liveElsewhere: true });
+    });
+
+    it('forgets a miss when the record is back, and needs two new ones', async () => {
+      await live();
+      expect(await recheck(noRecord)).toBe('missed');
+      await later();
+      expect(await recheck(await found())).toBe('kept');
+      expect(await rowOf()).toMatchObject({ status: 'active', check_error: null });
+      expect(await recheck(noRecord)).toBe('missed');
+      expect((await rowOf()).status).toBe('active');
+    });
+
+    it('can be proven again with Check now, but only staff switch it on', async () => {
+      await live();
+      await recheck(noRecord);
+      await later();
+      expect(await recheck(noRecord)).toBe('stopped');
+      for (const action of ['activate', 'records', 'deactivate', 'purge'] as const)
+        await expect(act(action, { cnameTarget: 'a.up.railway.app', reason: 'A long enough reason' }), action).rejects.toMatchObject({ message: expect.stringContaining('shop_domain_state') });
+      auth.member = asAdmin as never;
+      expect((await checkRoute()).status).toBe(202);
+      expect(await recheck(noRecord)).toBe('stopped');
+      expect(await recheck(await found())).toBe('verified');
+      expect((await getShopDomain(asAdmin)).domain).toMatchObject({ status: 'verified', checkError: null, url: null });
+      clearShopDomainCacheForTests();
+      expect(await domainShop(HOST)).toBeNull();
+      expect((await act('activate')).status).toBe('active');
+      clearShopDomainCacheForTests();
+      expect(await domainShop(HOST)).not.toBeNull();
+    });
+
+    it('lets staff release a stopped address', async () => {
+      await live();
+      await recheck(noRecord);
+      await later();
+      await recheck(noRecord);
+      expect((await act('release', { reason: 'The shop was abandoned' })).status).toBe('removing');
+    });
+
+    it('gives the worker no other way to change a proven address', async () => {
+      await live();
+      const { id, token } = await rowOf();
+      for (const status of ['pending', 'verified', 'stopped', 'removing'])
+        expect(await work(account, (tx) => tx.$executeRaw`UPDATE shop_domains SET status=${status} WHERE id=${id}::uuid`), status).toBe(0);
+      const ask = (accountId: string, value: string, result: string) => work(accountId, (tx) => tx.$queryRaw<{ out: string }[]>`SELECT shop_domain_recheck(${id}::uuid, ${value}, ${result}) AS out`);
+      await expect(ask(account, token, 'active')).rejects.toBeTruthy();
+      expect(await ask(account, 'f'.repeat(32), 'not_found')).toEqual([{ out: 'gone' }]);
+      expect(await ask(other, token, 'not_found')).toEqual([{ out: 'gone' }]);
+      for (const run of [(tx: TenantTransaction) => tx.$queryRaw`SELECT shop_domain_recheck(${id}::uuid, ${token}, 'not_found')`, (tx: TenantTransaction) => tx.$queryRaw`SELECT * FROM crm_shop_domains_to_recheck()`])
+        await expect(app(asAdmin, run)).rejects.toBeTruthy();
+      expect(await rowOf()).toMatchObject({ status: 'active', check_error: null });
+      // Nor can the seller bring a stopped one back.
+      await recheck(noRecord);
+      await later();
+      await recheck(noRecord);
+      for (const status of ['pending', 'verified', 'active'])
+        await expect(app(asAdmin, (tx) => tx.$executeRaw`UPDATE shop_domains SET status=${status} WHERE id=${id}::uuid`), status).rejects.toBeTruthy();
+    });
+
+    /** Changes the row in another session that has not committed yet, starts `run`, checks that it waits, then commits. */
+    const behind = async <T,>(sql: string, run: () => Promise<T>): Promise<T> => {
+      await q('BEGIN');
+      await q(sql, [account]);
+      let done = false;
+      const result = run().finally(() => { done = true; });
+      result.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      const early = done;
+      await q('COMMIT');
+      expect(early).toBe(false);
+      return result;
+    };
+    /** The check, with the row's id and the DNS answer read before the other session starts. */
+    const secondMiss = async () => {
+      const { id } = await rowOf();
+      return () => handleShopDomainVerifyJob(account, { domainId: id, attempt: 0, manual: true }, noRecord);
+    };
+
+    it('wins or loses cleanly against a staff activation', async () => {
+      await claimShopDomain(asAdmin, HOST);
+      await prove();
+      await act('records', { cnameTarget: 'a.up.railway.app' });
+      await recheck(noRecord);
+      await later();
+      const { id } = await rowOf();
+      // Activated first: the second miss stops the active address all the same.
+      expect(await behind("UPDATE shop_domains SET status='active', activated_at=now() WHERE account_id=$1", await secondMiss())).toBe('stopped');
+      // Stopped first: the activation finds no verified address.
+      expect(await recheck(await found())).toBe('verified');
+      await expect(behind("UPDATE shop_domains SET status='stopped' WHERE account_id=$1", () => platformShopDomainSet({ id, adminEmail: STAFF, action: 'activate' })))
+        .rejects.toMatchObject({ message: expect.stringContaining('shop_domain_state') });
+      expect((await rowOf()).status).toBe('stopped');
+    });
+
+    it('never brings back an address that the seller is taking off', async () => {
+      await live();
+      await recheck(noRecord);
+      await later();
+      expect(await behind("UPDATE shop_domains SET status='removing' WHERE account_id=$1", await secondMiss())).toBe('gone');
+      expect((await rowOf()).status).toBe('removing');
+      await q('DELETE FROM shop_domains WHERE account_id=$1', [account]);
+      await live();
+      // Stopped while the seller pressed Remove: it is still taken off, and staff still see it.
+      await behind("UPDATE shop_domains SET status='stopped' WHERE account_id=$1", () => removeShopDomain(asAdmin));
+      expect((await rowOf()).status).toBe('removing');
+    });
+
+    it('queues one check per proven address and day', async () => {
+      await live();
+      await claimShopDomain(asOther, `two.brand-${tag}.com`);
+      await q('DELETE FROM jobs WHERE tenant_id=ANY($1::uuid[])', [[account, other]]);
+      const day = Date.now(), { id } = await rowOf();
+      await scheduleShopDomainChecks(day, true);
+      await scheduleShopDomainChecks(day, true);
+      expect(await jobs()).toEqual([{ dedupe_key: `shop.domain_verify:${id}:day:${Math.floor(day / 86_400_000)}`, payload: { domainId: id, attempt: 0, manual: true } }]);
+      await scheduleShopDomainChecks(day + 86_400_000, true);
+      expect(await jobs()).toHaveLength(2);
+      expect(await q('SELECT 1 FROM jobs WHERE tenant_id=$1', [other])).toEqual([]);
+      // At most one look an hour per process.
+      expect(await scheduleShopDomainChecks(day + 86_400_000 + 60_000)).toBe(0);
+    });
   });
 
   it('accepts on the shop’s address only tokens and requests of that shop', async () => {

@@ -195,6 +195,9 @@ export async function scheduleWork() {
   // P3 row 10a: hourly contact_date flow sweeps per workspace; nothing while AUTOMATION_RULES_INTO_FLOWS_ENABLED is off.
   await import('@/lib/flows/contact-event-start').then((m) => m.scheduleFlowDateSweeps())
     .catch(() => console.error('[worker] flow date sweep scheduling failed'));
+  // v1.4-f: proven shop addresses are checked once a day; nothing while SHOP_CUSTOM_DOMAIN_ENABLED is off.
+  await import('@/lib/commerce/shop-domains').then((m) => m.scheduleShopDomainChecks())
+    .catch(() => console.error('[worker] shop address check scheduling failed'));
   // Closed workspaces past their grace period: a dry run unless WORKSPACE_PURGE_ENABLED=true.
   await import('@/lib/privacy/workspace-purge').then((m) => m.scheduleWorkspacePurges())
     .catch(() => console.error('[worker] workspace purge scheduling failed'));
@@ -724,7 +727,7 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
       // Settle a referral once the order is paid and the hold has passed: store credit for a customer's code, a commission figure for an affiliate's.
       await (await import('@/lib/commerce/referrals')).handleReferralRewardJob(accountId, { orderId: uuid(job.payload.orderId) });
     else if (job.type === 'shop.domain_verify') {
-      // v1.4-f: looks for the TXT record of a claimed shop address (DNS only) and queues its own next check; safe to repeat, sends nothing.
+      // v1.4-f: looks for the TXT record of a claimed or proven shop address (DNS only) and queues its own next check; safe to repeat, sends nothing.
       const attempt = job.payload.attempt;
       if (!Number.isInteger(attempt) || (attempt as number) < 0 || (attempt as number) > 200) throw new Error('Invalid job counter');
       await (await import('@/lib/commerce/shop-domains')).handleShopDomainVerifyJob(accountId,

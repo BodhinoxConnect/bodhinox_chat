@@ -13984,7 +13984,8 @@
         "status": {
           "pending": "Aguardando o registro DNS. Verificamos de novo automaticamente por 3 dias.",
           "verified": "Você provou que o endereço é seu. Nossa equipe está conectando agora; novos registros para adicionar podem aparecer abaixo.",
-          "active": "Conectado. Sua loja abre neste endereço. Carrinhos e logins do endereço /s/ não são transferidos, então os compradores começam do zero aqui."
+          "active": "Conectado. Sua loja abre neste endereço. Carrinhos e logins do endereço /s/ não são transferidos, então os compradores começam do zero aqui.",
+          "stopped": "Parado. Sua loja não abre mais neste endereço e voltou a usar o endereço /s/. Para usá-lo de novo, adicione o registro TXT abaixo e toque em Verificar agora; depois nossa equipe o conecta."
         },
         "checkError": {
           "not_found": "Ainda não encontramos o registro TXT. Novos registros podem levar algumas horas para aparecer.",
@@ -13992,8 +13993,11 @@
           "dns_error": "O DNS deste domínio não respondeu. Vamos tentar de novo.",
           "taken": "Outra loja já provou que este endereço é dela. Remova-o e use outro."
         },
+        "stoppedNotFound": "O registro TXT não estava lá em duas verificações.",
+        "stoppedMismatch": "O registro TXT tinha outro valor em duas verificações.",
+        "recordMissing": "Não encontramos seu registro TXT na última verificação. Adicione-o de volta hoje ou este endereço deixará de funcionar.",
         "lastChecked": "Última verificação: {time}.",
-        "recordsHint": "Adicione estes registros nas configurações de DNS do seu domínio.",
+        "recordsHint": "Adicione estes registros nas configurações de DNS do seu domínio e mantenha-os lá. Verificamos o registro TXT todos os dias; sem ele, o endereço deixa de funcionar.",
         "recordName": "Nome",
         "recordValue": "Valor",
         "copy": "Copiar {value}",
@@ -20871,10 +20875,18 @@
       "status": {
         "verified": "Para conectar",
         "active": "Ativo",
+        "stopped": "Parado",
         "removing": "Para remover"
       },
       "proven": "Provado",
       "since": "Ativo desde",
+      "record": {
+        "not_found": "O registro TXT está faltando.",
+        "mismatch": "O registro TXT tem outro valor.",
+        "taken": "Outra loja provou que este endereço é dela."
+      },
+      "lastChecked": "Última verificação",
+      "stoppedHelp": "Este endereço foi parado porque o registro TXT do vendedor não estava lá em duas verificações. Ele pode ter um novo dono. Se o vendedor adicionar o registro de novo e tocar em Verificar agora, ele volta para Para conectar. Se a loja foi abandonada, libere-o.",
       "cname": "Destino CNAME",
       "txtName": "Nome TXT (se houver)",
       "txtValue": "Valor TXT (se houver)",

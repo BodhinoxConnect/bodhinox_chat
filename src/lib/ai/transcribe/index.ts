@@ -11,7 +11,8 @@ import { testTransport } from '../providers/fake';
 import { AiError } from '../types';
 import { usageLog } from '../usage';
 import { NO_SPEECH, type AdapterResult } from './adapter';
-import { MAX_AUDIO_BYTES, oggDurationSeconds, overLength, sniffAudio } from './audio';
+import { MAX_AUDIO_BYTES, overLength, sniffAudio } from './audio';
+import { audioLength } from './audio-length';
 import { TranscribeError } from './errors';
 import { transcribeGemini } from './gemini';
 import { transcribeOpenAi } from './openai';
@@ -25,7 +26,7 @@ export const MAX_TRANSCRIPT_CHARS = 20_000;
 const TOKENS_PER_SECOND = 32;
 const OUTPUT_TOKEN_ROOM = 2_000;
 const PROVIDER_TIMEOUT_MS = 60_000;
-/** Length of a file that states none and whose provider reports none: a usual voice bitrate (32 kbit/s). */
+/** Length of a file whose frames cannot be read and whose provider reports none: a usual voice bitrate (32 kbit/s). */
 const ASSUMED_BYTES_PER_SECOND = 4_096;
 
 export interface TranscribeInput {
@@ -76,10 +77,11 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
   // Raw AAC (ADTS) is not on OpenAI's list of formats.
   if (!audio || audio === 'unsupported' || (audio.kind === 'aac' && provider === 'openai')) throw new TranscribeError('unsupported');
   const maxSeconds = input.maxSeconds ?? runtime.maxSeconds;
-  if (overLength(bytes, audio.kind, maxSeconds)) throw new TranscribeError('too_long');
-  const measured = audio.kind === 'ogg' ? oggDurationSeconds(bytes) : null;
+  const length = audioLength(bytes, audio.kind);
+  if (overLength(bytes, length, maxSeconds)) throw new TranscribeError('too_long');
 
-  const heldAudioTokens = Math.ceil(TOKENS_PER_SECOND * (measured ?? maxSeconds));
+  // The longest the file can be, measured or not.
+  const heldAudioTokens = Math.ceil(TOKENS_PER_SECOND * length.seconds);
   let reservation: AiReservation;
   try {
     reservation = await reserveAi(input.accountId, input.sourceKey,
@@ -104,7 +106,7 @@ export async function transcribeAudio(input: TranscribeInput, db: PrismaClient =
     throw error;
   }
 
-  const seconds = measured ?? result.seconds;
+  const seconds = length.measured ? length.seconds : result.seconds;
   const text = cleanText(result.text);
   const estimatedSeconds = seconds ?? bytes.length / ASSUMED_BYTES_PER_SECOND;
   const log = usageLog({ conversationId: input.conversationId, mode: 'transcribe', provider, model, usage: result.usage,

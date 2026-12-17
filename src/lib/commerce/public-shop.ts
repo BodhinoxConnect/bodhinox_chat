@@ -67,6 +67,7 @@ import {
   assertStoreOpenTx, issueSessionTx, linkMessageText, loadCatalogueCategories, loadVariants, seededUuid,
   sendStorefrontText, STOREFRONT_TTL,
 } from './storefront';
+import { shopShownHere } from './shop-page-host';
 import { deriveStorefrontToken, isStorefrontTokenFormat, shopCheckoutUrl, storefrontTokenHash } from './storefront-token';
 import { isUuid, loadPricingSettings, StoreError } from './store-settings';
 import { lookupReferralCodeTx } from './referrals';
@@ -1144,9 +1145,10 @@ type GateState = { accountId: string } & ({ open: true } | { open: false; mode: 
 /**
  * The gate, on every request (never cached): the handle resolves (resolve_public_shop), the plan feature and the suspension check
  * pass, and the visitor may enter (access mode; a password shop needs this visitor's cookie). Once per request (React cache), so
- * the layout and the page share one check. null when there is no such shop for the public.
+ * the layout and the page share one check. On a shop's own address every other shop is missing (v1.4-f). null when there is no such shop for the public.
  */
 const gateState = cache(async (handle: string): Promise<GateState | null> => {
+  if (!(await shopShownHere(handle))) return null;
   const accountId = await resolvePublicShop(handle);
   if (!accountId) return null;
   try {

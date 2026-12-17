@@ -4,6 +4,8 @@
  *
  * pending -> verified: only the worker, after it found our TXT record (DNS only, the seller's site is never fetched).
  * verified -> active: only Bodhinox staff, in the platform console, once the address is connected at the hosting side.
+ * verified or active -> stopped: the worker asks for the record of every proven address once a day; two definite misses some hours
+ * apart stop it (a DNS error never does). stopped -> verified: "Check now" once the record is back. Both through shop_domain_recheck.
  * Removing an active address stops it at once; the row waits as 'removing' until staff deleted it at the hosting side. Staff can
  * release a proven address too (its owner changed, the workspace was abandoned).
  * The token is a public DNS value but is never logged.
@@ -19,7 +21,7 @@ import { forgetShopDomain } from './shop-domain-lookup';
 import { ownershipRecordName, ownershipRecordValue, shopDomainProvider, type DnsRecord } from './shop-domain-provider';
 import { auditStoreChange, StoreError } from './store-settings';
 
-export type ShopDomainStatus = 'pending' | 'verified' | 'active';
+export type ShopDomainStatus = 'pending' | 'verified' | 'active' | 'stopped';
 export type ShopDomainCheckError = 'not_found' | 'mismatch' | 'dns_error' | 'taken';
 
 export interface ShopDomainView {
@@ -100,14 +102,14 @@ export async function claimShopDomain(ctx: TenantContext & { userId: string }, r
   return reply;
 }
 
-/** "Check now" (admins): one extra check, at most one a minute. Only a pending address has anything to check. */
+/** "Check now" (admins): one extra check, at most one a minute, of an address that waits for its record (new, or stopped). */
 export async function checkShopDomain(ctx: TenantContext, now = new Date()): Promise<void> {
   const row = await withTenant(ctx, async (tx) => {
     await requireFeature(tx, ctx.accountId, 'storefront');
     return loadLive(tx, ctx.accountId);
   });
   if (!row) throw new StoreError('not_found');
-  if (row.status !== 'pending') throw new StoreError('conflict');
+  if (row.status !== 'pending' && row.status !== 'stopped') throw new StoreError('conflict');
   await enqueueJob(VERIFY_JOB, { domainId: row.id, attempt: 0, manual: true },
     { tenantId: ctx.accountId, dedupeKey: `${VERIFY_JOB}:${row.id}:manual:${Math.floor(now.getTime() / 60_000)}` });
 }
@@ -120,7 +122,7 @@ export async function removeShopDomain(ctx: TenantContext & { userId: string }):
     let [row] = await tx.$queryRaw<{ id: string; hostname: string }[]>`DELETE FROM shop_domains
       WHERE account_id=${ctx.accountId}::uuid AND status='pending' RETURNING id::text AS id, hostname`;
     if (!row) [row] = await tx.$queryRaw<{ id: string; hostname: string }[]>`UPDATE shop_domains SET status='removing'
-      WHERE account_id=${ctx.accountId}::uuid AND status IN ('verified','active') RETURNING id::text AS id, hostname`;
+      WHERE account_id=${ctx.accountId}::uuid AND status IN ('verified','active','stopped') RETURNING id::text AS id, hostname`;
     if (!row) throw new StoreError('not_found');
     await auditStoreChange(tx, ctx, 'commerce.shop_domain_removed', row.id, { hostname: row.hostname });
     return { hostname: row.hostname, handle };
@@ -150,24 +152,63 @@ async function lookFor(hostname: string, token: string, resolve: ResolveTxt): Pr
   }
 }
 
+type RecheckOutcome = 'kept' | 'missed' | 'stopped' | 'verified' | 'taken' | 'gone';
+export type ShopDomainCheckOutcome = 'off' | RecheckOutcome | ShopDomainCheckError;
 export interface ShopDomainVerifyPayload { domainId: string; attempt: number; manual: boolean }
 
+/** A definite miss on a proven address is checked again this much later (shop_domain_recheck wants at least five hours in between). */
+const CONFIRM_MS = 6 * 3_600_000;
+const DAY_MS = 24 * 3_600_000;
+
+type Tenant = <T>(work: (tx: TenantTransaction) => Promise<T>) => Promise<T>;
+
+/** One check of a proven or stopped address: the database decides under the row lock what the answer means. */
+async function recheck(tenant: Tenant, accountId: string, id: string, row: { hostname: string; token: string },
+  problem: Awaited<ReturnType<typeof lookFor>>, now: Date): Promise<ShopDomainCheckOutcome> {
+  // The DNS did not answer: that proves nothing, so nothing changes. Tomorrow's check asks again.
+  if (problem === 'dns_error') return problem;
+  const { outcome, handle } = await tenant(async (tx) => {
+    const [done] = await tx.$queryRaw<{ outcome: RecheckOutcome }[]>`SELECT shop_domain_recheck(${id}::uuid, ${row.token}, ${problem ?? 'found'}) AS outcome`;
+    return { outcome: done.outcome, handle: done.outcome === 'stopped' ? await shopHandle(tx, accountId) : null };
+  });
+  if (outcome === 'stopped') forgetShopDomain(row.hostname, handle);
+  // If this cannot be queued, the job is tried again, and tomorrow's check confirms as well.
+  if (outcome === 'missed') await enqueueJob(VERIFY_JOB, { domainId: id, attempt: 0, manual: true },
+    { tenantId: accountId, dedupeKey: `${VERIFY_JOB}:${id}:confirm:${Math.floor(now.getTime() / DAY_MS)}`, runAt: new Date(now.getTime() + CONFIRM_MS) });
+  return outcome;
+}
+
+let lastSchedule = Number.NEGATIVE_INFINITY;
+
+/** Queues one check per proven address and UTC day; looks at most once an hour per process. 0 without a query while the switch is off. */
+export async function scheduleShopDomainChecks(now: number = Date.now(), force = false): Promise<number> {
+  if (!shopCustomDomainEnabled() || (!force && now - lastSchedule < 3_600_000)) return 0;
+  const rows = await getWorkerPrisma().$queryRaw<{ account_id: string; id: string }[]>`
+    SELECT account_id::text AS account_id, id::text AS id FROM crm_shop_domains_to_recheck()`;
+  for (const { account_id, id } of rows)
+    await enqueueJob(VERIFY_JOB, { domainId: id, attempt: 0, manual: true }, { tenantId: account_id, dedupeKey: `${VERIFY_JOB}:${id}:day:${Math.floor(now / DAY_MS)}` });
+  lastSchedule = now;
+  return rows.length;
+}
+
 /**
- * One check of a pending address. Safe to repeat: it reads public DNS and only moves the same pending row. An automatic check that
- * did not succeed queues the next one before it finishes (1, 2, 4 ... 60 minutes apart).
+ * One check of an address. Safe to repeat: it reads public DNS and only moves the same row. A pending one is verified on our record;
+ * an automatic check that did not succeed queues the next one before it finishes (1, 2, 4 ... 60 minutes apart). A proven or
+ * stopped one goes through recheck.
  */
 export async function handleShopDomainVerifyJob(accountId: string, { domainId, attempt, manual }: ShopDomainVerifyPayload,
-  resolve: ResolveTxt = resolveTxt, now = () => new Date()): Promise<'off' | 'gone' | 'verified' | ShopDomainCheckError> {
+  resolve: ResolveTxt = resolveTxt, now = () => new Date()): Promise<ShopDomainCheckOutcome> {
   if (!shopCustomDomainEnabled()) return 'off';
-  const tenant = <T>(work: (tx: TenantTransaction) => Promise<T>) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
-  const [row] = await tenant((tx) => tx.$queryRaw<{ hostname: string; token: string; created_at: Date }[]>`
-    SELECT hostname, token, created_at FROM shop_domains WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND status='pending'`);
+  const tenant: Tenant = (work) => withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
+  const [row] = await tenant((tx) => tx.$queryRaw<{ hostname: string; token: string; created_at: Date; status: ShopDomainStatus }[]>`
+    SELECT hostname, token, created_at, status FROM shop_domains WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND status<>'removing'`);
   if (!row) return 'gone';
 
   const save = (error: ShopDomainCheckError) => tenant((tx) => tx.$executeRaw`UPDATE shop_domains SET check_error=${error}, last_checked_at=now()
     WHERE account_id=${accountId}::uuid AND id=${domainId}::uuid AND token=${row.token} AND status='pending'`);
 
   const problem = await lookFor(row.hostname, row.token, resolve);
+  if (row.status !== 'pending') return recheck(tenant, accountId, domainId, row, problem, now());
   if (problem === null) {
     try {
       const changed = await tenant((tx) => tx.$executeRaw`UPDATE shop_domains SET status='verified', verified_at=now(), last_checked_at=now(), check_error=NULL

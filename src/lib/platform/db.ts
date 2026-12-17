@@ -291,7 +291,7 @@ export async function platformWhatsAppNumbers(status: 'all' | 'connected' | 'dis
   }));
 }
 
-/** Shops' own addresses that staff connect by hand: to remove first, then to connect, then active (crm_platform_shop_domains; at most 500). */
+/** Shops' own addresses that staff connect by hand: to remove first, then stopped, to connect, active (crm_platform_shop_domains; at most 500). */
 export async function platformShopDomains(): Promise<PlatformShopDomainRow[]> {
   const rows = await call((db) => db.$queryRaw<Record<string, unknown>[]>`SELECT * FROM crm_platform_shop_domains()`);
   const s = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
@@ -299,6 +299,7 @@ export async function platformShopDomains(): Promise<PlatformShopDomainRow[]> {
     id: String(r.id), accountId: String(r.account_id), accountName: String(r.account_name ?? ''), handle: s(r.handle), hostname: String(r.hostname),
     status: r.status as PlatformShopDomainRow['status'], cnameTarget: s(r.cname_target), txtName: s(r.provider_txt_name), txtValue: s(r.provider_txt_value),
     verifiedAt: isoOrNull(r.verified_at), activatedAt: isoOrNull(r.activated_at), updatedAt: isoOrNull(r.updated_at), liveElsewhere: r.live_elsewhere === true,
+    checkError: s(r.check_error) as PlatformShopDomainRow['checkError'], lastCheckedAt: isoOrNull(r.last_checked_at),
   }));
 }
 

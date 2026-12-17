@@ -13984,7 +13984,8 @@
         "status": {
           "pending": "Esperando el registro DNS. Lo comprobamos automáticamente durante 3 días.",
           "verified": "Has demostrado que la dirección es tuya. Nuestro equipo la está conectando; abajo pueden aparecer nuevos registros para añadir.",
-          "active": "Conectada. Tu tienda se abre en esta dirección. Los carritos y los inicios de sesión de la dirección /s/ no se trasladan, así que los compradores empiezan de cero aquí."
+          "active": "Conectada. Tu tienda se abre en esta dirección. Los carritos y los inicios de sesión de la dirección /s/ no se trasladan, así que los compradores empiezan de cero aquí.",
+          "stopped": "Detenida. Tu tienda ya no se abre en esta dirección y vuelve a usar su dirección /s/. Para usarla de nuevo, añade el registro TXT de abajo y pulsa Comprobar ahora; después nuestro equipo la conecta."
         },
         "checkError": {
           "not_found": "Aún no encontramos el registro TXT. Los registros nuevos pueden tardar unas horas en aparecer.",
@@ -13992,8 +13993,11 @@
           "dns_error": "El DNS de este dominio no respondió. Lo intentaremos de nuevo.",
           "taken": "Otra tienda ya demostró que esta dirección es suya. Quítala y usa otra."
         },
+        "stoppedNotFound": "El registro TXT no estaba en dos comprobaciones seguidas.",
+        "stoppedMismatch": "El registro TXT tenía otro valor en dos comprobaciones seguidas.",
+        "recordMissing": "No encontramos tu registro TXT en la última comprobación. Vuelve a añadirlo hoy o esta dirección dejará de funcionar.",
         "lastChecked": "Última comprobación: {time}.",
-        "recordsHint": "Añade estos registros en la configuración de DNS de tu dominio.",
+        "recordsHint": "Añade estos registros en la configuración de DNS de tu dominio y no los quites. Comprobamos el registro TXT todos los días; sin él, la dirección deja de funcionar.",
         "recordName": "Nombre",
         "recordValue": "Valor",
         "copy": "Copiar {value}",
@@ -20871,10 +20875,18 @@
       "status": {
         "verified": "Por conectar",
         "active": "Activa",
+        "stopped": "Detenida",
         "removing": "Por quitar"
       },
       "proven": "Demostrada",
       "since": "Activa desde",
+      "record": {
+        "not_found": "Falta el registro TXT.",
+        "mismatch": "El registro TXT tiene otro valor.",
+        "taken": "Otra tienda ha demostrado que esta dirección es suya."
+      },
+      "lastChecked": "Última comprobación",
+      "stoppedHelp": "Esta dirección se detuvo porque el registro TXT del vendedor faltaba en dos comprobaciones. Puede tener un nuevo dueño. Si el vendedor vuelve a añadir el registro y pulsa Comprobar ahora, pasa de nuevo a Por conectar. Si la tienda está abandonada, libérala.",
       "cname": "Destino CNAME",
       "txtName": "Nombre TXT (si lo hay)",
       "txtValue": "Valor TXT (si lo hay)",

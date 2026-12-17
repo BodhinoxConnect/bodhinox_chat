@@ -12,6 +12,7 @@ export async function transcribeOpenAi(input: AdapterInput): Promise<AdapterResu
   form.set('model', input.model);
   form.set('response_format', 'json');
   const data = await callProvider(OPENAI_TRANSCRIPTIONS, { headers: { Authorization: `Bearer ${input.apiKey}` }, body: form }, input.timeoutMs);
+  // This API answers with no finish reason, so a text cut off by the model cannot be told from a whole one.
   if (typeof data.text !== 'string') throw new TranscribeError('provider_error');
   const code = Array.isArray(data.languages) ? (data.languages[0] as { code?: unknown } | undefined)?.code : undefined;
   const usage = (data.usage ?? {}) as { type?: unknown; input_tokens?: unknown; output_tokens?: unknown; total_tokens?: unknown; seconds?: unknown };

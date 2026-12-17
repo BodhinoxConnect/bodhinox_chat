@@ -13984,7 +13984,8 @@
         "status": {
           "pending": "Waiting for the DNS record. We check again on our own for 3 days.",
           "verified": "You proved that the address is yours. Our team is connecting it now; new records to add may appear below.",
-          "active": "Connected. Your shop opens at this address. Carts and sign-ins from the /s/ address do not move over, so buyers start fresh here."
+          "active": "Connected. Your shop opens at this address. Carts and sign-ins from the /s/ address do not move over, so buyers start fresh here.",
+          "stopped": "Stopped. Your shop no longer opens at this address and uses its /s/ address again. To use it again, add the TXT record below and press Check now; our team then connects it."
         },
         "checkError": {
           "not_found": "We did not find the TXT record yet. New records can take a few hours to appear.",
@@ -13992,8 +13993,11 @@
           "dns_error": "The DNS of this domain did not answer. We will try again.",
           "taken": "Another shop already proved this address. Remove it and use a different one."
         },
+        "stoppedNotFound": "The TXT record was missing when we checked twice.",
+        "stoppedMismatch": "The TXT record had a different value when we checked twice.",
+        "recordMissing": "We did not find your TXT record at the last check. Add it back today, or this address stops working.",
         "lastChecked": "Last checked {time}.",
-        "recordsHint": "Add these records in the DNS settings of your domain.",
+        "recordsHint": "Add these records in the DNS settings of your domain and keep them there. We check the TXT record every day; without it the address stops working.",
         "recordName": "Name",
         "recordValue": "Value",
         "copy": "Copy {value}",
@@ -20871,10 +20875,18 @@
       "status": {
         "verified": "To connect",
         "active": "Active",
+        "stopped": "Stopped",
         "removing": "To remove"
       },
       "proven": "Proven",
       "since": "Active since",
+      "record": {
+        "not_found": "The TXT record is missing.",
+        "mismatch": "The TXT record has a different value.",
+        "taken": "Another shop has proven this address."
+      },
+      "lastChecked": "Last checked",
+      "stoppedHelp": "This address was stopped because the seller's TXT record was gone at two checks. It may have a new owner. If the seller adds the record again and presses Check now, it moves back to To connect. If the shop was abandoned, release it.",
       "cname": "CNAME target",
       "txtName": "TXT name (if given)",
       "txtValue": "TXT value (if given)",

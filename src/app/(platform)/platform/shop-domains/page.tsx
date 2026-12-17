@@ -1,8 +1,8 @@
 'use client';
 
 // Console: shops' own web addresses (v1.4-f). A seller proved the address (TXT record); staff add it in the hosting console, type the
-// records it gave here, wait for the certificate and activate it. Release frees an address whose owner changed. A removed or released one
-// is listed until it is deleted at the hosting side.
+// records it gave here, wait for the certificate and activate it. Release frees an address whose owner changed. One whose TXT record is gone
+// is stopped by the daily check; its seller can prove it again. A removed or released one is listed until it is deleted at the hosting side.
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -18,7 +18,7 @@ import {
   ConsoleDate, ConsoleEmpty, ConsoleError, ConsolePageHeader, ConsoleSection, NoticeMessage, StatusPill, TableSkeleton, type Notice, type Tone,
 } from '../../_components/console-ui';
 
-const TONE: Record<PlatformShopDomainRow['status'], Tone> = { removing: 'red', verified: 'amber', active: 'green' };
+const TONE: Record<PlatformShopDomainRow['status'], Tone> = { removing: 'red', stopped: 'red', verified: 'amber', active: 'green' };
 const ERRORS = ['invalid', 'reason_required', 'invalid_shop_domain_records', 'unknown_shop_domain', 'shop_domain_state', 'rate_limited'] as const;
 
 function Field({ id, label, value, onChange, maxLength, hint }: { id: string; label: string; value: string; onChange: (v: string) => void; maxLength: number; hint?: string }) {
@@ -62,6 +62,12 @@ function DomainCard({ row, onChanged }: { row: PlatformShopDomainRow; onChanged:
           <Link href={`/platform/tenants/${row.accountId}`} className="text-foreground font-medium hover:underline">{row.accountName}</Link>
           {row.handle && <> · /s/{row.handle}</>} · {t(row.status === 'active' ? 'since' : 'proven')} <ConsoleDate value={row.status === 'active' ? row.activatedAt : row.verifiedAt} time />
         </p>
+        {row.status !== 'removing' && row.checkError && (
+          <p className="text-callout">
+            {t(`record.${row.checkError}`)} {t('lastChecked')} <ConsoleDate value={row.lastCheckedAt} time />
+          </p>
+        )}
+        {row.status === 'stopped' && <p className="text-callout">{t('stoppedHelp')}</p>}
         {row.status === 'removing' ? (
           <>
             <p className="text-callout">{t(row.liveElsewhere ? 'liveElsewhere' : 'removeHelp')}</p>
@@ -69,7 +75,7 @@ function DomainCard({ row, onChanged }: { row: PlatformShopDomainRow; onChanged:
           </>
         ) : (
           <>
-            <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void act('records', { cnameTarget: cname, txtName: txtName || null, txtValue: txtValue || null }); }}>
+            {row.status !== 'stopped' && <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void act('records', { cnameTarget: cname, txtName: txtName || null, txtValue: txtValue || null }); }}>
               <div className="grid gap-3 md:grid-cols-3">
                 <Field id={`cname-${row.id}`} label={t('cname')} value={cname} onChange={setCname} maxLength={253} />
                 <Field id={`txt-name-${row.id}`} label={t('txtName')} value={txtName} onChange={setTxtName} maxLength={253} />
@@ -80,7 +86,7 @@ function DomainCard({ row, onChanged }: { row: PlatformShopDomainRow; onChanged:
                 {row.status === 'verified' && <Button type="button" size="sm" disabled={busy || !row.cnameTarget} onClick={() => void act('activate')}>{t('activate')}</Button>}
               </div>
               {row.status === 'verified' && <p className="text-footnote text-muted-foreground">{t('activateHelp')}</p>}
-            </form>
+            </form>}
             <div className="flex flex-col gap-3">
               <Field id={`reason-${row.id}`} label={t('reason')} value={reason} onChange={setReason} maxLength={500} hint={t('releaseHelp')} />
               <div className="flex flex-wrap gap-2">

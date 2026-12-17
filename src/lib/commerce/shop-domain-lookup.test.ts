@@ -19,6 +19,18 @@ describe('shop address lookups (v1.4-f)', () => {
     expect(query).toHaveBeenCalledTimes(2);
   });
 
+  it('counts the 60 seconds from the question, so a slow answer does not live longer', async () => {
+    let answer!: (rows: unknown[]) => void;
+    query.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const slow = domainShop('shop.brand.com');
+    vi.advanceTimersByTime(40_000);
+    answer([{ account_id: 'a1', handle: 'ayur' }]);
+    expect(await slow).not.toBeNull();
+    query.mockResolvedValue([]);
+    vi.advanceTimersByTime(20_001);
+    expect(await domainShop('shop.brand.com')).toBeNull();
+  });
+
   it('asks once for visitors who arrive together, and never keeps an error', async () => {
     query.mockRejectedValueOnce(new Error('down'));
     const both = await Promise.allSettled([handleDomain('ayur'), handleDomain('ayur')]);
