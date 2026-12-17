@@ -9,16 +9,24 @@ const mocks = vi.hoisted(() => ({
   beforeAttempt: vi.fn(),
   afterAttempt: vi.fn(),
   finish: vi.fn(),
+  getCurrentAccount: vi.fn(),
+  igEnabled: vi.fn(),
+  channelsFor: vi.fn(),
 }))
 
 vi.mock('@/lib/auth/account', () => ({
   requireRole: mocks.requireRole,
+  getCurrentAccount: mocks.getCurrentAccount,
   toErrorResponse: (error: Error & { status?: number }) => new Response(JSON.stringify({ error: error.message }), { status: error.status ?? 500 }),
 }))
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: mocks.checkRateLimit,
   rateLimitResponse: () => new Response(null, { status: 429 }),
   RATE_LIMITS: { aiDraft: {}, aiDraftAccount: {} },
+}))
+vi.mock('@/lib/ai/flow-generator-channels', () => ({
+  aiFlowGeneratorInstagramEnabled: mocks.igEnabled,
+  generatorChannelsFor: mocks.channelsFor,
 }))
 vi.mock('@/lib/ai/config', () => ({ loadAiConfig: mocks.loadAiConfig }))
 vi.mock('@/lib/ai/generate', () => ({ generateReply: mocks.generateReply }))
@@ -30,7 +38,7 @@ vi.mock('@/lib/ai/budget', () => ({
   },
 }))
 
-import { POST } from './route'
+import { GET, POST } from './route'
 
 const flowJson = {
   name: 'Welcome',
@@ -71,6 +79,9 @@ beforeEach(() => {
   mocks.generateReply.mockResolvedValue({ text: JSON.stringify(flowJson), handoff: false, usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 } })
   mocks.beforeAttempt.mockResolvedValue(undefined)
   mocks.finish.mockResolvedValue(undefined)
+  mocks.igEnabled.mockReturnValue(true)
+  mocks.channelsFor.mockResolvedValue(['whatsapp', 'instagram'])
+  mocks.getCurrentAccount.mockResolvedValue({ accountId: 'acc-1', userId: 'user-1', role: 'viewer' })
 })
 afterEach(() => vi.clearAllMocks())
 
@@ -118,6 +129,53 @@ describe('POST /api/ai/generate-flow', () => {
     expect(res.status).toBe(201)
     expect(db.writes[0]).toMatchObject({ table: 'flows', payload: { status: 'draft', channel_scope: 'instagram', account_id: 'acc-1' } })
     expect(mocks.generateReply.mock.calls[0][0].systemPrompt).toContain('Instagram Direct')
+  })
+
+  it('answers 503 for Instagram while the switch is off, before any config read, model call or write', async () => {
+    mocks.igEnabled.mockReturnValue(false)
+    const res = await POST(req({ goal: 'Answer price comments', channel: 'instagram' }))
+    expect(res.status).toBe(503)
+    expect((await res.json()).code).toBe('instagram_generator_off')
+    expect(mocks.channelsFor).not.toHaveBeenCalled()
+    expect(mocks.loadAiConfig).not.toHaveBeenCalled()
+    expect(mocks.generateReply).not.toHaveBeenCalled()
+    expect(mocks.requestMeter).not.toHaveBeenCalled()
+    expect(db.writes).toEqual([])
+  })
+
+  it('answers 409 when the workspace has Instagram off, with nothing called', async () => {
+    mocks.channelsFor.mockResolvedValue(['whatsapp'])
+    const res = await POST(req({ goal: 'Answer price comments', channel: 'instagram' }))
+    expect(res.status).toBe(409)
+    expect((await res.json()).code).toBe('channel_off')
+    expect(mocks.loadAiConfig).not.toHaveBeenCalled()
+    expect(mocks.generateReply).not.toHaveBeenCalled()
+    expect(db.writes).toEqual([])
+  })
+
+  it('builds an Instagram draft that offers the Instagram triggers', async () => {
+    const res = await POST(req({ goal: 'Answer price comments', channel: 'instagram' }))
+    expect(res.status).toBe(201)
+    expect(mocks.channelsFor).toHaveBeenCalledWith({ accountId: 'acc-1', userId: 'user-1', role: 'agent' })
+    expect(mocks.generateReply.mock.calls[0][0].systemPrompt).toContain('ig_comment')
+    expect((await res.json()).flow.channel_scope).toBe('instagram')
+  })
+
+  it('a WhatsApp request with the switch off is unchanged and never runs the Instagram checks', async () => {
+    mocks.igEnabled.mockReturnValue(false)
+    for (const body of [{ goal: 'g' }, { goal: 'g', channel: 'whatsapp' }]) {
+      const res = await POST(req(body))
+      expect(res.status).toBe(201)
+    }
+    expect(mocks.igEnabled).not.toHaveBeenCalled()
+    expect(mocks.channelsFor).not.toHaveBeenCalled()
+  })
+
+  it('the rate limit answers before the Instagram checks', async () => {
+    mocks.checkRateLimit.mockReturnValue({ success: false })
+    const res = await POST(req({ goal: 'g', channel: 'instagram' }))
+    expect(res.status).toBe(429)
+    expect(mocks.igEnabled).not.toHaveBeenCalled()
   })
 
   it('Start with AI chat: sends the goal and every change as quoted data, bills one message and drafts a new flow', async () => {
@@ -177,5 +235,24 @@ describe('POST /api/ai/generate-flow', () => {
     expect(res.status).toBe(422)
     expect(mocks.generateReply).toHaveBeenCalledTimes(2)
     expect(db.writes).toEqual([])
+  })
+})
+
+describe('GET /api/ai/generate-flow', () => {
+  it('lists the channels the workspace may generate for, uncached', async () => {
+    mocks.channelsFor.mockResolvedValueOnce(['whatsapp'])
+    const off = await GET()
+    expect(off.status).toBe(200)
+    expect(await off.json()).toEqual({ channels: ['whatsapp'] })
+    expect(off.headers.get('cache-control')).toBe('private, no-store')
+    const on = await GET()
+    expect(await on.json()).toEqual({ channels: ['whatsapp', 'instagram'] })
+    expect(mocks.channelsFor).toHaveBeenCalledWith({ accountId: 'acc-1', userId: 'user-1', role: 'viewer' })
+  })
+
+  it('needs a session', async () => {
+    mocks.getCurrentAccount.mockRejectedValue(Object.assign(new Error('Unauthorized'), { status: 401 }))
+    expect((await GET()).status).toBe(401)
+    expect(mocks.channelsFor).not.toHaveBeenCalled()
   })
 })

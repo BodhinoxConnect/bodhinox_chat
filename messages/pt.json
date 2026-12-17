@@ -15132,6 +15132,14 @@
     "draftNote": "O fluxo é salvo como rascunho e nunca é ativado automaticamente. Cada tentativa usa um quarto de crédito de IA.",
     "ideasLabel": "Ou comece com uma ideia",
     "ideas": {
+      "commentDm": {
+        "label": "Comentário para DM",
+        "goal": "Quando alguém comentar em qualquer publicação, agradeça publicamente e envie uma mensagem privada com um botão. Quando a pessoa tocar nele, pergunte o que ela procura e passe a conversa para a equipe."
+      },
+      "storyReply": {
+        "label": "Respostas a stories",
+        "goal": "Quando alguém responder a um story, agradeça, pergunte com alguns botões o que a pessoa gostaria de saber e passe a conversa para uma pessoa quando ela quiser falar com alguém."
+      },
       "orders": {
         "label": "Rastrear pedidos",
         "goal": "Quando um cliente perguntar sobre o pedido, peça o número do pedido, informe o status mais recente e ofereça conectá-lo com a equipe."

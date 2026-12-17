@@ -15132,6 +15132,14 @@
     "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses a quarter of an AI credit.",
     "ideasLabel": "Or start from an idea",
     "ideas": {
+      "commentDm": {
+        "label": "Comment to DM",
+        "goal": "When someone comments on any post, thank them publicly, then send a private message with a button. When they tap it, ask what they are looking for and pass the chat to the team."
+      },
+      "storyReply": {
+        "label": "Story replies",
+        "goal": "When someone replies to a story, thank them, ask what they would like to know with a few buttons, and hand over to a person when they want to talk to someone."
+      },
       "orders": {
         "label": "Track orders",
         "goal": "When a customer asks about their order, ask for the order number, share the latest status and offer to connect them with the team."
