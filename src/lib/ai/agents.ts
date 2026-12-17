@@ -27,8 +27,10 @@ import { workspaceTimezone } from '@/lib/analytics/range'
 import { dataError } from '@/lib/data/errors'
 import { requireItemRoom } from '@/lib/billing/limits'
 import { requireFeature } from '@/lib/billing/entitlements'
+import { aiFallbackMessageEnabled } from './fallback-flag'
+import { withoutFallbackKeys } from './handoff-options'
 import {
-  AGENT_TONES, DEFAULT_HANDOFF_RULES, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
+  AGENT_TONES, DEFAULT_HANDOFF_RULES, assertHandoffPersonTx, assertHandoffRulesFit, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
   type AgentProfile, type AgentTone, type HandoffRules,
 } from './agent-profile'
 
@@ -162,13 +164,14 @@ export const agentInputSchema = z.object({
 
 export type AgentInput = z.infer<typeof agentInputSchema>
 
-/** A create or edit body; throws invalid_input. A new agent needs a name and instructions. */
+/** A create or edit body; throws invalid_input. A new agent needs a name and instructions. The hand-over choices are dropped while their switch is off. */
 export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   const parsed = agentInputSchema.safeParse(body)
   if (!parsed.success) throw new AgentError('invalid_input')
   if (creating && (!parsed.data.name || !parsed.data.instructions)) throw new AgentError('invalid_input')
   if (!creating && Object.keys(parsed.data).length === 0) throw new AgentError('invalid_input')
-  return parsed.data
+  const rules = parsed.data.handoff_rules
+  return rules && !aiFallbackMessageEnabled() ? { ...parsed.data, handoff_rules: withoutFallbackKeys(rules) } : parsed.data
 }
 
 // ------------------------------------------------------------ hours and selection (pure)
@@ -366,8 +369,11 @@ function rethrow(error: unknown): never {
   throw error
 }
 
-/** Adds an agent at the end of the list, switched off until an admin turns it on (admin). */
-export async function createAgent(ctx: TenantContext, input: AgentInput): Promise<AiAgent> {
+/**
+ * Adds an agent at the end of the list, switched off until an admin turns it on (admin). `storedHandoffUserId`: the
+ * person the copied agent already hands chats to, who may have left the workspace since.
+ */
+export async function createAgent(ctx: TenantContext, input: AgentInput, opts: { storedHandoffUserId?: string | null } = {}): Promise<AiAgent> {
   assertAdmin(ctx)
   if (!input.name) throw new AgentError('invalid_input')
   const name = input.name
@@ -383,6 +389,8 @@ export async function createAgent(ctx: TenantContext, input: AgentInput): Promis
       await assertNameFree(tx, ctx.accountId, name, null)
       const hours = input.hours ?? { mode: 'always', from: null, to: null }
       const rules = parseHandoffRules(input.handoff_rules ?? {})
+      assertHandoffRulesFit(rules)
+      await assertHandoffPersonTx(tx, ctx.accountId, rules, opts.storedHandoffUserId)
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `INSERT INTO ai_agents(account_id, name, role, instructions, tone, channels, hours_mode, hours_from, hours_to,
            handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies)
@@ -427,9 +435,14 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
       }
       const own = !current.is_default
       const hours = input.hours
+      const stored = parseHandoffRules(current.handoff_rules)
       const rules = own && input.handoff_rules !== undefined
-        ? parseHandoffRules({ ...parseHandoffRules(current.handoff_rules), ...stripUndefined(input.handoff_rules) })
+        ? parseHandoffRules({ ...stored, ...stripUndefined(input.handoff_rules) })
         : null
+      if (rules) {
+        assertHandoffRulesFit(rules)
+        await assertHandoffPersonTx(tx, ctx.accountId, rules, stored.handoff_user_id)
+      }
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `UPDATE ai_agents SET
            name=COALESCE($3, name), role=COALESCE($4, role),
@@ -521,7 +534,7 @@ export async function duplicateAgent(ctx: TenantContext, id: string): Promise<Ai
   return createAgent(ctx, {
     name: source.name, role: a.role, instructions: a.instructions, tone: a.tone, channels: a.channels,
     hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies, enabled: false,
-  })
+  }, { storedHandoffUserId: a.handoff_rules.handoff_user_id })
 }
 
 // ------------------------------------------------------------ worker

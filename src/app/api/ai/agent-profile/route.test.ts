@@ -74,3 +74,13 @@ it('PUT is rate limited', async () => {
   expect((await put({})).status).toBe(429)
   expect(h.saveAgentProfile).not.toHaveBeenCalled()
 })
+
+it('GET says whether the hand-over choices are offered (v1.5-c)', async () => {
+  h.loadAgentProfile.mockResolvedValue(null)
+  vi.stubEnv('AI_FALLBACK_MESSAGE_ENABLED', '')
+  try {
+    expect((await (await GET()).json()).fallback_available).toBe(false)
+    vi.stubEnv('AI_FALLBACK_MESSAGE_ENABLED', 'true')
+    expect((await (await GET()).json()).fallback_available).toBe(true)
+  } finally { vi.unstubAllEnvs() }
+})

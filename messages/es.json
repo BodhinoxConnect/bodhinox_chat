@@ -25958,5 +25958,36 @@
         "whatsapp_unavailable": "Los códigos por WhatsApp no están disponibles ahora. Usa otro método."
       }
     }
+  },
+  "AiHandoffOptions": {
+    "title": "Cuando el agente pasa el chat",
+    "messageLabel": "Mensaje para el cliente",
+    "messageHint": "Se envía una vez, antes de que el chat pase a una persona, cuando el agente no sabe la respuesta o el cliente pide hablar con una persona. No se envía cuando una palabra clave de traspaso o el límite de respuestas pasa el chat.",
+    "modeNone": "Ninguno",
+    "modeWorkspace": "Mensaje de espera",
+    "modeWorkspaceHint": "Usa el mensaje de espera de IA > Comportamiento.",
+    "modeCustom": "Mensaje propio",
+    "customLabel": "Mensaje propio",
+    "customPlaceholder": "Gracias por tu pregunta. Un compañero te responderá aquí pronto.",
+    "counter": "{count}/{max}",
+    "onSensitive": "Enviarlo también cuando la IA se detiene por seguridad",
+    "onSensitiveHint": "Por ejemplo, tras una pregunta de salud o cuando un control de seguridad retuvo la respuesta.",
+    "toLabel": "Pasar el chat a",
+    "toHint": "Si esa persona no puede atender el chat, pasa a la persona de los ajustes de IA o a la cola del equipo. Los chats detenidos por seguridad siempre pasan a la persona de los ajustes de IA.",
+    "toDefault": "Igual que en los ajustes de IA",
+    "toPerson": "Una persona",
+    "toQueue": "Cola del equipo",
+    "toLastHandler": "Última persona que atendió a este cliente",
+    "toLastHandlerHint": "La última persona que respondió a este cliente o tuvo el chat, si puede atenderlo ahora.",
+    "personLabel": "Persona",
+    "personPlaceholder": "Elige una persona",
+    "formerMember": "Antiguo miembro",
+    "instagramTooLong": "Demasiado largo para Instagram. Allí los clientes reciben el mensaje de espera.",
+    "errors": {
+      "message_empty": "Escribe el mensaje o elige otra opción.",
+      "message_too_long": "Usa {max} caracteres o menos.",
+      "message_content": "Quita los marcadores como '{{'name'}}' y los caracteres inusuales.",
+      "person_missing": "Elige una persona."
+    }
   }
 }

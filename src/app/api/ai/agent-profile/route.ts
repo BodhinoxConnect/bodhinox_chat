@@ -3,6 +3,7 @@ import { getT } from '@/lib/i18n/translate'
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account'
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit'
 import { AgentProfileError, emptyAgentProfile, loadAgentProfile, saveAgentProfile } from '@/lib/ai/agent-profile'
+import { aiFallbackMessageEnabled } from '@/lib/ai/fallback-flag'
 
 const t = getT('Api')
 
@@ -10,13 +11,14 @@ const t = getT('Api')
  * GET /api/ai/agent-profile (any member)
  *
  * The workspace's AI agent profile. `saved` is false until an admin
- * saves it once; the profile then holds the defaults.
+ * saves it once; the profile then holds the defaults. `fallback_available`:
+ * the hand-over message and "hand the chat to" can be set (AI_FALLBACK_MESSAGE_ENABLED).
  */
 export async function GET() {
   try {
     const { accountId, userId, role } = await getCurrentAccount()
     const profile = await loadAgentProfile({ accountId, userId, role })
-    return NextResponse.json({ saved: profile !== null, profile: profile ?? emptyAgentProfile() })
+    return NextResponse.json({ saved: profile !== null, profile: profile ?? emptyAgentProfile(), fallback_available: aiFallbackMessageEnabled() })
   } catch (err) {
     return toErrorResponse(err)
   }

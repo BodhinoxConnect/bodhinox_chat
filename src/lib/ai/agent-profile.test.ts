@@ -4,6 +4,8 @@ import {
   INSTAGRAM_REPLY_RULE,
   DEFAULT_HANDOFF_RULES,
   agentProfileInputSchema,
+  assertHandoffRulesFit,
+  handoffRulesSchema,
   buildAgentSystemPrompt,
   defuseUntrustedText,
   emptyAgentProfile,
@@ -214,5 +216,31 @@ describe('per-reply context budget (ai_context_tokens)', () => {
     expect(legacy).not.toContain('fact 2 ')
     // No budget: the legacy prompt is exactly the pre-profile one.
     expect(buildAgentSystemPrompt(null, { knowledge })).toBe(buildSystemPrompt({ userPrompt: null, mode: 'auto_reply', knowledge }))
+  })
+})
+
+describe('hand-over choices in the stored rules (v1.5-c)', () => {
+  const PERSON = '33333333-3333-4333-8333-333333333333'
+  it('adds no key when nothing was chosen', () => {
+    expect(Object.keys(parseHandoffRules({})).sort()).toEqual(Object.keys(DEFAULT_HANDOFF_RULES).sort())
+  })
+  it('an unknown or malformed stored key never costs the keywords', () => {
+    expect(parseHandoffRules({ keywords: ['refund'], from_a_newer_release: 1, handoff_message_mode: 5, handoff_to: 'queue' }))
+      .toEqual({ ...DEFAULT_HANDOFF_RULES, keywords: ['refund'], handoff_to: 'queue' })
+  })
+  it('input is strict, and off/default clear stored choices after a merge', () => {
+    expect(handoffRulesSchema.safeParse({ nope: 1 }).success).toBe(false)
+    expect(handoffRulesSchema.safeParse({ handoff_message: 'a'.repeat(901) }).success).toBe(false)
+    expect(handoffRulesSchema.safeParse({ handoff_message: 'Hi {{name}}' }).success).toBe(false)
+    expect(handoffRulesSchema.safeParse({ handoff_user_id: 'me' }).success).toBe(false)
+    const stored = parseHandoffRules({ handoff_message_mode: 'custom', handoff_message: 'Hi', handoff_message_on_sensitive: true, handoff_to: 'person', handoff_user_id: PERSON })
+    expect(stored).toMatchObject({ handoff_message: 'Hi', handoff_user_id: PERSON })
+    const clear = handoffRulesSchema.parse({ handoff_message_mode: 'off', handoff_message: null, handoff_message_on_sensitive: false, handoff_to: 'default', handoff_user_id: null })
+    expect(parseHandoffRules({ ...stored, ...clear })).toEqual(DEFAULT_HANDOFF_RULES)
+  })
+  it('refuses rules the column cannot hold', () => {
+    const keywords = Array.from({ length: 50 }, (_, i) => `${i}${'क'.repeat(40)}`)
+    expect(() => assertHandoffRulesFit({ ...DEFAULT_HANDOFF_RULES, keywords })).not.toThrow()
+    expect(() => assertHandoffRulesFit({ ...DEFAULT_HANDOFF_RULES, keywords, handoff_message_mode: 'custom', handoff_message: 'क'.repeat(900) })).toThrow(AgentProfileError)
   })
 })

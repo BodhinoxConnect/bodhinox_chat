@@ -25958,5 +25958,36 @@
         "whatsapp_unavailable": "Codes on WhatsApp are not available right now. Use another method."
       }
     }
+  },
+  "AiHandoffOptions": {
+    "title": "When the agent hands over",
+    "messageLabel": "Message to the customer",
+    "messageHint": "Sent once, before the chat goes to a person, when the agent does not know the answer or the customer asks for a person. Not sent when a handoff keyword or the reply limit hands the chat over.",
+    "modeNone": "None",
+    "modeWorkspace": "Holding message",
+    "modeWorkspaceHint": "Uses the holding message from AI > Behaviour.",
+    "modeCustom": "Own message",
+    "customLabel": "Own message",
+    "customPlaceholder": "Thanks for your question. A colleague will reply here soon.",
+    "counter": "{count}/{max}",
+    "onSensitive": "Also send it when the AI stops for safety",
+    "onSensitiveHint": "For example after a health question, or when a safety check held back the answer.",
+    "toLabel": "Hand the chat to",
+    "toHint": "If that person cannot take the chat, it goes to the person in the AI settings, or to the team queue. Safety hand-overs always go to the person in the AI settings.",
+    "toDefault": "Same as AI settings",
+    "toPerson": "A person",
+    "toQueue": "Team queue",
+    "toLastHandler": "Last person who handled this customer",
+    "toLastHandlerHint": "The last person who replied to this customer or had the chat, if they can take it now.",
+    "personLabel": "Person",
+    "personPlaceholder": "Choose a person",
+    "formerMember": "Former member",
+    "instagramTooLong": "Too long for Instagram. Customers there get the holding message instead.",
+    "errors": {
+      "message_empty": "Write the message, or choose another option.",
+      "message_too_long": "Use {max} characters or fewer.",
+      "message_content": "Remove placeholders like '{{'name'}}' and unusual characters.",
+      "person_missing": "Choose a person."
+    }
   }
 }

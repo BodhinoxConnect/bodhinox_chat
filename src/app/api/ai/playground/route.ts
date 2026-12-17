@@ -176,7 +176,7 @@ export async function POST(request: Request) {
     const lowConfidence = confidence.reason === 'low_score' && (rules?.on_low_confidence ?? false)
     const handingOff = !confidence.confident && (confidence.reason !== 'low_score' || lowConfidence)
     return NextResponse.json({
-      // On a handoff the live bot sends nothing.
+      // On a handoff the live bot sends no answer (at most the agent's hand-over message, not shown here).
       reply: handingOff ? '' : confidence.text,
       handoff: handingOff,
       reason: confidence.reason,
