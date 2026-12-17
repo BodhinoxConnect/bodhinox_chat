@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   instant: vi.fn(async () => undefined),
   costSync: vi.fn(async () => undefined),
   spendAlert: vi.fn(async () => false),
+  browse: vi.fn(async () => null),
 }));
 
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({}) }));
@@ -58,6 +59,7 @@ vi.mock('@/lib/analytics/report-schedules', () => ({
 vi.mock('@/lib/notifications/instant-email', () => ({ sendInstantAlertEmails: h.instant }));
 vi.mock('@/lib/whatsapp/message-cost-sync', () => ({ runMessageCostSync: h.costSync, scheduleMessageCostSync: vi.fn() }));
 vi.mock('@/lib/billing/usage-alert-settings', () => ({ runSpendAlert: h.spendAlert }));
+vi.mock('@/lib/commerce/browse-reminder-jobs', () => ({ handleBrowseReminderJob: h.browse }));
 vi.mock('@/lib/webhooks/deliver', () => ({ deliverQueuedWebhook: vi.fn() }));
 vi.mock('@/lib/whatsapp/health-sync', () => ({ HEALTH_SYNC_JOB: 'whatsapp.health_sync', scheduleHealthSync: vi.fn(), syncNumberHealth: vi.fn() }));
 vi.mock('@/lib/whatsapp/number-admin', () => ({ NUMBER_DISCONNECTED_REASON: 'whatsapp_number_disconnected' }));
@@ -95,6 +97,18 @@ describe('whatsapp.message_cost_sync', () => {
   it('fails the job when the spend alert fails, so it is retried', async () => {
     h.spendAlert.mockRejectedValueOnce(new Error('database down'));
     await expect(handleJob(job('whatsapp.message_cost_sync'))).rejects.toThrow('database down');
+  });
+});
+
+describe('commerce.browse_reminder', () => {
+  it('runs for the job tenant, and refuses a bad contact id, a malformed key and a key of another contact (v1.4-b)', async () => {
+    const key = `${RUN}:20270221`;
+    await handleJob(job('commerce.browse_reminder', { contactId: RUN, key }));
+    expect(h.browse).toHaveBeenCalledExactlyOnceWith(ACCOUNT, { contactId: RUN, key });
+    await expect(handleJob(job('commerce.browse_reminder', { contactId: 'nope', key }))).rejects.toThrow('Invalid job identifier');
+    for (const bad of [undefined, RUN, `${RUN}:2027`, `${ACCOUNT}:20270221`])
+      await expect(handleJob(job('commerce.browse_reminder', { contactId: RUN, key: bad }))).rejects.toThrow('Invalid browse reminder');
+    expect(h.browse).toHaveBeenCalledTimes(1);
   });
 });
 

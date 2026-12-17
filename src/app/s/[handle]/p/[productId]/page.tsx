@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
+import { headers } from 'next/headers';
 import Link from 'next/link';
 import { permanentRedirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
+import { BrowseBeacon } from '@/components/shop-public/browse-beacon';
 import { ProductBuy } from '@/components/shop-public/product-buy';
 import { ProductCard, ProductGrid } from '@/components/shop-public/product-card';
 import { ProductReviewsSection } from '@/components/shop-public/product-reviews';
 import { RecordRecentlyViewed } from '@/components/shop-public/recently-viewed';
+import { browseReminderEnabled } from '@/lib/commerce/browse-reminder-config';
 import { loadShopProduct } from '@/lib/commerce/public-shop';
+import { customerTokenFrom } from '@/lib/commerce/shop-customer-cookie';
 import { notFoundOrRedirect } from '@/lib/commerce/shop-not-found';
 import { categoryPath, isUuidShaped, jsonLdScript, productPath } from '@/lib/commerce/shop-paths';
 import { absoluteUrl, productJsonLd, productListing } from '@/lib/commerce/shop-seo';
@@ -42,6 +46,8 @@ export default async function ShopProductPage({ params }: Props) {
   const locale = await getLocale();
   const { product, reviews } = page;
   const summary = reviews.summary;
+  // v1.4-b: only a buyer with an account cookie reports the view (the server checks the session).
+  const remind = browseReminderEnabled() && customerTokenFrom((await headers()).get('cookie')) !== null;
   return (
     <div className="flex flex-col gap-10">
       {/* JSON is escaped for a script body (no "</script>" break-out): jsonLdScript. */}
@@ -59,6 +65,7 @@ export default async function ShopProductPage({ params }: Props) {
       <ProductBuy handle={handle} product={product} currency={page.shop.currency} canNotify={page.shop.ordering.whatsapp}
         layout={page.shop.theme.layout} whatsappPhone={page.shop.whatsappPhone} />
       <RecordRecentlyViewed handle={handle} productId={product.id} />
+      {remind && <BrowseBeacon handle={handle} productId={product.id} />}
       <ProductReviewsSection reviews={reviews} locale={locale} timeZone={page.shop.timeZone} labels={{
         title: t('reviews.title'), customer: t('reviews.customer'), stars: (rating) => t('reviews.stars', { rating }),
         average: summary ? t('reviews.average', { average: summary.average }) : '', count: summary ? t('reviews.count', { count: summary.count }) : '',

@@ -2,10 +2,13 @@
  * The shop's marketing settings (store plan Phase 8, batch 6): the order confirmation email switch, the sender details every
  * marketing email carries, and the referral program. One row per workspace, written by admins only (RLS and the route both
  * check); agents read it, and the jobs read it through the worker inside the workspace. Defaults: everything off.
- * The abandoned cart series (v1.4-a, abandoned_cart_steps) is read and written on its own, so neither save touches the other.
+ * The abandoned cart series (v1.4-a, abandoned_cart_steps) and browse reminders (v1.4-b, browse_reminder_*) are each read and
+ * written on their own, so no save touches another's columns.
  */
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
+import { BROWSE_NUDGE_KIND, loadBrowseSettingsTx } from './browse-reminder';
+import { BROWSE_LIMITS, browseReminderEnabled, type BrowseSettingsInput, type BrowseSettingsView, type NudgeStatus } from './browse-reminder-config';
 import {
   cartReminderSeriesEnabled, CART_SERIES_LIMITS as LIMITS, CART_SERIES_MAX_STEPS, type CartSeriesStep, type CartSeriesView, type CartStepStatus,
 } from './cart-series-config';
@@ -140,5 +143,66 @@ export async function saveCartSeries(ctx: TenantContext & { userId: string }, st
       steps: steps?.length ?? 0, coupons: steps?.filter((s) => s.coupon).length ?? 0,
     });
     return cartSeriesViewTx(tx, ctx.accountId);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Browse reminders (v1.4-b)
+
+/** A PUT body { enabled, delay_minutes, template: { name, language } | null }. Throws StoreError invalid naming the field. */
+export function parseBrowseSettings(body: unknown): BrowseSettingsInput {
+  if (!isObject(body) || typeof body.enabled !== 'boolean') throw new StoreError('invalid', { field: 'enabled' });
+  const delay_minutes = integer(body.delay_minutes, BROWSE_LIMITS.delayMin, BROWSE_LIMITS.delayMax, 'delay_minutes');
+  if (body.template === null) return { enabled: body.enabled, delay_minutes, template: null };
+  if (!isObject(body.template)) throw new StoreError('invalid', { field: 'template' });
+  const name = typeof body.template.name === 'string' ? body.template.name.trim() : '';
+  if (name.length < 1 || name.length > 512) throw new StoreError('invalid', { field: 'template.name' });
+  const language = typeof body.template.language === 'string' ? body.template.language.trim() : '';
+  if (language.length < 2 || language.length > 15) throw new StoreError('invalid', { field: 'template.language' });
+  return { enabled: body.enabled, delay_minutes, template: { name, language } };
+}
+
+/** The workspace's MARKETING template of that name and language (the approved one first), or null. */
+async function browseTemplateTx(tx: TenantTransaction, accountId: string, name: string, language: string) {
+  const [template] = await tx.$queryRaw<{ category: string | null; body_text: string | null; status: string | null }[]>`
+    SELECT category, body_text, status FROM message_templates WHERE account_id=${accountId}::uuid AND name=${name}
+      AND lower(language)=lower(${language}) ORDER BY (upper(coalesce(status,''))='APPROVED') DESC LIMIT 1`;
+  return String(template?.category ?? '').toUpperCase() === 'MARKETING' ? template : null;
+}
+
+async function browseViewTx(tx: TenantTransaction, accountId: string): Promise<BrowseSettingsView> {
+  const { enabled, delay, template_name, language } = await loadBrowseSettingsTx(tx, accountId);
+  const template = template_name && language ? await browseTemplateTx(tx, accountId, template_name, language) : null;
+  const stats = await tx.$queryRaw<{ status: NudgeStatus; count: number }[]>`
+    SELECT status, count(*)::int AS count FROM contact_nudges
+    WHERE account_id=${accountId}::uuid AND kind=${BROWSE_NUDGE_KIND} AND created_at > now() - interval '30 days' GROUP BY status ORDER BY status`;
+  return { available: true, enabled, delay_minutes: delay, template_name, language,
+    template_usable: String(template?.status ?? '').toUpperCase() === 'APPROVED', stats };
+}
+
+export async function getBrowseSettings(ctx: TenantContext): Promise<BrowseSettingsView> {
+  if (!browseReminderEnabled()) return { available: false };
+  return withTenant(ctx, (tx) => browseViewTx(tx, ctx.accountId));
+}
+
+/**
+ * Save the browse reminder settings (admins; RLS refuses anyone else). The template must exist here as a MARKETING one that uses
+ * only {{1}} to {{3}}; approval is checked again when a reminder is sent.
+ */
+export async function saveBrowseSettings(ctx: TenantContext & { userId: string }, { enabled, delay_minutes, template }: BrowseSettingsInput): Promise<BrowseSettingsView> {
+  return withTenant(ctx, async (tx) => {
+    if (template) {
+      const found = await browseTemplateTx(tx, ctx.accountId, template.name, template.language);
+      if (!found) throw new StoreError('invalid', { field: 'template', reason: 'template' });
+      if (extractVariableIndices(found.body_text ?? '').some((n) => n > 3)) throw new StoreError('invalid', { field: 'template', reason: 'template_variables' });
+    }
+    await tx.$executeRaw`INSERT INTO shop_marketing_settings(account_id,browse_reminder_enabled,browse_reminder_delay_minutes,
+        browse_reminder_template_name,browse_reminder_language)
+      VALUES(${ctx.accountId}::uuid,${enabled},${delay_minutes},${template?.name ?? null},${template?.language ?? null})
+      ON CONFLICT (account_id) DO UPDATE SET browse_reminder_enabled=EXCLUDED.browse_reminder_enabled,
+        browse_reminder_delay_minutes=EXCLUDED.browse_reminder_delay_minutes, browse_reminder_template_name=EXCLUDED.browse_reminder_template_name,
+        browse_reminder_language=EXCLUDED.browse_reminder_language`;
+    await auditStoreChange(tx, ctx, 'commerce.browse_reminder_updated', ctx.accountId, { enabled, delay_minutes, has_template: template !== null });
+    return browseViewTx(tx, ctx.accountId);
   });
 }

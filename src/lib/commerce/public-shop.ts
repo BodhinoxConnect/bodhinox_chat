@@ -647,6 +647,8 @@ export const PUBLIC_SHOP_LIMITS = {
   stockAlertIp: { action: 'shop_stock_alert_ip', maximum: 20, windowSeconds: 3600 },
   /** identity: sha256 of the buyer's account cookie; changes and "check out as" from a signed-in buyer */
   customerMutate: { action: 'shop_customer_mutate', maximum: 60, windowSeconds: 600 },
+  /** identity: sha256 of the buyer's account cookie; product views kept for browse reminders (v1.4-b) */
+  browseView: { action: 'shop_browse_view', maximum: 60, windowSeconds: 600 },
 } as const;
 
 export function enforceShopLimit(kind: keyof typeof PUBLIC_SHOP_LIMITS, identity: string): Promise<void> {

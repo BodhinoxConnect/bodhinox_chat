@@ -679,6 +679,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         ...(job.payload.afterId ? { afterId: uuid(job.payload.afterId) } : {}),
       });
     }
+    else if (job.type === 'commerce.browse_reminder') {
+      // A signed-in shop buyer looked at products: one reminder, if every check still allows it (v1.4-b; once per contact and day).
+      const contactId = uuid(job.payload.contactId), { key } = job.payload;
+      if (typeof key !== 'string' || !/^[0-9a-f-]{36}:\d{8}$/.test(key) || !key.startsWith(`${contactId}:`)) throw new Error('Invalid browse reminder');
+      await (await import('@/lib/commerce/browse-reminder-jobs')).handleBrowseReminderJob(accountId, { contactId, key });
+    }
     else if (job.type === 'shop.email_send')
       // One recipient of a shop email campaign: consent re-checked, sent once through an outbound intent; an uncertain send is shown, never repeated.
       await (await import('@/lib/commerce/email-jobs')).handleEmailSendJob(accountId, { campaignId: uuid(job.payload.campaignId), contactId: uuid(job.payload.contactId) });

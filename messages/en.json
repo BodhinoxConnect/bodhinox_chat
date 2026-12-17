@@ -13278,6 +13278,28 @@
             "templateHasCode": "This template uses '{{'3'}}' or '{{'4'}}'. Add a discount code to the reminder, or choose a template without them.",
             "invalid": "Check the reminders: each needs a template, and the hours and discount must be in range."
           }
+        },
+        "browseReminder": {
+          "title": "Browse reminders",
+          "help": "Send one message to a buyer who is signed in on your shop, looked at products and added nothing to the cart.",
+          "enabled": "Send browse reminders",
+          "wait": "Wait after the first view (minutes, {min} to {max})",
+          "template": "Marketing template",
+          "noTemplate": "No template",
+          "noTemplateWarning": "Without a template, only buyers who wrote to you in the last 24 hours get a reminder.",
+          "templateNotUsable": "The saved template is not approved by WhatsApp, so only buyers who wrote to you in the last 24 hours get a reminder.",
+          "variablesHelp": "Template variables: '{{'1'}}' customer name, '{{'2'}}' product, '{{'3'}}' product link. Inside the 24-hour window a plain text with the link is sent instead.",
+          "rules": "Only buyers who agreed to receive offers get one, at most one in 7 days, and none if they have a cart, ordered, or an agent has taken over the chat.",
+          "save": "Save",
+          "saved": "Browse reminders saved",
+          "statsSent": "Last 30 days: {count} sent",
+          "statsNotSent": "{count} not sent",
+          "statsReview": "{count} need review",
+          "errors": {
+            "template": "Choose a marketing template that exists in this workspace.",
+            "variables": "The template may use only '{{'1'}}', '{{'2'}}' and '{{'3'}}'.",
+            "invalid": "Check the settings: the wait must be a whole number in range."
+          }
         }
       },
       "states": "States",
@@ -23519,7 +23541,10 @@
       "note": "Opens WhatsApp with \"Subscribe\" typed in. Send it to join."
     },
     "bestSellers": "Best sellers",
-    "recentlyViewed": "Recently viewed"
+    "recentlyViewed": "Recently viewed",
+    "browseReminder": {
+      "text": "Still interested in {product}? You can find it here:"
+    }
   },
   "ShopMarketing": {
     "email": {
