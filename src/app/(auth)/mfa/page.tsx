@@ -1,6 +1,6 @@
 'use client';
-// Two-step login for the signed-in person: set up (an authenticator, or codes by email where the workspace allows
-// them), recovery codes, switching from email to an authenticator, turning it off. Also the one page a session
+// Two-step login for the signed-in person: set up (an authenticator, or codes by email or on WhatsApp where the
+// workspace allows them), recovery codes, switching to an authenticator, confirming a new number, turning it off. Also the one page a session
 // may open while its workspace requires two-step login that is not set up yet (v1.4-q; src/proxy.ts sends it here).
 import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -28,9 +28,9 @@ function MfaPageInner() {
     [reauth, setReauth] = useState(false),
     [password, setPassword] = useState(''),
     [code, setCode] = useState('');
-  // What is being set up now: the authenticator's secret, or codes by email.
+  // What is being set up now: the authenticator's secret, or codes by email or on WhatsApp.
   const [secret, setSecret] = useState<string | null>(null),
-    [emailSetup, setEmailSetup] = useState(false),
+    [codeSetup, setCodeSetup] = useState<'email' | 'whatsapp' | null>(null),
     [recovery, setRecovery] = useState<string[]>([]),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
@@ -51,9 +51,13 @@ function MfaPageInner() {
   }, [next, t]);
   const enabled = info ? info.enabled : null;
   const byEmail = info?.method === 'email';
+  const byWhatsApp = info?.method === 'whatsapp';
+  const whatsapp = info?.whatsapp;
+  // v1.4-r: on WhatsApp codes already, and the workspace listed another number.
+  const newNumber = codeSetup === 'whatsapp' && enabled === true;
   const policy = info?.policy;
   const enforced = policy?.enforced === true && !policy.satisfied;
-  const settingUp = !!secret || emailSetup;
+  const settingUp = !!secret || !!codeSetup;
   async function action(endpoint: string, payload: unknown) {
     setBusy(true);
     setMessage('');
@@ -67,23 +71,28 @@ function MfaPageInner() {
       const result = await response.json();
       if (!response.ok) {
         if (result.error?.code === 'google_reauth_required') setReauth(true);
-        throw new Error(result.error?.message ?? t('requestFailed'));
+        const known = `whatsapp.errors.${result.error?.code}`;
+        throw new Error(t.has(known) ? t(known) : (result.error?.message ?? t('requestFailed')));
       }
       if (endpoint === 'mfa-enroll') {
         setCode('');
-        setEmailSetup(result.method === 'email');
-        setSecret(result.method === 'email' ? null : result.secret);
-        if (result.method !== 'email') setMessage(t('addSecret'));
+        setCodeSetup(result.method ?? null);
+        setSecret(result.method ? null : result.secret);
+        if (!result.method) setMessage(t('addSecret'));
       }
-      if (result.sent !== undefined) setMessage(t(result.sent ? 'codeSent' : 'codeNotSent'));
+      if (result.sent !== undefined)
+        setMessage((result.method ?? codeSetup ?? info?.method) === 'whatsapp'
+          ? t(result.sent ? 'whatsapp.sent' : 'whatsapp.notSent')
+          : t(result.sent ? 'codeSent' : 'codeNotSent'));
       if (endpoint === 'mfa-verify') {
-        const method = emailSetup ? 'email' : 'totp';
+        const method = codeSetup ?? 'totp';
         setInfo((current) => current && {
           ...current, enabled: true, method,
+          ...(current.whatsapp ? { whatsapp: { ...current.whatsapp, needsConfirmation: false } } : {}),
           ...(current.policy ? { policy: { ...current.policy, satisfied: method === 'totp' || current.policy.allowEmail } } : {}),
         });
         setSecret(null);
-        setEmailSetup(false);
+        setCodeSetup(null);
         setRecovery(result.recoveryCodes);
         setPassword('');
         setCode('');
@@ -104,7 +113,7 @@ function MfaPageInner() {
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- discard application state with the session
     window.location.href = '/login';
   }
-  const enroll = (method?: 'email') =>
+  const enroll = (method?: 'email' | 'whatsapp') =>
     action('mfa-enroll', { ...(passwordSet ? { currentPassword: password } : {}), ...(method ? { method } : {}) });
   const needsPassword = passwordSet && !password;
   return (
@@ -121,7 +130,7 @@ function MfaPageInner() {
           )}
           <p>
             {t('status')}{' '}
-            {t(enabled === null ? 'statusLoading' : !enabled ? 'statusOff' : byEmail ? 'statusEmail' : 'statusOn')}
+            {t(enabled === null ? 'statusLoading' : !enabled ? 'statusOff' : byEmail ? 'statusEmail' : byWhatsApp ? 'whatsapp.status' : 'statusOn')}
           </p>
           {message && <p role="status">{message}</p>}
           {reauth && (
@@ -174,7 +183,8 @@ function MfaPageInner() {
           {(settingUp || (enabled && !enforced)) && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="code">
-                {t(secret ? 'codeApp' : emailSetup ? 'codeEmail' : byEmail ? 'codeEmailOrRecovery' : 'codeAppOrRecovery')}
+                {t(secret ? 'codeApp' : codeSetup === 'email' ? 'codeEmail' : codeSetup ? 'whatsapp.code'
+                  : byEmail ? 'codeEmailOrRecovery' : byWhatsApp ? 'whatsapp.codeOrRecovery' : 'codeAppOrRecovery')}
               </Label>
               <Input
                 id="code"
@@ -197,6 +207,16 @@ function MfaPageInner() {
                   <p className="text-muted-foreground text-sm">{t('emailWeaker')}</p>
                 </div>
               )}
+              {whatsapp?.available && policy?.allowEmail !== false && (
+                <div className="flex flex-col gap-1.5">
+                  <Button variant="outline" disabled={busy || needsPassword || !whatsapp.phoneEnding} onClick={() => enroll('whatsapp')}>
+                    {t('whatsapp.setUp')}
+                  </Button>
+                  <p className="text-muted-foreground text-sm">
+                    {whatsapp.phoneEnding ? t('whatsapp.ending', { digits: whatsapp.phoneEnding }) : t('whatsapp.askOwner')}
+                  </p>
+                </div>
+              )}
             </>
           )}
           {settingUp && (
@@ -207,17 +227,25 @@ function MfaPageInner() {
               {t('verify')}
             </Button>
           )}
-          {(emailSetup || (byEmail && !secret && !enforced)) && (
-            <Button variant="ghost" disabled={busy} onClick={() => action('mfa-email-send', {})}>
-              {t(emailSetup ? 'sendNewCode' : 'emailMeACode')}
+          {(codeSetup || ((byEmail || byWhatsApp) && !secret && !enforced)) && (
+            <Button variant="ghost" disabled={busy} onClick={() => action('mfa-email-send', newNumber ? { target: 'new-number' } : {})}>
+              {t(codeSetup ? 'sendNewCode' : byWhatsApp ? 'whatsapp.send' : 'emailMeACode')}
             </Button>
           )}
-          {byEmail && !secret && recovery.length === 0 && (
+          {whatsapp?.needsConfirmation && whatsapp.available && whatsapp.phoneEnding && !settingUp && !enforced && recovery.length === 0 && (
+            <div className="flex flex-col gap-1.5">
+              <Button variant="outline" disabled={busy || needsPassword} onClick={() => enroll('whatsapp')}>
+                {t('whatsapp.confirmNew')}
+              </Button>
+              <p className="text-muted-foreground text-sm">{t('whatsapp.ending', { digits: whatsapp.phoneEnding })}</p>
+            </div>
+          )}
+          {(byEmail || byWhatsApp) && !secret && !newNumber && recovery.length === 0 && (
             <Button variant={enforced ? 'default' : 'outline'} disabled={busy || needsPassword} onClick={() => enroll()}>
               {t('switchToApp')}
             </Button>
           )}
-          {enabled && !enforced && (
+          {enabled && !enforced && !newNumber && (
             <Button
               variant="outline"
               disabled={busy || !password || !code}

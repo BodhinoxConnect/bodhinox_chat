@@ -50,7 +50,9 @@
     "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后在此重新登录。链接 10 分钟内有效。",
     "emailCodeSent": "我们已将六位代码发送到您的邮箱，10 分钟内有效。您也可以使用恢复代码。",
     "emailCodeNotSent": "无法向您发送代码。请等待一分钟后发送新代码，或使用恢复代码。",
-    "sendNewCode": "发送新代码"
+    "sendNewCode": "发送新代码",
+    "whatsappCodeSent": "我们已将 6 位代码发送到您的 WhatsApp，10 分钟内有效。您也可以使用恢复代码。",
+    "codeNotDelivered": "代码未送达。请使用恢复代码，或在一分钟后重试。"
   },
   "Sidebar": {
     "availability": {
@@ -2731,12 +2733,17 @@
         "failed": "无法保存。请重试。",
         "methodApp": "身份验证器应用",
         "methodEmail": "邮件验证码",
-        "methodNone": "未设置"
+        "methodNone": "未设置",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "仅限身份验证器应用（不允许邮件或 WhatsApp 代码）"
       },
       "emailCode": {
         "send": "通过邮件发送代码",
         "sent": "我们已将代码发送到您的邮箱，10 分钟内有效。",
-        "failed": "无法发送代码。请等待一分钟后重试。"
+        "failed": "无法发送代码。请等待一分钟后重试。",
+        "whatsappSend": "通过 WhatsApp 发送代码",
+        "whatsappSent": "我们已将代码发送到您的 WhatsApp，10 分钟内有效。",
+        "whatsappFailed": "代码未送达。请使用恢复代码，或在一分钟后重试。"
       },
       "twoStepDue": {
         "banner": "您的工作区要求两步登录。请在 {date} 之前完成设置，届时您将被退出登录。",
@@ -3953,6 +3960,23 @@
     "signOut": "退出登录",
     "signOutAll": "退出所有设备",
     "continue": "继续",
-    "backToSettings": "返回设置"
+    "backToSettings": "返回设置",
+    "whatsapp": {
+      "status": "已启用（WhatsApp 代码）",
+      "setUp": "通过 WhatsApp 接收代码",
+      "ending": "代码将发送到您尾号为 {digits} 的号码。",
+      "askOwner": "请让工作区所有者在“设置 > 团队”中添加您的电话号码。",
+      "confirmNew": "确认您的新号码",
+      "code": "WhatsApp 收到的六位代码",
+      "codeOrRecovery": "WhatsApp 代码或恢复代码",
+      "send": "通过 WhatsApp 发送代码",
+      "sent": "我们已将 6 位代码发送到您的 WhatsApp，10 分钟内有效。",
+      "notSent": "代码未送达。请在一分钟后重试，或使用其他方式。",
+      "errors": {
+        "login_phone_missing": "请先让工作区所有者添加您的电话号码。",
+        "login_phone_changed": "您的电话号码在此期间已更改。请重新开始。",
+        "whatsapp_unavailable": "WhatsApp 代码目前不可用。请使用其他方式。"
+      }
+    }
   }
 }

@@ -50,7 +50,9 @@
     "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo y vuelve a iniciar sesión aquí. El enlace funciona durante 10 minutos.",
     "emailCodeSent": "Te enviamos un código de seis dígitos por correo. Funciona durante 10 minutos. También puedes usar un código de recuperación.",
     "emailCodeNotSent": "No pudimos enviarte un código. Espera un minuto y pide otro, o usa un código de recuperación.",
-    "sendNewCode": "Enviar un código nuevo"
+    "sendNewCode": "Enviar un código nuevo",
+    "whatsappCodeSent": "Enviamos un código de 6 dígitos a tu WhatsApp. Funciona durante 10 minutos. También puedes usar un código de recuperación.",
+    "codeNotDelivered": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto."
   },
   "Sidebar": {
     "availability": {
@@ -5667,6 +5669,26 @@
         "badgeNone": "Sin canales",
         "webchat": "Chat web",
         "webchatAll": "Todos los chats web"
+      },
+      "loginPhone": {
+        "menu": "Teléfono de acceso",
+        "title": "Teléfono de acceso de {name}",
+        "description": "Permite que {name} reciba códigos de inicio de sesión por WhatsApp. Nada cambia hasta que confirme el número.",
+        "phone": "Número de teléfono",
+        "hint": "Incluye el código de país, por ejemplo +91…",
+        "status": "Estado",
+        "status_none": "Sin definir",
+        "status_pending": "Esperando la confirmación de {name}",
+        "status_confirmed": "Confirmado",
+        "save": "Guardar",
+        "cancel": "Cancelar",
+        "remove": "Quitar",
+        "removeTitle": "¿Quitar el teléfono de acceso de {name}?",
+        "removeBody": "{name} ya no podrá elegir códigos de inicio de sesión en este número.",
+        "removeInUse": "Los códigos a este número se detienen de inmediato. {name} necesitará un código de recuperación para iniciar sesión.",
+        "savedToast": "Teléfono de acceso guardado para {name}",
+        "removedToast": "Teléfono de acceso quitado para {name}",
+        "loadFailed": "No se pudo cargar el teléfono de acceso. Cierra esto e inténtalo de nuevo."
       }
     },
     "invite": {
@@ -6281,12 +6303,17 @@
         "failed": "No se pudo guardar. Inténtalo de nuevo.",
         "methodApp": "App de autenticación",
         "methodEmail": "Códigos por correo",
-        "methodNone": "Sin configurar"
+        "methodNone": "Sin configurar",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Solo app de autenticación (sin códigos por correo ni WhatsApp)"
       },
       "emailCode": {
         "send": "Enviarme un código",
         "sent": "Te enviamos un código por correo. Funciona durante 10 minutos.",
-        "failed": "No se pudo enviar el código. Espera un minuto e inténtalo de nuevo."
+        "failed": "No se pudo enviar el código. Espera un minuto e inténtalo de nuevo.",
+        "whatsappSend": "Enviarme un código por WhatsApp",
+        "whatsappSent": "Enviamos un código a tu WhatsApp. Funciona durante 10 minutos.",
+        "whatsappFailed": "El código no se entregó. Usa un código de recuperación o inténtalo de nuevo en un minuto."
       },
       "twoStepDue": {
         "banner": "Tu espacio de trabajo exige el inicio de sesión en dos pasos. Configúralo antes del {date}. Ese día se cerrará tu sesión.",
@@ -7590,7 +7617,8 @@
         "active_subscription": "Primero solicita la eliminación de tu espacio de trabajo con plan de pago; eso cancela el plan.",
         "invalid_slug": "Usa de 3 a 32 letras minúsculas, números y guiones simples para el nombre del enlace.",
         "reserved_slug": "Ese nombre de enlace está reservado. Elige otro.",
-        "slug_taken": "Otro espacio de trabajo ya usa ese nombre de enlace."
+        "slug_taken": "Otro espacio de trabajo ya usa ese nombre de enlace.",
+        "phone_invalid": "Escribe el número de teléfono con el código de país, por ejemplo +919876543210."
       },
       "export": {
         "title": "Exportar datos del espacio de trabajo",
@@ -25583,6 +25611,23 @@
     "signOut": "Cerrar sesión",
     "signOutAll": "Cerrar sesión en todos los dispositivos",
     "continue": "Continuar",
-    "backToSettings": "Volver a la configuración"
+    "backToSettings": "Volver a la configuración",
+    "whatsapp": {
+      "status": "Activada (códigos por WhatsApp)",
+      "setUp": "Código por WhatsApp",
+      "ending": "Los códigos llegan a tu número terminado en {digits}.",
+      "askOwner": "Pide al propietario del espacio de trabajo que añada tu número en Ajustes > Equipo.",
+      "confirmNew": "Confirmar tu número nuevo",
+      "code": "Código de seis dígitos de WhatsApp",
+      "codeOrRecovery": "Código de WhatsApp o de recuperación",
+      "send": "Enviarme un código por WhatsApp",
+      "sent": "Enviamos un código de 6 dígitos a tu WhatsApp. Funciona durante 10 minutos.",
+      "notSent": "El código no se entregó. Inténtalo de nuevo en un minuto o usa otro método.",
+      "errors": {
+        "login_phone_missing": "Pide primero al propietario del espacio de trabajo que añada tu número de teléfono.",
+        "login_phone_changed": "Tu número de teléfono cambió mientras tanto. Empieza de nuevo.",
+        "whatsapp_unavailable": "Los códigos por WhatsApp no están disponibles ahora. Usa otro método."
+      }
+    }
   }
 }

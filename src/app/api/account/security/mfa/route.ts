@@ -1,6 +1,6 @@
 // v1.4-q, behind MFA_TEAM_ENFORCEMENT_ENABLED (404 when off, before the session is read).
 // GET (admins and owners): 200 { requireMfa, allowEmail, graceEndsAt, emailAvailable, ownerMethod, members }: the
-//   rule, the caller's own second step and each member's ('totp', 'email' or null). Never a secret or a code.
+//   rule, the caller's own second step and each member's ('totp', 'email', 'whatsapp' or null). Never a secret or a code.
 // PUT (owners) { requireMfa, allowEmail, mfaCode? }: same answer. 409 owner_mfa_required unless the owner's own second
 //   step meets the rule. Making the rule looser needs the owner's code: 401 mfa_required or mfa_invalid. One audit row.
 import { NextResponse } from 'next/server';
@@ -55,7 +55,7 @@ export async function PUT(request: Request) {
     if (!limit.success) return rateLimitResponse(limit);
     const { mfaCode, ...rule } = schema.parse(await request.json());
     const method = await verifiedMethod(session.userId);
-    if (!method || (method === 'email' && !rule.allowEmail))
+    if (!method || (method !== 'totp' && !rule.allowEmail))
       throw new AuthError('Set up two-step login for yourself first', 409, 'owner_mfa_required');
     const loosens = loosensMfa(await loadMfaRule(tenant), rule);
     if (loosens) {

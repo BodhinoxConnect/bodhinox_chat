@@ -50,7 +50,9 @@
     "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis reconnectez-vous ici. Le lien fonctionne pendant 10 minutes.",
     "emailCodeSent": "Nous vous avons envoyé un code à six chiffres par e-mail. Il fonctionne pendant 10 minutes. Vous pouvez aussi utiliser un code de récupération.",
     "emailCodeNotSent": "Nous n’avons pas pu vous envoyer de code. Attendez une minute et demandez-en un nouveau, ou utilisez un code de récupération.",
-    "sendNewCode": "Envoyer un nouveau code"
+    "sendNewCode": "Envoyer un nouveau code",
+    "whatsappCodeSent": "Nous avons envoyé un code à 6 chiffres sur votre WhatsApp. Il fonctionne pendant 10 minutes. Vous pouvez aussi utiliser un code de récupération.",
+    "codeNotDelivered": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute."
   },
   "Sidebar": {
     "availability": {
@@ -2731,12 +2733,17 @@
         "failed": "Impossible d’enregistrer. Réessayez.",
         "methodApp": "Application d’authentification",
         "methodEmail": "Codes par e-mail",
-        "methodNone": "Non configurée"
+        "methodNone": "Non configurée",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Application d’authentification uniquement (aucun code par e-mail ou WhatsApp)"
       },
       "emailCode": {
         "send": "M’envoyer un code par e-mail",
         "sent": "Nous vous avons envoyé un code par e-mail. Il fonctionne pendant 10 minutes.",
-        "failed": "Impossible d’envoyer le code. Attendez une minute et réessayez."
+        "failed": "Impossible d’envoyer le code. Attendez une minute et réessayez.",
+        "whatsappSend": "M’envoyer un code sur WhatsApp",
+        "whatsappSent": "Nous avons envoyé un code sur votre WhatsApp. Il fonctionne pendant 10 minutes.",
+        "whatsappFailed": "Le code n’a pas été remis. Utilisez un code de récupération ou réessayez dans une minute."
       },
       "twoStepDue": {
         "banner": "Votre espace de travail exige la connexion en deux étapes. Configurez-la avant le {date}. Vous serez alors déconnecté.",
@@ -3953,6 +3960,23 @@
     "signOut": "Se déconnecter",
     "signOutAll": "Déconnecter tous les appareils",
     "continue": "Continuer",
-    "backToSettings": "Retour aux paramètres"
+    "backToSettings": "Retour aux paramètres",
+    "whatsapp": {
+      "status": "Activée (codes sur WhatsApp)",
+      "setUp": "Code sur WhatsApp",
+      "ending": "Les codes sont envoyés à votre numéro se terminant par {digits}.",
+      "askOwner": "Demandez au propriétaire de l’espace de travail d’ajouter votre numéro dans Paramètres > Équipe.",
+      "confirmNew": "Confirmer votre nouveau numéro",
+      "code": "Code à six chiffres reçu sur WhatsApp",
+      "codeOrRecovery": "Code WhatsApp ou code de récupération",
+      "send": "M’envoyer un code sur WhatsApp",
+      "sent": "Nous avons envoyé un code à 6 chiffres sur votre WhatsApp. Il fonctionne pendant 10 minutes.",
+      "notSent": "Le code n’a pas été remis. Réessayez dans une minute ou utilisez une autre méthode.",
+      "errors": {
+        "login_phone_missing": "Demandez d’abord au propriétaire de l’espace de travail d’ajouter votre numéro de téléphone.",
+        "login_phone_changed": "Votre numéro de téléphone a été modifié entre-temps. Recommencez.",
+        "whatsapp_unavailable": "Les codes sur WhatsApp ne sont pas disponibles pour le moment. Utilisez une autre méthode."
+      }
+    }
   }
 }

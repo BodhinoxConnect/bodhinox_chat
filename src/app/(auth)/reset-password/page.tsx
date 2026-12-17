@@ -20,6 +20,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { createClient } from '@/lib/data/client';
 import { authFetch } from '@/lib/auth/client';
+import { codeNoteKey } from '@/lib/auth/code-note';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
@@ -39,12 +40,15 @@ type Status = 'checking' | 'ready' | 'expired' | 'done';
 
 export default function ResetPasswordPage() {
   const t = useTranslations('ResetPasswordPage');
+  const tLogin = useTranslations('LoginPage');
   const db = createClient();
 
   const [status, setStatus] = useState<Status>('checking');
   const [password, setPassword] = useState('');
   const [mfaCode, setMfaCode] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // v1.4-r: the second step is a code on WhatsApp, which this form asked for; whether one is on its way.
+  const [codeNote, setCodeNote] = useState<ReturnType<typeof codeNoteKey> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -67,6 +71,9 @@ export default function ResetPasswordPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    await submit(mfaCode);
+  };
+  const submit = async (code: string) => {
     setError(null);
 
     if (password !== confirmPassword) {
@@ -82,12 +89,13 @@ export default function ResetPasswordPage() {
     setSaving(true);
     const { error } = await db.auth.recoverPassword(
       password,
-      mfaCode || undefined
+      code || undefined
     );
     setSaving(false);
 
     if (error) {
-      setError(error.message);
+      if (error.code === 'mfa_required' && error.method) setCodeNote(codeNoteKey(error.method, error.sent));
+      else setError(error.message);
       return;
     }
     setStatus('done');
@@ -243,6 +251,24 @@ export default function ResetPasswordPage() {
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
               />
+              {codeNote && (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p role="status" className="text-muted-foreground text-sm">{tLogin(codeNote)}</p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={saving}
+                    onClick={() => {
+                      // The link and the new password alone ask for a new code.
+                      setMfaCode('');
+                      void submit('');
+                    }}
+                  >
+                    {tLogin('sendNewCode')}
+                  </Button>
+                </div>
+              )}
             </div>
             <PasswordRequirements id="password-requirements" />
 

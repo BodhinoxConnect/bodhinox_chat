@@ -831,6 +831,10 @@ export async function resetPassword(
     await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=${rows[0].user_id}::uuid`;
     forgetCachedSessions({ userId: rows[0].user_id });
     return rows[0].user_id;
+  }).catch(async (error: unknown) => {
+    // v1.4-r: the link proves the mailbox, so only a code on WhatsApp is ever sent here.
+    await sendCodeForError(error);
+    throw error;
   });
   if (!userId)
     throw new AuthError('This link is invalid or expired', 400, 'link_invalid');

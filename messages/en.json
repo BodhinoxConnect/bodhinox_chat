@@ -50,7 +50,9 @@
     "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes.",
     "emailCodeSent": "We emailed you a six-digit code. It works for 10 minutes. You can also use a recovery code.",
     "emailCodeNotSent": "We couldn’t email you a code. Wait a minute and send a new one, or use a recovery code.",
-    "sendNewCode": "Send a new code"
+    "sendNewCode": "Send a new code",
+    "whatsappCodeSent": "We sent a 6-digit code to your WhatsApp. It works for 10 minutes. You can also use a recovery code.",
+    "codeNotDelivered": "The code was not delivered. Use a recovery code, or try again in a minute."
   },
   "Sidebar": {
     "availability": {
@@ -5667,6 +5669,26 @@
         "badgeNone": "No channels",
         "webchat": "Website chat",
         "webchatAll": "All website chats"
+      },
+      "loginPhone": {
+        "menu": "Login phone",
+        "title": "Login phone for {name}",
+        "description": "Lets {name} get sign-in codes on WhatsApp. Nothing changes until they confirm the number themselves.",
+        "phone": "Phone number",
+        "hint": "Include the country code, for example +91…",
+        "status": "Status",
+        "status_none": "Not set",
+        "status_pending": "Waiting for {name} to confirm",
+        "status_confirmed": "Confirmed",
+        "save": "Save",
+        "cancel": "Cancel",
+        "remove": "Remove",
+        "removeTitle": "Remove the login phone of {name}?",
+        "removeBody": "{name} can no longer choose sign-in codes on this number.",
+        "removeInUse": "Codes to this number stop at once. {name} will need a recovery code to sign in.",
+        "savedToast": "Login phone saved for {name}",
+        "removedToast": "Login phone removed for {name}",
+        "loadFailed": "Couldn’t load the login phone. Close this and try again."
       }
     },
     "invite": {
@@ -6281,12 +6303,17 @@
         "failed": "Couldn’t save this. Try again.",
         "methodApp": "Authenticator app",
         "methodEmail": "Email codes",
-        "methodNone": "Not set up"
+        "methodNone": "Not set up",
+        "badgeWhatsApp": "WhatsApp",
+        "appOnlyNoCodes": "Authenticator app only (no codes by email or WhatsApp)"
       },
       "emailCode": {
         "send": "Email me a code",
         "sent": "We emailed you a code. It works for 10 minutes.",
-        "failed": "Couldn’t email a code. Wait a minute and try again."
+        "failed": "Couldn’t email a code. Wait a minute and try again.",
+        "whatsappSend": "Send me a code on WhatsApp",
+        "whatsappSent": "We sent a code to your WhatsApp. It works for 10 minutes.",
+        "whatsappFailed": "The code was not delivered. Use a recovery code, or try again in a minute."
       },
       "twoStepDue": {
         "banner": "Your workspace requires two-step login. Set it up by {date}. You’ll be signed out then.",
@@ -7590,7 +7617,8 @@
         "active_subscription": "Request deletion of your workspace with a paid plan first; that cancels the plan.",
         "invalid_slug": "Use 3–32 lowercase letters, numbers and single hyphens for the link name.",
         "reserved_slug": "That link name is reserved. Choose another.",
-        "slug_taken": "Another workspace already uses that link name."
+        "slug_taken": "Another workspace already uses that link name.",
+        "phone_invalid": "Enter the phone number with its country code, for example +919876543210."
       },
       "export": {
         "title": "Export workspace data",
@@ -25583,6 +25611,23 @@
     "signOut": "Sign out",
     "signOutAll": "Sign out all devices",
     "continue": "Continue",
-    "backToSettings": "Back to settings"
+    "backToSettings": "Back to settings",
+    "whatsapp": {
+      "status": "Enabled (codes on WhatsApp)",
+      "setUp": "Code on WhatsApp",
+      "ending": "Codes go to your number ending in {digits}.",
+      "askOwner": "Ask your workspace owner to add your phone number in Settings > Team.",
+      "confirmNew": "Confirm your new number",
+      "code": "Six-digit code from WhatsApp",
+      "codeOrRecovery": "WhatsApp code or recovery code",
+      "send": "Send me a code on WhatsApp",
+      "sent": "We sent a 6-digit code to your WhatsApp. It works for 10 minutes.",
+      "notSent": "The code was not delivered. Try again in a minute, or use another method.",
+      "errors": {
+        "login_phone_missing": "Ask your workspace owner to add your phone number first.",
+        "login_phone_changed": "Your phone number was changed meanwhile. Start again.",
+        "whatsapp_unavailable": "Codes on WhatsApp are not available right now. Use another method."
+      }
+    }
   }
 }

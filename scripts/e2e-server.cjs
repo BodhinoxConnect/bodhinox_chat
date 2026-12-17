@@ -26,6 +26,14 @@ process.env.AUTH_EMAIL_FROM = 'e2e@example.invalid';
 process.env.MFA_TEAM_ENFORCEMENT_ENABLED = 'true';
 process.env.NEXT_PUBLIC_MFA_TEAM_ENFORCEMENT_ENABLED = 'true';
 process.env.AUTH_MFA_ENCRYPTION_KEY ||= 'e2'.repeat(32);
+// v1.4-r codes on WhatsApp (e2e/mfa-whatsapp.spec.ts): a made-up system number, and a stub that answers instead of Meta.
+// NODE_OPTIONS, because next dev runs the app in a child process.
+process.env.MFA_WHATSAPP_CODE_ENABLED = 'true';
+process.env.NEXT_PUBLIC_MFA_WHATSAPP_CODE_ENABLED = 'true';
+process.env.SYSTEM_WHATSAPP_PHONE_NUMBER_ID = '100000000000001';
+process.env.SYSTEM_WHATSAPP_TOKEN = 'e2e-only-system-token';
+process.env.SYSTEM_WHATSAPP_OTP_TEMPLATE = 'e2e_login_code';
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS || ''} --require ${JSON.stringify(path.join(__dirname, 'e2e-whatsapp-code-stub.cjs').replaceAll('\\', '/'))}`.trim();
 process.env.META_APP_SECRET = 'e2e-only-meta-app-secret';
 delete process.env.META_APP_SECRET_PRIMARY;
 // Bodhinox AI (managed chat) runs on a local OpenAI-compatible stub on 127.0.0.1, never a real
