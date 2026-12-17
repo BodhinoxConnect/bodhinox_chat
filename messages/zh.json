@@ -2451,6 +2451,17 @@
         "lists": "列表",
         "tasks": "任务"
       }
+    },
+    "shopStats": {
+      "paidOrders": "已付款订单",
+      "netSpend": "净消费",
+      "averageOrder": "平均订单金额",
+      "firstOrder": "首次订单",
+      "lastOrder": "最近订单",
+      "betweenOrders": "订单间隔",
+      "aboutDays": "{days, plural, =0 {不到 1 天} other {约 # 天}}",
+      "topCategories": "热门类别",
+      "capped": "数据涵盖最近 {count, number} 笔已付款订单。"
     }
   },
   "Settings": {

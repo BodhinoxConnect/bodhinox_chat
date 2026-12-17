@@ -2451,6 +2451,17 @@
         "lists": "Listen",
         "tasks": "Aufgaben"
       }
+    },
+    "shopStats": {
+      "paidOrders": "Bezahlte Bestellungen",
+      "netSpend": "Nettoausgaben",
+      "averageOrder": "Durchschnittliche Bestellung",
+      "firstOrder": "Erste Bestellung",
+      "lastOrder": "Letzte Bestellung",
+      "betweenOrders": "Zeit zwischen Bestellungen",
+      "aboutDays": "{days, plural, =0 {Weniger als ein Tag} one {Etwa # Tag} other {Etwa # Tage}}",
+      "topCategories": "Top-Kategorien",
+      "capped": "Die Zahlen umfassen die neuesten {count, number} bezahlten Bestellungen."
     }
   },
   "Settings": {

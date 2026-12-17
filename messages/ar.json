@@ -2450,6 +2450,17 @@
         "lists": "القوائم",
         "tasks": "المهام"
       }
+    },
+    "shopStats": {
+      "paidOrders": "الطلبات المدفوعة",
+      "netSpend": "صافي الإنفاق",
+      "averageOrder": "متوسط الطلب",
+      "firstOrder": "أول طلب",
+      "lastOrder": "آخر طلب",
+      "betweenOrders": "المدة بين الطلبات",
+      "aboutDays": "{days, plural, =0 {أقل من يوم} zero {أقل من يوم} one {حوالي يوم واحد} two {حوالي يومين} few {حوالي {days} أيام} many {حوالي {days} يومًا} other {حوالي {days} يوم}}",
+      "topCategories": "أهم الفئات",
+      "capped": "تشمل الأرقام أحدث الطلبات المدفوعة وعددها {count, number}."
     }
   },
   "Settings": {

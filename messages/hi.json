@@ -2450,6 +2450,17 @@
         "lists": "लिस्ट",
         "tasks": "टास्क"
       }
+    },
+    "shopStats": {
+      "paidOrders": "पेमेंट हो चुके ऑर्डर",
+      "netSpend": "कुल खर्च (रिफ़ंड घटाकर)",
+      "averageOrder": "औसत ऑर्डर",
+      "firstOrder": "पहला ऑर्डर",
+      "lastOrder": "आखिरी ऑर्डर",
+      "betweenOrders": "दो ऑर्डर के बीच का समय",
+      "aboutDays": "{days, plural, =0 {एक दिन से कम} one {लगभग # दिन} other {लगभग # दिन}}",
+      "topCategories": "मुख्य कैटेगरी",
+      "capped": "ये आँकड़े सबसे नए {count, number} पेमेंट हो चुके ऑर्डर के हैं।"
     }
   },
   "Pipelines": {

@@ -2451,6 +2451,17 @@
         "lists": "Listas",
         "tasks": "Tarefas"
       }
+    },
+    "shopStats": {
+      "paidOrders": "Pedidos pagos",
+      "netSpend": "Gasto líquido",
+      "averageOrder": "Pedido médio",
+      "firstOrder": "Primeiro pedido",
+      "lastOrder": "Último pedido",
+      "betweenOrders": "Tempo entre pedidos",
+      "aboutDays": "{days, plural, =0 {Menos de um dia} one {Cerca de # dia} other {Cerca de # dias}}",
+      "topCategories": "Principais categorias",
+      "capped": "Os números abrangem os {count, number} pedidos pagos mais recentes."
     }
   },
   "Pipelines": {
