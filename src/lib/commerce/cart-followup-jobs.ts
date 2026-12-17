@@ -10,7 +10,13 @@
  * re-sent. Free text or buttons only inside the customer window (< 23 h);
  * outside it the workspace's approved template of the notice kind
  * (abandoned_cart: MARKETING, cod_confirm: UTILITY); none set -> not sent.
- * Logs carry ids and codes only: no phone numbers, message text or carts.
+ *
+ * With a saved series (v1.4-a, CART_REMINDER_SERIES_ENABLED) the reminder has up
+ * to three steps, one row each in storefront_session_reminders. A settled row is
+ * never sent again, step N+1 is queued only in the transaction that settles step
+ * N as sent, and every step repeats all the checks. Otherwise the code path of
+ * the one reminder runs as before.
+ * Logs carry ids and codes only: no phone numbers, message text, discount codes or carts.
  */
 import { isExternalOrderSource } from '@/lib/integrations/external-orders';
 import { emitDomainEvent } from '@/lib/events/emit';
@@ -27,8 +33,11 @@ import { assertWhatsAppConversation, getNumberConfig, isNumberDisconnected, NoNu
 import { extractVariableIndices } from '@/lib/whatsapp/template-validators';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
 import {
-  abandonedCartSkip, codConfirmButtonId, codTransition, isCodConfirmation, parseCodConfirmReply,
+  abandonedCartSkip, cartStepDueAt, codConfirmButtonId, codTransition, isCodConfirmation, parseCodConfirmReply, queueCartStepTx,
 } from './cart-followups';
+import { cartReminderSeriesEnabled, CART_SERIES_LIMITS, type CartSeriesStep, type CartStepStatus } from './cart-series-config';
+import { findCouponTx, issueAutoCouponTx } from './coupons';
+import { loadCartSeriesTx } from './marketing-settings';
 import {
   consentRefusal, followupBodyValues, loadTemplate, noticeTemplate, NOTICE_TEMPLATE_CATEGORY, OPEN_WINDOW_MS, orderReference,
   orderTemplateOutcome, worker, type Outcome, type TemplateRow,
@@ -65,15 +74,46 @@ export const rejectedByProvider = (error: unknown) => isConsentSuppressed(error)
 // ---------------------------------------------------------------------------
 // Abandoned cart
 
-export interface AbandonedCartJobPayload { sessionId: string }
+export interface AbandonedCartJobPayload { sessionId: string; /** The step of a series; absent = 1. */ step?: number }
 
+type CartSend = { contactId: string; conversationId: string; text: string | null; template: TemplateRow | null; values: string[] };
 type CartPlan =
   | { kind: 'done' }
   | { kind: 'skip'; reason: string }
   | { kind: 'sent' }
-  | { kind: 'send'; contactId: string; conversationId: string; text: string | null; template: TemplateRow | null; values: string[] };
+  | ({ kind: 'send' } & CartSend);
 
-export const abandonedCartIntentKey = (sessionId: string) => `session:${sessionId}:abandoned_cart`;
+/** Step 1 keeps the key of the one reminder, so turning the series on or off can never send it twice. */
+export const abandonedCartIntentKey = (sessionId: string, step = 1) =>
+  (step === 1 ? `session:${sessionId}:abandoned_cart` : `session:${sessionId}:abandoned_cart:${step}`);
+
+/** Who and where the reminder goes, or why it may not (consent, block, suspension, an agent's takeover, the number). */
+async function cartSendContext(tx: TenantTransaction, accountId: string,
+  session: { contact_id: string; conversation_id: string | null; whatsapp_config_id: string | null }) {
+  const [contact] = await tx.$queryRaw<ContactRow[]>`
+    SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
+    WHERE account_id=${accountId}::uuid AND id=${session.contact_id}::uuid`;
+  if (!contact) return { skip: 'contact_missing' } as const;
+  // A marketing message: any opt-out (not only one after the purchase) and a block refuse it.
+  const consent = consentRefusal(contact, new Date(0));
+  if (consent) return { skip: consent };
+  if (await isSuspended(tx, accountId)) return { skip: 'workspace_suspended' } as const;
+  if (!resolveContactSendTarget(contact)) return { skip: 'no_address' } as const;
+  const conversation = await pickConversation(tx, accountId, contact.id, session.conversation_id);
+  if (!conversation) return { skip: 'no_conversation' } as const;
+  // Not a service message: an agent's takeover of the chat holds it back.
+  if (conversation.bot_paused) return { skip: 'bot_paused' } as const;
+  let config;
+  try {
+    assertWhatsAppConversation(conversation);
+    config = await getNumberConfig(tx, accountId, conversation.whatsapp_config_id ?? session.whatsapp_config_id);
+  } catch (error) {
+    if (error instanceof NoNumberError) return { skip: 'number_unavailable' } as const;
+    throw error;
+  }
+  if (isNumberDisconnected(config)) return { skip: 'number_unavailable' } as const;
+  return { skip: null, contact, conversation, config };
+}
 
 async function planAbandonedCart(accountId: string, sessionId: string, now: Date): Promise<CartPlan> {
   return worker(accountId, async (tx): Promise<CartPlan> => {
@@ -110,28 +150,9 @@ async function planAbandonedCart(accountId: string, sessionId: string, now: Date
     if (intent?.status === 'failed') return { kind: 'skip', reason: 'provider_rejected' };
     if (intent) return { kind: 'skip', reason: 'outcome_unknown' };
 
-    const [contact] = await tx.$queryRaw<ContactRow[]>`
-      SELECT id::text AS id, name, phone, wa_user_id, blocked_at, opted_out_at FROM contacts
-      WHERE account_id=${accountId}::uuid AND id=${session.contact_id}::uuid`;
-    if (!contact) return { kind: 'skip', reason: 'contact_missing' };
-    // A marketing message: any opt-out (not only one after the purchase) and a block refuse it.
-    const consent = consentRefusal(contact, new Date(0));
-    if (consent) return { kind: 'skip', reason: consent };
-    if (await isSuspended(tx, accountId)) return { kind: 'skip', reason: 'workspace_suspended' };
-    if (!resolveContactSendTarget(contact)) return { kind: 'skip', reason: 'no_address' };
-    const conversation = await pickConversation(tx, accountId, contact.id, session.conversation_id);
-    if (!conversation) return { kind: 'skip', reason: 'no_conversation' };
-    // Not a service message: an agent's takeover of the chat holds it back.
-    if (conversation.bot_paused) return { kind: 'skip', reason: 'bot_paused' };
-    let config;
-    try {
-      assertWhatsAppConversation(conversation);
-      config = await getNumberConfig(tx, accountId, conversation.whatsapp_config_id ?? session.whatsapp_config_id);
-    } catch (error) {
-      if (error instanceof NoNumberError) return { kind: 'skip', reason: 'number_unavailable' };
-      throw error;
-    }
-    if (isNumberDisconnected(config)) return { kind: 'skip', reason: 'number_unavailable' };
+    const to = await cartSendContext(tx, accountId, session);
+    if (to.skip !== null) return { kind: 'skip', reason: to.skip };
+    const { contact, conversation, config } = to;
 
     // The public shop's themed checkout for a shop session of an open, published shop, else /shop/<token>.
     const url = await sessionLinkTx(tx, accountId, session, 'checkout');
@@ -148,13 +169,44 @@ async function planAbandonedCart(accountId: string, sessionId: string, now: Date
   });
 }
 
+/** Send a planned reminder once. An unclear outcome throws UncertainDispatchError and the key is never sent again. */
+async function dispatchCartMessage(accountId: string, key: string, p: CartSend): Promise<void> {
+  const db = createAdminClient({ accountId, role: 'owner' });
+  const userId = await resolveAuditUserId(db, accountId);
+  const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId };
+  if (p.text !== null) {
+    const text = p.text;
+    await dispatchOnce(accountId, key, () => engineSendText({ ...base, text }));
+  } else {
+    const template = p.template!;
+    const body = followupBodyValues(template, p.values);
+    const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
+    await dispatchOnce(accountId, key, () => engineSendTemplate({
+      ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
+      messageParams: { body, ...(headerVar ? { headerText: (p.values[0] ?? '-').slice(0, 60) } : {}) },
+    }));
+  }
+}
+
 /**
- * One abandoned-cart reminder. The session records the result: reminded_at once
+ * One abandoned-cart job: a step of the workspace's series when it has one, else
+ * the one reminder. The session records the one reminder's result: reminded_at once
  * sent, else reminder_skip with the reason (outcome_unknown for an uncertain
  * send, which staff reconcile; it is never sent again).
  */
 export async function handleAbandonedCartJob(accountId: string, payload: AbandonedCartJobPayload, now = new Date()): Promise<string | null> {
-  const { sessionId } = payload;
+  const { sessionId, step = 1 } = payload;
+  const steps = cartReminderSeriesEnabled() ? await worker(accountId, (tx) => loadCartSeriesTx(tx, accountId)) : null;
+  if (steps && step <= steps.length) return handleCartStep(accountId, sessionId, step, steps, now);
+  if (step > 1) {
+    // The series, or this step, was turned off after the job was queued. A claimed send keeps its row: its intent decides.
+    await worker(accountId, (tx) => tx.$executeRaw`UPDATE storefront_session_reminders
+      SET status='skipped', reason='disabled', settled_at=${now}
+      WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=${step}::smallint AND status='pending'
+        AND NOT EXISTS (SELECT 1 FROM outbound_intents i WHERE i.account_id=${accountId}::uuid
+          AND i.idempotency_key=${`${accountId}:${abandonedCartIntentKey(sessionId, step)}`})`);
+    return null;
+  }
   const record = (sent: boolean, reason: string | null) => worker(accountId, (tx) => tx.$executeRaw`
     UPDATE storefront_sessions SET reminded_at=${sent ? now : null}, reminder_skip=${reason}
     WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND reminded_at IS NULL`);
@@ -168,22 +220,8 @@ export async function handleAbandonedCartJob(accountId: string, payload: Abandon
     await record(true, null);
     return 'sent';
   }
-  const db = createAdminClient({ accountId, role: 'owner' });
-  const userId = await resolveAuditUserId(db, accountId);
-  const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId };
   try {
-    if (p.text !== null) {
-      const text = p.text;
-      await dispatchOnce(accountId, abandonedCartIntentKey(sessionId), () => engineSendText({ ...base, text }));
-    } else {
-      const template = p.template!;
-      const body = followupBodyValues(template, p.values);
-      const headerVar = template.header_type === 'text' && extractVariableIndices(template.header_content ?? '').length > 0;
-      await dispatchOnce(accountId, abandonedCartIntentKey(sessionId), () => engineSendTemplate({
-        ...base, templateName: template.name, language: template.language ?? undefined, params: body, bodyValuesOnly: false,
-        messageParams: { body, ...(headerVar ? { headerText: (p.values[0] ?? '-').slice(0, 60) } : {}) },
-      }));
-    }
+    await dispatchCartMessage(accountId, abandonedCartIntentKey(sessionId), p);
   } catch (error) {
     if (error instanceof UncertainDispatchError) {
       await record(false, 'outcome_unknown');
@@ -197,6 +235,162 @@ export async function handleAbandonedCartJob(accountId: string, payload: Abandon
   }
   await record(true, null);
   return 'sent';
+}
+
+// ---------------------------------------------------------------------------
+// Abandoned cart series (v1.4-a)
+
+interface StepScope { accountId: string; sessionId: string; step: number; steps: CartSeriesStep[]; now: Date }
+type StepPlan = { kind: 'done' } | { kind: 'settled'; result: string } | ({ kind: 'send' } & CartSend);
+
+/** Keep the cart link open until `until`, never longer than the longest life a session may have. */
+async function keepLinkOpenTx(tx: TenantTransaction, { accountId, sessionId }: StepScope, until: Date): Promise<void> {
+  await tx.$executeRaw`UPDATE storefront_sessions
+    SET expires_at=GREATEST(expires_at, LEAST(created_at + make_interval(hours => ${CART_SERIES_LIMITS.sessionMaxHours}::int), ${until}::timestamptz))
+    WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND revoked_at IS NULL AND order_id IS NULL`;
+}
+
+/**
+ * Record a step's result once, and queue the next step when it was sent (same transaction). The caller holds the session's
+ * row lock. Only a waiting row changes, except that a send later known to have gone out replaces outcome_unknown.
+ */
+async function settleCartStepTx(tx: TenantTransaction, scope: StepScope, status: Exclude<CartStepStatus, 'pending'>, reason: string | null): Promise<string> {
+  const { accountId, sessionId, step, steps, now } = scope;
+  const result = status === 'sent' ? 'sent' : status === 'outcome_unknown' ? 'outcome_unknown' : reason!;
+  const changed = await tx.$executeRaw`
+    INSERT INTO storefront_session_reminders AS r (account_id,session_id,step,status,reason,settled_at)
+    VALUES(${accountId}::uuid,${sessionId}::uuid,${step}::smallint,${status},${reason},${now})
+    ON CONFLICT (account_id,session_id,step) DO UPDATE SET status=EXCLUDED.status, reason=EXCLUDED.reason, settled_at=EXCLUDED.settled_at
+    WHERE r.status='pending' OR (r.status='outcome_unknown' AND EXCLUDED.status='sent')`;
+  if (!changed) return result;
+  if (step === 1) await tx.$executeRaw`
+    UPDATE storefront_sessions SET reminded_at=${status === 'sent' ? now : null}, reminder_skip=${status === 'sent' ? null : result}
+    WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid AND reminded_at IS NULL`;
+  const next = status === 'sent' ? steps[step] : undefined;
+  if (next) {
+    const dueAt = cartStepDueAt(now, next.delay_minutes!);
+    await queueCartStepTx(tx, accountId, sessionId, step + 1, dueAt);
+    await keepLinkOpenTx(tx, scope, new Date(dueAt.getTime() + CART_SERIES_LIMITS.keepOpenHours * 3_600_000));
+  }
+  return result;
+}
+
+/** The step's code: the one on its row (a retry), or a new one when there is none or it is about to end. */
+async function stepCouponTx(tx: TenantTransaction, { accountId, sessionId, step, now }: StepScope,
+  coupon: NonNullable<CartSeriesStep['coupon']>, saved: string | null): Promise<{ code: string; hours: number }> {
+  const existing = saved ? await findCouponTx(tx, accountId, saved) : null;
+  const hoursLeft = existing?.ends_at ? Math.round((existing.ends_at.getTime() - now.getTime()) / 3_600_000) : 0;
+  if (existing && hoursLeft >= 1) return { code: existing.code, hours: hoursLeft };
+  const { code } = await issueAutoCouponTx(tx, accountId, { source: 'cart_reminder', percentBps: coupon.percent_bps, hours: coupon.hours, now });
+  await tx.$executeRaw`UPDATE storefront_session_reminders SET coupon_code=${code}
+    WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=${step}::smallint`;
+  return { code, hours: coupon.hours };
+}
+
+async function planCartStep(scope: StepScope): Promise<StepPlan> {
+  const { accountId, sessionId, step, steps, now } = scope;
+  return worker(accountId, async (tx): Promise<StepPlan> => {
+    // The row lock makes two runs of the same step follow each other.
+    const [session] = await tx.$queryRaw<{ id: string; contact_id: string; conversation_id: string | null; whatsapp_config_id: string | null;
+      purpose: string; token_epoch: number; expires_at: Date; revoked_at: Date | null; order_id: string | null; lines: number; reminded_at: Date | null;
+      is_quote: boolean; created_by: string | null; created_at: Date }[]>`
+      SELECT id::text AS id, contact_id::text AS contact_id, conversation_id::text AS conversation_id,
+        whatsapp_config_id::text AS whatsapp_config_id, purpose, token_epoch, expires_at, revoked_at, order_id::text AS order_id,
+        jsonb_array_length(cart) AS lines, reminded_at, is_quote, created_by::text AS created_by, created_at
+      FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid FOR UPDATE`;
+    if (!session) return { kind: 'done' };
+    const settle = async (status: Exclude<CartStepStatus, 'pending'>, reason: string | null): Promise<StepPlan> =>
+      ({ kind: 'settled', result: await settleCartStepTx(tx, scope, status, reason) });
+
+    const rows = await tx.$queryRaw<{ step: number; status: CartStepStatus; coupon_code: string | null }[]>`
+      SELECT step::int AS step, status, coupon_code FROM storefront_session_reminders
+      WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid`;
+    const row = rows.find((r) => r.step === step);
+    const intentKey = `${accountId}:${abandonedCartIntentKey(sessionId, step)}`;
+    const [intent] = await tx.$queryRaw<{ status: string }[]>`
+      SELECT status FROM outbound_intents WHERE account_id=${accountId}::uuid AND idempotency_key=${intentKey}`;
+    if (row && row.status !== 'pending') {
+      // Settled: never planned again. The one exception is an admin's "Send again" on the Needs review list, which retires the
+      // unclear intent (needs-review/review.ts) and queues the job again; every check below still applies.
+      if (row.status !== 'outcome_unknown' || intent) return { kind: 'done' };
+      const cleared = await tx.$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM outbound_intents
+        WHERE account_id=${accountId}::uuid AND starts_with(idempotency_key, ${`${intentKey}#reviewed:`}) LIMIT 1`;
+      if (!cleared.length) return { kind: 'done' };
+      await tx.$executeRaw`UPDATE storefront_session_reminders SET status='pending', reason=NULL, settled_at=NULL
+        WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=${step}::smallint`;
+    }
+    if (step === 1 && session.reminded_at) return { kind: 'done' }; // the one reminder already went, before the series was on
+    if (step > 1 && rows.find((r) => r.step === step - 1)?.status !== 'sent') return { kind: 'done' };
+
+    // An earlier attempt already claimed the send: its intent decides, never a fresh plan.
+    if (intent?.status === 'accepted') return settle('sent', null);
+    if (intent?.status === 'failed') return settle('failed', 'provider_rejected');
+    if (intent) return settle('outcome_unknown', 'uncertain');
+
+    const [settings] = await tx.$queryRaw<{ delay: number | null; checkout_enabled: boolean }[]>`
+      SELECT abandoned_cart_delay_minutes AS delay, checkout_enabled FROM commerce_settings WHERE account_id=${accountId}::uuid`;
+    const skip = abandonedCartSkip({
+      delayMinutes: settings?.delay ?? null, checkoutEnabled: settings?.checkout_enabled ?? false, purpose: session.purpose,
+      revoked: session.revoked_at !== null, expired: session.expires_at.getTime() <= now.getTime(), orderId: session.order_id,
+      cartLines: session.lines, remindedAt: null,
+    });
+    if (skip) return settle('skipped', skip);
+    // The series runs for days: an order the customer placed another way (a new cart, the chat) ends it too.
+    const [ordered] = await tx.$queryRaw<{ found: boolean }[]>`SELECT EXISTS (SELECT 1 FROM orders
+      WHERE account_id=${accountId}::uuid AND contact_id=${session.contact_id}::uuid AND created_at >= ${session.created_at}
+        AND status NOT IN ('cancelled','expired')) AS found`;
+    if (ordered.found) return settle('skipped', 'order_placed');
+    if (step === 1) await emitDomainEvent(tx, {
+      accountId, type: 'cart.abandoned', subject: { kind: 'cart', id: session.id }, contactId: session.contact_id,
+      data: { session_id: session.id, item_count: session.lines, conversation_id: session.conversation_id },
+      dedupeKey: `cart:${session.id}:abandoned`,
+    });
+
+    const to = await cartSendContext(tx, accountId, session);
+    if (to.skip !== null) return settle('skipped', to.skip);
+    const { contact, conversation, config } = to;
+    const { template_name, language, coupon } = steps[step - 1];
+    const open = windowOpen(conversation, now);
+    const template = open ? null : await loadTemplate(tx, accountId, template_name, language);
+    if (!open) {
+      const refusal = orderTemplateOutcome(template, config, 'MARKETING');
+      if (refusal) return settle('skipped', refusal.reason);
+    }
+
+    // Nothing can refuse the step any more: claim its row, then make its code (only when the message will show it).
+    await tx.$executeRaw`INSERT INTO storefront_session_reminders(account_id,session_id,step)
+      VALUES(${accountId}::uuid,${sessionId}::uuid,${step}::smallint) ON CONFLICT DO NOTHING`;
+    const showsCode = open || extractVariableIndices(template?.body_text ?? '').includes(3);
+    const issued = coupon && showsCode ? await stepCouponTx(tx, scope, coupon, row?.coupon_code ?? null) : null;
+    await keepLinkOpenTx(tx, scope, new Date(now.getTime() + Math.max(CART_SERIES_LIMITS.keepOpenHours, issued?.hours ?? 0) * 3_600_000));
+    const url = await sessionLinkTx(tx, accountId, session, 'checkout');
+    const t = getT('OrderNotices');
+    const text = linkMessageText(t('abandonedCart'), url) + (issued && coupon
+      ? `\n\n${t('abandonedCartCoupon', { code: issued.code, percent: String(coupon.percent_bps / 100), hours: String(issued.hours) })}` : '');
+    // {{1}} customer name, {{2}} the checkout link, {{3}} the discount code, {{4}} the hours it is valid.
+    return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template, text: open ? text : null,
+      values: [contact.name || '-', url, issued?.code ?? '-', issued ? String(issued.hours) : '-'] };
+  });
+}
+
+/** One step: 'sent', 'outcome_unknown', the reason it was not sent (the series ends there), or null when there was nothing to do. */
+async function handleCartStep(accountId: string, sessionId: string, step: number, steps: CartSeriesStep[], now: Date): Promise<string | null> {
+  const scope: StepScope = { accountId, sessionId, step, steps, now };
+  const settle = (status: Exclude<CartStepStatus, 'pending'>, reason: string | null) => worker(accountId, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM storefront_sessions WHERE account_id=${accountId}::uuid AND id=${sessionId}::uuid FOR UPDATE`;
+    return settleCartStepTx(tx, scope, status, reason);
+  });
+  const p = await planCartStep(scope);
+  if (p.kind === 'done') return null;
+  if (p.kind === 'settled') return p.result;
+  try {
+    await dispatchCartMessage(accountId, abandonedCartIntentKey(sessionId, step), p);
+  } catch (error) {
+    if (error instanceof UncertainDispatchError) return settle('outcome_unknown', 'uncertain');
+    if (rejectedByProvider(error)) return settle('failed', 'provider_rejected');
+    throw error; // nothing was settled: the job's retry decides from the row and the intent
+  }
+  return settle('sent', null);
 }
 
 // ---------------------------------------------------------------------------

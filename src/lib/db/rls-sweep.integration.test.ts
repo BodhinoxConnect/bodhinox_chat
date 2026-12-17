@@ -308,6 +308,17 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         app_inserts: true, app_deletes: false, worker_inserts: false, worker_updates: false }]);
   });
 
+  it("[TEN-01] covers the cart reminder steps (v1.4-a): forced RLS, only the worker writes, and it can add a coupon but never change or delete one", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts, has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_updates,
+        has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS worker_deletes
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['coupons','storefront_session_reminders']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([{ name: "coupons", forced: true, app_writes: true, worker_inserts: true, worker_updates: false, worker_deletes: false },
+      { name: "storefront_session_reminders", forced: true, app_writes: false, worker_inserts: true, worker_updates: true, worker_deletes: false }]);
+  });
+
   it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {
     const webchat = ["web_chat_sessions", "web_visitors", "web_widgets"];
     const { rows } = await pool.query<{ table: string; rls: boolean; forced: boolean; policies: number }>(`

@@ -383,6 +383,9 @@ describe('fixed CRM resource authorization', () => {
     // v1.3-p: which campaign added a tag is the worker's bookkeeping.
     expect(() => getResource('broadcast_failed_tags', true)).toThrow();
     expect(() => getResource('broadcast_failed_tags')).toThrow();
+    // v1.4-a: cart reminder steps carry discount codes; staff see counts only.
+    expect(() => getResource('storefront_session_reminders', true)).toThrow();
+    expect(() => getResource('storefront_session_reminders')).toThrow();
     expect(() => resourceBySlug('instagram-comment-actions')).toThrow();
   });
   it('keeps the V1.2 website chat tables off the generic API and the conversation widget server-managed', () => {

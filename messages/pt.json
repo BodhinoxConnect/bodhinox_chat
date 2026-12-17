@@ -13157,6 +13157,32 @@
           "noProducts": "Ainda não há produtos publicados.",
           "save": "Salvar",
           "saved": "Página de links salva"
+        },
+        "cartSeries": {
+          "title": "Série de carrinho abandonado",
+          "help": "Envie até 3 lembretes por carrinho, cada um com seu modelo e, se quiser, um código de desconto de uso único. A série para quando o cliente compra, esvazia o carrinho ou cancela o recebimento, ou quando um agente assume a conversa. Sem lembretes aqui, é enviado um só, como está em Avisos e mensagens.",
+          "firstDelay": "O primeiro lembrete sai {minutes} minutos depois que o carrinho recebe itens pela primeira vez. Altere isso em Avisos e mensagens.",
+          "firstDelayOff": "Os lembretes de carrinho estão desativados em Avisos e mensagens, então nada é enviado. Ative-os lá primeiro.",
+          "step": "Lembrete {number}",
+          "waitAfter": "Espera após o lembrete anterior (horas, de 1 a 72)",
+          "template": "Modelo de marketing",
+          "variablesHelp": "Variáveis do modelo: '{{'1'}}' nome do cliente, '{{'2'}}' link de compra, '{{'3'}}' código de desconto, '{{'4'}}' horas de validade do código. Dentro da janela de 24 horas é enviado um texto simples com o mesmo link e código.",
+          "addCoupon": "Adicionar um código de desconto",
+          "percent": "Desconto (%)",
+          "validHours": "Válido por (horas, de 1 a 168)",
+          "addStep": "Adicionar lembrete",
+          "removeStep": "Remover",
+          "save": "Salvar",
+          "saved": "Lembretes de carrinho salvos",
+          "linkNote": "O link do carrinho fica aberto por no máximo 7 dias. Lembretes previstos para depois disso não são enviados.",
+          "statsSent": "Últimos 30 dias: {count} enviados",
+          "statsNotSent": "{count} não enviados",
+          "statsReview": "{count} para revisar",
+          "errors": {
+            "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
+            "templateNeedsCode": "Um lembrete com código de desconto precisa de um modelo que use '{{'3'}}'; sem isso, o código não chegaria ao cliente.",
+            "invalid": "Confira os lembretes: cada um precisa de um modelo, e as horas e o desconto devem estar dentro do intervalo."
+          }
         }
       },
       "states": "Estados",
@@ -18345,7 +18371,8 @@
     "reviewLabel2": "Ruim",
     "reviewLabel1": "Muito ruim",
     "reviewThanks": "Obrigado! Escreva algumas palavras sobre o produto, ou simplesmente pule.",
-    "digitalDelivery": "Obrigado pelo seu pedido {ref}. Seu download está pronto: {url}"
+    "digitalDelivery": "Obrigado pelo seu pedido {ref}. Seu download está pronto: {url}",
+    "abandonedCartCoupon": "Use o código {code} e ganhe {percent}% de desconto. Válido por {hours} horas."
   },
   "AiSettings": {
     "features": {

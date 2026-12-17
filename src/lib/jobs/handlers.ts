@@ -649,9 +649,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { orderId: uuid(job.payload.orderId), kind: kind as (typeof followup.ORDER_FOLLOWUP_KINDS)[number] },
         { attempts: job.attempts, maxAttempts: job.max_attempts });
     }
-    else if (job.type === 'commerce.abandoned_cart')
-      // The one reminder for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
-      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId, { sessionId: uuid(job.payload.sessionId) });
+    else if (job.type === 'commerce.abandoned_cart') {
+      // The reminder (or one step of the series) for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
+      const step = job.payload.step ?? 1;
+      if (step !== 1 && step !== 2 && step !== 3) throw new Error('Invalid cart reminder step');
+      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId, { sessionId: uuid(job.payload.sessionId), step });
+    }
     else if (job.type === 'commerce.cod_confirm')
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/cart-followup-jobs')).handleCodConfirmJob(accountId,

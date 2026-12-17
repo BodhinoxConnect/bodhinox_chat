@@ -8,7 +8,12 @@
  *                  for the contact under that lock, then record one for the
  *                  order, so concurrent checkouts can never exceed a limit.
  *   releaseCouponTx on expiry or cancel.
+ *
+ * Codes made for one customer (v1.4-a, issueAutoCouponTx): the worker may add
+ * only a percent code that works once and ends (RLS worker_issue). They are not
+ * in the admin list, and a code is never logged or put in an audit row.
  */
+import { randomInt } from 'node:crypto';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { MAX_MINOR, minorFromDb } from './money';
 import type { PricingCoupon } from './pricing';
@@ -103,6 +108,33 @@ export async function releaseCouponTx(tx: TenantTransaction, accountId: string, 
 }
 
 // ---------------------------------------------------------------------------
+// Codes made by a feature (worker role)
+
+export const AUTO_COUPON_SOURCES = ['cart_reminder'] as const;
+export type AutoCouponSource = (typeof AUTO_COUPON_SOURCES)[number];
+
+// No 0, O, 1 or I: customers type the code by hand. 32^10 = 50 bits.
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const randomCouponCode = (): string =>
+  Array.from({ length: 10 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
+
+/** A new percent code that works once, for one contact, until `hours` from now. Percent only: a fixed amount needs the store-currency lock. */
+export async function issueAutoCouponTx(tx: TenantTransaction, accountId: string, input: {
+  source: AutoCouponSource; percentBps: number; hours: number; now?: Date;
+}): Promise<{ code: string; endsAt: Date }> {
+  const endsAt = new Date((input.now ?? new Date()).getTime() + input.hours * 3_600_000);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const code = randomCouponCode();
+    const inserted = await tx.$executeRaw`INSERT INTO coupons(account_id,code,kind,value,min_subtotal_minor,ends_at,max_redemptions,
+        per_contact_limit,active,auto_source)
+      VALUES(${accountId}::uuid,${code},'percent',${input.percentBps},0,${endsAt},1,1,true,${input.source})
+      ON CONFLICT (account_id,code) DO NOTHING`;
+    if (inserted) return { code, endsAt };
+  }
+  throw new Error('No free coupon code');
+}
+
+// ---------------------------------------------------------------------------
 // Admin (app role, caller's session)
 
 const toView = (r: CouponRow & { redemptions: number }): CouponView => ({
@@ -117,7 +149,7 @@ async function selectView(tx: TenantTransaction, accountId: string, id: string |
     `SELECT c.id::text AS id, c.code, c.kind, c.value, c.min_subtotal_minor, c.max_discount_minor, c.starts_at, c.ends_at,
       c.max_redemptions, c.per_contact_limit, c.active,
       (SELECT count(*)::int FROM coupon_redemptions r WHERE r.account_id=c.account_id AND r.coupon_id=c.id AND r.status<>'released') AS redemptions
-     FROM coupons c WHERE c.account_id=$1::uuid AND ($2::uuid IS NULL OR c.id=$2::uuid) ORDER BY c.created_at DESC LIMIT 500`,
+     FROM coupons c WHERE c.account_id=$1::uuid AND c.auto_source IS NULL AND ($2::uuid IS NULL OR c.id=$2::uuid) ORDER BY c.created_at DESC LIMIT 500`,
     accountId, id);
   return rows.map(toView);
 }
@@ -205,7 +237,7 @@ export async function updateCoupon(ctx: TenantContext & { userId: string }, id: 
     const changed = await tx.$executeRaw`UPDATE coupons SET min_subtotal_minor=${input.min_subtotal_minor},
         max_discount_minor=${input.max_discount_minor},starts_at=${input.starts_at},ends_at=${input.ends_at},
         max_redemptions=${input.max_redemptions},per_contact_limit=${input.per_contact_limit},active=${input.active}
-      WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid`;
+      WHERE account_id=${ctx.accountId}::uuid AND id=${id}::uuid AND auto_source IS NULL`;
     if (!changed) throw new StoreError('not_found');
     await auditStoreChange(tx, ctx, 'commerce.coupon_updated', id, { active: input.active });
     return (await selectView(tx, ctx.accountId, id))[0];
