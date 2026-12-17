@@ -30,6 +30,18 @@ HubSpot shows a warning on the sign-in page, and limits how many accounts can in
 
 **View log** shows what was sent in the last 90 days. A failed row, and one skipped over a possible match, has **Try again**. A row that says **Not sure** means HubSpot did not answer while we were creating the contact: nothing is sent again by itself. Check HubSpot, then press **Try again** (it looks the person up first), or choose **It was sent** under **Settings > Needs review**. Such rows are kept after 90 days.
 
+## Details beside the chat
+
+When HubSpot is connected, the contact panel in the inbox and the contact page show the linked HubSpot record: its name, owner, lifecycle stage, company, last activity and up to 8 more fields an admin picks, with **Open in HubSpot**.
+
+- **Who sees it:** every member who can open the contact in this workspace. Members whose phone numbers are hidden see numbers in these values hidden too. Viewers see the values without buttons.
+- **The values are a copy.** They are read from HubSpot when the panel opens and the copy is older than 15 minutes, and when someone presses **Refresh** (at most one read per contact every 30 seconds). The time shows how old the copy is. If HubSpot does not answer, the old values stay with a note.
+- **Shown as text.** Nothing from HubSpot is shown as a link or formatting. The only link is the record's own page on `app.hubspot.com`.
+- **Choice fields** show the value HubSpot stores, except the lifecycle stage and the owner, which show their names.
+- **Fields to show:** admins pick them under **Settings > Integrations > HubSpot > Fields to show**, from every HubSpot contact field that is not hidden or marked sensitive. A field removed in HubSpot is marked **No longer in HubSpot** until it is unticked.
+- **Add to HubSpot:** a contact that is not linked can be added by an agent or above, even while sending new contacts is off. We look for the person first, as above, and add them only when nobody matches. A contact without a phone number cannot be added. When an earlier try is **Not sure**, the button is replaced by a note: an admin checks it under **Needs review**.
+- **Privacy:** the copy is kept with the link. Deleting a person's data, disconnecting and the 90-day clean-up of the log remove it as before. The workspace export now includes the links with the copied values (`crm_record_links`), never the sign-in.
+
 ## Signing in again
 
 When HubSpot stops accepting the sign-in, admins get one notification and the card says **Needs attention**. Reconnecting the same HubSpot account keeps the links. Connecting a different one removes them.

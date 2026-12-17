@@ -15,14 +15,16 @@ import { validateFieldMap } from './field-map';
 import { crmUrlAllowed } from './http';
 import { checkCrmState, claimCrmState, newCrmState, pkceChallenge, signCrmState } from './oauth-state';
 import {
-  CRM_PROVIDER_NAMES, CRM_PROVIDERS, type CrmConnectionDto, type CrmConnectionStatus, type CrmErrorCode, type CrmField, type CrmFieldMapEntry,
-  type CrmProvider, type CrmProviderDto,
+  CRM_DISPLAY_FIELDS_MAX, CRM_PROVIDER_NAMES, CRM_PROVIDERS, type CrmConnectionDto, type CrmConnectionStatus, type CrmDisplayField, type CrmErrorCode,
+  type CrmField, type CrmFieldMapEntry, type CrmProvider, type CrmProviderDto,
 } from './providers';
+import { cleanValue } from './panel-fields';
 import { crmAdapter, crmAvailable } from './registry';
 import { CrmError, TOKEN_UNAVAILABLE, type CrmAdapter, type CrmGrant, type CrmSession } from './types';
 
 const STATUS: Partial<Record<CrmErrorCode, number>> = {
   not_enabled: 503, provider_unreachable: 502, unexpected_answer: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
+  not_linked: 409, no_phone: 409, needs_review: 409,
 };
 /** A refusal a route answers with (a fixed code). */
 export class CrmRequestError extends Error {
@@ -48,8 +50,8 @@ const lock = (tx: TenantTransaction, key: string) => tx.$executeRaw`SELECT pg_ad
 
 interface PublicRow {
   id: string; provider: CrmProvider; status: CrmConnectionStatus; external_account_id: string; external_label: string;
-  push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; last_error_code: string | null; last_synced_at: Date | null; connected_at: Date;
-  provider_options: Record<string, string>;
+  push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; display_fields: CrmDisplayField[]; last_error_code: string | null; last_synced_at: Date | null;
+  connected_at: Date; provider_options: Record<string, string>;
 }
 
 function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
@@ -57,7 +59,7 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
     status: row.status,
     connected_at: row.connected_at.toISOString(),
     settings: admin ? {
-      external_label: row.external_label, push_new_contacts: row.push_new_contacts, field_map: row.field_map,
+      external_label: row.external_label, push_new_contacts: row.push_new_contacts, field_map: row.field_map, display_fields: row.display_fields,
       last_error_code: row.last_error_code, last_synced_at: row.last_synced_at?.toISOString() ?? null,
       ...(Object.keys(row.provider_options).length ? { provider_options: row.provider_options } : {}),
     } : null,
@@ -65,7 +67,7 @@ function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
 }
 
 const publicRows = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<PublicRow[]>`
-  SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, last_error_code,
+  SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, display_fields, last_error_code,
     last_synced_at, connected_at, provider_options
   FROM crm_connections WHERE account_id=${accountId}::uuid`;
 
@@ -210,12 +212,13 @@ async function requireConnectionId(actor: CrmActor, provider: CrmProvider): Prom
   return row.id;
 }
 
-/** The CRM fields an admin may fill from a custom field; the ones we fill already are left out. */
-export async function listCrmFields(actor: CrmActor, provider: CrmProvider): Promise<CrmField[]> {
+/** 'map': the CRM fields an admin may fill from a custom field; the ones we fill already are left out. 'display': the ones that may be shown. */
+export async function listCrmFields(actor: CrmActor, provider: CrmProvider, purpose: 'map' | 'display' = 'map'): Promise<CrmField[]> {
   const adapter = availableAdapter(provider);
   const connectionId = await requireConnectionId(actor, provider);
   try {
-    const fields = await withCrmSession(actor.accountId, connectionId, (a, session) => a.listFields(session));
+    const fields = await withCrmSession(actor.accountId, connectionId, (a, session) => a.listFields(session, purpose));
+    if (purpose === 'display') return fields;
     const core = new Set(Object.values(adapter.coreFields));
     return fields.filter((field) => !core.has(field.name));
   } catch (error) {
@@ -225,10 +228,20 @@ export async function listCrmFields(actor: CrmActor, provider: CrmProvider): Pro
   }
 }
 
+/** At most eight different fields the CRM lists, in the order given, each with the CRM's own label. Null when they are not. */
+async function displayFields(actor: CrmActor, provider: CrmProvider, input: unknown): Promise<CrmDisplayField[] | null> {
+  if (!Array.isArray(input) || input.length > CRM_DISPLAY_FIELDS_MAX || new Set(input).size !== input.length) return null;
+  if (!input.every((name): name is string => typeof name === 'string' && name.length > 0 && name.length <= 100)) return null;
+  if (!input.length) return [];
+  const labels = new Map((await listCrmFields(actor, provider, 'display')).map((field) => [field.name, field.label]));
+  // 80 characters each keeps eight of them inside the column's 4 KB.
+  return input.every((name) => labels.has(name)) ? input.map((name) => ({ name, label: cleanValue(labels.get(name), 80) ?? name })) : null;
+}
+
 export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, body: unknown): Promise<CrmConnectionDto> {
   const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
   const push = input.push_new_contacts;
-  if ((push === undefined && input.field_map === undefined) || (push !== undefined && typeof push !== 'boolean')) throw new CrmRequestError('invalid_request');
+  if ((push === undefined && input.field_map === undefined && input.display_fields === undefined) || (push !== undefined && typeof push !== 'boolean')) throw new CrmRequestError('invalid_request');
   let map: CrmFieldMapEntry[] | null = null;
   if (input.field_map !== undefined) {
     const custom = await withTenant(tenantOf(actor), (tx) => tx.$queryRaw<{ id: string }[]>`
@@ -237,15 +250,18 @@ export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, 
     map = validateFieldMap(input.field_map, new Set(custom.map((c) => c.id)), empty ? [] : await listCrmFields(actor, provider));
     if (!map) throw new CrmRequestError('invalid_request');
   }
-  // The app role: its policy asks for an admin again, and it may change these two columns only.
+  const shown = input.display_fields === undefined ? null : await displayFields(actor, provider, input.display_fields);
+  if (input.display_fields !== undefined && !shown) throw new CrmRequestError('invalid_request');
+  // The app role: its policy asks for an admin again, and it may change these three columns only.
   return withTenant(tenantOf(actor), async (tx) => {
     const [row] = await tx.$queryRaw<{ id: string }[]>`UPDATE crm_connections
-      SET push_new_contacts=COALESCE(${push ?? null}::boolean, push_new_contacts), field_map=COALESCE(${map ? JSON.stringify(map) : null}::jsonb, field_map)
+      SET push_new_contacts=COALESCE(${push ?? null}::boolean, push_new_contacts), field_map=COALESCE(${map ? JSON.stringify(map) : null}::jsonb, field_map),
+        display_fields=COALESCE(${shown ? JSON.stringify(shown) : null}::jsonb, display_fields)
       WHERE account_id=${actor.accountId}::uuid AND provider=${provider} RETURNING id::text AS id`;
     const saved = row ? await crmConnectionRow(tx, actor.accountId, provider) : null;
     if (!saved) throw new CrmRequestError('not_connected');
     await auditTx(tx, actor.accountId, actor.userId, 'integrations.crm_settings', saved.id,
-      { provider, ...(typeof push === 'boolean' ? { push_new_contacts: push } : {}), ...(map ? { fields: map.length } : {}) });
+      { provider, ...(typeof push === 'boolean' ? { push_new_contacts: push } : {}), ...(map ? { fields: map.length } : {}), ...(shown ? { display_fields: shown.length } : {}) });
     return toDto(saved, true);
   });
 }

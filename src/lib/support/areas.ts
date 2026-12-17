@@ -106,6 +106,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "inbox.contact-sidebar.tasks": { crumbs: ["Conversation", "Contact sidebar", "Tasks"], files: ["src/components/tasks/lead-tasks.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.lead-stage": { crumbs: ["Conversation", "Contact sidebar", "Lead stage"], files: ["src/components/inbox/lead-stage-section.tsx", "src/components/inbox/sidebar-commerce.tsx", "src/components/inbox/contact-sidebar.tsx"] },
   "inbox.contact-sidebar.handling-history": { crumbs: ["Conversation", "Contact sidebar", "Handling history"], files: ["src/components/inbox/handling-history.tsx", "src/components/inbox/contact-sidebar.tsx"] },
+  "inbox.contact-sidebar.crm": { crumbs: ["Conversation", "Contact sidebar", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/inbox/contact-sidebar.tsx"] },
 
   // Contacts
   "contacts.page": { crumbs: ["People"], files: ["src/app/(dashboard)/contacts/page.tsx"] },
@@ -131,6 +132,7 @@ export const SUPPORT_AREAS: Record<string, SupportArea> = {
   "contacts.profile.orders": { crumbs: ["Contact profile", "Orders"], files: ["src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.payments": { crumbs: ["Contact profile", "Payments"], files: ["src/components/contacts/contact-payments.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.profile.deals": { crumbs: ["Contact profile", "Deals"], files: ["src/components/contacts/contact-profile.tsx"] },
+  "contacts.profile.crm": { crumbs: ["Contact profile", "CRM"], files: ["src/components/inbox/crm-section.tsx", "src/components/contacts/contact-profile.tsx"] },
   "contacts.lists": { crumbs: ["Lists"], files: ["src/components/contacts/lists-tab.tsx", "src/app/(dashboard)/contacts/lists/page.tsx"] },
   "contacts.lists.new-list": { crumbs: ["Lists", "New list"], files: ["src/components/contacts/new-list-dialog.tsx", "src/components/contacts/lists-tab.tsx"] },
   "contacts.segments": { crumbs: ["Segments"], files: ["src/components/contacts/segments-tab.tsx", "src/app/(dashboard)/contacts/segments/page.tsx"] },

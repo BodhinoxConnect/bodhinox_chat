@@ -317,6 +317,10 @@ export const CASES: Case[] = [
   { route: 'conversations/[id]/chat-link', method: 'GET', params: id('conversationId'), env: CHAT_LINKS_ON },
   // v2.1-d: one row of the CRM log, sent again.
   { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON },
+  // v2.1-h: the CRM details of another workspace's contact are not found, and nothing is queued for it.
+  { route: 'contacts/[id]/crm', method: 'GET', params: id('contactId'), env: CRM_ON },
+  { route: 'contacts/[id]/crm/[provider]/refresh', method: 'POST', params: (b) => ({ id: b.contactId, provider: 'hubspot' }), body: () => ({ auto: false }), env: CRM_ON },
+  { route: 'contacts/[id]/crm/[provider]/add', method: 'POST', params: (b) => ({ id: b.contactId, provider: 'hubspot' }), env: CRM_ON },
   { route: 'account/incoming-hooks/[id]', method: 'PATCH', params: extra('incomingHook'), body: () => ({ enabled: false }), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]', method: 'DELETE', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/receipts', method: 'GET', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },

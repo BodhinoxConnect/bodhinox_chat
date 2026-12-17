@@ -53,6 +53,7 @@ import { useCan } from '@/hooks/use-can';
 import { useWorkspaceChannels } from '@/hooks/use-workspace-channels';
 import type { ContactOverview, TimelineEvent } from '@/lib/contacts/profile';
 import type { Channel, Contact, ContactNote, Deal, MessageTemplate, Tag } from '@/types';
+import CrmSection from '@/components/inbox/crm-section';
 import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
@@ -849,6 +850,9 @@ export function ContactProfile({ contactId, shopStats }: { contactId: string; sh
           {canEdit && <ContactPayments contactId={contactId} className={CARD} titleClassName={CARD_TITLE} />}
 
           <ContactAppointmentsCard contactId={contact.id} contactName={contact.name} />
+
+          {/* v2.1-h: the linked CRM record; renders nothing unless a CRM is switched on and connected. */}
+          <CrmSection key={contact.id} contactId={contact.id} variant="card" className={CARD} titleClassName={CARD_TITLE} />
 
           {/* Deals */}
           <section className={CARD} aria-labelledby="ct-deals" data-support-area="contacts.profile.deals">

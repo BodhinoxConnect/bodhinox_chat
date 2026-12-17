@@ -26445,6 +26445,9 @@
       "activity_required_fields": "Esta actividad tiene campos obligatorios, así que las llamadas no se podrían guardar. Hazlos opcionales en LeadSquared o usa otra actividad.",
       "unexpected_answer": "El CRM dio una respuesta que no pudimos leer. No se guardó nada.",
       "no_permission": "Estas claves no tienen suficiente acceso. Usa las claves de un usuario administrador.",
+      "not_linked": "Este contacto aún no está vinculado a un registro del CRM.",
+      "no_phone": "Este contacto no tiene número de teléfono, así que no se puede añadir.",
+      "needs_review": "Puede que un intento anterior haya llegado. Un administrador debe revisarlo primero en Por revisar.",
       "generic": "Algo salió mal. Inténtalo de nuevo."
     },
     "leadsquared": {
@@ -26530,6 +26533,45 @@
     "alert": {
       "title": "Vuelve a conectar {provider}",
       "text": "{provider} ya no acepta el acceso, así que no se envían los contactos nuevos. Abre Ajustes para volver a conectar."
+    },
+    "panel": {
+      "linkedRecord": "Registro vinculado",
+      "owner": "Propietario",
+      "stage": "Etapa",
+      "company": "Empresa",
+      "lastActivity": "Última actividad",
+      "open": "Abrir en {provider}",
+      "refresh": "Actualizar",
+      "updated": "Actualizado {when}",
+      "notRead": "Aún no leído",
+      "missing": "Este registro ya no está en {provider}. Estos son los últimos datos que leímos.",
+      "refused": "No se pudieron leer algunos campos elegidos.",
+      "unreachable": "{provider} no respondió. Estos son los últimos datos que leímos.",
+      "slow": "Esto tarda más de lo normal. Actualiza más tarde.",
+      "notLinked": "No está vinculado a un registro de {provider}.",
+      "add": "Añadir a {provider}",
+      "addHint": "Primero buscamos a esta persona y solo la añadimos si no está.",
+      "adding": "Añadiendo…",
+      "noPhone": "Solo se pueden añadir contactos con número de teléfono.",
+      "failed": "No añadido: {reason}",
+      "notFound": "Marcado como enviado, pero no se encontró a esta persona en {provider}.",
+      "tryAgain": "Intentar de nuevo",
+      "unknown": "No es seguro que haya llegado. Un administrador debe revisarlo en Por revisar.",
+      "attention": "{provider} necesita un nuevo inicio de sesión. Pide a un administrador que lo vuelva a conectar.",
+      "failedToast": "No funcionó. Inténtalo de nuevo."
+    },
+    "display": {
+      "row": "Campos junto al chat",
+      "rowCount": "{count, plural, =0 {Solo los datos estándar} one {# campo adicional} other {# campos adicionales}}",
+      "title": "Campos junto al chat",
+      "text": "Elige hasta {max} campos de {provider} para mostrar junto al chat y en la página del contacto. Todos en este espacio de trabajo pueden verlos.",
+      "search": "Buscar campos",
+      "count": "{count} de {max}",
+      "noMatch": "Ningún campo coincide.",
+      "missing": "El campo ya no está disponible",
+      "save": "Guardar",
+      "saved": "Campos guardados.",
+      "choiceNote": "Los campos de opción muestran el valor guardado en {provider}, que puede diferir del texto que se ve allí."
     }
   }
 }

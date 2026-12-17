@@ -1,5 +1,5 @@
 // /api/integrations/crm/<provider> (v2.1-d), admin with Origin and CSRF proof.
-//   PATCH   { push_new_contacts?, field_map? }
+//   PATCH   { push_new_contacts?, field_map?, display_fields?: names[] (v2.1-h) }
 //   DELETE  removes the connection with its credentials, links and log. Works while the switch is off.
 import { NextResponse } from 'next/server';
 import { disconnectCrm, updateCrmSettings } from '@/lib/integrations/crm/connection';

@@ -1,13 +1,15 @@
-// Shared by the /api/integrations/crm routes (v2.1-d).
+// Shared by the /api/integrations/crm routes (v2.1-d) and the /api/contacts/<id>/crm routes (v2.1-h).
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { assertMutation, requireSession, type AuthContext } from '@/lib/auth/session';
+import { UUID_RE } from '@/lib/contacts/profile';
 import { getT } from '@/lib/i18n/translate';
 import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit';
 import { CrmRequestError, type CrmActor } from './connection';
 import { isCrmProvider, type CrmProvider } from './providers';
+import { crmAvailable } from './registry';
 
 export const CRM_NO_STORE = { 'Cache-Control': 'private, no-store' };
 export const crmNotFound = () => NextResponse.json({ error: 'Not found', code: 'not_found' }, { status: 404, headers: CRM_NO_STORE });
@@ -44,3 +46,20 @@ export function crmErrorResponse(error: unknown): NextResponse {
   response.headers.set('Cache-Control', 'private, no-store');
   return response;
 }
+
+/** v2.1-h. A change by an agent or above on one contact: live session, Origin and CSRF proof, role. The route adds its own rate limit. */
+export async function crmAgentMutation(request: Request): Promise<CrmActor> {
+  const session = await requireSession(request);
+  await assertMutation(request, session);
+  if (!hasMinRole(session.role, 'agent')) throw new ForbiddenError('This action requires an agent role');
+  return crmActorOf(session);
+}
+
+/** The contact and CRM of a /api/contacts/<id>/crm/<provider> route; null (404) for a bad id, an unknown CRM or one that is switched off here. */
+export async function crmContactOf(params: Promise<{ id: string; provider: string }>): Promise<{ contactId: string; provider: CrmProvider } | null> {
+  const { id } = await params;
+  const provider = await crmProviderOf(params);
+  return UUID_RE.test(id) && provider && crmAvailable(provider) ? { contactId: id, provider } : null;
+}
+
+export const crmAccepted = (body: unknown) => NextResponse.json(body, { status: 202, headers: CRM_NO_STORE });

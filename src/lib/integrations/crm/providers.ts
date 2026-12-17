@@ -15,7 +15,7 @@ export const CRM_PROVIDER_AUTH: Record<CrmProvider, 'oauth' | 'keys'> = {
 export const isCrmProvider = (value: unknown): value is CrmProvider =>
   typeof value === 'string' && (CRM_PROVIDERS as readonly string[]).includes(value);
 
-/** Only contact_push has a job today; the others are for v2.1-h, i and j. */
+/** contact_push and record_refresh (v2.1-h) have a job today; the others are for v2.1-i and j. */
 export const CRM_SYNC_KINDS = ['contact_push', 'record_refresh', 'chat_log', 'ai_summary', 'call_log', 'chat_link'] as const;
 export type CrmSyncKind = (typeof CRM_SYNC_KINDS)[number];
 
@@ -34,7 +34,7 @@ export type CrmLogCode = (typeof CRM_LOG_CODES)[number];
 /** Refusals of the routes and ?crm_result= values of the callback (Crm.errors.* in the translations). */
 export const CRM_ERROR_CODES = [
   'not_enabled', 'signed_out', 'forbidden', 'denied', 'invalid_state', 'auth', 'missing_scopes', 'plan_limit', 'provider_unreachable',
-  'save_failed', 'not_connected', 'reconnect_needed', 'invalid_request', 'not_retryable',
+  'save_failed', 'not_connected', 'reconnect_needed', 'invalid_request', 'not_retryable', 'not_linked', 'no_phone', 'needs_review',
   'api_disabled', 'missing_permission', 'no_refresh_token', 'host_not_allowed', 'too_many_fields',
   // Connecting with keys (v2.1-g).
   'invalid_host', 'invalid_keys', 'invalid_activity_code', 'activity_required_fields', 'unexpected_answer', 'no_permission',
@@ -50,6 +50,9 @@ export interface CrmField { name: string; label: string; type: CrmFieldType }
 /** One extra field: a custom field of the workspace and the CRM field it fills. */
 export interface CrmFieldMapEntry { custom_field_id: string; target: string; type: CrmFieldType }
 export const CRM_FIELD_MAP_MAX = 20;
+/** v2.1-h: one CRM field shown beside the chat. The label is the CRM's own. */
+export interface CrmDisplayField { name: string; label: string }
+export const CRM_DISPLAY_FIELDS_MAX = 8;
 
 export interface CrmConnectionDto {
   status: CrmConnectionStatus;
@@ -59,6 +62,7 @@ export interface CrmConnectionDto {
     external_label: string;
     push_new_contacts: boolean;
     field_map: CrmFieldMapEntry[];
+    display_fields: CrmDisplayField[];
     last_error_code: string | null;
     last_synced_at: string | null;
     /** The choices made at sign-in, for a CRM that has them (Salesforce). */
@@ -66,6 +70,32 @@ export interface CrmConnectionDto {
   } | null;
 }
 export interface CrmProviderDto { provider: CrmProvider; available: boolean; connection: CrmConnectionDto | null }
+
+/** Why the details beside the chat are not complete (v2.1-h). Older values stay visible. */
+export const CRM_PANEL_ERRORS = ['record_missing', 'fields_refused', 'unreachable'] as const;
+export type CrmPanelError = (typeof CRM_PANEL_ERRORS)[number];
+/** One connected CRM beside the chat: GET /api/contacts/<id>/crm. */
+export interface CrmPanelRecord {
+  provider: CrmProvider;
+  connection: CrmConnectionStatus;
+  linked: boolean;
+  name: string | null;
+  owner: string | null;
+  stage: string | null;
+  company: string | null;
+  last_activity: string | null;
+  extra: { label: string; value: string }[];
+  url: string | null;
+  error: CrmPanelError | null;
+  synced_at: string | null;
+  tried_at: string | null;
+  stale: boolean;
+  /** How the last try to add this contact ended. */
+  push: { status: CrmLogStatus; code: string | null; updated_at: string } | null;
+  has_phone: boolean;
+  /** Agents and above, while the connection works. */
+  can_act: boolean;
+}
 
 export interface CrmLogRow {
   id: string;
