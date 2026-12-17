@@ -26,9 +26,7 @@ CREATE TABLE message_transcripts (
   CONSTRAINT message_transcripts_ready_text CHECK ((status = 'ready') = (text IS NOT NULL))
 );
 
--- Inbox search; queries must use exactly this expression (transcriptSearchVector in src/lib/inbox/message-search.ts).
-CREATE INDEX message_transcripts_search_idx ON message_transcripts
-  USING gin (to_tsvector('simple'::regconfig, COALESCE(text, '')));
+-- No full-text index: under row security the app role narrows by workspace (the primary key) and would not use one.
 
 ALTER TABLE message_transcripts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE message_transcripts FORCE ROW LEVEL SECURITY;

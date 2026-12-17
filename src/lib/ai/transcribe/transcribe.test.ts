@@ -90,6 +90,9 @@ describe('audio checks', () => {
     expect(oggDurationSeconds(ogg(12))).toBe(12);
     expect(oggDurationSeconds(ogg(12).slice(0, 40))).toBeNull();
     expect(oggDurationSeconds(bytes('OggS', Array(80).fill(0)))).toBeNull();
+    // Trailing bytes, and a last page on which no packet ends (granule -1), are passed over.
+    expect(oggDurationSeconds(bytes([...ogg(12)], Array(500).fill(0x4f)))).toBe(12);
+    expect(oggDurationSeconds(bytes([...ogg(12)], 'OggS', [0, 0], Array(8).fill(0xff), Array(13).fill(0)))).toBe(12);
   });
 
   it('measures Ogg by its duration and every file by its size', () => {

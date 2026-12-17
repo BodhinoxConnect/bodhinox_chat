@@ -208,18 +208,15 @@ export async function searchInboxMessages(
   const mode = searchModeFor(input.query);
   const digits = mode === 'phone' ? phoneQueryDigits(input.query)! : null;
   const transcripts = voiceTranscriptsEnabled();
-  // The written voice notes whose text contains the query (contains and phone modes).
+  // The written voice notes that match: read once, beside the messages, whose newest-first scan keeps its filters and limit.
   const inTranscripts = transcripts
-    ? Prisma.sql`m.id IN (SELECT tr.message_id FROM message_transcripts tr WHERE tr.account_id = ${ctx.accountId}::uuid AND tr.text ILIKE ${likePattern(input.query)})`
+    ? Prisma.sql`m.id IN (SELECT tr.message_id FROM message_transcripts tr WHERE tr.account_id = ${ctx.accountId}::uuid AND ${
+        mode === 'fulltext'
+          ? Prisma.sql`${transcriptSearchVector('tr')} @@ websearch_to_tsquery('simple', ${input.query})`
+          : Prisma.sql`tr.text ILIKE ${likePattern(input.query)}`})`
     : null;
   let match: Prisma.Sql;
-  if (mode === 'fulltext' && transcripts) {
-    // A union, so each table is read on its own.
-    match = Prisma.sql`m.id IN (
-      SELECT s.id FROM messages s WHERE s.account_id = ${ctx.accountId}::uuid AND ${messageSearchVector('s')} @@ websearch_to_tsquery('simple', ${input.query})
-      UNION SELECT tr.message_id FROM message_transcripts tr
-        WHERE tr.account_id = ${ctx.accountId}::uuid AND ${transcriptSearchVector('tr')} @@ websearch_to_tsquery('simple', ${input.query}))`;
-  } else if (mode === 'fulltext') {
+  if (mode === 'fulltext') {
     match = Prisma.sql`${messageSearchVector('m')} @@ websearch_to_tsquery('simple', ${input.query})`;
   } else if (mode === 'contains' || mask) {
     match = Prisma.sql`m.content_text ILIKE ${likePattern(input.query)}`;
@@ -231,7 +228,7 @@ export async function searchInboxMessages(
                         AND m2.created_at IS NOT NULL
                       ORDER BY m2.created_at DESC, m2.id DESC LIMIT 1)))`;
   }
-  if (mode !== 'fulltext' && inTranscripts) match = Prisma.sql`(${match} OR ${inTranscripts})`;
+  if (inTranscripts) match = Prisma.sql`(${match} OR ${inTranscripts})`;
 
   const { filters } = input;
   const conditions: Prisma.Sql[] = [Prisma.sql`m.account_id = ${ctx.accountId}::uuid`, Prisma.sql`m.created_at IS NOT NULL`, match];

@@ -9,7 +9,6 @@ import { handleJob } from '@/lib/jobs/handlers';
 import { withJobScope } from '@/lib/jobs/scope';
 import { listInboxConversations } from '@/lib/inbox/conversation-list';
 import { parseListQuery } from '@/lib/inbox/inbox-filters';
-import { transcriptSearchVector } from '@/lib/inbox/message-search';
 import { parseInboxSearchParams, searchInboxMessages } from '@/lib/inbox/search';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { encrypt } from '@/lib/whatsapp/encryption';
@@ -260,18 +259,25 @@ describe.skipIf(!databases)('voice note transcripts (real database)', { timeout:
       expect((await listInboxConversations(agent.context, parseListQuery(new URLSearchParams()))).features ?? {}).not.toHaveProperty('voice_transcripts');
     });
 
-    // As the table's owner: for the app role PostgreSQL checks row security first and narrows by workspace instead, as for messages.
-    it('searches on the expression its index has', async () => {
-      const client = await fixtureOwnerPool().connect();
-      try {
-        await client.query('BEGIN; SET LOCAL enable_seqscan = off');
-        const { rows } = await client.query(`EXPLAIN SELECT message_id FROM message_transcripts tr
-          WHERE ${transcriptSearchVector('tr').sql} @@ websearch_to_tsquery('simple', 'marmalade')`);
-        expect(rows.map((r) => r['QUERY PLAN']).join('\n')).toContain('message_transcripts_search_idx');
-      } finally {
-        await client.query('ROLLBACK');
-        client.release();
-      }
+    it('finds typed and spoken words together, newest first, page by page and inside the dates', async () => {
+      const note = await voice(a);
+      await ready(a, note, 'where is my persimmon crate');
+      const typed = async (text: string, minutes: number) => (await q(
+        `INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,created_at) VALUES($1,$2,'customer','text',$3,now() - $4 * interval '1 minute') RETURNING id`,
+        [a.accountId, a.conversationId, text, minutes]))[0].id as string;
+      const recent = await typed('the persimmon is here', 10);
+      const old = await typed('one persimmon please', 60 * 24 * 10);
+      await typed('nothing to see', 1);
+      const { agent } = a.users;
+      const ids = async (params: Record<string, string>) => {
+        const out = await withTenant(agent.context, (tx) => searchInboxMessages(tx, member(agent), parseInboxSearchParams(new URLSearchParams({ q: 'persimmon', ...params }), agent.userId)));
+        return { ids: out.results.map((r) => r.message_id), next: out.next_cursor };
+      };
+      expect((await ids({})).ids).toEqual([note, recent, old]);
+      const first = await ids({ limit: '1' });
+      expect(first.ids).toEqual([note]);
+      expect((await ids({ limit: '2', cursor: first.next! })).ids).toEqual([recent, old]);
+      expect((await ids({ from: new Date(Date.now() - 86_400_000).toISOString() })).ids).toEqual([note, recent]);
     });
   });
 

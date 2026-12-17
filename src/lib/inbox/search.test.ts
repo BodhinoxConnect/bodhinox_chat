@@ -143,7 +143,11 @@ describe('searchInboxMessages', () => {
       expect(off.sql).toContain('m.created_at, m.content_text, ct.name AS contact_name');
       vi.stubEnv('VOICE_TRANSCRIPTS_ENABLED', 'true');
       const on = await sqlOf(query);
-      expect(on.sql).toContain('tr.account_id = ?::uuid');
+      expect(on.sql).toContain('OR m.id IN (SELECT tr.message_id FROM message_transcripts tr WHERE tr.account_id = ?::uuid');
+      // The messages keep their own condition on the outer row, so dates, cursor and limit still bound the scan.
+      expect(on.sql).not.toContain('UNION');
+      expect(on.sql).not.toContain('FROM messages s');
+      if (query === 'refund') expect(on.sql).toContain("(to_tsvector('simple'::regconfig, COALESCE(m.content_text, '')) @@ websearch_to_tsquery('simple', ?) OR");
       expect(on.values.filter((value) => value === ACCOUNT).length).toBeGreaterThan(off.values.filter((value) => value === ACCOUNT).length);
     }
     vi.unstubAllEnvs();

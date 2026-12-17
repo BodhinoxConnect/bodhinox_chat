@@ -47,7 +47,9 @@ describe('GET /api/ai/settings', () => {
     const response = await GET()
     expect(h.requireRole).toHaveBeenCalledWith('admin')
     expect(h.requirePermission).toHaveBeenCalledWith({ accountId: ctx.accountId, userId: ctx.userId, role: 'admin' }, 'ai.settings')
-    expect(await response.json()).toEqual({ settings: DEFAULT_AI_SETTINGS, deployment_enabled: true, configured: false,
+    const settings: Partial<typeof DEFAULT_AI_SETTINGS> = { ...DEFAULT_AI_SETTINGS }
+    delete settings.transcripts_enabled
+    expect(await response.json()).toEqual({ settings, deployment_enabled: true, configured: false,
       holding_message_default: 'Standard holding text', rewrite_available: false })
     expect(h.holdingMessageDefaultFor).toHaveBeenCalledWith({}, ctx.accountId)
   })
@@ -62,7 +64,11 @@ describe('GET /api/ai/settings', () => {
   it('offers voice note transcripts only with the switch on and a provider set up', async () => {
     vi.stubEnv('AI_TRANSCRIBE_PROVIDER', 'openai')
     vi.stubEnv('AI_TRANSCRIBE_API_KEY', 'test-only-key')
-    expect(await (await GET()).json()).not.toHaveProperty('transcripts_available')
+    for (const off of [await (await GET()).json(), await (await put({ summaries_enabled: true })).json()]) {
+      expect(off).not.toHaveProperty('transcripts_available')
+      expect(off.settings).toHaveProperty('summaries_enabled')
+      expect(off.settings).not.toHaveProperty('transcripts_enabled')
+    }
     expect(parseSettingsPatch({ transcripts_enabled: true })).toBeNull()
     expect(parseSettingsPatch({ summaries_enabled: true, transcripts_enabled: 'x' })).toEqual({ summaries_enabled: true })
     vi.stubEnv('VOICE_TRANSCRIPTS_ENABLED', 'true')

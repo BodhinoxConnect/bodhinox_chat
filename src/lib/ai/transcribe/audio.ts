@@ -46,8 +46,8 @@ export function oggDurationSeconds(b: Uint8Array): number | null {
   const head = 27 + b[26];
   if (!ascii(b, head, 'OpusHead') || b.length < head + 12) return null;
   const preSkip = view.getUint16(head + 10, true);
-  for (let i = b.length - 14; i > head; i--) {
-    if (!ascii(b, i, 'OggS')) continue;
+  const buffer = Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+  for (let i = buffer.lastIndexOf('OggS', b.length - 14); i > head; i = buffer.lastIndexOf('OggS', i - 1)) {
     const granule = view.getBigInt64(i + 6, true);
     if (granule < BigInt(0)) continue; // -1: no packet ends on this page
     const seconds = (Number(granule) - preSkip) / 48_000;
@@ -62,6 +62,7 @@ export function oggDurationSeconds(b: Uint8Array): number | null {
  * shortcut: size stands in for length outside Ogg; add a parser if real notes are wrongly refused.
  */
 export function overLength(b: Uint8Array, kind: AudioKind, maxSeconds: number): boolean {
+  if (b.length > maxSeconds * BYTES_PER_SECOND) return true;
   const seconds = kind === 'ogg' ? oggDurationSeconds(b) : null;
-  return (seconds !== null && seconds > maxSeconds) || b.length > maxSeconds * BYTES_PER_SECOND;
+  return seconds !== null && seconds > maxSeconds;
 }

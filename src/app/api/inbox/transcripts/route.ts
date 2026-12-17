@@ -1,6 +1,7 @@
 // GET /api/inbox/transcripts?conversation_id= (v1.5-a): every member, viewers included; 404 while VOICE_TRANSCRIPTS_ENABLED is off.
 //   The written voice notes of a chat the caller can see (newest 500), and what they may do:
-//   200 { transcripts: [{ message_id, status, text, language, error_code }], can_transcribe, can_translate }.
+//   200 { transcripts: [{ message_id, status, text, language, error_code }], can_transcribe, can_translate, auto_transcribe }
+//   (auto_transcribe, for every role: a new voice note is written out by itself, so its row is on its way).
 //   A chat that does not exist or is not theirs gives an empty list. Read-only; no provider call.
 
 import { NextResponse } from 'next/server';
@@ -26,9 +27,11 @@ export async function GET(request: Request) {
     const member = tenantOf(ctx);
     const view = await withTenant(member, async (tx) => {
       const assist = hasMinRole(ctx.role, 'agent') && await can(tx, ctx, 'ai.assist');
+      const available = await transcriptsAvailable(tx, ctx.accountId);
       return {
         transcripts: await listConversationTranscripts(tx, ctx.accountId, conversationId),
-        can_transcribe: assist && await transcriptsAvailable(tx, ctx.accountId),
+        can_transcribe: assist && available,
+        auto_transcribe: available,
         can_translate: assist && (await isAiFeatureAvailable(tx, member, 'translate')).ok,
       };
     });

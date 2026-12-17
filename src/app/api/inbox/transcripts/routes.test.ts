@@ -52,7 +52,7 @@ describe('GET', () => {
     const row = { message_id: ID, status: 'ready', text: 'Hi', language: 'en', error_code: null };
     h.list.mockResolvedValue([row]);
     const res = await get();
-    expect(await res.json()).toEqual({ transcripts: [row], can_transcribe: true, can_translate: true });
+    expect(await res.json()).toEqual({ transcripts: [row], can_transcribe: true, can_translate: true, auto_transcribe: true });
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
     expect(h.requireRole).toHaveBeenCalledWith('viewer');
     expect(h.list).toHaveBeenCalledWith({}, ctx.accountId, ID);
@@ -60,7 +60,7 @@ describe('GET', () => {
 
   it('lets a viewer, and an agent without the AI permission, only read', async () => {
     h.requireRole.mockResolvedValueOnce({ ...ctx, role: 'viewer' });
-    expect(await (await get()).json()).toMatchObject({ can_transcribe: false, can_translate: false });
+    expect(await (await get()).json()).toMatchObject({ can_transcribe: false, can_translate: false, auto_transcribe: true });
     h.can.mockResolvedValueOnce(false);
     expect(await (await get()).json()).toMatchObject({ can_transcribe: false, can_translate: false });
   });
