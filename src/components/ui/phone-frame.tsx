@@ -3,8 +3,8 @@
 /**
  * The shared phone preview for campaigns, templates, catalogue messages and the AI test chat: the same
  * handset as the flow and Inbox previews (flows/phone-frame) — dark bezel, status bar round the camera
- * island, WhatsApp's chat header and wallpaper, home indicator — but with a flexible height: it sizes to
- * its messages (or fills its parent with `fill`) instead of the flow preview's fixed 632px.
+ * island, WhatsApp's chat header and wallpaper, home indicator. Its chat area is a phone-shaped 460px that
+ * scrolls (or fills its parent with `fill`), close to the flow preview's 632px handset.
  */
 
 import type { ReactNode, Ref } from 'react';
@@ -38,7 +38,7 @@ export function PhoneFrame({ who, subtitle, children, footer, className, bodyCla
       skin.screen, fill && 'h-full min-h-0', className,
     )}>
       {/* Status bar round the camera island. */}
-      <div aria-hidden className={cn('relative flex h-7 shrink-0 items-center justify-between px-5 text-[11px] font-semibold', skin.bar)}>
+      <div aria-hidden className={cn('relative flex h-7 shrink-0 items-center justify-between px-5 text-xs font-semibold', skin.bar)}>
         <span className="tabular-nums">9:41</span>
         <span className="absolute top-1 left-1/2 h-[18px] w-[70px] -translate-x-1/2 rounded-full bg-black" />
         <span className="flex items-center gap-0.5">
@@ -53,7 +53,7 @@ export function PhoneFrame({ who, subtitle, children, footer, className, bodyCla
         <PhoneAvatar channel="whatsapp" initial={who} />
         <span className="min-w-0 flex-1 leading-tight">
           <span className="block truncate text-[13px] font-semibold">{who}</span>
-          {subtitle ? <span className={cn('block truncate text-[11px]', skin.muted)}>{subtitle}</span> : null}
+          {subtitle ? <span className={cn('block truncate text-xs', skin.muted)}>{subtitle}</span> : null}
         </span>
         <span aria-hidden className={cn('flex shrink-0 items-center gap-2.5 pr-1', skin.icon)}>
           <Video className="size-4" />
@@ -64,7 +64,7 @@ export function PhoneFrame({ who, subtitle, children, footer, className, bodyCla
         ref={bodyRef}
         aria-live={live ? 'polite' : undefined}
         className={cn('slim-scroll flex flex-col gap-1 overflow-y-auto px-2.5 py-3', skin.wallpaper,
-          fill ? 'min-h-0 flex-1' : 'max-h-[400px] min-h-[200px]', bodyClassName)}
+          fill ? 'min-h-0 flex-1' : 'h-[460px]', bodyClassName)}
       >
         {children}
       </div>
