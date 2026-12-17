@@ -171,6 +171,8 @@ export function SegmentsTab() {
         return `${fieldLabel}: ${c.value ? ts('yes') : ts('no')}`;
       case 'ad':
         return `${ts(`ops.${c.op}`)} ${c.adIds.length ? c.adIds.join(', ') : ts('anyAd')}`;
+      case 'chat_link':
+        return `${ts(`ops.${c.op}`)} ${c.linkIds.length ? ts('chatLinksChosen', { count: c.linkIds.length }) : ts('anyChatLink')}`;
       case 'lead_form':
         return `${ts(`ops.${c.op}`)} ${c.formIds.length ? c.formIds.join(', ') : ts('anyForm')}`;
       case 'instagram':

@@ -47,6 +47,8 @@ import { ConsentSection } from '@/components/inbox/consent';
 import { ChannelGlyph } from '@/components/inbox/channel-glyph';
 import { WebsiteVisitSection } from '@/components/inbox/website-visit-section';
 import { AdReferralBadge } from '@/components/inbox/ad-referral-badge';
+import { ChatSourceBadge } from '@/components/inbox/chat-source-badge';
+import { chatSourceTrackingUiEnabled } from '@/lib/chat-links/config';
 import { CallPermissionPanel } from '@/components/calls/call-permission-panel';
 import { ConversationAccountBadge } from '@/components/instagram/conversation-account';
 import { useInstagramAccounts } from '@/components/instagram/use-instagram-accounts';
@@ -373,6 +375,10 @@ export function ContactSidebar({
               {/* Started from an ad; renders nothing otherwise. */}
               {conversationId && channel !== 'instagram' && (
                 <span className="mt-2 inline-flex max-w-full empty:hidden"><AdReferralBadge conversationId={conversationId} /></span>
+              )}
+              {/* v1.3-j: the tracked chat link or QR code this chat came from; renders nothing otherwise. */}
+              {conversationId && channel !== 'instagram' && chatSourceTrackingUiEnabled() && (
+                <span className="mt-2 inline-flex max-w-full empty:hidden"><ChatSourceBadge conversationId={conversationId} /></span>
               )}
               {/* v2.0-c: permission to call; renders nothing while outbound calling is off. */}
               {conversationId && <CallPermissionPanel conversationId={conversationId} channel={channel} />}

@@ -1061,6 +1061,9 @@
       "startedFromPost": "Iniciada desde una publicación de Facebook o Instagram",
       "viewAd": "Ver anuncio"
     },
+    "chatSource": {
+      "cameFrom": "Vino de: {name}"
+    },
     "channel": {
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
@@ -1852,6 +1855,7 @@
         "list": "Lista",
         "campaign": "Campaña",
         "ad": "Hizo clic en un anuncio",
+        "chat_link": "Vino de un enlace de chat",
         "lead_form": "Formulario de clientes potenciales",
         "instagram": "Identidad de Instagram",
         "instagram_profile": "Perfil de Instagram",
@@ -1876,6 +1880,8 @@
         "in_none": "no está en ninguna de",
         "clicked_any": "inició un chat desde",
         "clicked_none": "nunca inició un chat desde",
+        "came_any": "escribió desde",
+        "came_none": "nunca escribió desde",
         "submitted_any": "envió",
         "submitted_none": "nunca envió",
         "has_identity": "tiene una identidad de Instagram",
@@ -1906,6 +1912,8 @@
       "adIdsLabel": "ID de anuncios",
       "adIdsPlaceholder": "Cualquier anuncio, o ID separados por comas",
       "anyAd": "cualquier anuncio",
+      "anyChatLink": "cualquier enlace con seguimiento",
+      "chatLinksChosen": "{count, plural, one {# enlace elegido} other {# enlaces elegidos}}",
       "formIdsLabel": "Formularios de clientes potenciales",
       "anyForm": "cualquier formulario",
       "formIdsPlaceholder": "Cualquier formulario, o ID de formularios separados por comas",
@@ -2443,6 +2451,17 @@
         "lists": "Listas",
         "tasks": "Tareas"
       }
+    },
+    "shopStats": {
+      "paidOrders": "Pedidos pagados",
+      "netSpend": "Gasto neto",
+      "averageOrder": "Pedido medio",
+      "firstOrder": "Primer pedido",
+      "lastOrder": "Último pedido",
+      "betweenOrders": "Tiempo entre pedidos",
+      "aboutDays": "{days, plural, =0 {Menos de un día} one {Aprox. # día} other {Aprox. # días}}",
+      "topCategories": "Categorías principales",
+      "capped": "Las cifras abarcan los {count, number} pedidos pagados más recientes."
     }
   },
   "Pipelines": {
@@ -4750,6 +4769,14 @@
         "frequencyFirstHelp": "Quien vuelve a comentar en la misma publicación no recibe el mensaje otra vez.",
         "frequencyEveryHelp": "Cada comentario que coincida vuelve a iniciar el flujo, cuando haya terminado el anterior de esa persona.",
         "badCommentFrequency": "Elige qué comentarios inician el flujo.",
+        "publicReplyWhen": "Publicar la respuesta pública",
+        "publicReplyAlways": "Siempre",
+        "publicReplyDmRefused": "Solo si Instagram rechaza el mensaje directo",
+        "backupInactive": "Todavía no está activo: este activador no publica ninguna respuesta pública. Elige Siempre para publicarla.",
+        "backupReplies": "Respuestas de respaldo",
+        "backupRepliesHelp": "Se publica debajo del comentario solo cuando Instagram no entrega el mensaje directo, por ejemplo, si la persona no acepta mensajes. Todo el mundo puede verla. Cada vez se elige una. Hasta {max}.",
+        "badPublicReplyWhen": "Elige cuándo se publica la respuesta pública.",
+        "needsBackupReply": "Añade al menos una respuesta de respaldo.",
         "chooseAccountFirst": "Elige una cuenta de Instagram para escoger sus publicaciones.",
         "loadingPosts": "Cargando publicaciones…",
         "untitledPost": "Publicación sin texto",
@@ -9620,7 +9647,8 @@
       "invalid_pause": "La pausa tras la respuesta de un agente debe ser un número entero de minutos entre 1 y 10080, o hasta reanudarla.",
       "invalid_assignment": "Elige cómo se asignan las conversaciones nuevas: desactivado, de forma equitativa o según tus reglas.",
       "invalid_visibility": "Elige qué conversaciones pueden ver los agentes.",
-      "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440."
+      "invalid_handoff_reminder": "El recordatorio debe ser un número entero de minutos entre 0 y 1440.",
+      "invalid_read_receipts": "Las confirmaciones de lectura deben estar activadas o desactivadas."
     },
     "routingRules": {
       "invalid_name": "Ponle a la regla un nombre de hasta 120 caracteres.",
@@ -10275,6 +10303,13 @@
       "label": "Recordar después de",
       "off": "Desactivado",
       "minutes": "{count, plural, one {# minuto} other {# minutos}}",
+      "save": "Guardar",
+      "saved": "Guardado"
+    },
+    "readReceipts": {
+      "title": "Confirmaciones de lectura (marcas azules)",
+      "label": "Mostrar a los clientes cuándo se leen sus mensajes",
+      "description": "Si está activado, al abrir un chat de WhatsApp o marcarlo como leído el cliente ve las marcas azules. Los mensajes que llegan con el chat abierto también cuentan como leídos. No se aplica a Instagram ni al chat web. El indicador de escritura del asistente de IA también muestra los mensajes como leídos cuando responde.",
       "save": "Guardar",
       "saved": "Guardado"
     },
@@ -25039,5 +25074,82 @@
     "addHere": "Añadir tarea",
     "emptyHere": "No hay tareas abiertas.",
     "viewAll": "Todas las tareas"
+  },
+  "ChatLinks": {
+    "title": "Enlaces de chat y códigos QR con seguimiento",
+    "footer": "Un chat solo se cuenta si el cliente envía el mensaje sin quitar la parte (ref ...). Los clics se guardan 90 días.",
+    "newLink": "Nuevo enlace con seguimiento",
+    "editLink": "Editar enlace con seguimiento",
+    "formDesc": "Crea un enlace para cada cartel, publicación o página y mira cuál trae clientes.",
+    "empty": "Aún no hay enlaces con seguimiento. Crea uno para cada lugar donde compartes tu número.",
+    "loadFailed": "No se pudieron cargar los enlaces. Inténtalo de nuevo.",
+    "saveFailed": "No se pudo guardar el enlace. Inténtalo de nuevo.",
+    "exportFailed": "No se pudieron exportar los enlaces. Inténtalo de nuevo.",
+    "exportCsv": "Exportar CSV",
+    "created": "Enlace creado",
+    "saved": "Enlace guardado",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar. Inténtalo de nuevo.",
+    "clicks": "{count, plural, one {# clic} other {# clics}}",
+    "clicksOver": "Más de {count, number} clics",
+    "chats": "{count, plural, one {# chat} other {# chats}}",
+    "contacts": "{count, plural, one {# contacto} other {# contactos}}",
+    "tagged": "Añade la etiqueta {tag}",
+    "archived": "Archivado",
+    "numberGone": "Número eliminado: el enlace no se abre",
+    "copyLinkOf": "Copiar el enlace {name}",
+    "moreFor": "Más acciones para {name}",
+    "details": "Ver clics",
+    "edit": "Editar",
+    "qrPng": "Descargar código QR (PNG)",
+    "qrSvg": "Descargar código QR (SVG)",
+    "copyButton": "Copiar botón para web",
+    "buttonLabel": "Chatear por WhatsApp",
+    "archive": "Archivar",
+    "restore": "Restaurar",
+    "name": "Nombre",
+    "namePlaceholder": "Cartel del escaparate",
+    "number": "Número",
+    "chooseNumber": "Elige un número",
+    "prefill": "Mensaje predefinido (opcional)",
+    "prefillPlaceholder": "Hola, quiero más información.",
+    "prefillHint": "Añadimos un código corto como (ref ABC2345) al final. Nos dice qué enlace usó el cliente.",
+    "tag": "Añadir una etiqueta (opcional)",
+    "noTag": "Sin etiqueta",
+    "tagHint": "El contacto recibe esta etiqueta cuando escribe desde el enlace. Añadir una etiqueta puede iniciar automatizaciones. Cualquiera que conozca el código puede enviarlo, así que evita etiquetas que inicien automatizaciones costosas.",
+    "create": "Crear enlace",
+    "save": "Guardar",
+    "detailsDesc": "Los últimos 90 días. Las vistas previas y otros robots no se cuentan.",
+    "lastClick": "Último clic {date}",
+    "last30Days": "{count, plural, one {# clic en los últimos 30 días} other {# clics en los últimos 30 días}}",
+    "noClicks": "Aún no hay clics.",
+    "topPages": "De dónde vinieron los clics",
+    "directPage": "Código QR, app o página desconocida",
+    "devices": "Dispositivos",
+    "device": {
+      "mobile": "Teléfono",
+      "tablet": "Tableta",
+      "desktop": "Ordenador",
+      "bot": "Robot",
+      "other": "Desconocido"
+    },
+    "errors": {
+      "link_limit": "Tienes 200 enlaces en uso. Archiva uno primero.",
+      "total_limit": "Has llegado a 1000 enlaces, incluidos los archivados. Restaura y edita un enlace archivado.",
+      "number_not_found": "Este número no se puede usar para un enlace. Elige otro.",
+      "tag_not_found": "Esta etiqueta ya no existe. Elige otra.",
+      "invalid": "Revisa el nombre y el mensaje. El mensaje no puede contener un código (ref ...)."
+    },
+    "csv": {
+      "name": "Nombre",
+      "code": "Código",
+      "link": "Enlace",
+      "number": "Número",
+      "created": "Creado",
+      "clicks": "Clics (90 días)",
+      "chats": "Chats",
+      "contacts": "Contactos",
+      "archived": "Archivado"
+    }
   }
 }

@@ -289,6 +289,8 @@ export interface InboxBehaviourSettings {
   agent_visibility: AgentVisibility;
   /** v1.1-d: minutes before one reminder about an AI handoff nobody took; 0 = off. */
   handoff_reminder_minutes: number;
+  /** v1.3-q: opening an unread WhatsApp chat shows the customer blue ticks (acts only while READ_RECEIPTS_ENABLED is on). */
+  send_read_receipts: boolean;
 }
 
 export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
@@ -296,11 +298,12 @@ export const DEFAULT_INBOX_BEHAVIOUR: InboxBehaviourSettings = {
   auto_assign_mode: 'rules',
   agent_visibility: 'all',
   handoff_reminder_minutes: 15,
+  send_read_receipts: false,
 };
 
 /** The Stage 5 inbox setting keys; a PUT that leaves one out keeps the stored value. */
 export const INBOX_BEHAVIOUR_KEYS = [
-  'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes',
+  'agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'handoff_reminder_minutes', 'send_read_receipts',
 ] as const satisfies readonly (keyof InboxBehaviourSettings)[];
 
 /** v1.1-d: the handoff reminder delay the database check allows (0 = off). */

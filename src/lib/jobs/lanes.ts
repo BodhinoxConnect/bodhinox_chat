@@ -10,7 +10,7 @@
  *   flow.replay, ai.auto_reply_retry, ai.auto_reply_burst, ai.assess_conversation, ai.auto_label, whatsapp.status_retry,
  *   payment, billing and Zoom provider events, order and appointment notices, refunds and shipments.
  * - 'timers': everything periodic or due at a time: TIMER_JOB_TYPES.
- * - 'bulk': long-running passes and Graph API batches: BULK_JOB_TYPES.
+ * - 'bulk': long-running passes, Graph API batches and work that may come in bursts nobody waits on: BULK_JOB_TYPES.
  *
  * WORKER_CONCURRENCY=1 keeps the old single 'all' lane taking every type.
  */
@@ -39,6 +39,8 @@ export const BULK_JOB_TYPES = [
   // v1.2-d: one post to an incoming webhook link. One link accepts hundreds of posts a minute, so a burst must not hold
   // the inbound slots every workspace's customer messages wait for; this lane prefers workspaces with nothing running.
   'hooks.incoming',
+  // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues up to 5,000, due one a second so the workspace's campaign keeps its turns.
+  'whatsapp.mark_read',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;

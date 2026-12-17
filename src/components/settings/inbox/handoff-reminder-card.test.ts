@@ -14,10 +14,10 @@ describe('HandoffReminderCard save body', () => {
     const stored = {
       ...DEFAULT_INBOX_SETTINGS, working_hours: {}, instagram_away_message_enabled: true,
       agent_reply_pause_minutes: 60, auto_assign_mode: 'basic' as const, agent_visibility: 'assigned_or_team' as const,
-      handoff_reminder_minutes: 15,
+      handoff_reminder_minutes: 15, send_read_receipts: true,
     };
     const body = handoffReminderBody(stored, 30);
-    for (const key of ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility']) expect(body).not.toHaveProperty(key);
+    for (const key of ['agent_reply_pause_minutes', 'auto_assign_mode', 'agent_visibility', 'send_read_receipts']) expect(body).not.toHaveProperty(key);
     expect(body).toMatchObject({ timezone: stored.timezone, instagram_away_message_enabled: true, working_hours: {}, handoff_reminder_minutes: 30 });
     expect(handoffReminderBody(stored, 0)).toMatchObject({ handoff_reminder_minutes: 0 });
     // The input is not mutated (it is the card's state).

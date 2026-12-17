@@ -21,6 +21,7 @@
 //   - incoming webhook links (v1.2-d), per workspace: receipts older than 30 days; the mapped values of one still
 //     waiting (a send that needs review) are cleared after 7 days;
 //   - Instagram comment moderation actions (igp-d), per workspace: settled ones (never 'queued') older than 90 days;
+//   - clicks on tracked chat links (v1.3-j), per workspace: older than 90 days (the chats they brought are kept);
 //   - API request log (v1.3-o), per workspace: rows older than 30 days, then all but the newest 100,000;
 //     stored failed webhook payloads older than 7 days;
 //   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
@@ -33,6 +34,7 @@
 // every handler re-checks its own state rows, so a re-queued key is not a re-send.
 
 import { FAILED_PAYLOAD_DAYS } from '@/lib/api/logs-config';
+import { CLICK_RETENTION_DAYS } from '@/lib/chat-links/config';
 import { getAuthPrisma, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { deleteSupportObjects } from '@/lib/support/objects';
@@ -56,6 +58,7 @@ export const DATA_RETENTION = {
   incomingHookReceiptDays: 30,
   incomingHookFieldDays: 7,
   instagramCommentActionDays: 90,
+  chatLinkClickDays: CLICK_RETENTION_DAYS,
   apiRequestLogDays: 30,
   apiRequestLogMaxRows: 100_000,
   webhookFailedPayloadDays: FAILED_PAYLOAD_DAYS,
@@ -112,7 +115,7 @@ export interface RetentionResult {
   outboundIntents: number; domainEvents: number; supportFiles: number; supportDrafts: number; supportReceipts: number;
   authSessions: number; rateLimits: number; webchatOrphans: number; callRecordings: number; revokedMedia: number;
   incomingHookReceipts: number; instagramCommentActions: number;
-  apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number;
+  apiRequestLogs: number; webhookFailedPayloads: number; auditIps: number; chatLinkClicks: number;
 }
 
 /** A clean-up step that failed: its name and the PostgreSQL error code only (never row content). */
@@ -163,6 +166,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let apiRequestLogs = 0;
   let webhookFailedPayloads = 0;
   let auditIps = 0;
+  let chatLinkClicks = 0;
   // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
   let deletedUsers: string[] = [];
   await step('deleted_users', failed, async () => {
@@ -212,6 +216,9 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     instagramCommentActions += await step('instagram_comment_actions', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM instagram_comment_actions WHERE id IN (
       SELECT id FROM instagram_comment_actions WHERE account_id=${accountId}::uuid AND status <> 'queued'
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.instagramCommentActionDays}::int) LIMIT ${batchSize})`, db)));
+    chatLinkClicks += await step('chat_link_clicks', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM chat_link_clicks WHERE id IN (
+      SELECT id FROM chat_link_clicks WHERE account_id=${accountId}::uuid
+        AND clicked_at < now() - make_interval(days => ${DATA_RETENTION.chatLinkClickDays}::int) LIMIT ${batchSize})`, db)));
     apiRequestLogs += await step('api_request_log', failed, () => sweepApiRequestLog(accountId));
     webhookFailedPayloads += await step('webhook_failed_payloads', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`DELETE FROM webhook_failed_payloads WHERE id IN (
       SELECT id FROM webhook_failed_payloads WHERE account_id=${accountId}::uuid
@@ -231,7 +238,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
     SELECT key FROM auth_rate_limits WHERE reset_at < now() LIMIT ${batchSize})`));
   const result = { doneJobs, scheduleJobs, failedJobs, webhookReceipts, outboxEvents, outboundIntents, domainEvents,
     supportFiles, supportDrafts, supportReceipts, authSessions, rateLimits, webchatOrphans, callRecordings, revokedMedia, incomingHookReceipts, instagramCommentActions,
-    apiRequestLogs, webhookFailedPayloads, auditIps };
+    apiRequestLogs, webhookFailedPayloads, auditIps, chatLinkClicks };
   console.info('[data-retention] sweep', JSON.stringify(result));
   if (failed.length) throw new RetentionStepsFailedError([...new Set(failed)]);
   return result;

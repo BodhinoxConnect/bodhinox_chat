@@ -29,7 +29,9 @@
 // kept on the event. The account's own limits for public replies (igp-b: per hour,
 // per post, 1 in N comments) are exact: each reply reserves public_reply_at under
 // an advisory lock before it is sent, and one over a limit is skipped without an
-// outbound intent. Nothing runs while Instagram is off (instagramConfig() ===
+// outbound intent. 'refused' (igp-c, INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED) is never
+// stored, the event is 'rejected': it only tells a flow step that Meta refused the DM
+// just now, so the trigger's backup public reply may go. Nothing runs while Instagram is off (instagramConfig() ===
 // null). No comment text, reply text, token or Meta message is logged.
 import { Prisma } from '@prisma/client';
 import { getWorkerPrisma } from '@/lib/db/prisma';
@@ -40,10 +42,10 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { FLOW_TRIGGER_LIMITS, type IgCommentTriggerConfig } from '@/lib/flows/types';
 import { effectiveTriggers } from '@/lib/flows/flow-triggers';
 import { timerKey } from '@/lib/flows/timer-key';
-import { instagramConfig, instagramOwnerLimitsEnabled, missingScopes } from './config';
+import { instagramBackupPublicReplyEnabled, instagramConfig, instagramOwnerLimitsEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import {
-  isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
+  isMetaDmRefusal, isMetaThrottle, isMetaTokenInvalid, listMedia, metaErrorCode, quickRepliesFit, replyToComment, sendPrivateReply,
   validCommentReply, validInstagramText, type QuickReply,
   onConnection,
 } from './graph';
@@ -66,7 +68,9 @@ const SLOT_EARLY_MS = 30 * 1000;
 const MAX_FLOW_CHOICES = 100;
 
 export type PrivateReplyOutcome =
-  | 'disabled' | 'noop' | 'sent' | 'unknown' | 'expired' | 'rejected' | 'no_rule' | 'rate_limited' | 'throttled';
+  | 'disabled' | 'noop' | 'sent' | 'unknown' | 'expired' | 'rejected' | 'no_rule' | 'rate_limited' | 'throttled'
+  /** Meta refused this DM because of the person (isMetaDmRefusal); in memory only, stored as 'rejected'. */
+  | 'refused';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -305,7 +309,7 @@ async function deliver(accountId: string, eventId: string, plan: SendPlan, now: 
           code && /^[0-9:]{1,32}$/.test(code) ? code : null));
       }
       await settle(accountId, eventId, 'rejected', now);
-      return 'rejected';
+      return instagramBackupPublicReplyEnabled() && isMetaDmRefusal(error) ? 'refused' : 'rejected';
     }
     throw error;
   }

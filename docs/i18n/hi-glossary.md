@@ -264,3 +264,12 @@ An AI agent is "AI एजेंट" where a team agent could be meant; on the Kh
 | Brand tone | ब्रांड का लहजा |
 | Prompt (saved instruction) | निर्देश |
 | Dictate | बोलकर लिखें |
+
+## Terms added for tracked chat links (v1.3-j)
+
+| English | Hindi |
+| --- | --- |
+| Tracked link | ट्रैक लिंक |
+| Click (on a link) | क्लिक |
+| Pre-filled message | पहले से भरा मैसेज |
+| Robot (link preview) | रोबोट |

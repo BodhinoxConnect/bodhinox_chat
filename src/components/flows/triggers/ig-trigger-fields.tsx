@@ -20,10 +20,10 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type TriggerFrequency } from "@/lib/flows/types";
+import { IG_TRIGGER_LIMITS, type IgCommentFrequency, type IgKeywordMode, type IgPostScope, type IgPublicReplyWhen, type TriggerFrequency } from "@/lib/flows/types";
 import { refLinkUrl } from "@/lib/instagram/ref-links";
 import { IgKeywordEditor } from "./ig-keyword-editor";
-import { IgPostPicker, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
+import { IgPostPicker, useBackupPublicReplyEnabled, useInstagramAccounts, type PickerAccount } from "./ig-post-picker";
 import { IgReplyVariants } from "./ig-reply-variants";
 import { addIds, addRefKeys, readStrings, replyDelayParts, setPostScope, setPublicReplies, setReplyDelay, setTriggerAccount, toggleMedia, type ReplyDelayUnit } from "./ig-trigger-config";
 import { Input } from "@/components/ui/input";
@@ -225,6 +225,10 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
   // Posts belong to one account: the chosen one, or the only one connected.
   const postsAccount = chosenAccount ?? (accounts.length === 1 ? accounts[0].id : null);
   const replies = setPublicReplies(readStrings(config.public_replies));
+  const backup = config.public_reply_when === "dm_refused";
+  // A trigger already set to "only if refused" keeps the choice while the switch is off, so it can be set back.
+  const backupEnabled = useBackupPublicReplyEnabled();
+  const showWhen = backupEnabled || backup;
   return (
     <div className="space-y-4 md:col-span-2">
       <p className="text-muted-foreground text-xs">{t("help")}</p>
@@ -272,16 +276,48 @@ export function IgCommentTriggerFields({ config, onChange }: Props) {
           onChange={({ keywords, mode: exclude_mode }) => onChange({ ...config, exclude_keywords: keywords, exclude_mode })} />
       </div>
 
+      {showWhen && (
+        <div>
+          <PublicReplyWhenField id="trigger-public-reply-when" config={config} onChange={onChange} />
+          {backup && backupEnabled === false && <p className={help}>{t("backupInactive")}</p>}
+        </div>
+      )}
       <div>
-        <span className={label}>{t("publicReplies")}</span>
+        <span className={label}>{t(backup ? "backupReplies" : "publicReplies")}</span>
         <IgReplyVariants id="trigger-public-reply" variants={replies} placeholder={t("publicReplyPlaceholder")}
           onChange={(next) => onChange({ ...config, public_replies: setPublicReplies(next) })}
           labels={{ add: t("addPublicReply"), remove: (n) => t("removeReply", { n }), variant: (n) => t("replyN", { n }) }} />
-        <p className={help}>{t("publicRepliesHelp", { max: IG_TRIGGER_LIMITS.publicReplies })}</p>
+        <p className={help}>{t(backup ? "backupRepliesHelp" : "publicRepliesHelp", { max: IG_TRIGGER_LIMITS.publicReplies })}</p>
       </div>
       <CommentFrequencyField id="trigger-comment-frequency" config={config} onChange={onChange} />
       <ReplyDelayField id="trigger-reply-delay" config={config} onChange={onChange} />
       <MessageAccessNote />
+    </div>
+  );
+}
+
+/**
+ * When the public reply is posted: always (the default, stored as no key) or
+ * only when Instagram refuses the DM (public_reply_when 'dm_refused', igp-c).
+ */
+export function PublicReplyWhenField({ id, config, onChange }: Props & { id: string }) {
+  const t = useTranslations("Flows.triggers.igComment");
+  const value: IgPublicReplyWhen = config.public_reply_when === "dm_refused" ? "dm_refused" : "always";
+  return (
+    <div>
+      <label htmlFor={id} className={label}>{t("publicReplyWhen")}</label>
+      <Select value={value} onValueChange={(next) => {
+        const rest = withoutKey(config, "public_reply_when");
+        onChange(next === "dm_refused" ? { ...rest, public_reply_when: "dm_refused" } : rest);
+      }}>
+        <SelectTrigger id={id} className="bg-muted">
+          <SelectValue>{(v: string) => t(v === "dm_refused" ? "publicReplyDmRefused" : "publicReplyAlways")}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="always">{t("publicReplyAlways")}</SelectItem>
+          <SelectItem value="dm_refused">{t("publicReplyDmRefused")}</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
   );
 }

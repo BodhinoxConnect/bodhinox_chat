@@ -39,6 +39,12 @@ import { enqueueAssessmentForInbound } from "@/lib/ai/assess/enqueue";
 import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
+import { attributeChatLink, type ChatLinkMatch } from "@/lib/chat-links/attribute";
+import { chatSourceTrackingEnabled } from "@/lib/chat-links/config";
+import { withoutRef } from "@/lib/chat-links/ref";
+import { NotDispatchedError } from "@/lib/jobs/dispatch";
+import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
+import { ContactTagWriteError } from "@/lib/contacts/tag-write";
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function validatePayload(input: InboundActionsPayload): void {
@@ -118,7 +124,11 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     }));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
     await markBroadcastReply(db,input);
-    const text=input.contentText??"";
+    // v1.3-j: "(ref CODE)" in a typed message names the tracked link that brought it. The STOP/START words never count
+    // such a code, also one that is not this workspace's, so STOP needs no lookup; the inbox and webhooks keep it.
+    const tracked=chatSourceTrackingEnabled()&&input.contentType==="text"&&!input.interactiveReplyId;
+    const said=input.contentText??"";
+    const consentText=tracked ? withoutRef(said) : said;
     const form=await submittedForm(db,input);
     // A trusted submission fills the contact fields its form maps answers to.
     // Idempotent writes, applied whatever the contact's consent: the customer sent them.
@@ -129,12 +139,22 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // A STOP/START message only records consent, and a blocked contact gets
     // no automated response; both still reach the message.received webhook.
     // v1.1-h (switch on): also the workspace's own words, a Resubscribe tap and one confirmation reply.
-    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,text) : null;
-    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,text);
+    const consent=whatsappConsentSettingsEnabled() ? await resolveWhatsAppInboundConsent(input,consentText) : null;
+    const keyword=consent ? consent.keyword : inboundConsentKeyword(input,consentText);
     if(consent?.keyword) await recordWhatsAppConsent(db,input,consent,stage);
     else if(keyword) await applyConsentKeyword(db,input.accountId,input.contactId,keyword);
     // STOP also ends the contact's running flows, so no timer or payment resume sends more.
     if(keyword==="opt_out") await endRunsOnOptOut(db,input);
+    // Which link it was: a local write, once per message, after STOP is recorded and before the bots and routing. A failure
+    // only loses the link. The bots match the message without our own code; an unknown code is the customer's own text.
+    let chatLink:ChatLinkMatch|null=null, linkUnknown=false;
+    if(tracked) try {
+      chatLink=await attributeChatLink({accountId:input.accountId,conversationId:input.conversationId,messageId:input.messageId,text:said});
+    } catch(error) {
+      linkUnknown=true;
+      console.warn("[inbound-actions] chat_link_failed",{category:error instanceof Error ? error.name : "Error"});
+    }
+    const text=chatLink||linkUnknown ? withoutRef(said) : said;
     const {data:contact,error:contactError}=await db.from("contacts").select("blocked_at")
       .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
     if(contactError) throw new Error("Contact consent lookup failed");
@@ -198,6 +218,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
+    const tagId=chatLink?.tagId, linkContact=chatLink?.contactId;
+    if(keyword!=="opt_out"&&!contact?.blocked_at&&tagId&&linkContact)
+      await stage("chat_link_tag",()=>tagFromChatLink(db,{...input,contactId:linkContact},tagId));
     await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
@@ -451,6 +474,20 @@ async function respondWithInstagramAutomations(input:MessageInput,text:string,st
 /** Matches analytics (lib/analytics/queries REPLY_WINDOW): a later message is not a campaign reply. */
 export const BROADCAST_REPLY_WINDOW_MS=72*3_600_000;
 const OPEN_RECIPIENT=["sent","delivered","read"];
+
+/** The tag of the tracked link that brought the message (v1.3-j); it can start automations.
+ * A tag or contact deleted meanwhile is skipped. A failed lookup or write sent nothing, so the job's retry runs it again. */
+async function tagFromChatLink(db:Db,input:MessageInput,tagId:string) {
+  try {
+    return await addContactTagAndDispatch({db,accountId:input.accountId,contactId:input.contactId,tagId,
+      context:{conversation_id:input.conversationId},channel:"whatsapp"});
+  } catch(error) {
+    if(!(error instanceof ContactTagWriteError)) throw error;
+    if(error.status!==404) throw new NotDispatchedError("Chat link tag write failed");
+    console.warn("[inbound-actions] chat_link_tag_skipped",{accountId:input.accountId,contactId:input.contactId,tagId});
+    return {added:false,dispatched:false};
+  }
+}
 
 /**
  * Marks the contact's latest open campaign send as replied, but only one sent

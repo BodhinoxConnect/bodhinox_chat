@@ -1061,6 +1061,9 @@
       "startedFromPost": "来自 Facebook 或 Instagram 帖子",
       "viewAd": "查看广告"
     },
+    "chatSource": {
+      "cameFrom": "来源：{name}"
+    },
     "channel": {
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
@@ -1852,6 +1855,7 @@
         "list": "列表",
         "campaign": "营销活动",
         "ad": "点击过广告",
+        "chat_link": "来自聊天链接",
         "lead_form": "线索表单",
         "instagram": "Instagram 身份",
         "instagram_profile": "Instagram 主页",
@@ -1876,6 +1880,8 @@
         "in_none": "不属于任何",
         "clicked_any": "曾由此发起对话",
         "clicked_none": "从未由此发起对话",
+        "came_any": "通过以下链接发过消息：",
+        "came_none": "从未通过以下链接发过消息：",
         "submitted_any": "已提交",
         "submitted_none": "从未提交",
         "has_identity": "有 Instagram 身份",
@@ -1906,6 +1912,8 @@
       "adIdsLabel": "广告 ID",
       "adIdsPlaceholder": "任意广告，或用逗号分隔的广告 ID",
       "anyAd": "任意广告",
+      "anyChatLink": "任意跟踪链接",
+      "chatLinksChosen": "{count, plural, other {已选 # 个链接}}",
       "formIdsLabel": "线索表单",
       "anyForm": "任意线索表单",
       "formIdsPlaceholder": "任意表单，或用逗号分隔的表单 ID",
@@ -2443,6 +2451,17 @@
         "lists": "列表",
         "tasks": "任务"
       }
+    },
+    "shopStats": {
+      "paidOrders": "已付款订单",
+      "netSpend": "净消费",
+      "averageOrder": "平均订单金额",
+      "firstOrder": "首次订单",
+      "lastOrder": "最近订单",
+      "betweenOrders": "订单间隔",
+      "aboutDays": "{days, plural, =0 {不到 1 天} other {约 # 天}}",
+      "topCategories": "热门类别",
+      "capped": "数据涵盖最近 {count, number} 笔已付款订单。"
     }
   },
   "Settings": {
@@ -2887,6 +2906,13 @@
       "label": "多久后提醒",
       "off": "关闭",
       "minutes": "{count, plural, other {# 分钟}}",
+      "save": "保存",
+      "saved": "已保存"
+    },
+    "readReceipts": {
+      "title": "已读回执（蓝色对勾）",
+      "label": "向客户显示其消息何时已读",
+      "description": "开启后，打开 WhatsApp 对话或将其标记为已读时，客户会看到蓝色对勾。对话打开期间收到的消息也视为已读。不适用于 Instagram 或网站聊天。AI 助手回复时的“正在输入”提示也会将消息显示为已读。",
       "save": "保存",
       "saved": "已保存"
     },

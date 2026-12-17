@@ -1060,6 +1060,9 @@
       "startedFromPost": "بدأت من منشور على Facebook أو Instagram",
       "viewAd": "عرض الإعلان"
     },
+    "chatSource": {
+      "cameFrom": "جاء من: {name}"
+    },
     "channel": {
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
@@ -1851,6 +1854,7 @@
         "list": "القائمة",
         "campaign": "الحملة",
         "ad": "نقر على إعلان",
+        "chat_link": "جاء من رابط دردشة",
         "lead_form": "نموذج عملاء محتملين",
         "instagram": "هوية Instagram",
         "instagram_profile": "ملف Instagram الشخصي",
@@ -1875,6 +1879,8 @@
         "in_none": "ليس ضمن أي من",
         "clicked_any": "بدأ محادثة من",
         "clicked_none": "لم يبدأ محادثة قط من",
+        "came_any": "راسل عبر",
+        "came_none": "لم يراسل أبدًا عبر",
         "submitted_any": "أرسل",
         "submitted_none": "لم يرسل قط",
         "has_identity": "لديه هوية Instagram",
@@ -1905,6 +1911,8 @@
       "adIdsLabel": "معرّفات الإعلانات",
       "adIdsPlaceholder": "أي إعلان، أو معرّفات إعلانات مفصولة بفواصل",
       "anyAd": "أي إعلان",
+      "anyChatLink": "أي رابط متتبَّع",
+      "chatLinksChosen": "{count, plural, zero {لا روابط محددة} one {رابط واحد محدد} two {رابطان محددان} few {# روابط محددة} many {# رابطًا محددًا} other {# رابط محدد}}",
       "formIdsLabel": "نماذج العملاء المحتملين",
       "anyForm": "أي نموذج عملاء محتملين",
       "formIdsPlaceholder": "أي نموذج، أو معرّفات نماذج مفصولة بفواصل",
@@ -2442,6 +2450,17 @@
         "lists": "القوائم",
         "tasks": "المهام"
       }
+    },
+    "shopStats": {
+      "paidOrders": "الطلبات المدفوعة",
+      "netSpend": "صافي الإنفاق",
+      "averageOrder": "متوسط الطلب",
+      "firstOrder": "أول طلب",
+      "lastOrder": "آخر طلب",
+      "betweenOrders": "المدة بين الطلبات",
+      "aboutDays": "{days, plural, =0 {أقل من يوم} zero {أقل من يوم} one {حوالي يوم واحد} two {حوالي يومين} few {حوالي {days} أيام} many {حوالي {days} يومًا} other {حوالي {days} يوم}}",
+      "topCategories": "أهم الفئات",
+      "capped": "تشمل الأرقام أحدث الطلبات المدفوعة وعددها {count, number}."
     }
   },
   "Settings": {
@@ -2886,6 +2905,13 @@
       "label": "التذكير بعد",
       "off": "إيقاف",
       "minutes": "{count, plural, zero {0 دقيقة} one {دقيقة واحدة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}",
+      "save": "حفظ",
+      "saved": "تم الحفظ"
+    },
+    "readReceipts": {
+      "title": "إشعارات القراءة (العلامات الزرقاء)",
+      "label": "إظهار للعملاء متى تُقرأ رسائلهم",
+      "description": "عند التفعيل، يؤدي فتح محادثة WhatsApp أو تعليمها كمقروءة إلى ظهور العلامات الزرقاء للعميل. وتُحتسب الرسائل التي تصل والمحادثة مفتوحة كمقروءة أيضًا. لا ينطبق ذلك على Instagram أو محادثة الموقع. كما أن مؤشر الكتابة لمساعد الذكاء الاصطناعي يُظهر الرسائل كمقروءة عندما يرد.",
       "save": "حفظ",
       "saved": "تم الحفظ"
     },

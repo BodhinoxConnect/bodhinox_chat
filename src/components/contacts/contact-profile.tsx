@@ -57,6 +57,7 @@ import { ContactForm } from './contact-form';
 import { ContactIdentities } from './contact-identities';
 import { InstagramFacts } from './instagram-facts';
 import { ContactPayments } from './contact-payments';
+import { ContactShopStats } from './contact-shop-stats';
 import { ContactTimeline } from './contact-timeline';
 import { ContactAppointmentsCard } from '@/components/appointments/contact-appointments-card';
 import { bookingTimelineEvent } from '@/lib/appointments/contact-bookings';
@@ -75,7 +76,8 @@ const TIMELINE_PREVIEW = 5;
 type DetailKey = 'name' | 'phone' | 'email' | 'company' | 'city';
 const DETAIL_KEYS: DetailKey[] = ['name', 'phone', 'email', 'company', 'city'];
 
-export function ContactProfile({ contactId }: { contactId: string }) {
+/** shopStats: CONTACT_SHOP_STATS_ENABLED, read on the server; off, the shop figures are never requested. */
+export function ContactProfile({ contactId, shopStats }: { contactId: string; shopStats: boolean }) {
   const t = useTranslations('Contacts.redesign');
   const tp = useTranslations('Contacts.page');
   const tl = useTranslations('Inbox.conversationList');
@@ -823,6 +825,7 @@ export function ContactProfile({ contactId }: { contactId: string }) {
           {/* Orders */}
           <section className={CARD} aria-labelledby="ct-orders" data-support-area="contacts.profile.orders">
             <h2 id="ct-orders" className={cn(CARD_TITLE, 'mb-2')}>{t('profile.orders')}</h2>
+            {shopStats && canEdit && <ContactShopStats contactId={contactId} />}
             {overview && overview.orders.length > 0 ? (
               <ul className="-mx-2 flex flex-col gap-0.5">
                 {overview.orders.map((o) => (

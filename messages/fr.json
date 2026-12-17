@@ -1061,6 +1061,9 @@
       "startedFromPost": "Démarrée depuis une publication Facebook ou Instagram",
       "viewAd": "Voir la publicité"
     },
+    "chatSource": {
+      "cameFrom": "Venu de : {name}"
+    },
     "channel": {
       "whatsapp": "WhatsApp",
       "instagram": "Instagram",
@@ -1852,6 +1855,7 @@
         "list": "Liste",
         "campaign": "Campagne",
         "ad": "A cliqué sur une publicité",
+        "chat_link": "Venu d’un lien de chat",
         "lead_form": "Formulaire de lead",
         "instagram": "Identité Instagram",
         "instagram_profile": "Profil Instagram",
@@ -1876,6 +1880,8 @@
         "in_none": "n’est dans aucun de",
         "clicked_any": "a démarré une discussion depuis",
         "clicked_none": "n’a jamais démarré de discussion depuis",
+        "came_any": "a écrit via",
+        "came_none": "n’a jamais écrit via",
         "submitted_any": "a envoyé",
         "submitted_none": "n’a jamais envoyé",
         "has_identity": "a une identité Instagram",
@@ -1906,6 +1912,8 @@
       "adIdsLabel": "ID de publicités",
       "adIdsPlaceholder": "N’importe quelle publicité, ou des ID de publicités séparés par des virgules",
       "anyAd": "n’importe quelle publicité",
+      "anyChatLink": "n’importe quel lien suivi",
+      "chatLinksChosen": "{count, plural, one {# lien choisi} other {# liens choisis}}",
       "formIdsLabel": "Formulaires de lead",
       "anyForm": "n’importe quel formulaire de lead",
       "formIdsPlaceholder": "N’importe quel formulaire, ou des ID de formulaires séparés par des virgules",
@@ -2443,6 +2451,17 @@
         "lists": "Listes",
         "tasks": "Tâches"
       }
+    },
+    "shopStats": {
+      "paidOrders": "Commandes payées",
+      "netSpend": "Dépenses nettes",
+      "averageOrder": "Commande moyenne",
+      "firstOrder": "Première commande",
+      "lastOrder": "Dernière commande",
+      "betweenOrders": "Délai entre les commandes",
+      "aboutDays": "{days, plural, =0 {Moins d’un jour} one {Environ # jour} other {Environ # jours}}",
+      "topCategories": "Catégories principales",
+      "capped": "Les chiffres portent sur les {count, number} commandes payées les plus récentes."
     }
   },
   "Settings": {
@@ -2887,6 +2906,13 @@
       "label": "Rappeler après",
       "off": "Désactivé",
       "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "save": "Enregistrer",
+      "saved": "Enregistré"
+    },
+    "readReceipts": {
+      "title": "Confirmations de lecture (coches bleues)",
+      "label": "Montrer aux clients quand leurs messages sont lus",
+      "description": "Lorsque cette option est activée, ouvrir une discussion WhatsApp ou la marquer comme lue affiche les coches bleues au client. Les messages qui arrivent pendant que la discussion est ouverte comptent aussi comme lus. Elle ne s’applique ni à Instagram ni au chat du site web. L’indicateur de saisie de l’assistant IA affiche aussi les messages comme lus lorsqu’il répond.",
       "save": "Enregistrer",
       "saved": "Enregistré"
     },

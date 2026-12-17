@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import type { IgCommentTriggerConfig } from '@/lib/flows/types';
 import {
-  commentMatchesTrigger, isNextPost, keywordListMatches, pickPublicReply, postScopeMatch, rankCommentFlows,
+  BACKUP_REPLY_VAR, backupReplyText, commentMatchesTrigger, isNextPost, keywordListMatches, pickPublicReply, postScopeMatch, rankCommentFlows,
 } from './comment-matching';
 
 const IG = '11111111-1111-4111-8111-111111111111';
@@ -95,5 +95,29 @@ describe('ranking and public replies', () => {
     expect(picks.size).toBeGreaterThan(1);
     expect(pickPublicReply([], '1', valid)).toBeNull();
     expect(pickPublicReply(undefined, '1', valid)).toBeNull();
+  });
+});
+
+describe('backup public reply (igp-c)', () => {
+  const valid = (t: string) => t.trim().length > 0;
+  const backup = { trigger_type: 'ig_comment', config: cfg({ public_replies: ['One', 'Two'], public_reply_when: 'dm_refused' }) };
+  const triggers = [
+    { trigger_type: 'keyword', config: backup.config }, backup,
+    { trigger_type: 'ig_comment', config: cfg({ public_replies: ['No'] }) },
+    { trigger_type: 'ig_comment', config: cfg({ public_replies: ['No'], public_reply_when: 'always' }) },
+    { trigger_type: 'ig_comment', config: cfg({ public_replies: [' '], public_reply_when: 'dm_refused' }) },
+    { trigger_type: 'ig_comment' },
+  ];
+  const text = (index: unknown, vars: Record<string, unknown> = { ig_comment_id: '1800' }) =>
+    backupReplyText(triggers, { ...vars, [BACKUP_REPLY_VAR]: index }, valid);
+
+  it('is the named comment trigger’s own text, the same one for the same comment', () => {
+    expect(['One', 'Two']).toContain(text(1));
+    expect(text(1)).toBe(text(1));
+  });
+  it('is nothing for another trigger, another mode, no usable reply, no comment or a variable that names no trigger', () => {
+    for (const index of [0, 2, 3, 4, 5, 6, -1, 1.5, NaN, '1', 'Customer text', ['One'], null, undefined]) expect(text(index), String(index)).toBeNull();
+    for (const id of [undefined, '', 18]) expect(text(1, { ig_comment_id: id })).toBeNull();
+    for (const vars of [null, undefined, { ig_comment_id: '1800' }]) expect(backupReplyText(triggers, vars, valid)).toBeNull();
   });
 });

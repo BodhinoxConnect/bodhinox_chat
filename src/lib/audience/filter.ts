@@ -55,6 +55,8 @@ const condition = z.discriminatedUnion('field', [
   z.object({ field: z.literal('consent'), kind: z.enum(CONSENT_KINDS), op: z.enum(['given', 'not_given']) }).strict(),
   // Click-to-WhatsApp ads: contacts who started a conversation from these ads (empty = any ad).
   z.object({ field: z.literal('ad'), op: z.enum(['clicked_any', 'clicked_none']), adIds: z.array(metaId).max(50) }).strict(),
+  // v1.3-j: contacts who wrote through these tracked chat links or QR codes (empty = any tracked link).
+  z.object({ field: z.literal('chat_link'), op: z.enum(['came_any', 'came_none']), linkIds: z.array(uuid).max(50) }).strict(),
   // Meta lead ads: contacts matched to a lead from these forms (empty = any form).
   z.object({ field: z.literal('lead_form'), op: z.enum(['submitted_any', 'submitted_none']), formIds: z.array(metaId).max(50) }).strict(),
   // Phase 11: contacts with (or without) an Instagram identity. Never a broadcast channel: campaigns still need a phone.
@@ -157,6 +159,11 @@ function compileCondition(accountId: string, c: AudienceCondition): Prisma.Sql {
         AND r.source_type='ad'${only})`;
       return c.op === 'clicked_any' ? clicked : Prisma.sql`NOT ${clicked}`;
     }
+    case 'chat_link': {
+      const only = c.linkIds.length ? Prisma.sql` AND a.link_id IN (${ids(c.linkIds)})` : Prisma.empty;
+      const came = Prisma.sql`EXISTS(SELECT 1 FROM chat_link_attributions a WHERE a.account_id=${accountId}::uuid AND a.contact_id=c.id${only})`;
+      return c.op === 'came_any' ? came : Prisma.sql`NOT ${came}`;
+    }
     case 'lead_form': {
       // A Meta lead matched to this contact; an empty list means any form.
       const only = c.formIds.length ? Prisma.sql` AND l.form_id IN (${textIds(c.formIds)})` : Prisma.empty;
@@ -249,6 +256,11 @@ export async function assertFilterReferences(tx: TenantTransaction, accountId: s
   if (listIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM contact_lists WHERE account_id=${accountId}::uuid AND id IN (${ids(listIds)})`);
     if (found.length !== listIds.length) throw new AudienceFilterError('Some lists in this filter are unavailable in this workspace');
+  }
+  const linkIds = [...new Set(filter.conditions.flatMap((c) => (c.field === 'chat_link' ? c.linkIds : [])))];
+  if (linkIds.length) {
+    const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM chat_links WHERE account_id=${accountId}::uuid AND id IN (${ids(linkIds)})`);
+    if (found.length !== linkIds.length) throw new AudienceFilterError('Some chat links in this filter are unavailable in this workspace');
   }
   if (tagIds.length) {
     const found = await tx.$queryRaw<{ id: string }[]>(Prisma.sql`SELECT id FROM tags WHERE account_id=${accountId}::uuid AND id IN (${ids(tagIds)})`);

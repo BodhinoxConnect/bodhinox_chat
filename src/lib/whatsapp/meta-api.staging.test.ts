@@ -42,7 +42,7 @@ describe('WhatsApp sends in staging', () => {
   it('every function that posts to /messages addresses its recipient through recipientFields', () => {
     const source = readFileSync('src/lib/whatsapp/meta-api.ts', 'utf8')
     const chunks = source.split(/\n(?=(?:export )?(?:async )?function )/)
-    const exempt = new Set(['sendTypingIndicator']) // a read receipt by message id; no recipient
+    const exempt = new Set(['sendTypingIndicator', 'markMessageRead']) // read receipts by message id; no recipient
     const missing = chunks
       .filter((chunk) => chunk.includes('/messages`'))
       .map((chunk) => ({ name: /function (\w+)/.exec(chunk)?.[1] ?? '?', chunk }))
