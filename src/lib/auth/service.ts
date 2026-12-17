@@ -24,6 +24,7 @@ import { checkMfa } from './mfa';
 import { safeNextPath } from './callback';
 import { storableUserAgent } from './user-agent';
 import { requestIp, setAuditIp } from './request-ip';
+import { auditAfterCommit } from './audit-after-commit';
 import { hashInviteToken, INVITE_TOKEN_PATTERN } from './invitations';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
 import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
@@ -322,7 +323,7 @@ export interface IssueSessionOptions {
   accountId?: string;
   /** Password sign-in: refuse when the password changed after it was verified. */
   expectedPasswordHash?: string;
-  /** Written to audit_logs with the new session id. */
+  /** Written to audit_logs with the new session id: with the session for Google, best effort after it for a password. */
   auditAction?: string;
   /** Errors for a user that cannot sign in and for a user without the membership. */
   refuseUser?: () => Error;
@@ -396,7 +397,7 @@ export async function issueSession(
     await tx.$executeRaw`INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at,mfa_verified_at,user_agent,sign_in_method)
       VALUES(${sessionId}::uuid,${userId}::uuid,${membership.account_id}::uuid,${hashToken(csrfToken)},${expiresAt},${mfaVerified ? new Date() : null},${storableUserAgent(options.userAgent)},${options.method})`;
     await tx.$executeRaw`INSERT INTO auth_refresh_tokens(id,session_id,token_hash,expires_at) VALUES(${randomUUID()}::uuid,${sessionId}::uuid,${hashToken(refreshToken)},${expiresAt})`;
-    if (options.auditAction) {
+    if (options.auditAction && options.method === 'google') {
       await setAuditIp(tx, options.ip);
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${membership.account_id}::uuid,${userId}::uuid,${options.auditAction},${sessionId},'{}'::jsonb)`;
@@ -407,6 +408,9 @@ export async function issueSession(
       await recordMfaFailure(userId, chosenAccountId, options.ip);
     throw error;
   });
+  if (options.auditAction && options.method === 'password')
+    await auditAfterCommit(options.auditAction, options.ip, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+      VALUES(${accountId}::uuid,${userId}::uuid,${options.auditAction},${sessionId},'{}'::jsonb)`);
   return {
     accessToken: await signAccessToken({ userId, accountId, sessionId }),
     refreshToken,
@@ -517,18 +521,15 @@ export async function revokeSessions(
   all = false,
   ip?: string | null
 ): Promise<void> {
-  await getAuthPrisma().$transaction(async (tx) => {
-    // Only sessions still open, so the count in the audit row is what this call ended.
-    const count = all
-      ? await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=${context.userId}::uuid AND revoked_at IS NULL`
-      : await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=NOW() WHERE id=${context.sessionId}::uuid AND user_id=${context.userId}::uuid AND revoked_at IS NULL`;
-    if (!count) return;
-    await setAuditIp(tx, ip);
-    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-      VALUES(${context.accountId}::uuid,${context.userId}::uuid,${all ? 'auth.sessions_revoked' : 'auth.sign_out'},${context.sessionId},
-        ${JSON.stringify(all ? { count } : {})}::jsonb)`;
-  });
+  // Only sessions still open, so the count in the audit row is what this call ended. Committed before the audit.
+  const count = all
+    ? await getAuthPrisma().$executeRaw`UPDATE auth_sessions SET revoked_at=NOW() WHERE user_id=${context.userId}::uuid AND revoked_at IS NULL`
+    : await getAuthPrisma().$executeRaw`UPDATE auth_sessions SET revoked_at=NOW() WHERE id=${context.sessionId}::uuid AND user_id=${context.userId}::uuid AND revoked_at IS NULL`;
   forgetCachedSessions(all ? { userId: context.userId } : { sessionId: context.sessionId });
+  if (!count) return;
+  const action = all ? 'auth.sessions_revoked' : 'auth.sign_out';
+  await auditAfterCommit(action, ip, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+    VALUES(${context.accountId}::uuid,${context.userId}::uuid,${action},${context.sessionId},${JSON.stringify(all ? { count } : {})}::jsonb)`);
 }
 export async function requestEmail(input: {
   email: string;
@@ -769,25 +770,24 @@ export async function resetPassword(
   ip?: string | null
 ): Promise<void> {
   const passwordHash = await hashPassword(password);
-  const result = await getAuthPrisma().$transaction(async (tx) => {
+  const userId = await getAuthPrisma().$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ user_id: string; id: string }[]>`
       SELECT v.id,v.user_id FROM auth_verifications v JOIN auth_users u ON u.id=v.user_id
       WHERE v.token_hash=${hashToken(token)} AND v.purpose='reset' AND v.consumed_at IS NULL AND v.expires_at>NOW() AND u.disabled_at IS NULL FOR UPDATE OF u,v`;
-    if (!rows[0]) return false;
+    if (!rows[0]) return null;
     await checkMfa(tx, rows[0].user_id, mfaCode);
     await tx.$executeRaw`UPDATE auth_users SET password_hash=${passwordHash},password_set=true WHERE id=${rows[0].user_id}::uuid`;
     await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=NOW() WHERE user_id=${rows[0].user_id}::uuid AND purpose IN ('reset','change_email') AND consumed_at IS NULL`;
     await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=${rows[0].user_id}::uuid`;
     forgetCachedSessions({ userId: rows[0].user_id });
-    // One row per workspace the person belongs to, so the admins of each see it.
-    await setAuditIp(tx, ip);
-    await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
-      SELECT m.account_id,m.user_id,'auth.password_reset',m.user_id::text,'{}'::jsonb
-      FROM account_memberships m WHERE m.user_id=${rows[0].user_id}::uuid`;
-    return true;
+    return rows[0].user_id;
   });
-  if (!result)
+  if (!userId)
     throw new AuthError('This link is invalid or expired', 400, 'link_invalid');
+  // One row per workspace the person belongs to, so the admins of each see it.
+  await auditAfterCommit('auth.password_reset', ip, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
+    SELECT m.account_id,m.user_id,'auth.password_reset',m.user_id::text,'{}'::jsonb
+    FROM account_memberships m WHERE m.user_id=${userId}::uuid`);
 }
 export async function updatePassword(
   context: AuthContext,

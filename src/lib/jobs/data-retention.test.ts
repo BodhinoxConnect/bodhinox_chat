@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   deletedObjects: [] as { accountId: string; keys: string[] }[],
   failObjects: false,
   apiLogCutoff: [] as { id: string; at: string }[],
+  deletedUsers: [] as { id: string }[],
 }));
 
 const KINDS: [string, string][] = [['UPDATE audit_logs', 'auditIps'], ['(created_at, id) <=', 'apiLogCap'], ['api_request_log', 'apiLog'], ['webhook_failed_payloads', 'failedPayloads'], ['instagram_comment_actions', 'commentActions'], ['DELETE FROM incoming_hook_receipts', 'hookReceipts'], ['incoming_hook_receipts', 'hookFields'], ['web_chat_sessions', 'webchatSessions'], ['web_visitors', 'webchatVisitors'], ['support_attachments', 'supportFiles'], ['support_drafts', 'supportDrafts'],
@@ -25,7 +26,7 @@ const exec = async (s: TemplateStringsArray, ...values: unknown[]) => {
 };
 vi.mock('@/lib/db/prisma', () => ({
   getWorkerPrisma: () => ({ $executeRaw: exec, $queryRaw: async () => h.accounts }),
-  getAuthPrisma: () => ({ $executeRaw: exec }),
+  getAuthPrisma: () => ({ $executeRaw: exec, $queryRaw: async () => h.deletedUsers }),
 }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (ctx: unknown, fn: (tx: unknown) => unknown) => {
@@ -61,6 +62,7 @@ beforeEach(() => {
   h.deletedObjects = [];
   h.failObjects = false;
   h.apiLogCutoff = [];
+  h.deletedUsers = [];
   vi.spyOn(console, 'info').mockImplementation(() => undefined);
 });
 
@@ -204,12 +206,13 @@ describe('[SEC-01] data retention sweep', () => {
     expect(values('failedPayloads')).toEqual([[A, 7, DATA_RETENTION.batchSize], [B, 7, DATA_RETENTION.batchSize]]);
   });
 
-  it('clears the IP address of audit rows after 180 days, per workspace, and deletes no row (v1.4-o)', async () => {
+  it('clears the IP address of audit rows after 180 days or once their person deleted the account, per workspace, and deletes no row (v1.4-o)', async () => {
     h.accounts = [{ account_id: A }, { account_id: B }];
+    h.deletedUsers = [{ id: B }];
     h.results.set('auditIps', [2, 1]);
     expect((await runDataRetentionSweep()).auditIps).toBe(3);
     const steps = h.statements.filter((s) => kind(s.sql) === 'auditIps');
-    expect(steps.map((s) => s.values)).toEqual([[A, 180, DATA_RETENTION.batchSize], [B, 180, DATA_RETENTION.batchSize]]);
+    expect(steps.map((s) => s.values)).toEqual([[A, 180, [B], DATA_RETENTION.batchSize], [B, 180, [B], DATA_RETENTION.batchSize]]);
     expect(h.statements.some((s) => s.sql.includes('DELETE FROM audit_logs'))).toBe(false);
   });
 

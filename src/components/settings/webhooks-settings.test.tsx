@@ -9,7 +9,7 @@ vi.mock('@/lib/auth/client', () => ({ authFetch: vi.fn() }));
 const auth = vi.hoisted(() => ({ role: 'admin' }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ accountRole: auth.role, profileLoading: false }) }));
 
-import { WebhookResendButton, WebhookSuccessRate } from './webhook-resend-button';
+import { StoredDeliveries, WebhookResendButton, WebhookSuccessRate } from './webhook-resend-button';
 import { WebhookDisabledNotice } from './webhooks-settings';
 
 const messages = JSON.parse(readFileSync('messages/en.json', 'utf8'));
@@ -44,4 +44,14 @@ it('offers Resend to admins, and a queued one cannot be pressed (v1.3-o)', () =>
   auth.role = 'agent';
   expect(button('available')).toBe('');
   auth.role = 'admin';
+});
+
+it('lists stored failed deliveries that left the log, each with its own Resend (v1.3-o)', () => {
+  const stored = (rows: React.ComponentProps<typeof StoredDeliveries>['rows']) =>
+    render(<StoredDeliveries endpointId="e" rows={rows} formatTime={(iso) => `at ${iso}`} onQueued={() => {}} />);
+  expect(stored([])).toBe('');
+  const row = { event: 'message.received', created_at: '2027-01-01T00:00:00.000Z' };
+  const html = stored([{ ...row, delivery_id: 'evt-1', resend: 'available' }, { ...row, delivery_id: 'evt-2', resend: 'queued' }]);
+  for (const text of ['Older failed deliveries', 'evt-1', 'evt-2', 'message.received', 'at 2027-01-01', 'Resend', 'Queued']) expect(html).toContain(text);
+  expect(html.match(/ disabled=""/g)).toHaveLength(1);
 });

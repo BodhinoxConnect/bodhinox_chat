@@ -3194,6 +3194,7 @@
       "exportFailed": "Das Audit-Protokoll konnte nicht exportiert werden.",
       "search": "Ereignisse suchen",
       "ip": "IP-Adresse",
+      "ipIncomplete": "Geben Sie zum Filtern die vollständige Adresse ein.",
       "person": "Nach Person filtern",
       "everyone": "Alle Personen",
       "categories": "Kategorien",

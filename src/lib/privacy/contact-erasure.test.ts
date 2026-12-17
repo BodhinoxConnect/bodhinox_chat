@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   sql: [] as { sql: string; values: unknown[] }[],
   removed: [] as string[],
   configured: true,
+  failExports: false,
   contexts: [] as unknown[],
 }));
 
@@ -29,7 +30,11 @@ const query = async (s: TemplateStringsArray, ...values: unknown[]) => {
   if (q.includes('FROM conversations')) return [{ id: 'conv-1' }];
   return [];
 };
-const exec = async (s: TemplateStringsArray, ...values: unknown[]) => { h.sql.push({ sql: text(s), values }); return 1; };
+const exec = async (s: TemplateStringsArray, ...values: unknown[]) => {
+  h.sql.push({ sql: text(s), values });
+  if (h.failExports && text(s).includes('report_runs')) throw new Error('secret detail');
+  return 1;
+};
 vi.mock('@/lib/db/prisma', () => ({ getWorkerPrisma: () => ({ $queryRaw: query, $executeRaw: exec }) }));
 vi.mock('@/lib/db/tenant', () => ({
   withTenant: async (ctx: unknown, fn: (tx: unknown) => unknown) => {
@@ -52,7 +57,7 @@ type Sql = Prisma.Sql;
 
 beforeEach(() => {
   Object.assign(h, { contact: [{ phone: '919000012345', wa: null }], media: [], library: [], numbers: [{ phone_number_id: 'PN1' }],
-    sql: [], removed: [], configured: true, contexts: [] });
+    sql: [], removed: [], configured: true, failExports: false, contexts: [] });
 });
 
 describe('[SEC-01] contact erasure', () => {
@@ -83,6 +88,16 @@ describe('[SEC-01] contact erasure', () => {
     h.contact = [];
     expect(await runContactErasure(A, { contactId: CONTACT }, JOB)).toBeNull();
     expect(h.sql.some((s) => s.sql.includes('DELETE'))).toBe(false);
+    // A retry after the erasure committed still expires the message log exports.
+    expect(h.sql.filter((s) => s.sql.includes('UPDATE report_runs SET expires_at=now()'))).toHaveLength(1);
+  });
+
+  it('is not failed by message log exports that cannot be expired, and logs no detail', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    h.failExports = true;
+    expect(await runContactErasure(A, { contactId: CONTACT }, JOB)).toMatchObject({ contacts: 1 });
+    expect(errors.mock.calls).toEqual([['[contact-erasure] message log exports not expired', 'Error']]);
+    errors.mockRestore();
   });
 
   it('removes inbound media (not library items), scoped receipts and job payloads, then the rows and the contact', async () => {
@@ -105,7 +120,8 @@ describe('[SEC-01] contact erasure', () => {
     expect(order.indexOf('DELETE FROM outbox_events')).toBeGreaterThan(order.indexOf('DELETE FROM contacts'));
     expect(order.indexOf('DELETE FROM tasks')).toBeLessThan(order.indexOf('DELETE FROM contacts'));
     expect(order).toContain('UPDATE tasks SET');
-    expect(order.at(-1)).toBe('INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)');
+    expect(order.at(-1)).toBe('UPDATE report_runs SET');
+    expect(order.at(-2)).toBe('INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)');
     expect(counts).toMatchObject({ mediaFiles: 1, webhookReceipts: 1, consentEvents: 2, contacts: 1 });
     expect(h.contexts.every((c) => (c as { accountId: string }).accountId === A)).toBe(true);
   });

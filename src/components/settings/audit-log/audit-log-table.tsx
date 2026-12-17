@@ -55,6 +55,23 @@ export function isIpText(value: string): boolean {
   }
 }
 
+/** Text in the IP filter that is not a complete address: it filters nothing, so Export must not look as if it did. */
+export const ipIncomplete = (value: string): boolean => value.trim() !== "" && !isIpText(value.trim());
+
+/** The IP filter, marked invalid with a hint until the address is complete. */
+export function IpFilter({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const tr = useTranslations("SettingsRedesign.audit");
+  const invalid = ipIncomplete(value);
+  return (
+    <div className="min-w-0">
+      <Input inputMode="text" value={value} maxLength={45} placeholder={tr("ip")} aria-label={tr("ip")} autoComplete="off" spellCheck={false}
+        aria-invalid={invalid ? true : undefined} aria-describedby={invalid ? "audit-ip-hint" : undefined}
+        onChange={(e) => onChange(e.target.value)} className="bg-card font-mono" />
+      {invalid && <p id="audit-ip-hint" className="mt-1 text-xs text-muted-foreground">{tr("ipIncomplete")}</p>}
+    </div>
+  );
+}
+
 /** Query string for the list or the export (pure). */
 export function auditQuery(filters: AuditFilters, cursor: string | null): string {
   const params = new URLSearchParams();
@@ -137,7 +154,8 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const res = await authFetch(`/api/audit-log/export?${auditQuery(query, null)}`, { cache: "no-store" });
+      // What the fields say now, not the list's slightly later copy.
+      const res = await authFetch(`/api/audit-log/export?${auditQuery(filters, null)}`, { cache: "no-store" });
       if (!res.ok) throw new Error();
       const rows = Number(res.headers.get("X-Rows") ?? "0");
       if (!rows) {
@@ -162,7 +180,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
   };
 
   const exportButton = (
-    <Button type="button" variant="outline" onClick={() => void exportCsv()} disabled={exporting || loading}>
+    <Button type="button" variant="outline" onClick={() => void exportCsv()} disabled={exporting || loading || ipIncomplete(filters.ip)}>
       {exporting ? <Loader2 className="size-4 animate-spin" /> : <Download className="size-4" />} {tr("export")}
     </Button>
   );
@@ -192,8 +210,7 @@ export function AuditLogTable({ canView }: { canView: boolean }) {
             {members.map((m) => <SelectItem key={m.user_id} value={m.user_id}>{m.full_name || m.email || m.user_id}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Input inputMode="text" value={filters.ip} maxLength={45} placeholder={tr("ip")} aria-label={tr("ip")} autoComplete="off" spellCheck={false}
-          onChange={(e) => set("ip", e.target.value)} className="bg-card font-mono" />
+        <IpFilter value={filters.ip} onChange={(v) => set("ip", v)} />
       </div>
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={tr("categories")}>

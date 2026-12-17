@@ -15,14 +15,15 @@ vi.mock('@/lib/analytics/report-storage', async (original) => ({
       abort: async () => {},
     };
   },
-  deleteReportFile: async () => {},
+  deleteReportFile: async (_account: string, key: string) => { files.done.delete(key); },
 }));
 
 import { disconnectDatabases } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
 import { parseRange } from '@/lib/analytics/range';
 import { createShare, openShare, peekShare } from '@/lib/analytics/report-shares';
-import { openReportDownload, runReportJob } from '@/lib/analytics/reports';
+import { openReportDownload, runReportJob, runReportSweep } from '@/lib/analytics/reports';
+import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type FixtureUser, type TenantFixture } from '@/test/tenancy/fixtures';
 import { GET } from '@/app/api/analytics/message-log/route';
 import { MESSAGE_LOG_SOURCES } from './message-log-config';
@@ -296,6 +297,24 @@ describe.skipIf(!fixtureDatabaseUrls())('message log on PostgreSQL', { timeout: 
     expect(dataRows(csv).every((cells) => cells.at(-1)!.startsWith('PRIVATE-TEXT'))).toBe(true);
     expect(csv).toContain(`"'=Second"`);
     expect(csv).not.toContain('"=Second"');
+  });
+
+  it('erasing a contact refuses the finished exports at once and the next sweep deletes their files, in that workspace only', async () => {
+    const [mine, theirs] = [await requestMessageLogExport(actor(a), input()), await requestMessageLogExport(actor(b), input())];
+    await runReportJob(a.accountId, { reportId: mine.id });
+    await runReportJob(b.accountId, { reportId: theirs.id });
+    const [other] = await q<{ id: string }>(`INSERT INTO report_runs(account_id,kind,format,params,requested_by,status,object_key)
+      VALUES($1,'campaign_daily','csv','{}',$2,'ready',$3) RETURNING id`, [a.accountId, a.users.owner.userId, keyOf(a, randomUUID())]);
+    const [gone] = await q<{ id: string }>("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Erase me') RETURNING id",
+      [a.accountId, a.users.owner.userId, `9197${String(Date.now()).slice(-8)}`]);
+    expect(await openReportDownload(actor(a), mine.id)).toMatchObject({ format: 'csv' });
+    expect(await runContactErasure(a.accountId, { contactId: gone.id })).toMatchObject({ contacts: 1 });
+    await expect(openReportDownload(actor(a), mine.id)).rejects.toMatchObject({ code: 'not_ready' });
+    for (const fixture of [a, b]) await runReportSweep(fixture.accountId);
+    expect(files.done.has(keyOf(a, mine.id))).toBe(false);
+    expect(files.done.has(keyOf(b, theirs.id))).toBe(true);
+    const status = async (id: string) => (await q<{ status: string }>('SELECT status FROM report_runs WHERE id=$1', [id]))[0].status;
+    expect([await status(mine.id), await status(theirs.id), await status(other.id)]).toEqual(['expired', 'ready', 'ready']);
   });
 
   it('finishes early and marked truncated at the row cap and at the time budget', async () => {

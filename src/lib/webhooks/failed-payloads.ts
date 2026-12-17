@@ -12,7 +12,7 @@
 
 import { FAILED_PAYLOAD_DAYS, FAILED_PAYLOAD_MAX_CHARS, FAILED_PAYLOADS_PER_ENDPOINT, RESEND_CLAIM_MINUTES, apiLogsEnabled } from '@/lib/api/logs-config';
 import { getWorkerPrisma } from '@/lib/db/prisma';
-import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { DEFAULT_MAX_ATTEMPTS } from '@/lib/jobs/retry';
 import { decrypt, encrypt } from '@/lib/whatsapp/encryption';
 
@@ -95,6 +95,21 @@ export async function claimResendAndQueue(
       ON CONFLICT(dedupe_key) DO NOTHING`;
     return 'queued';
   });
+}
+
+/** A delivery whose payload is still stored: never the payload itself. */
+export interface StoredFailedDelivery { delivery_id: string; event: string; created_at: string; resend: 'available' | 'queued' }
+
+/** An endpoint's stored deliveries that are not among `logged`, newest first. Metadata columns only (app role, admins by RLS). */
+export async function storedFailedDeliveries(tenant: TenantContext, endpointId: string, logged: string[]): Promise<StoredFailedDelivery[]> {
+  if (!UUID.test(endpointId)) return [];
+  const rows = await withTenant(tenant, (tx) => tx.$queryRaw<{ delivery_id: string; event: string; created_at: Date; queued: boolean }[]>`
+    SELECT delivery_id, event, created_at,
+      COALESCE(resend_requested_at > now() - make_interval(mins => ${RESEND_CLAIM_MINUTES}::int), false) AS queued
+    FROM webhook_failed_payloads WHERE account_id=${tenant.accountId}::uuid AND endpoint_id=${endpointId}::uuid
+      AND created_at > now() - make_interval(days => ${FAILED_PAYLOAD_DAYS}::int) AND delivery_id <> ALL(${logged}::text[])
+    ORDER BY created_at DESC, id DESC LIMIT ${FAILED_PAYLOADS_PER_ENDPOINT}`);
+  return rows.map(({ queued, created_at, ...row }) => ({ ...row, created_at: created_at.toISOString(), resend: queued ? 'queued' : 'available' }));
 }
 
 /** Which of an endpoint's deliveries can be sent again, or are waiting to be. Metadata columns only (app role). */

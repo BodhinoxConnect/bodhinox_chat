@@ -13,15 +13,20 @@ import type { Prisma } from '@prisma/client';
  */
 export const IP_TEXT_MAX = 45;
 
+/** The URL parser gives the canonical form: lower case, no leading zeros, no dotted tail. */
+const canonicalIpv6 = (ip: string): string => new URL(`http://[${ip}]`).hostname.slice(1, -1);
+
 /** A canonical-enough address (no port, brackets or IPv4-mapped prefix), or null when it is not one. */
 export function normalizeIp(raw: string | null | undefined): string | null {
   let value = raw?.trim().toLowerCase() ?? '';
   if (!value || value.length > IP_TEXT_MAX + 8) return null;
   value = value.replace(/^\[([^\]]*)\](:\d{1,5})?$/, '$1').replace(/^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/, '$1');
-  const mapped = value.replace(/^::ffff:(?=\d{1,3}\.)/, '');
-  if (isIP(mapped) === 4) value = mapped;
   // isIP accepts a zone ("fe80::1%eth0"); PostgreSQL's inet does not.
-  return value.length <= IP_TEXT_MAX && !value.includes('%') && isIP(value) ? value : null;
+  if (value.length > IP_TEXT_MAX || value.includes('%') || !isIP(value)) return null;
+  // An IPv4-mapped address is that IPv4 caller, however it is written (::ffff:203.0.113.9, ::ffff:cb00:7109).
+  const mapped = isIP(value) === 6 && canonicalIpv6(value).match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (!mapped) return value;
+  return mapped.slice(1).flatMap((group) => [parseInt(group, 16) >> 8, parseInt(group, 16) & 255]).join('.');
 }
 
 const lastHop = (value: string | null): string | undefined =>
@@ -36,8 +41,7 @@ export function requestIp(source: Request | Headers): string | null {
 /** An IPv6 subscriber holds a whole /64, so limits count that network as one caller. */
 function limitNetwork(ip: string): string {
   if (isIP(ip) !== 6) return ip;
-  // The URL parser gives the canonical form: lower case, no leading zeros, no dotted tail.
-  const [head, tail] = new URL(`http://[${ip}]`).hostname.slice(1, -1).split('::');
+  const [head, tail] = canonicalIpv6(ip).split('::');
   const left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
   const groups = tail === undefined ? left : [...left, ...Array(8 - left.length - right.length).fill('0'), ...right];
   return `${groups.slice(0, 4).join(':')}::/64`;

@@ -5,7 +5,6 @@ const next = vi.hoisted(() => ({ headers: vi.fn() }));
 vi.mock('next/headers', () => ({ headers: next.headers }));
 
 import { currentRequestIp, normalizeIp, requestIp, requestIpKey, setAuditIp } from './request-ip';
-import { clientIpOf } from '@/lib/rate-limit';
 import { clientIp as bookingIp } from '@/app/api/public/booking/_lib/public';
 import { clientIp as shopIp } from '@/app/api/public/shop/_lib/public';
 import { hashRequestIp } from '@/lib/platform/audit';
@@ -37,13 +36,17 @@ describe('requestIp', () => {
   it('drops the port, brackets, IPv4-mapped prefix and case', () => {
     expect(normalizeIp('::ffff:203.0.113.9')).toBe('203.0.113.9');
     expect(normalizeIp('[::FFFF:203.0.113.9]:80')).toBe('203.0.113.9');
+    for (const hex of ['::ffff:cb00:7109', '::FFFF:CB00:7109', '[::ffff:cb00:7109]:443', '0:0:0:0:0:ffff:cb00:7109'])
+      expect(normalizeIp(hex), hex).toBe('203.0.113.9');
+    expect(normalizeIp('::ffff:1:2')).toBe('0.1.0.2');
+    for (const other of ['::cb00:7109', '64:ff9b::cb00:7109', '::ffff:0:cb00:7109']) expect(normalizeIp(other), other).toBe(other);
     expect(normalizeIp('203.0.113.9:4431')).toBe('203.0.113.9');
     expect(normalizeIp('[2001:DB8::1]:443')).toBe('2001:db8::1');
     expect(normalizeIp(' 2001:db8::1 ')).toBe('2001:db8::1');
   });
   it('every shared caller counts on the same address', () => {
     const request = from({ 'x-real-ip': '203.0.113.9', 'x-forwarded-for': '192.0.2.1, 192.0.2.2' });
-    for (const read of [requestIpKey, clientIpOf, bookingIp, shopIp]) {
+    for (const read of [requestIpKey, bookingIp, shopIp]) {
       vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', 'true');
       expect(read(request)).toBe('203.0.113.9');
       vi.stubEnv('RATE_LIMIT_REAL_IP_ENABLED', '');
@@ -73,6 +76,7 @@ describe('requestIpKey', () => {
     const key = (ip: string) => requestIpKey(from({ 'x-real-ip': ip, 'x-forwarded-for': '192.0.2.1' }), 'first');
     expect(key('203.0.113.9')).toBe('203.0.113.9');
     expect(key('::ffff:203.0.113.9')).toBe('203.0.113.9');
+    expect(key('::ffff:cb00:7109')).toBe('203.0.113.9');
     expect(key('nonsense')).toBe('unknown');
     for (const same of ['2001:db8:0:1::1', '2001:0DB8:0000:0001:ffff:1:2:3', '2001:db8:0:1:a:b:192.0.2.1'])
       expect(key(same), same).toBe('2001:db8:0:1::/64');
@@ -84,11 +88,13 @@ describe('requestIpKey', () => {
   });
 });
 
-it('no other file reads the address headers', () => {
-  const readers = readdirSync('src', { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/'))
+it('no other file reads the address headers, and nothing calls the unswitched clientIpOf left in rate-limit.ts', () => {
+  const sources = readdirSync('src', { recursive: true, encoding: 'utf8' }).map((file) => file.replaceAll('\\', '/'))
     .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-    .filter((file) => /['"`](x-forwarded-for|x-real-ip|cf-connecting-ip)['"`]/i.test(readFileSync(`src/${file}`, 'utf8')));
-  expect(readers).toEqual(['lib/auth/request-ip.ts']);
+    .map((file) => ({ file, text: readFileSync(`src/${file}`, 'utf8') }));
+  const matching = (pattern: RegExp) => sources.filter(({ text }) => pattern.test(text)).map(({ file }) => file).sort();
+  expect(matching(/['"`](x-forwarded-for|x-real-ip|cf-connecting-ip)['"`]/i)).toEqual(['lib/auth/request-ip.ts', 'lib/rate-limit.ts']);
+  expect(matching(/\bclientIpOf\b/)).toEqual(['lib/rate-limit.ts']);
 }, 30_000); // reads every source file: slow on a busy machine
 
 describe('currentRequestIp', () => {

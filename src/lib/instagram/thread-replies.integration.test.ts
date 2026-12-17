@@ -112,7 +112,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram replies under com
       await deliver(value);
       const rows = await events(value.id);
       expect(rows).toHaveLength(1);
-      expect(rows[0]).toMatchObject({ status: 'no_rule', rule_id: null, flow_run_id: null, parent_comment_id: value.parent_id });
+      expect(rows[0]).toMatchObject({ status: 'none', rule_id: null, flow_run_id: null, parent_comment_id: value.parent_id });
       expect(await jobFor(rows[0].id)).toBeUndefined();
     });
 
@@ -124,6 +124,39 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram replies under com
       const [event] = await events(top.id);
       expect(event).toMatchObject({ status: 'queued', parent_comment_id: null });
       expect(await jobFor(event.id)).toMatchObject({ flows: [{ flowId: flow, check: false }] });
+    });
+
+    it('once the setting or the switch is off, an ignored reply still does not use up the first comment, and a second one gets no second flow', async () => {
+      for (const off of ['setting', 'switch']) {
+        vi.stubEnv(SWITCH, 'true');
+        await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=true WHERE id=$1', [ig]);
+        const value = reply();
+        await deliver(value);
+        if (off === 'setting') await owner.query('UPDATE instagram_accounts SET ignore_thread_replies=false WHERE id=$1', [ig]);
+        else vi.stubEnv(SWITCH, '');
+        const first = { ...value, id: next('18'), parent_id: undefined };
+        await deliver(first);
+        const [event] = await events(first.id);
+        expect(await jobFor(event.id), off).toMatchObject({ flows: [{ flowId: flow, check: false }] });
+        // The flow answered it: the next comment starts no flow and no rule DM.
+        const run = (await owner.query<{ id: string }>("INSERT INTO flow_runs(account_id,flow_id,user_id,status) VALUES($1,$2,$3,'completed') RETURNING id", [accountA, flow, ownerA])).rows[0].id;
+        await owner.query("UPDATE instagram_comment_events SET flow_run_id=$1, private_reply_status='sent' WHERE id=$2", [run, event.id]);
+        const second = { ...value, id: next('18'), parent_id: undefined };
+        await deliver(second);
+        const [later] = await events(second.id);
+        expect(later, off).toMatchObject({ status: 'no_rule', rule_id: null });
+        expect(await jobFor(later.id), off).toBeUndefined();
+      }
+    });
+
+    it('with the setting off all along, a reply that matched nothing still counts as the earlier comment', async () => {
+      vi.stubEnv(SWITCH, '');
+      const value = { ...reply(), text: 'hello' };
+      await deliver(value);
+      expect((await events(value.id))[0].status).toBe('no_rule');
+      const top = { ...value, id: next('18'), text: 'price?', parent_id: undefined };
+      await deliver(top);
+      expect(await jobFor((await events(top.id))[0].id)).not.toHaveProperty('flows');
     });
 
     it('queues the flow as before with the switch off, or with the account setting off, and keeps the parent', async () => {

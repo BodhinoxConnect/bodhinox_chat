@@ -1,10 +1,11 @@
 // v1.4-o on PostgreSQL (identity role): every sign-in, sign-out, revocation, password reset and wrong
 // second step leaves one audit row with the caller's address, in the right workspaces and no other.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { generate, generateSecret } from 'otplib';
 import { disconnectDatabases, getAuthPrisma } from '@/lib/db/prisma';
 import { cleanupTenants, closeFixture, createTenantPair, ensureFixtureAuthEnv, fixtureDatabaseUrls, fixtureOwnerPool, type TenantPair } from '@/test/tenancy/fixtures';
+import { runDataRetentionSweep } from '@/lib/jobs/data-retention';
 import { deleteMyAccount } from './account-deletion';
 import { cookieNames } from './cookies';
 import { hashToken, randomToken } from './csrf';
@@ -35,6 +36,25 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-o] sign-in audit on a real databa
   const trail = (userId: string) => query(`SELECT action, account_id, resource_id, metadata, host(ip) AS ip FROM audit_logs WHERE user_id=$1 ORDER BY created_at, id`, [userId]);
   const context = (userId: string, sessionId: string, accountId = t.a.accountId) => ({ userId, accountId, sessionId, role: 'agent' }) as AuthContext;
 
+  /** Runs `work` while every audit insert for this person fails, as with a broken or locked audit table. */
+  async function withAuditFailing<T>(userId: string, work: () => Promise<T>): Promise<T> {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await query(`CREATE FUNCTION test_audit_down() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit down ${userId}'; END $$`);
+    await query(`CREATE TRIGGER test_audit_down BEFORE INSERT ON audit_logs FOR EACH ROW WHEN (NEW.user_id = '${userId}') EXECUTE FUNCTION test_audit_down()`);
+    try {
+      const result = await work();
+      expect(errors).toHaveBeenCalledWith('[auth] audit entry not written', expect.stringMatching(/^auth\./), expect.any(String));
+      expect(JSON.stringify(errors.mock.calls)).not.toContain(userId);
+      return result;
+    } finally {
+      await query('DROP TRIGGER test_audit_down ON audit_logs');
+      await query('DROP FUNCTION test_audit_down()');
+      errors.mockRestore();
+    }
+  }
+  const open = async (userId: string) => (await query('SELECT id FROM auth_sessions WHERE user_id=$1 AND revoked_at IS NULL ORDER BY created_at', [userId])).map((r) => r.id);
+
+  afterEach(() => vi.unstubAllEnvs());
   beforeAll(async () => {
     t = await createTenantPair({ label: 'signin' });
     await ensureFixtureAuthEnv();
@@ -54,6 +74,8 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-o] sign-in audit on a real databa
   it('a browser and a token-client sign-in each write auth.sign_in with X-Real-IP, not a forged hop', async () => {
     const p = await person();
     const csrf = randomToken();
+    // Token clients need an https APP_URL; CI's is http.
+    vi.stubEnv('APP_URL', 'https://app.example.test');
     const origin = new URL(process.env.APP_URL!).origin;
     const browser = await handleAuthPost(new Request(`${origin}/api/auth/login`, { method: 'POST', body: JSON.stringify({ email: p.email, password }),
       headers: { 'content-type': 'application/json', origin, cookie: `${cookieNames().csrf}=${csrf}`, 'x-csrf-token': csrf, 'x-real-ip': IP, 'x-forwarded-for': '192.0.2.1' } }), 'login');
@@ -104,6 +126,44 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-o] sign-in audit on a real databa
     expect((await query('SELECT count(*)::int AS n FROM auth_sessions WHERE user_id=$1 AND revoked_at IS NULL', [p.id]))[0].n).toBe(0);
   });
 
+  it('with the audit table failing, signing out still ends the session, clears the cookies and answers 200', async () => {
+    const p = await person();
+    for (const action of ['logout', 'logout-all']) {
+      const issued = await login({ email: p.email, password });
+      const origin = new URL(process.env.APP_URL!).origin;
+      const response = await withAuditFailing(p.id, () => handleAuthPost(new Request(`${origin}/api/auth/${action}`, { method: 'POST',
+        headers: { origin, cookie: `${cookieNames().access}=${issued.accessToken}; ${cookieNames().csrf}=${issued.csrfToken}`, 'x-csrf-token': issued.csrfToken } }), action));
+      expect(response.status).toBe(200);
+      const cleared = response.headers.getSetCookie().join('\n');
+      for (const name of [cookieNames().access, cookieNames().refresh]) expect(cleared).toMatch(new RegExp(`${name}=;[^\n]*(Max-Age=0|1970)`));
+      expect(await open(p.id)).toEqual([]);
+    }
+  });
+
+  it('with the audit table failing, ending other devices still ends them', async () => {
+    const p = await person();
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push((await login({ email: p.email, password })).sessionId);
+    const ctx = context(p.id, ids[0]);
+    expect(await withAuditFailing(p.id, () => revokeDeviceSession(ctx, ids[1]))).toBe(true);
+    expect((await open(p.id)).sort()).toEqual([ids[0], ids[2], ids[3]].sort());
+    expect(await withAuditFailing(p.id, () => revokeOtherDeviceSessions(ctx))).toBe(2);
+    expect(await open(p.id)).toEqual([ids[0]]);
+  });
+
+  it('with the audit table failing, the right password signs in and a reset link changes the password once', async () => {
+    const p = await person();
+    const { sessionId } = await withAuditFailing(p.id, () => login({ email: p.email, password }, { ip: IP }));
+    expect(await open(p.id)).toEqual([sessionId]);
+    const token = randomToken(), changed = 'Another-test-password-42';
+    await query("INSERT INTO auth_verifications(id,user_id,purpose,token_hash,expires_at) VALUES($1,$2,'reset',$3,now()+interval '1 hour')", [randomUUID(), p.id, hashToken(token)]);
+    await withAuditFailing(p.id, () => resetPassword(token, changed));
+    expect(await open(p.id)).toEqual([]);
+    await expect(resetPassword(token, 'A-third-test-password-42')).rejects.toMatchObject({ code: 'link_invalid' });
+    await expect(login({ email: p.email, password })).rejects.toMatchObject({ status: 401 });
+    expect((await login({ email: p.email, password: changed })).sessionId).toBeTruthy();
+  });
+
   it('a password reset is recorded in each workspace the person belongs to and in no other', async () => {
     const p = await person(), loner = await person();
     await query('DELETE FROM account_memberships WHERE user_id=$1 AND account_id=$2', [loner.id, t.b.accountId]);
@@ -135,18 +195,26 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-o] sign-in audit on a real databa
       ['auth.google_linked', IP], ['auth.google_sign_in', IP], ['auth.google_unlinked', IP], ['auth.refresh_reuse', IP]]);
   });
 
-  it('a new Google account and a deleted account carry the address too', async () => {
+  it('a new Google account carries the address too', async () => {
     const signup = await signInWithGoogle({ subject: `g-${randomUUID()}`, email: `${randomUUID()}@example.invalid`, name: 'New' }, null, null, { ip: IP });
     expect(signup.kind).toBe('session');
     const [created] = await query("SELECT user_id, host(ip) AS ip FROM audit_logs WHERE action='auth.google_signup' ORDER BY created_at DESC LIMIT 1");
     users.push(created.user_id);
     expect(created.ip).toBe(IP);
-    const p = await person();
-    const { sessionId } = await login({ email: p.email, password });
-    await deleteMyAccount(context(p.id, sessionId), { password, ip: IP });
-    const left = (await trail(p.id)).filter((r) => r.action !== 'auth.sign_in');
-    expect(left.length).toBeGreaterThan(0);
-    for (const row of left) expect(row.ip).toBe(IP);
+  });
+
+  it('a deleted account leaves no address after the next clean-up, in any workspace, and everyone else keeps theirs', async () => {
+    const p = await person(), other = await person();
+    await login({ email: other.email, password }, { ip: IP });
+    const { sessionId } = await login({ email: p.email, password }, { ip: IP });
+    await switchTenant(context(p.id, sessionId), t.b.accountId, IP);
+    await query('DELETE FROM account_memberships WHERE user_id=$1 AND account_id=$2', [p.id, t.b.accountId]); // Left before deleting.
+    await deleteMyAccount(context(p.id, sessionId), { password });
+    expect((await trail(p.id)).filter((r) => r.action === 'member.account_deleted').map((r) => r.ip)).toEqual([null]);
+    await runDataRetentionSweep();
+    const rows = await trail(p.id);
+    expect(rows.map((r) => [r.action, r.ip])).toEqual([['auth.sign_in', null], ['auth.tenant_switch', null], ['member.account_deleted', null]]);
+    expect((await trail(other.id)).map((r) => r.ip)).toEqual([IP]);
   });
 
   it('the identity role still cannot read the audit log', async () => {

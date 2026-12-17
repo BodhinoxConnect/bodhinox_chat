@@ -6426,7 +6426,9 @@
         "endpointOff": "Este webhook está pausado. Ative-o e reenvie.",
         "blockedTarget": "Esta URL não pode receber webhooks. Verifique se ela é pública.",
         "failed": "Não foi possível reenviar. A entrega pode não estar mais armazenada.",
-        "hint": "Envia o mesmo evento com o mesmo id, para que o destinatário possa ignorar uma duplicata."
+        "hint": "Envia o mesmo evento com o mesmo id, para que o destinatário possa ignorar uma duplicata.",
+        "storedTitle": "Entregas com falha mais antigas",
+        "storedHint": "Não estão mais entre as últimas tentativas acima. Podem ser reenviadas por 7 dias após a falha."
       }
     },
     "workspaceAttributes": {
@@ -22696,6 +22698,7 @@
       "exportFailed": "Não foi possível exportar o registro de auditoria.",
       "search": "Buscar eventos",
       "ip": "Endereço IP",
+      "ipIncomplete": "Digite o endereço completo para filtrar por ele.",
       "person": "Filtrar por pessoa",
       "everyone": "Todos",
       "categories": "Categorias",

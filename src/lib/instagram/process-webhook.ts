@@ -648,8 +648,9 @@ export interface CommentFlowOffer { choices: CommentFlowChoice[]; ruleSkipped: b
  * flow of this workspace only. A person's repeat comment on a post (this
  * account's comment events are the record) starts only flows whose trigger is
  * set to every matching comment (comment_frequency 'every_comment').
- * `ignoreReplies` (igp-a): an earlier thread reply that started nothing does not make this comment a repeat; one
- * that was answered or queued (before the setting was on) still does, so nobody gets a second DM at switch-on.
+ * igp-a: an earlier thread reply that was ignored (status 'none', whatever the setting is now) never makes this comment
+ * a repeat. While `ignoreReplies` is on, neither does one that started nothing before; one that was answered or queued
+ * always does, so nobody gets a second DM when the setting changes.
  */
 async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: ParsedComment, eventId: string,
   person: string, ignoreReplies: boolean): Promise<CommentFlowOffer> {
@@ -663,8 +664,8 @@ async function commentFlowChoices(tx: TenantTransaction, owner: Owner, comment: 
       EXISTS(SELECT 1 FROM instagram_comment_events
         WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
           AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
-          AND (NOT ${ignoreReplies}::boolean OR parent_comment_id IS NULL OR flow_run_id IS NOT NULL
-            OR private_reply_status<>'no_rule')) AS found,
+          AND (parent_comment_id IS NULL OR flow_run_id IS NOT NULL
+            OR NOT (private_reply_status='none' OR (${ignoreReplies}::boolean AND private_reply_status='no_rule')))) AS found,
       EXISTS(SELECT 1 FROM instagram_comment_events
         WHERE account_id=${owner.accountId}::uuid AND instagram_account_id=${owner.instagramAccountId}::uuid
           AND media_id=${comment.mediaId} AND from_igsid=${comment.fromIgsid} AND id<>${eventId}::uuid
@@ -739,10 +740,12 @@ async function liveCommentFlowChoices(tx: TenantTransaction, owner: Owner, comme
  * runs exactly as before, except that a person a flow already answered on this
  * post gets no rule DM for a later comment there. The sender lock serialises
  * two comments by the same person, so only one of them is their first on a post.
- * `ignoreReplies` (igp-a): a reply under another comment is stored and starts nothing.
+ * `ignoreReplies` (igp-a): a reply under another comment is stored and starts nothing. It keeps the status 'none' (every
+ * other comment leaves this function with another one), which still tells it apart once the setting is off.
  */
 async function recordComment(owner: Owner, comment: ParsedComment, automate = true, ignoreReplies = false): Promise<void> {
-  const active = automate && !(ignoreReplies && comment.parentCommentId !== null);
+  const ignored = ignoreReplies && comment.parentCommentId !== null;
+  const active = automate && !ignored;
   await tenant(owner.accountId, async (tx) => {
     if (comment.fromIgsid) await lockInstagramSender(tx, owner.instagramAccountId, comment.fromIgsid);
     const [event] = await tx.$queryRaw<{ id: string }[]>`
@@ -774,7 +777,7 @@ async function recordComment(owner: Owner, comment: ParsedComment, automate = tr
     // A contact the business blocked gets no automated DM (the private reply job checks again at send time).
     const blocked = wanted ? await senderBlocked(tx, owner, person!) : false;
     await tx.$executeRaw`UPDATE instagram_comment_events SET rule_id=${flows.length ? null : rule?.id ?? null}::uuid,
-      private_reply_status=${wanted ? (blocked ? 'rejected' : 'queued') : 'no_rule'}
+      private_reply_status=${ignored ? 'none' : wanted ? (blocked ? 'rejected' : 'queued') : 'no_rule'}
       WHERE account_id=${owner.accountId}::uuid AND id=${event.id}::uuid`;
     if (!wanted || blocked) return;
     // Ids only: the comment text never leaves this transaction.

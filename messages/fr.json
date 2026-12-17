@@ -3194,6 +3194,7 @@
       "exportFailed": "Impossible d’exporter le journal d’audit.",
       "search": "Rechercher des événements",
       "ip": "Adresse IP",
+      "ipIncomplete": "Saisissez l’adresse complète pour filtrer.",
       "person": "Filtrer par personne",
       "everyone": "Tout le monde",
       "categories": "Catégories",

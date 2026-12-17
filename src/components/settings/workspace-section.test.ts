@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { copyMondayToWeekdays, withName, workspaceErrors } from './workspace-section';
 import { quietHoursError } from './notification-preferences';
-import { auditQuery, categoryFor, isIpText } from './audit-log/audit-log-table';
+import { auditQuery, categoryFor, ipIncomplete, isIpText } from './audit-log/audit-log-table';
 import { stateFor } from './integrations-section';
 import { categoryOf, parseAuditQuery } from '@/lib/audit/audit-log';
 
@@ -54,6 +54,9 @@ describe('Audit log section', () => {
       expect(isIpText(bad), bad).toBe(false);
     expect(query(' 203.0.113.9 ')).toBe('ip=203.0.113.9');
     expect(query('203.0.11')).toBe('');
+    // Text that filters nothing is marked, and Export waits for it; an empty field does not.
+    for (const partial of ['203.0.11', '2001:db8', 'x']) expect(ipIncomplete(partial), partial).toBe(true);
+    for (const fine of ['', '  ', '203.0.113.9 ', '::1']) expect(ipIncomplete(fine), fine).toBe(false);
     // Whatever the page sends, the server accepts.
     for (const ip of ['203.0.113.9', '2001:DB8::1', '::ffff:203.0.113.9']) expect(() => parseAuditQuery(new URLSearchParams(query(ip)))).not.toThrow();
   });

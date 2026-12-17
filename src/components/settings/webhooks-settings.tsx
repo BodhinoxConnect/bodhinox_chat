@@ -41,6 +41,7 @@ import {
 import { whatsappPayUiEnabled } from '@/lib/payments/whatsapp-pay/enabled';
 import { callingPublicEnabled } from '@/lib/whatsapp/calling/flag';
 import type { ApiWebhookEndpoint } from '@/lib/webhooks/endpoints';
+import type { StoredFailedDelivery } from '@/lib/webhooks/failed-payloads';
 import type { WebhookDelivery } from '@/lib/webhooks/manage';
 
 /** Hours of failure before delivery switches an endpoint off (DISABLE_AFTER_FAILING_MINUTES / 60). */
@@ -48,7 +49,7 @@ const DISABLE_AFTER_HOURS = 24;
 import { useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
-import { WebhookResendButton, WebhookSuccessRate, type DeliveryStats } from './webhook-resend-button';
+import { StoredDeliveries, WebhookResendButton, WebhookSuccessRate, type DeliveryStats } from './webhook-resend-button';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from './settings-row';
 
 export function WebhooksSettings() {
@@ -268,6 +269,7 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
   const t = useTranslations('Settings.webhooks');
   const { formatWith } = useWorkspaceTime();
   const [rows, setRows] = useState<WebhookDelivery[] | null>(null);
+  const [stored, setStored] = useState<StoredFailedDelivery[]>([]);
   const [failed, setFailed] = useState(false);
   const id = hook.id;
 
@@ -278,7 +280,11 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
         const payload = await res.json().catch(() => ({}));
         if (cancelled) return;
         if (!res.ok) setFailed(true);
-        else setRows((payload as { deliveries: WebhookDelivery[] }).deliveries);
+        else {
+          const log = payload as { deliveries: WebhookDelivery[]; stored?: StoredFailedDelivery[] };
+          setRows(log.deliveries);
+          setStored(log.stored ?? []);
+        }
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -332,6 +338,9 @@ function DeliveryLogDialog({ hook, onClose }: { hook: ApiWebhookEndpoint; onClos
             ))}
           </ul>
         )}
+        <StoredDeliveries endpointId={id} rows={stored}
+          formatTime={(iso) => formatWith(iso, { dateStyle: 'medium', timeStyle: 'medium' })}
+          onQueued={(deliveryId) => setStored((prev) => prev.map((r) => (r.delivery_id === deliveryId ? { ...r, resend: 'queued' } : r)))} />
       </SheetContent>
     </Sheet>
   );

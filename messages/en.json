@@ -6426,7 +6426,9 @@
         "endpointOff": "This webhook is paused. Turn it on, then resend.",
         "blockedTarget": "This URL cannot receive webhooks. Check that it is public.",
         "failed": "Could not resend. The delivery may no longer be stored.",
-        "hint": "Sends the same event again with the same event id, so the receiver can ignore a duplicate."
+        "hint": "Sends the same event again with the same event id, so the receiver can ignore a duplicate.",
+        "storedTitle": "Older failed deliveries",
+        "storedHint": "No longer among the latest attempts above. They can be resent for 7 days after they failed."
       }
     },
     "workspaceAttributes": {
@@ -22696,6 +22698,7 @@
       "exportFailed": "Could not export the audit log.",
       "search": "Search events",
       "ip": "IP address",
+      "ipIncomplete": "Type the whole address to filter by it.",
       "person": "Filter by person",
       "everyone": "Everyone",
       "categories": "Categories",

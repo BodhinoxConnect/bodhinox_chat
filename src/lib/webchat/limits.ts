@@ -3,8 +3,9 @@
 // per process (checkLocalRateLimit: no database write per poll); POST session and POST messages share
 // the count across processes (checkRateLimit). Keys are `webchat:<scope>:<widgetId>:<ip | token hash>`
 // and hashed again before storage (rateLimitStorageKey): no raw IP or token is stored.
+import { requestIpKey } from '@/lib/auth/request-ip';
 import {
-  checkLocalRateLimit, checkRateLimit, clientIpOf, RATE_LIMITS, type RateLimitOptions, type RateLimitResult,
+  checkLocalRateLimit, checkRateLimit, RATE_LIMITS, type RateLimitOptions, type RateLimitResult,
 } from '@/lib/rate-limit';
 
 type Check = [key: string, options: RateLimitOptions];
@@ -29,12 +30,12 @@ async function firstShared(checks: Check[]): Promise<RateLimitResult | null> {
 
 /** Every route, before the widget is looked up: a per-IP burst per process. */
 export function limitBurst(request: Request): RateLimitResult | null {
-  return firstLocal([[key('burst', '-', clientIpOf(request)), RATE_LIMITS.webchatIpBurst]]);
+  return firstLocal([[key('burst', '-', requestIpKey(request)), RATE_LIMITS.webchatIpBurst]]);
 }
 
 /** GET config: 120/min per IP, per process. */
 export function limitConfig(request: Request, widgetId: string): RateLimitResult | null {
-  return firstLocal([[key('config', widgetId, clientIpOf(request)), RATE_LIMITS.webchatConfigIp]]);
+  return firstLocal([[key('config', widgetId, requestIpKey(request)), RATE_LIMITS.webchatConfigIp]]);
 }
 
 /**
@@ -42,14 +43,14 @@ export function limitConfig(request: Request, widgetId: string): RateLimitResult
  * flood from one IP costs one counter and no worker transaction.
  */
 export function limitSessionIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
-  return firstShared([[key('session-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatSessionIp]]);
+  return firstShared([[key('session-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatSessionIp]]);
 }
 
 /** POST session, once the token is resolved: a new visitor 120/hour per IP and 5,000/hour per widget; a known visitor 30/hour. */
 export function limitSessionVisitor(request: Request, widgetId: string, tokenHash: string | null, creatingVisitor: boolean): Promise<RateLimitResult | null> {
   if (creatingVisitor) {
     return firstShared([
-      [key('new-visitor-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatNewVisitorIp],
+      [key('new-visitor-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatNewVisitorIp],
       [key('new-visitor', widgetId, 'widget'), RATE_LIMITS.webchatNewVisitorWidget],
     ]);
   }
@@ -61,7 +62,7 @@ export function limitSessionVisitor(request: Request, widgetId: string, tokenHas
  * anonymous client with made-up tokens touches only this counter.
  */
 export function limitMessageIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
-  return firstShared([[key('message-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatMessageIp]]);
+  return firstShared([[key('message-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatMessageIp]]);
 }
 
 /**
@@ -80,7 +81,7 @@ export function limitMessageVisitor(widgetId: string, tokenHash: string): Promis
 export function limitPoll(request: Request, widgetId: string, tokenHash: string): RateLimitResult | null {
   return firstLocal([
     [key('poll-visitor', widgetId, tokenHash), RATE_LIMITS.webchatPollVisitor],
-    [key('poll-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatPollIp],
+    [key('poll-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatPollIp],
   ]);
 }
 
@@ -91,12 +92,12 @@ export function limitRead(widgetId: string, tokenHash: string): RateLimitResult 
 
 /** v1.2-w3 GET media: 240/min per IP, per process. */
 export function limitMedia(request: Request, widgetId: string): RateLimitResult | null {
-  return firstLocal([[key('media-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatMediaIp]]);
+  return firstLocal([[key('media-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatMediaIp]]);
 }
 
 /** v1.2-w3 POST uploads, in the route before the body is read: 10/min per IP. */
 export function limitUploadIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
-  return firstShared([[key('upload-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatUploadIp]]);
+  return firstShared([[key('upload-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatUploadIp]]);
 }
 
 /**
@@ -114,7 +115,7 @@ export function limitUploadVisitor(widgetId: string, tokenHash: string): Promise
 
 /** v1.2-w5 POST details, in the route before any transaction: 20/min per IP. */
 export function limitDetailsIp(request: Request, widgetId: string): Promise<RateLimitResult | null> {
-  return firstShared([[key('details-ip', widgetId, clientIpOf(request)), RATE_LIMITS.webchatDetailsIp]]);
+  return firstShared([[key('details-ip', widgetId, requestIpKey(request)), RATE_LIMITS.webchatDetailsIp]]);
 }
 
 /** v1.2-w5 POST details, only once the token matched a visitor: 10/hour per visitor, 600/hour per widget. */

@@ -5,15 +5,19 @@ import { withTenant } from '@/lib/db/tenant';
 import { createAdminClient } from '@/lib/data/admin';
 import { runContactErasure } from '@/lib/privacy/contact-erasure';
 import { decrypt } from '@/lib/whatsapp/encryption';
-import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, type TenantFixture } from '@/test/tenancy/fixtures';
+import { callRoute } from '@/test/tenancy/request-scope';
+import { cleanupTenants, closeFixture, createTenantPair, fixtureDatabaseUrls, fixtureOwnerPool, signedRequest, type TenantFixture } from '@/test/tenancy/fixtures';
 
+vi.mock('next/headers', async () => (await import('@/test/tenancy/request-scope')).nextHeadersMock);
 const http = vi.hoisted(() => ({ status: 500, bodies: [] as string[] }));
 vi.mock('@/lib/webhooks/ssrf', async (original) => ({ ...(await original<object>()), isDeliverableUrl: async () => true }));
 vi.mock('@/lib/webhooks/safe-fetch', async (original) => ({ ...(await original<object>()),
   safeFetch: async (_url: string, init: { body: string }) => { http.bodies.push(init.body); return { ok: true, status: http.status }; } }));
 
 import { deliverQueuedWebhook } from './deliver';
-import { claimResendAndQueue, failedPayloadStates, loadFailedPayload, storeFailedPayload } from './failed-payloads';
+import { GET as getDeliveries } from '@/app/api/account/webhooks/[id]/deliveries/route';
+import { POST as postResend } from '@/app/api/account/webhooks/[id]/resend/route';
+import { claimResendAndQueue, failedPayloadStates, loadFailedPayload, storedFailedDeliveries, storeFailedPayload } from './failed-payloads';
 
 const databases = fixtureDatabaseUrls();
 const body = (id: string) => JSON.stringify({ id, event: 'message.received', data: { text: 'नमस्ते secret-text' } });
@@ -136,6 +140,46 @@ describe.skipIf(!databases)('[SEC-03][TEN-01] failed webhook payloads and Resend
     expect([...(await states(a, 'admin'))]).toEqual([['evt-1', 'available']]);
     expect((await states(a, 'agent')).size).toBe(0);
     expect((await states(b, 'admin')).size).toBe(0);
+  }, 60000);
+
+  it('a stored failure with more than 100 later attempts is still listed, and can be resent once', async () => {
+    await expect(deliver(a, { endpointId: a.webhookEndpointId, event: 'message.received', payload: body('evt-old') }, true)).rejects.toThrow();
+    await q("UPDATE webhook_deliveries SET created_at=now()-interval '1 hour' WHERE endpoint_id=$1", [a.webhookEndpointId]);
+    await q("UPDATE webhook_failed_payloads SET created_at=now()-interval '1 hour' WHERE endpoint_id=$1", [a.webhookEndpointId]);
+    await q(`INSERT INTO webhook_deliveries(account_id,endpoint_id,event,delivery_id,attempt,outcome)
+      SELECT $1,$2,'message.received','later-'||g,1,'failed' FROM generate_series(1,105) g`, [a.accountId, a.webhookEndpointId]);
+    await store(a, 'later-105');
+    await store(a, 'evt-newer');
+    const params = { id: a.webhookEndpointId };
+    const url = `/api/account/webhooks/${a.webhookEndpointId}`;
+    const list = async (user: 'admin' | 'agent', from = a) => {
+      const res = await callRoute(getDeliveries, await signedRequest(from.users[user], 'GET', `${url}/deliveries`), params);
+      return { status: res.status, text: await res.text() };
+    };
+    try {
+      const first = await list('admin');
+      const json = JSON.parse(first.text) as { deliveries: { delivery_id: string }[]; stored: { delivery_id: string; resend: string }[] };
+      expect(json.deliveries).toHaveLength(100);
+      expect(json.deliveries.some((d) => d.delivery_id === 'evt-old')).toBe(false);
+      const inLog = json.deliveries.some((d) => d.delivery_id === 'later-105');
+      expect(json.stored.map((d) => [d.delivery_id, d.resend])).toEqual([['evt-newer', 'available'], ...(inLog ? [] : [['later-105', 'available']]), ['evt-old', 'available']]);
+      expect(Object.keys(json.stored[0]).sort()).toEqual(['created_at', 'delivery_id', 'event', 'resend']);
+      expect(first.text).not.toContain('secret-text');
+
+      const resend = async () => (await callRoute(postResend, await signedRequest(a.users.admin, 'POST', `${url}/resend`, { delivery_id: 'evt-old' }), params)).status;
+      expect([await resend(), await resend()]).toEqual([202, 409]);
+      expect(await jobs(a)).toHaveLength(1);
+      expect((JSON.parse((await list('admin')).text) as typeof json).stored.at(-1)).toMatchObject({ delivery_id: 'evt-old', resend: 'queued' });
+
+      expect((await list('agent')).status).toBe(403);
+      expect((await list('admin', b)).status).toBe(404);
+      expect(await storedFailedDeliveries(a.users.agent.context, a.webhookEndpointId, [])).toEqual([]);
+      expect(await storedFailedDeliveries(b.users.admin.context, a.webhookEndpointId, [])).toEqual([]);
+      vi.stubEnv('API_LOGS_ENABLED', '');
+      expect(JSON.parse((await list('admin')).text)).not.toHaveProperty('stored');
+    } finally {
+      await q('DELETE FROM webhook_deliveries WHERE endpoint_id=$1', [a.webhookEndpointId]);
+    }
   }, 60000);
 
   it("cannot reach another workspace's stored payload", async () => {

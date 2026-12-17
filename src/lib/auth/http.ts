@@ -467,7 +467,6 @@ export async function handleAuthPost(
       const result = await deleteMyAccount(context, {
         password: parsed.currentPassword,
         mfaCode: parsed.mfaCode,
-        ip,
       });
       const response = json({ ok: true, closedWorkspaces: result.closedWorkspaces });
       clearSessionCookies(response);

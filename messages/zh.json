@@ -3194,6 +3194,7 @@
       "exportFailed": "无法导出审计日志。",
       "search": "搜索事件",
       "ip": "IP 地址",
+      "ipIncomplete": "请输入完整地址以进行筛选。",
       "person": "按人员筛选",
       "everyone": "所有人",
       "categories": "类别",

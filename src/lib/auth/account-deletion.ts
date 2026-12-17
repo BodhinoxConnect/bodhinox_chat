@@ -12,12 +12,13 @@
 // workspaces end, every session and refresh token is revoked, the MFA factor
 // and Google links are removed, the user's API keys are revoked, and the
 // auth_users row is anonymised and disabled. user_id stays the historical
-// audit identity everywhere; nothing tenant-side is deleted.
+// audit identity everywhere; nothing tenant-side is deleted. Their IP addresses
+// on audit rows are cleared by the next hourly clean-up (data-retention.ts): this
+// role cannot change an audit row. The rows written here carry no address.
 
 import { getAuthPrisma } from '@/lib/db/prisma';
 import { AuthError } from './errors';
 import { checkMfa, confirmIdentity } from './mfa';
-import { setAuditIp } from './request-ip';
 import type { AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
 
@@ -36,7 +37,7 @@ const BLOCKS: Record<string, string> = {
   active_subscription: 'Cancel the paid plan of your workspace (delete the workspace) before deleting your account',
 };
 
-export async function deleteMyAccount(context: AuthContext, input: { password?: string; mfaCode?: string; ip?: string | null }): Promise<AccountDeletionResult> {
+export async function deleteMyAccount(context: AuthContext, input: { password?: string; mfaCode?: string }): Promise<AccountDeletionResult> {
   return getAuthPrisma().$transaction(async (tx) => {
     const users = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM auth_users WHERE id=${context.userId}::uuid AND deleted_at IS NULL AND disabled_at IS NULL FOR UPDATE`;
@@ -52,7 +53,6 @@ export async function deleteMyAccount(context: AuthContext, input: { password?: 
     }
     const left = await tx.$queryRaw<{ account_id: string }[]>`
       DELETE FROM account_memberships WHERE user_id=${context.userId}::uuid AND role<>'owner' RETURNING account_id`;
-    await setAuditIp(tx, input.ip);
     for (const { account_id } of left)
       await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
         VALUES(${account_id}::uuid,${context.userId}::uuid,'member.account_deleted',${context.userId},'{}'::jsonb)`;

@@ -25,7 +25,8 @@
 //     stored failed webhook payloads older than 7 days;
 //   - files of messages the customer deleted (v1.1-r, WHATSAPP_MESSAGE_DELETE_ENABLED on), per workspace, that their own
 //     job did not remove (src/lib/whatsapp/message-revoke.ts);
-//   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days; the row itself stays;
+//   - the IP address on audit rows (v1.4-o), per workspace: cleared after 180 days, or at the next run once the
+//     person has deleted their account; the row itself stays;
 //   - on the auth role (the only one with those grants): expired sign-in sessions (their
 //     refresh tokens cascade) and request rate-limit rows past their window.
 // Pending and running jobs are never deleted. A job's dedupe key is freed with its row;
@@ -161,6 +162,13 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
   let apiRequestLogs = 0;
   let webhookFailedPayloads = 0;
   let auditIps = 0;
+  // Only the auth role reads identities. Older deletions need no look-up: every address from then is past its 180 days.
+  let deletedUsers: string[] = [];
+  await step('deleted_users', failed, async () => {
+    deletedUsers = (await getAuthPrisma().$queryRaw<{ id: string }[]>`SELECT id::text AS id FROM auth_users
+      WHERE deleted_at > now() - make_interval(days => ${DATA_RETENTION.auditIpDays + 1}::int)`).map((row) => row.id);
+    return 0;
+  });
   const accounts = await db.$queryRaw<{ account_id: string }[]>`SELECT account_id::text AS account_id FROM crm_accounts_for_retention()`;
   for (const { account_id: accountId } of accounts) {
     if (!UUID.test(accountId)) continue;
@@ -209,7 +217,7 @@ export async function runDataRetentionSweep(): Promise<RetentionResult> {
         AND created_at < now() - make_interval(days => ${DATA_RETENTION.webhookFailedPayloadDays}::int) LIMIT ${batchSize})`, db)));
     auditIps += await step('audit_ips', failed, () => inBatches(() => withTenant(scope, (tx) => tx.$executeRaw`UPDATE audit_logs SET ip=NULL WHERE id IN (
       SELECT id FROM audit_logs WHERE account_id=${accountId}::uuid AND ip IS NOT NULL
-        AND created_at < now() - make_interval(days => ${DATA_RETENTION.auditIpDays}::int) LIMIT ${batchSize})`, db)));
+        AND (created_at < now() - make_interval(days => ${DATA_RETENTION.auditIpDays}::int) OR user_id = ANY(${deletedUsers}::uuid[])) LIMIT ${batchSize})`, db)));
   }
   const supportReceipts = await step('support_receipts', failed, () => inBatches(() => db.$executeRaw`DELETE FROM support_link_receipts
     WHERE event_id IN (SELECT event_id FROM support_link_receipts
