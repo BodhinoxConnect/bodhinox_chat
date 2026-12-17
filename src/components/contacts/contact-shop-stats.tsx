@@ -1,7 +1,8 @@
 'use client';
 
 // The contact profile's shop figures: loads the contact summary itself, so the profile only places it.
-// An extra to the order list: while loading, on an error and with the switch off it shows nothing.
+// An extra to the order list: while loading and on an error it shows nothing.
+// Mounted only while CONTACT_SHOP_STATS_ENABLED is on, so an off switch costs no request.
 import { useEffect, useState } from 'react';
 
 import { loadContactSummary } from '@/components/inbox/sidebar-commerce';
@@ -13,7 +14,7 @@ export function ContactShopStats({ contactId }: { contactId: string }) {
   useEffect(() => {
     let stale = false;
     loadContactSummary(contactId).then(
-      (summary) => { if (!stale) setLoaded({ contactId, stats: summary.shop_stats }); },
+      (summary) => { if (!stale) setLoaded({ contactId, stats: summary.shop_stats ?? null }); },
       () => undefined,
     );
     return () => { stale = true; };

@@ -19,7 +19,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function ShopStatsBlock({ stats }: { stats: ShopStats | null }) {
+export function ShopStatsBlock({ stats }: { stats: ShopStats | null | undefined }) {
   const t = useTranslations('Contacts.shopStats');
   const locale = useLocale();
   const format = useFormatter();

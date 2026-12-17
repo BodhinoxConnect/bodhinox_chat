@@ -1585,7 +1585,7 @@ Sending limits per Instagram account (igp-b, `feat/igp-b`): six additive migrati
 - **Rollback:** unset the variable on both services (saved limits stay and are ignored), or redeploy the previous release. Leave the migrations in place.
 
 Shop figures on the contact (v1.4-h, `feat/v1-4-h`): no migration, job, dependency or Meta permission. One new variable, `CONTACT_SHOP_STATS_ENABLED` (off).
-- **Behaviour change with the variable unset:** none a person can see. Opening a contact's profile makes one extra `GET /api/contacts/<id>/summary` request, which answers `shop_stats: null`.
+- **Behaviour change with the variable unset:** none. No extra request or statement is made, and `GET /api/contacts/<id>/summary` answers as before.
 - **Variable:** `CONTACT_SHOP_STATS_ENABLED=true` (exactly) on Bodhinox-Web only; the worker does not read it. Read at run time: a restart is enough.
 - **Check after turning it on:** open a contact with paid orders as an agent. The inbox panel's **Orders** section and the profile's Orders card show the same paid orders and net spend, one amount per currency. A viewer sees neither.
 - **Rollback:** unset the variable.

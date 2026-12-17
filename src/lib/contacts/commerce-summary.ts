@@ -8,7 +8,7 @@
 // those blocks instead of showing a misleading zero.
 //
 // shop_stats (v1.4-h) adds the contact's shop figures behind
-// CONTACT_SHOP_STATS_ENABLED; null for a viewer and while the switch is off.
+// CONTACT_SHOP_STATS_ENABLED; null for a viewer, and not in the answer at all while the switch is off.
 //
 // A payment belongs to the contact through its order, its payment link or its
 // appointment (customer_payments has no contact column).
@@ -84,8 +84,8 @@ export interface ContactCommerceSummary {
   orders: Block<SummaryOrder> | null;
   payments: Block<SummaryPayment> | null;
   deals: Block<SummaryDeal>;
-  /** Null for a viewer and while CONTACT_SHOP_STATS_ENABLED is off. */
-  shop_stats: ShopStats | null;
+  /** Null for a viewer; absent while CONTACT_SHOP_STATS_ENABLED is off. */
+  shop_stats?: ShopStats | null;
 }
 
 const canSeeCommerce = (ctx: TenantContext) => !!ctx.role && hasMinRole(ctx.role, 'agent');
@@ -207,7 +207,7 @@ export async function contactCommerceSummary(ctx: TenantContext, contactId: stri
         : null,
       payments: commerce ? { count: Number(row.payment_count), items: (row.payments ?? []).map(toPayment) } : null,
       deals: { count: Number(row.deal_count), items: row.deals.map((d) => ({ ...d, value: Number(d.value) })) },
-      shop_stats: commerce && contactShopStatsEnabled() ? await shopStatsTx(tx, a, contactId) : null,
+      ...(contactShopStatsEnabled() && { shop_stats: commerce ? await shopStatsTx(tx, a, contactId) : null }),
     };
   });
 }

@@ -6,7 +6,9 @@ import { randomUUID } from 'node:crypto';
 import { config } from 'dotenv';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { compileAudienceFilter, parseAudienceFilter } from '@/lib/audience/filter';
 import { disconnectDatabases } from '@/lib/db/prisma';
+import { withTenant } from '@/lib/db/tenant';
 import { contactCommerceSummary, contactPaymentsPage, PAYMENTS_PAGE_SIZE, SUMMARY_LIMIT } from './commerce-summary';
 import { SHOP_STATS_MAX_ORDERS } from './shop-stats-config';
 
@@ -18,13 +20,14 @@ if (appUrl) process.env.DATABASE_URL = appUrl;
 if (workerUrl) process.env.WORKER_DATABASE_URL = workerUrl;
 
 const A = randomUUID(), B = randomUUID();
-const ownerA = randomUUID(), viewerA = randomUUID(), ownerB = randomUUID();
+const ownerA = randomUUID(), viewerA = randomUUID(), agentA = randomUUID(), ownerB = randomUUID();
 const seed = String(Date.now()).slice(-8);
 let db: pg.Client;
 let asha: string, ravi: string, other: string;
 const q = (sql: string, params: unknown[] = []) => db.query(sql, params);
 const asOwner = { accountId: A, userId: ownerA, role: 'owner' as const };
 const asViewer = { accountId: A, userId: viewerA, role: 'viewer' as const };
+const asAgent = { accountId: A, userId: agentA, role: 'agent' as const };
 const asB = { accountId: B, userId: ownerB, role: 'owner' as const };
 const ADDRESS = JSON.stringify({ name: 'Asha', phone: '+919800000000', line1: '1 MG Road', city: 'Bengaluru',
   state: 'KA', state_code: 'KA', postal_code: '560001', country: 'IN' });
@@ -59,11 +62,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact commerce summary', 
     db = new pg.Client({ connectionString: ownerUrl });
     await db.connect();
     if (!/test/i.test((await q('SELECT current_database() AS name')).rows[0].name)) throw new Error('Requires an isolated test database');
-    for (const id of [ownerA, viewerA, ownerB])
+    for (const id of [ownerA, viewerA, agentA, ownerB])
       await q("INSERT INTO auth_users(id,email,full_name,password_hash) VALUES($1,$2,'Summary','test-only-hash')", [id, `${id}@example.invalid`]);
     await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Summary A',$2),($3,'Summary B',$4)", [A, ownerA, B, ownerB]);
-    await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'viewer'),($4,$5,'owner')",
-      [A, ownerA, viewerA, B, ownerB]);
+    await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner'),($1,$3,'viewer'),($4,$5,'owner'),($1,$6,'agent')",
+      [A, ownerA, viewerA, B, ownerB, agentA]);
     asha = (await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Asha') RETURNING id", [A, ownerA, `+1517${seed}1`])).rows[0].id;
     ravi = (await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Ravi') RETURNING id", [A, ownerA, `+1517${seed}2`])).rows[0].id;
     other = (await q("INSERT INTO contacts(account_id,user_id,phone,name) VALUES($1,$2,$3,'Other') RETURNING id", [B, ownerB, `+1517${seed}3`])).rows[0].id;
@@ -87,7 +90,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact commerce summary', 
     if (db) {
       await q('DELETE FROM audit_logs WHERE account_id = ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
       await q('DELETE FROM accounts WHERE id = ANY($1::uuid[])', [[A, B]]).catch(() => undefined);
-      await q('DELETE FROM auth_users WHERE id = ANY($1::uuid[])', [[ownerA, viewerA, ownerB]]).catch(() => undefined);
+      await q('DELETE FROM auth_users WHERE id = ANY($1::uuid[])', [[ownerA, viewerA, agentA, ownerB]]).catch(() => undefined);
       await db.end();
     }
     await disconnectDatabases();
@@ -181,6 +184,28 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact commerce summary', 
       });
     });
 
+    it('agrees with the shop conditions of the audience filter', async () => {
+      on();
+      const contact = await newContact('Filter');
+      await shopOrder(contact, '2026-03-01T10:00:00Z', { refunded: 4000 });
+      await shopOrder(contact, '2026-03-02T10:00:00Z', { refunded: 10000 });
+      await shopOrder(contact, '2026-03-03T10:00:00Z', { total: 2500 });
+      await shopOrder(contact, '2026-03-04T10:00:00Z', { status: 'cancelled' });
+      await shopOrder(contact, '2026-03-05T10:00:00Z', { status: 'expired' });
+      await shopOrder(contact, '2026-03-06T10:00:00Z', { status: 'awaiting_payment', paid: false });
+      const stats = (await contactCommerceSummary(asOwner, contact))!.shop_stats!;
+      const net = stats.spend[0].net_minor;
+      expect([stats.orders, net]).toEqual([3, 8500]);
+      const matches = (field: 'shop_orders' | 'shop_spend', value: number) => withTenant(asOwner, async (tx) => {
+        const where = compileAudienceFilter(A, parseAudienceFilter({ conditions: [{ field, op: 'at_least', value }] }));
+        return (await tx.$queryRaw<unknown[]>`SELECT 1 FROM contacts c WHERE c.account_id=${A}::uuid AND c.id=${contact}::uuid AND ${where}`).length === 1;
+      });
+      expect(await matches('shop_orders', stats.orders)).toBe(true);
+      expect(await matches('shop_orders', stats.orders + 1)).toBe(false);
+      expect(await matches('shop_spend', net)).toBe(true);
+      expect(await matches('shop_spend', net + 1)).toBe(false);
+    });
+
     it('gives the top three categories by units, without gifts and uncategorised items', async () => {
       on();
       const contact = await newContact('Categories');
@@ -206,8 +231,11 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact commerce summary', 
       await item(second, loose, 50);
       await item(second, null, 50);
       await item(unpaid, oils, 50);
-      const { categories } = (await contactCommerceSummary(asOwner, contact))!.shop_stats!;
+      const figures = (await contactCommerceSummary(asOwner, contact))!.shop_stats!;
+      const { categories } = figures;
       expect(categories.map((c) => [c.name, c.units])).toEqual([['Teas', 5], ['Balms', 2], ['Soaps', 2]]);
+      // An agent reads every table behind the figures, so gets the same answer as the owner.
+      expect((await contactCommerceSummary(asAgent, contact))!.shop_stats).toEqual(figures);
     });
 
     it('covers the newest orders up to the cap', async () => {
@@ -228,13 +256,15 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('contact commerce summary', 
       expect(await contactCommerceSummary(asViewer, asha)).toMatchObject({ orders: null, payments: null, shop_stats: null });
     });
 
-    it('is null with the switch off, and the rest is unchanged', async () => {
+    it('is left out with the switch off, and the rest is unchanged', async () => {
       vi.stubEnv('CONTACT_SHOP_STATS_ENABLED', undefined);
       const off = (await contactCommerceSummary(asOwner, asha))!;
       on();
       const full = (await contactCommerceSummary(asOwner, asha))!;
-      expect(off.shop_stats).toBeNull();
-      expect(off).toEqual({ ...full, shop_stats: null });
+      const { shop_stats, ...rest } = full;
+      expect(shop_stats).not.toBeNull();
+      expect(off).not.toHaveProperty('shop_stats');
+      expect(off).toEqual(rest);
     });
   });
 });
