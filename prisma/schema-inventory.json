@@ -15490,6 +15490,30 @@
         "default": null,
         "reference": null,
         "definition": "public_reply_every_n integer"
+      },
+      {
+        "name": "auto_hide_links",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "auto_hide_links boolean NOT NULL DEFAULT false"
+      },
+      {
+        "name": "auto_hide_words",
+        "type": "text[]",
+        "nullable": false,
+        "default": "'{}'",
+        "reference": null,
+        "definition": "auto_hide_words text[] NOT NULL DEFAULT '{}'"
+      },
+      {
+        "name": "auto_hide_ai_spam",
+        "type": "boolean",
+        "nullable": false,
+        "default": "false",
+        "reference": null,
+        "definition": "auto_hide_ai_spam boolean NOT NULL DEFAULT false"
       }
     ],
     "contact_channel_identities": [
@@ -17928,6 +17952,22 @@
         "default": "now()",
         "reference": null,
         "definition": "updated_at timestamptz NOT NULL DEFAULT now()"
+      },
+      {
+        "name": "source",
+        "type": "text",
+        "nullable": false,
+        "default": "'manual'",
+        "reference": null,
+        "definition": "source text NOT NULL DEFAULT 'manual'"
+      },
+      {
+        "name": "reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "reason text"
       }
     ],
     "conversation_reminders": [

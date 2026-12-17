@@ -21340,6 +21340,11 @@
         "invalid": "O Instagram não pode aceitar esta solicitação.",
         "staging_refused": "O site de testes não pode alterar comentários no Instagram.",
         "generic": "Algo deu errado. Tente novamente."
+      },
+      "autoHidden": {
+        "link": "Ocultado automaticamente: link",
+        "word": "Ocultado automaticamente: palavra bloqueada",
+        "ai_spam": "Ocultado automaticamente: spam segundo a IA"
       }
     },
     "automationSettings": {
@@ -21360,7 +21365,19 @@
       "sentLastHour": "{count, plural, one {# envio na última hora} other {# envios na última hora}}",
       "saveLimits": "Salvar limites",
       "limitsSaved": "Limites salvos.",
-      "invalidLimit": "Digite um número inteiro de {min} a {max} ou deixe vazio para não ter limite."
+      "invalidLimit": "Digite um número inteiro de {min} a {max} ou deixe vazio para não ter limite.",
+      "autoHideTitle": "Ocultar comentários automaticamente",
+      "autoHideLinks": "Ocultar comentários com link",
+      "autoHideLinksHelp": "Endereços da web como example.com. Menções e hashtags não contam.",
+      "autoHideAiSpam": "Ocultar comentários que a IA considera spam",
+      "autoHideAiSpamHelp": "Funciona enquanto as respostas de IA a comentários estão ativadas.",
+      "autoHideWords": "Palavras bloqueadas",
+      "autoHideWordsHelp": "Uma palavra ou frase por linha, até {max}. Maiúsculas não importam e só palavras inteiras contam.",
+      "autoHideWordsInvalid": "Use de {min} a {max} caracteres por linha e no máximo {count} linhas.",
+      "autoHideSave": "Salvar regras",
+      "autoHideSaved": "Regras salvas.",
+      "autoHiddenLastDay": "{count, plural, one {# comentário ocultado automaticamente nas últimas 24 horas} other {# comentários ocultados automaticamente nas últimas 24 horas}}",
+      "autoHideFooter": "Um comentário oculto não inicia nenhuma automação. Encontre-o em Moderar para mostrá-lo de novo. Em uma live, comentários não são ocultados por links ou palavras."
     }
   },
   "AutomationList": {

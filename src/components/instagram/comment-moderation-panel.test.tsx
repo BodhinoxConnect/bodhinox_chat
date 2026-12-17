@@ -31,7 +31,7 @@ vi.mock('react', async (original) => {
 import { buttonTexts as buttons } from '@/test/html-text';
 import InstagramCommentsPage from '@/app/(dashboard)/instagram/comments/page';
 import {
-  actionBody, canModerateComments, CommentModerationPanel, CommentRow, errorKey, POLL_ATTEMPTS, pollAction, PostCommentsControl, uncheckedTargets,
+  actionBody, autoHideReasons, canModerateComments, CommentModerationPanel, CommentRow, errorKey, POLL_ATTEMPTS, pollAction, PostCommentsControl, uncheckedTargets,
 } from './comment-moderation-panel';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
@@ -48,6 +48,23 @@ describe('a comment', () => {
     const hidden = row({ comment: { ...comment, hidden: true } });
     expect(buttons(hidden)).toEqual(['Reply', 'Unhide', 'Delete']);
     expect(hidden).toContain('Hidden');
+  });
+
+  it('says why it was hidden automatically, only while it is hidden (igp-e)', () => {
+    expect(row({ comment: { ...comment, hidden: true }, autoReason: 'word' })).toContain('Hidden automatically: blocked word');
+    expect(row({ comment: { ...comment, hidden: true } })).not.toContain('automatically');
+    expect(row({ autoReason: 'link' })).not.toContain('automatically');
+  });
+
+  it('takes the reason from the newest hide or unhide that did not fail', () => {
+    const action = (commentId: string, reason: string | null, over = {}) =>
+      ({ id: 'x', commentId, action: 'hide', status: 'done', errorCode: null, createdAt: '', source: reason ? 'auto' : 'manual', reason, ...over }) as never;
+    expect([...autoHideReasons([
+      action('1', null, { action: 'reply' }), action('1', 'link'),
+      action('2', null, { action: 'unhide' }), action('2', 'word'),
+      action('3', null), action('3', 'ai_spam', { status: 'failed' }),
+      action('4', null, { status: 'failed' }), action('4', 'ai_spam', { status: 'unknown' }),
+    ])]).toEqual([['1', 'link'], ['4', 'ai_spam']]);
   });
 
   it('never offers Hide or Unhide on the account\'s own comment or reply', () => {

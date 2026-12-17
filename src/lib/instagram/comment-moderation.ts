@@ -9,6 +9,9 @@
 //        unclear answer settles the row as 'unknown' ("Check on Instagram") and is never repeated; after the call may
 //        have started the handler never throws, so the job is never retried into a second call.
 //
+// The account's rules queue the same 'hide' row and job with source 'auto' (igp-e, comment-auto-hide.ts). It runs the same
+// way, but writes no audit row: strangers decide how many there are.
+//
 // The member's workspace is checked under RLS before the worker role reads the token. Comment text, reply text,
 // usernames and tokens are never logged; audit rows keep ids only.
 import { hasMinRole } from '@/lib/auth/roles';
@@ -17,7 +20,8 @@ import { withTenant } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
 import { auditTx, enqueueJobTx } from '@/lib/payments/ledger';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
-import { instagramCommentModerationEnabled, instagramConfig, missingScopes } from './config';
+import { commentActionJobKey as jobKey, type AutoHideReason } from './comment-auto-hide';
+import { instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, missingScopes } from './config';
 import { asWorker, isUniqueViolation, readToken, type InstagramActor } from './connection';
 import { InstagramError } from './errors';
 import {
@@ -32,7 +36,6 @@ export type ModerationActionStatus = 'queued' | 'done' | 'failed' | 'unknown';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const IG_ID = /^\d{1,32}$/;
-const ACTIONS_PAGE = 50;
 
 /** Answered as 409 with the code: an action on this comment or post is still running. */
 export class CommentModerationError extends Error {
@@ -50,12 +53,15 @@ export interface ModerationReplyView {
 export interface ModerationCommentView extends ModerationReplyView { likeCount: number | null; replies: ModerationReplyView[] }
 export interface ModerationActionView {
   id: string; commentId: string | null; action: ModerationAction; status: ModerationActionStatus; errorCode: string | null; createdAt: string;
+  /** 'auto': hidden by the account's rules, for this reason (igp-e). */
+  source: 'manual' | 'auto'; reason: AutoHideReason | null;
 }
 export interface ModerationPage {
   comments: ModerationCommentView[];
   next: string | null;
   /** Null when Meta did not say (or on a later page). */
   commentsEnabled: boolean | null;
+  /** For the comments and replies on this page and the post itself, newest first. */
   actions: ModerationActionView[];
 }
 
@@ -117,11 +123,18 @@ export async function listModerationComments(actor: InstagramActor, instagramAcc
     if (isMetaThrottle(error)) throw new InstagramError('rate_limited');
     throw new InstagramError('meta_error');
   }
+  // Only what is on screen, and one row per comment, action and "failed or not": strangers decide how many automatic hides a
+  // post has, so a "newest 50" would push out an older action that still needs a look. Both readers in the panel
+  // (uncheckedTargets, autoHideReasons) need no more than these.
+  const shown = page.comments.flatMap((row) => [row.id, ...row.replies.map((reply) => reply.id)]);
   const actions = await withTenant(actor, (tx) => tx.$queryRaw<{ id: string; comment_id: string | null; action: ModerationAction;
-    status: ModerationActionStatus; error_code: string | null; created_at: Date }[]>`
-    SELECT id::text AS id, comment_id, action, status, error_code, created_at FROM instagram_comment_actions
-    WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid AND media_id=${mediaId}
-    ORDER BY created_at DESC, id DESC LIMIT ${ACTIONS_PAGE}`);
+    status: ModerationActionStatus; error_code: string | null; created_at: Date; source: 'manual' | 'auto'; reason: AutoHideReason | null }[]>`
+    SELECT id::text AS id, comment_id, action, status, error_code, created_at, source, reason FROM (
+      SELECT DISTINCT ON (comment_id, action, status='failed') * FROM instagram_comment_actions
+      WHERE account_id=${actor.accountId}::uuid AND instagram_account_id=${instagramAccountId}::uuid AND media_id=${mediaId}
+        AND (comment_id IS NULL OR comment_id = ANY(${shown}::text[]))
+      ORDER BY comment_id, action, status='failed', created_at DESC, id DESC) newest
+    ORDER BY created_at DESC, id DESC`);
   const username = secret.username?.toLowerCase();
   const view = (row: ModerationReply): ModerationReplyView => ({
     id: row.id, text: row.text, username: row.username, hidden: row.hidden, timestamp: row.timestamp,
@@ -133,12 +146,10 @@ export async function listModerationComments(actor: InstagramActor, instagramAcc
     commentsEnabled,
     actions: actions.map((row) => ({
       id: row.id, commentId: row.comment_id, action: row.action, status: row.status, errorCode: row.error_code,
-      createdAt: new Date(row.created_at).toISOString(),
+      createdAt: new Date(row.created_at).toISOString(), source: row.source, reason: row.reason,
     })),
   };
 }
-
-const jobKey = (accountId: string, actionId: string) => `igca:${accountId}:${actionId}`;
 
 /**
  * A queued row whose job ended without settling it (out of attempts, or an older worker that does not know the job)
@@ -200,7 +211,7 @@ export async function getCommentAction(actor: InstagramActor, instagramAccountId
 
 interface ActionRow {
   id: string; instagram_account_id: string; media_id: string; comment_id: string | null; action: ModerationAction; reply_text: string | null; status: string;
-  requested_by: string | null;
+  requested_by: string | null; source: 'manual' | 'auto';
 }
 
 async function run(row: ActionRow, kind: string | null, token: string): Promise<{ replyId: string | null }> {
@@ -232,7 +243,7 @@ export async function handleCommentActionJob(accountId: string, payload: Record<
   const actionId = payload.actionId;
   if (typeof actionId !== 'string' || !UUID.test(actionId)) return;
   const [row] = await asWorker(accountId, (tx) => tx.$queryRaw<ActionRow[]>`
-    SELECT id::text AS id, instagram_account_id::text AS instagram_account_id, media_id, comment_id, action, reply_text, status, requested_by::text AS requested_by
+    SELECT id::text AS id, instagram_account_id::text AS instagram_account_id, media_id, comment_id, action, reply_text, status, requested_by::text AS requested_by, source
     FROM instagram_comment_actions WHERE account_id=${accountId}::uuid AND id=${actionId}::uuid`);
   if (!row || row.status !== 'queued') return;
   const settle = (status: 'done' | 'failed' | 'unknown', errorCode: string | null, resultId: string | null = null) =>
@@ -240,11 +251,12 @@ export async function handleCommentActionJob(accountId: string, payload: Record<
       const settled = await tx.$executeRaw`UPDATE instagram_comment_actions SET status=${status}, error_code=${errorCode}, result_id=${resultId}
         WHERE account_id=${accountId}::uuid AND id=${row.id}::uuid AND status='queued'`;
       // The request is audited when it is made; this says how it ended, and outlives the action row (90 days).
-      if (settled) await auditTx(tx, accountId, row.requested_by, `instagram.comment.${row.action}.${status}`, row.id, { error_code: errorCode });
+      if (settled && row.source !== 'auto') await auditTx(tx, accountId, row.requested_by, `instagram.comment.${row.action}.${status}`, row.id, { error_code: errorCode });
     });
 
   // Turned off after the click: no Meta call.
   if (!instagramConfig() || !instagramCommentModerationEnabled()) return void await settle('failed', 'disabled');
+  if (row.source === 'auto' && !instagramCommentAutoHideEnabled()) return void await settle('failed', 'disabled');
   const secret = await loadSecret(accountId, row.instagram_account_id);
   const token = secret && secret.status !== 'disconnected' ? readToken(secret) : null;
   if (!secret || !token) return void await settle('failed', 'account_unavailable');

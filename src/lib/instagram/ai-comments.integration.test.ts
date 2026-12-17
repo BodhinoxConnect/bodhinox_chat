@@ -201,6 +201,47 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI comment replie
       }
     });
 
+    it('hides a comment the model calls spam when the account asks for it, once, and never reads a hidden one (igp-e)', async () => {
+      const actions = async () => (await owner.query<{ id: string; action: string; source: string; reason: string; requested_by: string | null }>(
+        'SELECT id, action, source, reason, requested_by FROM instagram_comment_actions WHERE account_id=$1', [accountA])).rows;
+      answer({ intent: 'spam', sentiment: 'neutral', reply: '' });
+      vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', 'true');
+      try {
+        // The account's setting off, then the deployment switch off: only skipped, as before.
+        for (const [setting, flag] of [[false, 'true'], [true, '']] as const) {
+          await owner.query('UPDATE instagram_accounts SET auto_hide_ai_spam=$2 WHERE id=$1', [igA, setting]);
+          vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', flag);
+          const event = await seedEvent();
+          expect((await runAiCommentJob(accountA)).skipped).toBe(1);
+          expect(await queue(event)).toMatchObject({ status: 'expired', error_code: 'spam' });
+          expect(await actions()).toEqual([]);
+        }
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', 'true');
+        const event = await seedEvent();
+        expect((await runAiCommentJob(accountA)).skipped).toBe(1);
+        expect(await queue(event)).toMatchObject({ status: 'expired', error_code: 'spam' });
+        const [row, ...more] = await actions();
+        expect(more).toEqual([]);
+        expect(row).toMatchObject({ action: 'hide', source: 'auto', reason: 'ai_spam', requested_by: null });
+        expect((await owner.query("SELECT payload FROM jobs WHERE tenant_id=$1 AND type='instagram.comment_action'", [accountA])).rows)
+          .toEqual([{ payload: { accountId: accountA, actionId: row.id } }]);
+
+        // Hidden by a rule: not a candidate, even with the switch off again.
+        const hidden = await seedEvent();
+        await owner.query(`INSERT INTO instagram_comment_actions(account_id,instagram_account_id,media_id,comment_id,action,source,reason)
+          SELECT account_id, instagram_account_id, media_id, comment_id, 'hide', 'auto', 'link' FROM instagram_comment_events WHERE id=$1`, [hidden]);
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
+        m.getComment.mockClear();
+        await runAiCommentJob(accountA);
+        expect(m.getComment).not.toHaveBeenCalled();
+        expect(await queue(hidden)).toBeUndefined();
+      } finally {
+        vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', '');
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
+        await owner.query('UPDATE instagram_accounts SET auto_hide_ai_spam=false WHERE id=$1', [igA]);
+      }
+    });
+
     it('records an unavailable comment as skipped (expired with a code), so it is not read again', async () => {
       m.getComment.mockResolvedValue({ id: '1', text: 'x', hidden: true, username: null, mediaId: null, timestamp: null });
       const event = await seedEvent();

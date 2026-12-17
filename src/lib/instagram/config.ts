@@ -90,6 +90,8 @@ export type InstagramStatus =
     ownerLimitsEnabled?: true;
     /** A comment trigger can keep its public reply for a refused DM (igp-c); absent while the switch is off. */
     backupPublicReplyEnabled?: true;
+    /** igp-e: comments can be hidden automatically, per account. */
+    commentAutoHideEnabled?: true;
   }
   | { enabled: false; reason: InstagramDisabledReason };
 
@@ -182,6 +184,16 @@ export function instagramOwnerLimitsEnabled(env: Env = process.env): boolean {
  */
 export function instagramBackupPublicReplyEnabled(env: Env = process.env): boolean {
   return instagramEnabled(env) && env.INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED?.trim() === 'true';
+}
+
+/**
+ * igp-e: hiding comments automatically, per account (a link, a blocked word, AI spam; every rule off by default). Off by
+ * default: no comment is checked, a queued automatic hide ends as failed without a Meta call, the settings route refuses
+ * the rules and the card hides them, until INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED=true (with INSTAGRAM_ENABLED and
+ * INSTAGRAM_COMMENT_MODERATION_ENABLED, whose job and Moderate view it uses). Set it on web and worker.
+ */
+export function instagramCommentAutoHideEnabled(env: Env = process.env): boolean {
+  return instagramCommentModerationEnabled(env) && env.INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED?.trim() === 'true';
 }
 
 const CONFIG_ID = /^\d{1,32}$/;
@@ -303,6 +315,7 @@ export function instagramStatus(env: Env = process.env): InstagramStatus {
     ...(instagramIgnoreThreadRepliesEnabled(env) ? { threadReplySettingsEnabled: true as const } : {}),
     ...(instagramOwnerLimitsEnabled(env) ? { ownerLimitsEnabled: true as const } : {}),
     ...(instagramBackupPublicReplyEnabled(env) ? { backupPublicReplyEnabled: true as const } : {}),
+    ...(instagramCommentAutoHideEnabled(env) ? { commentAutoHideEnabled: true as const } : {}),
   };
 }
 

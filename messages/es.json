@@ -21340,6 +21340,11 @@
         "invalid": "Instagram no puede aceptar esta solicitud.",
         "staging_refused": "El sitio de pruebas no puede modificar comentarios en Instagram.",
         "generic": "Algo salió mal. Inténtalo de nuevo."
+      },
+      "autoHidden": {
+        "link": "Oculto automáticamente: enlace",
+        "word": "Oculto automáticamente: palabra bloqueada",
+        "ai_spam": "Oculto automáticamente: spam según la IA"
       }
     },
     "automationSettings": {
@@ -21360,7 +21365,19 @@
       "sentLastHour": "{count, plural, one {# enviado en la última hora} other {# enviados en la última hora}}",
       "saveLimits": "Guardar límites",
       "limitsSaved": "Límites guardados.",
-      "invalidLimit": "Escribe un número entero de {min} a {max}, o déjalo vacío para no poner límite."
+      "invalidLimit": "Escribe un número entero de {min} a {max}, o déjalo vacío para no poner límite.",
+      "autoHideTitle": "Ocultar comentarios automáticamente",
+      "autoHideLinks": "Ocultar comentarios con un enlace",
+      "autoHideLinksHelp": "Direcciones web como example.com. Las menciones y los hashtags no cuentan.",
+      "autoHideAiSpam": "Ocultar comentarios que la IA considera spam",
+      "autoHideAiSpamHelp": "Funciona mientras las respuestas de IA a comentarios están activadas.",
+      "autoHideWords": "Palabras bloqueadas",
+      "autoHideWordsHelp": "Una palabra o frase por línea, hasta {max}. No importan las mayúsculas y solo coinciden palabras completas.",
+      "autoHideWordsInvalid": "Usa de {min} a {max} caracteres por línea y un máximo de {count} líneas.",
+      "autoHideSave": "Guardar reglas",
+      "autoHideSaved": "Reglas guardadas.",
+      "autoHiddenLastDay": "{count, plural, one {# comentario ocultado automáticamente en las últimas 24 horas} other {# comentarios ocultados automáticamente en las últimas 24 horas}}",
+      "autoHideFooter": "Un comentario oculto no inicia ninguna automatización. Búscalo en Moderar para volver a mostrarlo. En un directo no se ocultan comentarios por enlaces ni palabras."
     }
   },
   "AutomationList": {

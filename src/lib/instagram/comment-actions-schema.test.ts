@@ -25,5 +25,7 @@ it('allows exactly the actions the code knows', () => {
 it('is in the schema inventory with every column', () => {
   const entry = (inventory.tables as unknown as Record<string, { name: string }[] | { columns: { name: string }[] }>).instagram_comment_actions;
   expect((Array.isArray(entry) ? entry : entry.columns).map((c) => c.name)).toEqual(['id', 'account_id', 'instagram_account_id', 'media_id', 'comment_id',
-    'action', 'reply_text', 'status', 'result_id', 'error_code', 'requested_by', 'created_at', 'updated_at']);
+    'action', 'reply_text', 'status', 'result_id', 'error_code', 'requested_by', 'created_at', 'updated_at',
+    // igp-e (20270220200010)
+    'source', 'reason']);
 });
