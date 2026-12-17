@@ -34,15 +34,15 @@ function CampaignPicture() {
   return (
     <div className={cn('h-full', wa.wallpaper)}>
       <div className={cn('relative flex h-full items-center px-4 py-3', css.stage)}>
-        <div className={cn('w-36 overflow-hidden rounded-xl rounded-bl-sm p-1', wa.incoming, css.message)}>
+        <div className={cn('w-36 overflow-hidden rounded-xl rounded-br-sm p-1', wa.outgoing, css.message)}>
           <Photo src="/brand/login/tote-tan.webp" className="aspect-[3/2] w-full rounded-lg" />
           <p className="px-2 pt-1.5 pb-1 text-[13px] leading-snug">{t('message')}</p>
           <p className={cn('border-t py-1.5 text-center text-[13px] font-medium', wa.line, wa.action)}>{t('cta')}</p>
         </div>
-        <ul className="absolute inset-y-0 right-4 flex flex-col items-end justify-center gap-4">
+        <ul className="absolute inset-y-0 right-4 flex flex-col pointer-coarse:right-14 items-end justify-center gap-4">
           {people.map(([initial, reply, from]) => (
             <li key={reply} className={cn('relative flex items-center gap-2', css.person)} style={{ '--from': from } as CSSProperties}>
-              <span className={cn('rounded-xl rounded-br-sm px-2.5 py-1.5 text-[13px] whitespace-nowrap', wa.outgoing, css.reply)}>{t(reply)}</span>
+              <span className={cn('rounded-xl rounded-bl-sm px-2.5 py-1.5 text-[13px] whitespace-nowrap', wa.incoming, css.reply)}>{t(reply)}</span>
               <span className={cn('bg-card text-foreground relative flex size-9 items-center justify-center rounded-full text-[13px] font-semibold shadow-sm', css.avatar)}>
                 {initial}
                 <CheckCheck className={cn('absolute -right-1 -bottom-1 size-4 rounded-full bg-[#53bdeb] p-0.5 text-white', css.tick)} strokeWidth={3} />
@@ -73,10 +73,10 @@ function AdPicture() {
   return (
     <div className="h-full bg-gradient-to-br from-sky-300 to-violet-300 dark:from-sky-900 dark:to-violet-900">
       <div className={cn('flex h-full items-end justify-center px-4 pt-3', css.stage)}>
-        <div className={cn('border-border bg-card relative w-full max-w-[10.5rem] overflow-hidden rounded-t-xl border border-b-0', css.screen)}>
+        <div className={cn('border-border bg-card relative w-full max-w-[10.75rem] overflow-hidden rounded-t-xl border border-b-0', css.screen)}>
           {who(t('sponsored'))}
           <Photo src="/brand/login/tote-blue.webp" className="aspect-[3/2] w-full" />
-          <div className="relative flex items-center justify-between gap-2 px-3 py-2.5">
+          <div className="relative flex items-center justify-between gap-2 px-2.5 py-2">
             <span className="text-foreground min-w-0 truncate text-[13px] font-medium">{t('cta')}</span>
             <span className={cn('flex', css.pressed)}><ChannelGlyph channel="whatsapp" className="size-6" /></span>
             <span className={cn('absolute right-1.5 bottom-0.5 size-8 rounded-full border-2 border-white bg-black/30 shadow-md', css.finger)} />

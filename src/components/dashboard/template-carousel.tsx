@@ -26,10 +26,10 @@ const ICON: Record<TemplateSlug, LucideIcon> = {
 };
 /** Each starter keeps its own soft color, so the row reads at a glance. */
 const TINT: Record<TemplateSlug, string> = {
-  welcome_message: 'bg-emerald-500 text-white',
-  out_of_office: 'bg-amber-500 text-white',
-  lead_qualifier: 'bg-violet-500 text-white',
-  follow_up_reminder: 'bg-rose-500 text-white',
+  welcome_message: 'bg-cyan-600 text-white',
+  out_of_office: 'bg-fuchsia-600 text-white',
+  lead_qualifier: 'bg-indigo-600 text-white',
+  follow_up_reminder: 'bg-rose-600 text-white',
 };
 
 /** The three starters offered for a channel, in gallery order. */
@@ -53,7 +53,7 @@ export function TemplateCarousel({ channel, tabs }: { channel: Channel; tabs?: R
         <h2 id="home-templates" className="text-foreground text-[17px] font-semibold tracking-tight">{t('title')}</h2>
         <div className="flex items-center gap-3">
           {tabs}
-          <Link href={galleryHref(channel)} className="text-primary text-[13px] font-medium hover:underline">
+          <Link href={galleryHref(channel)} className="text-primary inline-flex min-h-9 items-center text-[13px] font-medium hover:underline pointer-coarse:min-h-11">
             {t('seeAll')}
           </Link>
         </div>

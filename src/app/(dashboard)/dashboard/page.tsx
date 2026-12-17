@@ -73,7 +73,7 @@ function Home({ accountId }: { accountId: string | null }) {
             <QuickActions />
             {setup ? <PromoCards promos={promos} lead={false} /> : (whatsapp || instagram) && (
               <section aria-label={t('channels')} className="border-border bg-card divide-border divide-y overflow-hidden rounded-xl border">
-                {whatsapp && <WhatsAppHealthStripView health={health} failed={failed} onRetry={retry} canEdit={canEdit} />}
+                {whatsapp && <WhatsAppHealthStripView health={health} failed={failed} canEdit={canEdit} />}
                 {instagram && <InstagramStatusRow connection={instagram.connection} canEdit={canEdit} />}
               </section>
             )}

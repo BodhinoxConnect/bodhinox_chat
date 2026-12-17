@@ -74,7 +74,7 @@ export function PlanUsageCard({ plan, onRetry }: { plan: PlanView | null | undef
     <section className={cn(CARD, 'p-4 sm:p-5')} aria-label={t('title')} data-support-area="home.plan-usage">
       <div className="flex items-center justify-between gap-3">
         <h2 className={TITLE}>{t('title')}</h2>
-        <Link href={PLAN_PATH} className="text-primary text-[13px] font-medium hover:underline">{t('seeAll')}</Link>
+        <Link href={PLAN_PATH} className="text-primary inline-flex min-h-9 items-center text-[13px] font-medium hover:underline pointer-coarse:min-h-11">{t('seeAll')}</Link>
       </div>
       {plan === null ? <InlineError message={tPlan('loadFailed')} onRetry={onRetry} /> : (
         <ul className="mt-4 space-y-4" aria-busy={!plan || undefined}>

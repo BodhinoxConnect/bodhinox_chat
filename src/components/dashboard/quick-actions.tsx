@@ -20,10 +20,10 @@ interface Action {
 }
 
 const ACTIONS: Action[] = [
-  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'bg-sky-500 text-white' },
-  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'bg-amber-500 text-white' },
-  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'bg-emerald-500 text-white' },
-  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'bg-violet-500 text-white' },
+  { labelKey: 'newContact', href: '/contacts', icon: UserPlus, tint: 'bg-sky-600 text-white' },
+  { labelKey: 'newDeal', href: '/pipelines', icon: Briefcase, tint: 'bg-indigo-600 text-white' },
+  { labelKey: 'newBroadcast', href: '/broadcasts/new', icon: Radio, tint: 'bg-emerald-600 text-white' },
+  { labelKey: 'newAutomation', href: '/automations/new', icon: Zap, tint: 'bg-violet-600 text-white' },
 ]
 
 export function QuickActions() {
@@ -35,14 +35,14 @@ export function QuickActions() {
 
   return (
     <div className="@container" data-support-area="home.quick-actions">
-      <div className={cn('grid gap-2.5 @xs:grid-cols-2', actions.length === 4 ? '@2xl:grid-cols-4' : '@2xl:grid-cols-3')}>
+      <div className={cn('grid grid-cols-2 gap-2.5', actions.length === 4 ? '@2xl:grid-cols-4' : '@2xl:grid-cols-3')}>
         {actions.map((a) => {
           const Icon = a.icon
           return (
             <Link
               key={a.href}
               href={a.href}
-              className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors duration-150 hover:bg-muted/60 @xs:last:odd:col-span-2 @2xl:last:odd:col-span-1"
+              className="group flex min-w-0 items-center gap-3 rounded-xl border border-border outline-none focus-visible:ring-2 focus-visible:ring-ring/50 bg-card px-3 py-2.5 transition-colors duration-150 hover:bg-muted/60 last:odd:col-span-2 @2xl:last:odd:col-span-1"
             >
               <div className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] ${a.tint}`}>
                 <Icon className="h-4 w-4" />
