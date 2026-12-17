@@ -33,7 +33,7 @@ function CampaignPicture() {
   const people = [['P', 'reply', '52px'], ['M', 'reply2', '0px'], ['A', 'reply3', '-52px']] as const;
   return (
     <div className={cn('h-full', wa.wallpaper)}>
-      <div className={cn('relative flex h-full items-center p-4', css.stage)}>
+      <div className={cn('relative flex h-full items-center px-4 py-3', css.stage)}>
         <div className={cn('w-36 overflow-hidden rounded-xl rounded-bl-sm p-1', wa.incoming, css.message)}>
           <Photo src="/brand/login/tote-tan.webp" className="aspect-[3/2] w-full rounded-lg" />
           <p className="px-2 pt-1.5 pb-1 text-[13px] leading-snug">{t('message')}</p>
@@ -73,7 +73,7 @@ function AdPicture() {
   return (
     <div className="bg-muted h-full">
       <div className={cn('flex h-full items-end justify-center px-4 pt-3', css.stage)}>
-        <div className={cn('border-border bg-card relative w-full max-w-[11.5rem] overflow-hidden rounded-t-xl border border-b-0', css.screen)}>
+        <div className={cn('border-border bg-card relative w-full max-w-[10.5rem] overflow-hidden rounded-t-xl border border-b-0', css.screen)}>
           {who(t('sponsored'))}
           <Photo src="/brand/login/tote-blue.webp" className="aspect-[3/2] w-full" />
           <div className="relative flex items-center justify-between gap-2 px-3 py-2.5">
@@ -104,7 +104,7 @@ function PromoCard({ title, sub, href, action, filled, children }: {
   const [paused, setPaused] = useState(false);
   return (
     <article data-paused={paused || undefined} className="group border-border bg-card flex min-w-0 flex-col overflow-hidden rounded-xl border @xl:flex-row">
-      <div className="border-border relative h-56 overflow-hidden border-b @xl:order-last @xl:h-auto @xl:min-h-56 @xl:flex-1 @xl:border-b-0 @xl:border-l">
+      <div className="border-border relative h-52 overflow-hidden border-b @xl:order-last @xl:h-auto @xl:min-h-52 @xl:flex-1 @xl:border-b-0 @xl:border-l">
         <div aria-hidden className="h-full">{children}</div>
         {/* There for a mouse over the card, the keyboard and touch, out of the way otherwise. */}
         <button type="button" onClick={() => setPaused((value) => !value)} aria-label={paused ? t('play') : t('pause')}
@@ -112,7 +112,7 @@ function PromoCard({ title, sub, href, action, filled, children }: {
           {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
         </button>
       </div>
-      <div className="flex flex-1 flex-col items-start gap-5 p-5 sm:p-6 @xl:w-[17rem] @xl:flex-none @xl:justify-center">
+      <div className="flex flex-1 flex-col items-start gap-4 p-5 @xl:w-[17rem] @xl:flex-none @xl:justify-center">
         <div className="@xl:flex-none flex-1">
           <h2 className="text-foreground text-xl leading-snug font-semibold tracking-tight text-balance">{title}</h2>
           <p className="text-muted-foreground mt-1.5 text-[15px] leading-relaxed">{sub}</p>

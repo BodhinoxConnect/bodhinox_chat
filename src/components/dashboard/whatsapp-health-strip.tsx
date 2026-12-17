@@ -76,21 +76,24 @@ const PILL: Record<Tone, string> = {
 };
 
 /** One channel: its badge, name and detail, its status, then the way to its settings. */
-function ChannelRow({ channel, title, detail, tone, status, children }: {
-  channel: Channel; title: string; detail: string | null; tone: Tone; status: string; children: React.ReactNode;
+function ChannelRow({ channel, title, href, detail, tone, status, meta, children }: {
+  channel: Channel; title: string; href?: string; detail: string | null; tone: Tone; status: string; meta?: React.ReactNode; children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-3 p-4 sm:px-5">
-      <ChannelGlyph channel={channel} className="size-11 rounded-xl" />
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
+      <ChannelGlyph channel={channel} className="size-9 rounded-lg" />
       <div className="min-w-36 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-foreground text-[15px] font-semibold tracking-tight">{title}</span>
+          {href
+            ? <Link href={href} className="text-foreground focus-visible:ring-ring/50 rounded text-[15px] font-semibold tracking-tight outline-none hover:underline focus-visible:ring-2">{title}</Link>
+            : <span className="text-foreground text-[15px] font-semibold tracking-tight">{title}</span>}
           <span className={cn('inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold', PILL[tone])}>
             <span aria-hidden className="size-1.5 rounded-full bg-current" />
             {status}
           </span>
         </p>
         {detail && <p className="text-muted-foreground mt-0.5 text-[13px] tabular-nums">{detail}</p>}
+        {meta}
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
     </div>
@@ -154,7 +157,26 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, canEdit = tru
   return (
     <div data-testid="whatsapp-health" data-support-area="home.whatsapp-health">
       <ChannelRow channel="whatsapp" title="WhatsApp" tone={tone} status={t(state)}
-        detail={state === 'disconnected' ? t('connectHint') : (health?.displayPhoneNumber ?? null)}>
+        detail={state === 'disconnected' ? t('connectHint') : (health?.displayPhoneNumber ?? null)}
+        meta={state !== 'disconnected' && (
+          <dl className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
+            <div className="flex items-center gap-1.5">
+              <dt className="text-muted-foreground">{t('qualityLabel')}</dt>
+              <dd data-quality={quality} className="text-foreground flex items-center gap-1.5 font-semibold">
+                {state === 'loading' ? <Skeleton className="h-4 w-14" /> : (
+                  <>
+                    <span aria-hidden className={cn('size-2 rounded-full', QUALITY_TONE[quality])} />
+                    {t(`ratings.${quality}`)}
+                  </>
+                )}
+              </dd>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <dt className="text-muted-foreground">{t('limitLabel')}</dt>
+              <dd className="text-foreground font-semibold tabular-nums">{state === 'loading' ? <Skeleton className="h-4 w-20" /> : limit}</dd>
+            </div>
+          </dl>
+        )}>
         {state === 'unavailable' && onRetry && (
           <button type="button" onClick={onRetry} className={action}>{t('retry')}</button>
         )}
@@ -162,25 +184,6 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, canEdit = tru
           <Link href={channelSettingsPath('whatsapp')} className={action}>{t(state === 'disconnected' ? 'connect' : 'manage')}</Link>
         )}
       </ChannelRow>
-      {state !== 'disconnected' && (
-        <dl className="border-border grid grid-cols-2 border-t">
-          <div className="px-4 py-3 sm:px-5">
-            <dt className="text-muted-foreground text-xs">{t('qualityLabel')}</dt>
-            <dd data-quality={quality} className="text-foreground mt-0.5 flex items-center gap-2 text-sm font-semibold">
-              {state === 'loading' ? <Skeleton className="h-5 w-16" /> : (
-                <>
-                  <span aria-hidden className={cn('size-2 rounded-full', QUALITY_TONE[quality])} />
-                  {t(`ratings.${quality}`)}
-                </>
-              )}
-            </dd>
-          </div>
-          <div className="border-border border-l px-4 py-3 sm:px-5">
-            <dt className="text-muted-foreground text-xs">{t('limitLabel')}</dt>
-            <dd className="text-foreground mt-0.5 text-sm font-semibold tabular-nums">{state === 'loading' ? <Skeleton className="h-5 w-24" /> : limit}</dd>
-          </div>
-        </dl>
-      )}
     </div>
   );
 }
@@ -188,11 +191,9 @@ export function WhatsAppHealthStripView({ health, failed, onRetry, canEdit = tru
 /** The Instagram connection, from the workspace's channel state. */
 export function InstagramStatusRow({ connection, canEdit }: { connection: ChannelConnection; canEdit: boolean }) {
   const t = useTranslations('Dashboard.operations.health');
-  const tActions = useTranslations('Dashboard.quickActions');
   const [tone, status] = ({ live: ['good', 'connected'], attention: ['warn', 'attention'], none: ['none', 'notConnected'] } as const)[connection];
   return (
-    <ChannelRow channel="instagram" title="Instagram" tone={tone} status={t(status)} detail={connection === 'none' ? t('instagramHint') : null}>
-      <Link href={channelPath('instagram', 'home')} className={action}>{tActions('instagramHome')}</Link>
+    <ChannelRow channel="instagram" title="Instagram" href={channelPath('instagram', 'home')} tone={tone} status={t(status)} detail={connection === 'none' ? t('instagramHint') : null}>
       {canEdit && (
         <Link href={channelSettingsPath('instagram')} className={action}>{t(connection === 'none' ? 'connect' : 'manage')}</Link>
       )}
