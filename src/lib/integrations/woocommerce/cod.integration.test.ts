@@ -29,6 +29,7 @@ import { encrypt } from '@/lib/whatsapp/encryption';
 import { listNeedsReview } from '@/lib/needs-review/review';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
 import { ingestInboundMessage } from '@/lib/whatsapp/ingest';
+import { processWebhook } from '@/lib/whatsapp/process-webhook';
 import { handleStoreCodAnswerJob, signCodAnswer } from './cod-writeback';
 import { processWooWebhook } from './process';
 import { createWooStore, listWooStores, updateWooStoreCod } from './stores';
@@ -36,6 +37,8 @@ import { createWooStore, listWooStores, updateWooStoreCod } from './stores';
 const A = randomUUID(), B = randomUUID(), ownerA = randomUUID(), ownerB = randomUUID(), agentA = randomUUID(), viewerA = randomUUID();
 const asA: TenantContext = { accountId: A, userId: ownerA, role: 'owner' }, asB: TenantContext = { accountId: B, userId: ownerB, role: 'owner' };
 const seed = String(Date.now()).slice(-8);
+// Meta ids are digits: the webhook refuses anything else.
+const phoneNumberId = (account: string) => `${account === A ? 71 : 72}${seed}`;
 const meta = { attempts: 1, maxAttempts: 5 }, late = { attempts: 8, maxAttempts: 8 }, early = { attempts: 1, maxAttempts: 8 };
 const stores: Record<string, { id: string; secret: string; url: string }> = {};
 const numbers: Record<string, string> = {};
@@ -104,7 +107,7 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
       await q("INSERT INTO accounts(id,name,owner_user_id) VALUES($1,'Woo COD',$2)", [account, user]);
       await q("INSERT INTO account_memberships(account_id,user_id,role) VALUES($1,$2,'owner')", [account, user]);
       numbers[account] = (await q(`INSERT INTO whatsapp_config(account_id,user_id,phone_number_id,access_token,status,is_default)
-        VALUES($1,$2,$3,$4,'connected',true) RETURNING id`, [account, user, `pn-${account}`, encrypt('test-only-token')]))[0].id;
+        VALUES($1,$2,$3,$4,'connected',true) RETURNING id`, [account, user, phoneNumberId(account), encrypt('test-only-token')]))[0].id;
       const url = `https://cod-${account === A ? 'a' : 'b'}-${seed}.example.com/shop`;
       const made = await withTenant(ctx, (tx) => createWooStore(tx, account, { storeUrl: url }));
       stores[account] = { id: made.store.id, secret: made.webhookSecret, url };
@@ -185,6 +188,27 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
       expect((await deliver('order.updated', n, { payment_method: 'razorpay', date_modified_gmt: utc(-5000) })).status).toBe(200);
       expect(await orderOf(n)).toMatchObject({ id: order.id, payment_method: 'online', cod_confirmation: null });
     });
+
+    it('never asks again when the shop changes the payment method away and back', async () => {
+      const away = async (n: number) => {
+        await deliver('order.updated', n, { payment_method: 'razorpay', date_modified_gmt: utc(-5000) });
+        await deliver('order.updated', n, { date_modified_gmt: utc(-10_000) });
+        return orderOf(n);
+      };
+      const { n: answeredN } = await answered('yes');
+      const { n: askedN, order: asked } = await placed();
+      await ask(asked.id);
+      // The question job ended while the order was paid online: nothing was sent and nothing is in the ledger.
+      const { n: endedN, order: ended } = await placed();
+      await q("UPDATE jobs SET status='done' WHERE dedupe_key=$1", [`cod_confirm:${ended.id}`]);
+      for (const n of [answeredN, askedN, endedN]) {
+        const order = await away(n);
+        expect(order).toMatchObject({ payment_method: 'cod', cod_confirmation: null });
+        expect(await jobs('commerce.cod_confirm', order.id)).toHaveLength(1);
+      }
+      // Still queued: the question goes out, so the order waits for the answer.
+      expect((await away((await placed()).n)).cod_confirmation).toBe('pending');
+    });
   });
 
   describe('asking', () => {
@@ -264,6 +288,21 @@ describe.skipIf(!db)('cash on delivery confirmation for WooCommerce on PostgreSQ
       expect(sent().filter((m) => m.type === 'text')).toHaveLength(1);
       expect(sent().find((m) => m.type === 'text').text.body).toContain('#S-');
       expect(await jobs('commerce.store_cod_answer', order.id)).toEqual([expect.objectContaining({ max_attempts: 8, tenant_id: A, payload: { orderId: order.id } })]);
+    });
+
+    it('reads the answer from the raw WhatsApp webhook of a template button', async () => {
+      const { n, order } = await placed();
+      await ask(order.id);
+      const from = phoneOf(n).slice(1), id = `wamid.${randomUUID()}`;
+      await processWebhook({ entry: [{ id: 'WABA', changes: [{ field: 'messages', value: {
+        messaging_product: 'whatsapp', metadata: { display_phone_number: '1555', phone_number_id: phoneNumberId(A) },
+        contacts: [{ profile: { name: 'Ravi' }, wa_id: from }],
+        messages: [{ id, from, timestamp: String(Math.floor(Date.now() / 1000)), type: 'button', button: { text: 'Confirm', payload: `codc:${order.id}:yes` } }],
+      } }] }] } as unknown as Parameters<typeof processWebhook>[0]);
+      const [job] = await q("SELECT j.payload FROM jobs j JOIN messages m ON j.dedupe_key='inbound:'||m.id WHERE m.message_id=$1", [id]);
+      await processInboundActions(job.payload);
+      expect((await orderOfId(order.id)).cod_confirmation).toBe('confirmed');
+      expect(await jobs('commerce.store_cod_answer', order.id)).toHaveLength(1);
     });
 
     it('ignores another contact and another workspace', async () => {

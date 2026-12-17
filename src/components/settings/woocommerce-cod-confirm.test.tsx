@@ -25,7 +25,7 @@ describe('cash on delivery confirmation on the WooCommerce card', () => {
     expect(html(ready)).toContain('&quot;Confirm&quot; confirms, &quot;Cancel order&quot; cancels.');
     for (const missing of [null, { ...ready, ready: false }]) {
       expect(html(missing)).toContain('exactly two reply buttons');
-      expect(html(missing)).toContain('href="/commerce/settings"');
+      expect(html(missing)).toContain('href="/commerce/settings?section=notifications"');
     }
   });
 

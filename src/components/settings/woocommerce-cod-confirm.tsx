@@ -86,7 +86,7 @@ export function WooCodConfirm({ store, template, onSaved }: {
             <p className="text-muted-foreground text-xs">{t('templateReady', { yes: template.yes_label ?? '', no: template.no_label ?? '' })}</p>
           ) : (
             <p className="text-xs text-amber-600 dark:text-amber-400">
-              {t('templateMissing')} <Link href="/commerce/settings" className="underline">{t('templateLink')}</Link>
+              {t('templateMissing')} <Link href="/commerce/settings?section=notifications" className="underline">{t('templateLink')}</Link>
             </p>
           )}
           <p className="text-muted-foreground text-xs">

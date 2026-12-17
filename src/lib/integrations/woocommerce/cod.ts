@@ -42,7 +42,8 @@ export function codTemplateButtons(buttons: readonly { type: string; text?: stri
  * Asks the buyer of a saved WooCommerce order to confirm it, when its store asks. Runs in the transaction that saved the
  * order, on every delivery, and decides from the stored row: deliveries arrive in any order, and the contact may come
  * with a later one. An order is asked once, and never when it is over 24 hours old (an old order edited after an admin
- * switched this on).
+ * switched this on). Changing the payment method away from cash on delivery and back clears cod_confirmation, so a
+ * question or answer already recorded, or a question job that already ended, also counts as asked.
  */
 export async function startWooCodConfirmationTx(tx: TenantTransaction, accountId: string, orderId: string): Promise<void> {
   if (!wooCodConfirmEnabled()) return;
@@ -50,7 +51,11 @@ export async function startWooCodConfirmationTx(tx: TenantTransaction, accountId
     SELECT 1 AS ok FROM orders o JOIN woocommerce_stores s ON s.account_id=o.account_id AND s.id::text=o.external_store_id
     WHERE o.account_id=${accountId}::uuid AND o.id=${orderId}::uuid AND o.source='woocommerce' AND s.cod_confirm_enabled
       AND o.payment_method='cod' AND o.status='confirmed' AND o.external_status='processing' AND o.cod_confirmation IS NULL
-      AND o.contact_id IS NOT NULL AND o.created_at > now() - interval '24 hours'`;
+      AND o.contact_id IS NOT NULL AND o.created_at > now() - interval '24 hours'
+      AND NOT EXISTS (SELECT 1 FROM order_messages m WHERE m.account_id=o.account_id AND m.order_id=o.id AND m.kind='cod_confirm')
+      AND NOT EXISTS (SELECT 1 FROM order_events e WHERE e.account_id=o.account_id AND e.order_id=o.id
+        AND e.kind IN ('cod_customer_confirmed','cod_customer_declined'))
+      AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.dedupe_key='cod_confirm:'||o.id::text AND j.status IN ('done','failed'))`;
   if (ask) await startCodConfirmationTx(tx, accountId, orderId);
 }
 
