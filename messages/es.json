@@ -16253,8 +16253,7 @@
     "filters": {
       "title": "Filtros",
       "clear": "Quitar filtros",
-      "remove": "Quitar {name}",
-      "view": "Vista de pedidos"
+      "remove": "Quitar {name}"
     },
     "banners": {
       "more": "{count} más",

@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The Payments page: links, customer payments and refunds (agents and above),
- * and the exception queue and reconciliation report (admins).
+ * The Payments page: one switch between payment links and received payments (customer payments and
+ * refunds, agents and above); the exception queue and reconciliation report (admins) open from the "..." menu.
  *
  * Payment links, newest first. 'Check status' settles a link with Razorpay:
  * an unknown create is looked up by its reference before anything is created
@@ -16,7 +16,7 @@ import Link from "next/link";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import {
-  Ban, Banknote, Bell, Copy, CreditCard, Loader2, MessageSquare, MoreHorizontal, Plus, RefreshCw, Search, Send, ShoppingBag, User,
+  AlertTriangle, Ban, Banknote, Bell, Copy, CreditCard, Loader2, MessageSquare, MoreHorizontal, Plus, RefreshCw, Scale, Search, Send, ShoppingBag, User,
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
@@ -28,13 +28,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { getOrder } from "@/components/commerce/orders/order-api";
 import { OfflinePaymentDialog } from "./offline-payment-dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { OptionSelect } from "@/components/ui/option-select";
+import { FilterChips, FilterField, FiltersPanel } from "@/components/commerce/filter-panel";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { minorToDecimalString } from "@/lib/commerce/money";
 import { formatMoney } from "@/lib/format/money";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CreatePaymentLinkDialog } from "./create-payment-link-dialog";
 import { CustomerPaymentsTable } from "./customer-payments-table";
 import { ExceptionsQueue } from "./exceptions-queue";
@@ -49,26 +49,32 @@ import { PageLoading } from "@/components/ui/page-loading";
 import { EmptyState } from "@/components/ui/empty-state";
 
 
+const SWITCH = ["links", "payments"] as const;
+type View = (typeof SWITCH)[number] | "exceptions" | "reconciliation";
+
 export function PaymentsList() {
   const t = useTranslations("Payments.list");
   const tTabs = useTranslations("Payments.tabs");
   const isAdmin = useCan("edit-settings");
-  const [tab, setTab] = useState("links");
+  const [view, setView] = useState<View>("links");
+  const extra = view === "exceptions" || view === "reconciliation";
   return (
     <div data-support-area="commerce.payments">
-      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")} />
-      <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="mt-5">
-        <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] *:flex-none">
-          <TabsTrigger value="links">{tTabs("links")}</TabsTrigger>
-          <TabsTrigger value="payments">{tTabs("payments")}</TabsTrigger>
-          {isAdmin && <TabsTrigger value="exceptions">{tTabs("exceptions")}</TabsTrigger>}
-          {isAdmin && <TabsTrigger value="reconciliation">{tTabs("reconciliation")}</TabsTrigger>}
-        </TabsList>
-        <TabsContent value="links" className="mt-4"><PaymentLinksList /></TabsContent>
-        <TabsContent value="payments" className="mt-4">{tab === "payments" && <CustomerPaymentsTable />}</TabsContent>
-        {isAdmin && <TabsContent value="exceptions" className="mt-4">{tab === "exceptions" && <ExceptionsQueue />}</TabsContent>}
-        {isAdmin && <TabsContent value="reconciliation" className="mt-4">{tab === "reconciliation" && <ReconciliationReport />}</TabsContent>}
-      </Tabs>
+      <PageHeader className="mb-0" title={t("title")} subtitle={t("description")}
+        moreActions={isAdmin ? [
+          { label: tTabs("exceptions"), icon: AlertTriangle, onSelect: () => setView("exceptions") },
+          { label: tTabs("reconciliation"), icon: Scale, onSelect: () => setView("reconciliation") },
+        ] : undefined} />
+      <div className="mt-5 space-y-4">
+        {/* One switch; Exceptions and Reconciliation (from "...") leave it unselected and show their own heading. */}
+        <SegmentedControl aria-label={tTabs("view")} value={view} onValueChange={setView}
+          options={SWITCH.map((key) => ({ value: key, label: tTabs(key) }))} />
+        {extra && <h2 className="text-lg font-semibold tracking-tight text-foreground">{tTabs(view)}</h2>}
+        {view === "links" && <PaymentLinksList />}
+        {view === "payments" && <CustomerPaymentsTable />}
+        {isAdmin && view === "exceptions" && <ExceptionsQueue />}
+        {isAdmin && view === "reconciliation" && <ReconciliationReport />}
+      </div>
     </div>
   );
 }
@@ -104,9 +110,6 @@ function LinkStatsCards({ stats }: { stats: LinkStatsRow[] }) {
   );
 }
 
-const SEGMENTS = ["", "paid", "created", "expired"] as const;
-const ALL = "__all__";
-const MORE_STATUSES = PAYMENT_LINK_STATUSES.filter((s) => !(SEGMENTS as readonly string[]).includes(s));
 
 /** Payment links, newest first (agents and above). */
 export function PaymentLinksList() {
@@ -252,28 +255,18 @@ export function PaymentLinksList() {
     <div className="space-y-4">
       {stats && <LinkStatsCards stats={stats.stats} />}
       <div className="flex flex-wrap items-center gap-2">
-        <SegmentedControl
-          aria-label={t("statusFilter")}
-          value={(SEGMENTS as readonly string[]).includes(status) ? status || ALL : "__more__"}
-          onValueChange={(v) => setStatus(v === ALL ? "" : v)}
-          options={SEGMENTS.map((s) => ({ value: s || ALL, label: segLabel(s), count: stats ? count(s) : undefined }))}
-        />
-        <Select
-          items={MORE_STATUSES.map((s) => ({ value: s, label: tStatus(s) }))}
-          value={(MORE_STATUSES as readonly string[]).includes(status) ? status : null}
-          onValueChange={(v) => setStatus(v ? String(v) : "")}
-        >
-          <SelectTrigger className="w-44 max-w-full" aria-label={ts("moreStatuses")}><SelectValue placeholder={ts("moreStatuses")} /></SelectTrigger>
-          <SelectContent>
-            {MORE_STATUSES.map((s) => <SelectItem key={s} value={s}>{tStatus(s)}{stats ? ` (${count(s)})` : ""}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <span className="hidden flex-1 sm:block" />
-        <div className="relative w-full min-w-0 sm:w-60">
+        <div className="relative min-w-0 flex-1 basis-48 sm:max-w-xs">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input type="search" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={ts("search")} aria-label={ts("search")}
-            maxLength={100} className="pl-8" />
+            maxLength={100} className="min-h-11 pl-8 sm:min-h-9" />
         </div>
+        <FiltersPanel count={status ? 1 : 0} onClear={() => setStatus("")}>
+          <FilterField label={t("statusFilter")}>
+            <OptionSelect aria-label={t("statusFilter")} value={status} onValueChange={setStatus}
+              options={["", ...PAYMENT_LINK_STATUSES].map((s) => ({ value: s, label: stats ? `${segLabel(s)} (${count(s)})` : segLabel(s) }))} />
+          </FilterField>
+        </FiltersPanel>
+        <span className="hidden flex-1 sm:block" />
         {canAct && (
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
@@ -281,6 +274,7 @@ export function PaymentLinksList() {
           </Button>
         )}
       </div>
+      <FilterChips chips={status ? [{ key: "status", label: segLabel(status), clear: () => setStatus("") }] : []} onClearAll={() => setStatus("")} />
 
       <div className="overflow-x-auto rounded-xl border border-border bg-card">
         {loading ? (

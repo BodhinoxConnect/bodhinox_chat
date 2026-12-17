@@ -16253,8 +16253,7 @@
     "filters": {
       "title": "Filters",
       "clear": "Clear filters",
-      "remove": "Remove {name}",
-      "view": "Orders view"
+      "remove": "Remove {name}"
     },
     "banners": {
       "more": "{count} more",

@@ -16253,8 +16253,7 @@
     "filters": {
       "title": "필터",
       "clear": "필터 지우기",
-      "remove": "{name} 지우기",
-      "view": "주문 보기"
+      "remove": "{name} 지우기"
     },
     "banners": {
       "more": "{count}개 더",
