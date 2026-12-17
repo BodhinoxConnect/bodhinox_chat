@@ -4,7 +4,8 @@ import { automatedConsentRefusal } from "@/lib/contacts/send-suppression";
 import { isTestUsername } from "../triggers";
 import { decodePostback } from "@/lib/instagram/postback-payloads";
 import { postCommentPublicReply } from "@/lib/instagram/private-reply";
-import { pickPublicReply } from "@/lib/instagram/comment-matching";
+import { instagramBackupPublicReplyEnabled } from "@/lib/instagram/config";
+import { BACKUP_REPLY_VAR, pickPublicReply } from "@/lib/instagram/comment-matching";
 import { validCommentReply } from "@/lib/instagram/graph-limits";
 import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant, type TenantTransaction } from "@/lib/db/tenant";
@@ -245,7 +246,8 @@ export type CommentFlowStart =
  * (created on first contact), a run starts on the flow's published version
  * with the comment's ids as variables, and the comment event is linked to it
  * (compare-and-set, so a comment starts at most one run). The trigger's
- * rotated public reply is posted once per comment before the run advances;
+ * rotated public reply is posted once per comment before the run advances (a
+ * trigger that keeps it for a refused DM posts nothing here, see send.ts);
  * the first step is the private reply. A retried job whose run started but
  * never advanced carries it on from its entry.
  */
@@ -295,6 +297,9 @@ export async function startCommentFlow(args: {
   if (await botRepliesPaused(accountId, thread.conversationId)) return "paused";
   // Stage 5: "wait before replying" holds the first step on a durable flow.timer (queued before this job is done).
   const replyDelay = commentReplyDelaySeconds(trigger);
+  const comment = matched.trigger_type === "ig_comment" ? (trigger as IgCommentTriggerConfig) : null;
+  // igp-c: these public replies wait for a refused DM; with the switch off they are never posted.
+  const backupOnly = comment?.public_reply_when === "dm_refused";
 
   const flow = graph.flow;
   const { data: inserted, error: insErr } = await db.from("flow_runs").insert({
@@ -307,7 +312,8 @@ export async function startCommentFlow(args: {
     current_node_key: flow.entry_node_id,
     // Ids only (no comment text): the private reply and comment reply steps answer this comment.
     vars: { ig_comment_event_id: eventId, ig_comment_id: event.comment_id, ...(event.media_id ? { ig_media_id: event.media_id } : {}),
-      ...(replyDelay ? { [COMMENT_DELAY_VAR]: replyDelay } : {}) },
+      ...(replyDelay ? { [COMMENT_DELAY_VAR]: replyDelay } : {}),
+      ...(backupOnly && instagramBackupPublicReplyEnabled() ? { [BACKUP_REPLY_VAR]: args.trigger ?? 0 } : {}) },
     ...(flow.version_id ? { flow_version_id: flow.version_id } : {}),
   }).select("*").maybeSingle();
   if (insErr) {
@@ -333,8 +339,7 @@ export async function startCommentFlow(args: {
   }
   committedRuns.add(run);
   // The trigger's public reply (0-3 variants, one picked per comment); a failure never stops the DM.
-  const reply = matched.trigger_type === "ig_comment"
-    ? pickPublicReply((trigger as IgCommentTriggerConfig).public_replies, event.comment_id, validCommentReply) : null;
+  const reply = comment && !backupOnly ? pickPublicReply(comment.public_replies, event.comment_id, validCommentReply) : null;
   const input: DispatchInboundInput = {
     accountId, userId: flow.user_id, contactId: thread.contactId, conversationId: thread.conversationId,
     message: { kind: "text", text: "", meta_message_id: `igc:${event.comment_id}` },

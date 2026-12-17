@@ -1,9 +1,10 @@
 // Flow engine, send group: moved out of engine.ts (batch 5) without changes; engine.ts re-exports the public names.
 import { NoNumberError } from "@/lib/whatsapp/numbers";
-import { instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { instagramBackupPublicReplyEnabled, instagramOwnerLimitsEnabled } from "@/lib/instagram/config";
+import { backupReplyText } from "@/lib/instagram/comment-matching";
 import { encodePostback } from "@/lib/instagram/postback-payloads";
-import { PRIVATE_REPLY_RETRY_MS, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
-import { type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
+import { PRIVATE_REPLY_RETRY_MS, postCommentPublicReply, sendCommentPrivateReply } from "@/lib/instagram/private-reply";
+import { validCommentReply, type IgGenericCard, type IgTemplateButton, type QuickReply } from "@/lib/instagram/graph-limits";
 import { instagramAutomatedWindowOpen } from "@/lib/channels/sender";
 import { sendTemplateOnce, templateConsentRefusal } from "@/lib/actions/send";
 import { templateFlowTokens } from "@/lib/whatsapp/forms/send";
@@ -11,11 +12,12 @@ import { getWorkerPrisma } from "@/lib/db/prisma";
 import { withTenant } from "@/lib/db/tenant";
 import { trackedUrl } from "../link-tracking";
 import { buyButtonUrl } from "../buy-button";
+import { effectiveTriggers } from "../flow-triggers";
 import { flowSend, runChannel } from "../channel-send";
 import { flowTemplateSendExtras } from "@/lib/whatsapp/template-send-params";
 import { type SendTemplateNodeConfig, type FlowNodeRow, type FlowRunRow, type SendButtonsNodeConfig, type SendListNodeConfig, type IgCard, type IgPrivateReplyNodeConfig } from "../types";
 import { cardWaits, nodeCards, templateWaits } from "./helpers";
-import { type AdminClient, logEvent } from "./run";
+import { type AdminClient, loadRunGraph, logEvent } from "./run";
 import { UUID_RE, errorDetail } from "./commerce";
 import { endRun, interpolateOptionalVars, interpolateVars, scheduleDelay, scheduleReplyTimeout, textValues } from "./control";
 import { advanceCurrentNodeKey } from "../engine";
@@ -207,7 +209,8 @@ export async function sendCards(db: AdminClient, run: FlowRunRow, node: FlowNode
  * waits for it (handleReplyForActiveRun); without one it moves on at once.
  * Held back by the hourly guard or a Meta throttle, the step waits
  * PRIVATE_REPLY_RETRY_MS and runs again (the intent key makes that safe). Any
- * other outcome ends the run with a reason; nothing here logs text.
+ * other outcome ends the run with a reason; nothing here logs text. Refused by
+ * Meta, the trigger's backup public reply goes first (igp-c).
  */
 export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node: FlowNodeRow):
   Promise<{ next: string; outcome?: undefined } | { next: null; outcome: "advanced" | "completed" }> {
@@ -246,6 +249,10 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     const scheduled = await scheduleDelay(db, run, node, Math.round(PRIVATE_REPLY_RETRY_MS / 1000));
     return { next: null, outcome: scheduled === "failed" ? "completed" : "advanced" };
   }
+  if (outcome === "refused") {
+    await postBackupReply(db, run, node, eventId);
+    return fail("private_reply_rejected"); // The stored status, so end reasons and replay stay as they were.
+  }
   if (outcome !== "sent" && outcome !== "unknown") return fail(`private_reply_${outcome}`);
   // Unified Login: the send may have moved the run to the commenter's DM conversation
   // (adoptCommenterIgsid); later steps and the reply wait use where it lives now.
@@ -263,6 +270,28 @@ export async function runPrivateReplyStep(db: AdminClient, run: FlowRunRow, node
     await scheduleReplyTimeout(db, run, node);
   }
   return { next: null, outcome: "advanced" };
+}
+
+/**
+ * igp-c: Instagram refused the DM, so the trigger's backup public reply (if it
+ * keeps one) is posted under the comment, through the same once-per-comment
+ * intent and the account's own limits. An unclear result is never sent again.
+ * The text is the trigger's own, never interpolated. A failure is logged and
+ * never changes how the run ends.
+ */
+async function postBackupReply(db: AdminClient, run: FlowRunRow, node: FlowNodeRow, eventId: string): Promise<void> {
+  if (!instagramBackupPublicReplyEnabled()) return;
+  let outcome: string;
+  try {
+    const { flow } = await loadRunGraph(db, run);
+    const text = flow && backupReplyText(effectiveTriggers(flow), run.vars, validCommentReply);
+    if (!text) return;
+    outcome = await postCommentPublicReply(run.account_id, eventId, text);
+  } catch {
+    outcome = "failed";
+  }
+  if (outcome === "posted") await logEvent(db, run.id, "message_sent", node.node_key, { node_type: "ig_backup_reply" });
+  else await logEvent(db, run.id, outcome.startsWith("capped_") ? "limit_reached" : "error", node.node_key, { reason: `backup_reply_${outcome}` });
 }
 
 /** Reloads the run's contact and conversation (a private reply may have moved it); the in-memory row follows. */

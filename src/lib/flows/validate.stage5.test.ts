@@ -103,6 +103,16 @@ describe('trigger settings', () => {
     }
   });
 
+  it('accepts when the public reply is posted, and needs a reply to keep as a backup (igp-c)', () => {
+    const check = (config: Record<string, unknown>) =>
+      fields(validateFlowForActivation({ ...comment, trigger_config: { post_scope: 'any', ...config } }, nodes));
+    for (const ok of [{}, { public_reply_when: 'always' }, { public_reply_when: 'dm_refused', public_replies: ['Please message us'] }])
+      expect(check(ok)).toEqual([]);
+    for (const bad of ['never', 1, true, null]) expect(check({ public_reply_when: bad })).toContain('trigger_config.public_reply_when');
+    for (const public_replies of [undefined, [], [' ']])
+      expect(check({ public_reply_when: 'dm_refused', public_replies })).toEqual(['trigger_config.public_replies']);
+  });
+
   it('needs an intent sentence of at most 300 characters, and warns without AI', () => {
     const msg = via(n('msg', 'send_message', { text: 'Hi', next_node_key: 'end' }));
     const intent = (text: unknown, aiConfigured?: boolean) => validateFlowForActivation({ ...ig, trigger_config: { keywords: [], match_type: 'intent', intent: text } }, msg, { aiConfigured });

@@ -14,6 +14,11 @@ vi.mock("next-intl", async (original) => ({
   useTranslations: (ns?: string) => (key: string, values?: Record<string, unknown>) => `${ns ? `${ns}.` : ""}${key}${fmt(values)}`,
 }));
 vi.mock("@/lib/auth/client", () => ({ authFetch: vi.fn(async () => new Response("{}", { status: 503 })) }));
+const backupSwitch = vi.hoisted(() => ({ on: false }));
+vi.mock("../triggers/ig-post-picker", async (original) => ({
+  ...(await original<typeof import("../triggers/ig-post-picker")>()),
+  useBackupPublicReplyEnabled: () => backupSwitch.on,
+}));
 
 import { IgCardForm } from "./ig-card-form";
 import { IgCommentReplyForm } from "./ig-comment-reply-form";
@@ -114,6 +119,26 @@ describe("comment trigger editor", () => {
     expect(html).not.toContain("Flows.triggers.igComment.addPublicReply");
     expect(renderToStaticMarkup(<IgCommentTriggerFields config={{ post_scope: "any" }} onChange={noop} />))
       .toContain("Flows.triggers.igComment.addPublicReply");
+  });
+
+  it("offers the backup reply choice only with the switch on, or on a trigger that already has it (igp-c)", () => {
+    const html = (config: Record<string, unknown>) =>
+      renderToStaticMarkup(<IgCommentTriggerFields config={{ post_scope: "any", ...config }} onChange={noop} />);
+    const picker = 'id="trigger-public-reply-when"';
+    expect(html({})).not.toContain(picker);
+    expect(html({})).toContain("igComment.publicRepliesHelp");
+    backupSwitch.on = true;
+    try {
+      expect(html({})).toContain(picker);
+      expect(html({})).not.toContain("igComment.backupReplies");
+    } finally {
+      backupSwitch.on = false;
+    }
+    const set = html({ public_reply_when: "dm_refused", public_replies: ["a"] });
+    expect(set).toContain(picker);
+    expect(set).toContain("igComment.backupReplies");
+    expect(set).toContain("igComment.backupRepliesHelp(max=3)");
+    expect(set).not.toContain("igComment.publicRepliesHelp");
   });
 
   it("explains the next-post choice", () => {

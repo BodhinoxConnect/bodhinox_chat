@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instagramAvailable, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -195,5 +195,13 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramOwnerLimitsEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, ownerLimitsEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('ownerLimitsEnabled');
+  });
+  it('the backup public reply is off unless its own flag and INSTAGRAM_ENABLED are both true (igp-c)', () => {
+    const on = { INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED: 'true' };
+    for (const env of [{}, { INSTAGRAM_ENABLED: 'true' }, on, { INSTAGRAM_ENABLED: 'true', INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED: '1' }])
+      expect(instagramBackupPublicReplyEnabled(env)).toBe(false);
+    expect(instagramBackupPublicReplyEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, backupPublicReplyEnabled: true });
+    expect(instagramStatus(FULL)).not.toHaveProperty('backupPublicReplyEnabled');
   });
 });

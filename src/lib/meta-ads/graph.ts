@@ -74,6 +74,21 @@ export function isMetaTokenInvalid(error: unknown): boolean {
   return error instanceof MetaApiError && (error.code === 190 || error.httpStatus === 401);
 }
 
+/**
+ * Meta refused a direct message because of the person (they do not accept it or cannot be reached), not because of us.
+ * An allowlist from the "Common Error Codes" page of Meta's Messenger Platform docs: any other code is not a refusal.
+ * Extend this list when real Instagram codes are captured.
+ */
+export function isMetaDmRefusal(error: unknown): boolean {
+  if (!(error instanceof MetaApiError) || error.httpStatus < 400 || error.httpStatus >= 500) return false;
+  if (isMetaThrottle(error) || isMetaTokenInvalid(error)) return false;
+  const { code, subcode } = error;
+  return code === 551
+    || (code === 200 && subcode === 1545041)
+    || (code === 10 && subcode === 2018108)
+    || code === 10903; // (unconfirmed) for Instagram: "This user can't reply to this activity"
+}
+
 type Params = Record<string, string | number | undefined>;
 
 function url(path: string, params: Params = {}): string {

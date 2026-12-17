@@ -33,19 +33,28 @@ export function useInstagramAccounts(): PickerAccount[] {
  * that cannot fire; a flow that already has it keeps showing it.
  */
 export function useShareToStoryEnabled(): boolean {
+  return useInstagramSwitch("shareToStoryEnabled");
+}
+
+/** Whether a comment trigger may keep its public reply for a refused DM (INSTAGRAM_BACKUP_PUBLIC_REPLY_ENABLED, igp-c). */
+export function useBackupPublicReplyEnabled(): boolean {
+  return useInstagramSwitch("backupPublicReplyEnabled");
+}
+
+function useInstagramSwitch(name: "shareToStoryEnabled" | "backupPublicReplyEnabled"): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let cancelled = false;
     authFetch("/api/instagram/status", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { enabled?: boolean; shareToStoryEnabled?: boolean } | null) => {
-        if (!cancelled) setEnabled(json?.enabled === true && json.shareToStoryEnabled === true);
+      .then((json: ({ enabled?: boolean } & Partial<Record<typeof name, boolean>>) | null) => {
+        if (!cancelled) setEnabled(json?.enabled === true && json[name] === true);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [name]);
   return enabled;
 }
 
