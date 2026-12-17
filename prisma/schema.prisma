@@ -4412,6 +4412,8 @@ model shop_storefronts {
   published_at DateTime? @db.Timestamptz(6)
   access_mode String @default("open")
   coming_soon_message String?
+  /// v1.4-g: the admin hides the Bodhinox name; counts only with the plan feature shop_unbranded.
+  hide_branding Boolean @default(false)
 }
 
 /// v1.4-f a shop's own web address. Two partial unique indexes exist only in SQL: one live row per account (status <> 'removing')

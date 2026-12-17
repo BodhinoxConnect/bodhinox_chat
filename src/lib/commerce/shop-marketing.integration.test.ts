@@ -430,6 +430,7 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('store phase 8 batch 6: shop
     expect(sent.subject).toContain(first.orderId.replace(/-/g, '').slice(0, 8).toUpperCase());
     expect(sent.text).toContain('Triphala');
     expect(sent.text).not.toContain('unsubscribe');
+    expect(JSON.stringify(sent)).not.toMatch(/bodhinox/i);
     expect((await one<{ status: string }>('SELECT status FROM shop_order_emails WHERE order_id=$1', [first.orderId])).status).toBe('sent');
     // An answer that never came back is recorded and not sent again; no SMTP sends nothing.
     const ravi = await place(await shop(contacts.ravi));

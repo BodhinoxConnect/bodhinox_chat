@@ -92,6 +92,8 @@ process.env.WHATSAPP_CALL_TURN_SECRET = 'e2e-only-turn-secret';
 // v1.4-f a shop's own web address is off by default; e2e/shop-custom-domain.spec.ts opens one on http://shop-e2e-<id>.localhost.
 process.env.SHOP_CUSTOM_DOMAIN_ENABLED = 'true';
 delete process.env.SHOP_APP_HOSTS;
+// v1.4-g hiding the Bodhinox name on the shop is off by default; e2e/shop-white-label.spec.ts needs it on.
+process.env.SHOP_WHITE_LABEL_ENABLED = 'true';
 // Test case ids on bug notes: one made-up testing workspace (e2e/khaga-support.spec.ts seeds it) is on the
 // allow-list, and the support app's lookup is a local stub on 127.0.0.1 that knows two made-up test cases.
 // The link secret is a test-only placeholder; nothing here reaches the real support app.

@@ -5,7 +5,10 @@ export const FEATURES = ['campaign_scheduling', 'contact_export', 'api_campaigns
   // 20270204200000_web_chat_tables (2026-12-15): website chat (V1.2). Shown to customers only while WEBCHAT_ENABLED.
   'web_chat',
   // 20270209300000_web_chat_unbranded_plan_key (2026-12-16): the widget without its "Powered by Bodhinox Connect" line.
-  'web_chat_unbranded'] as const;
+  'web_chat_unbranded',
+  // 20270224200000_shop_white_label (v1.4-g): shop and order pages without the Bodhinox name. Shown to customers only while
+  // SHOP_WHITE_LABEL_ENABLED.
+  'shop_unbranded'] as const;
 export const LIMITS = ['seats', 'segments', 'lists', 'campaign_recipients', 'active_flows', 'active_automations',
   'ai_messages', 'monthly_active_contacts', 'storage_bytes', 'whatsapp_numbers', 'appointment_staff', 'instagram_accounts',
   // Phase 13: AI tokens per IST month across every AI feature (usage_counters metric 'ai_tokens').
@@ -34,7 +37,7 @@ export const FEATURE_GROUPS = [
   { id: 'messaging', features: ['broadcasts', 'campaign_scheduling', 'click_tracking', 'retargeting', 'api_campaigns'] },
   { id: 'channels', features: ['instagram', 'web_chat', 'web_chat_unbranded'] },
   { id: 'ai', features: ['ai_assistant'] },
-  { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads'] },
+  { id: 'sell', features: ['storefront', 'courier_shipping', 'appointments', 'online_meetings', 'meta_ads', 'shop_unbranded'] },
   { id: 'data', features: ['contact_export', 'workspace_attributes', 'advanced_reports', 'member_channel_access', 'audit_log'] },
   { id: 'developers', features: ['api_access'] },
 ] as const satisfies readonly { id: string; features: readonly Feature[] }[];
@@ -51,11 +54,12 @@ export interface PlanTermsView {
 }
 
 /**
- * Plan keys of features still behind a deploy switch (WEBCHAT_ENABLED). While the switch is off they are
+ * Plan keys of features still behind a deploy switch (shop_unbranded: SHOP_WHITE_LABEL_ENABLED; the others:
+ * WEBCHAT_ENABLED). While a key's switch is off it is
  * removed from the customer plan payloads (src/lib/webchat/plan-keys.ts) and the customer plan components
  * skip keys absent from the payload; the platform console always shows them so the owner can set them.
  */
-export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded'], limits: ['web_widgets'] } as const satisfies {
+export const SWITCHED_PLAN_KEYS = { features: ['web_chat', 'web_chat_unbranded', 'shop_unbranded'], limits: ['web_widgets'] } as const satisfies {
   features: readonly Feature[]; limits: readonly LimitKey[];
 };
 

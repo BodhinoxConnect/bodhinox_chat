@@ -6720,7 +6720,8 @@
         "courier_shipping": "Envíos por mensajería (Shiprocket)",
         "instagram": "Mensajería de Instagram",
         "web_chat": "Chat web",
-        "web_chat_unbranded": "Chat web sin la marca Bodhinox"
+        "web_chat_unbranded": "Chat web sin la marca Bodhinox",
+        "shop_unbranded": "Tienda sin la marca Bodhinox"
       },
       "limits": {
         "seats": "Miembros e invitaciones abiertas",
@@ -13972,6 +13973,16 @@
         "sitemap_products": "More than {limit, number} products are live: the sitemap lists the {limit, number} changed most recently. Every product is still reachable through its category and All products.",
         "categories": "More than {limit, number} categories: the Categories section and the catalogue filter show the first {limit, number}.",
         "sitemap_collections": "More than {limit, number} published collections: the sitemap lists the first {limit, number}."
+      },
+      "branding": {
+        "title": "Quitar la marca Bodhinox",
+        "hint": "Las páginas de pedido, la página para darse de baja y los iconos de la pestaña del navegador muestran tu tienda en lugar de Bodhinox.",
+        "label": "Ocultar el nombre Bodhinox a los compradores",
+        "iconHint": "El icono de la pestaña usa tu logotipo si está en tu biblioteca multimedia. Si no, los compradores ven un icono de tienda sencillo.",
+        "addressNote": "Los enlaces y la dirección de correo de envío siguen usando nuestra dirección web.",
+        "needsPlan": "Tu plan no incluye esto.",
+        "needsShop": "Primero guarda la dirección de la tienda, arriba.",
+        "saved": "Guardado"
       },
       "domain": {
         "title": "Tu propia dirección web",
