@@ -1,0 +1,108 @@
+// The CRM card: hidden while the route answers 404, its states for an admin and a member, the question before connecting, and the log rows.
+import React from 'react';
+import { readFileSync } from 'node:fs';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { NextIntlClientProvider } from 'next-intl';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({ fetch: vi.fn(), confirm: vi.fn(), buttons: [] as { children: unknown; onClick?: () => void }[] }));
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/lib/auth/client', async (original) => ({ ...(await original<typeof import('@/lib/auth/client')>()), authFetch: h.fetch }));
+vi.mock('@/components/ui/confirm-dialog', async (original) => ({ ...(await original<typeof import('@/components/ui/confirm-dialog')>()), useConfirm: () => h.confirm }));
+// Static markup takes no clicks, so the buttons' handlers are kept here.
+vi.mock('@/components/ui/button', async (original) => ({
+  ...(await original<typeof import('@/components/ui/button')>()),
+  Button: (props: { children: React.ReactNode; onClick?: () => void }) => { h.buttons.push(props); return <button type="button">{props.children}</button>; },
+}));
+vi.mock('next/navigation', async (original) => ({
+  ...(await original<typeof import('next/navigation')>()),
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }), usePathname: () => '/settings', useSearchParams: () => new URLSearchParams(),
+}));
+
+import { CRM_ERROR_CODES, CRM_LOG_CODES, CRM_LOG_STATUSES, CRM_SYNC_KINDS, type CrmConnectionDto, type CrmLogRow, type CrmProviderDto } from '@/lib/integrations/crm/providers';
+import { CrmCard, loadCrmConnections } from './crm-card';
+import { CrmLogItem } from './crm-sync-log';
+
+const messages = (locale: string) => JSON.parse(readFileSync(`messages/${locale}.json`, 'utf8'));
+const render = (node: React.ReactNode, locale = 'en') => renderToStaticMarkup(
+  <NextIntlClientProvider locale={locale} messages={messages(locale)} timeZone="Asia/Kolkata">{node}</NextIntlClientProvider>);
+const SETTINGS = { external_label: '4242', push_new_contacts: true, field_map: [], last_error_code: null, last_synced_at: '2026-12-18T05:00:00.000Z' };
+const entry = (connection: Partial<CrmConnectionDto> | null, available = true): CrmProviderDto => ({
+  provider: 'hubspot', available, connection: connection && { status: 'active', connected_at: '2026-12-17T05:00:00.000Z', settings: SETTINGS, ...connection },
+});
+const card = (value: CrmProviderDto, canEdit = true) => render(<CrmCard providers={[value]} canEdit={canEdit} onChanged={() => {}} />);
+
+beforeEach(() => { h.fetch.mockReset(); h.confirm.mockReset(); h.buttons = []; });
+afterEach(() => vi.unstubAllGlobals());
+
+describe('CRM card', () => {
+  it('reads a 404 (switched off), an error and a failed request as nothing to show', async () => {
+    h.fetch.mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    expect(await loadCrmConnections()).toBeNull();
+    h.fetch.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    expect(await loadCrmConnections()).toBeNull();
+    h.fetch.mockRejectedValueOnce(new Error('offline'));
+    expect(await loadCrmConnections()).toBeNull();
+    h.fetch.mockResolvedValueOnce(Response.json({ providers: [entry(null)] }));
+    expect(await loadCrmConnections()).toEqual([entry(null)]);
+  });
+
+  it('shows Connect, or the connection with its settings, or what needs attention', () => {
+    const off = card(entry(null));
+    expect(off).toContain('>Connect</button>');
+    expect(off).not.toMatch(/Send new contacts|View log/);
+    const on = card(entry({}));
+    for (const text of ['Connected to 4242', 'Last sent', 'Send new contacts', 'Choose fields', 'View log']) expect(on).toContain(text);
+    expect(on).not.toContain('>Connect</button>');
+    const bad = card(entry({ status: 'token_invalid' }));
+    for (const text of ['Needs attention', 'Reconnect</button>', 'no longer accepts this sign-in']) expect(bad).toContain(text);
+    expect(bad).not.toContain('Choose fields');
+    const stopped = card(entry({}, false));
+    expect(stopped).toContain('HubSpot is switched off on this server');
+    expect(stopped).not.toMatch(/Connect<\/button>|Choose fields/);
+  });
+
+  it('a member sees the status only', () => {
+    const html = card(entry({ settings: null }), false);
+    expect(html).toContain('Connected');
+    expect(html).toContain('Only admins can change this');
+    expect(html).not.toMatch(/<button|Send new contacts|View log|4242/);
+  });
+
+  it('asks before connecting and goes to HubSpot only after a yes', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('window', { location: { assign } });
+    card(entry(null));
+    const connect = h.buttons.find((b) => JSON.stringify(b.children).includes('Connect'))!.onClick!;
+    h.confirm.mockResolvedValueOnce(false);
+    connect();
+    await vi.waitFor(() => expect(h.confirm).toHaveBeenCalledTimes(1));
+    expect(h.confirm.mock.calls[0][0]).toMatchObject({ title: 'Connect HubSpot?' });
+    expect(h.confirm.mock.calls[0][0].body).toContain('name, phone, email, company, city and the fields you choose');
+    await Promise.resolve();
+    expect(h.fetch).not.toHaveBeenCalled();
+    h.confirm.mockResolvedValueOnce(true);
+    h.fetch.mockResolvedValueOnce(Response.json({ url: 'https://app.hubspot.com/oauth/authorize?x=1' }));
+    connect();
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('https://app.hubspot.com/oauth/authorize?x=1'));
+  });
+
+  it('tells the admin to check HubSpot before retrying an unclear one', () => {
+    const row: CrmLogRow = { id: 'l1', kind: 'contact_push', status: 'unknown', code: 'outcome_unknown', contact: { id: 'c1', name: 'Asha' }, record_url: null,
+      created_at: '2026-12-18T05:00:00.000Z', updated_at: '2026-12-18T05:00:00.000Z', can_retry: true };
+    const item = (over: Partial<CrmLogRow> = {}) => render(<CrmLogItem row={{ ...row, ...over }} provider="hubspot" busy={false} onRetry={() => {}} />);
+    expect(item()).toContain('Not sure it arrived. Check HubSpot before trying again.');
+    expect(item()).toContain('Try again</button>');
+    const done = item({ status: 'done', code: 'created', can_retry: false, record_url: 'https://app.hubspot.com/contacts/1/record/0-1/2', contact: null });
+    for (const text of ['Added', 'Deleted contact', 'Open in HubSpot', 'rel="noopener noreferrer"']) expect(done).toContain(text);
+    expect(done).not.toContain('Try again');
+  });
+
+  it.each(['en', 'es', 'ko', 'pt', 'hi'])('has a text for every code, status and kind (%s)', (locale) => {
+    const { errors, codes, statuses, kinds } = messages(locale).Crm;
+    expect(Object.keys(errors).sort()).toEqual([...CRM_ERROR_CODES, 'generic'].sort());
+    expect(Object.keys(codes).sort()).toEqual([...CRM_LOG_CODES, 'other'].sort());
+    expect(Object.keys(statuses).sort()).toEqual([...CRM_LOG_STATUSES].sort());
+    expect(Object.keys(kinds).sort()).toEqual([...CRM_SYNC_KINDS].sort());
+  });
+});

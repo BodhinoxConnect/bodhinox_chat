@@ -40,7 +40,7 @@ type Extra = Record<'task' | 'list' | 'segment' | 'team' | 'paymentLink' | 'medi
   | 'platformImport' | 'metaSyncVariant'
   | 'variant' | 'customerGroup' | 'priceList' | 'discountRule' | 'giftRule' | 'emailCampaign' | 'purchaseOrder' | 'purchaseOrderLine'
   | 'redirect' | 'referral' | 'stockLocation' | 'reviewIntent' | 'supportConversation' | 'supportDraft' | 'supportAttachment' | 'webWidget'
-  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink', string>;
+  | 'webConversation' | 'whatsappPayRequest' | 'call' | 'recordedCall' | 'outboundCall' | 'bridgedCall' | 'bridge' | 'bridgeInvite' | 'incomingHook' | 'chatLink' | 'crmLog', string>;
 type Ids = TenantFixture & { extra: Extra };
 
 type Case = {
@@ -94,6 +94,8 @@ const API_LOGS_ON = { API_LOGS_ENABLED: 'true' };
 const AI_REWRITE_ON = { AI_REWRITE_ENABLED: 'true' };
 // Voice note transcripts (v1.5-a): the route answers 404 while the switch is off, before any lookup.
 const VOICE_TRANSCRIPTS_ON = { VOICE_TRANSCRIPTS_ENABLED: 'true', AI_TRANSCRIBE_PROVIDER: 'openai', AI_TRANSCRIBE_API_KEY: 'test-only-key' };
+const CRM_ON = { CRM_HUBSPOT_ENABLED: 'true', CRM_HUBSPOT_CLIENT_ID: 'test-client', CRM_HUBSPOT_CLIENT_SECRET: 'tenancy-test-secret' };
+const RICH_REPLIES_ON = { AI_RICH_REPLIES_ENABLED: 'true' };
 const INCOMING_HOOKS_ON = { INCOMING_HOOKS_ENABLED: 'true' };
 const CHAT_LINKS_ON = { CHAT_SOURCE_TRACKING_ENABLED: 'true' };
 // Tasks on leads (v1.3-h): /api/tasks answers 404 while the switch is off, before any lookup.
@@ -313,6 +315,8 @@ export const CASES: Case[] = [
   { route: 'chat-links/[id]', method: 'GET', params: extra('chatLink'), env: CHAT_LINKS_ON },
   { route: 'chat-links/[id]', method: 'PATCH', params: extra('chatLink'), body: () => ({ name: 'x' }), env: CHAT_LINKS_ON },
   { route: 'conversations/[id]/chat-link', method: 'GET', params: id('conversationId'), env: CHAT_LINKS_ON },
+  // v2.1-d: one row of the CRM log, sent again.
+  { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON },
   { route: 'account/incoming-hooks/[id]', method: 'PATCH', params: extra('incomingHook'), body: () => ({ enabled: false }), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]', method: 'DELETE', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
   { route: 'account/incoming-hooks/[id]/receipts', method: 'GET', params: extra('incomingHook'), env: INCOMING_HOOKS_ON },
@@ -341,6 +345,10 @@ export const CASES: Case[] = [
   // Where an agent answers: another workspace's agent is not found, even with the caller's own number.
   { route: 'ai/agents/[id]/accounts', method: 'GET', params: extra('aiAgent') },
   { route: 'ai/agents/[id]/accounts', method: 'PUT', params: extra('aiAgent'), body: (a) => ({ channel: 'whatsapp', account_id: a.whatsappConfigId, on: false }) },
+  // What an agent may send (v1.5-d): the body names the caller's own saved message, so only the agent is foreign.
+  { route: 'ai/agents/[id]/assets', method: 'GET', params: extra('aiAgent'), env: RICH_REPLIES_ON },
+  { route: 'ai/agents/[id]/assets', method: 'PUT', params: extra('aiAgent'), env: RICH_REPLIES_ON,
+    body: (a) => ({ assets: [{ kind: 'saved_message', ref_id: a.ids.quick_replies, when_to_use: 'p15 tamper' }] }) },
   { route: 'ai/assist/rewrite/prompts/[id]', method: 'PATCH', params: extra('rewritePrompt'), env: AI_REWRITE_ON, body: () => ({ label: 'p15 tamper', instruction: 'Tampered' }) },
   { route: 'ai/assist/rewrite/prompts/[id]', method: 'DELETE', params: extra('rewritePrompt'), env: AI_REWRITE_ON },
   { route: 'inbox/transcripts/[messageId]', method: 'POST', params: (b) => ({ messageId: b.extra.voiceMessage }), env: VOICE_TRANSCRIPTS_ON },
@@ -459,6 +467,11 @@ export const EXEMPT: Record<string, string> = {
   'fulfilment/tracking/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/webhook/[storeId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/cart/[storeId]': 'signature-authenticated cart snapshots, no session: woocommerce/cart.integration.test.ts',
+  'integrations/crm/[provider]': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/connect': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/callback': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/fields': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
+  'integrations/crm/[provider]/log': 'fixed CRM name, not an id; the workspace comes from the session: crm.integration.test.ts',
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'whatsapp/forms/endpoint/[accountId]': 'Meta-encrypted data exchange endpoint, key per account',
@@ -631,11 +644,12 @@ const TABLES = ['contacts', 'conversations', 'messages', 'tags', 'contact_tags',
   'workspace_attributes', 'report_schedules', 'analytics_saved_reports', 'saved_filters', 'whatsapp_forms', 'webhook_endpoints', 'api_keys',
   'account_memberships', 'quick_replies', 'message_templates', 'ai_knowledge_documents', 'whatsapp_config', 'accounts',
   'instagram_message_templates', 'instagram_accounts', 'custom_fields', 'contact_custom_values', 'contact_activity',
-  'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents',
+  'deal_notes', 'shop_reviews', 'shop_products', 'shop_variants', 'shop_collections', 'shop_platform_imports', 'shop_meta_sync_items', 'ai_agents', 'ai_agent_assets',
   'ai_knowledge_sources', 'shop_auto_discounts', 'shop_customer_groups', 'shop_customer_group_members', 'shop_price_lists',
   'shop_price_list_prices', 'shop_discount_rules', 'shop_gift_rules', 'shop_email_campaigns', 'shop_referral_codes', 'shop_redirects',
   'stock_locations', 'purchase_orders', 'purchase_order_lines', 'shop_bundle_parts', 'member_preferences',
-  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links'];
+  'support_conversations', 'support_messages', 'support_attachments', 'support_drafts', 'incoming_hooks', 'incoming_hook_receipts', 'chat_links',
+  'crm_connections', 'crm_record_links', 'crm_sync_log'];
 
 async function existingTables(): Promise<string[]> {
   const rows = await fixtureOwnerPool().query<{ t: string }>(
@@ -732,6 +746,9 @@ async function addExtras(t: TenantFixture, tag: string): Promise<Extra> {
     webWidget,
     chatLink: await one("INSERT INTO chat_links(account_id,code,name) VALUES($1,$2,$3)",
       [a, randomUUID().replace(/[^2-9a-f]/g, 'Z').slice(0, 7).toUpperCase(), `p15 link ${tag}`]),
+    crmLog: await one(`WITH c AS (INSERT INTO crm_connections(account_id,provider,credentials_enc,external_account_id,external_label) VALUES($1,'hubspot','test-only','1',$2) RETURNING id)
+      INSERT INTO crm_sync_log(account_id,connection_id,kind,dedupe_key,subject_id,status,code) SELECT $1,c.id,'contact_push','p15:crm',gen_random_uuid(),'failed','rejected' FROM c`,
+      [a, `p15 crm ${tag}`]),
     incomingHook: await one("INSERT INTO incoming_hooks(account_id,name,token_hash,token_prefix,action,mapping) VALUES($1,$2,$3,'bhk_p15test','save_contact','{\"phone\":\"phone\"}')",
       [a, `p15 hook ${tag}`, randomUUID().replace(/-/g, '').repeat(2)]),
     webConversation: await one("INSERT INTO conversations(account_id,user_id,contact_id,channel,web_widget_id) VALUES($1,$2,$3,'webchat',$4)",
@@ -977,6 +994,9 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
   const ROLE_CASES: (Case & { permission?: keyof typeof FEATURE_PERMISSIONS; target: (a: Ids) => Record<string, string> })[] = [
     { route: 'account/webhooks/[id]', method: 'DELETE', as: 'agent', params: id('webhookEndpointId'), target: id('webhookEndpointId') },
     { route: 'account/incoming-hooks/[id]', method: 'DELETE', as: 'agent', params: extra('incomingHook'), env: INCOMING_HOOKS_ON, target: extra('incomingHook') },
+    { route: 'integrations/crm/[provider]/log/[id]/retry', method: 'POST', as: 'agent', params: (b) => ({ provider: 'hubspot', id: b.extra.crmLog }), env: CRM_ON,
+      target: (a) => ({ provider: 'hubspot', id: a.extra.crmLog }) },
+    { route: 'ai/agents/[id]/assets', method: 'PUT', as: 'agent', params: extra('aiAgent'), env: RICH_REPLIES_ON, body: () => ({ assets: [] }), target: extra('aiAgent') },
     { route: 'account/api-keys/[id]', method: 'DELETE', as: 'agent', params: id('apiKeyId'), target: id('apiKeyId') },
     { route: 'teams/[id]', method: 'DELETE', as: 'agent', params: extra('team'), target: extra('team') },
     { route: 'inbox/spam', method: 'POST', as: 'viewer', params: () => ({}), env: SPAM_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'mark' }), target: () => ({}) },

@@ -2,7 +2,7 @@ import { withLeaseScope } from './lease';
 import { claimJob, finishJob, heartbeat as extendLease, withLaneLock, type Job } from './queue';
 import { retryDecision } from './retry';
 import { reportError } from '@/lib/ops/error-report';
-import { idleDelayMs, laneIdleMaxMs, laneSlots, workerConnections, workerLanes, type JobLane } from './lanes';
+import { idleDelayMs, laneIdleMaxMs, laneSlots, runLockKey, workerConnections, workerLanes, type JobLane } from './lanes';
 import { startWorkerHeartbeat, type HeartbeatHandle, type HeartbeatState } from './heartbeat';
 
 /**
@@ -89,8 +89,8 @@ async function runJob(job: Job, handleJob: JobHandler): Promise<void> {
   }, LEASE_EXTEND_MS);
   try {
     const assertLease = () => { if (leaseLost) throw new Error('Job lease lost'); };
-    // A keyed job (one conversation) runs under its key's advisory lock.
-    await withLaneLock(job.lane_key, () => withLeaseScope(assertLease, () => handleJob(job, assertLease), job.id));
+    // A keyed job (one conversation) runs under its key's advisory lock (crm.sync does not: runLockKey).
+    await withLaneLock(runLockKey(job), () => withLeaseScope(assertLease, () => handleJob(job, assertLease), job.id));
     await finishJob(job);
   } catch (error) {
     console.error('[worker] job failed', { id: job.id, type: job.type, category: error instanceof Error ? error.name : 'Error' });

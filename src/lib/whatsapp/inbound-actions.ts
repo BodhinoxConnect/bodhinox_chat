@@ -41,6 +41,7 @@ import { enqueueAutoLabelForInbound } from "@/lib/ai/auto-label";
 import { enqueueTranscriptionForInbound, enqueueVoiceFollowUp } from "@/lib/ai/transcribe/enqueue";
 import { voiceTranscriptsEnabled } from "@/lib/ai/transcribe/flag";
 import { voiceRepliesEnabled } from "@/lib/ai/voice-flag";
+import { isAiTap, isOwnAiReplyId } from "@/lib/ai/ai-tap";
 import { routeSensitiveInbound } from "@/lib/ai/route-to-staff";
 import { planIncludes } from "@/lib/billing/feature-gate";
 import { attributeChatLink, type ChatLinkMatch } from "@/lib/chat-links/attribute";
@@ -654,9 +655,13 @@ async function repliedTemplate(db:ReturnType<typeof createAdminClient>,input:Mes
 /** 'deferred' when the AI answers later in its burst job; 'transcribing' when a voice note's follow-up job decides (v1.5-b). */
 async function respondAutomatically(db:ReturnType<typeof createAdminClient>,input:MessageInput,text:string,stage:Stage,isForm=false): Promise<false|"deferred"|"transcribing"> {
     const explicit=await stage("quick_reply_action",()=>dispatchQuickReplyAction(db,input));
+    // v1.5-d: a tap on a message the AI sent goes back to the AI as typed text, unless something below takes it first.
+    const aiTap=!explicit.handled&&await isAiTap(db,input);
     // The stored-message reads run before the flow stage claims its checkpoint: a DB blip there
     // sent nothing, so the job retries instead of ending every later stage as uncertain.
-    const message=explicit.handled ? null : await flowMessage(db,input,text);
+    // The AI's own buttons are text for the flows too; a button of an allowed message still starts the flow made for it.
+    const message=explicit.handled ? null : aiTap&&isOwnAiReplyId(input.interactiveReplyId)
+      ? {kind:"text" as const,text,meta_message_id:input.metaMessageId} : await flowMessage(db,input,text);
     const flow=!message ? {consumed:true,outcome:undefined} : await stage("flow",()=>dispatchInboundToFlows({
       accountId:input.accountId,userId:input.userId,contactId:input.contactId,conversationId:input.conversationId,
       message,
@@ -664,7 +669,7 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
       isNewContact:input.wasContactCreated===true,
     }));
     const replied=flow.consumed ? false : await stage("reply_resume",()=>resumeAwaitingReply({
-      accountId:input.accountId,contactId:input.contactId,channel:"whatsapp",reserveMenuTextForAi:input.contentType==="text",context:{message_text:text,conversation_id:input.conversationId,interactive_reply_id:input.interactiveReplyId??undefined},
+      accountId:input.accountId,contactId:input.contactId,channel:"whatsapp",reserveMenuTextForAi:input.contentType==="text"||aiTap,context:{message_text:text,conversation_id:input.conversationId,interactive_reply_id:aiTap ? undefined : input.interactiveReplyId??undefined},
     }));
     const consumed=flow.consumed||replied;
     const triggers: Array<"new_contact_created"|"first_inbound_message"|"new_message_received"|"keyword_match"|"interactive_reply"|"ad_click">=[];
@@ -692,7 +697,7 @@ async function respondAutomatically(db:ReturnType<typeof createAdminClient>,inpu
     }
     // The AI waits a few seconds for the rest of a burst ("deferred"): its job then answers once,
     // and takes over the away message for this inbound.
-    if((aiFallback||(!consumed&&!automationMatched))&&!input.interactiveReplyId&&input.contentType==="text"&&text.trim()) return (await stage("ai_reply",()=>dispatchInboundToAiReply({
+    if((aiFallback||(!consumed&&!automationMatched))&&(aiTap||(!input.interactiveReplyId&&input.contentType==="text"))&&text.trim()) return (await stage("ai_reply",()=>dispatchInboundToAiReply({
       accountId:input.accountId,conversationId:input.conversationId,contactId:input.contactId,
       configOwnerUserId:input.userId,inboundMessageId:input.metaMessageId,inboundRowId:input.messageId,
       routingChecked:true,requireHandoffOnUnavailable:aiFallback,waitForBurst:true,

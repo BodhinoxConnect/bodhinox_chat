@@ -5,10 +5,11 @@
 //         handoff_rules, enabled, is_default, position, stats: { handled, solved } | null }], profile_saved,
 //         fallback_available (the hand-over message and "hand the chat to" can be set: AI_FALLBACK_MESSAGE_ENABLED),
 //         voice_notes? ('ready' | 'transcripts_off': the workspace does not write voice notes out), and answer_voice_notes on
-//         each agent, only while AI_VOICE_REPLIES_ENABLED is on }
+//         each agent, only while AI_VOICE_REPLIES_ENABLED is on; rich_replies_available: true and rich_replies on each
+//         agent, only while AI_RICH_REPLIES_ENABLED is on }
 // POST /api/ai/agents — add an agent, switched off (admin, rate limited, audited 'ai.agent_created').
 //   { name, instructions, role?, tone?, channels?, hours?, handoff_rules?, answer_voice_notes? (ignored while
-//   AI_VOICE_REPLIES_ENABLED is off), enabled? }
+//   AI_VOICE_REPLIES_ENABLED is off), rich_replies? (ignored while AI_RICH_REPLIES_ENABLED is off), enabled? }
 //   201 { agent }; 400 invalid; 409 name taken or 20 agents already.
 // Session and CSRF for mutations are enforced by the proxy.
 
@@ -19,6 +20,7 @@ import { checkRateLimit, rateLimitResponse, RATE_LIMITS } from '@/lib/rate-limit
 import { createAgent, listAgents, parseAgentInput } from '@/lib/ai/agents'
 import { agentErrorResponse, NO_STORE } from '@/lib/ai/agents-http'
 import { aiFallbackMessageEnabled } from '@/lib/ai/fallback-flag'
+import { aiRichRepliesEnabled } from '@/lib/ai/rich-replies-flag'
 import { transcriptsAvailable } from '@/lib/ai/transcribe/repo'
 import { voiceRepliesEnabled } from '@/lib/ai/voice-flag'
 import { withTenant } from '@/lib/db/tenant'
@@ -30,6 +32,7 @@ export async function GET() {
     return NextResponse.json({
       ...await listAgents(tenant), fallback_available: aiFallbackMessageEnabled(),
       ...(voiceRepliesEnabled() ? { voice_notes: await withTenant(tenant, (tx) => transcriptsAvailable(tx, tenant.accountId)) ? 'ready' : 'transcripts_off' } : {}),
+      ...(aiRichRepliesEnabled() ? { rich_replies_available: true } : {}),
     }, { headers: NO_STORE })
   } catch (error) {
     return agentErrorResponse(error)

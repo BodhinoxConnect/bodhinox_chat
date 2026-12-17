@@ -28,7 +28,13 @@ vi.mock('@/lib/ai/agents', async (orig) => ({
   updateAgent: h.updateAgent, deleteAgent: h.deleteAgent, duplicateAgent: h.duplicateAgent,
 }))
 
+const assets = vi.hoisted(() => ({ list: vi.fn(), replace: vi.fn() }))
+vi.mock('@/lib/ai/agent-assets', async (orig) => ({
+  ...(await orig<typeof import('@/lib/ai/agent-assets')>()), listAgentAssets: assets.list, replaceAgentAssets: assets.replace,
+}))
+
 import { GET as list, POST as create } from './route'
+import { GET as getAssets, PUT as putAssets } from './[id]/assets/route'
 import { DELETE as remove, GET as getOne, PATCH as patch } from './[id]/route'
 import { POST as duplicate } from './[id]/duplicate/route'
 import { AgentError } from '@/lib/ai/agents'
@@ -159,5 +165,54 @@ describe('hand-over choices (v1.5-c)', () => {
     h.updateAgent.mockResolvedValue({ id })
     await patch(json({ handoff_rules: rules }, 'PATCH'), params)
     expect(h.updateAgent.mock.calls[0][2].handoff_rules).toEqual(saved)
+  })
+})
+
+describe('buttons and ready-made messages (v1.5-d)', () => {
+  const entry = { kind: 'template', ref_id: id, when_to_use: 'prices' }
+  const put = (body: unknown) => putAssets(json(body, 'PUT'), params)
+  beforeEach(() => { vi.stubEnv('AI_RICH_REPLIES_ENABLED', 'true') })
+  afterEach(() => vi.unstubAllEnvs())
+
+  it('offers and saves the choice only while the switch is on', async () => {
+    h.listAgents.mockResolvedValue({ agents: [], profile_saved: false })
+    h.updateAgent.mockResolvedValue({ id })
+    expect((await (await list()).json()).rich_replies_available).toBe(true)
+    await patch(json({ rich_replies: true }, 'PATCH'), params)
+    expect(h.updateAgent).toHaveBeenLastCalledWith(tenant, id, { rich_replies: true })
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', '')
+    expect(await (await list()).json()).not.toHaveProperty('rich_replies_available')
+    expect((await patch(json({ rich_replies: true }, 'PATCH'), params)).status).toBe(200)
+    expect(h.updateAgent.mock.calls.at(-1)?.[2]).not.toHaveProperty('rich_replies')
+  })
+
+  it('the list is 404 before the session is read while the switch is off', async () => {
+    vi.stubEnv('AI_RICH_REPLIES_ENABLED', '')
+    expect((await getAssets(new Request('http://local'), params)).status).toBe(404)
+    expect((await put({ assets: [] })).status).toBe(404)
+    expect(h.requireRole).not.toHaveBeenCalled()
+  })
+
+  it('any member reads, an admin writes, rate limited, with stable refusals', async () => {
+    assets.list.mockResolvedValue({ assets: [], max: 10 })
+    assets.replace.mockResolvedValue({ assets: [], max: 10, available: [] })
+    const res = await getAssets(new Request('http://local'), params)
+    expect(h.requireRole).toHaveBeenLastCalledWith('viewer')
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(assets.list).toHaveBeenCalledWith(tenant, id)
+
+    expect((await put({ assets: [entry] })).status).toBe(200)
+    expect(h.requireRole).toHaveBeenLastCalledWith('admin')
+    expect(assets.replace).toHaveBeenCalledWith(tenant, id, { assets: [entry] })
+    expect((await put({ assets: [{ ...entry, name: 'x' }] })).status).toBe(400)
+    h.rate.mockReturnValueOnce({ success: false })
+    expect((await put({ assets: [] })).status).toBe(429)
+    refuse(403)
+    expect((await put({ assets: [] })).status).toBe(403)
+    expect(assets.replace).toHaveBeenCalledTimes(1)
+    assets.replace.mockRejectedValueOnce(new AgentError('asset_unavailable'))
+    const refused = await put({ assets: [entry] })
+    expect(refused.status).toBe(400)
+    expect(await refused.json()).toMatchObject({ code: 'asset_unavailable', error: expect.stringContaining('cannot send') })
   })
 })

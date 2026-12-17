@@ -7555,7 +7555,8 @@
         "woocommerce": "WooCommerce",
         "meetings": "Reuniões",
         "courier": "Transportadora",
-        "razorpay": "Pagamentos Razorpay"
+        "razorpay": "Pagamentos Razorpay",
+        "crm": "CRM"
       },
       "states": {
         "ok": "Saudável",
@@ -22930,7 +22931,8 @@
         "not_found": "Este agente não existe mais.",
         "name_taken": "Outro agente já tem este nome.",
         "limit_reached": "Um espaço de trabalho pode ter até 20 agentes.",
-        "default_agent": "O agente padrão não pode ser excluído. Desligue-o."
+        "default_agent": "O agente padrão não pode ser excluído. Desligue-o.",
+        "asset_unavailable": "A IA não pode enviar uma destas mensagens. Escolha outra."
       },
       "legacyHint": "Este é o agente que responde aos seus clientes hoje, em todos os canais e a qualquer hora. Um administrador pode transformá-lo em um agente editável ao abrir esta página.",
       "count": "{channel} {on} de {total}"
@@ -22993,6 +22995,12 @@
         "label": "Botão {n}",
         "placeholder": "Por exemplo, Ver preços",
         "error": "Cada botão precisa de um texto próprio com até 20 caracteres."
+      },
+      "richReplies": {
+        "legend": "Botões e mensagens prontas",
+        "label": "Permitir que a IA use botões e mensagens prontas",
+        "hint": "A IA pode adicionar botões ou uma lista no WhatsApp, adicionar botões no Instagram e enviar as mensagens do WhatsApp que você escolher abaixo.",
+        "saveFirst": "Salve o agente primeiro e depois escolha as mensagens."
       }
     },
     "test": {
@@ -23026,7 +23034,9 @@
         "general2": "Quanto custa?",
         "general3": "É urgente"
       },
-      "phoneSubtitle": "Chat de teste"
+      "phoneSubtitle": "Chat de teste",
+      "wouldSendSaved": "Enviaria sua mensagem salva “{name}”",
+      "wouldSendTemplate": "Enviaria seu modelo “{name}”"
     },
     "knowledge": {
       "askTitle": "Pergunte à base de conhecimento",
@@ -23523,6 +23533,28 @@
         "too_long": "Use até {max} caracteres.",
         "content": "Remova marcadores como '{{'name'}}' e caracteres incomuns."
       }
+    },
+    "assets": {
+      "title": "Mensagens que a IA pode enviar",
+      "add": "Adicionar uma mensagem",
+      "empty": "Nenhuma mensagem escolhida ainda.",
+      "whenLabel": "Quando usar {name}",
+      "whenPlaceholder": "Quando usar, por exemplo: o cliente pergunta os preços",
+      "remove": "Remover {name}",
+      "savedMessage": "Mensagem salva",
+      "template": "Modelo",
+      "costNote": "A Meta pode cobrar um modelo pelo preço da categoria dele, também enquanto o cliente está conversando. Modelos de marketing costumam ser os mais caros.",
+      "full": "Você pode escolher até {max} mensagens.",
+      "loadFailed": "Não foi possível carregar as mensagens.",
+      "saveFailed": "A alteração não foi salva. Tente de novo.",
+      "problems": {
+        "not_approved": "Não é enviada: a Meta não aprovou este modelo.",
+        "needs_values": "Não é enviada: esta mensagem precisa de valores preenchidos.",
+        "needs_media": "Não é enviada: este modelo precisa do link de uma imagem, vídeo ou arquivo.",
+        "separate_media": "Não é enviada: a imagem, o vídeo, o arquivo ou a localização sai como uma mensagem separada.",
+        "blocked_wording": "Não é enviada: o texto tem uma afirmação que a IA não pode enviar.",
+        "unavailable": "Não é enviada: a IA não pode usar esta mensagem."
+      }
     }
   },
   "SettingsRedesign": {
@@ -23714,6 +23746,10 @@
         "apiKeys": {
           "name": "Chaves de API",
           "text": "Permita que seus apps enviem mensagens e leiam dados."
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "Envie os novos contatos para o seu CRM."
         }
       },
       "connect": "Conectar"
@@ -24210,6 +24246,7 @@
       "campaign": "Mensagem de campanha",
       "scheduled_reply": "Resposta agendada",
       "instagram_comment": "Ação em comentário do Instagram",
+      "crm": "Contato enviado ao seu CRM",
       "other": "Mensagem"
     },
     "reasons": {
@@ -26329,6 +26366,114 @@
       "label": "Explicação do Khaga. Pode estar errada.",
       "open": "Abrir ajustes da IA",
       "failed": "Não foi possível obter uma explicação. Tente de novo em instantes."
+    }
+  },
+  "Crm": {
+    "card": {
+      "connect": "Conectar",
+      "reconnect": "Reconectar",
+      "disconnect": "Desconectar",
+      "connected": "Conectado",
+      "attention": "Requer atenção",
+      "description": "Envia cada novo contato ao {provider} uma única vez. Alterações posteriores não são enviadas.",
+      "readOnly": "Só administradores podem alterar isto.",
+      "connectedAs": "Conectado a {account}",
+      "reconnectText": "O {provider} não aceita mais este acesso. Reconecte para voltar a enviar contatos.",
+      "off": "O {provider} está desativado neste servidor. Nada é enviado. Você ainda pode desconectá-lo.",
+      "push": "Enviar novos contatos",
+      "pushText": "Novos contatos com número de telefone. Importações e inclusões em massa não são enviadas.",
+      "chooseFields": "Escolher campos",
+      "fieldsCount": "{count, plural, =0 {Sem campos extras} one {# campo extra} other {# campos extras}}",
+      "viewLog": "Ver registro",
+      "lastSent": "Último envio: {when}",
+      "connectedToast": "{provider} conectado.",
+      "disconnectedToast": "{provider} desconectado.",
+      "loadFailed": "Não foi possível carregar as conexões de CRM.",
+      "connectTitle": "Conectar {provider}?",
+      "connectText": "Para cada novo contato, o Bodhinox envia ao {provider} o nome, o telefone, o e-mail, a empresa, a cidade e os campos que você escolher. Alterações posteriores não são enviadas.",
+      "disconnectTitle": "Desconectar {provider}?",
+      "disconnectText": "O Bodhinox apaga o acesso, os vínculos com os registros do {provider} e o registro de envios. As pessoas que já estão no {provider} continuam lá."
+    },
+    "errors": {
+      "not_enabled": "Este CRM não está disponível neste servidor.",
+      "signed_out": "Entre no Bodhinox novamente e depois conecte.",
+      "forbidden": "Só administradores podem conectar um CRM.",
+      "denied": "O CRM não foi conectado porque o acesso não foi permitido.",
+      "invalid_state": "Este acesso expirou ou já foi usado. Comece de novo.",
+      "auth": "O CRM não aceitou o acesso. Tente novamente.",
+      "missing_scopes": "O CRM não concedeu todas as permissões necessárias. Conecte de novo e permita todas.",
+      "plan_limit": "Seu plano não tem espaço para outra integração.",
+      "provider_unreachable": "O CRM não respondeu. Tente novamente em alguns minutos.",
+      "save_failed": "Não foi possível salvar a conexão. Tente novamente.",
+      "not_connected": "Este CRM não está conectado.",
+      "reconnect_needed": "Reconecte o CRM primeiro.",
+      "invalid_request": "Algumas escolhas não são válidas. Recarregue a página e tente novamente.",
+      "not_retryable": "Este não pode ser enviado de novo agora.",
+      "generic": "Algo deu errado. Tente novamente."
+    },
+    "fields": {
+      "title": "Escolher campos",
+      "text": "Nome, telefone, e-mail, empresa e cidade são sempre enviados. Adicione até {max} campos personalizados.",
+      "custom": "Campo personalizado",
+      "target": "Campo no {provider}",
+      "choose": "Escolher",
+      "add": "Adicionar campo",
+      "remove": "Remover campo",
+      "save": "Salvar",
+      "saved": "Campos salvos.",
+      "noCustom": "Este espaço de trabalho ainda não tem campos personalizados.",
+      "missing": "Campo não está mais disponível"
+    },
+    "log": {
+      "title": "Enviado ao {provider}",
+      "text": "Os últimos 90 dias, do mais recente ao mais antigo.",
+      "empty": "Nada foi enviado ainda.",
+      "retry": "Tentar novamente",
+      "retried": "Tentando novamente.",
+      "open": "Abrir no {provider}",
+      "deleted": "Contato excluído",
+      "unnamed": "Contato sem nome",
+      "summary": "{count, plural, one {# item} other {# itens}}",
+      "unknownHint": "Não há certeza de que chegou. Verifique o {provider} antes de tentar novamente."
+    },
+    "kinds": {
+      "contact_push": "Novo contato",
+      "record_refresh": "Atualização de registro",
+      "chat_log": "Conversa",
+      "ai_summary": "Resumo da conversa",
+      "call_log": "Chamada",
+      "chat_link": "Link da conversa"
+    },
+    "statuses": {
+      "working": "Enviando",
+      "done": "Concluído",
+      "skipped": "Ignorado",
+      "failed": "Não enviado",
+      "unknown": "Sem confirmação"
+    },
+    "codes": {
+      "linked": "Já estava lá, vinculado",
+      "several_matches": "Mais de uma correspondência, vinculado ao mais antigo",
+      "created": "Adicionado",
+      "marked_sent": "Marcado como enviado",
+      "no_phone": "Sem número de telefone",
+      "turned_off": "O envio estava desativado",
+      "workspace_paused": "O espaço de trabalho estava pausado",
+      "possible_match": "Possível correspondência sem código do país. Verifique o número no CRM e tente novamente",
+      "contact_gone": "O contato foi excluído ou mesclado",
+      "reconnect_needed": "O CRM precisa de um novo acesso",
+      "already_exists": "Já estava lá, mas não foi possível vincular",
+      "rejected": "O CRM recusou",
+      "not_allowed": "A conexão não tem permissão para isto",
+      "rate_limited": "O CRM recebeu solicitações demais",
+      "unreachable": "O CRM não respondeu",
+      "blocked": "O endereço foi bloqueado",
+      "outcome_unknown": "Não há certeza de que chegou",
+      "other": "Motivo desconhecido"
+    },
+    "alert": {
+      "title": "Reconecte o {provider}",
+      "text": "O {provider} não aceita mais o acesso, então os novos contatos não são enviados. Abra as Configurações para reconectar."
     }
   }
 }

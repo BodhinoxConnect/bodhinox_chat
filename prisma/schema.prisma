@@ -4152,6 +4152,8 @@ model ai_agents {
   instagram_quick_replies Json @db.JsonB @default("[]")
   /// 20270224300000: the agent answers voice notes (v1.5-b).
   answer_voice_notes Boolean @default(false)
+  /// 20270225100000: the agent may answer with buttons, lists and the messages in ai_agent_assets (v1.5-d).
+  rich_replies Boolean @default(false)
   enabled Boolean @default(false)
   is_default Boolean @default(false)
   position Int @default(0)
@@ -4178,6 +4180,24 @@ model ai_agent_account_bindings {
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   @@unique([account_id, id])
+}
+
+/// 20270225100010_ai_agent_assets: the saved messages and approved templates one AI agent may send (v1.5-d). Composite FKs,
+/// partial unique indexes, the kind and target checks and forced RLS are owned by the SQL.
+model ai_agent_assets {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  agent_id String @db.Uuid
+  /// 'saved_message' | 'template'
+  kind String
+  quick_reply_id String? @db.Uuid
+  template_id String? @db.Uuid
+  when_to_use String @default("")
+  position Int @default(0)
+  created_by String? @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@index([account_id, agent_id, position], map: "ai_agent_assets_order_idx")
 }
 
 /// 20261123009000_ai_reply_ratings: one helpful / not helpful rating per member per AI reply.
@@ -6018,4 +6038,72 @@ model automation_health_runs {
   created_at DateTime @db.Timestamptz(6) @default(now())
   @@unique([account_id, id])
   @@unique([account_id, day])
+}
+
+/// v2.1-d: one connected CRM per workspace and provider. The app role cannot read credentials_enc, token_expires_at or api_base.
+model crm_connections {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  provider String
+  status String @default("active")
+  credentials_enc String
+  token_expires_at DateTime? @db.Timestamptz(6)
+  external_account_id String
+  external_label String
+  api_base String?
+  scopes String[] @default([])
+  push_new_contacts Boolean @default(true)
+  field_map Json @db.JsonB @default("[]")
+  display_fields Json @db.JsonB @default("[]")
+  log_chats Boolean @default(false)
+  log_ai_summaries Boolean @default(false)
+  log_calls Boolean @default(false)
+  call_recording_links Boolean @default(false)
+  chat_link_field String?
+  provider_options Json @db.JsonB @default("{}")
+  last_error_code String?
+  last_synced_at DateTime? @db.Timestamptz(6)
+  connected_by String? @db.Uuid
+  connected_at DateTime @db.Timestamptz(6) @default(now())
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, provider])
+  @@unique([account_id, id])
+}
+
+/// v2.1-d: which CRM record is which contact (ids only).
+model crm_record_links {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  contact_id String @db.Uuid
+  external_object String
+  external_id String
+  origin String
+  cached_fields Json? @db.JsonB
+  fields_synced_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  @@unique([account_id, id])
+  @@unique([connection_id, contact_id])
+}
+
+/// v2.1-d: what was sent to a CRM and how it ended (ids and codes only).
+model crm_sync_log {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  connection_id String @db.Uuid
+  kind String
+  dedupe_key String
+  subject_id String @db.Uuid
+  contact_id String? @db.Uuid
+  status String @default("working")
+  code String?
+  external_id String?
+  through_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @db.Timestamptz(6) @default(now())
+  updated_at DateTime @db.Timestamptz(6) @default(now())
+  settled_at DateTime? @db.Timestamptz(6)
+  @@unique([account_id, id])
+  @@unique([connection_id, dedupe_key])
 }

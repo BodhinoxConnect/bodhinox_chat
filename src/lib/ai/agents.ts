@@ -29,6 +29,7 @@ import { requireItemRoom } from '@/lib/billing/limits'
 import { requireFeature } from '@/lib/billing/entitlements'
 import { aiFallbackMessageEnabled } from './fallback-flag'
 import { voiceRepliesEnabled } from './voice-flag'
+import { aiRichRepliesEnabled } from './rich-replies-flag'
 import { withoutFallbackKeys } from './handoff-options'
 import {
   AGENT_TONES, DEFAULT_HANDOFF_RULES, assertHandoffPersonTx, assertHandoffRulesFit, handoffRulesSchema, loadAgentProfileTx, parseHandoffRules, saveAgentProfileTx,
@@ -74,6 +75,8 @@ export interface AiAgent {
   instagram_quick_replies: string[]
   /** The agent answers voice notes (v1.5-b). Present only while AI_VOICE_REPLIES_ENABLED is on. */
   answer_voice_notes?: boolean
+  /** The agent may answer with buttons, lists and its allowed messages (v1.5-d). Present only while AI_RICH_REPLIES_ENABLED is on. */
+  rich_replies?: boolean
   enabled: boolean
   is_default: boolean
   position: number
@@ -101,6 +104,7 @@ export function legacyAgent(profile: AgentProfile | null, now: Date = new Date()
     handoff_rules: profile?.handoff_rules ?? { ...DEFAULT_HANDOFF_RULES },
     channels: [...AGENT_CHANNELS], hours: { mode: 'always', from: null, to: null }, instagram_quick_replies: [],
     ...(voiceRepliesEnabled() ? { answer_voice_notes: false } : {}),
+    ...(aiRichRepliesEnabled() ? { rich_replies: false } : {}),
     enabled: true, is_default: true, position: 0, created_at: at, updated_at: at, synthetic: true,
   }
 }
@@ -113,10 +117,10 @@ export interface AgentStats {
 }
 
 export type AgentErrorCode = 'forbidden' | 'invalid_input' | 'not_found' | 'name_taken' | 'limit_reached' | 'default_agent'
-  | 'not_configured' | 'account_disconnected'
+  | 'not_configured' | 'account_disconnected' | 'asset_unavailable'
 const STATUS: Record<AgentErrorCode, number> = {
   forbidden: 403, invalid_input: 400, not_found: 404, name_taken: 409, limit_reached: 409, default_agent: 409,
-  not_configured: 409, account_disconnected: 409,
+  not_configured: 409, account_disconnected: 409, asset_unavailable: 400,
 }
 
 export class AgentError extends Error {
@@ -164,13 +168,14 @@ export const agentInputSchema = z.object({
   handoff_rules: handoffRulesSchema,
   instagram_quick_replies: quickRepliesSchema,
   answer_voice_notes: z.boolean(),
+  rich_replies: z.boolean(),
   enabled: z.boolean(),
 }).partial().strict()
 
 export type AgentInput = z.infer<typeof agentInputSchema>
 
 /** A create or edit body; throws invalid_input. A new agent needs a name and instructions. The hand-over choices and
- * "Answer voice notes" are dropped while their switch is off; an edit of only that choice then changes nothing. */
+ * "Answer voice notes" and "Buttons and ready-made messages" are dropped while their switch is off; an edit of only that choice then changes nothing. */
 export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   const parsed = agentInputSchema.safeParse(body)
   if (!parsed.success) throw new AgentError('invalid_input')
@@ -178,6 +183,7 @@ export function parseAgentInput(body: unknown, creating: boolean): AgentInput {
   if (!creating && Object.keys(parsed.data).length === 0) throw new AgentError('invalid_input')
   const input = { ...parsed.data }
   if (!voiceRepliesEnabled()) delete input.answer_voice_notes
+  if (!aiRichRepliesEnabled()) delete input.rich_replies
   const rules = input.handoff_rules
   return rules && !aiFallbackMessageEnabled() ? { ...input, handoff_rules: withoutFallbackKeys(rules) } : input
 }
@@ -241,7 +247,7 @@ export function agentProfileFor(profile: AgentProfile | null, agent: Pick<AiAgen
 // ------------------------------------------------------------ rows
 
 const COLUMNS = `id::text, name, role, instructions, tone, channels, hours_mode, to_char(hours_from, 'HH24:MI') AS hours_from,
-  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, answer_voice_notes, enabled, is_default, position, created_at, updated_at`
+  to_char(hours_to, 'HH24:MI') AS hours_to, handoff_rules, instagram_quick_replies, answer_voice_notes, rich_replies, enabled, is_default, position, created_at, updated_at`
 
 export interface AgentRow {
   id: string; name: string; role: string; instructions: string | null; tone: string | null; channels: string[]
@@ -249,6 +255,7 @@ export interface AgentRow {
   /** Absent on rows read before the column existed (tests, old fixtures): no quick replies. */
   instagram_quick_replies?: unknown
   answer_voice_notes?: boolean
+  rich_replies?: boolean
   enabled: boolean; is_default: boolean; position: number; created_at: Date; updated_at: Date
 }
 
@@ -271,6 +278,7 @@ export function toAgent(r: AgentRow, profile: AgentProfile | null): AiAgent {
     hours: mode === 'always' ? { mode, from: null, to: null } : { mode, from: r.hours_from, to: r.hours_to },
     instagram_quick_replies: parseQuickReplies(r.instagram_quick_replies),
     ...(voiceRepliesEnabled() ? { answer_voice_notes: r.answer_voice_notes === true } : {}),
+    ...(aiRichRepliesEnabled() ? { rich_replies: r.rich_replies === true } : {}),
     enabled: r.enabled, is_default: r.is_default, position: r.position,
     created_at: r.created_at.toISOString(), updated_at: r.updated_at.toISOString(),
   }
@@ -381,9 +389,10 @@ function rethrow(error: unknown): never {
 
 /**
  * Adds an agent at the end of the list, switched off until an admin turns it on (admin). `storedHandoffUserId`: the
- * person the copied agent already hands chats to, who may have left the workspace since.
+ * person the copied agent already hands chats to, who may have left the workspace since. `copyAssetsFrom`: the copied
+ * agent, whose allowed messages (v1.5-d) the new one gets.
  */
-export async function createAgent(ctx: TenantContext, input: AgentInput, opts: { storedHandoffUserId?: string | null } = {}): Promise<AiAgent> {
+export async function createAgent(ctx: TenantContext, input: AgentInput, opts: { storedHandoffUserId?: string | null; copyAssetsFrom?: string } = {}): Promise<AiAgent> {
   assertAdmin(ctx)
   if (!input.name) throw new AgentError('invalid_input')
   const name = input.name
@@ -403,13 +412,19 @@ export async function createAgent(ctx: TenantContext, input: AgentInput, opts: {
       await assertHandoffPersonTx(tx, ctx.accountId, rules, opts.storedHandoffUserId)
       const rows = await tx.$queryRawUnsafe<AgentRow[]>(
         `INSERT INTO ai_agents(account_id, name, role, instructions, tone, channels, hours_mode, hours_from, hours_to,
-           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies, answer_voice_notes)
-         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb, $15)
+           handoff_rules, enabled, is_default, position, created_by, instagram_quick_replies, answer_voice_notes, rich_replies)
+         VALUES ($1::uuid, $2, $3, $4, $5, $6::text[], $7, $8::time, $9::time, $10::jsonb, $11, false, $12, $13::uuid, $14::jsonb, $15, $16)
          RETURNING ${COLUMNS}`,
         ctx.accountId, name, input.role ?? 'general', input.instructions, input.tone ?? null,
         input.channels ?? [...AGENT_CHANNELS], hours.mode, hours.from, hours.to, JSON.stringify(rules),
         input.enabled ?? false, Math.min(1000, next), ctx.userId ?? null, JSON.stringify(input.instagram_quick_replies ?? []), input.answer_voice_notes ?? false,
+        input.rich_replies ?? false,
       )
+      if (opts.copyAssetsFrom) {
+        await tx.$executeRaw`INSERT INTO ai_agent_assets(account_id, agent_id, kind, quick_reply_id, template_id, when_to_use, position, created_by)
+          SELECT account_id, ${rows[0].id}::uuid, kind, quick_reply_id, template_id, when_to_use, position, ${ctx.userId ?? null}::uuid
+          FROM ai_agent_assets WHERE account_id=${ctx.accountId}::uuid AND agent_id=${opts.copyAssetsFrom}::uuid`
+      }
       await audit(tx, ctx, 'ai.agent_created', rows[0].id, { role: rows[0].role, channels: rows[0].channels, enabled: rows[0].enabled })
       return toAgent(rows[0], null)
     })
@@ -467,7 +482,8 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
            handoff_rules=COALESCE($13::jsonb, handoff_rules),
            enabled=COALESCE($14, enabled),
            instagram_quick_replies=COALESCE($15::jsonb, instagram_quick_replies),
-           answer_voice_notes=COALESCE($16::boolean, answer_voice_notes)
+           answer_voice_notes=COALESCE($16::boolean, answer_voice_notes),
+           rich_replies=COALESCE($17::boolean, rich_replies)
          WHERE account_id=$1::uuid AND id=$2::uuid RETURNING ${COLUMNS}`,
         ctx.accountId, id, input.name ?? null, input.role ?? null,
         own && input.instructions !== undefined, input.instructions ?? null,
@@ -476,6 +492,7 @@ export async function updateAgent(ctx: TenantContext, id: string, input: AgentIn
         rules ? JSON.stringify(rules) : null, input.enabled ?? null,
         input.instagram_quick_replies ? JSON.stringify(input.instagram_quick_replies) : null,
         input.answer_voice_notes ?? null,
+        input.rich_replies ?? null,
       )
       const changed = Object.keys(input).filter((k) => k !== 'instructions' && k !== 'name')
       await audit(tx, ctx, 'ai.agent_updated', id, {
@@ -548,8 +565,9 @@ export async function duplicateAgent(ctx: TenantContext, id: string): Promise<Ai
   return createAgent(ctx, {
     name: source.name, role: a.role, instructions: a.instructions, tone: a.tone, channels: a.channels,
     hours: a.hours, handoff_rules: a.handoff_rules, instagram_quick_replies: a.instagram_quick_replies,
-    ...(a.answer_voice_notes !== undefined ? { answer_voice_notes: a.answer_voice_notes } : {}), enabled: false,
-  }, { storedHandoffUserId: a.handoff_rules.handoff_user_id })
+    ...(a.answer_voice_notes !== undefined ? { answer_voice_notes: a.answer_voice_notes } : {}),
+    ...(a.rich_replies !== undefined ? { rich_replies: a.rich_replies } : {}), enabled: false,
+  }, { storedHandoffUserId: a.handoff_rules.handoff_user_id, ...(aiRichRepliesEnabled() ? { copyAssetsFrom: id } : {}) })
 }
 
 // ------------------------------------------------------------ worker

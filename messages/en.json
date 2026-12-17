@@ -7555,7 +7555,8 @@
         "woocommerce": "WooCommerce",
         "meetings": "Meetings",
         "courier": "Courier",
-        "razorpay": "Razorpay payments"
+        "razorpay": "Razorpay payments",
+        "crm": "CRM"
       },
       "states": {
         "ok": "Healthy",
@@ -22930,7 +22931,8 @@
         "not_found": "This agent no longer exists.",
         "name_taken": "Another agent already has this name.",
         "limit_reached": "A workspace can have up to 20 agents.",
-        "default_agent": "The default agent cannot be deleted. Turn it off instead."
+        "default_agent": "The default agent cannot be deleted. Turn it off instead.",
+        "asset_unavailable": "The AI cannot send one of these messages. Choose another one."
       },
       "legacyHint": "This is the agent that answers your customers today, on every channel at every hour. An admin can turn it into an editable agent by opening this page.",
       "count": "{channel} {on} of {total}"
@@ -22993,6 +22995,12 @@
         "label": "Button {n}",
         "placeholder": "For example, See prices",
         "error": "Each button needs its own text of 20 characters or fewer."
+      },
+      "richReplies": {
+        "legend": "Buttons and ready-made messages",
+        "label": "Let the AI use buttons and ready-made messages",
+        "hint": "The AI can add buttons or a list on WhatsApp, add buttons on Instagram, and send the WhatsApp messages you choose below.",
+        "saveFirst": "Save the agent first, then choose messages."
       }
     },
     "test": {
@@ -23026,7 +23034,9 @@
         "general2": "How much is it?",
         "general3": "This is urgent"
       },
-      "phoneSubtitle": "Test chat"
+      "phoneSubtitle": "Test chat",
+      "wouldSendSaved": "Would send your saved message “{name}”",
+      "wouldSendTemplate": "Would send your template “{name}”"
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -23523,6 +23533,28 @@
         "too_long": "Use {max} characters or fewer.",
         "content": "Remove placeholders like '{{'name'}}' and unusual characters."
       }
+    },
+    "assets": {
+      "title": "Messages the AI may send",
+      "add": "Add a message",
+      "empty": "No messages chosen yet.",
+      "whenLabel": "When to use {name}",
+      "whenPlaceholder": "When to use it, for example: the customer asks for prices",
+      "remove": "Remove {name}",
+      "savedMessage": "Saved message",
+      "template": "Template",
+      "costNote": "Meta can charge for a template at the price of its category, also while the customer is chatting. Marketing templates usually cost the most.",
+      "full": "You can choose up to {max} messages.",
+      "loadFailed": "The messages could not be loaded.",
+      "saveFailed": "The change was not saved. Try again.",
+      "problems": {
+        "not_approved": "Not sent: Meta has not approved this template.",
+        "needs_values": "Not sent: this message needs values filled in.",
+        "needs_media": "Not sent: this template needs a picture, video or file link.",
+        "separate_media": "Not sent: its picture, video, file or location goes out as a separate message.",
+        "blocked_wording": "Not sent: its text has a claim the AI may not send.",
+        "unavailable": "Not sent: the AI cannot use this message."
+      }
     }
   },
   "SettingsRedesign": {
@@ -23714,6 +23746,10 @@
         "apiKeys": {
           "name": "API keys",
           "text": "Let your own apps send messages and read data."
+        },
+        "crm": {
+          "name": "CRM",
+          "text": "Send new contacts to your CRM."
         }
       },
       "connect": "Connect"
@@ -24210,6 +24246,7 @@
       "campaign": "Campaign message",
       "scheduled_reply": "Scheduled reply",
       "instagram_comment": "Instagram comment action",
+      "crm": "Contact sent to your CRM",
       "other": "Message"
     },
     "reasons": {
@@ -26329,6 +26366,114 @@
       "label": "Khaga’s explanation. It can be wrong.",
       "open": "Open AI settings",
       "failed": "Couldn't get an explanation. Try again in a moment."
+    }
+  },
+  "Crm": {
+    "card": {
+      "connect": "Connect",
+      "reconnect": "Reconnect",
+      "disconnect": "Disconnect",
+      "connected": "Connected",
+      "attention": "Needs attention",
+      "description": "Sends each new contact to {provider} once. Later changes are not sent.",
+      "readOnly": "Only admins can change this.",
+      "connectedAs": "Connected to {account}",
+      "reconnectText": "{provider} no longer accepts this sign-in. Reconnect to send contacts again.",
+      "off": "{provider} is switched off on this server. Nothing is sent. You can still disconnect it.",
+      "push": "Send new contacts",
+      "pushText": "New contacts with a phone number. Imports and bulk additions are not sent.",
+      "chooseFields": "Choose fields",
+      "fieldsCount": "{count, plural, =0 {No extra fields} one {# extra field} other {# extra fields}}",
+      "viewLog": "View log",
+      "lastSent": "Last sent {when}",
+      "connectedToast": "{provider} is connected.",
+      "disconnectedToast": "{provider} is disconnected.",
+      "loadFailed": "CRM connections could not be loaded.",
+      "connectTitle": "Connect {provider}?",
+      "connectText": "For each new contact, Bodhinox sends the name, phone, email, company, city and the fields you choose to {provider}. Later changes are not sent.",
+      "disconnectTitle": "Disconnect {provider}?",
+      "disconnectText": "Bodhinox deletes the sign-in, the links to {provider} records and the log. People already in {provider} stay there."
+    },
+    "errors": {
+      "not_enabled": "This CRM is not available on this server.",
+      "signed_out": "Sign in to Bodhinox again, then connect.",
+      "forbidden": "Only admins can connect a CRM.",
+      "denied": "The CRM was not connected because access was not allowed.",
+      "invalid_state": "This sign-in has expired or was already used. Start again.",
+      "auth": "The CRM did not accept the sign-in. Try again.",
+      "missing_scopes": "The CRM did not give all the access we need. Connect again and allow every item.",
+      "plan_limit": "Your plan has no room for another integration.",
+      "provider_unreachable": "The CRM did not answer. Try again in a few minutes.",
+      "save_failed": "The connection could not be saved. Try again.",
+      "not_connected": "This CRM is not connected.",
+      "reconnect_needed": "Reconnect the CRM first.",
+      "invalid_request": "Some of these choices are not valid. Reload the page and try again.",
+      "not_retryable": "This one cannot be sent again now.",
+      "generic": "Something went wrong. Try again."
+    },
+    "fields": {
+      "title": "Choose fields",
+      "text": "Name, phone, email, company and city are always sent. Add up to {max} custom fields.",
+      "custom": "Custom field",
+      "target": "Field in {provider}",
+      "choose": "Choose",
+      "add": "Add field",
+      "remove": "Remove field",
+      "save": "Save",
+      "saved": "Fields saved.",
+      "noCustom": "This workspace has no custom fields yet.",
+      "missing": "Field no longer available"
+    },
+    "log": {
+      "title": "Sent to {provider}",
+      "text": "The last 90 days, newest first.",
+      "empty": "Nothing has been sent yet.",
+      "retry": "Try again",
+      "retried": "Trying again.",
+      "open": "Open in {provider}",
+      "deleted": "Deleted contact",
+      "unnamed": "Unnamed contact",
+      "summary": "{count, plural, one {# entry} other {# entries}}",
+      "unknownHint": "Not sure it arrived. Check {provider} before trying again."
+    },
+    "kinds": {
+      "contact_push": "New contact",
+      "record_refresh": "Record refresh",
+      "chat_log": "Chat",
+      "ai_summary": "Chat summary",
+      "call_log": "Call",
+      "chat_link": "Chat link"
+    },
+    "statuses": {
+      "working": "Sending",
+      "done": "Done",
+      "skipped": "Skipped",
+      "failed": "Not sent",
+      "unknown": "Not sure"
+    },
+    "codes": {
+      "linked": "Already there, linked",
+      "several_matches": "More than one match, linked to the oldest",
+      "created": "Added",
+      "marked_sent": "Marked as sent",
+      "no_phone": "No phone number",
+      "turned_off": "Sending was turned off",
+      "workspace_paused": "The workspace was paused",
+      "possible_match": "Possible match without a country code. Check the number in the CRM, then try again",
+      "contact_gone": "The contact was deleted or merged",
+      "reconnect_needed": "The CRM needs a new sign-in",
+      "already_exists": "Already there, but could not be linked",
+      "rejected": "The CRM refused it",
+      "not_allowed": "The connection has no access for this",
+      "rate_limited": "The CRM had too many requests",
+      "unreachable": "The CRM did not answer",
+      "blocked": "The address was blocked",
+      "outcome_unknown": "Not sure it arrived",
+      "other": "Unknown reason"
+    },
+    "alert": {
+      "title": "Reconnect {provider}",
+      "text": "{provider} no longer accepts the sign-in, so new contacts are not sent. Open Settings to reconnect."
     }
   }
 }

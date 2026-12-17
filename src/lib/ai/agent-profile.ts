@@ -405,6 +405,7 @@ const DELIMITER_TAGS = /<\s*\/?\s*(reference|operator_instructions|business_prof
 export function defuseUntrustedText(text: string): string {
   return text
     .replace(/\[\[\s*(HANDOFF|NO_ANSWER)\s*\]\]/gi, '($1)')
+    .replace(/\[\[\s*ACTION\b/gi, '(ACTION')
     .replace(DELIMITER_TAGS, '')
 }
 
@@ -460,6 +461,8 @@ export function buildAgentSystemPrompt(
     context?: ReplyContext | null
     /** The conversation's channel: Instagram adds its plain-text, length rule. Default WhatsApp (no rule). */
     channel?: 'whatsapp' | 'instagram'
+    /** How to add buttons, a list or an allowed message (richPromptSection, v1.5-d). Absent: the prompt is unchanged. */
+    richReplies?: string | null
   } = {},
 ): string {
   const mode = opts.mode ?? 'auto_reply'
@@ -469,7 +472,7 @@ export function buildAgentSystemPrompt(
     // Without a budget the legacy prompt keeps its knowledge exactly as before.
     const legacyKnowledge = opts.context ? fitKnowledge(opts.knowledge, opts.context) : opts.knowledge
     const legacy = buildSystemPrompt({ userPrompt: opts.legacyPrompt ?? null, mode, knowledge: legacyKnowledge })
-    return [legacy, channelRule, customerData].filter(Boolean).join('\n\n')
+    return [legacy, channelRule, opts.richReplies, customerData].filter(Boolean).join('\n\n')
   }
   const p = profile
   const business: string[] = []
@@ -490,6 +493,7 @@ export function buildAgentSystemPrompt(
   const parts = [buildSystemPrompt({ userPrompt: operator.join('\n\n') || null, mode })]
 
   if (channelRule) parts.push(channelRule)
+  if (opts.richReplies) parts.push(opts.richReplies)
 
   const noAnswerRule = opts.noAnswerRule ?? p.handoff_rules.on_low_confidence
   if (mode === 'auto_reply' && noAnswerRule) {

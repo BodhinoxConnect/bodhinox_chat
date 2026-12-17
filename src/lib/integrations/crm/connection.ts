@@ -1,0 +1,334 @@
+// A workspace's CRM connections (v2.1-d): sign-in, settings, disconnect and tokens.
+//
+// Credentials are stored encrypted in crm_connections.credentials_enc, which the app role cannot read. Connect, disconnect and token
+// renewal therefore run on the worker client, after the route has checked the live session and the admin role; every statement names the
+// workspace besides row-level security. Nothing here logs a credential, an address or an answer.
+import { encrypt, decrypt } from '@/lib/whatsapp/encryption';
+import { requireIntegrationRoom } from '@/lib/billing/limits';
+import { getWorkerPrisma } from '@/lib/db/prisma';
+import { withTenant, type TenantTransaction } from '@/lib/db/tenant';
+import { getT } from '@/lib/i18n/translate';
+import { createNotification } from '@/lib/inbox/notify';
+import { workspaceAdmins } from '@/lib/notifications/emit';
+import { auditTx } from '@/lib/payments/ledger';
+import { validateFieldMap } from './field-map';
+import { crmUrlAllowed } from './http';
+import { checkCrmState, claimCrmState, newCrmState, pkceChallenge, signCrmState } from './oauth-state';
+import {
+  CRM_PROVIDER_NAMES, CRM_PROVIDERS, type CrmConnectionDto, type CrmConnectionStatus, type CrmErrorCode, type CrmField, type CrmFieldMapEntry,
+  type CrmProvider, type CrmProviderDto,
+} from './providers';
+import { crmAdapter, crmAvailable } from './registry';
+import { CrmError, TOKEN_UNAVAILABLE, type CrmAdapter, type CrmGrant, type CrmSession } from './types';
+
+const STATUS: Partial<Record<CrmErrorCode, number>> = {
+  not_enabled: 503, provider_unreachable: 502, not_connected: 404, reconnect_needed: 409, not_retryable: 409,
+};
+/** A refusal a route answers with (a fixed code). */
+export class CrmRequestError extends Error {
+  readonly status: number;
+  constructor(readonly code: CrmErrorCode) {
+    super(code);
+    this.name = 'CrmRequestError';
+    this.status = STATUS[code] ?? 400;
+  }
+}
+
+export interface CrmActor { accountId: string; userId: string; sessionId: string; role: 'owner' | 'admin' | 'agent' | 'viewer' }
+const tenantOf = (actor: CrmActor) => ({ accountId: actor.accountId, userId: actor.userId, role: actor.role });
+
+/** A worker transaction for one workspace. No role check: the caller has done it. */
+export const crmWorkerTx = <T>(accountId: string, work: (tx: TenantTransaction) => Promise<T>): Promise<T> =>
+  withTenant({ accountId, role: 'owner' }, work, getWorkerPrisma());
+
+const lock = (tx: TenantTransaction, key: string) => tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+
+// ---------------------------------------------------------------------------
+// What the browser sees
+
+interface PublicRow {
+  id: string; provider: CrmProvider; status: CrmConnectionStatus; external_account_id: string; external_label: string;
+  push_new_contacts: boolean; field_map: CrmFieldMapEntry[]; last_error_code: string | null; last_synced_at: Date | null; connected_at: Date;
+}
+
+function toDto(row: PublicRow, admin: boolean): CrmConnectionDto {
+  return {
+    status: row.status,
+    connected_at: row.connected_at.toISOString(),
+    settings: admin ? {
+      external_label: row.external_label, push_new_contacts: row.push_new_contacts, field_map: row.field_map,
+      last_error_code: row.last_error_code, last_synced_at: row.last_synced_at?.toISOString() ?? null,
+    } : null,
+  };
+}
+
+const publicRows = (tx: TenantTransaction, accountId: string) => tx.$queryRaw<PublicRow[]>`
+  SELECT id::text AS id, provider, status, external_account_id, external_label, push_new_contacts, field_map, last_error_code,
+    last_synced_at, connected_at
+  FROM crm_connections WHERE account_id=${accountId}::uuid`;
+
+export async function crmConnectionRow(tx: TenantTransaction, accountId: string, provider: CrmProvider): Promise<PublicRow | null> {
+  return (await publicRows(tx, accountId)).find((row) => row.provider === provider) ?? null;
+}
+
+const isAdmin = (actor: CrmActor) => actor.role === 'admin' || actor.role === 'owner';
+
+/** Providers that can be connected here or still have a connection stored. Empty = the card stays hidden. */
+export async function listCrmProviders(actor: CrmActor): Promise<CrmProviderDto[]> {
+  const rows = await withTenant(tenantOf(actor), (tx) => publicRows(tx, actor.accountId));
+  return CRM_PROVIDERS.map((provider) => {
+    const row = rows.find((r) => r.provider === provider);
+    return { provider, available: crmAvailable(provider), connection: row ? toDto(row, isAdmin(actor)) : null };
+  }).filter((entry) => entry.available || entry.connection);
+}
+
+// ---------------------------------------------------------------------------
+// Connect
+
+function availableAdapter(provider: CrmProvider): CrmAdapter {
+  const adapter = crmAdapter(provider);
+  if (!adapter.status().enabled) throw new CrmRequestError('not_enabled');
+  return adapter;
+}
+
+/** The provider's sign-in address and the signed cookie its answer is checked against. */
+export function startCrmConnect(actor: CrmActor, provider: CrmProvider, options: Record<string, string> = {}): { url: string; cookie: string } {
+  const adapter = availableAdapter(provider);
+  if (!adapter.authorizeUrl || !adapter.redirectUri) throw new CrmRequestError('not_enabled');
+  const state = newCrmState({ accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider });
+  return {
+    url: adapter.authorizeUrl({ state: state.nonce, codeChallenge: pkceChallenge(state.verifier), redirectUri: adapter.redirectUri(), options }),
+    cookie: signCrmState(adapter.stateSecret(), state),
+  };
+}
+
+const connectError = (error: unknown): unknown => {
+  if (!(error instanceof CrmError)) return error;
+  if (error.code === 'missing_scopes') return new CrmRequestError('missing_scopes');
+  if (error.code === 'not_available') return new CrmRequestError('not_enabled');
+  return new CrmRequestError(error.kind === 'auth' || error.kind === 'rejected' ? 'auth' : 'provider_unreachable');
+};
+
+interface CrmAnswer { params: URLSearchParams; cookie: string | null | undefined }
+const pendingState = (actor: CrmActor, adapter: CrmAdapter, input: CrmAnswer) => checkCrmState(adapter.stateSecret(), input.cookie, input.params.get('state') ?? '',
+  { accountId: actor.accountId, userId: actor.userId, sessionId: actor.sessionId, provider: adapter.provider });
+
+/** Whether an answer belongs to the sign-in this person started. Any site can open the callback address with made-up values. */
+export const isOwnCrmAnswer = (actor: CrmActor, provider: CrmProvider, input: CrmAnswer): boolean =>
+  pendingState(actor, availableAdapter(provider), input) !== null;
+
+export async function finishCrmConnect(actor: CrmActor, provider: CrmProvider, input: CrmAnswer): Promise<void> {
+  const adapter = availableAdapter(provider);
+  if (!adapter.exchangeCode || !adapter.redirectUri) throw new CrmRequestError('not_enabled');
+  const state = pendingState(actor, adapter, input);
+  const code = input.params.get('code') ?? '';
+  if (!state || !/^[\x21-\x7e]{1,2000}$/.test(code)) throw new CrmRequestError('invalid_state');
+  // Before the exchange: a second use of the same state never reaches the provider.
+  if (!(await claimCrmState(state.nonce))) throw new CrmRequestError('invalid_state');
+  let grant: CrmGrant;
+  try {
+    grant = await adapter.exchangeCode({ code, verifier: state.verifier, redirectUri: adapter.redirectUri(), params: input.params });
+  } catch (error) { throw connectError(error); }
+  await saveGrant(actor, adapter, grant);
+}
+
+/** For a CRM that is connected with keys (v2.1-g). */
+export async function connectCrmWithKeys(actor: CrmActor, provider: CrmProvider, input: unknown): Promise<void> {
+  const adapter = availableAdapter(provider);
+  if (!adapter.connectWithKeys) throw new CrmRequestError('not_enabled');
+  let grant: CrmGrant;
+  try { grant = await adapter.connectWithKeys(input); } catch (error) { throw connectError(error); }
+  await saveGrant(actor, adapter, grant);
+}
+
+async function saveGrant(actor: CrmActor, adapter: CrmAdapter, grant: CrmGrant): Promise<void> {
+  const { accountId, userId } = actor;
+  if (!grant.externalAccountId || (grant.apiBase !== null && !crmUrlAllowed(adapter, grant.apiBase))) throw new CrmRequestError('provider_unreachable');
+  const sealed = encrypt(JSON.stringify(grant.credentials));
+  await crmWorkerTx(accountId, async (tx) => {
+    await lock(tx, `crm-conn:${accountId}:${adapter.provider}`);
+    const current = await crmConnectionRow(tx, accountId, adapter.provider);
+    // Waits for a renewal in flight, so that one cannot overwrite the new sign-in or mark it invalid.
+    if (current) await lock(tx, `crm-token:${current.id}`);
+    if (current?.external_account_id === grant.externalAccountId) {
+      await tx.$executeRaw`UPDATE crm_connections SET credentials_enc=${sealed}, token_expires_at=${grant.expiresAt}, external_label=${grant.externalLabel},
+          api_base=${grant.apiBase}, scopes=${grant.scopes}::text[], status='active', last_error_code=NULL, connected_by=${userId}::uuid, connected_at=now()
+        WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`;
+      await auditTx(tx, accountId, userId, 'integrations.crm_reconnect', current.id, { provider: adapter.provider });
+      return;
+    }
+    // Another account in the CRM: the old links point at records that are not there, so they go with the old row. Its place in the plan is reused.
+    if (current) await tx.$executeRaw`DELETE FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${current.id}::uuid`;
+    else await requireIntegrationRoom(tx, accountId);
+    const [row] = await tx.$queryRaw<{ id: string }[]>`
+      INSERT INTO crm_connections(account_id, provider, credentials_enc, token_expires_at, external_account_id, external_label, api_base, scopes, connected_by)
+      VALUES(${accountId}::uuid, ${adapter.provider}, ${sealed}, ${grant.expiresAt}, ${grant.externalAccountId}, ${grant.externalLabel}, ${grant.apiBase},
+        ${grant.scopes}::text[], ${userId}::uuid) RETURNING id::text AS id`;
+    await auditTx(tx, accountId, userId, 'integrations.crm_connect', row.id, { provider: adapter.provider });
+  });
+}
+
+/** Deletes the credentials, the links and the log. Works while the switch is off. The app stays installed in the CRM (see docs/integrations/hubspot.md). */
+export async function disconnectCrm(actor: CrmActor, provider: CrmProvider): Promise<void> {
+  const { accountId, userId } = actor;
+  await crmWorkerTx(accountId, async (tx) => {
+    await lock(tx, `crm-conn:${accountId}:${provider}`);
+    const [row] = await tx.$queryRaw<{ id: string }[]>`DELETE FROM crm_connections
+      WHERE account_id=${accountId}::uuid AND provider=${provider} RETURNING id::text AS id`;
+    if (row) await auditTx(tx, accountId, userId, 'integrations.crm_disconnect', row.id, { provider });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+
+async function requireConnectionId(actor: CrmActor, provider: CrmProvider): Promise<string> {
+  const row = await withTenant(tenantOf(actor), (tx) => crmConnectionRow(tx, actor.accountId, provider));
+  if (!row) throw new CrmRequestError('not_connected');
+  if (row.status !== 'active') throw new CrmRequestError('reconnect_needed');
+  return row.id;
+}
+
+/** The CRM fields an admin may fill from a custom field; the ones we fill already are left out. */
+export async function listCrmFields(actor: CrmActor, provider: CrmProvider): Promise<CrmField[]> {
+  const adapter = availableAdapter(provider);
+  const connectionId = await requireConnectionId(actor, provider);
+  try {
+    const fields = await withCrmSession(actor.accountId, connectionId, (a, session) => a.listFields(session));
+    const core = new Set(Object.values(adapter.coreFields));
+    return fields.filter((field) => !core.has(field.name));
+  } catch (error) {
+    if (!(error instanceof CrmError)) throw error;
+    throw new CrmRequestError(error.kind === 'auth' ? 'reconnect_needed' : error.code === 'not_allowed' ? 'missing_scopes' : 'provider_unreachable');
+  }
+}
+
+export async function updateCrmSettings(actor: CrmActor, provider: CrmProvider, body: unknown): Promise<CrmConnectionDto> {
+  const input = body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  const push = input.push_new_contacts;
+  if ((push === undefined && input.field_map === undefined) || (push !== undefined && typeof push !== 'boolean')) throw new CrmRequestError('invalid_request');
+  let map: CrmFieldMapEntry[] | null = null;
+  if (input.field_map !== undefined) {
+    const custom = await withTenant(tenantOf(actor), (tx) => tx.$queryRaw<{ id: string }[]>`
+      SELECT id::text AS id FROM custom_fields WHERE account_id=${actor.accountId}::uuid`);
+    const empty = Array.isArray(input.field_map) && input.field_map.length === 0;
+    map = validateFieldMap(input.field_map, new Set(custom.map((c) => c.id)), empty ? [] : await listCrmFields(actor, provider));
+    if (!map) throw new CrmRequestError('invalid_request');
+  }
+  // The app role: its policy asks for an admin again, and it may change these two columns only.
+  return withTenant(tenantOf(actor), async (tx) => {
+    const [row] = await tx.$queryRaw<{ id: string }[]>`UPDATE crm_connections
+      SET push_new_contacts=COALESCE(${push ?? null}::boolean, push_new_contacts), field_map=COALESCE(${map ? JSON.stringify(map) : null}::jsonb, field_map)
+      WHERE account_id=${actor.accountId}::uuid AND provider=${provider} RETURNING id::text AS id`;
+    const saved = row ? await crmConnectionRow(tx, actor.accountId, provider) : null;
+    if (!saved) throw new CrmRequestError('not_connected');
+    await auditTx(tx, actor.accountId, actor.userId, 'integrations.crm_settings', saved.id,
+      { provider, ...(typeof push === 'boolean' ? { push_new_contacts: push } : {}), ...(map ? { fields: map.length } : {}) });
+    return toDto(saved, true);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Tokens
+
+/** Renew a token this close to its end. */
+const EXPIRY_MARGIN_MS = 60_000;
+
+interface TokenRow {
+  provider: CrmProvider; status: CrmConnectionStatus; credentials_enc: string; token_expires_at: Date | null; external_account_id: string;
+  api_base: string | null; connected_at: Date;
+}
+
+function open(sealed: string): Record<string, string> {
+  return JSON.parse(decrypt(sealed)) as Record<string, string>;
+}
+const sameCredentials = (a: Record<string, string>, b: Record<string, string>) => a.access_token === b.access_token && a.refresh_token === b.refresh_token;
+
+/** The sign-in no longer works. Only while the row still holds the credentials that were refused. Tells each admin once per sign-in. */
+async function markInvalidTx(tx: TenantTransaction, accountId: string, connectionId: string, row: TokenRow, code: string): Promise<void> {
+  const changed = await tx.$executeRaw`UPDATE crm_connections SET status='token_invalid', last_error_code=${code}
+    WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND status='active' AND credentials_enc=${row.credentials_enc}`;
+  if (!changed) return;
+  const t = getT('Crm.alert'), provider = CRM_PROVIDER_NAMES[row.provider];
+  await createNotification(tx, {
+    accountId, userIds: await workspaceAdmins(tx, accountId), event: 'automation_notice', title: t('title', { provider }), body: t('text', { provider }),
+    link: '/settings?tab=connections', dedupeKey: `crm-auth:${connectionId}:${row.connected_at.getTime()}`,
+  });
+}
+
+/**
+ * One worker transaction under a lock per connection: the stored token while it has more than a minute left, otherwise a new one. The
+ * renewal is the one call made while a lock is held: two renewals at once could leave the connection with a dead token.
+ * `rejected`: the credentials a call was just refused with; they are renewed only if they are still the stored ones.
+ */
+async function sessionTx(accountId: string, connectionId: string, rejected?: Record<string, string>): Promise<CrmSession> {
+  const outcome = await crmWorkerTx(accountId, async (tx): Promise<CrmSession | CrmError> => {
+    await lock(tx, `crm-token:${connectionId}`);
+    const [row] = await tx.$queryRaw<TokenRow[]>`SELECT provider, status, credentials_enc, token_expires_at, external_account_id, api_base, connected_at
+      FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
+    if (!row || row.status !== 'active') return new CrmError('auth', 'reconnect_needed');
+    const adapter = crmAdapter(row.provider);
+    if (!adapter.status().enabled) return new CrmError('rejected', 'not_available');
+    const stored = open(row.credentials_enc);
+    const session: CrmSession = { connectionId, credentials: stored, externalAccountId: row.external_account_id, apiBase: row.api_base };
+    const fresh = row.token_expires_at === null || row.token_expires_at.getTime() > Date.now() + EXPIRY_MARGIN_MS;
+    if (rejected ? !sameCredentials(stored, rejected) : fresh) return session;
+    const invalid = async (code: string) => {
+      await markInvalidTx(tx, accountId, connectionId, row, code);
+      return new CrmError('auth', 'reconnect_needed');
+    };
+    if (!adapter.refresh) return invalid('api_unauthorized');
+    let grant: CrmGrant;
+    try {
+      grant = await adapter.refresh(stored);
+    } catch (error) {
+      if (!(error instanceof CrmError)) throw error;
+      // Returned, not thrown: the mark must be saved with this transaction.
+      return error.kind === 'auth' ? invalid('invalid_grant') : new CrmError('unavailable', TOKEN_UNAVAILABLE);
+    }
+    // Never carry on with a token for another account of the CRM: contacts would land there.
+    if (grant.externalAccountId && grant.externalAccountId !== row.external_account_id) return invalid('account_changed');
+    const credentials = { ...stored, ...grant.credentials };
+    const kept = await tx.$executeRaw`UPDATE crm_connections SET credentials_enc=${encrypt(JSON.stringify(credentials))}, token_expires_at=${grant.expiresAt},
+        last_error_code=NULL WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`;
+    // Disconnected while the CRM answered: nothing more is sent.
+    return kept ? { ...session, credentials } : new CrmError('auth', 'reconnect_needed');
+  });
+  if (outcome instanceof CrmError) throw outcome;
+  return outcome;
+}
+
+/** A 401 with a token renewed a moment ago: the CRM withdrew our access. */
+async function markRejected(accountId: string, connectionId: string, refused: Record<string, string>): Promise<void> {
+  await crmWorkerTx(accountId, async (tx) => {
+    await lock(tx, `crm-token:${connectionId}`);
+    const [row] = await tx.$queryRaw<TokenRow[]>`SELECT provider, status, credentials_enc, token_expires_at, external_account_id, api_base, connected_at
+      FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid AND status='active'`;
+    if (row && sameCredentials(open(row.credentials_enc), refused)) await markInvalidTx(tx, accountId, connectionId, row, 'api_unauthorized');
+  });
+}
+
+/**
+ * Runs CRM calls with a usable token, no transaction open. After a 401 the token is renewed and `work` runs once more, so `work` must hold at
+ * most one write: a 401 says that write was refused. Throws CrmError: 'auth' when an admin has to sign in again.
+ */
+export async function withCrmSession<T>(accountId: string, connectionId: string, work: (adapter: CrmAdapter, session: CrmSession) => Promise<T>): Promise<T> {
+  const provider = await crmWorkerTx(accountId, async (tx) => (await tx.$queryRaw<{ provider: CrmProvider }[]>`
+    SELECT provider FROM crm_connections WHERE account_id=${accountId}::uuid AND id=${connectionId}::uuid`)[0]?.provider);
+  if (!provider) throw new CrmError('auth', 'reconnect_needed');
+  const adapter = crmAdapter(provider);
+  const session = await sessionTx(accountId, connectionId);
+  try {
+    return await work(adapter, session);
+  } catch (error) {
+    if (!(error instanceof CrmError) || error.kind !== 'auth') throw error;
+  }
+  const renewed = await sessionTx(accountId, connectionId, session.credentials);
+  try {
+    return await work(adapter, renewed);
+  } catch (error) {
+    if (!(error instanceof CrmError) || error.kind !== 'auth') throw error;
+    await markRejected(accountId, connectionId, renewed.credentials);
+    throw new CrmError('auth', 'reconnect_needed');
+  }
+}
