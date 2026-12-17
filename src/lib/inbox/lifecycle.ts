@@ -6,6 +6,7 @@ import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db
 import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { readInboxSettings } from './inbox-settings';
 import { pickRoutingRule, queueReassign } from './routing';
+import { notSpamSql } from './spam/config';
 import { isWithinWorkingHours } from './working-hours';
 
 /**
@@ -102,7 +103,9 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
       const [message] = await tx.$queryRaw<{ text: string | null; superseded: boolean }[]>`SELECT i.content_text AS text,
           EXISTS(SELECT 1 FROM messages n WHERE n.account_id=i.account_id AND n.conversation_id=i.conversation_id AND n.sender_type='customer'
             AND (n.created_at,n.arrival_sequence) > (i.created_at,i.arrival_sequence)) AS superseded
-        FROM messages i WHERE i.account_id=${accountId}::uuid AND i.conversation_id=${conversationId}::uuid AND i.id=${input.messageId}::uuid`;
+        FROM messages i JOIN conversations c ON c.account_id=i.account_id AND c.id=i.conversation_id
+        WHERE i.account_id=${accountId}::uuid AND i.conversation_id=${conversationId}::uuid AND i.id=${input.messageId}::uuid ${notSpamSql('c')}`;
+      // No row: the chat was moved to Spam while the AI waited, and a spam chat is given to nobody (spam-a).
       if (!message || message.superseded) return result;
       text = withoutRef(message.text ?? '');
     }

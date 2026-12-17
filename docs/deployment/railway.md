@@ -926,7 +926,7 @@ The console (`/platform`) answers 404 to everyone until all of this is done.
 
 ## Spam protection and Block on WhatsApp (spam-a)
 
-Five additive migrations (`20270220300000` to `20270220300200`), applied by the normal CI `migrate` job before the code deploys; the last one builds `conversations_spam_idx` with `CREATE INDEX CONCURRENTLY` (if it is interrupted, follow the note in its file). Two new variables, both off, and one new job type, `whatsapp.block_user`. No dependency. Block on WhatsApp uses the `whatsapp_business_messaging` permission the numbers already have.
+Seven additive migrations (`20270220300000` to `20270220300200`), applied by the normal CI `migrate` job before the code deploys; the last one builds `conversations_spam_idx` with `CREATE INDEX CONCURRENTLY` (if it is interrupted, follow the note in its file). Two new variables, both off, and one new job type, `whatsapp.block_user`. No dependency. Block on WhatsApp uses the `whatsapp_business_messaging` permission the numbers already have.
 
 - **Variables:** `WHATSAPP_SPAM_PROTECTION_ENABLED=true` and `WHATSAPP_BLOCK_USERS_ENABLED=true` (exactly), each on Bodhinox-Web **and** Bodhinox-Worker. Read at run time: a restart is enough, no rebuild. They are independent. Set the worker first: with the web only, a chat in Spam would still be answered by the bots.
 - **Rollback:** unset the variable on both. Chats marked as spam are back in the normal views at once and nothing is lost; a queued block ends without calling Meta. People already blocked on WhatsApp stay blocked until they are unblocked in WhatsApp Manager or with the switch on again.

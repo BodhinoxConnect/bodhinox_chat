@@ -2,6 +2,7 @@
 -- and its result. Separate from the in-app block (contacts.blocked_at). "Blocked on WhatsApp" is action 'block', state 'done'.
 --   attempt  goes up with every request; a job works only on its own attempt, so an old or repeated job calls nothing
 --   state    'calling' is committed before the one call to Meta; an unclear answer stays 'unknown' until an admin asks again
+-- The keys to contacts and whatsapp_config are 20270220300030 and 20270220300040: one parent table per file.
 -- Admins and owners write requests; the worker writes the results. Used only while WHATSAPP_BLOCK_USERS_ENABLED is on.
 BEGIN;
 SET LOCAL lock_timeout = '5s';
@@ -21,9 +22,7 @@ CREATE TABLE whatsapp_user_blocks (
   finished_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (account_id, contact_id, whatsapp_config_id),
-  FOREIGN KEY (account_id, contact_id) REFERENCES contacts(account_id, id) ON DELETE CASCADE,
-  FOREIGN KEY (account_id, whatsapp_config_id) REFERENCES whatsapp_config(account_id, id) ON DELETE CASCADE
+  UNIQUE (account_id, contact_id, whatsapp_config_id)
 );
 
 ALTER TABLE whatsapp_user_blocks ENABLE ROW LEVEL SECURITY;

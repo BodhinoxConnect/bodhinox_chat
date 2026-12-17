@@ -235,6 +235,17 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
       expect(await turn(team.id)).toBe(order[0]);
     });
 
+    it('a chat moved to Spam while the AI waits is given to nobody', async () => {
+      vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
+      const link = await makeLink({ assignTo: member('agent') }), c = await chat();
+      const first = await say(c, 'When do you open?', link.code);
+      await q("UPDATE conversations SET spam_at=now(), spam_reason='manual' WHERE id=$1", [c.conversationId]);
+      await first.finish();
+      expect(meta).not.toHaveBeenCalled();
+      expect(await owner(c)).toEqual(nobody('requesting'));
+      expect(await mark(first.messageId)).toEqual(UNTOUCHED);
+    });
+
     it('the rules, with the customer\'s words, decide after the AI when the link\'s person is away', async () => {
       const link = await makeLink({ assignTo: member('agent') }), c = await chat();
       const words = await createRoutingRule(a.users.admin.context, {
