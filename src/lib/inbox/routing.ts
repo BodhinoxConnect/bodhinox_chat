@@ -2,6 +2,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { teamExists, teamMemberIds } from '@/lib/teams/teams';
 import { membersWithChannelAccess, type ConversationChannelRef } from './channel-access';
+import { notSpamSql } from './spam/config';
 import { AUTO_ASSIGN_MODES, type AutoAssignMode } from '@/types';
 import { webchatEnabled } from '@/lib/webchat/config';
 
@@ -398,7 +399,7 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
   const rows = await tx.$queryRaw<{ user_id: string; open: number; max: number | null }[]>`
     SELECT m.user_id::text AS user_id, m.max_open_conversations AS max,
       CASE WHEN m.max_open_conversations IS NULL THEN 0 ELSE (SELECT count(*)::int FROM conversations c
-        WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id AND c.status <> 'closed') END AS open
+        WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id AND c.status <> 'closed' ${notSpamSql('c')}) END AS open
     FROM account_memberships m
     WHERE m.account_id=${accountId}::uuid AND m.user_id=ANY(${ids}::uuid[])`;
   const room = new Set(rows.filter((row) => hasCapacity(row.open, row.max)).map((row) => row.user_id.toLowerCase()));
@@ -538,7 +539,7 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
         EXISTS(SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='agent' AND m.created_at >= ${new Date(job.assignedAt)}) AS answered
       FROM conversations c
-      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid FOR UPDATE OF c`;
+      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid ${notSpamSql('c')} FOR UPDATE OF c`;
     const row = conversation[0];
     if (!row || row.status === 'closed' || row.answered || row.reopened_count !== job.cycle
       || row.assigned_agent_id?.toLowerCase() !== job.assignee) return 'stale';
@@ -595,7 +596,7 @@ export async function getMemberCapacity(tenant: TenantContext, userId: string): 
   const rows = await withTenant(tenant, (tx) => tx.$queryRaw<MemberCapacity[]>`
     SELECT m.user_id::text AS user_id, m.max_open_conversations,
       (SELECT count(*)::int FROM conversations c WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id
-        AND c.status <> 'closed') AS open_conversations
+        AND c.status <> 'closed' ${notSpamSql('c')}) AS open_conversations
     FROM account_memberships m WHERE m.account_id=${tenant.accountId}::uuid AND m.user_id=${userId}::uuid`);
   if (!rows[0]) throw new RoutingRuleError('not_found', 404);
   return rows[0];

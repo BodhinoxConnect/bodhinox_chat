@@ -42,6 +42,7 @@ import { planIncludes } from "@/lib/billing/feature-gate";
 import { attributeChatLink } from "@/lib/chat-links/attribute";
 import { chatSourceTrackingEnabled } from "@/lib/chat-links/config";
 import { withoutRef } from "@/lib/chat-links/ref";
+import { spamProtectionEnabled } from "@/lib/inbox/spam/config";
 import { NotDispatchedError } from "@/lib/jobs/dispatch";
 import { addContactTagAndDispatch } from "@/lib/contacts/tag-events";
 import { ContactTagWriteError } from "@/lib/contacts/tag-write";
@@ -55,7 +56,8 @@ function validatePayload(input: InboundActionsPayload): void {
     typeof input.contentType!=="string" || (input.contentText!==null && typeof input.contentText!=="string") ||
     (input.interactiveReplyId!==null && typeof input.interactiveReplyId!=="string") ||
     (input.contextMetaId!==undefined && (typeof input.contextMetaId!=="string" || input.contextMetaId.length>256)) ||
-    (input.templateQuickReply!==undefined && input.templateQuickReply!==true))) throw new Error("Invalid message actions contract");
+    (input.templateQuickReply!==undefined && input.templateQuickReply!==true) ||
+    (input.spam!==undefined && input.spam!==true))) throw new Error("Invalid message actions contract");
   if (input.kind==="message" && input.adReferral!==undefined && !validAdReferral(input.adReferral)) throw new Error("Invalid message actions contract");
   if (input.kind==="status" && !["sent","delivered","read","failed"].includes(input.status)) throw new Error("Invalid status actions contract");
 }
@@ -119,7 +121,10 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       await processWebchatActions(db,{...input,contactId:stored.contactId??input.contactId},stage);
       return;
     }
-    if(input.wasConversationCreated) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
+    // spam-a: a chat in Spam now, or when this message arrived, starts nothing: no bot, routing, alert, webhook or AI.
+    // STOP/START (with its one confirmation) and a submitted form are still recorded.
+    const spam=spamProtectionEnabled()&&(stored.spam||input.spam===true);
+    if(input.wasConversationCreated&&!spam) await stage("conversation_webhook",()=>dispatchWebhookEvent(db,input.accountId,"conversation.created",{
       conversation_id:input.conversationId,contact_id:input.contactId,
     }));
     // This local update is idempotent and retryable; external stages carry checkpoints below.
@@ -150,7 +155,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       .eq("id",input.contactId).eq("account_id",input.accountId).maybeSingle();
     if(contactError) throw new Error("Contact consent lookup failed");
     const order=form ? null : await cartOrder(db,input);
-    if(!keyword&&!contact?.blocked_at) {
+    if(!keyword&&!contact?.blocked_at&&!spam) {
       // "BOOK <CODE>" confirms a public booking hold for this sender. Local and
       // transactional (customer messages go out as queued jobs), so it needs no
       // stage checkpoint. It handles only a real code of a workspace with the
@@ -210,9 +215,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
         userId:input.userId,conversationId:input.conversationId,contactId:input.contactId,messageId:input.messageId}));
     }
     const tagId=chatLink?.tagId, linkContact=chatLink?.contactId;
-    if(keyword!=="opt_out"&&!contact?.blocked_at&&tagId&&linkContact)
+    if(keyword!=="opt_out"&&!contact?.blocked_at&&!spam&&tagId&&linkContact)
       await stage("chat_link_tag",()=>tagFromChatLink(db,{...input,contactId:linkContact},tagId));
-    await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
+    if(!spam) await stage("message_webhook",()=>dispatchWebhookEvent(db,input.accountId,"message.received",{
       conversation_id:input.conversationId,contact_id:input.contactId,whatsapp_message_id:input.metaMessageId,
       content_type:input.contentType,content_text:input.contentText,
     }));
@@ -222,9 +227,9 @@ export async function processInboundActions(input: InboundActionsPayload, assert
     // Advisory AI assessment (Phase 13): only queues a debounced job for typed
     // customer text, never sends, and never throws. The env check keeps the
     // stage off the hot path when the deployment kill switch is off.
-    if(!keyword&&!contact?.blocked_at&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
+    if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await stage("ai_assess",()=>enqueueAssessmentForInbound(input.accountId,input.conversationId));
-    if(!keyword&&!contact?.blocked_at&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
+    if(!keyword&&!contact?.blocked_at&&!spam&&input.contentType==="text"&&!input.interactiveReplyId&&text.trim()&&aiDeploymentEnabled())
       await aiAssistantStages(input,text,stage);
   });
 }
@@ -269,14 +274,14 @@ type Db=ReturnType<typeof createAdminClient>;
  * Instagram conversation (Phase 11) takes the Instagram path and only a stored
  * website chat (v1.2-w2) the website chat path; every other row keeps the WhatsApp path.
  */
-async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean;missing:boolean}> {
-  const {data,error}=await db.from("conversations").select("channel,contact_id,bot_paused,bot_paused_until")
+async function storedConversation(db:Db,input:MessageInput): Promise<{channel:"instagram"|"webchat"|"whatsapp";contactId:string|null;pauseExpired:boolean;missing:boolean;spam:boolean}> {
+  const {data,error}=await db.from("conversations").select(spamProtectionEnabled() ? "channel,contact_id,bot_paused,bot_paused_until,spam_at" : "channel,contact_id,bot_paused,bot_paused_until")
     .eq("account_id",input.accountId).eq("id",input.conversationId).maybeSingle();
   if(error) throw new Error("Conversation channel lookup failed");
-  const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null}|null;
+  const row=data as {channel?:string|null;contact_id?:string|null;bot_paused?:boolean|null;bot_paused_until?:string|null;spam_at?:string|null}|null;
   const channel=row?.channel==="instagram" ? "instagram" : row?.channel==="webchat" ? "webchat" : "whatsapp";
   return {channel,contactId:row?.contact_id??null,
-    pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row),missing:!row};
+    pauseExpired:Boolean(row?.bot_paused)&&!pauseActive(row),missing:!row,spam:Boolean(row?.spam_at)};
 }
 
 /**

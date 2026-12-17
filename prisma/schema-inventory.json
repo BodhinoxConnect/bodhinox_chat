@@ -978,6 +978,30 @@
         "definition": "bot_paused_by uuid"
       },
       {
+        "name": "spam_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "spam_at timestamptz"
+      },
+      {
+        "name": "spam_reason",
+        "type": "text",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "spam_reason text"
+      },
+      {
+        "name": "spam_cleared_at",
+        "type": "timestamptz",
+        "nullable": true,
+        "default": null,
+        "reference": null,
+        "definition": "spam_cleared_at timestamptz"
+      },
+      {
         "name": "phone_app_reply_at",
         "type": "timestamptz",
         "nullable": true,

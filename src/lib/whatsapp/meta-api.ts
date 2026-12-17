@@ -2489,3 +2489,51 @@ export async function sendOrderStatusMessage(args: {
   const data = await response.json()
   return { messageId: data.messages[0].id }
 }
+
+export interface UserBlockResult {
+  httpStatus: number
+  /** Meta lists the customer among the added (or, for an unblock, removed) users. */
+  applied: boolean
+  /** The error Meta gave for this customer, if any. */
+  userErrorCode: number | null
+  /** The error of the whole request, if any. */
+  errorCode: number | null
+}
+
+/**
+ * Blocks or unblocks one customer on one number (Meta's block users API). Meta answers a refused customer with an
+ * error status and the reason in the body, so every JSON answer is returned; only a network error, a timeout or an
+ * answer that is not JSON throws, and then nobody knows whether it took effect.
+ *   https://developers.facebook.com/documentation/business-messaging/whatsapp/block-users
+ */
+export async function setWhatsAppUserBlock(args: {
+  phoneNumberId: string
+  accessToken: string
+  /** The customer's number, with the leading +. */
+  user: string
+  block: boolean
+}): Promise<UserBlockResult> {
+  const response = await fetch(`${META_API_BASE}/${args.phoneNumberId}/block_users`, {
+    signal: AbortSignal.timeout(15_000),
+    method: args.block ? 'POST' : 'DELETE',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${args.accessToken}` },
+    body: JSON.stringify({ messaging_product: 'whatsapp', block_users: [{ user: args.user }] }),
+  })
+  type User = { input?: unknown; wa_id?: unknown; errors?: { code?: unknown }[] }
+  const body = (await response.json()) as {
+    error?: { code?: unknown }
+    block_users?: { added_users?: User[]; removed_users?: User[]; failed_users?: User[] }
+  } | null
+  const digits = (value: unknown) => String(value ?? '').replace(/\D/g, '')
+  const ours = (user: User) => [user.input, user.wa_id].some((value) => digits(value) === digits(args.user))
+  const list = (users: User[] | undefined) => (Array.isArray(users) ? users : [])
+  const code = (value: unknown) => (typeof value === 'number' ? value : null)
+  const done = list(args.block ? body?.block_users?.added_users : body?.block_users?.removed_users)
+  return {
+    httpStatus: response.status,
+    applied: done.some(ours),
+    // We name one customer, so the only refusal is theirs.
+    userErrorCode: code(list(body?.block_users?.failed_users)[0]?.errors?.[0]?.code),
+    errorCode: code(body?.error?.code),
+  }
+}

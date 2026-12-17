@@ -604,6 +604,9 @@ export function validateWrite(
     // (src/lib/contacts/channel-consent.ts), which keep their audit and rules.
     if (browser && name === 'conversations' && ['bot_paused_until', 'bot_paused_by'].includes(field))
       throw new ContractError(`Field ${field} is server-managed`);
+    // spam-a: a chat enters and leaves Spam only through POST /api/inbox/spam (audited) and the inbound rules.
+    if (browser && name === 'conversations' && ['spam_at', 'spam_reason', 'spam_cleared_at'].includes(field))
+      throw new ContractError(`Field ${field} is server-managed`);
     // Who resolved a conversation is set by the database when it resolves
     // (20261119000000, conversation_resolved_by); the trigger also ignores direct writes.
     if (browser && name === 'conversations' && field === 'resolved_by')

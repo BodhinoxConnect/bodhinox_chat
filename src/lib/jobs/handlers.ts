@@ -553,6 +553,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.mark_read')
       // v1.3-q: blue ticks; marking a message as read twice changes nothing, so a retry is safe.
       await (await import('@/lib/whatsapp/read-receipts')).handleMarkReadJob(accountId, job.payload);
+    else if (job.type === 'whatsapp.block_user')
+      // spam-a: one call to Meta per request; an unclear answer is stored for an admin, never tried again.
+      await (await import('@/lib/whatsapp/user-block')).handleWhatsAppBlockJob(accountId, job.payload);
     else if (job.type === 'whatsapp.phone_app_inactivity')
       // v1.1-e: day 10, 12 and 13 alerts, once per silent period (dedupe keys).
       await (await import('@/lib/whatsapp/phone-app-inactivity')).runPhoneAppInactivity(accountId);

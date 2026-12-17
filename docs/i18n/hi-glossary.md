@@ -34,6 +34,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | Automation | ऑटोमेशन |
 | Available / Away | उपलब्ध / अनुपलब्ध |
 | Block / Unblock | ब्लॉक करें / अनब्लॉक करें |
+| Blocked word | ब्लॉक किया गया शब्द |
 | Booking | बुकिंग |
 | Broadcast | ब्रॉडकास्ट |
 | Button | बटन |
@@ -112,6 +113,7 @@ Status: **pending native review** (v1.1-m, part 1: the daily screens; v1.1-n, pa
 | Sequence | सीक्वेंस |
 | Settings | सेटिंग्स |
 | Sign in / Sign out / Sign up | साइन इन / साइन आउट / साइन अप करें |
+| Spam / Not spam | स्पैम / स्पैम नहीं है |
 | Stage (of a lead) | चरण |
 | Status | स्थिति |
 | Store | स्टोर |

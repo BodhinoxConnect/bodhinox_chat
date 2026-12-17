@@ -1259,7 +1259,8 @@
       "reminders": "Reminders",
       "labels": "Labels",
       "failed": "Failed",
-      "title": "Folders"
+      "title": "Folders",
+      "spam": "Spam"
     },
     "history": {
       "title": "Chat history",
@@ -1524,6 +1525,49 @@
       "linkBusy": "One of the contacts is busy. Try again in a moment.",
       "linkForbidden": "Only admins and owners can link contacts.",
       "linkFailed": "Could not link the contacts. Try again."
+    },
+    "spam": {
+      "markSpam": "Mark as spam",
+      "notSpam": "Not spam",
+      "marked": "Moved to Spam",
+      "cleared": "Moved back to your inbox",
+      "actionFailed": "That did not work. Try again.",
+      "bannerHint": "No bots, replies or alerts run for this chat.",
+      "blockOnWhatsApp": "Block on WhatsApp",
+      "unblockOnWhatsApp": "Unblock on WhatsApp",
+      "blockTitle": "Block {name} on WhatsApp?",
+      "blockBody": "WhatsApp will stop their messages and calls to this number, and you cannot message them. This works only within 24 hours of their last message.",
+      "unblockTitle": "Unblock {name} on WhatsApp?",
+      "unblockBody": "They can message this number again.",
+      "cancel": "Cancel",
+      "reasons": {
+        "manual": "Marked as spam.",
+        "link": "Moved to Spam: a link from an unknown number.",
+        "blocked_word": "Moved to Spam: it contains a blocked word.",
+        "repeated": "Moved to Spam: the same text was sent again and again.",
+        "ai": "Moved to Spam: it looks like spam."
+      },
+      "blockStates": {
+        "blocking": "Blocking on WhatsApp…",
+        "blocked": "Blocked on WhatsApp.",
+        "unblocking": "Unblocking on WhatsApp…",
+        "failed": "The WhatsApp block did not change.",
+        "unknown": "It is not clear whether WhatsApp made the change. Check the number in WhatsApp Manager, then try again."
+      },
+      "blockErrors": {
+        "window_closed": "You can block someone only within 24 hours of their last message.",
+        "limit_reached": "This number has reached WhatsApp’s limit of blocked people.",
+        "rate_limited": "Too many requests to WhatsApp. Try again in a few minutes.",
+        "self": "A number cannot block itself.",
+        "not_allowed": "WhatsApp does not allow this for your number. Check its connection in Settings.",
+        "not_connected": "This WhatsApp number is not connected.",
+        "in_progress": "A request is already running. Wait for it to finish.",
+        "no_phone": "This contact has no phone number.",
+        "no_number": "This chat has no WhatsApp number.",
+        "disabled": "Blocking on WhatsApp is turned off.",
+        "suspended": "Your workspace is suspended, so nothing was sent to WhatsApp.",
+        "meta_error": "WhatsApp refused the request."
+      }
     }
   },
   "Contacts": {
@@ -9788,6 +9832,9 @@
     "demo": {
       "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
       "notSent": "This is a demo workspace, so this is not sent."
+    },
+    "spam": {
+      "invalid_settings": "Check the spam rules: up to 100 blocked words or phrases, each with 2 to 40 characters."
     }
   },
   "Api": {
@@ -10347,6 +10394,17 @@
       "replyTime": "Reply time",
       "routing": "Routing",
       "assignment": "Assignment"
+    },
+    "spamProtection": {
+      "title": "Spam protection",
+      "description": "These rules move a WhatsApp chat to Spam by themselves. They never move a contact you added or imported, one your team has answered, or one with an order, deal, appointment or payment. Nothing is deleted, and STOP and START always work.",
+      "links": "Links from unknown numbers",
+      "repeats": "The same text sent 3 times in an hour",
+      "blockedWords": "Blocked words",
+      "blockedWordsHelp": "One word or phrase per line, up to {max}. Each can have 2 to {length} characters.",
+      "blockedWordsInvalid": "Use up to {max} words or phrases, each with 2 to {length} characters.",
+      "save": "Save",
+      "saved": "Spam protection saved"
     }
   },
   "Plan": {

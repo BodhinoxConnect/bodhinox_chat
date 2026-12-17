@@ -15,6 +15,7 @@ import { exitSequencesFor } from "@/lib/sequences/subscriptions";
 import { haltCampaigns, haltReasonForCode } from "@/lib/whatsapp/send-refusals";
 import { campaignFailureTagEnabled } from "@/lib/broadcasts/failure-tag-flag";
 import { syncFailedTag } from "@/lib/broadcasts/failed-tags";
+import { spamProtectionEnabled, type SpamRule } from "@/lib/inbox/spam/config";
 import { statusPricing, type MetaStatusPricing } from "@/lib/whatsapp/status-pricing";
 
 export interface IngestInboundInput {
@@ -55,6 +56,8 @@ export interface MessageActionsPayload {
    * Absent on jobs queued before it existed and on messages without a referral.
    */
   adReferral?: AdReferralSummary;
+  /** spam-a: the chat was in Spam when this message arrived, so "Not spam" before the job runs does not replay it. */
+  spam?: true;
 }
 export interface StatusActionsPayload {
   kind: "status"; messageId: string; accountId: string; conversationId: string;
@@ -78,7 +81,8 @@ export async function ingestInboundMessage(input: IngestInboundInput): Promise<I
  * a channel that creates its contact and conversation first (website chat) commits all of it at once.
  */
 export async function ingestInboundMessageTx(tx: TenantTransaction, input: IngestInboundInput): Promise<IngestInboundResult> {
-  const conversation = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM conversations
+  const conversation = await tx.$queryRaw<{ id: string; channel: string; spam_at: Date | null; spam_cleared_at: Date | null; assigned_agent_id: string | null }[]>`SELECT
+    id,channel,spam_at,spam_cleared_at,assigned_agent_id FROM conversations
     WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid AND contact_id=${input.contactId}::uuid FOR UPDATE`;
   if (!conversation.length) throw new Error("Inbound conversation is unavailable");
   const first = await tx.$queryRaw<{ is_first: boolean }[]>`SELECT NOT EXISTS(SELECT 1 FROM messages
@@ -121,6 +125,10 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     await queueConversionEventTx(tx, { accountId: input.accountId, eventName: "LeadSubmitted", source: "form",
       sourceId: input.metaMessageId, contactId: input.contactId });
   }
+  // spam-a (WhatsApp only): the chat is in Spam already, or this message breaks one of the workspace's rules.
+  const spamOn = spamProtectionEnabled() && conversation[0].channel === "whatsapp";
+  const spamRule = spamOn ? await spamRuleFor(tx, input, conversation[0]) : null;
+  const spam = spamOn && (conversation[0].spam_at !== null || spamRule !== null);
   const payload: MessageActionsPayload = {
     kind: "message", messageId: inserted[0].id, accountId: input.accountId, userId: input.userId,
     contactId: input.contactId, conversationId: input.conversationId, metaMessageId: input.metaMessageId,
@@ -131,8 +139,14 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     ...(referralId && input.referral ? { adReferral: toAdReferralSummary(referralId, input.referral) } : {}),
     wasContactCreated: input.wasContactCreated, wasConversationCreated: input.wasConversationCreated,
     isFirstInboundMessage: first[0].is_first,
+    ...(spam ? { spam: true as const } : {}),
   };
-  await tx.$executeRaw`UPDATE conversations SET unread_count=COALESCE(unread_count,0)+1,
+  // A spam chat keeps the message but asks for nobody: no unread count, a closed one stays closed, no alert below.
+  if (spam) await tx.$executeRaw`UPDATE conversations SET unread_count=0,
+    last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
+    spam_at=COALESCE(spam_at,NOW()),spam_reason=COALESCE(spam_reason,${spamRule}),updated_at=NOW()
+    WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
+  else await tx.$executeRaw`UPDATE conversations SET unread_count=COALESCE(unread_count,0)+1,
     last_message_text=${input.contentText || `[${input.contentType}]`},last_message_at=NOW(),
     status=CASE WHEN status='closed' THEN 'open' ELSE status END,updated_at=NOW()
     WHERE account_id=${input.accountId}::uuid AND id=${input.conversationId}::uuid`;
@@ -143,9 +157,23 @@ export async function ingestInboundMessageTx(tx: TenantTransaction, input: Inges
     VALUES('inbound.actions',${input.accountId}::uuid,${JSON.stringify(payload)}::jsonb,${`inbound:${inserted[0].id}`},${LONG_RETRY_ATTEMPTS},${conversationLaneKey(input.conversationId)})
     ON CONFLICT(dedupe_key) DO NOTHING`;
   // The assignee's "new message" alert commits with the message (debounced per conversation).
-  await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
+  if (!spam) await notifyAssignedMessage(tx, { accountId: input.accountId, conversationId: input.conversationId,
     contactId: input.contactId, messageId: inserted[0].id });
   return { messageId: inserted[0].id, inserted: true, isFirstInboundMessage: payload.isFirstInboundMessage };
+}
+
+/**
+ * The spam rule a new message breaks, or null (spam-a). Only text a person typed, in the last day (an imported history
+ * never counts), in a chat nobody has: never one a person took out of Spam, and never a button, form, cart or ad reply.
+ */
+async function spamRuleFor(tx: TenantTransaction, input: IngestInboundInput,
+  chat: { spam_at: Date | null; spam_cleared_at: Date | null; assigned_agent_id: string | null }): Promise<SpamRule | null> {
+  if (chat.spam_at || chat.spam_cleared_at || chat.assigned_agent_id) return null;
+  if (!input.contentText || input.interactiveReplyId || input.templateQuickReply || input.formReply || input.order || input.referral) return null;
+  if (Date.now() - input.createdAt.getTime() > 86_400_000) return null;
+  const { detectSpamTx } = await import("@/lib/inbox/spam/detect");
+  return detectSpamTx(tx, { accountId: input.accountId, contactId: input.contactId,
+    conversationId: input.conversationId, text: input.contentText });
 }
 
 export interface ProviderStatus {

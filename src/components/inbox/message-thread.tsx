@@ -148,6 +148,10 @@ import { deleteAccountMedia } from '@/lib/storage/upload-media';
 import { TemplatePicker, type TemplateSendValues } from './template-picker';
 import { InstagramTemplatePicker, type InstagramTemplate } from './instagram-template-picker';
 import { AiThreadBanner } from './ai-thread-banner';
+import type { InboxFeatures } from './inbox-list-api';
+import { SpamBanner } from './spam/spam-banner';
+import { ThreadSpamItems } from './spam/thread-spam-items';
+import { useThreadSpam } from './spam/use-thread-spam';
 import { HeaderLeadChip } from './ai-assessment/header-lead-chip';
 import { useAssistAvailability } from './ai-assist/use-ai-assist';
 import { buildReplyPreview } from './reply-quote';
@@ -219,6 +223,8 @@ interface MessageThreadProps {
   onContactUpdated?: (contact: Contact) => void;
   /** Fields of the conversation changed here (automation paused or resumed). */
   onConversationPatch?: (conversationId: string, patch: Partial<Conversation>) => void;
+  /** spam-a: the optional parts that are on (spam, Block on WhatsApp); null when none is. */
+  features?: InboxFeatures | null;
   /** Opens the New message dialog from the empty thread. */
   onStartNew?: () => void;
   /** Stage 5 labels of the open conversation (the More menu's Label submenu; hidden without them). */
@@ -363,6 +369,7 @@ export function MessageThread({
   onMarkedUnread,
   onContactUpdated,
   onConversationPatch,
+  features,
   onStartNew,
   folders,
 }: MessageThreadProps) {
@@ -400,6 +407,7 @@ export function MessageThread({
   // AI assistant features this member can use (suggested replies; summaries live in the contact panel).
   const assist = useAssistAvailability(canSendMessages);
   const [blockOpen, setBlockOpen] = useState(false);
+  const spam = useThreadSpam(conversation, features, onConversationPatch);
   // v1.3-i: tasks on leads, and the message a new task is about.
   const tasksOn = useWorkspaceChannels().data?.tasks === true;
   const tTasks = useTranslations('Tasks');
@@ -2005,6 +2013,7 @@ export function MessageThread({
                   </DropdownMenuItem>
                 )}
               </DropdownMenuGroup>
+              <ThreadSpamItems spam={spam} canMark={canSendMessages} isAdmin={isAdmin} />
               {canSendMessages && (
                 <>
                   <DropdownMenuSeparator className="bg-border" />
@@ -2043,6 +2052,7 @@ export function MessageThread({
             )}
           </div>
         )}
+        <SpamBanner spam={spam} canMark={canSendMessages} name={displayName} />
         <ReminderBanner conversationId={conversation.id} readOnly={!canSendMessages} />
         {automationPaused && (
           <div role="status" data-automation-banner data-phone-app-pause={phoneAppPaused ? '' : undefined} className="border-border bg-muted/50 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5 border-b px-3 py-2 text-[13px] @md:px-4">

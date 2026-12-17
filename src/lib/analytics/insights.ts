@@ -23,6 +23,7 @@
 
 import { Prisma } from '@prisma/client';
 import type { TenantTransaction } from '@/lib/db/tenant';
+import { notSpamSql } from '@/lib/inbox/spam/config';
 import { agentOf, AnalyticsInputError } from './queries';
 import { firstRepliesSql } from './first-reply';
 import { bucketKeys, localDay, type AnalyticsRange } from './range';
@@ -310,7 +311,7 @@ export async function attentionCounts(tx: TenantTransaction, accountId: string, 
   assertFilters(filters);
   const scope = Prisma.sql`c.account_id=${accountId}::uuid AND c.status <> 'closed'
     ${filters.channel ? Prisma.sql`AND COALESCE(c.channel, 'whatsapp')=${filters.channel}` : Prisma.empty}
-    ${filters.whatsappConfigId ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty}`;
+    ${filters.whatsappConfigId ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty} ${notSpamSql('c')}`;
   const capped = (sql: Prisma.Sql) => Prisma.sql`(SELECT count(*)::int FROM (${sql} LIMIT ${ATTENTION_CAP + 1}) x)`;
   const lastCustomer = Prisma.sql`(SELECT max(cm.created_at) FROM messages cm WHERE cm.account_id=c.account_id AND cm.conversation_id=c.id AND cm.sender_type='customer')`;
   const lastReply = Prisma.sql`(SELECT max(rm.created_at) FROM messages rm WHERE rm.account_id=c.account_id AND rm.conversation_id=c.id
@@ -334,7 +335,7 @@ export async function attentionCounts(tx: TenantTransaction, accountId: string, 
       'unowned', ${capped(Prisma.sql`SELECT 1 FROM conversations c WHERE ${scope} AND c.assigned_agent_id IS NULL`)},
       'unread', ${capped(Prisma.sql`SELECT 1 FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.unread_count > 0
         ${filters.channel ? Prisma.sql`AND COALESCE(c.channel, 'whatsapp')=${filters.channel}` : Prisma.empty}
-        ${filters.whatsappConfigId ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty}`)},
+        ${filters.whatsappConfigId ? Prisma.sql`AND c.whatsapp_config_id=${filters.whatsappConfigId}::uuid` : Prisma.empty} ${notSpamSql('c')}`)},
       -- last_message_at bounds the scan; the subqueries confirm who spoke last.
       'closingSoon', ${capped(waiting(Prisma.sql`c.last_message_at > now() - ${WINDOW}
         AND ${lastCustomer} > now() - ${WINDOW} AND ${lastCustomer} <= now() - ${WINDOW} + ${CLOSING_SOON}`))},
