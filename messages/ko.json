@@ -5483,7 +5483,7 @@
       "integrationsHint": "Shopify, Razorpay, Zoom 등"
     },
     "members": {
-      "title": "팀원",
+      "title": "팀",
       "description": "이 계정에 접근 권한이 있는 사람들입니다. 역할에 따라 각 팀원이 할 수 있는 작업이 결정됩니다.",
       "inviteMember": "멤버 추가",
       "online": "온라인",
@@ -6118,7 +6118,7 @@
       "networkError": "서버에 연결할 수 없습니다"
     },
     "deals": {
-      "title": "리드 및 통화",
+      "title": "통화",
       "description": "새 리드와 파이프라인, 대시보드 합계에 사용되는 통화입니다.",
       "defaultCurrency": "기본 통화",
       "defaultCurrencyDesc": "새 리드와 합계에 사용됩니다. 기존 리드는 원래 통화를 유지합니다.",

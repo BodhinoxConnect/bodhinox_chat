@@ -5483,7 +5483,7 @@
       "integrationsHint": "Shopify, Razorpay, Zoom y más"
     },
     "members": {
-      "title": "Miembros del equipo",
+      "title": "Equipo",
       "description": "Personas con acceso a esta cuenta. Los roles controlan lo que cada compañero puede hacer.",
       "inviteMember": "Añadir miembro",
       "online": "en línea",
@@ -6118,7 +6118,7 @@
       "networkError": "No se pudo conectar con el servidor"
     },
     "deals": {
-      "title": "Leads y moneda",
+      "title": "Moneda",
       "description": "La moneda que se usa para los nuevos leads y para los totales del pipeline y del panel.",
       "defaultCurrency": "Moneda predeterminada",
       "defaultCurrencyDesc": "Se usa para los nuevos leads y los totales. Los leads existentes conservan su moneda.",
