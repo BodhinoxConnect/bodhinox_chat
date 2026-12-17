@@ -1,12 +1,16 @@
+import { Prisma } from '@prisma/client';
+
 import { dataError } from '@/lib/data/errors';
 import { assignFromChatLink, linkLetsBotsFirst, linkMayAssign } from '@/lib/chat-links/assign';
 import { withoutRef } from '@/lib/chat-links/ref';
+import { consentKeyword, quickReplyOptOut } from '@/lib/contacts/consent';
+import { parseResubscribeButtonId, readWhatsAppConsentSettings, whatsappConsentSettingsEnabled } from '@/lib/contacts/consent-settings';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { limitWaitRun } from '@/lib/flows/limit-wait';
 import { readInboxSettings } from './inbox-settings';
 import { pickRoutingRule, queueReassign } from './routing';
-import { notSpamSql } from './spam/config';
+import { spamProtectionEnabled } from './spam/config';
 import { isWithinWorkingHours } from './working-hours';
 
 /**
@@ -50,7 +54,8 @@ export interface InboundLifecycleInput {
    * Only for a chat whose tracked link lets the bots go first (v1.3-k); ignored for every other chat:
    *   deferred  the AI answers this message later, in its burst job: nobody gets the chat yet
    *   ended     that job ended and the AI did not answer: the link, then the rules, decide now. Any other chat, and one
-   *             with a newer customer message (its own run decides), is left as it is. `text` is read from the message.
+   *             with a newer customer message (its own run decides; STOP and START have none), is left as it is. `text`
+   *             is read from the message.
    */
   aiTurn?: 'deferred' | 'ended';
 }
@@ -78,7 +83,32 @@ type ConversationRow = {
   status: string; lifecycle_state: LifecycleState; assigned_agent_id: string | null; bot_paused: boolean;
   whatsapp_config_id: string | null; instagram_account_id: string | null; reopened_count: number; channel: string;
   web_widget_id: string | null;
+  /** Read only with spam protection on. */
+  spam_at?: Date | null;
 };
+
+/**
+ * Whether the customer wrote something after this message that gets its own turn. A STOP or START does not: it only
+ * records consent (contacts/whatsapp-consent-inbound), so it starts no bot and no routing.
+ */
+async function supersededByCustomer(tx: TenantTransaction, { accountId, conversationId, messageId }: InboundLifecycleInput): Promise<boolean> {
+  const newer = await tx.$queryRaw<{ content_type: string; text: string | null; reply_id: string | null; to_template: boolean }[]>`
+    SELECT n.content_type,n.content_text AS text,n.interactive_reply_id AS reply_id,
+      EXISTS(SELECT 1 FROM messages p WHERE p.account_id=n.account_id AND p.id=n.reply_to_message_id AND p.content_type='template') AS to_template
+    FROM messages i JOIN messages n ON n.account_id=i.account_id AND n.conversation_id=i.conversation_id AND n.sender_type='customer'
+      AND (n.created_at,n.arrival_sequence) > (i.created_at,i.arrival_sequence)
+    WHERE i.account_id=${accountId}::uuid AND i.conversation_id=${conversationId}::uuid AND i.id=${messageId}::uuid
+    ORDER BY n.created_at,n.arrival_sequence LIMIT 50`;
+  if (!newer.length) return false;
+  const ownWords = whatsappConsentSettingsEnabled();
+  const settings = ownWords ? await readWhatsAppConsentSettings(tx, accountId) : null;
+  const custom = settings && { optOut: settings.opt_out_keywords, optIn: settings.opt_in_keywords };
+  return newer.some((m) => {
+    if (m.content_type === 'text' && !m.reply_id) return !consentKeyword(withoutRef(m.text ?? ''), custom);
+    if (ownWords && parseResubscribeButtonId(m.reply_id)) return false;
+    return !(m.to_template && quickReplyOptOut(m.text, m.reply_id));
+  });
+}
 
 /**
  * Worker side, from the inbound.actions job. Local and transactional: a retry
@@ -90,23 +120,20 @@ export async function applyInboundLifecycle(input: InboundLifecycleInput, now: D
   return withTenant({ accountId, role: 'owner' }, async (tx) => {
     const rows = await tx.$queryRaw<ConversationRow[]>`SELECT status,lifecycle_state,assigned_agent_id::text AS assigned_agent_id,bot_paused,
         whatsapp_config_id::text AS whatsapp_config_id,instagram_account_id::text AS instagram_account_id,reopened_count,channel,
-        web_widget_id::text AS web_widget_id
+        web_widget_id::text AS web_widget_id${spamProtectionEnabled() ? Prisma.sql`,spam_at` : Prisma.empty}
       FROM conversations WHERE account_id=${accountId}::uuid AND id=${conversationId}::uuid FOR UPDATE`;
     const row = rows[0];
     const result: InboundLifecycleResult = {
       state: row?.lifecycle_state ?? 'requesting', botOwned: false, botReplied: false, routedTo: null, ruleId: null,
     };
-    if (!row || row.status === 'closed') return result;
+    // A chat moved to Spam meanwhile, also while the bots ran, is given to nobody (spam-a).
+    if (!row || row.status === 'closed' || row.spam_at) return result;
     let text = input.text;
     if (aiTurn === 'ended') {
       if (row.assigned_agent_id || !linkMayAssign(row.channel) || !await linkLetsBotsFirst(tx, input)) return result;
-      const [message] = await tx.$queryRaw<{ text: string | null; superseded: boolean }[]>`SELECT i.content_text AS text,
-          EXISTS(SELECT 1 FROM messages n WHERE n.account_id=i.account_id AND n.conversation_id=i.conversation_id AND n.sender_type='customer'
-            AND (n.created_at,n.arrival_sequence) > (i.created_at,i.arrival_sequence)) AS superseded
-        FROM messages i JOIN conversations c ON c.account_id=i.account_id AND c.id=i.conversation_id
-        WHERE i.account_id=${accountId}::uuid AND i.conversation_id=${conversationId}::uuid AND i.id=${input.messageId}::uuid ${notSpamSql('c')}`;
-      // No row: the chat was moved to Spam while the AI waited, and a spam chat is given to nobody (spam-a).
-      if (!message || message.superseded) return result;
+      const [message] = await tx.$queryRaw<{ text: string | null }[]>`SELECT content_text AS text FROM messages
+        WHERE account_id=${accountId}::uuid AND conversation_id=${conversationId}::uuid AND id=${input.messageId}::uuid`;
+      if (!message || await supersededByCustomer(tx, input)) return result;
       text = withoutRef(message.text ?? '');
     }
 

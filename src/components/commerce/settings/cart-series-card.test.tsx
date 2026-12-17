@@ -38,6 +38,10 @@ describe("abandoned cart series card", () => {
     expect(html).toContain("5 need review");
   });
 
+  it("shows a saved template that is no longer listed, with every separator replaced", () => {
+    expect(form([draft({ template: "old|one|en" })])).toContain("old · one · en");
+  });
+
   it("stops at three steps", () => {
     expect(addButton(form([draft(), draft()]))).not.toContain('disabled=""');
     expect(addButton(form([draft(), draft(), draft()]))).toContain('disabled=""');

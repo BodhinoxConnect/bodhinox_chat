@@ -316,7 +316,8 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     expect(made).toEqual([expect.objectContaining({ code, kind: 'percent', value: '1000', auto_source: 'cart_reminder', max_redemptions: 1,
       per_contact_limit: 1, active: true })]);
     expect((made[0].ends_at.getTime() - Date.now()) / HOUR).toBeCloseTo(48, 1);
-    expect(sends.template.mock.calls[0][0].params).toEqual(['Asha', expect.stringContaining('/shop/'), code, '48']);
+    // Moments later the reused code has 47 full hours left.
+    expect(sends.template.mock.calls[0][0].params).toEqual(['Asha', expect.stringContaining('/shop/'), code, '47']);
 
     const body = (text: string) => db.query("UPDATE message_templates SET body_text=$2 WHERE account_id=$1 AND name='cart_code'", [account, text]);
     await body('Hi {{1}}, {{2}}');
@@ -355,6 +356,27 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('abandoned cart series on Po
     expect(text).toContain('/shop/');
     expect(text).toContain(`Use code ${await codeOf(sessionId, 1)} for 12.5% off. Valid for 24 hours.`);
     expect(sends.template).not.toHaveBeenCalled();
+  });
+
+  it('a reused code states its own percent and its full hours; one that ends within the hour is replaced', async () => {
+    const start = new Date();
+    for (const [hoursLater, expected] of [[1.4, '10% off. Valid for 46 hours.'], [47.6, '20% off. Valid for 48 hours.']] as const) {
+      await save([step('cart_code', { delay_minutes: null, coupon: CODE })]);
+      const { sessionId } = await buyer({ open: true });
+      await db.query("UPDATE storefront_sessions SET expires_at=now() + interval '5 days' WHERE id=$1", [sessionId]);
+      sends.auditUser.mockRejectedValueOnce(new Error('connection reset'));
+      await expect(job(sessionId, 1, start)).rejects.toThrow('connection reset');
+      const code = await codeOf(sessionId, 1);
+      await save([step('cart_code', { delay_minutes: null, coupon: { percent_bps: 2000, hours: 48 } })]);
+      const at = new Date(start.getTime() + hoursLater * HOUR);
+      await db.query("UPDATE messages SET created_at=$2 WHERE conversation_id IN (SELECT id FROM conversations WHERE contact_id=(SELECT contact_id FROM storefront_sessions WHERE id=$1))",
+        [sessionId, at]);
+      sends.text.mockClear();
+      expect(await job(sessionId, 1, at)).toBe('sent');
+      const used = await codeOf(sessionId, 1);
+      expect(used === code).toBe(hoursLater < 47);
+      expect(sends.text.mock.calls[0][0].text).toContain(`Use code ${used} for ${expected}`);
+    }
   });
 
   it('the code discounts one order, is refused for a second, and stops working when it ends', async () => {

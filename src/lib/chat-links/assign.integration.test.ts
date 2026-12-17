@@ -235,6 +235,47 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
       expect(await turn(team.id)).toBe(order[0]);
     });
 
+    it('an AI answer with an unclear result goes to the link, and is not sent again', async () => {
+      const link = await makeLink({ assignTo: member('agent') }), c = await chat();
+      const first = await say(c, 'When do you open?', link.code);
+      // The worker stopped in the middle of the AI's turn: its checkpoint stays open.
+      await q("INSERT INTO inbound_action_steps(account_id,message_id,stage) VALUES($1,$2,'ai_reply_burst')", [a.accountId, first.messageId]);
+      for (let run = 0; run < 2; run++) {
+        await expect(first.finish()).rejects.toMatchObject({ name: 'UncertainDispatchError' });
+        expect(await owner(c)).toEqual(given('agent'));
+      }
+      expect(meta).not.toHaveBeenCalled();
+    });
+
+    it('a STOP or START while the AI waits does not count as a newer message', async () => {
+      vi.stubEnv('WHATSAPP_CONSENT_SETTINGS_ENABLED', 'true');
+      await q(`INSERT INTO consent_settings(account_id,opt_out_keywords) VALUES($1,ARRAY['no more'])
+        ON CONFLICT(account_id) DO UPDATE SET opt_out_keywords=EXCLUDED.opt_out_keywords`, [a.accountId]);
+      const link = await makeLink({ assignTo: member('agent') });
+      for (const words of [['STOP'], ['start'], ['No more'], ['STOP', 'START']]) {
+        const c = await chat(), first = await say(c, 'Hello [[fake:handoff]]', link.code);
+        for (const word of words) await say(c, word);
+        expect(await owner(c)).toEqual(nobody('requesting'));
+        await first.finish();
+        expect(await owner(c), words.join()).toEqual(given('agent'));
+      }
+      // Template "Stop" taps count as well; a button of our own that says so, or any other text, does not.
+      for (const [parent, type, expected] of [['template', 'interactive', given('agent')], ['interactive', 'interactive', nobody('requesting')]] as const) {
+        const c = await chat(), first = await say(c, 'Hello [[fake:handoff]]', link.code);
+        const [sent] = await q<{ id: string }>("INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text) VALUES($1,$2,'bot',$3,'Offer') RETURNING id",
+          [a.accountId, c.conversationId, parent]);
+        await q(`INSERT INTO messages(account_id,conversation_id,sender_type,content_type,content_text,interactive_reply_id,reply_to_message_id)
+          VALUES($1,$2,'customer',$3,'Stop','Stop',$4)`, [a.accountId, c.conversationId, type, sent.id]);
+        await first.finish();
+        expect(await owner(c), parent).toEqual(expected);
+      }
+      const c = await chat(), first = await say(c, 'Hello [[fake:handoff]]', link.code);
+      await say(c, 'STOP');
+      await say(c, 'one more question');
+      await first.finish();
+      expect(await owner(c)).toEqual(nobody('requesting'));
+    });
+
     it('a chat moved to Spam while the AI waits is given to nobody', async () => {
       vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true');
       const link = await makeLink({ assignTo: member('agent') }), c = await chat();
@@ -314,6 +355,19 @@ describe.skipIf(!fixtureDatabaseUrls())('chat links that assign on PostgreSQL', 
     // A link whose person can no longer have chats can still be renamed: the form sends the unchanged choice back.
     expect(await asAdmin((tx) => updateLink(tx, actor(), viewer.id, { name: 'Renamed', assignTo: member('viewer') })))
       .toMatchObject({ name: 'Renamed', assign_to: member('viewer') });
+  });
+
+  it('gives a chat marked as spam while the bots ran to nobody, by link or by rule; with the switch off nothing changes', async () => {
+    const links = [await makeLink({ assignTo: member('agent') }), await makeLink({ assignTo: member('agent'), assignMode: 'always' }), await makeLink({})];
+    for (const on of [true, false]) {
+      vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', on ? 'true' : '');
+      for (const [i, link] of links.entries()) {
+        const c = await chat(), input = await message(c, link.code);
+        await q("UPDATE conversations SET spam_at=now(), spam_reason='manual' WHERE id=$1", [c.conversationId]);
+        expect(await applyInboundLifecycle(input)).toMatchObject(on ? { routedTo: null, ruleId: null } : { routedTo: i < 2 ? id('agent') : id('owner') });
+        expect((await owner(c)).assigned_agent_id).toBe(on ? null : i < 2 ? id('agent') : id('owner'));
+      }
+    }
   });
 
   it('assigns even when automatic assignment is off', async () => {

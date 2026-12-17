@@ -374,8 +374,12 @@ export async function blockDevice(token: string, ip: string | null): Promise<str
     FROM account_memberships m WHERE m.user_id=${userId}::uuid`);
   return resetToken;
 }
-/** The owner who turns approval on keeps the device they did it from. */
-export async function markDeviceApproved(sessionId: string): Promise<void> {
-  await getAuthPrisma().$executeRaw`UPDATE auth_known_devices d SET approved_at=COALESCE(d.approved_at,NOW())
+/**
+ * The owner who turns approval on keeps the device they did it from. False when this session has no device that can be
+ * approved: one from before LOGIN_DEVICE_ALERTS_ENABLED, or a blocked device.
+ */
+export async function markDeviceApproved(sessionId: string): Promise<boolean> {
+  const approved = await getAuthPrisma().$executeRaw`UPDATE auth_known_devices d SET approved_at=COALESCE(d.approved_at,NOW())
     FROM auth_sessions s WHERE s.id=${sessionId}::uuid AND d.id=s.device_id AND d.user_id=s.user_id AND d.blocked_at IS NULL`;
+  return approved > 0;
 }

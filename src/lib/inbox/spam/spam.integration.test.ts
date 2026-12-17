@@ -22,6 +22,7 @@ vi.mock('@/lib/inbox/away-message', async (original) => ({ ...(await original<ty
 vi.mock('@/lib/notifications/emit', async (original) => ({ ...(await original<typeof import('@/lib/notifications/emit')>()), notifyInboundAlerts: h.note('alerts', undefined) }));
 vi.mock('@/lib/webhooks/deliver', async (original) => ({ ...(await original<typeof import('@/lib/webhooks/deliver')>()), dispatchWebhookEvent: h.note('webhook', undefined) }));
 
+import { engineSendInteractive } from '@/lib/automations/meta-send';
 import { attentionCounts } from '@/lib/analytics/insights';
 import { databaseAdmin } from '@/lib/ai/admin-client';
 import { pauseConversationForStaff } from '@/lib/ai/handoff';
@@ -33,6 +34,7 @@ import { listInboxConversations, matchInboxConversations } from '@/lib/inbox/con
 import { parseListQuery, type InboxFilter } from '@/lib/inbox/inbox-filters';
 import { withinCapacity } from '@/lib/inbox/routing';
 import { notifySlaBreaches } from '@/lib/inbox/sla';
+import { withJobScope } from '@/lib/jobs/scope';
 import { botRepliesPaused } from '@/lib/whatsapp/bot-pause';
 import { encrypt } from '@/lib/whatsapp/encryption';
 import { processInboundActions } from '@/lib/whatsapp/inbound-actions';
@@ -345,6 +347,19 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('spam protection on PostgreS
       expect(await paused()).toBe(true);
       vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '');
       expect(await paused()).toBe(false);
+    });
+    it('buttons about an order still go to a spam chat; any other bot message and an agent\'s pause do not', async () => {
+      const c = await chat(), payload = { kind: 'buttons' as const, body: 'Confirm your order?', buttons: [{ id: 'y', title: 'Yes' }] };
+      const send = (orderNotice?: true) => withJobScope({ accountId: A, role: 'owner' }, () =>
+        engineSendInteractive({ accountId: A, userId: ownerA, conversationId: c.id, contactId: c.contact, payload, orderNotice }));
+      await mark(asAgent, c, true);
+      await expect(send()).rejects.toThrow(/paused/);
+      expect(meta).not.toHaveBeenCalled();
+      await send(true);
+      expect(meta).toHaveBeenCalledTimes(1);
+      await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [c.id]);
+      await expect(send(true)).rejects.toThrow(/paused/);
+      expect(meta).toHaveBeenCalledTimes(1);
     });
     it('an AI handoff neither assigns nor alerts', async () => {
       const c = await chat();

@@ -6211,6 +6211,7 @@
         "description": "When someone signs in to this workspace on a new device, they first confirm it with a link we email them. The link works for 10 minutes. People already signed in stay signed in.",
         "readOnly": "Only the owner can change this.",
         "emailMissing": "Outgoing email is not set up, so nobody could confirm a new device. Set it up first.",
+        "signInAgain": "Sign out and sign in again on this device first, then turn this on.",
         "saved": "Saved.",
         "failed": "Couldn’t save this. Try again."
       },
@@ -21476,6 +21477,11 @@
         "link": "Hidden automatically: link",
         "word": "Hidden automatically: blocked word",
         "ai_spam": "Hidden automatically: AI spam"
+      },
+      "notAutoHidden": {
+        "link": "Not hidden automatically (link).",
+        "word": "Not hidden automatically (blocked word).",
+        "ai_spam": "Not hidden automatically (AI spam)."
       }
     },
     "automationSettings": {

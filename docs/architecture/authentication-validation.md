@@ -26,7 +26,7 @@ Device recognition (v1.4-p, `LOGIN_DEVICE_ALERTS_ENABLED`, off by default): a br
 
 Native clients send `Authorization: Bearer <access JWT>` to first-party authenticated routes. Cookie/bearer combinations fail closed. The same JWT, database session, membership and production MFA checks apply. Native refresh secret handling is the client's responsibility. `/api/v1` integration API keys retain their separate scope/organization contract; they are not JWT access tokens.
 
-While `LOGIN_DEVICE_ALERTS_ENABLED` is on, `token-login` also accepts an optional `deviceToken` and returns `device_token`, also beside the error of a `device_approval_required` answer. The client stores it as a secret and sends it with every sign-in; without it each sign-in counts as a new device. With the switch off the field is refused as unknown.
+While `LOGIN_DEVICE_ALERTS_ENABLED` is on, `token-login` also accepts an optional `deviceToken` and returns `device_token`, also beside the error of a `device_approval_required` answer. The client stores it as a secret and sends it with every sign-in; without it each sign-in counts as a new device. With the switch off, and in a release from before v1.4-p, the field is refused as unknown (400): after a rollback a client must stop sending it.
 
 `POST /api/auth/switch` accepts `{accountId}` for cookie clients, or `{accountId,clientMode:"token"}` with a native bearer request. The browser response updates the HttpOnly access cookie; the native response returns only the replacement access JWT. Public browser sessions expose workspace ID, role and `mfaRequired` but no bearer credential.
 

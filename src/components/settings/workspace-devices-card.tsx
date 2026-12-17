@@ -17,6 +17,8 @@ import { countryName } from '@/lib/geo/country';
 import { cn } from '@/lib/utils';
 import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsRow } from './settings-row';
 
+const REFUSALS: Record<string, 'emailMissing' | 'signInAgain'> = { email_unavailable: 'emailMissing', sign_in_again: 'signInAgain' };
+
 export function NewDeviceApprovalCard({ canEdit }: { canEdit: boolean }) {
   const t = useTranslations('Settings.security.deviceApproval');
   const [on, setOn] = useState<boolean | null>(null);
@@ -44,7 +46,7 @@ export function NewDeviceApprovalCard({ canEdit }: { canEdit: boolean }) {
       if (response.ok) {
         setOn(answer?.approveNewDevices === true);
         toast.success(t('saved'));
-      } else toast.error(answer?.error?.code === 'email_unavailable' ? t('emailMissing') : t('failed'));
+      } else toast.error(t(REFUSALS[answer?.error?.code] ?? 'failed'));
     } catch {
       toast.error(t('failed'));
     } finally {

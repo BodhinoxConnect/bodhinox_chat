@@ -2663,6 +2663,7 @@
         "description": "Quand une personne se connecte à cet espace de travail depuis un nouvel appareil, elle le confirme d’abord avec un lien envoyé par e-mail. Le lien fonctionne pendant 10 minutes. Les personnes déjà connectées le restent.",
         "readOnly": "Seul le propriétaire peut modifier ce réglage.",
         "emailMissing": "L’envoi d’e-mails n’est pas configuré : personne ne pourrait confirmer un nouvel appareil. Configurez-le d’abord.",
+        "signInAgain": "Déconnectez-vous puis reconnectez-vous d’abord sur cet appareil, puis activez ce réglage.",
         "saved": "Enregistré.",
         "failed": "Impossible d’enregistrer. Réessayez."
       },

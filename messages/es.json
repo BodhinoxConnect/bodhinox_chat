@@ -6211,6 +6211,7 @@
         "description": "Cuando alguien inicia sesión en este espacio de trabajo desde un dispositivo nuevo, primero lo confirma con un enlace que le enviamos por correo. El enlace funciona durante 10 minutos. Quienes ya tienen la sesión iniciada la mantienen.",
         "readOnly": "Solo el propietario puede cambiarlo.",
         "emailMissing": "El correo saliente no está configurado, así que nadie podría confirmar un dispositivo nuevo. Configúralo primero.",
+        "signInAgain": "Primero cierra sesión y vuelve a iniciarla en este dispositivo. Después activa esta opción.",
         "saved": "Guardado.",
         "failed": "No se pudo guardar. Inténtalo de nuevo."
       },
@@ -21476,6 +21477,11 @@
         "link": "Oculto automáticamente: enlace",
         "word": "Oculto automáticamente: palabra bloqueada",
         "ai_spam": "Oculto automáticamente: spam según la IA"
+      },
+      "notAutoHidden": {
+        "link": "No se ocultó automáticamente (enlace).",
+        "word": "No se ocultó automáticamente (palabra bloqueada).",
+        "ai_spam": "No se ocultó automáticamente (spam según la IA)."
       }
     },
     "automationSettings": {

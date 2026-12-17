@@ -2663,6 +2663,7 @@
         "description": "Wenn sich jemand auf einem neuen Gerät bei diesem Arbeitsbereich anmeldet, bestätigt er es zuerst über einen Link, den wir per E-Mail senden. Der Link gilt 10 Minuten. Wer bereits angemeldet ist, bleibt angemeldet.",
         "readOnly": "Nur der Inhaber kann dies ändern.",
         "emailMissing": "Der E-Mail-Versand ist nicht eingerichtet, daher könnte niemand ein neues Gerät bestätigen. Richten Sie ihn zuerst ein.",
+        "signInAgain": "Melden Sie sich auf diesem Gerät zuerst ab und wieder an und schalten Sie dies dann ein.",
         "saved": "Gespeichert.",
         "failed": "Das konnte nicht gespeichert werden. Versuchen Sie es erneut."
       },

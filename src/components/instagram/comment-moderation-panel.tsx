@@ -64,6 +64,19 @@ export function autoHideReasons(actions: readonly ModerationActionView[]): Map<s
   return new Map([...newest].filter((entry): entry is [string, AutoHideReason] => entry[1] !== null));
 }
 
+export interface FailedAutoHide { reason: AutoHideReason; errorCode: string | null }
+
+/** The comments the rules matched but could not hide, by comment id. A later hide or unhide that did not fail takes over. */
+export function failedAutoHides(actions: readonly ModerationActionView[]): Map<string, FailedAutoHide> {
+  const newest = new Map<string, FailedAutoHide | null>();
+  for (const { commentId, action, status, reason, errorCode } of actions) {
+    if (!commentId || newest.has(commentId) || (action !== 'hide' && action !== 'unhide')) continue;
+    if (status !== 'failed') newest.set(commentId, null);
+    else if (reason) newest.set(commentId, { reason, errorCode });
+  }
+  return new Map([...newest].filter((entry): entry is [string, FailedAutoHide] => entry[1] !== null));
+}
+
 export const POLL_ATTEMPTS = 15;
 export type ActionOutcome = { status: 'done' } | { status: 'failed'; errorCode: string | null } | { status: 'check' };
 
@@ -148,13 +161,15 @@ export interface CommentRowProps {
   when: string | null;
   /** Set when the account's rules hid it. */
   autoReason?: AutoHideReason;
+  /** Set when the account's rules matched it but the hide failed: Hide does it by hand. */
+  autoFailed?: FailedAutoHide;
   onAct: (action: 'hide' | 'unhide' | 'delete') => void;
   /** Absent on a reply: Instagram threads are one level deep. */
   onReply?: () => void;
   onRefresh: () => void;
 }
 
-export function CommentRow({ comment, busy, check, permalink, when, autoReason, onAct, onReply, onRefresh }: CommentRowProps) {
+export function CommentRow({ comment, busy, check, permalink, when, autoReason, autoFailed, onAct, onReply, onRefresh }: CommentRowProps) {
   const t = useTranslations('Instagram.moderation');
   return (
     <div className="space-y-2" data-comment={comment.id}>
@@ -167,6 +182,9 @@ export function CommentRow({ comment, busy, check, permalink, when, autoReason, 
       </div>
       <p className="break-words whitespace-pre-wrap">{comment.text}</p>
       {comment.own && <p className="text-muted-foreground text-xs">{t('ownCommentHint')}</p>}
+      {autoFailed && comment.hidden !== true && !comment.own && (
+        <p className="text-destructive text-xs">{t(`notAutoHidden.${autoFailed.reason}`)} {t(`errors.${errorKey(autoFailed.errorCode)}`)}</p>
+      )}
       {busy ? (
         <p role="status" className="text-muted-foreground flex min-h-11 items-center gap-2 text-xs sm:min-h-8"><Loader2 className="size-3.5 animate-spin" />{t('working')}</p>
       ) : (
@@ -274,9 +292,11 @@ function PostComments({ accountId, post, onBack }: { accountId: string; post: Po
 
   const refresh = () => void load();
   const hiddenFor = useMemo(() => autoHideReasons(page?.actions ?? []), [page]);
+  const notHidden = useMemo(() => failedAutoHides(page?.actions ?? []), [page]);
   const row = (comment: ModerationReplyView | ModerationCommentView, onReply?: () => void) => (
     <CommentRow comment={comment} busy={busy.has(comment.id)} check={check.has(comment.id)} permalink={post.permalink}
       when={comment.timestamp ? formatRelative(comment.timestamp, tRelative, timeZone) : null} autoReason={hiddenFor.get(comment.id)}
+      autoFailed={notHidden.get(comment.id)}
       onAct={(action) => void act(action, comment.id)} onReply={onReply} onRefresh={refresh} />
   );
 

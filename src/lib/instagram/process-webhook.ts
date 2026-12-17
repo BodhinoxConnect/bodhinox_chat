@@ -49,6 +49,7 @@ import { autoHideReason, queueAutoHide, type AutoHideSettings } from './comment-
 import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { INSTAGRAM_PRIVATE_REPLY_JOB, INSTAGRAM_PROFILE_FETCH_JOB } from './jobs';
 import { lockInstagramSender } from '@/lib/contacts/identity-link';
+import { isOwnComment, ownCommentsKnown } from './own-comment';
 import { INSTAGRAM_WEBHOOK_PROVIDER } from './webhook';
 import { commentMatchesTrigger, rankCommentFlows, type CommentFlowCandidate, type PostMatch } from './comment-matching';
 import { liveCommentMatches } from '@/lib/flows/triggers';
@@ -282,19 +283,6 @@ export function parseCommentChange(raw: unknown): ParsedComment | 'unsupported' 
   };
 }
 
-const bareUsername = (value: string | null | undefined): string => (value ?? '').trim().toLowerCase().replace(/^@/, '');
-
-/**
- * The account's own comment (a reply made in the Instagram app). By id always; with `usernameGuard` (igp-a) also by
- * username, because the comments webhook may name the account by another id. An unknown username never matches.
- */
-export function isOwnComment(comment: Pick<ParsedComment, 'fromIgsid' | 'fromUsername'>, accountIgId: string,
-  accountUsername: string | null, usernameGuard: boolean): boolean {
-  if (comment.fromIgsid === accountIgId) return true;
-  const own = bareUsername(accountUsername);
-  return usernameGuard && own !== '' && bareUsername(comment.fromUsername) === own;
-}
-
 export interface CommentRule { id: string; media_id: string | null; keywords: string[] }
 
 /** The rule a comment matches: a rule for this post before an any-post rule, then the oldest. Keywords match as lower-cased substrings. */
@@ -405,10 +393,7 @@ async function processEntry(owner: Owner, accountIgId: string, entry: Record<str
       WHERE a.account_id=${owner.accountId}::uuid AND a.id=${owner.instagramAccountId}::uuid`;
     await tx.$executeRaw`UPDATE instagram_accounts SET last_webhook_at=now()
       WHERE account_id=${owner.accountId}::uuid AND id=${owner.instagramAccountId}::uuid`;
-    // Unified Login may name the account by another id in its own comments. Without a stored username they could not be told
-    // apart, so nothing is hidden then.
-    const ownKnown = row?.connection_kind !== 'facebook_page' || bareUsername(row.username) !== '';
-    const autoHide = automate && row && ownKnown && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
+    const autoHide = automate && row && ownCommentsKnown(row.connection_kind, row.username) && instagramCommentAutoHideEnabled() && (row.auto_hide_links || row.auto_hide_words.length > 0)
       ? { links: row.auto_hide_links, words: row.auto_hide_words } : null;
     return { scopes: row?.scopes ?? [], auditUserId: row?.connected_by_user_id ?? row?.owner_user_id ?? null, automate,
       username: row?.username ?? null, ignoreThreadReplies: threadReplySwitch && row?.ignore_thread_replies === true, autoHide };

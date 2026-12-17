@@ -242,6 +242,32 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('Instagram AI comment replie
       }
     });
 
+    it('never hides the account\'s own comment, nor anything when own comments cannot be told apart (igp-e)', async () => {
+      const hides = async () => (await owner.query("SELECT 1 FROM instagram_comment_actions WHERE account_id=$1 AND reason='ai_spam'", [accountA])).rowCount;
+      answer({ intent: 'spam', sentiment: 'neutral', reply: '' });
+      vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', 'true');
+      vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', 'true');
+      await owner.query('UPDATE instagram_accounts SET auto_hide_ai_spam=true WHERE id=$1', [igA]);
+      const before = await hides();
+      const run = async (username: string) => {
+        m.getComment.mockResolvedValue({ id: '1', text: 'See our site', hidden: false, username, mediaId: '1', timestamp: null });
+        const event = await seedEvent();
+        expect((await runAiCommentJob(accountA)).skipped).toBe(1);
+        expect(await queue(event)).toMatchObject({ status: 'expired', error_code: 'spam' });
+      };
+      try {
+        await run('AIcomments');
+        expect(await hides()).toBe(before);
+        await owner.query("UPDATE instagram_accounts SET username=NULL, connection_kind='facebook_page', facebook_page_id='123' WHERE id=$1", [igA]);
+        await run('somebody');
+        expect(await hides()).toBe(before);
+      } finally {
+        vi.stubEnv('INSTAGRAM_COMMENT_MODERATION_ENABLED', '');
+        vi.stubEnv('INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED', '');
+        await owner.query("UPDATE instagram_accounts SET auto_hide_ai_spam=false, username='aicomments', connection_kind=DEFAULT, facebook_page_id=NULL WHERE id=$1", [igA]);
+      }
+    });
+
     it('records an unavailable comment as skipped (expired with a code), so it is not read again', async () => {
       m.getComment.mockResolvedValue({ id: '1', text: 'x', hidden: true, username: null, mediaId: null, timestamp: null });
       const event = await seedEvent();

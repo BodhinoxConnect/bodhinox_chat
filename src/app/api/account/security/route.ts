@@ -1,7 +1,8 @@
 // v1.4-p, behind LOGIN_DEVICE_ALERTS_ENABLED (404 when off, before the session is read).
 // GET (admins and owners): 200 { approveNewDevices, emailConfigured }.
 // PUT (owners) { approveNewDevices: boolean }: same answer. 409 email_unavailable when turning it on without
-//   SMTP: nobody on a new device could sign in. The device the owner did it from stays approved. One audit row.
+//   SMTP: nobody on a new device could sign in. 409 sign_in_again when this session has no known device (it is older than
+//   the switch): the owner's next sign-in would be refused. The device the owner did it from stays approved. One audit row.
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
@@ -46,8 +47,9 @@ export async function PUT(request: Request) {
     const { approveNewDevices } = z.object({ approveNewDevices: z.boolean() }).strict().parse(await request.json());
     if (approveNewDevices && !emailConfigured())
       throw new AuthError('Set up outgoing email before approving new devices', 409, 'email_unavailable');
+    if (approveNewDevices && !(await markDeviceApproved(session.sessionId)))
+      throw new AuthError('Sign out and sign in again on this device first, then turn this on', 409, 'sign_in_again');
     await saveApproveNewDevices(tenant, approveNewDevices);
-    if (approveNewDevices) await markDeviceApproved(session.sessionId);
     return NextResponse.json({ approveNewDevices, emailConfigured: emailConfigured() }, { headers });
   } catch (error) {
     return authError(error);

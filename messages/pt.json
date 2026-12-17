@@ -6211,6 +6211,7 @@
         "description": "Quando alguém entra neste espaço de trabalho em um novo dispositivo, primeiro confirma com um link que enviamos por e-mail. O link funciona por 10 minutos. Quem já está conectado continua conectado.",
         "readOnly": "Só o proprietário pode mudar isso.",
         "emailMissing": "O e-mail de saída não está configurado, então ninguém conseguiria confirmar um novo dispositivo. Configure-o primeiro.",
+        "signInAgain": "Primeiro saia e entre novamente neste dispositivo. Depois ative esta opção.",
         "saved": "Salvo.",
         "failed": "Não foi possível salvar. Tente novamente."
       },
@@ -21476,6 +21477,11 @@
         "link": "Ocultado automaticamente: link",
         "word": "Ocultado automaticamente: palavra bloqueada",
         "ai_spam": "Ocultado automaticamente: spam segundo a IA"
+      },
+      "notAutoHidden": {
+        "link": "Não foi ocultado automaticamente (link).",
+        "word": "Não foi ocultado automaticamente (palavra bloqueada).",
+        "ai_spam": "Não foi ocultado automaticamente (spam segundo a IA)."
       }
     },
     "automationSettings": {

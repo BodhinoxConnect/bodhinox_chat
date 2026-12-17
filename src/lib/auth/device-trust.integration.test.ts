@@ -294,8 +294,12 @@ describe.skipIf(!fixtureDatabaseUrls())('[v1.4-p] device trust on a real databas
     const p = await person();
     const session = await signIn(p);
     await approval(t.a.accountId, true);
-    await markDeviceApproved(session.sessionId);
+    expect(await markDeviceApproved(session.sessionId)).toBe(true);
     expect((await signIn(p, session.deviceToken)).sessionId).toBeTruthy();
+    // A session from before the switch names no device: nothing is approved, also none of the person's other devices.
+    await query('UPDATE auth_known_devices SET approved_at=NULL WHERE user_id=$1', [p.id]);
+    expect(await markDeviceApproved((await issueSession(p.id, { method: 'password' })).sessionId)).toBe(false);
+    expect(await query('SELECT 1 FROM auth_known_devices WHERE user_id=$1 AND approved_at IS NOT NULL', [p.id])).toEqual([]);
 
     const as = (w: 'a' | 'b', role: 'owner' | 'admin') => ({ accountId: t[w].accountId, userId: t[w].users[role].userId, role });
     expect(await loadApproveNewDevices(as('a', 'admin'))).toBe(true);

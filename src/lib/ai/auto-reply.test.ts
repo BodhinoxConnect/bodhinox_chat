@@ -79,7 +79,7 @@ vi.mock('@/lib/whatsapp/ingest', () => ({
     assertLease()
     h.stageCalls.push({ accountId, messageId, stage })
     const key = `${messageId}:${stage}`
-    if (h.stages.has(key)) return h.stages.get(key)
+    if (h.stages.has(key)) { const kept = h.stages.get(key); if (kept instanceof Error) throw kept; return kept }
     const result = await action(); h.stages.set(key, result); return result
   },
 }))
@@ -151,6 +151,7 @@ const holding = vi.hoisted(() => ({ text: 'Thanks for waiting! Our team will rep
 vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => holding.text) }))
 const AI_HOLDING_MESSAGE = holding.text
 
+import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { AI_AUTO_REPLY_BURST_JOB, AI_BURST_WAIT_MS, dispatchInboundToAiReply, handleAutoReplyBurstJob, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
 
 const RESERVATION = { reservation: true }
@@ -1188,6 +1189,31 @@ describe('burst wait', () => {
       await handleAutoReplyRetryJob('acct-1', { ...job, attempt: 2 })
       expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
     } finally { vi.unstubAllEnvs() }
+  })
+
+  it('v1.3-k: a send with an unclear result is routed and the error goes on, with no second message', async () => {
+    const ended = { accountId: 'acct-1', conversationId: ids.conversationId, contactId: ids.contactId, messageId: ROW_ID, text: '', aiTurn: 'ended' }
+    const unclear = new UncertainDispatchError()
+    const runs = [['ai_reply_burst', () => handleAutoReplyBurstJob('acct-1', job)], ['ai_reply_retry:1', () => handleAutoReplyRetryJob('acct-1', { ...job, attempt: 1 })]] as const
+    try {
+      for (const [stage, run] of runs) {
+        h.stages.set(`${ROW_ID}:${stage}`, unclear)
+        burst.applyInboundLifecycle.mockClear()
+        vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', '')
+        await expect(run()).rejects.toBe(unclear)
+        expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+        vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true')
+        await expect(run()).rejects.toBe(unclear)
+        expect(burst.applyInboundLifecycle.mock.calls).toEqual([[ended]])
+        // Any other failure is simply retried.
+        burst.applyInboundLifecycle.mockClear()
+        h.stages.set(`${ROW_ID}:${stage}`, new Error('not sent'))
+        await expect(run()).rejects.toThrow('not sent')
+        expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+      }
+    } finally { vi.unstubAllEnvs() }
+    expect(h.engineSendText).not.toHaveBeenCalled()
+    expect(burst.sendAwayMessage).not.toHaveBeenCalled()
   })
 
   it('rejects a malformed payload', async () => {

@@ -145,7 +145,7 @@ export function CartSeriesForm({ view, drafts, options, canEdit, busy, onChange,
                 <div className="space-y-1">
                   <Label htmlFor={`cs-template-${i}`}>{t("template")}</Label>
                   <OptionSelect id={`cs-template-${i}`} value={d.template} disabled={!canEdit} onValueChange={(v) => set(i, { template: v })} placeholder={t("template")}
-                    options={[...(listed ? [] : [{ value: d.template, label: d.template.replace("|", " · ") }]),
+                    options={[...(listed ? [] : [{ value: d.template, label: d.template.replaceAll("|", " · ") }]),
                       ...options.map((o) => ({ value: `${o.name}|${o.language}`, label: `${o.name} (${o.language})` }))]} />
                 </div>
               </div>

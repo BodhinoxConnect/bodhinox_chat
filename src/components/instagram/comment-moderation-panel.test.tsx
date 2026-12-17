@@ -31,7 +31,7 @@ vi.mock('react', async (original) => {
 import { buttonTexts as buttons } from '@/test/html-text';
 import InstagramCommentsPage from '@/app/(dashboard)/instagram/comments/page';
 import {
-  actionBody, autoHideReasons, canModerateComments, CommentModerationPanel, CommentRow, errorKey, POLL_ATTEMPTS, pollAction, PostCommentsControl, uncheckedTargets,
+  actionBody, autoHideReasons, canModerateComments, CommentModerationPanel, CommentRow, errorKey, failedAutoHides, POLL_ATTEMPTS, pollAction, PostCommentsControl, uncheckedTargets,
 } from './comment-moderation-panel';
 
 const render = (node: React.ReactNode) => renderToStaticMarkup(<NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">{node}</NextIntlClientProvider>);
@@ -65,6 +65,25 @@ describe('a comment', () => {
       action('3', null), action('3', 'ai_spam', { status: 'failed' }),
       action('4', null, { status: 'failed' }), action('4', 'ai_spam', { status: 'unknown' }),
     ])]).toEqual([['1', 'link'], ['4', 'ai_spam']]);
+  });
+
+  it('says that an automatic hide failed and why, with Hide to do it by hand', () => {
+    const autoFailed = { reason: 'link', errorCode: 'permission_missing' } as const;
+    const html = row({ autoFailed });
+    expect(html).toContain('Not hidden automatically (link). This account hasn’t given permission to manage comments.');
+    expect(buttons(html)).toEqual(['Reply', 'Hide', 'Delete']);
+    expect(row({ autoFailed, comment: { ...comment, hidden: true } })).not.toContain('Not hidden');
+  });
+
+  it('takes a failed automatic hide until a hide or unhide that did not fail', () => {
+    const action = (commentId: string, reason: string | null, over = {}) =>
+      ({ id: 'x', commentId, action: 'hide', status: 'failed', errorCode: 'rate_limited', createdAt: '', source: reason ? 'auto' : 'manual', reason, ...over }) as never;
+    expect([...failedAutoHides([
+      action('1', null, { action: 'reply', status: 'done' }), action('1', 'link'),
+      action('2', null, { status: 'done' }), action('2', 'word'),
+      action('3', null), action('3', 'ai_spam'),
+      action('4', 'word', { status: 'queued' }),
+    ])]).toEqual([['1', { reason: 'link', errorCode: 'rate_limited' }], ['3', { reason: 'ai_spam', errorCode: 'rate_limited' }]]);
   });
 
   it('never offers Hide or Unhide on the account\'s own comment or reply', () => {

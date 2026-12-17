@@ -55,6 +55,7 @@ import { queueAutoHide } from './comment-auto-hide';
 import { instagramCommentAutoHideEnabled, instagramConfig, instagramIgnoreThreadRepliesEnabled, missingScopes } from './config';
 import { recordHealthTx } from './health';
 import { isMetaThrottle, isMetaTokenInvalid, getComment, metaErrorCode, onConnection, validCommentReply } from './graph';
+import { isOwnComment, ownCommentsKnown } from './own-comment';
 import { postCommentPublicReply } from './private-reply';
 import { INSTAGRAM_AI_COMMENTS_JOB } from './jobs';
 
@@ -184,6 +185,7 @@ interface Candidate {
   media_id: string | null;
   instagram_account_id: string;
   ig_user_id: string;
+  username: string | null;
   access_token_enc: string;
   scopes: string[] | null;
   connection_kind: string | null;
@@ -224,12 +226,13 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
   };
 
   const tokenEnc = c.access_token_enc;
-  let text: string | null;
+  let text: string | null, author: string | null;
   try {
     const comment = await onConnection(c.connection_kind, () => getComment(c.comment_id, decrypt(tokenEnc)));
     // A hidden comment is the account's own moderation decision: never answered.
     if (comment.hidden === true) return skip('comment_unavailable');
     text = comment.text?.trim() || null;
+    author = comment.username;
   } catch (error) {
     if (error instanceof MetaApiError && error.httpStatus >= 400 && error.httpStatus < 500) {
       if (isMetaThrottle(error)) return 'stop';
@@ -289,7 +292,10 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
     return skip('reply_invalid');
   }
   if (draft.intent === 'spam') {
-    const mediaId = c.auto_hide_ai_spam && instagramCommentAutoHideEnabled() ? c.media_id : null;
+    // Never the account's own comment, as in the webhook path (process-webhook).
+    const mayHide = c.auto_hide_ai_spam && instagramCommentAutoHideEnabled() && ownCommentsKnown(c.connection_kind, c.username)
+      && !isOwnComment({ fromIgsid: null, fromUsername: author ?? undefined }, c.ig_user_id, c.username, true);
+    const mediaId = mayHide ? c.media_id : null;
     if (!mediaId) return skip('spam', draft.sentiment, 'spam');
     // One transaction: the skip row keeps the comment from being read again, so the hide must not be lost after it.
     await worker(accountId, async (tx) => {
@@ -317,7 +323,7 @@ async function draftOne(accountId: string, c: Candidate, settings: SettingsRow, 
 async function findCandidates(accountId: string, limit: number): Promise<Candidate[]> {
   return worker(accountId, (tx) => tx.$queryRaw<Candidate[]>(Prisma.sql`
     SELECT e.id::text AS event_id, e.comment_id, e.media_id, e.instagram_account_id::text AS instagram_account_id,
-      a.ig_user_id, a.access_token_enc, a.scopes, a.connection_kind, a.auto_hide_ai_spam
+      a.ig_user_id, a.username, a.access_token_enc, a.scopes, a.connection_kind, a.auto_hide_ai_spam
     FROM instagram_comment_events e
     JOIN instagram_accounts a ON a.account_id=e.account_id AND a.id=e.instagram_account_id
     LEFT JOIN instagram_ai_comment_queue q ON q.account_id=e.account_id AND q.comment_event_id=e.id

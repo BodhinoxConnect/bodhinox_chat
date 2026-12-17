@@ -22,6 +22,7 @@ beforeEach(() => {
   h.session.mockImplementation(async () => ({ userId: 'u', accountId: 'a', sessionId: 's', role: h.role }));
   h.mutation.mockResolvedValue(undefined);
   h.load.mockResolvedValue(false);
+  h.mark.mockResolvedValue(true);
   h.limit.mockResolvedValue({ success: true, limit: 30, remaining: 29, reset: 0 });
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -46,6 +47,14 @@ describe('workspace security settings', () => {
     h.mark.mockClear();
     await put({ approveNewDevices: false });
     expect(h.mark).not.toHaveBeenCalled();
+  });
+  it('a session from before the switch has no device to approve: refused, nothing is saved', async () => {
+    h.mark.mockResolvedValue(false);
+    const refused = await put({ approveNewDevices: true });
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error.code).toBe('sign_in_again');
+    expect(h.save).not.toHaveBeenCalled();
+    expect((await put({ approveNewDevices: false })).status).toBe(200);
   });
   it('cannot be turned on without outgoing email, but can be turned off', async () => {
     vi.stubEnv('SMTP_URL', '');

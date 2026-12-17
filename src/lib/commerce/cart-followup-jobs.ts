@@ -27,6 +27,7 @@ import { isSuspended } from '@/lib/billing/suspension';
 import { engineSendInteractive, engineSendTemplate, engineSendText } from '@/lib/automations/meta-send';
 import type { TenantTransaction } from '@/lib/db/tenant';
 import { dispatchOnce, UncertainDispatchError } from '@/lib/jobs/dispatch';
+import { Prisma } from '@prisma/client';
 import { getT } from '@/lib/i18n/translate';
 import { isConsentSuppressed } from '@/lib/whatsapp/bot-pause-error';
 import { MetaApiError } from '@/lib/whatsapp/meta-api';
@@ -54,10 +55,14 @@ export interface ConversationRow {
   id: string; whatsapp_config_id: string | null; channel: string; bot_paused: boolean; last_customer_at: Date | null;
 }
 
-/** The contact's conversation to write in: the preferred one first, else their most recent WhatsApp one. */
-export async function pickConversation(tx: TenantTransaction, accountId: string, contactId: string, preferred: string | null): Promise<ConversationRow | null> {
+/**
+ * The contact's conversation to write in: the preferred one first, else their most recent WhatsApp one. A chat in Spam reads
+ * as paused, so it gets no marketing; `orderNotice` reads only an agent's pause, because order notices still go there.
+ */
+export async function pickConversation(tx: TenantTransaction, accountId: string, contactId: string, preferred: string | null,
+  orderNotice = false): Promise<ConversationRow | null> {
   const [row] = await tx.$queryRaw<ConversationRow[]>`
-    SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${botPausedSql('c')},
+    SELECT c.id::text AS id, c.whatsapp_config_id::text AS whatsapp_config_id, c.channel, ${orderNotice ? Prisma.sql`c.bot_paused` : botPausedSql('c')},
       (SELECT max(m.created_at) FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
         AND m.sender_type='customer') AS last_customer_at
     FROM conversations c WHERE c.account_id=${accountId}::uuid AND c.contact_id=${contactId}::uuid
@@ -276,16 +281,19 @@ async function settleCartStepTx(tx: TenantTransaction, scope: StepScope, status:
   return result;
 }
 
-/** The step's code: the one on its row (a retry), or a new one when there is none or it is about to end. */
+/**
+ * The step's code: the one on its row (a retry), or a new one when there is none or it ends within the hour. The message
+ * states the code's own percent and the full hours it still has, never what the store set meanwhile.
+ */
 async function stepCouponTx(tx: TenantTransaction, { accountId, sessionId, step, now }: StepScope,
-  coupon: NonNullable<CartSeriesStep['coupon']>, saved: string | null): Promise<{ code: string; hours: number }> {
+  coupon: NonNullable<CartSeriesStep['coupon']>, saved: string | null): Promise<{ code: string; hours: number; percentBps: number }> {
   const existing = saved ? await findCouponTx(tx, accountId, saved) : null;
-  const hoursLeft = existing?.ends_at ? Math.round((existing.ends_at.getTime() - now.getTime()) / 3_600_000) : 0;
-  if (existing && hoursLeft >= 1) return { code: existing.code, hours: hoursLeft };
+  const hoursLeft = existing?.ends_at ? Math.floor((existing.ends_at.getTime() - now.getTime()) / 3_600_000) : 0;
+  if (existing && hoursLeft >= 1) return { code: existing.code, hours: hoursLeft, percentBps: Number(existing.value) };
   const { code } = await issueAutoCouponTx(tx, accountId, { source: 'cart_reminder', percentBps: coupon.percent_bps, hours: coupon.hours, now });
   await tx.$executeRaw`UPDATE storefront_session_reminders SET coupon_code=${code}
     WHERE account_id=${accountId}::uuid AND session_id=${sessionId}::uuid AND step=${step}::smallint`;
-  return { code, hours: coupon.hours };
+  return { code, hours: coupon.hours, percentBps: coupon.percent_bps };
 }
 
 async function planCartStep(scope: StepScope): Promise<StepPlan> {
@@ -372,8 +380,8 @@ async function planCartStep(scope: StepScope): Promise<StepPlan> {
     await keepLinkOpenTx(tx, scope, new Date(now.getTime() + Math.max(CART_SERIES_LIMITS.keepOpenHours, issued?.hours ?? 0) * 3_600_000));
     const url = await sessionLinkTx(tx, accountId, session, 'checkout');
     const t = getT('OrderNotices');
-    const text = linkMessageText(t('abandonedCart'), url) + (issued && coupon
-      ? `\n\n${t('abandonedCartCoupon', { code: issued.code, percent: String(coupon.percent_bps / 100), hours: String(issued.hours) })}` : '');
+    const text = linkMessageText(t('abandonedCart'), url) + (issued
+      ? `\n\n${t('abandonedCartCoupon', { code: issued.code, percent: String(issued.percentBps / 100), hours: String(issued.hours) })}` : '');
     // {{1}} customer name, {{2}} the checkout link, {{3}} the discount code, {{4}} the hours it is valid.
     return { kind: 'send', contactId: contact.id, conversationId: conversation.id, template, text: open ? text : null,
       values: [contact.name || '-', url, issued?.code ?? '-', issued ? String(issued.hours) : '-'] };
@@ -453,7 +461,7 @@ async function planCodConfirm(accountId: string, orderId: string, now: Date): Pr
     if (consent) return skip(consent);
     if (await isSuspended(tx, accountId)) return block('workspace_suspended');
     if (!resolveContactSendTarget(contact)) return fail('no_address');
-    const conversation = await pickConversation(tx, accountId, contact.id, order.conversation_id);
+    const conversation = await pickConversation(tx, accountId, contact.id, order.conversation_id, true);
     if (!conversation) return fail('no_conversation');
     // The button message is a bot message: an agent's takeover holds it back (staff see the order as pending).
     if (conversation.bot_paused) return block('bot_paused');
@@ -515,7 +523,7 @@ export async function handleCodConfirmJob(
   const base = { accountId, userId, conversationId: p.conversationId, contactId: p.contactId };
   try {
     if (p.kind === 'buttons') {
-      await dispatchOnce(accountId, codConfirmIntentKey(orderId), () => engineSendInteractive({ ...base, payload: codConfirmPayload(orderId, p.ref) }));
+      await dispatchOnce(accountId, codConfirmIntentKey(orderId), () => engineSendInteractive({ ...base, orderNotice: true, payload: codConfirmPayload(orderId, p.ref) }));
     } else {
       const template = p.template;
       const body = followupBodyValues(template, p.values);
