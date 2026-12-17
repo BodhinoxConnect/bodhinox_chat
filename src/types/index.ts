@@ -370,6 +370,12 @@ export interface Conversation {
   phone_app_reply_at?: string | null;
   /** v1.1-c: the end time the phone-app pause wrote; equals bot_paused_until while that pause runs. */
   phone_app_paused_until?: string | null;
+  /** spam-a: set while the chat is in Spam (server-managed; read only while the switch is on). */
+  spam_at?: string | null;
+  /** spam-a: why it is in Spam: a fixed code, never the text. */
+  spam_reason?: 'manual' | 'link' | 'blocked_word' | 'repeated' | 'ai' | null;
+  /** spam-a: a person chose "Not spam"; the rules never move the chat again. */
+  spam_cleared_at?: string | null;
   /** Fixed by the inbound pipeline; send routes derive the channel from the row, never from a client. */
   channel?: ConversationChannel;
   /** The Instagram account an Instagram conversation is on; null for WhatsApp. */

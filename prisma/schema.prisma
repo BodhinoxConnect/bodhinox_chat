@@ -172,7 +172,13 @@ model conversations {
   /// 20270204200200: partial unique index idx_conversations_web_contact_widget (account_id, contact_id, web_widget_id)
   /// WHERE channel = 'webchat', built CONCURRENTLY by the SQL.
   web_widget_id String? @db.Uuid
+  /// spam-a (20270220300000): the chat is in the Spam view, why, and when a person chose "Not spam". Server-managed;
+  /// conversations_spam_reason_check is owned by the SQL.
+  spam_at DateTime? @db.Timestamptz(6)
+  spam_reason String?
+  spam_cleared_at DateTime? @db.Timestamptz(6)
   @@unique([account_id, id])
+  /// 20270220300200: conversations_spam_idx (account_id, last_message_at DESC NULLS LAST, id) WHERE spam_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207050100: conversations_account_resolved_idx (account_id, resolved_at) WHERE resolved_at IS NOT NULL, built CONCURRENTLY by the SQL.
   /// 20261207040000: conversations_list_order_idx (account_id, last_message_at DESC NULLS LAST, id), the inbox list's keyset order, built CONCURRENTLY by the SQL.
   @@index([account_id, created_at], map: "conversations_account_created_idx")
@@ -993,6 +999,10 @@ model auth_sessions {
   created_at DateTime @db.Timestamptz(6) @default(now())
   user_agent String?
   sign_in_method String?
+  /// v1.4-p (LOGIN_DEVICE_ALERTS_ENABLED): where the session was created from; null otherwise.
+  ip String? @db.Inet
+  country String?
+  device_id String? @db.Uuid
   @@unique([account_id, id])
 }
 
@@ -2719,6 +2729,7 @@ model coupons {
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  auto_source String?
   @@unique([account_id, code])
   @@unique([account_id, id])
 }
@@ -2765,6 +2776,20 @@ model storefront_sessions {
   updated_at DateTime @default(now()) @db.Timestamptz(6)
   extras Json?
   @@unique([account_id, id])
+}
+
+model storefront_session_reminders {
+  account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
+  session_id String @db.Uuid
+  step Int @db.SmallInt
+  status String @default("pending")
+  reason String?
+  coupon_code String?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  settled_at DateTime? @db.Timestamptz(6)
+  @@id([account_id, session_id, step])
+  @@index([account_id, created_at], map: "storefront_session_reminders_created_idx")
 }
 
 model stock_reservations {
@@ -3161,6 +3186,10 @@ model instagram_accounts {
   public_reply_hourly_limit Int?
   public_reply_post_limit Int?
   public_reply_every_n Int?
+  /// 20270220200000 (igp-e): hide comments with a link, a blocked word, or AI spam (worker writes; app role reads).
+  auto_hide_links Boolean @default(false)
+  auto_hide_words String[] @default([])
+  auto_hide_ai_spam Boolean @default(false)
   // 20261109100000_instagram_accounts: the partial unique index instagram_accounts_live_ig_user, the column grants that
   // hide the token from the app role, and the crm_* definer lookups are owned by the SQL.
   @@unique([account_id, id])
@@ -3294,7 +3323,8 @@ model instagram_ai_comment_queue {
 /// igp-d (20270215600000_instagram_comment_actions): one moderation action an admin asked for on an Instagram comment
 /// or post. No customer comment text is stored; reply_text is the workspace's own. Members read, admins insert queued
 /// rows, the worker settles them once. SQL only: the partial unique index instagram_comment_actions_one_queued_idx
-/// (one queued action per comment or post) and the guard trigger.
+/// (one queued action per comment or post) and the guard trigger; 20270220200200 (igp-e): the partial unique index
+/// instagram_comment_actions_auto_idx (a comment is hidden automatically at most once).
 model instagram_comment_actions {
   id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   account_id String @db.Uuid @default(dbgenerated("NULLIF(current_setting('app.account_id', true),'')::uuid "))
@@ -3311,6 +3341,10 @@ model instagram_comment_actions {
   requested_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// 20270220200010 (igp-e): 'manual' | 'auto'
+  source String @default("manual")
+  /// 'link' | 'word' | 'ai_spam', only for source 'auto'
+  reason String?
 
   @@unique([account_id, id])
   @@index([account_id, instagram_account_id, media_id, created_at(sort: Desc)], map: "instagram_comment_actions_media_idx")
@@ -4903,6 +4937,7 @@ model shop_marketing_settings {
   referral_enabled Boolean @default(false)
   referral_reward_minor BigInt @default(0)
   referral_hold_days Int @default(14)
+  abandoned_cart_steps Json?
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
 }
@@ -5609,6 +5644,10 @@ model chat_links {
   created_by String? @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
   updated_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v1.3-k: {mode:'member',user_id} or {mode:'team',team_id}; null assigns nothing.
+  assign_to Json?
+  assign_mode String @default("if_unassigned")
+  round_robin_last_user_id String? @db.Uuid
   @@unique([account_id, id])
   @@index([account_id, created_at(sort: Desc)], map: "chat_links_list_idx")
 }
@@ -5635,8 +5674,63 @@ model chat_link_attributions {
   conversation_id String @db.Uuid
   message_id String @db.Uuid
   created_at DateTime @default(now()) @db.Timestamptz(6)
+  /// v1.3-k: set once, when the link assigned the chat, with the member it chose.
+  assign_handled_at DateTime? @db.Timestamptz(6)
+  assigned_user_id String? @db.Uuid
   @@unique([account_id, message_id])
   @@index([account_id, contact_id, created_at(sort: Desc)], map: "chat_link_attributions_contact_idx")
   @@index([account_id, conversation_id, created_at(sort: Desc)], map: "chat_link_attributions_conversation_idx")
   @@index([account_id, link_id, created_at(sort: Desc)], map: "chat_link_attributions_link_idx")
+}
+
+/// spam-a: the workspace's automatic spam rules; no row means every rule is off.
+model workspace_spam_settings {
+  account_id String @id @db.Uuid
+  detect_links Boolean @default(false)
+  detect_repeats Boolean @default(false)
+  blocked_words String[] @default([])
+  updated_by String? @db.Uuid
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// spam-a: the latest "Block on WhatsApp" request per contact and number, and its result.
+model whatsapp_user_blocks {
+  id String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  account_id String @db.Uuid
+  contact_id String @db.Uuid
+  whatsapp_config_id String @db.Uuid
+  action String
+  state String
+  error_code String?
+  attempt Int @default(1)
+  requested_by String? @db.Uuid
+  requested_at DateTime @default(now()) @db.Timestamptz(6)
+  called_at DateTime? @db.Timestamptz(6)
+  finished_at DateTime? @db.Timestamptz(6)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  @@unique([account_id, contact_id, whatsapp_config_id])
+}
+
+/// v1.4-p: browsers a person signed in from (hash of a random device cookie). Identity service only; no address.
+model auth_known_devices {
+  id String @db.Uuid @id @default(dbgenerated("gen_random_uuid()"))
+  user_id String @db.Uuid
+  device_hash String
+  user_agent String?
+  first_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  approved_at DateTime? @db.Timestamptz(6)
+  alert_claimed_at DateTime? @db.Timestamptz(6)
+  blocked_at DateTime? @db.Timestamptz(6)
+  @@unique([user_id, device_hash])
+  @@index([last_seen_at], map: "auth_known_devices_last_seen_idx")
+}
+
+/// v1.4-p: a workspace's sign-in security settings, written by its owner.
+model account_security_settings {
+  account_id String @db.Uuid @id
+  approve_new_devices Boolean @default(false)
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+  updated_by String? @db.Uuid
 }

@@ -112,3 +112,18 @@ describe('website chat list filter (v1.2-w3)', () => {
     expect(parseListQuery(new URLSearchParams({ scope: 'webchat' }), { webchat: true }).scope).toBe('all');
   });
 });
+
+describe('Spam view (spam-a)', () => {
+  const spam = { ...conversation, unread_count: 1, spam_at: '2026-10-24T11:00:00Z' };
+  it('holds a spam chat and nothing else does', () => {
+    for (const filter of ['all', 'open', 'unread', 'unassigned', 'waiting'] as const)
+      expect(matchesInboxFilter(spam, filter, now, undefined, { spamOn: true }), filter).toBe(false);
+    expect(matchesInboxFilter(spam, 'spam', now, undefined, { spamOn: true })).toBe(true);
+    expect(matchesInboxFilter(conversation, 'spam', now, undefined, { spamOn: true })).toBe(false);
+  });
+  it('means nothing while the switch is off', () => {
+    for (const filter of ['all', 'open', 'unread', 'closed', 'unassigned', 'waiting'] as const)
+      expect(matchesInboxFilter(spam, filter, now), filter).toBe(matchesInboxFilter({ ...spam, spam_at: null }, filter, now));
+    expect(matchesInboxFilter(spam, 'spam', now)).toBe(false);
+  });
+});

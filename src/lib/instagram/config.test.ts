@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
+  instagramAvailable, instagramBackupPublicReplyEnabled, instagramCommentAutoHideEnabled, instagramCommentModerationEnabled, instagramConfig, instagramEnabled, instagramIgnoreThreadRepliesEnabled, instagramLoginConfig, instagramOwnerLimitsEnabled, instagramScheduledAutomationsEnabled, instagramStatus, missingScopes, pageLoginConfig, unifiedLoginConfig,
 } from './config';
 
 const FULL = {
@@ -203,5 +203,13 @@ describe('ignoring replies under comments (igp-a)', () => {
     expect(instagramBackupPublicReplyEnabled({ INSTAGRAM_ENABLED: 'true', ...on })).toBe(true);
     expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, backupPublicReplyEnabled: true });
     expect(instagramStatus(FULL)).not.toHaveProperty('backupPublicReplyEnabled');
+  });
+  it('hiding comments automatically needs its own flag, comment moderation and INSTAGRAM_ENABLED (igp-e)', () => {
+    const on = { INSTAGRAM_ENABLED: 'true', INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' };
+    for (const key of Object.keys(on)) expect(instagramCommentAutoHideEnabled({ ...on, [key]: '' })).toBe(false);
+    expect(instagramCommentAutoHideEnabled({ ...on, INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: '1' })).toBe(false);
+    expect(instagramCommentAutoHideEnabled(on)).toBe(true);
+    expect(instagramStatus({ ...FULL, ...on })).toMatchObject({ enabled: true, commentAutoHideEnabled: true });
+    expect(instagramStatus({ ...FULL, INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' })).not.toHaveProperty('commentAutoHideEnabled');
   });
 });

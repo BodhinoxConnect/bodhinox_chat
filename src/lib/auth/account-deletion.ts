@@ -60,6 +60,7 @@ export async function deleteMyAccount(context: AuthContext, input: { password?: 
       WHERE session_id IN (SELECT id FROM auth_sessions WHERE user_id=${context.userId}::uuid)`;
     await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=${context.userId}::uuid`;
     forgetCachedSessions({ userId: context.userId });
+    await tx.$executeRaw`DELETE FROM auth_known_devices WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=COALESCE(consumed_at,NOW()) WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_identities WHERE user_id=${context.userId}::uuid`;

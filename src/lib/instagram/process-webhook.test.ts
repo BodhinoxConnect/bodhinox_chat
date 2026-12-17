@@ -25,10 +25,11 @@ import { getEntitlements } from '@/lib/billing/entitlements';
 import {
   isEmojiOnly,
   matchCommentRule,
-  isOwnComment, parseCommentChange,
+  parseCommentChange,
   parseMessagingEvent,
   processInstagramWebhookJob,
 } from './process-webhook';
+import { isOwnComment } from './own-comment';
 
 const ACCOUNT_IG = '17840000000001';
 const NOW = new Date('2026-11-04T10:00:00Z');

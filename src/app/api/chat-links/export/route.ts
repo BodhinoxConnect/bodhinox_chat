@@ -18,9 +18,10 @@ export async function GET() {
     const links = await withTenant(tenantOf(ctx), (tx) => listLinks(tx, ctx.accountId));
     const t = getT('ChatLinks.csv');
     const rows = [
-      [t('name'), t('code'), t('link'), t('number'), t('created'), t('clicks'), t('chats'), t('contacts'), t('archived')],
+      [t('name'), t('code'), t('link'), t('number'), t('created'), t('clicks'), t('chats'), t('contacts'), t('archived'), t('assignedTo'), t('assignment')],
       ...links.map((l) => [l.name, l.code, trackedUrl(l.code), l.number ? `+${l.number}` : '', l.created_at,
-        l.clicks_90d > CLICKS_COUNTED_MAX ? `${CLICKS_COUNTED_MAX}+` : l.clicks_90d, l.chats, l.contacts, l.archived_at ?? '']),
+        l.clicks_90d > CLICKS_COUNTED_MAX ? `${CLICKS_COUNTED_MAX}+` : l.clicks_90d, l.chats, l.contacts, l.archived_at ?? '',
+        l.assign_to ? l.assignee_label ?? t('assigneeGone') : '', l.assign_to ? t(`mode.${l.assign_mode}`) : '']),
     ];
     // The byte order mark makes spreadsheet apps read names in any script as UTF-8.
     return new NextResponse(`﻿${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`, {

@@ -13,13 +13,19 @@ import {
   randomToken,
 } from './csrf';
 import {
+  clearDeviceLinkCookie,
   clearSessionCookies,
   clearVerifyCookie,
   cookieNames,
+  deviceLinkCookieName,
   readCookie,
   setAccessCookie,
+  setDeviceCookie,
+  setRecoveryCookie,
   setSessionCookies,
 } from './cookies';
+import { loginDeviceAlertsEnabled } from './device-alerts-config';
+import { approveDevice, blockDevice, DEVICE_TOKEN, DeviceApprovalRequiredError, deviceLinkStatus, signInClient } from './device-trust';
 import {
   assertMutation,
   requireSession,
@@ -72,17 +78,23 @@ export const AUTH_IP_LIMITS: Record<string, { action: string; maximum: number; w
   signup: { action: 'signup-ip', maximum: 10, windowSeconds: 3600 },
   'reset-request': { action: 'email-request-ip', maximum: 10, windowSeconds: 3600 },
   'verify-request': { action: 'email-request-ip', maximum: 10, windowSeconds: 3600 },
+  'device-approve': { action: 'device-link-ip', maximum: 30, windowSeconds: 900 },
+  'device-block': { action: 'device-link-ip', maximum: 30, windowSeconds: 900 },
 };
 async function enforceIpLimit(request: Request, action: string): Promise<void> {
   const limit = AUTH_IP_LIMITS[action];
   if (limit) await enforceAuthRateLimit(limit.action, requestIpKey(request), limit.maximum, limit.windowSeconds);
 }
 export function authError(error: unknown): NextResponse {
-  if (error instanceof AuthError)
-    return json(
+  if (error instanceof AuthError) {
+    const response = json(
       { error: { message: error.message, code: error.code } },
       error.status
     );
+    // The same browser is recognised once the emailed link approved it.
+    if (error instanceof DeviceApprovalRequiredError) setDeviceCookie(response, error.deviceToken);
+    return response;
+  }
   if (error instanceof z.ZodError || error instanceof SyntaxError)
     return json(
       { error: { message: 'Invalid request', code: 'invalid_input' } },
@@ -144,7 +156,7 @@ export function assertTokenClient(request: Request): void {
     );
   }
 }
-function tokenResponse(issued: IssuedSession): NextResponse {
+function tokenResponse(issued: IssuedSession & { deviceToken?: string }): NextResponse {
   return json({
     access_token: issued.accessToken,
     refresh_token: issued.refreshToken,
@@ -152,6 +164,7 @@ function tokenResponse(issued: IssuedSession): NextResponse {
     token_type: 'Bearer',
     expires_in: 900,
     refresh_expires_at: issued.expiresAt.toISOString(),
+    ...(issued.deviceToken ? { device_token: issued.deviceToken } : {}),
   });
 }
 export async function handleAuthGet(
@@ -185,6 +198,10 @@ export async function handleAuthGet(
     if (action === 'verify-status') {
       const token = readCookie(request, cookieNames().verify);
       return json({ valid: !!token && (await isVerifyTokenValid(token)) });
+    }
+    if (action === 'device-link' && loginDeviceAlertsEnabled()) {
+      const token = readCookie(request, deviceLinkCookieName());
+      return json(token && DEVICE_TOKEN.test(token) ? await deviceLinkStatus(token) : { valid: false });
     }
     if (action === 'session') {
       const context = await resolveEnrollmentSession(request);
@@ -230,6 +247,8 @@ export async function handleAuthPost(
 ): Promise<NextResponse> {
   try {
     const ip = requestIp(request); // For the audit log; null when unknown.
+    const deviceAction = action === 'device-approve' || action === 'device-block';
+    if (deviceAction && !loginDeviceAlertsEnabled()) return json({ error: { message: 'Not found' } }, 404);
     if (action === 'token-login' || action === 'token-refresh') {
       assertTokenClient(request);
       await enforceAuthRateLimit(`global-${action}`, 'application', 1000, 900);
@@ -243,12 +262,22 @@ export async function handleAuthPost(
             password,
             mfaCode: code,
             accountId: z.string().uuid().optional(),
+            // A token client has no cookies: it keeps the device_token it was given and sends it back.
+            ...(loginDeviceAlertsEnabled() ? { deviceToken: z.string().regex(DEVICE_TOKEN).optional() } : {}),
           })
           .strict()
           .parse(input);
-        return tokenResponse(
-          await login(parsed, { userAgent: request.headers.get('user-agent'), ip })
-        );
+        const { deviceToken, ...credentials } = parsed as typeof parsed & { deviceToken?: string };
+        const client = signInClient(request);
+        try {
+          return tokenResponse(
+            await login(credentials, { userAgent: request.headers.get('user-agent'), ip,
+              ...(client ? { client: { ...client, deviceToken: deviceToken ?? null } } : {}) })
+          );
+        } catch (error) {
+          if (!(error instanceof DeviceApprovalRequiredError)) throw error;
+          return json({ error: { message: error.message, code: error.code }, device_token: error.deviceToken }, error.status);
+        }
       }
       const parsed = z
         .object({
@@ -277,7 +306,7 @@ export async function handleAuthPost(
         'reset',
         'verify-email',
         'refresh',
-      ].includes(action)
+      ].includes(action) || deviceAction
     ) {
       assertPreauthCsrf(request);
       if (action !== 'refresh')
@@ -307,11 +336,30 @@ export async function handleAuthPost(
           .strict()
           .parse(input);
         const response = json({ ok: true });
+        const client = signInClient(request);
         // Record the device at sign-in, as Google sign-in does.
-        setSessionCookies(
-          response,
-          await login(parsed, { userAgent: request.headers.get('user-agent'), ip })
-        );
+        const issued = await login(parsed, { userAgent: request.headers.get('user-agent'), ip, ...(client ? { client } : {}) });
+        setSessionCookies(response, issued);
+        if (issued.deviceToken) setDeviceCookie(response, issued.deviceToken);
+        return response;
+      }
+      if (deviceAction) {
+        z.object({}).strict().parse(input);
+        const token = readCookie(request, deviceLinkCookieName());
+        if (!token || !DEVICE_TOKEN.test(token))
+          throw new AuthError('This link is invalid or expired', 400, 'link_invalid');
+        await enforceAuthRateLimit('device-link', hashToken(token));
+        if (action === 'device-approve') {
+          await approveDevice(token, ip);
+          const response = json({ ok: true });
+          clearDeviceLinkCookie(response);
+          return response;
+        }
+        const resetToken = await blockDevice(token, ip);
+        const response = json({ ok: true, next: '/reset-password' });
+        clearSessionCookies(response);
+        clearDeviceLinkCookie(response);
+        setRecoveryCookie(response, resetToken);
         return response;
       }
       if (action === 'signup') {

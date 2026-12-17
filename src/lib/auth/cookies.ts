@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { APPROVE_TTL_MS, DEVICE_COOKIE_MAX_AGE } from './device-alerts-config';
 import { ACCESS_LIFETIME_SECONDS } from './jwt';
 
 export const cookieNames = () => ({
@@ -83,6 +84,23 @@ export function setVerifyCookie(response: NextResponse, token: string): void {
 }
 export function clearVerifyCookie(response: NextResponse): void {
   response.cookies.set(cookieNames().verify, '', { ...options(), maxAge: 0 });
+}
+/**
+ * v1.4-p: the browser's own random id, and an emailed device link kept out of the URL. Outside cookieNames(), so
+ * signing out does not forget the device and sends the same cookies as before.
+ */
+export const deviceCookieName = () =>
+  process.env.NODE_ENV === 'production' ? '__Host-bnx_device' : 'bnx_device';
+export const deviceLinkCookieName = () =>
+  process.env.NODE_ENV === 'production' ? '__Host-bnx_device_link' : 'bnx_device_link';
+export function setDeviceCookie(response: NextResponse, token: string): void {
+  response.cookies.set(deviceCookieName(), token, { ...options(), maxAge: DEVICE_COOKIE_MAX_AGE });
+}
+export function setDeviceLinkCookie(response: NextResponse, token: string): void {
+  response.cookies.set(deviceLinkCookieName(), token, { ...options(), maxAge: APPROVE_TTL_MS / 1000 });
+}
+export function clearDeviceLinkCookie(response: NextResponse): void {
+  response.cookies.set(deviceLinkCookieName(), '', { ...options(), maxAge: 0 });
 }
 export function clearSessionCookies(response: NextResponse): void {
   for (const name of Object.values(cookieNames()))

@@ -46,7 +46,8 @@
         "google_terms_required": "Acepta los términos del servicio en la página de registro y luego continúa con Google."
       }
     },
-    "continueTo": "Inicia sesión para continuar a <b>{slug}</b>"
+    "continueTo": "Inicia sesión para continuar a <b>{slug}</b>",
+    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo y vuelve a iniciar sesión aquí. El enlace funciona durante 10 minutos."
   },
   "Sidebar": {
     "availability": {
@@ -1259,7 +1260,8 @@
       "reminders": "Recordatorios",
       "labels": "Etiquetas",
       "failed": "Fallidos",
-      "title": "Carpetas"
+      "title": "Carpetas",
+      "spam": "Spam"
     },
     "history": {
       "title": "Historial del chat",
@@ -1524,6 +1526,49 @@
       "linkBusy": "Uno de los contactos está ocupado. Inténtalo de nuevo en un momento.",
       "linkForbidden": "Solo los administradores y propietarios pueden vincular contactos.",
       "linkFailed": "No se pudieron vincular los contactos. Inténtalo de nuevo."
+    },
+    "spam": {
+      "markSpam": "Marcar como spam",
+      "notSpam": "No es spam",
+      "marked": "Movido a Spam",
+      "cleared": "Devuelto a tu bandeja de entrada",
+      "actionFailed": "No ha funcionado. Inténtalo de nuevo.",
+      "bannerHint": "En este chat no se ejecutan bots, respuestas ni alertas.",
+      "blockOnWhatsApp": "Bloquear en WhatsApp",
+      "unblockOnWhatsApp": "Desbloquear en WhatsApp",
+      "blockTitle": "¿Bloquear a {name} en WhatsApp?",
+      "blockBody": "WhatsApp detendrá sus mensajes y llamadas a este número y no podrás escribirle. Solo funciona en las 24 horas siguientes a su último mensaje.",
+      "unblockTitle": "¿Desbloquear a {name} en WhatsApp?",
+      "unblockBody": "Podrá volver a escribir a este número.",
+      "cancel": "Cancelar",
+      "reasons": {
+        "manual": "Marcado como spam.",
+        "link": "Movido a Spam: un enlace de un número desconocido.",
+        "blocked_word": "Movido a Spam: contiene una palabra bloqueada.",
+        "repeated": "Movido a Spam: se envió el mismo texto una y otra vez.",
+        "ai": "Movido a Spam: parece spam."
+      },
+      "blockStates": {
+        "blocking": "Bloqueando en WhatsApp…",
+        "blocked": "Bloqueado en WhatsApp.",
+        "unblocking": "Desbloqueando en WhatsApp…",
+        "failed": "El bloqueo de WhatsApp no ha cambiado.",
+        "unknown": "No está claro si WhatsApp hizo el cambio. Comprueba el número en el Administrador de WhatsApp y vuelve a intentarlo."
+      },
+      "blockErrors": {
+        "window_closed": "Solo puedes bloquear a alguien en las 24 horas siguientes a su último mensaje.",
+        "limit_reached": "Este número ha alcanzado el límite de personas bloqueadas de WhatsApp.",
+        "rate_limited": "Demasiadas solicitudes a WhatsApp. Inténtalo de nuevo en unos minutos.",
+        "self": "Un número no puede bloquearse a sí mismo.",
+        "not_allowed": "WhatsApp no lo permite para tu número. Comprueba su conexión en Ajustes.",
+        "not_connected": "Este número de WhatsApp no está conectado.",
+        "in_progress": "Ya hay una solicitud en curso. Espera a que termine.",
+        "no_phone": "Este contacto no tiene número de teléfono.",
+        "no_number": "Este chat no tiene número de WhatsApp.",
+        "disabled": "El bloqueo en WhatsApp está desactivado.",
+        "suspended": "Tu espacio de trabajo está suspendido, así que no se envió nada a WhatsApp.",
+        "meta_error": "WhatsApp rechazó la solicitud."
+      }
     }
   },
   "Contacts": {
@@ -6098,7 +6143,17 @@
       "signOutEverywhere": "Cerrar sesión en todas partes",
       "signOutFailed": "Error al cerrar sesión: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "María García"
+      "fullNamePlaceholder": "María García",
+      "myChatLinks": {
+        "title": "Tus enlaces de chat",
+        "footer": "Comparte estos enlaces o códigos QR. Los chats que traen se te asignan a ti.",
+        "copy": "Copiar el enlace {name}",
+        "more": "Más acciones para {name}",
+        "qrPng": "Descargar código QR (PNG)",
+        "qrSvg": "Descargar código QR (SVG)",
+        "copied": "Copiado",
+        "copyFailed": "No se pudo copiar. Inténtalo de nuevo."
+      }
     },
     "appearance": {
       "title": "Apariencia",
@@ -6147,7 +6202,28 @@
         "thisDevice": "Este dispositivo",
         "activity": "Activa {lastUsed} · Inició sesión el {signedIn}",
         "signOut": "Cerrar sesión",
-        "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}"
+        "signOutOthers": "{count, plural, one {Cerrar # otra sesión} other {Cerrar # otras sesiones}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "Dispositivos nuevos",
+        "label": "Aprobar dispositivos nuevos",
+        "description": "Cuando alguien inicia sesión en este espacio de trabajo desde un dispositivo nuevo, primero lo confirma con un enlace que le enviamos por correo. El enlace funciona durante 10 minutos. Quienes ya tienen la sesión iniciada la mantienen.",
+        "readOnly": "Solo el propietario puede cambiarlo.",
+        "emailMissing": "El correo saliente no está configurado, así que nadie podría confirmar un dispositivo nuevo. Configúralo primero.",
+        "signInAgain": "Primero cierra sesión y vuelve a iniciarla en este dispositivo. Después activa esta opción.",
+        "saved": "Guardado.",
+        "failed": "No se pudo guardar. Inténtalo de nuevo."
+      },
+      "memberSessions": {
+        "title": "Dónde ha iniciado sesión tu equipo",
+        "description": "Sesiones activas en este espacio de trabajo de los miembros con un rol inferior al tuyo. Al cerrar una sesión, ese navegador sale de todas partes.",
+        "empty": "Ninguno tiene la sesión iniciada ahora.",
+        "loading": "Cargando sesiones...",
+        "loadFailed": "No se pudieron cargar las sesiones de tu equipo.",
+        "revokeFailed": "No se pudo cerrar esa sesión. Inténtalo de nuevo.",
+        "signOut": "Cerrar sesión",
+        "signOutNamed": "Cerrar la sesión de {name}"
       }
     },
     "browserNotifications": {
@@ -7750,7 +7826,12 @@
       "footer": "Recibes este correo de inmediato porque tu espacio de trabajo envía las alertas urgentes al instante."
     },
     "workspaceReadySubject": "Tu espacio de trabajo de Bodhinox Connect está listo",
-    "workspaceReadyBody": "Tu espacio de trabajo \"{name}\" está listo.\nÁbrelo cuando quieras en: {link}\n\nPróximos pasos:\n1. Conecta tu número de WhatsApp (Configuración → WhatsApp).\n2. Consigue la aprobación de una plantilla de mensaje (WhatsApp → Plantillas).\n3. Invita a tu equipo (Configuración → Miembros).\n\nEste enlace lleva al inicio de sesión; solo los miembros del espacio de trabajo pueden abrirlo."
+    "workspaceReadyBody": "Tu espacio de trabajo \"{name}\" está listo.\nÁbrelo cuando quieras en: {link}\n\nPróximos pasos:\n1. Conecta tu número de WhatsApp (Configuración → WhatsApp).\n2. Consigue la aprobación de una plantilla de mensaje (WhatsApp → Plantillas).\n3. Invita a tu equipo (Configuración → Miembros).\n\nEste enlace lleva al inicio de sesión; solo los miembros del espacio de trabajo pueden abrirlo.",
+    "newDeviceSubject": "Nuevo inicio de sesión en tu cuenta de Bodhinox",
+    "newDeviceBody": "Se inició sesión en tu cuenta de Bodhinox desde un dispositivo nuevo.\nDispositivo: {device}\nHora: {time}\nDirección IP: {ip}\nPaís: {country}\nEspacio de trabajo: {workspace}\nSi fuiste tú, no tienes que hacer nada.\nSi no fuiste tú, abre este enlace en las próximas 24 horas para cerrar la sesión en todas partes y elegir una contraseña nueva: {blockLink}",
+    "approveDeviceSubject": "Aprueba un dispositivo nuevo para Bodhinox",
+    "approveDeviceBody": "Alguien inició sesión en tu cuenta de Bodhinox con la contraseña correcta desde un dispositivo nuevo. Este espacio de trabajo necesita que lo apruebes primero.\nDispositivo: {device}\nHora: {time}\nDirección IP: {ip}\nPaís: {country}\nEspacio de trabajo: {workspace}\nSi fuiste tú, aprueba el dispositivo en 10 minutos y vuelve a iniciar sesión: {approveLink}\nSi no fuiste tú, abre este enlace para cerrar la sesión en todas partes y elegir una contraseña nueva: {blockLink}",
+    "unknownDetail": "Desconocido"
   },
   "Notifications": {
     "unreadCount": "{count} sin leer",
@@ -9788,6 +9869,9 @@
     "demo": {
       "noConnect": "Este es el espacio de demostración, así que no se puede conectar ningún número de WhatsApp, cuenta de Instagram ni cuenta de Meta Ads.",
       "notSent": "Este es un espacio de trabajo de demostración, así que esto no se envía."
+    },
+    "spam": {
+      "invalid_settings": "Revisa las reglas de spam: hasta 100 palabras o frases bloqueadas, cada una de 2 a 40 caracteres."
     }
   },
   "Api": {
@@ -10347,6 +10431,17 @@
       "replyTime": "Tiempo de respuesta",
       "routing": "Enrutamiento",
       "assignment": "Asignación"
+    },
+    "spamProtection": {
+      "title": "Protección contra spam",
+      "description": "Estas reglas mueven solas un chat de WhatsApp a Spam. Nunca mueven a un contacto que hayas añadido o importado, al que tu equipo haya respondido o que tenga un pedido, trato, cita o pago. No se elimina nada, y STOP y START siempre funcionan.",
+      "links": "Enlaces de números desconocidos",
+      "repeats": "El mismo texto enviado 3 veces en una hora",
+      "blockedWords": "Palabras bloqueadas",
+      "blockedWordsHelp": "Una palabra o frase por línea, hasta {max}. Cada una puede tener de 2 a {length} caracteres.",
+      "blockedWordsInvalid": "Usa hasta {max} palabras o frases, cada una de 2 a {length} caracteres.",
+      "save": "Guardar",
+      "saved": "Protección contra spam guardada"
     }
   },
   "Plan": {
@@ -13157,6 +13252,33 @@
           "noProducts": "Aún no hay productos publicados.",
           "save": "Guardar",
           "saved": "Página de enlaces guardada"
+        },
+        "cartSeries": {
+          "title": "Serie de carrito abandonado",
+          "help": "Envía hasta 3 recordatorios por carrito, cada uno con su plantilla y, si quieres, un código de descuento de un solo uso. La serie se detiene cuando el cliente compra, vacía el carrito o se da de baja, o cuando un agente toma el chat. Sin recordatorios aquí, se envía uno solo, como está en Avisos y mensajes.",
+          "firstDelay": "El primer recordatorio sale {minutes} minutos después de que el carrito tenga productos por primera vez. Cámbialo en Avisos y mensajes.",
+          "firstDelayOff": "Los recordatorios de carrito están desactivados en Avisos y mensajes, así que no se envía nada. Actívalos allí primero.",
+          "step": "Recordatorio {number}",
+          "waitAfter": "Espera tras el recordatorio anterior (horas, de 1 a 72)",
+          "template": "Plantilla de marketing",
+          "variablesHelp": "Variables de la plantilla: '{{'1'}}' nombre del cliente, '{{'2'}}' enlace de pago, '{{'3'}}' código de descuento, '{{'4'}}' horas de validez del código. Dentro de la ventana de 24 horas se envía un texto simple con el mismo enlace y código.",
+          "addCoupon": "Añadir un código de descuento",
+          "percent": "Descuento (%)",
+          "validHours": "Válido durante (horas, de 1 a 168)",
+          "addStep": "Añadir recordatorio",
+          "removeStep": "Quitar",
+          "save": "Guardar",
+          "saved": "Recordatorios de carrito guardados",
+          "linkNote": "El enlace del carrito permanece abierto 7 días como máximo. Los recordatorios posteriores no se envían.",
+          "statsSent": "Últimos 30 días: {count} enviados",
+          "statsNotSent": "{count} no enviados",
+          "statsReview": "{count} por revisar",
+          "errors": {
+            "template": "Elige una plantilla de marketing que exista en este espacio de trabajo.",
+            "templateNeedsCode": "Un recordatorio con código de descuento necesita una plantilla que use '{{'3'}}'; si no, el código no llegaría al cliente.",
+            "templateHasCode": "Esta plantilla usa '{{'3'}}' o '{{'4'}}'. Añade un código de descuento al recordatorio o elige una plantilla sin ellas.",
+            "invalid": "Revisa los recordatorios: cada uno necesita una plantilla, y las horas y el descuento deben estar dentro del rango."
+          }
         }
       },
       "states": "Estados",
@@ -15132,6 +15254,14 @@
     "draftNote": "El flujo se guarda como borrador y nunca se activa automáticamente. Cada intento usa un cuarto de crédito de IA.",
     "ideasLabel": "O empieza con una idea",
     "ideas": {
+      "commentDm": {
+        "label": "Comentario a DM",
+        "goal": "Cuando alguien comente en cualquier publicación, dale las gracias en público y envíale un mensaje privado con un botón. Cuando lo toque, pregunta qué busca y pasa la conversación al equipo."
+      },
+      "storyReply": {
+        "label": "Respuestas a historias",
+        "goal": "Cuando alguien responda a una historia, dale las gracias, pregunta con unos botones qué le gustaría saber y pasa la conversación a una persona cuando quiera hablar con alguien."
+      },
       "orders": {
         "label": "Seguir pedidos",
         "goal": "Cuando un cliente pregunte por su pedido, pide el número de pedido, comparte el estado más reciente y ofrece ponerlo en contacto con el equipo."
@@ -18345,7 +18475,8 @@
     "reviewLabel2": "Malo",
     "reviewLabel1": "Muy malo",
     "reviewThanks": "¡Gracias! Añade unas palabras al respecto, o simplemente omite este paso.",
-    "digitalDelivery": "Gracias por tu pedido {ref}. Tu descarga está lista: {url}"
+    "digitalDelivery": "Gracias por tu pedido {ref}. Tu descarga está lista: {url}",
+    "abandonedCartCoupon": "Usa el código {code} y obtén un {percent}% de descuento. Válido durante {hours} horas."
   },
   "AiSettings": {
     "features": {
@@ -20448,6 +20579,7 @@
       "last_channel": "Mantén al menos un canal activado.",
       "plan_required": "Tu plan no incluye {channel}. Mejora tu plan para activarlo.",
       "platform_off": "{channel} aún no está disponible.",
+      "channel_turned_off": "Activa {channel} en Ajustes primero.",
       "saveFailed": "No se pudieron guardar los canales. Inténtalo de nuevo.",
       "loadFailed": "No se pudieron cargar los canales."
     }
@@ -21340,6 +21472,16 @@
         "invalid": "Instagram no puede aceptar esta solicitud.",
         "staging_refused": "El sitio de pruebas no puede modificar comentarios en Instagram.",
         "generic": "Algo salió mal. Inténtalo de nuevo."
+      },
+      "autoHidden": {
+        "link": "Oculto automáticamente: enlace",
+        "word": "Oculto automáticamente: palabra bloqueada",
+        "ai_spam": "Oculto automáticamente: spam según la IA"
+      },
+      "notAutoHidden": {
+        "link": "No se ocultó automáticamente (enlace).",
+        "word": "No se ocultó automáticamente (palabra bloqueada).",
+        "ai_spam": "No se ocultó automáticamente (spam según la IA)."
       }
     },
     "automationSettings": {
@@ -21360,7 +21502,19 @@
       "sentLastHour": "{count, plural, one {# enviado en la última hora} other {# enviados en la última hora}}",
       "saveLimits": "Guardar límites",
       "limitsSaved": "Límites guardados.",
-      "invalidLimit": "Escribe un número entero de {min} a {max}, o déjalo vacío para no poner límite."
+      "invalidLimit": "Escribe un número entero de {min} a {max}, o déjalo vacío para no poner límite.",
+      "autoHideTitle": "Ocultar comentarios automáticamente",
+      "autoHideLinks": "Ocultar comentarios con un enlace",
+      "autoHideLinksHelp": "Direcciones web como example.com. Las menciones y los hashtags no cuentan.",
+      "autoHideAiSpam": "Ocultar comentarios que la IA considera spam",
+      "autoHideAiSpamHelp": "Funciona mientras las respuestas de IA a comentarios están activadas.",
+      "autoHideWords": "Palabras bloqueadas",
+      "autoHideWordsHelp": "Una palabra o frase por línea, hasta {max}. No importan las mayúsculas y solo coinciden palabras completas.",
+      "autoHideWordsInvalid": "Usa de {min} a {max} caracteres por línea y un máximo de {count} líneas.",
+      "autoHideSave": "Guardar reglas",
+      "autoHideSaved": "Reglas guardadas.",
+      "autoHiddenLastDay": "{count, plural, one {# comentario ocultado automáticamente en las últimas 24 horas} other {# comentarios ocultados automáticamente en las últimas 24 horas}}",
+      "autoHideFooter": "Un comentario oculto no inicia ninguna automatización. Búscalo en Moderar para volver a mostrarlo. En un directo no se ocultan comentarios por enlaces ni palabras."
     }
   },
   "AutomationList": {
@@ -23530,7 +23684,8 @@
     "open": "Abrir",
     "openNamed": "Abrir {name}",
     "opening": "Abriendo…",
-    "settings": "Ajustes del espacio de trabajo"
+    "settings": "Ajustes del espacio de trabajo",
+    "deviceApprovalRequired": "Este espacio de trabajo aprueba los dispositivos nuevos. Abre el enlace que te enviamos por correo e inténtalo de nuevo. Si no llega ningún correo, cierra la sesión y vuelve a iniciarla en este dispositivo."
   },
   "WorkspaceLink": {
     "checking": "Abriendo tu espacio de trabajo…",
@@ -25138,7 +25293,9 @@
       "total_limit": "Has llegado a 1000 enlaces, incluidos los archivados. Restaura y edita un enlace archivado.",
       "number_not_found": "Este número no se puede usar para un enlace. Elige otro.",
       "tag_not_found": "Esta etiqueta ya no existe. Elige otra.",
-      "invalid": "Revisa el nombre y el mensaje. El mensaje no puede contener un código (ref ...)."
+      "invalid": "Revisa el nombre y el mensaje. El mensaje no puede contener un código (ref ...).",
+      "member_not_found": "Esta persona no puede recibir chats. Elige otra.",
+      "team_not_found": "Este equipo ya no existe. Elige otro."
     },
     "csv": {
       "name": "Nombre",
@@ -25149,7 +25306,73 @@
       "clicks": "Clics (90 días)",
       "chats": "Chats",
       "contacts": "Contactos",
-      "archived": "Archivado"
+      "archived": "Archivado",
+      "assignedTo": "Asignado a",
+      "assignment": "Asignación",
+      "assigneeGone": "Ya no existe",
+      "mode": {
+        "if_unassigned": "Si nadie tiene el chat",
+        "always": "Siempre"
+      }
+    },
+    "assignsTo": "Los chats van a {name}",
+    "assigneeCannot": "{name} ya no puede recibir chats: deciden tus reglas de asignación",
+    "assigneeGone": "La persona o el equipo ya no existe: deciden tus reglas de asignación",
+    "assign": "Asignar los chats a (opcional)",
+    "assignNobody": "Nadie",
+    "assignMembers": "Compañeros",
+    "assignTeams": "Equipos",
+    "assignHint": "Si la persona está ausente, llegó a su límite de chats o no tiene acceso al número, deciden tus reglas de asignación. Un equipo se turna. Funciona aunque la asignación automática esté desactivada.",
+    "assignMode": "Cuándo",
+    "mode": {
+      "if_unassigned": "Solo si nadie tiene el chat",
+      "always": "Siempre"
+    },
+    "modeHint": {
+      "if_unassigned": "Primero responden los flujos y la IA. El chat se asigna cuando lo entregan, hasta 24 horas después del mensaje.",
+      "always": "Quita el chat a un bot o a otro compañero. La IA deja de responder en él. Un flujo que ya está en marcha continúa hasta terminar."
+    },
+    "bulk": {
+      "members": "Crear un enlace para cada compañero",
+      "teams": "Crear un enlace para cada equipo",
+      "desc": "Cada uno recibe un enlace que le asigna los chats. Se omite a quien ya tiene un enlace en uso.",
+      "create": "Crear enlaces",
+      "done": "{created, plural, one {# enlace creado} other {# enlaces creados}}, {skipped} omitidos"
+    },
+    "print": "Imprimir hoja de códigos QR",
+    "printFailed": "No se pudo abrir la hoja de códigos QR. Inicia sesión de nuevo e inténtalo otra vez.",
+    "report": {
+      "title": "Resultados por persona y equipo",
+      "desc": "Los clics son de los últimos 90 días. Los chats y contactos son de siempre, incluidos los enlaces archivados. Los resultados van con quien tiene cada enlace ahora.",
+      "failed": "No se pudieron cargar los resultados. Inténtalo de nuevo.",
+      "who": "Los chats van a",
+      "links": "Enlaces",
+      "clicks": "Clics",
+      "chats": "Chats",
+      "contacts": "Contactos",
+      "assigned": "Asignados por enlace"
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Comprobando tu enlace...",
+    "approveTitle": "¿Aprobar este dispositivo?",
+    "approveDesc": "Alguien inició sesión con tu contraseña en este dispositivo. Apruébalo solo si fuiste tú.",
+    "approveButton": "Aprobar este dispositivo",
+    "blockTitle": "¿No fuiste tú?",
+    "blockDesc": "Cerraremos tu sesión en todas partes y anularemos tu contraseña. Después eliges una nueva.",
+    "blockButton": "No fui yo: proteger mi cuenta",
+    "device": "Dispositivo",
+    "time": "Hora",
+    "country": "País",
+    "unknown": "Desconocido",
+    "working": "Un momento...",
+    "doneTitle": "Dispositivo aprobado",
+    "doneDesc": "Vuelve a ese dispositivo e inicia sesión de nuevo.",
+    "signIn": "Ir a iniciar sesión",
+    "expiredTitle": "Este enlace ya no es válido",
+    "expiredDesc": "Los enlaces de dispositivo funcionan una sola vez y caducan pasado un tiempo. Inicia sesión de nuevo para recibir otro. Si no fuiste tú, restablece tu contraseña.",
+    "backToSignIn": "Volver a iniciar sesión",
+    "rateLimited": "Demasiados intentos. Inténtalo más tarde.",
+    "failed": "No funcionó. Inténtalo de nuevo."
   }
 }

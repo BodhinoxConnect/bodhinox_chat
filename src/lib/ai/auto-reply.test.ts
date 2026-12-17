@@ -79,7 +79,7 @@ vi.mock('@/lib/whatsapp/ingest', () => ({
     assertLease()
     h.stageCalls.push({ accountId, messageId, stage })
     const key = `${messageId}:${stage}`
-    if (h.stages.has(key)) return h.stages.get(key)
+    if (h.stages.has(key)) { const kept = h.stages.get(key); if (kept instanceof Error) throw kept; return kept }
     const result = await action(); h.stages.set(key, result); return result
   },
 }))
@@ -151,6 +151,7 @@ const holding = vi.hoisted(() => ({ text: 'Thanks for waiting! Our team will rep
 vi.mock('./holding-message', () => ({ resolveHoldingMessage: vi.fn(async () => holding.text) }))
 const AI_HOLDING_MESSAGE = holding.text
 
+import { UncertainDispatchError } from '@/lib/jobs/dispatch'
 import { AI_AUTO_REPLY_BURST_JOB, AI_BURST_WAIT_MS, dispatchInboundToAiReply, handleAutoReplyBurstJob, handleAutoReplyRetryJob, MAX_RATE_LIMIT_RETRIES, recordUnreadableInbound } from './auto-reply'
 
 const RESERVATION = { reservation: true }
@@ -1108,6 +1109,26 @@ describe('burst wait', () => {
     expect(h.enqueueJob).not.toHaveBeenCalled()
   })
 
+  it('a chat moved to Spam while the reply waited: no model call, holding message, handoff or assignment (spam-a)', async () => {
+    h.state.conv!.spam_at = new Date().toISOString()
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', 'true')
+    try {
+      await handleAutoReplyBurstJob('acct-1', { ...job, requireHandoffOnUnavailable: true })
+      expect(h.reserveAi).not.toHaveBeenCalled()
+      expect(h.generateReply).not.toHaveBeenCalled()
+      expect(h.engineSendText).not.toHaveBeenCalled()
+      expect(h.state.updatePayload).toBeNull()
+      expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
+
+  it('with the spam switch off an earlier mark means nothing to the job', async () => {
+    h.state.conv!.spam_at = new Date().toISOString()
+    vi.stubEnv('WHATSAPP_SPAM_PROTECTION_ENABLED', '')
+    try { await handleAutoReplyBurstJob('acct-1', job) } finally { vi.unstubAllEnvs() }
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+  })
+
   it('answers straight away when the wait cannot be queued', async () => {
     h.enqueueJob.mockRejectedValueOnce(new Error('queue down'))
     expect(await dispatchInboundToAiReply({ ...ARGS, ...ids, inboundRowId: ROW_ID, routingChecked: true, waitForBurst: true })).toBeUndefined()
@@ -1145,6 +1166,53 @@ describe('burst wait', () => {
     await handleAutoReplyBurstJob('acct-1', job)
     expect(h.engineSendText).toHaveBeenCalledTimes(1)
     expect(h.engineSendText).toHaveBeenCalledWith(expect.objectContaining({ text: AI_HOLDING_MESSAGE }))
+    expect(burst.sendAwayMessage).not.toHaveBeenCalled()
+  })
+
+  it('v1.3-k: with tracked links on, a turn without an answer lets the link decide, but not while the rate-limit retry is due', async () => {
+    const ended = { accountId: 'acct-1', conversationId: ids.conversationId, contactId: ids.contactId, messageId: ROW_ID, text: '', aiTurn: 'ended' }
+    h.generateReply.mockResolvedValue({ text: '', handoff: true })
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+    vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true')
+    try {
+      await handleAutoReplyBurstJob('acct-1', job)
+      expect(burst.applyInboundLifecycle.mock.calls).toEqual([[ended]])
+      burst.applyInboundLifecycle.mockClear()
+      h.stages.set(`${ROW_ID}:ai_reply_burst`, { outcome: 'skipped', reason: 'rate_limited_retry' })
+      await handleAutoReplyBurstJob('acct-1', job)
+      expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+      await handleAutoReplyRetryJob('acct-1', { ...job, attempt: 1 })
+      expect(burst.applyInboundLifecycle.mock.calls).toEqual([[ended]])
+      burst.applyInboundLifecycle.mockClear()
+      h.stages.set(`${ROW_ID}:ai_reply_retry:2`, { outcome: 'replied', reason: 'answered' })
+      await handleAutoReplyRetryJob('acct-1', { ...job, attempt: 2 })
+      expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
+
+  it('v1.3-k: a send with an unclear result is routed and the error goes on, with no second message', async () => {
+    const ended = { accountId: 'acct-1', conversationId: ids.conversationId, contactId: ids.contactId, messageId: ROW_ID, text: '', aiTurn: 'ended' }
+    const unclear = new UncertainDispatchError()
+    const runs = [['ai_reply_burst', () => handleAutoReplyBurstJob('acct-1', job)], ['ai_reply_retry:1', () => handleAutoReplyRetryJob('acct-1', { ...job, attempt: 1 })]] as const
+    try {
+      for (const [stage, run] of runs) {
+        h.stages.set(`${ROW_ID}:${stage}`, unclear)
+        burst.applyInboundLifecycle.mockClear()
+        vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', '')
+        await expect(run()).rejects.toBe(unclear)
+        expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+        vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true')
+        await expect(run()).rejects.toBe(unclear)
+        expect(burst.applyInboundLifecycle.mock.calls).toEqual([[ended]])
+        // Any other failure is simply retried.
+        burst.applyInboundLifecycle.mockClear()
+        h.stages.set(`${ROW_ID}:${stage}`, new Error('not sent'))
+        await expect(run()).rejects.toThrow('not sent')
+        expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+      }
+    } finally { vi.unstubAllEnvs() }
+    expect(h.engineSendText).not.toHaveBeenCalled()
     expect(burst.sendAwayMessage).not.toHaveBeenCalled()
   })
 

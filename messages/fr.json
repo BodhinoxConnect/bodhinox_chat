@@ -46,7 +46,8 @@
         "google_terms_required": "Acceptez les conditions d’utilisation sur la page d’inscription, puis continuez avec Google."
       }
     },
-    "continueTo": "Connectez-vous pour accéder à <b>{slug}</b>"
+    "continueTo": "Connectez-vous pour accéder à <b>{slug}</b>",
+    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis reconnectez-vous ici. Le lien fonctionne pendant 10 minutes."
   },
   "Sidebar": {
     "availability": {
@@ -1259,7 +1260,8 @@
       "reminders": "Rappels",
       "labels": "Libellés",
       "failed": "En échec",
-      "title": "Dossiers"
+      "title": "Dossiers",
+      "spam": "Spam"
     },
     "history": {
       "title": "Historique de la discussion",
@@ -1524,6 +1526,49 @@
       "linkBusy": "L’un des contacts est occupé. Réessayez dans un instant.",
       "linkForbidden": "Seuls les admins et les propriétaires peuvent associer des contacts.",
       "linkFailed": "Impossible d’associer les contacts. Réessayez."
+    },
+    "spam": {
+      "markSpam": "Marquer comme spam",
+      "notSpam": "Ce n’est pas un spam",
+      "marked": "Déplacée dans Spam",
+      "cleared": "De retour dans votre boîte de réception",
+      "actionFailed": "Cela n’a pas fonctionné. Réessayez.",
+      "bannerHint": "Aucun bot, aucune réponse ni alerte ne s’exécute pour cette discussion.",
+      "blockOnWhatsApp": "Bloquer sur WhatsApp",
+      "unblockOnWhatsApp": "Débloquer sur WhatsApp",
+      "blockTitle": "Bloquer {name} sur WhatsApp ?",
+      "blockBody": "WhatsApp arrêtera ses messages et ses appels vers ce numéro, et vous ne pourrez pas lui écrire. Cela n’est possible que dans les 24 heures suivant son dernier message.",
+      "unblockTitle": "Débloquer {name} sur WhatsApp ?",
+      "unblockBody": "Cette personne pourra de nouveau écrire à ce numéro.",
+      "cancel": "Annuler",
+      "reasons": {
+        "manual": "Marquée comme spam.",
+        "link": "Déplacée dans Spam : un lien envoyé par un numéro inconnu.",
+        "blocked_word": "Déplacée dans Spam : elle contient un mot bloqué.",
+        "repeated": "Déplacée dans Spam : le même texte a été envoyé plusieurs fois.",
+        "ai": "Déplacée dans Spam : elle ressemble à un spam."
+      },
+      "blockStates": {
+        "blocking": "Blocage sur WhatsApp…",
+        "blocked": "Bloqué sur WhatsApp.",
+        "unblocking": "Déblocage sur WhatsApp…",
+        "failed": "Le blocage WhatsApp n’a pas changé.",
+        "unknown": "On ne sait pas si WhatsApp a appliqué la modification. Vérifiez le numéro dans WhatsApp Manager, puis réessayez."
+      },
+      "blockErrors": {
+        "window_closed": "Vous ne pouvez bloquer une personne que dans les 24 heures suivant son dernier message.",
+        "limit_reached": "Ce numéro a atteint la limite WhatsApp de personnes bloquées.",
+        "rate_limited": "Trop de demandes envoyées à WhatsApp. Réessayez dans quelques minutes.",
+        "self": "Un numéro ne peut pas se bloquer lui-même.",
+        "not_allowed": "WhatsApp ne l’autorise pas pour votre numéro. Vérifiez sa connexion dans les paramètres.",
+        "not_connected": "Ce numéro WhatsApp n’est pas connecté.",
+        "in_progress": "Une demande est déjà en cours. Attendez qu’elle se termine.",
+        "no_phone": "Ce contact n’a pas de numéro de téléphone.",
+        "no_number": "Cette discussion n’a pas de numéro WhatsApp.",
+        "disabled": "Le blocage sur WhatsApp est désactivé.",
+        "suspended": "Votre espace de travail est suspendu, rien n’a donc été envoyé à WhatsApp.",
+        "meta_error": "WhatsApp a refusé la demande."
+      }
     }
   },
   "Contacts": {
@@ -2550,7 +2595,17 @@
       "signOutEverywhere": "Se déconnecter partout",
       "signOutFailed": "Échec de la déconnexion : {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "Ada Lovelace"
+      "fullNamePlaceholder": "Ada Lovelace",
+      "myChatLinks": {
+        "title": "Vos liens de discussion",
+        "footer": "Partagez ces liens ou codes QR. Les discussions qu’ils apportent vous sont attribuées.",
+        "copy": "Copier le lien {name}",
+        "more": "Plus d’actions pour {name}",
+        "qrPng": "Télécharger le code QR (PNG)",
+        "qrSvg": "Télécharger le code QR (SVG)",
+        "copied": "Copié",
+        "copyFailed": "Impossible de copier. Réessayez."
+      }
     },
     "appearance": {
       "title": "Apparence",
@@ -2599,7 +2654,28 @@
         "thisDevice": "Cet appareil",
         "activity": "Active {lastUsed} · Connexion {signedIn}",
         "signOut": "Se déconnecter",
-        "signOutOthers": "{count, plural, one {Déconnecter # autre session} other {Déconnecter # autres sessions}}"
+        "signOutOthers": "{count, plural, one {Déconnecter # autre session} other {Déconnecter # autres sessions}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "Nouveaux appareils",
+        "label": "Approuver les nouveaux appareils",
+        "description": "Quand une personne se connecte à cet espace de travail depuis un nouvel appareil, elle le confirme d’abord avec un lien envoyé par e-mail. Le lien fonctionne pendant 10 minutes. Les personnes déjà connectées le restent.",
+        "readOnly": "Seul le propriétaire peut modifier ce réglage.",
+        "emailMissing": "L’envoi d’e-mails n’est pas configuré : personne ne pourrait confirmer un nouvel appareil. Configurez-le d’abord.",
+        "signInAgain": "Déconnectez-vous puis reconnectez-vous d’abord sur cet appareil, puis activez ce réglage.",
+        "saved": "Enregistré.",
+        "failed": "Impossible d’enregistrer. Réessayez."
+      },
+      "memberSessions": {
+        "title": "Où votre équipe est connectée",
+        "description": "Sessions actives, dans cet espace de travail, des membres ayant un rôle inférieur au vôtre. Déconnecter une session déconnecte ce navigateur partout.",
+        "empty": "Aucun d’eux n’est connecté pour le moment.",
+        "loading": "Chargement des sessions...",
+        "loadFailed": "Impossible de charger les sessions de votre équipe.",
+        "revokeFailed": "Impossible de déconnecter cette session. Réessayez.",
+        "signOut": "Déconnecter",
+        "signOutNamed": "Déconnecter {name}"
       }
     },
     "browserNotifications": {
@@ -2950,6 +3026,17 @@
       "replyTime": "Délai de réponse",
       "routing": "Routage",
       "assignment": "Attribution"
+    },
+    "spamProtection": {
+      "title": "Protection contre le spam",
+      "description": "Ces règles déplacent automatiquement une discussion WhatsApp dans Spam. Elles ne déplacent jamais un contact que vous avez ajouté ou importé, auquel votre équipe a répondu, ou qui a une commande, une affaire, un rendez-vous ou un paiement. Rien n’est supprimé, et STOP et START fonctionnent toujours.",
+      "links": "Liens de numéros inconnus",
+      "repeats": "Le même texte envoyé 3 fois en une heure",
+      "blockedWords": "Mots bloqués",
+      "blockedWordsHelp": "Un mot ou une expression par ligne, jusqu’à {max}. Chacun peut comporter de 2 à {length} caractères.",
+      "blockedWordsInvalid": "Utilisez jusqu’à {max} mots ou expressions, de 2 à {length} caractères chacun.",
+      "save": "Enregistrer",
+      "saved": "Protection contre le spam enregistrée"
     }
   },
   "FormMessages": {
@@ -3527,7 +3614,8 @@
     "open": "Ouvrir",
     "openNamed": "Ouvrir {name}",
     "opening": "Ouverture…",
-    "settings": "Paramètres de l’espace de travail"
+    "settings": "Paramètres de l’espace de travail",
+    "deviceApprovalRequired": "Cet espace de travail approuve les nouveaux appareils. Ouvrez le lien que nous vous avons envoyé par e-mail, puis réessayez. Si aucun e-mail n’arrive, déconnectez-vous puis reconnectez-vous sur cet appareil."
   },
   "WorkspaceLink": {
     "checking": "Ouverture de votre espace de travail…",
@@ -3664,7 +3752,19 @@
       "sentLastHour": "{count, plural, one {# envoi au cours de la dernière heure} other {# envois au cours de la dernière heure}}",
       "saveLimits": "Enregistrer les limites",
       "limitsSaved": "Limites enregistrées.",
-      "invalidLimit": "Saisissez un nombre entier de {min} à {max}, ou laissez vide pour ne pas fixer de limite."
+      "invalidLimit": "Saisissez un nombre entier de {min} à {max}, ou laissez vide pour ne pas fixer de limite.",
+      "autoHideTitle": "Masquer les commentaires automatiquement",
+      "autoHideLinks": "Masquer les commentaires avec un lien",
+      "autoHideLinksHelp": "Adresses web comme example.com. Les mentions et les hashtags ne comptent pas.",
+      "autoHideAiSpam": "Masquer les commentaires que l’IA juge être du spam",
+      "autoHideAiSpamHelp": "Fonctionne tant que les réponses de l’IA aux commentaires sont activées.",
+      "autoHideWords": "Mots bloqués",
+      "autoHideWordsHelp": "Un mot ou une expression par ligne, {max} au maximum. Les majuscules ne comptent pas et seuls les mots entiers correspondent.",
+      "autoHideWordsInvalid": "Utilisez de {min} à {max} caractères par ligne et {count} lignes au maximum.",
+      "autoHideSave": "Enregistrer les règles",
+      "autoHideSaved": "Règles enregistrées.",
+      "autoHiddenLastDay": "{count, plural, one {# commentaire masqué automatiquement ces dernières 24 heures} other {# commentaires masqués automatiquement ces dernières 24 heures}}",
+      "autoHideFooter": "Un commentaire masqué ne lance aucune automatisation. Retrouvez-le dans « Moderate » pour l’afficher à nouveau. Pendant un live, les commentaires ne sont pas masqués à cause d’un lien ou d’un mot."
     }
   },
   "FailureReasons": {
@@ -3718,5 +3818,34 @@
         "advice": "Aucune raison n’a été enregistrée pour cet échec. Ouvrez la discussion pour vérifier le message."
       }
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Vérification de votre lien...",
+    "approveTitle": "Approuver cet appareil ?",
+    "approveDesc": "Quelqu’un s’est connecté avec votre mot de passe sur cet appareil. Ne l’approuvez que si c’était vous.",
+    "approveButton": "Approuver cet appareil",
+    "blockTitle": "Ce n’était pas vous ?",
+    "blockDesc": "Nous vous déconnecterons partout et annulerons votre mot de passe. Vous en choisirez ensuite un nouveau.",
+    "blockButton": "Ce n’était pas moi : protéger mon compte",
+    "device": "Appareil",
+    "time": "Heure",
+    "country": "Pays",
+    "unknown": "Inconnu",
+    "working": "Un instant...",
+    "doneTitle": "Appareil approuvé",
+    "doneDesc": "Retournez sur cet appareil et connectez-vous à nouveau.",
+    "signIn": "Aller à la connexion",
+    "expiredTitle": "Ce lien n’est plus valide",
+    "expiredDesc": "Les liens d’appareil ne fonctionnent qu’une fois et expirent après un certain temps. Connectez-vous à nouveau pour en recevoir un autre. Si vous ne vous êtes pas connecté vous-même, réinitialisez votre mot de passe.",
+    "backToSignIn": "Retour à la connexion",
+    "rateLimited": "Trop de tentatives. Réessayez plus tard.",
+    "failed": "Cela n’a pas fonctionné. Réessayez."
+  },
+  "AuthEmails": {
+    "newDeviceSubject": "Nouvelle connexion à votre compte Bodhinox",
+    "newDeviceBody": "Une connexion à votre compte Bodhinox a eu lieu depuis un nouvel appareil.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, vous n’avez rien à faire.\nSinon, ouvrez ce lien dans les 24 heures pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
+    "approveDeviceSubject": "Approuvez un nouvel appareil pour Bodhinox",
+    "approveDeviceBody": "Quelqu’un s’est connecté à votre compte Bodhinox avec le bon mot de passe depuis un nouvel appareil. Cet espace de travail vous demande de l’approuver d’abord.\nAppareil: {device}\nHeure: {time}\nAdresse IP: {ip}\nPays: {country}\nEspace de travail: {workspace}\nSi c’était vous, approuvez l’appareil dans les 10 minutes, puis reconnectez-vous : {approveLink}\nSinon, ouvrez ce lien pour vous déconnecter partout et choisir un nouveau mot de passe : {blockLink}",
+    "unknownDetail": "Inconnu"
   }
 }

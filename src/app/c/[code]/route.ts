@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 
 import { recordClickAndTarget, resolveChatLink, uncountedTarget } from '@/lib/chat-links/click';
 import { chatSourceTrackingEnabled, CLICK_RECORD_PER_LINK, CODE_RE, UNCOUNTED_HEADER, type Device } from '@/lib/chat-links/config';
-import { classifyDevice, referrerPage } from '@/lib/chat-links/ref';
+import { classifyDevice, pagePath, referrerPage } from '@/lib/chat-links/ref';
 import { checkRateLimit } from '@/lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -39,7 +39,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
       if (!limit.success) full.set(code, limit.reset);
       record = limit.success;
     }
-    return open(await recordClickAndTarget({ ...link, record, ...referrerPage(request.headers.get('referer')), device }));
+    // Our website button names its page in ?p=, because browsers send other sites only the host.
+    const page = referrerPage(request.headers.get('referer'));
+    const path = pagePath(new URL(request.url).searchParams.get('p')) ?? page.path;
+    return open(await recordClickAndTarget({ ...link, record, host: page.host, path, device }));
   } catch (error) {
     console.error('[chat-link] redirect failed', { category: error instanceof Error ? error.name : 'Error' });
     return plain('Link temporarily unavailable', 503);

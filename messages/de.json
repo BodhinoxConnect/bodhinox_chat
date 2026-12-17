@@ -46,7 +46,8 @@
         "google_terms_required": "Akzeptieren Sie auf der Registrierungsseite die Nutzungsbedingungen und fahren Sie dann mit Google fort."
       }
     },
-    "continueTo": "Melden Sie sich an, um zu <b>{slug}</b> zu gelangen"
+    "continueTo": "Melden Sie sich an, um zu <b>{slug}</b> zu gelangen",
+    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und melden Sie sich dann hier erneut an. Der Link gilt 10 Minuten."
   },
   "Sidebar": {
     "availability": {
@@ -1259,7 +1260,8 @@
       "reminders": "Erinnerungen",
       "labels": "Labels",
       "failed": "Fehlgeschlagen",
-      "title": "Ordner"
+      "title": "Ordner",
+      "spam": "Spam"
     },
     "history": {
       "title": "Chatverlauf",
@@ -1524,6 +1526,49 @@
       "linkBusy": "Einer der Kontakte wird gerade bearbeitet. Versuchen Sie es gleich noch einmal.",
       "linkForbidden": "Nur Admins und Inhaber können Kontakte verknüpfen.",
       "linkFailed": "Die Kontakte konnten nicht verknüpft werden. Versuchen Sie es erneut."
+    },
+    "spam": {
+      "markSpam": "Als Spam markieren",
+      "notSpam": "Kein Spam",
+      "marked": "In Spam verschoben",
+      "cleared": "Zurück in Ihrem Posteingang",
+      "actionFailed": "Das hat nicht geklappt. Versuchen Sie es erneut.",
+      "bannerHint": "Für diesen Chat laufen keine Bots, Antworten oder Benachrichtigungen.",
+      "blockOnWhatsApp": "Auf WhatsApp blockieren",
+      "unblockOnWhatsApp": "Auf WhatsApp freigeben",
+      "blockTitle": "{name} auf WhatsApp blockieren?",
+      "blockBody": "WhatsApp stoppt Nachrichten und Anrufe dieser Person an diese Nummer, und Sie können ihr nicht schreiben. Das geht nur innerhalb von 24 Stunden nach ihrer letzten Nachricht.",
+      "unblockTitle": "{name} auf WhatsApp freigeben?",
+      "unblockBody": "Die Person kann dieser Nummer wieder schreiben.",
+      "cancel": "Abbrechen",
+      "reasons": {
+        "manual": "Als Spam markiert.",
+        "link": "In Spam verschoben: ein Link von einer unbekannten Nummer.",
+        "blocked_word": "In Spam verschoben: enthält ein blockiertes Wort.",
+        "repeated": "In Spam verschoben: derselbe Text wurde immer wieder gesendet.",
+        "ai": "In Spam verschoben: sieht nach Spam aus."
+      },
+      "blockStates": {
+        "blocking": "Wird auf WhatsApp blockiert…",
+        "blocked": "Auf WhatsApp blockiert.",
+        "unblocking": "Wird auf WhatsApp freigegeben…",
+        "failed": "Die Blockierung auf WhatsApp wurde nicht geändert.",
+        "unknown": "Es ist unklar, ob WhatsApp die Änderung übernommen hat. Prüfen Sie die Nummer im WhatsApp Manager und versuchen Sie es dann erneut."
+      },
+      "blockErrors": {
+        "window_closed": "Sie können jemanden nur innerhalb von 24 Stunden nach der letzten Nachricht blockieren.",
+        "limit_reached": "Diese Nummer hat das WhatsApp-Limit für blockierte Personen erreicht.",
+        "rate_limited": "Zu viele Anfragen an WhatsApp. Versuchen Sie es in einigen Minuten erneut.",
+        "self": "Eine Nummer kann sich nicht selbst blockieren.",
+        "not_allowed": "WhatsApp erlaubt das für Ihre Nummer nicht. Prüfen Sie die Verbindung in den Einstellungen.",
+        "not_connected": "Diese WhatsApp-Nummer ist nicht verbunden.",
+        "in_progress": "Es läuft bereits eine Anfrage. Warten Sie, bis sie fertig ist.",
+        "no_phone": "Dieser Kontakt hat keine Telefonnummer.",
+        "no_number": "Dieser Chat hat keine WhatsApp-Nummer.",
+        "disabled": "Das Blockieren auf WhatsApp ist ausgeschaltet.",
+        "suspended": "Ihr Workspace ist gesperrt, daher wurde nichts an WhatsApp gesendet.",
+        "meta_error": "WhatsApp hat die Anfrage abgelehnt."
+      }
     }
   },
   "Contacts": {
@@ -2550,7 +2595,17 @@
       "signOutEverywhere": "Überall abmelden",
       "signOutFailed": "Abmeldung fehlgeschlagen: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "Ada Lovelace"
+      "fullNamePlaceholder": "Ada Lovelace",
+      "myChatLinks": {
+        "title": "Ihre Chat-Links",
+        "footer": "Teilen Sie diese Links oder QR-Codes. Die Chats, die darüber kommen, werden Ihnen zugewiesen.",
+        "copy": "Link {name} kopieren",
+        "more": "Weitere Aktionen für {name}",
+        "qrPng": "QR-Code herunterladen (PNG)",
+        "qrSvg": "QR-Code herunterladen (SVG)",
+        "copied": "Kopiert",
+        "copyFailed": "Kopieren nicht möglich. Versuchen Sie es noch einmal."
+      }
     },
     "appearance": {
       "title": "Darstellung",
@@ -2599,7 +2654,28 @@
         "thisDevice": "Dieses Gerät",
         "activity": "Aktiv {lastUsed} · Angemeldet {signedIn}",
         "signOut": "Abmelden",
-        "signOutOthers": "{count, plural, one {# andere Sitzung abmelden} other {# andere Sitzungen abmelden}}"
+        "signOutOthers": "{count, plural, one {# andere Sitzung abmelden} other {# andere Sitzungen abmelden}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "Neue Geräte",
+        "label": "Neue Geräte genehmigen",
+        "description": "Wenn sich jemand auf einem neuen Gerät bei diesem Arbeitsbereich anmeldet, bestätigt er es zuerst über einen Link, den wir per E-Mail senden. Der Link gilt 10 Minuten. Wer bereits angemeldet ist, bleibt angemeldet.",
+        "readOnly": "Nur der Inhaber kann dies ändern.",
+        "emailMissing": "Der E-Mail-Versand ist nicht eingerichtet, daher könnte niemand ein neues Gerät bestätigen. Richten Sie ihn zuerst ein.",
+        "signInAgain": "Melden Sie sich auf diesem Gerät zuerst ab und wieder an und schalten Sie dies dann ein.",
+        "saved": "Gespeichert.",
+        "failed": "Das konnte nicht gespeichert werden. Versuchen Sie es erneut."
+      },
+      "memberSessions": {
+        "title": "Wo Ihr Team angemeldet ist",
+        "description": "Aktive Sitzungen von Mitgliedern mit einer niedrigeren Rolle als Ihrer in diesem Arbeitsbereich. Beim Abmelden einer Sitzung wird dieser Browser überall abgemeldet.",
+        "empty": "Derzeit ist niemand davon angemeldet.",
+        "loading": "Sitzungen werden geladen...",
+        "loadFailed": "Die Sitzungen Ihres Teams konnten nicht geladen werden.",
+        "revokeFailed": "Diese Sitzung konnte nicht abgemeldet werden. Versuchen Sie es erneut.",
+        "signOut": "Abmelden",
+        "signOutNamed": "{name} abmelden"
       }
     },
     "browserNotifications": {
@@ -2950,6 +3026,17 @@
       "replyTime": "Antwortzeit",
       "routing": "Routing",
       "assignment": "Zuweisung"
+    },
+    "spamProtection": {
+      "title": "Spamschutz",
+      "description": "Diese Regeln verschieben einen WhatsApp-Chat automatisch in Spam. Sie verschieben nie einen Kontakt, den Sie hinzugefügt oder importiert haben, dem Ihr Team geantwortet hat oder der eine Bestellung, einen Deal, einen Termin oder eine Zahlung hat. Nichts wird gelöscht, und STOP und START funktionieren immer.",
+      "links": "Links von unbekannten Nummern",
+      "repeats": "Derselbe Text 3-mal in einer Stunde",
+      "blockedWords": "Blockierte Wörter",
+      "blockedWordsHelp": "Ein Wort oder Ausdruck pro Zeile, bis zu {max}. Jeder kann 2 bis {length} Zeichen haben.",
+      "blockedWordsInvalid": "Verwenden Sie bis zu {max} Wörter oder Ausdrücke mit je 2 bis {length} Zeichen.",
+      "save": "Speichern",
+      "saved": "Spamschutz gespeichert"
     }
   },
   "FormMessages": {
@@ -3527,7 +3614,8 @@
     "open": "Öffnen",
     "openNamed": "{name} öffnen",
     "opening": "Wird geöffnet…",
-    "settings": "Workspace-Einstellungen"
+    "settings": "Workspace-Einstellungen",
+    "deviceApprovalRequired": "Dieser Arbeitsbereich genehmigt neue Geräte. Öffnen Sie den Link, den wir Ihnen per E-Mail gesendet haben, und versuchen Sie es erneut. Wenn keine E-Mail ankommt, melden Sie sich auf diesem Gerät ab und wieder an."
   },
   "WorkspaceLink": {
     "checking": "Ihr Workspace wird geöffnet…",
@@ -3664,7 +3752,19 @@
       "sentLastHour": "{count, plural, one {# in der letzten Stunde gesendet} other {# in der letzten Stunde gesendet}}",
       "saveLimits": "Limits speichern",
       "limitsSaved": "Limits gespeichert.",
-      "invalidLimit": "Geben Sie eine ganze Zahl von {min} bis {max} ein oder lassen Sie das Feld für kein Limit leer."
+      "invalidLimit": "Geben Sie eine ganze Zahl von {min} bis {max} ein oder lassen Sie das Feld für kein Limit leer.",
+      "autoHideTitle": "Kommentare automatisch verbergen",
+      "autoHideLinks": "Kommentare mit Link verbergen",
+      "autoHideLinksHelp": "Webadressen wie example.com. Erwähnungen und Hashtags zählen nicht.",
+      "autoHideAiSpam": "Kommentare verbergen, die die KI als Spam einstuft",
+      "autoHideAiSpamHelp": "Funktioniert, solange KI-Antworten auf Kommentare eingeschaltet sind.",
+      "autoHideWords": "Gesperrte Wörter",
+      "autoHideWordsHelp": "Ein Wort oder Ausdruck pro Zeile, höchstens {max}. Groß- und Kleinschreibung spielt keine Rolle, und nur ganze Wörter zählen.",
+      "autoHideWordsInvalid": "Verwenden Sie {min} bis {max} Zeichen pro Zeile und höchstens {count} Zeilen.",
+      "autoHideSave": "Regeln speichern",
+      "autoHideSaved": "Regeln gespeichert.",
+      "autoHiddenLastDay": "{count, plural, one {# Kommentar in den letzten 24 Stunden automatisch verborgen} other {# Kommentare in den letzten 24 Stunden automatisch verborgen}}",
+      "autoHideFooter": "Ein verborgener Kommentar startet keine Automatisierung. Unter „Moderate“ können Sie ihn wieder anzeigen. In einem Live-Video werden Kommentare nicht wegen Links oder Wörtern verborgen."
     }
   },
   "FailureReasons": {
@@ -3718,5 +3818,34 @@
         "advice": "Für diesen Fehler wurde kein Grund gespeichert. Öffnen Sie den Chat, um die Nachricht zu prüfen."
       }
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Ihr Link wird geprüft...",
+    "approveTitle": "Dieses Gerät genehmigen?",
+    "approveDesc": "Jemand hat sich auf diesem Gerät mit Ihrem Passwort angemeldet. Genehmigen Sie es nur, wenn Sie es waren.",
+    "approveButton": "Dieses Gerät genehmigen",
+    "blockTitle": "Waren Sie das nicht?",
+    "blockDesc": "Wir melden Sie überall ab und machen Ihr Passwort ungültig. Danach wählen Sie ein neues.",
+    "blockButton": "Das war ich nicht: mein Konto schützen",
+    "device": "Gerät",
+    "time": "Zeit",
+    "country": "Land",
+    "unknown": "Unbekannt",
+    "working": "Einen Moment...",
+    "doneTitle": "Gerät genehmigt",
+    "doneDesc": "Gehen Sie zurück zu diesem Gerät und melden Sie sich erneut an.",
+    "signIn": "Zur Anmeldung",
+    "expiredTitle": "Dieser Link ist nicht mehr gültig",
+    "expiredDesc": "Gerätelinks funktionieren einmal und laufen nach einiger Zeit ab. Melden Sie sich erneut an, um einen neuen zu erhalten. Wenn Sie sich nicht selbst angemeldet haben, setzen Sie Ihr Passwort zurück.",
+    "backToSignIn": "Zurück zur Anmeldung",
+    "rateLimited": "Zu viele Versuche. Versuchen Sie es später erneut.",
+    "failed": "Das hat nicht funktioniert. Versuchen Sie es erneut."
+  },
+  "AuthEmails": {
+    "newDeviceSubject": "Neue Anmeldung bei Ihrem Bodhinox-Konto",
+    "newDeviceBody": "Bei Ihrem Bodhinox-Konto gab es eine Anmeldung auf einem neuen Gerät.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, müssen Sie nichts tun.\nWenn nicht, öffnen Sie innerhalb von 24 Stunden diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
+    "approveDeviceSubject": "Neues Gerät für Bodhinox genehmigen",
+    "approveDeviceBody": "Jemand hat sich auf einem neuen Gerät mit dem richtigen Passwort bei Ihrem Bodhinox-Konto angemeldet. In diesem Arbeitsbereich müssen Sie das Gerät zuerst genehmigen.\nGerät: {device}\nZeit: {time}\nIP-Adresse: {ip}\nLand: {country}\nArbeitsbereich: {workspace}\nWenn Sie das waren, genehmigen Sie das Gerät innerhalb von 10 Minuten und melden Sie sich dann erneut an: {approveLink}\nWenn nicht, öffnen Sie diesen Link, um sich überall abzumelden und ein neues Passwort zu wählen: {blockLink}",
+    "unknownDetail": "Unbekannt"
   }
 }

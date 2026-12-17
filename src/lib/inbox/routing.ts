@@ -2,6 +2,7 @@ import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext, type TenantTransaction } from '@/lib/db/tenant';
 import { teamExists, teamMemberIds } from '@/lib/teams/teams';
 import { membersWithChannelAccess, type ConversationChannelRef } from './channel-access';
+import { notSpamSql } from './spam/config';
 import { AUTO_ASSIGN_MODES, type AutoAssignMode } from '@/types';
 import { webchatEnabled } from '@/lib/webchat/config';
 
@@ -236,6 +237,18 @@ export async function withoutAway(tx: TenantTransaction, accountId: string, memb
   return new Set([...members].filter((id) => !skip.has(id)));
 }
 
+/**
+ * The target with a team resolved to its members, and those who may take this conversation now: an owner, admin or
+ * agent with access to its channel, not Away and under their max_open_conversations.
+ */
+export async function eligibleForAssignTo(tx: TenantTransaction, accountId: string, target: AssignTo,
+  conversation: ConversationChannelRef): Promise<{ assignTo: AssignTo; eligible: Set<string> }> {
+  const assignTo = await resolveAssignTo(tx, accountId, target);
+  const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
+    await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), conversation)));
+  return { assignTo, eligible };
+}
+
 // ---------------------------------------------------------------- admin CRUD
 
 type RuleRow = {
@@ -398,7 +411,7 @@ export async function withinCapacity(tx: TenantTransaction, accountId: string, m
   const rows = await tx.$queryRaw<{ user_id: string; open: number; max: number | null }[]>`
     SELECT m.user_id::text AS user_id, m.max_open_conversations AS max,
       CASE WHEN m.max_open_conversations IS NULL THEN 0 ELSE (SELECT count(*)::int FROM conversations c
-        WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id AND c.status <> 'closed') END AS open
+        WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id AND c.status <> 'closed' ${notSpamSql('c')}) END AS open
     FROM account_memberships m
     WHERE m.account_id=${accountId}::uuid AND m.user_id=ANY(${ids}::uuid[])`;
   const room = new Set(rows.filter((row) => hasCapacity(row.open, row.max)).map((row) => row.user_id.toLowerCase()));
@@ -459,10 +472,8 @@ export async function pickRoutingRule(
     const locked = await tx.$queryRaw<{ last: string | null }[]>`SELECT round_robin_last_user_id::text AS last FROM routing_rules
       WHERE account_id=${accountId}::uuid AND id=${rule.id}::uuid AND enabled FOR UPDATE`;
     if (!locked.length) continue;
-    const assignTo = await resolveAssignTo(tx, accountId, parsed.assignTo);
     // An agent at their max_open_conversations, limited to other channels, or Away is skipped; if none is left the rule falls through.
-    const eligible = await withinCapacity(tx, accountId, await withoutAway(tx, accountId,
-      await membersWithChannelAccess(tx, accountId, await eligibleMembers(tx, accountId, ruleMembers(assignTo)), channelRef(context))));
+    const { assignTo, eligible } = await eligibleForAssignTo(tx, accountId, parsed.assignTo, channelRef(context));
     const assignee = pickAssignee(assignTo, eligible, locked[0].last);
     // A matching rule whose members all left (or whose team is empty or gone) falls through to the next rule.
     if (!assignee) continue;
@@ -538,7 +549,7 @@ export async function runReassign(accountId: string, raw: Record<string, unknown
         EXISTS(SELECT 1 FROM messages m WHERE m.account_id=c.account_id AND m.conversation_id=c.id
           AND m.sender_type='agent' AND m.created_at >= ${new Date(job.assignedAt)}) AS answered
       FROM conversations c
-      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid FOR UPDATE OF c`;
+      WHERE c.account_id=${accountId}::uuid AND c.id=${job.conversationId}::uuid ${notSpamSql('c')} FOR UPDATE OF c`;
     const row = conversation[0];
     if (!row || row.status === 'closed' || row.answered || row.reopened_count !== job.cycle
       || row.assigned_agent_id?.toLowerCase() !== job.assignee) return 'stale';
@@ -595,7 +606,7 @@ export async function getMemberCapacity(tenant: TenantContext, userId: string): 
   const rows = await withTenant(tenant, (tx) => tx.$queryRaw<MemberCapacity[]>`
     SELECT m.user_id::text AS user_id, m.max_open_conversations,
       (SELECT count(*)::int FROM conversations c WHERE c.account_id=m.account_id AND c.assigned_agent_id=m.user_id
-        AND c.status <> 'closed') AS open_conversations
+        AND c.status <> 'closed' ${notSpamSql('c')}) AS open_conversations
     FROM account_memberships m WHERE m.account_id=${tenant.accountId}::uuid AND m.user_id=${userId}::uuid`);
   if (!rows[0]) throw new RoutingRuleError('not_found', 404);
   return rows[0];

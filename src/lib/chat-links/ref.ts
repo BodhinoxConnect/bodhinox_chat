@@ -52,6 +52,12 @@ export function referrerPage(referer: string | null | undefined): ReferrerPage {
   }
 }
 
+/** The page our website button names (?p=): a path on that site, without its query or hash. Null for anything else. */
+export function pagePath(raw: string | null | undefined): string | null {
+  const path = (raw ?? '').split(/[?#]/, 1)[0];
+  return path.length <= 300 && /^\/(?!\/)[^\\\u0000-\u001f\u007f-\u009f]*$/.test(path) ? path : null;
+}
+
 /** The public address of a code: the optional short domain (https only), else the app's own. Server only (reads env). */
 export function trackedUrl(code: string): string {
   let base = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';

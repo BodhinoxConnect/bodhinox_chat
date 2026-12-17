@@ -46,7 +46,8 @@
         "google_terms_required": "Accept the terms of service on the sign-up page, then continue with Google."
       }
     },
-    "continueTo": "Sign in to continue to <b>{slug}</b>"
+    "continueTo": "Sign in to continue to <b>{slug}</b>",
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then sign in again here. The link works for 10 minutes."
   },
   "Sidebar": {
     "availability": {
@@ -1259,7 +1260,8 @@
       "reminders": "Reminders",
       "labels": "Labels",
       "failed": "Failed",
-      "title": "Folders"
+      "title": "Folders",
+      "spam": "Spam"
     },
     "history": {
       "title": "Chat history",
@@ -1524,6 +1526,49 @@
       "linkBusy": "One of the contacts is busy. Try again in a moment.",
       "linkForbidden": "Only admins and owners can link contacts.",
       "linkFailed": "Could not link the contacts. Try again."
+    },
+    "spam": {
+      "markSpam": "Mark as spam",
+      "notSpam": "Not spam",
+      "marked": "Moved to Spam",
+      "cleared": "Moved back to your inbox",
+      "actionFailed": "That did not work. Try again.",
+      "bannerHint": "No bots, replies or alerts run for this chat.",
+      "blockOnWhatsApp": "Block on WhatsApp",
+      "unblockOnWhatsApp": "Unblock on WhatsApp",
+      "blockTitle": "Block {name} on WhatsApp?",
+      "blockBody": "WhatsApp will stop their messages and calls to this number, and you cannot message them. This works only within 24 hours of their last message.",
+      "unblockTitle": "Unblock {name} on WhatsApp?",
+      "unblockBody": "They can message this number again.",
+      "cancel": "Cancel",
+      "reasons": {
+        "manual": "Marked as spam.",
+        "link": "Moved to Spam: a link from an unknown number.",
+        "blocked_word": "Moved to Spam: it contains a blocked word.",
+        "repeated": "Moved to Spam: the same text was sent again and again.",
+        "ai": "Moved to Spam: it looks like spam."
+      },
+      "blockStates": {
+        "blocking": "Blocking on WhatsApp…",
+        "blocked": "Blocked on WhatsApp.",
+        "unblocking": "Unblocking on WhatsApp…",
+        "failed": "The WhatsApp block did not change.",
+        "unknown": "It is not clear whether WhatsApp made the change. Check the number in WhatsApp Manager, then try again."
+      },
+      "blockErrors": {
+        "window_closed": "You can block someone only within 24 hours of their last message.",
+        "limit_reached": "This number has reached WhatsApp’s limit of blocked people.",
+        "rate_limited": "Too many requests to WhatsApp. Try again in a few minutes.",
+        "self": "A number cannot block itself.",
+        "not_allowed": "WhatsApp does not allow this for your number. Check its connection in Settings.",
+        "not_connected": "This WhatsApp number is not connected.",
+        "in_progress": "A request is already running. Wait for it to finish.",
+        "no_phone": "This contact has no phone number.",
+        "no_number": "This chat has no WhatsApp number.",
+        "disabled": "Blocking on WhatsApp is turned off.",
+        "suspended": "Your workspace is suspended, so nothing was sent to WhatsApp.",
+        "meta_error": "WhatsApp refused the request."
+      }
     }
   },
   "Contacts": {
@@ -6098,7 +6143,17 @@
       "signOutEverywhere": "Sign out everywhere",
       "signOutFailed": "Sign-out failed: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "Ada Lovelace"
+      "fullNamePlaceholder": "Ada Lovelace",
+      "myChatLinks": {
+        "title": "Your chat links",
+        "footer": "Share these links or QR codes. The chats they bring are assigned to you.",
+        "copy": "Copy the link {name}",
+        "more": "More actions for {name}",
+        "qrPng": "Download QR code (PNG)",
+        "qrSvg": "Download QR code (SVG)",
+        "copied": "Copied",
+        "copyFailed": "Couldn't copy. Try again."
+      }
     },
     "appearance": {
       "title": "Appearance",
@@ -6147,7 +6202,28 @@
         "thisDevice": "This device",
         "activity": "Active {lastUsed} · Signed in {signedIn}",
         "signOut": "Sign out",
-        "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}"
+        "signOutOthers": "{count, plural, one {Sign out of # other session} other {Sign out of # other sessions}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "New devices",
+        "label": "Approve new devices",
+        "description": "When someone signs in to this workspace on a new device, they first confirm it with a link we email them. The link works for 10 minutes. People already signed in stay signed in.",
+        "readOnly": "Only the owner can change this.",
+        "emailMissing": "Outgoing email is not set up, so nobody could confirm a new device. Set it up first.",
+        "signInAgain": "Sign out and sign in again on this device first, then turn this on.",
+        "saved": "Saved.",
+        "failed": "Couldn’t save this. Try again."
+      },
+      "memberSessions": {
+        "title": "Where your team is signed in",
+        "description": "Active sessions of members with a lower role than yours, in this workspace. Signing out a session signs that browser out everywhere.",
+        "empty": "None of them is signed in right now.",
+        "loading": "Loading sessions...",
+        "loadFailed": "Couldn’t load your team’s sessions.",
+        "revokeFailed": "Couldn’t sign out that session. Try again.",
+        "signOut": "Sign out",
+        "signOutNamed": "Sign out {name}"
       }
     },
     "browserNotifications": {
@@ -7750,7 +7826,12 @@
       "footer": "You get this email straight away because your workspace sends urgent alerts instantly."
     },
     "workspaceReadySubject": "Your Bodhinox Connect workspace is ready",
-    "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it."
+    "workspaceReadyBody": "Your workspace \"{name}\" is ready.\nOpen it any time at: {link}\n\nNext steps:\n1. Connect your WhatsApp number (Settings → WhatsApp).\n2. Get a message template approved (WhatsApp → Templates).\n3. Invite your team (Settings → Members).\n\nThis link leads to sign-in; only members of the workspace can open it.",
+    "newDeviceSubject": "New sign-in to your Bodhinox account",
+    "newDeviceBody": "Your Bodhinox account was signed in to on a new device.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, there is nothing to do.\nIf it wasn’t you, open this link within 24 hours to sign out everywhere and choose a new password: {blockLink}",
+    "approveDeviceSubject": "Approve a new device for Bodhinox",
+    "approveDeviceBody": "Someone signed in to your Bodhinox account with the right password on a new device. This workspace needs you to approve it first.\nDevice: {device}\nTime: {time}\nIP address: {ip}\nCountry: {country}\nWorkspace: {workspace}\nIf this was you, approve the device within 10 minutes, then sign in again: {approveLink}\nIf it wasn’t you, open this link to sign out everywhere and choose a new password: {blockLink}",
+    "unknownDetail": "Unknown"
   },
   "Notifications": {
     "unreadCount": "{count} unread",
@@ -9788,6 +9869,9 @@
     "demo": {
       "noConnect": "This is the demo workspace, so no WhatsApp number, Instagram account or Meta Ads account can be connected.",
       "notSent": "This is a demo workspace, so this is not sent."
+    },
+    "spam": {
+      "invalid_settings": "Check the spam rules: up to 100 blocked words or phrases, each with 2 to 40 characters."
     }
   },
   "Api": {
@@ -10347,6 +10431,17 @@
       "replyTime": "Reply time",
       "routing": "Routing",
       "assignment": "Assignment"
+    },
+    "spamProtection": {
+      "title": "Spam protection",
+      "description": "These rules move a WhatsApp chat to Spam by themselves. They never move a contact you added or imported, one your team has answered, or one with an order, deal, appointment or payment. Nothing is deleted, and STOP and START always work.",
+      "links": "Links from unknown numbers",
+      "repeats": "The same text sent 3 times in an hour",
+      "blockedWords": "Blocked words",
+      "blockedWordsHelp": "One word or phrase per line, up to {max}. Each can have 2 to {length} characters.",
+      "blockedWordsInvalid": "Use up to {max} words or phrases, each with 2 to {length} characters.",
+      "save": "Save",
+      "saved": "Spam protection saved"
     }
   },
   "Plan": {
@@ -13157,6 +13252,33 @@
           "noProducts": "No published products yet.",
           "save": "Save",
           "saved": "Link page saved"
+        },
+        "cartSeries": {
+          "title": "Abandoned cart series",
+          "help": "Send up to 3 reminders for one cart, each with its own template and, if you like, a discount code that works once. The series stops when the customer orders, empties the cart or opts out, or when an agent takes over the chat. With no reminders here, one reminder is sent as set in Notifications and messages.",
+          "firstDelay": "The first reminder goes {minutes} minutes after the cart first has items. Change this in Notifications and messages.",
+          "firstDelayOff": "Cart reminders are off in Notifications and messages, so nothing is sent. Turn them on there first.",
+          "step": "Reminder {number}",
+          "waitAfter": "Wait after the previous reminder (hours, 1 to 72)",
+          "template": "Marketing template",
+          "variablesHelp": "Template variables: '{{'1'}}' customer name, '{{'2'}}' checkout link, '{{'3'}}' discount code, '{{'4'}}' hours the code is valid. Inside the 24-hour window a plain text with the same link and code is sent instead.",
+          "addCoupon": "Add a discount code",
+          "percent": "Discount (%)",
+          "validHours": "Valid for (hours, 1 to 168)",
+          "addStep": "Add reminder",
+          "removeStep": "Remove",
+          "save": "Save",
+          "saved": "Cart reminders saved",
+          "linkNote": "A cart link stays open for at most 7 days. Reminders due after that are not sent.",
+          "statsSent": "Last 30 days: {count} sent",
+          "statsNotSent": "{count} not sent",
+          "statsReview": "{count} need review",
+          "errors": {
+            "template": "Choose a marketing template that exists in this workspace.",
+            "templateNeedsCode": "A reminder with a discount code needs a template that uses '{{'3'}}', or the code would not reach the customer.",
+            "templateHasCode": "This template uses '{{'3'}}' or '{{'4'}}'. Add a discount code to the reminder, or choose a template without them.",
+            "invalid": "Check the reminders: each needs a template, and the hours and discount must be in range."
+          }
         }
       },
       "states": "States",
@@ -15132,6 +15254,14 @@
     "draftNote": "The flow is saved as a draft and is never activated automatically. Each attempt uses a quarter of an AI credit.",
     "ideasLabel": "Or start from an idea",
     "ideas": {
+      "commentDm": {
+        "label": "Comment to DM",
+        "goal": "When someone comments on any post, thank them publicly, then send a private message with a button. When they tap it, ask what they are looking for and pass the chat to the team."
+      },
+      "storyReply": {
+        "label": "Story replies",
+        "goal": "When someone replies to a story, thank them, ask what they would like to know with a few buttons, and hand over to a person when they want to talk to someone."
+      },
       "orders": {
         "label": "Track orders",
         "goal": "When a customer asks about their order, ask for the order number, share the latest status and offer to connect them with the team."
@@ -18345,7 +18475,8 @@
     "reviewLabel2": "Poor",
     "reviewLabel1": "Very poor",
     "reviewThanks": "Thanks! Add a few words about it, or just skip.",
-    "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}"
+    "digitalDelivery": "Thank you for your order {ref}. Your download is ready: {url}",
+    "abandonedCartCoupon": "Use code {code} for {percent}% off. Valid for {hours} hours."
   },
   "AiSettings": {
     "features": {
@@ -20448,6 +20579,7 @@
       "last_channel": "Keep at least one channel on.",
       "plan_required": "Your plan doesn't include {channel}. Upgrade to turn it on.",
       "platform_off": "{channel} isn't available yet.",
+      "channel_turned_off": "Turn on {channel} in Settings first.",
       "saveFailed": "Couldn't save your channels. Try again.",
       "loadFailed": "Couldn't load your channels."
     }
@@ -21340,6 +21472,16 @@
         "invalid": "Instagram can’t accept this request.",
         "staging_refused": "The test site may not change comments on Instagram.",
         "generic": "Something went wrong. Try again."
+      },
+      "autoHidden": {
+        "link": "Hidden automatically: link",
+        "word": "Hidden automatically: blocked word",
+        "ai_spam": "Hidden automatically: AI spam"
+      },
+      "notAutoHidden": {
+        "link": "Not hidden automatically (link).",
+        "word": "Not hidden automatically (blocked word).",
+        "ai_spam": "Not hidden automatically (AI spam)."
       }
     },
     "automationSettings": {
@@ -21360,7 +21502,19 @@
       "sentLastHour": "{count, plural, one {# sent in the last hour} other {# sent in the last hour}}",
       "saveLimits": "Save limits",
       "limitsSaved": "Limits saved.",
-      "invalidLimit": "Enter a whole number from {min} to {max}, or leave it empty for no limit."
+      "invalidLimit": "Enter a whole number from {min} to {max}, or leave it empty for no limit.",
+      "autoHideTitle": "Hide comments automatically",
+      "autoHideLinks": "Hide comments with a link",
+      "autoHideLinksHelp": "Web addresses such as example.com. Mentions and hashtags don’t count.",
+      "autoHideAiSpam": "Hide comments the AI calls spam",
+      "autoHideAiSpamHelp": "Works while AI comment replies are on.",
+      "autoHideWords": "Blocked words",
+      "autoHideWordsHelp": "One word or phrase per line, up to {max}. Capital letters don’t matter, and only whole words match.",
+      "autoHideWordsInvalid": "Use {min} to {max} characters per line, and at most {count} lines.",
+      "autoHideSave": "Save hiding rules",
+      "autoHideSaved": "Hiding rules saved.",
+      "autoHiddenLastDay": "{count, plural, one {# comment hidden automatically in the last 24 hours} other {# comments hidden automatically in the last 24 hours}}",
+      "autoHideFooter": "A hidden comment starts no automation. Find it under Moderate to show it again. Comments on a Live are not hidden by links or words."
     }
   },
   "AutomationList": {
@@ -23530,7 +23684,8 @@
     "open": "Open",
     "openNamed": "Open {name}",
     "opening": "Opening…",
-    "settings": "Workspace settings"
+    "settings": "Workspace settings",
+    "deviceApprovalRequired": "This workspace approves new devices. Open the link we emailed you, then try again. If no email arrives, sign out and sign in again on this device."
   },
   "WorkspaceLink": {
     "checking": "Opening your workspace…",
@@ -25138,7 +25293,9 @@
       "total_limit": "You have reached 1,000 links, archived ones included. Restore and edit an archived link instead.",
       "number_not_found": "This number can't be used for a link. Choose another one.",
       "tag_not_found": "This tag no longer exists. Choose another one.",
-      "invalid": "Check the name and the message. The message must not contain a (ref ...) code."
+      "invalid": "Check the name and the message. The message must not contain a (ref ...) code.",
+      "member_not_found": "This person can't get chats. Choose another one.",
+      "team_not_found": "This team no longer exists. Choose another one."
     },
     "csv": {
       "name": "Name",
@@ -25149,7 +25306,73 @@
       "clicks": "Clicks (90 days)",
       "chats": "Chats",
       "contacts": "Contacts",
-      "archived": "Archived"
+      "archived": "Archived",
+      "assignedTo": "Assigned to",
+      "assignment": "Assignment",
+      "assigneeGone": "No longer exists",
+      "mode": {
+        "if_unassigned": "When nobody has the chat",
+        "always": "Always"
+      }
+    },
+    "assignsTo": "Chats go to {name}",
+    "assigneeCannot": "{name} can no longer get chats: your routing rules decide",
+    "assigneeGone": "Person or team no longer exists: your routing rules decide",
+    "assign": "Assign chats to (optional)",
+    "assignNobody": "Nobody",
+    "assignMembers": "Teammates",
+    "assignTeams": "Teams",
+    "assignHint": "When the person is away, has reached their chat limit or has no access to the number, your routing rules decide instead. A team takes turns. This works even when automatic assignment is off.",
+    "assignMode": "When",
+    "mode": {
+      "if_unassigned": "Only when nobody has the chat",
+      "always": "Always"
+    },
+    "modeHint": {
+      "if_unassigned": "Flows and the AI reply first. The chat is assigned when they hand it over, up to 24 hours after the message.",
+      "always": "Takes the chat from a bot or another teammate. The AI stops replying in it. A flow that is already running continues until it ends."
+    },
+    "bulk": {
+      "members": "Create a link for each teammate",
+      "teams": "Create a link for each team",
+      "desc": "Each one gets a link that assigns them the chats. Anyone who already has a link in use is skipped.",
+      "create": "Create links",
+      "done": "{created, plural, one {# link created} other {# links created}}, {skipped} skipped"
+    },
+    "print": "Print QR sheet",
+    "printFailed": "Couldn't open the QR sheet. Sign in again and retry.",
+    "report": {
+      "title": "Results by person and team",
+      "desc": "Clicks are from the last 90 days. Chats and contacts are from all time, archived links included. Results follow who each link belongs to now.",
+      "failed": "Couldn't load the results. Try again.",
+      "who": "Chats go to",
+      "links": "Links",
+      "clicks": "Clicks",
+      "chats": "Chats",
+      "contacts": "Contacts",
+      "assigned": "Assigned by link"
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "Checking your link...",
+    "approveTitle": "Approve this device?",
+    "approveDesc": "Someone signed in with your password on this device. Approve it only if it was you.",
+    "approveButton": "Approve this device",
+    "blockTitle": "Wasn’t this you?",
+    "blockDesc": "We will sign you out everywhere and cancel your password. You then choose a new one.",
+    "blockButton": "It wasn’t me: secure my account",
+    "device": "Device",
+    "time": "Time",
+    "country": "Country",
+    "unknown": "Unknown",
+    "working": "One moment...",
+    "doneTitle": "Device approved",
+    "doneDesc": "Go back to that device and sign in again.",
+    "signIn": "Go to sign in",
+    "expiredTitle": "This link is no longer valid",
+    "expiredDesc": "Device links work once and expire after a while. Sign in again to get a new one. If you did not sign in yourself, reset your password.",
+    "backToSignIn": "Back to sign in",
+    "rateLimited": "Too many attempts. Try again later.",
+    "failed": "That didn’t work. Try again."
   }
 }

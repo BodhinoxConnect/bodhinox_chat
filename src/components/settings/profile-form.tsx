@@ -17,6 +17,7 @@ import { SETTINGS_ROW_HAIRLINE, SettingsBlock, SettingsGroup, SettingsMoreMenu, 
 import { useLocale, useTranslations } from 'next-intl';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 import { SettingsPanelHead } from './settings-panel-head';
+import { MyChatLinks } from './my-chat-links';
 import { useReloadWhenSaved, useSettingsDraft } from './settings-draft';
 import { regionExample, regionLabel, type RegionFormat } from '@/lib/format/region';
 import { saveLocale, saveRegion, syncLocale } from '@/lib/i18n/locale-client';
@@ -404,6 +405,8 @@ export function ProfileForm() {
             </>
           )}
         </SettingsGroup>
+
+        <MyChatLinks />
 
         {/* Interface language: the member's own, else the workspace default. */}
         <SettingsGroup footer={tProfile('languageHint')}>

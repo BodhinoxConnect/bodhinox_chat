@@ -34,7 +34,15 @@ const HTML_ESCAPES: Record<string, string> = {
 };
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
 
-/** A self-contained <a> button for any website. */
-export function chatButtonSnippet(url: string, label: string): string {
-  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:#25D366;color:#fff;font:600 15px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none">${escapeHtml(label)}</a>`;
+const TRACKED_URL = /^https:\/\/[A-Za-z0-9.-]+(:\d+)?\/c\/[A-HJKMNP-Z2-9]{7}$/;
+
+/**
+ * A self-contained <a> button for any website. `trackPage` (tracked links only): the click also names the page's path,
+ * and the browser may name the site. Where a site's policy blocks the inline handler, the plain link still works.
+ */
+export function chatButtonSnippet(url: string, label: string, { trackPage = false } = {}): string {
+  const track = trackPage && TRACKED_URL.test(url);
+  const rel = track ? 'noopener' : 'noopener noreferrer';
+  const onclick = track ? ` onclick="${escapeHtml(`this.href='${url}?p='+encodeURIComponent(location.pathname)`)}"` : '';
+  return `<a href="${escapeHtml(url)}" target="_blank" rel="${rel}"${onclick} style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:#25D366;color:#fff;font:600 15px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none">${escapeHtml(label)}</a>`;
 }

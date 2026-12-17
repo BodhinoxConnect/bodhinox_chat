@@ -111,6 +111,26 @@ describe('proxy cookie protections', () => {
     expect(location.searchParams.get('next')).toBe(`/reports/shared/${id}`);
   });
 });
+describe('old Automation links (?kind=)', () => {
+  const open = (query: string) => proxy(new NextRequest(`https://crm.test/automation${query}`, { headers: { cookie: 'bnx_access=jwt' } }));
+  it.each([
+    ['?channel=whatsapp&kind=rule', 'https://crm.test/automation/rules?channel=whatsapp'],
+    ['?kind=sequence&channel=instagram', 'https://crm.test/automation/sequences?channel=instagram'],
+    ['?kind=rule&channel=other', 'https://crm.test/automation/rules'],
+  ])('%s answers a real redirect to its tab', async (query, to) => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    const response = await open(query);
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe(to);
+  });
+  it('leaves My Automations alone and still sends a signed-out visitor to sign-in', async () => {
+    mocks.resolve.mockResolvedValue({ userId: 'user' });
+    for (const query of ['', '?channel=whatsapp', '?kind=flow']) expect((await open(query)).headers.get('location'), query).toBeNull();
+    mocks.resolve.mockResolvedValue(null);
+    expect((await open('?kind=rule')).headers.get('location')).toBe('https://crm.test/login?next=%2Fautomation');
+  });
+});
+
 describe('public booking exemption', () => {
   const post = (cookie?: string) =>
     proxy(

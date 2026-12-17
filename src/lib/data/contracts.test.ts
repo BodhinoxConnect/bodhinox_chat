@@ -182,6 +182,10 @@ describe('fixed CRM resource authorization', () => {
       ['ai_handoff_at', null],
       ['ai_handoff_at', '2026-11-02T10:00:00.000Z'],
       ['ai_handoff_summary', 'Customer asked for a refund'],
+      // spam-a: only the audited route and the inbound rules move a chat in or out of Spam.
+      ['spam_at', null],
+      ['spam_reason', 'manual'],
+      ['spam_cleared_at', '2026-11-02T10:00:00.000Z'],
     ] as const) {
       for (const operation of ['insert', 'update', 'upsert'])
         expect(() => validateWrite('conversations', { [field]: value }, tenant, true, operation)).toThrow(/server-managed/);
@@ -383,6 +387,9 @@ describe('fixed CRM resource authorization', () => {
     // v1.3-p: which campaign added a tag is the worker's bookkeeping.
     expect(() => getResource('broadcast_failed_tags', true)).toThrow();
     expect(() => getResource('broadcast_failed_tags')).toThrow();
+    // v1.4-a: cart reminder steps carry discount codes; staff see counts only.
+    expect(() => getResource('storefront_session_reminders', true)).toThrow();
+    expect(() => getResource('storefront_session_reminders')).toThrow();
     expect(() => resourceBySlug('instagram-comment-actions')).toThrow();
   });
   it('keeps the V1.2 website chat tables off the generic API and the conversation widget server-managed', () => {

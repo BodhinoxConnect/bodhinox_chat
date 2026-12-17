@@ -66,6 +66,8 @@ const INSTAGRAM_ON = {
 // Ignore replies under comments (igp-a): the settings route answers 503 unless this switch is on too, before any lookup.
 const THREAD_REPLIES_ON = { ...INSTAGRAM_ON, INSTAGRAM_IGNORE_THREAD_REPLIES_ENABLED: 'true' };
 
+// Spam and Block on WhatsApp (spam-a): the routes answer 404 while their switch is off, before any lookup.
+const SPAM_ON = { WHATSAPP_SPAM_PROTECTION_ENABLED: 'true' }, BLOCK_ON = { WHATSAPP_BLOCK_USERS_ENABLED: 'true' };
 // Khaga Support routes answer 404 support_disabled while the switch is off, before any lookup.
 const SUPPORT_ON = { KHAGA_SUPPORT_ENABLED: 'true' };
 // WhatsApp Pay routes answer 404 whatsapp_pay_disabled while the switch is off, before any lookup.
@@ -130,11 +132,20 @@ export const CASES: Case[] = [
     body: () => ({ ignore_thread_replies: false }) },
   { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'), env: { ...THREAD_REPLIES_ON, INSTAGRAM_OWNER_LIMITS_ENABLED: 'true' },
     body: () => ({ dm_hourly_limit: 5 }) },
+  { route: 'instagram/accounts/[id]/settings', method: 'PATCH', params: extra('igAccount'),
+    env: { ...INSTAGRAM_ON, INSTAGRAM_COMMENT_MODERATION_ENABLED: 'true', INSTAGRAM_COMMENT_AUTO_HIDE_ENABLED: 'true' },
+    body: () => ({ auto_hide_links: true, auto_hide_words: ['taken over'], auto_hide_ai_spam: true }) },
   { route: 'conversations/[id]/notes', method: 'GET', params: id('conversationId') },
   { route: 'conversations/[id]/notes', method: 'POST', params: id('conversationId'), body: () => ({ body: 'p15 cross-tenant note' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'PATCH', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }), body: () => ({ body: 'p15 edit' }) },
   { route: 'conversations/[id]/notes/[noteId]', method: 'DELETE', params: (b) => ({ id: b.conversationId, noteId: b.extra.note }) },
   { route: 'conversations/[id]/ad-referral', method: 'GET', params: id('conversationId') },
+  // Spam and Block on WhatsApp (spam-a) name the conversation in the body or query.
+  { route: 'inbox/spam', method: 'POST', params: () => ({}), env: SPAM_ON, as: 'agent', body: (_a, b) => ({ conversation_id: b.conversationId, action: 'mark' }) },
+  { route: 'inbox/spam', method: 'POST', params: () => ({}), env: SPAM_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'unmark' }) },
+  { route: 'inbox/whatsapp-block', method: 'GET', params: () => ({}), env: BLOCK_ON, as: 'agent', query: (b) => `conversation_id=${b.conversationId}` },
+  { route: 'inbox/whatsapp-block', method: 'POST', params: () => ({}), env: BLOCK_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'block' }) },
+  { route: 'inbox/whatsapp-block', method: 'POST', params: () => ({}), env: BLOCK_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'unblock' }) },
   // Inbox More menu: another workspace's conversation cannot be marked unread or exported.
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: true }) },
   { route: 'conversations/[id]/unread', method: 'POST', params: id('conversationId'), body: () => ({ unread: false }), as: 'agent' },
@@ -939,6 +950,10 @@ describe.skipIf(!databases)('[TEN-01][SEC-03] cross-tenant id routes', () => {
     { route: 'account/incoming-hooks/[id]', method: 'DELETE', as: 'agent', params: extra('incomingHook'), env: INCOMING_HOOKS_ON, target: extra('incomingHook') },
     { route: 'account/api-keys/[id]', method: 'DELETE', as: 'agent', params: id('apiKeyId'), target: id('apiKeyId') },
     { route: 'teams/[id]', method: 'DELETE', as: 'agent', params: extra('team'), target: extra('team') },
+    { route: 'inbox/spam', method: 'POST', as: 'viewer', params: () => ({}), env: SPAM_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'mark' }), target: () => ({}) },
+    { route: 'inbox/spam/settings', method: 'GET', as: 'agent', params: () => ({}), env: SPAM_ON, target: () => ({}) },
+    { route: 'inbox/spam/settings', method: 'PUT', as: 'agent', params: () => ({}), env: SPAM_ON, body: () => ({ detect_links: true, detect_repeats: true, blocked_words: [] }), target: () => ({}) },
+    { route: 'inbox/whatsapp-block', method: 'POST', as: 'agent', params: () => ({}), env: BLOCK_ON, body: (_a, b) => ({ conversation_id: b.conversationId, action: 'block' }), target: () => ({}) },
     { route: 'workspace-attributes/[key]', method: 'DELETE', as: 'agent', params: (t) => ({ key: t.extra.attribute }), target: (t) => ({ key: t.extra.attribute }) },
     { route: 'account/members/[id]', method: 'PATCH', as: 'agent', params: (t) => ({ id: t.users.viewer.userId }), body: () => ({ role: 'agent' }), target: (t) => ({ id: t.users.viewer.userId }) },
     { route: 'quick-replies/[id]', method: 'DELETE', as: 'viewer', params: rid('quick_replies'), target: rid('quick_replies') },

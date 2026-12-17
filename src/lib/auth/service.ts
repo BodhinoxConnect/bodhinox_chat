@@ -25,6 +25,17 @@ import { safeNextPath } from './callback';
 import { storableUserAgent } from './user-agent';
 import { requestIp, setAuditIp } from './request-ip';
 import { auditAfterCommit } from './audit-after-commit';
+import { loginDeviceAlertsEnabled } from './device-alerts-config';
+import {
+  decideDevice,
+  DeviceApprovalRequiredError,
+  queueDeviceAlert,
+  startDeviceApproval,
+  SwitchApprovalError,
+  unapprovedDevice,
+  type DeviceDecision,
+  type SignInClient,
+} from './device-trust';
 import { hashInviteToken, INVITE_TOKEN_PATTERN } from './invitations';
 import { assignInitialPlan } from '@/lib/billing/new-workspace-plan';
 import { seedOwnerAlertPreferences } from '@/lib/notifications/all-chats';
@@ -50,7 +61,11 @@ export interface IssuedSession {
   expiresAt: Date;
 }
 /** A newly created session: sign-in returns its id (refresh rotation keeps the same session). */
-export type NewSession = IssuedSession & { sessionId: string };
+export type NewSession = IssuedSession & {
+  sessionId: string;
+  /** v1.4-p: for the browser's device cookie; only while LOGIN_DEVICE_ALERTS_ENABLED is on. */
+  deviceToken?: string;
+};
 function normalizeEmail(email: string): string {
   const normalized =
     typeof email === 'string' ? email.trim().toLowerCase() : '';
@@ -282,7 +297,7 @@ export async function login(input: {
   password: string;
   mfaCode?: string;
   accountId?: string;
-}, options: { userAgent?: string | null; ip?: string | null } = {}): Promise<NewSession> {
+}, options: Pick<IssueSessionOptions, 'userAgent' | 'ip' | 'client'> = {}): Promise<NewSession> {
   const email = normalizeEmail(input.email);
   await enforceAuthRateLimit('login', email);
   const users = await getAuthPrisma().$queryRaw<
@@ -308,6 +323,7 @@ export async function login(input: {
     mfaCode: input.mfaCode,
     userAgent: options.userAgent,
     ip: options.ip,
+    client: options.client,
     auditAction: 'auth.sign_in',
     expectedPasswordHash: user.password_hash,
   });
@@ -319,6 +335,8 @@ export interface IssueSessionOptions {
   userAgent?: string | null;
   /** The caller's address, for the audit rows. */
   ip?: string | null;
+  /** v1.4-p: the browser signing in (signInClient), for new-device alerts and approval. Ignored while the switch is off. */
+  client?: SignInClient;
   /** Pick this membership instead of the last-used (else oldest) one. */
   accountId?: string;
   /** Password sign-in: refuse when the password changed after it was verified. */
@@ -357,6 +375,8 @@ export async function issueSession(
     csrfToken = randomToken();
   const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);
   let chosenAccountId: string | undefined;
+  const client = loginDeviceAlertsEnabled() ? options.client : undefined;
+  let device = undefined as DeviceDecision | undefined;
   const accountId = await getAuthPrisma().$transaction(async (tx) => {
     const locked = await tx.$queryRaw<
       Identity[]
@@ -394,8 +414,12 @@ export async function issueSession(
       throw options.refuseWorkspace?.() ?? new AuthError('No workspace membership', 403);
     chosenAccountId = membership.account_id;
     const mfaVerified = await checkMfa(tx, userId, options.mfaCode);
+    // Refuses (and rolls back) when this workspace wants the browser approved first.
+    if (client) device = await decideDevice(tx, { userId, accountId: membership.account_id, client });
     await tx.$executeRaw`INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at,mfa_verified_at,user_agent,sign_in_method)
       VALUES(${sessionId}::uuid,${userId}::uuid,${membership.account_id}::uuid,${hashToken(csrfToken)},${expiresAt},${mfaVerified ? new Date() : null},${storableUserAgent(options.userAgent)},${options.method})`;
+    if (client && device)
+      await tx.$executeRaw`UPDATE auth_sessions SET ip=${client.ip}::inet,country=${client.country},device_id=${device.deviceId}::uuid WHERE id=${sessionId}::uuid`;
     await tx.$executeRaw`INSERT INTO auth_refresh_tokens(id,session_id,token_hash,expires_at) VALUES(${randomUUID()}::uuid,${sessionId}::uuid,${hashToken(refreshToken)},${expiresAt})`;
     if (options.auditAction && options.method === 'google') {
       await setAuditIp(tx, options.ip);
@@ -406,17 +430,21 @@ export async function issueSession(
   }).catch(async (error: unknown) => {
     if (chosenAccountId && error instanceof AuthError && error.code === 'mfa_invalid')
       await recordMfaFailure(userId, chosenAccountId, options.ip);
+    if (chosenAccountId && client && error instanceof DeviceApprovalRequiredError)
+      await startDeviceApproval({ userId, accountId: chosenAccountId, device: { token: error.deviceToken }, client });
     throw error;
   });
   if (options.auditAction && options.method === 'password')
     await auditAfterCommit(options.auditAction, options.ip, (tx) => tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${userId}::uuid,${options.auditAction},${sessionId},'{}'::jsonb)`);
+  if (device?.alert) await queueDeviceAlert(accountId, device.deviceId, sessionId);
   return {
     accessToken: await signAccessToken({ userId, accountId, sessionId }),
     refreshToken,
     csrfToken,
     expiresAt,
     sessionId,
+    ...(device ? { deviceToken: device.deviceToken } : {}),
   };
 }
 export async function rotateRefreshToken(
@@ -500,12 +528,19 @@ export async function switchTenant(
     >`SELECT id FROM account_memberships WHERE account_id=${accountId}::uuid AND user_id=${context.userId}::uuid`;
     if (!memberships[0])
       throw new AuthError('No membership in the selected workspace', 403);
+    const unapproved = accountId === context.accountId ? undefined : await unapprovedDevice(tx, context.sessionId, accountId);
+    if (unapproved) throw new SwitchApprovalError(unapproved.deviceId);
     await tx.$executeRaw`UPDATE auth_sessions SET account_id=${accountId}::uuid WHERE id=${context.sessionId}::uuid`;
     forgetCachedSessions({ sessionId: context.sessionId });
     await setAuditIp(tx, ip);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${context.userId}::uuid,'auth.tenant_switch',${context.sessionId},'{}'::jsonb)`;
     return sessions[0].expires_at;
+  }).catch(async (error: unknown) => {
+    if (error instanceof SwitchApprovalError && error.deviceId)
+      await startDeviceApproval({ userId: context.userId, accountId, device: { id: error.deviceId },
+        client: { userAgent: null, ip: ip ?? null, country: null } });
+    throw error;
   });
   return {
     accessToken: await signAccessToken({

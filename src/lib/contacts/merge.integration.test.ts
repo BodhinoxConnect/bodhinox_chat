@@ -300,5 +300,25 @@ describe.skipIf(!ownerUrl || !appUrl)('Contact duplicates and merge on PostgreSQ
       // The merged id is gone: a second merge is not found.
       expect(await errorCode(mergeContacts(asAdmin, keep, merged))).toBe('not_found');
     });
+
+    it('keeps the latest Block on WhatsApp request when both contacts have one for the same number', async () => {
+      let n = 100;
+      const pair = async (keptAt: string, mergedAt: string) => {
+        n++;
+        const kept = await contact(accountA, ownerA, { phone: `+44 7700 900${n}` }), other = await contact(accountA, ownerA, { phone: `+44 07700 900${n}` });
+        const block = (contactId: string, action: string, at: string) => id(`INSERT INTO whatsapp_user_blocks(account_id,contact_id,whatsapp_config_id,action,state,requested_at)
+          VALUES($1,$2,$3,$4,'done',$5) RETURNING id`, [accountA, contactId, config, action, at]);
+        return { kept, other, keptRow: await block(kept, 'block', keptAt), otherRow: await block(other, 'unblock', mergedAt) };
+      };
+      const rows = (contactId: string) => q('SELECT id, action, state FROM whatsapp_user_blocks WHERE contact_id = $1', [contactId]);
+      const newer = await pair('2026-12-01T10:00:00Z', '2026-12-02T10:00:00Z');
+      await mergeContacts(asAdmin, newer.kept, newer.other);
+      expect(await rows(newer.kept)).toEqual([{ id: newer.otherRow, action: 'unblock', state: 'done' }]);
+      for (const mergedAt of ['2026-12-01T10:00:00Z', '2026-12-02T10:00:00Z']) {
+        const older = await pair('2026-12-02T10:00:00Z', mergedAt);
+        await mergeContacts(asAdmin, older.kept, older.other);
+        expect(await rows(older.kept)).toEqual([{ id: older.keptRow, action: 'block', state: 'done' }]);
+      }
+    });
   });
 });

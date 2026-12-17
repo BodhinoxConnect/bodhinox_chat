@@ -46,7 +46,8 @@
         "google_terms_required": "请先在注册页面接受服务条款，然后使用 Google 继续。"
       }
     },
-    "continueTo": "登录以继续前往 <b>{slug}</b>"
+    "continueTo": "登录以继续前往 <b>{slug}</b>",
+    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后在此重新登录。链接 10 分钟内有效。"
   },
   "Sidebar": {
     "availability": {
@@ -1259,7 +1260,8 @@
       "reminders": "提醒",
       "labels": "标记",
       "failed": "失败",
-      "title": "文件夹"
+      "title": "文件夹",
+      "spam": "垃圾消息"
     },
     "history": {
       "title": "对话历史",
@@ -1524,6 +1526,49 @@
       "linkBusy": "其中一位联系人正在处理中。请稍后重试。",
       "linkForbidden": "只有管理员和所有者可以关联联系人。",
       "linkFailed": "无法关联联系人。请重试。"
+    },
+    "spam": {
+      "markSpam": "标记为垃圾消息",
+      "notSpam": "不是垃圾消息",
+      "marked": "已移至垃圾消息",
+      "cleared": "已移回收件箱",
+      "actionFailed": "操作未成功，请重试。",
+      "bannerHint": "此聊天不会运行机器人、自动回复或提醒。",
+      "blockOnWhatsApp": "在 WhatsApp 上屏蔽",
+      "unblockOnWhatsApp": "在 WhatsApp 上取消屏蔽",
+      "blockTitle": "要在 WhatsApp 上屏蔽 {name} 吗？",
+      "blockBody": "WhatsApp 将阻止对方向此号码发送消息和拨打电话，您也无法向对方发送消息。只能在对方最后一条消息后的 24 小时内操作。",
+      "unblockTitle": "要在 WhatsApp 上取消屏蔽 {name} 吗？",
+      "unblockBody": "对方可以再次向此号码发送消息。",
+      "cancel": "取消",
+      "reasons": {
+        "manual": "已标记为垃圾消息。",
+        "link": "已移至垃圾消息：来自陌生号码的链接。",
+        "blocked_word": "已移至垃圾消息：包含屏蔽词。",
+        "repeated": "已移至垃圾消息：反复发送相同的文字。",
+        "ai": "已移至垃圾消息：看起来像垃圾消息。"
+      },
+      "blockStates": {
+        "blocking": "正在 WhatsApp 上屏蔽…",
+        "blocked": "已在 WhatsApp 上屏蔽。",
+        "unblocking": "正在 WhatsApp 上取消屏蔽…",
+        "failed": "WhatsApp 屏蔽状态未更改。",
+        "unknown": "无法确定 WhatsApp 是否已完成更改。请在 WhatsApp Manager 中检查该号码，然后重试。"
+      },
+      "blockErrors": {
+        "window_closed": "只能在对方最后一条消息后的 24 小时内屏蔽对方。",
+        "limit_reached": "此号码已达到 WhatsApp 的屏蔽人数上限。",
+        "rate_limited": "向 WhatsApp 发送的请求过多，请几分钟后重试。",
+        "self": "号码不能屏蔽自己。",
+        "not_allowed": "WhatsApp 不允许您的号码执行此操作。请在设置中检查其连接。",
+        "not_connected": "此 WhatsApp 号码未连接。",
+        "in_progress": "已有请求正在进行，请等待其完成。",
+        "no_phone": "此联系人没有电话号码。",
+        "no_number": "此聊天没有 WhatsApp 号码。",
+        "disabled": "WhatsApp 屏蔽功能已关闭。",
+        "suspended": "您的工作区已被暂停，因此未向 WhatsApp 发送任何内容。",
+        "meta_error": "WhatsApp 拒绝了该请求。"
+      }
     }
   },
   "Contacts": {
@@ -2550,7 +2595,17 @@
       "signOutEverywhere": "退出所有设备",
       "signOutFailed": "退出失败：{message}",
       "avatarAlt": "头像",
-      "fullNamePlaceholder": "李华"
+      "fullNamePlaceholder": "李华",
+      "myChatLinks": {
+        "title": "您的对话链接",
+        "footer": "分享这些链接或二维码，由此带来的对话会分配给您。",
+        "copy": "复制链接 {name}",
+        "more": "{name} 的更多操作",
+        "qrPng": "下载二维码（PNG）",
+        "qrSvg": "下载二维码（SVG）",
+        "copied": "已复制",
+        "copyFailed": "无法复制，请重试。"
+      }
     },
     "appearance": {
       "title": "外观",
@@ -2599,7 +2654,28 @@
         "thisDevice": "此设备",
         "activity": "活跃于 {lastUsed} · 登录于 {signedIn}",
         "signOut": "退出登录",
-        "signOutOthers": "{count, plural, other {退出其他 # 个会话}}"
+        "signOutOthers": "{count, plural, other {退出其他 # 个会话}}",
+        "ip": "IP {ip}"
+      },
+      "deviceApproval": {
+        "title": "新设备",
+        "label": "批准新设备",
+        "description": "有人在新设备上登录此工作区时，需要先通过我们发送到其邮箱的链接进行确认。链接 10 分钟内有效。已登录的人员保持登录状态。",
+        "readOnly": "只有所有者可以更改此设置。",
+        "emailMissing": "尚未设置发件邮箱，因此没有人能确认新设备。请先完成设置。",
+        "signInAgain": "请先在此设备上退出登录并重新登录，然后再开启此设置。",
+        "saved": "已保存。",
+        "failed": "无法保存。请重试。"
+      },
+      "memberSessions": {
+        "title": "团队的登录位置",
+        "description": "此工作区中角色低于您的成员的活跃会话。退出某个会话会让该浏览器在所有地方退出登录。",
+        "empty": "目前没有成员登录。",
+        "loading": "正在加载会话...",
+        "loadFailed": "无法加载团队的会话。",
+        "revokeFailed": "无法退出该会话。请重试。",
+        "signOut": "退出登录",
+        "signOutNamed": "让 {name} 退出登录"
       }
     },
     "browserNotifications": {
@@ -2950,6 +3026,17 @@
       "replyTime": "回复时间",
       "routing": "分配规则",
       "assignment": "分配"
+    },
+    "spamProtection": {
+      "title": "垃圾消息防护",
+      "description": "这些规则会自动将 WhatsApp 聊天移至垃圾消息。它们绝不会移动您添加或导入的联系人、团队回复过的联系人，或有订单、交易、预约或付款的联系人。不会删除任何内容，STOP 和 START 始终有效。",
+      "links": "来自陌生号码的链接",
+      "repeats": "一小时内发送 3 次相同的文字",
+      "blockedWords": "屏蔽词",
+      "blockedWordsHelp": "每行一个词或短语，最多 {max} 个。每个 2 至 {length} 个字符。",
+      "blockedWordsInvalid": "最多使用 {max} 个词或短语，每个 2 至 {length} 个字符。",
+      "save": "保存",
+      "saved": "垃圾消息防护已保存"
     }
   },
   "FormMessages": {
@@ -3527,7 +3614,8 @@
     "open": "打开",
     "openNamed": "打开 {name}",
     "opening": "正在打开…",
-    "settings": "工作区设置"
+    "settings": "工作区设置",
+    "deviceApprovalRequired": "此工作区需要批准新设备。请打开我们发送到您邮箱的链接，然后重试。如果没有收到邮件，请在此设备上退出并重新登录。"
   },
   "WorkspaceLink": {
     "checking": "正在打开您的工作区…",
@@ -3664,7 +3752,19 @@
       "sentLastHour": "{count, plural, other {过去一小时已发送 # 条}}",
       "saveLimits": "保存上限",
       "limitsSaved": "上限已保存。",
-      "invalidLimit": "请输入 {min} 到 {max} 之间的整数，留空表示无上限。"
+      "invalidLimit": "请输入 {min} 到 {max} 之间的整数，留空表示无上限。",
+      "autoHideTitle": "自动隐藏评论",
+      "autoHideLinks": "隐藏带链接的评论",
+      "autoHideLinksHelp": "例如 example.com 这样的网址。提及和话题标签不算。",
+      "autoHideAiSpam": "隐藏 AI 判定为垃圾信息的评论",
+      "autoHideAiSpamHelp": "仅在 AI 评论回复开启时有效。",
+      "autoHideWords": "屏蔽词",
+      "autoHideWordsHelp": "每行一个词或短语，最多 {max} 个。不区分大小写，仅匹配完整的词。",
+      "autoHideWordsInvalid": "每行 {min} 到 {max} 个字符，最多 {count} 行。",
+      "autoHideSave": "保存隐藏规则",
+      "autoHideSaved": "隐藏规则已保存。",
+      "autoHiddenLastDay": "{count, plural, other {过去 24 小时自动隐藏了 # 条评论}}",
+      "autoHideFooter": "被隐藏的评论不会启动任何自动化。可在“Moderate”中找到并重新显示。直播中的评论不会因链接或屏蔽词而隐藏。"
     }
   },
   "FailureReasons": {
@@ -3718,5 +3818,34 @@
         "advice": "此次失败没有记录原因。请打开聊天查看该消息。"
       }
     }
+  },
+  "DeviceApprovalPage": {
+    "checking": "正在检查您的链接...",
+    "approveTitle": "批准此设备？",
+    "approveDesc": "有人在此设备上使用您的密码登录。仅当是您本人时才批准。",
+    "approveButton": "批准此设备",
+    "blockTitle": "不是您本人？",
+    "blockDesc": "我们会让您在所有地方退出登录，并作废您的密码。随后请设置新密码。",
+    "blockButton": "不是我：保护我的账号",
+    "device": "设备",
+    "time": "时间",
+    "country": "国家/地区",
+    "unknown": "未知",
+    "working": "请稍候...",
+    "doneTitle": "设备已批准",
+    "doneDesc": "请回到该设备并重新登录。",
+    "signIn": "前往登录",
+    "expiredTitle": "此链接已失效",
+    "expiredDesc": "设备链接只能使用一次，并会在一段时间后过期。请重新登录以获取新链接。如果不是您本人登录，请重置密码。",
+    "backToSignIn": "返回登录",
+    "rateLimited": "尝试次数过多。请稍后再试。",
+    "failed": "操作未成功。请重试。"
+  },
+  "AuthEmails": {
+    "newDeviceSubject": "您的 Bodhinox 账号有新的登录",
+    "newDeviceBody": "您的 Bodhinox 账号在一台新设备上登录。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，无需任何操作。\n如果不是，请在 24 小时内打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
+    "approveDeviceSubject": "批准 Bodhinox 的新设备",
+    "approveDeviceBody": "有人在新设备上使用正确的密码登录了您的 Bodhinox 账号。此工作区需要您先批准该设备。\n设备: {device}\n时间: {time}\nIP 地址: {ip}\n国家/地区: {country}\n工作区: {workspace}\n如果是您本人，请在 10 分钟内批准该设备，然后重新登录：{approveLink}\n如果不是，请打开此链接，在所有地方退出登录并设置新密码：{blockLink}",
+    "unknownDetail": "未知"
   }
 }

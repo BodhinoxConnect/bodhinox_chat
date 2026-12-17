@@ -40,6 +40,7 @@ export function NoWorkspaceAccess() {
 
 export function WorkspaceLink({ slug }: { slug: string | null }) {
   const t = useTranslations('WorkspaceLink');
+  const tWorkspaces = useTranslations('Workspaces');
   const [target, setTarget] = useState<Target | null | undefined>(slug ? undefined : null);
   const [switching, setSwitching] = useState(false);
 
@@ -74,7 +75,7 @@ export function WorkspaceLink({ slug }: { slug: string | null }) {
     setSwitching(true);
     const switched = await createClient().auth.switchAccount(target.accountId);
     if (switched.error) {
-      toast.error(t('switchFailed'));
+      toast.error(switched.error.code === 'device_approval_required' ? tWorkspaces('deviceApprovalRequired') : t('switchFailed'));
       setSwitching(false);
       return;
     }

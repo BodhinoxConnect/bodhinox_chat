@@ -73,14 +73,14 @@ export function useWorkspaces(options: { auto?: boolean } = {}) {
 
 /**
  * Switch the session to a workspace the caller is a member of (switchTenant refuses any other),
- * then load the app's home in full. Resolves false on failure, so the caller can say so and stay.
+ * then load the app's home in full. Resolves the failure, so the caller can say so and stay.
  */
-export async function switchWorkspace(accountId: string): Promise<boolean> {
+export async function switchWorkspace(accountId: string): Promise<{ code?: string } | null> {
   const switched = await createClient().auth.switchAccount(accountId);
-  if (switched.error) return false;
+  if (switched.error) return switched.error;
   // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- deliberate reload after the tenant switch
   window.location.assign('/dashboard');
-  return true;
+  return null;
 }
 
 /** switchWorkspace with a busy flag for disabling the menu or buttons, and a toast when it fails. */
@@ -89,8 +89,9 @@ export function useWorkspaceSwitch() {
   const [switching, setSwitching] = useState<string | null>(null);
   const open = useCallback(async (accountId: string) => {
     setSwitching(accountId);
-    if (await switchWorkspace(accountId)) return;
-    toast.error(t('switchFailed'));
+    const failure = await switchWorkspace(accountId);
+    if (!failure) return;
+    toast.error(t(failure.code === 'device_approval_required' ? 'deviceApprovalRequired' : 'switchFailed'));
     setSwitching(null);
   }, [t]);
   return { switching, open };

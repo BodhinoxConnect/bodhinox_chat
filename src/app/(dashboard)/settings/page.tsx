@@ -24,6 +24,7 @@ import { RoutingRulesCard } from '@/components/settings/inbox/routing-rules-card
 import { AutomationPauseCard } from '@/components/settings/inbox/automation-pause-card';
 import { HandoffReminderCard } from '@/components/settings/inbox/handoff-reminder-card';
 import { ReadReceiptsCard } from '@/components/settings/inbox/read-receipts-card';
+import { SpamProtectionCard } from '@/components/settings/inbox/spam-protection-card';
 import { AssignmentModeCard } from '@/components/settings/inbox/assignment-mode-card';
 import { VisibilityCard } from '@/components/settings/inbox/visibility-card';
 import { ConversionEventsSettings } from '@/components/settings/conversion-events-settings';
@@ -233,6 +234,8 @@ function SettingsPageInner() {
         <div id="handoff-reminder" className="scroll-mt-4"><HandoffReminderCard canEdit={canEditSettings} /></div>
         {/* v1.3-q: renders nothing (its own #read-receipts wrapper included) while READ_RECEIPTS_ENABLED is off. */}
         <ReadReceiptsCard canEdit={canEditSettings} />
+        {/* spam-a: renders nothing for agents, and for everyone while WHATSAPP_SPAM_PROTECTION_ENABLED is off. */}
+        {canEditSettings && <SpamProtectionCard />}
         <div id="assignment" className="scroll-mt-4"><AssignmentModeCard canEdit={canEditSettings} /></div>
         <div id="visibility" className="scroll-mt-4"><VisibilityCard canEdit={canEditSettings} /></div>
       </div>

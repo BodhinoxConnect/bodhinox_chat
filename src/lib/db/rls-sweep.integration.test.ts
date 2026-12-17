@@ -15,6 +15,7 @@ type AppAccess = "none" | "select" | "any";
 const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   _prisma_migrations: { reason: "Prisma migration history, owner only", appAccess: "none" },
   auth_identities: { reason: "identity service (bodhinox_auth), not tenant data", appAccess: "none" },
+  auth_known_devices: { reason: "identity service (bodhinox_auth): hashed device cookies per person, not tenant data", appAccess: "none" },
   auth_mfa_factors: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
   auth_rate_limits: { reason: "identity service login limiter", appAccess: "none" },
   auth_refresh_tokens: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
@@ -294,18 +295,45 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
     expect(rows).toEqual([{ rls: true, forced: true, scoped: true, app_rewrites: false, worker_rewrites: false }]);
   });
 
-  it("[TEN-01] covers tracked chat links (v1.3-j): forced RLS, tenant policies, a code is never changed or deleted, clicks and attributions only by the worker", async () => {
+  it("[TEN-01] covers tracked chat links (v1.3-j): forced RLS, tenant policies, a code is never changed or deleted, clicks and attributions only by the worker, a team's turn and the handled mark (v1.3-k) too", async () => {
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
         (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
           AND has_column_privilege('bodhinox_app', c.oid, a.attnum, 'UPDATE')) AS app_updates,
         has_table_privilege('bodhinox_app', c.oid, 'INSERT') AS app_inserts, has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
-        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts, has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_updates
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts, 
+        (SELECT array_agg(a.attname::text ORDER BY a.attname::text) FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+          AND has_column_privilege('bodhinox_worker', c.oid, a.attnum, 'UPDATE')) AS worker_updates
       FROM pg_class c WHERE c.oid = ANY(ARRAY['chat_links','chat_link_clicks','chat_link_attributions']::regclass[]) ORDER BY 1`);
-    const worker = { forced: true, app_updates: null, app_inserts: false, app_deletes: false, worker_inserts: true, worker_updates: false };
-    expect(rows).toEqual([{ name: "chat_link_attributions", ...worker }, { name: "chat_link_clicks", ...worker },
-      { name: "chat_links", forced: true, app_updates: ["archived_at", "name", "prefill", "tag_id", "updated_at", "whatsapp_config_id"],
-        app_inserts: true, app_deletes: false, worker_inserts: false, worker_updates: false }]);
+    const worker = { forced: true, app_updates: null, app_inserts: false, app_deletes: false, worker_inserts: true, worker_updates: null };
+    expect(rows).toEqual([{ name: "chat_link_attributions", ...worker, worker_updates: ["assign_handled_at", "assigned_user_id"] }, { name: "chat_link_clicks", ...worker },
+      { name: "chat_links", forced: true, app_updates: ["archived_at", "assign_mode", "assign_to", "name", "prefill", "tag_id", "updated_at", "whatsapp_config_id"],
+        app_inserts: true, app_deletes: false, worker_inserts: false, worker_updates: ["round_robin_last_user_id"] }]);
+  });
+
+  it("[TEN-01] covers the workspace security settings (v1.4-p): forced RLS, written by the owner of that workspace only, read by sign-in; known devices stay with the identity service", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
+        has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads, has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
+        has_table_privilege('bodhinox_auth', c.oid, 'SELECT') AS auth_reads, has_table_privilege('bodhinox_auth', c.oid, 'INSERT,UPDATE,DELETE') AS auth_writes
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['account_security_settings','auth_known_devices']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([
+      { name: "account_security_settings", forced: true, policies: ["identity_read", "tenant_read", "tenant_write"], app_reads: true, app_deletes: false, worker_reads: true, worker_writes: false, auth_reads: true, auth_writes: false },
+      { name: "auth_known_devices", forced: true, policies: ["identity_auth"], app_reads: false, app_deletes: false, worker_reads: false, worker_writes: false, auth_reads: true, auth_writes: true },
+    ]);
+  });
+
+  it("[TEN-01] covers the cart reminder steps (v1.4-a): forced RLS, only the worker writes, and it can add a coupon but never change or delete one", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_inserts, has_any_column_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_updates,
+        has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS worker_deletes
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['coupons','storefront_session_reminders']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([{ name: "coupons", forced: true, app_writes: true, worker_inserts: true, worker_updates: false, worker_deletes: false },
+      { name: "storefront_session_reminders", forced: true, app_writes: false, worker_inserts: true, worker_updates: true, worker_deletes: false }]);
   });
 
   it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {

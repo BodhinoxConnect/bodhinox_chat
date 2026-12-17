@@ -100,6 +100,8 @@ interface SendInteractiveArgs {
   conversationId: string
   contactId: string
   payload: InteractiveMessagePayload
+  /** Buttons only: see flows/meta-send.ts. */
+  orderNotice?: true
 }
 
 /**
@@ -126,6 +128,7 @@ export async function engineSendInteractive(
       footerText: payload.footer,
       buttons: payload.buttons,
       ...(payload.media ? { media: payload.media } : {}),
+      ...(args.orderNotice ? { orderNotice: true } : {}),
     })
   }
   return engineSendInteractiveList({

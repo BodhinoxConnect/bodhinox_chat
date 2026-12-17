@@ -401,6 +401,8 @@ interface SendInteractiveButtonsEngineArgs {
   /** Answers the customer's own request (an opt-out confirmation): an agent taking over the chat does not hold
    *  it back, a suspended workspace still does. Same as automations/meta-send.ts. */
   serviceMessage?: true
+  /** About the customer's own order: a chat in Spam still gets it. An agent's pause and an opt-out hold it back. */
+  orderNotice?: true
 }
 
 interface SendInteractiveListEngineArgs {
@@ -452,7 +454,7 @@ async function sendInteractiveViaMeta(
 ): Promise<{ whatsapp_message_id: string }> {
   const assertMaySend = () => input.kind === 'buttons' && input.serviceMessage
     ? assertOutboundAllowed(input.accountId)
-    : assertBotRepliesEnabled(input.accountId, input.conversationId)
+    : assertBotRepliesEnabled(input.accountId, input.conversationId, input.kind === 'buttons' && input.orderNotice)
   await assertMaySend()
   const db = databaseAdmin()
   const sourcePayload: InteractiveMessagePayload = input.kind === 'buttons'

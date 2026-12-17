@@ -3,16 +3,19 @@
 // Browser side of the server-paged inbox list (GET /api/inbox/conversations)
 // and its bulk actions (POST /api/inbox/conversations/bulk).
 import { authFetch } from '@/lib/auth/client';
-import type { InboxListCounts } from '@/lib/inbox/conversation-list';
+import type { InboxListCounts, InboxListPage } from '@/lib/inbox/conversation-list';
 import type { Conversation } from '@/types';
 
 export type { InboxListCounts };
+/** spam-a: the optional inbox parts the server has switched on. */
+export type InboxFeatures = NonNullable<InboxListPage['features']>;
 
 export interface ListPage {
   conversations: Conversation[];
   nextCursor: string | null;
   counts?: InboxListCounts;
   companies?: string[];
+  features?: InboxFeatures;
 }
 
 export interface ListChanges {

@@ -72,6 +72,16 @@ describe('GET /c/<code>', () => {
     expect(h.inserts).toEqual([['a1', 'l1', 'shop.test', '/menu', 'mobile']]);
   });
 
+  it('records the page our website button names, with the site from the browser, and no other parameter', async () => {
+    const click = (query: string, referer?: string) => GET(new Request(`https://crm.test/c/${CODE}?${query}`, { headers: { 'user-agent': UA, ...(referer ? { referer } : {}) } }),
+      { params: Promise.resolve({ code: CODE }) });
+    await click('p=%2Fshop%2Fshoes%3Femail%3Da%40b.c&utm_source=ad', 'https://shop.test/');
+    await click('p=%2Fshop');
+    await click('p=%2F%2Fevil.test', 'https://shop.test/menu');
+    expect(h.inserts.map((row) => row.slice(2, 4))).toEqual([['shop.test', '/shop/shoes'], [null, '/shop'], ['shop.test', '/menu']]);
+    expect(JSON.stringify(h.inserts)).not.toMatch(/a@b|utm|ad"/);
+  });
+
   it('redirects without counting for HEAD and over the limit', async () => {
     expect((await get(CODE, { method: 'HEAD' })).status).toBe(302);
     expect(h.limit).not.toHaveBeenCalled();

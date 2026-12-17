@@ -553,6 +553,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'whatsapp.mark_read')
       // v1.3-q: blue ticks; marking a message as read twice changes nothing, so a retry is safe.
       await (await import('@/lib/whatsapp/read-receipts')).handleMarkReadJob(accountId, job.payload);
+    else if (job.type === 'whatsapp.block_user')
+      // spam-a: one call to Meta per request; an unclear answer is stored for an admin, never tried again.
+      await (await import('@/lib/whatsapp/user-block')).handleWhatsAppBlockJob(accountId, job.payload);
     else if (job.type === 'whatsapp.phone_app_inactivity')
       // v1.1-e: day 10, 12 and 13 alerts, once per silent period (dedupe keys).
       await (await import('@/lib/whatsapp/phone-app-inactivity')).runPhoneAppInactivity(accountId);
@@ -594,6 +597,9 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'inbox.notification_instant_email')
       // v1.3-a: entries are claimed before sending; only a provably undelivered email is retried.
       await (await import('@/lib/notifications/instant-email')).sendInstantAlertEmails(accountId);
+    else if (job.type === 'auth.device_alert_email')
+      // v1.4-p: the device is claimed before sending; only a provably undelivered email is retried.
+      await (await import('@/lib/auth/device-trust')).sendDeviceAlertEmail(accountId, job.payload);
     else if (job.type === 'inbox.notification_push')
       // Entries are claimed before sending, so a retried job never wakes a device twice for one entry.
       await (await import('@/lib/notifications/push-delivery')).sendNotificationPushes(accountId);
@@ -649,9 +655,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         { orderId: uuid(job.payload.orderId), kind: kind as (typeof followup.ORDER_FOLLOWUP_KINDS)[number] },
         { attempts: job.attempts, maxAttempts: job.max_attempts });
     }
-    else if (job.type === 'commerce.abandoned_cart')
-      // The one reminder for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
-      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId, { sessionId: uuid(job.payload.sessionId) });
+    else if (job.type === 'commerce.abandoned_cart') {
+      // The reminder (or one step of the series) for a shop session that filled its cart and never ordered; the handler re-checks everything and records why it skipped.
+      const step = job.payload.step ?? 1;
+      if (step !== 1 && step !== 2 && step !== 3) throw new Error('Invalid cart reminder step');
+      await (await import('@/lib/commerce/cart-followup-jobs')).handleAbandonedCartJob(accountId, { sessionId: uuid(job.payload.sessionId), step });
+    }
     else if (job.type === 'commerce.cod_confirm')
       // The COD confirmation buttons for a placed order; an uncertain send is recorded for staff, never repeated.
       await (await import('@/lib/commerce/cart-followup-jobs')).handleCodConfirmJob(accountId,

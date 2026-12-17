@@ -1,6 +1,8 @@
 import { getT } from '@/lib/i18n/translate';
 import { getLocaleT } from '@/lib/i18n/email-locale';
 import type { AppLocale } from '@/lib/i18n/locales';
+import { countryName } from '@/lib/geo/country';
+import { parseUserAgent } from './user-agent';
 
 /**
  * Subjects and bodies of the account emails, read from the AuthEmails message catalogue.
@@ -50,4 +52,34 @@ export function workspaceReadyEmail(name: string, link: string, locale?: AppLoca
 export function deliveryTestEmail(locale?: AppLocale): AuthEmailContent {
   const t = translator(locale);
   return { subject: t('deliveryTestSubject'), text: t('deliveryTestBody') };
+}
+
+/** Where a sign-in came from, as the two device emails show it (v1.4-p). */
+export interface SignInDetails {
+  userAgent: string | null;
+  at: Date;
+  ip: string | null;
+  country: string | null;
+  workspace: string;
+}
+function signInValues(details: SignInDetails, locale: AppLocale | undefined, unknown: string): Record<string, string> {
+  const { browser, os } = parseUserAgent(details.userAgent);
+  const time = new Intl.DateTimeFormat(locale ?? 'en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(details.at);
+  return {
+    device: [browser, os].filter(Boolean).join(' · ') || unknown,
+    time: `${time} UTC`,
+    ip: details.ip ?? unknown,
+    country: details.country ? countryName(locale ?? 'en', details.country) : unknown,
+    workspace: details.workspace || unknown,
+  };
+}
+
+export function newDeviceEmail(details: SignInDetails, blockLink: string, locale?: AppLocale): AuthEmailContent {
+  const t = translator(locale);
+  return { subject: t('newDeviceSubject'), text: t('newDeviceBody', { ...signInValues(details, locale, t('unknownDetail')), blockLink }) };
+}
+
+export function approveDeviceEmail(details: SignInDetails, approveLink: string, blockLink: string, locale?: AppLocale): AuthEmailContent {
+  const t = translator(locale);
+  return { subject: t('approveDeviceSubject'), text: t('approveDeviceBody', { ...signInValues(details, locale, t('unknownDetail')), approveLink, blockLink }) };
 }

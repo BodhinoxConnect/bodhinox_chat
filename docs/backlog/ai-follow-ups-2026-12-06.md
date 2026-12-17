@@ -32,6 +32,11 @@ Everything else from the managed-AI programme (PR #123–#131) and Instagram AI 
 - Needs: record Khaga calls (tokens and cost, no content) against the platform, show them in super admin → AI usage next to the other platform costs, and decide whether the hourly limits or a daily platform cap should change once real traffic is known.
 - Size: small to medium; after Khaga Support is live (V1 P2, PR C1–C3).
 
+## 7. Optional AI check for WhatsApp spam (left out of spam-a)
+- What: spam protection (`WHATSAPP_SPAM_PROTECTION_ENABLED`) ships with three plain rules: links from unknown numbers, blocked words and repeated text. The master plan also asks for an optional AI check, off by default and within the AI usage limits. It is not built; only the reason code `ai` and its label exist.
+- Needs: a switch per workspace, off by default; a queued job after the message is stored (never inside the inbound transaction), under the same exemptions as the rules; a reservation in the AI budget; no customer text in logs; and a decision on what the bots do while the check runs.
+- Size: medium.
+
 ## Also open (owner actions, not code)
 - Super admin → AI keys: the Embedding model is saved but switched Off. Turn it on (reason + Save).
 - Knowledge document "Plans and pricing" has an unfilled free-trial placeholder.
