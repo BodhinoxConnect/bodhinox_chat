@@ -6143,7 +6143,17 @@
       "signOutEverywhere": "Sign out everywhere",
       "signOutFailed": "Sign-out failed: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "Ada Lovelace"
+      "fullNamePlaceholder": "Ada Lovelace",
+      "myChatLinks": {
+        "title": "Your chat links",
+        "footer": "Share these links or QR codes. The chats they bring are assigned to you.",
+        "copy": "Copy the link {name}",
+        "more": "More actions for {name}",
+        "qrPng": "Download QR code (PNG)",
+        "qrSvg": "Download QR code (SVG)",
+        "copied": "Copied",
+        "copyFailed": "Couldn't copy. Try again."
+      }
     },
     "appearance": {
       "title": "Appearance",
@@ -25268,7 +25278,9 @@
       "total_limit": "You have reached 1,000 links, archived ones included. Restore and edit an archived link instead.",
       "number_not_found": "This number can't be used for a link. Choose another one.",
       "tag_not_found": "This tag no longer exists. Choose another one.",
-      "invalid": "Check the name and the message. The message must not contain a (ref ...) code."
+      "invalid": "Check the name and the message. The message must not contain a (ref ...) code.",
+      "member_not_found": "This person can't get chats. Choose another one.",
+      "team_not_found": "This team no longer exists. Choose another one."
     },
     "csv": {
       "name": "Name",
@@ -25279,7 +25291,51 @@
       "clicks": "Clicks (90 days)",
       "chats": "Chats",
       "contacts": "Contacts",
-      "archived": "Archived"
+      "archived": "Archived",
+      "assignedTo": "Assigned to",
+      "assignment": "Assignment",
+      "assigneeGone": "No longer exists",
+      "mode": {
+        "if_unassigned": "When nobody has the chat",
+        "always": "Always"
+      }
+    },
+    "assignsTo": "Chats go to {name}",
+    "assigneeCannot": "{name} can no longer get chats: your routing rules decide",
+    "assigneeGone": "Person or team no longer exists: your routing rules decide",
+    "assign": "Assign chats to (optional)",
+    "assignNobody": "Nobody",
+    "assignMembers": "Teammates",
+    "assignTeams": "Teams",
+    "assignHint": "When the person is away, has reached their chat limit or has no access to the number, your routing rules decide instead. A team takes turns. This works even when automatic assignment is off.",
+    "assignMode": "When",
+    "mode": {
+      "if_unassigned": "Only when nobody has the chat",
+      "always": "Always"
+    },
+    "modeHint": {
+      "if_unassigned": "Flows and the AI reply first. The chat is assigned when they hand it over, up to 24 hours after the message.",
+      "always": "Takes the chat from a bot or another teammate. The AI stops replying in it. A flow that is already running continues until it ends."
+    },
+    "bulk": {
+      "members": "Create a link for each teammate",
+      "teams": "Create a link for each team",
+      "desc": "Each one gets a link that assigns them the chats. Anyone who already has a link in use is skipped.",
+      "create": "Create links",
+      "done": "{created, plural, one {# link created} other {# links created}}, {skipped} skipped"
+    },
+    "print": "Print QR sheet",
+    "printFailed": "Couldn't open the QR sheet. Sign in again and retry.",
+    "report": {
+      "title": "Results by person and team",
+      "desc": "Clicks are from the last 90 days. Chats and contacts are from all time, archived links included. Results follow who each link belongs to now.",
+      "failed": "Couldn't load the results. Try again.",
+      "who": "Chats go to",
+      "links": "Links",
+      "clicks": "Clicks",
+      "chats": "Chats",
+      "contacts": "Contacts",
+      "assigned": "Assigned by link"
     }
   },
   "DeviceApprovalPage": {

@@ -217,7 +217,7 @@ export async function processInboundActions(input: InboundActionsPayload, assert
       // Lifecycle and routing once the bots had their turn. Local and
       // transactional, so a retried job repeats it safely without a checkpoint.
       const lifecycle=await applyInboundLifecycle({accountId:input.accountId,conversationId:input.conversationId,
-        contactId:input.contactId,messageId:input.messageId,text});
+        contactId:input.contactId,messageId:input.messageId,text,...(aiDeferred ? {aiTurn:"deferred" as const} : {})});
       await alertTeam(input);
       // Out of hours and nobody automatic answered: the away message, once per window.
       if(!aiDeferred&&!booking.handled&&!reminderTap.handled&&!shopOrder.handled&&!stockAlert.handled&&!codConfirm.handled&&!review&&!lifecycle.botOwned&&!lifecycle.botReplied) await stage("away_message",()=>sendAwayMessage({accountId:input.accountId,

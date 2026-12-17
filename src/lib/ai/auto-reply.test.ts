@@ -1168,6 +1168,28 @@ describe('burst wait', () => {
     expect(burst.sendAwayMessage).not.toHaveBeenCalled()
   })
 
+  it('v1.3-k: with tracked links on, a turn without an answer lets the link decide, but not while the rate-limit retry is due', async () => {
+    const ended = { accountId: 'acct-1', conversationId: ids.conversationId, contactId: ids.contactId, messageId: ROW_ID, text: '', aiTurn: 'ended' }
+    h.generateReply.mockResolvedValue({ text: '', handoff: true })
+    await handleAutoReplyBurstJob('acct-1', job)
+    expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+    vi.stubEnv('CHAT_SOURCE_TRACKING_ENABLED', 'true')
+    try {
+      await handleAutoReplyBurstJob('acct-1', job)
+      expect(burst.applyInboundLifecycle.mock.calls).toEqual([[ended]])
+      burst.applyInboundLifecycle.mockClear()
+      h.stages.set(`${ROW_ID}:ai_reply_burst`, { outcome: 'skipped', reason: 'rate_limited_retry' })
+      await handleAutoReplyBurstJob('acct-1', job)
+      expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+      await handleAutoReplyRetryJob('acct-1', { ...job, attempt: 1 })
+      expect(burst.applyInboundLifecycle.mock.calls).toEqual([[ended]])
+      burst.applyInboundLifecycle.mockClear()
+      h.stages.set(`${ROW_ID}:ai_reply_retry:2`, { outcome: 'replied', reason: 'answered' })
+      await handleAutoReplyRetryJob('acct-1', { ...job, attempt: 2 })
+      expect(burst.applyInboundLifecycle).not.toHaveBeenCalled()
+    } finally { vi.unstubAllEnvs() }
+  })
+
   it('rejects a malformed payload', async () => {
     await expect(handleAutoReplyBurstJob('acct-1', { ...job, messageId: 'row-1' })).rejects.toThrow('Invalid AI auto-reply burst payload')
     expect(h.generateReply).not.toHaveBeenCalled()

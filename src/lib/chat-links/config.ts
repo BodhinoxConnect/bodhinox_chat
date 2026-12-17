@@ -24,6 +24,11 @@ export const MAX_LINKS = 200;
 export const NAME_MAX = 80;
 /** Leaves room for " (ref CODE)" within a wa.me message (CHAT_LINK_MESSAGE_MAX). */
 export const PREFILL_MAX = 900;
+/** v1.3-k. if_unassigned: only a chat nobody owns, after the bots. always: also takes it from its owner or a bot. */
+export const ASSIGN_MODES = ['if_unassigned', 'always'] as const;
+export type AssignMode = (typeof ASSIGN_MODES)[number];
+/** How long after the link's message the link may still assign the chat, once a bot hands it over. */
+export const LINK_ASSIGN_WINDOW_HOURS = 24;
 /** Also the retention sweep's limit (src/lib/jobs/data-retention.ts). */
 export const CLICK_RETENTION_DAYS = 90;
 /** Proxy, per address, in memory. Over this a click still opens WhatsApp but is not counted. */

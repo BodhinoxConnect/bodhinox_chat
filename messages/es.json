@@ -6143,7 +6143,17 @@
       "signOutEverywhere": "Cerrar sesión en todas partes",
       "signOutFailed": "Error al cerrar sesión: {message}",
       "avatarAlt": "Avatar",
-      "fullNamePlaceholder": "María García"
+      "fullNamePlaceholder": "María García",
+      "myChatLinks": {
+        "title": "Tus enlaces de chat",
+        "footer": "Comparte estos enlaces o códigos QR. Los chats que traen se te asignan a ti.",
+        "copy": "Copiar el enlace {name}",
+        "more": "Más acciones para {name}",
+        "qrPng": "Descargar código QR (PNG)",
+        "qrSvg": "Descargar código QR (SVG)",
+        "copied": "Copiado",
+        "copyFailed": "No se pudo copiar. Inténtalo de nuevo."
+      }
     },
     "appearance": {
       "title": "Apariencia",
@@ -25268,7 +25278,9 @@
       "total_limit": "Has llegado a 1000 enlaces, incluidos los archivados. Restaura y edita un enlace archivado.",
       "number_not_found": "Este número no se puede usar para un enlace. Elige otro.",
       "tag_not_found": "Esta etiqueta ya no existe. Elige otra.",
-      "invalid": "Revisa el nombre y el mensaje. El mensaje no puede contener un código (ref ...)."
+      "invalid": "Revisa el nombre y el mensaje. El mensaje no puede contener un código (ref ...).",
+      "member_not_found": "Esta persona no puede recibir chats. Elige otra.",
+      "team_not_found": "Este equipo ya no existe. Elige otro."
     },
     "csv": {
       "name": "Nombre",
@@ -25279,7 +25291,51 @@
       "clicks": "Clics (90 días)",
       "chats": "Chats",
       "contacts": "Contactos",
-      "archived": "Archivado"
+      "archived": "Archivado",
+      "assignedTo": "Asignado a",
+      "assignment": "Asignación",
+      "assigneeGone": "Ya no existe",
+      "mode": {
+        "if_unassigned": "Si nadie tiene el chat",
+        "always": "Siempre"
+      }
+    },
+    "assignsTo": "Los chats van a {name}",
+    "assigneeCannot": "{name} ya no puede recibir chats: deciden tus reglas de asignación",
+    "assigneeGone": "La persona o el equipo ya no existe: deciden tus reglas de asignación",
+    "assign": "Asignar los chats a (opcional)",
+    "assignNobody": "Nadie",
+    "assignMembers": "Compañeros",
+    "assignTeams": "Equipos",
+    "assignHint": "Si la persona está ausente, llegó a su límite de chats o no tiene acceso al número, deciden tus reglas de asignación. Un equipo se turna. Funciona aunque la asignación automática esté desactivada.",
+    "assignMode": "Cuándo",
+    "mode": {
+      "if_unassigned": "Solo si nadie tiene el chat",
+      "always": "Siempre"
+    },
+    "modeHint": {
+      "if_unassigned": "Primero responden los flujos y la IA. El chat se asigna cuando lo entregan, hasta 24 horas después del mensaje.",
+      "always": "Quita el chat a un bot o a otro compañero. La IA deja de responder en él. Un flujo que ya está en marcha continúa hasta terminar."
+    },
+    "bulk": {
+      "members": "Crear un enlace para cada compañero",
+      "teams": "Crear un enlace para cada equipo",
+      "desc": "Cada uno recibe un enlace que le asigna los chats. Se omite a quien ya tiene un enlace en uso.",
+      "create": "Crear enlaces",
+      "done": "{created, plural, one {# enlace creado} other {# enlaces creados}}, {skipped} omitidos"
+    },
+    "print": "Imprimir hoja de códigos QR",
+    "printFailed": "No se pudo abrir la hoja de códigos QR. Inicia sesión de nuevo e inténtalo otra vez.",
+    "report": {
+      "title": "Resultados por persona y equipo",
+      "desc": "Los clics son de los últimos 90 días. Los chats y contactos son de siempre, incluidos los enlaces archivados. Los resultados van con quien tiene cada enlace ahora.",
+      "failed": "No se pudieron cargar los resultados. Inténtalo de nuevo.",
+      "who": "Los chats van a",
+      "links": "Enlaces",
+      "clicks": "Clics",
+      "chats": "Chats",
+      "contacts": "Contactos",
+      "assigned": "Asignados por enlace"
     }
   },
   "DeviceApprovalPage": {

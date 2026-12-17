@@ -2595,7 +2595,17 @@
       "signOutEverywhere": "退出所有设备",
       "signOutFailed": "退出失败：{message}",
       "avatarAlt": "头像",
-      "fullNamePlaceholder": "李华"
+      "fullNamePlaceholder": "李华",
+      "myChatLinks": {
+        "title": "您的对话链接",
+        "footer": "分享这些链接或二维码，由此带来的对话会分配给您。",
+        "copy": "复制链接 {name}",
+        "more": "{name} 的更多操作",
+        "qrPng": "下载二维码（PNG）",
+        "qrSvg": "下载二维码（SVG）",
+        "copied": "已复制",
+        "copyFailed": "无法复制，请重试。"
+      }
     },
     "appearance": {
       "title": "外观",
