@@ -5,7 +5,7 @@ import { exportPKCS8, exportSPKI, generateKeyPair } from 'jose';
 import { generate, generateSecret } from 'otplib';
 import { disconnectDatabases, getAuthPrisma, getPrisma } from '@/lib/db/prisma';
 import { hashPassword } from './password';
-import { decryptMfaSecret, encryptMfaSecret, enrollMfa, getMfaStatus, hasOwnPassword, verifyMfaEnrollment } from './mfa';
+import { decryptMfaSecret, encryptMfaSecret, enrollMfa, getMfaInfo, hasOwnPassword, verifyMfaEnrollment } from './mfa';
 import { login, resetPassword } from './service';
 import { hashToken } from './csrf';
 import { hashInviteToken } from './invitations';
@@ -155,7 +155,7 @@ describe.skipIf(!connectionString)('Google sign-in and device sessions on a real
     await linkGoogleIdentity(context, { subject: sub, email: 'mfa@gmail.example', name: '' });
     const before = await getAuthPrisma().$queryRaw<{ n: bigint }[]>`SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id=${user.id}::uuid`;
     const result = await signInWithGoogle({ subject: sub, email: 'mfa@gmail.example', name: '' }, null);
-    expect(result).toEqual({ kind: 'mfa', userId: user.id });
+    expect(result).toEqual({ kind: 'mfa', userId: user.id, method: 'totp' });
     const after = await getAuthPrisma().$queryRaw<{ n: bigint }[]>`SELECT COUNT(*) AS n FROM auth_sessions WHERE user_id=${user.id}::uuid`;
     expect(after[0].n).toBe(before[0].n);
     const pending = { userId: user.id, next: '/dashboard', invite: null, jti: randomUUID() };
@@ -232,13 +232,13 @@ describe.skipIf(!connectionString)('Google sign-in and device sessions on a real
     if (third.kind !== 'session') throw new Error('expected a session');
     const current = await contextFor(third.session.accessToken);
     const { secret } = await enrollMfa(current, 'not-a-password');
-    expect(await getMfaStatus(current)).toBe(false);
+    expect((await getMfaInfo(current)).enabled).toBe(false);
     const codes = await verifyMfaEnrollment(current, await generate({ secret }));
     expect(codes).toHaveLength(10);
-    expect(await getMfaStatus(current)).toBe(true);
+    expect((await getMfaInfo(current)).enabled).toBe(true);
     // Every other MFA rule stays: enrolling again is refused, and the next Google sign-in needs a code.
     await expect(enrollMfa(current, undefined)).rejects.toMatchObject({ status: 409 });
-    expect(await signInWithGoogle(identity, UA)).toEqual({ kind: 'mfa', userId: current.userId });
+    expect(await signInWithGoogle(identity, UA)).toEqual({ kind: 'mfa', method: 'totp', userId: current.userId });
   });
 
   it('keeps the password requirement for accounts that have a password, even on a fresh Google sign-in', async () => {

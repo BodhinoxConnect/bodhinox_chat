@@ -109,4 +109,14 @@ describe('account emails', () => {
     expect(bare.match(/: Unknown$/gm)).toHaveLength(4);
     vi.unstubAllEnvs();
   });
+  it('writes the sign-in code (v1.4-q) in every language, never in the subject', async () => {
+    const mail = await loadFor('en', en);
+    for (const locale of ['en', 'es', 'ko', 'pt', 'hi', 'de', 'fr', 'zh', 'ar'] as const) {
+      const { subject, text } = mail.mfaCodeEmail('042917', locale);
+      expect(text).toContain('042917');
+      expect(subject).not.toContain('042917');
+      expect(subject + text).not.toMatch(/AuthEmails|[{}]/);
+      if (locale !== 'en') expect(subject).not.toBe(mail.mfaCodeEmail('042917', 'en').subject);
+    }
+  });
 });

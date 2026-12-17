@@ -1,16 +1,27 @@
 // GET /api/segments/overview (any member) — every saved segment with its live match count,
 // how many may receive marketing, and up to four matching contacts' names (the Contacts >
 // Segments tab). A segment whose tag, list, field or campaign was deleted has null counts.
+// While RFM_SEGMENTS_ENABLED is on (v1.4-i) the answer also has `rfm`: the automatic best-customer groups with their
+// counts for agents and above, null for a viewer (shop data). While it is off there is no such key.
 import { NextResponse } from 'next/server';
 
 import { getCurrentAccount } from '@/lib/auth/account';
+import { hasMinRole } from '@/lib/auth/roles';
 import { audienceError, tenantOf } from '@/lib/audience/http';
 import { segmentCards } from '@/lib/audience/segments';
+import { rfmOverview } from '@/lib/commerce/rfm';
+import { rfmSegmentsEnabled } from '@/lib/commerce/rfm-config';
+import { withTenant } from '@/lib/db/tenant';
 
 export async function GET() {
   try {
     const ctx = await getCurrentAccount();
-    return NextResponse.json({ segments: await segmentCards(tenantOf(ctx)) }, { headers: { 'Cache-Control': 'private, no-store' } });
+    const tenant = tenantOf(ctx);
+    const segments = await segmentCards(tenant);
+    const rfm = rfmSegmentsEnabled() && {
+      rfm: hasMinRole(ctx.role, 'agent') ? await withTenant(tenant, (tx) => rfmOverview(tx, tenant.accountId)) : null,
+    };
+    return NextResponse.json({ segments, ...rfm }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (err) {
     return audienceError(err);
   }

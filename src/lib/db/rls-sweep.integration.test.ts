@@ -16,6 +16,7 @@ const ALLOWLIST: Record<string, { reason: string; appAccess: AppAccess }> = {
   _prisma_migrations: { reason: "Prisma migration history, owner only", appAccess: "none" },
   auth_identities: { reason: "identity service (bodhinox_auth), not tenant data", appAccess: "none" },
   auth_known_devices: { reason: "identity service (bodhinox_auth): hashed device cookies per person, not tenant data", appAccess: "none" },
+  auth_mfa_challenges: { reason: "identity service (bodhinox_auth): hashed sign-in codes sent by email, not tenant data", appAccess: "none" },
   auth_mfa_factors: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
   auth_rate_limits: { reason: "identity service login limiter", appAccess: "none" },
   auth_refresh_tokens: { reason: "identity service (bodhinox_auth)", appAccess: "none" },
@@ -311,17 +312,19 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
         app_inserts: true, app_deletes: false, worker_inserts: false, worker_updates: ["round_robin_last_user_id"] }]);
   });
 
-  it("[TEN-01] covers the workspace security settings (v1.4-p): forced RLS, written by the owner of that workspace only, read by sign-in; known devices stay with the identity service", async () => {
+  it("[TEN-01] covers the workspace security settings (v1.4-p): forced RLS, written by the owner of that workspace only, read by sign-in; known devices and emailed codes (v1.4-q) stay with the identity service", async () => {
+    // auth_mfa_challenges_owner exists only where the table owner is not a superuser.
     const { rows } = await pool.query(`
       SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
-        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname <> 'auth_mfa_challenges_owner') AS policies,
         has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_deletes,
         has_table_privilege('bodhinox_worker', c.oid, 'SELECT') AS worker_reads, has_table_privilege('bodhinox_worker', c.oid, 'INSERT,UPDATE,DELETE') AS worker_writes,
         has_table_privilege('bodhinox_auth', c.oid, 'SELECT') AS auth_reads, has_table_privilege('bodhinox_auth', c.oid, 'INSERT,UPDATE,DELETE') AS auth_writes
-      FROM pg_class c WHERE c.oid = ANY(ARRAY['account_security_settings','auth_known_devices']::regclass[]) ORDER BY 1`);
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['account_security_settings','auth_known_devices','auth_mfa_challenges']::regclass[]) ORDER BY 1`);
     expect(rows).toEqual([
       { name: "account_security_settings", forced: true, policies: ["identity_read", "tenant_read", "tenant_write"], app_reads: true, app_deletes: false, worker_reads: true, worker_writes: false, auth_reads: true, auth_writes: false },
       { name: "auth_known_devices", forced: true, policies: ["identity_auth"], app_reads: false, app_deletes: false, worker_reads: false, worker_writes: false, auth_reads: true, auth_writes: true },
+      { name: "auth_mfa_challenges", forced: true, policies: ["identity_auth"], app_reads: false, app_deletes: false, worker_reads: false, worker_writes: false, auth_reads: true, auth_writes: true },
     ]);
   });
 
@@ -334,6 +337,45 @@ describe.skipIf(!connectionString)("[TEN-01][SEC-03] row-level security catalogu
       FROM pg_class c WHERE c.oid = ANY(ARRAY['coupons','storefront_session_reminders']::regclass[]) ORDER BY 1`);
     expect(rows).toEqual([{ name: "coupons", forced: true, app_writes: true, worker_inserts: true, worker_updates: false, worker_deletes: false },
       { name: "storefront_session_reminders", forced: true, app_writes: false, worker_inserts: true, worker_updates: true, worker_deletes: false }]);
+  });
+
+  it("[TEN-01] covers the browse reminder tables (v1.4-b): forced RLS, only the worker writes, and staff cannot read what a buyer viewed", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced, has_any_column_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_table_privilege('bodhinox_app', c.oid, 'DELETE')
+          OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE') AS app_writes
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['contact_nudges','shop_product_views']::regclass[]) ORDER BY 1`);
+    expect(rows).toEqual([{ name: "contact_nudges", forced: true, app_reads: true, app_writes: false },
+      { name: "shop_product_views", forced: true, app_reads: false, app_writes: false }]);
+  });
+
+  it("[TEN-01] covers the store reminder steps (v1.4-c): forced RLS, members read, only the worker writes and it never deletes", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        ARRAY(SELECT polname::text FROM pg_policy WHERE polrelid = c.oid ORDER BY 1) AS policies,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads,
+        has_table_privilege('bodhinox_app', c.oid, 'INSERT') OR has_any_column_privilege('bodhinox_app', c.oid, 'UPDATE')
+          OR has_table_privilege('bodhinox_app', c.oid, 'DELETE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AND has_table_privilege('bodhinox_worker', c.oid, 'UPDATE') AS worker_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'DELETE') AS worker_deletes
+      FROM pg_class c WHERE c.oid = 'commerce_event_followups'::regclass`);
+    expect(rows).toEqual([{ forced: true, policies: ["tenant_read", "worker_write"], app_reads: true, app_writes: false, worker_writes: true, worker_deletes: false }]);
+  });
+
+  it("[TEN-01] covers the best-customer groups (v1.4-i): forced RLS, tenant policies, only the worker writes, the owner may only look at the state", async () => {
+    const { rows } = await pool.query(`
+      SELECT c.relname AS name, c.relrowsecurity AND c.relforcerowsecurity AS forced,
+        (SELECT array_agg(p.polname::text ORDER BY p.polname::text) FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        (SELECT bool_and(pg_get_expr(p.polqual, p.polrelid) LIKE '%app_account_id()%') FROM pg_policy p WHERE p.polrelid = c.oid AND p.polname <> 'commerce_rfm_state_migration_owner') AS scoped,
+        has_table_privilege('bodhinox_app', c.oid, 'SELECT') AS app_reads, has_table_privilege('bodhinox_app', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE') AS app_writes,
+        has_table_privilege('bodhinox_worker', c.oid, 'INSERT') AS worker_writes,
+        has_table_privilege('bodhinox_auth', c.oid, 'SELECT') OR has_table_privilege('bodhinox_platform', c.oid, 'SELECT') AS others_read
+      FROM pg_class c WHERE c.oid = ANY(ARRAY['commerce_rfm_state','contact_purchase_stats']::regclass[]) ORDER BY 1`);
+    const both = { forced: true, scoped: true, app_reads: true, app_writes: false, worker_writes: true, others_read: false };
+    expect(rows).toEqual([
+      { name: "commerce_rfm_state", ...both, policies: ["commerce_rfm_state_migration_owner", "tenant_read", "worker_write"] },
+      { name: "contact_purchase_stats", ...both, policies: ["tenant_read", "worker_write"] },
+    ]);
   });
 
   it("[TEN-01] covers the V1.2 website chat tables: forced RLS, a tenant policy, token_hash worker-only", async () => {

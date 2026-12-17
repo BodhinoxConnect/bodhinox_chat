@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { SETTINGS_ROW_HAIRLINE, SettingsGroup, SettingsMoreMenu } from '../settings-row';
 import { EmbeddedSignupButton } from './embedded-signup-button';
 import { NumberCallingRow } from './number-calling-row';
+import { NumberMarketingRouteRow } from './number-marketing-route-row';
 import { numberLabel, type WhatsAppNumberDto } from './use-whatsapp-numbers';
 import { WHATSAPP_MANAGER_URL } from './finish-setup-checklist';
 
@@ -266,6 +267,7 @@ export function NumbersList({ numbers, selectedId, adding, canEdit, onSelect, on
                 )}
                 {n.coexistence && !n.removed && <CoexistenceStatus coexistence={n.coexistence} />}
                 {!n.removed && <NumberCallingRow number={n} canEdit={canEdit} onChanged={() => void onChanged({})} />}
+                {!n.removed && <NumberMarketingRouteRow number={n} canEdit={canEdit} />}
                 {n.account_issue && ACCOUNT_ISSUE_EVENTS.has(n.account_issue.event) && (
                   <p role="status" data-testid="whatsapp-number-meta-issue" className="text-xs text-red-600 dark:text-red-400">
                     {t(`settings.metaIssue.${n.account_issue.event}`)}

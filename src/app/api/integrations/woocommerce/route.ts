@@ -1,5 +1,5 @@
 // /api/integrations/woocommerce — WooCommerce store connections (admin only).
-//   GET                                   list stores (never the secret)
+//   GET                                   list stores (never the secret); cart_enabled = WOOCOMMERCE_CART_ENABLED
 //   POST   { storeUrl, consentMetaKey? }   connect; returns the webhook secret ONCE
 //   PATCH  { id, consentMetaKey }          change the consent meta key
 //   DELETE ?id=…                           disconnect (the webhook URL stops working, the
@@ -13,6 +13,7 @@ import { requireRole, toErrorResponse } from '@/lib/auth/account';
 import { tenantOf } from '@/lib/audience/http';
 import { getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
+import { wooCartEnabled } from '@/lib/integrations/woocommerce/cart-config';
 import { wooDeliveryUrl } from '@/lib/integrations/woocommerce/delivery-url';
 import {
   createWooStore,
@@ -33,7 +34,7 @@ export async function GET() {
     const ctx = await requireRole('admin');
     const stores = await withTenant(tenantOf(ctx), (tx) => listWooStores(tx, ctx.accountId));
     return NextResponse.json(
-      { stores: stores.map((s) => ({ ...s, delivery_url: wooDeliveryUrl(s.id) })) },
+      { stores: stores.map((s) => ({ ...s, delivery_url: wooDeliveryUrl(s.id) })), cart_enabled: wooCartEnabled() },
       { headers: noStore },
     );
   } catch (err) {

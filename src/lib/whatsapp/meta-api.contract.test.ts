@@ -43,6 +43,22 @@ describe('[WA-01] [WA-04] WhatsApp Cloud API outbound contract (docs-derived)', 
     expectRequest(fetch.calls[0], 'send-template');
   });
 
+  it('sends a marketing template to the marketing endpoint with the same payload plus its two fields (v1.4-e)', async () => {
+    const fetch = stub('send-template', 'send-template', 'send-template');
+    const args = { ...ARGS, templateName: 'order_update', language: 'en', params: ['#1001'], contextMessageId: 'wamid.reply' };
+    expect(await sendTemplateMessage(args)).not.toHaveProperty('route');
+    const marketing = await sendTemplateMessage({ ...args, marketing: { activitySharing: false } });
+    await sendTemplateMessage({ ...args, marketing: { activitySharing: true } });
+    const [normal, routed, shared] = fetch.calls;
+    expect(normal.url).toMatch(/\/106540352242922\/messages$/);
+    expect(normal.body).not.toHaveProperty('product_policy');
+    expect(normal.body).not.toHaveProperty('message_activity_sharing');
+    expect(marketing.route).toBe('marketing_api');
+    expect(routed.url).toMatch(/\/106540352242922\/marketing_messages$/);
+    expect(routed.body).toEqual({ ...(normal.body as object), product_policy: 'CLOUD_API_FALLBACK', message_activity_sharing: false });
+    expect(shared.body).toMatchObject({ message_activity_sharing: true });
+  });
+
   it('sends an image by link with its caption as documented', async () => {
     const fetch = stub('send-media-image');
     const result = await sendMediaMessage({ ...ARGS, kind: 'image', link: 'https://cdn.example.com/catalog.jpg', caption: 'Catalog' });

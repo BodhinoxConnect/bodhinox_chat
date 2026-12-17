@@ -27,6 +27,8 @@ import { attentionCounts } from '@/lib/analytics/insights';
 import { databaseAdmin } from '@/lib/ai/admin-client';
 import { pauseConversationForStaff } from '@/lib/ai/handoff';
 import { pickConversation } from '@/lib/commerce/cart-followup-jobs';
+import { handleCommerceEventJob, recordCommerceEvent } from '@/lib/commerce/event-rules';
+import { sendOrderConfirmation } from '@/lib/commerce/order-confirmation';
 import { loadDashboardOperations } from '@/lib/dashboard/operations';
 import { disconnectDatabases, getWorkerPrisma } from '@/lib/db/prisma';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
@@ -286,6 +288,73 @@ describe.skipIf(!ownerUrl || !appUrl || !workerUrl)('spam protection on PostgreS
       expect(await consent()).toEqual({ out: false, in: true });
       expect(h.ran).toEqual([]);
       expect(await isSpam(c)).toBe(true);
+    });
+  });
+
+  describe('what still works in a spam chat: the customer\'s own order', () => {
+    const codOrder = async (c: Chat) => (await q(`INSERT INTO orders(account_id,source,contact_id,conversation_id,currency,subtotal_minor,total_minor,status,payment_method,cod_confirmation)
+      VALUES($1,'storefront',$2,$3,'INR',100,100,'new','cod','pending') RETURNING id`, [A, c.contact, c.id]))[0].id as string;
+    const tap = (c: Chat, orderId: string, answer: string) => receive(c, answer, { contentType: 'interactive', interactiveReplyId: `codc:${orderId}:${answer}` });
+    const answerOf = async (id: string) => (await q('SELECT cod_confirmation FROM orders WHERE id=$1', [id]))[0].cod_confirmation;
+
+    it.each([['yes', 'confirmed'], ['no', 'declined']])('a tap on %s of the cash-on-delivery question is recorded once, with its one reply', async (answer, state) => {
+      const c = await chat(), other = await chat(), orderId = await codOrder(c);
+      for (const one of [c, other]) await mark(asAgent, one, true);
+      // Somebody else's tap on it changes nothing.
+      await processInboundActions(await tap(other, orderId, answer));
+      expect(await answerOf(orderId)).toBe('pending');
+      const job = await tap(c, orderId, answer);
+      await processInboundActions(job);
+      await processInboundActions(job);
+      expect(await answerOf(orderId)).toBe(state);
+      expect(meta).toHaveBeenCalledTimes(1);
+      expect(h.ran).toEqual([]);
+      expect(await isSpam(c)).toBe(true);
+    });
+
+    it('a store\'s order notice still goes, its marketing does not, and neither goes while an agent has the chat', async () => {
+      for (const [name, category] of [['order_update', 'Utility'], ['offer', 'Marketing']])
+        await q(`INSERT INTO message_templates(account_id,user_id,name,body_text,status,category,language) VALUES($1,$2,$3,'Hi','APPROVED',$4,'en')`, [A, ownerA, name, category]);
+      const rule = (event: string, template: string) => q(`INSERT INTO commerce_event_rules(account_id,source,event,enabled,template_name,template_language) VALUES($1,'shopify',$2,true,$3,'en')
+        ON CONFLICT(account_id,source,event) DO UPDATE SET template_name=EXCLUDED.template_name`, [A, event, template]);
+      const send = async (c: Chat, event: 'order_paid' | 'checkout_abandoned') => {
+        const phone = (await q('SELECT phone FROM contacts WHERE id=$1', [c.contact]))[0].phone;
+        const { eventId, contactId } = await withTenant({ accountId: A, role: 'owner' }, (tx) => recordCommerceEvent(tx, { accountId: A, source: 'shopify', event,
+          dedupeKey: `spam:${randomUUID()}`, externalId: randomUUID(), phone: `+${phone}`, marketingConsent: true, payload: {} }), getWorkerPrisma());
+        expect(contactId).toBe(c.contact);
+        await withJobScope({ accountId: A, role: 'owner' }, () => handleCommerceEventJob(A, { eventId }));
+        return (await q('SELECT status, reason FROM commerce_events WHERE id=$1', [eventId]))[0];
+      };
+      const SENT = { status: 'sent', reason: null }, HELD = { status: 'skipped', reason: 'bot_paused' };
+      const c = await chat({ known: true });
+      await mark(asAgent, c, true);
+      await rule('order_paid', 'order_update');
+      await rule('checkout_abandoned', 'order_update');
+      expect(await send(c, 'order_paid')).toEqual(SENT);
+      expect(await send(c, 'checkout_abandoned')).toEqual(HELD);
+      await rule('order_paid', 'offer');
+      expect(await send(c, 'order_paid')).toEqual(HELD);
+      expect(meta).toHaveBeenCalledTimes(1);
+      await rule('order_paid', 'order_update');
+      await q('UPDATE conversations SET bot_paused=true WHERE id=$1', [c.id]);
+      expect(await send(c, 'order_paid')).toEqual(HELD);
+      expect(meta).toHaveBeenCalledTimes(1);
+    });
+
+    it('the confirmation of an order sent from the chat still goes, unless it is a marketing template', async () => {
+      const c = await chat();
+      await mark(asAgent, c, true);
+      const confirm = () => withJobScope({ accountId: A, role: 'owner' }, () => sendOrderConfirmation({ accountId: A, userId: ownerA, conversationId: c.id, contactId: c.contact,
+        order: { order_id: randomUUID(), items: [], total: '1', currency: 'INR' } as unknown as Parameters<typeof sendOrderConfirmation>[0]['order'] }));
+      const setting = (mode: string, template: string | null) => q(`INSERT INTO order_settings(account_id,confirmation_mode,confirmation_text,template_name,template_language) VALUES($1,$2,'Got it',$3,'en')
+        ON CONFLICT(account_id) DO UPDATE SET confirmation_mode=EXCLUDED.confirmation_mode,template_name=EXCLUDED.template_name`, [A, mode, template]);
+      await setting('text', null);
+      expect(await confirm()).toBe('sent');
+      await setting('template', 'offer');
+      expect(await confirm()).toBe('bot_paused');
+      await setting('template', 'order_update');
+      expect(await confirm()).toBe('sent');
+      expect(meta).toHaveBeenCalledTimes(2);
     });
   });
 

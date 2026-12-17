@@ -781,6 +781,8 @@ export interface Broadcast {
   /** v1.3-p: the tag for contacts whose message fails; null = none. `failed_tag_invalid_only`: only Meta's "cannot receive" failures. */
   failed_tag_id?: string | null;
   failed_tag_invalid_only?: boolean;
+  /** v1.4-e: 'marketing_api' when at least one message used Meta's optimised marketing delivery. */
+  send_route?: 'marketing_api' | null;
   /** When it first started sending (set by the database on the move to 'sending'). */
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */

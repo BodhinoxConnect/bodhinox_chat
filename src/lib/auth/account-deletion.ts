@@ -16,9 +16,8 @@
 // on audit rows are cleared by the next hourly clean-up (data-retention.ts): this
 // role cannot change an audit row. The rows written here carry no address.
 
-import { getAuthPrisma } from '@/lib/db/prisma';
 import { AuthError } from './errors';
-import { checkMfa, confirmIdentity } from './mfa';
+import { checkMfa, confirmIdentity, mfaTransaction } from './mfa';
 import type { AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
 
@@ -38,7 +37,7 @@ const BLOCKS: Record<string, string> = {
 };
 
 export async function deleteMyAccount(context: AuthContext, input: { password?: string; mfaCode?: string }): Promise<AccountDeletionResult> {
-  return getAuthPrisma().$transaction(async (tx) => {
+  return mfaTransaction(async (tx) => {
     const users = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM auth_users WHERE id=${context.userId}::uuid AND deleted_at IS NULL AND disabled_at IS NULL FOR UPDATE`;
     if (!users[0]) throw new AuthError('Account is unavailable', 401, 'unauthorized');
@@ -63,6 +62,7 @@ export async function deleteMyAccount(context: AuthContext, input: { password?: 
     await tx.$executeRaw`DELETE FROM auth_known_devices WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=COALESCE(consumed_at,NOW()) WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_mfa_factors WHERE user_id=${context.userId}::uuid`;
+    await tx.$executeRaw`DELETE FROM auth_mfa_challenges WHERE user_id=${context.userId}::uuid`;
     await tx.$executeRaw`DELETE FROM auth_identities WHERE user_id=${context.userId}::uuid`;
     const anonymous = deletedEmail(context.userId);
     await tx.$executeRaw`UPDATE profiles SET full_name='',email=${anonymous},updated_at=NOW() WHERE user_id=${context.userId}::uuid`;

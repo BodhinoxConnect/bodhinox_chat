@@ -5,10 +5,13 @@
 
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { CartWatcher } from '@/components/shop-public/browse-beacon';
 import { ShopFrame } from '@/components/shop-public/shop-frame';
 import { getShopGate } from '@/components/shop-public/load';
 import { ShopLock } from '@/components/shop-public/shop-lock';
+import { shouldReportBrowse } from '@/lib/commerce/browse-reminder-config';
 import { absoluteUrl } from '@/lib/commerce/shop-seo';
 
 export const dynamic = 'force-dynamic';
@@ -41,5 +44,7 @@ export default async function ShopLayout({ children, params }: Props & { childre
   const gate = await getShopGate((await params).handle);
   if (!gate) notFound();
   if (gate.state !== 'open') return <ShopLock shop={gate.shop} mode={gate.state} message={gate.message} />;
-  return <ShopFrame shop={gate.shop}>{children}</ShopFrame>;
+  // v1.4-b: a signed-in buyer's cart is reported from every page, since a listing or the account page can fill it too.
+  const watch = shouldReportBrowse((await headers()).get('cookie'));
+  return <ShopFrame shop={gate.shop}>{watch && <CartWatcher handle={gate.shop.handle} />}{children}</ShopFrame>;
 }

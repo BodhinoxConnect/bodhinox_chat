@@ -17,9 +17,8 @@
 
 import { NextResponse } from 'next/server';
 
-import { getAuthPrisma } from '@/lib/db/prisma';
 import { withTenant } from '@/lib/db/tenant';
-import { checkMfa, confirmIdentity } from '@/lib/auth/mfa';
+import { checkMfa, confirmIdentity, mfaTransaction } from '@/lib/auth/mfa';
 import { toErrorResponse } from '@/lib/auth/account';
 import { AuthError } from '@/lib/auth/errors';
 import { ContractError } from '@/lib/data/contracts';
@@ -64,7 +63,7 @@ export async function confirmStepUp(
   input: { password?: string; mfaCode?: string },
   options: { identity: boolean },
 ): Promise<boolean> {
-  return getAuthPrisma().$transaction(async (tx) => {
+  return mfaTransaction(async (tx) => {
     if (options.identity) await confirmIdentity(tx, context, input.password);
     return checkMfa(tx, context.userId, input.mfaCode);
   });

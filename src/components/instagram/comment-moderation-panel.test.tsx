@@ -81,7 +81,7 @@ describe('a comment', () => {
     expect([...failedAutoHides([
       action('1', null, { action: 'reply', status: 'done' }), action('1', 'link'),
       action('2', null, { status: 'done' }), action('2', 'word'),
-      action('3', null), action('3', 'ai_spam'),
+      action('3', null), action('3', 'ai_spam'), // the server sends both: the newest failed one of each source
       action('4', 'word', { status: 'queued' }),
     ])]).toEqual([['1', { reason: 'link', errorCode: 'rate_limited' }], ['3', { reason: 'ai_spam', errorCode: 'rate_limited' }]]);
   });

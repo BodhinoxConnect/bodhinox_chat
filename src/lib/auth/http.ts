@@ -33,12 +33,17 @@ import {
 } from './session';
 import {
   disableMfa,
+  enrollEmailMfa,
   enrollMfa,
-  getMfaStatus,
+  getMfaInfo,
   hasOwnPassword,
+  MfaRequiredError,
+  sendEmailCodeForSession,
   stepUpMfa,
   verifyMfaEnrollment,
 } from './mfa';
+import { mfaTeamEnforcementEnabled } from './mfa-config';
+import { mfaPolicyFor } from './mfa-policy';
 import { deleteMyAccount } from './account-deletion';
 import { requestIp, requestIpKey } from './request-ip';
 import {
@@ -88,7 +93,16 @@ async function enforceIpLimit(request: Request, action: string): Promise<void> {
 export function authError(error: unknown): NextResponse {
   if (error instanceof AuthError) {
     const response = json(
-      { error: { message: error.message, code: error.code } },
+      {
+        error: {
+          message: error.message,
+          code: error.code,
+          // v1.4-q: the second step is a code by email, and whether one is on its way.
+          ...(error instanceof MfaRequiredError && error.method === 'email'
+            ? { method: error.method, sent: error.sent === true }
+            : {}),
+        },
+      },
       error.status
     );
     // The same browser is recognised once the emailed link approved it.
@@ -156,7 +170,7 @@ export function assertTokenClient(request: Request): void {
     );
   }
 }
-function tokenResponse(issued: IssuedSession & { deviceToken?: string }): NextResponse {
+function tokenResponse(issued: IssuedSession & { deviceToken?: string; enrollmentOnly?: boolean }): NextResponse {
   return json({
     access_token: issued.accessToken,
     refresh_token: issued.refreshToken,
@@ -165,6 +179,7 @@ function tokenResponse(issued: IssuedSession & { deviceToken?: string }): NextRe
     expires_in: 900,
     refresh_expires_at: issued.expiresAt.toISOString(),
     ...(issued.deviceToken ? { device_token: issued.deviceToken } : {}),
+    ...(issued.enrollmentOnly ? { enrollment_required: true } : {}),
   });
 }
 export async function handleAuthGet(
@@ -206,7 +221,11 @@ export async function handleAuthGet(
     if (action === 'session') {
       const context = await resolveEnrollmentSession(request);
       if (!context) return json({ session: null }, 401);
-      const mfaRequired = false; // MFA is optional; kept in the response for older clients.
+      // v1.4-q: this session may only set up two-step login, which the workspace requires.
+      const mfaRequired = context.enrollmentOnly === true;
+      const mfaDueAt = mfaTeamEnforcementEnabled()
+        ? (await mfaPolicyFor(getAuthPrisma(), context.userId, context.accountId)).dueAt
+        : null;
       // Only while TERMS_VERSION is set: whether this user still has to accept it (a non-blocking banner).
       const terms = currentTermsVersion();
       const termsPending = terms
@@ -223,6 +242,7 @@ export async function handleAuthGet(
           accountId: context.accountId,
           role: context.role,
           mfaRequired,
+          ...(mfaDueAt ? { mfaDueAt: mfaDueAt.toISOString() } : {}),
           ...(terms ? { termsVersion: terms, termsPending } : {}),
           ...(demo ? { demo: true } : {}),
         },
@@ -232,7 +252,7 @@ export async function handleAuthGet(
       const context = await resolveEnrollmentSession(request);
       if (!context) throw new UnauthorizedError();
       return json({
-        enabled: await getMfaStatus(context),
+        ...(await getMfaInfo(context)),
         passwordSet: await hasOwnPassword(context),
       });
     }
@@ -535,11 +555,20 @@ export async function handleAuthPost(
       await enforceAuthRateLimit('mfa', context.userId);
       if (action === 'mfa-enroll') {
         const parsed = z
-          .object({ currentPassword: password.optional() })
+          .object({
+            currentPassword: password.optional(),
+            method: z.enum(['totp', 'email']).optional(),
+          })
           .strict()
           .parse(input);
+        if (parsed.method === 'email')
+          return json(await enrollEmailMfa(context, parsed.currentPassword));
         // Without a password of its own, a recent Google sign-in on this session confirms it.
         return json(await enrollMfa(context, parsed.currentPassword));
+      }
+      if (action === 'mfa-email-send') {
+        z.object({}).strict().parse(input);
+        return json({ ok: true, sent: await sendEmailCodeForSession(context) });
       }
       if (action === 'mfa-verify') {
         const parsed = z

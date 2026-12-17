@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "<b>{slug}</b>(으)로 계속하려면 로그인하세요",
-    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 여기서 다시 로그인하세요. 링크는 10분 동안 유효합니다."
+    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 여기서 다시 로그인하세요. 링크는 10분 동안 유효합니다.",
+    "emailCodeSent": "6자리 코드를 이메일로 보냈습니다. 10분 동안 유효합니다. 복구 코드를 사용할 수도 있습니다.",
+    "emailCodeNotSent": "코드를 이메일로 보내지 못했습니다. 1분 뒤에 새 코드를 보내거나 복구 코드를 사용하세요.",
+    "sendNewCode": "새 코드 보내기"
   },
   "Sidebar": {
     "availability": {
@@ -1909,7 +1912,8 @@
         "shop_orders": "스토어 주문 수",
         "shop_spend": "스토어 구매 금액",
         "shop_order_date": "스토어 주문일",
-        "shop_bought": "스토어 구매 상품"
+        "shop_bought": "스토어 구매 상품",
+        "shop_rfm": "우수 고객"
       },
       "ops": {
         "has_any": "다음 중 하나라도 있음",
@@ -1984,7 +1988,36 @@
       "shopProductOne": "상품",
       "shopCategoryOne": "카테고리",
       "olderProduct": "다른 상품",
-      "olderCategory": "다른 카테고리"
+      "olderCategory": "다른 카테고리",
+      "rfm": {
+        "title": "우수 고객",
+        "updated": "{date} 업데이트",
+        "fixedMode": "구매자 50명 미만: 고정 기준 사용",
+        "notYet": "그룹은 매일 밤 계산됩니다",
+        "sendable": "{count, number}명에게 마케팅 발송 가능",
+        "overlapNote": "다른 그룹에도 함께 집계됨",
+        "createSegment": "세그먼트 만들기",
+        "groups": {
+          "champions": "최우수 고객",
+          "loyal": "단골 고객",
+          "new": "신규 고객",
+          "promising": "유망 고객",
+          "at_risk": "이탈 위험 고객",
+          "cant_lose": "놓치면 안 되는 고객",
+          "lost": "이탈 고객",
+          "big_spenders": "고액 구매 고객"
+        },
+        "ideas": {
+          "champions": "자주, 그리고 최근에 구매했습니다. 감사 인사와 함께 신상품을 먼저 보여 주세요.",
+          "loyal": "꾸준히 다시 찾아옵니다. 보상을 제공하거나 리뷰를 부탁해 보세요.",
+          "new": "방금 첫 주문을 했습니다. 환영 인사와 함께 어울리는 상품을 추천하세요.",
+          "promising": "얼마 전에 구매했습니다. 작은 혜택이 다음 주문으로 이어질 수 있습니다.",
+          "at_risk": "여러 번 구매했지만 요즘 뜸합니다. 좋아했던 상품을 다시 알려 주세요.",
+          "cant_lose": "매우 자주 구매하다가 멈췄습니다. 좋은 혜택과 함께 개인적으로 연락하세요.",
+          "lost": "오래전에 한 번 구매했습니다. 재방문 혜택을 한 번만 보내고 더는 연락하지 마세요.",
+          "big_spenders": "가장 많이 지출합니다. 할인보다 우선 구매 기회나 프리미엄 상품을 제안하세요."
+        }
+      }
     },
     "identity": {
       "title": "채널 ID",
@@ -2785,7 +2818,9 @@
         "template_changed": "발송되지 않음: 검토 중에 이 템플릿이 변경되었거나 혜택 기간이 끝나 캠페인과 더 이상 맞지 않습니다. 현재 템플릿으로 보내려면 캠페인을 복제하세요."
       },
       "failedTagNote": "실패한 연락처에 {name} 태그가 추가됩니다",
-      "failedTagNoteInvalidOnly": "WhatsApp 메시지를 받을 수 없는 연락처에 {name} 태그가 추가됩니다"
+      "failedTagNoteInvalidOnly": "WhatsApp 메시지를 받을 수 없는 연락처에 {name} 태그가 추가됩니다",
+      "optimisedDelivery": "최적화된 전송",
+      "optimisedDeliveryHint": "이 캠페인의 메시지가 하나 이상 Meta의 최적화된 마케팅 전송으로 발송되었습니다."
     },
     "new": {
       "title": "새 브로드캐스트",
@@ -6224,6 +6259,39 @@
         "revokeFailed": "해당 세션에서 로그아웃하지 못했습니다. 다시 시도하세요.",
         "signOut": "로그아웃",
         "signOutNamed": "{name} 로그아웃"
+      },
+      "manageTwoStep": "2단계 인증 및 복구 코드 관리",
+      "teamTwoStep": {
+        "title": "팀 2단계 로그인",
+        "require": "모든 사람에게 2단계 로그인 요구",
+        "description": "로그인할 때 모두 두 번째 단계가 필요합니다. 인증 앱 또는 이메일 코드를 사용합니다. 설정할 시간은 7일입니다. 그 뒤에는 설정을 마칠 때까지 설정 페이지만 열 수 있습니다.",
+        "readOnly": "소유자만 변경할 수 있습니다.",
+        "graceUntil": "모두 {date}까지 설정해야 합니다.",
+        "inForceSince": "{date}부터 적용 중입니다.",
+        "appOnly": "인증 앱만 허용",
+        "appOnlyHint": "이메일 코드는 인정되지 않으므로, 사용 중인 사람은 앱으로 바꿔야 합니다. 처음 7일 안에 켜면 7일이 새로 시작됩니다.",
+        "enrolFirst": "먼저 이 규칙에 맞는 방법으로 본인의 2단계 로그인을 설정하세요.",
+        "setUp": "설정하기",
+        "codeLabel": "인증 앱, 이메일 또는 복구 코드",
+        "confirm": "확인",
+        "cancel": "취소",
+        "codeInvalid": "코드가 틀렸거나 이미 사용되었습니다.",
+        "tooMany": "시도가 너무 많습니다. 몇 분 뒤에 다시 시도하세요.",
+        "saved": "저장했습니다.",
+        "failed": "저장하지 못했습니다. 다시 시도하세요.",
+        "methodApp": "인증 앱",
+        "methodEmail": "이메일 코드",
+        "methodNone": "설정 안 함"
+      },
+      "emailCode": {
+        "send": "이메일로 코드 받기",
+        "sent": "코드를 이메일로 보냈습니다. 10분 동안 유효합니다.",
+        "failed": "코드를 보내지 못했습니다. 1분 뒤에 다시 시도하세요."
+      },
+      "twoStepDue": {
+        "banner": "워크스페이스에서 2단계 로그인을 요구합니다. {date}까지 설정하세요. 그때 로그아웃됩니다.",
+        "setUp": "설정",
+        "later": "나중에"
       }
     },
     "browserNotifications": {
@@ -7831,7 +7899,9 @@
     "newDeviceBody": "새 기기에서 Bodhinox 계정에 로그인했습니다.\n기기: {device}\n시간: {time}\nIP 주소: {ip}\n국가: {country}\n워크스페이스: {workspace}\n본인이라면 아무것도 하지 않아도 됩니다.\n본인이 아니라면 24시간 안에 이 링크를 열어 모든 곳에서 로그아웃하고 새 비밀번호를 정하세요: {blockLink}",
     "approveDeviceSubject": "Bodhinox 새 기기를 승인하세요",
     "approveDeviceBody": "누군가 새 기기에서 올바른 비밀번호로 Bodhinox 계정에 로그인했습니다. 이 워크스페이스에서는 먼저 기기를 승인해야 합니다.\n기기: {device}\n시간: {time}\nIP 주소: {ip}\n국가: {country}\n워크스페이스: {workspace}\n본인이라면 10분 안에 기기를 승인한 뒤 다시 로그인하세요: {approveLink}\n본인이 아니라면 이 링크를 열어 모든 곳에서 로그아웃하고 새 비밀번호를 정하세요: {blockLink}",
-    "unknownDetail": "알 수 없음"
+    "unknownDetail": "알 수 없음",
+    "mfaCodeSubject": "Bodhinox 로그인 코드",
+    "mfaCodeBody": "Bodhinox 로그인 코드는 {code}입니다.\n10분 동안 한 번만 쓸 수 있습니다. 저희 팀을 포함해 누구에게도 알려 주지 마세요.\n요청하지 않았다면 다른 사람이 비밀번호를 알고 있을 수 있습니다. 지금 비밀번호를 바꾸세요."
   },
   "Notifications": {
     "unreadCount": "읽지 않음 {count}개",
@@ -11401,6 +11471,26 @@
         "checkFailed": "이 번호를 확인하기 위해 Meta에 연결하지 못했습니다. 잠시 후 다시 시도하세요.",
         "invalid": "통화를 켤지 끌지 선택하세요."
       }
+    },
+    "marketingRoute": {
+      "title": "최적화된 마케팅 전송",
+      "description": "캠페인, 자동화, 플로우의 마케팅 템플릿을 전송 방식을 알아서 선택하는 Meta의 Marketing Messages 서비스로 보냅니다.",
+      "activitySharing": "메시지 활동을 Meta와 공유",
+      "activitySharingHelp": "켜면 이 메시지의 전달, 읽음, 클릭 이벤트가 전송 개선을 위해 Meta와 공유됩니다. 끄면 WhatsApp 계정이 기본으로 공유하더라도 공유되지 않습니다.",
+      "status": {
+        "onboarded": "WhatsApp 계정이 최적화된 전송을 사용할 준비가 되었습니다.",
+        "eligible": "사용하려면 WhatsApp 관리자 > 개요에서 Marketing Messages 약관에 동의한 다음 확인을 누르세요. 그때까지 메시지는 일반 전송을 사용합니다.",
+        "unknown": "Meta가 이 번호의 사용 가능 여부를 아직 확인하지 않았습니다. 그때까지 메시지는 일반 전송을 사용합니다.",
+        "refused": "일시 중지됨: Meta가 최적화된 전송을 거부했습니다. 24시간 동안 메시지는 일반 전송을 사용합니다. 더 빨리 다시 시도하려면 껐다가 다시 켜세요."
+      },
+      "check": "확인",
+      "checked": "상태가 업데이트되었습니다",
+      "saved": "마케팅 전송 설정이 업데이트되었습니다",
+      "saveFailed": "마케팅 전송 설정을 업데이트하지 못했습니다.",
+      "errors": {
+        "invalid": "설정을 켤지 끌지 선택하세요.",
+        "checkFailed": "Meta가 이 번호의 상태를 알려주지 않았습니다. 잠시 후 다시 시도하세요."
+      }
     }
   },
   "Commerce": {
@@ -11569,7 +11659,11 @@
         "provider_rejected": "WhatsApp에서 메시지를 거부했습니다.",
         "outcome_unknown": "메시지가 전송되었는지 확인할 수 없습니다. 다시 보내기 전에 채팅을 확인하세요.",
         "store_disconnected": "스토어 연결이 해제되어 메시지를 보내지 않았습니다.",
-        "customer_redacted": "고객이 스토어에 데이터 삭제를 요청하여 메시지를 보내지 않았습니다."
+        "customer_redacted": "고객이 스토어에 데이터 삭제를 요청하여 메시지를 보내지 않았습니다.",
+        "cart_emptied": "고객이 장바구니를 비워 알림을 보내지 않았습니다.",
+        "newer_cart": "고객이 새 장바구니를 시작하여 이 알림을 보내지 않았습니다.",
+        "cart_limit": "이 고객은 오늘 이미 장바구니가 여러 개 있어 이 장바구니에 대한 알림을 보내지 않았습니다.",
+        "disabled": "이 기능이 꺼져 있어 메시지를 보내지 않았습니다."
       }
     },
     "orders": {
@@ -13279,6 +13373,28 @@
             "templateHasCode": "이 템플릿은 '{{'3'}}' 또는 '{{'4'}}'를 사용합니다. 알림에 할인 코드를 추가하거나 이 변수가 없는 템플릿을 선택하세요.",
             "invalid": "알림을 확인하세요. 알림마다 템플릿이 필요하고, 시간과 할인율이 범위 안에 있어야 합니다."
           }
+        },
+        "browseReminder": {
+          "title": "둘러보기 알림",
+          "help": "상점에 로그인한 구매자가 상품을 보고 장바구니에 아무것도 담지 않았을 때 메시지를 한 번 보냅니다.",
+          "enabled": "둘러보기 알림 보내기",
+          "wait": "마지막으로 본 후 대기 시간(분, {min}~{max})",
+          "template": "마케팅 템플릿",
+          "noTemplate": "템플릿 없음",
+          "noTemplateWarning": "템플릿이 없으면 최근 24시간 안에 메시지를 보낸 구매자에게만 알림이 갑니다.",
+          "templateNotUsable": "저장된 템플릿이 WhatsApp에서 승인되지 않아 최근 24시간 안에 메시지를 보낸 구매자에게만 알림이 갑니다.",
+          "variablesHelp": "템플릿 변수: '{{'1'}}' 고객 이름, '{{'2'}}' 상품, '{{'3'}}' 상품 링크. 24시간 이내에는 링크가 포함된 일반 텍스트가 대신 전송됩니다.",
+          "rules": "혜택 수신에 동의한 구매자에게만 7일에 최대 한 번 보냅니다. 장바구니가 있거나 주문했거나 상담원이 채팅을 맡은 경우에는 보내지 않습니다.",
+          "save": "저장",
+          "saved": "둘러보기 알림을 저장했습니다",
+          "statsSent": "최근 30일: {count}건 전송",
+          "statsNotSent": "{count}건 미전송",
+          "statsReview": "{count}건 검토 필요",
+          "errors": {
+            "template": "이 워크스페이스에 있는 마케팅 템플릿을 선택하세요.",
+            "variables": "템플릿에는 '{{'1'}}', '{{'2'}}', '{{'3'}}'만 사용할 수 있습니다.",
+            "invalid": "설정을 확인하세요. 대기 시간은 범위 안의 정수여야 합니다."
+          }
         }
       },
       "states": "주",
@@ -14698,7 +14814,14 @@
         "store_limit": "연결 가능한 스토어 수 한도에 도달했습니다."
       },
       "ordersSaved": "이 스토어의 새 주문은 주문 페이지에 표시됩니다. 거기서는 읽기 전용입니다.",
-      "ordersLink": "주문 보기"
+      "ordersLink": "주문 보기",
+      "pluginTitle": "WordPress 플러그인",
+      "pluginDesc": "플러그인이 주문 웹훅을 설정하고, 결제 페이지에 WhatsApp 체크박스를 추가하고, 장바구니가 방치되면 Bodhinox에 알립니다.",
+      "pluginDownload": "플러그인 다운로드",
+      "pluginStep1": "WordPress에서 플러그인 → 새로 추가 → 플러그인 업로드를 열고 파일을 선택한 뒤 활성화하세요.",
+      "pluginStep2": "WooCommerce → Bodhinox Connect를 열고 이 스토어의 전송 URL과 시크릿을 붙여넣으세요. 웹훅을 직접 추가했다면 삭제하세요.",
+      "pluginStep3": "Test connection을 누르세요.",
+      "cartNote": "WhatsApp 체크박스를 선택한 고객에게만 장바구니 알림이 발송됩니다. 주문하거나, 장바구니를 비우거나, 체크를 해제하면 중단됩니다. 아래 결제 이탈에서 설정하세요."
     },
     "commerceRules": {
       "loadFailed": "주문 메시지를 불러오지 못했습니다",
@@ -14734,7 +14857,9 @@
         "item_count": "상품 수",
         "payment_method": "결제 수단",
         "payment_url": "결제 링크",
-        "store_url": "스토어 URL"
+        "store_url": "스토어 URL",
+        "checkout_url": "결제 페이지 링크",
+        "first_item": "첫 번째 상품"
       },
       "errors": {
         "source_invalid": "알 수 없는 스토어 유형입니다.",
@@ -14743,7 +14868,8 @@
         "language_invalid": "템플릿 언어가 올바르지 않습니다.",
         "number_invalid": "내 WhatsApp 번호 중 하나를 선택하세요.",
         "delay_invalid": "지연 시간은 0~10080분(7일) 사이여야 합니다.",
-        "variables_invalid": "각 변수를 주문 필드에 연결하세요."
+        "variables_invalid": "각 변수를 주문 필드에 연결하세요.",
+        "delay_too_short": "아직 결제 중인 고객에게 발송되지 않도록 15분 이상 기다리세요."
       },
       "on": "켬",
       "off": "끔",
@@ -14785,6 +14911,33 @@
         "no_refresh_token": "Google에서 지속 접근 권한을 주지 않았습니다. Google 계정에서 앱을 제거한 뒤 다시 연결하세요.",
         "no_email": "Google에서 이 계정의 확인된 이메일을 제공하지 않았습니다.",
         "provider_unreachable": "Google에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
+      }
+    },
+    "commerceFollowups": {
+      "title": "결제 이탈 추가 알림",
+      "description": "첫 알림 이후 최대 두 번 더 보냅니다. 주문하거나, 수신 거부하거나, 팀원이 채팅을 맡으면 중단됩니다.",
+      "step": "알림 {number}",
+      "add": "알림 추가",
+      "none": "추가 알림 없음",
+      "remove": "삭제",
+      "template": "템플릿",
+      "chooseTemplate": "템플릿 선택",
+      "delayHours": "이전 알림 후 대기 시간(1~168시간)",
+      "afterPrevious": "{hours, plural, other {이전 알림 #시간 후}}",
+      "variables": "템플릿 변수",
+      "noValue": "값 없음(- 표시)",
+      "save": "저장",
+      "saved": "알림을 저장했습니다",
+      "saveFailed": "알림을 저장하지 못했습니다",
+      "loadFailed": "알림을 불러오지 못했습니다",
+      "needsRule": "먼저 결제 이탈 메시지를 설정하세요.",
+      "errors": {
+        "steps_invalid": "알림은 최대 두 개까지 추가할 수 있습니다.",
+        "template_invalid": "승인된 템플릿을 선택하세요.",
+        "language_invalid": "템플릿 언어가 올바르지 않습니다.",
+        "delay_invalid": "대기 시간은 1~168시간 사이여야 합니다.",
+        "variables_invalid": "각 변수를 필드에 연결하세요.",
+        "rule_missing": "먼저 결제 이탈 메시지를 설정하세요."
       }
     }
   },
@@ -19042,7 +19195,22 @@
         },
         "never": "없음",
         "someChannels": "일부 채널",
-        "allChannels": "모든 채널"
+        "allChannels": "모든 채널",
+        "resetTwoStep": {
+          "button": "2단계 로그인 초기화",
+          "buttonNamed": "{name} 님의 2단계 로그인 초기화",
+          "title": "{name} 님의 2단계 로그인을 초기화할까요?",
+          "body": "인증 앱이나 메일함을 잃어버렸고 본인임을 확인한 경우에만 사용하세요. 2단계 로그인과 복구 코드를 삭제하고 모든 곳에서 로그아웃시킵니다. 워크스페이스의 감사 로그에 표시됩니다.",
+          "reason": "사유(10자 이상)",
+          "cancel": "취소",
+          "done": "2단계 로그인을 초기화했습니다. 모든 곳에서 로그아웃되었습니다.",
+          "none": "이 사람은 2단계 로그인을 설정하지 않았습니다. 변경된 내용이 없습니다.",
+          "errors": {
+            "invalid": "사유를 10~500자로 입력하세요.",
+            "not_member": "이 사람은 더 이상 워크스페이스에 없습니다.",
+            "rate_limited": "시도가 너무 많습니다. 1분 뒤에 다시 시도하세요."
+          }
+        }
       },
       "expiredEnded": "이전 설정은 {date}에 종료되었습니다. 더 이상 적용되지 않으며 워크스페이스는 요금제를 따릅니다. 새로 설정하려면 아래에서 기능이나 한도를 선택하세요.",
       "ended": "종료됨",
@@ -23525,7 +23693,10 @@
       "note": "Opens WhatsApp with \"Subscribe\" typed in. Send it to join."
     },
     "bestSellers": "Best sellers",
-    "recentlyViewed": "Recently viewed"
+    "recentlyViewed": "Recently viewed",
+    "browseReminder": {
+      "text": "{product}에 아직 관심 있으신가요? 여기에서 보실 수 있습니다:"
+    }
   },
   "ShopMarketing": {
     "email": {
@@ -23685,7 +23856,9 @@
     "openNamed": "{name} 열기",
     "opening": "여는 중…",
     "settings": "워크스페이스 설정",
-    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 다시 시도하세요. 이메일이 오지 않으면 이 기기에서 로그아웃한 뒤 다시 로그인하세요."
+    "deviceApprovalRequired": "이 워크스페이스는 새 기기를 승인합니다. 이메일로 보낸 링크를 연 다음 다시 시도하세요. 이메일이 오지 않으면 이 기기에서 로그아웃한 뒤 다시 로그인하세요.",
+    "mfaEnrollmentRequired": "이 워크스페이스는 2단계 로그인을 요구합니다. 설정한 다음 전환하세요.",
+    "setUpTwoStep": "설정"
   },
   "WorkspaceLink": {
     "checking": "워크스페이스를 여는 중…",
@@ -25374,5 +25547,42 @@
     "backToSignIn": "로그인으로 돌아가기",
     "rateLimited": "시도 횟수가 너무 많습니다. 나중에 다시 시도하세요.",
     "failed": "처리하지 못했습니다. 다시 시도하세요."
+  },
+  "MfaPage": {
+    "title": "계정 보안",
+    "status": "다단계 인증:",
+    "statusLoading": "불러오는 중",
+    "statusOn": "사용 중",
+    "statusOff": "사용 안 함",
+    "statusEmail": "사용 중(이메일 코드)",
+    "required": "워크스페이스에서 2단계 로그인을 요구합니다. 계속하려면 설정하세요.",
+    "requiredApp": "워크스페이스에서 인증 앱을 요구합니다. 계속하려면 인증 앱으로 바꾸세요.",
+    "loadFailed": "보안 설정을 불러올 수 없습니다",
+    "requestFailed": "요청에 실패했습니다",
+    "addSecret": "이 비밀 키를 인증 앱에 추가한 다음 6자리 코드를 입력하세요.",
+    "secretTitle": "인증 앱 설정용 비밀 키",
+    "googleHint": "Google로 로그인하는 계정이므로 최근 10분 이내의 Google 로그인으로 이 설정을 확인합니다.",
+    "googleAgain": "Google로 다시 로그인",
+    "recoveryIntro": "이 복구 코드를 안전한 곳에 보관하세요. 코드마다 한 번만 쓸 수 있고 여기에서만 표시됩니다.",
+    "recoverySaved": "복구 코드를 저장했습니다",
+    "currentPassword": "현재 비밀번호",
+    "codeApp": "인증 앱의 6자리 코드",
+    "codeEmail": "이메일로 받은 6자리 코드",
+    "codeAppOrRecovery": "인증 앱 코드 또는 복구 코드",
+    "codeEmailOrRecovery": "이메일 코드 또는 복구 코드",
+    "setUpApp": "인증 앱 설정",
+    "setUpEmail": "이메일 코드 사용",
+    "emailWeaker": "이메일 코드는 인증 앱보다 안전하지 않습니다. 메일함을 열 수 있는 사람은 누구나 코드를 볼 수 있습니다.",
+    "codeSent": "6자리 코드를 이메일로 보냈습니다. 10분 동안 유효합니다.",
+    "codeNotSent": "코드를 이메일로 보내지 못했습니다. 1분 뒤에 새 코드를 요청하세요.",
+    "verify": "확인 후 사용",
+    "sendNewCode": "새 코드 보내기",
+    "emailMeACode": "이메일로 코드 받기",
+    "switchToApp": "인증 앱으로 바꾸기",
+    "disable": "인증을 끄고 모든 세션에서 로그아웃",
+    "signOut": "로그아웃",
+    "signOutAll": "모든 기기에서 로그아웃",
+    "continue": "계속",
+    "backToSettings": "설정으로 돌아가기"
   }
 }

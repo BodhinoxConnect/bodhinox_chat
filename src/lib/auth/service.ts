@@ -20,7 +20,8 @@ import { hashPassword, verifyPassword } from './password';
 import { AuthError, UnauthorizedError } from './errors';
 import { type AuthContext } from './session';
 import { forgetCachedSessions } from './session-cache';
-import { checkMfa } from './mfa';
+import { checkMfa, mfaTransaction, sendCodeForError } from './mfa';
+import { mfaPolicyFor } from './mfa-policy';
 import { safeNextPath } from './callback';
 import { storableUserAgent } from './user-agent';
 import { requestIp, setAuditIp } from './request-ip';
@@ -65,6 +66,8 @@ export type NewSession = IssuedSession & {
   sessionId: string;
   /** v1.4-p: for the browser's device cookie; only while LOGIN_DEVICE_ALERTS_ENABLED is on. */
   deviceToken?: string;
+  /** v1.4-q: may only set up two-step login, which this workspace requires. */
+  enrollmentOnly: boolean;
 };
 function normalizeEmail(email: string): string {
   const normalized =
@@ -373,11 +376,12 @@ export async function issueSession(
   const sessionId = randomUUID(),
     refreshToken = randomToken(),
     csrfToken = randomToken();
-  const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);
+  let expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);
+  let enrollmentOnly = false;
   let chosenAccountId: string | undefined;
   const client = loginDeviceAlertsEnabled() ? options.client : undefined;
   let device = undefined as DeviceDecision | undefined;
-  const accountId = await getAuthPrisma().$transaction(async (tx) => {
+  const accountId = await mfaTransaction(async (tx) => {
     const locked = await tx.$queryRaw<
       Identity[]
     >`SELECT * FROM auth_users WHERE id=${userId}::uuid FOR UPDATE`;
@@ -414,10 +418,14 @@ export async function issueSession(
       throw options.refuseWorkspace?.() ?? new AuthError('No workspace membership', 403);
     chosenAccountId = membership.account_id;
     const mfaVerified = await checkMfa(tx, userId, options.mfaCode);
+    // Two-step login required here but not set up: the session ends with the grace, or may only set it up.
+    const policy = await mfaPolicyFor(tx, userId, membership.account_id);
+    enrollmentOnly = policy.enrollmentOnly;
+    if (policy.dueAt && policy.dueAt < expiresAt) expiresAt = policy.dueAt;
     // Refuses (and rolls back) when this workspace wants the browser approved first.
     if (client) device = await decideDevice(tx, { userId, accountId: membership.account_id, client });
-    await tx.$executeRaw`INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at,mfa_verified_at,user_agent,sign_in_method)
-      VALUES(${sessionId}::uuid,${userId}::uuid,${membership.account_id}::uuid,${hashToken(csrfToken)},${expiresAt},${mfaVerified ? new Date() : null},${storableUserAgent(options.userAgent)},${options.method})`;
+    await tx.$executeRaw`INSERT INTO auth_sessions(id,user_id,account_id,csrf_hash,expires_at,mfa_verified_at,user_agent,sign_in_method,enrollment_only)
+      VALUES(${sessionId}::uuid,${userId}::uuid,${membership.account_id}::uuid,${hashToken(csrfToken)},${expiresAt},${mfaVerified ? new Date() : null},${storableUserAgent(options.userAgent)},${options.method},${enrollmentOnly})`;
     if (client && device)
       await tx.$executeRaw`UPDATE auth_sessions SET ip=${client.ip}::inet,country=${client.country},device_id=${device.deviceId}::uuid WHERE id=${sessionId}::uuid`;
     await tx.$executeRaw`INSERT INTO auth_refresh_tokens(id,session_id,token_hash,expires_at) VALUES(${randomUUID()}::uuid,${sessionId}::uuid,${hashToken(refreshToken)},${expiresAt})`;
@@ -430,6 +438,7 @@ export async function issueSession(
   }).catch(async (error: unknown) => {
     if (chosenAccountId && error instanceof AuthError && error.code === 'mfa_invalid')
       await recordMfaFailure(userId, chosenAccountId, options.ip);
+    await sendCodeForError(error, chosenAccountId);
     if (chosenAccountId && client && error instanceof DeviceApprovalRequiredError)
       await startDeviceApproval({ userId, accountId: chosenAccountId, device: { token: error.deviceToken }, client });
     throw error;
@@ -444,6 +453,7 @@ export async function issueSession(
     csrfToken,
     expiresAt,
     sessionId,
+    enrollmentOnly,
     ...(device ? { deviceToken: device.deviceToken } : {}),
   };
 }
@@ -530,12 +540,17 @@ export async function switchTenant(
       throw new AuthError('No membership in the selected workspace', 403);
     const unapproved = accountId === context.accountId ? undefined : await unapprovedDevice(tx, context.sessionId, accountId);
     if (unapproved) throw new SwitchApprovalError(unapproved.deviceId);
+    const policy = await mfaPolicyFor(tx, context.userId, accountId);
+    if (policy.enrollmentOnly)
+      throw new AuthError('This workspace requires two-step login. Set it up, then switch.', 403, 'mfa_enrollment_required');
     await tx.$executeRaw`UPDATE auth_sessions SET account_id=${accountId}::uuid WHERE id=${context.sessionId}::uuid`;
+    const capped = policy.dueAt && policy.dueAt < sessions[0].expires_at ? policy.dueAt : null;
+    if (capped) await tx.$executeRaw`UPDATE auth_sessions SET expires_at=${capped} WHERE id=${context.sessionId}::uuid`;
     forgetCachedSessions({ sessionId: context.sessionId });
     await setAuditIp(tx, ip);
     await tx.$executeRaw`INSERT INTO audit_logs(account_id,user_id,action,resource_id,metadata)
       VALUES(${accountId}::uuid,${context.userId}::uuid,'auth.tenant_switch',${context.sessionId},'{}'::jsonb)`;
-    return sessions[0].expires_at;
+    return capped ?? sessions[0].expires_at;
   }).catch(async (error: unknown) => {
     if (error instanceof SwitchApprovalError && error.deviceId)
       await startDeviceApproval({ userId: context.userId, accountId, device: { id: error.deviceId },
@@ -602,7 +617,7 @@ export async function requestEmailChange(
   await enforceAuthRateLimit('email-change', context.userId, 5, 3600);
   emailTransport();
   const token = randomToken();
-  const oldEmail = await getAuthPrisma().$transaction(async (tx) => {
+  const oldEmail = await mfaTransaction(async (tx) => {
     const users = await tx.$queryRaw<
       Identity[]
     >`SELECT * FROM auth_users WHERE id=${context.userId}::uuid AND disabled_at IS NULL FOR UPDATE`;
@@ -805,12 +820,12 @@ export async function resetPassword(
   ip?: string | null
 ): Promise<void> {
   const passwordHash = await hashPassword(password);
-  const userId = await getAuthPrisma().$transaction(async (tx) => {
+  const userId = await mfaTransaction(async (tx) => {
     const rows = await tx.$queryRaw<{ user_id: string; id: string }[]>`
       SELECT v.id,v.user_id FROM auth_verifications v JOIN auth_users u ON u.id=v.user_id
       WHERE v.token_hash=${hashToken(token)} AND v.purpose='reset' AND v.consumed_at IS NULL AND v.expires_at>NOW() AND u.disabled_at IS NULL FOR UPDATE OF u,v`;
     if (!rows[0]) return null;
-    await checkMfa(tx, rows[0].user_id, mfaCode);
+    await checkMfa(tx, rows[0].user_id, mfaCode, { emailProven: true });
     await tx.$executeRaw`UPDATE auth_users SET password_hash=${passwordHash},password_set=true WHERE id=${rows[0].user_id}::uuid`;
     await tx.$executeRaw`UPDATE auth_verifications SET consumed_at=NOW() WHERE user_id=${rows[0].user_id}::uuid AND purpose IN ('reset','change_email') AND consumed_at IS NULL`;
     await tx.$executeRaw`UPDATE auth_sessions SET revoked_at=COALESCE(revoked_at,NOW()) WHERE user_id=${rows[0].user_id}::uuid`;
@@ -831,7 +846,7 @@ export async function updatePassword(
   mfaCode?: string
 ): Promise<void> {
   const passwordHash = await hashPassword(password);
-  await getAuthPrisma().$transaction(async (tx) => {
+  await mfaTransaction(async (tx) => {
     const users = await tx.$queryRaw<
       Identity[]
     >`SELECT * FROM auth_users WHERE id=${context.userId}::uuid FOR UPDATE`;

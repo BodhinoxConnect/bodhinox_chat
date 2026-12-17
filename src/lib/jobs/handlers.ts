@@ -125,6 +125,9 @@ export async function scheduleWork() {
   // v1.3-i: deals closing soon, once a day per workspace (returns 0 without a query while its switch is off).
   await import('@/lib/tasks/deal-closing').then((m) => m.scheduleDealClosingReminders())
     .catch(() => console.error('[worker] deal closing scheduling failed'));
+  // v1.4-i: best-customer groups, once a night per workspace with a buyer (returns 0 without a query while its switch is off).
+  await import('@/lib/commerce/rfm').then((m) => m.scheduleRfmRefresh())
+    .catch(() => console.error('[worker] rfm refresh scheduling failed'));
   // Notification email digests every 30 minutes per workspace; nothing while SMTP is not configured.
   await scheduleNotificationDigests().catch(() => console.error('[worker] notification digest scheduling failed'));
   // Browser push wake-ups every 30 seconds per workspace; nothing while VAPID keys are not configured.
@@ -588,6 +591,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
     else if (job.type === 'commerce.catalog_push')
       // Price and availability of linked variants to the Meta catalogue (queued by stock / price triggers and after each sync).
       await (await import('@/lib/commerce/catalog-push')).handleCatalogPushJob(accountId);
+    else if (job.type === 'commerce.rfm_refresh')
+      // v1.4-i: scores every buyer again; safe to repeat, sends nothing.
+      await (await import('@/lib/commerce/rfm')).runRfmRefresh(accountId);
+    else if (job.type === 'commerce.rfm_refresh_contact')
+      // v1.4-i: one buyer, queued by the trigger on orders.
+      await (await import('@/lib/commerce/rfm')).runRfmContactRefresh(accountId, job.payload);
     else if (job.type === 'commerce.meta_catalogue_sync')
       // Whole products to the Meta catalogue for workspaces that opted in; an unknown CREATE outcome waits for an admin's reconcile.
       await (await import('@/lib/commerce/catalogue/meta-sync-job')).handleMetaCatalogueSyncJob(accountId, job.payload);
@@ -678,6 +687,12 @@ export async function handleJob(job: Job, assertLease: () => void = () => {}) {
         variantId: uuid(job.payload.variantId), fromMinor: fromMinor as number, toMinor: toMinor as number, key,
         ...(job.payload.afterId ? { afterId: uuid(job.payload.afterId) } : {}),
       });
+    }
+    else if (job.type === 'commerce.browse_reminder') {
+      // A signed-in shop buyer looked at products: one reminder, if every check still allows it (v1.4-b; once per contact and day).
+      const contactId = uuid(job.payload.contactId), { key } = job.payload;
+      if (typeof key !== 'string' || !/^[0-9a-f-]{36}:\d{8}$/.test(key) || !key.startsWith(`${contactId}:`)) throw new Error('Invalid browse reminder');
+      await (await import('@/lib/commerce/browse-reminder-jobs')).handleBrowseReminderJob(accountId, { contactId, key });
     }
     else if (job.type === 'shop.email_send')
       // One recipient of a shop email campaign: consent re-checked, sent once through an outbound intent; an uncertain send is shown, never repeated.

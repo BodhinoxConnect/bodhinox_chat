@@ -10,6 +10,7 @@ import { useTranslations } from 'next-intl';
 import { authFetch } from '@/lib/auth/client';
 import { Input } from '@/components/ui/input';
 import { PasswordInput } from '@/components/ui/password-input';
+import { EmailCodeButton } from '../email-code-button';
 import { SettingsBlock, SettingsRow } from '../settings-row';
 
 export interface MfaState {
@@ -126,6 +127,7 @@ export function StepUpFields({
             onChange={(e) => onCode(e.target.value.trim())}
             placeholder={t('codePlaceholder')}
           />
+          <EmailCodeButton />
         </SettingsRow>
       ) : null}
       {identity && mfa && !mfa.passwordSet ? (

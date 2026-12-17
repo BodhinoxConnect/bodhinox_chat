@@ -41,6 +41,8 @@ export const BULK_JOB_TYPES = [
   'hooks.incoming',
   // v1.3-q: blue ticks for one chat. A bulk mark-as-read queues up to 5,000, due one a second so the workspace's campaign keeps its turns.
   'whatsapp.mark_read',
+  // v1.4-i: best-customer groups, nightly and after each change to a paid order (a trigger inserts the second); bursts nobody waits on.
+  'commerce.rfm_refresh', 'commerce.rfm_refresh_contact',
   // The demo workspace's sample data (seed or reset).
   'platform.demo_seed',
 ] as const;
@@ -57,7 +59,7 @@ export const TIMER_JOB_TYPES = [
   'inbox.notification_digest', 'inbox.notification_push', 'instagram.ai_comments',
   // Reminders, holds and follow-ups due at a time.
   'appointments.reminder', 'appointments.hold_expire', 'appointments.followup', 'commerce.reservation_expiry',
-  'commerce.abandoned_cart', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
+  'commerce.abandoned_cart', 'commerce.browse_reminder', 'commerce.order_followup', 'commerce.review_request', 'commerce.shipment_track',
   'shop.referral_reward',
   // Periodic sweeps, reconciliation, schedules, health and retention.
   'whatsapp.health_sync', 'analytics.report_schedules', 'analytics.report_sweep', 'payments.reconcile_sweep',

@@ -28,7 +28,8 @@ import { withTenant } from '@/lib/db/tenant';
 import { dispatchWebhookEvent } from '@/lib/webhooks/deliver';
 import { sendSuppression } from '@/lib/contacts/consent';
 
-import { MetaApiError, sendTemplateMessage } from '@/lib/whatsapp/meta-api';
+import { markBroadcastRoute, sendTemplateRouted, type MarketingRouteCache } from '@/lib/whatsapp/marketing-route';
+import { MetaApiError, sendTemplateMessage, type MetaSendResult, type SendTemplateMessageArgs } from '@/lib/whatsapp/meta-api';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import { assertNumberConnected, NoNumberError } from '@/lib/whatsapp/numbers';
 import {
@@ -458,6 +459,12 @@ export async function deliverBroadcast(
   const extras = plan.sendExtras ?? {};
   const carousel = !!plan.templateRow && templateKindOf(plan.templateRow) === 'carousel';
   const flowButtons = (plan.templateRow?.buttons ?? []).some((b) => b.type === 'FLOW');
+  // v1.4-e: marketing templates may take Meta's marketing route; the number's state is read once per pass.
+  const marketingCache: MarketingRouteCache = {};
+  let routeMarked = false;
+  const sendTemplate = (args: SendTemplateMessageArgs): Promise<MetaSendResult> => options
+    ? sendTemplateRouted(args, { accountId: options.accountId, category: plan.templateRow?.category, cache: marketingCache })
+    : sendTemplateMessage(args);
   // Thread records that failed this pass (a count only: never ids or content in logs).
   let unrecorded = 0;
   const done = <T,>(result: T): T => {
@@ -476,6 +483,7 @@ export async function deliverBroadcast(
     // A BSUID is opaque and has one correct form: no trunk-prefix variants.
     const variants = isBusinessScopedUserId(recipient.phone) ? [recipient.phone] : phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
+    let sendRoute: MetaSendResult['route'];
     let lastError: string | null = null;
     let uncertain = false;
     let throttled = false;
@@ -506,7 +514,7 @@ export async function deliverBroadcast(
             intentKey: `broadcast:${plan.broadcastId}:${recipient.recipientRowId}:form-sessions` });
           flowTokensReady = true;
         }
-        const send = async () => sendTemplateMessage({
+        const send = async () => sendTemplate({
           phoneNumberId: plan.phoneNumberId,
           accessToken: plan.accessToken,
           to: variant,
@@ -531,6 +539,7 @@ export async function deliverBroadcast(
           : await send();
         // An intent staff reconciled as sent carries no provider result.
         sentMessageId = result?.messageId ?? null;
+        sendRoute = result?.route;
         lastError = sentMessageId ? null : 'Unknown error';
         uncertain = false;
         break;
@@ -571,6 +580,10 @@ export async function deliverBroadcast(
 
     if (sentMessageId) {
       sent++;
+      if (options && sendRoute && !routeMarked) {
+        routeMarked = true;
+        await markBroadcastRoute(options.accountId, plan.broadcastId);
+      }
       // The send is known to have gone out: show it in the contact's Inbox thread. Before the
       // recipient row, so a crash in between replays the intent and records it on the next pass.
       // Best-effort: a failure here never fails the recipient or causes a re-send.
@@ -587,6 +600,7 @@ export async function deliverBroadcast(
             contentText: templateContentText(plan.templateRow,
               (carousel ? splitFrozenParams(plan.templateRow!, recipient.params).body : undefined) ?? recipient.params),
             mediaUrl: carousel ? null : (options.headerMediaUrl || plan.templateRow?.header_media_url || null),
+            sendRoute,
           });
         } catch {
           unrecorded++;

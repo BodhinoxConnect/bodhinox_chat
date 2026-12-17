@@ -47,7 +47,10 @@
       }
     },
     "continueTo": "Entre para continuar em <b>{slug}</b>",
-    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos."
+    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e entre novamente aqui. O link funciona por 10 minutos.",
+    "emailCodeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos. Você também pode usar um código de recuperação.",
+    "emailCodeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro, ou use um código de recuperação.",
+    "sendNewCode": "Enviar um novo código"
   },
   "Sidebar": {
     "availability": {
@@ -1909,7 +1912,8 @@
         "shop_orders": "Pedidos da loja",
         "shop_spend": "Gasto na loja",
         "shop_order_date": "Data do pedido na loja",
-        "shop_bought": "Compra na loja"
+        "shop_bought": "Compra na loja",
+        "shop_rfm": "Melhores clientes"
       },
       "ops": {
         "has_any": "tem alguma de",
@@ -1984,7 +1988,36 @@
       "shopProductOne": "um produto",
       "shopCategoryOne": "uma categoria",
       "olderProduct": "Outro produto",
-      "olderCategory": "Outra categoria"
+      "olderCategory": "Outra categoria",
+      "rfm": {
+        "title": "Melhores clientes",
+        "updated": "Atualizado em {date}",
+        "fixedMode": "Menos de 50 compradores: limites fixos",
+        "notYet": "Os grupos são calculados durante a noite",
+        "sendable": "{count, number} podem receber marketing",
+        "overlapNote": "Também contados em outros grupos",
+        "createSegment": "Criar segmento",
+        "groups": {
+          "champions": "Campeões",
+          "loyal": "Fiéis",
+          "new": "Novos",
+          "promising": "Promissores",
+          "at_risk": "Em risco",
+          "cant_lose": "Não pode perder",
+          "lost": "Perdidos",
+          "big_spenders": "Grandes compradores"
+        },
+        "ideas": {
+          "champions": "Compram com frequência e compraram há pouco. Agradeça e mostre as novidades primeiro.",
+          "loyal": "Voltam com regularidade. Ofereça uma recompensa ou peça uma avaliação.",
+          "new": "Acabaram de fazer o primeiro pedido. Dê as boas-vindas e sugira algo que combine.",
+          "promising": "Compraram há pouco tempo. Uma pequena oferta pode trazer o próximo pedido.",
+          "at_risk": "Compravam mais de uma vez, mas sumiram. Lembre do que eles gostaram.",
+          "cant_lose": "Compravam com muita frequência e pararam. Escreva de forma pessoal com uma boa oferta.",
+          "lost": "Compraram uma vez, há muito tempo. Tente uma oferta de retorno e depois não insista.",
+          "big_spenders": "São os que mais gastam. Ofereça acesso antecipado ou uma linha premium em vez de desconto."
+        }
+      }
     },
     "identity": {
       "title": "Identidades de canal",
@@ -2785,7 +2818,9 @@
         "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual."
       },
       "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
-      "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}"
+      "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}",
+      "optimisedDelivery": "Entrega otimizada",
+      "optimisedDeliveryHint": "Pelo menos uma mensagem desta campanha foi enviada pela entrega de marketing otimizada da Meta."
     },
     "new": {
       "title": "Novo disparo",
@@ -6224,6 +6259,39 @@
         "revokeFailed": "Não foi possível encerrar essa sessão. Tente novamente.",
         "signOut": "Sair",
         "signOutNamed": "Desconectar {name}"
+      },
+      "manageTwoStep": "Gerenciar a verificação em duas etapas e os códigos de recuperação",
+      "teamTwoStep": {
+        "title": "Login em duas etapas para a equipe",
+        "require": "Exigir o login em duas etapas de todos",
+        "description": "Todos precisam de uma segunda etapa para entrar: um app autenticador ou um código por e-mail. Há 7 dias para configurar. Depois disso, só é possível abrir a página de configuração até concluí-la.",
+        "readOnly": "Só o proprietário pode mudar isso.",
+        "graceUntil": "Todos têm até {date} para configurar.",
+        "inForceSince": "Em vigor desde {date}.",
+        "appOnly": "Somente app autenticador",
+        "appOnlyHint": "Códigos por e-mail não contam: quem os usa precisa mudar para um app. Ativar durante os primeiros 7 dias inicia outros 7 dias.",
+        "enrolFirst": "Primeiro configure o seu próprio login em duas etapas, de um jeito que esta regra aceite.",
+        "setUp": "Configurar",
+        "codeLabel": "Seu código do autenticador, do e-mail ou de recuperação",
+        "confirm": "Confirmar",
+        "cancel": "Cancelar",
+        "codeInvalid": "Esse código está errado ou já foi usado.",
+        "tooMany": "Muitas tentativas. Espere alguns minutos e tente novamente.",
+        "saved": "Salvo.",
+        "failed": "Não foi possível salvar. Tente novamente.",
+        "methodApp": "App autenticador",
+        "methodEmail": "Códigos por e-mail",
+        "methodNone": "Não configurado"
+      },
+      "emailCode": {
+        "send": "Enviar um código por e-mail",
+        "sent": "Enviamos um código por e-mail. Ele funciona por 10 minutos.",
+        "failed": "Não foi possível enviar o código. Espere um minuto e tente novamente."
+      },
+      "twoStepDue": {
+        "banner": "Seu espaço de trabalho exige o login em duas etapas. Configure-o até {date}. Nesse dia sua sessão será encerrada.",
+        "setUp": "Configurar",
+        "later": "Mais tarde"
       }
     },
     "browserNotifications": {
@@ -7831,7 +7899,9 @@
     "newDeviceBody": "Sua conta Bodhinox foi acessada em um novo dispositivo.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, não precisa fazer nada.\nSe não foi você, abra este link em até 24 horas para sair de todos os lugares e escolher uma nova senha: {blockLink}",
     "approveDeviceSubject": "Aprove um novo dispositivo no Bodhinox",
     "approveDeviceBody": "Alguém entrou na sua conta Bodhinox com a senha correta em um novo dispositivo. Este espaço de trabalho precisa que você o aprove primeiro.\nDispositivo: {device}\nHorário: {time}\nEndereço IP: {ip}\nPaís: {country}\nEspaço de trabalho: {workspace}\nSe foi você, aprove o dispositivo em até 10 minutos e entre novamente: {approveLink}\nSe não foi você, abra este link para sair de todos os lugares e escolher uma nova senha: {blockLink}",
-    "unknownDetail": "Desconhecido"
+    "unknownDetail": "Desconhecido",
+    "mfaCodeSubject": "Seu código de login do Bodhinox",
+    "mfaCodeBody": "Seu código de login do Bodhinox é {code}.\nEle funciona uma única vez, por 10 minutos. Não o compartilhe com ninguém, nem com a nossa equipe.\nSe você não o pediu, alguém pode saber sua senha: troque-a agora."
   },
   "Notifications": {
     "unreadCount": "{count} não lidas",
@@ -11401,6 +11471,26 @@
         "checkFailed": "Não foi possível falar com a Meta para verificar este número. Tente novamente em um minuto.",
         "invalid": "Escolha se as chamadas ficam ativadas ou desativadas."
       }
+    },
+    "marketingRoute": {
+      "title": "Entrega de marketing otimizada",
+      "description": "Envie os modelos de marketing de campanhas, automações e fluxos pelo serviço Marketing Messages da Meta, que escolhe como entregá-los.",
+      "activitySharing": "Compartilhar a atividade das mensagens com a Meta",
+      "activitySharingHelp": "Quando ativado, os eventos de entrega, leitura e clique destas mensagens são compartilhados com a Meta para melhorar a entrega. Quando desativado, não são compartilhados, mesmo que sua conta do WhatsApp os compartilhe por padrão.",
+      "status": {
+        "onboarded": "Sua conta do WhatsApp está pronta para a entrega otimizada.",
+        "eligible": "Para usar, aceite os termos do Marketing Messages no Gerenciador do WhatsApp > Visão geral e toque em Verificar. Até lá, as mensagens usam a entrega normal.",
+        "unknown": "A Meta ainda não confirmou se este número pode usar. Até lá, as mensagens usam a entrega normal.",
+        "refused": "Em pausa: a Meta recusou a entrega otimizada. As mensagens usam a entrega normal por 24 horas. Para tentar antes, desative e ative novamente."
+      },
+      "check": "Verificar",
+      "checked": "Status atualizado",
+      "saved": "Configurações de entrega de marketing atualizadas",
+      "saveFailed": "Não foi possível atualizar as configurações de entrega de marketing.",
+      "errors": {
+        "invalid": "Escolha se a configuração está ativada ou desativada.",
+        "checkFailed": "A Meta não informou um status para este número. Tente novamente em um minuto."
+      }
     }
   },
   "Commerce": {
@@ -11569,7 +11659,11 @@
         "provider_rejected": "O WhatsApp rejeitou a mensagem.",
         "outcome_unknown": "Não conseguimos confirmar se a mensagem foi enviada. Confira a conversa antes de enviar de novo.",
         "store_disconnected": "A loja foi desconectada, então a mensagem não foi enviada.",
-        "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada."
+        "customer_redacted": "O cliente pediu à loja para apagar seus dados, então a mensagem não foi enviada.",
+        "cart_emptied": "O cliente esvaziou o carrinho, então nenhum lembrete foi enviado.",
+        "newer_cart": "O cliente começou um carrinho mais novo, então este lembrete não foi enviado.",
+        "cart_limit": "Este cliente já teve vários carrinhos hoje, então nenhum lembrete foi enviado para este.",
+        "disabled": "Este recurso está desativado, então a mensagem não foi enviada."
       }
     },
     "orders": {
@@ -13279,6 +13373,28 @@
             "templateHasCode": "Este modelo usa '{{'3'}}' ou '{{'4'}}'. Adicione um código de desconto ao lembrete ou escolha um modelo sem elas.",
             "invalid": "Confira os lembretes: cada um precisa de um modelo, e as horas e o desconto devem estar dentro do intervalo."
           }
+        },
+        "browseReminder": {
+          "title": "Lembretes de navegação",
+          "help": "Envie uma mensagem a um comprador que entrou na conta da sua loja, viu produtos e não adicionou nada ao carrinho.",
+          "enabled": "Enviar lembretes de navegação",
+          "wait": "Espera após a última visualização (minutos, de {min} a {max})",
+          "template": "Modelo de marketing",
+          "noTemplate": "Sem modelo",
+          "noTemplateWarning": "Sem um modelo, só os compradores que escreveram para você nas últimas 24 horas recebem o lembrete.",
+          "templateNotUsable": "O modelo salvo não está aprovado pelo WhatsApp, então só os compradores que escreveram para você nas últimas 24 horas recebem o lembrete.",
+          "variablesHelp": "Variáveis do modelo: '{{'1'}}' nome do cliente, '{{'2'}}' produto, '{{'3'}}' link do produto. Dentro da janela de 24 horas, um texto simples com o link é enviado no lugar.",
+          "rules": "Só recebem os compradores que aceitaram receber ofertas, no máximo um a cada 7 dias, e nenhum se tiverem um carrinho, já tiverem feito um pedido ou um agente tiver assumido a conversa.",
+          "save": "Salvar",
+          "saved": "Lembretes de navegação salvos",
+          "statsSent": "Últimos 30 dias: {count} enviados",
+          "statsNotSent": "{count} não enviados",
+          "statsReview": "{count} para revisar",
+          "errors": {
+            "template": "Escolha um modelo de marketing que exista neste espaço de trabalho.",
+            "variables": "O modelo só pode usar '{{'1'}}', '{{'2'}}' e '{{'3'}}'.",
+            "invalid": "Confira as configurações: a espera deve ser um número inteiro dentro do intervalo."
+          }
         }
       },
       "states": "Estados",
@@ -14698,7 +14814,14 @@
         "store_limit": "Você atingiu o limite de lojas conectadas."
       },
       "ordersSaved": "Os novos pedidos desta loja aparecem na página Pedidos. Lá eles são somente leitura.",
-      "ordersLink": "Ver pedidos"
+      "ordersLink": "Ver pedidos",
+      "pluginTitle": "Plugin do WordPress",
+      "pluginDesc": "O plugin configura os webhooks de pedidos, adiciona uma caixa do WhatsApp ao checkout e avisa o Bodhinox quando um carrinho é abandonado.",
+      "pluginDownload": "Baixar plugin",
+      "pluginStep1": "No WordPress, abra Plugins → Adicionar novo → Enviar plugin, escolha o arquivo e ative-o.",
+      "pluginStep2": "Abra WooCommerce → Bodhinox Connect e cole a URL de entrega e o segredo desta loja. Se você adicionou os webhooks manualmente, exclua-os.",
+      "pluginStep3": "Clique em Test connection.",
+      "cartNote": "Só recebe um lembrete quem marca a caixa do WhatsApp. Um pedido, um carrinho esvaziado ou a caixa desmarcada interrompe o envio. Configure abaixo, em Checkout abandonado."
     },
     "commerceRules": {
       "loadFailed": "Não foi possível carregar as mensagens de pedidos",
@@ -14734,7 +14857,9 @@
         "item_count": "Número de itens",
         "payment_method": "Forma de pagamento",
         "payment_url": "Link de pagamento",
-        "store_url": "URL da loja"
+        "store_url": "URL da loja",
+        "checkout_url": "Link do checkout",
+        "first_item": "Primeiro produto"
       },
       "errors": {
         "source_invalid": "Tipo de loja desconhecido.",
@@ -14743,7 +14868,8 @@
         "language_invalid": "O idioma do modelo não é válido.",
         "number_invalid": "Escolha um dos seus números de WhatsApp.",
         "delay_invalid": "O atraso deve estar entre 0 e 10080 minutos (7 dias).",
-        "variables_invalid": "Associe cada variável a um campo do pedido."
+        "variables_invalid": "Associe cada variável a um campo do pedido.",
+        "delay_too_short": "Espere pelo menos 15 minutos para não enviar a quem ainda está finalizando a compra."
       },
       "on": "Ativado",
       "off": "Desativado",
@@ -14785,6 +14911,33 @@
         "no_refresh_token": "O Google não concedeu acesso contínuo. Remova o app na sua conta Google e conecte novamente.",
         "no_email": "O Google não compartilhou um e-mail verificado desta conta.",
         "provider_unreachable": "Não foi possível falar com o Google. Tente daqui a pouco."
+      }
+    },
+    "commerceFollowups": {
+      "title": "Mais lembretes de checkout abandonado",
+      "description": "Até dois lembretes depois do primeiro. Um pedido, um cancelamento de inscrição ou alguém da equipe assumindo a conversa interrompe o envio.",
+      "step": "Lembrete {number}",
+      "add": "Adicionar lembrete",
+      "none": "Nenhum outro lembrete",
+      "remove": "Remover",
+      "template": "Modelo",
+      "chooseTemplate": "Escolha um modelo",
+      "delayHours": "Horas depois do lembrete anterior (1 a 168)",
+      "afterPrevious": "{hours, plural, one {# hora depois do anterior} other {# horas depois do anterior}}",
+      "variables": "Variáveis do modelo",
+      "noValue": "Sem valor (mostra -)",
+      "save": "Salvar",
+      "saved": "Lembretes salvos",
+      "saveFailed": "Não foi possível salvar os lembretes",
+      "loadFailed": "Não foi possível carregar os lembretes",
+      "needsRule": "Configure primeiro a mensagem de Checkout abandonado.",
+      "errors": {
+        "steps_invalid": "Você pode adicionar até dois lembretes.",
+        "template_invalid": "Escolha um modelo aprovado.",
+        "language_invalid": "O idioma do modelo não é válido.",
+        "delay_invalid": "A espera deve ser de 1 a 168 horas.",
+        "variables_invalid": "Associe cada variável a um campo.",
+        "rule_missing": "Configure primeiro a mensagem de Checkout abandonado."
       }
     }
   },
@@ -19042,7 +19195,22 @@
         },
         "never": "Nunca",
         "someChannels": "Alguns canais",
-        "allChannels": "Todos os canais"
+        "allChannels": "Todos os canais",
+        "resetTwoStep": {
+          "button": "Redefinir login em duas etapas",
+          "buttonNamed": "Redefinir o login em duas etapas de {name}",
+          "title": "Redefinir o login em duas etapas de {name}?",
+          "body": "Use isto só quando a pessoa perdeu o autenticador ou a caixa de e-mail e você confirmou quem ela é. Remove o login em duas etapas e os códigos de recuperação e encerra todas as sessões. O espaço de trabalho vê isso no registro de auditoria.",
+          "reason": "Motivo (pelo menos 10 caracteres)",
+          "cancel": "Cancelar",
+          "done": "O login em duas etapas foi redefinido. Todas as sessões foram encerradas.",
+          "none": "Esta pessoa não tem login em duas etapas. Nada mudou.",
+          "errors": {
+            "invalid": "Informe um motivo de 10 a 500 caracteres.",
+            "not_member": "Esta pessoa não está mais no espaço de trabalho.",
+            "rate_limited": "Muitas tentativas. Espere um minuto e tente novamente."
+          }
+        }
       },
       "expiredEnded": "O ajuste anterior terminou em {date}. Ele não se aplica mais; o espaço de trabalho segue o plano. Escolha recursos ou limites abaixo para definir um novo.",
       "ended": "terminou",
@@ -23525,7 +23693,10 @@
       "note": "Opens WhatsApp with \"Subscribe\" typed in. Send it to join."
     },
     "bestSellers": "Best sellers",
-    "recentlyViewed": "Recently viewed"
+    "recentlyViewed": "Recently viewed",
+    "browseReminder": {
+      "text": "Ainda tem interesse em {product}? Você pode encontrar aqui:"
+    }
   },
   "ShopMarketing": {
     "email": {
@@ -23685,7 +23856,9 @@
     "openNamed": "Abrir {name}",
     "opening": "Abrindo…",
     "settings": "Configurações do espaço de trabalho",
-    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo."
+    "deviceApprovalRequired": "Este espaço de trabalho aprova novos dispositivos. Abra o link que enviamos por e-mail e tente novamente. Se nenhum e-mail chegar, saia e entre novamente neste dispositivo.",
+    "mfaEnrollmentRequired": "Este espaço de trabalho exige o login em duas etapas. Configure-o e depois troque.",
+    "setUpTwoStep": "Configurar"
   },
   "WorkspaceLink": {
     "checking": "Abrindo seu espaço de trabalho…",
@@ -25374,5 +25547,42 @@
     "backToSignIn": "Voltar para o login",
     "rateLimited": "Muitas tentativas. Tente mais tarde.",
     "failed": "Não funcionou. Tente novamente."
+  },
+  "MfaPage": {
+    "title": "Segurança da conta",
+    "status": "Autenticação multifator:",
+    "statusLoading": "Carregando",
+    "statusOn": "Ativada",
+    "statusOff": "Desativada",
+    "statusEmail": "Ativada (códigos por e-mail)",
+    "required": "Seu espaço de trabalho exige o login em duas etapas. Configure-o para continuar.",
+    "requiredApp": "Seu espaço de trabalho exige um app autenticador. Mude para um para continuar.",
+    "loadFailed": "Não foi possível carregar suas configurações de segurança",
+    "requestFailed": "A solicitação falhou",
+    "addSecret": "Adicione este segredo ao seu app autenticador e digite o código de seis dígitos.",
+    "secretTitle": "Segredo de configuração do autenticador",
+    "googleHint": "Sua conta entra com o Google, então seu login com o Google nos últimos 10 minutos confirma esta configuração.",
+    "googleAgain": "Entrar com o Google novamente",
+    "recoveryIntro": "Guarde estes códigos de recuperação em um lugar privado. Cada um funciona uma vez. Eles só aparecem aqui.",
+    "recoverySaved": "Salvei meus códigos de recuperação",
+    "currentPassword": "Senha atual",
+    "codeApp": "Código de seis dígitos do autenticador",
+    "codeEmail": "Código de seis dígitos do e-mail",
+    "codeAppOrRecovery": "Código do autenticador ou de recuperação",
+    "codeEmailOrRecovery": "Código do e-mail ou de recuperação",
+    "setUpApp": "Configurar autenticador",
+    "setUpEmail": "Usar códigos por e-mail",
+    "emailWeaker": "Os códigos por e-mail são menos seguros que um app autenticador: quem conseguir abrir sua caixa de entrada pode lê-los.",
+    "codeSent": "Enviamos um código de seis dígitos por e-mail. Ele funciona por 10 minutos.",
+    "codeNotSent": "Não foi possível enviar um código. Espere um minuto e peça outro.",
+    "verify": "Verificar e ativar",
+    "sendNewCode": "Enviar um novo código",
+    "emailMeACode": "Enviar um código por e-mail",
+    "switchToApp": "Mudar para um app autenticador",
+    "disable": "Desativar a autenticação e encerrar todas as sessões",
+    "signOut": "Sair",
+    "signOutAll": "Sair de todos os dispositivos",
+    "continue": "Continuar",
+    "backToSettings": "Voltar às configurações"
   }
 }
