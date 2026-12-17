@@ -347,6 +347,9 @@ export const CASES: Case[] = [
   { route: 'whatsapp/forms/[id]/responses', method: 'GET', params: extra('form') },
   { route: 'whatsapp/numbers/[id]', method: 'PATCH', params: id('whatsappConfigId'), body: () => ({ display_name: 'p15 tamper' }) },
   { route: 'whatsapp/numbers/[id]', method: 'DELETE', params: id('whatsappConfigId') },
+  { route: 'whatsapp/numbers/[id]/marketing-route', method: 'GET', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' } },
+  { route: 'whatsapp/numbers/[id]/marketing-route', method: 'PUT', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' }, body: () => ({ enabled: true }) },
+  { route: 'whatsapp/numbers/[id]/marketing-route', method: 'POST', params: id('whatsappConfigId'), env: { WHATSAPP_MARKETING_API_ENABLED: 'true' } },
   // P3 row 11: another workspace's number has no date calendar to read or set up (nothing is made for either).
   { route: 'whatsapp/numbers/[id]/date-calendar', method: 'GET', params: id('whatsappConfigId') },
   { route: 'whatsapp/numbers/[id]/date-calendar', method: 'POST', params: id('whatsappConfigId'), as: 'agent' },
@@ -445,6 +448,7 @@ export const EXEMPT: Record<string, string> = {
   'payments/razorpay/webhook/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'fulfilment/tracking/[accountId]': 'signature-authenticated webhook: worker-db route test',
   'integrations/woocommerce/webhook/[storeId]': 'signature-authenticated webhook: worker-db route test',
+  'integrations/woocommerce/cart/[storeId]': 'signature-authenticated cart snapshots, no session: woocommerce/cart.integration.test.ts',
   'integrations/couriers/[provider]': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'integrations/couriers/[provider]/test': 'fixed courier name (delhivery or shipway), not an id; the workspace comes from the session: couriers.integration.test.ts',
   'whatsapp/forms/endpoint/[accountId]': 'Meta-encrypted data exchange endpoint, key per account',
