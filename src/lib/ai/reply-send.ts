@@ -1,4 +1,5 @@
-// The one WhatsApp message of an AI reply (v1.5-d): plain text, or the planned buttons, list, saved message or template.
+// The one WhatsApp message of an AI reply (v1.5-d): plain text, or the planned buttons, list, saved message or template,
+// or one picture or document with the answer as its caption (v1.5-e).
 //
 // Plain text goes exactly as before. A planned message goes out through one outbound intent keyed by the customer
 // message, inside the inbound's stage checkpoint: an unclear result is kept for "Needs review" and nothing is sent
@@ -6,7 +7,7 @@
 // same answer go once as plain text; that sender repeats every check. A template, and a text that is only a template's
 // own words, never goes to a contact who opted out meanwhile. Logs carry reason codes only.
 
-import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendText } from '@/lib/flows/meta-send'
+import { engineSendInteractiveButtons, engineSendInteractiveList, engineSendMedia, engineSendText } from '@/lib/flows/meta-send'
 import { dispatchOnce, NotDispatchedError, refusedBeforeProvider } from '@/lib/jobs/dispatch'
 import { WorkspaceSuspendedError } from '@/lib/billing/suspension'
 import { BotRepliesPausedError } from '@/lib/whatsapp/bot-pause-error'
@@ -20,6 +21,11 @@ export const replyIntentKey = (inboundMessageId: string): string => `ai-reply:${
 export class TemplateConsentError extends Error {
   constructor() { super('The contact may not get a template'); this.name = 'TemplateConsentError' }
 }
+/** The answer was only a file's or product's name and the file certainly did not go: the name alone is not sent. */
+export class FileNotSentError extends Error {
+  constructor() { super('The AI reply was only a file name and the file was not sent'); this.name = 'FileNotSentError' }
+}
+
 
 // The senders raise these before a provider call, also between two spellings of the phone number.
 const stoppedBeforeProvider = (error: unknown) => error instanceof BotRepliesPausedError || error instanceof WorkspaceSuspendedError
@@ -35,6 +41,8 @@ export async function sendWhatsAppReply(args: {
   text: string
   /** `text` is only the chosen template's own words. */
   textFromTemplate?: boolean
+  /** `text` is only the chosen file's or product's name: it never goes alone (FileNotSentError). */
+  textFromFile?: boolean
   plan: RichPlan | null
   /** Throws when the AI no longer owns the chat. */
   beforeSend: () => Promise<void>
@@ -48,6 +56,7 @@ export async function sendWhatsAppReply(args: {
     if (await contactRefusesTemplates(accountId, args.contactId)) throw new TemplateConsentError()
   }
   const sendText = async () => {
+    if (args.textFromFile) throw new FileNotSentError()
     await engineSendText({ ...base, text, aiGenerated: true, beforeSend: args.textFromTemplate ? checkTemplateConsent : args.beforeSend, onSent: () => args.onSent(text) })
     return text
   }
@@ -72,6 +81,7 @@ export async function sendWhatsAppReply(args: {
       const { engineSendTemplate } = await import('@/lib/automations/meta-send')
       return engineSendTemplate({ ...base, templateName: plan.name, language: plan.language, bodyValuesOnly: true, ...hooks })
     }
+    if (plan.kind === 'file') return engineSendMedia({ ...base, kind: plan.mediaKind, link: plan.link, caption: plan.text, filename: plan.filename, ...hooks })
     const p = plan.payload
     const common = { ...base, bodyText: p.body, headerText: p.header, footerText: p.footer, ...(p.media ? { media: p.media } : {}), ...hooks }
     return p.kind === 'buttons' ? engineSendInteractiveButtons({ ...common, buttons: p.buttons })

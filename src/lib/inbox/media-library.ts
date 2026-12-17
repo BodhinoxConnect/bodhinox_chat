@@ -5,7 +5,8 @@
 //
 // Deleting respects retention. A file that a message sent in the last
 // MEDIA_REFERENCE_DAYS days, a template, flow, automation, quick reply,
-// product, form or a queued/running campaign dispatch still points at is
+// product, form, an AI agent's list of files (v1.5-e, whatever its switch
+// says) or a queued/running campaign dispatch still points at is
 // only hidden from the library; its object stays so those sends keep
 // working. Anything else is removed.
 // ============================================================
@@ -29,7 +30,7 @@ export const MEDIA_LIBRARY_MAX_PAGE_SIZE = 100;
 export const MEDIA_FILENAME_MAX = 200;
 export const MEDIA_SEARCH_MAX = 100;
 
-export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'webchat';
+export type MediaReferenceSource = 'message' | 'template' | 'flow' | 'automation' | 'quick_reply' | 'product' | 'form' | 'campaign' | 'webchat' | 'ai_agent';
 
 export interface MediaLibraryItem {
   id: string;
@@ -247,7 +248,10 @@ export async function findMediaReferences(tx: TenantTransaction, accountId: stri
     -- A website chat widget names its launcher and header pictures by id (web_widgets.appearance).
     UNION ALL SELECT 'webchat' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN web_widgets w ON w.account_id=m.account_id
       WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey}
-        AND w.deleted_at IS NULL AND strpos(w.appearance::text, m.id::text) > 0)`;
+        AND w.deleted_at IS NULL AND strpos(w.appearance::text, m.id::text) > 0)
+    -- An AI agent may send it to customers (ai_agent_files).
+    UNION ALL SELECT 'ai_agent' WHERE EXISTS (SELECT 1 FROM media_objects m JOIN ai_agent_files f ON f.account_id=m.account_id AND f.media_id=m.id
+      WHERE m.account_id=${accountId}::uuid AND m.bucket=${bucket} AND m.object_key=${objectKey})`;
   return [...new Set(rows.map((row) => row.source))];
 }
 

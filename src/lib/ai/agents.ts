@@ -424,6 +424,10 @@ export async function createAgent(ctx: TenantContext, input: AgentInput, opts: {
         await tx.$executeRaw`INSERT INTO ai_agent_assets(account_id, agent_id, kind, quick_reply_id, template_id, when_to_use, position, created_by)
           SELECT account_id, ${rows[0].id}::uuid, kind, quick_reply_id, template_id, when_to_use, position, ${ctx.userId ?? null}::uuid
           FROM ai_agent_assets WHERE account_id=${ctx.accountId}::uuid AND agent_id=${opts.copyAssetsFrom}::uuid`
+        // v1.5-e: the files too, also while the AI may not send them, so the copy is complete.
+        await tx.$executeRaw`INSERT INTO ai_agent_files(account_id, agent_id, media_id, when_to_use, position, created_by)
+          SELECT account_id, ${rows[0].id}::uuid, media_id, when_to_use, position, ${ctx.userId ?? null}::uuid
+          FROM ai_agent_files WHERE account_id=${ctx.accountId}::uuid AND agent_id=${opts.copyAssetsFrom}::uuid`
       }
       await audit(tx, ctx, 'ai.agent_created', rows[0].id, { role: rows[0].role, channels: rows[0].channels, enabled: rows[0].enabled })
       return toAgent(rows[0], null)

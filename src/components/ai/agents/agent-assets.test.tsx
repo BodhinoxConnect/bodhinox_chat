@@ -13,6 +13,7 @@ vi.mock('@/components/ui/sheet', () => {
 
 import en from '../../../../messages/en.json';
 import type { AgentAssetList, AgentAssetView } from '@/lib/ai/agent-assets';
+import { deleteOutcomeKey } from '@/components/inbox/media-library/media-picker';
 import { AgentAssetsList } from './agent-assets';
 import { AgentDialog } from './agent-dialog';
 import type { AgentView } from './agent-view';
@@ -57,4 +58,19 @@ it('offers what is not listed yet, and says when the list is full', () => {
   expect(list({ assets: [], available: [option] })).toContain(`aria-label="${text.add}"`);
   expect(list({ available: [option] })).not.toContain(`aria-label="${text.add}"`);
   expect(list({ max: 1, available: [{ ...option, ref_id: 'r9' }] })).toContain('up to 1 messages');
+});
+it('offers the media library only while files may be sent, and shows a file with its kind and problem', () => {
+  expect(list()).not.toContain(text.addFile);
+  expect(list()).not.toContain(text.fileHint);
+  const html = list({ files_available: true, assets: [
+    asset({ kind: 'document', name: 'brochure.pdf', category: null, preview: '' }),
+    asset({ id: 'x2', ref_id: 'r2', kind: 'media', name: 'shop.jpg', category: null, preview: '', problem: 'file_missing' }),
+  ] });
+  for (const part of [text.addFile, text.fileHint, text.photosHint, text.document, text.picture, text.problems.file_missing]) expect(html).toContain(part);
+  expect(list({ files_available: true, max: 1 })).not.toContain(text.addFile);
+});
+it('says when an AI agent still sends a file that left the library', () => {
+  expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message', 'ai_agent'] })).toBe('hiddenByAgent');
+  expect(deleteOutcomeKey({ outcome: 'hidden', references: ['message'] })).toBe('hidden');
+  expect(deleteOutcomeKey({ outcome: 'deleted' })).toBe('deleted');
 });

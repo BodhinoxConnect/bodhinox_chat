@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { extractAction, richReplyRule } from './reply-actions'
-import { aiRichRepliesEnabled } from './rich-replies-flag'
+import { aiMediaRepliesEnabled, aiRichRepliesEnabled } from './rich-replies-flag'
 
 const block = (value: unknown) => `[[ACTION ${JSON.stringify(value)}]]`
 const action = (value: unknown) => extractAction(`Which one?\n${block(value)}`).action
@@ -9,7 +9,20 @@ it.each([[undefined, false], ['', false], ['1', false], ['TRUE', false], ['true'
   expect(aiRichRepliesEnabled({ AI_RICH_REPLIES_ENABLED: value })).toBe(on)
 })
 
+it('files need both switches, each exactly true', () => {
+  const on = (rich?: string, media?: string) => aiMediaRepliesEnabled({ AI_RICH_REPLIES_ENABLED: rich, AI_MEDIA_REPLIES_ENABLED: media })
+  expect(on('true', 'true')).toBe(true)
+  for (const [rich, media] of [['true', undefined], [undefined, 'true'], ['true', '1'], ['true', 'TRUE'], ['', 'true']]) expect(on(rich, media)).toBe(false)
+})
+
 describe('extractAction', () => {
+  it('reads a product photo id, and nothing but the id', () => {
+    for (const id of ['P1', 'P2', 'P3']) expect(action({ type: 'photo', id })).toEqual({ type: 'photo', id })
+    for (const bad of [{ type: 'photo', id: 'P4' }, { type: 'photo', id: 'P0' }, { type: 'photo', id: 'A1' }, { type: 'photo', id: 'P1', url: 'https://x.test/a.jpg' }, { type: 'photo', id: 'P1', name: 'x' }]) {
+      expect(extractAction(`Hi ${block(bad)}`)).toEqual({ text: 'Hi ', action: null, dropped: true })
+    }
+  })
+
   it('reads each form and takes the block out of the text', () => {
     expect(extractAction(`Yes or no?\n${block({ type: 'buttons', options: ['Yes', 'No'] })}`))
       .toEqual({ text: 'Yes or no?\n', action: { type: 'buttons', options: ['Yes', 'No'] }, dropped: false })
@@ -71,5 +84,20 @@ describe('richReplyRule', () => {
     expect(instagram).toContain('"type":"buttons"')
     expect(instagram).not.toMatch(/"list"|"asset"|price_list/)
     expect(richReplyRule({ channel: 'whatsapp', assets: [] })).not.toMatch(/"asset"|[Rr]eady-made/)
+  })
+  it('lists files and photos only when there are any, and says the text is the caption', () => {
+    const file = { id: 'A2', kind: 'document' as const, name: 'brochure.pdf', whenToUse: 'asks for the brochure', says: '' }
+    const before = richReplyRule({ channel: 'whatsapp', assets: [asset] })
+    expect(richReplyRule({ channel: 'whatsapp', assets: [asset], photos: [] })).toBe(before)
+    expect(before).not.toMatch(/caption|photo|picture/)
+    const rule = richReplyRule({ channel: 'whatsapp', assets: [asset, file, { ...file, id: 'A3', kind: 'media', name: 'shop.jpg', whenToUse: '' }], photos: [{ id: 'P1', name: 'Cotton Kurta' }] })
+    expect(rule).toContain('A2 (document) "brochure.pdf": asks for the brochure')
+    expect(rule).toContain('A3 (picture) "shop.jpg"')
+    expect(rule).toContain('P1 (product photo) "Cotton Kurta"')
+    expect(rule.split('\n').filter((l) => l.startsWith('[[ACTION')).map((l) => extractAction(l).action)).toMatchObject([{ type: 'buttons' }, { type: 'list' }, { id: 'A1' }, { id: 'A2' }, { id: 'P1' }])
+    const onlyFile = richReplyRule({ channel: 'whatsapp', assets: [file] })
+    expect(onlyFile).not.toContain('eady-made')
+    expect(onlyFile).not.toContain('P1')
+    expect(richReplyRule({ channel: 'instagram', assets: [file], photos: [{ id: 'P1', name: 'x' }] })).not.toMatch(/caption|brochure|P1/)
   })
 })

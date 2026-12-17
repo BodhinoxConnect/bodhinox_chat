@@ -15312,6 +15312,7 @@
     "deleteConfirm": "Delete \"{name}\" from the library?",
     "deleted": "File deleted",
     "hidden": "Removed from the library. The file is kept because a recent message, template or flow still uses it.",
+    "hiddenByAgent": "Removed from the library, but an AI agent still sends this file. To stop that, remove it from the agent too.",
     "deleteForbidden": "Only an admin or the person who uploaded this file can delete it.",
     "deleteFailed": "Couldn't delete the file. Try again.",
     "settingsTitle": "Media library",
@@ -23036,7 +23037,8 @@
       },
       "phoneSubtitle": "Test chat",
       "wouldSendSaved": "Would send your saved message “{name}”",
-      "wouldSendTemplate": "Would send your template “{name}”"
+      "wouldSendTemplate": "Would send your template “{name}”",
+      "wouldSendFile": "Would send your file “{name}”"
     },
     "knowledge": {
       "askTitle": "Ask the knowledge base",
@@ -23544,6 +23546,12 @@
       "savedMessage": "Saved message",
       "template": "Template",
       "costNote": "Meta can charge for a template at the price of its category, also while the customer is chatting. Marketing templates usually cost the most.",
+      "addFile": "Add a file",
+      "picture": "Picture",
+      "document": "Document",
+      "unsupportedFile": "The AI can send JPG and PNG pictures and documents only.",
+      "fileHint": "Any customer who asks can get these files. Do not add private documents.",
+      "photosHint": "Shop product photos are sent automatically when they are JPG or PNG files uploaded here. Pictures added as a web address are not sent.",
       "full": "You can choose up to {max} messages.",
       "loadFailed": "The messages could not be loaded.",
       "saveFailed": "The change was not saved. Try again.",
@@ -23553,7 +23561,9 @@
         "needs_media": "Not sent: this template needs a picture, video or file link.",
         "separate_media": "Not sent: its picture, video, file or location goes out as a separate message.",
         "blocked_wording": "Not sent: its text has a claim the AI may not send.",
-        "unavailable": "Not sent: the AI cannot use this message."
+        "unavailable": "Not sent: the AI cannot use this message.",
+        "file_missing": "Not sent: this file was deleted.",
+        "unsupported_file": "Not sent: the AI cannot send this type of file."
       }
     }
   },

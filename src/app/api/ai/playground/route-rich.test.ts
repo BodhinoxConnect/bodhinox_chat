@@ -30,7 +30,7 @@ vi.mock('@/lib/ai/budget', () => ({ reserveAi: mocks.reserveAi, settleAi: mocks.
 const rich = vi.hoisted(() => ({ rows: [] as unknown[], agent: {} as Record<string, unknown> }))
 vi.mock('@/lib/ai/agents', async (original) => ({ ...(await original<typeof import('@/lib/ai/agents')>()), getAgent: async () => rich.agent }))
 vi.mock('@/lib/db/tenant', async (original) => ({
-  ...(await original<typeof import('@/lib/db/tenant')>()), withTenant: async (_c: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async () => rich.rows }),
+  ...(await original<typeof import('@/lib/db/tenant')>()), withTenant: async (_c: unknown, fn: (tx: unknown) => unknown) => fn({ $queryRaw: async (sql: TemplateStringsArray) => (process.env.AI_MEDIA_REPLIES_ENABLED === 'true') === sql.join('').includes('ai_agent_files') ? rich.rows : [] }),
 }))
 
 import { POST } from './route'
@@ -78,6 +78,14 @@ describe('the test chat shows buttons and allowed messages (v1.5-d)', () => {
     expect(prompt).toContain('A1 (template) "hours (en)"')
     expect(data).toMatchObject({ reply: 'Morning or evening?', rich: { kind: 'buttons', name: null, text: 'Morning or evening?', options: ['Morning', 'Evening'] } })
     expect((await ask('[[ACTION {"type":"asset","id":"A1"}]]')).data).toMatchObject({ handoff: false, rich: { kind: 'template', name: 'hours (en)', text: 'Open 9 to 5', options: [] } })
+  })
+  it('names a file it would send, never its address', async () => {
+    vi.stubEnv('AI_MEDIA_REPLIES_ENABLED', 'true')
+    rich.rows = [{ id: ID, ref_id: ID, title: 'brochure.pdf', when_to_use: '', position: 0, content_type: 'application/pdf', bucket: 'chat-media', object_key: 'secret-key.pdf', deleted: false, in_library: true }]
+    const { data, prompt } = await ask('Here you go. [[ACTION {"type":"asset","id":"A1"}]]')
+    expect(prompt).toContain('A1 (document) "brochure.pdf"')
+    expect(data.rich).toEqual({ kind: 'file', file_kind: 'document', name: 'brochure.pdf', text: 'Here you go.', options: [] })
+    expect(JSON.stringify(data) + prompt).not.toMatch(/secret-key|api\/media/)
   })
   it('adds nothing on a handover, without an action or with the switch off', async () => {
     expect((await ask(`${BUTTONS}[[HANDOFF]]`)).data).not.toHaveProperty('rich')

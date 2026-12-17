@@ -15312,6 +15312,7 @@
     "deleteConfirm": "Excluir \"{name}\" da biblioteca?",
     "deleted": "Arquivo excluído",
     "hidden": "Removido da biblioteca. O arquivo foi mantido porque uma mensagem recente, um modelo ou um fluxo ainda o usa.",
+    "hiddenByAgent": "Removido da biblioteca, mas um agente de IA ainda envia este arquivo. Para parar, remova-o também do agente.",
     "deleteForbidden": "Somente um administrador ou quem enviou este arquivo pode excluí-lo.",
     "deleteFailed": "Não foi possível excluir o arquivo. Tente novamente.",
     "settingsTitle": "Biblioteca de mídia",
@@ -23036,7 +23037,8 @@
       },
       "phoneSubtitle": "Chat de teste",
       "wouldSendSaved": "Enviaria sua mensagem salva “{name}”",
-      "wouldSendTemplate": "Enviaria seu modelo “{name}”"
+      "wouldSendTemplate": "Enviaria seu modelo “{name}”",
+      "wouldSendFile": "Enviaria seu arquivo “{name}”"
     },
     "knowledge": {
       "askTitle": "Pergunte à base de conhecimento",
@@ -23544,6 +23546,12 @@
       "savedMessage": "Mensagem salva",
       "template": "Modelo",
       "costNote": "A Meta pode cobrar um modelo pelo preço da categoria dele, também enquanto o cliente está conversando. Modelos de marketing costumam ser os mais caros.",
+      "addFile": "Adicionar um arquivo",
+      "picture": "Imagem",
+      "document": "Documento",
+      "unsupportedFile": "A IA só pode enviar imagens JPG e PNG e documentos.",
+      "fileHint": "Qualquer cliente que pedir pode receber estes arquivos. Não adicione documentos privados.",
+      "photosHint": "As fotos dos produtos da loja são enviadas automaticamente quando são arquivos JPG ou PNG enviados aqui. Imagens adicionadas como endereço da web não são enviadas.",
       "full": "Você pode escolher até {max} mensagens.",
       "loadFailed": "Não foi possível carregar as mensagens.",
       "saveFailed": "A alteração não foi salva. Tente de novo.",
@@ -23553,7 +23561,9 @@
         "needs_media": "Não é enviada: este modelo precisa do link de uma imagem, vídeo ou arquivo.",
         "separate_media": "Não é enviada: a imagem, o vídeo, o arquivo ou a localização sai como uma mensagem separada.",
         "blocked_wording": "Não é enviada: o texto tem uma afirmação que a IA não pode enviar.",
-        "unavailable": "Não é enviada: a IA não pode usar esta mensagem."
+        "unavailable": "Não é enviada: a IA não pode usar esta mensagem.",
+        "file_missing": "Não é enviado: este arquivo foi excluído.",
+        "unsupported_file": "Não é enviado: a IA não pode enviar este tipo de arquivo."
       }
     }
   },

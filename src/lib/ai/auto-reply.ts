@@ -3,7 +3,7 @@ import { aiUnavailableReason, loadAiConfig } from './config'
 import { buildConversationContext } from './context'
 import { retrieveKnowledgeScored } from './knowledge'
 import { KNOWLEDGE_REPLY_CANDIDATES } from './defaults'
-import { loadCustomerContext } from './customer-context'
+import { earlierProductText, loadCustomerContext, loadCustomerContextWithPhotos } from './customer-context'
 import { generateReply } from './generate'
 import { toInstagramText, toWhatsAppText } from './whatsapp-format'
 import { buildAgentSystemPrompt, loadAgentProfileTx, loadReplyContextTokens, matchHandoffKeyword, quotedKnowledge, type AgentProfile } from './agent-profile'
@@ -49,8 +49,8 @@ import { enqueueJob } from '@/lib/jobs/queue'
 import { chatSourceTrackingEnabled } from '@/lib/chat-links/config'
 import { isTypedStoryReply } from '@/lib/instagram/ai-readable'
 import { isWebchat, WEBCHAT_UNSUPPORTED } from '@/lib/webchat/channel-guard'
-import { assetText, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
-import { sendWhatsAppReply, TemplateConsentError } from './reply-send'
+import { assetText, choseFile, choseTemplate, loadRichContext, planReply, richPromptSection, type RichPlan } from './agent-assets'
+import { FileNotSentError, sendWhatsAppReply, TemplateConsentError } from './reply-send'
 
 /** The delayed retry of an inbound the account-wide AI rate limit deferred. */
 export const AI_AUTO_REPLY_RETRY_JOB = 'ai.auto_reply_retry'
@@ -545,7 +545,13 @@ export async function dispatchInboundToAiReply(
     }
     // Live shop records for this customer (products matching their message, their own orders
     // and bookings), quoted as data in the prompt. Best-effort: a failed read never costs the reply.
-    const customerData = await loadCustomerContext(accountId, contactId, question)
+    // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
+    const allowedRich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma(), contactId)
+    // v1.5-e: when files may be sent too, the products' photos come with their lines.
+    const { block: customerData, photos } = allowedRich?.media
+      ? await loadCustomerContextWithPhotos(accountId, contactId, question, earlierProductText(messages))
+      : { block: await loadCustomerContext(accountId, contactId, question), photos: [] }
+    const rich = allowedRich && photos.length ? { ...allowedRich, photos } : allowedRich
 
     // Platform rules first, then the operator's profile, then knowledge
     // quoted as untrusted reference material (see agent-profile.ts).
@@ -559,8 +565,6 @@ export async function dispatchInboundToAiReply(
     const context = contextTokens === null ? null : { tokens: contextTokens, history: messages }
     // Sources and confidence evidence cover only the excerpts the prompt quotes.
     const { knowledge, retrieval, citations } = quotedKnowledge(scored, context)
-    // v1.5-d: buttons, lists and the agent's allowed messages. Null, without a query, unless the switch and the agent's own are on.
-    const rich = await loadRichContext({ accountId, role: 'owner' }, agent, instagram ? 'instagram' : 'whatsapp', getWorkerPrisma(), contactId)
     const systemPrompt = buildAgentSystemPrompt(promptProfile, {
       mode: 'auto_reply',
       knowledge,
@@ -652,6 +656,8 @@ export async function dispatchInboundToAiReply(
           action, context: rich, text, allow: allowed, healthWorkspace: () => healthWorkspace(accountId, profile),
         }, getWorkerPrisma())
       }
+      // The model wrote only the block for a file or photo that cannot go now: its name alone would mean nothing to the customer.
+      if (!plan && !rawText && choseFile(action, rich)) { await handOff('guard_blocked'); await record('handed_off', 'guard_blocked'); return }
     }
 
     if (handingOff) {
@@ -727,10 +733,12 @@ export async function dispatchInboundToAiReply(
         visible = await sendWhatsAppReply({
           accountId, userId: configOwnerUserId, conversationId, contactId, inboundMessageId, text, plan, beforeSend, onSent,
           textFromTemplate: !rawText && choseTemplate(action, rich),
+          textFromFile: !rawText && choseFile(action, rich),
         })
       } catch (error) {
-        if (!(error instanceof TemplateConsentError)) throw error
-        // The contact opted out meanwhile and the answer was only a template: withheld, and a person answers.
+        if (!(error instanceof TemplateConsentError || error instanceof FileNotSentError)) throw error
+        // The contact opted out meanwhile and the answer was only a template, or the file the answer was only the name of
+        // was refused: withheld, and a person answers.
         await handOff('guard_blocked')
         await record('handed_off', 'guard_blocked')
         return
