@@ -53,7 +53,8 @@ button:not(:disabled), a { touch-action: manipulation; }
 .soft-fields [class*="bg-muted/"] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]) { background-color: var(--card); }
 /* The edge stays hidden until focus, so the focused field keeps its blue edge (the app's one focus ring). */
 .soft-fields :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger]):not([aria-invalid=true]):not(:focus-visible) { border-color: transparent; }
-.studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs { align-self: stretch; margin-inline: 0; max-width: 100%; flex-shrink: 0; }
+/* Stronger than the 1440px rule above (it has four parts), so on phones the tab row scrolls inside itself and never widens the page. */
+.studio-main:has(> .studio-inbox, > .studio-fill) > .studio-section-tabs.studio-section-tabs:not(.fixed) { align-self: stretch; margin-inline: 0; max-width: 100%; min-width: 0; flex-shrink: 0; }
 .studio-main h1 { letter-spacing: -.025em; }
 .studio-header { min-height: 60px; border-color: var(--separator); }
 /* The sidebar and the top bar are chrome: see-through, the content scrolls under them. */
