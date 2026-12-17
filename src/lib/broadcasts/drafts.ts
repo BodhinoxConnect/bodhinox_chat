@@ -14,7 +14,8 @@ import { AuthError, ForbiddenError } from '@/lib/auth/errors';
 import { hasMinRole } from '@/lib/auth/roles';
 import { withTenant, type TenantContext } from '@/lib/db/tenant';
 import { CAMPAIGN_SEND_EXTRAS_KEY } from '@/lib/whatsapp/template-send-params';
-import { audienceBaseSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { audienceBaseSchema, failedTagSchema, sendWindowSchema, variableMapping, CAMPAIGN_LIMITS } from './create-campaign';
+import { campaignFailureTagEnabled } from './failure-tag-flag';
 
 const draftAudience = audienceBaseSchema.extend({
   /** The CSV file's name, shown again when the draft reopens. */
@@ -35,6 +36,8 @@ export const draftSchema = z.object({
   scheduledAt: z.string().max(64).optional(),
   whatsappConfigId: z.string().uuid().nullish(),
   sendWindow: sendWindowSchema.nullish(),
+  /** The tag for contacts whose message fails; checked when the campaign is created. */
+  failedTag: failedTagSchema.nullish(),
   audience: draftAudience,
 }).strict();
 export type CampaignDraft = z.infer<typeof draftSchema>;
@@ -51,6 +54,7 @@ function stateOf(draft: CampaignDraft) {
     scheduledAt: draft.scheduledAt ?? '',
     whatsappConfigId: draft.whatsappConfigId ?? null,
     sendWindow: draft.sendWindow ?? null,
+    ...(draft.failedTag && campaignFailureTagEnabled() ? { failedTag: draft.failedTag } : {}),
     audience,
   };
 }
@@ -140,6 +144,7 @@ export async function loadCampaignDraft(scope: TenantContext, draftId: string): 
       scheduledAt: (state.scheduledAt as string | undefined) ?? '',
       whatsappConfigId: (state.whatsappConfigId as string | null | undefined) ?? null,
       sendWindow: (state.sendWindow as { start: number; end: number } | null | undefined) ?? null,
+      ...(state.failedTag && campaignFailureTagEnabled() ? { failedTag: state.failedTag as { tagId: string; onlyNotOnWhatsapp?: boolean } } : {}),
       audience,
     };
     // Rows saved before this module (or edited since) are read leniently: unknown fields are dropped, not fatal.

@@ -2719,7 +2719,9 @@
         "awaiting_template": "Aguardando a Meta aprovar o modelo desta campanha. Ela começa a ser enviada sozinha assim que o modelo for aprovado. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
         "awaiting_template_manual": "Aguardando a Meta aprovar o modelo desta campanha. Quando ele for aprovado, clique em Retomar para enviar. Se a Meta rejeitar o modelo, corrija e reenvie para análise, ou cancele esta campanha.",
         "template_changed": "Não enviada: este modelo mudou durante a análise ou a oferta já terminou, então a campanha não corresponde mais a ele. Duplique a campanha para enviá-la com o modelo atual."
-      }
+      },
+      "failedTagNote": "Contatos com falha recebem a etiqueta {name}",
+      "failedTagNoteInvalidOnly": "Contatos que não podem receber mensagens do WhatsApp recebem a etiqueta {name}"
     },
     "new": {
       "title": "Novo disparo",
@@ -21697,7 +21699,43 @@
         "failed": "Falhou",
         "clicked": "Clicou"
       },
-      "toastSegmentCreated": "Segmento \"{name}\" criado"
+      "toastSegmentCreated": "Segmento \"{name}\" criado",
+      "failedTag": "Marcar contatos cuja mensagem falha",
+      "failedTagHint": "Adiciona a etiqueta quando uma mensagem falha de vez, para você encontrar essas pessoas depois. Pessoas ignoradas porque cancelaram o recebimento, estão bloqueadas ou não têm um número válido também contam como falha. Um contato que já tem a etiqueta fica como está.",
+      "failedTagPick": "Escolha uma etiqueta",
+      "failedTagOnlyInvalid": "Somente números que não podem receber mensagens do WhatsApp",
+      "failedTagAutomationNote": "Adicionar esta etiqueta pode iniciar automações e fluxos que começam com ela, e interrompe sequências configuradas para terminar com ela. A etiqueta é removida se uma nova tentativa for entregue, a menos que outra campanha com esta etiqueta também tenha falhado para essa pessoa.",
+      "confirmFailedTag": "Os contatos cuja mensagem falhar recebem a etiqueta {name}."
+    },
+    "combined": {
+      "button": "Relatório combinado",
+      "title": "Relatório combinado",
+      "pickHint": "Some até {max} campanhas do WhatsApp ou as campanhas mais recentes de um modelo.",
+      "modePick": "Escolher campanhas",
+      "modeTemplate": "Por modelo",
+      "chooseTemplate": "Escolha um modelo",
+      "search": "Buscar campanhas",
+      "selectOne": "Escolha pelo menos uma campanha ou um modelo.",
+      "show": "Ver relatório",
+      "empty": "Ainda não há campanhas do WhatsApp para mostrar.",
+      "truncated": "Este modelo tem mais campanhas. Só as {max} mais recentes são contadas.",
+      "uniqueContacts": "Contatos diferentes",
+      "uniqueDelivered": "Contatos alcançados",
+      "uniqueFailed": "Contatos nunca alcançados",
+      "reasonsTitle": "Por que as mensagens falharam",
+      "campaignsTitle": "Cada campanha",
+      "campaign": "Campanha",
+      "downloadCsv": "Baixar CSV",
+      "csvFailed": "Não foi possível baixar o arquivo. Tente de novo.",
+      "totals": {
+        "recipients": "Destinatários",
+        "sent": "Enviadas",
+        "delivered": "Entregues",
+        "read": "Lidas",
+        "replied": "Respondidas",
+        "clicked": "Cliques",
+        "failed": "Com falha"
+      }
     }
   },
   "Sales": {

@@ -380,6 +380,9 @@ describe('fixed CRM resource authorization', () => {
   it('keeps the Instagram comment actions off the generic API (igp-d)', () => {
     expect(() => getResource('instagram_comment_actions', true)).toThrow();
     expect(() => getResource('instagram_comment_actions')).toThrow();
+    // v1.3-p: which campaign added a tag is the worker's bookkeeping.
+    expect(() => getResource('broadcast_failed_tags', true)).toThrow();
+    expect(() => getResource('broadcast_failed_tags')).toThrow();
     expect(() => resourceBySlug('instagram-comment-actions')).toThrow();
   });
   it('keeps the V1.2 website chat tables off the generic API and the conversation widget server-managed', () => {

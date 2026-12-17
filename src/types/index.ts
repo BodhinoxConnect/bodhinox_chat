@@ -769,6 +769,9 @@ export interface Broadcast {
    * during it (lib/broadcasts/awaiting-template); null for a member's pause.
    */
   pause_reason?: 'spam_limit' | 'payment_issue' | 'template_unavailable' | 'token_invalid' | 'awaiting_template' | 'template_changed' | null;
+  /** v1.3-p: the tag for contacts whose message fails; null = none. `failed_tag_invalid_only`: only Meta's "cannot receive" failures. */
+  failed_tag_id?: string | null;
+  failed_tag_invalid_only?: boolean;
   /** When it first started sending (set by the database on the move to 'sending'). */
   started_at?: string | null;
   /** When it last finished ('sent' or 'failed'); null while sending again. */

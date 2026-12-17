@@ -2719,7 +2719,9 @@
         "awaiting_template": "Esperando a que Meta apruebe la plantilla de esta campaña. Empieza a enviarse sola en cuanto se apruebe. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
         "awaiting_template_manual": "Esperando a que Meta apruebe la plantilla de esta campaña. Cuando se apruebe, pulsa Reanudar para enviarla. Si Meta rechaza la plantilla, corrígela y vuelve a enviarla a revisión, o cancela esta campaña.",
         "template_changed": "No enviada: esta plantilla cambió durante la revisión o su oferta ya terminó, así que la campaña ya no coincide con ella. Duplica la campaña para enviarla con la plantilla actual."
-      }
+      },
+      "failedTagNote": "Los contactos con fallo reciben la etiqueta {name}",
+      "failedTagNoteInvalidOnly": "Los contactos que no pueden recibir mensajes de WhatsApp reciben la etiqueta {name}"
     },
     "new": {
       "title": "Nueva difusión",
@@ -21697,7 +21699,43 @@
         "failed": "Fallido",
         "clicked": "Con clic"
       },
-      "toastSegmentCreated": "Segmento \"{name}\" creado"
+      "toastSegmentCreated": "Segmento \"{name}\" creado",
+      "failedTag": "Etiquetar los contactos cuyo mensaje falla",
+      "failedTagHint": "Añade la etiqueta cuando un mensaje falla definitivamente, para que encuentres a estas personas después. También cuentan como fallidas las personas omitidas porque se dieron de baja, están bloqueadas o no tienen un número válido. Un contacto que ya tiene la etiqueta queda como está.",
+      "failedTagPick": "Elige una etiqueta",
+      "failedTagOnlyInvalid": "Solo los números que no pueden recibir mensajes de WhatsApp",
+      "failedTagAutomationNote": "Añadir esta etiqueta puede iniciar automatizaciones y flujos que empiezan con ella, y detiene las secuencias configuradas para terminar con ella. La etiqueta se quita si un reintento posterior se entrega, salvo que otra campaña con esta etiqueta también haya fallado para esa persona.",
+      "confirmFailedTag": "Los contactos cuyo mensaje falle recibirán la etiqueta {name}."
+    },
+    "combined": {
+      "button": "Informe combinado",
+      "title": "Informe combinado",
+      "pickHint": "Suma hasta {max} campañas de WhatsApp, o las últimas campañas de una plantilla.",
+      "modePick": "Elegir campañas",
+      "modeTemplate": "Por plantilla",
+      "chooseTemplate": "Elige una plantilla",
+      "search": "Buscar campañas",
+      "selectOne": "Elige al menos una campaña o una plantilla.",
+      "show": "Ver informe",
+      "empty": "Todavía no hay campañas de WhatsApp que mostrar.",
+      "truncated": "Esta plantilla tiene más campañas. Solo se cuentan las últimas {max}.",
+      "uniqueContacts": "Contactos distintos",
+      "uniqueDelivered": "Contactos alcanzados",
+      "uniqueFailed": "Contactos nunca alcanzados",
+      "reasonsTitle": "Por qué fallaron los mensajes",
+      "campaignsTitle": "Cada campaña",
+      "campaign": "Campaña",
+      "downloadCsv": "Descargar CSV",
+      "csvFailed": "No se pudo descargar el archivo. Inténtalo de nuevo.",
+      "totals": {
+        "recipients": "Destinatarios",
+        "sent": "Enviados",
+        "delivered": "Entregados",
+        "read": "Leídos",
+        "replied": "Respondidos",
+        "clicked": "Clics",
+        "failed": "Fallidos"
+      }
     }
   },
   "Sales": {

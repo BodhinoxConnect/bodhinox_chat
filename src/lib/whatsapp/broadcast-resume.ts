@@ -22,6 +22,8 @@ import { decrypt } from '@/lib/whatsapp/encryption';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
 import { CAMPAIGN_SEND_EXTRAS_KEY, storedCampaignSendExtras } from '@/lib/whatsapp/template-send-params';
 import { resolveContactSendTarget } from '@/lib/whatsapp/wa-identity';
+import { recordSkippedRecipients } from '@/lib/broadcasts/failed-tags';
+import { campaignFailureTagEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { sendSuppression, type ConsentState } from '@/lib/contacts/consent';
 import { RETRYABLE_RECIPIENT_FILTER } from '@/lib/whatsapp/send-refusal-codes';
 
@@ -216,6 +218,11 @@ export async function planBroadcastResume(
   }
   for (const [reason, rowIds] of unsendable) {
     for (const ids of chunk(rowIds)) {
+      // With the campaign failure tag on (v1.3-p), the failure and the tag commit together.
+      if (campaignFailureTagEnabled()) {
+        await recordSkippedRecipients(accountId, ids, reason);
+        continue;
+      }
       await db
         .from('broadcast_recipients')
         .update({ status: 'failed', error_message: reason })

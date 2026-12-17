@@ -48,6 +48,9 @@ ARG NEXT_PUBLIC_TEMPLATE_APPROVAL_AUTOSEND_ENABLED
 # "true" shows the delivery time limit on templates; the server switch
 # TEMPLATE_TTL_ENABLED must be "true" too (web and worker). Unset: off, as before.
 ARG NEXT_PUBLIC_TEMPLATE_TTL_ENABLED
+# "true" shows the tag for failed campaign contacts and the combined campaign report; the server switch
+# CAMPAIGN_FAILURE_TAG_ENABLED must be "true" too (web and worker). Unset: off, as before.
+ARG NEXT_PUBLIC_CAMPAIGN_FAILURE_TAG_ENABLED
 # The deployed commit, shown on Khaga Support page notes (next.config.ts env NEXT_PUBLIC_BUILD_SHA).
 ARG RAILWAY_GIT_COMMIT_SHA
 ENV NEXT_TELEMETRY_DISABLED=1

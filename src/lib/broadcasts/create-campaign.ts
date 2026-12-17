@@ -20,6 +20,7 @@ import { requireSendingAllowed } from '@/lib/billing/suspension';
 import { requireCampaignSendRoom } from '@/lib/billing/limits';
 import { campaignNumberId } from './api-campaign';
 import { templateApprovalAutosendEnabled } from './template-autosend-flag';
+import { campaignFailureTagEnabled } from './failure-tag-flag';
 import { workspaceTimezone } from '@/lib/analytics/range';
 import { templateUnavailable } from '@/lib/whatsapp/send-refusal-codes';
 import { parseMessagingLimit } from '@/lib/whatsapp/phone-health';
@@ -30,6 +31,8 @@ export const CAMPAIGN_LIMITS={bodyBytes:5*1024*1024,recipients:50_000,csvRows:10
 /** "Skip people messaged in the last X days" goes up to a year (matches the column check). */
 export const MAX_SKIP_RECENT_DAYS=365;
 /** Quiet hours as minutes after local midnight; the time zone is the workspace's, read on the server. */
+/** The tag for contacts whose message fails (lib/broadcasts/failed-tags); ignored while its switch is off. */
+export const failedTagSchema=z.object({tagId:z.string().uuid(),onlyNotOnWhatsapp:z.boolean().optional()}).strict();
 export const sendWindowSchema=z.object({start:z.number().int().min(0).max(1439),end:z.number().int().min(0).max(1439)}).strict()
   .refine(w=>w.start!==w.end,'The send window must start and end at different times');
 export const variableMapping=z.discriminatedUnion('type',[
@@ -80,6 +83,8 @@ const inputSchema=z.object({
   clientRequestId:z.string().uuid().optional(),
   /** Quiet hours: send only inside this daily window (workspace time zone); omitted = any time. */
   sendWindow:sendWindowSchema.nullish(),
+  /** Tag contacts whose message fails (CAMPAIGN_FAILURE_TAG_ENABLED). */
+  failedTag:failedTagSchema.nullish(),
   /** Accept a template still in review: the campaign waits and sends once Meta approves it (lib/broadcasts/awaiting-template). */
   whenApproved:z.boolean().optional(),
 }).strict();
@@ -360,15 +365,22 @@ export async function createCampaign(scope:TenantContext,raw:unknown,now=new Dat
     // Quiet hours run in the workspace's time zone as it is now; the campaign keeps that zone.
     const window=input.sendWindow?{...input.sendWindow,timeZone:await workspaceTimezone(tx,scope.accountId)}:null;
     const csvConsent=input.audience.type==='csv';
+    const failedTag=campaignFailureTagEnabled()?input.failedTag??null:null;
+    if(failedTag){
+      const tags=await tx.$queryRaw<{id:string}[]>`SELECT id FROM tags WHERE account_id=${scope.accountId}::uuid AND id=${failedTag.tagId}::uuid AND archived_at IS NULL`;
+      if(!tags[0])invalid('Choose a tag from this workspace');
+    }
     // A waiting campaign keeps only a header link the member chose: the wizard copies the template's own into the
     // input, and that one may be replaced before Meta approves the template.
     const chosenMedia=awaiting&&input.headerMediaUrl&&input.headerMediaUrl!==template.header_media_url?.trim()?input.headerMediaUrl:null;
     // A concurrent create with the same request id waits on the unique index; the loser returns the winner's campaign.
     const broadcasts=await tx.$queryRaw<{id:string}[]>`INSERT INTO broadcasts(account_id,user_id,name,template_name,template_language,template_variables,audience_filter,status,scheduled_at,total_recipients,tracked_url,whatsapp_config_id,client_request_id,
-        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type)
+        skip_recent_days,send_window_start,send_window_end,send_window_time_zone,csv_consent_user_id,csv_consent_at,paused_at,pause_reason,awaiting_template_category,awaiting_header_media_url,awaiting_header_type,
+        failed_tag_id,failed_tag_invalid_only)
       VALUES(${scope.accountId}::uuid,${scope.userId}::uuid,${input.name},${template.name},${template.language||'en_US'},${JSON.stringify(Object.keys(extras.value).length?{...input.variables,[CAMPAIGN_SEND_EXTRAS_KEY]:extras.value}:input.variables)}::jsonb,${JSON.stringify(audienceFilter)}::jsonb,${awaiting?'paused':scheduledAt?'scheduled':'sending'},${scheduledAt},0,${trackedUrl},${numberId}::uuid,${input.clientRequestId??null}::uuid,
         ${input.audience.skipRecentDays??0}::smallint,${window?.start??null}::smallint,${window?.end??null}::smallint,${window?.timeZone??null},${csvConsent?scope.userId:null}::uuid,${csvConsent?now:null}::timestamptz,
-        ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null})
+        ${awaiting?now:null}::timestamptz,${awaiting?'awaiting_template':null},${awaiting?template.category??null:null},${chosenMedia},${awaiting?template.header_type||'none':null},
+        ${failedTag?.tagId??null}::uuid,${failedTag?.onlyNotOnWhatsapp===true})
       ON CONFLICT (account_id,client_request_id) DO NOTHING RETURNING id`;
     if(!broadcasts[0]){
       const winner=await existingCampaign(tx,scope.accountId,input.clientRequestId);

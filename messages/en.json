@@ -2719,7 +2719,9 @@
         "awaiting_template": "Waiting for Meta to approve this campaign's template. It starts sending by itself as soon as the template is approved. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "awaiting_template_manual": "Waiting for Meta to approve this campaign's template. Once it is approved, press Resume to send. If Meta rejects the template, fix and resubmit it, or cancel this campaign.",
         "template_changed": "Not sent: this template changed during review, or its offer has ended, so the campaign no longer matches it. Duplicate the campaign to send it with the template as it is now."
-      }
+      },
+      "failedTagNote": "Failed contacts get the tag {name}",
+      "failedTagNoteInvalidOnly": "Contacts who cannot receive WhatsApp messages get the tag {name}"
     },
     "new": {
       "title": "New Broadcast",
@@ -21697,7 +21699,43 @@
         "failed": "Failed",
         "clicked": "Clicked"
       },
-      "toastSegmentCreated": "Segment \"{name}\" created"
+      "toastSegmentCreated": "Segment \"{name}\" created",
+      "failedTag": "Tag contacts whose message fails",
+      "failedTagHint": "Adds the tag when a message finally fails, so you can find these people later. People skipped because they opted out, are blocked or have no usable number count as failed too. A contact that already has the tag is left as it is.",
+      "failedTagPick": "Choose a tag",
+      "failedTagOnlyInvalid": "Only numbers that cannot receive WhatsApp messages",
+      "failedTagAutomationNote": "Adding this tag can start automations and flows that begin on it, and stops sequences set to end on it. The tag is removed if a later retry is delivered, unless another campaign with this tag also failed for them.",
+      "confirmFailedTag": "Contacts whose message fails get the tag {name}."
+    },
+    "combined": {
+      "button": "Combined report",
+      "title": "Combined report",
+      "pickHint": "Add up to {max} WhatsApp campaigns together, or the latest campaigns of one template.",
+      "modePick": "Pick campaigns",
+      "modeTemplate": "By template",
+      "chooseTemplate": "Choose a template",
+      "search": "Search campaigns",
+      "selectOne": "Choose at least one campaign or a template.",
+      "show": "Show report",
+      "empty": "No WhatsApp campaigns to show yet.",
+      "truncated": "This template has more campaigns. Only the latest {max} are counted.",
+      "uniqueContacts": "Different contacts",
+      "uniqueDelivered": "Contacts reached",
+      "uniqueFailed": "Contacts never reached",
+      "reasonsTitle": "Why messages failed",
+      "campaignsTitle": "Each campaign",
+      "campaign": "Campaign",
+      "downloadCsv": "Download CSV",
+      "csvFailed": "The file could not be downloaded. Try again.",
+      "totals": {
+        "recipients": "Recipients",
+        "sent": "Sent",
+        "delivered": "Delivered",
+        "read": "Read",
+        "replied": "Replied",
+        "clicked": "Clicked",
+        "failed": "Failed"
+      }
     }
   },
   "Sales": {

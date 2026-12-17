@@ -4,6 +4,8 @@
 // the "when" line, the sent percentage, and the phone-style message preview
 // used by the wizard and the campaign report.
 
+import { useTranslations } from 'next-intl';
+
 import { DEFAULT_TIME_ZONE } from '@/lib/time/default-zone';
 import { templateApprovalAutosendPublicEnabled } from '@/lib/broadcasts/template-autosend-flag';
 import { cn } from '@/lib/utils';
@@ -102,6 +104,12 @@ export function ChannelDot({ channel, className }: { channel: 'whatsapp' | 'inst
       )}
     />
   );
+}
+
+/** The campaign page's line about the tag its failed contacts get (v1.3-p). */
+export function FailedTagNote({ name, onlyInvalid }: { name: string; onlyInvalid?: boolean }) {
+  const t = useTranslations('Broadcasts.detail');
+  return <p className="text-sm text-muted-foreground">{t(onlyInvalid ? 'failedTagNoteInvalidOnly' : 'failedTagNote', { name })}</p>;
 }
 
 /** The shared phone preview (components/ui/phone-frame), kept here for the campaign callers. */

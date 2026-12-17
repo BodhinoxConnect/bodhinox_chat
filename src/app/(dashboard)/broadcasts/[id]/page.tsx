@@ -44,8 +44,9 @@ import { CampaignCostCard } from '@/components/broadcasts/campaign-cost';
 import { BROADCAST_STATUS_TONE as STATUS_TONE, SearchField, StatusPill } from '@/components/broadcasts/campaign-ui';
 import { BroadcastActionsMenu, primaryAction, useBroadcastActions } from '@/components/broadcasts/broadcast-actions';
 import { BroadcastMessageCard } from '@/components/broadcasts/broadcast-message-card';
-import { ChannelDot, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
+import { ChannelDot, FailedTagNote, broadcastStarted, campaignFunnel, pauseReasonKey } from '@/components/broadcasts/broadcast-display';
 import { revenueText, useCampaignSales } from '@/components/broadcasts/campaign-sales';
+import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
 import { cn } from '@/lib/utils';
 import { planAllows, usePlan } from '@/lib/billing/client';
 import { FINAL_RECIPIENT_CODES } from '@/lib/whatsapp/send-refusal-codes';
@@ -123,6 +124,8 @@ export default function BroadcastDetailPage() {
 
   const [broadcast, setBroadcast] = useState<Broadcast | null>(null);
   const [recipients, setRecipients] = useState<BroadcastRecipient[]>([]);
+  // The name of the tag failed contacts get (v1.3-p); null hides the line.
+  const [failedTagName, setFailedTagName] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<RecipientStatus | 'all'>(
@@ -160,6 +163,11 @@ export default function BroadcastDetailPage() {
 
       if (bcError) throw bcError;
       setBroadcast(bc);
+      if (campaignFailureTagPublicEnabled() && bc?.failed_tag_id) {
+        // An extra: a failed read leaves the line out.
+        const { data: tag } = await db.from('tags').select('id,name').eq('id', bc.failed_tag_id).maybeSingle();
+        setFailedTagName(tag?.name ?? null);
+      }
 
       const { data: recs, error: recsError } = await db
         .from('broadcast_recipients')
@@ -444,6 +452,7 @@ export default function BroadcastDetailPage() {
                   {t('createdAt', { date: formatDate(broadcast.created_at, 'day') })}
                 </span>
               </div>
+              {failedTagName && <FailedTagNote name={failedTagName} onlyInvalid={broadcast.failed_tag_invalid_only} />}
             </div>
           }
           primaryAction={

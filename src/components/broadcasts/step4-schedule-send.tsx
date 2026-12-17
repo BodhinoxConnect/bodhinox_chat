@@ -36,9 +36,15 @@ import { CampaignCostEstimate } from '@/components/broadcasts/campaign-cost';
 import { numberLabel, useWhatsAppNumbers } from '@/components/settings/numbers/use-whatsapp-numbers';
 import { campaignReach, fetchWorkspaceTimeZone } from '@/lib/broadcasts/campaign-client';
 import { scheduleLocalToUtc } from '@/lib/broadcasts/schedule-time';
+import { campaignFailureTagPublicEnabled } from '@/lib/broadcasts/failure-tag-flag';
+import { createClient } from '@/lib/data/client';
+import { Checkbox } from '@/components/ui/checkbox';
+import { OptionSelect } from '@/components/ui/option-select';
 import { useWorkspaceTime } from '@/hooks/use-workspace-time';
 
 const TEST_NUMBERS_KEY = 'bodhinox.campaignTestNumbers';
+
+type FailedTagChoice = { tagId: string; onlyNotOnWhatsapp?: boolean };
 
 interface Step4Props {
   name: string;
@@ -67,6 +73,9 @@ interface Step4Props {
   /** Quiet hours (minutes after midnight, workspace time zone); null = any time. */
   sendWindow: { start: number; end: number } | null;
   onSendWindowChange: (window: { start: number; end: number } | null) => void;
+  /** The tag for contacts whose message fails (v1.3-p); null = off, tagId '' = on with no tag chosen yet. */
+  failedTag?: FailedTagChoice | null;
+  onFailedTagChange?: (choice: FailedTagChoice | null) => void;
   onBack: () => void;
   isProcessing: boolean;
 }
@@ -89,6 +98,8 @@ export function Step4ScheduleSend({
   onFromNumberChange: setFromNumberId,
   sendWindow,
   onSendWindowChange,
+  failedTag = null,
+  onFailedTagChange,
   onBack,
   isProcessing,
 }: Step4Props) {
@@ -107,6 +118,17 @@ export function Step4ScheduleSend({
   const sendingNumber = fromNumberId ? allNumbers.find((n) => n.id === fromNumberId) : defaultNumber;
   const sendFromLabel = allNumbers.length > 1 && sendingNumber ? numberLabel(sendingNumber, tn) : null;
   const [showConfirm, setShowConfirm] = useState(false);
+  // The tag for contacts whose message fails (v1.3-p), hidden until its build switch is on.
+  const showFailedTag = campaignFailureTagPublicEnabled() && !!onFailedTagChange;
+  const [tags, setTags] = useState<{ id: string; name: string; archived_at?: string | null }[]>([]);
+  useEffect(() => {
+    if (!showFailedTag) return;
+    let live = true;
+    createClient().from('tags').select('*').order('name').then(({ data }) => { if (live) setTags(data ?? []); });
+    return () => { live = false; };
+  }, [showFailedTag]);
+  const failedTagOptions = tags.filter((tag) => !tag.archived_at);
+  const failedTagName = showFailedTag && failedTag ? failedTagOptions.find((tag) => tag.id === failedTag.tagId)?.name : undefined;
   // Still in review: the campaign is saved and starts by itself on approval, so it has no time, test or draft.
   const awaiting = template.status === 'PENDING';
   const later = chosenLater && !awaiting;
@@ -403,6 +425,37 @@ export function Step4ScheduleSend({
           </div>
         )}
       </div>
+      {showFailedTag && onFailedTagChange && (
+        <div className="rounded-xl border border-border bg-card p-4 space-y-3">
+          <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm text-foreground">
+            <span className="flex items-center gap-1">
+              {tc('failedTag')}
+              <InfoHint text={tc('failedTagHint')} />
+            </span>
+            <Switch checked={failedTag !== null} onCheckedChange={(on) => onFailedTagChange(on ? { tagId: '' } : null)} />
+          </label>
+          {failedTag && (
+            <div className="space-y-3 text-sm text-foreground">
+              <OptionSelect
+                aria-label={tc('failedTagPick')}
+                placeholder={tc('failedTagPick')}
+                value={failedTagOptions.some((tag) => tag.id === failedTag.tagId) ? failedTag.tagId : ''}
+                onValueChange={(tagId) => onFailedTagChange({ ...failedTag, tagId })}
+                className="h-11"
+                options={[{ value: '', label: tc('failedTagPick') }, ...failedTagOptions.map((tag) => ({ value: tag.id, label: tag.name }))]}
+              />
+              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <Checkbox
+                  checked={failedTag.onlyNotOnWhatsapp === true}
+                  onCheckedChange={(on) => onFailedTagChange({ ...failedTag, onlyNotOnWhatsapp: on === true })}
+                />
+                {tc('failedTagOnlyInvalid')}
+              </label>
+              <p className="text-xs text-muted-foreground">{tc('failedTagAutomationNote')}</p>
+            </div>
+          )}
+        </div>
+      )}
       {/* Creating the campaign: the server answers once it is queued; sent counts show on the campaign page. */}
       {isProcessing && (
         <p role="status" className="flex items-center gap-2 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm font-medium text-foreground">
@@ -439,7 +492,7 @@ export function Step4ScheduleSend({
           <DialogTrigger
             render={
               <Button
-                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end)}
+                disabled={!name.trim() || isProcessing || !scheduleValid || reachState !== 'ready' || (sendWindow !== null && sendWindow.start === sendWindow.end) || (showFailedTag && failedTag !== null && !failedTagName)}
                 className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
               />
             }
@@ -465,6 +518,9 @@ export function Step4ScheduleSend({
                   <span className="mt-2 block">
                     {tc('confirmWindow', { from: formatClock(sendWindow.start), until: formatClock(sendWindow.end), zone: timeZone ?? 'UTC' })}
                   </span>
+                )}
+                {failedTagName && (
+                  <span className="mt-2 block">{tc('confirmFailedTag', { name: failedTagName })}</span>
                 )}
                 {scheduledDate && (
                   <span className="mt-2 block">
